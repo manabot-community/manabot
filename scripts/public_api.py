@@ -14,6 +14,7 @@ import inspect
 from inspect import Parameter, Signature
 from io import StringIO
 from pathlib import Path
+import subprocess
 import sys
 import tokenize
 import tomllib
@@ -30,13 +31,13 @@ SNAPSHOT = ROOT / "tests/public_api.json"
 RECORD = "uv run python scripts/public_api.py record"
 PUBLIC_MODULES = (
     "manabot.infra.config",
-    "manabot.env.observation",
+    "manabot.env.decision_settings",
     "manabot.env.match",
-    "manabot.env.memory_store",
+    "manabot.policy.config",
+    "manabot.policy.rows",
     "manabot.training.decks",
     "manabot.backends.torch.policy",
     "manabot.backends.torch.checkpoint",
-    "manabot.backends.torch.bot",
     "manabot.backends.torch.arrays",
     "manabot.backends.torch.collection",
     "manabot.backends.torch.rollout",
@@ -51,8 +52,6 @@ NATIVE_STUBS = {
 }
 OPAQUE_TYPES = {
     "manabot.policy.prepare.Prepared",
-    "manabot.env.memory_store.Prefix",
-    "manabot.env.memory_store.MemoryArchive",
     "manabot.training.rollout.collection.Collector",
 }
 
@@ -531,6 +530,7 @@ def update(
         raise ValueError(
             f"{details}\n\nmain is on the {line}.x patch line (pyproject.toml: {version}).\n"
             f"Restore the published API or keep a DeprecationWarning alias targeting {major}.{int(minor) + 1}.0.\n"
+            f"When revising unpublished APIs already recorded on this branch, re-record with: {RECORD} --baseline <base-ref>\n"
             f"Only for an unavoidable break: {RECORD} --allow-break --reason '<why>'"
         )
     if command == "check" and (rollover or modules != baseline.modules):
@@ -578,6 +578,36 @@ def check_export_declarations(root: Path = ROOT) -> None:
 # -----------------------------------------------------------------------------
 
 
+def read_baseline(ref: str | None) -> Contract:
+    if ref is None:
+        try:
+            return Contract.model_validate_json(SNAPSHOT.read_bytes())
+        except (OSError, ValueError) as exc:
+            raise ValueError(
+                f"Cannot read {SNAPSHOT.name}: {exc}\nRestore tests/public_api.json "
+                f"from version control before running {RECORD}."
+            ) from exc
+    rel = (
+        SNAPSHOT.relative_to(ROOT).as_posix()
+        if SNAPSHOT.is_relative_to(ROOT)
+        else "tests/public_api.json"
+    )
+    proc = subprocess.run(
+        ["git", "show", f"{ref}:{rel}"],
+        cwd=ROOT,
+        capture_output=True,
+    )
+    if proc.returncode != 0:
+        detail = (
+            proc.stderr.decode(errors="replace").strip() or f"exit {proc.returncode}"
+        )
+        raise ValueError(f"Cannot read {rel} from git ref {ref!r}: {detail}")
+    try:
+        return Contract.model_validate_json(proc.stdout)
+    except ValueError as exc:
+        raise ValueError(f"Cannot parse {rel} from git ref {ref!r}: {exc}") from exc
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -585,19 +615,18 @@ def main() -> int:
     record = sub.add_parser("record")
     record.add_argument("--allow-break", action="store_true")
     record.add_argument("--reason")
+    record.add_argument(
+        "--baseline",
+        help="Git ref supplying the baseline tests/public_api.json when re-recording an unreleased branch.",
+    )
     args = parser.parse_args()
     reason = args.reason.strip() if args.command == "record" and args.reason else None
     if args.command == "record" and args.allow_break != (reason is not None):
         parser.error("--allow-break requires a non-empty --reason '<why>'")
+    baseline_ref = args.baseline if args.command == "record" else None
     version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
     try:
-        try:
-            baseline = Contract.model_validate_json(SNAPSHOT.read_bytes())
-        except (OSError, ValueError) as exc:
-            raise ValueError(
-                f"Cannot read {SNAPSHOT.name}: {exc}\nRestore tests/public_api.json "
-                f"from version control before running {RECORD}."
-            ) from exc
+        baseline = read_baseline(baseline_ref)
         check_export_declarations(ROOT)
         modules = {
             module: python_exports(import_module(module)) for module in PUBLIC_MODULES

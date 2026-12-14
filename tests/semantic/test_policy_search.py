@@ -7,6 +7,8 @@ import random
 import numpy as np
 import pytest
 
+from manabot.env.decision_settings import DecisionSettings
+from manabot.policy.rows import PolicyRows, PolicySpace
 from manabot.verify.text_observation import keep_opening_hands
 import managym
 from managym import search
@@ -47,7 +49,7 @@ class IndependentSession:
         self.invalid = invalid
         self.clock = clock
         self.expire_after = expire_after
-        self.evaluations: list[managym.ObservationBatch] = []
+        self.evaluations: list[PolicyRows] = []
         self.closed = False
 
     def observe(self, view: PolicyView) -> None:
@@ -56,12 +58,10 @@ class IndependentSession:
     def choose(self, view: PolicyView) -> PolicyDecision:
         raise AssertionError("Search must not choose with the live session")
 
-    def observation_layout(self) -> managym.ObservationLayout:
-        return managym.ObservationLayout(policy_history=True)
+    def observation_layout(self) -> PolicySpace:
+        return PolicySpace(complete_offers=True)
 
-    def evaluate(
-        self, batch: managym.ObservationBatch
-    ) -> tuple[np.ndarray, np.ndarray]:
+    def evaluate(self, batch: PolicyRows) -> tuple[np.ndarray, np.ndarray]:
         assert not self.closed
         self.evaluations.append(batch)
         if self.clock and len(self.evaluations) >= self.expire_after:
@@ -133,7 +133,7 @@ def test_independent_search_preserves_live_game_rng_and_zero_support() -> None:
     decision = search_decision(runner, engine, observation, spec, seed=7)
     assert engine.state_digest() == original
     assert live.rng.getstate() == rng
-    assert [batch.batch_size for batch in live.evaluations] == [1, 4, 4]
+    assert [len(batch) for batch in live.evaluations] == [1, 4, 4]
     assert not live.closed
     assert decision.mirror is not None and decision.belief is not None
     assert decision.mirror.worlds == decision.belief.sampled_worlds == 2
@@ -160,11 +160,8 @@ def test_independent_search_preserves_live_game_rng_and_zero_support() -> None:
 
 def test_search_widens_offer_limits_for_the_root_and_its_rollouts() -> None:
     class NarrowSession(IndependentSession):
-        def observation_layout(self) -> managym.ObservationLayout:
-            return managym.ObservationLayout(
-                limits=managym.ObservationLimits(actions=1, relations=1),
-                policy_history=True,
-            )
+        def observation_layout(self) -> PolicySpace:
+            return PolicySpace(DecisionSettings(max_actions=1), complete_offers=True)
 
     deck = {"Mountain": 6, "Gray Ogre": 6, "Hill Giant": 6, "Lightning Bolt": 6}
     engine = managym.Env(seed=42)
@@ -192,13 +189,10 @@ def test_search_widens_offer_limits_for_the_root_and_its_rollouts() -> None:
 
     assert len(decision.probabilities) == count
     assert decision.mirror is not None and decision.mirror.rollouts > 0
-    root, *rollouts = [batch.layout.limits for batch in live.evaluations]
-    assert root.actions == count
-    defaults = managym.ObservationLimits()
-    assert rollouts and all(
-        (limits.actions, limits.relations) == (defaults.actions, defaults.relations)
-        for limits in rollouts
-    )
+    root, *rollouts = live.evaluations
+    assert root.action_capacity == count
+    assert rollouts[0].action_capacity > count
+    assert all(batch.action_capacity == max(batch.action_counts) for batch in rollouts)
 
 
 def test_search_leaf_values_follow_the_rollout_actor_perspective() -> None:
@@ -213,7 +207,7 @@ def test_search_leaf_values_follow_the_rollout_actor_perspective() -> None:
         seed=19,
     )
     assert decision.mirror is not None
-    assert [batch.batch_size for batch in live.evaluations] == [
+    assert [len(batch) for batch in live.evaluations] == [
         1,
         len(decision.mirror.searched_actions),
     ]
@@ -279,10 +273,7 @@ def test_search_evaluates_the_live_root_projection_with_recent_events() -> None:
         seed=8,
     )
     received = session.evaluations[0]
-    expected = managym.encode_observation_batch(
-        [observation], session.observation_layout()
-    )
-    assert received.to_bytes() == expected.to_bytes()
+    assert received.tables() == session.observation_layout().encode(engine).tables()
 
 
 def test_runner_retains_search_evidence_and_complete_composition_identity() -> None:
@@ -469,9 +460,7 @@ def test_prior_floor_keeps_worlds_and_rngs_for_remaining_actions(
         pytest.fail("fixture did not reach three legal choices")
 
     class LowPriorSession(IndependentSession):
-        def evaluate(
-            self, batch: managym.ObservationBatch
-        ) -> tuple[np.ndarray, np.ndarray]:
+        def evaluate(self, batch: PolicyRows) -> tuple[np.ndarray, np.ndarray]:
             logits, values = super().evaluate(batch)
             if len(self.evaluations) == 1:
                 logits[0] = -np.inf
@@ -484,7 +473,7 @@ def test_prior_floor_keeps_worlds_and_rngs_for_remaining_actions(
     def track(
         roots: list[search.Root],
         evaluate: search.Evaluate,
-        layout: managym.ObservationLayout,
+        layout: PolicySpace,
         *,
         depth: int,
         threads: int,

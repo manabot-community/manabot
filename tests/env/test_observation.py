@@ -1,48 +1,20 @@
-"""Observation space layout and native encoding with minimal capacities.
-
-Covers the Python enum mirrors, the space's keys and shapes, validity masks,
-feature normalization, focus indices, events and action-capacity refusal.
-Capacity refusal for cards, permanents and focus is in
-`tests/verify/test_native_buffer_capacities.py`.
-"""
+"""Native enum mirrors, viewer wire history and live decision boundaries."""
 
 import json
-from typing import Tuple
 
-import numpy as np
 import pytest
 
-# Local imports
-from manabot.env.observation import (
+from manabot.env.decision_settings import DecisionSettings
+from manabot.policy.rows import PolicySpace
+from manabot.verify.text_observation import priority_root
+import managym
+from managym.enums import (
     EventEntityKindEnum,
     EventTypeEnum,
-    ObservationConfig,
-    ObservationSpace,
     PhaseEnum,
     StepEnum,
     ZoneEnum,
 )
-import managym
-from tests.fixtures.observation_rows import observation_arrays
-
-# ─────────────────────────── Fixtures ───────────────────────────
-
-
-@pytest.fixture(scope="session")
-def config():
-    """A configuration with minimal capacities for testing."""
-    return ObservationConfig(
-        max_cards_per_player=8,
-        max_permanents_per_player=2,
-        max_actions=8,
-        max_focus_objects=2,
-    )
-
-
-@pytest.fixture(scope="session")
-def observation_space(config):
-    """The observation space of the minimal configuration."""
-    return ObservationSpace(config)
 
 
 @pytest.fixture(scope="session")
@@ -64,20 +36,6 @@ def observation(env, player_configs) -> managym.Observation:
     """Get a fresh observation from a newly reset environment."""
     obs, _ = env.reset(player_configs)
     return obs
-
-
-@pytest.fixture
-def two_observations(
-    env, player_configs
-) -> Tuple[managym.Observation, managym.Observation]:
-    """Get two consecutive observations for testing observation independence."""
-    obs1, _ = env.reset(player_configs)
-    # Take an action to get a different game state
-    obs2, _, _, _, _ = env.step(0)
-    return obs1, obs2
-
-
-# ─────────────────────────── Tests ───────────────────────────
 
 
 class TestEnumParity:
@@ -232,338 +190,46 @@ def test_invalid_turn_fields_are_rejected(
         managym.Observation.from_json(json.dumps(wire))
 
 
-class TestObservationSpace:
-    """The space's capacities, keys and shapes."""
-
-    def test_default_padding_targets_666_objects(self) -> None:
-        limits = ObservationSpace().layout.limits
-        total_objects = (
-            2
-            + limits.cards_per_player * 2
-            + limits.permanents_per_player * 2
-            + limits.stack_objects
-        )
-        assert total_objects == 666
-
-    def get_expected_keys(self) -> set[str]:
-        """Get the complete set of expected keys in an encoded observation."""
-        return {
-            # Players
-            "agent_player",
-            "agent_player_valid",
-            "opponent_player",
-            "opponent_player_valid",
-            # Cards
-            "agent_cards",
-            "agent_cards_valid",
-            "opponent_cards",
-            "opponent_cards_valid",
-            # Permanents
-            "agent_permanents",
-            "agent_permanents_valid",
-            "opponent_permanents",
-            "opponent_permanents_valid",
-            "stack",
-            "stack_valid",
-            "player_turn_state",
-            "card_turn_state",
-            # Actions
-            "actions",
-            "actions_valid",
-            "action_focus",
-            # Events
-            "events",
-            "events_valid",
-            "semantic_cards",
-            "known_hand",
-            "known_library",
-            "decklists",
-            "relations",
-            "facts",
-            "effects",
-            "effect_details",
-            "effect_members",
-            "name_candidates",
-        }
-
-    def test_encode_observation(
-        self, observation_space: ObservationSpace, observation: managym.Observation
-    ) -> None:
-        """Test that encoding produces arrays with correct shapes and no invalid values."""
-        encoded = observation_arrays(observation_space, observation)
-
-        # Verify all expected keys are present
-        expected_keys = self.get_expected_keys()
-        assert set(encoded.keys()) == expected_keys, (
-            f"Keys mismatch. Missing: {expected_keys - set(encoded.keys())}"
-        )
-
-        # Check shapes match specification
-        for key in encoded:
-            expected_shape = observation_space.shapes[key]
-            assert encoded[key].shape == expected_shape, f"Shape mismatch for {key}"
-            assert not np.isnan(encoded[key]).any(), f"NaN found in {key}"
-            assert not np.isinf(encoded[key]).any(), f"Inf found in {key}"
-
-    def test_validity_masks(self, observation_space, observation, config):
-        """Test that validity masks correctly reflect the game state."""
-        encoded = observation_arrays(observation_space, observation)
-
-        # Check cards validity
-        agent_cards_valid = encoded["agent_cards_valid"]
-        actual_cards = len(observation.agent_cards)
-        expected_valid = actual_cards
-        valid_sum = int(agent_cards_valid.sum())  # Convert to Python int for comparison
-        assert valid_sum == expected_valid, (
-            f"Expected {expected_valid} valid cards, got {valid_sum}"
-        )
-
-        # Verify invalid slots are zeroed
-        for key in [
-            "agent_cards",
-            "opponent_cards",
-            "agent_permanents",
-            "opponent_permanents",
-            "events",
-        ]:
-            valid_key = f"{key}_valid"
-            invalid = ~encoded[valid_key].astype(bool)
-            if np.any(invalid):
-                array_slice = encoded[key][invalid]
-                assert (array_slice == 0).all(), (
-                    f"Non-zero values found in invalid {key} slots: {array_slice[array_slice != 0]}"
-                )
-
-    def test_player_features_include_turn_and_are_normalized(
-        self, observation_space, observation
-    ):
-        encoded = observation_arrays(observation_space, observation)
-
-        for key, player in (
-            ("agent_player", observation.agent),
-            ("opponent_player", observation.opponent),
-        ):
-            vec = encoded[key][0]
-
-            assert vec[0] == pytest.approx(player.life / 20.0)
-            assert vec[1] == pytest.approx(float(player.is_active))
-
-            zone_slice = vec[2:9]
-            expected_zones = np.array(player.zone_counts, dtype=np.float32) / 60.0
-            np.testing.assert_allclose(zone_slice, expected_zones, atol=1e-6)
-
-            phase_slice = vec[9:14]
-            step_slice = vec[14:26]
-            assert phase_slice.sum() == pytest.approx(1.0)
-            assert step_slice.sum() == pytest.approx(1.0)
-            assert phase_slice[int(observation.turn.phase)] == pytest.approx(1.0)
-            assert step_slice[int(observation.turn.step)] == pytest.approx(1.0)
-
-    def test_card_and_permanent_features_are_partitioned_and_normalized(
-        self, observation_space: ObservationSpace, observation: managym.Observation
-    ) -> None:
-        encoded = observation_arrays(observation_space, observation)
-
-        for i, card in enumerate(observation.agent_cards):
-            characteristics = card.characteristics
-            vec = encoded["agent_cards"][i]
-            assert vec[7] == pytest.approx(1.0)
-            assert vec[8] == pytest.approx(characteristics.power / 10.0)
-            assert vec[9] == pytest.approx(characteristics.toughness / 10.0)
-            assert vec[10] == pytest.approx(characteristics.mana_cost.mana_value / 10.0)
-
-        for i, card in enumerate(observation.opponent_cards):
-            characteristics = card.characteristics
-            vec = encoded["opponent_cards"][i]
-            assert vec[7] == pytest.approx(0.0)
-            assert vec[8] == pytest.approx(characteristics.power / 10.0)
-            assert vec[9] == pytest.approx(characteristics.toughness / 10.0)
-            assert vec[10] == pytest.approx(characteristics.mana_cost.mana_value / 10.0)
-
-        for i, perm in enumerate(observation.agent_permanents):
-            vec = encoded["agent_permanents"][i]
-            assert vec[0] == pytest.approx(1.0)
-            assert vec[2] == pytest.approx(perm.damage / 10.0)
-
-        for i, perm in enumerate(observation.opponent_permanents):
-            vec = encoded["opponent_permanents"][i]
-            assert vec[0] == pytest.approx(0.0)
-            assert vec[2] == pytest.approx(perm.damage / 10.0)
-
-    def test_focus_indices(self, observation_space, observation, config):
-        """Test that action focus indices are valid."""
-        encoded = observation_arrays(observation_space, observation)
-        focus = encoded["action_focus"]
-
-        # Calculate valid range for focus indices
-        total_objects = (
-            2 + config.max_cards_per_player * 2 + config.max_permanents_per_player * 2
-        )
-
-        # All indices should be either -1 (no focus) or within valid range
-        valid = (focus == -1) | ((focus >= 0) & (focus < total_objects))
-        assert valid.all(), f"Invalid focus indices found: {focus[~valid]}"
-
-    def test_event_features_round_trip(self, observation_space, observation, config):
-        encoded = observation_arrays(observation_space, observation)
-        learning_events = [
-            event
-            for event in observation.recent_events
-            if int(event.event_type) <= int(EventTypeEnum.ABILITY_TRIGGERED)
-        ]
-        events = learning_events[-config.max_events :]
-        valid_count = min(len(learning_events), config.max_events)
-
-        assert int(encoded["events_valid"].sum()) == valid_count
-        for i, event in enumerate(events):
-            np.testing.assert_allclose(
-                encoded["events"][i],
-                np.array(
-                    [
-                        float(int(event.event_type)),
-                        float(int(event.source_kind)),
-                        float(event.source_id),
-                        float(int(event.target_kind)),
-                        float(event.target_id),
-                        float(event.amount),
-                        float(event.controller_id),
-                    ],
-                    dtype=np.float32,
-                ),
-                atol=1e-6,
-            )
-
-    def test_action_space_overflow_rejects_incomplete_policy_input(
-        self, observation: managym.Observation
-    ) -> None:
-        count = len(observation.action_space.actions)
-        assert count > 1
-        space = ObservationSpace(ObservationConfig(max_actions=count - 1))
-        with pytest.raises(
-            managym.ObservationCapacity,
-            match=rf"capacity exceeded: actions {count} > {count - 1}",
-        ):
-            observation_arrays(space, observation)
-        assert len(observation.action_space.actions) == count
+def test_world_identity_names_the_installed_cards() -> None:
+    assert set(managym.world_identity()) == {"card_digest"}
 
 
-if __name__ == "__main__":
-    pytest.main([__file__])
+def test_public_history_round_trips_for_both_viewers() -> None:
+    env = priority_root(("Mountain",), ())
+    env.step(0)  # Play the only land. Its arrival has a public object reference.
+    for viewer in (0, 1):
+        text = env.observation_for_player(viewer).toJSON()
+        assert managym.Observation.from_json(text).toJSON() == text
+        historical = json.loads(text)
+        assert len(historical["policy_history"]) == 1
+        semantic = json.loads(env.semantic_observation_json(viewer))
+        assert "policy_history" not in semantic["viewer_state"]
+        semantic["viewer_state"]["policy_history"] = historical["policy_history"]
+        with pytest.raises(ValueError, match="noncanonical viewer observation"):
+            managym.validate_observation_json(json.dumps(semantic))
+        oversized = {**historical, "policy_history": historical["policy_history"] * 33}
+        with pytest.raises(ValueError, match="public policy history exceeds"):
+            managym.Observation.from_json(json.dumps(oversized))
+        del historical["policy_history"]
+        restored = managym.Observation.from_json(json.dumps(historical))
+        assert not json.loads(restored.toJSON()).get("policy_history")
 
 
-def test_native_batch_freezes_live_rows_and_retains_first_legal(
-    player_configs: list[managym.PlayerConfig],
+def test_offer_limit_preserves_the_live_decision_and_freezes_retained_rows(
+    env: managym.Env, observation: managym.Observation
 ) -> None:
-    env = managym.Env(seed=17)
-    env.reset(player_configs)
-    space = ObservationSpace(ObservationConfig(max_actions=1))
-    with pytest.raises(managym.ObservationCapacity):
-        managym.encode_observation_batch([env], space.layout)
-    batch = managym.encode_observation_batch([env, env], space.layout, "first-legal")
-    assert batch.action_counts == [1, 1]
-    tables = batch.tables()
-    seat_axis, offsets, data = tables["actions"]
-    assert not seat_axis
-    np.testing.assert_array_equal(np.frombuffer(offsets, np.int32), [0, 1, 2])
-    fields = batch.layout.csr_fields["actions"]
-    dtype = np.dtype([(name, dtype) for name, dtype, _ in fields])
-    values = np.frombuffer(data, dtype)
-    assert values.shape == (2,)
-    assert dtype["valid"] == np.uint8
-    assert dtype["mode"] == np.int32
-    assert dtype["x"] == np.float32
-    assert values["valid"].tolist() == [1, 1]
-    for source in (values, np.frombuffer(offsets, np.int32)):
-        with pytest.raises(ValueError):
-            source.setflags(write=True)
-    tables.clear()
+    count = len(observation.action_space.actions)
+    assert count > 1
+    with pytest.raises(managym.ObservationCapacity, match=rf"actions {count} > 1"):
+        PolicySpace(DecisionSettings(max_actions=1)).encode(env)
+    prefix = PolicySpace(DecisionSettings(max_actions=1, action_overflow="first-legal"))
+    retained = prefix.encode(env)
+    assert retained.action_counts.tolist() == [1]
+    assert retained.action_metadata[0][0, 0] == int(
+        observation.action_space.actions[0].action_type
+    )
+    assert env.action_count() == count
+    tables = retained.tables()
     env.step(0)
-    assert batch.tables()["actions"] == (False, offsets, data)
-    with pytest.raises(TypeError):
-        managym.ObservationBatch()
-
-
-def test_vector_step_batch_keeps_outcomes_and_emitted_events(
-    player_configs: list[managym.PlayerConfig],
-) -> None:
-    space = ObservationSpace()
-    dense, packed = (managym.VectorEnv(2, seed=19) for _ in range(2))
-    for env in (dense, packed):
-        env.reset_all(player_configs)
-    for actions in ([0, 1], [0, 0]):
-        expected = dense.step(actions)
-        batch, rewards, terminated, truncated = packed.step_observation_batch(
-            actions, space.layout
-        )
-        for i, (obs, reward, terminal, limit, _) in enumerate(expected):
-            assert (rewards[i], terminated[i], truncated[i]) == (
-                reward,
-                terminal,
-                limit,
-            )
-            encoded = observation_arrays(space, obs)
-            table = batch.tables()["events"]
-            offsets = np.frombuffer(table[1], np.int32)
-            values = np.frombuffer(table[2], np.int32).reshape(
-                -1, space.shapes["events"][-1]
-            )
-            np.testing.assert_array_equal(
-                values[offsets[i] : offsets[i + 1]],
-                encoded["events"][encoded["events_valid"] == 1],
-            )
-            assert batch.action_counts[i] == int(encoded["actions_valid"].sum())
-
-
-def test_csr_fields_cover_every_logical_column_and_optional_table() -> None:
-    for history in (False, True):
-        layout = managym.ObservationLayout(
-            policy_history=history,
-            limits=managym.ObservationLimits(
-                decision_records=8,
-                decision_references=8,
-                decision_reference_details=16,
-                decision_members=16,
-            ),
-        )
-        arrays = layout.arrays
-        assert set(layout.csr_fields) == {
-            key for key in arrays if not key.endswith("_valid")
-        }
-        for key, fields in layout.csr_fields.items():
-            columns = arrays[key]["columns"]
-            if not columns:
-                assert fields == [
-                    ("value", "uint8" if key == "card_turn_state" else "int32", 0)
-                ]
-                continue
-            names = list(columns)
-            logical = []
-            for name, dtype, index in fields:
-                assert index == len(logical)
-                if names[index] == name + "_high":
-                    assert dtype == "int32"
-                    logical.extend((name + "_high", name + "_low"))
-                else:
-                    logical.append(name)
-                    kind = columns[name]
-                    if kind["kind"] == "flag" or (
-                        key.startswith("decision_")
-                        and (
-                            name.endswith("_present")
-                            or name
-                            in (
-                                "valid",
-                                "declared",
-                                "tapped",
-                                "ready",
-                                "attacking",
-                                "blocking",
-                            )
-                        )
-                    ):
-                        assert dtype == "uint8"
-                    elif kind.get("scale", 1) > 1:
-                        assert dtype == "float32"
-                    else:
-                        assert dtype == "int32"
-            assert logical == names
+    assert retained.tables() == tables
+    assert prefix.encode(env).tables() != tables

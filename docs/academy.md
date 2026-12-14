@@ -536,8 +536,8 @@ Priority-stop and **Open hands** changes made during play are saved into the
 game's setup and carry forward into **Rematch**, **Swap play/draw** and **Resume**.
 
 Academy names every opponent with how it decides: **Search 64 · search**,
-**Heuristic · scripted**, **Passive · scripted**, a checkpoint by its name and
-the world it was trained in (**<name> · checkpoint w17**). The setup picker,
+**Heuristic · scripted**, **Passive · scripted**, a Manabot checkpoint by its
+registered name (**<name> · checkpoint**). The setup picker,
 the top bar and the result card use that full name. The opponent's plate is
 titled with the short name ("Heuristic", "Search 64") and puts how it decides
 in the caption beside the deck ("Scripted · GW Allies"), which wraps to a
@@ -1764,10 +1764,9 @@ choice **its choice**. An estimate after an option reads the policy at the
 next decision: your own when you choose next, otherwise the opponent's in a
 world re-dealt from what you knew, never the real hidden cards. With closed
 decklists nothing can be re-dealt, so options after which the opponent
-chooses have no estimate. Likewise, if choosing an option would push the board
-past a fixed-capacity policy's observation limit (such as resolving a token
-trigger past a legacy checkpoint's permanent cap), that option alone omits its
-after-choice estimate while the decision and its other options still read.
+chooses have no estimate. If a provider cannot read the position after one
+option, only that option loses its after-choice estimate. Manabot reads
+every legal offer at the next decision.
 
 Each of your moves in the rail reads **same** when you chose as the policy
 would and **differs** otherwise, with a small track of the two estimates on
@@ -1822,16 +1821,16 @@ are read-only in Replay and cannot be forked with **Play on from here**.
 run is saved beside the game, and **Shown** switches between them. Analyses
 are never part of the game's recording or its exports.
 
-Legacy checkpoints can read up to 96 permanents per player. Scene policies
-have no permanent cap. On an unread decision, Replay shows **Board beyond
+Manabot policies have no permanent cap. Other providers can impose limits.
+On an unread decision, Replay shows **Board beyond
 Reader's capacity here** and omits the **same** or **differs** mark.
 
 | You see | Why | What to do |
 |---|---|---|
 | **No analysis yet · Analyse with… in Settings** | Your opponent was Random, Passive, Heuristic or Search, and the recommended policy cannot read these decks, or the game is unfinished. | Choose a policy under **Analyse with…** (or click **Analyse**). |
 | **No analysis: no registered policy can read this game** | This server has no trained policy for these decks. | [Register a policy](#trained-opponents-and-other-bots), then restart Academy. |
-| **Read 74 of 81 decisions (7 beyond this policy's board capacity)** | Those boards exceeded a stateless policy's fixed observation limit (for example, a legacy checkpoint on a wide token board). They are kept as unread; later in-capacity decisions still read. | Read the rest of the game as usual, or run **Analyse with…** with a Scene policy. |
-| **Analysis stopped after 12 of 81 decisions**, with a reason | The policy failed there, a recurrent policy hit its board capacity, the game stopped replaying as recorded, or Academy restarted. Earlier decisions keep their readings. | **Analyse again** (or choose a stateless or Scene policy if capacity was reached). |
+| **Read 74 of 81 decisions (7 beyond this policy's board capacity)** | Those boards exceeded a stateless policy's fixed observation limit. They are kept as unread; later in-capacity decisions still read. | Read the rest of the game as usual, or run **Analyse with…** with a Manabot policy. |
+| **Analysis stopped after 12 of 81 decisions**, with a reason | The policy failed there, a recurrent policy hit its board capacity, the game stopped replaying as recorded, or Academy restarted. Earlier decisions keep their readings. | **Analyse again** (or choose a stateless policy with more capacity if capacity was reached). |
 | A line naming another build | A deck card is missing, a referenced card or rules behavior changed, or a digest-less game came from another card set and cannot be replayed here. | Open it with that build. |
 
 A policy with Search is not offered: Search plays out from the real hidden
@@ -1873,8 +1872,8 @@ their marks. A game you play without it saves exactly as before.
 | You see | Why | What to do |
 |---|---|---|
 | **No registered policy can read this game** under the switch | This server has no trained policy for these decks. | [Register a policy](#trained-opponents-and-other-bots), then restart Academy. |
-| **Board beyond Reader's capacity here**, with no probabilities | This board exceeded a stateless policy's fixed observation limit. Your game goes on, and this choice is not marked **analysis shown**. | Keep playing (readings resume once the board fits again), or pick a Scene policy in **Read by**. |
-| A reason under the switch, and no probabilities | The policy failed, a recurrent policy hit its board capacity, or the game could not be replayed here. Your game goes on. | Turn the switch off and on to start again, or switch to a Scene policy if capacity was reached. |
+| **Board beyond Reader's capacity here**, with no probabilities | This board exceeded a stateless policy's fixed observation limit. Your game goes on, and this choice is not marked **analysis shown**. | Keep playing (readings resume once the board fits again), or pick a Manabot policy in **Read by**. |
+| A reason under the switch, and no probabilities | The policy failed, a recurrent policy hit its board capacity, or the game could not be replayed here. Your game goes on. | Turn the switch off and on to start again, or switch to a Manabot policy if capacity was reached. |
 
 #### Open hands while you play
 
@@ -1975,13 +1974,12 @@ production cannot be resumed.
 
 #### Older recordings
 
-Older recordings use the same viewer with the frames they retained. SQLite
-traces saved in the earlier `canonical_replay` layout replay, analyse, play on
-and resume without manual migration. The next save after resuming rewrites
-the row in the compact format. Legacy JSON traces stay read-only. An older
-decision link opens the latest saved position. Missing
-legal offers, consequences or policy outputs are explicitly
-unavailable; they are never inferred from a later frame. Reading an existing
+Replay shows the boards an older recording retained. To resume a SQLite
+game saved with `canonical_replay`, use Academy 0.3.4. Resuming and making a
+move there saves the game in the compact format that 0.4.0 can resume.
+Legacy JSON traces stay read-only. If a bookmarked decision is unavailable,
+select a saved position in Replay. Replay marks missing offers, consequences
+and policy outputs as unavailable. Reading an existing
 recording needs no original checkpoint or policy provider. Import verification
 and live continuation have their own prerequisites below.
 
@@ -2092,7 +2090,7 @@ the full name and identity. Search **History** by either, or filter with the
 Register a baseline checkpoint using a saved specification, `challenger.json`:
 
 ```json
-{"provider": "manabot", "artifact": "/models/self-play-raw.pt", "config": {}}
+{"provider": "manabot", "artifact": "/models/self-play-raw.safetensors", "config": {}}
 ```
 
 ```bash
@@ -2101,18 +2099,16 @@ uv run --no-project managym academy --policy challenger.json watch \
     --player challenger --player random
 ```
 
-The Manabot provider also opens private Scene `.safetensors` checkpoints
-(both `card_frames` layouts and `transformer`, `gru`, and `separate-gru`
-program encoders)
-in Play, Watch, Search, and Analysis on Torch and, on Apple Silicon, MLX. A
-Scene policy scores every offered action without truncation across live
-decisions and search rollouts. Loadable Scene checkpoints advertise
-`supports_search=True`; one that declares belief inputs or a `value_semantic`
-other than `signed_outcome` does not load.
+The Manabot provider opens `.safetensors` checkpoints in Play, Watch, Search
+and Analysis on Torch and, on Apple Silicon, MLX. It supports both
+`card_frames` settings and the `transformer`, `gru` and `separate-gru` program
+encoders. The policy scores every offered action in live play and search
+rollouts. Checkpoints must predict `signed_outcome` and work without belief
+inputs. Use v0.3.4 for v11 checkpoints.
 
 ```bash
-uv run --no-project managym academy --policy scene.json play \
-    --opponent scene --search '{"rollouts":64,"depth":12}'
+uv run --no-project managym academy --policy challenger.json play \
+    --opponent challenger --search '{"rollouts":64,"depth":12}'
 ```
 
 `opponents` lists the status of built-in, discovered, and explicitly registered
@@ -2128,11 +2124,11 @@ remain available as provenance. They preserve an
 unavailable selection rather than substituting a newer model. Keyboard navigation
 uses the browser's select controls.
 
-With manabot installed, its provider discovers `.pt` and portable `.safetensors`
-checkpoints under `MANABOT_RUNS_DIR` (default `./.runs`), explicit
-`ACADEMY_PLAY_CHECKPOINTS` sources and the runs `etude train` keeps on this
-computer (`~/.etude/track`, moved by `ETUDE_HOME`). Python can supply provider-owned discovery
-without changing the environment:
+For local discovery, set `MANABOT_RUNS_DIR` to a runs directory or
+`ACADEMY_PLAY_CHECKPOINTS` to a list of files or directories separated by
+the platform path separator. To include an Etude run, point one of these
+at its output directory. Setting `ETUDE_HOME` alone leaves those runs out
+of the catalog. The Python example below supplies a directory directly.
 
 ```python
 from managym.academy.launch import serve
@@ -2140,7 +2136,7 @@ from managym.policy import PolicySource, PolicySpec
 
 with serve(
     port=0,
-    policies={"challenger": PolicySpec("manabot", "/models/self-play-raw.pt")},
+    policies={"challenger": PolicySpec("manabot", "/models/self-play-raw.safetensors")},
     sources=[PolicySource("manabot", {"runs_dir": "runs/elemental-a"})],
 ) as academy:
     print(academy.watch(players=("challenger", "random")).url)
@@ -2232,17 +2228,13 @@ failures report their reason without substituting another policy.
 
 Search requires open decklists, complete legal-action probabilities, a compatible
 signed-outcome or W/D/L value evaluator, and a batched current-view evaluator
-(`observation_layout()` returning a `managym.ObservationLayout` or
-`managym.search.DecisionFormat`, and `evaluate(batch)` accepting the matching
-`managym.ObservationBatch` or `DecisionRows`). Evaluation must depend
-on the current view alone. Scene checkpoints read complete legal offers at every
-ply. Recurrent, belief-input, non-`signed_outcome`, and
+that depends only on the current view. Manabot reads every legal offer at
+each ply. Recurrent, belief-input, non-`signed_outcome`, and
 action-only policies still play and Watch, with search unavailable and a reason.
 Qwen v1 does not support search.
 No missing capability is replaced by a synthetic distribution, terminal rollout,
 or raw-policy fallback. The locked `./scripts/play` environment includes MLX
-on Apple Silicon. The runner identity records the device, precision and
-inference layout. See [Manabot's backend defaults](../manabot/README.md#local-update-search).
+on Apple Silicon. See [Manabot's backend defaults](../manabot/README.md#local-update-search).
 
 Watch shows **Raw policy**, **Search values** and **Updated policy**, alongside
 belief, budget, elapsed/ceiling seconds, rollouts, regularization, the exact
@@ -2335,9 +2327,10 @@ Sessions close on replacement, completion, failed setup and server shutdown.
 
 To enable Search, a non-recurrent policy sets `supports_search=True` on its
 `PolicyDescriptor` and implements `SearchPolicySession`: `observation_layout()`
-returns either a `managym.ObservationLayout` or a `managym.search.DecisionFormat`
-(`register`, `read`, `encode`, and `concatenate` over `DecisionRows`), and
-`evaluate(batch: managym.ObservationBatch | DecisionRows)` returns
+returns a `managym.search.DecisionFormat`. Its `encode(env)` reads the current
+chooser, `read(vector, live, action_overflow)` reads live slots in order, and
+`concatenate(selections)` combines these rows. The session's
+`evaluate(batch: DecisionRows)` returns
 `(logits, values)`—a 2D float array of masked legal-action logits (`-inf` for
 illegal or padding slots) and a 1D float array of acting-seat `signed_outcome`
 values in `[-1, 1]`. Search never calls `fork()` or evaluates branches one by
@@ -2392,7 +2385,7 @@ and a message, and exits with status 2. From Python the same `code` and
 | No browser window opens | Open the printed `open` address yourself. On a remote machine, forward the port (`ssh -L 8000:127.0.0.1:8000 host`) and use `--no-open`. |
 | No policies are listed | Register a Python factory or a saved policy specification; check any provider discovery error shown below the picker. |
 | `No trained checkpoints found.` | Register a saved specification with `--policy <spec.json>` or supply provider-owned discovery sources through Python. |
-| A checkpoint is listed but disabled | The row states what this revision cannot give it, for example `incompatible agent_player columns: checkpoint …, runtime …` or `unexplained record_token key …; classify it in managym/src/cards/token_renames.rs`. Added cards are compatible unless the checkpoint recorded exact decks and its content manifest changed. [What refuses a checkpoint](observation-and-model.md#what-a-checkpoint-is-bound-to) lists each case and its fix; otherwise run it from the revision that wrote it. |
+| A checkpoint is listed but disabled | The row gives the loader's reason, such as a different node layout or a v11 checkpoint. See [checkpoint compatibility](observation-and-model.md#what-a-checkpoint-is-bound-to). Use v0.3.4 for v11. |
 | A checkpoint shows **not recorded** for its update | No `run.json` in the listed directories records those bytes. List the run directory rather than the file alone. A run that recorded no counts for its checkpoints stays **not recorded**. |
 | `The selected opponent checkpoint is unavailable.` | The file was moved or deleted after it was listed. Restore it or choose another; Academy does not pick a replacement. |
 | `The selected policy changed; restore the pinned artifact and runner, or restart Academy and explicitly reselect the policy.` | The artifact or runner differs from the pinned Policy ID. Restore the original execution, or restart Academy and deliberately select the new entry. |
@@ -2648,17 +2641,15 @@ track across the game. See
 ### Top-level CLI and hosted policies
 
 With `manabot` installed, `managym play` uses closed decklists and the hosted
-TLA trophy policy, `w256l12-p6.2026-12-10@u1500-ema` (19.0M Scene).
-Raw play requires `manabot>=0.3.3`. To search this policy with
-`manabot>=0.3.4`, pass `--decklists open`.
+TLA trophy policy, `w256l12-p6.2026-12-10@u1500-ema` (19.0M parameters).
+To search this policy, pass `--decklists open`.
 
 ```sh
 managym play --opponent manabot --decklists open --search '{"rollouts":64,"depth":12}'
 ```
 
-On `0.3.0`–`0.3.2`, play the previous hosted v11 policy with
-`managym play --opponent tla-trophies-tau-x2-1000`. For native 64-simulation
-search, use `search-64`. It opens the decklists and needs no checkpoint.
+For native 64-simulation search, use `search-64`. It opens the decklists and
+needs no checkpoint.
 
 ```sh
 managym play --order draw --deck ur_lessons --opponent search-64
@@ -2669,7 +2660,7 @@ managym watch --bot1 heuristic --bot2 manabot
 Manabot's `managym.bots` provider caches `https://policies.manabot.gg/index.json`
 for five minutes. The catalog's `default_policy` gets the alias `manabot`.
 Other hosted policies appear by ID alongside local checkpoints. On first play,
-the provider verifies the download (73 MiB for the Scene default) against its
+the provider verifies the download (73 MiB for the default policy) against its
 SHA-256 before saving it under `~/.cache/manabot/sha256/`. After this download,
 `managym opponents --json` reports compatibility and search support from the
 cached checkpoint.
@@ -2692,7 +2683,7 @@ watch(bot1="./my_bot.py:choose", bot2="heuristic")
 
 ### Other checkpoints
 
-Any trained checkpoint is selectable in Play and in either Watch seat
+A compatible trained checkpoint is selectable in Play and in either Watch seat
 ([Play and watch a trained checkpoint](#play-and-watch-a-trained-checkpoint)).
 manabot supplies the catalog (`GET /api/opponents`) and reads checkpoints with
 its provider-owned loader. The browser sends only an opaque runtime identity: `policy:<id>`
@@ -2700,6 +2691,9 @@ as Play's opponent or in `POST /api/watch/setups/{handle}` `players`. The server
 bytes before play, refuses an incompatible or replaced file with the sentence
 the menu shows, and records the identity as the trace's `opponent_checkpoint`
 in Play and in each seat's recorded player in Watch.
+
+Use `0.3.4` to run v11 checkpoints such as the previous hosted policy,
+`tla-trophies-tau-x2-1000`.
 
 Scored candidate evaluation on the selected matchup (`uv run --extra evaluation python -m manabot.eval.head_to_head`) is described in
 [evaluation.md](evaluation.md#quick-local-evaluation).

@@ -11,7 +11,6 @@ from unittest.mock import Mock
 from blake3 import blake3
 import pytest
 
-from manabot.env.observation import ObservationSpace, column
 from manabot.semantic.text_observation import capture_text_decision, submit_response
 from manabot.sim import sim
 from manabot.verify.text_observation import reset_to_first_main
@@ -24,7 +23,6 @@ from managym.recording import (
     records_from_source,
 )
 from managym.replay import replay_failure_inputs, walk
-from tests.fixtures.observation_rows import observation_arrays
 from tests.fixtures.recorded_commands import (
     preferred_action,
     record_until_object_candidate,
@@ -260,7 +258,9 @@ def test_native_exposure_replays_external_calls_with_recorded_choosers() -> None
     assert len(list(replay)) == 1
     assert replay.stop is not None and replay.stop.status == "interrupted"
     assert replay.env.state_digest() == vector.state_digests()[0]
-    assert replay.env.decision_memory_counts() == vector.decision_memory_counts()[0]
+    [snapshot] = vector.snapshot_slots([True])
+    assert snapshot is not None
+    assert logs(replay.env) == logs(snapshot.restore())
 
 
 def logs(env: managym.Env) -> list[str]:
@@ -941,17 +941,14 @@ def test_pending_exude_toxin_x_replays_payment_and_resolution_shuffle() -> None:
     restored = cold_restore(env)
     assert_replayed_command(env, restored, command)
     before = json.loads(env.search_witness_json())["rng_continuation"]
-    space = ObservationSpace()
     for branch in (env, restored):
         for viewer in (0, 1):
             obs = branch.observation_for_player(viewer)
-            row = observation_arrays(space, obs)["stack"][0]
-            assert row[column("stack", "mana_value")] == pytest.approx(0.2)
-            assert row[column("stack", "effective_mana_value")] == pytest.approx(0.3)
             [item] = obs.stack_objects
             assert item.characteristics is not None
             assert item.characteristics.name == "Exude Toxin"
             assert item.characteristics.mana_cost.mana_value == 2
+            assert item.announced_x == 1
             assert item.effective_mana_value == 3
             wire = obs.toJSON()
             assert "effective_mana_value" not in json.loads(wire)["stack_objects"][0]

@@ -24,8 +24,8 @@ from manabot.policy.cast_timing import (
     CastTimingBucket,
     sampled_pass_timing,
 )
-from manabot.policy.game_input import PolicyRows
 from manabot.policy.returns import TrajectoryBoundaries, magnitude_quantile, quantile
+from manabot.policy.rows import PolicyRows
 from manabot.training.rollout.adaptive import AdaptiveDiagnostics
 from manabot.training.updates.health import NumericalHealth
 

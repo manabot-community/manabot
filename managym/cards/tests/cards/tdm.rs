@@ -7586,7 +7586,18 @@ fn taigam_master_opportunist_copies_suspends_and_recasts_with_haste() {
     settle(&mut s);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
     assert_eq!(time_counters(&s, card), 4);
-    encodes(&s);
+    let exiled_id = s.game().state[now(&s, card)].id.0 as i32;
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        let obs = Observation::for_player(s.game(), viewer);
+        let exiled = obs
+            .agent_cards
+            .iter()
+            .chain(&obs.opponent_cards)
+            .find(|c| c.id == exiled_id)
+            .unwrap();
+        assert_eq!(exiled.zone, ZoneType::Exile);
+        assert_eq!(exiled.counters.get("time"), Some(&4));
+    }
     let ogres = |s: &Scenario| {
         s.game()
             .state
@@ -7614,7 +7625,20 @@ fn taigam_master_opportunist_copies_suspends_and_recasts_with_haste() {
     assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
     let permanent = permanent_of(&s, card).unwrap();
     assert!(keywords(&s, permanent).has(Keyword::Haste));
-    encodes(&s);
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        let obs = Observation::for_player(s.game(), viewer);
+        assert!(obs
+            .agent_cards
+            .iter()
+            .chain(&obs.opponent_cards)
+            .all(|c| c.id != exiled_id));
+        assert!(
+            crate::support::inspect::visible_permanent(s.game(), &obs, permanent)
+                .characteristics
+                .keywords
+                .has(Keyword::Haste)
+        );
+    }
 }
 
 /// Phase #1502, CR 702.62a: each suspended card ticks down on the same upkeep.
@@ -7775,16 +7799,6 @@ fn suspended_omen_card_may_be_cast_as_its_omen_face() {
     // its owner's library instead of staying in exile.
     assert_eq!(zone_of(&s, dragon), Some(ZoneType::Library));
     assert_eq!(time_counters(&s, dragon), 0);
-}
-
-/// Both viewers' policy rows encode: effects granted to an exiled card end
-/// when it leaves exile (CR 400.7).
-fn encodes(s: &Scenario) {
-    for player in [PlayerId(0), PlayerId(1)] {
-        let observation = Observation::for_player(s.game(), player);
-        managym::agent::observation_rows::InputRows::read(&observation, &Default::default())
-            .unwrap();
-    }
 }
 
 /// CR 702.62a: only a creature spell cast from suspend gains haste.

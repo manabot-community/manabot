@@ -31,13 +31,13 @@ import numpy as np
 
 # Local imports
 from manabot.backends import resolve
+from manabot.env.decision_settings import DecisionSettings, shared_settings
 from manabot.env.env import Env
 from manabot.env.match import Match, Reward
 from manabot.infra.artifacts import fetch_etude_checkpoint
 from manabot.infra.config import RuntimeConfig, SimulationConfig
 from manabot.infra.log import getLogger, setGlobalLogLevel
 from manabot.model.world import validate_agent_setup
-from manabot.policy.game_input import GamePolicyInput, game_input
 from manabot.policy.protocol import PolicyLoader, SimulationBackend
 from manabot.sim.player import (
     DefaultPlayer,
@@ -208,18 +208,14 @@ def determine_outcome(terminated: bool, info: Mapping[str, object]) -> GameOutco
 # -----------------------------------------------------------------------------
 
 
-def _game_input(*players: Player) -> GamePolicyInput:
-    """The environment's policy input for every model player; the default when none plays.
-
-    Both seats share one environment and its mana settings, so models must agree
-    on strides, decisions and mana; the environment takes the larger row budgets.
-    """
-    spaces = [
-        player.agent.observation_space
+def _game_settings(*players: Player) -> DecisionSettings:
+    """Check the offer and mana settings both seats share in a scalar game."""
+    settings = [
+        player.agent.observation_space.settings
         for player in players
         if isinstance(player, ModelPlayer)
     ]
-    return game_input(*spaces, seat_mana=True)
+    return shared_settings(*settings, seat_mana=True)
 
 
 def simulate_models(
@@ -237,13 +233,13 @@ def simulate_models(
     sim_config = sim_config or SimulationConfig()
     player_configs = Match(sim_config.match).to_rust()
     model_players = {
-        id(player.catalog_owner): player
+        id(player.inference): player
         for player in (hero_player, villain_player)
         if isinstance(player, ModelPlayer)
     }
     for player in model_players.values():
         validate_agent_setup(player.agent, player_configs)
-    game = _game_input(hero_player, villain_player)
+    settings = _game_settings(hero_player, villain_player)
 
     num_threads = min(sim_config.num_threads, sim_config.num_games)
     logger.info(f"Starting simulation: {hero_player.name} vs {villain_player.name}")
@@ -261,7 +257,7 @@ def simulate_models(
     def run_worker(thread_id: int) -> None:
         env = Env(
             Match(sim_config.match),
-            game,
+            settings,
             Reward(sim_config.reward),
             enable_profiler=True,
         )
@@ -288,7 +284,7 @@ def simulate_models(
     with ExitStack() as scopes:
         # Workers must finish using their catalogs before inference scopes close.
         for player in model_players.values():
-            scopes.enter_context(player.catalog_scope())
+            scopes.enter_context(closing(player.inference))
         pool = scopes.enter_context(ThreadPoolExecutor(max_workers=num_threads))
         scopes.callback(stopped.set)
         pending = {pool.submit(run_worker, i) for i in range(num_threads)}
@@ -360,7 +356,7 @@ def _simulate_game(
         seat = env.last_raw_obs.agent.player_index
         player = hero_player if seat == 0 else villain_player
         action = (
-            player.get_action(obs, space=env.obs_space, engine=env._engine)
+            player.get_action(env._engine)
             if isinstance(player, ModelPlayer)
             else player.get_action(obs)
         )
@@ -390,7 +386,7 @@ def load_player(model_str: str, *, backend: PolicyLoader | None = None) -> Playe
         record = CheckpointRecord.model_validate_json(path.read_bytes())
         with tempfile.TemporaryDirectory(prefix="manabot-policy-") as directory:
             policy_path = fetch_etude_checkpoint(
-                record.artifact, Path(directory) / "policy.pt"
+                record.artifact, Path(directory) / "policy.safetensors"
             )
             agent, _ = backend.load_policy(str(policy_path))
     else:

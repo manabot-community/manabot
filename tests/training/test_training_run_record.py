@@ -22,34 +22,33 @@ from etude.train.tracking import Stopped, track
 import pytest
 import torch
 
-from manabot.backends.torch.checkpoint import load_checkpoint
+from manabot.backends.torch.checkpoint import load_policy
 from manabot.backends.torch.learner import Learner
-from manabot.backends.torch.policy import ActorCritic
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.belief.deck_hypothesis import (
     DeckBeliefTraining,
     read_deck_hypothesizer_metadata,
 )
 from manabot.env.match import Match
-from manabot.env.observation import ObservationSpace
-from manabot.infra.config import ModelConfig, ObservationConfig, RewardConfig
+from manabot.infra.config import RewardConfig
 from manabot.infra.identity import canonical_json, canonical_sha256, file_sha256
 from manabot.infra.run_settings import RunSettings
 from manabot.infra.source import source_commit, source_dirty
 from manabot.policy.checkpoint import (
-    PolicyCheckpoint,
     read_safetensor_metadata,
     read_safetensors,
     write_safetensors,
 )
+from manabot.policy.config import PolicyConfig
+from manabot.policy.rows import PolicySpace
 from manabot.recipes.builders import gray_ogre_self_play
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import (
     DampedPolicyLearning,
-    IterationSchedule,
     Kickstart,
     LearnerDecisionSchedule,
     Learning,
+    WsdSchedule,
 )
 from manabot.training.loops import self_play as loop
 from manabot.training.loops.self_play import CLOCKS, Counts, SelfPlay, self_play
@@ -64,8 +63,8 @@ from manabot.training.rollout.snapshots import (
 from manabot.training.state import policy_sources, run_record, training_setup
 from manabot.training.state.learner_checkpoint import AdmittedLearner
 from manabot.training.state.policy_sources import learner_digest
-from managym import WORLD_SETUP, Deck
-from tests.fixtures.self_play import train
+from managym import Deck
+from tests.fixtures.self_play import latest, train
 from tests.fixtures.training_records import recording
 
 SEED = 197
@@ -83,27 +82,92 @@ def record_settings(
     )
 
 
-def test_decision_horizon_stays_out_of_update_horizon(tmp_path: Path) -> None:
-    schedule = LearnerDecisionSchedule(transitions=16_000)
-    settings = record_settings(
-        DampedPolicyLearning(gradient="damped_policy", decision_schedule=schedule)
+# compatibility: remove in 0.5.0 (0.3.4 inactive resume clocks)
+def test_resume_explicit_034_decision_schedules(tmp_path: Path) -> None:
+    schedule = LearnerDecisionSchedule(transitions=32)
+    learning = DampedPolicyLearning(
+        gradient="damped_policy",
+        decision_schedule=schedule,
+        warmup_transitions=4,
+        wsd_schedule=WsdSchedule(
+            peak_lr=1e-3, final_lr=1e-4, decay_start_transitions=4, decay_transitions=16
+        ),
+        kickstart=Kickstart(policy_weight=0.2, fade_transitions=24),
     )
+    teacher = train(tmp_path / "teacher", record_settings(), updates=1)
+    settings = record_settings(learning).model_copy(update={"teacher": teacher})
     train(tmp_path, settings, updates=1)
+
     attempt = tmp_path / "out/runs/test/portable/_training/attempts/0.json"
     record = json.loads(attempt.read_bytes())
+    saved = record["settings"]["learning"]
+    current = learning.model_dump(mode="json")
     assert record["horizon"] is None
-    assert record["settings"]["learning"]["decision_schedule"] == schedule.model_dump()
+    assert saved["decision_schedule"] == schedule.model_dump()
+    assert saved == current
+
+    # Both receipts in 0.3.4 included the unused update clocks.
+    saved.update(iteration_schedule=None, warmup_updates=0)
+    saved["wsd_schedule"].update(decay_start_update=None, decay_updates=None)
+    saved["kickstart"]["fade_updates"] = None
+    original = canonical_json(record)
+    attempt.write_bytes(original)
+    folder = latest(tmp_path).path
+    state_path = folder / "state.json"
+    state = json.loads(state_path.read_bytes())
+    state["extra"]["learning"] = saved
+    state_path.write_bytes(canonical_json(state))
+
+    # Even inert fields are covered by the digest of the original counts.
+    with pytest.raises(ValueError, match="counts_sha256.*damaged or mixed"):
+        train(tmp_path, settings, updates=2, resume=True)
+    weights = folder / "learner.safetensors"
+    arrays, header = read_safetensors(weights)
+    header["counts_sha256"] = canonical_sha256(state["extra"])
+    write_safetensors(weights, arrays, header)
+
+    train(tmp_path, settings, updates=2, resume=True)
+    resumed = latest(tmp_path)
+    assert resumed.record.at["updates"] == 2
+    assert resumed.record.extra is not None
+    assert resumed.record.extra["learning"] == current
+    metadata = read_safetensor_metadata(resumed.path / "learner.safetensors")
+    assert metadata["counts_sha256"] == canonical_sha256(resumed.record.extra)
+    assert attempt.read_bytes() == original
+
+
+@pytest.mark.parametrize(
+    ("schedule", "field", "value"),
+    [
+        (None, "iteration_schedule", {"steps": 10, "reference_steps": 10000}),
+        (None, "warmup_updates", 1),
+        (None, "warmup_updates", False),
+        ("wsd_schedule", "decay_start_update", 1),
+        ("wsd_schedule", "decay_updates", 3),
+        ("kickstart", "fade_updates", 5),
+        ("kickstart", "fade_transitions", 6),
+    ],
+)
+def test_resume_rejects_schedule_mismatch(
+    schedule: str | None, field: str, value: object
+) -> None:
+    learning = DampedPolicyLearning(
+        gradient="damped_policy",
+        wsd_schedule=WsdSchedule(peak_lr=1e-3, final_lr=1e-4),
+        kickstart=Kickstart(fade_transitions=5),
+    )
+    saved = learning.model_dump(mode="json")
+    target = saved if schedule is None else saved[schedule]
+    target[field] = value
+    with pytest.raises(ValueError, match="resumed learning settings differ"):
+        loop.resume_learning(saved, learning.model_dump(mode="json"))
 
 
 @pytest.mark.parametrize("implicit_clocks", [False, True])
 def test_run_record_preserves_settings_and_records_effective_targets(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, implicit_clocks: bool
 ) -> None:
-    settings = record_settings(
-        DampedPolicyLearning(
-            gradient="damped_policy", iteration_schedule=IterationSchedule(steps=800)
-        )
-    )
+    settings = record_settings()
     out = tmp_path / "out"
     monkeypatch.setenv("ETUDE_HOME", str(tmp_path / "etude"))
     monkeypatch.setenv("ETUDE_EXPERIMENT", "test")
@@ -124,30 +188,16 @@ def test_run_record_preserves_settings_and_records_effective_targets(
     assert config["etude_run"] == address
     assert config["started_at_update"] == 0
     assert config["backend"] == "torch" and config["seed"] == SEED
-    assert config["collection_inference"] == {
-        "backend": "torch",
-        "device": "cpu",
-        "precision": "float32",
-        "compiled": False,
-        "layout": {
-            "bucketed_shapes": True,
-            "attention": "used_columns",
-            "facts": "padded",
-        },
-    }
+    assert "collection_inference" not in config
     assert config["kind"] == "smoke" and config["recipe"] == "test"
     assert config["learner_digest"] == learner_digest(settings)
-    assert config["horizon"] == 800
+    assert config["horizon"] is None
     assert config["reward"] == RewardConfig().model_dump(mode="json")
     resolved = config["settings"]
-    assert resolved.keys() == SelfPlay.model_fields.keys() - {
-        "world",
-        "match",
-        "decisions",
-    }
+    assert resolved == run_record.resolved_settings(settings)
     assert resolved["run_settings"].keys() == RunSettings.model_fields.keys()
-    assert resolved["model"].keys() == ModelConfig.model_fields.keys()
-    assert resolved["observation"].keys() == ObservationConfig.model_fields.keys()
+    assert resolved["scene"] == settings.model_dump(mode="json")["policy"]
+    assert resolved["decisions"] == settings.decisions.model_dump(mode="json")
     assert resolved["learning"].keys() == DampedPolicyLearning.model_fields.keys()
     assert resolved["checkpoint_learner"] is True
     assert resolved["collection_rows"] is None
@@ -160,10 +210,10 @@ def test_run_record_preserves_settings_and_records_effective_targets(
         "games_per_stream": settings.games_per_stream,
         "matchup_curriculum": settings.matchup_curriculum,
     }
-    assert resolved["model"]["attention_qk_norm"] is True
     assert resolved["learning"]["logit_z_loss"] == 1e-4
-    assert resolved["observation"]["max_stack_objects"] == 32
-    assert SelfPlay.model_validate(resolved | {"match": match}) == settings
+    assert (
+        SelfPlay.model_validate(resolved | {"match": match}, by_alias=True) == settings
+    )
     attempt = json.loads((records / "attempts/0.json").read_bytes())
     assert attempt == {
         key: value for key, value in config.items() if key != "started_at_update"
@@ -229,7 +279,6 @@ def test_run_record_recovers_after_each_admission_write(
                 decks=(Deck({"Mountain": 8, "Gray Ogre": 8}),),
                 sampling="uniform-independent-v1",
             ),
-            "model": base.model.model_copy(update={"world": WORLD_SETUP}),
         }
     )
     out = tmp_path / "out"
@@ -284,20 +333,16 @@ def test_run_record_recovers_after_each_admission_write(
         attempt_bytes = attempt_path.read_bytes()
         for changed, refusal in (
             (
-                {
-                    "model": settings.model.model_copy(
-                        update={"attention_qk_norm": False}
-                    )
-                },
-                "attention_qk_norm: True -> False",
+                {"policy": PolicyConfig(32, 2, 1)},
+                "saved policy architecture differs",
             ),
             (
                 {
-                    "observation": settings.observation.model_copy(
-                        update={"max_stack_objects": 40}
+                    "decisions": settings.decisions.model_copy(
+                        update={"max_actions": 40}
                     )
                 },
-                "saved observation config differs",
+                "saved decision settings differ",
             ),
             (
                 {
@@ -563,7 +608,7 @@ def test_run_record_identifies_caller_snapshot_requirements(
     settings = gray_ogre_self_play(horizon=1).model_copy(update={"snapshot": config})
 
     def vector(
-        space: ObservationSpace, match: Match, streams: int, seed: int
+        space: PolicySpace, match: Match, streams: int, seed: int
     ) -> RecordedSnapshotVector:
         return RecordedSnapshotVector(num_envs=streams, seed=seed, threads=1)
 
@@ -629,7 +674,6 @@ def test_sampled_run_records_rehydrate_exact_populations(
             update={
                 "match": None,
                 "deck_source": source,
-                "model": base.model.model_copy(update={"world": WORLD_SETUP}),
                 "batch_closure": "exact-quota",
                 "transitions": 4,
             }
@@ -664,7 +708,9 @@ def test_sampled_run_records_rehydrate_exact_populations(
         restored = UniformDecks.model_validate_json((out / ref["path"]).read_bytes())
         assert restored == source and restored.digest == ref["digest"]
         assert (
-            SelfPlay.model_validate(config["settings"] | {"deck_source": restored})
+            SelfPlay.model_validate(
+                config["settings"] | {"deck_source": restored}, by_alias=True
+            )
             == settings
         )
         attempt = json.loads((records / "attempts/0.json").read_bytes())
@@ -684,7 +730,6 @@ def test_retry_repairs_the_retained_roster(tmp_path: Path, corruption: str) -> N
         update={
             "match": None,
             "deck_source": source,
-            "model": base.model.model_copy(update={"world": WORLD_SETUP}),
             "batch_closure": "exact-quota",
             "transitions": 4,
         }
@@ -794,7 +839,7 @@ def test_retry_uses_the_first_committed_warm_start(
     assert not config.exists()
 
     policy.unlink()
-    published = load_checkpoint(milestone)[0].state_dict()
+    published = load_policy(milestone)[0].state_dict()
     create = loop.create
 
     def check_initial_weights(
@@ -802,9 +847,9 @@ def test_retry_uses_the_first_committed_warm_start(
         *,
         seed: int,
         fork: AdmittedLearner | None = None,
-    ) -> tuple[Learner[ActorCritic | ScenePolicy], ActorCritic | ScenePolicy | None]:
+    ) -> tuple[Learner[Policy], Policy | None]:
         learner, ema = create(settings, seed=seed, fork=fork)
-        assert isinstance(learner.agent, ActorCritic)
+        assert isinstance(learner.agent, Policy)
         torch.testing.assert_close(
             learner.agent.state_dict(), published, rtol=0, atol=0
         )
@@ -862,7 +907,7 @@ def test_continued_child_uses_inputs_bound_to_the_inherited_save(
             "pretrained": start,
             "teacher": teacher,
             "learning": learning.model_copy(
-                update={"kickstart": Kickstart(policy_weight=0.2, fade_updates=4)}
+                update={"kickstart": Kickstart(policy_weight=0.2, fade_transitions=4)}
             ),
         }
     )
@@ -893,7 +938,8 @@ def test_continued_child_uses_inputs_bound_to_the_inherited_save(
     assert "buffers" not in header
     assert saved["extra"]["producing_run"] == parent.id
     assert header["counts_sha256"] == canonical_sha256(saved["extra"])
-    assert inputs["policy_input"]["readings"] and inputs["policy_input"]["buffers"]
+    assert inputs["policy_input"]["scene"]
+    assert inputs["policy_input"]["readings"] == inputs["policy_input"]["buffers"] == {}
 
     child_out = track / "test/child/out"
     copytree(parent_out, child_out)
@@ -916,9 +962,6 @@ def test_continued_child_uses_inputs_bound_to_the_inherited_save(
     child_save = child_out / "state" / save.name
     child_weights = child_save / "learner.safetensors"
     if save_format != "setup":
-        saved["extra"].pop("producing_run")
-        saved["extra"]["readings"] = inputs["policy_input"]["readings"]
-        header["buffers"] = canonical_json(inputs["policy_input"]["buffers"]).decode()
         if save_format == "legacy-save":
             del saved["extra"]["inputs_sha256"]
             del header["inputs"]
@@ -938,9 +981,10 @@ def test_continued_child_uses_inputs_bound_to_the_inherited_save(
         (child_save / "state.json").write_text(json.dumps(saved))
         header["counts_sha256"] = canonical_sha256(saved["extra"])
         write_safetensors(child_weights, arrays, header)
-        assert train_child(create=True).name == "00000002-ema.safetensors"
-        attempt = json.loads((records / "attempts/1.json").read_bytes())
-        assert attempt["inputs"] == {**inputs, "snapshot": {}}
+        with pytest.raises(ValueError, match="v0.3.4"):
+            train_child(create=True)
+        assert not records.exists()
+        assert (child_out / "state/current.json").read_bytes() == inherited
         return
 
     write_safetensors(child_weights, arrays, {**header, "inputs": "{}"})
@@ -1064,7 +1108,7 @@ def test_fresh_iteration_retains_local_policy_once_for_both_roles(
             "pretrained": policy,
             "teacher": policy,
             "learning": settings.learning.model_copy(
-                update={"kickstart": Kickstart(policy_weight=0.1, fade_updates=1)}
+                update={"kickstart": Kickstart(policy_weight=0.1, fade_transitions=1)}
             ),
         }
     )
@@ -1109,32 +1153,32 @@ def test_run_record_retains_the_exact_raw_and_ema_inputs(
     copyfile(raw, staging / "teacher")
     replacement = raw.with_name("00000000-raw.safetensors")
     loaded: dict[str, str] = {}
-    load_policy = loop.load_published_policy
+    create = loop.create
 
-    def replace_before_loading(
-        settings: SelfPlay,
-        space: ObservationSpace,
-        *,
-        role: Literal["pretrained", "teacher"],
-        source: Path | PolicyCheckpoint,
-    ) -> ActorCritic:
-        # Replace the caller's path after admission but before either load.
-        new_file = staging / f"{role}-replacement"
-        copyfile(replacement, new_file)
-        new_file.replace(staging / ("start" if role == "pretrained" else "teacher"))
-        assert isinstance(source, Path)
-        loaded[role] = file_sha256(source)
-        return load_policy(settings, space, role=role, source=source)
+    def replace_before_loading(settings: SelfPlay, *, seed: int, fork=None):
+        # Replace the caller's paths after admission but before either load.
+        for role, source in (
+            ("pretrained", settings.pretrained),
+            ("teacher", settings.teacher),
+        ):
+            new_file = staging / f"{role}-replacement"
+            copyfile(replacement, new_file)
+            new_file.replace(staging / ("start" if role == "pretrained" else "teacher"))
+            assert source is not None
+            loaded[role] = file_sha256(source)
+        return create(settings, seed=seed, fork=fork)
 
     monkeypatch.setenv("ETUDE_RUN", "consumer")
     with monkeypatch.context() as patch, track(clocks=CLOCKS, strict=True) as run:
-        patch.setattr(loop, "load_published_policy", replace_before_loading)
+        patch.setattr(loop, "create", replace_before_loading)
         warm = settings.model_copy(
             update={
                 "pretrained": run.input("start"),
                 "teacher": run.input("teacher"),
                 "learning": settings.learning.model_copy(
-                    update={"kickstart": Kickstart(policy_weight=0.1, fade_updates=1)}
+                    update={
+                        "kickstart": Kickstart(policy_weight=0.1, fade_transitions=1)
+                    }
                 ),
             }
         )
@@ -1145,8 +1189,8 @@ def test_run_record_retains_the_exact_raw_and_ema_inputs(
     config = json.loads((records / "config.json").read_bytes())
     attempt = json.loads((records / "attempts/0.json").read_bytes())
     assert attempt["inputs"] == config["inputs"]
-    initial, _ = load_checkpoint(str(out / "policies/00000000-raw.safetensors"))
-    expected, _ = load_checkpoint(str(ema))
+    initial, _ = load_policy(str(out / "policies/00000000-raw.safetensors"))
+    expected, _ = load_policy(str(ema))
     for name, tensor in expected.state_dict().items():
         torch.testing.assert_close(initial.state_dict()[name], tensor, rtol=0, atol=0)
     for role, policy in (("pretrained", ema), ("teacher", raw)):
@@ -1221,7 +1265,7 @@ def test_fresh_iteration_trains_and_publishes_deck_belief(tmp_path: Path) -> Non
     )
     settings = SelfPlay(
         deck_source=source,
-        model=ModelConfig(hidden_dim=16, num_attention_heads=2, world=WORLD_SETUP),
+        policy=PolicyConfig(16, 2, 1),
         learning=Learning(horizon=1, epochs=1, minibatches=1),
         streams=2,
         transitions=16,

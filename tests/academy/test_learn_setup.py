@@ -7,9 +7,9 @@ from pathlib import Path
 import pytest
 
 from conformance.authority_probe import ConformanceGameSession
+from manabot.env.decision_settings import DecisionSettings
 from manabot.env.env import Env
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace
 from manabot.infra.config import MatchConfig, RewardConfig
 import managym
 from managym.academy import server
@@ -37,7 +37,6 @@ def test_session_reveal_evidence_uses_definition_identity(tmp_path: Path) -> Non
             "expected_revision": frame["revision"],
             "prompt_id": frame["prompt"]["id"],
             "offer_id": offer["id"],
-            "answers": [],
         }
     )
     assert result["status"] == "accepted"
@@ -88,7 +87,7 @@ def test_session_manabot_and_stored_root_agree(tmp_path: Path, reverse: bool) ->
             CURATED_PACK.semantic_pack_key, *decks, hero="Hero", villain="Villain"
         )
     )
-    env = Env(match, ObservationSpace(), Reward(RewardConfig()), seed=0)
+    env = Env(match, DecisionSettings(), Reward(RewardConfig()), seed=0)
     env.reset(seed=0)
     witness = session.env.search_witness_json()
     training_witness = env._engine.search_witness_json()
@@ -246,7 +245,6 @@ def test_checked_demo_uses_normal_commands_and_viewer_safe_projection(
         "expected_revision": frame["revision"],
         "prompt_id": frame["prompt"]["id"],
         "offer_id": offer["id"],
-        "answers": [],
     }
     result = session.hero_command(command)
     assert result["status"] == "accepted"

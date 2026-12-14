@@ -157,7 +157,6 @@ function passPriorityOffer(): InteractionOffer {
     source: null,
     label: 'Pass priority',
     help: null,
-    choices: [],
     confirm_label: 'Pass priority',
     action_type: 'PRIORITY_PASS_PRIORITY',
     focus: [],

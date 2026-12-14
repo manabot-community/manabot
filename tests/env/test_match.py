@@ -165,8 +165,8 @@ def test_custom_setup_does_not_infer_sideboard():
 
 
 def test_reset_after_terminal_reuses_replacement_sideboards():
+    from manabot.env.decision_settings import DecisionSettings
     from manabot.env.env import Env
-    from manabot.env.observation import ObservationSpace
     from manabot.infra.config import MatchConfig
 
     first = Match(MatchConfig(hero_deck={"Island": 8}, villain_deck={"Mountain": 8}))
@@ -178,7 +178,7 @@ def test_reset_after_terminal_reuses_replacement_sideboards():
             villain_sideboard={"Island": 1},
         )
     ).swapped()
-    env = Env(first, ObservationSpace(), Reward(RewardConfig()), seed=0)
+    env = Env(first, DecisionSettings(), Reward(RewardConfig()), seed=0)
     env.reset(options={"match": replacement})
     witness = env._engine.search_witness_json()
     for _ in range(100):

@@ -13,10 +13,7 @@ use crate::support::{
 };
 use managym::state::card::SpellProfile;
 use managym::{
-    agent::{
-        action::ActionSpaceKind, observation::Observation,
-        observation_encoder::ObservationEncoderConfig, observation_rows::InputRows,
-    },
+    agent::{action::ActionSpaceKind, observation::Observation},
     flow::turn::StepKind,
     state::{
         card::Keyword,
@@ -62,11 +59,7 @@ fn beorn_adds_bear_and_keeps_trample_after_kellan_replaces_types() {
         // Clone an actual priority boundary, preserving input and pending offers.
         let fork = s.game().clone();
         let obs = Observation::for_player(s.game(), PlayerId(0));
-        let config = ObservationEncoderConfig::default();
-        assert_eq!(
-            InputRows::read(&obs, &config).unwrap(),
-            InputRows::read(&Observation::for_player(&fork, PlayerId(0)), &config).unwrap()
-        );
+        assert_eq!(obs, Observation::for_player(&fork, PlayerId(0)));
     }
 }
 
@@ -1258,10 +1251,7 @@ fn flameshape_and_foretold_slots_stay_disjoint_when_resampled() {
     }
 }
 
-/// A visible Flameshape card's permission reaches its controller's policy
-/// input as a program naming its face-down and conditional terms, its JSON
-/// round trip and the semantic text; the opponent sees neither the card nor
-/// the program.
+/// Only the controller sees the terms of a face-down Flameshape grant.
 #[test]
 fn flameshape_permission_terms_reach_the_policy_input() {
     use crate::support::{
@@ -1269,11 +1259,7 @@ fn flameshape_permission_terms_reach_the_policy_input() {
         inspect::now,
         play::{cast_card, cast_profile},
     };
-    use managym::{
-        agent::{observation_encoder::PLAY_GRANT, observation_layout::fact},
-        cards::tokens::name_value,
-        state::{player::ManaPayment, zone::ZoneType},
-    };
+    use managym::state::{player::ManaPayment, zone::ZoneType};
     let mut s = five_color_setup(&["Gandalf, Goblins' Bane", "Lightning Strike"]);
     s.game_mut().mana_payment[0] = ManaPayment::Auto;
     let gandalf = move_from_library(&mut s, 0, "Gandalf, Goblins' Bane", ZoneType::Hand);
@@ -1285,24 +1271,6 @@ fn flameshape_permission_terms_reach_the_policy_input() {
     let strike = now(&s, top[0]);
     let id = s.game().state[strike].id.0 as i32;
 
-    let grant_details = |viewer: usize| {
-        let observation = Observation::for_player(s.game(), PlayerId(viewer));
-        let input = InputRows::read(&observation, &ObservationEncoderConfig::default()).unwrap();
-        input
-            .rows("facts")
-            .into_iter()
-            .filter(|row| {
-                let id = ((row[fact::ID_HIGH] as u32) << 16) | row[fact::ID_LOW] as u32;
-                id == name_value(PLAY_GRANT) as u32
-            })
-            .map(|row| {
-                (
-                    row[fact::OBJECT],
-                    ((row[fact::DETAIL_HIGH] as u32) << 16) | row[fact::DETAIL_LOW] as u32,
-                )
-            })
-            .collect::<Vec<_>>()
-    };
     let owner = Observation::for_player(s.game(), PlayerId(0));
     let card = owner.agent_cards.iter().find(|card| card.id == id).unwrap();
     let permission = &card.cast_permissions[0];
@@ -1312,22 +1280,11 @@ fn flameshape_permission_terms_reach_the_policy_input() {
     assert!(condition.contains("Wizard"), "{condition}");
     let restored: Observation = serde_json::from_str(&owner.to_json()).unwrap();
     assert_eq!(restored.to_json(), owner.to_json());
-
-    // Only the Flameshape cards carry face-down programs here.
-    let face_down = name_value("face_down") as u32;
-    let details: Vec<u32> = grant_details(0)
-        .into_iter()
-        .map(|(_, detail)| detail)
-        .collect();
-    for name in ["face_down", "condition", "play_lands", condition.as_str()] {
-        assert!(
-            details.contains(&(name_value(name) as u32)),
-            "{name} in the grant program"
-        );
-    }
-    assert!(grant_details(1)
+    let opponent = Observation::for_player(s.game(), PlayerId(1));
+    assert!(opponent
+        .opponent_cards
         .iter()
-        .all(|(_, detail)| *detail != face_down));
+        .all(|card| card.id != id && card.cast_permissions.iter().all(|grant| !grant.face_down)));
 }
 
 /// Flameshape offers both faces of a modal card at their normal price and
@@ -8773,11 +8730,7 @@ fn inside_information_exiles_opponent_top_x_plays_lands_and_pays_life_with_taxes
         inspect::{can_cast, has_action, now, top_spell, zone_of},
         play::{cast_card, choose, play_land, spend_colorless, target_opponent},
     };
-    use managym::{
-        agent::{action::Action, observation_encoder::PLAY_GRANT, observation_layout::fact},
-        cards::tokens::name_value,
-        state::zone::ZoneType,
-    };
+    use managym::{agent::action::Action, state::zone::ZoneType};
 
     let mut s = five_color_setup(&[
         "Inside Information",
@@ -8816,12 +8769,14 @@ fn inside_information_exiles_opponent_top_x_plays_lands_and_pays_life_with_taxes
     };
 
     let observation = Observation::for_player(s.game(), PlayerId(0));
-    let rows = InputRows::read(&observation, &ObservationEncoderConfig::default()).unwrap();
-    assert!(rows.rows("facts").iter().any(|row| {
-        let id = ((row[fact::ID_HIGH] as u32) << 16) | row[fact::ID_LOW] as u32;
-        let detail = ((row[fact::DETAIL_HIGH] as u32) << 16) | row[fact::DETAIL_LOW] as u32;
-        id == name_value(PLAY_GRANT) as u32 && detail == name_value("pay_life") as u32
-    }));
+    for object in [bolt, ogre, angel, comet] {
+        let card = observation
+            .opponent_cards
+            .iter()
+            .find(|c| c.id == s.game().state[object].id.0 as i32)
+            .unwrap();
+        assert!(card.cast_permissions.iter().any(|grant| grant.pay_life));
+    }
 
     s.game_mut().state.players[0].life = 4;
     s.game_mut().scenario_refresh_priority().unwrap();

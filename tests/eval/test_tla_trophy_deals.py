@@ -68,15 +68,15 @@ def test_evaluation_environment_hashes_playing_code(
         "manabot/eval/tla_control.py",
         "manabot/eval/card_schedule.py",
         "manabot/backends/README.md",
-        "manabot/scene/collection.py",
+        "manabot/training/rollout/collection.py",
     ):
         changed_source = root / source
         assert scorer_identity() == (environment, match_key), source
     for source in (
-        "manabot/backends/torch/facts.py",
-        "manabot/backends/torch/shared_effects.py",
+        "manabot/backends/torch/policy.py",
+        "manabot/policy/rows.py",
         "manabot/recipes/limited_pools.py",
-        "manabot/scene/input.py",
+        "manabot/policy/input.py",
         "manabot/eval/tla_trophy_deals.py",
         "manabot/eval/vector.py",
         "manabot/eval/pairing.py",
@@ -199,8 +199,6 @@ def test_worker_keeps_corpus_positions_and_records_the_selected_policy_target(
     monkeypatch.setattr(limited_pools.managym, "unsupported_cards", unsupported_cards)
     target: EvalTarget = "cpu"
     caches = {"cpu": agents.policy_cache("cpu"), "mlx": agents.policy_cache("mlx")}
-    # Scoring is injected, so the scheduled remote refs need no delivery.
-    monkeypatch.setattr(batch_play, "match_checkpoints", lambda _: ())
     monkeypatch.setattr(batch_play, "select_device", lambda _device, **_: target)
     monkeypatch.setattr(agents, "_worker_policies", caches.__getitem__)
     played: list[str] = []

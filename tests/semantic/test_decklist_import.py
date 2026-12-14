@@ -14,20 +14,19 @@ from typer.testing import CliRunner
 from manabot import cli
 from manabot.backends.torch.checkpoint import (
     BACKEND as TORCH_BACKEND,
-    load_checkpoint,
-    save_checkpoint,
+    load_policy,
+    save_policy,
 )
-from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.policy import Policy
 from manabot.env.match import Match
-from manabot.env.observation import ObservationSpace
 from manabot.infra.config import (
     MatchConfig,
-    ModelConfig,
     RuntimeConfig,
     SimulationConfig,
 )
 from manabot.model.world import validate_agent_setup
-from manabot.policy.protocol import Backend
+from manabot.policy.protocol import SimulationBackend
+from manabot.policy.rows import PolicySpace
 from manabot.sim import sim
 from manabot.sim.player import ModelPlayer
 from manabot.sim.sim import load_player, simulate_models
@@ -108,7 +107,7 @@ def test_sim_cli_preserves_overrides_with_optional_deck_files(
     configs: list[SimulationConfig] = []
 
     def capture(
-        config: SimulationConfig, runtime: RuntimeConfig, *, backend: Backend
+        config: SimulationConfig, runtime: RuntimeConfig, *, backend: SimulationBackend
     ) -> None:
         assert backend is TORCH_BACKEND
         configs.append(config)
@@ -157,13 +156,11 @@ def test_retained_sources_reject_tampering_and_follow_seat_swaps() -> None:
     assert swapped.hero_deck == config.villain_deck
 
 
-def _untrained(path: Path, pack: str = PACK, **binding: object) -> None:
+def _untrained(path: Path, **binding: object) -> None:
     torch.set_num_threads(1)
-    space = ObservationSpace()
-    agent = ActorCritic(
-        space, ModelConfig(hidden_dim=8, num_attention_heads=2, world=pack)
-    )
-    save_checkpoint(agent, space, path, **binding)
+    space = PolicySpace()
+    agent = Policy(16, 2, depth=1, space=space)
+    save_policy(agent, space, path, **binding)
 
 
 class _RecordingModel(ModelPlayer):
@@ -176,18 +173,9 @@ class _RecordingModel(ModelPlayer):
         self.actions = 0
         self.errors: list[Exception] = []
 
-    def get_action(
-        self,
-        obs: managym.Observation,
-        *,
-        space: ObservationSpace | None = None,
-        engine: managym.Env | None = None,
-        blank_decision_memory: bool = False,
-    ) -> int:
+    def get_action(self, engine: managym.Env) -> int:
         try:
-            action = super().get_action(
-                obs, space=space, engine=engine, blank_decision_memory=blank_decision_memory
-            )
+            action = super().get_action(engine)
         except Exception as error:
             self.errors.append(error)
             raise
@@ -200,7 +188,7 @@ def test_decklist_world_checkpoint_simulates_imported_files(tmp_path: Path) -> N
     hero.write_text(HERO)
     villain.write_text(VILLAIN)
     match = MatchConfig.from_import(*_import_files(hero, villain))
-    world = tmp_path / "world.pt"
+    world = tmp_path / "world.safetensors"
     _untrained(world, player_configs=None)
     model = _RecordingModel(world)
     config = SimulationConfig(
@@ -222,13 +210,12 @@ def test_decklist_setup_bound_checkpoint_rejects_imported_files(
     tmp_path: Path, pack: str, decks: tuple[str, str]
 ) -> None:
     match = _imported_match()
-    path = tmp_path / "authored.pt"
+    path = tmp_path / "authored.safetensors"
     _untrained(
         path,
-        pack,
         player_configs=[managym.authored_deck_setup(pack, key) for key in decks],
     )
-    agent, _ = load_checkpoint(str(path))
+    agent, _ = load_policy(str(path))
     players = Match(match).to_rust()
     rejected = "outside checkpoint|setup differs"
     with pytest.raises(ValueError, match=rejected):

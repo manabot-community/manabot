@@ -11,18 +11,17 @@ import torch
 
 from manabot.backends.torch.collection import CollectionSession
 from manabot.backends.torch.learner import Learner
-from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.policy import Policy
 from manabot.backends.torch.rollout import AdmittedRollout
+from manabot.env.decision_settings import DecisionSettings
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace
 from manabot.infra.config import (
     MatchConfig,
-    ModelConfig,
-    ObservationConfig,
     RewardConfig,
 )
 from manabot.policy import returns
 from manabot.policy.prepare import Prepared
+from manabot.policy.rows import PolicySpace
 from manabot.training.learning import DampedPolicyLearning, Learning
 from manabot.training.rollout.actions import ActionRows
 from manabot.training.rollout.collection import (
@@ -39,8 +38,9 @@ from manabot.training.updates.targets import (
     grouped_roots,
 )
 from manabot.verify.games import INTERACTIVE_DECK
+from tests.fixtures.rollout_inputs import small_agent
+from tests.fixtures.scripted_decisions import ScriptedGames
 from tests.training.test_snapshot_rollouts import replay_root
-from tests.training.test_two_seat_learning import ScriptedGames
 
 Layout = Literal["complete", "one-seat-quota", "two-seat-quota", "snapshot"]
 Rule = Literal["ppo", "damped-scalar", "damped-wdl"]
@@ -58,19 +58,14 @@ def bounded_torch() -> Iterator[None]:
         torch.set_num_threads(threads)
 
 
-def collect_case(layout: Layout, rule: Rule) -> tuple[ActorCritic, RolloutBatch]:
-    space = ObservationSpace(ObservationConfig(max_actions=64))
-    agent = ActorCritic(
-        space,
-        ModelConfig(
-            attention_on=False,
-            hidden_dim=8,
-            value_kind="categorical_wdl" if rule == "damped-wdl" else "scalar",
-        ),
+def collect_case(layout: Layout, rule: Rule) -> tuple[Policy, RolloutBatch]:
+    space = PolicySpace(DecisionSettings(max_actions=64))
+    agent = small_agent(
+        space, kind="categorical_wdl" if rule == "damped-wdl" else "scalar"
     )
     starts = None
     if layout == "snapshot":
-        recipe, _ = replay_root(space)
+        recipe, _ = replay_root()
         match = Match(recipe.match)
         starts = [
             SnapshotBranch(7, recipe, horizon=h, branch_group_id=9, branch_index=i)
@@ -218,7 +213,7 @@ def test_credit_drives_the_update_in_rollout_order(layout: Layout, rule: Rule) -
         learner: Learner,
         admitted: AdmittedRollout,
         learning: Learning | DampedPolicyLearning,
-        bootstrap_agent: ActorCritic | None,
+        bootstrap_agent: Policy | None,
     ) -> BatchTargets:
         targets = compute_batch_targets(learner, admitted, learning, bootstrap_agent)
         used_targets.append(targets)

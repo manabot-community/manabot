@@ -2432,12 +2432,6 @@ mod tests {
 
     #[test]
     fn external_token_in_library_is_omitted_from_definition_counts() {
-        use crate::agent::{
-            observation_encoder::{encode_rows, ObservationEncoderConfig},
-            observation_layout::observation_layout,
-            observation_rows::PackedRows,
-        };
-
         let mut setup = setup();
         setup.decklists = DecklistMode::Open;
         let mut decision = fixture().remove("stack").unwrap();
@@ -2470,13 +2464,10 @@ mod tests {
                 .as_ref()
                 .unwrap()
                 .contains_key(&anonymous));
-            let mut rows = PackedRows::new(&observation_layout(false));
-            encode_rows(
-                &observation,
-                &ObservationEncoderConfig::default(),
-                &mut rows,
-            )
-            .unwrap();
+            crate::policy_input::project(&game)
+                .unwrap()
+                .admit()
+                .unwrap();
         }
     }
 

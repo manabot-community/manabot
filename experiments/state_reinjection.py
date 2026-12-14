@@ -22,18 +22,19 @@ from etude.train.tracking import track
 from experiments import fdn_vs_fdn_tla as joint
 from experiments.credit_assignment_forks import training_decks
 from manabot.backends.torch.runtime import admit_execution
+from manabot.env.decision_settings import DecisionSettings
 from manabot.eval.card_metrics import CARD_ROLLUPS
 from manabot.eval.tla_trophy_deals import scoring_sources, trophy_heuristic
 from manabot.experiment.setup import machine_setup
-from manabot.infra.config import MatchConfig, ModelConfig, ObservationConfig
+from manabot.infra.config import MatchConfig
 from manabot.infra.provenance import source_bundle_sha256
+from manabot.policy.config import PolicyConfig
 from manabot.recipes import tla_trophy
 from manabot.recipes.builders import REFERENCE_UPDATES
-from manabot.recipes.tla_trophy_cohort import LARGE
 from manabot.sim.registration import EvalPrecision
 from manabot.training.learning import (
     DampedPolicyLearning,
-    IterationSchedule,
+    LearnerDecisionSchedule,
     recommended_training_precision,
 )
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, self_play
@@ -70,16 +71,20 @@ FILTERS = {
 }
 PARENT_LEARNING = DampedPolicyLearning(
     gradient="damped_policy",
-    iteration_schedule=IterationSchedule(
-        steps=LARGE.updates, reference_steps=REFERENCE_UPDATES
+    decision_schedule=LearnerDecisionSchedule(
+        transitions=tla_trophy.DEFAULT_SCHEDULE_TRANSITIONS,
+        reference_steps=REFERENCE_UPDATES,
     ),
     tau_scale=0.1,
     minibatch_rows=256,
 )
-FORK_LR, FORK_TAU = PARENT_LEARNING.rates(PARENT_UPDATE + 1)
+FORK_LR, FORK_TAU = PARENT_LEARNING.rates(
+    PARENT_UPDATE + 1,
+    learner_transitions=PARENT_UPDATE * tla_trophy.REFERENCE_TRANSITIONS_PER_UPDATE,
+)
 FORK_LEARNING = PARENT_LEARNING.model_copy(
     update={
-        "iteration_schedule": None,
+        "decision_schedule": None,
         "learning_rate_min": FORK_LR,
         "learning_rate_max": FORK_LR,
         "tau_scale": FORK_TAU,
@@ -121,10 +126,10 @@ def settings(config: Config, *, pretrained: Path | None = None) -> SelfPlay:
         learning = learning.model_copy(
             update={"snapshot_value_lambda": 1.0, "snapshot_critic_scope": "all"}
         )
-    model = (
-        ModelConfig(hidden_dim=16, num_attention_heads=2)
+    policy = (
+        PolicyConfig(16, 2, 1)
         if config.fixture
-        else tla_trophy.stabilized_w384l8()
+        else PolicyConfig(384, 6, 8, mlp_mult=4)
     )
     ogres = {"Mountain": 8, "Gray Ogre": 8}
     return SelfPlay(
@@ -132,17 +137,8 @@ def settings(config: Config, *, pretrained: Path | None = None) -> SelfPlay:
         if config.fixture
         else None,
         deck_source=None if config.fixture else training_decks(),
-        observation=ObservationConfig(
-            policy_input_version=11,
-            max_facts=128 if config.fixture else 2048,
-            max_cards_per_player=24 if config.fixture else 128,
-            max_permanents_per_player=24 if config.fixture else 96,
-            max_actions=64,
-            action_overflow="first-legal",
-            max_focus_objects=2,
-            max_events=32,
-        ),
-        model=model,
+        decisions=DecisionSettings(max_actions=64, action_overflow="first-legal"),
+        policy=policy,
         learning=learning,
         snapshot=snapshot,
         pretrained=pretrained,
@@ -152,7 +148,7 @@ def settings(config: Config, *, pretrained: Path | None = None) -> SelfPlay:
         threads=config.threads,
         workers=config.workers,
         transitions=1 if config.fixture else 64,
-        precision=recommended_training_precision(config.device, model),
+        precision=recommended_training_precision(config.device, policy),
         bootstrap_rows=config.rows,
         learner_rows=config.rows,
         checkpoint_every=config.checkpoint_every,

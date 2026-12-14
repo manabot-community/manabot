@@ -500,23 +500,22 @@ def diagnostics(
         inference = execution.get("inference")
         search = execution.get("search")
         if isinstance(inference, dict):
-            layout = inference.get("layout")
-            description = (
-                f"{layout.get('attention')}/{layout.get('facts')}"
-                f"{'/bucketed' if layout.get('bucketed_shapes') else ''}"
-                if isinstance(layout, dict)
-                else "no layout"
-            )
-            runtimes.add(
+            runtime = (
                 f"{inference.get('backend')} {inference.get('device')} "
-                f"{inference.get('precision')} {description}"
-                f"{' compiled' if inference.get('compiled') else ''}"
-                + (
-                    f", {search['placement']} / {search['threads']} native thread(s)"
-                    if isinstance(search, dict) and "placement" in search
-                    else ""
-                )
+                f"{inference.get('precision')}"
             )
+            layout = inference.get("layout")
+            if isinstance(layout, dict):
+                runtime += f" {layout.get('attention')}/{layout.get('facts')}"
+                if layout.get("bucketed_shapes"):
+                    runtime += "/bucketed"
+            if inference.get("compiled"):
+                runtime += " compiled"
+            if isinstance(search, dict) and "placement" in search:
+                runtime += (
+                    f", {search['placement']} / {search['threads']} native thread(s)"
+                )
+            runtimes.add(runtime)
         if isinstance(search, dict):
             started = search.get("started_ms")
             if deal.run and isinstance(started, int):
@@ -890,24 +889,13 @@ def smoke_checkpoint(path: Path) -> CheckpointRef:
     import torch
 
     from experiments.eval_throughput import checkpoint_ref
-    from manabot.backends.torch.checkpoint import save_checkpoint
-    from manabot.backends.torch.policy import ActorCritic
-    from manabot.env.observation import ObservationSpace
-    from manabot.infra.config import ModelConfig
+    from manabot.backends.torch.checkpoint import save_policy
+    from manabot.backends.torch.policy import Policy
 
-    space = ObservationSpace()
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(738)
-        policy = ActorCritic(
-            space,
-            ModelConfig(
-                hidden_dim=8,
-                num_attention_heads=2,
-                value_kind="categorical_wdl",
-                world=managym.WORLD_SETUP,
-            ),
-        )
-    save_checkpoint(policy, space, path, player_configs=None)
+        policy = Policy(width=16, heads=2, depth=1)
+    save_policy(policy, policy.observation_space, path, player_configs=None)
     return checkpoint_ref(path, EXPERIMENT)
 
 

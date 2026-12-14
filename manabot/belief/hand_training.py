@@ -1,7 +1,7 @@
 """Bounded journal replay and portable host/Adam state for hand co-training.
 
-Each retained game owns its native rows. The archive stores one native batch
-and one interned decision-memory archive per game so eviction releases both.
+Each root owns one chooser read. Store its native tables together with the
+other retained roots of the same game, preserving each table boundary.
 """
 
 from collections import deque
@@ -29,12 +29,10 @@ from manabot.belief.hand_trajectories import (
     HandTrajectoryRoot,
     extract_hand_trajectory,
 )
-from manabot.env.observation import ObservationSpace
 from manabot.infra.files import atomic_output
 from manabot.infra.identity import StrictModel
-from manabot.policy.captured_observations import pack_observation, unpack_observation
 from manabot.policy.checkpoint import read_safetensors, write_safetensors
-from manabot.policy.spans import ObservationSelection
+from manabot.policy.rows import PackedInputs, PolicyRows, PolicySpace
 from manabot.training.state.optimizer import AdamState
 
 HAND_WEIGHTS_FILE = "hand_belief.safetensors"
@@ -52,7 +50,7 @@ HAND_CONTINUATION_FILES = (
 @dataclass
 class HandTrainingData:
     config: HandBeliefTraining
-    space: ObservationSpace
+    space: PolicySpace
     rng: np.random.Generator
     buffer: deque[HandTrajectory]
     cursor: JournalCursor = field(default_factory=JournalCursor)
@@ -62,7 +60,7 @@ class HandTrainingData:
 
 @dataclass(frozen=True)
 class HandTrainingBatch:
-    observation: ObservationSelection
+    observation: PolicyRows
     row_indices: np.ndarray
     inputs: HandInputs
     partial: np.ndarray  # [prefixes, cards] copies already drawn
@@ -90,7 +88,7 @@ def sample_training_batch(
         roots[i]
         for i in rng.choice(len(roots), size=min(batch_size, len(roots)), replace=False)
     ]
-    rows = ObservationSelection.concatenate([root.observation for root in sampled])
+    rows = PolicyRows.concatenate([root.observation for root in sampled])
     inputs = HandInputs.batch([root.conditions for root in sampled])
     labels = np.zeros(inputs.definition_ids.shape, dtype=np.int32)
     for row, root in zip(labels, sampled, strict=True):
@@ -102,7 +100,7 @@ def sample_training_batch(
 
 
 def open_hand_training(
-    config: HandBeliefTraining, space: ObservationSpace, *, seed: int
+    config: HandBeliefTraining, space: PolicySpace, *, seed: int
 ) -> HandTrainingData:
     return HandTrainingData(
         config,
@@ -164,12 +162,16 @@ def save_hand_buffer(buffer: deque[HandTrajectory], path: Path) -> None:
     arrays = {"games": np.array([game.game_key for game in buffer], dtype=str)}
     for i, game in enumerate(buffer):
         prefix = f"{i}/"
-        rows = ObservationSelection.concatenate(
-            [root.observation for root in game.roots]
+        # One contiguous payload per game keeps the archive entry count independent
+        # of the number of native tables per root.
+        tables = [root.observation.tables() for root in game.roots]
+        names = sorted(tables[0])
+        parts = [row[name] for row in tables for name in names]
+        arrays[prefix + "tables"] = np.array(names, dtype=str)
+        arrays[prefix + "ends"] = np.cumsum(
+            [len(part) for part in parts], dtype=np.int64
         )
-        arrays.update(
-            {prefix + name: value for name, value in pack_observation(rows).items()}
-        )
+        arrays[prefix + "inputs"] = np.frombuffer(b"".join(parts), dtype=np.uint8)
         arrays[prefix + "positions"] = np.array(
             [(root.decision_index, root.turn) for root in game.roots], dtype=np.int64
         )
@@ -220,8 +222,10 @@ def load_hand_buffer(path: Path, data: HandTrainingData) -> deque[HandTrajectory
             columns = arrays.pop("columns")
             positions = arrays.pop("positions")
             overflows = arrays.pop("overflows")
-            rows = unpack_observation(arrays, data.space)
-            n = len(rows.coordinates)
+            names = arrays.pop("tables")
+            ends = arrays.pop("ends")
+            payload = arrays.pop("inputs")
+            n = len(positions)
             if (
                 not 0 < n <= 2 * data.config.roots_per_seat
                 or positions.dtype != np.int64
@@ -246,11 +250,21 @@ def load_hand_buffer(path: Path, data: HandTrainingData) -> deque[HandTrajectory
                 or (columns < 0).any()
                 or (columns >= len(card_keys)).any()
                 or (counts < 0).any()
-                or (rows.memory is not None)
-                != bool(data.space.config.max_decision_records)
+                or names.dtype.kind != "U"
+                or names.ndim != 1
+                or not names.size
+                or names.tolist() != sorted(set(names.tolist()))
+                or payload.dtype != np.uint8
+                or payload.ndim != 1
+                or ends.dtype != np.int64
+                or ends.shape != (n * len(names),)
+                or ends[-1] != len(payload)
+                or (ends < 0).any()
+                or (ends[1:] < ends[:-1]).any()
             ):
                 raise ValueError(f"invalid archived hand roots for game {key}")
             roots: list[HandTrajectoryRoot] = []
+            cursor = 0
             for j, (start, stop) in enumerate(
                 zip(offsets[:-1], offsets[1:], strict=True)
             ):
@@ -266,12 +280,24 @@ def load_hand_buffer(path: Path, data: HandTrainingData) -> deque[HandTrajectory
                 validate_target(conditions.available, target)
                 if not conditions.hidden_size:
                     raise ValueError(f"empty archived hand target for game {key}")
+                tables = {}
+                for name, end in zip(names, ends.reshape(n, -1)[j], strict=True):
+                    tables[str(name)] = payload[cursor:end].tobytes()
+                    cursor = end
+                packed = PackedInputs.from_tables(tables)
+                if (
+                    len(packed.inputs) != 1
+                    or packed.row(0).card_frames != data.space.card_frames
+                ):
+                    raise ValueError(f"invalid archived policy input for game {key}")
+                rows = PolicyRows((packed.row(0),), data.space.settings.max_actions)
+                rows.check_action_support()
                 decision, turn = positions[j]
                 roots.append(
                     HandTrajectoryRoot(
                         int(decision),
                         int(turn),
-                        rows.select(slice(j, j + 1)),
+                        rows,
                         conditions,
                         target,
                     )

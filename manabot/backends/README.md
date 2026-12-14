@@ -1,33 +1,22 @@
 # Framework backends
 
 ```python
-import managym
 from manabot.backends import resolve
 
-backend = resolve("torch")
-policy, space = backend.load_policy(".runs/example/self-play-raw.safetensors")
-obs_batch = managym.encode_observation_batch([obs], space.layout)
-batch = policy.prepare(obs_batch, inference=True)  # admitted and indexed on the host
-logits, values = policy.evaluate(batch)            # NumPy out: logits [B,A], values [B]
+policy, space = resolve("torch").load_policy(".runs/example/self-play-raw.safetensors")
+rows = space.encode(env)  # live managym.Env at a decision
+batch = policy.prepare(rows, inference=True)
+logits, values = policy.evaluate(batch)
 ```
 
-`obs_batch` is a native `managym.ObservationBatch` (or an `ObservationSelection`
-over it). `prepare` validates it and runs every integer lookup on the host,
-returning a [`Prepared`](../policy/README.md) batch; `evaluate` runs the forward
-and returns masked logits (`-1e8` off legal actions) and each row's value `[B]`.
-`inference=True` uses the full catalog schedule so fixed weights can cache the
-encoded programs. Pass a layout when preparing rows to override the device's
-one-row default.
-
-PyTorch (`manabot/backends/torch/`) runs training, belief models, and local
-scalar evaluation. Apple Silicon MLX (`manabot/backends/mlx/`) scores supported
-v11 and Scene `.safetensors` checkpoints for managed evaluation and Academy
-sessions over the same `Prepared` (`PreparedScene` for Scene) host contract.
+The policy reads a live decision and prepares the graph on the host.
+The forward returns one logit per action slot and one value per decision.
+Fixed weights can cache encoded card programs across decisions.
 
 | Backend | Role | Guide |
 | --- | --- | --- |
 | `torch` | training, belief/deck/hand models, evaluation, local scalar eval, CLI and Academy | [below](#the-torch-backend) |
-| `mlx` | forward-only Apple Silicon Metal evaluation and Academy sessions for supported v11 and Scene `.safetensors` checkpoints | [mlx.md](mlx.md) |
+| `mlx` | forward-only Apple Silicon Metal evaluation and Academy sessions for portable `.safetensors` checkpoints | [mlx.md](mlx.md) |
 
 ## Which backend on Apple Silicon
 
@@ -36,14 +25,11 @@ sessions over the same `Prepared` (`PreparedScene` for Scene) host contract.
   [Training devices](../../docs/training.md#run-training) ·
   [Training precision](../../docs/training.md#reduced-precision)
 - **Managed evaluation:** `manabot.eval.agent_loader` selects `cuda`, `mlx`,
-  `mps`, or `cpu` in order. On Apple Silicon with `--extra mlx`, supported v11
-  and Scene checkpoints run on MLX Metal (`bf16` at width ≥ 160: v11
-  `hidden_dim >= 160` or Scene `width >= 160`). The standalone vector runner
-  uses up to two MLX workers by default. Non-safetensors checkpoints and v11
-  checkpoints with a nondefault unsupported `ModelConfig` field fall back to
-  Torch MPS or CPU on a Mac.
+  `mps`, or `cpu` in order. On Apple Silicon with `--extra mlx`,
+  managed evaluations use Metal and default to `bf16` at width ≥ 160.
+  Both backends require the same policy checkpoint format.
   [Etude evaluation](../../docs/evaluation.md#etude-evaluation) ·
-  [MLX Metal evaluation](mlx.md) · [Scene profiling on M4 Max](mlx.md#scene-profiling-on-m4-max)
+  [MLX Metal evaluation](mlx.md) · [Policy profiling on M4 Max](mlx.md#policy-profiling-on-m4-max)
 
 ## Layout
 
@@ -55,29 +41,24 @@ backend:
 | `__init__.py` | lazy attribute access so playing a policy does not import training |
 | `arrays.py` | host/device transfers (`from_numpy`, `to_numpy`, `on_device`), single-readback helpers |
 | `runtime.py` | device setup, execution admission (`admit_execution`), fresh policy construction |
-| `policy.py` | `ActorCritic`, `PolicyInference`, `ObjectEncoder`, and policy sub-encoders (`semantic_cards.py`, `facts.py`, `shared_effects.py`, `records.py`, `recent_events.py`, `name_candidates.py`, `continuation.py`, `packed_gru.py`, `object_attention.py`, `decision_memory.py`, `scene_policy.py`) |
+| `policy.py` | `Policy` and `Inference`, the shared `BoardEncoder` and the fixed-weight card program cache |
 | `collection.py` | frozen collection forwards (`CollectionSession`) and the collector's private RNG |
 | `compile.py`, `compile_cache.py` | dynamic-shape CUDA Inductor dispatch (`eager_forward`, `MANABOT_TORCH_COMPILE`) and local/R2 MegaCache persistence |
 | `rl.py` | policy terms, losses, returns, selection, and `NumericalError` over `torch.Tensor` |
 | `learner.py` | `Learner`: Adam optimizer, gradient clipping, guarded step, EMA, precision contexts |
 | `rollout.py` | `AdmittedRollout`: admitted `Prepared` learner batches and one-ahead prefetch |
 | `state.py` | portable continuation tensors (`learner.safetensors`, `sampling.safetensors`) and `IncidentCapture` |
-| `capture.py` | record and read the inputs to a Torch update for compiled-vs-eager checks |
-| `checkpoint.py` | canonical name mapping, `.safetensors` / legacy `.pt` loading and saving, `TorchBackend` / `BACKEND` |
+| `checkpoint.py` | portable `.safetensors` loading and saving, `TorchBackend` / `BACKEND` |
 | `belief.py`, `belief_fit.py` | open-decklist belief sampling (`SamplerCodec` / `BeliefSampling`) and fitting (`BeliefTrainer`) |
 | `deck_hypothesis.py`, `deck_hypothesis_fit.py` | closed-decklist `OpponentDeckHypothesizer` inference/checkpointing and `DeckHypothesisTrainer` co-training |
 | `hand_prediction.py`, `hand_prediction_fit.py` | closed-decklist `OpponentHandPredictor` inference/checkpointing and `HandPredictionTrainer` co-training |
-| `bot.py`, `decision_memory_probe.py`, `verify_decision_memory.py` | single-observation evaluation (`evaluate_observation`) and decision-memory probes |
 
-Each backend implements v11 in `policy.py` and Scene in `scene_policy.py`.
 Model changes start in Torch. Implement the corresponding MLX forward for
-Metal support. Package boundary tests keep the backends independent, and
-`tests/eval/test_etude_agents.py` requires an MLX support decision for each
-v11 `ModelConfig` field.
+Metal support. Package boundary tests keep the backends independent. The
+MLX tests compare both backends on the same decisions and saved weights.
 
-The `v3-parity-rerun` job in `experiments/tla_compile.py` compares compiled and
-eager CUDA forwards on the same captured Torch update. `torch/capture.py`
-records and reloads the minibatches and their loss settings.
+The historical `v3-parity-rerun` job compared compiled and eager CUDA forwards
+on the same captured Torch update. Reproduce it at its writing revision.
 [Recorded comparison](../../experiments/reports/tla_compile.md#same-row-v3-numerical-check-tla_compilev3-parity-rerun40901)
 
 ## Who chooses a backend
@@ -88,8 +69,9 @@ directly (`torch.Tensor`, `torch.device`, `Learner`, `AdmittedRollout`, and
 or recipes.
 
 Outside training, library modules in simulation, evaluation, belief, and
-verification stay independent of framework imports (receiving a `BackendPolicy`,
-`PolicyLoader`, or `CheckpointReader`). Only composition roots choose a backend:
+verification receive a `DecisionPolicy` or `PolicyLoader`. Checkpoint discovery
+reads the portable container directly, without loading a framework.
+Composition roots choose the backend for inference.
 
 - `experiments/` and `scripts/`;
 - CLI and child-process entry points;
@@ -113,14 +95,12 @@ policy, space = backend.load_policy(".runs/example/self-play-raw.safetensors")
 - `resolve("mlx", precision=...)` returns `MLXBackend` for Metal evaluation
   (exposing only `name`, `precision`, `gpu_available()`,
   `clear_allocator_cache()`, and `load_policy(path)`). Omitting `precision`
-  follows each loaded policy's width (`bfloat16` at `hidden_dim >= 160` for v11
-  or `width >= 160` for Scene, `float32` below).
+  follows each loaded policy's width (`bfloat16` at `width >= 160`, `float32` below).
 - Missing optional extras raise `ImportError` naming the extra; unknown names
   raise `ValueError` listing the available backends.
 
 Managed evaluation uses `eval.agent_loader.load_with_precision`, selecting
-CUDA, MLX, MPS, or CPU in that order (skipping MLX for checkpoints it cannot
-score). Code players, replay, and evaluation child
+CUDA, MLX, MPS, or CPU in that order. Code players, replay, and evaluation child
 helpers import no array framework.
 
 `tests/test_package_boundaries.py` refuses an import of `manabot.backends.*` in
@@ -132,7 +112,7 @@ explicit composition roots and entry-point scopes.
 `fresh_iteration(settings, seed=..., out=...)` runs one Torch collection,
 learner update, and EMA step in a new directory. It returns the live policies
 and counts and writes raw and EMA `.safetensors` checkpoints via
-`policy.checkpoint.save_policy_checkpoint`.
+`backends.torch.checkpoint.save_policy`.
 
 The collector receives a `CollectionSession` (`manabot.backends.torch.collection`)
 that owns policy inference, precision, and Torch's private generator seeded at
@@ -200,17 +180,8 @@ evidence writes `.pt` files under `numerical-incident/`, and
 
 ### Inspection and belief
 
-Frozen-choice inspection accepts a `PolicyLoader`. It permutes native
-`managym.Observation` offers and objects, encodes them via
-`managym.encode_observation_batch`, and evaluates them through
-`policy.prepare(..., inference=True)`.
-
-For a v11 belief checkpoint, encode the viewer's observation into an
-`ObservationBatch`, then call
-`policy.prepare(batch, belief=view.rows(), inference=True)`. The checkpoint's
-schema determines the row order and count buckets.
-`policy.evaluate_probabilities(prepared)` returns the legal-action probabilities
-and value for that belief.
+Frozen-choice inspection accepts a `PolicyLoader`. It permutes the graph's
+nodes and legal offers, then evaluates the same policy on each permutation.
 
 Belief, deck-hypothesis, and hand-prediction models run on PyTorch while their
 wrapper and protocol modules (`manabot/belief/`, `manabot/sim/search/`) remain
@@ -236,52 +207,27 @@ gradient sample if Adam produces a nonfinite parameter.
 
 ## The torch backend
 
-`ActorCritic` is the Torch `BackendPolicy`: `load_checkpoint` returns it, and
-`prepare` and `evaluate` are its methods. `evaluate` takes the NumPy batch,
-moves it to the model's device and runs without gradients. Training calls the
-module itself, which reads a `Prepared` batch whose arrays are already tensors
+`load_policy` returns the Torch policy and its input space. `evaluate` takes the NumPy batch,
+moves it to the model's device and runs without gradients. Training calls
+`forward_distribution`, which reads a `Prepared` batch whose arrays are already tensors
 on the model's device:
 
 ```python
 from manabot.backends.torch.arrays import on_device
-from manabot.backends.torch.checkpoint import load_checkpoint
+from manabot.backends.torch.checkpoint import load_policy
 from manabot.backends.torch.learner import Learner
 
-agent, obs_space = load_checkpoint(".runs/example/self-play-raw.safetensors")
+agent, obs_space = load_policy(".runs/example/self-play-raw.safetensors")
 learner = Learner(agent, "cuda", minibatch_rows=64)
 
-batch = on_device(agent.prepare(obs), "cuda")  # one pinned copy per dtype
-logits, value = agent(batch)                   # tensors: logits [B,A], value [B]
+batch = on_device(agent.prepare(obs_space.encode(env)), "cuda")  # one pinned copy per dtype
+logits, critic = agent.forward_distribution(batch)
 ```
 
-`agent(batch)` and `forward_distribution(batch)` do no raw-observation
-validation or index discovery; `prepare` did both. They raise `TypeError` for
-anything but a `Prepared` batch of tensors (an observation dictionary, or the
-NumPy batch before `on_device`) and `ValueError` for a batch prepared by a
-policy with another model or observation configuration. A batch belongs to a
-configuration, not to one instance: a restored, target, or averaged copy of the
-model reads it.
+Use `prepare(rows, inference=True)` when weights are fixed so the policy can
+reuse encoded card rules across decisions.
 
-`InferenceLayout.fastest(device, attention_on, rows=...)` selects shape
-bucketing, object attention and fact routes. The caller passes a layout to
-`prepare`, or uses the one-row default. The fixed-weight evaluator binds its
-layout when opening a checkpoint. Self-play records its collection layout on
-the rollout and reuses it in learning and bootstrapping. See the
-[layout table](../../docs/observation-and-model.md#bucketed-padding).
-
-`prepare(obs, inference=True)` uses the full catalog schedule so fixed weights
-can cache the encoded programs. Learners on CPU and MPS prepare only the
-programs their rows reference. Bucketed CUDA learners use the full catalog to
-keep its encoder shape fixed. Every integer lookup runs on the host before
-transfer.
-
-Torch MPS uses `facts="bucketed_live_rows"` for inference and learning. It
-packs live facts into one `[1,R]` route and adds unlinked rows so `R` is a power
-of two of at least 64. Captured 64-board calls had at most 1.3% of their fact
-rows live. CPU and CUDA use `[B,F]` fact routes.
-
-Every packed GRU in the Torch backend (v11 catalog programs, fact programs,
-record reducers, GRU decision memory, and Scene printed and runtime programs)
+Each GRU for printed and runtime programs
 goes through `packed_gru`
 (`torch/packed_gru.py`); `tests/model/test_packed_gru.py` enforces that no other
 module under `manabot/backends/torch/` constructs `PackedSequence`:
@@ -300,12 +246,12 @@ their float32 weights instead of letting CUDA's fused GRU return `float16` or
 `bfloat16` into float32 join tables. CPU and CUDA call `nn.GRU`; MPS projects
 all packed rows once and runs a hand-written backward that carries only the
 state gradient through the reverse step loop, avoiding MPS `nn.GRU`'s roughly
-twenty dispatched ops per step over a `PackedSequence`. The v11 catalog
+twenty dispatched ops per step over a `PackedSequence`. The deck hypothesizer’s catalog
 encoder splits long programs into 64-step chunks (`semantic_cards.py`) to
-avoid cuDNN's per-step packed-backward slice copy. Scene calls `packed_gru`
+avoid cuDNN's per-step packed-backward slice copy. The policy calls `packed_gru`
 once per program table.
 
-Scene pools each program span in token order. The final critic MLP runs in
+The policy pools each program span in token order. The final critic MLP runs in
 float32 under autocast. On CUDA the node column projections also use float32
 so the learner can regroup the same decisions into batches with different
 numbers of rows per node kind.
@@ -314,23 +260,13 @@ numbers of rows per node kind.
 refusing unknown precision names and `"bf16"` on CPU with `ValueError` rather
 than silently falling back to float32.
 
-Read v11 card-program rows through `SemanticCardEncoder.lookup`
-(`manabot/backends/torch/semantic_cards.py`), never `table[rows]`. Card and fact
-IDs repeat heavily in a batch; under CUDA autograd `lookup` uses embedding
-backward, which groups repeated rows, where advanced indexing accumulates each
-row separately and made PPO updates 2.17× slower on an L4
-(`experiments/reports/ppo_cuda.md`). CPU results are identical either way.
-Scene indexes its program, node and edge tables directly. In the matched L4
-timing, eager w64l2 Scene used 0.837× the active time per collected row of eager
-w64l2 v11. [Scene throughput report](../../experiments/reports/tla_scene_throughput.md#timing)
-
 The reusable pieces in `rl.py`, `learner.py`, and `arrays.py` depend only on
 PyTorch, the shared host returns, and the profiler at runtime; they load neither
 the policy network nor the training configuration.
 
-### Scene compile cache
+### Policy compile cache
 
-Scene's board scorer and Transformer program encoder share a MegaCache key for
+The board scorer and Transformer program encoder share a MegaCache key for
 the same architecture, runtime and inference mode. On first use Manabot checks
 local disk (`~/.cache/manabot/torch-compile/` or `MANABOT_COMPILE_CACHE_DIR`),
 then R2 (`MANABOT_COMPILE_CACHE_URI`). Normal process exit takes one snapshot
@@ -340,85 +276,27 @@ key gets that snapshot if its local file is missing or contains fewer artifacts.
 ## Policy checkpoints
 
 ```python
-from manabot.backends.torch.checkpoint import load_checkpoint, save_checkpoint
-from manabot.env.match import Match
+from manabot.backends.torch.checkpoint import load_policy, save_policy
 
-save_checkpoint(
-    agent, agent.observation_space, "policy.safetensors",
-    player_configs=Match().to_rust(),
-)
-agent, obs_space = load_checkpoint("policy.safetensors")
+save_policy(agent, agent.observation_space, "policy.safetensors", player_configs=None)
+agent, space = load_policy("policy.safetensors")
 ```
 
-A policy is saved as one `.safetensors` file, loaded by Torch and by MLX Metal
-evaluation for supported v11 and Scene architectures. Training writes its policy
-files with the `.safetensors` suffix (`self-play-raw.safetensors`,
-`monitor-3.safetensors`). The file is a
-[safetensors](https://huggingface.co/docs/safetensors) archive holding:
+Pass the training setups in `player_configs` to bind a policy to those decks.
+Passing `None` binds it to the world and allows any admitted deck.
 
-- the float32 parameters under canonical names. These are the PyTorch
-  state-dict names with two framework idioms renamed: a GRU holds
-  `input_weight`, `hidden_weight`, `input_bias`, and `hidden_bias` (gates
-  reset, update, new), and attention's packed in-projection is `qkv_weight` /
-  `qkv_bias` (query, key, value);
-- every other state entry (catalog programs, record vocabulary, naming joins)
-  under `buffer/<name>`, in its own dtype;
-- metadata, as JSON strings: the model and observation configuration
-  (`hypers`), the `world_binding`, the `architecture` receipt, the `source`
-  record of the revision that wrote it, `global_step`, the `bc` record with the
-  critic's `value_semantic`, and for a belief policy `belief_schema_identity`
-  and `belief_content_manifest_identity`. `parameter_names` preserves the
-  writer's parameter order for optimizer warm starts.
+Torch and MLX read the same float32 parameters from a single
+[Safetensors](https://huggingface.co/docs/safetensors) file. The JSON header
+records the model and decision settings in `hypers`, the `architecture`
+receipt, `world_binding`, `writer_catalog`, `source`, and the serialized input
+identifier `"policy_input": "scene"`. Both loaders rebind learned embedding
+rows by word key. New words receive zero vectors.
 
-The container carries every configuration the Torch policy runs: belief inputs,
-policy history, FiLM, either critic, hashed or catalog record ids, and policy
-input v11. Saving never casts or truncates a tensor; a parameter that is not
-float32 fails the save, naming it.
+Use `manabot.policy.checkpoint.read_metadata(path)` to inspect the header
+without reading tensors or importing Torch. For play, the model settings
+and architecture receipt must explicitly agree on all dimensions, encoder,
+card frames, program depth, MLP multiplier and backbone. Read v11 policies,
+legacy PyTorch archives and implicit checkpoints on v0.3.4. Changing the file
+extension or converting the archive alone cannot change the model input.
 
-`save_checkpoint` binds the policy to the setups in `player_configs`, or to the
-world itself when that is `None`, so the policy may play any deck the world
-admits. It writes the container whatever the path's suffix; name policy files
-`.safetensors`.
-
-`load_checkpoint` reads a container or a `.pt` file written by an earlier
-revision, telling them apart by their first bytes, never by name. Both give the
-same policy: world binding, architecture receipt, `value_semantic`, and belief
-binding are validated the same way and fail with the same errors, and a refusal
-names the revision that wrote the file. A file that is neither (a truncated
-download, an older
-non-ZIP PyTorch serialization) raises `NotAContainer`.
-
-Code that needs a checkpoint's configuration but not its weights reads the
-header without importing a framework:
-
-```python
-from manabot.policy.checkpoint import read_metadata
-
-metadata = read_metadata("policy.safetensors")
-metadata["world_binding"], metadata["hypers"]["agent_hypers"]
-```
-
-Tracked training continuation uses the four-file safetensors/JSON layout
-([continuing a run](#continuing-a-run)); numerical incidents write `.pt`
-evidence. Legacy `.pt` policies load on Torch (or convert via
-`manabot.backends.convert`), while legacy `.pt` training saves and belief
-samplers are refused.
-
-### Convert an older `.pt` checkpoint
-
-`load_checkpoint` reads old `.pt` policies directly on Torch. MLX Metal
-evaluation reads only the `.safetensors` container:
-
-```sh
-uv run python -m manabot.backends.convert .runs/example/checkpoint.pt
-```
-
-```text
-read   .runs/example/checkpoint.pt  (180 tensors)
-wrote  .runs/example/checkpoint.safetensors
-```
-
-The converter reads the `.pt` file with PyTorch and writes the container beside
-it, with the original file's name under `converted_from`. Every Torch tensor
-becomes one parameter or buffer, or conversion fails naming the key. It
-converts any configuration and refuses a `.safetensors` input.
+[Training recovery](#continuing-a-run) uses separate optimizer and sampling state.

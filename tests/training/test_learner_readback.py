@@ -13,9 +13,9 @@ import torch
 
 from manabot.backends.torch import arrays, rl, runtime, state
 from manabot.backends.torch.arrays import array_fields, on_device
-from manabot.backends.torch.checkpoint import assemble, policy_arrays
+from manabot.backends.torch.checkpoint import policy_arrays, restore_policy
 from manabot.backends.torch.learner import Learner
-from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.policy import Policy
 from manabot.backends.torch.rollout import AdmittedRollout
 from manabot.policy.checkpoint import PolicyCheckpoint
 from manabot.policy.prepare import Prepared
@@ -63,9 +63,9 @@ def learner_from_weights(
     device: str = "cpu",
     execution_rows: int | None = None,
     bootstrap_rows: int | None = None,
-) -> Learner[ActorCritic]:
+) -> Learner[Policy]:
     return Learner(
-        assemble(weights),
+        restore_policy(weights),
         device,
         minibatch_rows=minibatch_rows,
         execution_rows=execution_rows,
@@ -74,7 +74,7 @@ def learner_from_weights(
 
 
 def update(
-    learner: Learner[ActorCritic],
+    learner: Learner[Policy],
     batch: RolloutBatch,
     learning: DampedPolicyLearning | Learning,
     *,
@@ -203,7 +203,7 @@ def test_rejected_middle_chunk_preserves_parameters_and_adam(
     )
     to_numpy = arrays.to_numpy
     np.testing.assert_array_equal(to_numpy(tensors["minibatch_indexes"]), order[2:4])
-    assert any(name.startswith("minibatch_observation/") for name in tensors)
+    assert tensors["actions"].shape == tensors["minibatch_indexes"].shape
     if invariant == "nonfinite_legal_logits":
         np.testing.assert_array_equal(
             to_numpy(tensors["failed"]), to_numpy(tensors["valid"])
@@ -237,7 +237,7 @@ def test_teacher_forwards_only_rows_that_use_its_targets(
     size = batch.actions.size
     student = learner_from_weights(weights, minibatch_rows=size, execution_rows=2)
     control = learner_from_weights(weights, minibatch_rows=size, execution_rows=2)
-    teacher = assemble(weights)
+    teacher = restore_policy(weights)
     teacher.eval()
     forward = teacher.forward_distribution
     forwarded: list[int] = []
@@ -273,7 +273,7 @@ def test_teacher_forwards_only_rows_that_use_its_targets(
         gradient="damped_policy",
         filter_scope="actor",
         kickstart=Kickstart(
-            policy_weight=0.2, value_weight=value_weight, fade_updates=10
+            policy_weight=0.2, value_weight=value_weight, fade_transitions=10
         ),
     )
     admitted = AdmittedRollout(student.agent, batch)
@@ -285,7 +285,13 @@ def test_teacher_forwards_only_rows_that_use_its_targets(
     if not value_weight:
         monkeypatch.setattr(AdmittedRollout, "legal", narrow_teacher_legal)
     actual = update_damped_iteration(
-        student, batch, learning, 1, teacher=teacher, targets=targets
+        student,
+        batch,
+        learning,
+        1,
+        teacher=teacher,
+        learner_transitions=0,
+        targets=targets,
     )
     assert sum(forwarded) == (size if value_weight else 3)
     if not value_weight:
@@ -308,7 +314,13 @@ def test_teacher_forwards_only_rows_that_use_its_targets(
 
     with patch.object(damped_policy, "_teacher_targets", side_effect=dense_targets):
         expected = update_damped_iteration(
-            control, batch, learning, 1, teacher=teacher, targets=targets
+            control,
+            batch,
+            learning,
+            1,
+            teacher=teacher,
+            learner_transitions=0,
+            targets=targets,
         )
     for key in ("loss", "policy_loss", "value_loss", "teacher_policy_kl"):
         assert actual[key] == pytest.approx(expected[key], abs=1e-6)
@@ -319,23 +331,22 @@ def test_teacher_forwards_only_rows_that_use_its_targets(
         )
 
 
+@pytest.mark.parametrize("retained", [[0, 1], [1]])
 def test_rejected_teacher_keeps_its_logits_in_the_incident(
     captured: tuple[PolicyCheckpoint, RolloutBatch],
     monkeypatch: pytest.MonkeyPatch,
+    retained: list[int],
 ) -> None:
     weights, batch = captured
     learner = learner_from_weights(
         weights, minibatch_rows=batch.actions.size, execution_rows=2
     )
-    teacher = assemble(weights)
+    teacher = restore_policy(weights)
     learning = DampedPolicyLearning(
         gradient="damped_policy",
         filter_scope="actor",
-        # Keep the first chunk eligible regardless of the rollout advantages.
-        advantage_quantile=0,
-        min_advantage=0,
         epochs=2,
-        kickstart=Kickstart(policy_weight=0.2, fade_updates=10),
+        kickstart=Kickstart(policy_weight=0.2, fade_transitions=10),
     )
     forward = teacher.forward_distribution
 
@@ -343,15 +354,27 @@ def test_rejected_teacher_keeps_its_logits_in_the_incident(
         logits, values = forward(obs)
         return logits * float("nan"), values
 
+    targets = compute_batch_targets(
+        learner, AdmittedRollout(learner.agent, batch), learning
+    )
+    targets = replace(targets, retained=np.array(retained))
     monkeypatch.setattr(teacher, "forward_distribution", corrupt)
     with pytest.raises(rl.NumericalError, match="nonfinite_legal_logits") as caught:
-        update_damped_iteration(learner, batch, learning, 2, teacher=teacher)
+        update_damped_iteration(
+            learner,
+            batch,
+            learning,
+            2,
+            teacher=teacher,
+            learner_transitions=0,
+            targets=targets,
+        )
 
     tensors = caught.value.tensors
     assert tensors["logits"][tensors["valid"]].isnan().all()
     torch.testing.assert_close(tensors["failed"], tensors["valid"])
-    torch.testing.assert_close(tensors["minibatch_indexes"], torch.arange(2))
-    assert any(name.startswith("minibatch_observation/") for name in tensors)
+    assert tensors["minibatch_indexes"].tolist() == retained
+    assert tensors["actions"].tolist() == batch.actions.ravel()[retained].tolist()
     assert caught.value.health["optimizer_steps"] == 0
 
 
@@ -367,7 +390,7 @@ def test_teacher_targets_are_reused_across_epochs(
     width = size // 2 + 1
     cached = learner_from_weights(weights, minibatch_rows=width, execution_rows=2)
     reference = learner_from_weights(weights, minibatch_rows=width, execution_rows=2)
-    teacher = assemble(weights)
+    teacher = restore_policy(weights)
     teacher.eval()
     forward = teacher.forward_distribution
     forwarded: list[int] = []
@@ -381,7 +404,7 @@ def test_teacher_targets_are_reused_across_epochs(
         gradient="damped_policy",
         filter_scope="actor",
         kickstart=Kickstart(
-            policy_weight=0.2, value_weight=value_weight, fade_updates=10
+            policy_weight=0.2, value_weight=value_weight, fade_transitions=10
         ),
     )
     two_epochs = one_epoch.model_copy(update={"epochs": 2})
@@ -394,7 +417,13 @@ def test_teacher_targets_are_reused_across_epochs(
         damped_policy, "minibatch_objective", wraps=damped_policy.minibatch_objective
     ) as objective:
         update_damped_iteration(
-            reference, batch, one_epoch, 2, teacher=teacher, targets=targets
+            reference,
+            batch,
+            one_epoch,
+            2,
+            teacher=teacher,
+            learner_transitions=0,
+            targets=targets,
         )
         expected_epoch = objective.call_args_list
         chunks = forwarded.copy()
@@ -408,6 +437,7 @@ def test_teacher_targets_are_reused_across_epochs(
             two_epochs,
             2,
             teacher=teacher,
+            learner_transitions=0,
             targets=replace(targets, learning=two_epochs),
         )
     assert forwarded == chunks
@@ -474,7 +504,7 @@ def test_cuda_optimizer_boundary_reads_policy_checks_and_metrics_together(
 def test_prefetched_minibatches_preserve_order_and_policy_input(
     captured: tuple[PolicyCheckpoint, RolloutBatch], grad_enabled: bool
 ) -> None:
-    agent = assemble(captured[0])
+    agent = restore_policy(captured[0])
     admitted = AdmittedRollout(agent, captured[1])
     order = np.array([1, 0, 1], dtype=np.int64)
     admitted.admit_rows(order, 2)
@@ -517,11 +547,11 @@ def test_prefetched_minibatches_preserve_order_and_policy_input(
                 np.testing.assert_array_equal(
                     rows.log_probabilities, expected_rows.log_probabilities
                 )
-                assert rows.observation.coordinates == (
-                    expected_rows.observation.coordinates
-                )
+                assert rows.observation.inputs == (expected_rows.observation.inputs)
                 for actual, wanted in zip(
-                    agent(prepared), agent(expected), strict=True
+                    agent.forward_distribution(prepared),
+                    agent.forward_distribution(expected),
+                    strict=True,
                 ):
                     torch.testing.assert_close(actual, wanted, rtol=0, atol=0)
 
@@ -529,7 +559,7 @@ def test_prefetched_minibatches_preserve_order_and_policy_input(
 def test_prefetch_propagates_admission_failure_and_can_stop_early(
     captured: tuple[PolicyCheckpoint, RolloutBatch],
 ) -> None:
-    agent = assemble(captured[0])
+    agent = restore_policy(captured[0])
     admitted = AdmittedRollout(agent, captured[1])
     admitted.admit_rows(np.array([0], dtype=np.int64), 1)
     device = torch.device("cpu")

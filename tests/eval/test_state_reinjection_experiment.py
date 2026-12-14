@@ -15,6 +15,7 @@ import pytest
 
 from experiments import credit_assignment_forks, state_reinjection as study
 from manabot.pools import Pool, PoolSplit
+from manabot.recipes import tla_trophy
 from manabot.training.learning import DampedPolicyLearning
 from manabot.training.panels import MODULE_NORMS
 
@@ -92,7 +93,10 @@ def test_production_shapes_keep_fresh_learning_fixed(
     parent = study.settings(study.Config(arm="parent-u400"))
     learning = parent.learning
     assert isinstance(learning, DampedPolicyLearning)
-    assert learning.rates(400) != learning.rates(401)
+    reference = tla_trophy.REFERENCE_TRANSITIONS_PER_UPDATE
+    fork_rates = learning.rates(401, learner_transitions=400 * reference)
+    assert learning.rates(400, learner_transitions=399 * reference) != fork_rates
+    assert learning.rates(1, learner_transitions=400 * reference) == fork_rates
     start = Path("parent-learner.safetensors")
     for arm in study.SEEDS:
         if arm == "parent-u400":
@@ -101,11 +105,11 @@ def test_production_shapes_keep_fresh_learning_fixed(
         settings = study.settings(config, pretrained=start)
         rule = settings.learning
         assert isinstance(rule, DampedPolicyLearning)
-        assert rule.rates(1) == rule.rates(200) == learning.rates(401)
+        assert rule.rates(1) == rule.rates(200) == fork_rates
         assert (rule.value_lambda, rule.filter_scope) == (0.8, "actor_critic")
         assert settings.pretrained == start
-        assert settings.model == parent.model
-        assert (settings.model.hidden_dim, settings.model.attention_layers) == (384, 8)
+        assert settings.policy == parent.policy
+        assert (settings.policy.width, settings.policy.depth) == (384, 8)
         assert settings.batch_closure == "complete-games"
         assert settings.checkpoint_learner and settings.checkpoint_weights == "raw"
         roster = settings.deck_source

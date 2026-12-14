@@ -39,7 +39,6 @@ def _row(ordinal: int, viewer: int, revision: int) -> dict:
         "expected_revision": revision,
         "prompt_id": 100 + ordinal,
         "offer_id": offer["id"],
-        "answers": [],
     }
     return {
         "source": "client" if viewer == 0 else "policy",

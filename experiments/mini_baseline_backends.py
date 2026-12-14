@@ -1,32 +1,16 @@
-"""Measure the baseline's collection and learning on mini-heart.
-
-Run a width once with `run --out DIR --width 64`. Each width owns one CPU
-capture and ten serial parity/live pairs. `report --out DIR [--width 64]`
-reads receipts offline. Without --width, both commands visit all three widths.
-"""
+"""Read retained mini-heart baseline measurements offline with report --out DIR."""
 
 from __future__ import annotations
 
 import argparse
 from collections.abc import Iterable, Iterator
 from dataclasses import asdict, dataclass
-from datetime import UTC, datetime
-from importlib.metadata import version
 from itertools import pairwise
 import json
 import math
-import os
 from pathlib import Path
-import platform
-import resource
-import socket
-import subprocess
-import sys
-import time
 from typing import Any, Literal, NamedTuple
-from uuid import uuid4
 
-from manabot.infra.files import atomic_json
 from manabot.infra.identity import file_sha256
 
 WIDTHS = (64, 256, 384)
@@ -82,119 +66,6 @@ def record(path: Path) -> dict[str, Any]:
     if not isinstance(value, dict):
         raise ValueError(f"expected an object in {path}")
     return value
-
-
-def host_reading() -> dict[str, object]:
-    import psutil
-
-    return {
-        "utc": datetime.now(UTC).isoformat(),
-        "load": os.getloadavg(),
-        "available_bytes": psutil.virtual_memory().available,
-        "swap_used_bytes": psutil.swap_memory().used,
-    }
-
-
-def machine() -> dict[str, object]:
-    def output(*command: str) -> str:
-        return subprocess.check_output(command, text=True).strip()
-
-    host = socket.gethostname().split(".")[0]
-    if host != "mini-heart" or output("git", "status", "--porcelain", "-uno"):
-        raise ValueError(
-            "measurement requires the clean measured checkout on mini-heart"
-        )
-    return {
-        "host": host,
-        "revision": output("git", "rev-parse", "HEAD"),
-        "chip": output("sysctl", "-n", "machdep.cpu.brand_string"),
-        "memory_bytes": int(output("sysctl", "-n", "hw.memsize")),
-        "cores": int(output("sysctl", "-n", "hw.physicalcpu")),
-        "platform": platform.platform(),
-        "python": platform.python_version(),
-        "torch": version("torch"),
-        "mlx": version("mlx"),
-        "etude": version("etude-sdk"),
-    }
-
-
-def worker(directory: Path, width: int, layout: str, arm: Arm, capture: Path) -> None:
-    from etude.train.tracking import track
-
-    from manabot.backends import resolve
-    from manabot.recipes.baseline import BaselineConfig, settings
-    from manabot.training.loops.self_play import CLOCKS, self_play
-
-    capturing = directory == capture.parent
-    baseline = settings(BaselineConfig(device=arm.device, backend=arm.backend))
-    config = baseline.model_copy(
-        update={
-            "model": baseline.model.model_copy(update={"hidden_dim": width}),
-            "threads": THREADS,
-            "precision": arm.precision,
-            "bucketed_shapes": layout == "bucketed",
-            "pretrained": None if capturing else capture / "initial.pt",
-        }
-    )
-    with track(clocks=CLOCKS, config=config, strict=True) as run:
-        if capturing:
-            from manabot.backends.torch.capture import capture as capture_update
-
-            capture_update(capture, config, run)
-        else:
-            self_play(config, run, updates=4, backend=resolve(arm.backend))
-    # Darwin reports ru_maxrss in bytes. Sample before any offline metric reads.
-    atomic_json(
-        directory / "worker.json",
-        {
-            "run": run.name,
-            "peak_rss_bytes": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
-        },
-    )
-
-
-def attempt(directory: Path, phase: str, args: list[str]) -> dict[str, Any]:
-    """Time process start through exit, retaining the log even on timeout or refusal."""
-    run_id = uuid4().hex[:16]
-    env = {k: v for k, v in os.environ.items() if not k.startswith("ETUDE_")}
-    env.update(
-        ETUDE_EXPERIMENT=EXPERIMENT,
-        ETUDE_RUN=run_id,
-        ETUDE_SEED=str(SEED),
-        ETUDE_TRACK_DIR=str(directory / "track"),
-        ETUDE_OUT=str(directory / "training"),
-        PYTORCH_ENABLE_MPS_FALLBACK="0",
-    )
-    log = directory / f"{phase}.log"
-    before = host_reading()
-    with log.open("w") as stream:
-        start = time.perf_counter()
-        try:
-            result = subprocess.run(
-                [sys.executable, *args],
-                env=env,
-                stdout=stream,
-                stderr=subprocess.STDOUT,
-                timeout=1800,
-            )
-            status = (
-                "completed" if result.returncode == 0 else f"exit {result.returncode}"
-            )
-        except subprocess.TimeoutExpired:
-            status = "timeout"
-        except KeyboardInterrupt:
-            status = "interrupted"
-        wall = time.perf_counter() - start
-    receipt = dict(
-        status=status, wall_seconds=wall, before=before, after=host_reading()
-    )
-    if status != "completed":
-        lines = log.read_text(errors="replace").splitlines()
-        receipt["detail"] = lines[-1] if lines else status
-    atomic_json(directory / f"{phase}-attempt.json", receipt)
-    if status == "interrupted":
-        raise KeyboardInterrupt
-    return receipt
 
 
 def finite(value: object) -> bool:
@@ -281,95 +152,6 @@ def step_rows(directory: Path, digest: str) -> dict[str, Any]:
             }
             rows.append({"update": row.clocks["updates"], **metrics})
     return worker_record | {"checkpoint_sha256": digest, "steps": rows}
-
-
-def worker_command(
-    directory: Path, width: int, layout: str, arm: Arm, capture: Path
-) -> list[str]:
-    return [
-        str(Path(__file__).resolve()),
-        "_worker",
-        str(directory),
-        str(width),
-        layout,
-        arm.name,
-        str(capture),
-    ]
-
-
-def run_width(out: Path, width: int, host: dict[str, object]) -> None:
-    root = out / f"w{width}l2"
-    root.mkdir(parents=True, exist_ok=False)
-    target = {"width": width, "seed": SEED, "threads": THREADS, **host}
-    atomic_json(root / "machine.json", target)
-    capture = root / "capture"
-    print(root.name, "capture", flush=True)
-    command = worker_command(root, width, "padded", ARMS[0], capture)
-    if attempt(root, "capture", command)["status"] != "completed":
-        raise RuntimeError(f"capture failed, see {root}/capture.log")
-    # Bind both names and bytes of every capture file, in relative path order.
-    files = {
-        p.relative_to(capture).as_posix(): file_sha256(p)
-        for p in capture.rglob("*")
-        if p.is_file()
-    }
-    digest = files["initial.pt"]
-    atomic_json(root / "capture-files.json", files)
-    atomic_json(
-        root / "source.json",
-        {
-            "capture_sha256": file_sha256(root / "capture-files.json"),
-            "checkpoint_sha256": digest,
-            "run": record(root / "worker.json")["run"],
-        },
-    )
-    for cell in cells(width):
-        run_cell(root, cell, target, digest)
-
-
-def run_cell(root: Path, cell: Cell, target: dict[str, object], digest: str) -> None:
-    capture = root / "capture"
-    arm = cell.arm
-    directory = root / cell.layout / arm.name
-    directory.mkdir(parents=True)
-    args = [
-        "-m",
-        "manabot.backends.parity",
-        str(capture / "initial.pt"),
-        "--capture",
-        str(capture),
-        "--device",
-        arm.device,
-        "--precision",
-        arm.dtype,
-        "--backend",
-        arm.backend,
-        "--threads",
-        str(THREADS),
-        "--json",
-        str(directory / "parity.json"),
-    ]
-    if cell.layout == "bucketed":
-        args.append("--bucketed")
-    print(root.name, cell.order, cell.layout, arm.name, "parity", flush=True)
-    attempt(directory, "parity", args)
-    receipt = cell_receipt(directory, cell, target, digest)
-    atomic_json(directory / "cell.json", receipt)
-    print(root.name, cell.order, receipt["gate"], receipt["reason"], flush=True)
-    if receipt["gate"] == "rejected":
-        return
-    command = worker_command(directory, cell.width, cell.layout, arm, capture)
-    live = attempt(directory, "live", command)
-    if live["status"] == "completed":
-        atomic_json(directory / "live.json", step_rows(directory, digest))
-    print(
-        root.name,
-        cell.order,
-        "live",
-        live["status"],
-        round(live["wall_seconds"], 1),
-        flush=True,
-    )
 
 
 def cell_receipt(
@@ -602,33 +384,11 @@ def render_report(out: Path, widths: Iterable[int]) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("run", "report"):
-        command = commands.add_parser(name)
-        command.add_argument("--out", type=Path, required=True)
-        command.add_argument("--width", type=int, choices=WIDTHS)
-    child = commands.add_parser("_worker")
-    child.add_argument("directory", type=Path)
-    child.add_argument("width", type=int, choices=WIDTHS)
-    child.add_argument("layout", choices=("padded", "bucketed"))
-    child.add_argument("arm", choices=[a.name for a in ARMS])
-    child.add_argument("capture", type=Path)
+    command = commands.add_parser("report")
+    command.add_argument("--out", type=Path, required=True)
+    command.add_argument("--width", type=int, choices=WIDTHS)
     args = parser.parse_args()
-    if args.command == "_worker":
-        worker(
-            args.directory,
-            args.width,
-            args.layout,
-            next(a for a in ARMS if a.name == args.arm),
-            args.capture,
-        )
-        return
-    widths = [args.width] if args.width else WIDTHS
-    if args.command == "report":
-        print(render_report(args.out, widths))
-    else:
-        host = machine()
-        for width in widths:
-            run_width(args.out.resolve(), width, host)
+    print(render_report(args.out, [args.width] if args.width else WIDTHS))
 
 
 if __name__ == "__main__":

@@ -1,9 +1,9 @@
 """Framework-free policy admission and per-seat execution.
 
 Factories own model loading and create independent sessions. The registry pins
-runner, config and artifact identity before a game; sessions receive only native
-viewer observations, never a live environment. Academy and other runners use
-PolicyRunner to validate proposals before committing their own bound Commands.
+runner, config and artifact identity before a game. Sessions choose from viewer
+observations and projected decisions. Academy and other runners use PolicyRunner
+to validate proposals before committing their own bound Commands.
 """
 
 from __future__ import annotations
@@ -138,7 +138,7 @@ class PolicyView:
     # Ordered references cover every native choice. A proposal must echo binding.
     choices: tuple[str, ...]
     capture_json: str | None = None
-    # The live decision, for a session whose layout is a `DecisionFormat`.
+    # Present for search-capable sessions when choosing an action.
     _decision: DecisionRows | None = None
 
 
@@ -177,46 +177,10 @@ class PolicySession(Protocol):
 
 @runtime_checkable
 class SearchPolicySession(PolicySession, Protocol):
-    def observation_layout(self) -> managym.ObservationLayout | DecisionFormat: ...
+    def observation_layout(self) -> DecisionFormat: ...
     def evaluate(
-        self, batch: managym.ObservationBatch | DecisionRows
+        self, batch: DecisionRows
     ) -> tuple[NDArray[np.floating], NDArray[np.floating]]: ...
-
-
-def encode_policy_observations(
-    observations: Sequence[managym.Observation],
-    layout: managym.ObservationLayout,
-    action_overflow: str = "error",
-) -> managym.ObservationBatch:
-    """Encode complete offers, widening their row limits when a chooser needs it.
-
-    A complete offer is every legal action and the continuation relations those
-    actions join, so ``actions`` and ``relations`` widen. No other limit does.
-    """
-    actions = (len(obs.action_space.actions) for obs in observations)
-    relations = map(managym._managym._relation_count, observations)
-    layout = _widen_offer_limits(
-        layout, max(actions, default=0), max(relations, default=0)
-    )
-    return managym.encode_observation_batch(observations, layout, action_overflow)
-
-
-def _widen_offer_limits(
-    layout: managym.ObservationLayout, actions: int, relations: int
-) -> managym.ObservationLayout:
-    """Return ``layout`` with room for at least this many actions and relations."""
-    capacities = layout.limits.as_dict()
-    widened = capacities | {
-        "actions": max(capacities["actions"], actions),
-        "relations": max(capacities["relations"], relations),
-    }
-    if widened == capacities:
-        return layout
-    return managym.ObservationLayout(
-        limits=managym.ObservationLimits(**widened),
-        focus_objects=layout.focus_objects,
-        policy_history=layout.policy_history,
-    )
 
 
 class Policy(Protocol):
@@ -723,9 +687,9 @@ class PolicyRunner:
             self.view(obs), capture_json=env.capture_decision(self.seat, 0).to_json()
         )
         if isinstance(self.session, SearchPolicySession):
-            layout = self.session.observation_layout()
-            if isinstance(layout, DecisionFormat):
-                view = replace(view, _decision=layout.encode(env))
+            view = replace(
+                view, _decision=self.session.observation_layout().encode(env)
+            )
         decision = self.session.choose(view)
         if decision.binding != view.binding:
             raise ValueError("Policy returned a stale decision binding.")

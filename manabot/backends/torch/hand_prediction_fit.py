@@ -14,7 +14,6 @@ from manabot.backends.torch.hand_prediction import (
     assemble_hand_predictor,
     save_hand_predictor,
 )
-from manabot.backends.torch.policy import ObjectEncoder
 from manabot.backends.torch.runtime import preserve_rng
 from manabot.backends.torch.state import capture_adam, restore_adam
 from manabot.belief.hand_checkpoint import read_hand_checkpoint
@@ -29,9 +28,7 @@ from manabot.belief.hand_training import (
     step_from_games as step_from_games,
 )
 from manabot.belief.hand_trajectories import HandTrajectoryRoot
-from manabot.env.observation import ObservationSpace
-from manabot.infra.config import ModelConfig
-from manabot.policy.checkpoint import canonical_name
+from manabot.policy.rows import PolicySpace
 
 
 def train_steps(
@@ -48,14 +45,12 @@ def train_steps(
     if not roots or min(steps, batch_size, prefixes_per_row) < 1:
         raise ValueError("hand training needs roots and positive training sizes")
     device = device_of(model)
-    model.encoder.clear_cache()
     model.train()
     losses = torch.zeros((), device=device)
     for _ in range(steps):
         batch = sample_training_batch(
             roots, rng, batch_size=batch_size, prefixes_per_row=prefixes_per_row
         )
-        prepared = model.prepare(batch.observation, batch.inputs.definition_ids)
         definition_ids = torch.as_tensor(batch.inputs.definition_ids, device=device)
         counts = torch.as_tensor(
             batch.inputs.features, device=device, dtype=torch.float32
@@ -69,7 +64,10 @@ def train_steps(
         # size to give each hidden hand card equal weight. Gradients flow
         # through the viewer encoder and the hand head.
         optimizer.zero_grad(set_to_none=True)
-        logp = model(prepared, definition_ids, counts, prefix, indices)
+        encoded = model.encode(batch.observation, batch.inputs.definition_ids)
+        logp = model.score(
+            encoded, definition_ids[indices], counts[indices], prefix, indices
+        )
         safe_logp = torch.where(remaining > 0, logp, 0.0)
         prefix_loss = -(remaining * safe_logp).sum(-1) / remaining.sum(-1)
         loss = (prefix_loss * hidden_sizes).sum() / hidden_sizes.sum()
@@ -115,17 +113,16 @@ def private_rng(device: str, seed: int) -> Iterator[None]:
 
 def create_hand_prediction_trainer(
     config: HandBeliefTraining,
-    space: ObservationSpace,
-    model: ModelConfig,
+    space: PolicySpace,
     *,
     seed: int,
     device: str,
 ) -> HandPredictionTrainer:
     data = open_hand_training(config, space, seed=seed)
     with private_rng("cpu", seed + config.seed_offset):
-        predictor = OpponentHandPredictor(
-            ObjectEncoder(space, config.encoder_config(model))
-        ).to(device)
+        predictor = OpponentHandPredictor(config.encoder_config(space), space).to(
+            device
+        )
     optimizer = torch.optim.AdamW(
         predictor.parameters(),
         lr=config.learning_rate,
@@ -136,7 +133,7 @@ def create_hand_prediction_trainer(
 
 def optimized_parameters(model: OpponentHandPredictor) -> dict[str, torch.Tensor]:
     return {
-        canonical_name(name.removeprefix("encoder.")): param
+        name.removeprefix("encoder."): param
         for name, param in model.named_parameters()
         if param.requires_grad
     }
@@ -156,18 +153,15 @@ def save_trainer_state(trainer: HandPredictionTrainer, folder: Path) -> None:
 
 
 def restore_trainer_state(trainer: HandPredictionTrainer, folder: Path) -> None:
+    checkpoint = read_hand_checkpoint(folder / HAND_WEIGHTS_FILE)
+    encoder = trainer.model.encoder
+    checkpoint.encoder.require_model(encoder.config)
+    if checkpoint.encoder.space != encoder.observation_space:
+        raise ValueError("saved hand predictor decision settings differ")
     data, adam = read_hand_training(folder, trainer.data)
     with preserve_rng("cpu"):
-        model = assemble_hand_predictor(
-            read_hand_checkpoint(folder / HAND_WEIGHTS_FILE)
-        )
-    encoder = trainer.model.encoder
-    if (
-        model.encoder.config != encoder.config
-        or model.observation_space.config != encoder.observation_space.config
-        or model.encoder.readings != encoder.readings
-    ):
-        raise ValueError("saved hand predictor encoder or readings differ")
+        model = assemble_hand_predictor(checkpoint)
+    checkpoint.encoder.bind_rows(encoder.vocabulary, adam.exp_avg, adam.exp_avg_sq)
     restore_adam(trainer.optimizer, optimized_parameters(trainer.model), adam)
     trainer.model.load_state_dict(model.state_dict(), strict=True)
     trainer.data = data

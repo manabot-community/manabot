@@ -117,7 +117,6 @@ def test_each_opponent_step_reaches_the_table_on_its_own_board(tmp_path) -> None
                 "expected_revision": frame["revision"],
                 "prompt_id": frame["prompt"]["id"],
                 "offer_id": offer["id"],
-                "answers": [],
             }
         )["update"]
         sent = update.get("boards", [])
@@ -273,7 +272,6 @@ def test_auto_passes_emit_null_caused_by() -> None:
                 "expected_revision": frame["revision"],
                 "prompt_id": frame["prompt"]["id"],
                 "offer_id": offer["id"],
-                "answers": [],
             }
         )
     assert game.trace is not None

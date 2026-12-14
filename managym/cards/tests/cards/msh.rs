@@ -3512,11 +3512,7 @@ fn two_leaders_order_one_connive_and_both_apply_once() {
                     s.game(),
                     managym::state::game_object::PlayerId(0),
                 );
-                managym::agent::observation_rows::InputRows::read(
-                    &observation,
-                    &managym::agent::observation_encoder::ObservationEncoderConfig::default(),
-                )
-                .expect("the pending connive encodes");
+                assert_eq!(observation.action_space.actions.len(), 2);
                 s.step_action(0);
             }
             _ if s.game().state.stack_objects.is_empty() => break,

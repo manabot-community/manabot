@@ -15,8 +15,8 @@ from pydantic import Field
 
 from manabot.env.failures import RecordedVectorEnv
 from manabot.env.match import Match
-from manabot.env.observation import ObservationSpace
 from manabot.infra.config import MatchConfig
+from manabot.policy.rows import PolicySpace
 import managym
 from managym.recording import GameInputs, record_from_row
 
@@ -150,12 +150,8 @@ class SnapshotVector(Protocol):
 
     def install_slots(self, installs: Sequence[SlotInstall]) -> list[InstalledSlot]: ...
 
-    def observations_for_players(
-        self, players: Sequence[int | None]
-    ) -> tuple[Sequence[managym.ObservationRead], managym.ObservationBatch]: ...
 
-
-SnapshotVectorFactory = Callable[[ObservationSpace, Match, int, int], SnapshotVector]
+SnapshotVectorFactory = Callable[[PolicySpace, Match, int, int], SnapshotVector]
 
 
 def replay_snapshot(recipe: SnapshotRecipe) -> managym.GameSnapshot:

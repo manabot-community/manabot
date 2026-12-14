@@ -7,7 +7,6 @@ from pathlib import Path
 import re
 import subprocess
 import sys
-import warnings
 
 import pytest
 
@@ -125,41 +124,6 @@ def test_stub_comments_mark_only_the_deprecated_declaration() -> None:
     assert exports["KeepType"].members["old"].deprecated
     assert not exports["KeepType"].members["keep"].deprecated
     assert not exports["KeepType"].members["active"].deprecated
-
-    live = native_exports()
-    assert {name for name, symbol in live.items() if symbol.deprecated} == {
-        "ObservationArrayLayout",
-        "ObservationBatch",
-        "ObservationColumnLayout",
-        "ObservationLayout",
-        "ObservationLimits",
-        "ObservationRead",
-        "ObservationValueLayout",
-        "decision_memory_names",
-        "encode_observation_batch",
-        "observation_layout",
-        "record_vocabulary",
-        "unrepresentable_state",
-    }
-    assert {
-        f"{name}.{member}"
-        for name, symbol in live.items()
-        if not symbol.deprecated
-        for member, value in (symbol.members or {}).items()
-        if value.deprecated
-    } == {
-        "RolloutPool.encode_active_batch",
-        "RolloutPool.set_observation_layout",
-        "RolloutPool.step_active_batch",
-        "VectorEnv.decision_memory_counts",
-        "VectorEnv.decision_memory_cursors",
-        "VectorEnv.observation_rows",
-        "VectorEnv.observations_for_players",
-        "VectorEnv.set_observation_layout",
-        "VectorEnv.step_observation_batch",
-    }
-    assert not live["PlayerConfig"].members["deck"].deprecated
-    assert not live["Observation"].members["validate"].deprecated
 
 
 def test_readme_lists_the_published_exports() -> None:
@@ -305,6 +269,73 @@ def test_record_requires_a_readable_baseline(
     assert (path.read_bytes() if path.exists() else None) == contents
 
 
+def test_record_baseline_rerecords_against_git_ref(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    (tmp_path / "manabot").mkdir()
+    (tmp_path / "pyproject.toml").write_text('[project]\nversion = "0.4.0"\n')
+    snapshot = tmp_path / "tests/public_api.json"
+    snapshot.parent.mkdir()
+    keep = Symbol(kind="function", signature="(x)")
+    draft = Symbol(kind="function", signature="(y)")
+    published = Contract(line="0.3", breaks=[], modules={"lib": {"keep": keep}})
+    snapshot.write_text(published.model_dump_json(indent=2) + "\n")
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "add", "tests/public_api.json"], cwd=tmp_path, check=True)
+    subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.com",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-q",
+            "-m",
+            "baseline",
+        ],
+        cwd=tmp_path,
+        check=True,
+    )
+    branch_draft = Contract(
+        line="0.4", breaks=[], modules={"lib": {"keep": keep, "draft": draft}}
+    )
+    snapshot.write_text(branch_draft.model_dump_json(indent=2) + "\n")
+
+    monkeypatch.setattr("scripts.public_api.ROOT", tmp_path)
+    monkeypatch.setattr("scripts.public_api.SNAPSHOT", snapshot)
+    monkeypatch.setattr("scripts.public_api.PUBLIC_MODULES", ())
+    monkeypatch.setattr(
+        "scripts.public_api.NATIVE_STUBS", {"lib": tmp_path / "lib.pyi"}
+    )
+    monkeypatch.setattr(
+        "scripts.public_api.native_exports", lambda _name: {"keep": keep}
+    )
+
+    monkeypatch.setattr(sys, "argv", ["public_api.py", "record"])
+    assert main() == 1
+    err = capsys.readouterr().err
+    assert "BREAKING lib.draft: removed" in err
+    assert "--baseline <base-ref>" in err
+
+    monkeypatch.setattr(sys, "argv", ["public_api.py", "record", "--baseline", "HEAD"])
+    assert main() == 0
+    recorded = Contract.model_validate_json(snapshot.read_bytes())
+    assert recorded.line == "0.4"
+    assert recorded.breaks == []
+    assert recorded.modules == {"lib": {"keep": keep}}
+
+    monkeypatch.setattr(
+        sys, "argv", ["public_api.py", "record", "--baseline", "no-such-ref"]
+    )
+    assert main() == 1
+    assert "Cannot read tests/public_api.json from git ref" in capsys.readouterr().err
+
+
 def test_native_module_all_exposes_no_private_symbols() -> None:
     """Private PyO3 functions use setattr so _managym.__all__ stays public-only."""
     import managym
@@ -332,7 +363,6 @@ def test_native_module_all_exposes_no_private_symbols() -> None:
 
 
 def test_importing_published_modules_raises_no_deprecation() -> None:
-    """A caller who uses no v11 symbol sees no v11 warning."""
     modules = (*PUBLIC_MODULES, "manabot.recipes.tla_trophy", "managym.replay")
     standing = (
         "from manabot.recipes import tla_trophy; "
@@ -353,34 +383,3 @@ def test_importing_published_modules_raises_no_deprecation() -> None:
         cwd=ROOT,
         check=True,
     )
-
-
-# compatibility: remove in 0.4.0 (retire-v11-flat)
-def test_v11_entry_points_warn_while_internal_subclasses_do_not() -> None:
-    from manabot.backends.torch.policy import ActorCritic, ObjectEncoder
-    from manabot.env import memory_store, observation
-    from manabot.infra import config
-
-    with pytest.warns(DeprecationWarning, match="v11 flat policy input"):
-        config.ObservationConfig()
-    with pytest.warns(DeprecationWarning, match="v11 flat policy input"):
-        observation.column("actions", "valid")
-    for module, name in (
-        (config, "POLICY_INPUT_VERSION"),
-        (config, "PolicyInputVersion"),
-        (memory_store, "MemoryCapacities"),
-    ):
-        with pytest.warns(DeprecationWarning, match=name):
-            getattr(module, name)
-    assert issubclass(ObjectEncoder, ActorCritic)
-    assert python_class(memory_store.Prefix).deprecated
-    assert python_class(ActorCritic).deprecated
-
-
-def test_default_action_capacity_is_the_native_one() -> None:
-    from manabot.env.decision_settings import DecisionSettings
-    from managym import ObservationLimits
-
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", DeprecationWarning)
-        assert DecisionSettings().max_actions == ObservationLimits().actions

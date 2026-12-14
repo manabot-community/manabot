@@ -12,42 +12,57 @@ from manabot.backends.torch.collection import (
     CollectionSession as TorchCollectionSession,
 )
 from manabot.backends.torch.learner import Learner
-from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.policy import Policy
 import manabot.backends.torch.rollout as torch_rollout
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace
 from manabot.infra.config import (
     MatchConfig,
-    ModelConfig,
     RewardConfig,
 )
+from manabot.policy.rows import PolicySpace
+from manabot.semantic.learning import TOKEN_KINDS
 from manabot.training.learning import Learning
 from manabot.training.rollout.collection import (
     RolloutBatch,
+    close_collector,
     collect,
     open_collector,
 )
 from manabot.training.updates.ppo import update_iteration
-from tests.fixtures.rollout_arrays import trajectory_field, trajectory_rows
+import managym
+from managym.enums import ActionEnum
+from tests.fixtures.input_nodes import word
 
 SOZIN = {"Swamp": 17, "The Rise of Sozin": 23}
 
 
-def _naming_rows(batch: RolloutBatch) -> tuple[np.ndarray, np.ndarray]:
-    """Flat rows whose chosen action was a naming group or a name."""
-    obs = trajectory_field(batch, "name_candidates")
-    steps, envs = np.meshgrid(
-        np.arange(batch.actions.shape[0]),
-        np.arange(batch.actions.shape[1]),
-        indexing="ij",
-    )
-    chosen = obs[steps, envs, batch.actions].reshape(-1, obs.shape[-1])
-    return np.flatnonzero(chosen[:, 2] > 0), np.flatnonzero(chosen[:, 0] > 0)
+def _name_words(batch: RolloutBatch) -> tuple[set[int], set[int]]:
+    """Chosen group bounds and individual card names, in the public vocabulary."""
+    bounds, names = set(), set()
+    for row, action in zip(
+        batch.observation_selection.inputs, batch.actions.flat, strict=True
+    ):
+        if row.action_metadata[action, 0] != ActionEnum.CHOOSE_MODE:
+            continue
+        (edge,) = row.edges[row.edges["offered"] == action]
+        literal = edge["literal"]
+        if literal < 0:
+            continue
+        start, end = row.batch.program_offsets[literal : literal + 2]
+        tokens = row.batch.tokens[start:end]
+        if len(tokens) == 4 and tuple(tokens[1]) == word("field", "group"):
+            bounds.update(int(token) for token in tokens[2:, 1])
+        elif len(tokens) == 1 and tokens[0, 0] == TOKEN_KINDS["text"]:
+            names.add(int(tokens[0, 1]))
+        else:
+            continue
+        assert row.action_count <= managym.NAME_BRANCHING
+    return bounds, names
 
 
 def test_rollout_and_ppo_update_cover_group_and_name_transitions() -> None:
     torch.manual_seed(243)
-    space = ObservationSpace()
+    space = PolicySpace()
     collector = open_collector(
         space,
         Match(
@@ -62,26 +77,23 @@ def test_rollout_and_ppo_update_cover_group_and_name_transitions() -> None:
         learning_seats="both",
         numerics=TorchCollectionSession(device="cpu", seed=243, precision="float32"),
     )
-    agent = ActorCritic(space, ModelConfig(hidden_dim=16, attention_on=False))
-    batch = None
-    for _ in range(20):
+    agent = Policy(16, 2, depth=1, space=space)
+    try:
         batch = collect(collector, agent, num_steps=64)
-        groups, names = _naming_rows(batch)
-        if len(groups) and len(names):
-            break
-    assert batch is not None
-    groups, names = _naming_rows(batch)
-    assert len(groups) and len(names), "self-play reached no naming decision"
-    obs = trajectory_rows(batch).observation
-    # Bounded prompts at ordinary capacity: no row offers more than 64 choices.
-    flat_valid = obs["actions_valid"].reshape(-1, obs["actions_valid"].shape[-1])
-    assert (flat_valid[np.concatenate([groups, names])].sum(-1) <= 64).all()
+    finally:
+        close_collector(collector)
+    groups, names = _name_words(batch)
+    assert groups and names, "self-play reached no naming decision"
     # Every naming transition retains complete behavior evidence.
     batch.check_behavior(torch_rollout)
 
-    learner = Learner(agent, "cpu", minibatch_rows=batch.actions.size)
-    assert agent.name_candidates is not None
-    before = agent.name_candidates.embedding.weight.detach().clone()
+    learner = Learner(agent, "cpu", minibatch_rows=batch.actions.size, execution_rows=8)
+    words = agent.vocabulary.catalog.words
+    indexes = [
+        [words[TOKEN_KINDS["text"], token] for token in tokens]
+        for tokens in (groups, names)
+    ]
+    before = agent.words.weight.detach().clone()
     update_iteration(
         learner,
         batch,
@@ -91,4 +103,5 @@ def test_rollout_and_ppo_update_cover_group_and_name_transitions() -> None:
     )
     # The ordinary learner updates public name identities through both kinds
     # of transition; no separate route or joint-path objective exists.
-    assert not torch.equal(agent.name_candidates.embedding.weight, before)
+    for rows in indexes:
+        assert not torch.equal(agent.words.weight[rows], before[rows])

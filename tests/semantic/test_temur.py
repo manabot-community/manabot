@@ -4,17 +4,14 @@ import numpy as np
 
 from manabot.env.env import Env
 from manabot.env.match import Match, Reward
-from manabot.env.observation import (
-    CARD_DIM,
-    PLAYER_DIM,
-    ObservationSpace,
-    column,
-)
-from manabot.infra.config import MatchConfig, ObservationConfig, RewardConfig
+from manabot.infra.config import MatchConfig, RewardConfig
+from manabot.policy.rows import PolicySpace
 from manabot.semantic.learning import BoundSemanticPack, LearningSchema
 from manabot.verify.text_observation import keep_opening_hands
 import managym
-from tests.fixtures.observation_rows import observation_arrays
+from managym._managym import _policy_input
+from managym.experience_projection import definition_names
+from tests.fixtures.input_nodes import columns, object_in
 
 
 def test_temur_learning_catalog_closes_the_registered_cards() -> None:
@@ -32,28 +29,24 @@ def test_temur_learning_catalog_closes_the_registered_cards() -> None:
 
 def test_temur_finishes_through_the_production_training_observation_path() -> None:
     match = MatchConfig.authored("elemental-temur-v1", "temur_left", "temur_right")
-    space = ObservationSpace()
-    env = Env(Match(match), space, Reward(RewardConfig()), seed=163)
+    space = PolicySpace()
+    env = Env(Match(match), space.settings, Reward(RewardConfig()), seed=163)
     observation, _ = env.reset(seed=163)
-    encoded = observation_arrays(space, observation)
-    assert encoded["agent_player"].shape[-1] == PLAYER_DIM
-    assert encoded["agent_cards"].shape[-1] == CARD_DIM
     rng = np.random.default_rng(163)
     for _ in range(5000):
-        action_count = len(observation.action_space.actions)
+        action_count = space.encode(env._engine).action_counts.item()
+        assert action_count == len(observation.action_space.actions)
         observation, _, terminal, truncated, info = env.step(
             int(rng.integers(action_count))
         )
         assert not truncated
         assert not info["action_space_truncated"]
-        assert not info["card_space_truncated"]
-        assert not info["permanent_space_truncated"]
         if terminal:
             return
     raise AssertionError("Temur game did not terminate")
 
 
-def test_temur_restricted_mana_and_legendary_flags_encode() -> None:
+def test_temur_restricted_mana_and_legendary_flags() -> None:
     env = managym.Env(seed=163, skip_trivial=False)
     obs, _ = env.reset(
         managym.GameSetup(
@@ -87,12 +80,12 @@ def test_temur_restricted_mana_and_legendary_flags_encode() -> None:
         if permanent.characteristics.name == "Iroh, Grand Lotus"
     )
     assert observation.agent_permanents[iroh].characteristics.is_legendary
-    space = ObservationSpace(ObservationConfig())
-    encoded = observation_arrays(space, observation)
-    assert encoded["agent_player"][
-        0, column("agent_player", "lesson_mana_red")
-    ] == np.float32(0.2)
-    assert (
-        encoded["agent_permanents"][iroh, column("agent_permanents", "is_legendary")]
-        == 1
-    )
+    graph = _policy_input(env, card_frames=True)
+    names = definition_names(env)
+    (frame,) = [
+        columns(graph, index)
+        for index, node in enumerate(graph.nodes)
+        if object_in(node, "permanent")
+        and names.get(node.definition) == "Iroh, Grand Lotus"
+    ]
+    assert frame["is_legendary"] == 1

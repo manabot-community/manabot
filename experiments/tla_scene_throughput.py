@@ -84,21 +84,20 @@ FAMILIES: tuple[Family, ...] = ("scene", "v11")
 SMOKE_SEED = 60901
 SEEDS = (60903, 60904)
 ENDPOINT = 400
-SCENE_CEILING = 500
+CANDIDATE_CEILING = 500
 ANCHORS = (200, ENDPOINT)
 PROGRESS = (100, 200, 300, ENDPOINT)
 EXPORT_EVERY = 5
 
 
-def recipe(family: Family, updates: int) -> frontier.FrontierConfig:
+def recipe(updates: int) -> frontier.FrontierConfig:
     return frontier.FrontierConfig(
         size=frontier.SMALL,
         updates=updates,
         streams=16,
-        policy_input=family,
         checkpoint_every=EXPORT_EVERY,
         checkpoint_weights="raw",
-        unreadable_threshold=0.01 if family == "scene" else 0,
+        unreadable_threshold=0.01,
     )
 
 
@@ -110,10 +109,9 @@ def training_jobs(
         return [timing_job(revision)]
 
     def job(
-        family: Family,
         updates: int,
         *,
-        name: str | None = None,
+        name: str = "scene",
         seeds: tuple[int, ...] = SEEDS,
         hours: float = 3.25,
         usd: str = "2.45",
@@ -121,10 +119,10 @@ def training_jobs(
         setup_check: str = "",
     ) -> TrainingJob:
         return TrainingJob(
-            name=name or family,
-            train=frontier.train_input_comparison,
-            config=recipe(family, updates),
-            smoke=recipe(family, 1).model_copy(
+            name=name,
+            train=frontier.train,
+            config=recipe(updates),
+            smoke=recipe(1).model_copy(
                 update={"device": "cpu", "streams": 2, "workers": 2}
             ),
             seeds=seeds,
@@ -138,7 +136,6 @@ def training_jobs(
 
     return [
         job(
-            "scene",
             10,
             name="scene-smoke",
             seeds=(SMOKE_SEED,),
@@ -147,8 +144,7 @@ def training_jobs(
             attempts=2,
             setup_check=PARITY_CHECK,
         ),
-        job("scene", SCENE_CEILING),
-        job("v11", ENDPOINT),
+        job(CANDIDATE_CEILING),
     ]
 
 
@@ -186,7 +182,7 @@ class Comparison:
     candidate: CheckpointRecord | None
     opponent: CheckpointRecord | Code | None
     missing_reason: str | None = None
-    last_scene_seconds: float | None = None
+    last_candidate_seconds: float | None = None
 
     def seatings(self) -> Iterator[Seating[Deal]]:
         if self.candidate is None or self.opponent is None:
@@ -222,13 +218,17 @@ def time_comparison(
     seed: int,
     update: int,
     anchor: CheckpointRecord | None,
-    scene: Sequence[CheckpointRecord],
+    candidate: Sequence[CheckpointRecord],
     *,
     ended: bool,
 ) -> Comparison:
     budget = active_seconds(anchor) if anchor is not None else None
     last = max(
-        (seconds for point in scene if (seconds := active_seconds(point)) is not None),
+        (
+            seconds
+            for point in candidate
+            if (seconds := active_seconds(point)) is not None
+        ),
         default=None,
     )
     partner = None
@@ -243,7 +243,7 @@ def time_comparison(
         partner = max(
             (
                 point
-                for point in scene
+                for point in candidate
                 if (seconds := active_seconds(point)) is not None
                 and 0.95 * budget <= seconds <= budget
             ),
@@ -262,9 +262,9 @@ def comparison_schedule(
     """Use the available history or stop at the sealed run's final raw updates."""
     heuristic = trophy_heuristic("native-v4")
     for seed in SEEDS:
-        scene_run = frontier.one_run(state, "scene", seed=seed)
-        scene = raw_checkpoints(
-            scene_run, through_update=SCENE_CEILING if sealed else None
+        candidate_run = frontier.one_run(state, "scene", seed=seed)
+        candidate = raw_checkpoints(
+            candidate_run, through_update=CANDIDATE_CEILING if sealed else None
         )
         v11 = raw_checkpoints(
             frontier.one_run(state, "v11", seed=seed),
@@ -272,15 +272,15 @@ def comparison_schedule(
         )
         by_update = {
             family: {frontier.checkpoint_update(point): point for point in points}
-            for family, points in (("scene", scene), ("v11", v11))
+            for family, points in (("scene", candidate), ("v11", v11))
         }
         anchors = [
             time_comparison(
                 seed,
                 update,
                 by_update["v11"].get(update),
-                scene,
-                ended=sealed or (scene_run is not None and scene_run.ended),
+                candidate,
+                ended=sealed or (candidate_run is not None and candidate_run.ended),
             )
             for update in ANCHORS
         ]
@@ -416,7 +416,7 @@ def game_receipt(game: GameEvidence) -> GameReceipt:
         replayed=game.replay.get("passed") is True and game.replay.get("games") == 1,
         dropped_actions=sum(count.dropped_actions for count in counts.values()),
         unreadable=isinstance(failure, str)
-        and re.search(r"unreadable|SceneReadFailure", failure, re.I) is not None,
+        and re.search(r"unreadable|ReadFailure", failure, re.I) is not None,
     )
 
 
@@ -627,7 +627,7 @@ def strength_tables(
             )
             admission.append(
                 f"| {seed} | u{update} | {checkpoint_label(opponent)} "
-                f"| {checkpoint_label(candidate)} | {clock_label(point.last_scene_seconds)} "
+                f"| {checkpoint_label(candidate)} | {clock_label(point.last_candidate_seconds)} "
                 f"| {status} |"
             )
         row = score_row(schedule, games, resamples)

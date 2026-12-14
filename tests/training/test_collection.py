@@ -11,41 +11,42 @@ from manabot.backends.torch import policy as torch_policy
 from manabot.backends.torch.collection import (
     CollectionSession as TorchCollectionSession,
 )
-from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.policy import Policy
 from manabot.backends.torch.rollout import AdmittedRollout
 from manabot.env import target_practice
 from manabot.env.env import Env
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace
 from manabot.infra.config import (
     MatchConfig,
-    ModelConfig,
     RewardConfig,
 )
 from manabot.infra.profiler import Profiler
 from manabot.policy.prepare import Prepared
-from manabot.policy.spans import ObservationSelection
+from manabot.policy.rows import PolicyRows, PolicySpace
 from manabot.training.rollout.collection import (
     Collector,
     RolloutBatch,
+    _retain_obs_rows,
     close_collector,
     collect,
-    live_observations,
+    collect_pair,
     open_collector,
 )
 from manabot.verify.games import INTERACTIVE_DECK
 import managym
-from tests.fixtures.rollout_arrays import trajectory_rows
-from tests.model.prepared_routes import device_input
+
+
+def live_observations(collector: Collector) -> PolicyRows:
+    return _retain_obs_rows(collector, np.arange(collector.num_envs))
 
 
 def _make_collector(
     opponent_mode: str,
-    opponent_agent: ActorCritic | None = None,
+    opponent_agent: Policy | None = None,
     num_envs: int = 4,
     seed: int = 7,
 ) -> Collector:
-    obs_space = ObservationSpace()
+    obs_space = PolicySpace()
     match = Match(
         MatchConfig(
             hero="hero",
@@ -70,7 +71,7 @@ def _make_collector(
 
 
 def _make_agent():
-    return ActorCritic(ObservationSpace(), ModelConfig(attention_on=False))
+    return Policy(16, 2, depth=1)
 
 
 def test_collection_borrows_whole_groups_and_chunk_views(
@@ -84,50 +85,44 @@ def test_collection_borrows_whole_groups_and_chunk_views(
         close_collector(collector)
     session = TorchCollectionSession(device="cpu", seed=7)
     with session.scope(agent) as scope:
-        prepare = scope.inference.prepare
+        prepare = scope._prepare
         widths = []
 
-        def check_borrow(rows: ObservationSelection) -> Prepared[torch.Tensor]:
+        def check_borrow(rows: PolicyRows) -> Prepared[torch.Tensor]:
             # Chunks reference the group's native rows; nothing is copied.
-            assert set(rows.coordinates) <= set(group.coordinates)
-            widths.append(len(rows.coordinates))
+            assert set(rows.inputs) <= set(group.inputs)
+            widths.append(len(rows.inputs))
             if widths[-1] == 3:
                 assert rows is group
             return prepare(rows)
 
-        monkeypatch.setattr(scope.inference, "prepare", check_borrow)
+        monkeypatch.setattr(scope, "_prepare", check_borrow)
         scope.sample(group, Profiler())
         scope.sample(group, Profiler(), execution_rows=2)
     assert widths == [3, 2, 1]
 
 
 def _check_batch(batch: RolloutBatch, num_steps: int, num_envs: int) -> None:
-    obs = trajectory_rows(batch).observation
-    shapes = ObservationSpace().shapes
-    assert obs.keys() == set(batch.next_obs.fields) == shapes.keys()
-    for key, shape in shapes.items():
-        assert obs[key].shape == (num_steps, num_envs, *shape)
-        assert batch.next_obs.project(key).shape == (num_envs, *shape)
+    obs = batch.observation_selection
+    assert len(obs) == num_steps * num_envs
+    assert len(batch.next_obs) == num_envs
+    assert obs.seats == tuple(i % 2 for i in range(num_envs)) * num_steps
     assert batch.actions.shape == (num_steps, num_envs)
     assert batch.logprobs.shape == (num_steps, num_envs)
     assert batch.rewards.shape == (num_steps, num_envs)
     assert batch.dones.shape == (num_steps, num_envs)
     assert batch.values.shape == (num_steps, num_envs)
     assert batch.next_done.shape == (num_envs,)
-    assert obs["agent_player"].shape[:2] == (num_steps, num_envs)
-    assert batch.next_obs.project("agent_player").shape[0] == num_envs
-
     # Terminal-only reward: nonzero rewards only on done transitions, and
     # every nonzero reward is +/- 1.
     nonzero = batch.rewards != 0.0
     assert not np.any(nonzero & ~batch.dones)
     assert set(np.unique(batch.rewards[nonzero])).issubset({1.0, -1.0})
 
-    # Every stored learner observation has at least one valid action.
-    assert np.all(obs["actions_valid"].sum(axis=-1) >= 1)
-    # Chosen actions were valid at the time.
-    steps, envs = np.meshgrid(np.arange(num_steps), np.arange(num_envs), indexing="ij")
-    assert np.all(obs["actions_valid"][steps, envs, batch.actions] > 0)
+    assert np.all(
+        (batch.actions.ravel() >= 0) & (batch.actions.ravel() < obs.action_counts)
+    )
+    batch.check_behavior(TorchCollectionSession(device="cpu", seed=0))
 
 
 @pytest.mark.parametrize("mode", ["random", "self"])
@@ -141,7 +136,7 @@ def test_collector_batch_shapes_and_reward_semantics(mode):
 
 
 def test_collector_frozen_opponent_and_streaming_continuity():
-    opponent = _make_agent()
+    opponent = Policy(16, 2, depth=1, card_frames=True)
     collector = _make_collector("frozen", opponent_agent=opponent)
     agent = _make_agent()
     first = collect(collector, agent, num_steps=16)
@@ -154,6 +149,32 @@ def test_collector_frozen_opponent_and_streaming_continuity():
     assert sum(collector.stats.opponent_action_types.values()) == (
         collector.stats.opponent_decisions
     )
+
+
+def test_paired_learners_retain_their_own_frames_and_seats() -> None:
+    learner = _make_agent()
+    opponent = Policy(16, 2, depth=1, card_frames=True)
+    collector = open_collector(
+        learner.observation_space,
+        Match(),
+        Reward(RewardConfig()),
+        num_envs=1,
+        seed=3,
+        games_per_stream=1,
+        opponent_mode="learning",
+        opponent_agent=opponent,
+        numerics=TorchCollectionSession(device="cpu", seed=3),
+    )
+    try:
+        batches = collect_pair(collector, learner, 1)
+        for seat, batch in enumerate(batches):
+            assert set(batch.observation_selection.seats) == {seat}
+            assert {row.card_frames for row in batch.observation_selection.inputs} == {
+                bool(seat)
+            }
+            assert batch.trajectory_spans[-1].bootstrap_index is None
+    finally:
+        close_collector(collector)
 
 
 def test_collector_requires_opponent_agent_for_frozen():
@@ -184,21 +205,21 @@ def test_update_boundary_has_no_banked_or_sampled_actions() -> None:
     assert not any(collector._streams)
     assert all(pending is None for pending in collector._pending)
     live = live_observations(collector)
-    for key in first.next_obs.fields:
-        np.testing.assert_array_equal(first.next_obs.project(key), live.project(key))
+    assert first.next_obs.seats == live.seats
+    np.testing.assert_array_equal(first.next_obs.action_counts, live.action_counts)
     collect(collector, agent, 7)
     assert collector.stats.learner_transitions == 56
 
 
 def test_paused_buffer_rows_are_unchanged_and_clear_step_flags() -> None:
     collector = _make_collector("self", num_envs=2)
-    before = live_observations(collector).select(slice(0, 1)).batch.to_bytes()
+    before = _retain_obs_rows(collector, np.array([0])).tables()
     collector._buffers["terminated"][0] = 1
     collector._buffers["rewards"][0] = 7
     collector._env.step_into_buffers([-999, 0], [False, True])
     for key in ("terminated", "truncated", "rewards"):
         assert collector._buffers[key][0] == 0
-    assert live_observations(collector).select(slice(0, 1)).batch.to_bytes() == before
+    assert _retain_obs_rows(collector, np.array([0])).tables() == before
 
 
 def test_collection_logs_and_bootstrap_survive_weight_change(
@@ -209,53 +230,38 @@ def test_collection_logs_and_bootstrap_survive_weight_change(
     collector = _make_collector("self")
     agent = _make_agent()
     first = collect(collector, agent, 7)
-    live = live_observations(collector)
-    assert first.next_obs.batch.tables() == live.batch.tables()
-    first_logs = trajectory_rows(first).log_probabilities
+    indexes = np.arange(first.actions.size)
+    first_logs = first.observations(indexes).log_probabilities.copy()
     with torch.no_grad():
-        agent.policy_head[-1].weight.mul_(-5)
-        agent.value_head[-1].bias.add_(3.0)
+        agent.score[-1].weight.mul_(-5)
+        agent.value[-1].bias.add_(3.0)
     second = collect(collector, agent, 7)
     assert forward.call_count > 0
-    assert all(
-        call.args[0] == agent.forward_distribution for call in forward.call_args_list
-    )
-    rows = trajectory_rows(second)
-    # Nonterminal streams resume at precisely the bootstrap state, under new
-    # weights. Terminal streams may route the new episode's opponent first.
-    for key in rows.observation:
-        np.testing.assert_array_equal(
-            rows.observation[key][0, ~first.next_done],
-            first.next_obs.project(key)[~first.next_done],
-        )
-    flat = {
-        k: torch.as_tensor(v.reshape((-1,) + v.shape[2:]))
-        for k, v in rows.observation.items()
-    }
+    rows = second.observations(indexes)
+    for column in np.flatnonzero(~first.next_done):
+        before = first.next_obs.inputs[column]
+        after = rows.observation.inputs[column]
+        assert before.viewer == after.viewer
+        np.testing.assert_array_equal(before.action_metadata, after.action_metadata)
+        np.testing.assert_array_equal(before.nodes, after.nodes)
+    admitted = AdmittedRollout(agent, second)
+    admitted.admit_rows(indexes, 4)
+    prepared, _ = admitted.rows(indexes, torch.device("cpu"))
     with torch.no_grad():
-        logits, values = agent(
-            device_input(
-                agent, second.observations(np.arange(second.actions.size)).observation
-            )
-        )
+        logits, values = agent.forward_distribution(prepared)
     np.testing.assert_allclose(
         second.values.flatten(), values.numpy().flatten(), atol=1e-5
     )
     np.testing.assert_allclose(
-        rows.log_probabilities.reshape(logits.shape),
-        logits.masked_fill(flat["actions_valid"] == 0, -torch.inf)
-        .log_softmax(-1)
-        .numpy(),
+        rows.log_probabilities,
+        logits.masked_fill(~prepared.legal, -torch.inf).log_softmax(-1).numpy(),
         atol=1e-6,
     )
-    selected = np.take_along_axis(
-        rows.log_probabilities, second.actions[..., None], axis=-1
-    )[..., 0]
-    np.testing.assert_allclose(second.logprobs, selected, atol=1e-6)
-    assert np.all(
-        np.isneginf(rows.log_probabilities[rows.observation["actions_valid"] == 0])
+    selected = rows.log_probabilities[indexes, second.actions.ravel()]
+    np.testing.assert_allclose(second.logprobs.ravel(), selected, atol=1e-6)
+    np.testing.assert_array_equal(
+        first.observations(indexes).log_probabilities, first_logs
     )
-    np.testing.assert_array_equal(trajectory_rows(first).log_probabilities, first_logs)
     assert collector.stats.learner_transitions == 56
 
 
@@ -267,26 +273,24 @@ def test_repeated_rollout_indexes_preserve_offers_behavior_and_native_owners() -
         indexes = np.array([9, 0, 7, 9])
         rows = rollout.observations(indexes)
         selection = rows.observation
-        assert isinstance(selection, ObservationSelection)
+        assert isinstance(selection, PolicyRows)
         assert not isinstance(selection, Mapping)
-        assert selection.coordinates == tuple(
-            rollout.observation_selection.coordinates[i] for i in indexes
+        assert selection.inputs == tuple(
+            rollout.observation_selection.inputs[i] for i in indexes
         )
-        legal = selection.project("actions_valid")
+        legal = np.arange(selection.action_capacity) < selection.action_counts[:, None]
         np.testing.assert_array_equal(legal > 0, np.isfinite(rows.log_probabilities))
         actions = rollout.actions.ravel()[indexes]
         np.testing.assert_allclose(
             rows.log_probabilities[np.arange(4), actions],
             rollout.logprobs.ravel()[indexes],
         )
-        editable = selection.project("actions_valid")
-        editable[0, 0] = 0.25
-        assert selection.project("actions_valid")[0, 0] == 1
+        assert not selection.inputs[0].action_metadata.flags.writeable
         admitted = AdmittedRollout(model, rollout)
         admitted.admit_rows(indexes, 2)
         prepared, _ = admitted.rows(indexes, torch.device("cpu"))
         with torch.no_grad():
-            logits, values = model(prepared)
+            logits, values = model.forward_distribution(prepared)
         torch.testing.assert_close(logits[0], logits[-1])
         torch.testing.assert_close(values[0], values[-1])
     finally:
@@ -300,21 +304,21 @@ def test_target_practice_constructs_only_requested_games(
     fail_seed: int | None = None
     construct = target_practice.target_root
 
-    def root(match: Match, space: ObservationSpace, seed: int, seat: int) -> Env:
+    def root(match: Match, space: PolicySpace, seed: int, seat: int) -> Env:
         seeds.append(seed)
         if seed == fail_seed:
             raise ValueError("target unavailable")
         return construct(match, space, seed, seat)
 
     monkeypatch.setattr(target_practice, "target_root", root)
-    space = ObservationSpace()
+    space = PolicySpace()
     match = Match(
         MatchConfig(
             hero_deck={"Mountain": 12, "Igneous Inspiration": 1},
             villain_deck={"Island": 12},
         )
     )
-    agent = ActorCritic(space, ModelConfig(attention_on=False, hidden_dim=8))
+    agent = _make_agent()
     collector = open_collector(
         space,
         match,
@@ -327,18 +331,14 @@ def test_target_practice_constructs_only_requested_games(
         numerics=TorchCollectionSession(device="cpu", seed=10),
     )
 
-    def parked_action_counts() -> list[int]:
-        return [
-            batch.action_counts[i] for batch, i in collector._env.observation_rows()
-        ]
-
     try:
         for batch_index in range(2):
             batch = collect(collector, agent, 1)
             assert batch.actions.size == 2 and batch.dones.all()
             assert seeds == list(range(10, 12 + 2 * batch_index))
             assert collector._env.current_agent_indices() == [-1, -1]
-            assert parked_action_counts() == [0, 0]
+            assert batch.observation_selection.action_counts.tolist() == [2, 2]
+            assert not len(batch.next_obs)
         with pytest.raises(RuntimeError, match="parked"):
             collector._env.step_into_buffers([0, 0], [False, True])
         with pytest.raises(ValueError, match="configured match"):
@@ -352,9 +352,41 @@ def test_target_practice_constructs_only_requested_games(
                 [managym.SlotLoad.fresh(i) for i in (0, 1)]
             )
         assert collector._env.current_agent_indices() == [-1, -1]
-        assert parked_action_counts() == [0, 0]
+        with pytest.raises(RuntimeError, match="parked"):
+            live_observations(collector)
         collector._env.load_slots_into_buffers([managym.SlotLoad.fresh(0)])
         assert seeds[-3:] == [14, 15, 14]
         assert collector._env.current_agent_indices() == [0, -1]
+    finally:
+        close_collector(collector)
+
+
+def test_snapshot_horizon_keeps_only_the_contributing_viewer() -> None:
+    from manabot.training.rollout.snapshot_vector import SnapshotBranch
+
+    agent = _make_agent()
+    collector = open_collector(
+        agent.observation_space,
+        Match(),
+        Reward(RewardConfig()),
+        num_envs=1,
+        seed=7,
+        games_per_stream=1,
+        snapshots=True,
+        opponent_mode="self",
+        numerics=TorchCollectionSession(device="cpu", seed=7),
+    )
+    try:
+        (root,) = collector._env.capture_slots([0])
+        branch = SnapshotBranch(1, root.recipe, horizon=1, hot_handle=root.hot_handle)
+        batch = collect(collector, agent, 1, snapshot_starts=[branch])
+        (span,) = batch.trajectory_spans
+        assert span.bootstrap_index == 0 and span.seat == root.root_chooser
+        assert batch.next_obs.seats == (root.root_chooser,)
+        assert not batch.dones.any()
+        assert (
+            AdmittedRollout(agent, batch).next_observation(torch.device("cpu"))
+            is not None
+        )
     finally:
         close_collector(collector)

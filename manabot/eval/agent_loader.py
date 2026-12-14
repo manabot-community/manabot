@@ -10,7 +10,6 @@ from manabot.backends.inference import (
     cuda_total_memory_bytes as cuda_total_memory_bytes,
     device_available as device_available,
     load_evaluator,
-    load_scene_evaluator,
     mlx_available as mlx_available,
     recommended_eval_precision as recommended_eval_precision,
     resolve_eval_precision as resolve_eval_precision,
@@ -18,8 +17,7 @@ from manabot.backends.inference import (
     validate_eval_precision as validate_eval_precision,
 )
 from manabot.infra.profiler import ForwardMetrics, Profiler
-from manabot.policy.inference import Evaluator, InferenceLayout
-from manabot.scene.checkpoint import scene_metadata
+from manabot.policy.inference import Evaluator
 from manabot.sim.registration import EvalPrecision
 
 
@@ -36,23 +34,13 @@ def load_with_precision(
     precision: EvalPrecision,
     *,
     device: EvalTarget | None = None,
-    layout: InferenceLayout | None = None,
-    compiled: bool = True,
     profiler: Profiler | None = None,
     metrics: ForwardMetrics | None = None,
 ) -> Evaluator:
-    path = checkpoint.path
-    target = select_device(device, checkpoints=(path,))
-    if scene_metadata(path) is not None:
-        return load_scene_evaluator(
-            path, precision, device=target, profiler=profiler, metrics=metrics
-        )
     return load_evaluator(
-        path,
+        checkpoint.path,
         precision,
-        device=target,
-        layout=layout,
-        compiled=compiled,
+        device=select_device(device),
         profiler=profiler,
         metrics=metrics,
     )

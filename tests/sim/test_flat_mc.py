@@ -9,10 +9,8 @@ import numpy as np
 import pytest
 
 from manabot.backends.torch.checkpoint import BACKEND as TORCH_BACKEND
-from manabot.backends.torch.policy import ActorCritic
-from manabot.belief.runtime import ManabotPlayer
-from manabot.env.observation import ObservationSpace
-from manabot.infra.config import ModelConfig
+from manabot.backends.torch.policy import Policy
+from manabot.policy.rows import PolicySpace
 from manabot.sim.anchors import RandomMatchupPlayer
 from manabot.sim.search.flat_mc import (
     AgentMatchupPlayer,
@@ -114,49 +112,24 @@ def test_random_matchup_player_samples_offers_in_native_order() -> None:
         assert player.act(env, raw) == rng.choice(offers)
 
 
-def test_checkpoint_routes_by_serialized_agent_capability(
+def test_checkpoint_player_samples_the_live_offer_prefix(
     monkeypatch: pytest.MonkeyPatch,
 ):
-    observation_space = ObservationSpace()
-    belief_agent = ActorCritic(
-        observation_space,
-        ModelConfig(
-            hidden_dim=8,
-            num_attention_heads=2,
-            belief_count_buckets=3,
-            belief_card_vocab_size=64,
-        ),
-    )
+    from manabot.env.decision_settings import DecisionSettings
 
-    belief_agent.belief_binding = object()  # Only routing is exercised by this fixture.
-
-    def load_belief_agent(
-        _path: str, **kwargs: object
-    ) -> tuple[ActorCritic, ObservationSpace]:
-        return belief_agent, observation_space
-
-    monkeypatch.setattr(TORCH_BACKEND, "load_policy", load_belief_agent)
-
-    player, _ = make_player(
-        {"kind": "checkpoint", "path": "belief.pt"}, seed=1, backend=TORCH_BACKEND
-    )
-    assert isinstance(player, ManabotPlayer)
-
-    policy_agent = ActorCritic(
-        observation_space,
-        ModelConfig(hidden_dim=8, num_attention_heads=2),
-    )
-
-    def load_policy_agent(
-        _path: str, **kwargs: object
-    ) -> tuple[ActorCritic, ObservationSpace]:
-        return policy_agent, observation_space
-
-    monkeypatch.setattr(TORCH_BACKEND, "load_policy", load_policy_agent)
-    player, _ = make_player(
-        {"kind": "checkpoint", "path": "policy.pt"}, seed=1, backend=TORCH_BACKEND
+    space = PolicySpace(DecisionSettings(max_actions=1, action_overflow="first-legal"))
+    agent = Policy(16, 2, depth=1, space=space).eval()
+    monkeypatch.setattr(TORCH_BACKEND, "load_policy", lambda path: (agent, space))
+    player, loaded = make_player(
+        {"kind": "checkpoint", "path": "policy.safetensors"},
+        seed=1,
+        backend=TORCH_BACKEND,
     )
     assert isinstance(player, AgentMatchupPlayer)
+    assert loaded == space
+    engine = _fresh_engine()
+    assert engine.action_count() > 1
+    assert player.get_action(engine) == 0
 
 
 COMPACT_DECK = {"Mountain": 6, "Raging Goblin": 6}

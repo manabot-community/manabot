@@ -1,6 +1,6 @@
-"""Big Scene (w384l12-p6) x 9-set real-17Lands geometric expansion curriculum.
+"""W384L12_P6 x 9-set real-17Lands geometric expansion curriculum.
 
-Exploratory four-arm Colab study combining standing `tla-v4` Scene `W384L12_P6`
+Exploratory four-arm Colab study combining standing `tla-v4` `W384L12_P6`
 (41.4M, RMSNorm + SwiGLU, EMA export), all nine real 17Lands trophy corpora
 (`FDN, VOW, FRA, TLA, FIN, TMT, MSH, HOB, SPM`, ~2,360 eligible nonbasic cards),
 observe-only Periodic CRN Progress Probes, cohort-stratified telemetry, and
@@ -241,7 +241,8 @@ SEEDS = (40902,)
 LADDER_UPDATES = (250, 500, 750, 1000, 1250, 1500, 1750, 2000, 2250, UPDATES)
 SCORED_UPDATES = (1, *LADDER_UPDATES)
 
-WARMUP_UPDATES = 25
+DECISIONS_PER_UPDATE = 256 * 64
+WARMUP_TRANSITIONS = 25 * DECISIONS_PER_UPDATE
 PEAK_LR = 1e-4
 FINAL_LR = 1e-5
 PROBE_EVERY = 50
@@ -567,8 +568,10 @@ def _build_geometric_expansion_roster(
                 1.0 / num_sets if idx // num_sets == stage_index else 0.0
                 for idx in range(len(group_names))
             ),
-            updates=None if stage_index == len(stage_names) - 1 else stage_updates,
-            blend_updates=0 if stage_index == 0 else 10,
+            transitions=None
+            if stage_index == len(stage_names) - 1
+            else stage_updates * DECISIONS_PER_UPDATE,
+            blend_transitions=0 if stage_index == 0 else 10 * DECISIONS_PER_UPDATE,
         )
         for stage_index, name in enumerate(stage_names)
     )
@@ -611,8 +614,6 @@ def _set_schedule(arm: Literal["flat-9set", "set-by-set-9"]) -> DeckSchedule:
                 DeckStage(
                     name="all-9set",
                     weights=(1.0 / num_sets,) * num_sets,
-                    updates=None,
-                    blend_updates=0,
                 ),
             ),
             same_group_prob=1.0,
@@ -623,8 +624,8 @@ def _set_schedule(arm: Literal["flat-9set", "set-by-set-9"]) -> DeckSchedule:
             name=f"add-{pop}",
             weights=(1.0 / (index + 1),) * (index + 1)
             + (0.0,) * (num_sets - index - 1),
-            updates=None if index == num_sets - 1 else 100,
-            blend_updates=0 if index == 0 else 10,
+            transitions=None if index == num_sets - 1 else 100 * DECISIONS_PER_UPDATE,
+            blend_transitions=0 if index == 0 else 10 * DECISIONS_PER_UPDATE,
         )
         for index, pop in enumerate(SET_EXPANSION_ORDER)
     )
@@ -641,15 +642,15 @@ def wsd_schedule(arm: Arm) -> WsdSchedule:
         return WsdSchedule(
             peak_lr=PEAK_LR,
             final_lr=FINAL_LR,
-            decay_start_update=1751,
-            decay_updates=750,
+            decay_start_transitions=1750 * DECISIONS_PER_UPDATE,
+            decay_transitions=750 * DECISIONS_PER_UPDATE,
             decay_kind="cosine",
         )
     return WsdSchedule(
         peak_lr=PEAK_LR,
         final_lr=FINAL_LR,
-        decay_start_update=1501,
-        decay_updates=1000,
+        decay_start_transitions=1500 * DECISIONS_PER_UPDATE,
+        decay_transitions=1000 * DECISIONS_PER_UPDATE,
         decay_kind="cosine",
     )
 
@@ -688,14 +689,14 @@ def build_settings(
 
     base = tla_trophy.settings(
         config,
-        scene=tla_trophy.W384L12_P6,
-        schedule_steps=LARGE.updates,
+        policy=tla_trophy.W384L12_P6,
+        schedule_transitions=LARGE.updates * DECISIONS_PER_UPDATE,
         deck_source=source,
         deck_schedule=schedule,
     )
     learning = base.learning.model_copy(
         update={
-            "warmup_updates": WARMUP_UPDATES,
+            "warmup_transitions": WARMUP_TRANSITIONS,
             "wsd_schedule": wsd_schedule(config.arm),
         }
     )

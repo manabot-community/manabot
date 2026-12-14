@@ -5,13 +5,11 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from itertools import product
 from typing import Literal
-import warnings
 
 import numpy as np
 
 from manabot.belief.deck_stats import COLOR_DIM, MACRO_SCALES, MACRO_START
 from manabot.training.deck_schedule import DeckSchedule, DeckStage
-from manabot.training.learning import UPDATE_SCHEDULE_REMOVAL
 
 type Arm = Literal["flat-all", "expand-set", "expand-archetype", "expand-piecewise"]
 ARMS: tuple[Arm, ...] = (
@@ -111,28 +109,17 @@ class GuildCurriculum:
 def build_2x2_curriculum(
     arm: Arm,
     profiles_by_set: Mapping[str, np.ndarray],
-    # compatibility: remove in 0.4.0 (decision-indexed-schedules)
-    updates: int | None = None,
     *,
-    transitions: int | None = None,
+    transitions: int,
     blend_transitions: int | None = None,
 ) -> GuildCurriculum:
     """Expand over the first half of the horizon, then train on the joint mix."""
-    if (transitions is None) == (updates is None):
-        raise ValueError("choose exactly one of transitions or updates")
-    if updates is not None:
-        if blend_transitions is not None:
-            raise ValueError("blend_transitions requires transitions")
-        warnings.warn(UPDATE_SCHEDULE_REMOVAL, DeprecationWarning, stacklevel=2)
-        horizon = max(updates, 400)
-        window = 10
-    else:
-        if type(transitions) is not int or transitions < 6:
-            raise ValueError("transitions must be an integer of at least 6")
-        horizon = transitions
-        window = horizon // 60 if blend_transitions is None else blend_transitions
-        if type(window) is not int or not 0 <= window <= horizon // 6:
-            raise ValueError("blend_transitions must fit within each stage")
+    if type(transitions) is not int or transitions < 6:
+        raise ValueError("transitions must be an integer of at least 6")
+    horizon = transitions
+    window = horizon // 60 if blend_transitions is None else blend_transitions
+    if type(window) is not int or not 0 <= window <= horizon // 6:
+        raise ValueError("blend_transitions must fit within each stage")
     edges = [i * horizon // 6 for i in range(4)]
     populations = tuple(profiles_by_set)
     if len(populations) != 4:
@@ -171,19 +158,18 @@ def build_2x2_curriculum(
     for stage in range(first_stage, 4):
         name = "joint" if stage == 3 else f"s{stage + 1}"
         length = None if stage == 3 else edges[stage + 1] - edges[stage]
-        blend = window if stage > first_stage or updates is not None else 0
+        blend = window if stage > first_stage else 0
         if stage and arm == "expand-piecewise":
             previous = 0
             for step, elapsed in enumerate(knots, start=1):
                 span = elapsed - previous
                 # Use actual positions when the intervals divide unevenly.
                 weights = joint_target(stage, elapsed / window)
-                ramp = span if transitions is not None else 0
-                entries.append((f"{name}-blend-{step}", span, ramp, weights))
+                entries.append((f"{name}-blend-{step}", span, span, weights))
                 previous = elapsed
             if length is not None:
                 length -= previous
-            blend = window - previous if transitions is not None else 0
+            blend = window - previous
         entries.append((name, length, blend, target(stage, stage)))
 
     keys = tuple(dict.fromkeys(key for *_, weights in entries for key in weights))
@@ -204,17 +190,12 @@ def build_2x2_curriculum(
     stages = []
     for name, length, blend, weights in entries:
         target_weights = tuple(weights.get(key, 0.0) for key in keys)
-        if transitions is not None:
-            stage_config = DeckStage(
-                name=name,
-                weights=target_weights,
-                transitions=length,
-                blend_transitions=blend,
-            )
-        else:
-            stage_config = DeckStage(
-                name=name, weights=target_weights, updates=length, blend_updates=blend
-            )
+        stage_config = DeckStage(
+            name=name,
+            weights=target_weights,
+            transitions=length,
+            blend_transitions=blend,
+        )
         stages.append(stage_config)
     return GuildCurriculum(
         guild_order=order,

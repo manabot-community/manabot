@@ -17,18 +17,17 @@ from pathlib import Path
 import subprocess
 import sys
 from typing import Literal, Never, Protocol
-import warnings
 
 import managym
 from managym.card_capture import CapturedCards, NativeCapture, captured_cards
 from managym.decision import Command, DecisionFrame, SemanticContractError
 from managym.recording import (
-    BufferSpec,
     DecisionAnnotation,
     GameInputs,
     GameRecord,
     Intervention,
     NativeBoundary,
+    PoolRead,
     _games_from_snapshot,
     _read_snapshots,
     native_extension_sha256,
@@ -620,43 +619,6 @@ def replay_failure_inputs(
     return results
 
 
-# compatibility: remove in 0.4.0 (retire-v11-flat)
-with warnings.catch_warnings(action="ignore", category=DeprecationWarning):
-    _HISTORY_EVENT_WIDTH = managym.observation_layout(policy_history=True)["events"][
-        "shape"
-    ][1]
-
-
-def _search_layout(specs: Mapping[str, BufferSpec]) -> managym.ObservationLayout:
-    """Resolve the native layout recorded by a search receipt's buffer shapes."""
-
-    def rows(name: str, default: int = 0) -> int:
-        return specs[name].shape[1] if name in specs else default
-
-    version = 11 if "stack" in specs else (10 if "player_turn_state" in specs else 9)
-    return managym.ObservationLayout(
-        policy_input_version=version,
-        policy_history=specs["events"].shape[2] == _HISTORY_EVENT_WIDTH,
-        focus_objects=specs["action_focus"].shape[2],
-        limits=managym.ObservationLimits(
-            cards_per_player=specs["agent_cards"].shape[1],
-            permanents_per_player=specs["agent_permanents"].shape[1],
-            stack_objects=rows("stack", 32),
-            actions=specs["actions"].shape[1],
-            events=specs["events"].shape[1],
-            facts=specs["facts"].shape[1],
-            decision_records=rows("decision_records"),
-            decision_references=rows("decision_references"),
-            decision_reference_details=rows("decision_reference_details"),
-            decision_members=rows("decision_members"),
-            relations=rows("relations", 64),
-            effects=rows("effects", 128),
-            effect_details=rows("effect_details", 4096),
-            effect_members=rows("effect_members", 2048),
-        ),
-    )
-
-
 def _replay_game_inputs(
     evidence: GameRecord, game: GameInputs, *, statistics: bool = False
 ) -> dict[str, object]:
@@ -793,17 +755,19 @@ def _replay_game_inputs(
             index = -1
             agreement.at_retained_failure = retained_index == index
             pool = getattr(env, search.method)(*search.arguments)
-            if search.method == "rollout_pool" and search.buffers:
-                # Receipts of v9/v10 pools fail here, naming the last release
-                # that supports them.
-                pool.set_observation_layout(_search_layout(search.buffers))
-                pool.encode_active_batch()
+            if search.method == "rollout_pool":
                 for index, operation in enumerate(search.operations):
                     agreement.at_retained_failure = retained_index == index
-                    if operation == "finish_random":
+                    if isinstance(operation, PoolRead):
+                        pool._policy_inputs(
+                            operation.capacity,
+                            operation.action_overflow,
+                            operation.card_frames,
+                        )
+                    elif operation == "finish_random":
                         pool.finish_random()
                     else:
-                        pool.step_active_batch(operation)
+                        pool._step(operation)
     except _FrameMismatch as error:
         result: dict[str, object] = {
             "status": "binding_mismatch",

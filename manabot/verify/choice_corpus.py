@@ -1,7 +1,7 @@
 """Replayable native choices for capacity tests and frozen-policy inspection.
 
 Collect model-independent authored-game prefixes, retain seed/action traces and
-encoded observations, and select public action classes without arbitrary instance IDs.
+packed policy inputs, and select public action classes without arbitrary instance IDs.
 This corpus contains no strategic labels and never trains a model.
 """
 
@@ -12,19 +12,11 @@ import json
 from pathlib import Path
 import random
 import time
-from typing import Literal
 
 import numpy as np
 
-from manabot.env.observation import (
-    ACTION_DECLARED_INDEX,
-    ACTION_VALID_INDEX,
-    PERMANENT_DEFINITION_INDEX,
-    STACK_DEFINITION_INDEX,
-    ObservationSpace,
-)
-from manabot.policy.spans import ObservationSelection
-from manabot.verify.choice_inputs import encode, reorder_offers
+from manabot.policy.rows import PackedInputs, PolicyRow, PolicyRows, PolicySpace
+from manabot.sim.matchup import selected_decks
 import managym
 
 PACK = "ur-lessons-vs-gw-allies"
@@ -45,8 +37,9 @@ KEYWORDS = (
 )
 
 
-@dataclass
+@dataclass(frozen=True)
 class Case:
+    raw_json: str
     name: str
     seed: int
     swapped: bool
@@ -55,18 +48,14 @@ class Case:
     family: int
     groups: tuple[list[int], list[int]]
     signatures: list[str]
-    raw: managym.Observation
-    obs: ObservationSelection
+    rows: PolicyRows
     successors: tuple[str, str]
 
     def receipt(self) -> dict[str, object]:
         return {
-            "raw_json": self.raw.toJSON(),
-            **{
-                field.name: getattr(self, field.name)
-                for field in fields(self)
-                if field.name not in {"obs", "raw"}
-            },
+            field.name: getattr(self, field.name)
+            for field in fields(self)
+            if field.name != "rows"
         }
 
 
@@ -123,7 +112,7 @@ def _signatures(raw: managym.Observation) -> list[str]:
             if permanent.object_id is not None:
                 objects[permanent.object_id] = objects[permanent.id]
     for item in raw.stack_objects:
-        # Spell card ids and stack ids name the same public object, as in v11.
+        # Spell card ids and stack ids name the same public object.
         descriptor: list[object] = [
             "stack",
             "self" if item.controller_id == raw.agent.id else "opponent",
@@ -187,26 +176,56 @@ def _pair(groups: dict[str, list[int]], closest: bool) -> tuple[list[int], list[
     return groups[left], groups[right]
 
 
+def choice_setup(space: PolicySpace, swapped: bool = False) -> managym.GameSetup:
+    settings = space.settings
+    return managym.GameSetup(
+        [
+            managym.authored_deck_setup(PACK, key)
+            for key in selected_decks(2 if swapped else 0)
+        ],
+        mana_payment=(settings.mana_payment,) * 2,
+        mana_floats=(settings.mana_floats,) * 2,
+    )
+
+
+def _audit(rows: PolicyRows, raw: managym.Observation, chooser: int | None) -> None:
+    """Check the chooser, the full action metadata and each answer edge binding."""
+    (row,) = rows.inputs
+    if row.viewer != chooser or raw.agent.id != chooser:
+        raise ValueError("policy input and observation must belong to the chooser")
+    actions = raw.action_space.actions
+    expected = [[int(a.action_type), int(bool(a.declared))] for a in actions]
+    if row.action_metadata.tolist() != expected:
+        raise ValueError(
+            "policy action metadata differs from the complete legal offers"
+        )
+    slots = row.edges["offered"]
+    if sorted(slots[slots >= 0]) != list(range(len(actions))):
+        raise ValueError("expected one answer edge per legal offer")
+    for endpoint in ("source", "target"):
+        indexes = row.edges[endpoint]
+        if ((indexes < 0) | (indexes >= row.node_count)).any():
+            raise ValueError(f"unresolved policy edge {endpoint}")
+
+
 def collect_choices(
-    out: Path, round_index: int, deadline: float, closest: bool = False
+    out: Path,
+    round_index: int,
+    deadline: float,
+    *,
+    space: PolicySpace,
+    closest: bool = False,
 ) -> tuple[list[Case], Counter[str], list[dict[str, object]]]:
     rng = random.Random(50_000 + round_index)
     buckets: dict[int, list[Case]] = defaultdict(list)
     counts: Counter[str] = Counter()
     findings: list[dict[str, object]] = []
-    observation_space = ObservationSpace()
     # Eight whole-game prefixes per round; both seats are visited naturally.
     for game in range(8):
         seed = 50_000 + round_index * 8 + game
         swapped = bool(game % 2)
-        configs = [
-            managym.authored_deck_setup(PACK, key)
-            for key in ("ur_lessons", "gw_allies")
-        ]
-        if swapped:
-            configs.reverse()
         env = managym.Env(seed=seed)
-        raw, _ = env.reset(configs)
+        raw, _ = env.reset(choice_setup(space, swapped))
         trace: list[int] = []
         for step in range(1200):
             if time.perf_counter() >= deadline:
@@ -224,34 +243,8 @@ def collect_choices(
                     for index, signature in enumerate(signatures):
                         groups[signature].append(index)
                     if len(groups) > 1:
-                        obs = encode(raw, observation_space)
-                        assert obs.action_counts.tolist() == [len(actions)], (
-                            "legal mask count"
-                        )
-                        focus = obs.spans.tables["action_focus"].records
-                        for row, action in zip(focus, actions, strict=True):
-                            assert (row[: len(action.focus)] >= 0).all(), (
-                                "unresolved focus"
-                            )
-                        order = np.arange(len(actions) - 1, -1, -1)
-                        with reorder_offers(raw, order):
-                            reversed_obs = encode(raw, observation_space)
-                        # Compare each packed table independently of the encoder's
-                        # join resolution. Only offer-aligned rows may move.
-                        aligned = {
-                            key for key, _ in observation_space.axis_buffers["actions"]
-                        }
-                        for key, table in obs.spans.tables.items():
-                            expected = (
-                                table.records[order]
-                                if key in aligned
-                                else table.records
-                            )
-                            np.testing.assert_array_equal(
-                                reversed_obs.spans.tables[key].records,
-                                expected,
-                                strict=True,
-                            )
+                        rows = space.encode(env)
+                        _audit(rows, raw, env.current_agent_index())
                         counts[f"audited_family_{family}"] += 1
                         # Reservoir sampling within each family avoids priority dominance.
                         seen = counts[f"audited_family_{family}"]
@@ -262,19 +255,20 @@ def collect_choices(
                             left, right = env.clone_env(), env.clone_env()
                             left.step(selected[0][0])
                             right.step(selected[1][0])
-                            assert env.state_digest() == root, "clone mutated root"
+                            if env.state_digest() != root:
+                                raise ValueError("clone mutated root")
                             case = Case(
-                                f"{seed}-{step}",
-                                seed,
-                                swapped,
-                                trace.copy(),
-                                root,
-                                family,
-                                selected,
-                                signatures,
-                                raw,
-                                obs,
-                                (left.state_digest(), right.state_digest()),
+                                raw_json=raw.toJSON(),
+                                name=f"{seed}-{step}",
+                                seed=seed,
+                                swapped=swapped,
+                                trace=trace.copy(),
+                                digest=root,
+                                family=family,
+                                groups=selected,
+                                signatures=signatures,
+                                rows=rows,
+                                successors=(left.state_digest(), right.state_digest()),
                             )
                             if len(buckets[family]) < 6:
                                 buckets[family].append(case)
@@ -330,78 +324,113 @@ def collect_choices(
     np.savez(
         out / "observations.npz",
         **{
-            case.name: np.frombuffer(case.obs.batch.to_bytes(), np.uint8)
+            f"{case.name}/{key}": np.frombuffer(data, np.uint8)
             for case in cases
+            for key, data in case.rows.tables().items()
         },
     )
     return cases, counts, findings
 
 
-Mutation = Literal["clean", "without_declaration", "without_definition"]
+def reverse_offers(rows: PolicyRows) -> PolicyRows:
+    """Reverse legal slots and metadata together, leaving graph traversal unchanged."""
+    (row,) = rows.inputs
+    edges = row.edges.copy()
+    slots = edges["offered"]
+    live = slots >= 0
+    slots[live] = row.action_count - 1 - slots[live]
+    packed = PackedInputs.from_tables(
+        rows.tables()
+        | {"edges": edges.tobytes(), "actions": row.action_metadata[::-1].tobytes()}
+    )
+    return PolicyRows((packed.row(0),), rows.action_capacity)
+
+
+def reverse_nodes(rows: PolicyRows) -> PolicyRows:
+    """Relabel the graph, including both roots. Program and value offsets travel with each node."""
+    (row,) = rows.inputs
+    inputs = row.batch.inputs.copy()
+    edges = row.edges.copy()
+    last = row.node_count - 1
+    for field in ("turn", "holder"):
+        inputs[field] = last - inputs[field]
+    for field in ("source", "target"):
+        edges[field] = last - edges[field]
+    packed = PackedInputs.from_tables(
+        rows.tables()
+        | {
+            "scenes": inputs.tobytes(),
+            "edges": edges.tobytes(),
+            "nodes": row.nodes[::-1].tobytes(),
+        }
+    )
+    return PolicyRows((packed.row(0),), rows.action_capacity)
 
 
 @dataclass(frozen=True)
-class ObjectInput:
-    kind: str
-    role: str
-    features: tuple[float, ...]
+class NodeInput:
+    kind: tuple[int, int]
+    definition: int
+    count: float
+    values: bytes
+    programs: bytes
 
 
 @dataclass(frozen=True)
 class ActionInput:
-    features: tuple[float, ...]
-    focus: tuple[ObjectInput | None, ...]
+    source: NodeInput
+    target: NodeInput
+    features: tuple[int, ...]
 
 
-def action_inputs(
-    obs: ObservationSelection, count: int, mutation: Mutation
-) -> list[ActionInput]:
-    rows: list[ObjectInput] = []
-    definitions = obs.project("semantic_cards")[0]
-    for key in (
-        "agent_player",
-        "opponent_player",
-        "agent_cards",
-        "opponent_cards",
-        "agent_permanents",
-        "opponent_permanents",
-    ):
-        role, kind = key.split("_")
-        for slot, tensor in enumerate(obs.project(key)[0]):
-            row: list[float] = tensor.tolist()
-            if kind == "cards":
-                definition = float(definitions[int(role == "opponent"), slot])
-                row.append(0.0 if mutation == "without_definition" else definition)
-            elif kind == "permanents" and mutation == "without_definition":
-                row[PERMANENT_DEFINITION_INDEX] = 0.0
-            rows.append(ObjectInput(kind, role, tuple(row)))
-    for tensor in obs.project("stack")[0]:
-        stack_row: list[float] = tensor.tolist()
-        if mutation == "without_definition":
-            stack_row[STACK_DEFINITION_INDEX] = 0.0
-        rows.append(ObjectInput("stack", "shared", tuple(stack_row)))
-    result: list[ActionInput] = []
-    actions = obs.spans.tables["actions"].features()
-    focuses = obs.spans.tables["action_focus"].records
-    for index in range(count):
-        # Every action column except validity, which is 1 for every offer.
-        action: list[float] = np.delete(actions[index], ACTION_VALID_INDEX).tolist()
-        if mutation == "without_declaration":
-            action[ACTION_DECLARED_INDEX] = 0.0
-        focus = tuple(rows[int(i)] if i >= 0 else None for i in focuses[index].tolist())
-        result.append(ActionInput(tuple(action), focus))
-    return result
+def action_inputs(row: PolicyRow) -> list[ActionInput]:
+    """Compare answer edges within one decision, ignoring storage and action indexes.
+
+    Programs (including answer literals) are interned by content in this batch.
+    Resolve node payloads so equal copies in different slots compare equal.
+    """
+
+    def node(index: int) -> NodeInput:
+        item = row.nodes[index]
+        return NodeInput(
+            (int(item["kind"]), int(item["value"])),
+            int(item["definition"]),
+            float(item["count"]),
+            row.batch.values[item["value_start"] : item["value_end"]].tobytes(),
+            row.batch.node_programs[
+                item["program_start"] : item["program_end"]
+            ].tobytes(),
+        )
+
+    offers = row.edges[row.edges["offered"] >= 0]
+    return [
+        ActionInput(
+            node(edge["source"]),
+            node(edge["target"]),
+            tuple(
+                int(edge[k])
+                for k in (
+                    "kind",
+                    "value",
+                    "slot",
+                    "program",
+                    "start",
+                    "end",
+                    "label_kind",
+                    "label_value",
+                    "literal",
+                )
+            ),
+        )
+        for edge in offers[np.argsort(offers["offered"])]
+    ]
 
 
-def input_collisions(case: Case) -> list[list[int]]:
+def input_collisions(row: PolicyRow, signatures: list[str]) -> list[list[int]]:
     """Different public choices receiving identical modeled inputs are findings."""
     groups: dict[ActionInput, list[int]] = defaultdict(list)
-    for index, fingerprint in enumerate(
-        action_inputs(case.obs, len(case.signatures), "clean")
-    ):
+    for index, fingerprint in enumerate(action_inputs(row)):
         groups[fingerprint].append(index)
     return [
-        group
-        for group in groups.values()
-        if len({case.signatures[i] for i in group}) > 1
+        group for group in groups.values() if len({signatures[i] for i in group}) > 1
     ]

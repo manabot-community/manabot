@@ -4,6 +4,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import replace
 import json
 import math
+from pathlib import Path
 from typing import Literal
 
 import numpy as np
@@ -28,9 +29,8 @@ from manabot.belief.hand_prediction import (
     hand_catalog,
 )
 from manabot.belief.state import ViewerHistory
-from manabot.env.observation import ObservationSpace, encode_policy_batch
-from manabot.infra.config import ObservationConfig
-from manabot.policy.spans import PolicyObservation
+from manabot.env.decision_settings import DecisionSettings
+from manabot.policy.rows import PolicyRows, PolicySpace
 from manabot.sim.search.deck_worlds import (
     EmptyDeckSupport,
     closed_flat_mc_scores,
@@ -48,17 +48,8 @@ def _history(engine: managym.Env, viewer: int) -> ViewerHistory:
     )
 
 
-def _tla_root(
-    decklists: DecklistDisclosure = "closed",
-    *,
-    decision_memory: bool = False,
-    decision_memory_include_own: bool = False,
-) -> managym.Env:
-    env = managym.Env(
-        seed=42,
-        decision_memory=decision_memory,
-        decision_memory_include_own=decision_memory_include_own,
-    )
+def _tla_root(decklists: DecklistDisclosure = "closed") -> managym.Env:
+    env = managym.Env(seed=42)
     env.reset(
         managym.GameSetup(
             [
@@ -386,17 +377,16 @@ def test_flat_mc_pools_weights_from_worlds_that_finish(
 class RecordingHandModel:
     identity = "test-physical-hand"
 
-    def __init__(self, space: ObservationSpace | None = None) -> None:
-        self.observation_space = space or ObservationSpace()
-        self.observations: list[bytes] = []
+    def __init__(self, space: PolicySpace | None = None) -> None:
+        self.observation_space = space or PolicySpace()
+        self.observations: list[dict[str, bytes]] = []
         self.head_batches: list[int] = []
         self.definitions: list[np.ndarray] = []
 
     def encode_for_sampling(
-        self, observation: PolicyObservation, definition_ids: np.ndarray
+        self, observation: PolicyRows, definition_ids: np.ndarray
     ) -> None:
-        assert isinstance(observation, managym.ObservationBatch)
-        self.observations.append(observation.to_bytes())
+        self.observations.append(observation.tables())
         self.definitions.append(definition_ids)
 
     def next_card(
@@ -428,12 +418,7 @@ def test_sampled_hands_use_one_viewer_row_and_reach_fixed_world_scoring(
     assert worlds.native_worlds == worlds.infeasible == worlds.exhausted == 0
     assert model.head_batches[0] == 3
     assert len(model.observations) == 1
-    observation = first.decision_observation()
-    assert observation.recent_events
-    assert (
-        model.observations[0]
-        == encode_policy_batch(model.observation_space, [observation]).to_bytes()
-    )
+    assert model.observations[0] == model.observation_space.encode(first).tables()
     expected: list[dict[str, int]] = []
     for world in worlds.worlds:
         assert world.hand is not None
@@ -520,12 +505,45 @@ def test_hand_belief_scores_known_cards_outside_the_deck_format() -> None:
     assert dict(world.hand.counts) == world.engine.hand_snapshot(1).cards
 
 
-@pytest.mark.parametrize("empty_hand", [False, True])
+def test_saved_predictor_materializes_hands_without_reading_the_true_deck(
+    tmp_path: Path,
+) -> None:
+    import torch
+
+    from manabot.backends.torch.hand_prediction import (
+        OpponentHandPredictor,
+        load_hand_predictor,
+        save_hand_predictor,
+    )
+    from manabot.policy.config import PolicyConfig
+
+    path = tmp_path / "hands.safetensors"
+    with torch.random.fork_rng(devices=[]), torch.no_grad():
+        torch.random.default_generator.manual_seed(7)
+        model = OpponentHandPredictor(PolicyConfig(16, 2, 1), PolicySpace())
+        # Make predictions depend on the board and candidate programs.
+        model.hand.score.weight.fill_(0.1)
+    save_hand_predictor(model, path)
+    hands = LearnedHandBelief(load_hand_predictor(path))
+    fmt = managym.format.Limited.of_boosters(["tla"])
+    belief = UniformDeckBelief(fmt)
+    draws = []
+    for main in ({"Mountain": 40}, {"Mountain": 24, "Swamp": 16}):
+        engine = _root_after_reveal(main)
+        evidence = deck_evidence(engine, _history(engine, 0), fmt)
+        batch = belief.sample(evidence, count=2, seed=7)
+        result = hypothesized_worlds(engine, batch, fmt, seed=7, hands=hands)
+        assert len(result.worlds) == 2 and result.native_worlds == 0
+        draws.append([world.engine.hand_snapshot(1).cards for world in result.worlds])
+    assert draws[0] == draws[1]
+
+
+@pytest.mark.parametrize("reason", ["capacity", "empty", "unreadable"])
 def test_hand_belief_keeps_the_deal_on_unscored_roots(
-    empty_hand: bool, monkeypatch: pytest.MonkeyPatch
+    reason: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     engine = _root_after_reveal({"Mountain": 40})
-    if empty_hand:
+    if reason == "empty":
         engine.scenario_clear_hand(1)
         engine.scenario_refresh()
     fmt = managym.format.Limited.of_boosters(["tla"])
@@ -533,11 +551,11 @@ def test_hand_belief_keeps_the_deal_on_unscored_roots(
     evidence = deck_evidence(engine, _history(engine, 0), fmt)
     batch = belief.sample(evidence, count=2, seed=7)
     baseline = hypothesized_worlds(engine, batch, fmt, seed=7)
-    space = ObservationSpace()
-    if not empty_hand:
-        space = ObservationSpace(ObservationConfig(max_cards_per_player=4))
+    space = PolicySpace()
+    if reason == "capacity":
+        space = PolicySpace(DecisionSettings(max_actions=1))
         with pytest.raises(managym.ObservationCapacity):
-            encode_policy_batch(space, [engine.decision_observation()])
+            space.encode(engine)
 
     def unexpected_encode(*args: object) -> None:
         pytest.fail("a root without hidden hand cards should never encode")
@@ -545,10 +563,14 @@ def test_hand_belief_keeps_the_deal_on_unscored_roots(
     def unexpected_materialization(*args: object) -> None:
         pytest.fail("a root without a predicted hand should keep the branch")
 
-    if empty_hand:
-        monkeypatch.setattr(
-            "manabot.belief.hand_prediction.encode_policy_batch", unexpected_encode
-        )
+    if reason == "empty":
+        monkeypatch.setattr(PolicySpace, "encode", unexpected_encode)
+    elif reason == "unreadable":
+
+        def unreadable(*args: object) -> None:
+            raise managym.AgentError("unreadable decision")
+
+        monkeypatch.setattr(PolicySpace, "encode", unreadable)
     monkeypatch.setattr(
         managym.Env, "materialize_sampled_hand", unexpected_materialization
     )
@@ -561,7 +583,7 @@ def test_hand_belief_keeps_the_deal_on_unscored_roots(
     assert [world.engine.state_digest() for world in result.worlds] == [
         world.engine.state_digest() for world in baseline.worlds
     ]
-    if empty_hand:
+    if reason == "empty":
         assert all(not world.engine.hand_snapshot(1).cards for world in result.worlds)
 
 
@@ -591,63 +613,20 @@ def test_hand_belief_refuses_a_root_that_advances_during_dealing(
     assert not model.observations
 
 
-@pytest.mark.parametrize("include_own", [False, True])
-def test_hand_belief_rejects_memoryless_roots_and_invalid_draws(
-    include_own: bool,
+def test_hand_belief_rejects_invalid_draws(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     engine = _root_after_reveal({"Mountain": 40})
     fmt = managym.format.Limited.of_boosters(["tla"])
     belief = UniformDeckBelief(fmt)
-    config = ObservationConfig(
-        decision_memory_include_own=include_own,
-        max_decision_records=8,
-        max_decision_reference_details=64,
-        max_decision_references=64,
-        max_decision_members=64,
-    )
-    model = RecordingHandModel(ObservationSpace(config))
     evidence = deck_evidence(engine, _history(engine, 0), fmt)
     batch = belief.sample(evidence, count=2, seed=7)
-    with pytest.raises(ValueError, match="with decision memory enabled"):
-        hypothesized_worlds(engine, batch, fmt, seed=7, hands=LearnedHandBelief(model))
-    assert not model.observations
-
-    mismatched = _tla_root(
-        decision_memory=include_own, decision_memory_include_own=not include_own
-    )
-    enabled = _tla_root(
-        decision_memory=not include_own, decision_memory_include_own=include_own
-    )
-    viewer = enabled.current_agent_index()
-    assert viewer is not None
-    assert not any(counts[0] for counts in enabled.decision_memory_counts())
-    opening = deck_evidence(enabled, _history(enabled, viewer), fmt)
-    mismatch_evidence = deck_evidence(mismatched, _history(mismatched, viewer), fmt)
-    with pytest.raises(ValueError, match=f"decision_memory_include_own={include_own}"):
-        hypothesized_worlds(
-            mismatched,
-            belief.sample(mismatch_evidence, count=1, seed=7),
-            fmt,
-            seed=7,
-            hands=LearnedHandBelief(model),
-        )
-    assert not model.observations
-    worlds = hypothesized_worlds(
-        enabled,
-        belief.sample(opening, count=1, seed=7),
-        fmt,
-        seed=7,
-        hands=LearnedHandBelief(model),
-    )
-    assert worlds.worlds[0].hand is not None
-
     model = RecordingHandModel()
     hands = LearnedHandBelief(model)
     sample = hands.sample
 
     def draw_invalid(
-        observation: managym.Observation,
+        observation: PolicyRows,
         conditions: Sequence[HandConditions],
         *,
         seed: int,

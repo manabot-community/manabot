@@ -1,135 +1,16 @@
-//! Bind one checkpoint to v11 input, then read immutable bytes without the GIL.
+//! Prepare retained policy input decisions in Rust while Python releases the GIL.
 #![allow(clippy::useless_conversion)]
 
-use super::layout_bindings::ObservationLayout;
-use super::observation_batch::ObservationBatch;
-use crate::policy_input::{Admission, Options, Projection, ProjectionConfig, RecordVocabulary};
-use crate::{FloatSlab, Slabs};
+use std::{
+    collections::HashMap,
+    ffi::{c_int, c_void},
+    sync::Arc,
+};
+
 use pyo3::{exceptions::PyValueError, ffi, prelude::*};
-use std::collections::BTreeMap;
-use std::ffi::{c_int, c_void};
-use std::sync::Arc;
 
-#[pyclass(name = "_PolicyInput", frozen, module = "managym._managym")]
-struct PolicyInput {
-    layout: Py<ObservationLayout>,
-    admission: Admission,
-    projection: Projection,
-}
-
-#[derive(FromPyObject)]
-#[pyo3(from_item_all)]
-struct Records {
-    names: Vec<i64>,
-    tokens: Vec<i64>,
-    token_namespace: i32,
-    name_namespace: i32,
-    restriction_namespace: i32,
-    ordinal_ids: Vec<i32>,
-    name_ids: Vec<i32>,
-    named_details: Vec<i32>,
-    restriction: i32,
-    programs: Vec<i32>,
-    effect_program_tokens: Vec<i32>,
-}
-
-#[derive(FromPyObject)]
-#[pyo3(from_item_all)]
-struct Readings {
-    columns: BTreeMap<String, Vec<String>>,
-    name_rows: Vec<i64>,
-    token_rows: Vec<i64>,
-    number_rows: Vec<i64>,
-    record_buckets: u32,
-    fact_counts: Vec<i32>,
-    fact_divisors: BTreeMap<i32, f32>,
-    fact_kinds: i32,
-    log_counts: Vec<f32>,
-    rank_scale: f32,
-    min_bucket: usize,
-    min_fact_bucket: usize,
-}
-
-#[pyfunction]
-#[pyo3(signature = (layout, *, definition_rows, definition_count, name_definitions, records, readings, include_own, read_memory, read_events))]
-#[allow(clippy::too_many_arguments)]
-fn _policy_input(
-    py: Python<'_>,
-    layout: Py<ObservationLayout>,
-    definition_rows: Option<Vec<i64>>,
-    definition_count: usize,
-    name_definitions: Vec<i64>,
-    records: Records,
-    readings: Readings,
-    include_own: bool,
-    read_memory: bool,
-    read_events: bool,
-) -> PyResult<PolicyInput> {
-    let vocabulary = Arc::new(RecordVocabulary {
-        names: records.names,
-        tokens: records.tokens,
-        token_namespace: records.token_namespace,
-        name_namespace: records.name_namespace,
-        restriction_namespace: records.restriction_namespace,
-        ordinal_ids: records.ordinal_ids,
-        name_ids: records.name_ids,
-        named_details: records.named_details,
-        restriction: records.restriction,
-        programs: records.programs,
-        effect_program_tokens: records.effect_program_tokens,
-    });
-    let (admission, projection) = {
-        let schema = layout.borrow(py);
-        let admission = Admission::new(
-            &schema.arrays,
-            definition_rows,
-            definition_count,
-            name_definitions,
-            (!readings.name_rows.is_empty()).then(|| Arc::clone(&vocabulary)),
-            include_own,
-            read_memory,
-            read_events,
-        )
-        .map_err(PyValueError::new_err)?;
-        let projection = Projection::new(
-            &schema.arrays,
-            ProjectionConfig {
-                readings: readings.columns,
-                vocabulary,
-                name_rows: readings.name_rows,
-                token_rows: readings.token_rows,
-                number_rows: readings.number_rows,
-                record_buckets: readings.record_buckets,
-                fact_counts: readings.fact_counts,
-                fact_divisors: readings.fact_divisors,
-                fact_kinds: readings.fact_kinds,
-                log_counts: readings.log_counts,
-                rank_scale: readings.rank_scale,
-                min_bucket: readings.min_bucket,
-                min_fact_bucket: readings.min_fact_bucket,
-            },
-        )
-        .map_err(PyValueError::new_err)?;
-        (admission, projection)
-    };
-    Ok(PolicyInput {
-        layout,
-        admission,
-        projection,
-    })
-}
-
-#[derive(FromPyObject)]
-#[pyo3(from_item_all)]
-struct LayoutOptions {
-    capacities: BTreeMap<String, usize>,
-    remap: Option<Vec<i64>>,
-    attention: String,
-    facts: String,
-    value_token: bool,
-    select_programs: bool,
-    belief: Option<(usize, Vec<Vec<(bool, bool)>>)>,
-}
+use crate::{FloatSlab, Slabs};
+use crate::{PackedInputsHandle, Preparer, ProgramCatalog, ProgramEncoder};
 
 // Prepared arrays may be writable NumPy views. The owner only exposes its
 // allocation and never reads, resizes or lends out references to its elements.
@@ -140,7 +21,7 @@ enum Slab {
 }
 
 #[pyclass(name = "_PreparedBuffer", module = "managym._managym")]
-pub(super) struct PreparedBuffer(Slab);
+struct PreparedBuffer(Slab);
 
 #[pymethods]
 impl PreparedBuffer {
@@ -173,13 +54,10 @@ impl PreparedBuffer {
     }
 }
 
-pub(super) type SlabBuffers = [Py<PreparedBuffer>; 3];
-pub(super) type ArrayDescriptions = Vec<(String, usize, usize, Vec<usize>)>;
+type SlabBuffers = [Py<PreparedBuffer>; 3];
+type ArrayDescriptions = Vec<(String, usize, usize, Vec<usize>)>;
 
-pub(super) fn slab_buffers(
-    py: Python<'_>,
-    slabs: Slabs,
-) -> PyResult<(SlabBuffers, ArrayDescriptions)> {
+fn slab_buffers(py: Python<'_>, slabs: Slabs) -> PyResult<(SlabBuffers, ArrayDescriptions)> {
     let Slabs {
         arrays,
         floats,
@@ -198,91 +76,119 @@ pub(super) fn slab_buffers(
     Ok((buffers, descriptions))
 }
 
-type PreparedBuffers = (
+type Word = (u16, i32);
+type CardRules = Vec<Vec<Vec<Word>>>;
+
+fn program_encoder(name: &str) -> PyResult<ProgramEncoder> {
+    match name {
+        "gru" => Ok(ProgramEncoder::Gru),
+        "separate-gru" => Ok(ProgramEncoder::SeparateGru),
+        "transformer" => Ok(ProgramEncoder::Transformer),
+        _ => Err(PyValueError::new_err(format!(
+            "unknown policy input encoder {name}"
+        ))),
+    }
+}
+
+#[pyclass(name = "_ProgramCatalog", frozen, module = "managym._managym")]
+struct Catalog(Arc<ProgramCatalog>);
+
+#[pymethods]
+impl Catalog {
+    #[new]
+    fn new(
+        py: Python<'_>,
+        words: HashMap<Word, i64>,
+        card_rules: CardRules,
+        log_counts: Vec<f32>,
+    ) -> PyResult<Self> {
+        py.allow_threads(|| ProgramCatalog::new(words, card_rules, log_counts))
+            .map(|catalog| Self(Arc::new(catalog)))
+            .map_err(PyValueError::new_err)
+    }
+
+    fn card_bank(&self, py: Python<'_>) -> CardRules {
+        py.allow_threads(|| self.0.card_bank())
+    }
+
+    fn prepare_card_batch(
+        &self,
+        py: Python<'_>,
+        definitions: Vec<i32>,
+        encoder: &str,
+    ) -> PyResult<(SlabBuffers, ArrayDescriptions, Vec<usize>)> {
+        let encoder = program_encoder(encoder)?;
+        let (slabs, steps) = py
+            .allow_threads(|| self.0.prepare_card_batch(&definitions, encoder))
+            .map_err(PyValueError::new_err)?;
+        let (buffers, descriptions) = slab_buffers(py, slabs)?;
+        Ok((buffers, descriptions, steps))
+    }
+}
+
+#[pyclass(name = "_Preparer", frozen, module = "managym._managym")]
+struct PyPreparer(Preparer);
+
+type Prepared = (
     SlabBuffers,
     ArrayDescriptions,
     Vec<usize>,
     Vec<usize>,
-    Option<Py<PreparedBuffer>>,
-    bool,
+    Vec<i32>,
+    Option<Vec<usize>>,
 );
 
 #[pymethods]
-impl PolicyInput {
-    fn admit(&self, py: Python<'_>, batch: &ObservationBatch) -> PyResult<()> {
-        self.check_layout(py, batch)?;
-        let tables = batch.packed(py);
-        py.allow_threads(|| self.admission.check(|key| tables[key]))
+impl PyPreparer {
+    #[new]
+    fn new(
+        catalog: &Catalog,
+        columns: Vec<(Word, Vec<String>)>,
+        viewer_column: (Word, usize),
+        card_frames: bool,
+    ) -> PyResult<Self> {
+        Preparer::new(Arc::clone(&catalog.0), columns, viewer_column, card_frames)
+            .map(Self)
             .map_err(PyValueError::new_err)
     }
 
-    fn prepare(
+    fn prepare_rows(
         &self,
         py: Python<'_>,
-        batch: &ObservationBatch,
-        options: LayoutOptions,
-        admit: bool,
-    ) -> PyResult<PreparedBuffers> {
-        self.check_layout(py, batch)?;
-        let tables = batch.packed(py);
-        let options = Options {
-            capacities: options.capacities,
-            remap: options.remap,
-            attention: options.attention,
-            facts: options.facts,
-            value_token: options.value_token,
-            select_programs: options.select_programs,
-            belief: options.belief,
-        };
+        owners: Vec<Py<PackedInputsHandle>>,
+        selection: Vec<(usize, usize)>,
+        action_capacity: usize,
+        encoder: &str,
+        prepare_cards: bool,
+    ) -> PyResult<Prepared> {
+        let encoder = program_encoder(encoder)?;
+        let owners: Vec<_> = owners
+            .iter()
+            .map(|owner| Arc::clone(&owner.borrow(py).0))
+            .collect();
         let out = py
             .allow_threads(|| {
-                if admit {
-                    self.admission.check_prefix(|key| tables[key])?;
-                }
-                let prepared =
-                    self.projection
-                        .prepare(&tables, &self.admission, batch.row_count(), &options);
-                if admit && prepared.is_err() {
-                    // Invalid keys take the full admission path for the original
-                    // sorted diagnostics, without repeating hot-path lookups.
-                    self.admission.check(|key| tables[key])?;
-                }
-                prepared
+                let owners: Vec<_> = owners.iter().map(Arc::as_ref).collect();
+                self.0
+                    .prepare_rows(&owners, &selection, action_capacity, encoder, prepare_cards)
             })
             .map_err(PyValueError::new_err)?;
-        let (slabs, arrays) = slab_buffers(py, out.slabs)?;
-        let definitions = out
-            .definitions
-            .map(|rows| Py::new(py, PreparedBuffer(Slab::Indexes(rows))))
-            .transpose()?;
+        let (buffers, descriptions) = slab_buffers(py, out.slabs)?;
         Ok((
-            slabs,
-            arrays,
-            out.fact_lengths,
-            out.effect_lengths,
-            definitions,
-            out.legal_support,
+            buffers,
+            descriptions,
+            out.node_lengths,
+            out.program_steps,
+            out.card_definitions,
+            out.card_steps,
         ))
     }
 }
 
-impl PolicyInput {
-    fn check_layout(&self, py: Python<'_>, batch: &ObservationBatch) -> PyResult<()> {
-        if batch.matches_layout(py, &self.layout.borrow(py)) {
-            Ok(())
-        } else {
-            Err(PyValueError::new_err(
-                "native observation layout differs from policy",
-            ))
-        }
-    }
-}
-
 pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    // add_function also appends to __all__, which managym re-exports.
-    module.setattr(
-        "_PreparedBuffer",
-        module.py().get_type_bound::<PreparedBuffer>(),
-    )?;
-    module.setattr("_policy_input", wrap_pyfunction!(_policy_input, module)?)
+    let py = module.py();
+    module.setattr("_PreparedBuffer", py.get_type_bound::<PreparedBuffer>())?;
+    module.setattr("_PackedInputs", py.get_type_bound::<PackedInputsHandle>())?;
+    module.setattr("_ProgramCatalog", py.get_type_bound::<Catalog>())?;
+    module.setattr("_Preparer", py.get_type_bound::<PyPreparer>())
 }

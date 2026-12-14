@@ -1,10 +1,9 @@
 """Python callers supply a deck to search a closed game from one seat."""
 
-from struct import unpack
-
 import numpy as np
 import pytest
 
+from manabot.policy.rows import PolicySpace
 from manabot.verify.text_observation import keep_opening_hands
 import managym
 from managym.disclosure import DecklistDisclosure
@@ -62,13 +61,12 @@ def test_hypothesis_retains_game_settings_after_snapshot_slot_load() -> None:
         env.known_decklist(0), managym.Deck({"Island": 40}, {}), seed=5
     )
     vector = managym.VectorEnv(1, seed=9)
-    vector.set_observation_layout(
+    vector.set_step_outcomes(
         {
             "rewards": np.zeros(1, dtype=np.float64),
             "terminated": np.zeros(1, dtype=np.uint8),
             "truncated": np.zeros(1, dtype=np.uint8),
         },
-        managym.ObservationLayout(),
     )
     vector.reset_all(players)
     vector.load_slots_into_buffers(
@@ -133,10 +131,8 @@ def test_known_decklist_round_trip_and_viewer_scoped_search(
     view = branch.observation_for_player(0)
     assert view.decklists_closed
     assert view.opponent.main_counts is None
-    batch = managym.encode_observation_batch([view], managym.ObservationLayout())
-    seat_axis, offsets, _ = batch.tables()["decklists"]
-    start, opponent_start, end = unpack("=iii", offsets)
-    assert seat_axis and start < opponent_start == end
+    space = PolicySpace()
+    assert space.encode(branch).tables() == space.encode(env).tables()
     scores, simulations, _ = branch.flat_mc_scores(
         worlds=1, rollouts=1, seed=1, max_steps=8
     )

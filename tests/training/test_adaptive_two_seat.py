@@ -12,16 +12,15 @@ from manabot.backends.torch.collection import (
     CollectionSession as TorchCollectionSession,
 )
 from manabot.backends.torch.learner import Learner
-from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.policy import Policy
 from manabot.env.failures import CaptureScope, capture_scope
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace
 from manabot.infra.config import (
     MatchConfig,
-    ModelConfig,
     RewardConfig,
 )
 from manabot.infra.run_settings import RunSettings
+from manabot.policy.rows import PolicySpace
 from manabot.training.learning import DampedPolicyLearning, Learning
 from manabot.training.rollout.adaptive import (
     AdaptiveConfig,
@@ -62,7 +61,7 @@ def _config(signal: Literal["U", "M", "E", "ME"] = "ME") -> AdaptiveConfig:
     )
 
 
-def _collector(config: AdaptiveConfig, agent: ActorCritic) -> Collector:
+def _collector(config: AdaptiveConfig, agent: Policy) -> Collector:
     return open_collector(
         agent.observation_space,
         Match(config.cells[0]),
@@ -82,9 +81,7 @@ def test_both_seat_targets_preserve_physical_games(
 ) -> None:
     torch.set_num_threads(1)
     torch.manual_seed(17501)
-    agent = ActorCritic(
-        ObservationSpace(), ModelConfig(attention_on=False, hidden_dim=8)
-    )
+    agent = Policy(16, 2, depth=1)
     config = _config()
     collector = _collector(config, agent)
     batch = collect(collector, agent, 8)
@@ -164,8 +161,8 @@ def test_refill_preserves_game_records_and_statistics(
     tmp_path: Path,
 ) -> None:
     config = _config("U")
-    space = ObservationSpace()
-    agent = ActorCritic(space, ModelConfig(attention_on=False, hidden_dim=8))
+    space = PolicySpace()
+    agent = Policy(16, 2, depth=1, space=space)
     scope = CaptureScope(
         tmp_path / "failures", settings=RunSettings(record_games=1, statistics=True)
     )
@@ -244,8 +241,8 @@ def test_adaptive_action_limit_reassigns_live_slot() -> None:
         attempts.append(attempt)
         return settle(state, attempt, error_policy)
 
-    space = ObservationSpace()
-    agent = ActorCritic(space, ModelConfig(attention_on=False, hidden_dim=8))
+    space = PolicySpace()
+    agent = Policy(16, 2, depth=1, space=space)
     collector = open_collector(
         space,
         Match(config.cells[0]),

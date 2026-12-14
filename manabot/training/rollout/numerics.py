@@ -12,10 +12,8 @@ from typing import Protocol
 import numpy as np
 
 from manabot.infra.profiler import Profiler
-from manabot.policy.inference import InferenceLayout
-from manabot.policy.protocol import BackendPolicy
-from manabot.policy.spans import ObservationSelection
-from manabot.scene.rows import SceneRows
+from manabot.policy.rows import PolicyRows
+from manabot.sim.player import DecisionPolicy
 from manabot.training.rollout.actions import ActionValidator
 
 
@@ -26,13 +24,12 @@ class SampledRows:
     values: np.ndarray
     log_probabilities: np.ndarray
     outcomes: np.ndarray | None
-    needs: np.ndarray | None
 
 
-def prepared_chunks[T, R: (ObservationSelection, SceneRows)](
-    observation: R,
+def prepared_chunks[T](
+    observation: PolicyRows,
     execution_rows: int | None,
-    prepare: Callable[[R], T],
+    prepare: Callable[[PolicyRows], T],
     profiler: Profiler,
 ) -> Iterator[T]:
     """Prepare borrowed rows in order. The caller samples once across all chunks."""
@@ -56,14 +53,14 @@ def prepared_chunks[T, R: (ObservationSelection, SceneRows)](
 class CollectionScope(Protocol):
     def sample(
         self,
-        observation: ObservationSelection | SceneRows,
+        observation: PolicyRows,
         profiler: Profiler,
         *,
         execution_rows: int | None = None,
     ) -> SampledRows: ...
     def opponent_actions(
         self,
-        observation: ObservationSelection | SceneRows,
+        observation: PolicyRows,
         *,
         execution_rows: int | None = None,
     ) -> np.ndarray: ...
@@ -72,10 +69,8 @@ class CollectionScope(Protocol):
 class CollectionSession(ActionValidator, Protocol):
     @property
     def device_name(self) -> str: ...
-    @property
-    def layout(self) -> InferenceLayout | None: ...
     def scope(
-        self, agent: BackendPolicy
+        self, agent: DecisionPolicy
     ) -> AbstractContextManager[CollectionScope]: ...
     def snapshot_rng(self) -> object: ...
     def restore_rng(self, state: object) -> None: ...

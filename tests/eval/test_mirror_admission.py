@@ -1,15 +1,16 @@
 """Exact authored-roster admission for out-of-training mirror evaluation."""
 
-from types import SimpleNamespace
+from pathlib import Path
 
 import pytest
 
+from manabot.backends.torch.checkpoint import load_policy
 from manabot.env.match import Match
-from manabot.env.observation import ObservationSpace
 from manabot.infra.config import MatchConfig
-from manabot.model.world import checkpoint_world, validate_agent_setup
+from manabot.model.world import validate_agent_setup
 from manabot.sim.matchup import selected_decks, selected_match
 from managym import Env
+from tests.fixtures.search_checkpoint import write_search_checkpoint
 
 
 def test_selected_leg_layout_preserves_cross_setups() -> None:
@@ -32,10 +33,13 @@ def test_selected_leg_layout_preserves_cross_setups() -> None:
             selected_decks(leg)
 
 
-def test_authored_mirrors_keep_the_catalog_manifest_and_strict_roster() -> None:
+def test_authored_mirrors_keep_the_catalog_manifest_and_strict_roster(
+    tmp_path: Path,
+) -> None:
     base = Match(selected_match())
-    binding = checkpoint_world(base.to_rust(), ObservationSpace())
-    agent = SimpleNamespace(world_binding=binding)
+    path = tmp_path / "mirror.safetensors"
+    write_search_checkpoint(path)
+    agent, _ = load_policy(path)
     engine = Env(seed=131)
     engine.reset(base.to_rust())
     expected = engine.content_pack_manifest()

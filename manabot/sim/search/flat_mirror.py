@@ -6,7 +6,6 @@ from typing import Literal
 
 import numpy as np
 
-from manabot.policy.spans import batch_layout
 import managym
 from managym.search import (
     DecisionFormat,
@@ -71,26 +70,11 @@ class SearchChoice:
     evidence: RootEvidence | None = None
 
 
-def turn_reader(
-    layout: managym.ObservationLayout,
-) -> Callable[[managym.ObservationBatch], FloatArray]:
-    """Decode native turn numbers from the acting player's frontier rows."""
-    scale = layout.arrays["agent_player"]["columns"]["turn"]["scale"]
-    records = batch_layout(layout).records["agent_player"]
-
-    def read_turns(batch: managym.ObservationBatch) -> FloatArray:
-        _, _, data = batch.tables()["agent_player"]
-        players = np.frombuffer(data, dtype=records.dtype)
-        return np.rint(players["turn"].astype(np.float64) * scale)
-
-    return read_turns
-
-
 def flat_mirror(
     prior: FloatArray,
     draw_worlds: Callable[[int], Sequence[PhysicalSearchWorld]],
     evaluate: Evaluate,
-    layout: managym.ObservationLayout | DecisionFormat,
+    layout: DecisionFormat,
     *,
     gate: Literal["floor", "confidence", "none"],
     root_floor: float,
@@ -133,14 +117,9 @@ def flat_mirror(
         threads=threads,
         action_overflow=action_overflow,
         check=check,
-        # A `DecisionFormat`'s rows carry their own turns.
-        _read_turns=turn_reader(layout)
-        if isinstance(layout, managym.ObservationLayout)
-        else None,
         _turn_limits=None if turn_limit is None else [turn_limit],
         _rollout_mana_payment=rollout_mana_payment,
     )
-    assert result.leaf_turns is not None
     leaf_turns = result.leaf_turns[~result.terminal]
     evidence = RootEvidence(
         tuple(actions),

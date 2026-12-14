@@ -1,39 +1,27 @@
-"""A ward paid in life is visible as life: columns, fact program and text."""
+"""A printed ward life payment survives catalog binding and viewer capture."""
 
-import numpy as np
-
-from manabot.backends.torch.semantic_cards import SemanticCardEncoder
-from manabot.env.observation import (
-    FACT_DIM,
-    FACT_EFFECT_PROGRAM,
-    FACT_ID_INDEX,
-    FACT_KIND_INDEX,
-    FACT_VALUE_INDEX,
-    PERMANENT_DIM,
-    WARD,
-    ObservationSpace,
-    encode_policy_batch,
-)
-from manabot.infra.config import ObservationConfig
-from manabot.policy import admission
+from manabot.semantic.learning import TOKEN_KINDS
 from manabot.semantic.text_observation import capture_text_decision
 from manabot.verify.text_observation import priority_root
 import managym
-from tests.fixtures.observation_rows import observation_arrays
-from tests.model.prepared_routes import record_spec
+from managym._managym import _policy_input
+from tests.fixtures.input_nodes import object_in
 
 
-def test_sire_of_seven_deaths_ward_is_life_in_columns_facts_json_and_text() -> None:
+def test_sire_of_seven_deaths_ward_is_life_in_policy_json_and_text() -> None:
     env = priority_root(("Forest",), ("Sire of Seven Deaths", "Forest"))
     owner = env.current_agent_index()
     assert owner is not None
-    token = managym.catalog_token_value(WARD)
-    config = ObservationConfig()
-    space = ObservationSpace(config)
-    columns = managym.observation_layout()["agent_permanents"]["columns"]
-    has_ward = columns["has_ward"]["index"]
-    ward_cost = columns["ward_cost"]["index"]
-    spec = record_spec(space, SemanticCardEncoder("world", 4, records=True))
+    catalog = managym.catalog_tokens()
+    definition = catalog["registry_names"].index("Sire of Seven Deaths")
+    start, end = catalog["definition_offsets"][definition : definition + 2]
+    printed = list(
+        zip(
+            catalog["token_kind"][start:end],
+            catalog["token_value"][start:end],
+            strict=True,
+        )
+    )
     for viewer in (owner, 1 - owner):
         obs = env.observation_for_player(viewer)
         permanents = (
@@ -47,31 +35,18 @@ def test_sire_of_seven_deaths_ward_is_life_in_columns_facts_json_and_text() -> N
         # No mana value states this ward; the life price is its own fact.
         assert (sire.ward_cost, sire.ward_life) == (0, 7)
         program = sire.ward_program
-        assert program[1] == (4, 7), "the amount is an integer token"
-
-        expected = observation_arrays(space, obs)
-
-        rows = np.concatenate(
-            [expected["agent_permanents"], expected["opponent_permanents"]]
-        ).reshape(-1, PERMANENT_DIM)
-        warded = rows[rows[:, has_ward] == 1.0]
-        assert len(warded) == 1, "the Sire has ward"
-        assert warded[0, ward_cost] == 0.0, "at no mana value"
-
-        facts = expected["facts"].reshape(-1, FACT_DIM)
-        ward = facts[
-            (facts[:, FACT_KIND_INDEX] == FACT_EFFECT_PROGRAM)
-            & (facts[:, FACT_ID_INDEX] == token >> 16)
-            & (facts[:, FACT_ID_INDEX + 1] == token & 0xFFFF)
-        ]
-        np.testing.assert_array_equal(
-            ward[:, FACT_VALUE_INDEX : FACT_VALUE_INDEX + 2],
-            [[float(kind), ordinal] for ordinal, (kind, _) in enumerate(program)],
+        assert program[1] == (TOKEN_KINDS["integer"], 7)
+        graph = _policy_input(env, viewer=viewer)
+        assert (
+            sum(
+                node.definition == definition and object_in(node, "permanent")
+                for node in graph.nodes
+            )
+            == 1
         )
-
-        # The policy admits the rows: "Ward" and the program's tokens are
-        # in the record vocabulary.
-        admission.admit(encode_policy_batch(space, [obs]), spec, bucketed=False)
+        assert any(
+            printed[i : i + len(program)] == program for i in range(len(printed))
+        )
 
         # The JSON boundary keeps the price.
         restored = managym.Observation.from_json(obs.toJSON())

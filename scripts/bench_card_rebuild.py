@@ -31,7 +31,7 @@ CARGO_WORKSPACE = card_tests.CARGO_WORKSPACE
 CARDS = card_tests.CARD_PACKAGE
 STATE_SOURCE = "managym/state/src/card.rs"
 FLOW_SOURCE = "managym/src/flow/game.rs"
-AGENT_SOURCE = "managym/src/agent/observation_encoder.rs"
+AGENT_SOURCE = "managym/src/agent/observation.rs"
 BINDINGS_SOURCE = "managym/src/python/bindings.rs"
 CARD_TESTS = {
     "lea": "lea::ancestral_recall_draws_three_for_the_target_player",

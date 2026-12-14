@@ -848,7 +848,7 @@ impl CandidateEffect {
 }
 
 impl serde::Serialize for CandidateEffect {
-    /// Scene tokens name the Adventure exile `ReplacementEffect::AdventureExile`.
+    /// Policy input tokens name the Adventure exile `ReplacementEffect::AdventureExile`.
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         match self {
             Self::Declared(effect) => effect.serialize(serializer),

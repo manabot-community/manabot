@@ -272,7 +272,6 @@ class Config(trophies.Config):
     horizon: int | None = Field(default=20, exclude_if=lambda value: value == 20)
     replay_fraction: float = Field(default=0.8, exclude_if=lambda value: value == 0.8)
     fresh_floor: float = Field(default=0.2, exclude_if=lambda value: value == 0.2)
-    warm_start: bool = Field(default=False, exclude_if=lambda value: not value)
 
 
 def settings(config: Config) -> SelfPlay:
@@ -300,12 +299,7 @@ def train(config: Config) -> None:
     from manabot.training.loops.self_play import CLOCKS, self_play
 
     with track(clocks=CLOCKS, config=config) as run:
-        run_settings = settings(config)
-        if config.warm_start:
-            run_settings = run_settings.model_copy(
-                update={"pretrained": run.input("start")}
-            )
-        self_play(run_settings, run, updates=config.updates)
+        self_play(settings(config), run, updates=config.updates)
 
 
 def training_jobs(
@@ -313,7 +307,6 @@ def training_jobs(
     updates: int = UPDATES,
     hours: float = 18.0,
     usd_per_run: float = 5.0,
-    warm_usd_per_run: float = 3.0,
     attempts: int = 6,
     threads: int = 2,
     workers: Literal[1, 2, 4] = 4,
@@ -321,12 +314,12 @@ def training_jobs(
     rows: int = 512,
     checkpoint_every: int = CHECKPOINT_EVERY,
 ) -> list[TrainingJob]:
-    """From-scratch H=20 (2 seeds) + warm-start u400 horizon arms (seed 40902)."""
+    """Fresh H=20 seeds. The warm arms require the pinned v11 u400 checkpoint."""
     env = tuple(
         Variable(name=name, value=str(threads))
         for name in ("OMP_NUM_THREADS", "MKL_NUM_THREADS")
     )
-    jobs: list[TrainingJob] = [
+    return [
         TrainingJob(
             name=JOB,
             train=train,
@@ -359,50 +352,6 @@ def training_jobs(
             max_attempts=attempts,
         )
     ]
-    for arm in WARM_ARMS:
-        jobs.append(
-            TrainingJob(
-                name=arm.name,
-                train=train,
-                config=Config(
-                    updates=updates,
-                    threads=threads,
-                    workers=workers,
-                    streams=streams,
-                    rows=rows,
-                    checkpoint_every=checkpoint_every,
-                    horizon=arm.horizon,
-                    replay_fraction=arm.replay_fraction,
-                    fresh_floor=arm.fresh_floor,
-                    warm_start=True,
-                ),
-                smoke=Config(
-                    updates=2,
-                    device="cpu",
-                    threads=1,
-                    workers=4,
-                    streams=4,
-                    rows=64,
-                    checkpoint_every=2,
-                    horizon=arm.horizon,
-                    replay_fraction=arm.replay_fraction,
-                    fresh_floor=arm.fresh_floor,
-                    warm_start=False,
-                ),
-                start=WARM_START,
-                environment=env,
-                seeds=(WARM_SEED,),
-                repo=str(trophies.ROOT),
-                revision=revision,
-                setup=machine_setup(" --extra artifacts"),
-                inputs=(trophies.corpus_input(),),
-                extras=("artifacts",),
-                max_hours=hours,
-                max_usd=Decimal(str(warm_usd_per_run)),
-                max_attempts=attempts,
-            )
-        )
-    return jobs
 
 
 # -- Evaluation ---------------------------------------------------------------

@@ -763,9 +763,7 @@ fn upgrade_historical(mut observation: Observation) -> Result<Observation, Strin
                 || permanent.toughness != card.toughness
                 || permanent.keywords != card.keywords
             {
-                // Older captures can record different card and permanent
-                // projections. Keep both for legacy encoding; v11 refuses
-                // historical observations whose identity is not normalized.
+                // Preserve both historical projections when their characteristics differ.
                 return Ok(original);
             }
             permanent.object_id = Some(card.id);
@@ -917,11 +915,12 @@ mod tests {
     }
 
     #[test]
-    fn every_action_family_in_the_tensor_contract_decodes() {
-        for index in 0..crate::agent::observation_encoder::ACTION_TYPE_DIM {
+    fn every_action_family_decodes() {
+        use strum::EnumCount;
+        for index in 0..ActionType::COUNT {
             assert_eq!(action(serde_json::json!(index)).unwrap() as usize, index);
         }
-        assert!(action(serde_json::json!(17)).is_err());
+        assert!(action(serde_json::json!(ActionType::COUNT)).is_err());
     }
 
     #[test]
@@ -1031,11 +1030,11 @@ pub(super) struct WireCardData {
     #[serde(default)]
     pub x: Option<i32>,
     /// A graveyard card that was put there from the battlefield this turn
-    /// (`TurnState::graveyard_arrivals`); policy input v10.
+    /// (`TurnState::graveyard_arrivals`).
     #[serde(default)]
     pub from_battlefield_this_turn: bool,
     /// A graveyard card that was put there from any zone this turn
-    /// (`TurnState::graveyard_arrivals`); policy input v11.
+    /// (`TurnState::graveyard_arrivals`).
     #[serde(default)]
     pub put_into_graveyard_this_turn: bool,
     /// A graveyard card discarded there this turn (`TurnState::graveyard_arrivals`).

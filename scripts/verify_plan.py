@@ -266,12 +266,7 @@ EFFECT_PROJECTION_MODULES = (
 OBSERVATION_MODULES = (
     "decision_memory",
     "observation",
-    "observation_encoder",
-    "observation_extents",
     "observation_json",
-    "observation_layout",
-    "observation_limits",
-    "observation_rows",
     "policy_history",
     *EFFECT_PROJECTION_MODULES,
 )
@@ -279,14 +274,14 @@ OBSERVATION = engine_tests(f"test(/^agent::({'|'.join(OBSERVATION_MODULES)})::/)
 VECTOR_SNAPSHOTS = "tests/env/test_vector_snapshot_slots.py"
 GAME_SNAPSHOTS = "tests/env/test_game_snapshot.py"
 NATIVE_CAPACITIES = "tests/verify/test_native_buffer_capacities.py"
-NAMED_LAYOUT = "tests/env/test_named_observation_layout.py"
-OBSERVATION_PYTHON = (NAMED_LAYOUT, NATIVE_CAPACITIES)
+VIEWER_OBSERVATION = "tests/env/test_observation.py"
+OBSERVATION_PYTHON = (VIEWER_OBSERVATION, NATIVE_CAPACITIES)
 BROAD_RUST = (rust_binary("rules_tests"), rust_binary("conformance_tests"), VECTOR)
 MODULE_HYGIENE = "tests/infra/test_module_hygiene.py"
 PUBLIC_API = "tests/test_public_api_contract.py"
 BROAD_PYTHON = (
     VECTOR_SNAPSHOTS,
-    "tests/env/test_observation.py",
+    VIEWER_OBSERVATION,
     "tests/infra/test_ci_selection.py",
     MODULE_HYGIENE,
     "tests/model/test_prepare_rows.py",
@@ -375,10 +370,9 @@ PYTHON_CHECKS = {
         "tests/academy/test_card_faces.py",
     ),
     "managym/src/python/bindings.rs": (VECTOR_SNAPSHOTS, GAME_SNAPSHOTS),
-    "managym/src/python/layout_bindings.rs": OBSERVATION_PYTHON,
-    "manabot/env/observation.py": (
-        "tests/env/test_observation.py",
-        NAMED_LAYOUT,
+    "managym/src/python/policy_input_bindings.rs": OBSERVATION_PYTHON,
+    "manabot/policy/rows.py": (
+        *OBSERVATION_PYTHON,
         MODULE_HYGIENE,
         PUBLIC_API,
     ),

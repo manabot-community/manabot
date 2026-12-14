@@ -1,7 +1,11 @@
 use super::{knowledge::profile, *};
 use crate::state::card::Keyword;
 use crate::{
-    agent::{action::ActionSpaceKind as Space, env::Env, observation::CharacteristicsData},
+    agent::{
+        action::ActionSpaceKind as Space,
+        env::Env,
+        observation::{CharacteristicsData, Observation},
+    },
     cards::content_pack::default_content_pack,
     decision_view::{
         ClauseTarget, DecisionHolder, DecisionProgram, HolderStep, OpeningStep, ProgramHolder,
@@ -140,8 +144,13 @@ pub(super) fn creature(id: i32, controller_id: i32, power: i32, toughness: i32) 
         ..Default::default()
     }
 }
+fn view(obs: &Observation) -> DecisionView {
+    DecisionView::try_from(obs.clone()).unwrap()
+}
 fn choose(obs: &Observation) -> usize {
-    Heuristic::default().select_action(obs, None).unwrap()
+    Heuristic::default()
+        .select_action(&view(obs), None)
+        .unwrap()
 }
 fn attack(obs: &mut Observation, id: i32) {
     obs.action_space.actions = vec![
@@ -256,10 +265,10 @@ fn heuristic_assigns_lethal_damage_to_both_blockers_and_tramples() {
     obliged(&mut obs, DecisionKind::AssignCombatDamage);
     let mut heuristic = Heuristic::default();
     obs.action_space.actions = modes(5, &[101, 102], false);
-    assert_eq!(heuristic.select_action(&obs, None).unwrap(), 2);
+    assert_eq!(heuristic.select_action(&view(&obs), None).unwrap(), 2);
     obs.action_space.actions = modes(3, &[101, 103], false).split_off(2);
     assert_eq!(
-        obs.action_space.actions[heuristic.select_action(&obs, None).unwrap()].mode_index,
+        obs.action_space.actions[heuristic.select_action(&view(&obs), None).unwrap()].mode_index,
         Some(2)
     );
 }
@@ -287,11 +296,11 @@ fn heuristic_declares_identical_attackers_in_reverse_id_order() {
     obs.agent_permanents = vec![creature(101, 10, 2, 2), creature(102, 10, 2, 2)];
     let mut heuristic = Heuristic::default();
     attack(&mut obs, 102);
-    assert_eq!(heuristic.select_action(&obs, None).unwrap(), 0);
+    assert_eq!(heuristic.select_action(&view(&obs), None).unwrap(), 0);
     obs.agent_permanents[1].tapped = true;
     obs.agent_permanents[1].attacking = true;
     attack(&mut obs, 101);
-    assert_eq!(heuristic.select_action(&obs, None).unwrap(), 0);
+    assert_eq!(heuristic.select_action(&view(&obs), None).unwrap(), 0);
 }
 
 #[test]
@@ -354,22 +363,20 @@ fn heuristic_per_seat_memory_is_independent_and_forked() {
         .map(|name| PlayerConfig::new(name, BTreeMap::from([("Forest".into(), 20)])))
         .to_vec();
     let mut env = Env::new(42, true, false);
-    env.reset(players.clone()).unwrap();
-    let mut obs = board(Space::PayOrNot);
-    obs.action_space.actions = vec![
-        offer(Action::PayCost, &[], None),
-        offer(Action::DeclineChoice, &[], None),
-    ];
-    PlayerPolicy::Heuristic { max_actions: None }
-        .select_action(&mut env, &obs)
-        .unwrap();
-    assert!(env.heuristics[0].is_some());
-    assert!(env.heuristics[1].is_none());
-    obs.agent.player_index = 1;
-    PlayerPolicy::Heuristic { max_actions: None }
-        .select_action(&mut env, &obs)
-        .unwrap();
-    assert!(env.heuristics[1].is_some());
+    let mut obs = env.reset(players.clone()).unwrap().0;
+    let policy = PlayerPolicy::Heuristic { max_actions: None };
+    let first = obs.agent.player_index as usize;
+    for _ in 0..16 {
+        let chooser = obs.agent.player_index as usize;
+        let choice = policy.select_for_step(&mut env, chooser).unwrap();
+        assert!(env.heuristics[chooser].is_some());
+        if chooser != first {
+            break;
+        }
+        assert!(env.heuristics[1 - first].is_none());
+        obs = env.step(choice).unwrap().0;
+    }
+    assert!(env.heuristics.iter().all(Option::is_some));
     let fork = env.fork().unwrap();
     env.reset(players).unwrap();
     assert!(env.heuristics.iter().all(Option::is_none));
@@ -448,7 +455,6 @@ fn heuristic_per_seat_scalar_vector_parity_and_terminal_rewards() {
 
 #[test]
 fn heuristic_builtin_steps_retain_live_event_parity() {
-    use crate::agent::observation_encoder::{object_coordinates, ObservationEncoderConfig};
     use crate::agent::player_policy::PlayerPolicy;
     let setup = crate::cards::setups::authored_setup("elemental-world-v2").unwrap();
     let players = ["elemental_ur", "elemental_gw"]
@@ -460,22 +466,29 @@ fn heuristic_builtin_steps_retain_live_event_parity() {
     builtins.reset(players.clone()).unwrap();
     let (mut obs, _) = manual.reset(players).unwrap();
     let mut selectors = [Heuristic::default(), Heuristic::default()];
-    let limits = ObservationEncoderConfig::default().layout.limits;
     for _ in 0..256 {
-        let coordinates = object_coordinates(&obs, limits).unwrap();
+        let visible = [obs.agent.id, obs.opponent.id]
+            .into_iter()
+            .chain(obs.object_records().map(|o| o.id))
+            .chain(
+                obs.agent_permanents
+                    .iter()
+                    .chain(&obs.opponent_permanents)
+                    .map(|p| p.id),
+            )
+            .chain(obs.agent_sideboard.iter().map(|c| c.candidate_id))
+            .chain(obs.stack_objects.iter().map(|s| s.stack_object_id))
+            .collect::<std::collections::HashSet<_>>();
         for id in obs.action_space.focus.iter().chain(
             obs.action_space
                 .actions
                 .iter()
                 .flat_map(|action| &action.focus),
         ) {
-            assert!(
-                coordinates.contains_key(id),
-                "focus {id} has no visible row"
-            );
+            assert!(visible.contains(id), "focus {id} is not visible");
         }
         let chooser = obs.agent.player_index as usize;
-        let index = selectors[chooser].select_action(&obs, None).unwrap();
+        let index = selectors[chooser].select_action(&view(&obs), None).unwrap();
         let expected = manual.step(index as i64).unwrap();
         let actual = builtins.step(-1).unwrap();
         assert_eq!(actual.0.to_json(), expected.0.to_json());
@@ -540,7 +553,7 @@ fn heuristic_double_blocks_menace_before_declining_identical_copies() {
             offer(Action::DeclareBlocker, &[id, 40], Some(true)),
             offer(Action::DeclareBlocker, &[id], Some(false)),
         ];
-        assert_eq!(selector.select_action(&obs, None).unwrap(), expected);
+        assert_eq!(selector.select_action(&view(&obs), None).unwrap(), expected);
         obs.agent_permanents
             .iter_mut()
             .find(|p| p.id == id)
@@ -558,10 +571,10 @@ fn heuristic_attacks_for_lethal_and_respects_a_lethal_return_swing() {
     obs.opponent.life = 4;
     attack(&mut obs, 1);
     let mut selector = Heuristic::default();
-    assert_eq!(selector.select_action(&obs, None).unwrap(), 0);
+    assert_eq!(selector.select_action(&view(&obs), None).unwrap(), 0);
     obs.agent_permanents[0].attacking = true;
     attack(&mut obs, 2);
-    assert_eq!(selector.select_action(&obs, None).unwrap(), 0);
+    assert_eq!(selector.select_action(&view(&obs), None).unwrap(), 0);
 
     obs.agent_permanents.truncate(1);
     obs.agent_permanents[0].attacking = false;
@@ -693,7 +706,9 @@ fn heuristic_casts_swallowed_by_leviathan_only_when_the_graveyard_tax_bites() {
     };
     let casts = |game: &crate::Game| {
         let obs = Observation::for_player(game, me);
-        let chosen = Heuristic::default().select_action(&obs, None).unwrap();
+        let chosen = Heuristic::default()
+            .select_action(&view(&obs), None)
+            .unwrap();
         obs.action_space.actions[chosen].action_type == Action::PriorityCastSpell
     };
     // Two open mana pays a tax of none; three cards in the graveyard ask {3}.
@@ -950,11 +965,11 @@ fn heuristic_prefix_and_empty_errors() {
         offer(Action::ChooseMode, &[], None),
     ];
     let mut h = Heuristic::default();
-    assert_eq!(h.select_action(&obs, None).unwrap(), 1);
-    assert_eq!(h.select_action(&obs, Some(1)).unwrap(), 0);
-    assert!(h.select_action(&obs, Some(0)).is_err());
+    assert_eq!(h.select_action(&view(&obs), None).unwrap(), 1);
+    assert_eq!(h.select_action(&view(&obs), Some(1)).unwrap(), 0);
+    assert!(h.select_action(&view(&obs), Some(0)).is_err());
     obs.action_space.actions.clear();
-    assert!(h.select_action(&obs, None).is_err());
+    assert!(h.select_action(&view(&obs), None).is_err());
 }
 
 #[test]
@@ -1074,10 +1089,10 @@ fn heuristic_replans_when_a_second_combat_starts_in_the_same_turn() {
     obs.agent_permanents.push(creature(101, 10, 2, 2));
     attack(&mut obs, 101);
     let mut heuristic = Heuristic::default();
-    assert_eq!(heuristic.select_action(&obs, None).unwrap(), 0);
+    assert_eq!(heuristic.select_action(&view(&obs), None).unwrap(), 0);
     // No decisions reached this chooser between declarations. The creature
     // untapped for extra combat and is again offered as the first attacker.
-    assert_eq!(heuristic.select_action(&obs, None).unwrap(), 0);
+    assert_eq!(heuristic.select_action(&view(&obs), None).unwrap(), 0);
 }
 
 #[test]
@@ -1094,7 +1109,9 @@ fn heuristic_combat_damage_plan_uses_only_the_capped_amounts() {
     obs.action_space.actions = modes(5, &[101, 102], false);
     assert_eq!(choose(&obs), 2);
     assert_eq!(
-        Heuristic::default().select_action(&obs, Some(4)).unwrap(),
+        Heuristic::default()
+            .select_action(&view(&obs), Some(4))
+            .unwrap(),
         0
     );
 }
@@ -1251,9 +1268,7 @@ fn heuristic_surviving_mana_casts_with_magus_of_the_moon() {
         assert_eq!(visible.total, 1);
         assert_eq!(visible.color_capacity(Color::Red), 1);
     }
-    let cast = Heuristic::default()
-        .select_action_from_view(&view, None)
-        .unwrap();
+    let cast = Heuristic::default().select_action(&view, None).unwrap();
     assert_eq!(view.offers[cast].action_type, Action::PriorityCastSpell);
     assert_eq!(choose(&obs), cast);
     env.step(cast as i64).unwrap();
@@ -1312,9 +1327,7 @@ fn heuristic_surviving_mana_pays_with_imprisoned_land_and_saves_red() {
         payment.offers.iter().filter(|a| a.is_mana_ability).count(),
         2
     );
-    let tap = Heuristic::default()
-        .select_action_from_view(&payment, None)
-        .unwrap();
+    let tap = Heuristic::default().select_action(&payment, None).unwrap();
     assert!(payment.offers[tap].is_mana_ability, "{:?}", payment.offers);
     assert_eq!(payment.offers[tap].focus, [ogre.id]);
     env.step(tap as i64).unwrap();
@@ -1408,9 +1421,7 @@ fn heuristic_source_reluctance_excludes_plain_intrinsic_mana() {
             .unwrap();
         assert_eq!(choices::source_reluctance(land), Reluctance::Land);
         assert_eq!(view.offers.iter().filter(|a| a.is_mana_ability).count(), 2);
-        let tap = Heuristic::default()
-            .select_action_from_view(&view, None)
-            .unwrap();
+        let tap = Heuristic::default().select_action(&view, None).unwrap();
         assert!(view.offers[tap].is_mana_ability);
         assert_eq!(view.offers[tap].focus, [land.id]);
         env.step(tap as i64).unwrap();
@@ -1519,6 +1530,6 @@ fn heuristic_surviving_mana_counts_a_modal_land_once_and_an_empty_land_zero() {
 fn heuristic_refuses_an_observation_that_lost_its_holder() {
     let obs = initial_observation();
     let rebuilt: Observation = serde_json::from_str(&obs.to_json()).unwrap();
-    assert!(Heuristic::default().select_action(&obs, None).is_ok());
-    assert!(Heuristic::default().select_action(&rebuilt, None).is_err());
+    assert!(DecisionView::try_from(obs).is_ok());
+    assert!(DecisionView::try_from(rebuilt).is_err());
 }

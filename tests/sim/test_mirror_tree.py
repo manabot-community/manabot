@@ -4,9 +4,8 @@ import numpy as np
 import pytest
 
 from manabot.env.decision_settings import DecisionSettings
-from manabot.env.observation import ObservationSpace
-from manabot.policy.spans import ObservationSelection
-from manabot.scene.rows import SceneSpace
+from manabot.policy.input import input_columns
+from manabot.policy.rows import PolicyRows, PolicySpace
 from manabot.sim.search.mirror_tree import Leaf, Node, back_up, mirror_tree
 import managym
 from managym.search import FloatArray, regularized_update
@@ -17,7 +16,7 @@ def weights(count: int) -> FloatArray:
     return p / p.sum()
 
 
-def evaluate(batch: managym.ObservationBatch) -> tuple[list[FloatArray], np.ndarray]:
+def evaluate(batch: PolicyRows) -> tuple[list[FloatArray], np.ndarray]:
     counts = batch.action_counts
     return [weights(n) for n in counts], np.tanh(np.array(counts) / 5)
 
@@ -56,7 +55,7 @@ def test_mirror_backup_matches_scalar_game(
     tree = mirror_tree(
         [env.snapshot()],
         prior,
-        managym.ObservationLayout(),
+        PolicySpace(),
         evaluate,
         interior,
         budget=10000,
@@ -114,25 +113,31 @@ def test_hidden_worlds_share_hero_choices_and_tail_cutoffs(
             0.75 if leaf.snapshot.acting_player == viewer else -0.75 for leaf in leaves
         ]
 
-    space = ObservationSpace()
-    mode = space.layout.arrays["relations"]["columns"]["mode"]["index"]
+    space = PolicySpace()
+    kind, column = next(
+        (kind, column)
+        for kind, fields in input_columns(space.card_frames)
+        for column, (name, *_) in enumerate(fields)
+        if name == "mulligans"
+    )
 
     def opening_policy(
-        batch: managym.ObservationBatch,
+        batch: PolicyRows,
     ) -> tuple[list[FloatArray], np.ndarray]:
         priors, values = evaluate(batch)
-        relations = ObservationSelection.from_batch(space, batch).project("relations")
-        # The opponent's public mulligan count changes the hero's prior
-        # even when the hero has the same board and bottom-card offers.
-        for p, frames in zip(priors, relations, strict=True):
-            p[0] *= 1 + frames[:, mode].sum()
+        # Public mulligan counts can change a prior even for identical bottom-card offers.
+        for p, row in zip(priors, batch.inputs, strict=True):
+            players = row.nodes[
+                (row.nodes["kind"] == kind[0]) & (row.nodes["value"] == kind[1])
+            ]
+            p[0] *= 1 + row.batch.values[players["value_start"] + column].sum()
             p /= p.sum()
         return priors, values
 
     tree = mirror_tree(
         worlds,
         prior,
-        space.layout,
+        space,
         opening_policy,
         lambda p: p,
         depth=3,
@@ -151,12 +156,10 @@ def test_hidden_worlds_share_hero_choices_and_tail_cutoffs(
     np.testing.assert_allclose(tree.action_values, np.full_like(prior, 0.75))
 
 
-@pytest.mark.parametrize("policy_input", ["v11", "scene"])
 @pytest.mark.parametrize("action_overflow", ["error", "first-legal"])
 def test_pooled_hero_tolerates_batch_rounding_of_one_input(
     interactive_player_configs: managym.GameSetup,
     action_overflow: str,
-    policy_input: str,
 ) -> None:
     env = managym.Env(seed=5, skip_trivial=True)
     obs, _ = env.reset(interactive_player_configs)
@@ -167,7 +170,7 @@ def test_pooled_hero_tolerates_batch_rounding_of_one_input(
         for seed in (17, 23)
     ]
 
-    def rounded(batch: managym.ObservationBatch) -> tuple[list[FloatArray], np.ndarray]:
+    def rounded(batch: PolicyRows) -> tuple[list[FloatArray], np.ndarray]:
         # A CUDA forward can round identical rows differently by batch position.
         priors, values = evaluate(batch)
         for row, p in enumerate(priors):
@@ -175,26 +178,16 @@ def test_pooled_hero_tolerates_batch_rounding_of_one_input(
             p /= p.sum()
         return priors, values
 
-    layout: managym.ObservationLayout | SceneSpace
-    if policy_input == "scene":
-        settings = (
-            DecisionSettings(max_actions=2, action_overflow="first-legal")
-            if action_overflow == "first-legal"
-            else DecisionSettings()
-        )
-        layout, capacity = SceneSpace(settings), settings.max_actions
-    else:
-        layout = (
-            managym.ObservationLayout(limits=managym.ObservationLimits(actions=2))
-            if action_overflow == "first-legal"
-            else ObservationSpace().layout
-        )
-        capacity = layout.limits.actions
-    count = min(len(obs.action_space.actions), capacity)
+    settings = (
+        DecisionSettings(max_actions=2, action_overflow="first-legal")
+        if action_overflow == "first-legal"
+        else DecisionSettings()
+    )
+    count = min(len(obs.action_space.actions), settings.max_actions)
     tree = mirror_tree(
         worlds,
         weights(count),
-        layout,
+        PolicySpace(settings),
         rounded,
         lambda p: p,
         depth=3,

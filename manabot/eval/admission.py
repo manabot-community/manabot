@@ -20,9 +20,9 @@ from manabot.infra.provenance import (
     source_bundle_sha256,
 )
 from manabot.model.world import validate_agent_setup
-from manabot.policy.game_input import PolicySpace, game_input
-from manabot.policy.protocol import Backend
-from manabot.scene.checkpoint import scene_family
+from manabot.policy.checkpoint import read_metadata, read_policy_checkpoint
+from manabot.policy.protocol import PolicyLoader
+from manabot.policy.rows import PolicySpace
 from manabot.sim import anchors
 from manabot.sim.heuristic import (
     HEURISTIC_COMPUTE_CLASS,
@@ -85,7 +85,7 @@ class CheckpointAdmission:
 def register_checkpoint(
     path: Path,
     *,
-    backend: Backend,
+    backend: PolicyLoader,
     match: MatchConfig,
     content_suite: str,
     player_id: str,
@@ -96,36 +96,25 @@ def register_checkpoint(
     expected_sha256: str | None = None,
     expected_bytes: int | None = None,
     allow_deck_repetition: bool = False,
-    blank_decision_memory: bool = False,
 ) -> CheckpointAdmission:
     """Admit local bytes; a missing producer seed remains unknown, never invented.
 
     Both ABI hashes describe the game layout resolved for evaluation.
-    Blanking registers the same bytes as a distinct memory-ablation player.
     """
     digest, size = file_sha256(path), path.stat().st_size
     if (expected_sha256 is not None and digest != expected_sha256) or (
         expected_bytes is not None and size != expected_bytes
     ):
         raise ValueError("checkpoint differs from recorded artifact")
-    record = backend.metadata(str(path))
-    if scene_family(record):
-        if blank_decision_memory:
-            raise ValueError("Scene does not support decision-memory ablation")
-        agent, space = backend.load_policy(path)
-        writer_revision = (record.get("source") or {}).get("commit")
-        stored_programs = 0
-    else:
-        checkpoint = backend.read_policy(str(path))
-        agent, space = backend.load_policy(checkpoint)
-        writer_revision = checkpoint.writer_revision
-        stored_programs = checkpoint.stored_programs
+    record = read_metadata(path)
+    agent, space = backend.load_policy(read_policy_checkpoint(path, record))
+    writer_revision = (record.get("source") or {}).get("commit")
     validate_agent_setup(
         agent, Match(match).to_rust(), allow_deck_repetition=allow_deck_repetition
     )
     runtime = runtime_fingerprints(
         match_config=match,
-        game=game_input(space, seat_mana=True),
+        settings=space.settings,
     )
     registration = PlayerRegistration(
         information_boundary="acting-viewer",
@@ -144,12 +133,11 @@ def register_checkpoint(
             "device": "cpu",
             "batch_size": 1,
             **({"allow_deck_repetition": True} if allow_deck_repetition else {}),
-            **({"blank_decision_memory": True} if blank_decision_memory else {}),
         },
         compute_class_id="policy-cpu-one-thread-one-pass",
         checkpoint_sha256=digest,
         writer_revision=writer_revision,
-        stored_programs=stored_programs,
+        stored_programs=0,
         checkpoint_bytes=size,
         parameter_count=agent.parameter_count,
         training_seed=training_seed,

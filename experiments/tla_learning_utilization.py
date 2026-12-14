@@ -46,7 +46,8 @@ from experiments.tla_frontier import learning, model
 from experiments.tla_trophies_floor import final_environment
 from manabot.eval.card_metrics import CARD_ROLLUPS
 from manabot.experiment.setup import machine_setup
-from manabot.training.learning import IterationSchedule
+from manabot.recipes import tla_trophy
+from manabot.training.learning import LearnerDecisionSchedule
 from manabot.training.panels import ML, PERF
 from manabot.training.report import behaviour_curves, head_to_head
 
@@ -113,17 +114,16 @@ def settings(config: Config) -> "SelfPlay":
     return base.model_copy(
         update={
             "workers": config.workers,
-            "model": model("w160l8").model_copy(
-                update={"focus_film": True, "stream_norm": True}
-            ),
+            "policy": model("w160l8"),
             "learning": learning("w64").model_copy(
                 update={
                     "advantage_quantile": config.advantage_quantile,
                     "min_advantage": config.min_advantage,
                     "epochs": config.epochs,
                     "tau_scale": config.tau_scale,
-                    "iteration_schedule": IterationSchedule(
-                        steps=config.schedule_steps,
+                    "decision_schedule": LearnerDecisionSchedule(
+                        transitions=config.schedule_steps
+                        * tla_trophy.REFERENCE_TRANSITIONS_PER_UPDATE,
                         reference_steps=10_000,
                     ),
                 }

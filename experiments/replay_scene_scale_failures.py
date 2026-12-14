@@ -12,7 +12,7 @@ from etude.train.read import read_all
 
 from manabot.env.match import Match
 from manabot.infra.artifacts import fetch_etude_checkpoint
-from manabot.scene.rows import SceneSpace
+from manabot.policy.rows import PolicySpace
 from manabot.training.state.game_errors import GameAttempt
 import managym
 from managym.decision import Command, DecisionFrame
@@ -102,7 +102,7 @@ def verify(directory: Path, *, native_only: bool) -> None:
         observation = env.observation_for_player(attempt.seat)
         action_count = len(observation.action_space.actions)
         if not native_only:
-            rows = SceneSpace(attempt.scene_settings).decision_rows(env, observation)
+            rows = PolicySpace(attempt.scene_settings).decision_rows(env, observation)
             expected = managym.policy_action_count(
                 action_count,
                 attempt.scene_settings.max_actions,
@@ -110,7 +110,7 @@ def verify(directory: Path, *, native_only: bool) -> None:
             )
             assert rows.seats == (attempt.seat,)
             assert list(rows.action_counts) == [expected]
-            offered = rows.scenes[0].edges["offered"]
+            offered = rows.inputs[0].edges["offered"]
             assert offered[offered >= 0].tolist() == list(range(expected))
             assert env.semantic_decision_frame_json() == attempt.frame_json
         for slot in range(action_count):

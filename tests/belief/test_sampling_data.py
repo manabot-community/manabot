@@ -10,7 +10,8 @@ import torch
 
 from manabot.backends import resolve
 from manabot.backends.torch.belief import PhysicalDistribution
-from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.checkpoint import save_policy
+from manabot.backends.torch.policy import Policy
 from manabot.belief.sampling_data import (
     SamplerDataset,
     SamplerExample,
@@ -23,10 +24,10 @@ from manabot.belief.sampling_data import (
 )
 from manabot.belief.sampling_types import SamplerInput, SamplerSchema
 from manabot.belief.state import ViewerHistory
+from manabot.env.decision_settings import DecisionSettings
 from manabot.env.match import Match
-from manabot.env.observation import ObservationSpace
-from manabot.infra.config import MatchConfig, ModelConfig, ObservationConfig
-from manabot.model.interface import world_fields
+from manabot.infra.config import MatchConfig
+from manabot.policy.rows import PolicySpace
 from manabot.semantic.text_observation import capture_text_decision, submit_response
 from manabot.sim.search.sampling import PhysicalHandSampler
 from manabot.sim.search.sampling_receipt import HandSample, validate_hand
@@ -88,22 +89,10 @@ def test_real_frozen_collection_keeps_both_viewers_and_three_game_splits(
         hero_deck={"Mountain": 4, "Raging Goblin": 4},
         villain_deck={"Mountain": 4, "Raging Goblin": 4},
     )
-    obs_config = ObservationConfig(max_actions=max_actions)
-    obs_space = ObservationSpace(obs_config)
-    agent_config = ModelConfig(hidden_dim=8)
-    agent = ActorCritic(obs_space, agent_config)
-    checkpoint = tmp_path / "policy.pt"
-    torch.save(
-        {
-            **world_fields(obs_space, agent.readings, Match(match_config).to_rust()),
-            "hypers": {
-                "observation_hypers": obs_config.model_dump(),
-                "agent_hypers": agent_config.model_dump(),
-            },
-            "model_state_dict": agent.state_dict(),
-        },
-        checkpoint,
-    )
+    space = PolicySpace(DecisionSettings(max_actions=max_actions))
+    agent = Policy(16, 2, depth=1, space=space)
+    checkpoint = tmp_path / "policy.safetensors"
+    save_policy(agent, space, checkpoint, player_configs=Match(match_config).to_rust())
     if max_actions == 1:
         with pytest.raises(
             ValueError, match="(?i)observation capacity exceeded: actions"

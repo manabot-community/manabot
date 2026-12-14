@@ -65,7 +65,7 @@ fn cr_700_3c_fact_or_fiction_piles_remain_in_the_library() {
         play::{cast, choose_mode, resolve_top},
     };
     use managym::{
-        agent::{observation::Observation, observation_rows::InputRows},
+        agent::observation::Observation,
         flow::{decision::Decision, decision_group::DecisionSpec},
         state::game_object::PlayerId,
     };
@@ -92,7 +92,6 @@ fn cr_700_3c_fact_or_fiction_piles_remain_in_the_library() {
                 assert!(owner_cards.iter().any(|card| card.id == public_id));
                 assert_eq!(zone_of(s, object), Some(ZoneType::Library));
             }
-            InputRows::read(&obs, &Default::default()).unwrap();
         }
     };
     resolve_top(&mut s);

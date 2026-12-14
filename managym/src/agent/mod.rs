@@ -7,13 +7,7 @@ pub(crate) mod effect_execution;
 pub mod env;
 pub mod heuristic;
 pub mod observation;
-pub mod observation_encoder;
-#[cfg(feature = "python")]
-pub mod observation_extents;
 pub mod observation_json;
-pub mod observation_layout;
-pub mod observation_limits;
-pub mod observation_rows;
 pub(crate) mod play_grant;
 pub mod player_policy;
 pub mod policy_history;

@@ -29,7 +29,6 @@ from manabot.eval.batch_play import (
 )
 from manabot.eval.pairing import PairingSpec
 from manabot.eval.vector import REPLAY_WORKERS, VECTOR_SLOTS
-from manabot.policy.inference import InferenceLayout
 from manabot.sim.child import ChildProcess
 from manabot.sim.registration import EvalPrecision
 
@@ -154,13 +153,10 @@ def serve(
     replay_workers: int,
     output_dir: Path,
     cache: int,
-    layout: InferenceLayout | None,
     profile_inference: bool,
 ) -> None:
     """Keep policies resident while serving batches on a child connection."""
-    policies = policy_cache(
-        device, cache, layout=layout, profile_inference=profile_inference
-    )
+    policies = policy_cache(device, cache, profile_inference=profile_inference)
 
     def emit(match: Match, outcome: Tables | Result | Exception) -> None:
         if isinstance(outcome, Exception):
@@ -247,7 +243,6 @@ def eval_workers(
     replay_workers: int = REPLAY_WORKERS,
     output_dir: Path,
     cache: int = 4,
-    layout: InferenceLayout | None = None,
     profile_inference: bool = False,
 ) -> Iterator[PlayBatches]:
     """Open a reusable pool and emit settled deals on the caller's thread."""
@@ -268,7 +263,7 @@ def eval_workers(
         children.clear()
 
     policies = (
-        policy_cache(device, cache, layout=layout, profile_inference=profile_inference)
+        policy_cache(device, cache, profile_inference=profile_inference)
         if count == 1
         else None
     )
@@ -306,7 +301,6 @@ def eval_workers(
                             replay_workers,
                             output_dir,
                             cache,
-                            layout,
                             profile_inference,
                         ),
                     )

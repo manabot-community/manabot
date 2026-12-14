@@ -56,13 +56,13 @@ passes that opportunity to the next seat. A snapshot taken between bottom
 selections restores the chooser, the remaining offers and each viewer’s
 knowledge of the cards already placed.
 
-The experimental Scene input shows how many mulligans each player has
+The policy input shows how many mulligans each player has
 declared and whether they have kept. The bottom-card prompt gives
 the number of placements still due. Each bottom or pregame entry offer points
 to its card in the chooser's hand. A remembered library card has a rank
 counted from the top. The chooser retains that private order into turn one.
-Scene can stack interchangeable cards that have no individual binding. Each
-stack carries a count. The remaining disclosed cards form one pool per owner,
+Interchangeable cards that have no individual binding stack into one node with
+a count. The remaining disclosed cards form one pool per owner,
 with one entry per printing across the hidden zones. Known hand and library
 cards are accounted for once, including during live inspection. In a closed
 game, the viewer sees their own pool and any facts learned about the opponent
@@ -94,8 +94,8 @@ terminal reset and Command stepping.
 Forced single-action decisions are skipped by default. See the
 [engine guide](engine.md#choosing-a-python-api) for complete games, batches,
 reset behavior, Commands and hidden-information boundaries, and
-[encoded observations](engine.md#encoded-observations) for reading the native
-arrays by column name and joining card definition IDs.
+[encoded observations](engine.md#encoded-observations) for reading live decisions
+and joining card definition IDs.
 
 In a viewer observation, `card.cast_permissions` lists the grants on that
 visible card, including grants the player cannot currently afford.
@@ -251,7 +251,7 @@ marks an absent one "not retained"; it never recomputes them.
 For native batches, `managym.recording.RecordedVectorEnv` owns its `VectorEnv`
 and takes the same options. Construct it with `num_envs`, `seed` and
 optionally `threads`. Use `reset_all(players)` and `step(actions)` or the
-buffered methods, and pass `annotations=` with one entry (or `None`) per
+buffered methods after `set_step_outcomes(state)`, and pass `annotations=` with one entry (or `None`) per
 stream. One vector writes to the supplied `games_path` and uses one journal
 cursor at any thread count. Use `stream_offset` when several independent
 vectors need distinct stream identities. A game recorded from a batch opens
@@ -563,23 +563,25 @@ stay on the server.
 
 ### Batched slot loading and snapshots
 
-A terminal step on `VectorEnv` or `RecordedVectorEnv` reports the finished
-game's observation, reward, flags and winner. The slot then parks with chooser
-`-1`. Reset the whole vector (`reset_all_into_buffers` for buffered callers),
-or load individual slots as in this example.
+A terminal step parks the finished game with chooser `-1`. On `VectorEnv` and
+`RecordedVectorEnv`, register outcome arrays once with `set_step_outcomes(state)`.
+Buffered steps write rewards and terminal flags to those arrays. Inactive slots
+receive zeros and keep their game state. Read winners from `get_last_info()`
+and chooser views with `decision_observations(mask)`. Set
+`decision_events=True` at construction to retain the last step's events.
+Reset the whole vector with `reset_all_into_buffers` or load individual slots.
 
 ```python
 import numpy as np
 import managym
 
-layout = managym.ObservationLayout()
 state = {
     "rewards": np.zeros(2, dtype=np.float64),
     "terminated": np.zeros(2, dtype=np.uint8),
     "truncated": np.zeros(2, dtype=np.uint8),
 }
 games = managym.VectorEnv(num_envs=2, seed=42)
-games.set_observation_layout(state, layout)
+games.set_step_outcomes(state)
 players = [
     managym.PlayerConfig(f"p{seat}", {"Mountain": 8, "Gray Ogre": 4})
     for seat in (0, 1)
@@ -620,8 +622,8 @@ its RNG. `snapshot_slots(mask)` returns detached handles. Both return `None`
 for skipped slots and reject requests to read an unset or poisoned slot.
 
 `load_slots_into_buffers(requests, *, isolated=False)` accepts live, finished,
-poisoned and uninitialized slots: a fresh `VectorEnv` with a registered
-observation layout can load pure `SlotLoad.snapshot(...)` requests directly
+poisoned and uninitialized slots. A fresh `VectorEnv` with registered outcome
+buffers can load pure `SlotLoad.snapshot(...)` requests directly
 without a prior `reset_all` or `reset_all_into_buffers`, and steps those slots
 without requiring default `player_configs`.
 
@@ -643,9 +645,10 @@ without requiring default `player_configs`.
 - `SlotLoad.slot`, `SlotLoad.with_slot(slot)` and `SlotLoadResult.with_slot(slot)`
   remap requests and results when callers organize several independent vectors.
 
-The loader checks distinct slot indices, setups, restore options and encoding
-capacity across the request before writing any row or spending a seed. You can correct a rejected request and retry it. Results follow request
-order and carry the slot, generation, seed, acting player, terminal flag and
+The loader checks distinct slot indices, setups, restore options and outcome
+buffers before replacing any game or spending a seed. You can correct a rejected
+request and retry it. Results follow request order and carry the slot,
+generation, seed, acting player, terminal flag and
 source digest. `next_fresh_seeds()` gives each slot's next unspent seed, and
 `winner_indices()` returns a `list[int]` of winning native seats (`0` or `1`, or
 `-1` for unset, non-terminal or drawn slots), mirroring `current_agent_indices()`
@@ -664,10 +667,11 @@ load normally. Setup and deck validation still reject invalid requests.
 snapshot and writes it immediately when the game is selected for file recording.
 Isolated step receipts from
 `step_isolated_into_buffers` report `game_error_seat` the same way, naming the
-acting seat when a mid-game built-in turn fails. For a gameplay failure or a
-recoverable observation overflow, `game_error_frame` contains the scalar
-decision frame JSON immediately before the attempted action, even when that
-action finished the game. Successful isolated steps skip this diagnostic read.
+acting seat when a mid-game built-in turn fails. For a gameplay failure,
+`game_error_frame` contains the scalar decision frame JSON immediately before
+the attempted action.
+Successful isolated steps skip this diagnostic read. Check policy offer
+capacity separately when reading the next decision.
 
 Mask parked slots out of steps until you reset or reload them. A forced action
 can finish a restored game during the load itself. Its result then has
@@ -1128,7 +1132,7 @@ Install `manabot` when you need training, evaluation or its optional clients:
 ```bash
 uv pip install --python .venv/bin/python --only-binary :all: --torch-backend cpu manabot
 uv run --no-project --python .venv/bin/python manabot --help
-uv run --no-project --python .venv/bin/python python -c 'import managym; from manabot import managym as compatibility; assert compatibility.Env is managym.Env'
+uv run --no-project --python .venv/bin/python python -c 'from importlib.metadata import version; import managym; assert version("manabot") == version("managym")'
 ```
 
 `manabot` requires exactly its own version of `managym`; resolution may update
@@ -1142,18 +1146,16 @@ both to the same published version. A resolver conflict between the two is
 fixed by aligning versions, not by using `--no-deps`. See
 [training installation](development.md#install) for extras and Torch backends.
 
-Engine-only projects should depend on `managym` and use `import managym`.
-Projects using `from manabot import managym` or `manabot.managym` can keep those
-imports when `manabot` is installed: they reach the same engine classes and
-submodules, without a second extension or game state. Installing `managym`
-alone does not provide the `manabot` namespace. The native batch class is `managym.VectorEnv`. Training uses
-`manabot.env.failures.RecordedVectorEnv`. The legacy Torch tensor wrapper
-`manabot.env.vector_env.VectorEnv` is deprecated for removal in 0.3.0.
+Engine-only projects depend on `managym` and use `import managym`.
+The legacy `manabot.managym` compatibility alias was removed in `0.4.0`.
+Installing `managym` alone does not provide the `manabot` namespace. The native
+batch class is `managym.VectorEnv`. Training uses
+`manabot.env.failures.RecordedVectorEnv`.
 
-The two packages release together at the same version. Package upgrades do
-not change frozen observation layouts. Retain the package versions, configuration
-and seeds with collected data, and reproduce old runs in their original
-environments.
+Retain both package versions, configuration and seeds with collected data.
+Reproduce old runs in their original environments. See
+[checkpoint compatibility](observation-and-model.md#what-a-checkpoint-is-bound-to)
+before loading an older policy.
 
 Recorded search annotations can also supply `search_scores` in legal-action
 order and a `belief` summary (`model`, `digest`, `condition_mass`,

@@ -27,6 +27,7 @@ from managym.academy.opponent import set_policy_registry
 from managym.academy.recording import Recording
 from managym.academy.server import app
 from managym.academy.watch import WatchRequest, create_watch
+from managym.enums import ActionEnum
 from managym.experience import UNVERSIONED_CONTENT_HASH
 from managym.policy import PolicyRegistry
 from tests.academy.socket_messages import (
@@ -174,29 +175,6 @@ def test_full_game_vs_random_villain(isolated_traces):
     assert trace_payload["config"]["villain_type"] == "random"
 
 
-def _write_tiny_checkpoint(path) -> None:
-    """Write a minimal (untrained) ActorCritic checkpoint in the training format."""
-    from manabot.backends.torch.policy import ActorCritic
-    from manabot.env.observation import ObservationSpace
-    from manabot.infra.config import ModelConfig, ObservationConfig
-
-    obs_config = ObservationConfig()
-    agent_config = ModelConfig(world="ur-lessons-vs-gw-allies")
-    agent = ActorCritic(ObservationSpace(obs_config), agent_config)
-    from manabot.backends.torch.checkpoint import save_checkpoint
-    import managym
-
-    save_checkpoint(
-        agent,
-        agent.observation_space,
-        path,
-        player_configs=[
-            managym.authored_deck_setup("ur-lessons-vs-gw-allies", key)
-            for key in ("ur_lessons", "gw_allies")
-        ],
-    )
-
-
 def test_new_game_rejects_bad_villain_configs(isolated_traces: Path) -> None:
     cases = [
         ({"villain_type": "checkpoint"}, "villain_type must be one of"),
@@ -303,8 +281,6 @@ def test_curated_combat_tape_is_identical_live_trace_and_inspector_fixture(
 ) -> None:
     """One exact UR-vs-GW position crosses every semantic event consumer."""
 
-    from manabot.env.observation import ActionEnum
-
     def attacking_villain(_env: object, obs: managym.Observation) -> int:
         for index, action in enumerate(obs.action_space.actions):
             if (
@@ -372,7 +348,6 @@ def test_curated_combat_tape_is_identical_live_trace_and_inspector_fixture(
                 "expected_revision": frame["revision"],
                 "prompt_id": frame["prompt"]["id"],
                 "offer_id": frame["offers"][chosen]["id"],
-                "answers": [],
             }
         )
         assert outcome["status"] == "accepted"
@@ -412,8 +387,6 @@ def test_projection_states_combat_assignments_only_while_they_hold(
     isolated_traces: Path,
 ) -> None:
     """The live projection carries an attack and a block, omitted otherwise."""
-
-    from manabot.env.observation import ActionEnum
 
     def attacking_villain(_env: object, obs: managym.Observation) -> int:
         for index, action in enumerate(obs.action_space.actions):
@@ -497,7 +470,6 @@ def test_projection_states_combat_assignments_only_while_they_hold(
                 "expected_revision": frame["revision"],
                 "prompt_id": frame["prompt"]["id"],
                 "offer_id": frame["offers"][chosen]["id"],
-                "answers": [],
             }
         )
         assert outcome["status"] == "accepted"
@@ -557,7 +529,6 @@ def _stub_action(
 
 
 def test_format_action_uses_magic_terms():
-    from manabot.env.observation import ActionEnum
 
     names = {
         1: "Hero",
@@ -711,7 +682,6 @@ def finish(game: server.GameSession) -> None:
                 "expected_revision": frame["revision"],
                 "prompt_id": frame["prompt"]["id"],
                 "offer_id": offer["id"],
-                "answers": [],
             }
         )
         assert result["status"] == "accepted"
@@ -1085,7 +1055,6 @@ def test_player_targets_name_roles_at_either_native_seat(
                 "expected_revision": frame["revision"],
                 "prompt_id": frame["prompt"]["id"],
                 "offer_id": offer["id"],
-                "answers": [],
             }
         )
         assert result["status"] == "accepted"

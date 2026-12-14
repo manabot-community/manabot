@@ -4,21 +4,17 @@ from collections import Counter
 import json
 from typing import Literal
 
-import numpy as np
 import pytest
 
-from manabot import managym
+from manabot.env.decision_settings import DecisionSettings
 from manabot.env.env import Env
 from manabot.env.failures import RecordedVectorEnv
 from manabot.env.match import Match, Reward
-from manabot.env.observation import (
-    ObservationSpace,
-    step_buffers,
-)
 from manabot.infra.config import MatchConfig, RewardConfig
-from manabot.managym.decision import Command, DecisionFrame
+from manabot.policy.rows import step_buffers
+import managym
+from managym.decision import Command, DecisionFrame
 from managym.disclosure import DecklistDisclosure
-from tests.fixtures.observation_rows import observation_arrays, vector_arrays
 
 
 def _players(
@@ -63,7 +59,6 @@ def test_hand_snapshots_match_scalar_without_changing_observations(
     scalars = [managym.Env(seed=42 + slot) for slot in range(2)]
     for scalar in scalars:
         scalar.reset(players)
-    space = ObservationSpace()
     before = vector.semantic_decision_frames_json()
     snapshots = vector.hand_snapshots([1, 0])
     assert vector.semantic_decision_frames_json() == before
@@ -85,11 +80,8 @@ def test_hand_snapshots_match_scalar_without_changing_observations(
             int(card.zone) == int(managym.ZoneEnum.HAND) for card in obs.opponent_cards
         )
         assert obs.opponent.known_hand == {}
-        expected = observation_arrays(
-            space, scalar.observation_for_player(obs.agent.player_index)
-        )
-        for key, actual in observation_arrays(space, obs).items():
-            np.testing.assert_array_equal(actual, expected[key], err_msg=key)
+        expected = scalar.observation_for_player(obs.agent.player_index)
+        assert obs.toJSON() == expected.toJSON()
         if disclosure == "closed":
             assert obs.opponent.main_counts is None
         copy = snapshot.cards
@@ -131,31 +123,22 @@ def test_hand_snapshots_mask_reset_and_failure_replacement(captured: bool) -> No
         if captured
         else managym.VectorEnv(2, seed=42)
     )
-    space = ObservationSpace()
     buffers = step_buffers(2)
-    vector.set_observation_layout(buffers, layout=space.layout)
+    vector.set_step_outcomes(buffers)
     try:
         vector.reset_each_into_buffers([_players(), _players()[::-1]])
         before = vector.hand_snapshots([1, 0])
-        frozen = {
-            key: value[1].copy()
-            for key, value in vector_arrays(space, vector.observation_rows()).items()
-        }
-        for key in ("rewards", "terminated", "truncated"):
-            buffers[key][1] = 1
-            frozen[key] = np.zeros_like(buffers[key][1])
+        frozen = vector.state_digests()[1]
+        for values in buffers.values():
+            values[1] = 1
         vector.step_into_buffers([0, -999], [True, False])
-        current = {
-            **vector_arrays(space, vector.observation_rows()),
-            **buffers,
-        }
+        assert vector.state_digests()[1] == frozen
+        assert all(values[1] == 0 for values in buffers.values())
         after = vector.hand_snapshots([1, 0])
         assert _identity(before[1]) == _identity(after[1])
         assert before[1].cards == after[1].cards
         assert before[0].game_id == after[0].game_id
         assert after[0].revision > before[0].revision
-        for key, expected in frozen.items():
-            np.testing.assert_array_equal(current[key][1], expected, err_msg=key)
         vector.reset_seeds_into_buffers([42, 43])
         reset = vector.hand_snapshots([1, 0])
         assert [t.cards for t in reset] == [t.cards for t in before]
@@ -230,7 +213,7 @@ def test_hand_snapshots_return_an_empty_hand_after_its_last_card_is_played() -> 
 
 def test_scalar_hand_snapshot_errors_reset_identity_and_terminal_hand() -> None:
     match = Match(MatchConfig(hero_deck={"Mountain": 8}, villain_deck={"Island": 8}))
-    env = Env(match, ObservationSpace(), Reward(RewardConfig()), seed=42)
+    env = Env(match, DecisionSettings(), Reward(RewardConfig()), seed=42)
     try:
         with pytest.raises(
             managym.AgentError, match="must be reset before reading hand snapshots"

@@ -143,31 +143,37 @@ def _write_audit(path: Path, curriculum: GuildCurriculum) -> None:
     )
 
 
+def curriculum(config: Config, profiles: Mapping[str, np.ndarray]) -> GuildCurriculum:
+    # The one-update smoke samples the opening of the same 600-update design.
+    return build_2x2_curriculum(
+        config.arm, profiles, transitions=UPDATES * config.decisions_per_update
+    )
+
+
 def verify_all_arms_admission(directory: Path = Path("out/curriculum_2x2")) -> None:
     """Admit the full native rosters and write one audit per arm."""
     pools = _training_pools()
     profiles = _profiles(pools)
     for arm in ARMS:
-        curriculum = build_2x2_curriculum(arm, profiles, UPDATES)
-        roster = _roster(curriculum, pools)
+        plan = curriculum(Config(arm=arm), profiles)
+        roster = _roster(plan, pools)
         roster.check()
         path = directory / arm / "curriculum-audit.json"
-        _write_audit(path, curriculum)
+        _write_audit(path, plan)
         print(f"{arm}: admitted {len(roster.decks):,} decks, {path}")
 
 
 def train(config: Config) -> None:
     pools = _training_pools()
-    curriculum = build_2x2_curriculum(config.arm, _profiles(pools), config.updates)
+    plan = curriculum(config, _profiles(pools))
     settings = tla_trophy.settings(
         config,
-        scene=None,
-        deck_source=_roster(curriculum, pools),
-        deck_schedule=curriculum.schedule,
+        deck_source=_roster(plan, pools),
+        deck_schedule=plan.schedule,
     )
     admit_execution(settings.device)
     with track(clocks=CLOCKS, config=config) as run:
-        _write_audit(run.out / "curriculum-audit.json", curriculum)
+        _write_audit(run.out / "curriculum-audit.json", plan)
         self_play(settings, run, updates=config.updates)
 
 
@@ -194,7 +200,6 @@ def training_jobs(
             revision=revision,
             seeds=SEEDS,
             inputs=tuple(corpus_input(pop) for pop in POPULATIONS if pop != "TLA"),
-            resources=tla_trophy.DEFAULT_TRAINING_RESOURCES,
         )
         for arm in ARMS
     ]

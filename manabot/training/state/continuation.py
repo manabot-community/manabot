@@ -9,7 +9,6 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 import hashlib
-import json
 from pathlib import Path
 import random
 from struct import error as StructError
@@ -22,8 +21,6 @@ from pydantic import BaseModel, ConfigDict, TypeAdapter, model_validator
 from manabot.backends.torch import state
 from manabot.belief.deck_hypothesis import BELIEF_CONTINUATION_FILES
 from manabot.belief.hand_training import HAND_CONTINUATION_FILES
-from manabot.env.decision_settings import DecisionSettings
-from manabot.infra.config import ObservationConfig
 from manabot.infra.identity import canonical_json, canonical_sha256, file_sha256
 from manabot.policy.checkpoint import (
     read_safetensor_metadata,
@@ -39,24 +36,19 @@ from manabot.training.rollout.snapshots import RandomState
 from manabot.training.state.learner_checkpoint import (
     admit_learner_arrays,
     learner_header,
-    record_decisions,
     write_learner,
 )
 from manabot.training.state.training_setup import (
     AdmittedSetup,
-    TrainingInputs,
     admitted_setup,
     decode_inputs,
-    resume_buffers,
-    resume_readings,
     resume_setup,
 )
 
 if TYPE_CHECKING:
     from manabot.backends.torch.collection import CollectionSession
     from manabot.backends.torch.learner import Learner
-    from manabot.backends.torch.policy import ActorCritic
-    from manabot.backends.torch.scene_policy import ScenePolicy
+    from manabot.backends.torch.policy import Policy
     from manabot.training.loops.self_play import Counts, SelfPlay
 
 LEARNER_FILE = "learner.safetensors"
@@ -151,7 +143,7 @@ def continuation_header(
     has_ema: bool,
     host_digest: str,
     sampling_path: Path,
-    setup: AdmittedSetup | TrainingInputs | None,
+    setup: AdmittedSetup,
 ) -> dict[str, str]:
     header = learner_header(settings, setup, has_ema=has_ema) | {
         "precision": settings.precision,
@@ -173,8 +165,8 @@ def continuation_header(
 def export_continuation(
     folder: Path,
     *,
-    learner: Learner[ActorCritic | ScenePolicy],
-    ema: ActorCritic | ScenePolicy | None,
+    learner: Learner[Policy],
+    ema: Policy | None,
     counts: Counts,
     settings: SelfPlay,
     collector: Collector | None,
@@ -229,14 +221,11 @@ def admit_save_format(saved: RestoredState) -> dict[str, str]:
     return header
 
 
-def continuation_inputs(
-    header: Mapping[str, str], digest: object
-) -> AdmittedSetup | TrainingInputs | None:
+def continuation_inputs(header: Mapping[str, str], digest: object) -> AdmittedSetup:
     """Decode the setup after checking the digest recorded by Etude."""
     payload = header.get("inputs")
-    # compatibility: remove in 0.4.0 (implicit training saves)
-    if payload is None and digest is None:
-        return None
+    if payload is None or "decisions" not in header:
+        raise ValueError(f"{LEARNER_FILE}: implicit training saves require v0.3.4")
     if (
         not isinstance(payload, str)
         or hashlib.sha256(payload.encode()).hexdigest() != digest
@@ -257,26 +246,11 @@ def admit_sampling_domain(header: Mapping[str, str]) -> str:
     return domain
 
 
-def resume_decisions(saved: Mapping[str, object], current: DecisionSettings) -> None:
-    if "decisions" in saved:
-        previous = DecisionSettings.model_validate(saved["decisions"])
-    else:
-        # compatibility: remove in 0.4.0 (retire-v11-flat)
-        previous = DecisionSettings.for_scene(saved["observation"])
-    if previous != current:
-        raise ValueError(f"{LEARNER_FILE}: saved decision settings differ")
-
-
-def resume_observation(saved: ObservationConfig, current: ObservationConfig) -> None:
-    if saved != current:
-        raise ValueError(f"{LEARNER_FILE}: saved observation config differs")
-
-
 def restore_continuation(
     saved: RestoredState,
     *,
-    learner: Learner[ActorCritic | ScenePolicy],
-    ema: ActorCritic | ScenePolicy | None,
+    learner: Learner[Policy],
+    ema: Policy | None,
     counts: Counts,
     settings: SelfPlay,
     setup: AdmittedSetup | None = None,
@@ -292,10 +266,6 @@ def restore_continuation(
         raise ValueError("state.json: missing saved counts")
     counts_digest = canonical_sha256(record.extra)
     decoded_counts = counts.model_dump(mode="json")
-    # compatibility: remove in 0.4.0 (implicit training saves)
-    if "readings" in record.extra and counts.readings is None:
-        # The older encoder wrote an explicit null for missing readings.
-        decoded_counts["readings"] = None
     if counts_digest != canonical_sha256(decoded_counts):
         raise ValueError("state.json: counts_sha256 differs from the decoded counts")
     expected_files = {name: name for name in (LEARNER_FILE, SAMPLING_FILE, HOST_FILE)}
@@ -307,13 +277,11 @@ def restore_continuation(
     if files != expected_files:
         raise ValueError(f"state.json: expected files {expected_files}, got {files}")
     arrays, header = read_tensors(folder / LEARNER_FILE)
-    if settings.scene is not None:
-        record_decisions(header)
     domain = admit_sampling_domain(header)
     saved_inputs = continuation_inputs(header, counts.inputs_sha256)
     if setup is None:
         setup = admitted_setup(settings, learner.agent, saved_inputs)
-    resume_setup(saved_inputs, setup, learner.agent.observation_space)
+    resume_setup(saved_inputs, setup)
     host_bytes = read_host(folder)
     sampling_path = folder / SAMPLING_FILE
     if not sampling_path.is_file():
@@ -327,10 +295,6 @@ def restore_continuation(
         setup=saved_inputs,
     )
     expected_keys = expected_header.keys() | {"sampling_domain", "param_steps"}
-    # compatibility: remove in 0.4.0 (implicit training saves)
-    legacy_input = saved_inputs is None or "collection" not in saved_inputs
-    if legacy_input:
-        expected_keys.add("buffers")
     if differing := header.keys() ^ expected_keys:
         raise ValueError(
             f"{LEARNER_FILE}: incompatible header keys {sorted(differing)}"
@@ -343,16 +307,6 @@ def restore_continuation(
                 f"{DIGESTED_FILES[key]} differs from the {key} that "
                 f"{LEARNER_FILE} recorded; the save is damaged or mixed"
             )
-        # compatibility: remove in 0.4.0 (implicit training saves)
-        if key == "observation":
-            try:
-                previous = ObservationConfig.from_checkpoint(json.loads(header[key]))
-            except (TypeError, ValueError) as error:
-                raise ValueError(
-                    f"{LEARNER_FILE}: saved observation config differs"
-                ) from error
-            resume_observation(previous, settings.v11_observation)
-            continue
         raise ValueError(
             f"{LEARNER_FILE}: saved {key} {header[key]!r}, this run {value!r}"
         )
@@ -368,17 +322,6 @@ def restore_continuation(
         )
     except (KeyError, ValueError) as error:
         raise ValueError(f"{LEARNER_FILE}: {error}") from error
-    # compatibility: remove in 0.4.0 (implicit training saves)
-    if legacy_input:
-        policy_input = setup["policy_input"]
-        resume_readings(
-            counts.readings,
-            policy_input["readings"],
-            learner.agent.observation_space,
-            updates=counts.updates,
-        )
-        buffers = TypeAdapter(dict[str, object]).validate_json(header["buffers"])
-        resume_buffers(buffers, policy_input["buffers"])
     try:
         host = HostContinuation.model_validate_json(host_bytes)
     except (KeyError, TypeError, ValueError) as error:

@@ -1,184 +1,59 @@
-"""Observation admission: checked once where observations enter, never in forward."""
-
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
-from copy import deepcopy
-from dataclasses import replace
+"""Policy row admission at the live decision boundary."""
 
 import numpy as np
 import pytest
-import torch
 
-from manabot.backends.torch.collection import (
-    CollectionSession as TorchCollectionSession,
-)
-from manabot.backends.torch.learner import Learner
-from manabot.backends.torch.policy import ActorCritic, PolicyInference
-from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace
-from manabot.infra.config import RewardConfig
-from manabot.policy import admission
-from manabot.policy.prepare import (
-    NativePackedInput,
-    PackedBuffers,
-    PackedInput,
-    PackedOptions,
-)
-from manabot.policy.spans import ObservationSelection
-from manabot.training.learning import DampedPolicyLearning, Learning
-from manabot.training.rollout.collection import (
-    RolloutBatch,
-    collect,
-    open_collector,
-)
-from manabot.training.updates.damped_policy import update_damped_iteration
-from manabot.training.updates.ppo import update_iteration
+from manabot.env.decision_settings import DecisionSettings
+from manabot.policy.prepare import reference_distribution
+from manabot.policy.rows import ACTION_TYPE_DIM, PolicySpace, step_buffers
+from manabot.verify.modal_spells import choices, choose
+from manabot.verify.text_observation import priority_root
 import managym
-from tests.model.policy_fixture import recipe
-from tests.model.prepared_routes import device_input
+from managym.enums import ActionEnum
 
 
-def _policy(*, history: bool = True) -> tuple[ActorCritic, RolloutBatch]:
-    torch.set_num_threads(1)
-    torch.manual_seed(299)
-    config = recipe()
-    config.agent.value_aggregation = "masked_mean"
-    if history:
-        config.observation.policy_history_version = 1
-        config.agent.recent_events = True
-    space = ObservationSpace(config.observation)
-    agent = ActorCritic(space, config.agent).eval()
-    collector = open_collector(
-        space,
-        Match(config.match),
-        Reward(RewardConfig()),
-        num_envs=2,
-        seed=91,
-        opponent_mode="self",
-        numerics=TorchCollectionSession(device="cpu", seed=91, precision="float32"),
+def test_combat_declaration_follows_every_action_type() -> None:
+    env = priority_root((), ("Armasaur Guide",), opponent=("Youthful Knight",))
+    while "Pass priority" in choices(env):
+        choose(env, "Pass priority")
+    rows = PolicySpace().encode(env)
+    assert ACTION_TYPE_DIM == len(ActionEnum)
+    assert rows.action_counts.tolist() == [2]
+    columns = rows.action_columns(
+        np.array([0, 0]), np.array([0, 1]), range(ACTION_TYPE_DIM + 1)
     )
-    return agent, collect(collector, agent, 8)
+    assert columns[:, ActionEnum.DECLARE_ATTACKER].tolist() == [1, 1]
+    assert sorted(columns[:, -1]) == [0, 1]
+    assert columns[:, :-1].sum(axis=1).tolist() == [1, 1]
 
 
-def _observation(batch: RolloutBatch) -> ObservationSelection:
-    return batch.observations(np.arange(batch.actions.size)).observation
+def test_complete_offers_keep_native_slots_and_weight_each_kind_equally() -> None:
+    env = priority_root(("Opt", "Unsummon"), ("Island", "Hill Giant"))
+    settings = DecisionSettings(max_actions=1)
+    with pytest.raises(managym.ObservationCapacity):
+        PolicySpace(settings).encode(env)
+    rows = PolicySpace(settings, complete_offers=True).encode(env)
+    assert rows.action_capacity == env.action_count() > 1
+    (metadata,) = rows.action_metadata
+    (weights,) = reference_distribution(rows, "action_type_uniform")
+    kinds = metadata[:, 0]
+    unique = np.unique(kinds)
+    assert 1 < len(unique) < len(kinds)
+    for kind in unique:
+        assert weights[kinds == kind].sum() == pytest.approx(1 / len(unique))
 
 
-def test_forward_rejects_unadmitted_and_foreign_observations() -> None:
-    agent, batch = _policy()
-    obs = _observation(batch)
-    with pytest.raises(TypeError, match="Prepared"):
-        agent(obs)  # type: ignore[arg-type]
-    with pytest.raises(TypeError, match="Prepared"):
-        agent.get_action_and_value(obs)  # type: ignore[arg-type]
-    admitted = device_input(agent, obs)
-    # A copy with the same configuration (a restored or bootstrap model) reads it.
-    agent(admitted)
-    deepcopy(agent)(admitted)
-    other = deepcopy(agent)
-    other.config = other.config.model_copy(update={"policy_film": True})
-    with pytest.raises(ValueError, match="different policy configuration"):
-        other(admitted)
-
-
-@contextmanager
-def _validation_reads() -> Iterator[list[str]]:
-    """Record host reads that only validation used: scalar and equality reads.
-
-    Compaction keeps nonzero/tolist/cpu reads to choose its work.
-    """
-    reads: list[str] = []
-    patched: list[tuple[object, str, Callable[..., object]]] = [
-        (torch.Tensor, "__bool__", torch.Tensor.__bool__),
-        (torch.Tensor, "item", torch.Tensor.item),
-        (torch, "equal", torch.equal),
-    ]
-
-    def recording(name: str, original: Callable[..., object]) -> Callable[..., object]:
-        def read(*args: object, **kwargs: object) -> object:
-            reads.append(name)
-            return original(*args, **kwargs)
-
-        return read
-
-    for owner, name, original in patched:
-        setattr(owner, name, recording(name, original))
-    try:
-        yield reads
-    finally:
-        for owner, name, original in patched:
-            setattr(owner, name, original)
-
-
-@pytest.mark.parametrize("grad", [False, True])
-def test_admitted_forward_performs_no_validation_reads(grad: bool) -> None:
-    agent, batch = _policy()
-    obs = _observation(batch)
-    if grad:
-        agent.train()
-        admitted = device_input(agent, obs)
-        with _validation_reads() as reads:
-            agent.forward_distribution(admitted)
-    else:
-        with PolicyInference(agent) as scope, torch.no_grad():
-            prepared = scope.prepare(obs)
-            with _validation_reads() as reads:
-                agent(prepared)
-    assert reads == []
-
-
-@pytest.mark.parametrize("rule", ["ppo", "damped"])
-def test_learning_admits_each_trained_row_once(
-    monkeypatch: pytest.MonkeyPatch, rule: str
-) -> None:
-    packed_input = admission.Spec.packed_input
-
-    def admitted_rows(epochs: int) -> list[int]:
-        monkeypatch.setattr(admission.Spec, "packed_input", packed_input)
-        agent, batch = _policy(history=False)
-        rows: list[int] = []
-
-        class CountingInput:
-            def __init__(self, plan: NativePackedInput) -> None:
-                self.plan = plan
-
-            def admit(self, obs: managym.ObservationBatch) -> None:
-                self.plan.admit(obs)
-                rows.append(obs.batch_size)
-
-            def prepare(
-                self, obs: managym.ObservationBatch, options: PackedOptions, admit: bool
-            ) -> PackedBuffers:
-                result = self.plan.prepare(obs, options, admit)
-                if admit:
-                    rows.append(obs.batch_size)
-                return result
-
-        def counting_input(spec: admission.Spec) -> PackedInput:
-            plan = packed_input.__get__(spec)
-            return replace(plan, native=CountingInput(plan.native))
-
-        monkeypatch.setattr(admission.Spec, "packed_input", property(counting_input))
-        learner = Learner(agent, "cpu", minibatch_rows=2)
-        if rule == "ppo":
-            result = update_iteration(
-                learner,
-                batch,
-                Learning(epochs=epochs, minibatches=2),
-                0.5,
-                np.random.default_rng(3),
-            )
-        else:
-            result = update_damped_iteration(
-                learner,
-                batch,
-                DampedPolicyLearning(gradient="damped_policy"),
-                1,
-            )
-        # Complete games admit only the rows used for training.
-        assert 0 < sum(rows) == result["numerical"]["critic_rows"]
-        return rows
-
-    once = admitted_rows(1)
-    if rule == "ppo":
-        assert admitted_rows(3) == once
+def test_buffered_vector_requires_outcome_arrays_before_reset() -> None:
+    setup = managym.GameSetup(
+        [managym.PlayerConfig(seat, {"Island": 24}) for seat in ("p0", "p1")]
+    )
+    vector = managym.VectorEnv(1, seed=609)
+    with pytest.raises(RuntimeError, match="set_step_outcomes"):
+        vector.reset_all_into_buffers(setup)
+    state = step_buffers(1)
+    state["terminated"].fill(1)
+    vector.set_step_outcomes(state)
+    vector.reset_all_into_buffers(setup)
+    assert state["terminated"].tolist() == [0]
+    rows = PolicySpace().read(vector, [True], "error")
+    assert rows.seats == tuple(vector.current_agent_indices())

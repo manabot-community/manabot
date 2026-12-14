@@ -1,4 +1,4 @@
-"""Train matched Scene encoders on the TLA trophy population.
+"""Train matched program encoders on the TLA trophy population.
 
 See reports/tla_scene_encoder_2x2.md for complete-deal strength results.
 """
@@ -31,6 +31,7 @@ from experiments.tla_scene_object_stats import (
     fdn_pools,
 )
 from manabot.data import load_manifest
+from manabot.env.decision_settings import DecisionSettings
 from manabot.eval.batch_play import play_deals
 from manabot.eval.pairing import PairingSpec
 from manabot.eval.tla_trophy_deals import (
@@ -43,18 +44,18 @@ from manabot.eval.tla_trophy_deals import (
     trophy_pairings,
 )
 from manabot.experiment.setup import machine_setup
-from manabot.infra.config import ModelConfig, ObservationConfig, validate_training_model
+from manabot.infra.config import validate_training_head_width
 from manabot.infra.provenance import source_bundle_sha256
 from manabot.infra.run_settings import RunSettings
+from manabot.policy.config import Encoder, PolicyConfig
 from manabot.recipes import tla_trophy
 from manabot.recipes.tla_trophy_pools import (
     corpus_path,
     read_pools,
     unsupported_pool_cards,
 )
-from manabot.scene.config import Encoder, SceneConfig
 from manabot.training.decks import UniformDecks
-from manabot.training.learning import DampedPolicyLearning, IterationSchedule
+from manabot.training.learning import DampedPolicyLearning, LearnerDecisionSchedule
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, self_play
 from manabot.training.panels import ML, PERF
 from manabot.training.state.game_errors import GameErrorPolicy
@@ -101,7 +102,7 @@ COMPARISONS = {
 
 CUDA_GATE = """\
 uv run --no-sync python -c 'import torch; assert torch.cuda.is_available() and torch.cuda.is_bf16_supported(); assert torch.cuda.get_device_capability() == (12, 0), torch.cuda.get_device_name()'
-uv run --no-sync --with pytest==9.0.2 python -m pytest -qs tests/training/test_scene_self_play.py -k blackwell_scene_study_parity
+uv run --no-sync --with pytest==9.0.2 python -m pytest -qs tests/training/test_policy_self_play.py -k blackwell_policy_study_parity
 """
 
 
@@ -127,47 +128,23 @@ def training_decks() -> UniformDecks:
     )
 
 
-def model() -> ModelConfig:
-    return validate_training_model(
-        ModelConfig(
-            world=managym.WORLD_SETUP,
-            hidden_dim=WIDTH,
-            num_attention_heads=HEADS,
-            attention_layers=DEPTH,
-            attention_feedforward_dim=4 * WIDTH,
-            value_aggregation="masked_mean",
-            focus_film=True,
-            stream_norm=True,
-            attention_qk_norm=True,
-        )
-    )
-
-
 def settings(config: Config) -> SelfPlay:
-    network = model()
+    validate_training_head_width(WIDTH, HEADS)
     return SelfPlay(
         deck_source=training_decks(),
-        model=network,
-        scene=SceneConfig(
-            network.hidden_dim,
-            network.num_attention_heads,
-            network.attention_layers,
+        policy=PolicyConfig(
+            WIDTH,
+            HEADS,
+            DEPTH,
             encoder=config.encoder,
             card_frames=config.card_frames,
         ),
-        observation=ObservationConfig(
-            policy_input_version=11,
-            max_facts=2048,
-            max_cards_per_player=128,
-            max_permanents_per_player=96,
-            max_actions=64,
-            action_overflow="first-legal",
-            max_focus_objects=2,
-            max_events=32,
-        ),
+        decisions=DecisionSettings(max_actions=64, action_overflow="first-legal"),
         learning=DampedPolicyLearning(
             gradient="damped_policy",
-            iteration_schedule=IterationSchedule(steps=2000, reference_steps=10_000),
+            decision_schedule=LearnerDecisionSchedule(
+                transitions=80_000_000, reference_steps=10_000
+            ),
             tau_scale=0.1,
             advantage_quantile=0.75,
             min_advantage=0.01,
@@ -219,7 +196,7 @@ def grid_admitted(state: ExperimentState) -> bool:
 def training_jobs(
     state: ExperimentState, revision: str = "HEAD"
 ) -> list[TrainingJob[Config]]:
-    model()
+    validate_training_head_width(WIDTH, HEADS)
     setup = machine_setup(" --extra artifacts")
     grid = grid_admitted(state)
     jobs = []
@@ -461,7 +438,7 @@ def report() -> Report:
             *ML,
             *(
                 Series(
-                    title=f"Scene module {measure} norms",
+                    title=f"Policy module {measure} norms",
                     keys=tuple(
                         f"numerical/module_{measure}_norm/{module}"
                         for module in (

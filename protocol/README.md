@@ -28,11 +28,10 @@ PASS managym::experience_protocol_tests
 ```
 
 Regenerating the schema does not regenerate historical fixtures or certify
-their compatibility with changed rules. Unused compound-choice schema types
-(`ChoiceStep`, `CandidateSource`, `ChoiceAnswer`, `Candidate`,
-`CandidateValue`) remain additive in `experience-v1.schema.json` through the
-`0.3.x` patch line so `experience_protocol_sha256` and `bolt-target.json` stay
-compatible, and are tagged for `0.4.0` removal.
+their compatibility with changed rules. Starting with `0.4.0`, omit
+`InteractionOffer.choices` and `Command.answers`, even when empty. Each
+offer names one legal action. For a draft spanning several actions, send a
+[`decision_group_command`](experience-protocol-v1.md#submitting-an-offer).
 
 The checked-in `fixtures/bolt-target.json` is the sole shared fixture and is
 consumed directly by all three languages:

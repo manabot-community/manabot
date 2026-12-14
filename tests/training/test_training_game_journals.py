@@ -20,8 +20,8 @@ from manabot.env.failures import (
     ScalarCapture,
     capture_scope,
 )
-from manabot.env.observation import ObservationSpace, step_buffers
 from manabot.infra.run_settings import RunSettings
+from manabot.policy.rows import step_buffers
 import managym
 from managym.recording import (
     GameRecord,
@@ -31,7 +31,6 @@ from managym.recording import (
     read_records,
 )
 from managym.replay import replay_failure_inputs
-from tests.fixtures.observation_rows import vector_arrays
 
 
 def _cursors(directory: Path) -> Iterator[Path]:
@@ -60,13 +59,6 @@ def _roster() -> list[managym.PlayerConfig]:
         managym.authored_deck_setup("elemental-world-v2", key)
         for key in managym.authored_deck_keys("elemental-world-v2")
     ]
-
-
-_SPACE = ObservationSpace()
-
-
-def _buffers(count: int) -> dict[str, np.ndarray]:
-    return step_buffers(count)
 
 
 class _ExitNative:
@@ -105,7 +97,7 @@ def _interrupt_child(directory: str, mode: str, phase: str) -> None:
                 capture.step(wrapped, 0)
         else:
             vector = RecordedVectorEnv(num_envs=2, seed=24)
-            vector.set_observation_layout(_buffers(2), layout=_SPACE.layout)
+            vector.set_step_outcomes(step_buffers(2))
             if phase == "sampled_reset":
                 vector.set_uniform_roster(_roster())
             vector.reset_all_into_buffers(_players())
@@ -240,7 +232,7 @@ def _interrupt_reset_child(directory: str, operation: str, first: str) -> None:
             capture.reset(_ExitNative(env, "reset"), list(reversed(_players())))
         else:
             vector = RecordedVectorEnv(num_envs=2, seed=24)
-            vector.set_observation_layout(_buffers(2), layout=_SPACE.layout)
+            vector.set_step_outcomes(step_buffers(2))
             vector.set_uniform_roster(_roster())
             if first != "first":
                 vector.reset_all_into_buffers(_players())
@@ -328,7 +320,7 @@ def test_disabled_logging_has_no_writer_or_extra_native_reads(
     )
     with capture_scope(scope):
         vector = RecordedVectorEnv(num_envs=1)
-        vector.set_observation_layout(_buffers(1), layout=_SPACE.layout)
+        vector.set_step_outcomes(step_buffers(1))
         vector.reset_all_into_buffers(_players())
         vector.step_into_buffers([0])
         vector.close()
@@ -364,7 +356,7 @@ def test_slow_collection_journals_only_recovery_updates(
         now = [diagnostics._clock()]
         monkeypatch.setattr(diagnostics, "_clock", lambda: now[0])
         vector = RecordedVectorEnv(num_envs=1, seed=24)
-        vector.set_observation_layout(_buffers(1), layout=_SPACE.layout)
+        vector.set_step_outcomes(step_buffers(1))
         vector.reset_all_into_buffers(_players())
         directory = scope.journal_directory
         marker = directory / "operation.json"
@@ -460,7 +452,7 @@ def test_executing_replay_requires_active_fresh_step_binding(
     )
     with capture_scope(scope):
         vector = RecordedVectorEnv(num_envs=1, seed=24)
-        vector.set_observation_layout(_buffers(1), layout=_SPACE.layout)
+        vector.set_step_outcomes(step_buffers(1))
         vector.reset_all_into_buffers(_players())
         frame = vector.semantic_decision_frames_json()[0]
         vector.step_into_buffers([0])
@@ -506,8 +498,8 @@ def test_enabled_logging_preserves_buffers_prefixes_and_reset_identity(
         )
         with capture_scope(scope):
             vector = RecordedVectorEnv(num_envs=2, seed=seed)
-            buffers = _buffers(2)
-            vector.set_observation_layout(buffers, layout=_SPACE.layout)
+            buffers = step_buffers(2)
+            vector.set_step_outcomes(buffers)
             if sampled:
                 vector.set_uniform_roster(_roster())
             vector.reset_all_into_buffers(_players())
@@ -517,7 +509,7 @@ def test_enabled_logging_preserves_buffers_prefixes_and_reset_identity(
             snapshots.append(
                 (
                     {
-                        **vector_arrays(_SPACE, vector.observation_rows()),
+                        "digests": np.array(vector.state_digests()),
                         **{key: value.copy() for key, value in buffers.items()},
                     },
                     [game.model_dump() for game in vector.games],
@@ -561,7 +553,7 @@ def test_threaded_vector_uses_one_cursor_and_live_owner_coordinates(
             record_fraction=0.5,
         )
         try:
-            vector.set_observation_layout(step_buffers(4), layout=_SPACE.layout)
+            vector.set_step_outcomes(step_buffers(4))
             vector.reset_all_into_buffers(_players())
             point["update"] = 2
             vector.step_into_buffers([0] * 4, [True, False, True, False])
@@ -582,7 +574,7 @@ def test_pending_storage_error_prevents_native_step(tmp_path: Path) -> None:
     )
     with capture_scope(scope):
         vector = RecordedVectorEnv(num_envs=1, seed=24)
-        vector.set_observation_layout(_buffers(1), layout=_SPACE.layout)
+        vector.set_step_outcomes(step_buffers(1))
         vector.reset_all_into_buffers(_players())
         before = vector.native.semantic_decision_frames_json()
         cursor = next(_cursors(scope.journal_directory))
@@ -642,7 +634,7 @@ def test_return_acknowledgment_storage_error_names_executed_call(
     )
     with capture_scope(scope):
         vector = RecordedVectorEnv(num_envs=1, seed=24)
-        vector.set_observation_layout(_buffers(1), layout=_SPACE.layout)
+        vector.set_step_outcomes(step_buffers(1))
         vector.reset_all_into_buffers(_players())
         frame = vector.native.semantic_decision_frames_json()
         write = DurableJournal.append
@@ -672,7 +664,7 @@ def test_reassignment_and_failed_replacement_retain_current_inputs(
     )
     with capture_scope(scope):
         vector = RecordedVectorEnv(num_envs=2, seed=24)
-        vector.set_observation_layout(_buffers(2), layout=_SPACE.layout)
+        vector.set_step_outcomes(step_buffers(2))
         vector.reset_all_into_buffers(_players())
         vector.load_slots_into_buffers(
             [managym.SlotLoad.fresh(0, list(reversed(_players())))]
@@ -696,6 +688,34 @@ def test_reassignment_and_failed_replacement_retain_current_inputs(
         vector.close()
 
 
+@pytest.mark.parametrize("capture", [False, True])
+def test_stream_roots_verify_both_saved_viewer_cursors(capture: bool) -> None:
+    from contextlib import closing
+
+    from manabot.training.rollout.collection import (
+        StreamRootState,
+        reconstruct_roots,
+        stream_roots,
+    )
+
+    with closing(
+        RecordedVectorEnv(num_envs=1, seed=42, decision_memory=capture)
+    ) as vector:
+        vector.set_step_outcomes(step_buffers(1))
+        vector.reset_all_into_buffers(_players())
+        for _ in range(4):
+            vector.step_into_buffers([0])
+        [saved] = stream_roots(vector)
+        root = StreamRootState.model_validate_json(saved.model_dump_json())
+        assert len(root.memory_cursors) == 2
+        assert all(len(cursor) == 5 for cursor in root.memory_cursors)
+        assert any(any(cursor) for cursor in root.memory_cursors) == capture
+        reconstruct_roots(vector, [root], None)
+        root.memory_cursors[1][-1] += 1
+        with pytest.raises(ValueError, match="collector root mismatch"):
+            reconstruct_roots(vector, [root], None)
+
+
 def test_explicit_refill_replaces_prefix_and_bounds_retained_files(
     tmp_path: Path,
 ) -> None:
@@ -704,8 +724,8 @@ def test_explicit_refill_replaces_prefix_and_bounds_retained_files(
     )
     with capture_scope(scope):
         vector = RecordedVectorEnv(num_envs=1, seed=24)
-        buffers = _buffers(1)
-        vector.set_observation_layout(buffers, layout=_SPACE.layout)
+        buffers = step_buffers(1)
+        vector.set_step_outcomes(buffers)
         vector.reset_all_into_buffers(_players())
         for _ in range(80):
             vector.step_into_buffers([0])
@@ -1216,6 +1236,7 @@ def test_statistics_survive_scalar_reset(tmp_path: Path) -> None:
 
 
 def test_scalar_env_close_persists_statistics_without_recording(tmp_path: Path) -> None:
+    from manabot.env.decision_settings import DecisionSettings
     from manabot.env.env import Env
     from manabot.env.match import Match, Reward
     from manabot.infra.config import MatchConfig, RewardConfig
@@ -1231,7 +1252,7 @@ def test_scalar_env_close_persists_statistics_without_recording(tmp_path: Path) 
             Match(
                 MatchConfig(hero_deck={"Mountain": 12}, villain_deck={"Mountain": 12})
             ),
-            ObservationSpace(),
+            DecisionSettings(),
             Reward(RewardConfig()),
             seed=7,
         )

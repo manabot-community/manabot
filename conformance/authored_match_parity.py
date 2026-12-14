@@ -137,7 +137,6 @@ def _semantic_command(
         command_id=command_id or str(row["command"]["command_id"]),
         expected_revision=int(frame["revision"]),
         offer_id=int(row["command"]["offer_id"]),
-        answers=tuple(row["command"]["answers"]),
         object_preconditions=tuple(preconditions),
     )
 
@@ -745,6 +744,12 @@ def _run_live(
 def build_receipt() -> dict[str, Any]:
     authority, authority_sha256 = _load_authority()
     decisions = authority["decisions"]
+    # Hash the frozen w17 tape before projecting commands onto the live wire.
+    tape_sha256 = _sha256(_canonical_bytes([row["command"] for row in decisions]))
+    for row in decisions:
+        _equal(
+            "input", row["from_revision"], "answers", [], row["command"].pop("answers")
+        )
     count = len(decisions)
     session, _ = play_fixed_authored_match(automatic_source_payments=True)
     try:
@@ -834,9 +839,7 @@ def build_receipt() -> dict[str, Any]:
             "matchup": "ur-lessons-vs-gw-allies",
             "seed": 0,
             "authority_receipt_sha256": authority_sha256,
-            "command_tape_sha256": _sha256(
-                _canonical_bytes([row["command"] for row in decisions])
-            ),
+            "command_tape_sha256": tape_sha256,
         },
         "summary": {
             "commands_per_surface": count,

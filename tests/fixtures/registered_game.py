@@ -10,11 +10,11 @@ from dataclasses import dataclass
 from typing import Any
 
 from manabot.backends.torch.checkpoint import BACKEND as TORCH_BACKEND
+from manabot.env.decision_settings import shared_settings
 from manabot.env.env import Env
 from manabot.env.failures import ScalarCapture
 from manabot.env.match import Match, Reward
 from manabot.infra.config import MatchConfig, RewardConfig
-from manabot.policy.game_input import game_input
 from manabot.sim.guidance import build_registered_player
 from manabot.sim.players import CODE_PLAYER_KINDS, build_code_player
 from manabot.sim.registration import PlayerRegistration
@@ -55,16 +55,11 @@ def play_registered(
         )
         players.append(player)
         spaces.append(space)
-    space = game_input(*spaces, seat_mana=False)
-    capture = ScalarCapture(
-        deal_seed,
-        decision_memory=space.decision_memory,
-        decision_memory_include_own=space.decision_memory_include_own,
-        record_in_memory=True,
-    )
+    settings = shared_settings(*(s.settings for s in spaces), seat_mana=False)
+    capture = ScalarCapture(deal_seed, record_in_memory=True)
     env = Env(
         Match(match.model_copy(update={"hero": "seat-0", "villain": "seat-1"})),
-        space,
+        settings,
         Reward(RewardConfig()),
         seed=deal_seed,
         capture=capture,

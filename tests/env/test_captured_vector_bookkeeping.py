@@ -3,12 +3,9 @@
 import numpy as np
 import pytest
 
-from manabot import managym
 from manabot.env.failures import RecordedVectorEnv
-from manabot.env.observation import (
-    ObservationSpace,
-    step_buffers,
-)
+from manabot.policy.rows import step_buffers
+import managym
 from managym.recording import GameRecord
 from managym.replay import replay_failure_inputs
 
@@ -28,9 +25,8 @@ def _captured(
         seed=seed,
         player_policies=player_policies,
     )
-    space = ObservationSpace()
     buffers = step_buffers(1)
-    vector.set_observation_layout(buffers, layout=space.layout)
+    vector.set_step_outcomes(buffers)
     return vector, buffers
 
 
@@ -67,8 +63,7 @@ def test_native_reads_are_delegated() -> None:
 
 def test_seeded_reset_rejects_bad_seeds_before_replacing_any_stream() -> None:
     vector = RecordedVectorEnv(num_envs=2, seed=12)
-    space = ObservationSpace()
-    vector.set_observation_layout(step_buffers(2), layout=space.layout)
+    vector.set_step_outcomes(step_buffers(2))
     setups = [managym.GameSetup(_players()), managym.GameSetup(_players()[::-1])]
     try:
         vector.reset_each_into_buffers(setups, seeds=[71, 41])
@@ -106,11 +101,7 @@ def test_recorded_player_policies_round_trip(policy: str) -> None:
         vector.close()
 
 
-# compatibility: remove in 0.4.0 (retire-v11-flat)
-@pytest.mark.filterwarnings(
-    "error::DeprecationWarning",
-    "ignore:.*the v11 flat policy input is removed:DeprecationWarning",
-)
+@pytest.mark.filterwarnings("error::DeprecationWarning")
 @pytest.mark.parametrize(
     ("policy", "player_policies"),
     [

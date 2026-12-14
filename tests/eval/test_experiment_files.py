@@ -13,6 +13,7 @@ from collections.abc import Sequence
 from dataclasses import replace
 from decimal import Decimal
 from importlib import import_module
+import json
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
@@ -41,7 +42,7 @@ from etude.jobs import (
 )
 from etude.reconciler.declarations import asked, read_experiment, read_training_jobs
 from etude.records import ArtifactRef, Continuation, RunRecord, SourceKey
-from etude.report import Curve, Matches, Ranking, Series
+from etude.report import Curve, Matches, Series
 from etude.train.read import RunData
 import pytest
 
@@ -53,19 +54,15 @@ from experiments import (
     cross_set_deck_belief,
     curriculum_2x2,
     elemental,
-    fdn_vs_fdn_tla,
     four_set_curriculum,
     fra_vow_curriculum,
     gpu_packing_bench,
     llm_claude,
     mana_taps,
-    opponent_memory,
     seat_comparison,
     small_exit,
     small_exit_v2,
-    tla_aligned_bf16,
     tla_batch_closure,
-    tla_compile,
     tla_fdn_epoch_bracket,
     tla_frontier,
     tla_frontier_snapshots,
@@ -130,7 +127,6 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
         ("--revision", "HEAD", "--updates", "2", "--hours", "1", "--usd-per-run", "1"),
         {"elemental": 1},
     ),
-    (fdn_vs_fdn_tla, (), {"fdn-only": 1, "fdn-tla": 1}),
     (
         four_set_curriculum,
         (),
@@ -184,20 +180,7 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
         ("--revision", "HEAD"),
         {"seat-comparison-one": 4, "seat-comparison-both": 4},
     ),
-    (
-        tla_aligned_bf16,
-        (),
-        {
-            **{name: 1 for name in tla_aligned_bf16.BENCH_ARMS},
-            **{name: 2 for name in tla_aligned_bf16.SCREEN_ARMS},
-        },
-    ),
-    (
-        tla_compile,
-        (),
-        {"solo-timing": 1, "v3-parity-rerun": 1, "integrated-scale": 1},
-    ),
-    (tla_frontier, ("--revision", "HEAD"), FRONTIER_JOBS),
+    (tla_frontier, ("--revision", "HEAD"), {"scene-small": 1}),
     (
         tla_batch_closure,
         (),
@@ -216,7 +199,7 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
     (
         tla_frontier_snapshots,
         (),
-        {"plr-vine-rloo": 2, "warm-h20": 1, "warm-h60": 1, "warm-full": 1},
+        {"plr-vine-rloo": 2},
     ),
     (
         tla_learning_utilization,
@@ -244,38 +227,7 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
             "tau-x2-floor-0.002": 2,
         },
     ),
-    (
-        tla_trophies_kickstart,
-        (),
-        {
-            "w64-ks-0.2-f200": 2,
-            "w64-ks-0.5-f200": 2,
-            "w160l8-fresh": 1,
-            "w160l8-ks-0.2-f200": 1,
-        },
-    ),
     (tla_trial_template, (), {"epochs-2": 2}),
-    (
-        tla_turn_lambda,
-        (),
-        dict.fromkeys(
-            (
-                "control",
-                "decision-085",
-                "policy-030",
-                "policy-050",
-                "policy-070",
-                "policy-085",
-                "value-050",
-                "value-070",
-                "value-085",
-                "both-030-050",
-                "both-050-080",
-                "both-070-085",
-            ),
-            1,
-        ),
-    ),
     (mana_taps, (), {"mana-taps-w64-off": 3, "mana-taps-w64-usable": 3}),
     (small_exit, (), {"anchor-u400": 2}),
     (small_exit_v2, (), {"throughput-probe-colab-g4": 1}),
@@ -332,7 +284,6 @@ def test_current_experiment_files_match_inventory() -> None:
         "jace_vs_manabot_search",
         "mana_taps",
         "native_heuristic_v5",
-        "opponent_memory",
         "search_auto_mana",
         "search_beta_and_heuristic",
         "search_exit",
@@ -346,9 +297,7 @@ def test_current_experiment_files_match_inventory() -> None:
         "small_exit",
         "small_exit_v2",
         "state_reinjection",
-        "tla_aligned_bf16",
         "tla_batch_closure",
-        "tla_compile",
         "tla_fdn_epoch_bracket",
         "tla_frontier",
         "tla_frontier_snapshots",
@@ -697,16 +646,10 @@ def test_self_play_experiments_and_recipes_report_the_combat_probe() -> None:
             "combat/attack/gap",
             "combat/block/gap",
         )
-        for kind in ("attack", "block"):
-            assert set(ml[f"{kind.title()} gap shift under board edits"]) == {
-                f"combat/{kind}/shift/{edit}"
-                for edit in (
-                    "my_creatures_0_1",
-                    "my_creatures_9_9",
-                    "their_creatures_0_1_tapped",
-                    "their_creatures_9_9_untapped",
-                )
-            }
+        assert ml["Saturated combat decisions"] == (
+            "combat/attack/saturated",
+            "combat/block/saturated",
+        )
         (update_time,) = (
             p for p in report.perf if isinstance(p, Series) and p.title == "Update time"
         )
@@ -752,6 +695,51 @@ def test_training_jobs_read_as_addressed_runs(
     assert all(request.job.smoke is not None for request in requests)
 
 
+@pytest.mark.parametrize("study", [tla_trophies_kickstart, tla_turn_lambda])
+def test_frozen_teacher_studies_keep_results_without_launching(
+    study: ModuleType,
+) -> None:
+    assert not hasattr(study, "training_jobs")
+    assert study.eval_jobs(ExperimentState(experiment=_name(study))) == []
+    assert study.report().clock == "updates"
+
+
+def test_packing_benchmark_skips_oversized_arms_before_starting_workers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from manabot.recipes import tla_trophy
+
+    launched = []
+
+    def record(arm, **kwargs):
+        launched.append(arm.name)
+        return {"status": "ok"}
+
+    monkeypatch.setattr(
+        gpu_packing_bench, "probe_hardware", lambda: {"gpu_vram_gib": 48}
+    )
+    monkeypatch.setattr(gpu_packing_bench, "run_arm", record)
+    result = gpu_packing_bench.run_suite("l40s")
+    assert result["recipe"] == tla_trophy.RECIPE_VERSION
+    assert "pack-s3" in launched
+    assert "pack-s4" not in launched
+    assert "scale-s1-st512-mb512" in launched
+    assert [
+        row["arm"]["slots"] for row in result["arms"] if row["status"] == "skipped"
+    ] == [4, 6]
+
+
+def test_seat_arms_balance_whole_games_on_the_same_policy() -> None:
+    one, both = (
+        seat_comparison.settings(job.smoke)
+        for job in seat_comparison.training_jobs("HEAD")
+    )
+    assert (one.learning_seats, one.games_per_stream) == ("one", 2)
+    assert (both.learning_seats, both.games_per_stream) == ("both", 1)
+    assert one.policy == both.policy
+    assert one.batch_closure == both.batch_closure == "complete-games"
+
+
 def test_training_declarations_return_typed_jobs_that_lower() -> None:
     declared = [
         *batched_baseline.training_jobs(),
@@ -760,7 +748,7 @@ def test_training_declarations_return_typed_jobs_that_lower() -> None:
         *tla_frontier.training_jobs("HEAD"),
         *belief.training_jobs(ExperimentState(experiment="belief")),
     ]
-    assert len(declared) == 7
+    assert len(declared) == 6
     for job in declared:
         assert isinstance(job, TrainingJob)
         plain = job.plain()
@@ -808,7 +796,7 @@ def _finished_run(
     )
 
 
-def test_scene_stabilized_declares_matched_probe_and_screen() -> None:
+def test_policy_stabilized_declares_matched_probe_and_screen() -> None:
     file = EXPERIMENTS / "tla_scene_stabilized.py"
     (parity,) = read_training_jobs(file, ("--stage", "parity"))
     assert parity.job.name == "cuda-collection-parity"
@@ -819,19 +807,25 @@ def test_scene_stabilized_declares_matched_probe_and_screen() -> None:
         request.job.name: stabilized.Config.model_validate_json(request.job.config)
         for request in probe_jobs
     }
+    for request in probe_jobs:
+        record = json.loads(request.job.config)
+        assert "policy" not in record
+        assert record["scene"]["width"] == probe[request.job.name].policy.width
     assert len(probe) == 4
     init = probe["probe-no-combat-w256l8-p4-init"]
     clip = probe["probe-no-combat-w256l8-p4-clip"]
     swiglu = probe["probe-no-combat-w256l8-p4-swiglu"]
     wide = probe["probe-no-combat-w384l8-p4-swiglu"]
-    assert init.updates == 200 and init.scene.program_depth == init.scene.mlp_mult == 4
+    assert (
+        init.updates == 200 and init.policy.program_depth == init.policy.mlp_mult == 4
+    )
     assert init.run_settings.combat_probe_every == 0
     assert clip == init.model_copy(update={"separate_critic_clip": True})
     assert swiglu == init.model_copy(
-        update={"scene": replace(init.scene, backbone="rmsnorm_swiglu")}
+        update={"policy": replace(init.policy, backbone="rmsnorm_swiglu")}
     )
     assert wide == swiglu.model_copy(
-        update={"scene": replace(swiglu.scene, width=384, heads=6)}
+        update={"policy": replace(swiglu.policy, width=384, heads=6)}
     )
 
     screen = read_training_jobs(
@@ -855,24 +849,17 @@ def test_scene_stabilized_declares_matched_probe_and_screen() -> None:
         request.job.name: stabilized.Config.model_validate_json(request.job.config)
         for request in screen
     }
-    assert len(configs) == 6
     assert {config.updates for config in configs.values()} == {500}
-    control = configs.pop(stabilized.CONTROL)
-    assert control.scene is None and not control.separate_critic_clip
-    assert control.learning_rate_max is None
-    assert (
-        control.run_settings.combat_probe_every
-        == stabilized.Config().combat_probe_every
-    )
+    assert stabilized.CONTROL not in configs
     assert all(
         config.run_settings.combat_probe_every == 0 for config in configs.values()
     )
-    assert {name: config.scene for name, config in configs.items()} == {
-        "scene-w256l8-p4": swiglu.scene,
-        "scene-w256l8-p2": replace(swiglu.scene, program_depth=2),
-        "scene-w256l8-p6": replace(swiglu.scene, program_depth=6),
-        "scene-w256l12-p4": replace(swiglu.scene, depth=12),
-        "scene-w384l8-p4": wide.scene,
+    assert {name: config.policy for name, config in configs.items()} == {
+        "scene-w256l8-p4": swiglu.policy,
+        "scene-w256l8-p2": replace(swiglu.policy, program_depth=2),
+        "scene-w256l8-p6": replace(swiglu.policy, program_depth=6),
+        "scene-w256l12-p4": replace(swiglu.policy, depth=12),
+        "scene-w384l8-p4": wide.policy,
     }
     assert all(config.separate_critic_clip for config in configs.values())
     assert {
@@ -883,7 +870,7 @@ def test_scene_stabilized_declares_matched_probe_and_screen() -> None:
 
 
 @pytest.mark.parametrize("endpoint", [500, 475])
-def test_scene_stabilized_seats_matched_updates_and_active_time(
+def test_policy_stabilized_seats_matched_updates_and_active_time(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, endpoint: int
 ) -> None:
     finalists = tuple(stabilized.SCREEN_ARMS)[:3]
@@ -980,7 +967,9 @@ def test_scene_stabilized_seats_matched_updates_and_active_time(
     assert sum(job.max_usd for job in jobs[3:]) == Decimal("2.50")
 
 
-def test_scene_stabilized_probe_uses_only_endpoint_on_both_sets(tmp_path: Path) -> None:
+def test_policy_stabilized_probe_uses_only_endpoint_on_both_sets(
+    tmp_path: Path,
+) -> None:
     runs = tuple(
         _finished_run(
             tmp_path,
@@ -1034,7 +1023,7 @@ def test_credit_forks_lower_waves_and_hold_parent_rates(
     assert anchor.max_hours == forks.COLAB_LEASE_HOURS == 11.9
     assert anchor.config.checkpoint_learner is True
     assert anchor.config.use_pretrained is False
-    assert anchor.config.scene == forks.MODEL
+    assert anchor.config.policy == forks.MODEL
 
     parent = _finished_run(
         tmp_path,
@@ -1055,14 +1044,14 @@ def test_credit_forks_lower_waves_and_hold_parent_rates(
         experiment="credit_assignment_forks", runs=(parent_ready,)
     )
 
-    # Wave 1 needs no scale calibration; wave 2/3 block until Scene scales are calibrated.
+    # Wave 1 needs no scale calibration; wave 2/3 block until parent scales are calibrated.
     wave1 = forks.training_jobs(state=ready_state, wave="wave1")
     assert [job.name for job in wave1] == [
         forks.CONTROL,
         forks.AA_CONTROL,
         "w160-round-raw",
     ]
-    with pytest.raises(ValueError, match="Scene-calibrated ADVANTAGE_SCALES"):
+    with pytest.raises(ValueError, match="parent-calibrated ADVANTAGE_SCALES"):
         forks.training_jobs(state=ready_state, wave="wave2")
 
     calibrated = {
@@ -1103,14 +1092,16 @@ def test_credit_forks_lower_waves_and_hold_parent_rates(
         if job.name in arm_scales:
             assert config.learning.advantage_scale == arm_scales[job.name]
         assert (config.updates, config.checkpoint_every) == (400, 100)
-        assert config.scene == forks.MODEL
+        assert config.policy == forks.MODEL
         assert config.checkpoint_learner is False
         assert config.learning.filter_scope == "actor_critic"
         assert config.learning.kickstart is None
         assert config.learning.ema == pytest.approx(0.99)
         assert config.learning.ema_warmup is True
         assert config.learning.rates(1) == pytest.approx(
-            forks.PARENT_LEARNING.rates(forks.PARENT_UPDATE + 1)
+            forks.PARENT_LEARNING.rates(
+                forks.PARENT_UPDATE + 1, learner_transitions=16_000_000
+            )
         )
         assert config.learning.rates(400) == config.learning.rates(1)
         assert config.use_pretrained
@@ -1640,55 +1631,31 @@ def test_frontier_eval_jobs_declare_one_typed_pass(tmp_path: Path) -> None:
     assert code_seat(heuristic) == NativeHeuristic(max_actions=64)
 
 
-def test_frontier_card_frames_require_scene_policy_input() -> None:
+def test_frontier_card_frames_are_opt_in() -> None:
     default = tla_frontier.FrontierConfig(size=tla_frontier.SMALL)
-    assert tla_frontier.settings(default).scene is None
-
-    scene = default.model_copy(update={"policy_input": "scene"})
-    without_frames = tla_frontier.settings(scene).scene
-    assert without_frames is not None and not without_frames.card_frames
-
-    with_frames = tla_frontier.settings(
-        scene.model_copy(update={"card_frames": True})
-    ).scene
-    assert with_frames is not None and with_frames.card_frames
-
-    for invalid in (
-        tla_frontier.FrontierConfig(size=tla_frontier.SMALL, card_frames=True),
-        default.model_copy(update={"card_frames": True}),
-    ):
-        with pytest.raises(ValueError, match='requires policy_input="scene"'):
-            tla_frontier.settings(invalid)
+    assert not tla_frontier.settings(default).policy.card_frames
+    frames = default.model_copy(update={"card_frames": True})
+    assert tla_frontier.settings(frames).policy.card_frames
 
 
-def test_frontier_medium_input_training_and_evaluation_use_matched_seeds(
+def test_frontier_medium_input_evaluation_uses_matched_seeds(
     tmp_path: Path,
 ) -> None:
     state = ExperimentState(experiment=tla_frontier.MEDIUM_INPUT_COMPARISON)
     path = EXPERIMENTS / "tla_frontier.py"
     jobs = read_training_jobs(path, state=state, local=True)
-    expected = {"scene-medium", "v11-medium"}
-    assert {(job.job.name, job.seed) for job in jobs} == {
-        (name, seed) for name in expected for seed in (40901, 40902)
-    }
-    for job in tla_frontier.training_jobs(state=state):
-        assert job.config.updates == 400
-        assert job.config.streams == 16
-        assert job.max_usd == Decimal("4.50")
-        settings = tla_frontier.settings(job.config, compare_inputs=True)
-        assert settings.checkpoint_every == 50
-        assert settings.checkpoint_weights == "raw"
+    assert not jobs
 
     def run(job: str, seed: int, updates: tuple[int, ...]) -> TrainingRunSummary:
         return _finished_run(
             tmp_path, updates, name=f"{job}@{seed}", job=job, seed=seed
         )
 
-    scene_one = run("scene-medium", 40901, (50, 100, 400))
+    candidate_one = run("scene-medium", 40901, (50, 100, 400))
     v11_two = run("v11-medium", 40902, (50, 100, 400))
-    assert not tla_frontier.eval_jobs(replace(state, runs=(scene_one, v11_two)))
+    assert not tla_frontier.eval_jobs(replace(state, runs=(candidate_one, v11_two)))
     runs = (
-        scene_one,
+        candidate_one,
         v11_two,
         run("v11-medium", 40901, (50, 100)),
         run("scene-medium", 40902, (50, 400)),
@@ -1725,20 +1692,7 @@ def test_frontier_medium_rerun_scores_available_checkpoints_against_fixed_anchor
     state = ExperimentState(experiment=tla_frontier.MEDIUM_INPUT_RERUN)
     path = EXPERIMENTS / "tla_frontier.py"
     jobs = read_training_jobs(path, state=state, local=True)
-    assert {(job.job.name, job.seed) for job in jobs} == {
-        (family, seed)
-        for family in ("scene-medium", "v11-medium")
-        for seed in (40903, 40904)
-    }
-    for job in tla_frontier.training_jobs(state=state):
-        settings = tla_frontier.settings(job.config, compare_inputs=True)
-        assert job.config.updates == 400
-        assert settings.checkpoint_every == 50
-        assert settings.checkpoint_weights == "raw"
-        assert settings.game_errors.unreadable_threshold == (
-            0.01 if job.name == "scene-medium" else 0
-        )
-        assert job.max_usd == Decimal("4.50")
+    assert not jobs
 
     runs = (
         _finished_run(tmp_path, updates, name=f"{job}@{seed}", job=job, seed=seed)
@@ -1801,7 +1755,7 @@ def test_frontier_medium_rerun_scores_available_checkpoints_against_fixed_anchor
     }
 
 
-def test_scene_parity_scores_each_endpoint_on_crossed_frontier_deals(
+def test_policy_parity_scores_each_endpoint_on_crossed_frontier_deals(
     tmp_path: Path,
 ) -> None:
     experiment = tla_scene_parity.EXPERIMENT
@@ -1809,14 +1763,13 @@ def test_scene_parity_scores_each_endpoint_on_crossed_frontier_deals(
     smoke, medium = tla_scene_parity.training_jobs()
     assert smoke.config.updates == 10
     assert smoke.seeds == (tla_scene_parity.SMOKE_SEED,)
-    settings = tla_frontier.settings(medium.config, compare_inputs=True)
-    assert settings.scene is not None
-    assert (settings.scene.width, settings.scene.heads, settings.scene.depth) == (
+    settings = tla_frontier.settings(medium.config)
+    assert (settings.policy.width, settings.policy.heads, settings.policy.depth) == (
         64,
         4,
         2,
     )
-    assert settings.precision == "bf16" and settings.scene.encoder == "gru"
+    assert settings.precision == "bf16" and settings.policy.encoder == "gru"
     assert settings.checkpoint_every == 50 and settings.checkpoint_weights == "raw"
     assert settings.collection_rows == settings.learner_rows == 16
     assert smoke.max_usd + len(medium.seeds) * medium.max_usd == Decimal(11)
@@ -1888,164 +1841,6 @@ def test_frontier_keeps_its_recorded_lost_endpoint_without_a_launcher(
     unknown = replace(lost, name="unknown-run")
     with pytest.raises(EtudeError, match="unknown-run"):
         tla_frontier.with_launcher_ends(replace(state, runs=(unknown,)))
-
-
-# ---------------------------------------------------------------------------
-# Opponent memory: trunks, then both arms of each finished trunk
-
-
-def test_opponent_memory_declares_trunks_then_both_arms_of_a_finished_trunk(
-    tmp_path: Path,
-) -> None:
-    file = EXPERIMENTS / "opponent_memory.py"
-    empty = ExperimentState(experiment="opponent_memory")
-    for wide in (False, True):
-        given = ("--revision", "HEAD", *(("--size", "wide") if wide else ()))
-        trunks = read_training_jobs(file, given, state=empty)
-        assert [(request.job.name, request.seed) for request in trunks] == [
-            (f"decision-memory-{name}", seed)
-            for seed, name in (
-                dict.fromkeys(opponent_memory.SEEDS, "wide-trunk")
-                if wide
-                else opponent_memory.TRUNK_NAMES
-            ).items()
-        ]
-        assert all(request.job.max_attempts == 3 for request in trunks)
-    recipe = opponent_memory.settings(opponent_memory.PilotConfig(size="wide"))
-    assert (recipe.model.hidden_dim, recipe.model.attention_layers) == (128, 3)
-    assert recipe.model.decision_memory == "none"
-    assert recipe.observation.max_decision_records == 1024
-    assert recipe.learner_transitions == 3_300_000
-    assert recipe.learning.decision_schedule.transitions == 3_300_000
-    assert (recipe.collection_rows, recipe.learner_rows) == (128, 128)
-    for request in trunks:
-        # The declared CPU smoke must be a valid recipe of its own.
-        smoke = opponent_memory.PilotConfig.model_validate_json(
-            request.job.smoke.config
-        )
-        assert opponent_memory.settings(smoke).learner_transitions == 64
-    arm = opponent_memory.settings(opponent_memory.PilotConfig(stage="gru-k1"))
-    assert arm.model.decision_memory == "gru"
-    assert arm.learner_transitions == 8_800_000
-
-    seed = opponent_memory.SEEDS[0]
-    trunk = replace(
-        _finished_run(
-            tmp_path, range(0, 81, 40), name="trunk", job="decision-memory-trunk-2"
-        ),
-        seed=seed,
-    )
-    both = read_training_jobs(
-        file, ("--revision", "HEAD"), state=replace(empty, runs=(trunk,))
-    )
-    arms = [request for request in both if request.job.inputs]
-    assert [(request.job.name, request.seed) for request in arms] == [
-        (f"decision-memory-control-{seed}", seed),
-        (f"decision-memory-gru-k1-{seed}", seed),
-    ]
-    final = trunk.checkpoints[-1]
-    assert {request.job.inputs[0].sha256 for request in arms} == {final.artifact.sha256}
-    assert opponent_memory.eval_jobs(empty) == []
-
-
-def test_opponent_memory_evaluation_draws_every_declared_seating(
-    tmp_path: Path,
-) -> None:
-
-    runs = tuple(
-        replace(
-            _finished_run(
-                tmp_path, range(0, final + 1, 40), name=f"{prefix}{arm}-{seed}"
-            ),
-            experiment="opponent_memory",
-            seed=seed,
-            job=f"decision-memory-{prefix}{arm}",
-            launch=f"decision-memory-{prefix}{arm}",
-        )
-        for seed in opponent_memory.SEEDS
-        for prefix in ("", "wide-")
-        for arm, final in (("control", 160), ("gru-k1", 200))
-    )
-    jobs = opponent_memory.eval_jobs(
-        ExperimentState(experiment="opponent_memory", runs=runs)
-    )
-    assert len(jobs) == 1
-    seatings = jobs[0].tournament.seatings
-    assert jobs[0].tournament.environment.identity == (
-        "6d8bfa592ede2a97a25660b028a8bd2af8bbd3a82c835535b7a9595dc4b2ead2"
-    )
-    assert len(seatings) == 168
-    assert jobs[0].max_hours == 3 and jobs[0].max_usd == 4
-    curves = [
-        panel for panel in opponent_memory.report().evals if isinstance(panel, Curve)
-    ]
-    # Each seed must remain visible; Etude unions a panel's selections by job.
-    for size in ("small", "wide"):
-        for seed in opponent_memory.SEEDS:
-            curve = next(c for c in curves if size in c.title and str(seed) in c.title)
-            assert isinstance(curve.matches, tuple)
-            assert {selection.seating for selection in curve.matches} == {
-                opponent_memory.seating_name(size, seed, disclosure, "control", point)
-                for disclosure in opponent_memory.DISCLOSURES
-                for point in (40, 80, 120, "final")
-            }
-        rankings = {
-            panel.matches
-            for panel in opponent_memory.report().evals
-            if isinstance(panel, Ranking) and size in panel.title
-        }
-        assert rankings == {
-            Matches(tag=f"{size}-control"),
-            Matches(tag=f"{size}-heuristic"),
-        }
-    drawn = {
-        selection.seating
-        for panel in curves
-        for selection in (
-            panel.matches if isinstance(panel.matches, tuple) else (panel.matches,)
-        )
-        if isinstance(selection, Matches)
-    }
-    heuristic = [seating for seating in seatings if "heuristic" in seating.tags]
-    head_to_head = [seating for seating in seatings if seating not in heuristic]
-    assert {seating.name for seating in head_to_head} == drawn
-    # Against the heuristic, per size, seed and disclosure: both arms' finals
-    # (50 deals), and 25-deal curves over control's 0/40/80/120 and GRU's
-    # 40/80/120.
-    finals = [seating for seating in heuristic if seating.name.endswith("-final")]
-    assert (len(finals), len(heuristic)) == (2 * 3 * 2 * 2, 2 * 3 * 2 * 9)
-    for seating in heuristic:
-        opponent = seating.players[1]
-        assert opponent.kind == "code" and opponent.name == "heuristic"
-        assert len(seating.configs) == (50 if seating in finals else 25)
-    games = sum(len(seating.configs) * seating.games for seating in seatings)
-    assert games == 19200 + len(finals) * 200 + (len(heuristic) - len(finals)) * 100
-    for seating in head_to_head:
-        assert seating.fixed and seating.seeds == "one"
-        size, _, seed, *_ = seating.name.split("-")
-        prefix = "wide-" if size == "wide" else ""
-        first, second = seating.players
-        assert first.checkpoint.line == f"{prefix}gru-k1-{seed}"
-        opponent = "gru-k1" if "reliance" in seating.tags else "control"
-        assert second.checkpoint.line == f"{prefix}{opponent}-{seed}"
-        if "control-final" in seating.name:
-            assert [player.checkpoint.at["updates"] for player in seating.players] == [
-                200,
-                160,
-            ]
-        if "reliance" in seating.tags:
-            first, blanked = seating.players
-            assert first.checkpoint == blanked.checkpoint
-            assert first.key != blanked.key and not first.config
-            assert blanked.config == {"blank_decision_memory": True}
-    # Stored milestones remain playable while final checkpoints are unavailable.
-    running = tuple(replace(run, state="running") for run in runs)
-    interiors = opponent_memory.evaluation_matchups(
-        ExperimentState(experiment="opponent_memory", runs=running)
-    )
-    # 36 head-to-heads plus the 84 heuristic-curve seatings.
-    assert len(interiors) == 36 + 84
-    assert all("final" not in seating.name for seating in interiors)
 
 
 def test_combined_arm_meets_every_tau_x4_seed_at_matched_updates(
@@ -2202,8 +1997,6 @@ def test_four_set_curriculum_blends_and_consolidates(
     updates: int, edges: tuple[int, ...]
 ) -> None:
     from manabot.recipes import tla_trophy
-    from manabot.recipes.builders import REFERENCE_UPDATES
-    from manabot.recipes.tla_trophy_cohort import LARGE
     from manabot.training.decks import UniformDecks
     import managym
 
@@ -2252,42 +2045,51 @@ def test_four_set_curriculum_blends_and_consolidates(
             1,
             1,
         )
-        schedule = four_set_curriculum.deck_schedule(config.arm, config.updates)
+        schedule = four_set_curriculum.deck_schedule(config)
         resolved = tla_trophy.settings(
-            config, scene=None, deck_source=source, deck_schedule=schedule
+            config, deck_source=source, deck_schedule=schedule
         )
         assert resolved.deck_schedule is schedule
         assert resolved.game_errors.recover_capacity
         assert resolved.deck_source.decklists == "closed"
-        rates = resolved.learning.iteration_schedule
-        assert (rates.steps, rates.reference_steps) == (
-            LARGE.updates,
-            REFERENCE_UPDATES,
+        quota = resolved.streams * resolved.transitions
+        assert quota == config.decisions_per_update == 256 * 64
+        assert (
+            resolved.learning.decision_schedule.transitions
+            == tla_trophy.DEFAULT_SCHEDULE_TRANSITIONS
         )
+        assert job.resources == tla_trophy.training_resources(resolved.policy)
         assert schedule.groups == ("FDN", "VOW", "FRA", "TLA")
         assert schedule.same_group_prob == 1
         if config.arm == "joint-4set":
             assert (
-                active_group_weights(schedule, 1)
-                == active_group_weights(schedule, updates)
+                active_group_weights(schedule, learner_transitions=0)
+                == active_group_weights(schedule, learner_transitions=updates * quota)
                 == (0.25,) * 4
             )
             continue
         targets = expected[config.arm]
         for i, edge in enumerate(edges):
-            assert active_stage(schedule, edge) == i
-            assert active_stage(schedule, edge + 1) == i + 1
-            assert active_group_weights(schedule, edge) == pytest.approx(targets[i])
-            assert active_group_weights(schedule, edge + 1) == pytest.approx(
+            assert active_stage(schedule, learner_transitions=edge * quota - 1) == i
+            assert active_stage(schedule, learner_transitions=edge * quota) == i + 1
+            assert active_group_weights(
+                schedule, learner_transitions=edge * quota
+            ) == pytest.approx(targets[i])
+            assert active_group_weights(
+                schedule, learner_transitions=(edge + 1) * quota
+            ) == pytest.approx(
                 [
                     0.9 * a + 0.1 * b
                     for a, b in zip(targets[i], targets[i + 1], strict=True)
                 ]
             )
-            assert active_group_weights(schedule, edge + 10) == pytest.approx(
-                targets[i + 1]
-            )
-        assert active_group_weights(schedule, updates) == (0.25,) * 4
+            assert active_group_weights(
+                schedule, learner_transitions=(edge + 10) * quota
+            ) == pytest.approx(targets[i + 1])
+        assert (
+            active_group_weights(schedule, learner_transitions=updates * quota)
+            == (0.25,) * 4
+        )
 
 
 def _curriculum_state(
@@ -2484,10 +2286,12 @@ def test_curriculum_2x2_training_and_smoke_use_matched_bounded_configs(
         assert job.smoke.workers == job.smoke.threads == 1
         assert job.smoke.updates == job.smoke.checkpoint_every == 1
         assert job.smoke.streams == 2
-        smoke = tla_trophy.settings(job.smoke, scene=None, deck_source=source)
+        smoke = tla_trophy.settings(job.smoke, deck_source=source)
         assert smoke.precision == "float32"
-        full = tla_trophy.settings(job.config, scene=None, deck_source=source)
+        full = tla_trophy.settings(job.config, deck_source=source)
         assert full.precision == "bf16"
+        assert job.smoke.decisions_per_update == smoke.streams * smoke.transitions == 2
+        assert job.resources == tla_trophy.training_resources(full.policy)
     run = _finished_run(tmp_path, (0, 1), job="expand-piecewise", seed=40901)
     jobs = curriculum_2x2.eval_jobs(ExperimentState(experiment="fixture", runs=(run,)))
     assert len(jobs) == 4
@@ -2582,13 +2386,11 @@ def test_small_exit_v2_declares_fixed_exit_only_and_reuses_saved_controls(
         assert cfg.unsearched_anchor_ratio == 1.0
         resolved = small_exit_v2.settings(cfg)
         assert resolved.learning.decision_schedule is None
-        assert resolved.learning.iteration_schedule is None
         assert resolved.learning.learning_rate_min == pytest.approx(1e-4)
         assert resolved.learning.learning_rate_max == pytest.approx(1e-4)
         assert resolved.learning.tau_scale == pytest.approx(0.01259, abs=1e-4)
         assert resolved.learning.tau_power == 0.0
         assert resolved.learning.warmup_transitions == 5 * 256
-        assert resolved.learning.warmup_updates == 0
 
     # Simulate ended ExIt runs across 1h..6h and verify eval_jobs seats saved pure-rl
     # controls with empty `at={}` so Etude keeps them unplaced.
@@ -2644,3 +2446,37 @@ def test_small_exit_v2_declares_fixed_exit_only_and_reuses_saved_controls(
     assert all(
         ref.policy.experiment == "small_exit" and ref.at == {} for ref in pure_rl_refs
     )
+
+
+@pytest.mark.parametrize("card_frames", [False, True])
+def test_search_frontiers_preserve_sparse_branch_order_after_fork(
+    card_frames: bool,
+) -> None:
+    import numpy as np
+
+    from experiments.jace_vs_manabot_search import SerialFrontier, VectorFrontier
+    from manabot.env.match import Match as GameMatch
+    from manabot.policy.rows import PolicySpace
+    import managym
+
+    engine = managym.Env(seed=13, skip_trivial=True, decision_memory=False)
+    engine.reset(GameMatch().to_rust())
+    loads = [(engine.snapshot(), managym.RestoreOptions.exact())] * 3
+    space = PolicySpace(card_frames=card_frames)
+    serial = SerialFrontier(loads, space)
+    vector = VectorFrontier(loads, space)
+    # Fork into a separate vector, then alternate active slots across both.
+    for frontier in (serial, vector):
+        frontier.fork([2, 0])
+    for actions in ({4: 1, 0: 0, 2: 1}, {0: 0, 3: 0, 1: 0}):
+        expected = serial.step(actions, hero=0)
+        actual = vector.step(actions, hero=0)
+        assert actual.live == expected.live == sorted(actions)
+        assert actual.actors == expected.actors
+        (reference,) = expected.batches
+        (batch,) = actual.batches
+        assert batch.seats == reference.seats == tuple(actual.actors)
+        for row, other in zip(batch.inputs, reference.inputs, strict=True):
+            assert row.card_frames == other.card_frames == card_frames
+            assert row.node_count == other.node_count
+            np.testing.assert_array_equal(row.action_metadata, other.action_metadata)

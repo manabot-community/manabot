@@ -1,141 +1,29 @@
-"""Configuration, checkpoint, Academy and replay admission share the version boundary."""
+"""Academy refuses retired checkpoints before seating either player."""
 
 from pathlib import Path
-from typing import Any
 
 import pytest
 
-from manabot.backends.torch.checkpoint import (
-    BACKEND as TORCH_BACKEND,
-    load_checkpoint,
-    save_checkpoint,
-)
-from manabot.backends.torch.policy import ActorCritic
 from manabot.env.match import Match
-from manabot.env.observation import ObservationSpace
-from manabot.infra.config import (
-    LAST_MULTI_INPUT_REVISION,
-    POLICY_INPUT_VERSION,
-    MatchConfig,
-    ModelConfig,
-    ObservationConfig,
-    UnsupportedPolicyInput,
-)
-from manabot.model.catalog import inspect_checkpoint
+from manabot.model.catalog import NotAPolicyCheckpoint
 from manabot.sim.policy_provider import provider
-from manabot.sim.replay import replay_environment
-import managym
 from managym.policy import PolicyRegistry, PolicySpec
-from tests.model.checkpoint_fixture import read_checkpoint, write_checkpoint
-
-SETUP = "ur-lessons-vs-gw-allies"
 
 
-def _match() -> Match:
-    return Match(MatchConfig.authored(SETUP, "ur_lessons", "gw_allies"))
-
-
-def _saved(path: Path, version: int | None) -> dict[str, Any]:
-    """A current checkpoint whose saved observation names `version` (None: omits it)."""
-    space = ObservationSpace()
-    agent = ActorCritic(
-        space, ModelConfig(hidden_dim=8, num_attention_heads=2, world=SETUP)
-    )
-    save_checkpoint(agent, space, path, player_configs=_match().to_rust())
-    payload = read_checkpoint(path, map_location="cpu", weights_only=False)
-    saved = payload["hypers"]["observation_hypers"]
-    assert saved["policy_input_version"] == POLICY_INPUT_VERSION
-    if version is None:
-        del saved["policy_input_version"]
-    else:
-        saved["policy_input_version"] = version
-    write_checkpoint(payload, path)
-    return payload
-
-
-def _assert_names_the_recording_revision(message: str, version: int) -> None:
-    assert f"written for policy input v{version}" in message
-    assert "run from the revision that recorded it" in message
-    assert "v0.2.7 is the last release supporting v9-v10" in message
-    assert LAST_MULTI_INPUT_REVISION == "ac601834d"
-    assert (
-        f"{LAST_MULTI_INPUT_REVISION} is the last revision supporting v1-v8" in message
-    )
-
-
-def test_v11_is_the_fresh_default_and_every_input_is_serialized() -> None:
-    config = ObservationConfig()
-    assert config.policy_input_version == POLICY_INPUT_VERSION == 11
-    dumped = config.model_dump()
-    assert dumped["policy_input_version"] == 11 and dumped["max_facts"] == 2048
-    assert ObservationConfig.from_checkpoint(dumped) == config
-
-
-@pytest.mark.parametrize("version", [1, 5, 6, 7, 8, 9, 10, 12])
-def test_saved_configuration_of_another_input_is_rejected(version: int) -> None:
-    payload = {**ObservationConfig().model_dump(), "policy_input_version": version}
-    with pytest.raises(UnsupportedPolicyInput) as raised:
-        ObservationConfig.from_checkpoint(payload)
-    assert raised.value.version == version
-    _assert_names_the_recording_revision(str(raised.value), version)
-    # Direct construction (a regime file) reports the same reason.
-    with pytest.raises(
-        UnsupportedPolicyInput, match="run from the revision that recorded it"
-    ):
-        ObservationConfig(**payload)
-
-
-def test_saved_configuration_without_a_version_is_input_v1() -> None:
-    payload = ObservationConfig().model_dump()
-    del payload["policy_input_version"]
-    with pytest.raises(UnsupportedPolicyInput) as raised:
-        ObservationConfig.from_checkpoint(payload)
-    _assert_names_the_recording_revision(str(raised.value), 1)
-    with pytest.raises(UnsupportedPolicyInput):
-        ObservationConfig.from_checkpoint({})
-
-
-@pytest.mark.parametrize("version", [7, 9, 10, None])
-def test_checkpoint_of_another_input_is_rejected_before_loading(
-    tmp_path: Path, version: int | None
-) -> None:
-    path = tmp_path / "policy.pt"
-    _saved(path, version)
-    recorded = 1 if version is None else version
-    with pytest.raises(UnsupportedPolicyInput) as raised:
-        load_checkpoint(str(path))
-    _assert_names_the_recording_revision(str(raised.value), recorded)
-
-    # Academy lists the checkpoint with the same reason and refuses to seat it.
-    summary = inspect_checkpoint(path, backend=TORCH_BACKEND)
-    assert not summary.compatible and summary.incompatibility is not None
-    _assert_names_the_recording_revision(summary.incompatibility, recorded)
+def test_academy_lists_v11_but_requires_its_last_reader_to_play() -> None:
+    path = Path("tests/fixtures/pinned_pilot/v11/pilot.safetensors")
     registry = PolicyRegistry(providers={"manabot": provider})
     key = registry.register(PolicySpec("manabot", str(path)))
-    with pytest.raises(UnsupportedPolicyInput) as refused:
-        registry.admit(key, _match().to_rust())
-    _assert_names_the_recording_revision(str(refused.value), recorded)
+    descriptor = registry.descriptor(key)
+    assert not descriptor.supports_search
+    assert descriptor.search_reason == descriptor.incompatibility
+    with pytest.raises(ValueError, match=r"v0\.3\.4"):
+        registry.admit(key, Match().to_rust())
 
 
-@pytest.mark.parametrize("version", [6, 9, 10])
-def test_replay_of_another_input_is_rejected(version: int) -> None:
-    game = {
-        "seat_players": ["a", "b"],
-        "deal_seed": 1,
-        "observation_hypers": {
-            **ObservationConfig().model_dump(),
-            "policy_input_version": version,
-        },
-    }
-    with pytest.raises(UnsupportedPolicyInput) as raised:
-        replay_environment(game)
-    _assert_names_the_recording_revision(str(raised.value), version)
-    del game["observation_hypers"]
-    with pytest.raises(UnsupportedPolicyInput):
-        replay_environment(game)
-
-
-@pytest.mark.parametrize("version", [9, 10])
-def test_native_layout_rejects_retired_versions(version: int) -> None:
-    with pytest.raises(ValueError, match=rf"policy input v{version}.*v0.2.7"):
-        managym.ObservationLayout(policy_input_version=version)
+def test_academy_refuses_legacy_archives_before_registration(tmp_path: Path) -> None:
+    path = tmp_path / "policy.pt"
+    path.write_bytes(b"PK\x03\x04" + bytes(128))
+    registry = PolicyRegistry(providers={"manabot": provider})
+    with pytest.raises(NotAPolicyCheckpoint, match=r"v0\.3\.4"):
+        registry.register(PolicySpec("manabot", str(path)))

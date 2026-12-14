@@ -1,48 +1,10 @@
-"""How the policy reads each numeric input column.
+"""Numeric projections of native graph columns, shared by both backends."""
 
-A column's *kind* is what the encoder wrote: the native `ValueLayout`
-(`managym/src/agent/observation_layout.rs`), published with its `scale` by
-`managym.observation_layout()`, and with its `size` when it is a category. A
-column's *reading* is what host preparation does with it before a linear
-projection: a `Reading`, or a `Sized` one (`one_hot:14`, `steps:8`) that turns
-the column into several inputs. `Readings` holds one reading per column of
-each buffer's saved prefix, so a buffer's width is the length of its readings
-and its projection width the sum of their input widths (`input_width`).
-
-A fresh model derives its readings from kinds (`fresh_readings`, through
-`kind_reading`). A checkpoint records its readings (`input_readings`, beside
-`input_columns`) and is read with exactly those, never with the rule, so a
-later kind correction or rule change alters fresh models only. A checkpoint
-written before readings were recorded gets `legacy_readings`, the treatment
-every model had before; it is never extended.
-
-Every float buffer the encoder publishes is accounted for: `prepare` reads it
-by its readings (`READ_BY_READINGS`), or it is named in `OWN_PREPARATION`
-with the function that decodes it, whose columns all read `own`. A buffer in
-neither stops a model from building. The native kinds of own-preparation
-buffers are not consulted; several are untrue.
-
-This module imports NumPy, the native layout description and the fact kind
-constants only.
-"""
-
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import TYPE_CHECKING
 
 import numpy as np
-
-from manabot.env.observation import (
-    FACT_ABILITY_RESOLUTION,
-    FACT_CONTINUATION_PROGRAM,
-    FACT_EFFECT_PROGRAM,
-    FACT_TRANSFORMS,
-    FACT_TRIGGERING_AMOUNT,
-)
-
-if TYPE_CHECKING:
-    from manabot.env.observation import ObservationSpace
 
 Array = np.ndarray
 
@@ -60,23 +22,7 @@ class Reading(StrEnum):
     LOG = "log"  # sign(x) * log1p(|x|) / 10
     RANK = "rank"  # rank / 128, independent of any row capacity
     GATHER = "gather"  # an object join; never a number
-    LOOKUP = "lookup"  # an embedding row; never a number
-    MASK = "mask"  # the row's validity, which a mask carries; never a number
-    # A fact payload by its row's fact kind: program rows 0 (their content is
-    # looked up), unscaled transform counts `log`, other payloads as stored.
-    FACT_VALUE = "fact_value"
-    # A fact's id words: a token row for named kinds; for ordinal kinds (frame
-    # or ability indexes) one number, the ordinal / 128.
-    FACT_ID = "fact_id"
-    # A fact's duration as four flags: until end of turn, indefinite, while the
-    # source is controlled, until your next turn.
-    DURATION = "duration"
-    OWN = "own"  # decoded by its buffer's own preparation (`OWN_PREPARATION`)
-    # Stored checkpoints only; the rule never chooses these.
-    FACT_VALUE_RAW = "fact_value_raw"  # a fact payload as stored, whatever its kind
-    # A fact's duration as the first two flags only; durations 3 and 4 read as
-    # absent.
-    DURATION_TWO = "duration_two"
+    LOOKUP = "lookup"
 
 
 SIZED = frozenset({Reading.ONE_HOT, Reading.STEPS})
@@ -99,23 +45,6 @@ class Sized:
 
 
 type ColumnReading = Reading | Sized
-type Readings = Mapping[str, tuple[ColumnReading, ...]]
-
-
-def parse_reading(text: object) -> ColumnReading:
-    """A stored reading name (`as_is`, `one_hot:14`). Raises ValueError for an
-    unknown name, a sized reading without its size or an unsized one with one."""
-    if not isinstance(text, str):
-        raise TypeError("reading name must be a string")
-    name, separator, size = text.partition(":")
-    reading = Reading(name)
-    if reading in SIZED:
-        if size.isascii() and size.isdigit():
-            return Sized(reading, int(size))
-    elif not separator:
-        return reading
-    raise ValueError(f"malformed reading {text!r}")
-
 
 # Every rank divides by this, whatever the capacity of its rows.
 RANK_SCALE = 128
@@ -130,133 +59,8 @@ NUMERIC = frozenset(
         Reading.AS_IS,
         Reading.LOG,
         Reading.RANK,
-        Reading.FACT_VALUE,
-        Reading.FACT_VALUE_RAW,
     }
 )
-# Fact kinds whose payload `fact_value` reads as zero (their content is a
-# looked-up program), and as a count.
-PROGRAM_KINDS = (FACT_EFFECT_PROGRAM, FACT_CONTINUATION_PROGRAM)
-FACT_COUNT_KINDS = (
-    FACT_TRANSFORMS,
-    FACT_ABILITY_RESOLUTION,
-    FACT_TRIGGERING_AMOUNT,
-)
-
-# Fresh readings determined by a column's role in its row.
-PLACED_READINGS: Mapping[tuple[str, str], Reading] = {
-    ("actions", "valid"): Reading.MASK,
-    # These selectors identify relation rows used by frame pooling.
-    ("relations", "frame"): Reading.GATHER,
-    ("relations", "parent"): Reading.GATHER,
-    ("relations", "valid"): Reading.MASK,
-    ("facts", "kind"): Reading.LOOKUP,
-    ("facts", "id_high"): Reading.FACT_ID,
-    ("facts", "id_low"): Reading.FACT_ID,
-    ("facts", "detail_high"): Reading.LOOKUP,
-    ("facts", "detail_low"): Reading.LOOKUP,
-    ("facts", "duration"): Reading.DURATION,
-    ("facts", "valid"): Reading.MASK,
-    ("effects", "detail_count"): Reading.GATHER,
-    ("effects", "member_count"): Reading.GATHER,
-    ("effects", "valid"): Reading.MASK,
-}
-
-# Frozen overrides for checkpoints written before readings were recorded.
-# These keep their original joins, lookups and numeric treatment even if the
-# native kind or the fresh reading of a column changes.
-LEGACY_PLACED_READINGS: Mapping[tuple[str, str], Reading] = {
-    ("actions", "continuation"): Reading.GATHER,
-    ("actions", "valid"): Reading.MASK,
-    **{
-        (f"{seat}_permanents", field): reading
-        for seat in ("agent", "opponent")
-        for field, reading in (
-            ("definition", Reading.LOOKUP),
-            ("attached_to", Reading.GATHER),
-            ("blocking", Reading.GATHER),
-        )
-    },
-    ("stack", "definition"): Reading.LOOKUP,
-    ("stack", "source"): Reading.GATHER,
-    ("relations", "source_definition"): Reading.LOOKUP,
-    ("relations", "source"): Reading.GATHER,
-    ("relations", "reference_definition"): Reading.LOOKUP,
-    ("relations", "reference"): Reading.GATHER,
-    ("relations", "valid"): Reading.MASK,
-    ("facts", "object"): Reading.GATHER,
-    ("facts", "kind"): Reading.LOOKUP,
-    ("facts", "id_high"): Reading.FACT_ID,
-    ("facts", "id_low"): Reading.FACT_ID,
-    ("facts", "detail_high"): Reading.LOOKUP,
-    ("facts", "detail_low"): Reading.LOOKUP,
-    ("facts", "value"): Reading.FACT_VALUE_RAW,
-    ("facts", "value_2"): Reading.FACT_VALUE_RAW,
-    ("facts", "duration"): Reading.DURATION_TWO,
-    ("facts", "timestamp"): Reading.RANK,
-    ("facts", "source_definition"): Reading.LOOKUP,
-    ("facts", "valid"): Reading.MASK,
-    ("effects", "modification_high"): Reading.LOOKUP,
-    ("effects", "modification_low"): Reading.LOOKUP,
-    ("effects", "timestamp"): Reading.RANK,
-    ("effects", "controller"): Reading.GATHER,
-    ("effects", "source_definition"): Reading.LOOKUP,
-    ("effects", "source"): Reading.GATHER,
-    ("effects", "detail_offset"): Reading.GATHER,
-    ("effects", "detail_count"): Reading.GATHER,
-    ("effects", "member_offset"): Reading.GATHER,
-    ("effects", "member_count"): Reading.GATHER,
-    ("effects", "valid"): Reading.MASK,
-}
-# How many flags each duration reading writes, one per duration code from 1.
-DURATION_FLAGS: Mapping[Reading, int] = {Reading.DURATION: 4, Reading.DURATION_TWO: 2}
-
-# Buffers `prepare` reads through their readings.
-READ_BY_READINGS = frozenset(
-    {
-        "agent_player",
-        "opponent_player",
-        "player_turn_state",
-        "agent_cards",
-        "opponent_cards",
-        "agent_permanents",
-        "opponent_permanents",
-        "stack",
-        "actions",
-        "relations",
-        "facts",
-        "effects",
-    }
-)
-_VALIDITY = "prepare: the object validity table and attention mask"
-# Float buffers decoded by their own preparation, with the code that does it.
-OWN_PREPARATION: Mapping[str, str] = {
-    "agent_player_valid": _VALIDITY,
-    "opponent_player_valid": _VALIDITY,
-    "agent_cards_valid": _VALIDITY,
-    "opponent_cards_valid": _VALIDITY,
-    "agent_permanents_valid": _VALIDITY,
-    "opponent_permanents_valid": _VALIDITY,
-    "stack_valid": _VALIDITY,
-    "actions_valid": "prepare: the legal-action mask",
-    "card_turn_state": "prepare: one flag appended to each card row",
-    "semantic_cards": "prepare: catalog rows",
-    "known_hand": "prepare: catalog rows; the backend scales a definition "
-    "embedding by the count (normalized under stream_norm, / 60 otherwise)",
-    "known_library": "prepare: catalog rows and 1 / count weights",
-    "decklists": "prepare: catalog rows and counts / 60",
-    "name_candidates": "prepare: name rows and group bounds",
-    "effect_details": "policy_input/projection/records.rs: kinds and token words looked up; "
-    "numbers signed-log in the backend",
-    "effect_members": "policy_input/projection/records.rs: object routes in row order",
-    "events": "policy_input/projection/objects.rs: kinds and ids looked up, amount / 20; "
-    "ages log1p in the backend",
-    "events_valid": "policy_input/projection/objects.rs",
-    "decision_records": "decision_memory.prepare_memory",
-    "decision_references": "decision_memory.prepare_memory",
-    "decision_reference_details": "decision_memory.prepare_memory",
-    "decision_members": "decision_memory.prepare_memory",
-}
 
 
 @dataclass(frozen=True)
@@ -268,34 +72,6 @@ class ColumnKind:
     kind: str
     scale: int | None
     size: int | None = None
-
-
-def published_columns(space: "ObservationSpace") -> dict[str, list[ColumnKind]]:
-    """Every feature buffer's columns in index order, as the encoder declares them.
-
-    Raises when a float buffer is neither read by readings nor named in
-    `OWN_PREPARATION`.
-    """
-    unread = sorted(
-        key
-        for key, dtype in space.dtypes.items()
-        if np.dtype(dtype).kind == "f"
-        and key not in READ_BY_READINGS
-        and key not in OWN_PREPARATION
-    )
-    if unread:
-        raise ValueError(f"no reading or own preparation for buffers {unread}")
-    layout = space.layout.arrays
-    return {
-        key: [
-            ColumnKind(name, column["kind"], column.get("scale"), column.get("size"))
-            for name, column in sorted(
-                row["columns"].items(), key=lambda item: item[1]["index"]
-            )
-        ]
-        for key, row in layout.items()
-        if row["columns"]
-    }
 
 
 def kind_reading(column: ColumnKind) -> ColumnReading:
@@ -325,76 +101,10 @@ def kind_reading(column: ColumnKind) -> ColumnReading:
             return Reading.GATHER
         case "id":
             return Reading.LOOKUP
-        case "tagged":
-            return Reading.FACT_VALUE
     raise ValueError(
         f"no reading for column {column.name} of kind {column.kind!r} "
         f"(scale {scale}, size {column.size})"
     )
-
-
-def fresh_readings(space: "ObservationSpace") -> dict[str, tuple[ColumnReading, ...]]:
-    """The readings of a model built now, over the runtime's full columns."""
-    return assign_readings(space, kind_reading, PLACED_READINGS)
-
-
-def legacy_readings(space: "ObservationSpace") -> dict[str, tuple[ColumnReading, ...]]:
-    """The readings of a checkpoint that records none: what every model did
-    before readings were recorded. Never extended."""
-    return assign_readings(space, lambda column: Reading.AS_IS, LEGACY_PLACED_READINGS)
-
-
-def assign_readings(
-    space: "ObservationSpace",
-    rule: Callable[[ColumnKind], ColumnReading],
-    placed: Mapping[tuple[str, str], Reading],
-) -> dict[str, tuple[ColumnReading, ...]]:
-    """Each published column's `placed` reading, `own` in an own-preparation
-    buffer, and otherwise the reading `rule` gives it."""
-    return {
-        key: tuple(
-            placed.get((key, column.name))
-            or (Reading.OWN if key not in READ_BY_READINGS else rule(column))
-            for column in columns
-        )
-        for key, columns in published_columns(space).items()
-    }
-
-
-def recorded_readings(
-    recorded: object, columns: Mapping[str, Sequence[str]], location: str
-) -> dict[str, tuple[ColumnReading, ...]]:
-    """Validate a checkpoint's `input_readings` against its `input_columns`.
-
-    Every buffer the columns name needs one known reading per column; an
-    unknown name or a malformed size raises with the column and the writer's
-    revision.
-    """
-    if not isinstance(recorded, dict) or recorded.keys() != columns.keys():
-        raise ValueError(
-            f"checkpoint input readings differ from its columns; {location}"
-        )
-    readings: dict[str, tuple[ColumnReading, ...]] = {}
-    for key, names in columns.items():
-        values = recorded[key]
-        if not isinstance(values, list) or len(values) != len(names):
-            raise ValueError(
-                f"checkpoint {key} readings do not match its {len(names)} columns; {location}"
-            )
-        parsed: list[ColumnReading] = []
-        for name, value in zip(names, values, strict=True):
-            try:
-                parsed.append(parse_reading(value))
-            except (TypeError, ValueError):
-                raise ValueError(
-                    f"checkpoint reads {key}.{name} by unknown reading {value!r}; "
-                    f"{location}"
-                ) from None
-        readings[key] = tuple(parsed)
-    return readings
-
-
-# -- applying readings -------------------------------------------------------------
 
 
 def signed_log(values: Array) -> Array:
@@ -410,9 +120,7 @@ def input_width(reading: ColumnReading) -> int:
     return int(reading in NUMERIC)
 
 
-def read_numeric(
-    values: Array, readings: Sequence[ColumnReading], fact_kinds: Array | None = None
-) -> Array:
+def read_numeric(values: Array, readings: Sequence[ColumnReading]) -> Array:
     """Project diagnostic edits and reference rows in the checkpoint's column order."""
     out = np.empty((*values.shape[:-1], sum(map(input_width, readings))), np.float32)
     start = 0
@@ -438,34 +146,5 @@ def read_numeric(
             column = signed_log(column)
         elif reading is Reading.RANK:
             column = column / np.float32(RANK_SCALE)
-        elif reading is Reading.FACT_VALUE:
-            if fact_kinds is None:
-                raise ValueError("fact_value needs each row's fact kind")
-            kinds = np.asarray(fact_kinds).reshape(values.shape[:-1])
-            counts = np.isin(kinds, FACT_COUNT_KINDS)
-            column = np.array(column, copy=True)
-            column[counts] = signed_log(column[counts])
-            column[np.isin(kinds, PROGRAM_KINDS)] = 0
         target[..., 0] = column
     return out
-
-
-def write_numeric_column(
-    features: Array,
-    selected: Array | slice,
-    readings: tuple[ColumnReading, ...],
-    column: int,
-    stored: float,
-) -> None:
-    """Set a stored column's numeric readings in place on selected prepared rows.
-
-    Columns outside the saved prefix or read solely through a lookup contribute
-    no numeric features. Sized readings may contribute several adjacent features.
-    """
-    if column >= len(readings):
-        return
-    start = sum(map(input_width, readings[:column]))
-    values = read_numeric(
-        np.array([stored], dtype=np.float32), readings[column : column + 1]
-    )
-    features[..., start : start + len(values)][selected] = values

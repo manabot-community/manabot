@@ -131,32 +131,25 @@ def test_independent_policies_watch_both_seats_and_cleanup(
 
 
 @pytest.mark.parametrize("card_frames", [False, True])
-def test_scene_checkpoint_watch_scores_the_complete_native_offer_set(
+def test_checkpoint_watch_scores_the_complete_native_offer_set(
     registry: PolicyRegistry,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     card_frames: bool,
 ) -> None:
     from manabot.backends import inference
-    from manabot.backends.torch.checkpoint import BACKEND
-    from manabot.backends.torch.scene_policy import ScenePolicy
     from manabot.env.decision_settings import DecisionSettings
-    from manabot.scene.rows import SceneSpace
     from manabot.sim.policy_provider import BaselineFactory
+    from tests.fixtures.tiny_policy import save_tiny_policy
 
     device = "mlx" if inference.mlx_available() else "cpu"
     monkeypatch.setenv("MANABOT_EVAL_DEVICE", device)
-    path = tmp_path / "scene.safetensors"
-    space = SceneSpace(
-        DecisionSettings(max_actions=1, action_overflow="first-legal"), card_frames
-    )
-    BACKEND.save_policy(
-        ScenePolicy(
-            160 if card_frames else 16, 2, depth=1, space=space, card_frames=card_frames
-        ),
-        space,
+    path = tmp_path / "policy.safetensors"
+    save_tiny_policy(
         path,
-        player_configs=None,
+        DecisionSettings(max_actions=1, action_overflow="first-legal"),
+        width=160 if card_frames else 16,
+        card_frames=card_frames,
     )
     factory = BaselineFactory(
         PolicySpec("manabot", artifact=str(path), config={"deterministic": True})
@@ -181,35 +174,30 @@ def test_scene_checkpoint_watch_scores_the_complete_native_offer_set(
             assert not row["observation"]["opponent"]["hand"]
             break
     else:
-        pytest.fail("Scene never scored a decision with multiple native offers")
+        pytest.fail("Policy never scored a decision with multiple native offers")
 
 
 @pytest.mark.parametrize("card_frames", [False, True])
-def test_scene_checkpoint_searches_and_analyses_past_its_training_offer_limit(
+def test_checkpoint_searches_and_analyses_past_its_training_offer_limit(
     registry: PolicyRegistry,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     card_frames: bool,
 ) -> None:
     from manabot.backends import inference
-    from manabot.backends.torch.checkpoint import BACKEND
-    from manabot.backends.torch.scene_policy import ScenePolicy
     from manabot.env.decision_settings import DecisionSettings
-    from manabot.scene.rows import SceneSpace
     from manabot.sim.policy_provider import BaselineFactory
+    from tests.fixtures.tiny_policy import save_tiny_policy
 
     device = "mlx" if inference.mlx_available() else "cpu"
     monkeypatch.setenv("MANABOT_EVAL_DEVICE", device)
-    path = tmp_path / "scene.safetensors"
+    path = tmp_path / "policy.safetensors"
     # One trained slot and strict overflow: any capped read would raise.
-    space = SceneSpace(DecisionSettings(max_actions=1), card_frames)
-    BACKEND.save_policy(
-        ScenePolicy(
-            160 if card_frames else 16, 2, depth=1, space=space, card_frames=card_frames
-        ),
-        space,
+    save_tiny_policy(
         path,
-        player_configs=None,
+        DecisionSettings(max_actions=1),
+        width=160 if card_frames else 16,
+        card_frames=card_frames,
     )
     factory = BaselineFactory(PolicySpec("manabot", artifact=str(path)))
     key = registry.register(factory)
@@ -230,7 +218,7 @@ def test_scene_checkpoint_searches_and_analyses_past_its_training_offer_limit(
             assert row["outputs"]["mirror"]["rollouts"] >= 64
             break
     else:
-        pytest.fail("Scene never searched a decision with multiple native offers")
+        pytest.fail("The policy never searched a decision with multiple native offers")
 
     decks = [
         managym.authored_deck_setup("ur-lessons-vs-gw-allies", name)
@@ -294,7 +282,6 @@ def test_failed_opponent_policy_preserves_commitment_until_explicit_retry(
                     "expected_revision": frame["revision"],
                     "prompt_id": frame["prompt"]["id"],
                     "offer_id": frame["offers"][-1]["id"],
-                    "answers": [],
                 }
                 websocket.send_json({"type": "command", "command": command})
                 payload = settled_message(websocket)
@@ -713,7 +700,6 @@ def test_receipt_and_cached_resume_are_published_before_bot_finishes(
                         "expected_revision": frame["revision"],
                         "prompt_id": frame["prompt"]["id"],
                         "offer_id": frame["offers"][-1]["id"],
-                        "answers": [],
                     }
                     socket.send_json({"type": "command", "command": command})
                     # Read the early acknowledgement itself, never a settled helper.

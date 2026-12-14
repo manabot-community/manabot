@@ -5,7 +5,7 @@ markers. Adapters retain policy cutoff accounting; the
 engine owns replay inputs, native boundaries and durable journal projection.
 """
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -20,8 +20,10 @@ from pydantic import BaseModel
 from manabot.env.decision_settings import DecisionSettings
 from manabot.infra.log import getLogger
 from manabot.infra.run_settings import RunSettings
+from manabot.policy.rows import PolicyRows, PolicySpace, ReadFailure
 import managym
 from managym import recording
+from managym._managym import _ObservationRead
 from managym.diagnostics import Diagnostics, Operation
 
 
@@ -255,11 +257,37 @@ class RecordedVectorEnv(_TrainingCapture, recording.RecordedVectorEnv):
     """Engine recording with run scope and policy accounting."""
 
     def set_step_outcomes(
-        self, buffers: dict[str, np.ndarray], settings: DecisionSettings
+        self,
+        buffers: dict[str, np.ndarray],
+        settings: DecisionSettings = DecisionSettings(),
     ) -> None:
-        """Register vector outcomes without a fused policy encoder."""
-        self.native._set_step_outcomes(buffers)
-        self._register_outcomes(buffers, settings.action_overflow, settings.max_actions)
+        super().set_step_outcomes(buffers)
+        self.identities["policy_input"] = "scene"
+        self._action_cutoff = (
+            settings.max_actions if settings.action_overflow == "first-legal" else None
+        )
+        if self._action_cutoff is None:
+            self.identities.pop("action_overflow", None)
+        else:
+            self.identities["action_overflow"] = settings.action_overflow
+
+    def read_policy_rows(
+        self, space: PolicySpace, slots: np.ndarray
+    ) -> tuple[PolicyRows, dict[int, ReadFailure]]:
+        """Return readable decisions in request order and failures by native slot."""
+        active = np.zeros(len(self.games), dtype=bool)
+        active[slots] = True
+        mask = active.tolist()
+
+        with self.guard_decision_rows(slots, mask):
+            rows, failures = space.read_slots(
+                self.native, mask, space.settings.action_overflow
+            )
+        if failures:
+            active[list(failures)] = False
+            slots = slots[active[slots]]
+        order = np.searchsorted(np.flatnonzero(active), slots)
+        return rows.select(order), failures
 
     @contextmanager
     def guard_decision_rows(
@@ -277,6 +305,33 @@ class RecordedVectorEnv(_TrainingCapture, recording.RecordedVectorEnv):
 
         with self._guard(evidence):
             yield
+
+
+def vector_rows(
+    space: PolicySpace, env: RecordedVectorEnv, slots: np.ndarray
+) -> PolicyRows:
+    """Read chosen slots, with strict failure evidence for policy evaluation."""
+    rows, failures = env.read_policy_rows(space, slots)
+    if failures:
+        failed = np.fromiter(failures, dtype=np.intp)
+        mask = [slot in failures for slot in range(len(env.games))]
+        with env.guard_decision_rows(failed, mask):
+            raise managym.AgentError(next(iter(failures.values())).message)
+    return rows
+
+
+def read_vector_for_players(
+    space: PolicySpace, env: RecordedVectorEnv, players: Sequence[int | None]
+) -> tuple[list[_ObservationRead], PolicyRows, dict[int, ReadFailure]]:
+    """Read each requested seat without advancing games. Skip slots marked None."""
+    reads, packed, errors = env.native._policy_inputs_for_players(
+        list(players),
+        space.settings.max_actions,
+        space.settings.action_overflow,
+        space.card_frames,
+    )
+    failures = {slot: ReadFailure(site, message) for slot, site, message in errors}
+    return reads, space._rows(packed), failures
 
 
 class CapturedSearch(_TrainingCapture, recording.CapturedSearch):

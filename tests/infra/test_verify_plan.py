@@ -227,7 +227,7 @@ def test_measurement_example_selects_only_the_rust_fallback() -> None:
         ("managym/pyproject.toml", True),
         ("pyproject.toml", True),
         ("managym/tests/rules/payment.rs", False),
-        ("manabot/env/observation.py", True),
+        ("manabot/policy/rows.py", True),
     ),
 )
 def test_extension_build_follows_python_selection(
@@ -1229,7 +1229,7 @@ def test_observability_failure_leaves_no_receipt(
         + EFFECT_WITNESS_SOURCE,
     )
     for test in (
-        "tests/env/test_named_observation_layout.py",
+        "tests/env/test_observation.py",
         verify_plan.NATIVE_CAPACITIES,
         *EFFECT_PYTHON_CHECKS,
     ):
@@ -1458,7 +1458,7 @@ def test_whole_observability_binary_keeps_card_module_requirement() -> None:
     plan = verify_plan.build_plan(
         ROOT,
         (
-            "managym/src/agent/observation_rows.rs",
+            "managym/src/agent/observation_json.rs",
             "managym/cards/tests/cards/observability.rs",
         ),
     )
@@ -1472,7 +1472,7 @@ def test_whole_observability_binary_keeps_card_module_requirement() -> None:
     (
         ("managym/src/agent/decision_memory.rs", False),
         ("managym/src/agent/observation.rs", False),
-        ("managym/src/agent/observation_rows.rs", False),
+        ("managym/src/agent/observation_json.rs", False),
         ("managym/src/agent/policy_history.rs", False),
         (CONTINUATION_SOURCE, True),
         ("managym/src/agent/shared_effects.rs", True),
@@ -1500,7 +1500,7 @@ def test_shared_observation_edits_select_the_card_witness(
     assert card.selections == selections
     assert set(plan.rust) == {card, verify_plan.OBSERVATION}
     expected_python = {
-        "tests/env/test_named_observation_layout.py",
+        "tests/env/test_observation.py",
         verify_plan.NATIVE_CAPACITIES,
     }
     if effect_projection:
@@ -1696,16 +1696,16 @@ def test_binding_edit_selects_only_snapshot_checks(card_checkout: Path) -> None:
     }
 
 
-def test_layout_binding_edit_selects_only_named_layout_and_capacity_checks(
+def test_policy_input_binding_selects_viewer_and_capacity_checks(
     card_checkout: Path,
 ) -> None:
-    path = "managym/src/python/layout_bindings.rs"
+    path = "managym/src/python/policy_input_bindings.rs"
     plan = verify_plan.build_plan(card_checkout, (path,))
 
     assert plan.gate_jobs == {path: ALL_GATE_JOBS}
     assert plan.rust == ()
     assert plan.python == (
-        "tests/env/test_named_observation_layout.py",
+        "tests/env/test_observation.py",
         "tests/verify/test_native_buffer_capacities.py",
     )
     assert plan.extension_command() is not None
@@ -2506,7 +2506,7 @@ def test_inputs_changed_by_a_check_leave_no_receipt(
 def test_missing_python_tools_name_the_setup_before_any_build(
     checkout: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    write_source(checkout, "manabot/env/observation.py", "# Native consumer\n")
+    write_source(checkout, "manabot/policy/rows.py", "# Native consumer\n")
     empty_environment = tmp_path / "empty/bin"
     empty_environment.mkdir(parents=True)
     monkeypatch.setattr(sys, "executable", str(empty_environment / "python3"))

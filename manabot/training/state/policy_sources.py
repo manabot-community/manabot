@@ -23,11 +23,11 @@ from etude.spec import Input
 from etude.storage import run_directory
 from pydantic import TypeAdapter
 
-from manabot.backends.torch.checkpoint import load_metadata
 from manabot.infra.identity import SHA256_PATTERN, canonical_sha256, file_sha256
 from manabot.policy.checkpoint import (
     LEARNER_KIND,
     NotAContainer,
+    read_metadata,
     read_safetensor_metadata,
 )
 from manabot.training.corpus import ParentCheckpoint
@@ -122,8 +122,8 @@ def learner_digest(
                 "learner_rows",
                 "pretrained",
                 "teacher",
-            }
-            | ({"scene"} if settings.scene is None else set()),
+            },
+            by_alias=True,
         )
         | checksums
     )
@@ -223,7 +223,7 @@ def admit_policy(path: Path, staged: Path) -> AdmittedPolicy:
         update = TypeAdapter(int).validate_json(metadata.get("update", ""), strict=True)
         weights = LEARNER_KIND
     else:
-        record = load_metadata(staged)
+        record = read_metadata(staged)
         provenance = record.get("source") or {}
         milestone = record.get("bc") or {}
         update = milestone.get("update")

@@ -6,19 +6,18 @@ import numpy as np
 import pytest
 import torch
 
+from manabot.backends.torch.arrays import on_device
 from manabot.backends.torch.collection import (
     CollectionSession as TorchCollectionSession,
 )
 from manabot.backends.torch.learner import Learner
-from manabot.backends.torch.policy import ActorCritic
-from manabot.backends.torch.rl import transition_gae
+from manabot.backends.torch.policy import Policy
+from manabot.backends.torch.rl import expected_outcome, transition_gae
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace, column
 from manabot.infra.config import (
-    ModelConfig,
     RewardConfig,
 )
-from manabot.policy.spans import BatchRow
+from manabot.policy.input import input_columns
 from manabot.training.learning import DampedPolicyLearning
 from manabot.training.rollout.collection import (
     Collector,
@@ -29,74 +28,19 @@ from manabot.training.rollout.collection import (
     open_collector,
 )
 from manabot.training.updates.damped_policy import update_damped_iteration
-from managym import SlotLoad
-from tests.fixtures.rollout_arrays import trajectory_field, trajectory_rows
-from tests.fixtures.scripted_decisions import marked_rows
-from tests.model.prepared_routes import device_input
+from tests.fixtures.rollout_inputs import small_agent
+from tests.fixtures.scripted_decisions import ScriptedGames
 
 
-class ScriptedGames:
-    """Unequal decision counts and consecutive moves, followed by a seat-1 win.
-
-    Encodings are legal native initial observations, with life used as a visible
-    marker for verifying whose observation was retained. Stream 1 ends earlier,
-    exercising pauses while the other stream finishes its game.
-    """
-
-    skip_trivial = True
-
-    def __init__(self, collector: Collector) -> None:
-        self.buffers = collector._buffers
-        self.space = collector.observation_space
-        self.positions = [0, 0]
-        self.seats = [(0, 0, 1, 0, 1), (1, 0, 1)]
-        self.steps = [0, 0]
-
-    def observation_rows(self) -> list[BatchRow]:
-        return marked_rows(
-            self.space, [10 * i + p for i, p in enumerate(self.positions)]
-        )
-
-    def load_slots_into_buffers(self, requests: list[SlotLoad]) -> None:
-        for request in requests:
-            self.positions[request.slot] = 0
-
-    def _acting_player_clocks(self, slots: list[int]) -> list[list[int]]:
-        return [[1, 0, 1] for _ in slots]
-
-    def current_agent_indices(self) -> list[int]:
-        return [
-            seats[pos] if pos < len(seats) else -1
-            for seats, pos in zip(self.seats, self.positions, strict=True)
-        ]
-
-    def step_into_buffers(self, actions: list[int], active: list[bool]) -> None:
-        self.buffers["terminated"].fill(0)
-        self.buffers["truncated"].fill(0)
-        for row, enabled in enumerate(active):
-            if not enabled:
-                continue
-            self.steps[row] += 1
-            self.positions[row] += 1
-            if self.positions[row] == len(self.seats[row]):
-                self.buffers["terminated"][row] = 1
-
-    def get_last_info(self) -> list[dict[str, int]]:
-        return [{"winner_index": 1}, {"winner_index": 1}]
-
-
-def _agent(kind: Literal["scalar", "categorical_wdl"] = "scalar") -> ActorCritic:
+def _agent(kind: Literal["scalar", "categorical_wdl"] = "scalar") -> Policy:
     torch.set_num_threads(1)
-    return ActorCritic(
-        ObservationSpace(),
-        ModelConfig(attention_on=False, hidden_dim=8, value_kind=kind),
-    )
+    return small_agent(kind=kind)
 
 
 def _collector(
-    agent: ActorCritic,
+    agent: Policy,
     *,
-    second: ActorCritic | None = None,
+    second: Policy | None = None,
     seats: Literal["one", "both"] = "both",
     games: int | None = None,
     scripted: bool = True,
@@ -123,21 +67,21 @@ def _at_update_boundary(collector: Collector) -> None:
     assert all(pending is None for pending in collector._pending)
 
 
-def _behavior_matches(batch: RolloutBatch, agent: ActorCritic) -> None:
-    rows = trajectory_rows(batch)
-    obs = device_input(
-        agent, batch.observations(np.arange(batch.actions.size)).observation
-    )
+def _behavior_matches(batch: RolloutBatch, agent: Policy) -> None:
+    rows = batch.observations(np.arange(batch.actions.size))
+    obs = on_device(agent.prepare(rows.observation), "cpu")
     with torch.no_grad():
-        logits, values = agent(obs)
+        logits, values = agent.forward_distribution(obs)
+        if agent.config.value_kind == "categorical_wdl":
+            values = expected_outcome(values.softmax(-1))
     np.testing.assert_allclose(batch.values.ravel(), values.numpy().ravel(), atol=1e-6)
     np.testing.assert_allclose(
-        rows.log_probabilities.reshape(logits.shape),
+        rows.log_probabilities,
         logits.masked_fill(~obs.legal, -torch.inf).log_softmax(-1).numpy(),
         atol=1e-6,
     )
-    selected = np.take_along_axis(rows.log_probabilities, batch.actions[..., None], -1)
-    np.testing.assert_allclose(batch.logprobs, selected[..., 0])
+    selected = np.take_along_axis(rows.log_probabilities, batch.actions, -1)
+    np.testing.assert_allclose(batch.logprobs, selected)
 
 
 @pytest.mark.parametrize("kind", ["scalar", "categorical_wdl"])
@@ -149,7 +93,7 @@ def test_both_seats_keep_their_own_trajectory_and_terminal_credit(
     batch = collect(collector, agent, 1)
     assert batch.actions.shape == (8, 1)
     np.testing.assert_array_equal(
-        trajectory_field(batch, "agent_player")[:, 0, 0, 0],
+        batch.observation_selection.turns,
         [0, 1, 3, 2, 4, 11, 10, 12],
     )
     np.testing.assert_array_equal(batch.rewards[:, 0], [0, 0, -1, 0, 1, -1, 0, 1])
@@ -177,7 +121,7 @@ def test_both_seats_keep_their_own_trajectory_and_terminal_credit(
     assert collector._env.steps == [5, 3]
     _at_update_boundary(collector)
     with torch.no_grad():
-        agent.value_head[-1].bias.add_(4)
+        agent.value[-1].bias.add_(4)
     second = collect(collector, agent, 7)
     _behavior_matches(second, agent)
     assert (
@@ -201,18 +145,14 @@ def test_matched_games_control_keeps_only_designated_seats() -> None:
 def test_pair_routes_own_behavior() -> None:
     first, second = _agent(), _agent()
     with torch.no_grad():
-        first.value_head[-1].bias.fill_(0.3)
-        second.value_head[-1].bias.fill_(-0.7)
+        first.value[-1].bias.fill_(0.3)
+        second.value[-1].bias.fill_(-0.7)
     collector = _collector(first, second=second, games=1)
     a, b = collect_pair(collector, first, 1)
     _behavior_matches(a, first)
     _behavior_matches(b, second)
-    np.testing.assert_array_equal(
-        trajectory_field(a, "agent_player")[:, 0, 0, 0], [0, 1, 3, 10, 12]
-    )
-    np.testing.assert_array_equal(
-        trajectory_field(b, "agent_player")[:, 0, 0, 0], [2, 4, 11]
-    )
+    np.testing.assert_array_equal(a.observation_selection.turns, [0, 1, 3, 10, 12])
+    np.testing.assert_array_equal(b.observation_selection.turns, [2, 4, 11])
 
 
 def test_two_seat_real_native_games() -> None:
@@ -223,9 +163,19 @@ def test_two_seat_real_native_games() -> None:
     assert collector.stats.games == 2
     # These decks alternate turns. Check every retained seat decision against
     # the public turn number and active player, including the nonstarting seat.
-    players = batch.observation_selection.project("agent_player")[:, 0]
-    turns = np.rint(players[:, column("agent_player", "turn")] * 20).astype(int)
-    active = players[:, column("agent_player", "is_active")].astype(int)
+    rows = batch.observation_selection
+    turns = rows.turns
+    graph = agent.prepare(rows).graph
+    kind, column = next(
+        (i, j)
+        for i, (_, fields) in enumerate(input_columns(False))
+        for j, (name, *_) in enumerate(fields)
+        if name == "active"
+    )
+    players = graph.node_values[kind]
+    active = players[
+        np.searchsorted(graph.value_nodes[kind], graph.viewer_players), column
+    ].astype(int)
     clocks = batch.clock_readings
     assert clocks is not None
     assert clocks.shape == (*batch.actions.shape, 3)

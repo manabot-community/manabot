@@ -187,7 +187,7 @@ def main(argv: list[str] | None = None, *, root: Path = SUITE_ROOT) -> int:
             "--backend",
             choices=("torch", "mlx"),
             default="torch",
-            help="CPU float32 backend that opens checkpoints (default %(default)s)",
+            help="Float32 checkpoint inference on Torch CPU (default) or MLX Metal",
         )
         command.add_argument(
             "--subset",

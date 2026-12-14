@@ -7,7 +7,7 @@ branch's execution state and independent RNG; immutable `RolloutReceipt` values
 carry its evidence into the local-update receipt. Full rollout evidence (v3
 receipts) keeps per-Command native witnesses and actor viewer hashes; opt-in
 compact evidence (v4) keeps Command counts from successful vector steps.
-Native frontier encoding returns one immutable v11 batch per ply.
+The frontier contains one packed policy row per live branch.
 `LocalUpdatePlayer` maintains viewer history, or an explicitly selected exact
 reference tracker. The closed-form
 update follows Ataraxos supplement S3.7 (7)-(8); model mismatch and truncated
@@ -40,10 +40,9 @@ from manabot.env.env import Env
 from manabot.infra.config import COMPOUND_DECISIONS_REMOVED
 from manabot.infra.identity import file_sha256
 from manabot.model.world import validate_agent_setup
-from manabot.policy.game_input import rollout_format
 from manabot.policy.protocol import PolicyLoader
-from manabot.scene.rows import SceneRows, SceneSpace
-from manabot.sim.player import SceneDecisionPolicy, encode_decisions
+from manabot.policy.rows import PolicyRows
+from manabot.sim.player import encode_decisions
 from manabot.sim.search.branch import SelectedFullCloneBackend
 from manabot.sim.search.local_update_receipt import (
     LearnedBeliefReceipt,
@@ -85,10 +84,10 @@ def local_search_source_sha256() -> str:
         "manabot/sim/search/rollout_receipt.py",
         "manabot/sim/search/sampling.py",
         "manabot/backends/torch/policy.py",
-        "manabot/backends/torch/scene_policy.py",
-        "manabot/scene/rows.py",
+        "manabot/policy/rows.py",
         "manabot/sim/player.py",
-        "manabot/backends/torch/facts.py",
+        "manabot/belief/likelihood.py",
+        "manabot/policy/input.py",
         "manabot/backends/torch/belief.py",
         "manabot/belief/sampling_data.py",
         "manabot/belief/checkpoint.py",
@@ -119,18 +118,6 @@ class LocalUpdateTeacher:
             checkpoint, expected_sha256=sha256, backend=backend
         )
         self.agent = self.likelihood.agent
-        # Scene checkpoint admission already requires observation-only inputs
-        # and signed outcomes.
-        if not isinstance(self.agent, SceneDecisionPolicy):
-            if self.agent.belief_count_buckets:
-                raise ValueError("local search requires an observation-only policy")
-            if (
-                self.agent.config.value_kind != "categorical_wdl"
-                and self.agent.value_semantic != "signed_outcome"
-            ):
-                raise ValueError(
-                    "scalar local-search checkpoint must declare signed_outcome values"
-                )
         self.space = self.likelihood.obs_space
         self.config = config
         if file_sha256(checkpoint) != sha256:
@@ -188,13 +175,8 @@ class LocalUpdateTeacher:
         """
         if not engines:
             return []
-        if isinstance(self.space, SceneSpace):
-            encodings = encode_decisions(self.space, engines)
-        else:
-            encodings = managym.encode_observation_batch(engines, self.space.layout)
+        encodings = encode_decisions(self.space, engines)
         counts = encodings.action_counts
-        if 0 in counts:
-            raise ValueError("policy cannot represent complete legal offers")
         logits, values = self.evaluate(encodings)
         predictions = [
             (
@@ -205,15 +187,10 @@ class LocalUpdateTeacher:
         ]
         if any(not np.isfinite(value) for _, value in predictions):
             raise ValueError("nonfinite leaf value")
-        # Scalar PPO heads are unconstrained; retain their actual signed estimate.
         return predictions
 
-    def evaluate(
-        self, batch: managym.ObservationBatch | SceneRows
-    ) -> tuple[np.ndarray, np.ndarray]:
-        if isinstance(batch, SceneRows):
-            return self.likelihood.scene_inference.evaluate_rows(batch)
-        return self.agent.evaluate(self.agent.prepare(batch, inference=True))
+    def evaluate(self, batch: PolicyRows) -> tuple[np.ndarray, np.ndarray]:
+        return self.likelihood.inference.evaluate_rows(batch)
 
     def _run_rollouts(self, rollouts: list[Rollout], check: Callable[[], None]) -> None:
         """Advance one Command per live branch, then one forward for the frontier.
@@ -469,7 +446,7 @@ class LocalUpdateTeacher:
             (result,) = rollout_values(
                 [root],
                 self.evaluate,
-                rollout_format(self.space),
+                self.space,
                 depth=self.config.depth,
                 check=check,
             )

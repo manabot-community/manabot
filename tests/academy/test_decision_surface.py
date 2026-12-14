@@ -45,7 +45,6 @@ def _command(frame: ExperienceFrame, offer: InteractionOffer, identity: str) -> 
         expected_revision=frame.revision,
         prompt_id=frame.prompt.id,
         offer_id=offer.id,
-        answers=[],
     )
 
 

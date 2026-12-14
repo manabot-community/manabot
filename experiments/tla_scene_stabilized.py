@@ -1,4 +1,4 @@
-"""Test Scene stabilization on the TLA trophy recipe and on unseen FDN deals."""
+"""Test policy stabilization on the TLA trophy recipe and on unseen FDN deals."""
 
 from collections.abc import Iterable, Sequence
 from dataclasses import replace
@@ -17,7 +17,7 @@ from etude.jobs import Checkpoints, EvalJob, ExperimentState, TrainingJob
 from etude.report import Curve, Matches, Report, Score, Series, markdown_file
 from etude.spec import Variable
 from etude.train.tracking import track
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from experiments import fdn_vs_fdn_tla as held_out
 from manabot.eval.card_metrics import CARD_ROLLUPS
@@ -26,9 +26,9 @@ from manabot.eval.tla_trophy_deals import scoring_sources, trophy_heuristic
 from manabot.experiment.setup import machine_setup
 from manabot.infra.config import validate_training_head_width
 from manabot.infra.provenance import source_bundle_sha256
+from manabot.policy.config import PolicyConfig
 from manabot.recipes import tla_trophy
 from manabot.recipes.tla_trophy_cohort import MEDIUM
-from manabot.scene.config import SceneConfig
 from manabot.training.loops.self_play import SelfPlay
 from manabot.training.panels import ML, PERF
 import managym
@@ -36,7 +36,7 @@ import managym
 SEED = 40902
 CONTROL = "v11-w384l8-control"
 NATIVE = "native-v4"
-FINALISTS = "MANABOT_SCENE_FINALISTS"
+FINALISTS = "MANABOT_STABILIZATION_FINALISTS"
 PARITY_USD = Decimal("6.20")
 PROBE_USD = Decimal("7.20")
 SCREEN_USD = Decimal("23.40")
@@ -46,7 +46,7 @@ SCREEN_EVAL_RESOURCES = DEFAULT_EVAL_RESOURCES.model_copy(
 )
 
 
-PROBE_ANCHOR = SceneConfig(
+PROBE_ANCHOR = PolicyConfig(
     256,
     4,
     8,
@@ -91,13 +91,15 @@ SCREEN = replace(
 
 
 class Config(tla_trophy.Config):
-    scene: SceneConfig | None = None
+    model_config = ConfigDict(validate_by_name=True, serialize_by_alias=True)
+
+    policy: PolicyConfig = Field(alias="scene")
     separate_critic_clip: bool = False
     learning_rate_max: float | None = Field(default=None, gt=0)
 
 
 def settings(config: Config) -> SelfPlay:
-    base = tla_trophy.settings(config, scene=config.scene)
+    base = tla_trophy.settings(config, policy=config.policy)
     learning = base.learning.model_copy(
         update={
             "separate_critic_clip": config.separate_critic_clip,
@@ -121,7 +123,7 @@ def check_parity(config: ParityConfig) -> None:
 
     device = config.device
     if device == "cuda" and not torch.cuda.is_bf16_supported(including_emulation=False):
-        raise RuntimeError("Scene collection parity requires native CUDA BF16")
+        raise RuntimeError("Collection parity requires native CUDA BF16")
     hardware = torch.cuda.get_device_name() if device == "cuda" else "CPU"
     with track(clocks=["checks"], config=config) as run:
         result = subprocess.run(
@@ -131,9 +133,9 @@ def check_parity(config: ParityConfig) -> None:
                 "pytest",
                 "-q",
                 "-s",
-                "tests/training/test_scene_self_play.py",
+                "tests/training/test_policy_self_play.py",
                 "-k",
-                f"stabilized_scene_collection_learner_parity and {device}",
+                f"stabilized_policy_collection_learner_parity and {device}",
             ],
             capture_output=True,
             text=True,
@@ -179,40 +181,33 @@ def training_jobs(
     preset = PROBE if stage == "probe" else SCREEN
 
     def job(
-        name: str, scene: SceneConfig | None, **overrides: object
+        name: str, policy: PolicyConfig, **overrides: object
     ) -> TrainingJob[Config]:
-        if scene is not None:
-            validate_training_head_width(scene.width, scene.heads)
-            # Combat edits require the v11 observation columns.
-            overrides["combat_probe_every"] = 0
+        validate_training_head_width(policy.width, policy.heads)
+        overrides["combat_probe_every"] = 0
         return tla_trophy.training_job(
             name,
             preset=preset,
             train=train,
-            config=tla_trophy.preset_config(preset, Config, scene=scene, **overrides),
-            smoke=tla_trophy.smoke_config(Config, scene=scene, **overrides),
+            config=tla_trophy.preset_config(preset, Config, policy=policy, **overrides),
+            smoke=tla_trophy.smoke_config(Config, policy=policy, **overrides),
             revision=revision,
             resources=tla_trophy.DEFAULT_TRAINING_RESOURCES,
         )
 
     if stage == "probe":
         return [
-            job(name, scene, separate_critic_clip=name.endswith("-clip"))
-            for name, scene in PROBE_ARMS.items()
+            job(name, policy, separate_critic_clip=name.endswith("-clip"))
+            for name, policy in PROBE_ARMS.items()
         ]
     return [
-        *(
-            job(
-                name,
-                replace(scene, backbone=screen_backbone),
-                separate_critic_clip=separate_critic_clip,
-                learning_rate_max=wide_learning_rate_max
-                if scene.width == 384
-                else None,
-            )
-            for name, scene in SCREEN_ARMS.items()
-        ),
-        job(CONTROL, None),
+        job(
+            name,
+            replace(policy, backbone=screen_backbone),
+            separate_critic_clip=separate_critic_clip,
+            learning_rate_max=wide_learning_rate_max if policy.width == 384 else None,
+        )
+        for name, policy in SCREEN_ARMS.items()
     ]
 
 
@@ -357,7 +352,7 @@ def evaluation(
         setup=machine_setup(" --extra artifacts --extra evaluation"),
         extras=("artifacts", "evaluation"),
         # Keep each tournament in its own job so the worker can receive its schedule.
-        environment=(Variable(name="MANABOT_SCENE_SCORING_SLOT", value=name),),
+        environment=(Variable(name="MANABOT_STABILIZATION_SCORING_SLOT", value=name),),
         resources=resources,
         max_usd=max_usd,
         max_attempts=1,
@@ -395,7 +390,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
     if top and (
         len(top) != 3 or len(set(top)) != 3 or not set(top) <= SCREEN_ARMS.keys()
     ):
-        raise ValueError(f"{FINALISTS} must name three distinct Scene screen arms")
+        raise ValueError(f"{FINALISTS} must name three distinct screen arms")
     if not end:
         if top:
             raise ValueError(
@@ -423,8 +418,8 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
 
     program_arms = [
         name
-        for name, scene in SCREEN_ARMS.items()
-        if (scene.width, scene.depth) == (PROBE_ANCHOR.width, PROBE_ANCHOR.depth)
+        for name, policy in SCREEN_ARMS.items()
+        if (policy.width, policy.depth) == (PROBE_ANCHOR.width, PROBE_ANCHOR.depth)
     ]
     half = SCORING_USD_PER_STAGE / 2
     quarter = SCORING_USD_PER_STAGE / 4
@@ -450,7 +445,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
 
 def report() -> Report:
     return Report(
-        title="Stabilized ScenePolicy on TLA and FDN",
+        title="Stabilized Policy on TLA and FDN",
         summary=(
             "W384l8-p4 led direct TLA play against v11 at 53.32% across both panels. "
             "W256l8-p4 led direct u500 play on FDN at 53.91%. "

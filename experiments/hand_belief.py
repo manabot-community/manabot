@@ -6,13 +6,11 @@ from dataclasses import dataclass
 from itertools import batched
 from pathlib import Path
 from time import perf_counter
-from typing import Literal
 
 import numpy as np
 import torch
 
 from experiments.deck_belief import play_and_record_closed_games, training_pools
-from experiments.tla_frontier import OBSERVATION, SMALL, model as frontier_model
 from experiments.tla_trophies import POOLS, ROOT, corpus_path
 from manabot.backends.torch.hand_prediction import (
     HandEncoding,
@@ -21,7 +19,6 @@ from manabot.backends.torch.hand_prediction import (
     save_hand_predictor,
 )
 from manabot.backends.torch.hand_prediction_fit import train_steps
-from manabot.backends.torch.policy import ObjectEncoder
 from manabot.belief.deck_belief import (
     UniformDeckBelief,
     deck_evidence,
@@ -44,9 +41,9 @@ from manabot.belief.hand_trajectories import (
     extract_hand_trajectory,
 )
 from manabot.belief.state import ViewerHistory
-from manabot.env.observation import ObservationSpace
+from manabot.env.decision_settings import DecisionSettings
 from manabot.infra.files import atomic_json
-from manabot.policy.spans import ObservationSelection
+from manabot.policy.rows import PolicyRows, PolicySpace
 from manabot.pools import PoolCorpus
 from manabot.sim.search.deck_worlds import closed_flat_mc_scores, hypothesized_worlds
 from manabot.verify.text_observation import keep_opening_hands
@@ -54,7 +51,7 @@ import managym
 from managym.decision import DecisionFrame, Observation
 from managym.recording import GameInputs
 
-LIVE_DIR = ROOT / "experiments/data/hand_belief/live_run"
+LIVE_DIR = ROOT / "experiments/data/hand_belief/heuristic"
 CHECKPOINT = "opponent-hand-predictor.safetensors"
 TURNS = ("1–3", "4–6", "7+")
 
@@ -81,7 +78,7 @@ def turn_bucket(turn: int) -> str:
 
 def journal_roots(
     games_dir: Path,
-    space: ObservationSpace,
+    space: PolicySpace,
     rng: np.random.Generator,
 ) -> Iterator[JournalTrajectory]:
     _, games = JournalCursor().read_new_games(games_dir)
@@ -110,7 +107,7 @@ def encode_roots(
     contexts = []
     definitions = None
     for chunk in batched(roots, 16):
-        rows = ObservationSelection.concatenate([root.observation for _, root in chunk])
+        rows = PolicyRows.concatenate([root.observation for _, root in chunk])
         encoded = model.encode_for_sampling(rows, definition_ids)
         contexts.append(encoded.context)
         # Every chunk covers the same scoring cards. Keep one catalog for all roots.
@@ -281,7 +278,6 @@ def live(
     *,
     games: int,
     steps: int,
-    policy: Literal["heuristic", "w64"],
     device: str,
     seed: int,
     out: Path,
@@ -293,7 +289,7 @@ def live(
     training_seed, evaluation_seed = np.random.SeedSequence(seed).spawn(2)
     train_rng = np.random.default_rng(training_seed)
     held_rng = np.random.default_rng(evaluation_seed)
-    space = ObservationSpace(OBSERVATION)
+    space = PolicySpace(DecisionSettings(max_actions=64, action_overflow="first-legal"))
     train_pools, _ = training_pools(corpus)
     held_pools = [pool for pool in corpus.pools if pool.split == "held_out"]
     if min(len(train_pools), len(held_pools)) < 2:
@@ -305,7 +301,6 @@ def live(
         train_pools,
         train_dir / "games.jsonl",
         num_games=games,
-        policy_kind=policy,
         seed=seed,
     )
     training_roots = []
@@ -318,9 +313,7 @@ def live(
     root_count = len(training_roots)
     print(f"Fitting on {root_count} roots from {training_games} games", flush=True)
     settings = HandBeliefTraining()
-    model = OpponentHandPredictor(
-        ObjectEncoder(space, settings.encoder_config(frontier_model(SMALL)))
-    ).to(device)
+    model = OpponentHandPredictor(settings.encoder_config(space), space).to(device)
     optimizer = torch.optim.AdamW(
         model.parameters(),
         lr=settings.learning_rate,
@@ -337,7 +330,6 @@ def live(
         held_pools,
         held_dir / "games.jsonl",
         num_games=held_out_games,
-        policy_kind=policy,
         seed=int(held_rng.integers(2**63)),
     )
     held = list(journal_roots(held_dir, space, held_rng))
@@ -363,7 +355,7 @@ def live(
             "seed": seed,
             "steps": steps,
             "device": device,
-            "policy": policy,
+            "policy": "heuristic",
             "train": train_stats,
             "held_out": held_stats,
             "training_roots": root_count,
@@ -393,12 +385,7 @@ def demo(checkpoint: Path, seed: int, device: str) -> None:
     basic_names = format_cards(fmt).padding_basics
     model = load_hand_predictor(checkpoint, device=device)
     hands = LearnedHandBelief(model)
-    config = model.observation_space.config
-    engine = managym.Env(
-        seed=seed,
-        decision_memory=bool(config.max_decision_records),
-        decision_memory_include_own=config.decision_memory_include_own,
-    )
+    engine = managym.Env(seed=seed)
     players = [
         managym.authored_deck_setup("ur-lessons-vs-gw-allies", key)
         for key in ("ur_lessons", "gw_allies")
@@ -465,7 +452,6 @@ def main(argv: list[str] | None = None) -> None:
     run.add_argument("--games", type=int, default=1200)
     run.add_argument("--steps", type=int, default=2000)
     run.add_argument("--device", default="mps")
-    run.add_argument("--policy", choices=("heuristic", "w64"), default="heuristic")
     run.add_argument("--seed", type=int, default=0)
     run.add_argument("--out", type=Path, default=LIVE_DIR)
     run.add_argument("--held-out-games", type=int, default=24)
@@ -496,7 +482,6 @@ def main(argv: list[str] | None = None) -> None:
         games=args.games,
         steps=args.steps,
         device=args.device,
-        policy=args.policy,
         seed=args.seed,
         out=args.out,
         held_out_games=args.held_out_games,

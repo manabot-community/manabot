@@ -1,4 +1,4 @@
-"""Score admitted positions in CPU children and retain deterministic reports."""
+"""Score admitted positions in worker processes and retain deterministic reports."""
 
 from collections import deque
 from collections.abc import Callable, Iterable, Sequence
@@ -10,7 +10,8 @@ from pathlib import Path
 
 from manabot.infra.files import atomic_json, exclusive_file_lock
 from manabot.infra.identity import file_sha256
-from manabot.policy.protocol import BackendName, BackendPolicy, InferenceScope
+from manabot.policy.inference import PolicyEvaluator
+from manabot.policy.protocol import BackendName
 from manabot.sim.child import ChildProcess
 from manabot.tactics.admission import Suite, SuitePosition
 from manabot.tactics.ladder import Band
@@ -21,7 +22,7 @@ from manabot.tactics.score import (
     DealResult,
     baseline_seeds,
     baseline_solver,
-    score_checkpoint,
+    checkpoint_solver,
     score_deal,
 )
 
@@ -89,78 +90,66 @@ def position_result(
     return PositionResult(
         position.key,
         position.category,
-        entry.admission.band,
+        entry.band,
         deals,
         failed,
         villain_hidden_cards=position.villain_hidden_cards,
     )
 
 
-@dataclass(frozen=True)
-class OpenCheckpoint:
-    policy: BackendPolicy
-    inference: InferenceScope
-
-
 def score_entry(
-    entry: SuitePosition, solver: Baseline | OpenCheckpoint
+    entry: SuitePosition, solver: Baseline | PolicyEvaluator
 ) -> PositionResult:
     position = entry.position
-    seed = entry.admission.seed
     try:
-        if isinstance(solver, str):
-            setup = matchup(position)
-            deals = tuple(
-                score_deal(
-                    position, seed, setup, baseline_solver(solver, position, trial)
-                )
-                for trial in baseline_seeds(solver, seed)
+        setup = matchup(position)
+        players = (
+            (
+                baseline_solver(solver, position, trial)
+                for trial in baseline_seeds(solver, entry.seed)
             )
-        else:
-            deals = (score_checkpoint(position, seed, solver.policy, solver.inference),)
+            if isinstance(solver, str)
+            else (checkpoint_solver(solver, setup),)
+        )
+        deals = tuple(
+            score_deal(position, entry.seed, setup, player, bottom=entry.bottom)
+            for player in players
+        )
     except (ValueError, RuntimeError, OSError) as error:
         return position_result(entry, failed=error_message(error))
     return position_result(entry, deals=deals)
 
 
 def score_worker(connection: Connection, backend_name: BackendName) -> None:
-    """Score `(solver, entry)` jobs until the parent closes the connection.
+    """Jobs arrive in checkpoint order. Cache one evaluator or its load failure."""
+    from manabot.backends.inference import load_evaluator
 
-    The child keeps the last checkpoint it opened and one inference scope on
-    it, so a pool that receives jobs in checkpoint order loads each checkpoint
-    and caches its card programs at most once per worker. The scope closes
-    when the next checkpoint opens or the worker exits. A checkpoint that
-    fails to open fails every job naming it.
-    """
-    from manabot.backends import resolve
-
-    opened: tuple[Path, OpenCheckpoint | str] | None = None
-    scope = ExitStack()
-    try:
-        while True:
+    opened: tuple[Path, PolicyEvaluator | str] | None = None
+    while True:
+        try:
+            solver, entry = connection.recv()
+        except EOFError:
+            return
+        if isinstance(solver, str):
+            connection.send(score_entry(entry, solver))
+            continue
+        if opened is None or opened[0] != solver:
+            opened = None
             try:
-                solver, entry = connection.recv()
-            except EOFError:
-                return
-            if isinstance(solver, str):
-                connection.send(score_entry(entry, solver))
-                continue
-            if opened is None or opened[0] != solver:
-                scope.close()
-                try:
-                    policy, _space = resolve(backend_name).load_policy(solver)
-                    inference = scope.enter_context(policy.inference_scope())
-                    opened = (solver, OpenCheckpoint(policy, inference))
-                except Exception as error:
-                    scope.close()
-                    opened = (solver, error_message(error))
-            player = opened[1]
-            if isinstance(player, str):
-                connection.send(position_result(entry, failed=player))
-            else:
-                connection.send(score_entry(entry, player))
-    finally:
-        scope.close()
+                opened = (
+                    solver,
+                    load_evaluator(
+                        solver,
+                        "float32",
+                        device="mlx" if backend_name == "mlx" else "cpu",
+                    ),
+                )
+            except Exception as error:
+                opened = (solver, error_message(error))
+        if isinstance(opened[1], str):
+            connection.send(position_result(entry, failed=opened[1]))
+        else:
+            connection.send(score_entry(entry, opened[1]))
 
 
 ScoreJob = tuple[SolverSpec, SuitePosition]
@@ -169,7 +158,7 @@ ScoreJob = tuple[SolverSpec, SuitePosition]
 def collect_scores(
     jobs: Sequence[ScoreJob], *, workers: int, backend: BackendName
 ) -> tuple[PositionResult, ...]:
-    """Score jobs on one pool of CPU children, handing each idle child the next job.
+    """Score jobs on one pool of children, handing each idle child the next job.
 
     Each result depends only on its job, so dispatch order never changes a score.
     """
@@ -288,6 +277,7 @@ def format_rate(rate: float | None) -> str:
 
 
 def render_report(result: SuiteResult) -> str:
+    device = "Metal" if result.backend == "mlx" else "CPU"
     lines = [
         "# Tactics suite",
         "",
@@ -299,7 +289,7 @@ def render_report(result: SuiteResult) -> str:
         "",
         f"{len(result.positions)} positions · subset `{result.subset}` · suite `{result.identity}`",
         "",
-        f"Solver `{result.solver}` · closed decklists · refuting villain · CPU"
+        f"Solver `{result.solver}` · closed decklists · refuting villain · {device}"
         + (f" ({result.backend})" if result.backend is not None else ""),
     ]
     if result.checkpoint_sha256 is not None:

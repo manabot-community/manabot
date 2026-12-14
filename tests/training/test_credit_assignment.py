@@ -6,7 +6,7 @@ Each marker is a distinct acting-viewer observation, never a hidden-state input.
 """
 
 from collections.abc import Iterator
-import json
+from dataclasses import asdict
 from typing import Literal
 
 import numpy as np
@@ -19,14 +19,14 @@ from manabot.backends.torch.collection import (
     CollectionSession as TorchCollectionSession,
 )
 from manabot.backends.torch.learner import Learner
-from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.policy import Inference, Policy
 from manabot.backends.torch.rollout import AdmittedRollout
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace, encode_policy_batch
 from manabot.eval.behaviour import CastTiming, Play
-from manabot.infra.config import ModelConfig, RewardConfig
+from manabot.infra.config import RewardConfig
+from manabot.policy.input import input_columns
 from manabot.policy.prepare import Prepared
-from manabot.policy.spans import BatchRow, ObservationSelection
+from manabot.policy.rows import PolicyRows
 from manabot.training.learning import BatchClosure, DampedPolicyLearning, Kickstart
 from manabot.training.rollout.actions import ActionRows, PackedActions
 from manabot.training.rollout.collection import (
@@ -41,16 +41,13 @@ from manabot.training.update_metrics import metric_row
 from manabot.training.updates.damped_policy import update_damped_iteration
 from manabot.training.updates.selection import select_sources, source_diagnostics
 from manabot.training.updates.targets import compute_batch_targets
-import managym
-from managym import SlotLoad
+from manabot.verify.text_observation import priority_root
 from managym.enums import (
-    ActionEnum as Action,
-    ActionSpaceEnum as Space,
     PhaseEnum as Phase,
 )
 from managym.replay import RecordedDecision
-from tests.fixtures.rollout_arrays import trajectory_field, trajectory_rows
-from tests.fixtures.scripted_decisions import marked_rows
+from tests.fixtures.rollout_inputs import OutcomeConfig
+from tests.fixtures.scripted_decisions import ScriptedGames
 
 Kind = Literal["scalar", "categorical_wdl"]
 Seats = Literal["one", "both"]
@@ -92,13 +89,17 @@ def one_thread() -> Iterator[None]:
     torch.set_num_threads(previous)
 
 
-class TableAgent(ActorCritic):
+class TableAgent(Policy):
     """Independent logits per visible marker make per-row gradients inspectable."""
 
     def __init__(self, kind: Kind, *, opposite: bool = False) -> None:
-        super().__init__(
-            ObservationSpace(),
-            ModelConfig(attention_on=False, hidden_dim=4, value_kind=kind),
+        super().__init__(16, 2, depth=1)
+        if kind == "categorical_wdl":
+            self.config = OutcomeConfig(**asdict(self.config))
+        self.turn_kind = next(
+            i
+            for i, (_, fields) in enumerate(input_columns(False))
+            if fields[0][0] == "turn"
         )
         p = torch.tensor(
             [DISTRIBUTIONS.get(i % 20, [0.3, 0.3, 0.4]) for i in range(80)]
@@ -109,87 +110,19 @@ class TableAgent(ActorCritic):
             p.log() if kind == "categorical_wdl" else (p[:, 2] - p[:, 0])[:, None]
         )
         # A large padded logit must get exactly zero probability and gradient.
-        logits = torch.full(
-            (80, self.observation_space.shapes["actions_valid"][0]), 900.0
-        )
+        logits = torch.full((80, self.observation_space.settings.max_actions), 900.0)
         logits[:, :2] = torch.tensor([0.25, 0.75]).log()
         self.offers = torch.nn.Parameter(logits)
 
-    def forward_distribution(self, obs: Prepared[Tensor]) -> tuple[Tensor, Tensor]:
-        index = obs.agent_player[:, 0, 0].long()
+    def forward_distribution(
+        self, obs: Prepared[Tensor], *, inference: Inference | None = None
+    ) -> tuple[Tensor, Tensor]:
+        # Undo the native count encoding for our scripted turn marker.
+        index = (
+            torch.expm1(10 * obs.graph.node_values[self.turn_kind][:, 0]).round().long()
+        )
         return self.offers[index].masked_fill(~obs.legal, -torch.inf), self.predictions[
             index
-        ]
-
-
-class CreditGames:
-    """Two unequal games; native seat swaps leave the visible sequence fixed.
-
-    Stream 0: A,A,B,A,B; stream 1: B,A,B. B wins. Reset can
-    start a draw game. Buffers deliberately contain unrelated native rewards.
-    """
-
-    skip_trivial = True
-
-    def __init__(
-        self,
-        collector: Collector,
-        *,
-        swapped: bool = False,
-        draw: bool = False,
-        truncated: bool = False,
-    ) -> None:
-        self.buffers = collector._buffers
-        self.space = collector.observation_space
-        self.sequences = [(0, 0, 1, 0, 1), (1, 0, 1)]
-        self.positions = [0, 0]
-        self.episodes = [0, 0]
-        self.swapped = int(swapped)
-        self.draw = draw
-        self.truncated = truncated
-
-    def observation_rows(self) -> list[BatchRow]:
-        return marked_rows(
-            self.space,
-            [
-                20 * e + 10 * i + p
-                for i, (e, p) in enumerate(
-                    zip(self.episodes, self.positions, strict=True)
-                )
-            ],
-            [1 if p == 1 else 2 for p in self.positions],
-        )
-
-    def load_slots_into_buffers(self, requests: list[SlotLoad]) -> None:
-        for request in requests:
-            self.positions[request.slot] = 0
-            self.episodes[request.slot] += 1
-
-    def _acting_player_clocks(self, slots: list[int]) -> list[list[int]]:
-        return [[1, 0, 1] for _ in slots]
-
-    def current_agent_indices(self) -> list[int]:
-        return [
-            (seats[pos] ^ self.swapped) if pos < len(seats) else -1
-            for seats, pos in zip(self.sequences, self.positions, strict=True)
-        ]
-
-    def step_into_buffers(self, actions: list[int], active: list[bool]) -> None:
-        self.buffers["terminated"].fill(0)
-        self.buffers["truncated"].fill(0)
-        self.buffers["rewards"].fill(37)  # never a source of learner credit
-        for row, enabled in enumerate(active):
-            if not enabled:
-                continue
-            assert 0 <= actions[row] < (1 if self.positions[row] == 1 else 2)
-            self.positions[row] += 1
-            if self.positions[row] == len(self.sequences[row]):
-                self.buffers["truncated" if self.truncated else "terminated"][row] = 1
-
-    def get_last_info(self) -> list[dict[str, int]]:
-        return [
-            {} if self.draw or e >= 1 else {"winner_index": 1 ^ self.swapped}
-            for e in self.episodes
         ]
 
 
@@ -216,16 +149,14 @@ def collector_for(
         games_per_stream=games,
         numerics=TorchCollectionSession(device="cpu", seed=0, precision="float32"),
     )
-    collector._env = CreditGames(
+    collector._env = ScriptedGames(
         collector, swapped=swapped, draw=draw, truncated=truncated
     )
     return collector
 
 
 def markers(batch: RolloutBatch) -> list[int]:
-    return (
-        trajectory_field(batch, "agent_player")[..., 0, 0].astype(int).ravel().tolist()
-    )
+    return batch.observation_selection.turns.tolist()
 
 
 def learning(**changes: object) -> DampedPolicyLearning:
@@ -282,9 +213,9 @@ def test_complete_game_targets_and_actual_loss_gradients(
         atol=1e-7,
     )
     selected_logs = np.take_along_axis(
-        trajectory_rows(batch).log_probabilities, batch.actions[..., None], -1
+        batch.action_data.unpack_logs(np.arange(len(ids))), batch.actions, -1
     )
-    np.testing.assert_array_equal(batch.logprobs, selected_logs[..., 0])
+    np.testing.assert_array_equal(batch.logprobs, selected_logs)
 
     # Hooks capture gradients before clipping/Adam. Rows have independent
     # parameters, so prior minibatches cannot change later predictions.
@@ -338,12 +269,14 @@ def test_kickstart_adds_teacher_gradient_on_fixed_rollout() -> None:
     batch = collect(collector, student, 1)
     ids = markers(batch)
     trainer = Learner(student, "cpu", minibatch_rows=len(ids))
-    rule = learning(kickstart=Kickstart(policy_weight=0.5, fade_updates=1))
+    rule = learning(kickstart=Kickstart(policy_weight=0.5, fade_transitions=1))
 
     gradients = []
     hook = student.offers.register_hook(gradients.append)
     try:
-        result = update_damped_iteration(trainer, batch, rule, 1, teacher=teacher)
+        result = update_damped_iteration(
+            trainer, batch, rule, 1, teacher=teacher, learner_transitions=0
+        )
     finally:
         hook.remove()
 
@@ -374,9 +307,7 @@ def test_exact_quota_uses_same_player_paused_value_and_resamples(
     # Stream 1 has taken 10,12 and terminated. Its parked terminal value is irrelevant.
     assert markers(batch) == [0, 10, 1, 12]
     np.testing.assert_array_equal(batch.dones, [[False, False], [False, True]])
-    np.testing.assert_array_equal(
-        batch.next_obs.project("agent_player")[:, 0, 0], [3, 13]
-    )
+    np.testing.assert_array_equal(batch.next_obs.turns, [3, 12])
     assert not any(collector._pending) and not any(collector._streams)
     trainer = Learner(agent, "cpu", minibatch_rows=collector.num_envs)
     targets = compute_batch_targets(
@@ -402,7 +333,7 @@ def test_exact_quota_uses_same_player_paused_value_and_resamples(
     assert markers(second)[0] == 3
     assert second.values[0, 0] == pytest.approx(-0.5)
     np.testing.assert_allclose(
-        np.exp(trajectory_rows(second).log_probabilities[0, 0, :2]), [0.8, 0.2]
+        np.exp(second.action_data.unpack_logs(np.array([0]))[0, :2]), [0.8, 0.2]
     )
 
 
@@ -515,60 +446,42 @@ def test_filter_retains_negative_credit_and_critic_coverage(
 def test_cast_timing_metrics_agree_with_replay_offers() -> None:
     agent = TableAgent("scalar")
     space = agent.observation_space
-    env = managym.Env(seed=3)
-    env.reset(Match().to_rust())
-    opening = env.observation_for_player(0)
-    cast, passing = Action.PRIORITY_CAST_SPELL, Action.PRIORITY_PASS_PRIORITY
+    env = priority_root(("Opt",), ("Island",))
+    # Pass through both main phases and combat, then into the opponent's turn.
+    # Score the same opening in three ways to check both sampled actions.
     cases = [
-        (True, Phase.PRECOMBAT_MAIN, (cast, passing), 1, -0.75),
-        (True, Phase.PRECOMBAT_MAIN, (cast, passing), 1, 0.25),
-        (True, Phase.PRECOMBAT_MAIN, (cast, passing), 0, 0.875),
-        (True, Phase.POSTCOMBAT_MAIN, (cast, passing), 1, -0.125),
-        (False, Phase.COMBAT, (cast, passing), 1, 0.5),
-        (True, Phase.COMBAT, (cast, passing), 1, -1.0),
-        (True, Phase.PRECOMBAT_MAIN, (Action.PRIORITY_PLAY_LAND, passing), 1, 1.0),
-        (True, Phase.POSTCOMBAT_MAIN, (cast, Action.PRIORITY_ACTIVATE_ABILITY), 0, 1.0),
+        (True, Phase.PRECOMBAT_MAIN, 1, -0.75),
+        (True, Phase.PRECOMBAT_MAIN, 1, 0.25),
+        (True, Phase.PRECOMBAT_MAIN, 0, 0.875),
+        (True, Phase.POSTCOMBAT_MAIN, 1, -0.125),
+        (False, Phase.COMBAT, 1, 0.5),
+        (True, Phase.COMBAT, 1, -1.0),
     ]
     play = Play()
     play.start([])
-    observations = []
-    for is_active, phase, offers, chosen, _ in cases:
-        view = json.loads(opening.toJSON())
-        view["agent"]["is_active"] = is_active
-        view["agent"]["life"] = 20
-        view["opponent"]["is_active"] = not is_active
-        view["turn"]["active_player_id"] = int(not is_active)
-        view["turn"]["phase"] = int(phase)
-        view["action_space"] = {
-            "type": Space.PRIORITY,
-            "actions": [
-                {
-                    "type": offer,
-                    "mode_index": None,
-                    "continuation_index": None,
-                    "ability_index": None,
-                    "declared": None,
-                    "focus": [],
-                }
-                for offer in offers
-            ],
-        }
-        obs = managym.Observation.from_json(json.dumps(view))
+    decisions = {}
+    for _ in range(32):
+        viewer = env.current_agent_index()
+        obs = env.observation_for_player(viewer)
+        if viewer == 0 and env.action_count() == 2:
+            decisions.setdefault(
+                (obs.agent.is_active, int(obs.turn.phase)), (obs, space.encode(env))
+            )
+        if (False, Phase.COMBAT) in decisions:
+            break
+        env.step(env.action_count() - 1)
+    rows = []
+    for active, phase, chosen, _ in cases:
+        obs, inputs = decisions[active, phase]
         play.decision(RecordedDecision(0, obs, chosen, None))
-        observations.append(obs)
+        rows.append(inputs)
     assert play.seats[0].cast_timing == CastTiming(
         main1_offers=3, main1_casts=1, main2_offers=1, opponent_turn_offers=1
     )
 
-    # The rollout interleaves observations from different native source batches.
-    sources = [
-        encode_policy_batch(space, observations[offset::2]) for offset in range(2)
-    ]
-    selection = ObservationSelection(
-        space, tuple((sources[row % 2], row // 2) for row in range(len(cases)))
-    )
-    actions = np.array([chosen for _, _, _, chosen, _ in cases]).reshape(-1, 1)
-    logs = np.full((len(cases), space.config.max_actions), -np.inf, dtype=np.float32)
+    selection = PolicyRows.concatenate(rows)
+    actions = np.array([chosen for _, _, chosen, _ in cases]).reshape(-1, 1)
+    logs = np.full((len(cases), space.settings.max_actions), -np.inf, dtype=np.float32)
     logs[:, :2] = -np.log(2.0)
     batch = RolloutBatch(
         observation_selection=selection,
@@ -627,7 +540,7 @@ def test_off_policy_actions_never_enter_batch_or_receive_gradients(
         games_per_stream=1,
         numerics=TorchCollectionSession(device="cpu", seed=0, precision="float32"),
     )
-    collector._env = CreditGames(collector)
+    collector._env = ScriptedGames(collector)
     batch = collect(collector, agent, 1)
     assert markers(batch) == [0, 1, 3, 10, 12]
     trainer = Learner(agent, "cpu", minibatch_rows=collector.num_envs)

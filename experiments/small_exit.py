@@ -1,7 +1,7 @@
-"""Small-model Scene ExIt vs pure-RL on closed-deck TLA trophy self-play.
+"""Small-model ExIt vs pure-RL on closed-deck TLA trophy self-play.
 
 Design and run a four-stage trial on a compact `w160l8-p4` RMSNorm+SwiGLU
-Transformer Scene policy (5.78M params, 5x32 BF16-aligned heads, `ema=0.99`
+Transformer policy (5.78M params, 5x32 BF16-aligned heads, `ema=0.99`
 with warmup):
 
 1. `anchor`: Train two independent warm `u400` anchors (`81001`, `81002`)
@@ -16,11 +16,6 @@ with warmup):
 4. `evaluate`: Score `0h..6h` curves vs `native-v4` and `2h/4h/6h` direct
    head-to-head on held-out closed-deck TLA deals (64 deals/pair; 128 deals
    at the 6h endpoint).
-
-Execution of Stages 2-3 requires sibling task `15c5b2` (Scene search parity)
-and the ExIt throughput prerequisites from `04d456` (persistent rollout
-`VectorEnv`, Rust parallel determinization, `rollout_mana_payment="auto"`,
-`checkpoint_every_seconds`) to land on `main` first.
 
     uv run etude check experiments/small_exit.py
     uv run etude check experiments/small_exit.py --stage probe --fixture
@@ -51,19 +46,18 @@ from etude.spec import Input, Variable
 from etude.stopping import Stopped
 from etude.train.tracking import TrainingRun, track
 import numpy as np
-from pydantic import Field
+from pydantic import ConfigDict, Field
 import torch
 
 from manabot.backends.torch import runtime
-from manabot.env.decision_settings import DecisionSettings
 from manabot.eval import tla_trophy_deals
 from manabot.eval.card_metrics import CARD_ROLLUPS
 from manabot.experiment.setup import machine_setup
 from manabot.infra.config import validate_training_head_width
 from manabot.infra.files import atomic_json
+from manabot.policy.config import PolicyConfig
 from manabot.recipes import tla_trophy
 from manabot.recipes.builders import gray_ogre_self_play
-from manabot.scene.config import SceneConfig
 from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.training.learning import DampedPolicyLearning
 from manabot.training.loops.search_exit import (
@@ -97,10 +91,7 @@ ARMS: tuple[Arm, ...] = get_args(Arm)
 SEEDS: tuple[int, ...] = (81001, 81002)
 PROBE_SEED = 81001
 
-# Compact BF16-eligible Scene architecture: 5.78M params (4.9x smaller than
-# v11-w384l8), sitting right at BF16_MIN_HIDDEN_DIM=160 with 5x32 FlashAttention
-# heads, RoPE, card_frames=False, and RMSNorm + SwiGLU.
-MODEL = SceneConfig(
+MODEL = PolicyConfig(
     width=160,
     heads=5,
     depth=8,
@@ -243,11 +234,12 @@ def anchor_input(seed: int) -> Input:
 
 
 class Config(tla_trophy.Config):
+    model_config = ConfigDict(validate_by_name=True, serialize_by_alias=True)
+
     stage: Literal["anchor", "probe", "train"] = "anchor"
     arm: Arm = "pure-rl"
     fixture: bool = False
-    scene: SceneConfig = MODEL
-    # Combat edits require legacy v11 observation columns; keep disabled for Scene.
+    policy: PolicyConfig = Field(default=MODEL, alias="scene")
     combat_probe_every: int = 0
     updates: int = Field(default=ANCHOR_UPDATE, ge=1)
     checkpoint_every: int = Field(default=ANCHOR_CHECKPOINT_EVERY, ge=1)
@@ -267,7 +259,10 @@ def _fork_rates(base: SelfPlay) -> tuple[float, float]:
     """Hold the parent's standing LR and tau at ANCHOR_UPDATE + 1 across all arms."""
     learning = base.learning
     assert isinstance(learning, DampedPolicyLearning)
-    return learning.rates(ANCHOR_UPDATE + 1)
+    return learning.rates(
+        ANCHOR_UPDATE + 1,
+        learner_transitions=ANCHOR_UPDATE * tla_trophy.REFERENCE_TRANSITIONS_PER_UPDATE,
+    )
 
 
 def settings(config: Config) -> SelfPlay:
@@ -276,10 +271,7 @@ def settings(config: Config) -> SelfPlay:
         assert base.match is not None
         return base.model_copy(
             update={
-                "model": None,
-                "observation": None,
-                "decisions": DecisionSettings.from_config(base.v11_observation),
-                "scene": SceneConfig(
+                "policy": PolicyConfig(
                     width=32,
                     heads=2,
                     depth=2,
@@ -310,10 +302,8 @@ def settings(config: Config) -> SelfPlay:
             }
         )
 
-    base = tla_trophy.settings(config, scene=config.scene)
+    base = tla_trophy.settings(config, policy=config.policy)
     if config.stage == "anchor":
-        # Full standing tla-v3 schedule (4,000-step IterationSchedule, ema=0.99
-        # with warmup). Export learner milestones so raw, EMA, and Adam are archived.
         return base.model_copy(
             update={
                 "checkpoint_weights": "raw",
@@ -331,10 +321,10 @@ def settings(config: Config) -> SelfPlay:
         update={
             "learning": learning.model_copy(
                 update={
-                    "iteration_schedule": None,
+                    "decision_schedule": None,
                     "learning_rate_min": parent_lr,
                     "learning_rate_max": parent_lr,
-                    "warmup_updates": 5,
+                    "warmup_transitions": 5 * (learning.minibatch_rows or 256),
                     "tau_scale": parent_tau,
                     "tau_power": 0.0,
                 }
@@ -342,7 +332,7 @@ def settings(config: Config) -> SelfPlay:
             "checkpoint_every": config.checkpoint_every,
             "checkpoint_weights": "raw",
             # Keep learner milestone on pure-rl so its 6h endpoint (~u1200-1600)
-            # doubles as a free mature Scene anchor for optional follow-up cohorts.
+            # doubles as a free mature anchor for optional follow-up cohorts.
             "checkpoint_learner": config.arm == "pure-rl",
         }
     )
@@ -356,7 +346,7 @@ def _dynamo_unique_graphs() -> int:
 
 
 def _run_probe(config: Config, run: TrainingRun) -> None:
-    """Measure pure-RL and Scene ExIt throughput, phases, memory, and GPU util."""
+    """Measure pure-RL and ExIt throughput, phases, memory, and GPU util."""
     base = settings(config)
     if not config.fixture:
         base = base.model_copy(update={"pretrained": run.input("anchor.safetensors")})
@@ -374,7 +364,7 @@ def _run_probe(config: Config, run: TrainingRun) -> None:
         device_settings(base),
         game_attempts(base, run, log_counts) as (_, record_attempt, _),
     ):
-        # Untimed warmup compiles both pure-RL and Scene ExIt graphs before timing.
+        # Untimed warmup compiles both pure-RL and ExIt graphs before timing.
         warm_rng = np.random.default_rng(run.seed)
         warm_learner, warm_ema = create(base, seed=run.seed)
         warm_counts = Counts()
@@ -1044,7 +1034,7 @@ def report() -> Report:
             "Compact w160l8-p4 Scene pure-RL climbed from 46.3% to 68.6% vs "
             "native-v4 in 6 active hours (2 seeds, 17,408 replay-verified games). "
             "Both ExIt arms collapsed (exit-pure 6.2%, exit-hybrid 27.9% H2H vs "
-            "pure-RL), but a SceneRows.turns bug (now fixed) cut every end-of-turn "
+            "pure-RL), but a PolicyRows.turns bug (now fixed) cut every end-of-turn "
             "rollout to 1 ply, so the ExIt question stays open. Unsearched-state "
             "forgetting and alpha=0.02 entropy drift need fixing before a replication."
         ),
@@ -1052,7 +1042,7 @@ def report() -> Report:
         tags=("scene", "search", "expert-iteration", "tla", "defect"),
         revisit=(
             "clean Stage 2 + Stage 3 replication on the existing u400 anchors after "
-            "the SceneRows.turns fix (and deciding whether to anchor unsearched states "
+            "the PolicyRows.turns fix (and deciding whether to anchor unsearched states "
             "or lower alpha in search_exit)",
             "mature u1402/u1446 pure-rl endpoints already saved in R2 if u400 true "
             "end-of-turn ExIt shows positive lift",
@@ -1068,7 +1058,7 @@ def report() -> Report:
             title="Held-out TLA vs native-v4 (hourly active time)",
             caption=(
                 "Compact w160l8-p4 pure-RL rose from 46.3% to 68.6% over 6 active "
-                "hours across both seeds; SceneRows.turns truncated ExIt rollouts "
+                "hours across both seeds; PolicyRows.turns truncated ExIt rollouts "
                 "to 1 ply, causing immediate collapse."
             ),
             matches=tuple(Matches(tag=f"{h}h-native") for h in range(ACTIVE_HOURS + 1)),

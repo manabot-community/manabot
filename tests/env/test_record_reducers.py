@@ -8,7 +8,7 @@ from typing import Any, Never
 
 import pytest
 
-from manabot.env.observation import ObservationSpace, step_buffers
+from manabot.policy.rows import step_buffers
 import managym
 from managym.card_capture import CapturedCards
 from managym.decision import Command, DecisionFrame
@@ -66,7 +66,7 @@ def test_isolated_opening_failure_is_recorded_at_reset(
         journal_path=journal,
         reducers=[Choices()],
     )
-    vector.set_observation_layout(step_buffers(2), layout=ObservationSpace().layout)
+    vector.set_step_outcomes(step_buffers(2))
     native = vector.native
     setup = mountain_duel()
     policies = ("heuristic:64", "agent")
@@ -178,7 +178,7 @@ def test_isolated_step_failure_retains_slot_evidence(
         journal_path=journal,
         record_fraction=record_fraction,
     )
-    vector.set_observation_layout(step_buffers(2), layout=ObservationSpace().layout)
+    vector.set_step_outcomes(step_buffers(2))
     setup = mountain_duel()
     try:
         vector.reset_each_into_buffers([setup, setup])
@@ -243,7 +243,7 @@ def test_isolated_step_failure_retains_slot_evidence(
 
 def test_boundaryless_snapshot_replays_isolated_failure_beside_siblings() -> None:
     vector = RecordedVectorEnv(num_envs=3, seed=7, record_in_memory=True)
-    vector.set_observation_layout(step_buffers(3), layout=ObservationSpace().layout)
+    vector.set_step_outcomes(step_buffers(3))
     setup = mountain_duel()
     try:
         vector.reset_each_into_buffers([setup, setup, setup])

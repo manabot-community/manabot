@@ -1,10 +1,8 @@
 """Resolve paired deals and play each wave on its selected policy devices."""
 
-from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import closing
 from dataclasses import dataclass, replace
-from functools import cache
 from pathlib import Path
 import resource
 import sys
@@ -20,7 +18,6 @@ from manabot.eval.agent_loader import (
 )
 from manabot.eval.agents import (
     PolicyCache,
-    match_checkpoints,
     resident_policies,
 )
 from manabot.eval.pairing import PairingSpec
@@ -180,40 +177,30 @@ def play_deals[C: MatchConfig](
     slots: int = VECTOR_SLOTS,
     replay_workers: int = REPLAY_WORKERS,
 ) -> BatchReport:
-    """Resolve deals and group them by the requested or automatically selected device."""
+    """Resolve the device once for all policies in this batch."""
     batch = resolve_pairings(matches, emit, spec_for)
     if policies is not None:
         return play_resolved(
             batch, emit, policies=policies, slots=slots, replay_workers=replay_workers
         )
 
-    target_for = cache(select_device)
-    groups: dict[EvalTarget, Batch[C]] = defaultdict(list)
-    for match, spec in batch:
-        try:
-            target = target_for(device, checkpoints=match_checkpoints(match))
-        except Exception as error:
+    if not batch:
+        return combine_reports([])
+    try:
+        target = select_device(device)
+    except Exception as error:
+        for match, _ in batch:
             emit(match, error)
-        else:
-            groups[target].append((match, spec))
-
-    reports: list[BatchReport] = []
-    for target, group in groups.items():
-        execution = {
+        return replace(combine_reports([]), matches=len(batch))
+    return play_resolved(
+        batch,
+        emit,
+        policies=policies_for(target),
+        slots=slots,
+        replay_workers=replay_workers,
+        execution={
             **process_fingerprints(),
             "backend": "mlx" if target == "mlx" else "torch",
             "device": "mps" if target == "mlx" else target,
-        }
-
-        reports.append(
-            play_resolved(
-                group,
-                emit,
-                policies=policies_for(target),
-                slots=slots,
-                replay_workers=replay_workers,
-                execution=execution,
-            )
-        )
-    # Resolved matches that fail device selection still reached admission.
-    return replace(combine_reports(reports), matches=len(batch))
+        },
+    )

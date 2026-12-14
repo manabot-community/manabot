@@ -76,9 +76,9 @@ def profiles() -> dict[str, np.ndarray]:
     }
 
 
-def weights(plan, update=None, *, learner_transitions=None):
+def weights(plan, learner_transitions):
     values = active_group_weights(
-        plan.schedule, update, learner_transitions=learner_transitions
+        plan.schedule, learner_transitions=learner_transitions
     )
     return {
         (group.population, group.depth): share
@@ -99,11 +99,26 @@ def assert_factorial(sets, guilds, both, **clock):
     assert weights(both, **clock) == pytest.approx(expected)
 
 
-def test_all_arms_are_factorial_at_every_update_and_share_the_tail(profiles) -> None:
-    with pytest.warns(DeprecationWarning, match="0.4.0"):
-        flat, sets, guilds, both = (
-            build_2x2_curriculum(arm, profiles, updates=600) for arm in ARMS
+def test_piecewise_smoke_samples_the_full_experiment_schedule(profiles) -> None:
+    from experiments import curriculum_2x2
+
+    job = next(
+        job for job in curriculum_2x2.training_jobs() if job.name == "expand-piecewise"
+    )
+    assert job.smoke is not None
+    full = curriculum_2x2.curriculum(job.config, profiles)
+    smoke = curriculum_2x2.curriculum(job.smoke, profiles)
+    assert smoke.groups == full.groups
+    for completed in (0, 100, 101, 110, 205, 310):
+        assert weights(smoke, completed * 2) == pytest.approx(
+            weights(full, completed * 256 * 64)
         )
+
+
+def test_all_arms_are_factorial_at_every_decision_and_share_the_tail(profiles) -> None:
+    flat, sets, guilds, both = (
+        build_2x2_curriculum(arm, profiles, transitions=600) for arm in ARMS
+    )
     assert [len(plan.groups) for plan in (flat, sets, guilds, both)] == [4, 4, 16, 13]
     assert flat.guild_order[0] == "UW"
     assert {plan.guild_order for plan in (flat, sets, guilds, both)} == {
@@ -124,7 +139,7 @@ def test_all_arms_are_factorial_at_every_update_and_share_the_tail(profiles) -> 
     assert weights(both, 210) == {(s, 6): 1 / 3 for s in ("FDN", "VOW", "FRA")}
     assert weights(both, 300) == weights(both, 210)
     for update in range(1, 601):
-        assert_factorial(sets, guilds, both, update=update)
+        assert_factorial(sets, guilds, both, learner_transitions=update)
     for plan in (flat, sets, guilds, both):
         assert plan.schedule.same_group_prob == 1.0
         assert weights(plan, 310) == weights(flat, 600)
@@ -176,9 +191,6 @@ def test_decision_arms_match_at_each_blend_knot(profiles, window) -> None:
 @pytest.mark.parametrize(
     "args",
     [
-        {},
-        {"updates": 600, "transitions": 600},
-        {"updates": 600, "blend_transitions": 0},
         {"transitions": 5},
         {"transitions": 6, "blend_transitions": -1},
         {"transitions": 17, "blend_transitions": 3},

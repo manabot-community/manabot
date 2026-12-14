@@ -17,8 +17,6 @@ from manabot.backends.torch.hand_prediction_fit import (
     create_hand_prediction_trainer,
     train_steps,
 )
-from manabot.backends.torch.policy import ObjectEncoder
-from manabot.backends.torch.runtime import create_policy
 from manabot.belief.deck_belief import format_cards
 from manabot.belief.deck_gameplay import JournalCursor
 from manabot.belief.deck_hypothesis import DeckBeliefTraining
@@ -43,12 +41,12 @@ from manabot.belief.hand_training import (
     save_hand_buffer,
 )
 from manabot.belief.hand_trajectories import HandTrajectoryRoot, extract_hand_trajectory
-from manabot.env.memory_store import gather_memory
-from manabot.env.observation import ObservationSpace, encode_policy_batch
-from manabot.infra.config import MatchConfig, ModelConfig, ObservationConfig
+from manabot.env.decision_settings import DecisionSettings
+from manabot.infra.config import MatchConfig
 from manabot.infra.run_settings import RunSettings
 from manabot.policy.checkpoint import read_safetensors, write_safetensors
-from manabot.policy.spans import ObservationSelection
+from manabot.policy.config import PolicyConfig
+from manabot.policy.rows import PolicyRows, PolicySpace
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import Learning
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, self_play
@@ -149,27 +147,14 @@ def test_journal_resume_reads_backlog_before_new_shard(tmp_path: Path) -> None:
     assert [game.seed for _, game, _ in games] == [2, 3]
 
 
-@pytest.mark.parametrize("memory", [False, True])
+@pytest.mark.parametrize("card_frames", [False, True])
 def test_train_and_load_predictor_through_native_rows(
-    tmp_path: Path, memory: bool
+    tmp_path: Path, card_frames: bool
 ) -> None:
     rng = np.random.default_rng(7)
-    observation = ObservationConfig(
-        max_decision_records=512 if memory else 0,
-        max_decision_references=8192 if memory else 0,
-        max_decision_reference_details=8192 if memory else 0,
-        max_decision_members=16384 if memory else 0,
-    )
-    space = ObservationSpace(observation)
-    config = HandBeliefTraining(hidden_dim=32).encoder_config(
-        ModelConfig(
-            world=managym.WORLD_SETUP,
-            decision_memory="gru" if memory else "none",
-            policy_film=memory,
-            stream_norm=True,
-            definition_names=memory,
-        ),
-    )
+    observation = DecisionSettings(max_actions=64, action_overflow="first-legal")
+    space = PolicySpace(observation, card_frames)
+    config = HandBeliefTraining(hidden_dim=32).encoder_config(space)
     game = closed_game()
     trajectory = extract_hand_trajectory(
         game,
@@ -194,16 +179,8 @@ def test_train_and_load_predictor_through_native_rows(
         np.testing.assert_array_equal(
             original.conditions.counts, copy.conditions.counts
         )
-        assert (
-            original.observation.batch.to_bytes() == copy.observation.batch.to_bytes()
-        )
-        if memory:
-            before, after = original.observation.memory, copy.observation.memory
-            assert before is not None and after is not None
-            assert before.prefixes[0].counts == after.prefixes[0].counts
-            restored_memory = gather_memory(after.prefixes)
-            for field, values in gather_memory(before.prefixes).items():
-                np.testing.assert_array_equal(values, restored_memory[field])
+        assert original.observation.tables() == copy.observation.tables()
+        assert copy.observation.action_capacity == observation.max_actions
     incomplete = game.model_copy(update={"actions": game.actions[:-1]})
     assert (
         extract_hand_trajectory(
@@ -218,27 +195,29 @@ def test_train_and_load_predictor_through_native_rows(
     )
     root = trajectory.roots[0]
     rows = root.observation
-    model = OpponentHandPredictor(ObjectEncoder(space, config))
+    model = OpponentHandPredictor(config, space)
     inputs = HandInputs.batch([root.conditions])
-    prepared = model.prepare(rows, inputs.definition_ids)
-    assert model.encoder.semantic_cards is not None
-    columns = model.encoder.semantic_cards.definition_rows[inputs.definition_ids]
-    assert (
-        prepared.programs is not None
-        and torch.isin(columns, prepared.programs.rows).all()
+    encoding = model.encode_for_sampling(rows, inputs.definition_ids)
+    columns = inputs.definition_ids[0]
+    expected = model.encoder.encode_card_rules(tuple((columns - 1).tolist()))
+    torch.testing.assert_close(encoding.definitions[columns], expected)
+    assert not encoding.definitions[0].any()
+
+    decisions = [item.observation for item in reversed(restored[0].roots)]
+    batch = PolicyRows.concatenate(decisions)
+    assert set(batch.seats) == {0, 1}
+    together = model.encode_for_sampling(batch, inputs.definition_ids)
+    separate = torch.cat(
+        [
+            model.encode_for_sampling(row, inputs.definition_ids).context
+            for row in decisions
+        ]
     )
-    assert (prepared.memory is not None) is memory
-    with torch.no_grad():
-        encoding = model.encode(prepared)
-        programs = model.encoder.semantic_cards.definitions(prepared.programs)
-        names = model.encoder.name_candidates
-        public = names.public_definitions(programs) if names is not None else programs
-        expected = model.encoder.stream_norms["definition"](public[columns])
-        torch.testing.assert_close(encoding.definitions[columns], expected)
+    torch.testing.assert_close(together.context, separate, atol=3e-5, rtol=0)
 
     def next_logp(partial: np.ndarray) -> np.ndarray:
         with torch.no_grad():
-            encoded = model.encode(prepared)
+            encoded = model.encode_for_sampling(rows, inputs.definition_ids)
             return model.next_card(
                 encoded,
                 np.zeros(len(partial), dtype=np.int64),
@@ -256,7 +235,7 @@ def test_train_and_load_predictor_through_native_rows(
         physical_hand_nll(root.conditions.available, root.target), abs=2e-6
     )
     optimizer = torch.optim.AdamW(model.parameters(), lr=1e-2)
-    assert np.isfinite(train_steps(model, optimizer, trajectory.roots, rng, steps=2))
+    assert np.isfinite(train_steps(model, optimizer, restored[0].roots, rng, steps=2))
     model.eval()
     trained = next_logp(partial)
     assert (
@@ -271,24 +250,10 @@ def test_train_and_load_predictor_through_native_rows(
     assert metadata.observation == observation
     tensors, _ = read_safetensors(path)
     assert "hand.score.weight" in tensors
-    policy_modules = {
-        "action_embedding",
-        "action_layer",
-        "focus_film",
-        "policy_film",
-        "policy_head",
-        "value_head",
-        "value_readout",
-        "value_token",
-    }
+    assert "words.weight" in tensors
     assert not any(
-        name.removeprefix("buffer/").partition(".")[0] in policy_modules
-        for name in tensors
+        name.startswith(("score.", "value.", "value_node.")) for name in tensors
     )
-    assert policy_modules.isdisjoint(dict(model.encoder.named_children()))
-    assert all(parameter.requires_grad for parameter in model.parameters())
-    assert any("name_candidates." in name for name in tensors) is memory
-    assert (model.encoder.name_candidates is not None) is memory
 
     card = "Boros Guildgate"
     fmt = managym.format.Limited.of_boosters(["tla"])
@@ -303,11 +268,6 @@ def test_train_and_load_predictor_through_native_rows(
     candidate_partial = np.zeros_like(candidate_inputs.definition_ids)
     indices = np.zeros(2, dtype=np.int64)
     loaded = load_hand_predictor(path)
-    with torch.no_grad():
-        prepared_for_sampling = loaded.prepare(rows, candidate_inputs.definition_ids)
-    with pytest.raises(TypeError, match="ObjectEncoder requires encode_objects"):
-        loaded.encoder(prepared_for_sampling)
-    assert prepared_for_sampling.programs is None
     encoded = loaded.encode_for_sampling(rows, candidate_inputs.definition_ids)
     cached = loaded.next_card(encoded, indices, candidate_inputs, candidate_partial)
     np.testing.assert_allclose(
@@ -318,29 +278,40 @@ def test_train_and_load_predictor_through_native_rows(
     assert (np.exp(cached[candidate_inputs.definition_ids == 0]) == 0).all()
     np.testing.assert_allclose(np.exp(cached).sum(axis=1), 1, rtol=0, atol=1e-6)
 
-    loaded.encoder.clear_cache()
-    encoded = loaded.encode_for_sampling(rows, candidate_inputs.definition_ids)
-    uncached = loaded.next_card(encoded, indices, candidate_inputs, candidate_partial)
-    np.testing.assert_allclose(cached, uncached, rtol=0, atol=3e-5)
-
+    warm = loaded.encode_for_sampling(rows, candidate_inputs.definition_ids)
+    np.testing.assert_allclose(
+        loaded.next_card(warm, indices, candidate_inputs, candidate_partial),
+        cached,
+        atol=3e-5,
+    )
     tensors, header = read_safetensors(path)
-    tensors["policy_head.0.bias"] = np.zeros(config.hidden_dim, dtype=np.float32)
+    tensors["policy_head.0.bias"] = np.zeros(config.width, dtype=np.float32)
     write_safetensors(path, tensors, header)
-    with pytest.raises((KeyError, ValueError), match="policy_head"):
+    with pytest.raises(RuntimeError, match="policy_head"):
         load_hand_predictor(path)
 
 
+def test_flat_hand_predictor_requires_the_previous_reader(tmp_path: Path) -> None:
+    path = tmp_path / "flat.safetensors"
+    write_safetensors(
+        path,
+        {"hand.score.weight": np.zeros(1, np.float32)},
+        {
+            "format": "opponent-hand-predictor/v1",
+            "hypers": json.dumps({"observation_hypers": {"policy_input_version": 11}}),
+        },
+    )
+    for read in (load_hand_predictor, read_hand_predictor_metadata):
+        with pytest.raises(ValueError, match="v0.3.4"):
+            read(path)
+
+
 def test_fine_tuning_loaded_hand_predictor_refreshes_programs(tmp_path: Path) -> None:
-    space = ObservationSpace()
-    config = ModelConfig(world=managym.WORLD_SETUP)
+    space = PolicySpace()
     settings = HandBeliefTraining(
         hidden_dim=16, num_attention_heads=2, attention_layers=1, weight_decay=0
     )
-    trainer = create_hand_prediction_trainer(
-        settings, space, config, device="cpu", seed=7
-    )
-    with pytest.raises(TypeError, match="hand prediction requires an ObjectEncoder"):
-        OpponentHandPredictor(create_policy(space, settings.encoder_config(config)))
+    trainer = create_hand_prediction_trainer(settings, space, device="cpu", seed=7)
     rng = np.random.default_rng(7)
     trajectory = extract_hand_trajectory(
         closed_game(),
@@ -378,17 +349,11 @@ def test_fine_tuning_loaded_hand_predictor_refreshes_programs(tmp_path: Path) ->
     live = np.isfinite(before)
     assert np.max(np.abs(after[live] - before[live])) > 1e-6
 
-    loaded.encoder.cache_programs()
-    recached = loaded.encode_for_sampling(root.observation, inputs.definition_ids)
-    np.testing.assert_allclose(
-        loaded.next_card(recached, index, inputs, partial), after, atol=3e-5
-    )
-
     updated_path = tmp_path / "updated.safetensors"
     save_hand_predictor(loaded, updated_path)
     original, _ = read_safetensors(path)
     updated_tensors, _ = read_safetensors(updated_path)
-    token_weights = "semantic_cards.token_embedding.weight"
+    token_weights = "words.weight"
     assert np.any(updated_tensors[token_weights] != original[token_weights])
 
 
@@ -396,6 +361,7 @@ def test_self_play_validates_hand_attention_alignment() -> None:
     with pytest.raises(ValueError, match="training attention head width"):
         SelfPlay(
             match=MatchConfig(decklists="closed"),
+            policy=PolicyConfig(16, 2, 1),
             learning=Learning(horizon=2),
             run_settings=RunSettings(record_games=1.0),
             hand_belief=HandBeliefTraining(hidden_dim=24, num_attention_heads=4),
@@ -409,7 +375,7 @@ def test_self_play_beliefs_require_closed_decklist_games(
 ) -> None:
     decks = (managym.Deck({"Forest": 40}), managym.Deck({"Mountain": 40}))
     options = {
-        "model": ModelConfig(world=managym.WORLD_SETUP),
+        "policy": PolicyConfig(16, 2, 1),
         "learning": Learning(horizon=2),
         "run_settings": RunSettings(record_games=1.0),
         belief: HandBeliefTraining()
@@ -435,9 +401,9 @@ def test_self_play_beliefs_require_closed_decklist_games(
 
 
 def test_hand_loss_weights_prefixes_by_original_hidden_size() -> None:
-    space = ObservationSpace()
+    space = PolicySpace()
     engine = managym.Env(seed=7)
-    obs, _ = engine.reset(
+    engine.reset(
         managym.GameSetup(
             [
                 managym.PlayerConfig("viewer", {"Forest": 40}),
@@ -446,7 +412,7 @@ def test_hand_loss_weights_prefixes_by_original_hidden_size() -> None:
             decklists="closed",
         )
     )
-    rows = ObservationSelection(space, ((encode_policy_batch(space, [obs]), 0),))
+    rows = space.encode(engine)
     roots: list[HandTrajectoryRoot] = []
     for size, deck in (
         (1, {"Mountain": 1, "Forest": 39}),
@@ -478,7 +444,6 @@ def test_hand_loss_weights_prefixes_by_original_hidden_size() -> None:
     trainer = create_hand_prediction_trainer(
         HandBeliefTraining(hidden_dim=16, num_attention_heads=2, attention_layers=1),
         space,
-        ModelConfig(world=managym.WORLD_SETUP),
         device="cpu",
         seed=seed,
     )
@@ -505,12 +470,7 @@ def test_self_play_hand_belief_is_decoupled_and_resumes(
             ),
             decklists="closed",
         ),
-        model=ModelConfig(
-            hidden_dim=16,
-            num_attention_heads=2,
-            attention_layers=1,
-            world=managym.WORLD_SETUP,
-        ),
+        policy=PolicyConfig(16, 2, 1),
         learning=Learning(horizon=2, minibatches=1, epochs=1, ema=0.99),
         streams=2,
         transitions=16,
@@ -585,7 +545,7 @@ def test_self_play_hand_belief_is_decoupled_and_resumes(
 def test_inadmissible_observations_are_counted_and_skipped() -> None:
     trajectory = extract_hand_trajectory(
         closed_game(),
-        ObservationSpace(ObservationConfig(max_cards_per_player=4)),
+        PolicySpace(DecisionSettings(max_actions=1)),
         game_key="overflow",
         rng=np.random.default_rng(7),
     )
@@ -594,7 +554,7 @@ def test_inadmissible_observations_are_counted_and_skipped() -> None:
 
 
 def test_closed_root_keeps_hidden_cards_out_of_model_inputs() -> None:
-    space = ObservationSpace()
+    space = PolicySpace()
     players = [
         managym.PlayerConfig("viewer", {"Plains": 40}, {}, world=managym.WORLD_SETUP),
         managym.PlayerConfig("opponent", {"Island": 40}, {}, world=managym.WORLD_SETUP),
@@ -620,7 +580,7 @@ def test_closed_root_keeps_hidden_cards_out_of_model_inputs() -> None:
             obs, _, _, _, _ = env.step(0)
         assert obs.agent.player_index == 0
         actual.append(dict(env.hand_snapshot(1).cards))
-        observations.append(encode_policy_batch(space, [obs]).to_bytes())
+        observations.append(space.encode(env).tables())
         branch = env.hypothesize_decklist(
             env.known_decklist(0), managym.Deck(proposed, {}), 11
         )

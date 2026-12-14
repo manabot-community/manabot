@@ -47,10 +47,8 @@ pending choice with the same legal offers and permitted information.
   store (`ACADEMY_TRACES_DIR/play.sqlite`, default `academy/traces/`).
   New records have one SQLite authority storing `events` (each with one
   `observation` and, for deliberate steps, slim `decision` metadata) plus
-  top-level per-seat `presentation_tracks`. Older SQLite rows with
-  `canonical_replay` upgrade in memory at load in `attempts.py` (and rewrite
-  once in the compact shape on the first save after resume); legacy JSON traces
-  remain read-only.
+  top-level per-seat `presentation_tracks`. Use 0.3.4 to resume older SQLite
+  games with `canonical_replay`. Legacy JSON traces remain read-only.
   `attempt_players` identifies both seats with public IDs, types, recorded
   names, decks and bot versions (the human seat is `"You"`, `human:local`).
   A closed opponent's deck reads `closed` in those rows until the game is
@@ -58,10 +56,10 @@ pending choice with the same legal offers and permitted information.
   follow. Games in memory are a cache: played games with no connection leave it
   after 15 idle minutes or beyond `IDLE_GAMES_KEPT`, payment and decision-group
   previews never rebuild one, and a finished game is never taken up again.
-  Every saved game in `traces_dir` is readable and every unfinished played game
-  stays resumable across idle eviction and server restarts, with no credentials
-  or privacy gates. `ACADEMY_PLAY_RECORD_ORIGIN` distinguishes declared automated
-  validation from human play; absent provenance is unknown.
+  Unfinished games with stored steps and presentation tracks stay resumable
+  across idle eviction and server restarts, with no credentials or privacy gates.
+  `ACADEMY_PLAY_RECORD_ORIGIN` distinguishes declared automated validation
+  from human play. Absent provenance is unknown.
   A live game is saved when its match, revision or event count changes, not on
   every projection. Each event and presentation entry is encoded to compact
   JSON once (`append_json.py`).
@@ -227,9 +225,8 @@ publicly revealed in hand (such as a miracle trigger) sets `source_object` into
 `agent.hand` for its owner and `agent.inspected` for the opponent. The opponent's
 view keeps `opponent.hand` empty. The link ends when that card leaves hand or
 the trigger leaves the stack. Open and declined reveals create no trigger.
-The board and context come from the native decision view, with no v11
-`ContinuationFrame` rows, validated against `LegacyHeroObservation`
-(`protocol/experience-v1.schema.json`):
+The board and context come from the native decision view. The projection
+validates against `LegacyHeroObservation` in `protocol/experience-v1.schema.json`.
 
 ```python
 import managym
@@ -381,10 +378,10 @@ searched offer or a `rollouts` target per decision, with depth up to 40.
 The target rounds up to whole worlds after pruning. Native physical-deal sampling, parallel `VectorEnv`
 rollouts (`managym.search.rollout_values`) and bound Commands remain
 authoritative; the two-KL numerical update (`regularized_update`) lives beside
-them in `managym.search`. Full legal probabilities, compatible signed values and
-a batched current-view evaluator (`observation_layout()` returning an
-`ObservationLayout` or `DecisionFormat`, and `evaluate(batch)` over the
-matching `ObservationBatch` or `DecisionRows`) are mandatory. Actions below the configured prior floor
+them in `managym.search`. Search requires complete legal probabilities and
+signed values from a batched evaluator. Its `observation_layout()` returns a
+`DecisionFormat` and `evaluate(batch)` scores the matching `DecisionRows`.
+Actions below the configured prior floor
 (0.01 by default) are pruned with
 exact zero target weight (playing immediately without rollouts if only one
 clears the floor), and receipts retain the searched action set so Watch labels
@@ -521,11 +518,11 @@ At each of the seat's deliberate decisions (automation is skipped) `read_decisio
 calls `ask` on the walk's observation and Env, keeping the `BotDecision` as a
 `DecisionAnnotation` plus the value semantic and discarding its sampled action.
 The walk checks each step's actor and action description, not whole boards.
-`offer_estimates` steps each offer on a clone and encodes the next choosers'
-observations together for one history-free `evaluate(batch)` call. Opponent
-estimates use a world `determinize`d from the analysed seat's view and are
-converted back to that seat's perspective; with closed decklists, opponent
-estimates are absent. Terminal offers take the actual game result from the
+`offer_estimates` steps each offer on a clone, reads the next chooser's
+decision and combines the rows for one history-free `evaluate(batch)` call.
+Opponent estimates use a world sampled by `Env.determinize` from the analysed
+seat's view. Academy converts them back to that seat's perspective and omits
+them entirely with closed decklists. Terminal offers take the actual game result from the
 clone.
 
 If an offer exceeds a policy's observation capacity, only its estimate is
@@ -557,9 +554,7 @@ Resuming an unfinished game (`resume {"game": <id>}`) uses
 `replay_stored_steps` to drive `env.step` through the stored events (checking
 each step's actor, action and description, and feeding a recurrent opponent's
 memory) without re-recording frames or presentation or cloning per-decision
-roots. Older SQLite rows saved with `canonical_replay` upgrade in memory on
-load in `attempts.py`; the first save after resuming one rewrites the row once
-in the compact format, then appends via `append_json` as usual. The server
+roots. A game without presentation tracks cannot resume. The server
 installs the stored events and presentation tracks unchanged, reopens the row
 with `AttemptStore.reopen` (advancing `revision` by 1 so any Command held from
 before the rebuild is stale), advances `_next_prompt_id` past every stored

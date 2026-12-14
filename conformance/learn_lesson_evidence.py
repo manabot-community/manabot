@@ -42,7 +42,9 @@ def source_identity():
         "scripts/verify-authored-match-parity",
         "tests/academy/test_authored_match_parity.py",
         "tests/model/test_world.py",
-        "tests/model/test_semantic_cards.py",
+        "tests/model/test_policy_learn.py",
+        "tests/fixtures/input_nodes.py",
+        "manabot/backends/torch/policy.py",
         "tests/semantic/test_learn_contract.py",
         "tests/academy/test_learn_setup.py",
         "tests/academy/test_learn_evidence.py",
@@ -52,6 +54,7 @@ def source_identity():
     for folder in (
         "conformance",
         "manabot/model",
+        "manabot/policy",
         "manabot/env",
         "manabot/semantic",
         "manabot/infra",

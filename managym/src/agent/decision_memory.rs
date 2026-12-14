@@ -4,13 +4,15 @@
 
 use std::{collections::BTreeMap, sync::Arc};
 
-use super::observation_encoder::{phase_index, step_index};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::{
     agent::action::{Action, ActionSpace, ActionSpaceKind},
     cards::tokens::{name_value, public_activation},
-    flow::game::Game,
+    flow::{
+        game::Game,
+        turn::{PhaseKind, StepKind},
+    },
     state::{
         game_object::{ObjectId, PlayerId},
         zone::ZoneType,
@@ -21,9 +23,6 @@ const CHUNK: usize = 32;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DecisionLog {
-    // Transport lineage only: Arc equality compares (), not allocation identity.
-    // Serialization remains the record sequence; decoding starts a fresh lineage.
-    origin: Arc<()>,
     tail: Option<Arc<Chunk>>,
     len: usize,
     snapshots: Option<Arc<SnapshotChunk>>,
@@ -54,14 +53,6 @@ fn reference_hash(reference: &DecisionReference) -> [u8; 32] {
 }
 
 impl DecisionLog {
-    /// A new append-only timeline with the same immutable record and reference chunks.
-    pub(crate) fn fork_lineage(&self) -> Self {
-        Self {
-            origin: Arc::new(()),
-            ..self.clone()
-        }
-    }
-
     pub fn len(&self) -> usize {
         self.len
     }
@@ -88,43 +79,18 @@ impl DecisionLog {
     }
 
     pub fn iter(&self) -> impl Iterator<Item = &DecisionRecord> {
-        self.records_since(0)
-    }
-
-    fn records_since(&self, start: usize) -> impl Iterator<Item = &DecisionRecord> {
         let mut chunks = Vec::new();
         let mut next = self.tail.as_deref();
-        let mut end = self.len;
         while let Some(chunk) = next {
-            let begin = end - chunk.rows.len();
-            if end <= start {
-                break;
-            }
-            chunks.push(&chunk.rows[start.saturating_sub(begin)..]);
-            end = begin;
+            chunks.push(&chunk.rows);
             next = chunk.previous.as_deref();
         }
         chunks.into_iter().rev().flatten()
     }
 
     fn snapshots(&self) -> impl Iterator<Item = &Arc<DecisionReference>> {
-        self.snapshots_since(0)
-    }
-
-    fn snapshots_since(&self, start: usize) -> impl Iterator<Item = &Arc<DecisionReference>> {
-        let mut chunks = Vec::new();
-        let mut next = self.snapshots.as_deref();
-        let mut end = self.snapshot_count;
-        while let Some(chunk) = next {
-            let begin = end - chunk.rows.len();
-            if end <= start {
-                break;
-            }
-            chunks.push(&chunk.rows[start.saturating_sub(begin)..]);
-            end = begin;
-            next = chunk.previous.as_deref();
-        }
-        chunks.into_iter().rev().flatten()
+        std::iter::successors(self.snapshots.as_deref(), |chunk| chunk.previous.as_deref())
+            .flat_map(|chunk| &chunk.rows)
     }
 
     fn intern(&mut self, reference: Arc<DecisionReference>) -> Arc<DecisionReference> {
@@ -504,10 +470,33 @@ fn target_reference(
         .unwrap_or_default()
 }
 
-pub const RECORD_DIM: usize = super::observation_layout::decision_record::WIDTH;
-pub const DETAIL_DIM: usize = super::observation_layout::decision_reference_detail::WIDTH;
-pub const REFERENCE_DIM: usize = super::observation_layout::decision_reference::WIDTH;
-pub const MEMBER_DIM: usize = super::observation_layout::decision_member::WIDTH;
+fn phase_index(phase: PhaseKind) -> u8 {
+    match phase {
+        PhaseKind::Beginning => 0,
+        PhaseKind::PrecombatMain => 1,
+        PhaseKind::Combat => 2,
+        PhaseKind::PostcombatMain => 3,
+        PhaseKind::Ending => 4,
+    }
+}
+
+fn step_index(step: StepKind) -> u8 {
+    match step {
+        StepKind::Untap => 0,
+        StepKind::Upkeep => 1,
+        StepKind::Draw => 2,
+        StepKind::Main => 3,
+        StepKind::BeginningOfCombat => 4,
+        StepKind::DeclareAttackers => 5,
+        StepKind::DeclareBlockers => 6,
+        StepKind::CombatDamage | StepKind::FirstStrikeCombatDamage => 7,
+        StepKind::EndOfCombat => 8,
+        StepKind::PostcombatMain => 9,
+        StepKind::End => 10,
+        StepKind::Cleanup => 11,
+    }
+}
+
 /// Names introduced by this projection, in the shared token namespace.
 const RECORD_NAMES: &[&str] = &[
     "Priority",
@@ -574,15 +563,6 @@ pub fn decision_memory_names() -> Vec<(String, i32)> {
     names
 }
 
-use super::{
-    observation_encoder::ObservationEncodeError,
-    observation_rows::{
-        write_dense_row,
-        Cell::{self, Integer, Word},
-        RowWriter, Table,
-    },
-};
-
 /// The catalog is immutable shared rules data, not a viewer or object cache.
 /// Both the complete canonical description and complete token program must
 /// agree, so token/back-face metadata and effective modifications cannot alias.
@@ -616,195 +596,6 @@ fn definition_only(reference: &DecisionReference) -> bool {
             description.as_str() == reference.description.as_ref()
                 && program.as_slice() == reference.program.as_slice()
         })
-}
-
-/// One viewer prefix, with disjoint record members and shared exact snapshots.
-#[derive(Default)]
-pub struct EncodedMemory {
-    pub records: Vec<[f32; RECORD_DIM]>,
-    pub references: Vec<[f32; REFERENCE_DIM]>,
-    pub details: Vec<[f32; DETAIL_DIM]>,
-    pub members: Vec<[f32; MEMBER_DIM]>,
-}
-
-impl RowWriter for EncodedMemory {
-    fn write(
-        &mut self,
-        table: Table,
-        _seat: usize,
-        _slot: usize,
-        row: &[Cell],
-    ) -> Result<(), ObservationEncodeError> {
-        fn append<const N: usize>(target: &mut Vec<[f32; N]>, row: &[Cell]) {
-            let mut dense = [0.0; N];
-            write_dense_row(row, &mut dense);
-            target.push(dense);
-        }
-        match table {
-            Table::DecisionRecords => append(&mut self.records, row),
-            Table::DecisionReferences => append(&mut self.references, row),
-            Table::DecisionReferenceDetails => append(&mut self.details, row),
-            Table::DecisionMembers => append(&mut self.members, row),
-            _ => unreachable!("not a decision-memory table"),
-        }
-        Ok(())
-    }
-}
-
-/// The log's rows in their dense column reading.
-pub fn encode(log: &DecisionLog) -> EncodedMemory {
-    let mut out = EncodedMemory::default();
-    write(log, &mut out).expect("dense memory projection is infallible");
-    out
-}
-
-/// Write every record, shared snapshot, detail and member of `log`.
-pub(super) fn write(
-    log: &DecisionLog,
-    out: &mut impl RowWriter,
-) -> Result<(), ObservationEncodeError> {
-    let (mut detail_slot, mut member_slot) = (0, 0);
-    let mut indexes = std::collections::HashMap::new();
-    for (index, reference) in log.snapshots_since(0).enumerate() {
-        indexes.insert(Arc::as_ptr(reference) as usize, index + 1);
-        let mut header = [Cell::ZERO; REFERENCE_DIM];
-        header[0] = Integer(reference.role as i64);
-        header[1] = Integer(reference.definition.map_or(0, |id| i64::from(id) + 1));
-        header[2] = Word(reference.power);
-        header[4] = Word(reference.toughness);
-        header[6] = Integer(i64::from(reference.tapped));
-        header[7] = Integer(i64::from(reference.ready));
-        header[8] = Integer(i64::from(reference.attacking));
-        header[9] = Integer(i64::from(reference.blocking));
-        let detail_start = detail_slot;
-        header[10] = Integer(detail_start as i64);
-        header[13] = Integer(i64::from(definition_only(reference)));
-        for (ordinal, &(kind, value)) in reference
-            .program
-            .iter()
-            .enumerate()
-            .filter(|_| header[13] == Cell::ZERO)
-        {
-            out.write(
-                Table::DecisionReferenceDetails,
-                0,
-                detail_slot,
-                &[
-                    Cell::ZERO,
-                    Integer(kind as i64),
-                    Word(value),
-                    Cell::ZERO,
-                    Integer(ordinal as i64),
-                    Integer(1),
-                ],
-            )?;
-            detail_slot += 1;
-        }
-        for (ordinal, production) in reference.mana.iter().enumerate() {
-            for (color, &amount) in production.iter().enumerate() {
-                out.write(
-                    Table::DecisionReferenceDetails,
-                    0,
-                    detail_slot,
-                    &[
-                        Integer(1),
-                        Integer(-1),
-                        Word(amount as i32),
-                        Cell::ZERO,
-                        Integer((ordinal * 6 + color) as i64),
-                        Integer(1),
-                    ],
-                )?;
-                detail_slot += 1;
-            }
-        }
-        header[11] = Integer((detail_slot - detail_start) as i64);
-        header[12] = Integer(1);
-        out.write(Table::DecisionReferences, 0, index, &header)?;
-    }
-    for (index, record) in log.records_since(0).enumerate() {
-        let mut header = [Cell::ZERO; RECORD_DIM];
-        for (offset, value) in [
-            (0, record.ordinal),
-            (2, record.count),
-            (4, record.context.turn),
-            (6, record.first_position),
-            (8, record.last_position),
-        ] {
-            header[offset] = Word(value as i32);
-        }
-        header[10] = Integer(record.context.phase as i64);
-        header[11] = Integer(record.context.step as i64);
-        header[12] = Word(name_value(&record_name(&record.kind)));
-        header[14] = Integer(member_slot as i64);
-        for (group, references) in [
-            &record.context.mana_sources,
-            &record.response,
-            &record.choice.references,
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            header[15 + group] = Integer(references.len() as i64);
-            for (ordinal, reference) in references.iter().enumerate() {
-                out.write(
-                    Table::DecisionMembers,
-                    0,
-                    member_slot,
-                    &[
-                        Integer(indexes[&(Arc::as_ptr(reference) as usize)] as i64),
-                        Integer(ordinal as i64),
-                    ],
-                )?;
-                member_slot += 1;
-            }
-        }
-        header[18] = Integer(record.actor as i64);
-        header[19] = Integer(1);
-        let context = record
-            .context
-            .life
-            .into_iter()
-            .chain(record.context.hand.map(|n| n as i32))
-            .chain(
-                record
-                    .context
-                    .board_counts
-                    .into_iter()
-                    .flatten()
-                    .map(|n| n as i32),
-            );
-        for (index, value) in context.enumerate() {
-            header[20 + 2 * index] = Word(value);
-        }
-        for (index, value) in [
-            record
-                .choice
-                .kind
-                .as_ref()
-                .map(|kind| name_value(&record_name(kind)) as u32),
-            record.choice.mode,
-            record.choice.ability,
-            record.choice.name_row.map(|n| n + 1),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            if let Some(value) = value {
-                let offset = 60 + index * 3;
-                header[offset] = Integer(1);
-                header[offset + 1] = Word(value as i32);
-            }
-        }
-        if let Some(value) = record.choice.declared {
-            header[72] = Integer(1);
-            header[73] = Integer(i64::from(value));
-        }
-        out.write(Table::DecisionRecords, 0, index, &header)?;
-    }
-    debug_assert_eq!(detail_slot, log.detail_count());
-    debug_assert_eq!(member_slot, log.member_count());
-    Ok(())
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1168,13 +959,7 @@ pub(crate) fn commit(game: &mut Game, pending: impl IntoIterator<Item = PendingD
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{
-        agent::{
-            observation::Observation, observation_encoder::ObservationEncoderConfig,
-            observation_rows::InputRows,
-        },
-        state::player::PlayerConfig,
-    };
+    use crate::{agent::observation::Observation, state::player::PlayerConfig};
 
     fn game() -> Game {
         let players: Vec<PlayerConfig> = (0..2)
@@ -1318,15 +1103,15 @@ mod tests {
         assert_eq!(old.decision_memory.iter().next().unwrap().count, 1);
         assert_eq!(game.decision_memory[1].iter().next().unwrap().count, 1);
         assert_eq!(fork.decision_memory[1].iter().next().unwrap().count, 2);
-        let encoded = encode(&fork.decision_memory[1]);
-        assert_eq!(
-            fork.decision_memory[1].detail_count(),
-            encoded.details.len()
-        );
         assert_eq!(
             fork.decision_memory[1].member_count(),
-            encoded.members.len()
+            game.decision_memory[1].member_count()
         );
+        assert_eq!(
+            fork.decision_memory[1].detail_count(),
+            game.decision_memory[1].detail_count()
+        );
+        assert_eq!(fork.decision_memory[1].tail_version(), 2);
         fork.state.players[0].life -= 1;
         let changed = pending_pass(&fork);
         commit(&mut fork, changed);
@@ -1397,48 +1182,6 @@ mod tests {
         assert_eq!(game.decision_memory[1], before);
         assert_eq!(game.decision_memory[0], own_before);
         assert!(before.iter().next().unwrap().choice.kind.is_none());
-    }
-
-    #[test]
-    fn decision_memory_capacity_refuses_each_complete_companion_before_writes() {
-        let mut game = game();
-        let mut pending = pending_pass(&game).unwrap();
-        let mut changed = (*pending.record.context.mana_sources[0]).clone();
-        changed.tapped = true;
-        pending.record.response.push(Arc::new(changed));
-        commit(&mut game, Some(pending.clone()));
-        pending.record.context.life[0] -= 1;
-        commit(&mut game, Some(pending));
-        let obs = Observation::for_player(&game, PlayerId(1));
-        let memory = encode(&obs.decision_memory);
-        let mut config = ObservationEncoderConfig::default();
-        config.layout.limits.decision_records = memory.records.len();
-        config.layout.limits.decision_references = memory.references.len();
-        config.layout.limits.decision_reference_details = memory.details.len();
-        config.layout.limits.decision_members = memory.members.len();
-        assert!(InputRows::read(&obs, &config).is_ok());
-        for field in [
-            "decision_records",
-            "decision_references",
-            "decision_reference_details",
-            "decision_members",
-        ] {
-            let mut small = config;
-            let limits = &mut small.layout.limits;
-            match field {
-                "decision_records" => limits.decision_records -= 1,
-                "decision_references" => limits.decision_references -= 1,
-                "decision_reference_details" => limits.decision_reference_details -= 1,
-                "decision_members" => limits.decision_members -= 1,
-                _ => unreachable!(),
-            }
-            match InputRows::read(&obs, &small) {
-                Err(ObservationEncodeError::Capacity { field: actual, .. }) => {
-                    assert_eq!(actual, field)
-                }
-                _ => panic!("missing complete-prefix capacity error for {field}"),
-            }
-        }
     }
 
     #[test]
@@ -1549,21 +1292,17 @@ mod tests {
         commit(&mut game, Some(pending));
         let log = &game.decision_memory[1];
         assert_eq!(log.reference_count(), 1);
-        let encoded = encode(log);
-        assert_eq!(encoded.members.len(), 6);
-        assert_eq!(log.detail_count(), encoded.details.len());
-        assert_eq!(log.member_count(), encoded.members.len());
-        assert_eq!(log.reference_count(), encoded.references.len());
-        assert!(encoded.members.iter().all(|row| row[0] == 1.));
-        assert_eq!(encoded.members[2][1], 1.);
+        assert_eq!(log.member_count(), 6);
+        for record in log.iter() {
+            assert_eq!(record.response.len(), 2);
+            assert!(record
+                .response
+                .iter()
+                .all(|reference| Arc::ptr_eq(reference, &record.context.mana_sources[0])));
+        }
         let decoded: DecisionLog =
             serde_json::from_str(&serde_json::to_string(log).unwrap()).unwrap();
         assert_eq!(log, &decoded);
-        let restored = encode(&decoded);
-        assert_eq!(encoded.records, restored.records);
-        assert_eq!(encoded.references, restored.references);
-        assert_eq!(encoded.details, restored.details);
-        assert_eq!(encoded.members, restored.members);
     }
 
     #[test]

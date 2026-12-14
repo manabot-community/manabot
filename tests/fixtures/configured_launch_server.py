@@ -8,8 +8,8 @@ from pathlib import Path
 import torch
 
 from manabot.env.failures import CaptureScope, capture_scope
-from manabot.infra.config import ModelConfig
 from manabot.infra.run_settings import RunSettings
+from manabot.policy.config import PolicyConfig
 from manabot.training.loops.minimal import MinimalConfig, train
 import managym
 from managym.academy.launch import serve
@@ -43,7 +43,7 @@ def main() -> None:
                 updates=1,
                 streams=2,
                 decisions=16,
-                model=ModelConfig(hidden_dim=8, num_attention_heads=2),
+                policy=PolicyConfig(width=16, heads=2, depth=1),
             )
         )
     training_source = training_run / "games"

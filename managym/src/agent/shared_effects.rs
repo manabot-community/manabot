@@ -1,22 +1,14 @@
-//! Complete continuous-effect payloads and exact memberships, before tensor admission.
+//! Complete continuous-effect payloads and exact memberships.
 //!
 //! This is a viewer projection of public effects (resolved records and static
 //! player protection), not a second rules store. Equal complete payloads share
 //! storage; every original entry retains an ordered membership, including
 //! duplicates. No timestamps are coalesced.
 
-use super::observation_layout::{detail, effect, member};
-use super::observation_rows::{
-    Cell::{self, Integer, Scalar, Word},
-    RowWriter, Table,
-};
-
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashMap};
 
 use crate::{
     agent::observation::ContinuousEffectData,
-    cards::tokens::TokenKind,
     flow::game::Game,
     state::{
         effect::{Affected, EffectDuration},
@@ -72,14 +64,7 @@ impl EffectObject {
             return Some(source);
         }
 
-        // CR 601.2a, i: the exiled appearance is gone during payment, but
-        // its grant ends only once this exact announcement becomes a cast.
-        // An unrelated departure leaves the grant active without a source row.
-        let (spell, cast) = game.pending_spell_cast()?;
-        let origin = cast.origin?;
-        if origin.object != object || origin.zone != Some(ZoneType::Exile) {
-            return None;
-        }
+        let spell = pending_exile_cast(game, object)?;
         let reference = game.object_event_ref(spell)?;
         Some(Self {
             object_id: Some(reference.entity.0 as i32),
@@ -112,6 +97,14 @@ pub struct SharedEffectData {
     pub controller_id: i32,
     pub source: Option<EffectObject>,
     pub members: Vec<EffectMembership>,
+}
+
+/// CR 601.2a, i: the exiled appearance is gone during payment, but its
+/// grant lasts until this exact announcement becomes a cast.
+pub(crate) fn pending_exile_cast(game: &Game, source: ObjectId) -> Option<ObjectId> {
+    let (spell, cast) = game.pending_spell_cast()?;
+    let origin = cast.origin?;
+    (origin.object == source && origin.zone == Some(ZoneType::Exile)).then_some(spell)
 }
 
 /// Both viewers may see every effect on a public permanent/player.
@@ -152,215 +145,4 @@ pub fn project(game: &Game) -> Vec<SharedEffectData> {
         }
     }
     shared
-}
-
-// CSR: headers own half-open slices of typed details and object memberships.
-// Header: modification halves, three values, three presence flags, duration,
-// timestamp rank, controller/source joins, detail offset/count, member offset/count,
-// validity. A membership retains its original one-based record order.
-pub const EFFECT_DIM: usize = effect::WIDTH;
-
-pub const PROGRAM_DETAIL_KINDS: [(&str, TokenKind); 9] = [
-    ("program_structure", TokenKind::Structure),
-    ("program_field", TokenKind::Field),
-    ("program_variant", TokenKind::Variant),
-    ("program_integer", TokenKind::Integer),
-    ("program_boolean", TokenKind::Boolean),
-    ("program_text", TokenKind::Text),
-    ("program_definition_ref", TokenKind::DefinitionRef),
-    ("program_null", TokenKind::Null),
-    ("program_program_kind", TokenKind::ProgramKind),
-];
-pub fn program_detail_kind(kind: u16) -> u16 {
-    10 + kind
-}
-
-pub const DETAIL_DIM: usize = detail::WIDTH;
-pub const MEMBER_DIM: usize = member::WIDTH;
-
-pub fn encode(
-    observation: &super::observation::Observation,
-    objects: &HashMap<i32, i32>,
-    ranks: &BTreeMap<i32, i64>,
-    limits: super::observation_limits::ObservationLimits,
-    out: &mut impl RowWriter,
-) -> Result<[usize; 3], super::observation_encoder::ObservationEncodeError> {
-    encode_with_ranks(
-        observation,
-        objects,
-        |stamp| ranks.get(&stamp).copied(),
-        limits,
-        out,
-    )
-}
-
-pub(super) fn encode_with_ranks(
-    observation: &super::observation::Observation,
-    objects: &HashMap<i32, i32>,
-    rank: impl Fn(i32) -> Option<i64>,
-    limits: super::observation_limits::ObservationLimits,
-    out: &mut impl RowWriter,
-) -> Result<[usize; 3], super::observation_encoder::ObservationEncodeError> {
-    use super::observation_encoder::{check_capacity, ObservationEncodeError as Error};
-    use crate::cards::tokens::{name_value, name_value_fmt};
-
-    let records = observation
-        .shared_effects
-        .as_ref()
-        .ok_or(Error::InvalidShared(
-            "policy input requires native shared-effect provenance; historical absence is unknown",
-        ))?;
-    let detail_count: usize = records
-        .iter()
-        .map(|record| {
-            record.effect.program.len()
-                + record.effect.keywords.len()
-                + record.effect.subtypes.len()
-                + usize::from(record.effect.color.is_some())
-        })
-        .sum();
-    let member_count: usize = records.iter().map(|record| record.members.len()).sum();
-    for (field, actual, capacity) in [
-        ("effects", records.len(), limits.effects),
-        ("effect_details", detail_count, limits.effect_details),
-        ("effect_members", member_count, limits.effect_members),
-    ] {
-        check_capacity(field, actual, capacity)?;
-    }
-    let join = |id: Option<i32>| -> Result<Cell, Error> {
-        id.and_then(|id| objects.get(&id))
-            .map(|index| Integer(i64::from(*index) + 1))
-            .ok_or(Error::InvalidShared(
-                "shared effect has an unavailable object join",
-            ))
-    };
-    let (mut d, mut m) = (0, 0);
-    let mut orders = std::collections::BTreeSet::new();
-    for (slot, record) in records.iter().enumerate() {
-        let mut row = [Cell::ZERO; EFFECT_DIM];
-        let effect = &record.effect;
-        row[effect::MODIFICATION_HIGH] = Word(name_value_fmt(format_args!(
-            "Modification::{}",
-            effect.modification
-        )));
-        for (i, value) in [effect.power, effect.toughness, effect.amount]
-            .into_iter()
-            .enumerate()
-        {
-            row[effect::POWER + i] = Scalar(value.unwrap_or(0) as f32 / 10.0);
-            row[effect::HAS_POWER + i] = Integer(i64::from(value.is_some()));
-        }
-        row[effect::DURATION] = Integer(
-            duration_code(&effect.duration)
-                .filter(|_| effect.duration != "WhileYouControlSource" || record.source.is_some())
-                .ok_or(Error::InvalidShared(
-                    "invalid shared effect duration/source",
-                ))?,
-        );
-        row[effect::TIMESTAMP] = Integer(
-            rank(effect.timestamp).ok_or(Error::InvalidShared("missing effect timestamp"))?,
-        );
-        row[effect::CONTROLLER] = join(Some(record.controller_id))?;
-        row[effect::SOURCE_DEFINITION] =
-            Integer(effect.source_registry_key.map_or(0, |id| i64::from(id) + 1));
-        // A source that left the public board (a resolved planeswalker ability
-        // whose permanent died) has no object row: the effect keeps its
-        // definition and incarnation but joins to nothing.
-        row[effect::SOURCE] = match record.source.as_ref().and_then(|source| source.object_id) {
-            Some(id) => objects
-                .get(&id)
-                .map_or(Cell::ZERO, |index| Integer(i64::from(*index) + 1)),
-            None => Cell::ZERO,
-        };
-        let detail_start = d;
-        row[effect::DETAIL_OFFSET] = Integer(d as i64);
-        for (kind, token) in effect
-            .keywords
-            .iter()
-            .map(|s| (1, name_value(s)))
-            .chain(effect.subtypes.iter().map(|s| (2, name_value(s))))
-            .chain(
-                effect
-                    .color
-                    .iter()
-                    .map(|s| (3, name_value_fmt(format_args!("Color::{s}")))),
-            )
-        {
-            out.write(
-                Table::EffectDetails,
-                0,
-                d,
-                &[Integer(kind), Word(token), Cell::ZERO],
-            )?;
-            d += 1;
-        }
-        for &(kind, value) in &effect.program {
-            out.write(
-                Table::EffectDetails,
-                0,
-                d,
-                &[
-                    Integer(i64::from(program_detail_kind(kind))),
-                    Word(value),
-                    Cell::ZERO,
-                ],
-            )?;
-            d += 1;
-        }
-        row[effect::DETAIL_COUNT] = Integer((d - detail_start) as i64);
-        let member_start = m;
-        row[effect::MEMBER_OFFSET] = Integer(m as i64);
-        if record.members.is_empty() {
-            return Err(Error::InvalidShared("shared effect has no memberships"));
-        }
-        for member in &record.members {
-            if member.order >= limits.effect_members {
-                return Err(Error::Capacity {
-                    field: "effect member order",
-                    capacity: limits.effect_members,
-                    actual: member.order.saturating_add(1),
-                });
-            }
-            if !orders.insert(member.order) {
-                return Err(Error::InvalidShared(
-                    "invalid shared effect membership order",
-                ));
-            }
-            out.write(
-                Table::EffectMembers,
-                0,
-                m,
-                &[
-                    join(member.target.object_id)?,
-                    Integer(member.order as i64 + 1),
-                ],
-            )?;
-            m += 1;
-        }
-        row[effect::MEMBER_COUNT] = Integer((m - member_start) as i64);
-        row[effect::VALID] = Integer(1);
-        out.write(Table::Effects, 0, slot, &row)?;
-    }
-    Ok([records.len(), d, m])
-}
-
-/// The header duration column and the copy-exception fact's duration: the record's
-/// `EffectDuration` code, or `None` for a name no record carries.
-pub(super) fn duration_code(duration: &str) -> Option<i64> {
-    match duration {
-        "EndOfTurn" => Some(1),
-        "Indefinite" => Some(2),
-        "WhileYouControlSource" => Some(3),
-        "UntilYourNextTurn" => Some(4),
-        "UntilSourceCastFromExile" => Some(5),
-        "ControllersNextUntapStep" => Some(6),
-        "WhileSourceOnBattlefield" => Some(7),
-        "UntilEndOfYourNextTurn" => Some(8),
-        name if name.starts_with("WhileAffectedHasCounter(") => Some(9),
-        "EndOfCombat" => Some(10),
-        "YourNextUntapStep" => Some(11),
-        "WhileYouControlAffected" => Some(12),
-        "WhileSourceTapped" => Some(13),
-        _ => None,
-    }
 }

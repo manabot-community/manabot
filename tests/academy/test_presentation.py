@@ -26,7 +26,6 @@ def _command_payload(
         "expected_revision": prompt.revision,
         "prompt_id": prompt.prompt_id,
         "offer_id": offer_id,
-        "answers": [],
     }
 
 

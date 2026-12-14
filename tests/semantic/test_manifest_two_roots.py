@@ -1,9 +1,9 @@
 """Two roots that differ only in a manifest's hidden printing look alike to the opponent.
 
 Search builds such roots: it forks the live game and determinizes it from the
-opponent's perspective, which redraws the controller's hidden cards, the
-manifest's printing included. Every consumer of the opponent's view (native and
-Python observations, v11 buffers, Scene, LLM text and capture, the semantic frame
+opponent's perspective, which redraws the controller's hidden cards, including the
+face-down manifest. The opponent's views (Python observations, packed policy
+inputs, LLM text and capture, the semantic frame
 and Academy's decision surface) must agree across the two, while the
 controller's own view names the printing that differs. Each root replays from
 its seed, actions and determinization. Python has no library control, so these
@@ -13,21 +13,14 @@ roots come from search's own determinization; closed disclosure refuses it.
 import json
 import re
 
-import numpy as np
 import pytest
 
-from manabot.env.observation import (
-    ObservationConfig,
-    ObservationSpace,
-)
+from manabot.policy.rows import PolicySpace
 from manabot.semantic.text_observation import capture_text_decision, submit_response
 import managym
-from managym._managym import _Scene, _scene as observe_scene
 from managym.disclosure import DecklistDisclosure
 from managym.experience_projection import decision_surface_view
-from tests.fixtures.observation_rows import observation_arrays
 
-SPACE = ObservationSpace(ObservationConfig())
 CONTROLLER, OPPONENT = 0, 1
 # Preferred offers, in order, until the controller has manifested a card.
 SCRIPT = (
@@ -80,14 +73,9 @@ def manifest_printing(env: managym.Env, viewer: int) -> int:
 def opponent_views(env: managym.Env) -> dict[str, object]:
     observation = env.observation_for_player(OPPONENT)
     text = capture_text_decision(env)
-    scene = observe_scene(env)
     return {
         "observation": observation.toJSON(),
-        "buffers": {
-            key: np.asarray(value).tobytes()
-            for key, value in observation_arrays(SPACE, observation).items()
-        },
-        "scene": _Scene.pack([scene]).tables(),
+        "policy": PolicySpace().encode(env).tables(),
         "text": text.text,
         "capture": text.capture_json,
         "frame": env.semantic_decision_frame_json(),

@@ -14,7 +14,7 @@
 // worlds x rollouts per root action.
 
 use crate::{
-    agent::{action::AgentError, observation::Observation},
+    agent::action::AgentError,
     flow::{
         game::Game,
         search::{mix_seed, DeterminizeError},
@@ -180,37 +180,38 @@ impl RolloutPool {
         self.active_count
     }
 
-    /// Encode the current observation of every active slot via `write`,
-    /// returning the active slot indices (ascending).
-    pub fn encode_active_into<F>(&mut self, mut write: F) -> Result<Vec<usize>, AgentError>
-    where
-        F: FnMut(usize, &Observation) -> Result<(), AgentError>,
-    {
-        let mut active = Vec::with_capacity(self.active_count);
-        for (index, slot) in self.slots.iter_mut().enumerate() {
+    #[cfg(feature = "python")]
+    #[doc(hidden)]
+    pub fn policy_inputs(
+        &self,
+        capacity: usize,
+        overflow: super::action::ActionOverflow,
+        card_frames: bool,
+    ) -> Result<(Vec<usize>, crate::PackedInputs), super::action::PolicyReadError> {
+        let mut slots = Vec::with_capacity(self.active_count);
+        let mut inputs = Vec::with_capacity(self.active_count);
+        for (index, slot) in self.slots.iter().enumerate() {
             if !slot.active {
                 continue;
             }
-            let events = slot.game.take_observation_events();
-            let obs = Observation::try_new(&slot.game, &events)?;
-            write(index, &obs)?;
-            active.push(index);
+            let space = slot
+                .game
+                .action_space()
+                .ok_or_else(|| AgentError(format!("no decision in rollout slot {index}")))?;
+            let count =
+                super::action::policy_action_count(space.actions.len(), capacity, overflow)?;
+            let input =
+                crate::policy_input::project_with_offer_limit(&slot.game, count, card_frames)
+                    .and_then(crate::PolicyInput::admit)
+                    .map_err(|err| AgentError(format!("rollout slot {index}: {err}")))?;
+            slots.push(index);
+            inputs.push(input);
         }
-        Ok(active)
+        Ok((slots, crate::PackedInputs::from_inputs(&inputs)))
     }
 
-    /// Step every active slot with `actions[slot_index]` (inactive entries
-    /// are ignored), then encode the observations of slots that remain
-    /// active. Terminated slots are scored; slots reaching `max_steps` count
-    /// as cap hits and score 0.5. Returns the still-active slot indices.
-    pub fn step_active_into<F>(
-        &mut self,
-        actions: &[i64],
-        mut write: F,
-    ) -> Result<Vec<usize>, AgentError>
-    where
-        F: FnMut(usize, &Observation) -> Result<(), AgentError>,
-    {
+    /// Apply one action per active slot. Ignore entries for completed slots.
+    pub fn step(&mut self, actions: &[i64]) -> Result<(), AgentError> {
         if actions.len() != self.slots.len() {
             return Err(AgentError(format!(
                 "rollout_pool: expected {} actions, got {}",
@@ -219,7 +220,6 @@ impl RolloutPool {
             )));
         }
 
-        let mut still_active = Vec::with_capacity(self.active_count);
         for (index, slot) in self.slots.iter_mut().enumerate() {
             if !slot.active {
                 continue;
@@ -243,18 +243,9 @@ impl RolloutPool {
                 self.totals[slot.root_action] += 0.5;
                 slot.active = false;
                 self.active_count -= 1;
-            } else {
-                still_active.push(index);
             }
         }
-
-        for &index in &still_active {
-            let slot = &mut self.slots[index];
-            let events = slot.game.take_observation_events();
-            let obs = Observation::try_new(&slot.game, &events)?;
-            write(index, &obs)?;
-        }
-        Ok(still_active)
+        Ok(())
     }
 
     /// Finish every still-active slot with uniformly-random play to
@@ -343,17 +334,12 @@ mod tests {
 
         // Drive every rollout with "always action 0" (a legal index in any
         // non-empty action space) until the pool drains.
-        let mut active = pool
-            .encode_active_into(|_, _| Ok(()))
-            .expect("encode should succeed");
         let mut guard = 0;
-        while !active.is_empty() {
+        while pool.active_count() > 0 {
             guard += 1;
             assert!(guard < 10_000, "rollouts failed to terminate");
             let actions = vec![0i64; pool.num_slots()];
-            active = pool
-                .step_active_into(&actions, |_, _| Ok(()))
-                .expect("step should succeed");
+            pool.step(&actions).expect("step should succeed");
         }
 
         assert_eq!(pool.active_count(), 0);
@@ -370,9 +356,7 @@ mod tests {
         let mut game = sample_game();
         let _ = game.take_observation_events();
         let mut pool = RolloutPool::from_game(&game, 1, 1, 3, 2000).expect("pool should build");
-        let err = pool
-            .step_active_into(&[0], |_, _| Ok(()))
-            .expect_err("wrong length must fail");
+        let err = pool.step(&[0]).expect_err("wrong length must fail");
         assert!(err.0.contains("expected"));
     }
 }

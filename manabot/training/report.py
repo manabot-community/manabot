@@ -18,12 +18,12 @@ from collections.abc import Mapping, Sequence
 
 from etude.report import Curve, Matches, Score
 
-from manabot.infra.config import ModelConfig
+from manabot.policy.config import PolicyConfig
 
 # -- Names ---------------------------------------------------------------------
 
 
-def job_labels(jobs: Mapping[str, tuple[str, ModelConfig]]) -> dict[str, str]:
+def job_labels(jobs: Mapping[str, tuple[str, PolicyConfig]]) -> dict[str, str]:
     """`Report.labels`: each job's size word, then its model's width and depth.
 
     `jobs` maps a job's Etude name to the word a reader knows it by and its
@@ -32,12 +32,12 @@ def job_labels(jobs: Mapping[str, tuple[str, ModelConfig]]) -> dict[str, str]:
     """
     if not jobs:
         return {}
-    first = next(iter(jobs.values()))[1].attention_layers
+    first = next(iter(jobs.values()))[1].depth
     labels: dict[str, str] = {}
     for name, (word, model) in jobs.items():
-        parts = [f"width {model.hidden_dim}"]
-        if model.attention_layers != first:
-            layers = model.attention_layers
+        parts = [f"width {model.width}"]
+        if model.depth != first:
+            layers = model.depth
             parts.append(f"{layers} layer{'' if layers == 1 else 's'}")
         labels[name] = f"{word} ({', '.join(parts)})"
     return labels

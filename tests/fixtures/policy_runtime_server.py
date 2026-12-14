@@ -11,10 +11,10 @@ from managym.academy import server
 from managym.academy.launch import serve
 from managym.academy.opponent import policy_registry
 from managym.policy import PolicyDecision, PolicySpec, PolicyView
-from tests.academy.test_play_modes import _write_tiny_checkpoint
 from tests.academy.test_played_analysis import ReadingFactory
 from tests.academy.test_played_replay import BOLT
 from tests.academy.test_policy_runtime import IndependentFactory, IndependentSession
+from tests.fixtures.search_checkpoint import write_search_checkpoint
 
 _LOAD_RELEASE = [Event(), Event()]
 _LOAD_BLOCKED: set[int] = set()
@@ -79,8 +79,8 @@ def short_game(url: str) -> str:
 def main() -> None:
     output = Path(os.environ["ACADEMY_POLICY_PROOF"])
     output.parent.mkdir(parents=True, exist_ok=True)
-    checkpoint = output.parent / "baseline.pt"
-    _write_tiny_checkpoint(checkpoint)
+    checkpoint = output.parent / "baseline.safetensors"
+    write_search_checkpoint(checkpoint)
     refused = IndependentFactory("Refused configuration")
     with serve(
         port=int(os.environ["ACADEMY_POLICY_PORT"]),

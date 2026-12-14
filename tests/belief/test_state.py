@@ -5,20 +5,21 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from manabot.backends import resolve
-from manabot.belief import (
+from manabot.belief.encoding import (
     HAND_ZONE_ID,
     LIBRARY_ZONE_ID,
     OPPONENT_OWNER_ROLE_ID,
     BeliefEncodingSchema,
-    BeliefError,
     BeliefRow,
-    BeliefState,
+    belief_schema_from_engine,
+    encode_belief,
+)
+from manabot.belief.range import BeliefError, BeliefState
+from manabot.belief.state import (
     CompatibleDealBeliefModel,
     EmptyBeliefSupport,
     ViewerHistory,
     condition_belief,
-    encode_belief,
     query_mass,
 )
 from managym.decision import (
@@ -171,13 +172,20 @@ def test_repeated_card_identity_projects_distinct_hand_and_library_rows() -> Non
 def test_native_projection_preserves_canonical_receipt_bytes() -> None:
     """Pin float accumulation across a large support, including zero mass."""
 
-    from manabot.belief.demo import _schema_and_agent, runtime_env
+    from manabot.belief.learning_demo import runtime_env
     from managym.possible_worlds import PossibleWorldSpace
 
     env, _ = runtime_env()
     viewer = int(env.last_raw_obs.agent.player_index)
-    schema, _ = _schema_and_agent(env._engine, viewer, backend=resolve("torch"))
     space = PossibleWorldSpace.from_engine(env._engine, viewer)
+    schema = belief_schema_from_engine(
+        env._engine, space, count_buckets=max(count for _, count in space.pool) + 1
+    )
+    assert space.support_size == 10_832
+    pool = dict(space.pool)
+    absent = np.array([row.card_name not in pool for row in schema.rows])
+    present = [(i, row) for i, row in enumerate(schema.rows) if not absent[i]]
+    assert absent.any()
     history = ViewerHistory.from_observation(
         Observation.from_json(env._engine.semantic_observation_json(viewer))
     )
@@ -239,6 +247,10 @@ def test_native_projection_preserves_canonical_receipt_bytes() -> None:
         assert (
             encoded.encoding_receipt == encode_belief(belief, schema).encoding_receipt
         )
+        assert np.all(encoded.validity == 1.0)
+        np.testing.assert_allclose(
+            encoded.count_probabilities.sum(axis=1), 1.0, atol=1e-6, rtol=0
+        )
         seen_receipts.add(encoded.encoding_receipt)
         assert encoded.encoding_receipt not in historical_receipts
         with pytest.raises(BeliefError, match="world schema"):
@@ -246,18 +258,46 @@ def test_native_projection_preserves_canonical_receipt_bytes() -> None:
         # Independent scalar accumulation checks numerical meaning as well as
         # the newly bound receipt, including conditioned and zero-mass worlds.
         expected = np.zeros_like(encoded.count_probabilities, dtype=np.float64)
-        pool = dict(space.pool)
+        # Cards outside the pool have zero copies in every world.
+        expected[absent, 0] = 1.0
         for world, probability in zip(space.worlds, belief.probabilities, strict=True):
             hand = dict(world.hand)
-            for index, row in enumerate(schema.rows):
+            for index, row in present:
                 count = hand.get(row.card_name, 0)
                 if row.hidden_zone_id == LIBRARY_ZONE_ID:
-                    count = pool.get(row.card_name, 0) - count
+                    count = pool[row.card_name] - count
                 expected[index, count] += probability
         np.testing.assert_array_equal(
             encoded.count_probabilities, expected.astype(np.float32)
         )
     assert len(seen_receipts) == len(cases)
+
+
+def test_hidden_card_schema_excludes_tokens_and_emblems_with_shared_names() -> None:
+    space = fixture_space()
+
+    class Engine:
+        def content_pack_manifest(self) -> dict:
+            return {
+                "content_digest": space.content_manifest_identity,
+                "definitions": [
+                    {"key": key, "registry_name": name, "card_def_id": index}
+                    for index, (key, name) in enumerate(
+                        (
+                            ("lea.counterspell", "Counterspell"),
+                            ("lea.lightning_bolt", "Lightning Bolt"),
+                            ("lea.mountain", "Mountain"),
+                            ("token.bolt", "Lightning Bolt"),
+                            ("token.spirit", "Spirit"),
+                            ("emblem.spirit", "Spirit"),
+                        )
+                    )
+                ],
+            }
+
+    schema = belief_schema_from_engine(Engine(), space, count_buckets=3)
+    assert {row.card_def_id for row in schema.rows} == {0, 1, 2}
+    assert len(schema.rows) == 6
 
 
 def test_schema_rejects_only_duplicate_full_row_keys() -> None:

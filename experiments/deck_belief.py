@@ -11,8 +11,7 @@ from __future__ import annotations
 import argparse
 from bisect import bisect_right
 from collections import Counter
-from collections.abc import Callable, Iterator, Mapping, Sequence
-from contextlib import contextmanager
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 import json
 from pathlib import Path
@@ -36,7 +35,6 @@ from experiments.deck_belief_scores import (
     uniform_rows,
 )
 from experiments.tla_trophies import POOLS, ROOT, corpus_path, deck
-from experiments.tla_trophies_kickstart import TEACHER
 from manabot.belief.deck_belief import (
     DeckBelief,
     DeckEvidence,
@@ -63,7 +61,6 @@ from manabot.belief.deck_hypothesis import (
 )
 from manabot.belief.deck_mixture import MixtureDeckBelief, fit_archetype_mixture
 from manabot.belief.state import ViewerHistory
-from manabot.infra.artifacts import StoredArtifact, materialize_artifact
 from manabot.infra.files import atomic_output
 from manabot.pools import Pool, PoolCorpus
 from manabot.sim.search.deck_worlds import closed_flat_mc_scores
@@ -76,7 +73,7 @@ from managym.disclosure import DecklistDisclosure
 from managym.recording import GameEnd, GameInputs, GameRecord, PlayerSetup
 
 DATA = ROOT / "experiments/data/deck_belief"
-LIVE_DIR = DATA / "live_run"
+LIVE_DIR = DATA / "heuristic"
 CHECKPOINT_NAME = "opponent-deck-hypothesizer.safetensors"
 COLLECTION_SEED = 0
 ROOT_WORLDS = 3
@@ -93,7 +90,6 @@ def training_pools(corpus: PoolCorpus) -> tuple[list[Pool], list[Pool]]:
     )
 
 
-type BatchPolicy = Callable[[Sequence[managym.Observation]], Sequence[int]]
 type EvidenceKey = tuple[frozenset[tuple[str, int]], frozenset[tuple[str, int]], int]
 
 
@@ -108,14 +104,55 @@ class ClosedGamePair:
 class _HeldOutGame:
     pair: ClosedGamePair
     seed: int
-    env: managym.Env
-    obs: managym.Observation
     log: PublicEventLog
+    cards: FormatCards
+    decks: Mapping[str, managym.Deck]
     seen: tuple[set[EvidenceKey], set[EvidenceKey]] = field(
         default_factory=lambda: (set(), set())
     )
     rows: list[HeldOutDeck] = field(default_factory=list)
     roots: dict[int, FeasibilityRoot] = field(default_factory=dict)
+    hidden_exile_skipped: int = 0
+
+    def observe(self, env: managym.Env, obs: managym.Observation, action: int) -> None:
+        viewer = obs.agent.player_index
+        target = 1 - viewer
+        if target in self.pair.target_seats:
+            self.capture(env, obs)
+        self.log.record_action(obs, action)
+
+    def capture(self, env: managym.Env, obs: managym.Observation) -> None:
+        viewer = obs.agent.player_index
+        known = env.known_decklist(viewer)
+        main, side = known.known_main, known.known_sideboard
+        exile = sum(slot.count for slot in env.hidden_slot_classes(viewer))
+        key = (frozenset(main.items()), frozenset(side.items()), exile)
+        if key in self.seen[viewer]:
+            return
+        self.seen[viewer].add(key)
+        if exile:
+            self.hidden_exile_skipped += 1
+        else:
+            target_id = self.pair.pool_ids[known.opponent]
+            full_deck = self.decks[target_id]
+            evidence = DeckEvidence(
+                self.cards.format_identity,
+                sum(full_deck.main.values()),
+                sum(full_deck.sideboard.values()),
+                main,
+                side,
+                gameplay=self.log.snapshot(obs, viewer=viewer),
+            )
+            residual = dict(Counter(full_deck.main) - Counter(main))
+            self.rows.append(HeldOutDeck(target_id, evidence, residual))
+        band = bisect_right(ROOT_BANDS, sum(main.values())) - 1
+        if band >= 0 and band not in self.roots:
+            self.roots[band] = FeasibilityRoot(
+                seed=self.seed,
+                viewer_seat=viewer,
+                hidden_exile=exile,
+                snapshot=env.snapshot(),
+            )
 
 
 def snapshot_pairs(pools: Sequence[Pool]) -> list[ClosedGamePair]:
@@ -135,67 +172,42 @@ def snapshot_pairs(pools: Sequence[Pool]) -> list[ClosedGamePair]:
     return pairs
 
 
-class HeuristicSnapshotPolicy:
-    """Keep independent heuristic state for both seats of one active game."""
-
-    def __init__(self) -> None:
-        self.heuristics = (
-            managym.Heuristic(max_actions=64),
-            managym.Heuristic(max_actions=64),
-        )
-
-    def reset(self) -> None:
-        for heuristic in self.heuristics:
-            heuristic.reset()
-
-    def __call__(self, observations: Sequence[managym.Observation]) -> list[int]:
-        (obs,) = observations
-        return [self.heuristics[obs.agent.player_index].select_action(obs)]
-
-
-@contextmanager
-def w64_snapshot_policy() -> Iterator[BatchPolicy]:
-    from manabot.backends.torch.checkpoint import load_checkpoint
-
-    artifact = TEACHER.artifact
-    assert artifact.sha256 is not None and artifact.size_bytes is not None
-    path = materialize_artifact(
-        StoredArtifact(
-            uri=artifact.uri, sha256=artifact.sha256, bytes=artifact.size_bytes
-        )
-    )
-    agent, space = load_checkpoint(str(path))
-    with agent.inference_scope() as scope:
-
-        def act(observations: Sequence[managym.Observation]) -> list[int]:
-            batch = managym.encode_observation_batch(
-                observations, space.layout, space.config.action_overflow
-            )
-            return scope.infer(batch).logits.argmax(axis=1).tolist()
-
-        yield act
-
-
 _ENGINE_ERRORS = (managym.AgentError, managym.ObservationCapacity)
 
 
-def _select_actions_resilient(
-    policy: BatchPolicy,
-    observations: Sequence[managym.Observation],
-) -> list[int | None]:
-    """Run batched policy inference, falling back per-game on capacity/engine errors."""
-    try:
-        return [int(a) for a in policy(observations)]
-    except _ENGINE_ERRORS:
-        if len(observations) == 1:
-            return [None]
-        out: list[int | None] = []
-        for obs in observations:
-            try:
-                out.append(int(policy([obs])[0]))
-            except _ENGINE_ERRORS:
-                out.append(None)
-        return out
+def _play_closed_game(
+    players: tuple[managym.PlayerConfig, managym.PlayerConfig],
+    seed: int,
+    *,
+    max_steps: int = DEFAULT_MAX_PLAYOUT_STEPS,
+    observe: Callable[[managym.Env, managym.Observation, int], None] | None = None,
+) -> GameInputs | None:
+    """Each heuristic owns one seat for one game. A capped game has no record."""
+    env = managym.Env(seed=seed, skip_trivial=True)
+    obs, _ = env.reset(
+        managym.GameSetup(players, decklists="closed", mana_payment=("auto", "auto"))
+    )
+    seats = (managym.Heuristic(max_actions=64), managym.Heuristic(max_actions=64))
+    actions = []
+    for _ in range(max_steps):
+        action = seats[obs.agent.player_index].select_action(obs)
+        if observe is not None:
+            observe(env, obs, action)
+        actions.append(action)
+        obs, _, done, truncated, _ = env.step(action)
+        if done:
+            return GameInputs(
+                seed=seed,
+                players=[
+                    PlayerSetup.retain(player, "closed", mana_payment="auto")
+                    for player in players
+                ],
+                actions=actions,
+                end=GameEnd(status="complete", winner=env.winner_index()),
+            )
+        if truncated:
+            break
+    return None
 
 
 def training_deck_counts(
@@ -236,11 +248,9 @@ def play_and_record_closed_games(
     games_path: Path,
     *,
     num_games: int,
-    policy_kind: Literal["w64", "heuristic"],
     seed: int = 0,
-    batch_size: int = 32,
     max_steps: int = DEFAULT_MAX_PLAYOUT_STEPS,
-    on_batch: object | None = None,
+    on_game: Callable[[int, int], None] | None = None,
 ) -> dict[str, int | float]:
     """Play closed-decklist games and write `GameRecord` JSONL lines in `self_play` format.
 
@@ -253,6 +263,8 @@ def play_and_record_closed_games(
     # Build pair schedule covering distinct pools before repeats.
     pair_indices: list[tuple[int, int]] = []
     n_pools = len(pools)
+    if n_pools < 2:
+        raise ValueError("closed games need at least two pools")
     while len(pair_indices) < num_games:
         order = rng.permutation(n_pools)
         for i in range(0, n_pools - 1, 2):
@@ -263,111 +275,31 @@ def play_and_record_closed_games(
     started = perf_counter()
     completed = errors = capped = 0
 
-    def _run_with_policy(
-        policy: BatchPolicy,
-        *,
-        effective_batch: int,
-        reset_cb: object | None = None,
-    ) -> None:
-        nonlocal completed, errors, capped
-        with games_path.open("w", encoding="utf-8") as handle:
-            for group_start in range(0, len(pair_indices), effective_batch):
-                group = pair_indices[group_start : group_start + effective_batch]
-                active: list[
-                    tuple[
-                        int,
-                        managym.Env,
-                        managym.Observation,
-                        list[PlayerSetup],
-                        list[int],
-                    ]
-                ] = []
-                for offset, (a_idx, b_idx) in enumerate(group):
-                    if callable(reset_cb):
-                        reset_cb()
-                    game_seed = seed + group_start + offset
-                    p0 = deck(pools[a_idx]).player()
-                    p1 = deck(pools[b_idx]).player()
-                    setup = managym.GameSetup(
-                        [p0, p1], decklists="closed", mana_payment=("auto", "auto")
-                    )
-                    try:
-                        env = managym.Env(seed=game_seed, skip_trivial=True)
-                        obs, _ = env.reset(setup)
-                    except managym.AgentError:
-                        errors += 1
-                        continue
-                    active.append(
-                        (
-                            game_seed,
-                            env,
-                            obs,
-                            [
-                                PlayerSetup.retain(p0, "closed", mana_payment="auto"),
-                                PlayerSetup.retain(p1, "closed", mana_payment="auto"),
-                            ],
-                            [],
-                        )
-                    )
-                finished_inputs: list[GameInputs] = []
-                for _ in range(max_steps):
-                    if not active:
-                        break
-                    chosen = _select_actions_resilient(
-                        policy, [item[2] for item in active]
-                    )
-                    next_active = []
-                    for (g_seed, env, _obs, setups, actions), action in zip(
-                        active, chosen, strict=True
-                    ):
-                        if action is None:
-                            errors += 1
-                            continue
-                        actions.append(action)
-                        try:
-                            new_obs, _, done, truncated, _ = env.step(action)
-                        except _ENGINE_ERRORS:
-                            errors += 1
-                            continue
-                        if done:
-                            finished_inputs.append(
-                                GameInputs(
-                                    seed=g_seed,
-                                    players=setups,
-                                    actions=actions,
-                                    end=GameEnd(
-                                        status="complete", winner=env.winner_index()
-                                    ),
-                                )
-                            )
-                            completed += 1
-                        elif truncated:
-                            capped += 1
-                        else:
-                            next_active.append((g_seed, env, new_obs, setups, actions))
-                    active = next_active
-                capped += len(active)
-                for gi in finished_inputs:
-                    rec = GameRecord(
-                        mode="vector",
-                        operation="step",
-                        games=[gi],
-                        skip_trivial=True,
-                        identities={},
-                        context={"policy": policy_kind},
-                        seconds=0.0,
-                    )
-                    handle.write(rec.model_dump_json(by_alias=True) + "\n")
-                handle.flush()
-                if callable(on_batch):
-                    on_batch(group_start + len(group), completed)
-
-    if policy_kind == "w64":
-        with w64_snapshot_policy() as w64_policy:
-            _run_with_policy(w64_policy, effective_batch=batch_size)
-    else:
-        heur = HeuristicSnapshotPolicy()
-        _run_with_policy(heur, effective_batch=1, reset_cb=heur.reset)
+    with games_path.open("w", encoding="utf-8") as handle:
+        for index, (a, b) in enumerate(pair_indices):
+            players = (deck(pools[a]).player(), deck(pools[b]).player())
+            try:
+                game = _play_closed_game(players, seed + index, max_steps=max_steps)
+            except _ENGINE_ERRORS:
+                errors += 1
+                continue
+            if game is None:
+                capped += 1
+                continue
+            record = GameRecord(
+                mode="scalar",
+                operation="step",
+                games=[game],
+                skip_trivial=True,
+                identities={},
+                context={"policy": "heuristic"},
+                seconds=0.0,
+            )
+            handle.write(record.model_dump_json(by_alias=True) + "\n")
+            handle.flush()
+            completed += 1
+            if on_game is not None:
+                on_game(index + 1, completed)
 
     return {
         "requested": num_games,
@@ -384,8 +316,6 @@ def collect_held_out_gameplay_rows(
     cards: FormatCards,
     beliefs: Mapping[str, DeckBelief],
     *,
-    policy_name: str,
-    policy: BatchPolicy | None = None,
     seed: int = COLLECTION_SEED,
 ) -> tuple[list[HeldOutDeck], dict[str, object], dict[str, object]]:
     """Play sequestered held-out closed games recording full viewer-safe `DeckGameplayContext`."""
@@ -393,132 +323,39 @@ def collect_held_out_gameplay_rows(
     num_cards = len(cards.names)
     pairs = snapshot_pairs(pools)
     feasibility: dict[str, Counter[str]] = {name: Counter() for name in beliefs}
-    heuristic = None
-    batch_size = 16
-    if policy is None:
-        heuristic = HeuristicSnapshotPolicy()
-        policy = heuristic
-        batch_size = 1
-
     started = perf_counter()
     inspection_seconds = 0.0
     rows: list[HeldOutDeck] = []
     errors = capped = completed = hidden_exile_skipped = 0
     pools_seen: set[str] = set()
 
-    for group_start in range(0, len(pairs), batch_size):
-        group = pairs[group_start : group_start + batch_size]
-        active: list[_HeldOutGame] = []
-        finished: list[_HeldOutGame] = []
-        for offset, pair in enumerate(group):
-            idx = group_start + offset
-            if heuristic is not None:
-                heuristic.reset()
-            if idx % 64 == 0:
-                print(f"  {policy_name} held-out game {idx}/{len(pairs)}", flush=True)
-            g_seed = seed + idx
-            try:
-                env = managym.Env(seed=g_seed)
-                obs, _ = env.reset(
-                    managym.GameSetup(
-                        pair.players, decklists="closed", mana_payment=("auto", "auto")
-                    )
-                )
-            except managym.AgentError:
-                errors += 1
-                continue
-            active.append(
-                _HeldOutGame(
-                    pair=pair,
-                    seed=g_seed,
-                    env=env,
-                    obs=obs,
-                    log=PublicEventLog(name_to_idx=name_to_idx, num_cards=num_cards),
-                )
-            )
-        for _ in range(DEFAULT_MAX_PLAYOUT_STEPS):
-            if not active:
-                break
-            admitted: list[_HeldOutGame] = []
-            for state in active:
-                viewer = 0 if state.obs.agent.player_index == 0 else 1
-                target = 1 - viewer
-                try:
-                    known = state.env.known_decklist(viewer)
-                    hidden_slots = state.env.hidden_slot_classes(viewer)
-                except managym.AgentError:
-                    errors += 1
-                    continue
-                if target in state.pair.target_seats:
-                    main_k = known.known_main
-                    side_k = known.known_sideboard
-                    exile_cnt = sum(s.count for s in hidden_slots)
-                    key = (
-                        frozenset(main_k.items()),
-                        frozenset(side_k.items()),
-                        exile_cnt,
-                    )
-                    if key not in state.seen[viewer]:
-                        state.seen[viewer].add(key)
-                        ctx = state.log.snapshot(state.obs, viewer=viewer)
-                        target_id = state.pair.pool_ids[target]
-                        full_deck = decks[target_id]
-                        if exile_cnt == 0:
-                            evidence = DeckEvidence(
-                                cards.format_identity,
-                                sum(full_deck.main.values()),
-                                sum(full_deck.sideboard.values()),
-                                main_k,
-                                side_k,
-                                gameplay=ctx,
-                            )
-                            residual = dict(Counter(full_deck.main) - Counter(main_k))
-                            state.rows.append(
-                                HeldOutDeck(target_id, evidence, residual)
-                            )
-                        else:
-                            hidden_exile_skipped += 1
-                        band = bisect_right(ROOT_BANDS, sum(main_k.values())) - 1
-                        if band >= 0 and band not in state.roots:
-                            state.roots[band] = FeasibilityRoot(
-                                seed=state.seed,
-                                viewer_seat=viewer,
-                                hidden_exile=exile_cnt,
-                                snapshot=state.env.snapshot(),
-                            )
-                admitted.append(state)
-            active = []
-            if not admitted:
-                break
-            actions = _select_actions_resilient(policy, [s.obs for s in admitted])
-            for state, action in zip(admitted, actions, strict=True):
-                if action is None:
-                    errors += 1
-                    continue
-                state.log.record_action(state.obs, action)
-                try:
-                    new_obs, _, done, truncated, _ = state.env.step(action)
-                except _ENGINE_ERRORS:
-                    errors += 1
-                    continue
-                state.obs = new_obs
-                if done:
-                    finished.append(state)
-                    completed += 1
-                elif truncated:
-                    capped += 1
-                else:
-                    active.append(state)
-        capped += len(active)
-        for state in finished:
-            rows.extend(state.rows)
-            for r in state.rows:
-                pools_seen.add(r.pool_id)
-            if state.roots:
-                t_ins = perf_counter()
-                for root in state.roots.values():
-                    feasibility_at_root(root, beliefs, feasibility)
-                inspection_seconds += perf_counter() - t_ins
+    for idx, pair in enumerate(pairs):
+        if idx % 64 == 0:
+            print(f"  heuristic held-out game {idx}/{len(pairs)}", flush=True)
+        state = _HeldOutGame(
+            pair=pair,
+            seed=seed + idx,
+            log=PublicEventLog(name_to_idx=name_to_idx, num_cards=num_cards),
+            cards=cards,
+            decks=decks,
+        )
+        try:
+            game = _play_closed_game(pair.players, state.seed, observe=state.observe)
+        except _ENGINE_ERRORS:
+            errors += 1
+            continue
+        if game is None:
+            capped += 1
+            continue
+        completed += 1
+        hidden_exile_skipped += state.hidden_exile_skipped
+        rows.extend(state.rows)
+        pools_seen.update(row.pool_id for row in state.rows)
+        if state.roots:
+            t_ins = perf_counter()
+            for root in state.roots.values():
+                feasibility_at_root(root, beliefs, feasibility)
+            inspection_seconds += perf_counter() - t_ins
 
     return (
         rows,
@@ -562,7 +399,6 @@ def run_live_benchmark(
     corpus: PoolCorpus,
     *,
     num_games: int,
-    policy_kind: Literal["w64", "heuristic"],
     consolidation_steps: int,
     device: str,
     seed: int,
@@ -607,7 +443,6 @@ def run_live_benchmark(
     )
     trainer = create_deck_hypothesis_trainer(cfg, seed=seed, device=device, fmt=fmt)
 
-    # 1. Stream closed-decklist games into games/live.jsonl, ingesting & training incrementally!
     if games_path.is_file():
         print(f"Reusing existing recorded games at {games_path}", flush=True)
         play_stats: dict[str, int | float] = {"reused": 1}
@@ -623,11 +458,11 @@ def run_live_benchmark(
                 )
     else:
         print(
-            f"Playing {num_games:,} closed TLA games with {policy_kind} -> {games_path}",
+            f"Playing {num_games:,} closed TLA games with the heuristic -> {games_path}",
             flush=True,
         )
 
-        def _on_batch(attempted: int, completed: int) -> None:
+        def _on_game(attempted: int, completed: int) -> None:
             if completed - trainer.games_ingested >= 64:
                 metrics = step_from_games(trainer, games_dir)
                 if completed % 256 < 64:
@@ -642,9 +477,8 @@ def run_live_benchmark(
             fit_pools,
             games_path,
             num_games=num_games,
-            policy_kind=policy_kind,
             seed=seed,
-            on_batch=_on_batch,
+            on_game=_on_game,
         )
         # Drain any remaining completed games in the journal.
         while True:
@@ -710,65 +544,41 @@ def run_live_benchmark(
             for name, arm in u_arms.items()
         }
 
-    # 4. Evaluate on Held-Out Closed Games (w64 and heuristic) WITH DeckGameplayContext!
-    game_surfaces: dict[str, object] = {}
     feas_beliefs: dict[str, DeckBelief] = {
         BASELINE: full_em,
         "Same-Stream EM (64)": stream_em,
         "Hypothesizer (live+context)": learned_ctx,
     }
-    for surface_name in ("w64", "heuristic"):
-        print(f"\nCollecting {surface_name} held-out closed games...", flush=True)
-        if surface_name == "w64":
-            with w64_snapshot_policy() as w64_pol:
-                g_rows, g_timing, g_feas = collect_held_out_gameplay_rows(
-                    held_pools,
-                    held_decks,
-                    cards,
-                    feas_beliefs,
-                    policy_name=surface_name,
-                    policy=w64_pol,
-                )
-        else:
-            g_rows, g_timing, g_feas = collect_held_out_gameplay_rows(
-                held_pools,
-                held_decks,
-                cards,
-                feas_beliefs,
-                policy_name=surface_name,
-            )
+    print("\nCollecting heuristic held-out closed games...", flush=True)
+    g_rows, g_timing, g_feas = collect_held_out_gameplay_rows(
+        held_pools,
+        held_decks,
+        cards,
+        feas_beliefs,
+    )
 
-        g_arms: dict[str, Sequence[DeckBelief]] = {
+    g_arms: dict[str, Sequence[DeckBelief]] = {
+        BASELINE: [full_em],
+        "Same-Stream EM (64)": [stream_em],
+        "Hypothesizer (live+context)": [learned_ctx],
+        "Hypothesizer (counts-only)": [learned_counts],
+    }
+    g_buckets, g_pooled = density_tables(g_arms, g_rows, perms=4, seed=0)
+
+    # Shuffled-context control: permute DeckGameplayContext within identical K.
+    shuffled_rows = shuffle_gameplay_within_k(g_rows, seed=99)
+    _, shuf_pooled = density_tables(
+        {
             BASELINE: [full_em],
-            "Same-Stream EM (64)": [stream_em],
-            "Hypothesizer (live+context)": [learned_ctx],
-            "Hypothesizer (counts-only)": [learned_counts],
-        }
-        g_buckets, g_pooled = density_tables(g_arms, g_rows, perms=4, seed=0)
-
-        # Shuffled-context control: permute DeckGameplayContext within identical K.
-        shuffled_rows = shuffle_gameplay_within_k(g_rows, seed=99)
-        _, shuf_pooled = density_tables(
-            {
-                BASELINE: [full_em],
-                "Hypothesizer (shuffled-context)": [learned_ctx],
-            },
-            shuffled_rows,
-            perms=4,
-            seed=0,
-        )
-        game_surfaces[surface_name] = {
-            "collection": g_timing,
-            "feasibility": g_feas,
-            "buckets": g_buckets,
-            "pooled": g_pooled,
-            "shuffled_context_pooled": shuf_pooled["arms"][
-                "Hypothesizer (shuffled-context)"
-            ],
-        }
+            "Hypothesizer (shuffled-context)": [learned_ctx],
+        },
+        shuffled_rows,
+        perms=4,
+        seed=0,
+    )
 
     result: dict[str, object] = {
-        "policy": policy_kind,
+        "policy": "heuristic",
         "device": device,
         "seed": seed,
         "play_stats": play_stats,
@@ -784,7 +594,15 @@ def run_live_benchmark(
                 "pooled": u_pooled,
                 "calibration": u_calibration,
             },
-            **game_surfaces,
+            "heuristic": {
+                "collection": g_timing,
+                "feasibility": g_feas,
+                "buckets": g_buckets,
+                "pooled": g_pooled,
+                "shuffled_context_pooled": shuf_pooled["arms"][
+                    "Hypothesizer (shuffled-context)"
+                ],
+            },
         },
     }
     report_path = out_dir / "live_scores.json"
@@ -933,7 +751,6 @@ def main(argv: list[str] | None = None) -> None:
         help="play closed games, train OpponentDeckHypothesizer from games/*.jsonl, and score",
     )
     live.add_argument("--games", type=int, default=4000)
-    live.add_argument("--policy", choices=("w64", "heuristic"), default="w64")
     live.add_argument("--steps", type=int, default=2500)
     live.add_argument("--device", default="mps")
     live.add_argument("--seed", type=int, default=0)
@@ -964,7 +781,6 @@ def main(argv: list[str] | None = None) -> None:
         run_live_benchmark(
             corpus,
             num_games=args.games,
-            policy_kind=args.policy,
             consolidation_steps=args.steps,
             device=args.device,
             seed=args.seed,

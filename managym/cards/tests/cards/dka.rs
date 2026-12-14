@@ -2,13 +2,10 @@
 use crate::support::game::{
     clear_summoning_sickness, five_color_setup, move_card, until_end_of_turn,
 };
-use crate::support::inspect::{card_of, hand};
+use crate::support::inspect::{card_of, hand, visible_permanent};
 use crate::support::play::{attack_with, cast, command, pass_until, resolve_top, settle};
 use managym::agent::action::{Action, ActionSpaceKind};
 use managym::agent::observation::Observation;
-use managym::agent::observation_encoder::ObservationEncoderConfig;
-use managym::agent::observation_layout::{permanent, player};
-use managym::agent::observation_rows::InputRows;
 use managym::cards::tokens::{name_value, TokenKind};
 use managym::flow::turn::StepKind;
 use managym::state::card::ReplacementEffect;
@@ -51,7 +48,6 @@ fn drogskol_reaver_draws_once_in_each_damage_step() {
     s.advance_to_active_step(0, StepKind::CombatDamage);
     for hit in 1..=2 {
         assert_eq!(s.current_step(), StepKind::CombatDamage);
-        let id = s.game().state.permanents[reaver].as_ref().unwrap().id.0 as i32;
         let expected_step = if hit == 1 {
             StepKind::FirstStrikeCombatDamage
         } else {
@@ -64,24 +60,7 @@ fn drogskol_reaver_draws_once_in_each_damage_step() {
                 .opponent_cards
                 .iter()
                 .all(|card| card.zone != ZoneType::Hand));
-            let encoded = InputRows::read(&obs, &ObservationEncoderConfig::default()).unwrap();
-            let player_row = encoded.row("agent_player", 0);
-            assert_eq!(player_row[player::STEP_COMBAT_DAMAGE], 1.0);
-            assert_eq!(
-                player_row[player::STEP_FIRST_STRIKE_COMBAT_DAMAGE],
-                f32::from(hit == 1)
-            );
-            let (permanents, table) = if seat == 0 {
-                (&obs.agent_permanents, "agent_permanents")
-            } else {
-                (&obs.opponent_permanents, "opponent_permanents")
-            };
-            let row = permanents.iter().position(|p| p.id == id).unwrap();
-            assert!(permanents[row].first_strike_participant);
-            assert_eq!(
-                encoded.row(table, row)[permanent::FIRST_STRIKE_PARTICIPANT],
-                1.0
-            );
+            assert!(visible_permanent(s.game(), &obs, reaver).first_strike_participant);
         }
         assert_eq!(s.life(0), 20 + 3 * hit);
         assert_eq!(s.life(1), 20 - 3 * hit);
@@ -100,7 +79,7 @@ fn drogskol_reaver_draws_once_in_each_damage_step() {
             changed.pass_priority();
             let second = projected(changed.game());
             assert_eq!(second.turn.step, StepKind::CombatDamage);
-            let participant = second.agent_permanents.iter().find(|p| p.id == id).unwrap();
+            let participant = visible_permanent(changed.game(), &second, reaver);
             assert!(participant.first_strike_participant);
             assert!(!participant.keywords.has(Keyword::DoubleStrike));
             assert_eq!(changed.life(1), 17);
@@ -220,7 +199,6 @@ fn cr_202_3b_huntmaster_retains_mana_value_on_its_back_face() {
         inspect::{observed, offered_targets, permanent_of},
         play::{cast_only, enter_and_settle, target_opponent},
     };
-    use managym::agent::observation_layout::turn_state;
     use managym::state::game_object::Target;
 
     let mut s = five_color_setup(&[
@@ -287,19 +265,6 @@ fn cr_202_3b_huntmaster_retains_mana_value_on_its_back_face() {
     assert_eq!(obs.opponent.spells_cast_last_turn, 2);
     assert_eq!(obs.opponent.spells_cast, 0);
     assert_eq!(obs.turn.last_turn_player_id, Some(obs.opponent.id));
-    let rows = InputRows::read(&obs, &ObservationEncoderConfig::default()).unwrap();
-    assert_eq!(
-        rows.row("player_turn_state", 0)[turn_state::SPELLS_CAST_LAST_TURN],
-        0.0
-    );
-    assert_eq!(
-        rows.row("player_turn_state", 1)[turn_state::SPELLS_CAST_LAST_TURN],
-        2.0
-    );
-    assert_eq!(
-        rows.row("player_turn_state", 1)[turn_state::WAS_ACTIVE_LAST_TURN],
-        1.0
-    );
     settle(&mut s);
     assert_eq!(s.game().state[huntmaster].name, "Huntmaster of the Fells");
     assert_eq!(s.battlefield_permanents_named(0, "Wolf Token").len(), 2);

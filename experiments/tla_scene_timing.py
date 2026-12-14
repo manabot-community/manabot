@@ -1,4 +1,8 @@
-"""Single-host timing and retained-minibatch traces for the TLA Scene study."""
+"""Time the TLA policy and trace the first retained learner minibatch.
+
+Reproduce the pre-R14 and v11 comparison at 5660c4d58a. Its pinned scorers
+require the native bindings and preparation code from that revision.
+"""
 
 from __future__ import annotations
 
@@ -8,17 +12,12 @@ from copy import deepcopy
 from dataclasses import dataclass
 from decimal import Decimal
 from hashlib import sha256
-from importlib.util import module_from_spec, spec_from_file_location
 import json
 from pathlib import Path
 import socket
 from statistics import median
-import sys
-from tempfile import TemporaryDirectory
-from types import ModuleType
 from typing import TYPE_CHECKING, Any, Literal, TypedDict
 from unittest.mock import patch
-from urllib.request import urlopen
 
 from etude.eval.source import source_commit
 from etude.jobs import TrainingJob
@@ -35,30 +34,21 @@ if TYPE_CHECKING:
     import torch
 
     from manabot.backends.torch.learner import Learner
-    from manabot.backends.torch.policy import ActorCritic
+    from manabot.backends.torch.policy import Policy
     from manabot.backends.torch.rollout import AdmittedRollout
-    from manabot.backends.torch.scene_policy import ScenePolicy
     from manabot.policy.prepare import Prepared
-    from manabot.scene.config import Encoder
-    from manabot.scene.rows import SceneSpace
     from manabot.training.learning import Precision
     from manabot.training.rollout.actions import ActionRows
 
 SEED = 60901
-HISTORICAL_REVISION = "0ebc997d0337deb899cc7c9e54d5fecdc918f955"
-HISTORICAL_FILES = {
-    "manabot/scene/input.py": "7e8f637f1505116e8be40195669ab118cb4fee6d822a499572b6d19d5cd81744",
-    "manabot/backends/torch/scene_policy.py": "72ca2cfd76ef21515a899c4908c9b2a8af7fb25162219ebe4b344572e9b652b1",
-}
+# The arm labels and receipt keys identify the original throughput study.
+SCORER = "scene"
 PARITY_CHECK = (
     "uv run --no-sync --with pytest==9.0.2 python -m pytest -qs "
-    "tests/training/test_scene_self_play.py "
-    "-k scene_collection_and_learner_agree_at_training_sizes\n"
+    "tests/training/test_policy_self_play.py "
+    "-k policy_collection_and_learner_agree_at_training_sizes\n"
 )
 FORWARD_PHASE = "Learning/Minibatches/Forward and loss"
-
-type Scorer = Literal["scene", "scene-pre-r14", "v11"]
-type Workload = tuple[frontier.SizeLabel, int, int | None]
 
 
 class TimingConfig(BaseModel):
@@ -67,46 +57,31 @@ class TimingConfig(BaseModel):
 
 @dataclass(frozen=True)
 class Arm:
-    scorer: Scorer
     updates: int
     execution_rows: int
     size: frontier.SizeLabel = frontier.SMALL
     minibatch_rows: int | None = None
-    block: int = 1
-
-    @property
-    def workload(self) -> Workload:
-        return self.size, self.execution_rows, self.minibatch_rows
 
     @property
     def label(self) -> str:
-        return f"{self.scorer}-{self.size}-{self.execution_rows}"
-
-
-MATCHED: tuple[Scorer, ...] = ("scene-pre-r14", "scene", "v11")
+        return f"{SCORER}-{self.size}-{self.execution_rows}"
 
 
 def timing_arms(config: TimingConfig) -> Iterator[Arm]:
     if config.device == "cpu":
-        for scorer in MATCHED:
-            yield Arm(scorer, 1, 16)
+        yield Arm(1, 16)
         return
-    for block, order in enumerate((MATCHED, MATCHED[::-1]), 1):
-        for scorer in order:
-            yield Arm(scorer, 5, 16, block=block)
+    yield Arm(5, 16)
     for rows in (64, 128, 256):
-        for scorer in ("scene", "v11") if rows != 128 else ("v11", "scene"):
-            yield Arm(scorer, 5, rows, minibatch_rows=256)
-    yield Arm("scene", 5, 64, frontier.LARGE, minibatch_rows=256)
+        yield Arm(5, rows, minibatch_rows=256)
+    yield Arm(5, 64, frontier.LARGE, minibatch_rows=256)
 
 
 class Reading(BenchmarkConfig):
-    historical: Path | None = None
-    use_historical: bool = False
     trace_out: Path | None = None
 
 
-def reading(config: TimingConfig, arm: Arm, history: Path | None = None) -> Reading:
+def reading(config: TimingConfig, arm: Arm) -> Reading:
     smoke = config.device == "cpu"
     settings = frontier.settings(
         frontier.FrontierConfig(
@@ -115,12 +90,10 @@ def reading(config: TimingConfig, arm: Arm, history: Path | None = None) -> Read
             device=config.device,
             streams=2 if smoke else 16,
             workers=2 if smoke else 4,
-            policy_input="v11" if arm.scorer == "v11" else "scene",
             checkpoint_every=arm.updates,
             checkpoint_weights="raw",
-            unreadable_threshold=0 if arm.scorer == "v11" else 0.01,
+            unreadable_threshold=0.01,
         ),
-        compare_inputs=True,
     )
     settings.collection_rows = arm.execution_rows
     settings.learner_rows = arm.execution_rows
@@ -128,105 +101,10 @@ def reading(config: TimingConfig, arm: Arm, history: Path | None = None) -> Read
     settings.learning = settings.learning.model_copy(
         update={"minibatch_rows": arm.minibatch_rows}
     )
-    return Reading(
-        settings=settings,
-        updates=arm.updates,
-        historical=history if arm.scorer != "v11" else None,
-        use_historical=arm.scorer == "scene-pre-r14",
-    )
+    return Reading(settings=settings, updates=arm.updates)
 
 
-def fetch_historical(directory: Path) -> None:
-    for name, digest in HISTORICAL_FILES.items():
-        url = f"https://raw.githubusercontent.com/loopflowstudio/manabot/{HISTORICAL_REVISION}/{name}"
-        with urlopen(url, timeout=20) as response:
-            data = response.read(64 * 1024)
-        if sha256(data).hexdigest() != digest:
-            raise ValueError(f"historical Scene source digest differs for {name}")
-        path = directory / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(data)
-
-
-def load_source(name: str, path: Path, stack: ExitStack) -> ModuleType:
-    spec = spec_from_file_location(name, path)
-    if spec is None or spec.loader is None:
-        raise ImportError(f"cannot load {path}")
-    module = module_from_spec(spec)
-    sys.modules[name] = module
-    stack.callback(sys.modules.pop, name)
-    spec.loader.exec_module(module)
-    return module
-
-
-@contextmanager
-def historical_scorer(directory: Path) -> Iterator[ModuleType]:
-    """Load the pinned scorer with its own preparer and the installed engine."""
-    from manabot.scene import input as installed_input
-
-    with ExitStack() as stack:
-        source, policy = HISTORICAL_FILES
-        old_input = load_source(
-            "manabot.scene._pre_r14_input", directory / source, stack
-        )
-        # The checkpoint writer reads the catalog and layout separately. The
-        # pinned vocabulary contains its catalog and only supports the v1 layout.
-        old_input.Vocabulary.catalog = property(lambda vocabulary: vocabulary)
-        old_input.Vocabulary.card_frames = False
-        # The historical scorer imports this name. All installed callers keep
-        # their existing bindings, and the normal import is restored immediately.
-        name = installed_input.__name__
-        sys.modules[name] = old_input
-        try:
-            old_policy = load_source(
-                "manabot.backends.torch._pre_r14_scene_policy",
-                directory / policy,
-                stack,
-            )
-        finally:
-            sys.modules[name] = installed_input
-        yield old_policy
-
-
-@contextmanager
-def use_historical_scorer(directory: Path) -> Iterator[None]:
-    """Use the two frozen files for complete updates in one benchmark process."""
-    from manabot.backends.torch import checkpoint, collection, runtime
-
-    with historical_scorer(directory) as legacy:
-
-        class PinnedScenePolicy(legacy.ScenePolicy):
-            def __init__(
-                self,
-                width: int,
-                heads: int | None,
-                *,
-                depth: int,
-                encoder: Encoder,
-                card_frames: bool = False,
-                space: SceneSpace | None = None,
-            ) -> None:
-                if card_frames:
-                    raise ValueError(
-                        "The pre-R14 scorer uses the original Scene layout"
-                    )
-                super().__init__(
-                    width, heads, depth=depth, encoder=encoder, space=space
-                )
-
-        with (
-            patch.object(runtime, "ScenePolicy", PinnedScenePolicy),
-            patch.object(checkpoint, "ScenePolicy", PinnedScenePolicy),
-            patch.multiple(
-                collection,
-                ScenePolicy=PinnedScenePolicy,
-                SceneInference=legacy.SceneInference,
-            ),
-        ):
-            yield
-
-
-def weight_digest(agent: "ScenePolicy | ActorCritic") -> str:
+def weight_digest(agent: "Policy") -> str:
     digest = sha256()
     for name, parameter in sorted(agent.state_dict().items()):
         digest.update(name.encode() + b"\0")
@@ -236,13 +114,13 @@ def weight_digest(agent: "ScenePolicy | ActorCritic") -> str:
 
 def trace_minibatch(
     out: Path,
-    agent: "ScenePolicy | ActorCritic",
+    agent: "Policy",
     admitted: "AdmittedRollout",
     indexes: np.ndarray,
     device: "torch.device",
     precision: "Precision",
     weights: str,
-) -> tuple["torch.Tensor", "torch.Tensor"]:
+) -> None:
     """Trace a warmed forward/backward without touching learner gradients or Adam."""
     import torch
     from torch.nn import functional as F
@@ -255,7 +133,7 @@ def trace_minibatch(
     rows = admitted.batch.observations(indexes).observation
     out.mkdir(parents=True, exist_ok=True)
 
-    def score() -> tuple[torch.Tensor, torch.Tensor, int, int]:
+    def score() -> tuple[int, int]:
         with record_function("Prepare observations"):
             host = agent.prepare_admitted(rows)
         with record_function("Transfer observations"):
@@ -264,11 +142,10 @@ def trace_minibatch(
             logits, values = agent.forward_distribution(prepared)
         with record_function("Learner backward"):
             logs = policy_logs(logits.float(), prepared.legal)
-            # Use the same scalar probe objective in both implementations.
             legal = logs.masked_fill(~prepared.legal, 0)
             loss = legal.square().mean() + values.float().square().mean()
             torch.autograd.grad(loss, tuple(agent.parameters()), allow_unused=True)
-        return legal.detach(), values.detach().float(), transferred, copies
+        return transferred, copies
 
     sdpa_widths: set[int] = set()
     sdpa = F.scaled_dot_product_attention
@@ -285,22 +162,20 @@ def trace_minibatch(
     # Capture the actual padded inputs during warmup, outside the timed trace.
     with patch.object(F, "scaled_dot_product_attention", record_width):
         score()
-    (sdpa_head_dim,) = sdpa_widths
+    # Program attention uses the learned width. Board attention pads an
+    # extra channel for log multiplicity, which is what the receipt measures.
+    width, heads = agent.config.width, agent.config.heads
+    (sdpa_head_dim,) = sdpa_widths - {width // heads}
     activities = [ProfilerActivity.CPU]
     if device.type == "cuda":
         torch.cuda.synchronize(device)
         activities.append(ProfilerActivity.CUDA)
     with profile(activities=activities) as trace:
-        logs, values, transferred, copies = score()
+        transferred, copies = score()
         if device.type == "cuda":
             torch.cuda.synchronize(device)
     trace.export_chrome_trace(str(out / "learner.json.gz"))
     events = trace.key_averages()
-    width, heads = (
-        (agent.config.width, agent.config.heads)
-        if hasattr(agent.config, "width")
-        else (agent.config.hidden_dim, agent.config.num_attention_heads)
-    )
     receipt = {
         "device": str(device),
         "precision": precision,
@@ -330,17 +205,14 @@ def trace_minibatch(
         ],
     }
     (out / "sdpa_receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
-    return logs, values
 
 
 @contextmanager
 def trace_learner(config: Reading) -> Iterator[None]:
     """Profile the first learner execution chunk of the separate diagnostic update."""
-    import torch
 
-    from manabot.backends.torch.policy import ActorCritic
+    from manabot.backends.torch.policy import Policy
     from manabot.backends.torch.rollout import AdmittedRollout
-    from manabot.backends.torch.scene_policy import ScenePolicy
 
     out = config.trace_out
     assert out is not None
@@ -353,49 +225,18 @@ def trace_learner(config: Reading) -> Iterator[None]:
         nonlocal traced
         if not traced:
             traced = True
-            agent = self.agent
-            assert isinstance(agent, (ScenePolicy, ActorCritic))
             # Keep the diagnostic out of the learner's execution caches.
-            current = deepcopy(agent)
-            weights = weight_digest(current)
-            name = "scene" if isinstance(current, ScenePolicy) else "v11"
-            current_result = trace_minibatch(
-                out / name,
+            assert isinstance(self.agent, Policy)
+            current = deepcopy(self.agent)
+            trace_minibatch(
+                out / SCORER,
                 current,
                 self,
                 indexes,
                 device,
                 config.settings.precision,
-                weights,
+                weight_digest(current),
             )
-            if isinstance(current, ScenePolicy) and config.historical is not None:
-                with historical_scorer(config.historical) as legacy:
-                    with torch.random.fork_rng(devices=[]):
-                        old = legacy.ScenePolicy(
-                            current.config.width,
-                            current.config.heads,
-                            depth=current.config.depth,
-                            encoder=current.config.encoder,
-                            space=current.observation_space,
-                        )
-                    old.to(device).train()
-                    old.load_state_dict(current.state_dict(), strict=True)
-                    assert weight_digest(old) == weights
-                    baseline_result = trace_minibatch(
-                        out / "scene-pre-r14",
-                        old,
-                        self,
-                        indexes,
-                        device,
-                        config.settings.precision,
-                        weights,
-                    )
-                atol = 2e-3 if device.type == "cuda" else 1e-6
-                for candidate, reference in zip(
-                    current_result, baseline_result, strict=True
-                ):
-                    torch.testing.assert_close(candidate, reference, atol=atol, rtol=0)
-
         return original(self, indexes, device)
 
     with patch.object(AdmittedRollout, "rows", rows):
@@ -412,8 +253,8 @@ def run_reading(config: Reading) -> None:
 
     def record_step(
         settings: execution.SelfPlay,
-        learner: Learner[ActorCritic | ScenePolicy],
-        ema: ActorCritic | ScenePolicy | None,
+        learner: Learner[Policy],
+        ema: Policy | None,
         collector: execution.Collector,
         counts: execution.Counts,
         rng: np.random.Generator,
@@ -432,13 +273,12 @@ def run_reading(config: Reading) -> None:
         row["learner_forwards"] = (node.count if node else 0) - before
         return row
 
-    with eager_forward(), ExitStack() as stack:
-        if config.use_historical:
-            assert config.historical is not None
-            stack.enter_context(use_historical_scorer(config.historical))
-        stack.enter_context(patch.object(execution, "step", record_step))
-        with track(clocks=execution.CLOCKS, config=config) as run:
-            execution.self_play(config.settings, run, updates=config.updates)
+    with (
+        eager_forward(),
+        patch.object(execution, "step", record_step),
+        track(clocks=execution.CLOCKS, config=config) as run,
+    ):
+        execution.self_play(config.settings, run, updates=config.updates)
 
 
 class TimingSummary(TypedDict):
@@ -496,22 +336,16 @@ def train_timing(config: TimingConfig) -> None:
         "host": socket.gethostname(),
         "hardware": hardware,
         "source_commit": source_commit([__file__]),
-        "historical_scene_commit": HISTORICAL_REVISION,
         "mode": "l4" if config.device == "cuda" else "smoke",
         "readings": readings,
     }
-    warm_rows: dict[tuple[Workload, Scorer], list[UpdateRow]] = {}
-    workloads: dict[Workload, dict[Scorer, TimingSummary]] = {}
-    with (
-        track(clocks=["readings"], config=config) as run,
-        TemporaryDirectory(prefix="scene-pre-r14-") as historical,
-    ):
-        history = Path(historical)
-        fetch_historical(history)
+    workloads: list[dict[str, object]] = []
+    receipt["workloads"] = workloads
+    with track(clocks=["readings"], config=config) as run:
         out = run.out / "timing.json"
         for index, arm in enumerate(timing_arms(config), 1):
             result = measure_run(
-                reading(config, arm, history), run_reading, seed=run.seed, timeout=900
+                reading(config, arm), run_reading, seed=run.seed, timeout=900
             )
             # Each fresh process has its own warmup. The one-update CPU smoke
             # exercises receipt writing without supplying a warm timing point.
@@ -519,9 +353,9 @@ def train_timing(config: TimingConfig) -> None:
             summary = timing_summary(warm) if warm else None
             readings.append(
                 {
-                    "scorer": arm.scorer,
+                    "scorer": SCORER,
                     "arm": arm.label,
-                    "block": arm.block,
+                    "block": 1,
                     "execution_mode": "eager",
                     "settings": result["recipe_settings"],
                     "seed": run.seed,
@@ -529,42 +363,25 @@ def train_timing(config: TimingConfig) -> None:
                     "warm": summary,
                 }
             )
-            if warm:
-                # Each reading reports its own block. The workload pools warm
-                # updates across blocks, so its median weights each update once.
-                pooled = warm_rows.setdefault((arm.workload, arm.scorer), [])
-                pooled.extend(warm)
-                workloads.setdefault(arm.workload, {})[arm.scorer] = timing_summary(
-                    pooled
+            if summary is not None:
+                workloads.append(
+                    {
+                        "size": arm.size,
+                        "execution_rows": arm.execution_rows,
+                        "minibatch_rows": arm.minibatch_rows,
+                        "scorers": {SCORER: summary},
+                    }
                 )
-            receipt["workloads"] = [
-                {
-                    "size": size,
-                    "execution_rows": rows,
-                    "minibatch_rows": minibatch,
-                    "scorers": scorers,
-                }
-                for (size, rows, minibatch), scorers in workloads.items()
-            ]
             out.write_text(json.dumps(receipt, indent=2) + "\n")
             metrics = (
                 {"active_ms_per_row": summary["active_ms_per_row"]} if summary else {}
             )
             run.log({"arm": arm.label, **metrics}, readings=index)
-        if config.device == "cuda":
-            summaries = workloads[frontier.SMALL, 16, None]
-            control = summaries["v11"]["active_ms_per_row"]
-            receipt["matched"] = summaries
-            receipt["scene_over_v11"] = (
-                summaries["scene"]["active_ms_per_row"] / control
-            )
-            out.write_text(json.dumps(receipt, indent=2) + "\n")
         updates = 2 if config.device == "cuda" else 1
-        for arm in (Arm("scene", updates, 16), Arm("v11", updates, 16)):
-            diagnostic = reading(config, arm, history).model_copy(
-                update={"trace_out": run.out / "profiles"}
-            )
-            measure_run(diagnostic, run_reading, seed=run.seed, timeout=900)
+        diagnostic = reading(config, Arm(updates, 16)).model_copy(
+            update={"trace_out": run.out / "profiles"}
+        )
+        measure_run(diagnostic, run_reading, seed=run.seed, timeout=900)
 
 
 def timing_job(revision: str) -> TrainingJob[TimingConfig]:

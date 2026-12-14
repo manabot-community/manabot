@@ -21,8 +21,7 @@ from etude.report import Curve, Matches, Report, Score
 from etude.spec import Variable
 from etude.train.tracking import track
 
-from experiments.mana_taps import OBSERVATION
-from experiments.tla_frontier import learning, model
+from experiments.tla_frontier import DECISIONS, learning, model
 from manabot.eval.batch_play import play_deals
 from manabot.eval.pairing import PairingSpec
 from manabot.eval.tla_trophy_deals import (
@@ -78,8 +77,8 @@ def settings(config: Config) -> "SelfPlay":
             sampling="uniform-independent-v1",
             decklists="closed",
         ),
-        observation=OBSERVATION,
-        model=model("w64").model_copy(update={"focus_film": True, "stream_norm": True}),
+        decisions=DECISIONS,
+        policy=model("w64"),
         learning=learning("w64"),
         behavior="current-self",
         device=config.device,

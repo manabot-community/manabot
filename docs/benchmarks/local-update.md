@@ -49,8 +49,8 @@ or strength improvement follows from these opening-position measurements.
 
 The [local-update validation guide](../development.md#validation-by-change-area)
 names the search, receipt and Command suites included in CI core. Model coverage
-also checks sparse facts, padding restoration, shared effects, selected input
-capacities and gradients after inference. The complete debug native suite and
+also checks policy input preparation, shared effects, offer limits and gradients
+after inference. The complete debug native suite and
 Engine Budget run in CI; a passing local subset does not replace them.
 
 For the November 9 historical comparison, use the benchmark checkout
@@ -65,6 +65,13 @@ on the same search roots. Use an ordinary release extension for latency.
 ```sh
 uv run --extra dev python scripts/bench_local_update.py --worlds 16 --inference-threads 1
 ```
+
+The default checkpoint uses an initialized width-64 policy with two board layers.
+Pass `--checkpoint PATH` to measure a policy admitted for these decks. For
+`--reference REV`, choose a revision with compatible search and Torch policy
+modules. Both sides share the local policy input reader and native extension.
+The separate profile counts each network batch, including the root and rollout
+frontiers. Network time includes the model components reported in the same profile.
 
 Each arm runs the same roots and seeds. Before timing, the script checks that
 the arms agree on Command counts, sampled worlds, searched actions, terminal

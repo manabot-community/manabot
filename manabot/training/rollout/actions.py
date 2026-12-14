@@ -4,15 +4,14 @@ PackedActions stores behavior log probabilities in their original action slots;
 the native observation selection owns the legal offers themselves.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
 import numpy as np
 from numpy.typing import NDArray
 
-from manabot.policy.spans import ObservationSelection
-from manabot.scene.rows import SceneRows
+from manabot.policy.rows import PolicyRows
 
 __all__ = [
     "PackedActions",
@@ -39,8 +38,7 @@ class ActionValidator(Protocol):
 
 @dataclass
 class ActionRows:
-    # A legal-support mask alone (`{"actions_valid": ...}`) for behavior checks.
-    observation: ObservationSelection | SceneRows | Mapping[str, NDArray[np.generic]]
+    observation: PolicyRows
     log_probabilities: NDArray[np.generic]
 
 
@@ -54,7 +52,7 @@ class PackedActions:
     @classmethod
     def pack(
         cls,
-        observation: ObservationSelection | SceneRows,
+        observation: PolicyRows,
         log_probabilities: NDArray[np.generic],
         *,
         validator: ActionValidator,
@@ -64,11 +62,9 @@ class PackedActions:
         Distribution/selected-action checks run before learning on every row.
         Padding must be checked here because it is deliberately not retained.
         """
-        counts = observation.action_counts.astype(np.int64, copy=False)
-        mask = np.arange(observation.action_capacity) < counts[:, None]
-        valid = validator.packing_mask(mask, log_probabilities)
+        valid = validator.packing_mask(observation.legal, log_probabilities)
         return cls(
-            np.concatenate(([0], counts.cumsum())).astype(np.int64),
+            np.concatenate(([0], observation.action_counts.cumsum(dtype=np.int64))),
             np.nonzero(valid)[1].astype(np.int32),
             valid.shape[1],
             log_probabilities[valid],
@@ -150,9 +146,9 @@ class PackedActions:
             logs[dest, self.slots[start:stop]] = self.log_probabilities[start:stop]
         return logs
 
-    def _behavior(
+    def _legal_mask(
         self, indexes: NDArray[np.int64], action_counts: NDArray[np.int32] | None = None
-    ) -> ActionRows:
+    ) -> NDArray[np.bool_]:
         if action_counts is not None:
             mask = np.arange(self.capacity) < action_counts[indexes, None]
         else:
@@ -160,7 +156,7 @@ class PackedActions:
             for dest, row in enumerate(indexes):
                 start, stop = self.offsets[row : row + 2]
                 mask[dest, self.slots[start:stop]] = True
-        return ActionRows({"actions_valid": mask}, self.unpack_logs(indexes))
+        return mask
 
     def _selected_positions(self, actions: NDArray[np.generic]) -> np.ndarray:
         rows = np.repeat(np.arange(actions.size), self.legal_counts)

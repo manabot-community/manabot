@@ -19,7 +19,6 @@ PROTOCOL_VERSION: Literal[1] = 1
 UNVERSIONED_CONTENT_HASH = "legacy-content-unversioned"
 
 UInt8: TypeAlias = Annotated[int, Field(ge=0, le=2**8 - 1)]
-UInt16: TypeAlias = Annotated[int, Field(ge=0, le=2**16 - 1)]
 UInt32: TypeAlias = Annotated[int, Field(ge=0, le=2**32 - 1)]
 UInt64: TypeAlias = Annotated[int, Field(ge=0, le=2**64 - 1)]
 Int32: TypeAlias = Annotated[int, Field(ge=-(2**31), le=2**31 - 1)]
@@ -67,107 +66,6 @@ class OfferVerb(str, Enum):
     CHOOSE = "choose"
     PAY = "pay"
     SPECIAL = "special"
-
-
-class SubjectCandidateValue(ProtocolModel):
-    kind: Literal["subject"]
-    subject: SubjectRef
-
-
-class ModeCandidateValue(ProtocolModel):
-    kind: Literal["mode"]
-    key: str
-
-
-class PaymentPlanCandidateValue(ProtocolModel):
-    kind: Literal["payment_plan"]
-    id: str
-
-
-class BooleanCandidateValue(ProtocolModel):
-    kind: Literal["boolean"]
-    value: bool
-
-
-# compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
-CandidateValue: TypeAlias = Annotated[
-    SubjectCandidateValue
-    | ModeCandidateValue
-    | PaymentPlanCandidateValue
-    | BooleanCandidateValue,
-    Field(discriminator="kind"),
-]
-
-
-# compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
-class Candidate(ProtocolModel):
-    id: UInt32
-    value: CandidateValue
-    label: str
-    help: str | None
-    preview: str | None
-
-
-# compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
-class CandidateSource(ProtocolModel):
-    id: UInt32
-    depends_on: list[UInt16]
-    initial: list[Candidate] | None
-
-
-class SelectChoiceStep(ProtocolModel):
-    kind: Literal["select"]
-    role: UInt16
-    label: str
-    candidates: CandidateSource
-    min: UInt16
-    max: UInt16
-    ordered: bool
-    distinct: bool
-
-
-class NumberChoiceStep(ProtocolModel):
-    kind: Literal["number"]
-    role: UInt16
-    label: str
-    min: Int32
-    max: Int32
-
-
-class AssignChoiceStep(ProtocolModel):
-    kind: Literal["assign"]
-    role: UInt16
-    label: str
-    sources: CandidateSource
-    destinations: CandidateSource
-    min_per_source: UInt16
-    max_per_source: UInt16
-
-
-class OrderChoiceStep(ProtocolModel):
-    kind: Literal["order"]
-    role: UInt16
-    label: str
-    candidates: CandidateSource
-
-
-class PaymentChoiceStep(ProtocolModel):
-    kind: Literal["payment"]
-    role: UInt16
-    label: str
-    plans: CandidateSource
-    allow_auto: bool
-
-
-# compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
-ChoiceStep: TypeAlias = Annotated[
-    SelectChoiceStep
-    | NumberChoiceStep
-    | AssignChoiceStep
-    | OrderChoiceStep
-    | PaymentChoiceStep,
-    Field(discriminator="kind"),
-]
 
 
 class DecisionObjectView(ProtocolModel):
@@ -281,51 +179,9 @@ class InteractionOffer(ProtocolModel):
     source: SubjectRef | None
     label: str
     help: str | None
-    choices: list[ChoiceStep]
     confirm_label: str
     action_type: str
     focus: list[UInt32]
-
-
-class CandidatesChoiceAnswer(ProtocolModel):
-    kind: Literal["candidates"]
-    role: UInt16
-    candidates: list[UInt32]
-
-
-class NumberChoiceAnswer(ProtocolModel):
-    kind: Literal["number"]
-    role: UInt16
-    value: Int32
-
-
-class AssignmentsChoiceAnswer(ProtocolModel):
-    kind: Literal["assignments"]
-    role: UInt16
-    pairs: list[tuple[UInt32, UInt32]]
-
-
-class OrderChoiceAnswer(ProtocolModel):
-    kind: Literal["order"]
-    role: UInt16
-    candidates: list[UInt32]
-
-
-class PaymentChoiceAnswer(ProtocolModel):
-    kind: Literal["payment"]
-    role: UInt16
-    plan: str
-
-
-# compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
-ChoiceAnswer: TypeAlias = Annotated[
-    CandidatesChoiceAnswer
-    | NumberChoiceAnswer
-    | AssignmentsChoiceAnswer
-    | OrderChoiceAnswer
-    | PaymentChoiceAnswer,
-    Field(discriminator="kind"),
-]
 
 
 class Command(ProtocolModel):
@@ -334,7 +190,6 @@ class Command(ProtocolModel):
     expected_revision: UInt64
     prompt_id: UInt64
     offer_id: UInt32
-    answers: list[ChoiceAnswer]
 
 
 class PromptView(ProtocolModel):

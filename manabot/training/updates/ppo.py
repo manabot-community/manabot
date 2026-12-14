@@ -17,11 +17,10 @@ import torch
 from manabot.backends.torch import rl, rollout
 from manabot.backends.torch.arrays import from_numpy, to_numpy
 from manabot.backends.torch.learner import Learner
-from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.policy import Policy
 from manabot.backends.torch.rollout import AdmittedRollout
-from manabot.backends.torch.scene_policy import ScenePolicy
-from manabot.env.observation import ACTION_TYPE_DIM
 from manabot.policy.prepare import reference_distribution
+from manabot.policy.rows import ACTION_TYPE_DIM
 from manabot.training.learning import Learning
 from manabot.training.rollout.collection import RolloutBatch
 from manabot.training.updates.cohort_telemetry import (
@@ -41,7 +40,6 @@ from manabot.training.updates.health import (
     batch_health,
     check_finite_objective,
     failure_tensors,
-    minibatch_evidence,
 )
 from manabot.training.updates.selection import (
     UpdateDiagnostics,
@@ -52,14 +50,14 @@ from manabot.training.updates.targets import BatchTargets, compute_batch_targets
 
 
 def update_iteration(
-    learner: Learner[ActorCritic | ScenePolicy],
+    learner: Learner[Policy],
     batch: RolloutBatch,
     learning: Learning,
     progress: float,
     rng: np.random.Generator,
     *,
     iteration: int = 1,
-    bootstrap_agent: ActorCritic | ScenePolicy | None = None,
+    bootstrap_agent: Policy | None = None,
     targets: BatchTargets | None = None,
     row_cohorts: np.ndarray | None = None,
 ) -> UpdateDiagnostics:
@@ -268,11 +266,7 @@ def update_iteration(
                                         logs, behavior_logs, valid
                                     ),
                                 )
-                            evidence = partial(
-                                minibatch_evidence,
-                                admitted,
-                                rows_host,
-                                dev,
+                            evidence = dict(
                                 logits=logits,
                                 value_logits=value,
                                 valid=valid,
@@ -282,7 +276,7 @@ def update_iteration(
                                 advantages=minibatch_advantages,
                                 value_targets=minibatch_targets,
                                 actor_selected=actor_mask,
-                                indexes=indices,
+                                minibatch_indexes=indices,
                             )
                             readback.add(
                                 (

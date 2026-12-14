@@ -37,8 +37,9 @@ from etude.train.tracking import track
 from pydantic import BaseModel, ConfigDict, Field
 
 from manabot.experiment.setup import machine_setup
-from manabot.infra.config import ModelConfig
-from manabot.recipes.builders import PACK, move_learning
+from manabot.policy.config import PolicyConfig
+from manabot.recipes.builders import move_learning
+from manabot.recipes.tla_trophy import training_resources
 from manabot.sim.matchup import selected_match
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, self_play
 from manabot.training.panels import ML, PERF
@@ -60,6 +61,7 @@ def job_name(seats: Seats) -> str:
 
 
 BASELINE = job_name("one")
+POLICY = PolicyConfig(width=64, heads=4, depth=2)
 
 
 class SeatConfig(BaseModel):
@@ -81,9 +83,7 @@ def settings(config: SeatConfig) -> SelfPlay:
     """
     return SelfPlay(
         match=selected_match(),
-        model=ModelConfig(
-            world=PACK, value_aggregation="masked_mean", attention_layers=2
-        ),
+        policy=POLICY,
         learning=move_learning(),
         streams=config.streams,
         transitions=64,
@@ -115,6 +115,7 @@ def training_jobs(
             config=SeatConfig(learning_seats=seats, updates=updates),
             smoke=SeatConfig(learning_seats=seats, updates=1, device="cpu", streams=4),
             seeds=SEEDS,
+            resources=training_resources(POLICY),
             repo=str(ROOT),
             revision=revision,
             setup=machine_setup(" --extra artifacts"),

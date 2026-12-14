@@ -83,7 +83,7 @@ Torch primitives and how MLX Metal evaluation shares the checkpoint container.
 `Learner` separates the optimizer's logical minibatch (`minibatch_rows`) from
 what one forward pass may hold. `execution_rows` limits rows and defaults to
 `None` (no limit); `execution_nodes` (`32_768`) and `execution_edges`
-(`131_072`) limit Scene graph size. None of them changes `learner_digest` or
+(`131_072`) limit the size of each input graph. None of them changes `learner_digest` or
 checkpoint compatibility.
 
 `update_damped_iteration` splits each logical minibatch greedily into contiguous
@@ -109,7 +109,7 @@ reach these peaks.
 
 ## The player's pieces
 
-These read the player's observations, legal actions and `ActorCritic` heads.
+These read the player's policy inputs, legal actions and policy and value heads.
 Shapes use `T` for time, `E` for trajectories (columns), `B` for a flat batch
 of rows and `A` for padded legal offers.
 
@@ -118,23 +118,25 @@ of rows and `A` for padded legal offers.
 | Piece | What it does |
 | --- | --- |
 | `open_collector` (`manabot.training.rollout.collection`) | Opens native game streams as a `Collector`; the required `numerics` session (`manabot.backends.torch.collection.CollectionSession(device=..., seed=..., precision=...)`) owns the device, precision and private sampling RNG. `collect(collector, agent, decisions)` plays with `agent` and returns a `RolloutBatch`; `collect_pair(collector, agent, decisions)` returns one batch per model when `opponent_mode="learning"` and `opponent_agent` is a second learner. `close_collector(collector)` stops the streams. |
-| `RolloutBatch` | Call `as_trajectories()` for one packed `[rows, 1]` column across collection modes. Each `TrajectorySpan` names contiguous rows, their seat and an optional frozen bootstrap in `next_obs`. `observation_selection` retains native observations in `actions.ravel()` order (with retained decision memory when enabled). `actions`, `logprobs`, `rewards`, `values`, `dones`, optional `clock_readings`, outcome probabilities and snapshot provenance follow that order. `dones` marks real terminals. `observations(indexes)` returns `ActionRows` pairing the selected `ObservationSelection` with behavior log probabilities. |
-| `AdmittedRollout(agent, batch)` (`manabot.backends.torch.rollout`) | Checks a batch's policy input against `agent` once, so the model's forward does no validation. `admit_rows(indexes, chunk_rows)` admits the rows an update will train; `rows(indexes, device)` prepares learner rows on the host, independently of autograd mode, and returns the `Prepared` batch on `device` with an `ActionRows` whose `log_probabilities` `[B,A]` (NumPy) are the behavior log likelihoods a KL or ratio term reads, and raises `ValueError` for a row not admitted. `legal(prepared)` is those rows' legal-action input `[B,A]`. `minibatches(order, size, device)` returns the same learner preparation with one host batch prefetched via shared `AdmittedRows.prefetch_minibatches`. `next_observation(device)` returns inference-prepared bootstrap rows — one per column for legacy batches, or the indexed frozen viewer observations when `trajectories` is set (`None` when there are no bootstrap observations) — independently of autograd mode. The batch must not change afterwards. |
+| `RolloutBatch` | Call `as_trajectories()` for one packed `[rows, 1]` column across collection modes. Each `TrajectorySpan` names contiguous rows, their seat and an optional frozen bootstrap in `next_obs`. `observation_selection` retains packed policy inputs in `actions.ravel()` order. `actions`, `logprobs`, `rewards`, `values`, `dones`, optional `clock_readings`, outcome probabilities and snapshot provenance follow that order. `dones` marks real terminals. `observations(indexes)` returns `ActionRows` pairing the selected `PolicyRows` with behavior log probabilities. |
+| `AdmittedRollout(agent, batch)` (`manabot.backends.torch.rollout`) | Checks a batch's policy input against `agent` once, so the model's forward does no validation. `admit_rows(indexes, chunk_rows)` admits the rows an update will train; `rows(indexes, device)` prepares learner rows on the host, independently of autograd mode, and returns the `Prepared` batch on `device` with an `ActionRows` whose `log_probabilities` `[B,A]` (NumPy) are the behavior log likelihoods a KL or ratio term reads, and raises `ValueError` for a row not admitted. `legal(prepared)` is those rows' legal-action input `[B,A]`. `minibatches(order, size, device)` returns the same learner preparation with one host batch prefetched via shared `AdmittedRows.prefetch_minibatches`. `next_observation(device)` returns inference-prepared bootstrap rows — one per column for rectangular batches, or the indexed frozen viewer observations when `trajectories` is set (`None` when there are no bootstrap observations) — independently of autograd mode. The batch must not change afterwards. |
 
 When present, `batch.clock_readings` is an int64 array of shape
 `[T, E, len(ENGINE_CLOCKS)]`. Its last axis follows `ENGINE_CLOCKS` in
 `manabot.policy.credit_clock` and may grow as engine clocks are added.
 
-`batch.observation_selection` retains immutable native `ObservationBatch` spans
-in `batch.actions.ravel()` order, including decision-memory prefixes (`RetainedMemory`)
-when enabled. Legal offers, focus and naming joins live in these spans.
-Behavior probabilities refer to the original legal slots. Learner minibatches
-gather selected rows in training order, including repeats. At a snapshot horizon
-the collector freezes each contributing seat's view before assigning that stream
-another root; at a two-seat `exact-quota` cut it freezes each open seat's view
-while leaving the game running for the next batch. Use
-`batch.observations(indexes).observation.project(key)` to inspect a table as a
-NumPy array.
+Learner minibatches gather selected rows in training order, including repeats.
+Each row keeps its original legal slots and a reference to immutable native
+tables. Inspect the offers with
+`batch.observations(indexes).observation.action_metadata`.
+
+At a snapshot horizon the collector freezes each contributing seat's view
+before assigning the stream another root. At a two-seat `exact-quota` cut it
+freezes each open seat's view and leaves the game running for the next batch.
+A nonacting viewer has no offers and contributes only a value estimate.
+In one-seat rectangular batches, `next_done` masks terminal columns.
+Those columns hold the last learner decision until `as_trajectories()`
+drops them from `next_obs`.
 
 When collection runs in separate worker processes, send each collected
 `RolloutBatch` directly over `pickle` (such as a `spawn` `multiprocessing.Queue`)
@@ -153,14 +155,9 @@ print(batch.actions.shape, bool(batch.dones[-1, 0]))
 # (1920, 1) True
 ```
 
-`RolloutBatch`, `ObservationSpace`, `managym.ObservationBatch`,
-`ObservationSelection`, `PackedActions` and decision-memory `Prefix` chains
-all pickle directly without densifying native spans. Pickling drops ephemeral
-caches (`ObservationSelection` cached properties and `Prefix` serving/feature
-caches), reconstructs `ObservationSpace` from its `ObservationConfig`, and
-preserves shared native batches and memory chunks through pickle's memo table.
-Restoring malformed table boundaries, a disconnected memory chain or a prefix
-over its declared capacity raises `ValueError`.
+Pickle stores each shared native batch once. On restore, the native reader
+checks the packed table boundaries and NumPy views are rebuilt on demand.
+Use pickle only between trusted processes.
 
 `RolloutBatch.concatenate(batches)` merges one or more packed `[rows, 1]`
 batches, shifting span row ranges and bootstrap indexes and joining the frozen
@@ -169,8 +166,7 @@ viewer observations from each worker. Complete-game batches with
 offsets nonnegative `branch_group_id` values so sibling groups from different
 workers keep distinct RLOO baselines. Each worker batch contains only its
 surviving learner rows. Empty inputs, multi-column `[T, E]` batches (call
-`as_trajectories()` first), differing observation configurations or memory
-capacities, and mismatched optional fields raise `ValueError`.
+`as_trajectories()` first), differing action capacities, and mismatched optional fields raise `ValueError`.
 
 The opponent is `opponent_mode`: `"self"` (one model, both seats learn by
 default), `"learning"` (two models), `"frozen"` (with `opponent_agent`, only
@@ -203,9 +199,7 @@ print(batch.actions.shape, len(batch.trajectories or ()))
 
 `batch_closure="exact-quota"` rejects `games_per_stream`, snapshot or adaptive
 collection, `opponent_mode="learning"` (`collect_pair`), and `game_errors`
-without `recover_capacity=True`; with `learning_seats="both"` it also rejects
-`observation_space.config.policy_history_version == 1` (set by `SelfPlay` for
-`model.recent_events=True`).
+without `recover_capacity=True`.
 
 Collection never changes weights. A native game failure raises unless the
 collector is given a `GameErrorPolicy`
@@ -213,18 +207,13 @@ collector is given a `GameErrorPolicy`
 
 ### The policy and its terms
 
-The policy reads a `Prepared` batch (`manabot.policy.prepare`): host arrays
-that the policy's `prepare` has checked and indexed from a native
-`ObservationBatch` or `ObservationSelection`, moved to the model's device. `AdmittedRollout.rows` returns one for
-learner rows; elsewhere build it with `on_device(agent.prepare(obs), device)`
-(`manabot.backends.torch.arrays`). `ActorCritic.forward(prepared)` returns
-logits and a signed expected value `[B]`; `forward_distribution(prepared)`
-returns the raw critic output instead: `[B,3]` logits for
-`value_kind="categorical_wdl"`, `[B,1]` for scalar. An observation dictionary
-passed to either raises `TypeError`. For NumPy in and out without gradients,
-`agent.evaluate(agent.prepare(obs, inference=True))` returns logits and values
-in the layout simulation uses
-([backends](../manabot/backends/README.md#the-torch-backend)).
+The policy prepares `PolicyRows` on the host. `AdmittedRollout.rows`
+transfers the resulting `Prepared` batch to the learner device.
+For other calls, use `on_device(agent.prepare(rows), device)` from
+`manabot.backends.torch.arrays`. `agent.forward_distribution(prepared)`
+returns logits and a scalar critic output of shape `[B, 1]`.
+For NumPy inputs and outputs without gradients, use
+`agent.evaluate(agent.prepare(rows, inference=True))`.
 
 | Piece | Module | What it does |
 | --- | --- | --- |
@@ -251,9 +240,9 @@ None of these change the update; call them when you want the numbers.
 | --- | --- | --- |
 | `batch_health(action_data, advantages, selected, *, actor_only)` | `manabot.training.updates.health` | A `NumericalHealth` record for the batch: legal-logit range, underflow, forced rows, zero advantages, rows each head trains on. Pass `batch.action_data`. |
 | `behavior_log_ratio(logs, behavior_logs, actions)` | `manabot.training.updates.health` | A `BehaviorLogRatio` record comparing pre-step learner and stored behavior log-probabilities on the host (`abs_max`, `abs_p99`, `abs_mean` over legal actions and `selected_abs_max` over sampled actions, in nats), masking padding before subtracting. Both damped-policy and PPO updates record it on the first trained logical minibatch before `learner.step` when collection used `learner.agent`. |
-| `OptimizerHealth(health, iteration, profiler=None)` | `manabot.training.updates.health` | The player's `StepRecorder`. Pass as `learner.step(loss, max_grad_norm, recorder=observer)` (or to `gradient_step`) to count completed and rejected steps. `Learner` supplies global and per-module pre-clip gradient norms and pre-step parameter norms (with each object-attention layer split into `attention_0`…`attention_<n-1>`), critic-readout (`critic_readout_parameter`: `value_head.`/`value_readout.` on v11, `value.`/`value_node.` on Scene) and optional `value_token` gradient norms, tensor counts and parameter displacement on the first step of iteration 1 and every 25th iteration. With a profiler, backward and the optimizer step are timed. |
+| `OptimizerHealth(health, iteration, profiler=None)` | `manabot.training.updates.health` | The player's `StepRecorder`. Pass as `learner.step(loss, max_grad_norm, recorder=observer)` (or to `gradient_step`) to count completed and rejected steps. `Learner` supplies global and per-module pre-clip gradient norms and pre-step parameter norms (board layers under `blocks_0`, `blocks_1`, … and program layers under `transformer_0`, `transformer_1`, …), critic-readout gradient norms over `value.` and `value_node.`, tensor counts and parameter displacement on the first step of iteration 1 and every 25th iteration. With a profiler, backward and the optimizer step are timed. |
 | `clip_fraction(log_ratio, clip)` | `manabot.backends.torch.rl` | The fraction of rows whose likelihood ratio left `1 ± clip`, the record's `clip_fraction`. |
-| `selection_diagnostics(advantages, residuals, selected, boundaries, action_types)` | `manabot.training.updates.selection` | Advantage and residual quantiles by action type and distance to the game's end ([reading a run](learning.md#reading-a-run)). `boundaries` is a `TrajectoryBoundaries` (`manabot.policy.returns`), typically `targets.boundaries` from `compute_batch_targets` or `trajectory_boundaries(batch)` (`manabot.training.rollout.collection`). The other arguments are `[T,E]` host rows (NumPy, or CPU tensors); `action_types` is `batch.selected_action_types(ACTION_TYPE_DIM)` (`manabot.env.observation`). |
+| `selection_diagnostics(advantages, residuals, selected, boundaries, action_types)` | `manabot.training.updates.selection` | Advantage and residual quantiles by action type and distance to the game's end ([reading a run](learning.md#reading-a-run)). `boundaries` is a `TrajectoryBoundaries` (`manabot.policy.returns`), typically `targets.boundaries` from `compute_batch_targets` or `trajectory_boundaries(batch)` (`manabot.training.rollout.collection`). The other arguments are `[T,E]` host rows (NumPy, or CPU tensors); `action_types` is `batch.selected_action_types(ACTION_TYPE_DIM)` (`manabot.policy.rows`). |
 | `combat_probe(policy, batch, *, limit=256, execution_rows=None)` | `manabot.training.combat_probe` | Attack and block declare/decline log-odds (`gap`) and board-edit `shift` metrics on evenly spaced two-offer decisions from `batch`, through `policy.prepare` and `policy.evaluate` ([combat probe](experiment-metrics.md#combat-probe)). |
 
 ## Standard methods, kept local
@@ -557,9 +546,7 @@ ending once. `groups_completed`, `groups_discarded` and
 Each successful update commits its scores, allocation counters and RNG together.
 A stale or reused receipt is rejected. Live captures store detached native
 `GameSnapshot` handles in `SnapshotBank` and load them into multiple slots of
-the native vector without replaying the prefix. With `decision_memory`, siblings
-restored at the same boundary share their immutable pre-fork `MemoryStore`
-chunks while diverging independently afterwards.
+the native vector without replaying the prefix.
 
 Etude saves the generation and cold recipes as `Counts.snapshot_bank` in
 `out/state/save-*/state.json`, beside `learner.safetensors`. New captures store
@@ -603,7 +590,7 @@ from manabot.training.loops.search_exit import SearchExit, SearchTeacher, search
 from manabot.training.updates.search_target import SearchTargetLearning
 
 settings = SearchExit(
-    self_play=base,  # closed-deck SelfPlay with a Scene or non-recurrent v11 scalar policy
+    self_play=base,  # closed-deck SelfPlay with manual mana payment
     teacher=SearchTeacher(
         worlds=16,              # worlds per retained offer (or set rollouts=... instead)
         depth=48,               # rollout ply cap
@@ -624,16 +611,15 @@ final_checkpoint = search_exit(settings, run, updates=10_000, max_training_secon
 
 Each generation collects completed-game search targets, updates the shared Adam
 and EMA state, logs `exit/*`, `labels/*`, `throughput/*`, and `time/*` metrics,
-and publishes checkpoints on the configured cadence. `SearchExit` admits both
-non-recurrent v11 scalar policies and Scene policies (`SelfPlay.scene`, both
-`card_frames` layouts and `transformer`, `gru`, and `separate-gru` encoders,
-pure or hybrid-RL). During Scene collection, `SceneInference` caches printed card-rule
-embeddings across fixed-weight rollouts and closes before optimizer steps so
-fused Adam never reads stale cached tensors; `update_search_target_iteration`
-prepares Scene rows with `inference=False` and splits minibatches over
-`Learner`'s execution row, node, and edge budgets via gradient accumulation.
-See the [experiment recipe](../experiments/search_exit.py) for a full runnable
-study.
+and publishes checkpoints on the configured cadence. Pure and hybrid ExIt
+support both `card_frames` layouts and the `transformer`, `gru`, and
+`separate-gru` encoders. Collection caches printed card-rule embeddings
+while weights are fixed and closes that cache before the optimizer steps.
+Each target retains the chooser's policy row. The learner prepares these rows
+with gradients enabled and splits minibatches across its row, node, and edge
+budgets, accumulating gradients for a single optimizer step per minibatch.
+The [experiment fixture](../experiments/search_exit.py) runs the search probe
+on two small decks. Reproduce the original warm-start study with its writing revision.
 
 ### Closed-deck target generation
 
@@ -708,8 +694,7 @@ counts and timings only.
 With `hybrid_rl_steps=k > 0`, each search generation alternates with `k`
 canonical self-play updates on the same Adam. Only the RL updates train the
 critic head. If ExIt takes the first optimizer step, it ramps the learning rate
-over `ceil(warmup_transitions / minibatch_rows)` minibatches (or deprecated
-`warmup_updates` minibatches when set), bounded by the generation's minibatches.
+over `ceil(warmup_transitions / minibatch_rows)` minibatches, bounded by the generation's minibatches.
 Subsequent hybrid steps share the warmed optimizer.
 
 ### Active-time stopping, fallbacks and accounting
@@ -742,9 +727,8 @@ run it as they run those. Write that update directly over PyTorch tensors,
 on complete games, on CPU. It writes its update inline, inside the loop, so
 the whole method reads on one page, and it survives losing its machine: seven
 of its lines are Etude's (`track`, `run.seed`, `run.resume`, `run.steps`,
-`run.log`, `run.save`, `run.checkpoint`). It is a PyTorch loop: it builds the
-`ActorCritic` and its optimizer directly and takes its terms from the torch
-backend's `rl` and `learner`:
+`run.log`, `run.save`, `run.checkpoint`). It builds the policy and Adam optimizer directly
+and uses the Torch backend for the PPO loss.
 
 ```python
 """A resumable self-play PPO loop written from the pieces alone."""
@@ -758,11 +742,11 @@ import torch
 
 from manabot.backends.torch import learner, rl
 from manabot.backends.torch.collection import CollectionSession
-from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.policy import Policy
 from manabot.backends.torch.rollout import AdmittedRollout
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace
-from manabot.infra.config import ModelConfig, RewardConfig
+from manabot.infra.config import RewardConfig
+from manabot.policy.config import PolicyConfig
 from manabot.training.corpus import log_corpus_outcomes, log_corpus_setup
 from manabot.training.rollout.collection import (
     close_collector,
@@ -779,14 +763,14 @@ class MinimalConfig(BaseModel):
     updates: int = Field(default=3, ge=1)
     streams: int = Field(default=4, ge=2)
     decisions: int = Field(default=64, ge=1)
-    model: ModelConfig = Field(default_factory=lambda: ModelConfig(hidden_dim=64))
+    policy: PolicyConfig = PolicyConfig(64, 4, 2)
 
 
 def train(config: MinimalConfig) -> None:
     """Train `config.updates` collect/update rounds and publish the EMA policy."""
     with track(clocks=["updates"], config=config) as run:
         torch.manual_seed(run.seed)
-        agent = ActorCritic(ObservationSpace(), config.model)
+        agent = Policy.from_config(config.policy)
         averaged = deepcopy(agent)
         optimizer = torch.optim.Adam(agent.parameters(), lr=2.5e-4, eps=1e-5)
         # Loads the last save into all three; a fresh run starts at update 0.
@@ -846,7 +830,8 @@ def train(config: MinimalConfig) -> None:
                     for rows in order.split(256):
                         obs, _ = admitted.rows(rows.numpy(), torch.device("cpu"))
                         valid = admitted.legal(obs)
-                        logits, value = agent(obs)
+                        logits, value = agent.forward_distribution(obs)
+                        value = value.squeeze(-1)
                         logs = rl.policy_logs(logits, valid)
                         chosen = rl.action_logs(logs, actions[rows])
                         loss = (
@@ -891,15 +876,20 @@ and exits 75; the third carries that run on to update
 To watch the games, give the collector a `games_path` and open one of its
 games in Academy ([watch a game from your training loop](academy.md#watch-a-game-from-your-training-loop)).
 
-`run.checkpoint(policy=averaged)` publishes plain weights. To publish a policy
-bound to the decks it played, as a recipe's are bound to their setups, write
-it with `save_checkpoint(policy, policy.observation_space, "policy.safetensors",
-player_configs=Match().to_rust())` from `manabot.backends.torch.checkpoint`
-and record the file with `run.checkpoint(path)`;
-`load_checkpoint(path)` returns the policy and its observation space. The file
-is the [shared container](../manabot/backends/README.md#policy-checkpoints)
-every backend loads; `load_checkpoint` also reads `.pt` policies saved by
-earlier revisions.
+`run.checkpoint(policy=averaged)` publishes plain weights. For a portable
+[policy checkpoint](../manabot/backends/README.md#policy-checkpoints)
+bound to the decks in this loop, replace that call inside `track` with
+
+```python
+from manabot.backends.torch.checkpoint import save_policy
+
+path = run.out / "policy.safetensors"
+save_policy(averaged, averaged.observation_space, path, player_configs=Match().to_rust())
+run.checkpoint(path)
+```
+
+`load_policy(path)` from the same module returns the policy and its
+`PolicySpace`. Use v0.3.4 for legacy `.pt` policies.
 
 The entropy bonus is there to show that a term is one line. manabot's own
 updates use none; they regularize with KL penalties instead

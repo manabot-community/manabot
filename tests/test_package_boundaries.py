@@ -103,48 +103,10 @@ def test_manabot_entry_points_import_without_academy() -> None:
     )
 
 
-def test_manabot_compatibility_import_is_the_separate_engine() -> None:
-    from manabot import managym as compatibility
-    from manabot.managym.decision import Command as CompatibilityCommand
+def test_native_engine_comes_from_this_checkout() -> None:
     import managym
-    from managym.decision import Command
 
-    assert compatibility is managym
-    assert CompatibilityCommand is Command
     assert Path(managym._managym.__file__).parent == REPO_ROOT / "managym"
-
-
-def test_engine_compatibility_import_diagnoses_incomplete_upgrade(
-    tmp_path: Path,
-) -> None:
-    # pip can remove the old wheel's shared __init__.py after installing the
-    # new engine. Reproduce that namespace package without installed packages.
-    for relative in ("manabot/__init__.py", "manabot/managym/__init__.py"):
-        target = tmp_path / relative
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text((REPO_ROOT / relative).read_text())
-    (tmp_path / "managym").mkdir()
-    probe = textwrap.dedent(
-        f"""
-        import sys
-        sys.path.insert(0, {str(tmp_path)!r})
-        import manabot
-        assert 'managym' not in sys.modules
-        try:
-            from manabot import managym
-        except ImportError as error:
-            assert 'managym is missing its package files' in str(error), error
-            assert 'uv pip install --reinstall-package managym' in str(error), error
-        else:
-            raise AssertionError('Incomplete engine installation was accepted')
-        """
-    )
-    subprocess.run(
-        [sys.executable, "-I", "-S", "-c", probe],
-        cwd=tmp_path,
-        check=True,
-        timeout=30,
-    )
 
 
 class _RefuseTraining(importlib.abc.MetaPathFinder):
@@ -217,19 +179,19 @@ def test_simulation_imports_and_plays_without_training() -> None:
             importlib.import_module(module.name)
         from manabot.env.env import Env
         from manabot.env.match import Match, Reward
-        from manabot.env.observation import ObservationSpace
-        from manabot.infra.config import ModelConfig, RewardConfig
-        from manabot.backends.torch.policy import ActorCritic
+        from manabot.policy.rows import PolicySpace
+        from manabot.infra.config import RewardConfig
+        from manabot.backends.torch.policy import Policy
         from manabot.backends import resolve
-        from manabot.backends.torch.checkpoint import save_checkpoint
+        from manabot.backends.torch.checkpoint import save_policy
         from manabot.sim.search.flat_mc import make_player
-        match, space = Match(), ObservationSpace()
-        model = ActorCritic(space, ModelConfig())
+        match, space = Match(), PolicySpace()
+        model = Policy(16, 2, depth=1, space=space)
         with tempfile.TemporaryDirectory() as directory:
-            checkpoint = Path(directory) / 'policy.pt'
-            save_checkpoint(model, space, checkpoint, player_configs=match.to_rust())
+            checkpoint = Path(directory) / 'policy.safetensors'
+            save_policy(model, space, checkpoint, player_configs=match.to_rust())
             player, _ = make_player({'kind': 'checkpoint', 'path': str(checkpoint)}, 17, backend=resolve("torch"))
-            env = Env(match, space, Reward(RewardConfig()), seed=17)
+            env = Env(match, space.settings, Reward(RewardConfig()), seed=17)
             observation, _ = env.reset(seed=17)
             action = player.act(env, observation)
             assert 0 <= action < len(observation.action_space.actions)
@@ -352,7 +314,10 @@ def test_policy_contract_imports_no_array_framework() -> None:
     probe = textwrap.dedent(
         f"""
         import sys
-        import manabot.policy.admission, manabot.policy.checkpoint, manabot.policy.prepare, manabot.policy.protocol
+        import manabot.policy.checkpoint, manabot.policy.prepare, manabot.policy.protocol
+        from pathlib import Path
+        from manabot.model.catalog import inspect_checkpoint
+        inspect_checkpoint(Path("tests/fixtures/pinned_pilot/v04/pilot.safetensors"))
         loaded = sorted(m for m in sys.modules if m.split(".")[0] in {_FRAMEWORKS!r})
         assert not loaded, loaded
         """
@@ -379,12 +344,8 @@ def test_checkpoint_evaluation_and_collection_own_backend_forwards() -> None:
             "backends/torch/collection.py": "CollectionScope.",
             "backends/torch/placement.py": "load_forward.",
         },
-        "host_forward": {
-            "backends/inference.py": ("load_evaluator.", "load_scene_evaluator.")
-        },
-        "load_forward": {
-            "backends/inference.py": ("load_evaluator.", "load_scene_evaluator.")
-        },
+        "host_forward": {"backends/inference.py": "load_evaluator."},
+        "load_forward": {"backends/inference.py": "load_evaluator."},
     }
     package = REPO_ROOT / "manabot"
     violations: list[str] = []
@@ -573,7 +534,6 @@ _BACKEND_ROOTS = frozenset(
 )
 # Only these actual CLI/child entry-point scopes choose a backend in mixed modules.
 _BACKEND_ENTRYPOINTS = {
-    "manabot/belief/demo.py": {"main"},
     "manabot/recipes/baseline.py": {"evaluate", "train"},
     "manabot/recipes/elemental.py": {"train"},
     "manabot/recipes/local.py": {"train"},
@@ -584,8 +544,6 @@ _BACKEND_ENTRYPOINTS = {
     "manabot/tactics/run.py": {"score_worker"},
     "manabot/verify/learning_regression.py": {"main"},
     "manabot/verify/llm_game.py": {"main"},
-    "manabot/verify/record_coverage.py": {"main"},
-    "manabot/verify/decision_memory.py": {"main"},
 }
 
 
@@ -717,14 +675,13 @@ _TORCH_FREE_IMPORTS = (
     "manabot.belief.deck_data",
     "manabot.belief.deck_eval",
     "manabot.belief.deck_stats",
-    "manabot.belief.demo",
+    "manabot.belief.encoding",
     "manabot.belief.hand_checkpoint",
     "manabot.belief.hand_prediction",
     "manabot.belief.hand_training",
     "manabot.belief.hand_trajectories",
     "manabot.belief.protocol",
     "manabot.sim.search.deck_worlds",
-    "manabot.verify.record_coverage",
 )
 
 
@@ -783,8 +740,6 @@ def test_package_init_files_stay_empty() -> None:
         Path("manabot/backends/__init__.py"),
         Path("manabot/backends/mlx/__init__.py"),
         Path("manabot/backends/torch/__init__.py"),
-        Path("manabot/belief/__init__.py"),
-        Path("manabot/managym/__init__.py"),
     }
     violations: list[str] = []
     for path in sorted((REPO_ROOT / "manabot").rglob("__init__.py")):
@@ -854,13 +809,12 @@ def test_no_string_matching_observation_capacity_or_git_rev_parse() -> None:
 
 def test_active_training_configs_serialize_without_exclude_if() -> None:
     """Active model/training fields serialize explicitly; exclude_if stays on wire allowlist."""
-    from manabot.infra.config import ModelConfig, ObservationConfig
+    from manabot.env.decision_settings import DecisionSettings
     from manabot.training.learning import DampedPolicyLearning, Kickstart, Learning
     from manabot.training.loops.self_play import SelfPlay
 
     active_configs = (
-        ModelConfig,
-        ObservationConfig,
+        DecisionSettings,
         DampedPolicyLearning,
         Learning,
         Kickstart,
@@ -870,10 +824,6 @@ def test_active_training_configs_serialize_without_exclude_if() -> None:
     for cls in active_configs:
         for name, field in cls.model_fields.items():
             if cls is SelfPlay and name == "world":
-                continue
-            # compatibility: remove in 0.4.0 (retire-v11-flat)
-            # Each input family omits the other's settings, so v11 identities hold.
-            if cls is SelfPlay and name in {"observation", "decisions"}:
                 continue
             if field.exclude_if is not None:
                 violations.append(f"{cls.__name__}.{name}")

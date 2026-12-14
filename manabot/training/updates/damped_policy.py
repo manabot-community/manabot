@@ -9,7 +9,7 @@ see docs/learning.md#fidelity-to-the-sources for the fidelity boundary and unres
 The minibatch loss is `minibatch_objective`, equation (6) in `updates.objective.damped_policy_loss`
 plus the critic's loss. The learner backpropagates each execution chunk's
 contribution to the logical minibatch. Chunks are bounded by rows and, for
-Scene rows, by total graph nodes and edges.
+policy rows, by total graph nodes and edges.
 """
 
 from __future__ import annotations
@@ -23,12 +23,10 @@ from torch import Tensor
 from manabot.backends.torch import rl, rollout
 from manabot.backends.torch.arrays import from_numpy, to_numpy
 from manabot.backends.torch.learner import Learner, execution_spans
-from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.policy import Policy
 from manabot.backends.torch.rollout import AdmittedRollout
-from manabot.backends.torch.scene_policy import ScenePolicy
-from manabot.env.observation import ACTION_TYPE_DIM
 from manabot.policy.prepare import reference_distribution
-from manabot.scene.rows import SceneRows
+from manabot.policy.rows import ACTION_TYPE_DIM, PolicyRows
 from manabot.training.learning import DampedPolicyLearning
 from manabot.training.rollout.collection import RolloutBatch
 from manabot.training.updates.cohort_telemetry import (
@@ -50,7 +48,6 @@ from manabot.training.updates.health import (
     batch_health,
     check_finite_objective,
     failure_tensors,
-    minibatch_evidence,
 )
 from manabot.training.updates.objective import check_damped_inputs, minibatch_objective
 from manabot.training.updates.selection import (
@@ -65,14 +62,13 @@ from manabot.training.updates.targets import BatchTargets, compute_batch_targets
 
 
 def _teacher_targets(
-    learner: Learner[ActorCritic | ScenePolicy],
-    teacher: ActorCritic,
+    learner: Learner[Policy],
+    teacher: Policy,
     teacher_admitted: AdmittedRollout,
     rows_host: np.ndarray,
     valid: Tensor,
     checks: list[CheckSet],
     *,
-    categorical: bool,
     policy_weight: float,
     value_weight: float,
     actor_positions: np.ndarray | None = None,
@@ -112,7 +108,6 @@ def _teacher_targets(
                 if mask.shape[1] > width:
                     check(~mask[:, width:], "teacher_legal_mask_mismatch", **evidence)
 
-        checks.append(check_mask)
         with learner.forward_precision():
             raw_logits, raw_values = teacher.forward_distribution(teacher_obs)
         raw_logits, raw_values = raw_logits.float(), raw_values.float()
@@ -121,17 +116,23 @@ def _teacher_targets(
             if policy_weight > 0.0
             else None
         )
-        if teacher_logs is not None:
-            checks.append(
-                partial(rl.check_policy, raw_logits, teacher_valid, teacher_logs)
-            )
+
+        def check_teacher(check: Require, logs: Tensor | None = teacher_logs) -> None:
+            # A policy-only teacher may see just the actor rows in this chunk.
             if actor_positions is not None:
-                assert behavior_logs is not None
-                # Unselected rows have zero actor weight. Behavior logs supply
-                # a legal normalized distribution there for the row-wise KL.
-                aligned = behavior_logs.clone()
-                aligned[positions, :width] = teacher_logs[:, :width]
-                teacher_logs = aligned
+                check = partial(check, chunk_positions=positions)
+            check_mask(check)
+            if logs is not None:
+                rl.check_policy(raw_logits, teacher_valid, logs, check=check)
+
+        checks.append(check_teacher)
+        if teacher_logs is not None and actor_positions is not None:
+            assert behavior_logs is not None
+            # Unselected rows have zero actor weight. Behavior logs supply
+            # a legal normalized distribution there for the row-wise KL.
+            aligned = behavior_logs.clone()
+            aligned[positions, :width] = teacher_logs[:, :width]
+            teacher_logs = aligned
         teacher_value_targets = None
         if value_weight > 0.0:
 
@@ -143,30 +144,18 @@ def _teacher_targets(
                 )
 
             checks.append(check_values)
-            if categorical:
-                if teacher.config.value_kind != "categorical_wdl":
-                    raise ValueError(
-                        "teacher value distillation for a categorical_wdl student "
-                        "requires a categorical_wdl teacher"
-                    )
-                teacher_value_targets = rl.outcome_probabilities(raw_values)
-            elif teacher.config.value_kind == "categorical_wdl":
-                teacher_value_targets = rl.expected_outcome(
-                    rl.outcome_probabilities(raw_values)
-                )
-            else:
-                teacher_value_targets = raw_values.squeeze(-1)
+            teacher_value_targets = raw_values.squeeze(-1)
         return teacher_logs, teacher_value_targets
 
 
 def update_damped_iteration(
-    learner: Learner[ActorCritic | ScenePolicy],
+    learner: Learner[Policy],
     batch: RolloutBatch,
     learning: DampedPolicyLearning,
     iteration: int,
     *,
-    bootstrap_agent: ActorCritic | ScenePolicy | None = None,
-    teacher: ActorCritic | None = None,
+    bootstrap_agent: Policy | None = None,
+    teacher: Policy | None = None,
     learner_transitions: int | None = None,
     targets: BatchTargets | None = None,
     row_cohorts: np.ndarray | None = None,
@@ -210,7 +199,7 @@ def update_damped_iteration(
     teacher_value_weight = 0.0
     if learning.kickstart is not None:
         teacher_policy_weight, teacher_value_weight = learning.kickstart.weights(
-            iteration, learner_transitions=learner_transitions
+            learner_transitions=learner_transitions
         )
     teacher_active = teacher_policy_weight > 0.0 or teacher_value_weight > 0.0
     if teacher_active and teacher is None:
@@ -336,7 +325,7 @@ def update_damped_iteration(
             (graphs.node_counts, learner.execution_nodes),
             (graphs.edge_counts, learner.execution_edges),
         )
-        if isinstance(graphs, SceneRows)
+        if isinstance(graphs, PolicyRows)
         else ()
     )
     with track("Minibatches"):
@@ -422,7 +411,6 @@ def update_damped_iteration(
                                 rows_host,
                                 valid,
                                 checks,
-                                categorical=categorical,
                                 policy_weight=teacher_policy_weight,
                                 value_weight=teacher_value_weight,
                                 actor_positions=actor_positions,
@@ -480,11 +468,7 @@ def update_damped_iteration(
                         logits, value_logits, logs, log_partition = map(
                             Tensor.detach, (logits, value_logits, logs, log_partition)
                         )
-                        evidence = partial(
-                            minibatch_evidence,
-                            admitted,
-                            rows_host,
-                            device,
+                        evidence = dict(
                             logits=logits,
                             value_logits=value_logits,
                             valid=valid,
@@ -494,7 +478,7 @@ def update_damped_iteration(
                             advantages=minibatch_advantages,
                             value_targets=minibatch_targets,
                             actor_selected=actor_mask,
-                            indexes=indexes,
+                            minibatch_indexes=indexes,
                         )
                         checks.append(
                             partial(

@@ -4,11 +4,10 @@ from collections import Counter
 
 import pytest
 
-from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.policy import Policy
 from manabot.env.match import Match
-from manabot.env.observation import ObservationSpace
-from manabot.infra.config import MatchConfig, ModelConfig
-from manabot.model.world import checkpoint_world, validate_agent_setup
+from manabot.infra.config import MatchConfig
+from manabot.model.world import checkpoint_setups, validate_agent_setup
 from manabot.sim.matchup import selected_match
 from manabot.training.rollout.matchups import stream_matches
 import managym
@@ -37,9 +36,8 @@ def test_strata_balance_decks_and_play_order() -> None:
 
 def test_mirror_admission_requires_exact_roster_and_explicit_option() -> None:
     base = Match(selected_match())
-    space = ObservationSpace()
-    agent = ActorCritic(space, ModelConfig(hidden_dim=8, num_attention_heads=2))
-    agent.world_binding = checkpoint_world(base.to_rust(), space)
+    agent = Policy(16, 2, depth=1)
+    agent.world_binding = {"setups": checkpoint_setups(base.to_rust())}
     mirror = stream_matches(base, 12, "mirrors-balanced")[0]
     with pytest.raises(ValueError, match="setup differs"):
         validate_agent_setup(agent, mirror.to_rust())

@@ -27,67 +27,69 @@ from experiments import (
     tla_scene_timing as timing,
 )
 from experiments.tla_frontier import corpus
-from manabot.backends.torch.compile import compilation_allowed
-from manabot.backends.torch.policy import ActorCritic
 from manabot.eval.tla_control import read_endpoint_deals
 from manabot.eval.tla_trophy_deals import held_out_deal, held_out_pairing
 from manabot.infra.identity import canonical_sha256
 from manabot.recipes.tla_trophy_pools import POOLS, corpus_input, corpus_path
 from manabot.sim.card_evidence import GameTrace, retain_evidence
-from manabot.training.loops import self_play as execution
 from tests.eval.test_card_evaluation import card_fixture
 from tests.fixtures.training_records import recording
 
 
-def test_strength_jobs_share_the_raw_export_grid_and_equal_update_endpoint() -> None:
-    smoke, scene, v11 = study.training_jobs()
+def test_strength_jobs_share_the_raw_export_grid() -> None:
+    smoke, candidate = study.training_jobs()
     assert smoke.seeds == (study.SMOKE_SEED,)
-    assert scene.seeds == v11.seeds == study.SEEDS
+    assert candidate.seeds == study.SEEDS
     assert smoke.config.updates == 10
-    assert (
-        scene.config.updates
-        == study.SCENE_CEILING
-        > study.ENDPOINT
-        == v11.config.updates
-    )
+    assert candidate.config.updates == study.CANDIDATE_CEILING > study.ENDPOINT
     assert all(
         job.config.updates % study.EXPORT_EVERY == 0
         and job.config.checkpoint_every == study.EXPORT_EVERY
         and job.config.checkpoint_weights == "raw"
         and job.config.streams == 16
-        for job in (smoke, scene, v11)
+        for job in (smoke, candidate)
     )
-    assert len(study.SEEDS) * (scene.max_usd + v11.max_usd) == Decimal("9.80")
+    assert len(study.SEEDS) * candidate.max_usd == Decimal("4.90")
 
 
-def test_timing_is_one_job_with_alternating_matched_arms(tmp_path: Path) -> None:
+def test_timing_job_measures_the_policy_across_execution_limits() -> None:
     [request] = read_training_jobs(Path(study.__file__), ("--stage", "timing"))
     assert request.job.name == "timing"
     assert request.job.max_usd == Decimal("1.50")
     assert request.job.max_attempts == 1
 
     config = timing.TimingConfig()
-    arms = list(timing.timing_arms(config))
-    matched, probes = arms[:6], arms[6:]
-    assert [arm.scorer for arm in matched] == [
-        "scene-pre-r14",
-        "scene",
-        "v11",
-        "v11",
-        "scene",
-        "scene-pre-r14",
-    ]
-    assert all(arm.updates == 5 for arm in matched)
-    for arm in matched:
-        settings = timing.reading(config, arm, tmp_path).settings
-        assert (
-            settings.streams == settings.collection_rows == settings.learner_rows == 16
-        )
-        assert settings.learning.minibatch_rows is None
-        assert settings.precision == "bf16"
-    assert [arm.execution_rows for arm in probes] == [64, 64, 128, 128, 256, 256, 64]
+    baseline, *probes = timing.timing_arms(config)
+    assert baseline.label == "scene-w64-16"
+    settings = timing.reading(config, baseline).settings
+    assert settings.streams == settings.collection_rows == settings.learner_rows == 16
+    assert settings.learning.minibatch_rows is None
+    assert settings.precision == "bf16"
+    assert [arm.execution_rows for arm in probes] == [64, 128, 256, 64]
     assert probes[-1].size == "w160l8" and probes[-1].updates == 5
     assert all(arm.minibatch_rows == 256 for arm in probes)
+    smoke = timing.TimingConfig(device="cpu")
+    assert list(timing.timing_arms(smoke)) == [replace(baseline, updates=1)]
+
+
+def test_timing_smoke_records_one_policy_and_traces_it_separately(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = Mock(out=tmp_path, seed=timing.SEED)
+    monkeypatch.setattr(timing, "track", Mock(return_value=nullcontext(run)))
+    monkeypatch.setattr(timing, "probe_hardware", lambda: {})
+    measure = Mock(return_value={"recipe_settings": {}, "rows": [{"updates": 1}]})
+    monkeypatch.setattr(timing, "measure_run", measure)
+    timing.train_timing(timing.TimingConfig(device="cpu"))
+
+    timed, diagnostic = (call.args[0] for call in measure.call_args_list)
+    assert timed.trace_out is None
+    assert diagnostic.trace_out == tmp_path / "profiles"
+    assert diagnostic.settings == timed.settings
+    receipt = json.loads((tmp_path / "timing.json").read_text())
+    (reading,) = receipt["readings"]
+    assert reading["scorer"] == "scene" and reading["warm"] is None
+    assert "matched" not in receipt
 
 
 def test_program_compile_probe_replays_only_its_arm_megacache(
@@ -106,13 +108,7 @@ def test_program_compile_probe_replays_only_its_arm_megacache(
         assert seed == 61002 and entrypoint is program_compile.run_reading
         settings = config.model_validate_json(config.model_dump_json()).settings
         assert settings.precision == "bf16" and settings.streams == 16
-        if config.arm == "v11":
-            assert settings.scene is None and settings.v11_model.hidden_dim == 384
-            assert settings.v11_model.attention_layers == 8
-        else:
-            assert (
-                settings.scene is not None and settings.scene.encoder == "transformer"
-            )
+        assert settings.policy.encoder == "transformer"
         assert os.environ["MANABOT_COMPILE_CACHE_REMOTE"] == "0"
         slot = (config.shape, config.arm)
         slots.append(slot)
@@ -142,45 +138,12 @@ def test_program_compile_probe_replays_only_its_arm_megacache(
 
     monkeypatch.setattr(program_compile, "measure_run", measure)
     program_compile.train_probe(program_compile.ProbeConfig())
-    assert len(cache_pairs) == 7 and set(cache_pairs.values()) == {2}
-    assert slots[:7] == slots[7:][::-1]
+    assert len(cache_pairs) == 6 and set(cache_pairs.values()) == {2}
+    assert slots[:6] == slots[6:][::-1]
     readings = json.loads((tmp_path / "program_compile.json").read_text())["readings"]
-    assert len(readings) == 14
+    assert len(readings) == 12
     assert readings[-1]["u1_collection_compile"] == {"fxgraph_cache_miss": 1}
     assert readings[-1]["rejected_steps"] == 2 and readings[-1]["nonfinite"] == 3
-
-
-def test_v11_timing_worker_runs_eager_when_cuda_compile_is_enabled(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    config = timing.reading(timing.TimingConfig(), timing.Arm("v11", 1, 16))
-    agent = Mock(spec=ActorCritic, _compile_forward=True, debug=False)
-    prepared = Mock()
-    prepared.legal.device.type = "cuda"
-    compiled = Mock()
-    run = Mock()
-
-    def self_play(
-        settings: execution.SelfPlay, active: object, *, updates: int
-    ) -> None:
-        assert settings is config.settings
-        assert active is run and updates == config.updates
-        assert ActorCritic.forward_distribution(agent, prepared) is (
-            agent._forward_distribution_body.return_value
-        )
-
-    monkeypatch.setenv("MANABOT_TORCH_COMPILE", "1")
-    monkeypatch.setattr("manabot.backends.torch.policy.run_compiled_forward", compiled)
-    monkeypatch.setattr(timing, "track", Mock(return_value=nullcontext(run)))
-    monkeypatch.setattr(execution, "self_play", self_play)
-
-    assert compilation_allowed()
-    timing.run_reading(config)
-    agent._forward_distribution_body.assert_called_once_with(
-        prepared, agent._prepared_programs.return_value
-    )
-    compiled.assert_not_called()
-    assert compilation_allowed()
 
 
 def test_timing_uses_collected_rows_and_only_top_level_active_time() -> None:
@@ -282,13 +245,15 @@ def test_equal_time_uses_only_the_one_sided_active_seconds_window() -> None:
         checkpoint("scene", 195, 100),
         checkpoint("scene", 200, 100.01),
     )
-    for scene, expected in (
+    for candidate, expected in (
         (candidates, candidates[3]),
         (candidates[:3], candidates[2]),
         (candidates[:2], None),
         (candidates[-1:], None),
     ):
-        point = study.time_comparison(study.SEEDS[0], 200, anchor, scene, ended=True)
+        point = study.time_comparison(
+            study.SEEDS[0], 200, anchor, candidate, ended=True
+        )
         assert point.candidate == expected
     missing_clock = study.time_comparison(
         study.SEEDS[0], 400, checkpoint("v11", 400, None), candidates, ended=True
@@ -298,16 +263,16 @@ def test_equal_time_uses_only_the_one_sided_active_seconds_window() -> None:
 
 
 def test_declares_only_fixed_raw_seed_pairs_on_the_same_64_deals() -> None:
-    scene = run("scene", [(195, 96), (400, 220)])
+    candidate = run("scene", [(195, 96), (400, 220)])
     v11 = run("v11", [(200, 100), (400, 200)])
-    state = ExperimentState(experiment="tla_scene_throughput", runs=(scene, v11))
+    state = ExperimentState(experiment="tla_scene_throughput", runs=(candidate, v11))
     points = tuple(study.comparison_schedule(state))
     first, missing, equal_update = points[:3]
-    assert first.candidate == scene.checkpoints.at("updates", 195).last
+    assert first.candidate == candidate.checkpoints.at("updates", 195).last
     assert first.opponent == v11.checkpoints.at("updates", 200).last
     assert missing.candidate is None
     assert not list(missing.seatings())
-    assert equal_update.candidate == scene.checkpoints.at("updates", 400).last
+    assert equal_update.candidate == candidate.checkpoints.at("updates", 400).last
 
     [job] = study.eval_jobs(state)
     assert isinstance(job.tournament, Benchmark)
@@ -390,18 +355,18 @@ def test_report_uses_sealed_seatings_and_complete_replayed_deals(
     monkeypatch.setattr(study, "DEAL_INDICES", (0, 1))
     experiment = study.EXPERIMENT
     first, second = study.SEEDS
-    for seed, scene_points in (
+    for seed, candidate_points in (
         (first, [(400, 199), (500, 210)]),
         (second, [(400, 182), (500, 183)]),
     ):
-        for family, points in (("scene", scene_points), ("v11", [(400, 200)])):
+        for family, points in (("scene", candidate_points), ("v11", [(400, 200)])):
             name = f"{family}@{seed}"
             with recording(
                 experiment=experiment,
                 run=name,
                 job=family,
                 seed=seed,
-                config=study.recipe(family, points[-1][0]),
+                config=study.recipe(points[-1][0]),
                 clocks=("updates", "training_seconds"),
                 directory=tmp_path,
                 strict=True,
@@ -475,19 +440,19 @@ def test_report_uses_sealed_seatings_and_complete_replayed_deals(
     assert (latest.run, latest.score) == ("later-delivery", 0)
 
     sealed = study.report(source=tmp_path)
-    scene_run = f"scene@{second}"
+    candidate_run = f"scene@{second}"
     with recording(
         experiment=experiment,
-        run=scene_run,
+        run=candidate_run,
         job="scene",
         seed=second,
-        config=study.recipe("scene", 500),
+        config=study.recipe(500),
         clocks=("updates", "training_seconds"),
         directory=tmp_path,
         strict=True,
         resume=True,
     ) as active:
-        newer = checkpoint(scene_run, 505, 199)
+        newer = checkpoint(candidate_run, 505, 199)
         active.checkpoint(newer.artifact, newer.at)
     updated = state_of(read_all(tmp_path, experiment), experiment, retained=())
     new_time_partner = next(

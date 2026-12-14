@@ -7,25 +7,22 @@ from typing import Literal
 
 import numpy as np
 
-from manabot.policy.spans import ObservationSelection, RowSpans, batch_layout
-from manabot.scene.input import scene_columns
-from manabot.scene.rows import SceneRows
-from managym import ObservationBatch
+from manabot.policy.input import input_columns
+from manabot.policy.rows import PolicyRows
 from managym.enums import ActionEnum, PhaseEnum as Phase
 
 CastTimingBucket = Literal["main1", "main2", "opponent_turn"]
 CAST_TIMING_BUCKETS: tuple[CastTimingBucket, ...] = ("main1", "main2", "opponent_turn")
-_PHASE_FIELDS = tuple((phase, f"phase_{phase.name.lower()}") for phase in Phase)
 
 
 @cache
-def _scene_timing_layout(
+def _timing_layout(
     card_frames: bool,
 ) -> tuple[tuple[int, int], int, int, int]:
     """Resolve Player(is_viewer, active) and Turn(phase) columns from the native schema."""
     player_kind: tuple[int, int] | None = None
     viewer_col = active_col = phase_col = -1
-    for kind, fields in scene_columns(card_frames):
+    for kind, fields in input_columns(card_frames):
         names = [name for name, *_ in fields]
         if "is_viewer" in names and "active" in names:
             player_kind = kind
@@ -34,7 +31,7 @@ def _scene_timing_layout(
         if "phase" in names:
             phase_col = names.index("phase")
     if player_kind is None or phase_col < 0:
-        raise ValueError("Scene layout is missing player or turn timing columns")
+        raise ValueError("Policy input is missing player or turn timing columns")
     return player_kind, viewer_col, active_col, phase_col
 
 
@@ -61,22 +58,25 @@ class CastOpportunity:
     passes: np.ndarray
 
 
-def _scene_cast_opportunities(
-    observations: SceneRows, indexes: Iterable[int]
+def cast_opportunities(
+    observations: PolicyRows, indexes: Iterable[int] | None = None
 ) -> Iterator[CastOpportunity]:
+    """Yield choices between casting and passing in the requested row order."""
+    if indexes is None:
+        indexes = range(len(observations))
     for index in indexes:
-        scene = observations.scenes[index]
-        kinds = scene.action_metadata[:, 0]
+        row = observations.inputs[index]
+        kinds = row.action_metadata[:, 0]
         casts = kinds == ActionEnum.PRIORITY_CAST_SPELL
         passes = kinds == ActionEnum.PRIORITY_PASS_PRIORITY
         if not (casts.any() and passes.any()):
             continue
-        (player_code, player_value), viewer_col, active_col, phase_col = (
-            _scene_timing_layout(scene.card_frames)
+        (player_code, player_value), viewer_col, active_col, phase_col = _timing_layout(
+            row.card_frames
         )
-        nodes = scene.nodes
-        values = scene.batch.values
-        turn_node = nodes[scene.turn]
+        nodes = row.nodes
+        values = row.batch.values
+        turn_node = nodes[row.turn]
         phase_code = int(values[int(turn_node["value_start"]) + phase_col])
         phase = Phase(phase_code - 1) if phase_code > 0 else None
         is_active: bool | None = None
@@ -89,55 +89,14 @@ def _scene_cast_opportunities(
                 is_active = bool(values[start + active_col])
                 break
         if is_active is None:
-            raise ValueError("Scene decision is missing its viewer player node")
+            raise ValueError("Policy input is missing its viewer player node")
         bucket = cast_timing(is_active, phase, True, True)
         if bucket is not None:
             yield CastOpportunity(index, bucket, casts, passes)
 
 
-def cast_opportunities(
-    observations: ObservationSelection | SceneRows,
-    indexes: Iterable[int] | None = None,
-) -> Iterator[CastOpportunity]:
-    """Yield choices between casting and passing in the requested row order."""
-    if isinstance(observations, SceneRows):
-        yield from _scene_cast_opportunities(
-            observations,
-            range(len(observations)) if indexes is None else indexes,
-        )
-        return
-    sources: dict[ObservationBatch, dict[str, RowSpans]] = {}
-    if indexes is None:
-        indexes = range(len(observations.coordinates))
-    for index in indexes:
-        batch, row = observations.coordinates[index]
-        if batch not in sources:
-            tables, layout = batch.tables(), batch_layout(batch.layout)
-            sources[batch] = {
-                key: RowSpans.from_table(
-                    tables[key],
-                    layout.records[key],
-                    layout.shapes[key],
-                    batch.batch_size,
-                )
-                for key in ("actions", "agent_player")
-            }
-        actions = sources[batch]["actions"]
-        start, stop = actions.offsets[row : row + 2]
-        offers = actions.records[start:stop]
-        players = sources[batch]["agent_player"]
-        player = players.records[players.offsets[row]]
-        phase = next((phase for phase, name in _PHASE_FIELDS if player[name]), None)
-        casts, passes = offers["cast_spell"], offers["pass_priority"]
-        bucket = cast_timing(
-            bool(player["is_active"]), phase, casts.any(), passes.any()
-        )
-        if bucket is not None:
-            yield CastOpportunity(index, bucket, casts, passes)
-
-
 def sampled_pass_timing(
-    observations: ObservationSelection | SceneRows, action_types: np.ndarray
+    observations: PolicyRows, action_types: np.ndarray
 ) -> np.ndarray:
     """Timing bucket for each sampled pass with a cast available, in flat row order."""
     # Native priority puts every cast before pass, even with a truncated prefix.

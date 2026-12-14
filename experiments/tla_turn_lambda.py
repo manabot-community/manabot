@@ -1,13 +1,9 @@
-"""Screen trace clocks on TLA trophies, extend selected runs, and confirm on fresh seeds.
+"""Read the trace-clock screen and confirmation runs.
 
-Etude launch selects screen groups or a fresh confirmation pair. Etude continue
-extends or forks a screen run with its optimizer, collector and absolute clocks.
+Training requires the frozen v11 teacher and the original source revision.
 """
 
-from dataclasses import replace
-from decimal import Decimal
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal
 
 from etude.checkpoints import CheckpointRecord
 from etude.eval.records import (
@@ -22,14 +18,10 @@ from etude.eval.source import digest_files
 from etude.jobs import (
     EvalJob,
     ExperimentState,
-    TrainingJob,
     TrainingRunSummary,
-    checkpoint_inputs_for,
 )
 from etude.report import Curve, Matches, Report, Score
-from pydantic import Field
 
-from experiments.fdn_vs_fdn_tla import TEACHER
 from manabot.eval.tla_control import comparable_time
 from manabot.eval.tla_trophy_deals import (
     held_out_deal,
@@ -37,153 +29,13 @@ from manabot.eval.tla_trophy_deals import (
     trophy_heuristic,
 )
 from manabot.experiment.setup import machine_setup
-from manabot.infra.config import validate_training_model
-from manabot.policy.credit_clock import Clock
-from manabot.recipes import tla_trophy
-from manabot.recipes.tla_trophy_cohort import MEDIUM
 from manabot.recipes.tla_trophy_pools import ROOT, corpus_input
 from manabot.training.panels import ML, PERF
 from manabot.training.report import head_to_head
 
-if TYPE_CHECKING:
-    from manabot.training.loops.self_play import SelfPlay
-
-
 SCREEN_SEED = 40902
 CONFIRM_SEEDS = (57201, 57202)
 DEALS = 32
-
-
-class Config(tla_trophy.Config):
-    policy_lambda: float = Field(default=0.5, ge=0, le=1)
-    value_lambda: float = Field(default=0.8, ge=0, le=1)
-    policy_lambda_clock: Clock = "decision"
-    value_lambda_clock: Clock = "decision"
-    advantage_quantile: float = Field(default=0.75, ge=0, le=1)
-    # All stages are prefixes of the same u400 recipe, including resumed forks.
-    fade_updates: int = Field(default=200, ge=1)
-
-
-def round_arm(policy: float | None = None, value: float | None = None) -> Config:
-    return Config(
-        policy_lambda=0.5 if policy is None else policy,
-        value_lambda=0.8 if value is None else value,
-        policy_lambda_clock="decision" if policy is None else "own-turn",
-        value_lambda_clock="decision" if value is None else "own-turn",
-    )
-
-
-GROUPS = {
-    "decision": {"control": Config(), "decision-085": Config(policy_lambda=0.85)},
-    "policy": {
-        f"policy-{int(100 * p):03}": round_arm(policy=p) for p in (0.3, 0.5, 0.7, 0.85)
-    },
-    "value": {f"value-{int(100 * v):03}": round_arm(value=v) for v in (0.5, 0.7, 0.85)},
-    "both": {
-        f"both-{int(100 * p):03}-{int(100 * v):03}": round_arm(p, v)
-        for p, v in ((0.3, 0.5), (0.5, 0.8), (0.7, 0.85))
-    },
-}
-
-
-def settings(config: Config) -> "SelfPlay":
-    base = tla_trophy.settings(config, scene=None)
-    model = validate_training_model(
-        base.model.model_copy(
-            update={
-                "hidden_dim": 384,
-                "attention_layers": 8,
-                "num_attention_heads": 6,
-                "attention_feedforward_dim": 1536,
-                "attention_qk_norm": True,
-            }
-        )
-    )
-    learning = base.learning.model_copy(
-        update={
-            "policy_lambda": config.policy_lambda,
-            "value_lambda": config.value_lambda,
-            "advantage_quantile": config.advantage_quantile,
-            "policy_lambda_clock": config.policy_lambda_clock,
-            "value_lambda_clock": config.value_lambda_clock,
-            "filter_scope": "actor",
-            "logit_z_loss": 1e-4,
-            "epochs": 1,
-            "kickstart": tla_trophy.kickstart(config.fade_updates),
-        }
-    )
-    return base.model_copy(update={"model": model, "learning": learning})
-
-
-def train(config: Config) -> None:
-    tla_trophy.train_settings(settings(config), config)
-
-
-def training_jobs(
-    revision: str | None = None,
-    stage: Literal["screen", "confirm", "evaluate"] = "screen",
-    arm_group: Literal["all", "decision", "policy", "value", "both"] = "all",
-    updates: int | None = None,
-    checkpoint_every: int = 50,
-    winner_policy_clock: Clock = "own-turn",
-    winner_policy_lambda: float = 0.5,
-    winner_value_clock: Clock = "decision",
-    winner_value_lambda: float = 0.8,
-    winner_advantage_quantile: float = 0.75,
-) -> list[TrainingJob[Config]]:
-    """Stage 2 uses etude continue on the selected parent (examples in the report)."""
-    if stage == "evaluate":
-        return []
-    if stage == "screen":
-        arms = {
-            name: config
-            for group, members in GROUPS.items()
-            if arm_group in ("all", group)
-            for name, config in members.items()
-        }
-        seeds = (SCREEN_SEED,)
-    else:
-        if arm_group != "all":
-            raise ValueError("arm-group selects screen arms")
-        arms = {
-            "control": Config(),
-            "finalist": Config(
-                policy_lambda=winner_policy_lambda,
-                policy_lambda_clock=winner_policy_clock,
-                value_lambda=winner_value_lambda,
-                value_lambda_clock=winner_value_clock,
-                advantage_quantile=winner_advantage_quantile,
-            ),
-        }
-        seeds = CONFIRM_SEEDS
-    horizon = updates if updates is not None else (100 if stage == "screen" else 400)
-    preset = replace(
-        MEDIUM,
-        updates=horizon,
-        checkpoint_every=checkpoint_every,
-        seeds=seeds,
-        max_hours=12 if stage == "screen" else 22,
-        max_usd=Decimal("1.80") if stage == "screen" else Decimal("4.00"),
-        max_attempts=3,
-    )
-    jobs = []
-    for name, arm in arms.items():
-        overrides = arm.model_dump(
-            include=set(Config.model_fields) - set(tla_trophy.Config.model_fields)
-        )
-        jobs.append(
-            tla_trophy.training_job(
-                name,
-                preset=preset,
-                train=train,
-                config=tla_trophy.preset_config(preset, Config, **overrides),
-                smoke=tla_trophy.smoke_config(Config, **overrides),
-                revision=revision,
-                inputs=checkpoint_inputs_for(TEACHER, "teacher"),
-                resources=tla_trophy.DEFAULT_TRAINING_RESOURCES,
-            )
-        )
-    return jobs
 
 
 def seating_name(clock: str, seed: int | None, deal: int) -> str:

@@ -9,29 +9,27 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from manabot.backends.torch.bot import evaluate_observation
-from manabot.backends.torch.checkpoint import load_checkpoint, save_checkpoint
+from manabot.backends.torch.checkpoint import load_policy, save_policy
 from manabot.backends.torch.collection import CollectionSession
-from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.policy import Policy
 from manabot.backends.torch.rollout import AdmittedRollout
+from manabot.env.decision_settings import DecisionSettings
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace
-from manabot.infra.config import (
-    MatchConfig,
-    ModelConfig,
-    ObservationConfig,
-    RewardConfig,
-)
+from manabot.infra.config import MatchConfig, RewardConfig
+from manabot.policy.config import PolicyConfig
+from manabot.policy.rows import PolicySpace
 from manabot.training.rollout.collection import close_collector, collect, open_collector
 from manabot.training.state.game_errors import GameErrorPolicy, settle
 import managym
 
 
 def test_external_policy_gradient_update(tmp_path: Path) -> None:
-    space = ObservationSpace(ObservationConfig())
+    space = PolicySpace(DecisionSettings(max_actions=128))
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(17)
-        policy = ActorCritic(space, ModelConfig(hidden_dim=16, num_attention_heads=2))
+        policy = Policy.from_config(
+            PolicyConfig(width=16, heads=2, depth=2), space=space
+        )
     match = Match(MatchConfig())
     errors = GameErrorPolicy(recover_capacity=True)
     collector = open_collector(
@@ -58,7 +56,7 @@ def test_external_policy_gradient_update(tmp_path: Path) -> None:
     with torch.no_grad():
         tail = torch.cat(
             [
-                policy.get_value(p).reshape(-1)
+                policy.forward_distribution(p)[1].reshape(-1)
                 for p in admitted.next_observations(device, size=2)
             ]
         )
@@ -96,28 +94,30 @@ def test_external_policy_gradient_update(tmp_path: Path) -> None:
     )
 
     path = tmp_path / "policy.safetensors"
-    save_checkpoint(policy, space, path, player_configs=match.to_rust())
-    loaded, loaded_space = load_checkpoint(str(path))
-    obs, _ = managym.Env(seed=17).reset(match.to_rust())
-    with policy.inference_scope() as scope:
-        probabilities, value = evaluate_observation(scope, space, obs)
-    with loaded.inference_scope() as scope:
-        restored_probs, restored_value = evaluate_observation(scope, loaded_space, obs)
-    np.testing.assert_allclose(restored_probs, probabilities, atol=1e-6)
+    save_policy(policy, space, path, player_configs=match.to_rust())
+    loaded, loaded_space = load_policy(path)
+    assert loaded_space == space
+    env = managym.Env(seed=17)
+    env.reset(match.to_rust())
+    logits, value = policy.evaluate(policy.prepare(space.encode(env), inference=True))
+    restored_logits, restored_value = loaded.evaluate(
+        loaded.prepare(loaded_space.encode(env), inference=True)
+    )
+    np.testing.assert_allclose(restored_logits, logits, atol=1e-6)
     np.testing.assert_allclose(restored_value, value, atol=1e-6)
-    assert len(probabilities) == len(obs.action_space.actions)
-    np.testing.assert_allclose(sum(probabilities), 1.0, atol=1e-6)
+    probabilities = torch.softmax(
+        torch.from_numpy(restored_logits[0, : env.action_count()]), dim=-1
+    )
+    assert len(probabilities) == env.action_count()
+    np.testing.assert_allclose(probabilities.sum(), 1.0, atol=1e-6)
 
-    catalog = managym.catalog_tokens()
-    keys = [
-        key or name
-        for key, name in zip(catalog["keys"], catalog["registry_names"], strict=True)
-    ]
     # Read the portable safetensors header without a training-library loader.
     with path.open("rb") as checkpoint:
         length = int.from_bytes(checkpoint.read(8), "little")
-        metadata = json.loads(checkpoint.read(length))["__metadata__"]
-    assert keys == json.loads(metadata["writer_catalog"])["definition_keys"]
+        header = json.loads(checkpoint.read(length))
+    catalog = json.loads(header["__metadata__"]["writer_catalog"])
+    assert catalog["columns"]
+    assert len(catalog["words"]) == header["words.weight"]["shape"][0]
 
 
 def test_consumer_uses_published_imports() -> None:

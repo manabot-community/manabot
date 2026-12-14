@@ -48,15 +48,13 @@ fn ordinary_trample_assigns_excess_to_the_chosen_planeswalker() {
         s.action_space().actions[1],
         Action::DeclareAttacker { attack: None, .. }
     ));
-    use managym::agent::{
-        observation_encoder::ObservationEncoderConfig, observation_rows::InputRows,
-    };
-    let config = ObservationEncoderConfig::default();
-    let encoded =
-        InputRows::read(&Observation::for_player(s.game(), PlayerId(0)), &config).unwrap();
-    assert_eq!(encoded.row("action_focus", 0)[1], -1.0);
-    assert_eq!(encoded.row("action_focus", 1)[1], -1.0);
-    assert!(encoded.row("action_focus", 2)[1] >= 0.0);
+    let view = Observation::for_player(s.game(), PlayerId(0));
+    let [attacker, defender] = [mammoth, jace]
+        .map(|id| crate::support::inspect::visible_permanent(s.game(), &view, id).id);
+    let offers = &view.action_space.actions;
+    assert_eq!(offers[0].focus, [attacker]);
+    assert_eq!(offers[1].focus, [attacker]);
+    assert_eq!(offers[2].focus, [attacker, defender]);
     command(
         &mut s,
         |a| matches!(a, Action::DeclareAttacker { attack: Some(AttackTarget::Permanent(d)), .. } if *d == object),

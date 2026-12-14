@@ -6,74 +6,32 @@ groups in a run's deck source, in roster order.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from dataclasses import dataclass
 from math import isfinite
-from typing import Annotated, Literal
-import warnings
+from typing import Annotated
 
 import numpy as np
 from pydantic import (
     Field,
-    SerializerFunctionWrapHandler,
-    model_serializer,
     model_validator,
 )
 
 from manabot.infra.identity import StrictModel
-from manabot.training.learning import UPDATE_SCHEDULE_REMOVAL, completed_transitions
+from manabot.training.learning import completed_transitions
 
 
 class DeckStage(StrictModel):
     name: str = Field(min_length=1)
     weights: tuple[Annotated[float, Field(ge=0, allow_inf_nan=False)], ...]
     transitions: int | None = Field(default=None, ge=1, strict=True)
-    blend_transitions: int | None = Field(default=None, ge=0, strict=True)
-    # compatibility: remove in 0.4.0 (decision-indexed-schedules)
-    updates: int | None = Field(default=None, ge=1, strict=True)
-    blend_updates: int | None = Field(default=None, ge=0, strict=True)
-
-    @model_serializer(mode="wrap")
-    def serialize_stage(
-        self, handler: SerializerFunctionWrapHandler
-    ) -> dict[str, object]:
-        # Field presence selects the clock, including updates=null in historical saves.
-        data = handler(self)
-        return {
-            key: value
-            for key, value in data.items()
-            if value is not None or (key == "updates" and self.clock == "updates")
-        }
-
-    @model_validator(mode="before")
-    @classmethod
-    def legacy_stage(cls, data: object) -> object:
-        if isinstance(data, Mapping) and ("updates" in data or "blend_updates" in data):
-            if "transitions" in data or "blend_transitions" in data:
-                raise ValueError("cannot mix deck stage clocks")
-            warnings.warn(UPDATE_SCHEDULE_REMOVAL, DeprecationWarning, stacklevel=3)
-            if data.get("blend_updates") is None:
-                return {**data, "blend_updates": 10}
-        return data
-
-    @property
-    def clock(self) -> Literal["learner_transitions", "updates"]:
-        return "updates" if self.blend_updates is not None else "learner_transitions"
-
-    @property
-    def length(self) -> int | None:
-        return self.transitions or self.updates
-
-    @property
-    def blend(self) -> int:
-        return self.blend_transitions or self.blend_updates or 0
+    blend_transitions: int = Field(default=0, ge=0, strict=True)
 
     @model_validator(mode="after")
     def valid_stage(self) -> DeckStage:
         total = sum(self.weights)
         if not isfinite(total) or total <= 0:
             raise ValueError("stage weights must have a finite positive sum")
-        if self.length is not None and self.blend > self.length:
+        if self.transitions is not None and self.blend_transitions > self.transitions:
             raise ValueError("blend cannot exceed the stage length")
         return self
 
@@ -91,31 +49,20 @@ class DeckSchedule(StrictModel):
             raise ValueError("deck schedule groups must be nonempty and unique")
         if any(len(stage.weights) != len(self.groups) for stage in self.stages):
             raise ValueError("stage weights must align with deck schedule groups")
-        if any(stage.clock != self.clock for stage in self.stages):
-            raise ValueError("cannot mix deck stage clocks")
-        if any(stage.length is None for stage in self.stages[:-1]) or (
-            self.stages[-1].length is not None
+        if any(stage.transitions is None for stage in self.stages[:-1]) or (
+            self.stages[-1].transitions is not None
         ):
             raise ValueError("only the last deck stage must be open-ended")
         return self
 
-    @property
-    def clock(self) -> Literal["learner_transitions", "updates"]:
-        return self.stages[0].clock
-
 
 def _stage_at(
-    schedule: DeckSchedule, update: int | None, learner_transitions: int | None
+    schedule: DeckSchedule, learner_transitions: int | None
 ) -> tuple[int, int]:
-    """Zero-based stage index and elapsed work before the next update."""
-    if schedule.clock == "learner_transitions":
-        elapsed = completed_transitions(learner_transitions)
-    else:
-        if update is None or update < 1:
-            raise ValueError("update must be positive")
-        elapsed = update - 1
+    """Zero-based stage index and elapsed decisions before the next update."""
+    elapsed = completed_transitions(learner_transitions)
     for index, stage in enumerate(schedule.stages):
-        length = stage.length
+        length = stage.transitions
         if length is None or elapsed < length:
             return index, elapsed
         elapsed -= length
@@ -124,12 +71,11 @@ def _stage_at(
 
 def active_stage(
     schedule: DeckSchedule,
-    update: int | None = None,
     *,
-    learner_transitions: int | None = None,
+    learner_transitions: int | None,
 ) -> int:
     """Zero-based stage index for the update about to run."""
-    return _stage_at(schedule, update, learner_transitions)[0]
+    return _stage_at(schedule, learner_transitions)[0]
 
 
 # Metric names use these strings; per-row cohort codes index them (-1 is none).
@@ -141,33 +87,27 @@ class StageCohorts:
     """Groups an update's stage inherited (`old`) and introduced (`new`)."""
 
     stage: int
-    stage_start_transitions: int | None
-    # compatibility: remove in 0.4.0 (decision-indexed-schedules)
-    stage_start_update: int | None
+    stage_start_transitions: int
     old_groups: tuple[int, ...]
     new_groups: tuple[int, ...]
 
 
 def stage_cohorts(
     schedule: DeckSchedule,
-    update: int | None = None,
     *,
-    learner_transitions: int | None = None,
+    learner_transitions: int | None,
 ) -> StageCohorts:
     """Partition the groups by when a stage first used them.
 
     A replaced group stays `old`, so retention of it remains measurable.
     """
-    stage = active_stage(schedule, update, learner_transitions=learner_transitions)
+    stage = active_stage(schedule, learner_transitions=learner_transitions)
     earlier = schedule.stages[:stage]
-    start = sum(past.length or 0 for past in earlier)
+    start = sum(past.transitions or 0 for past in earlier)
     seen = {g for past in earlier for g, w in enumerate(past.weights) if w > 0}
     return StageCohorts(
         stage=stage,
-        stage_start_transitions=start
-        if schedule.clock == "learner_transitions"
-        else None,
-        stage_start_update=1 + start if schedule.clock == "updates" else None,
+        stage_start_transitions=start,
         old_groups=tuple(sorted(seen)),
         new_groups=tuple(
             g
@@ -179,17 +119,12 @@ def stage_cohorts(
 
 def classify_cohort_rows(
     schedule: DeckSchedule,
-    update: int | None = None,
-    deck_groups: np.ndarray | None = None,
+    deck_groups: np.ndarray,
     *,
-    learner_transitions: int | None = None,
+    learner_transitions: int | None,
 ) -> np.ndarray:
     """Each row's `COHORTS` index from its acting seat's deck group."""
-    if deck_groups is None:
-        raise TypeError("deck_groups is required")
-    old = stage_cohorts(
-        schedule, update, learner_transitions=learner_transitions
-    ).old_groups
+    old = stage_cohorts(schedule, learner_transitions=learner_transitions).old_groups
     codes = np.where(np.isin(deck_groups, old), 0, 1)
     return np.where(deck_groups < 0, -1, codes).astype(np.int8)
 
@@ -201,18 +136,14 @@ def _normalized(weights: tuple[float, ...]) -> tuple[float, ...]:
 
 def active_group_weights(
     schedule: DeckSchedule,
-    update: int | None = None,
     *,
-    learner_transitions: int | None = None,
+    learner_transitions: int | None,
 ) -> tuple[float, ...]:
     """Mix normalized stage targets for the update about to run."""
-    index, elapsed = _stage_at(schedule, update, learner_transitions)
+    index, elapsed = _stage_at(schedule, learner_transitions)
     stage = schedule.stages[index]
     target = _normalized(stage.weights)
-    blend = stage.blend
-    if stage.blend_updates is not None:
-        # Historical blends take their first step on the stage's first update.
-        elapsed += 1
+    blend = stage.blend_transitions
     if index == 0 or elapsed >= blend:
         return target
     previous = _normalized(schedule.stages[index - 1].weights)

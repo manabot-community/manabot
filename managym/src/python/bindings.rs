@@ -321,16 +321,13 @@ fn map_hypothesis_err(err: HypothesisError) -> PyErr {
 
 pyo3::create_exception!(_managym, ObservationCapacity, PyValueError);
 
-/// The one Python form of an encoding failure: `ObservationCapacity` when the
-/// observation does not fit its buffers, `ValueError` otherwise. The message
-/// is the native one.
-pub(crate) fn map_encode_err(
-    err: crate::agent::observation_encoder::ObservationEncodeError,
-) -> PyErr {
-    use crate::agent::observation_encoder::ObservationEncodeError;
+pub(crate) fn map_policy_read_error(err: crate::agent::action::PolicyReadError) -> PyErr {
+    use crate::agent::action::PolicyReadError;
     match err {
-        ObservationEncodeError::Capacity { .. } => ObservationCapacity::new_err(err.to_string()),
-        _ => PyValueError::new_err(err.to_string()),
+        PolicyReadError::Capacity { count, capacity } => ObservationCapacity::new_err(format!(
+            "observation capacity exceeded: actions {count} > {capacity}"
+        )),
+        PolicyReadError::Agent(error) => map_agent_err(error),
     }
 }
 
@@ -3214,14 +3211,23 @@ impl PyDecisionCapture {
 }
 
 #[pyfunction]
-#[pyo3(signature = (env, offer_limit=None, *, card_frames=false))]
-fn _scene(env: &PyEnv, offer_limit: Option<usize>, card_frames: bool) -> PyResult<crate::Scene> {
+#[pyo3(signature = (env, offer_limit=None, *, card_frames=false, viewer=None))]
+fn _policy_input(
+    env: &PyEnv,
+    offer_limit: Option<usize>,
+    card_frames: bool,
+    viewer: Option<usize>,
+) -> PyResult<crate::PolicyInput> {
     let env = env
         .inner
         .lock()
         .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
-    env.scene(offer_limit.unwrap_or(usize::MAX), card_frames)
-        .map_err(|error| map_agent_err(AgentError(error.to_string())))
+    let limit = offer_limit.unwrap_or(usize::MAX);
+    match viewer {
+        Some(player) => env.policy_input_for_player(player, limit, card_frames),
+        None => env.policy_input(limit, card_frames),
+    }
+    .map_err(|error| map_agent_err(AgentError(error.to_string())))
 }
 
 #[pyclass(name = "Env")]
@@ -3799,7 +3805,6 @@ impl PySelectedBranchRuntime {
             expected_revision: Revision(expected_revision),
             prompt_id: PromptId(expected_prompt_id),
             offer_id: ExperienceOfferId(expected_offer_id),
-            answers: Vec::new(),
         };
         let submission = DecisionSubmission {
             offer_id: DecisionOptionId(command.offer_id.0),
@@ -5188,19 +5193,8 @@ impl PyEnv {
 #[pyo3(signature = (count, capacity, action_overflow="error"))]
 fn policy_action_count(count: usize, capacity: usize, action_overflow: &str) -> PyResult<usize> {
     let overflow = action_overflow.parse().map_err(PyValueError::new_err)?;
-    crate::agent::observation_encoder::policy_action_count(count, capacity, overflow)
-        .map_err(map_encode_err)
-}
-
-/// State in `obs` the policy input cannot represent, if any (see
-/// `observation_encoder::unrepresentable_state`); every encoder refuses it.
-#[pyfunction]
-fn unrepresentable_state(py: Python<'_>, obs: PyObservation) -> PyResult<Option<String>> {
-    // compatibility: remove in 0.4.0 (retire-v11-flat)
-    crate::agent::observation_limits::warn_retire_v11(py, "unrepresentable_state")?;
-    Ok(crate::agent::observation_encoder::unrepresentable_state(
-        &Observation::from(obs),
-    ))
+    crate::agent::action::policy_action_count(count, capacity, overflow)
+        .map_err(map_policy_read_error)
 }
 
 fn authored_setup(name: &str) -> PyResult<&'static crate::cards::setups::AuthoredSetup> {
@@ -5319,29 +5313,6 @@ fn catalog_token_renames() -> (
     )
 }
 
-/// `(namespace, name, value, token_kind, token_value)` of one record name.
-type RecordNameRow = (&'static str, String, i32, Option<u16>, Option<i32>);
-
-/// Every name the fact and shared-effect encoders hash; the token is the
-/// learning token card text uses for the same concept, or `None`.
-#[pyfunction]
-fn record_vocabulary(py: Python<'_>) -> PyResult<Vec<RecordNameRow>> {
-    // compatibility: remove in 0.4.0 (retire-v11-flat)
-    crate::agent::observation_limits::warn_retire_v11(py, "record_vocabulary")?;
-    Ok(crate::agent::record_vocabulary::record_names()
-        .into_iter()
-        .map(|name| {
-            (
-                name.namespace.as_str(),
-                name.name,
-                name.value,
-                name.token.map(|(kind, _)| kind),
-                name.token.map(|(_, value)| value),
-            )
-        })
-        .collect())
-}
-
 /// Runtime program tokens, as (kind, name, value).
 #[pyfunction]
 fn runtime_tokens() -> Vec<(u16, String, i32)> {
@@ -5349,14 +5320,6 @@ fn runtime_tokens() -> Vec<(u16, String, i32)> {
         .into_iter()
         .map(|token| (token.kind as u16, token.name, token.value))
         .collect()
-}
-
-/// Decision-memory names and their stable hashes in the token namespace.
-#[pyfunction]
-fn decision_memory_names(py: Python<'_>) -> PyResult<Vec<(String, i32)>> {
-    // compatibility: remove in 0.4.0 (retire-v11-flat)
-    crate::agent::observation_limits::warn_retire_v11(py, "decision_memory_names")?;
-    Ok(crate::agent::decision_memory::decision_memory_names())
 }
 
 /// The world pool by its public name (`"world"`, the only pool).
@@ -5635,14 +5598,11 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(reduce_card_capture_json, m)?)?;
     m.add_function(wrap_pyfunction!(catalog_token_value, m)?)?;
     m.add_function(wrap_pyfunction!(catalog_token_renames, m)?)?;
-    m.add_function(wrap_pyfunction!(record_vocabulary, m)?)?;
     m.add_function(wrap_pyfunction!(runtime_tokens, m)?)?;
-    m.add_function(wrap_pyfunction!(decision_memory_names, m)?)?;
-    crate::python::layout_bindings::register(m)?;
+
     m.add_function(wrap_pyfunction!(unsupported_cards, m)?)?;
     m.add_function(wrap_pyfunction!(validate_observation_json, m)?)?;
     m.add_function(wrap_pyfunction!(policy_action_count, m)?)?;
-    m.add_function(wrap_pyfunction!(unrepresentable_state, m)?)?;
     m.add_function(wrap_pyfunction!(parse_continuation_frames_json, m)?)?;
     m.add_class::<PyObservation>()?;
     m.add_class::<crate::agent::continuation::VisibleReference>()?;
@@ -5686,13 +5646,17 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<super::snapshot_bindings::PySnapshotMetadata>()?;
     m.add_class::<crate::python::heuristic_bindings::PyHeuristic>()?;
     m.add_class::<HandSnapshot>()?;
-    m.add_class::<ObservationRead>()?;
     crate::python::vector_env_bindings::register_vector_env_bindings(m)?;
     super::policy_input_bindings::register(m)?;
-    super::scene_input_bindings::register(m)?;
-    // add_function also appends to __all__, which managym re-exports.
-    m.setattr("_Scene", py.get_type_bound::<crate::Scene>())?;
-    m.setattr("_scene", wrap_pyfunction!(_scene, m)?)?;
+    super::public_fact_bindings::register(m)?;
+    // PyO3's add helpers append to __all__, which managym re-exports.
+    m.setattr(
+        "_MODIFICATION_NAMES",
+        crate::agent::observation::MODIFICATION_NAMES.to_vec(),
+    )?;
+    m.setattr("_ObservationRead", py.get_type_bound::<ObservationRead>())?;
+    m.setattr("_PolicyInput", py.get_type_bound::<crate::PolicyInput>())?;
+    m.setattr("_policy_input", wrap_pyfunction!(_policy_input, m)?)?;
     m.setattr(
         "_build_external_position",
         wrap_pyfunction!(_build_external_position, m)?,

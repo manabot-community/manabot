@@ -52,39 +52,17 @@ PERF: tuple[MetricPanel, ...] = (
 )
 
 MODULE_GROUPS = (
+    ("Head and readout", ("score", "value_node", "value")),
     (
-        "Head and readout",
-        (
-            "policy_head",
-            "value_head",
-            "value_readout",
-            "action_layer",
-            "action_embedding",
-            "policy_film",
-            "focus_film",
-        ),
+        "Board input",
+        ("columns", "column_norm", "offered", "operand", "edge_norm", "norm"),
     ),
     (
-        "Object and record encoder",
-        (
-            "card_embedding",
-            "perm_embedding",
-            "player_embedding",
-            "stack_embedding",
-            "stack_source",
-            "name_candidates",
-            "link_from_target",
-            "link_to_target",
-            "card_definitions",
-            "semantic_cards",
-            "facts",
-            "shared_effects",
-            "continuation",
-            "stream_norms",
-            "final_norm",
-        ),
+        "Card programs",
+        ("words", "number", "gru", "program_norm", "printed_norm", "text_norm"),
     ),
-    ("Attention layer", tuple(f"attention_{i}" for i in range(8))),
+    ("Program layer", tuple(f"transformer_{i}" for i in range(6))),
+    ("Board layer", tuple(f"blocks_{i}" for i in range(12))),
 )
 
 MODULE_NORMS: tuple[MetricPanel, ...] = tuple(
@@ -176,22 +154,6 @@ ML: tuple[MetricPanel, ...] = (
         title="Saturated combat decisions",
         keys=("combat/attack/saturated", "combat/block/saturated"),
         unit="fraction",
-    ),
-    *(
-        Series(
-            title=f"{kind.title()} gap shift under board edits",
-            keys=tuple(
-                f"combat/{kind}/shift/{edit}"
-                for edit in (
-                    "my_creatures_0_1",
-                    "my_creatures_9_9",
-                    "their_creatures_0_1_tapped",
-                    "their_creatures_9_9_untapped",
-                )
-            ),
-            unit="log-odds",
-        )
-        for kind in ("attack", "block")
     ),
     # Absent without a deck schedule.
     *(

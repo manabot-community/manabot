@@ -203,12 +203,6 @@ fn cr_613_7c_entry_keyword_counter_keeps_its_timestamp_on_attach() {
 
 #[test]
 fn cr_613_7e_a_live_copy_renews_the_copied_hammers_statics_on_attach() {
-    use managym::agent::{
-        observation::Observation,
-        observation_encoder::{FactKind, ObservationEncoderConfig},
-        observation_layout::{fact, permanent},
-        observation_rows::InputRows,
-    };
     use managym::state::card::CardType;
 
     let mut s = five_color_setup(&["Colossus Hammer", "Gray Ogre", "Day of Judgment"]);
@@ -231,29 +225,12 @@ fn cr_613_7e_a_live_copy_renews_the_copied_hammers_statics_on_attach() {
     assert_eq!(view.pt(), (12, 12));
     assert!(!view.keywords.has(Keyword::Flying));
 
-    let obs = Observation::for_player(s.game(), PlayerId(0));
-    let id = permanent(&s, copy).id.0 as i32;
-    let (slot, copy) = obs
-        .agent_permanents
-        .iter()
-        .enumerate()
-        .find(|(_, p)| p.id == id)
-        .unwrap();
+    let copy = crate::support::inspect::observed(&s, copy);
     assert!(copy.timestamp() > acquired.0 as i32);
     assert_eq!(
         copy.copy.as_ref().unwrap().exceptions[0].timestamp,
         acquired.0 as i32,
         "attachment renews the permanent, not its layer-1 copy record"
-    );
-    let rows = InputRows::read(&obs, &ObservationEncoderConfig::default()).unwrap();
-    let fact = rows
-        .rows("facts")
-        .into_iter()
-        .find(|row| row[fact::KIND] == FactKind::Copy as u8 as f32)
-        .unwrap();
-    assert_eq!(
-        fact[fact::TIMESTAMP],
-        rows.row("agent_permanents", slot)[permanent::TIMESTAMP]
     );
 }
 
@@ -479,10 +456,7 @@ fn a_nonlegendary_record_exempts_its_permanent_from_the_legend_rule() {
 /// One shared record per effect, however many keywords and objects it covers.
 #[test]
 fn shared_effects_admit_many_memberships_without_changing_rules_records() {
-    use managym::agent::{
-        observation::Observation, observation_encoder::ObservationEncoderConfig,
-        observation_rows::InputRows,
-    };
+    use managym::agent::observation::Observation;
     for (activations, targets) in [(7, 10), (9, 15)] {
         let (mut s, _) = ogre_scenario();
         let objects: Vec<_> = (0..targets)
@@ -514,23 +488,6 @@ fn shared_effects_admit_many_memberships_without_changing_rules_records() {
                     .iter()
                     .all(|effect| effect.effect.keywords.len() == 2
                         && effect.members.len() == targets)
-            );
-            let encoded = InputRows::read(&obs, &ObservationEncoderConfig::default()).unwrap();
-            assert_eq!(
-                encoded
-                    .rows("effects")
-                    .into_iter()
-                    .filter(|row| row[17] == 1.0)
-                    .count(),
-                activations
-            );
-            assert_eq!(
-                encoded
-                    .rows("effect_members")
-                    .into_iter()
-                    .filter(|row| row[0] > 0.0)
-                    .count(),
-                activations * targets
             );
             let mut orders: Vec<_> = shared
                 .iter()
@@ -622,12 +579,7 @@ fn cr_613_7_hexproof_grant_does_not_restore_the_lost_source_restriction() {
 
 #[test]
 fn cr_613_7_keyword_loss_expires_without_hiding_the_intervening_grant() {
-    use managym::agent::{
-        observation::Observation,
-        observation_encoder::ObservationEncoderConfig,
-        observation_layout::{effect, permanent},
-        observation_rows::InputRows,
-    };
+    use managym::agent::observation::Observation;
 
     let remove_flying = Modification::LoseKeywords(Keywords::of(&[Keyword::Flying]));
     for name in ["Gray Ogre", "Serra Angel"] {
@@ -669,16 +621,7 @@ fn cr_613_7_keyword_loss_expires_without_hiding_the_intervening_grant() {
                 let round_trip: Observation = serde_json::from_str(&obs.to_json()).unwrap();
                 assert_eq!(round_trip.to_json(), obs.to_json());
                 for obs in [&obs, &round_trip] {
-                    let (table, permanents) = if viewer == PlayerId(0) {
-                        ("agent_permanents", &obs.agent_permanents)
-                    } else {
-                        ("opponent_permanents", &obs.opponent_permanents)
-                    };
-                    let (slot, permanent) = permanents
-                        .iter()
-                        .enumerate()
-                        .find(|(_, permanent)| permanent.id == id as i32)
-                        .unwrap();
+                    let permanent = crate::support::inspect::visible_permanent(game, obs, subject);
                     assert_eq!(
                         permanent.characteristics.keywords.0.has(Keyword::Flying),
                         expected_flying
@@ -689,16 +632,6 @@ fn cr_613_7_keyword_loss_expires_without_hiding_the_intervening_grant() {
                         assert_eq!(row.effect.timestamp, effect.timestamp.0 as i32);
                         assert_eq!(row.members.len(), 1);
                     }
-                    let rows = InputRows::read(obs, &ObservationEncoderConfig::default()).unwrap();
-                    assert_eq!(
-                        rows.row(table, slot)[permanent::FLYING],
-                        f32::from(u8::from(expected_flying))
-                    );
-                    let effects = rows.rows("effects");
-                    assert_eq!(effects.len(), records.len());
-                    assert!(effects
-                        .windows(2)
-                        .all(|pair| pair[0][effect::TIMESTAMP] < pair[1][effect::TIMESTAMP]));
                 }
                 let details = game.permanent_details(viewer);
                 let grant_timestamp = details[&id]
@@ -718,10 +651,7 @@ fn cr_613_7_keyword_loss_expires_without_hiding_the_intervening_grant() {
 /// Equal payloads bound to different exact sources have different futures.
 #[test]
 fn shared_effects_bind_exact_sources_before_and_after_a_zone_change() {
-    use managym::agent::{
-        observation::Observation, observation_encoder::ObservationEncoderConfig,
-        observation_rows::InputRows,
-    };
+    use managym::agent::observation::Observation;
     use managym::state::effect::ContinuousEffect;
     let (mut s, target) = ogre_scenario();
     let a = s.force_permanent_on_battlefield(0, "Gray Ogre");
@@ -744,17 +674,12 @@ fn shared_effects_bind_exact_sources_before_and_after_a_zone_change() {
         assert!(game.characteristics(target).keywords.has(Keyword::Flying));
     }
     for viewer in [PlayerId(0), PlayerId(1)] {
-        let observations = games
-            .each_ref()
-            .map(|game| Observation::for_player(game, viewer));
-        let new = ObservationEncoderConfig::default();
-        let encoded = observations
-            .each_ref()
-            .map(|obs| InputRows::read(obs, &new).unwrap());
-        assert_ne!(
-            encoded[0].row("effects", 0)[12],
-            encoded[1].row("effects", 0)[12]
-        );
+        for (game, source) in games.iter().zip([a, b]) {
+            let obs = Observation::for_player(game, viewer);
+            let public = crate::support::inspect::visible_permanent(game, &obs, source).id;
+            let effect = &obs.shared_effects.as_ref().unwrap()[0];
+            assert_eq!(effect.source.as_ref().unwrap().object_id, Some(public));
+        }
     }
     for game in &mut games {
         game.move_object(source_object, ZoneType::Hand);
@@ -1759,10 +1684,7 @@ fn cr_613_moon_after_saga_chapters_preserves_their_resolved_abilities() {
 #[test]
 fn cr_613_granted_activation_retains_program_after_sacrificing_source_and_suspending() {
     use managym::{
-        agent::{
-            observation::Observation, observation_encoder::ObservationEncoderConfig,
-            observation_rows::InputRows,
-        },
+        agent::observation::Observation,
         state::{
             ability::{Effect, PaymentCost},
             card::ActivatedAbilityDefinition,
@@ -1794,7 +1716,6 @@ fn cr_613_granted_activation_retains_program_after_sacrificing_source_and_suspen
         !lki.battlefield.has_no_abilities,
         "the Ogre had the granted activation when it was sacrificed"
     );
-    let config = ObservationEncoderConfig::default();
     let obs = Observation::for_player(s.game(), PlayerId(0));
     let stacked = obs
         .continuation
@@ -1804,7 +1725,7 @@ fn cr_613_granted_activation_retains_program_after_sacrificing_source_and_suspen
     assert!(!stacked.program.is_empty());
     assert!(stacked.program_description.is_some());
     assert!(obs.shared_effects.as_ref().unwrap().is_empty());
-    assert!(InputRows::read(&obs, &config).is_ok());
+    assert!(managym::agent::record_vocabulary::missing_program_tokens(&stacked.program).is_empty());
     for _ in 0..4 {
         if s.game().state.suspended_decision.is_some() {
             break;
@@ -1826,10 +1747,7 @@ fn cr_613_granted_activation_retains_program_after_sacrificing_source_and_suspen
     assert_eq!(public.program_description, stacked.program_description);
     assert!(opponent.continuation.iter().all(|f| f.kind != 5));
     let fork = s.game().clone();
-    assert_eq!(
-        InputRows::read(&obs, &config).unwrap(),
-        InputRows::read(&Observation::for_player(&fork, PlayerId(0)), &config).unwrap()
-    );
+    assert_eq!(obs, Observation::for_player(&fork, PlayerId(0)));
     crate::support::play::settle(&mut s);
     assert!(s.game().state.stack_objects.is_empty());
 }

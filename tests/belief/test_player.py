@@ -4,19 +4,16 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-import torch
 
 from manabot.backends import resolve
-from manabot.backends.torch.checkpoint import BACKEND as TORCH_BACKEND
-from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.checkpoint import BACKEND as TORCH_BACKEND, save_policy
+from manabot.backends.torch.policy import Policy
 from manabot.belief.likelihood import (
     FrozenPolicyLikelihood,
     LikelihoodResult,
     _matching_offer_indexes,
 )
 from manabot.belief.player import ExactRangePlayer, RangeSampling
-from manabot.env.observation import ObservationSpace
-from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.infra.identity import file_sha256
 from manabot.sim.search.flat_mc import play_games
 from manabot.verify.text_observation import keep_opening_index
@@ -236,32 +233,19 @@ def test_player_tracks_opponent_pass_from_semantic_receipt() -> None:
 def test_tiny_matchup_records_calibration_replay_and_system_cost(
     tmp_path: Path,
 ) -> None:
-    from manabot.model.interface import world_fields
     import managym
 
     tiny_deck = {"Mountain": 4, "Raging Goblin": 4}
-    checkpoint = tmp_path / "tiny-policy.pt"
-    obs_config = ObservationConfig()
-    agent_config = ModelConfig()
-    obs_space = ObservationSpace(obs_config)
-    agent = ActorCritic(obs_space, agent_config)
-    torch.save(
-        {
-            **world_fields(
-                obs_space,
-                agent.readings,
-                [
-                    managym.PlayerConfig("Hero", tiny_deck),
-                    managym.PlayerConfig("Villain", tiny_deck),
-                ],
-            ),
-            "hypers": {
-                "observation_hypers": obs_config.model_dump(),
-                "agent_hypers": agent_config.model_dump(),
-            },
-            "model_state_dict": agent.state_dict(),
-        },
+    checkpoint = tmp_path / "tiny-policy.safetensors"
+    agent = Policy(16, 2, depth=1)
+    save_policy(
+        agent,
+        agent.observation_space,
         checkpoint,
+        player_configs=[
+            managym.PlayerConfig("Hero", tiny_deck),
+            managym.PlayerConfig("Villain", tiny_deck),
+        ],
     )
     digest = file_sha256(checkpoint)
     common = {

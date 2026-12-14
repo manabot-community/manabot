@@ -133,7 +133,7 @@ pub(crate) struct PlayGrantExtension<'a> {
 }
 
 impl<'a> PlayGrantTerms<'a> {
-    pub(crate) fn of(grant: &'a CastPermissionData, viewer: i32, scene: bool) -> Self {
+    pub(crate) fn of(grant: &'a CastPermissionData, viewer: i32) -> Self {
         let CastPermissionData {
             player_id,
             cost,
@@ -165,8 +165,7 @@ impl<'a> PlayGrantTerms<'a> {
             harmonize,
         } = grant;
         let extension = PlayGrantExtension {
-            // Preserve the legacy v11 play-grant tokens.
-            any_color: scene && *any_color,
+            any_color: *any_color,
             prepared: *prepared,
             face_down: *face_down,
             condition: condition.as_deref(),
@@ -178,7 +177,7 @@ impl<'a> PlayGrantTerms<'a> {
             cost_increase: cost_increase.as_ref(),
             lands_enter_tapped: *lands_enter_tapped,
             warped: *warped,
-            plotted: scene && *plotted,
+            plotted: *plotted,
             harmonize: *harmonize,
         };
         Self {
@@ -213,11 +212,6 @@ impl<'a> PlayGrantTerms<'a> {
         } else {
             usize::from(self.on_adventure)
         }
-    }
-
-    /// Whether the grant carries terms the card columns do not.
-    pub(crate) fn has_tail(&self) -> bool {
-        self.tail() > 0
     }
 }
 

@@ -76,7 +76,6 @@ def test_forced_decisions_never_surface(
             expected_revision=frame.revision,
             prompt_id=frame.prompt.id,
             offer_id=offer.id,
-            answers=[],
         )
         result = session.hero_command(command.model_dump(mode="json"))
         assert result["status"] == "accepted"
@@ -118,7 +117,6 @@ def test_priority_automation_is_logged(tmp_path: Path) -> None:
             expected_revision=frame.revision,
             prompt_id=frame.prompt.id,
             offer_id=offer.id,
-            answers=[],
         )
         result = session.hero_command(command.model_dump(mode="json"))
         assert result["status"] == "accepted"

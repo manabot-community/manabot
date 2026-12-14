@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from manabot.env.match import Match
-from manabot.env.observation import ObservationSpace
+from manabot.policy.rows import PolicyRows, PolicySpace
 from manabot.sim.guidance import PolicyPriorRandomLeafEvaluator
 from manabot.sim.search.puct import LeafEvaluation
 import managym
@@ -20,15 +20,11 @@ class _PolicyOnlyAgent:
     def eval(self) -> "_PolicyOnlyAgent":
         return self
 
-    def prepare(
-        self, obs: managym.ObservationBatch, *, inference: bool = False
-    ) -> managym.ObservationBatch:
-        return obs
+    def open_inference(self) -> "_PolicyOnlyAgent":
+        return self
 
-    def evaluate(
-        self, observation: managym.ObservationBatch
-    ) -> tuple[np.ndarray, np.ndarray]:
-        size = observation.batch_size
+    def evaluate_rows(self, rows: PolicyRows) -> tuple[np.ndarray, np.ndarray]:
+        size = len(rows)
         return np.tile(self.logits, (size, 1)), np.full(size, self.value, np.float32)
 
     @staticmethod
@@ -37,14 +33,11 @@ class _PolicyOnlyAgent:
         return weights / weights.sum()
 
 
-def observation() -> managym.Observation:
-    return managym.Env(seed=1).reset(Match().to_rust())[0]
-
-
-class _ThreeActionEnv:
-    @staticmethod
-    def action_count() -> int:
-        return 3
+def opening() -> tuple[managym.Env, managym.Observation]:
+    engine = managym.Env(seed=1)
+    raw, _ = engine.reset(Match().to_rust())
+    assert engine.action_count() == 2
+    return engine, raw
 
 
 class _FixedRandomLeaf:
@@ -58,18 +51,18 @@ class _FixedRandomLeaf:
 
 
 def test_policy_prior_evaluator_discards_checkpoint_value() -> None:
-    raw = observation()
+    engine, raw = opening()
     low_value = PolicyPriorRandomLeafEvaluator(
-        _PolicyOnlyAgent([0.0, 1.0, -1.0], -100.0), ObservationSpace()
+        _PolicyOnlyAgent([0.0, 1.0, -1.0], -100.0), PolicySpace()
     )
     high_value = PolicyPriorRandomLeafEvaluator(
-        _PolicyOnlyAgent([0.0, 1.0, -1.0], 100.0), ObservationSpace()
+        _PolicyOnlyAgent([0.0, 1.0, -1.0], 100.0), PolicySpace()
     )
     low_value.random_leaf = _FixedRandomLeaf(0.375)
     high_value.random_leaf = _FixedRandomLeaf(0.375)
 
     low = low_value.evaluate(
-        _ThreeActionEnv(),
+        engine,
         raw,
         root_player=0,
         node_player=0,
@@ -77,7 +70,7 @@ def test_policy_prior_evaluator_discards_checkpoint_value() -> None:
         max_steps=10,
     )
     high = high_value.evaluate(
-        _ThreeActionEnv(),
+        engine,
         raw,
         root_player=0,
         node_player=1,
@@ -92,9 +85,9 @@ def test_policy_prior_evaluator_discards_checkpoint_value() -> None:
 
 def test_policy_prior_evaluator_normalizes_only_legal_logits() -> None:
     evaluator = PolicyPriorRandomLeafEvaluator(
-        _PolicyOnlyAgent([0.0, 1.0, 50.0], 0.0), ObservationSpace()
+        _PolicyOnlyAgent([0.0, 1.0, 50.0], 0.0), PolicySpace()
     )
-    priors = evaluator.root_priors(None, observation(), action_count=2)
+    priors = evaluator.root_priors(*opening(), action_count=2)
 
     np.testing.assert_allclose(
         priors, np.array([0.26894143, 0.7310586]), rtol=0, atol=1e-7
@@ -104,7 +97,7 @@ def test_policy_prior_evaluator_normalizes_only_legal_logits() -> None:
 
 def test_policy_prior_evaluator_rejects_nonfinite_legal_logits() -> None:
     evaluator = PolicyPriorRandomLeafEvaluator(
-        _PolicyOnlyAgent([0.0, float("nan")], 0.0), ObservationSpace()
+        _PolicyOnlyAgent([0.0, float("nan")], 0.0), PolicySpace()
     )
     with pytest.raises(RuntimeError, match="nonfinite"):
-        evaluator.root_priors(None, observation(), action_count=2)
+        evaluator.root_priors(*opening(), action_count=2)

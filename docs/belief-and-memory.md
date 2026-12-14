@@ -2,7 +2,7 @@
 
 This note records the shared architecture plan emerging from `MTG-545` (PR #666)
 and the follow-up tracks to iterate on opponent hand prediction, between-decision
-history, unified hand representations, and main-player `ActorCritic` improvements.
+history, unified hand representations, and playing policy improvements.
 
 > **Status & API policy:** The `MTG-545` baseline and Track 2's public
 > checkpoints are implemented. Keep all belief, hand-prediction, and experimental
@@ -13,7 +13,7 @@ history, unified hand representations, and main-player `ActorCritic` improvement
 
 ---
 
-## 1. Current Baseline (`MTG-545`) and Diagnosis
+## 1. Historical baseline (`MTG-545`) and diagnosis
 
 `MTG-545` establishes the end-to-end closed-decklist conditional hand predictor
 `P(H | D, obs)` (`OpponentHandPredictor` = standalone `ObjectEncoder` +
@@ -21,6 +21,10 @@ order-agnostic sequential without-replacement `HandHead`), fixed-world search
 scoring (`Env.flat_mc_scores_fixed_world`), portable `opponent-hand-predictor/v1`
 safetensors checkpoints, and decoupled self-play
 co-training (`SelfPlay.hand_belief`).
+
+As of 0.4.0, the [hand predictor](../manabot/README.md#learned-opponent-hand-predictor)
+uses the policy's `BoardEncoder` with independent weights. The pilot below
+used the flat encoder and requires v0.3.4 for checkpoint reads.
 
 On the 1,200-game closed TLA heuristic pilot
 (`experiments/reports/hand_belief.md`), `OpponentHandPredictor` scored:
@@ -83,16 +87,16 @@ Three independent reviews converged on the same root causes:
 ### Track 1 — Hand Predictor Head Architecture Bake-Off
 Run a converged 3-seed bake-off on existing heuristic journals **plus** a strong
 `w64` closed-game journal (6k–8k steps with LR decay, `prefixes_per_row >= 4`,
-turn-stratified root sampling, and `stream_norm=True`), comparing:
+turn-stratified root sampling), comparing:
 
-1. **Current `HandHead`** (`additive tanh` + unweighted mean pool).
+1. **Current `HandHead`** (additive `tanh` and multiplicity-weighted board mean).
 2. **`board=0` no-obs control** (isolates pure card-semantics + count
    survivorship ceiling cleanly).
 3. **Surgical readout fix:** FiLM and/or bilinear board×card interaction +
    typed zone pooling (separating opponent permanents/lands, agent permanents,
    players) + explicit `hidden_size` / `remaining` / `played` scalars.
 4. **Root-cached candidate→board cross-attention (#1 challenger):** Run
-   `ObjectEncoder` once per root (`[B, N, D]`), then run one pre-norm
+   `BoardEncoder` once per root (packed node vectors), then run one pre-norm
    multi-head cross-attention block once per root with the union of candidate
    definitions `definitions[U]` as queries and board objects (plus raw memory
    summaries when enabled) as keys/values (`num_heads` with head width `% 8 == 0`). Cache `[U, D]`
@@ -131,9 +135,11 @@ to the correct turn.
    the current board. Reconstruct a stream by replaying the game record
    with capture enabled.
 
-   The internal scalar reader `_public_groups(env, layout, viewer, since=0)`
-   reads viewer-relative groups from a fact cursor and packs the slice's
-   commit boards followed by the current board into v11 rows. The named
+   The internal scalar reader `_public_groups(env, viewer, since=0)` reads
+   viewer-relative groups from a fact cursor. Its `boards` list contains
+   public `Observation` snapshots in commitment order, with the current board
+   last even for an empty suffix. Each role's `object` is a public ID on
+   its commit board. Swapping viewers rebases seats and preserves IDs. The named
    `group_header` columns include the inclusive range `first_fact` through
    `last_fact` and the slice-local `board` index. Use `role_offsets` to slice
    the `roles` columns (`object`, `role`, `ordinal`) and `pass_offsets` to slice
@@ -153,25 +159,23 @@ to the correct turn.
    the hand predictor.
 
 The deck predictor's existing `PublicEventLog` omits dispatch-dependent passes
-and retains their saved vocabulary index. Legacy `decision_memory` can still
-reveal whether an opponent's pass was exposed to a policy, which depends on
-private legality. The public fact stream supplies passes independently of
-the decision surface. Legacy memory removal is planned for the next minor
-release.
+and retains their saved vocabulary index. Native decision-memory capture can
+reveal whether a policy saw an opponent's pass, which depends on private
+legality. The public fact stream supplies passes independently of the decision
+surface. The playing policy does not consume the native decision log.
 
 ### Track 3 — Open-Decklist Search, Shared Replay, and Unified Hand Representation
 1. **Open-decklist search (cleanest Elo test for `P(H | D, obs)`):** Wire
    `OpponentHandPredictor` into open-decklist search where $D$ is exact (zero
    deck-model error) to measure real playing-strength lift over uniform deals;
-   mask opponent `decklists` rows inside `ObjectEncoder` so one model serves
+   mask the opponent decklist before encoding so one model serves
    open and closed games with identical input distributions.
 2. **Shared self-play replay & deck/hand history coupling:** Share one journal
    replay walk between `deck_belief` and `hand_belief` in `self_play.py`
    (halving duplicate ~8 s/update replay work), and later expose Track 2's
    public history stream to `OpponentDeckHypothesizer` too.
-3. **Unified opponent-hand channel into `ActorCritic`:** Replace the split
-   between `known_hand` (inside `SemanticCardEncoder`) and predicted hands
-   (search-only) with one per-card opponent-hand belief channel where:
+3. **Unified opponent-hand channel into the policy.** Combine known cards
+   from the graph and predicted hands from search in one per-card channel.
    - Known/revealed cards have `p = 1.0` (exact copies),
    - Unrevealed cards carry predicted marginals `p ∈ [0, 1]` from the detached
      hand predictor,
@@ -187,16 +191,18 @@ Bring `MTG-525`'s `deck_belief` continuation contract in `continuation.py` and
 files into `learner.safetensors` (`deck_belief_sha256`) and wire `deck_belief`
 into `fresh_iteration`.
 
-### Track 5 — Main-Player `ActorCritic` Improvements
-Reapply the architectural findings that transfer directly to the playing policy
-on our TLA frontier recipe (`focus_film=True, stream_norm=True`):
+### Track 5 — Playing policy
+
+The original proposals below target the historical flat policy. For the
+current [offer scorer](observation-and-model.md#what-the-network-does),
+check which questions still apply. Even a pass has a holder and a binding.
 
 1. **Enable `policy_film=True` alongside `focus_film=True`:** Zero new code;
    fixes the additive-before-ReLU cancellation trap on unfocused actions
    (`PassPriority`, `Mulligan`, `ChooseMode`, `NameCard`, `Done` actions where
    `focus_mask == 0` makes `focus_film` a no-op).
-2. **Raw `K`-summary memory attention:** Replace `summaries.mean(1)` broadcast
-   in `GameObjectAttention` (`manabot/backends/torch/policy.py`) with direct
+2. **Raw `K`-summary memory attention.** Replace the mean broadcast
+   in the old `GameObjectAttention` with direct
    attention over the `K` summaries / Track 2 public checkpoints.
 3. **Action-to-board cross-attention (conditional):** If #1 moves Elo, test
    reusing Track 1's cross-attention block so unfocused/multi-target actions can
@@ -266,8 +272,10 @@ block. Color KL skips decks with no colored pips. Macro MSE uses source-training
 means and fixed reference scales. The supervised E0 fits weight these profile
 losses by 0.25 and prototype balance by 0.01.
 
-Checkpoints store the readout shape and ordered member card files. Loading
-rebinds card counts by key. Replay buffers bind game member indices by name.
+Checkpoints store the readout shape and ordered member card files. Use v0.3.4
+to load and re-save older checkpoints with `aux_only`, `stats_weight` and
+`balance_weight` in the readout header. Loading rebinds card counts by key.
+Replay buffers bind game member indices by name.
 With no members or readout the single-format model retains its original
 initialization, predictions, identity and checkpoint bytes. Live self-play
 continues to use the single-format model.
@@ -296,5 +304,4 @@ checkpoint tensors), run a dedicated cleanup pass to:
   belief headers with explicit variant fields),
 - Promote only the settled, minimal public interfaces into `PUBLIC_MODULES` and
   `managym/__init__.pyi`,
-- Delete superseded experimental paths (including `DecisionMemory` if replaced
-  by a cleaner public between-decision stream).
+- Delete superseded experimental paths once the replacement is verified.

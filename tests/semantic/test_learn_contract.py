@@ -12,9 +12,11 @@ from manabot.belief.population import BeliefTrainingExample, pack_belief_example
 from manabot.belief.range import BeliefState
 from manabot.belief.state import ViewerHistory
 from manabot.belief.tracker import BeliefTracker
-from manabot.env.observation import step_buffers
+from manabot.env.decision_settings import DecisionSettings
+from manabot.policy.rows import PolicySpace, step_buffers
 from manabot.semantic.decision_contract import SemanticDecisionContract
 import managym
+from managym._managym import _policy_input
 from managym.decision import (
     SEMANTIC_DECISION_VERSION,
     Observation,
@@ -26,7 +28,7 @@ from managym.possible_worlds import (
     PossibleWorldSpace,
     WorldQuery,
 )
-from tests.fixtures.observation_rows import observation_arrays, vector_arrays
+from tests.fixtures.input_nodes import columns, focused_target, offer_edges
 
 
 @pytest.fixture(scope="module")
@@ -302,67 +304,49 @@ def test_learn_outside_descriptors_programs_and_native_json_parity(learn_root):
     assert learn_root.search_witness_json() == retained
 
 
-def test_learn_bounded_encoders_preserve_kinds_outside_focus_and_overflow(learn_root):
-    from manabot.env.observation import ACTION_VALID_INDEX, ObservationSpace, column
-    from manabot.infra.config import ObservationConfig
-
-    obs = learn_root.observation_for_player(0)
-    scalar = observation_arrays(
-        ObservationSpace(ObservationConfig(max_focus_objects=1)), obs
-    )
-    outside = column("agent_cards", "outside")
-    valid = column("agent_cards", "valid")
+def test_learn_offers_distinguish_outside_lessons_from_hand_cards(learn_root):
+    obs = learn_root.decision_observation()
+    graph = _policy_input(learn_root)
+    outside = {card.candidate_id: card.registry_key for card in obs.agent_sideboard}
+    hand = {
+        card.id: card.registry_key
+        for card in obs.agent_cards
+        if card.zone == managym.ZoneEnum.HAND
+    }
     retrievals = 0
-    for index, action in enumerate(obs.action_space.actions):
-        kind = int(action.action_type)
-        if kind not in (14, 15):
-            continue
-        assert scalar["actions"][index, kind] == 1
-        assert scalar["actions"][index, :ACTION_VALID_INDEX].sum() == 1
-        focus = int(scalar["action_focus"][index, 0])
-        assert focus >= 2
-        row = scalar["agent_cards"][focus - 2]
-        if kind == 14:
+    for action, edge in zip(obs.action_space.actions, offer_edges(graph), strict=True):
+        if action.action_type == managym.ActionEnum.LEARN_TAKE_LESSON:
             retrievals += 1
-            candidate = obs.agent_sideboard[focus - 2 - len(obs.agent_cards)]
-            assert candidate.candidate_id == action.focus[0]
-            assert row[:7].sum() == 0  # outside is not an eighth game zone
-            assert row[outside] == 1  # outside marker precedes indestructible
-            assert row[valid] == 1  # validity
+            expected, zone = outside, 0
+        elif action.action_type == managym.ActionEnum.LEARN_DISCARD:
+            expected, zone = hand, int(managym.ZoneEnum.HAND) + 1
         else:
-            assert row[1] == 1  # hand
-            assert row[outside] == 0
+            continue
+        focus = focused_target(edge)
+        assert graph.nodes[focus].definition == expected[action.focus[0]]
+        assert columns(graph, focus)["zone"] == zone
     assert retrievals == 3
-    for config in (
-        ObservationConfig(max_actions=2),
-        ObservationConfig(max_cards_per_player=len(obs.agent_cards)),
-    ):
-        with pytest.raises(managym.ObservationCapacity, match="capacity exceeded"):
-            observation_arrays(ObservationSpace(config), obs)
+    with pytest.raises(managym.ObservationCapacity, match="capacity exceeded"):
+        PolicySpace(DecisionSettings(max_actions=2)).encode(learn_root)
 
 
 def test_learn_vector_rows_match_scalar_at_every_prefix_step():
-    import numpy as np
-
-    from manabot.env.observation import ObservationSpace
-    from manabot.infra.config import ObservationConfig
-
-    space = ObservationSpace(ObservationConfig())
+    space = PolicySpace()
     configs = [
         managym.authored_deck_setup("ur-lessons-vs-gw-allies", key)
         for key in ("ur_lessons", "gw_allies")
     ]
     vector = managym.VectorEnv(1, seed=0, skip_trivial=False)
-    vector.set_observation_layout(step_buffers(1), layout=space.layout)
+    vector.set_step_outcomes(step_buffers(1))
     vector.reset_all_into_buffers(configs)
     scalar = managym.Env(seed=0, skip_trivial=False)
     obs, _ = scalar.reset(configs)
     rng = random.Random(0)
     for _ in range(2000):
-        encoded = observation_arrays(space, obs)
-        published = vector_arrays(space, vector.observation_rows())
-        for key, value in encoded.items():
-            np.testing.assert_array_equal(published[key][0], value, err_msg=key)
+        assert (
+            space.read(vector, [True], "error").tables()
+            == space.encode(scalar).tables()
+        )
         retrievals = [
             i
             for i, action in enumerate(obs.action_space.actions)
@@ -370,11 +354,12 @@ def test_learn_vector_rows_match_scalar_at_every_prefix_step():
         ]
         if retrievals:
             selected = retrievals[-1]
-            after, *_ = scalar.step(selected)
+            scalar.step(selected)
             vector.step_into_buffers([selected])
-            published = vector_arrays(space, vector.observation_rows())
-            for key, value in observation_arrays(space, after).items():
-                np.testing.assert_array_equal(published[key][0], value, err_msg=key)
+            assert (
+                space.read(vector, [True], "error").tables()
+                == space.encode(scalar).tables()
+            )
             return
         assert not obs.game_over
         selected = rng.randrange(len(obs.action_space.actions))

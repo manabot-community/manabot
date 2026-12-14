@@ -112,15 +112,9 @@ describe('ReplayStore', () => {
     const store = createReplayStore();
     await store.open('trace-1', 'after:0');
     expect(store.selected).toBe(1);
-    await store.open('trace-1', 'removed');
+    await store.open('trace-1', 'ed2.old-decision-address');
     expect(store.current).toBeNull();
     expect(store.error).toContain('unavailable');
-  });
-  it('opens the latest board from a retired decision bookmark', async () => {
-    installApi();
-    const store = createReplayStore();
-    await store.open('trace-1', 'ed2.old-decision-address');
-    expect(store.current?.key).toBe('latest');
   });
   it('ignores an earlier seek reply that arrives after the later seek', async () => {
     installApi();

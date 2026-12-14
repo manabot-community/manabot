@@ -347,17 +347,16 @@ class GameInputs(BaseModel):
         self.frame = None
 
 
-class BufferSpec(BaseModel):
-    shape: list[int]
-    dtype: str
+class PoolRead(BaseModel):
+    capacity: int
+    action_overflow: str
+    card_frames: bool
 
 
 class SearchInputs(BaseModel):
     method: Literal["rollout_pool", "flat_mc_scores"]
     arguments: list[int]
-    operations: list[list[int] | Literal["finish_random"]] = []
-    buffers: dict[str, BufferSpec] = {}
-    capacity: int = 0
+    operations: list[list[int] | Literal["finish_random"] | PoolRead] = []
 
 
 class NativeBoundary(BaseModel):
@@ -1369,14 +1368,11 @@ _VECTOR_READS = frozenset(
         "_acting_player_clocks",
         "current_exposure",
         "current_game_generations",
-        "decision_memory_counts",
-        "decision_memory_cursors",
         "decision_observations",
         "current_game_seeds",
         "next_fresh_seeds",
         "snapshot_slots",
         "slot_metadata",
-        "observation_rows",
         "current_matchup_indices",
         "current_player_configs",
         "current_player_policies",
@@ -1517,48 +1513,14 @@ class RecordedVectorEnv(_Capture):
             "evidence stays aligned with the games"
         )
 
-    def observations_for_players(
-        self, players: Sequence[int | None]
-    ) -> tuple[list[managym.ObservationRead], managym.ObservationBatch]:
-        """Read viewer-safe rows of native seats under the registered layout.
-
-        Games, chooser state and execution rows stay unchanged.
-        """
-        return self.native.observations_for_players(list(players))
-
     def hand_snapshots(self, players: list[int]) -> list[managym.HandSnapshot]:
         """Read privileged current hands without adding them to failure evidence."""
         return self.native.hand_snapshots(players)
 
-    def set_observation_layout(
-        self,
-        buffers: dict[str, np.ndarray],
-        action_overflow: str = "error",
-        *,
-        layout: managym.ObservationLayout,
-    ) -> None:
-        self.native.set_observation_layout(buffers, layout, action_overflow)
-        self._register_outcomes(buffers, action_overflow, layout.shapes["actions"][0])
-        dtypes = layout.dtypes
-        self.identities["input_buffers"] = {
-            key: {"shape": list(shape), "dtype": dtypes[key]}
-            for key, shape in layout.shapes.items()
-        }
-        self.identities["input_buffers"].update(
-            {
-                key: {"shape": list(value.shape[1:]), "dtype": str(value.dtype)}
-                for key, value in buffers.items()
-            }
-        )
-
-    def _register_outcomes(
-        self, buffers: dict[str, np.ndarray], action_overflow: str, capacity: int
-    ) -> None:
+    def set_step_outcomes(self, buffers: dict[str, np.ndarray]) -> None:
+        self.native.set_step_outcomes(buffers)
         self._terminated = buffers["terminated"]
         self._truncated = buffers["truncated"]
-        self._action_cutoff = capacity if action_overflow == "first-legal" else None
-        if self._action_cutoff is not None:
-            self.identities["action_overflow"] = action_overflow
 
     def _flush_statistics(self, *, partial: bool = False) -> None:
         if self.statistics_path is not None:
@@ -2091,7 +2053,6 @@ class RecordedVectorEnv(_Capture):
         self,
         actions: list[int],
         active: list[bool] | None = None,
-        recover_capacity: bool = False,
         *,
         annotations: list[DecisionAnnotation | dict[str, object] | None] | None = None,
     ) -> None:
@@ -2099,7 +2060,6 @@ class RecordedVectorEnv(_Capture):
             actions,
             active,
             isolated=True,
-            recover_capacity=recover_capacity,
             annotations=annotations,
         )
 
@@ -2109,7 +2069,6 @@ class RecordedVectorEnv(_Capture):
         active: list[bool] | None,
         *,
         isolated: bool,
-        recover_capacity: bool = False,
         buffered: bool = True,
         annotations: list[DecisionAnnotation | dict[str, object] | None] | None = None,
     ) -> Any:
@@ -2226,9 +2185,7 @@ class RecordedVectorEnv(_Capture):
                 if not buffered:
                     result = self.native.step(actions)
                 elif isolated:
-                    self.native.step_isolated_into_buffers(
-                        actions, enabled, recover_capacity
-                    )
+                    self.native.step_isolated_into_buffers(actions, enabled)
                 else:
                     self.native.step_into_buffers(actions, active)
         except BaseException:
@@ -2339,37 +2296,25 @@ class CapturedSearch(_Capture):
         # Native pool counters and observations are read-only PyO3 APIs.
         return getattr(self.native, name)
 
-    def set_observation_layout(
-        self,
-        layout: managym.ObservationLayout,
-        action_overflow: str = "error",
-    ) -> None:
-        self.native.set_observation_layout(layout, action_overflow)
-        dtypes = layout.dtypes
-        slots = self.native.num_slots
-        self.search.buffers = {
-            key: BufferSpec(shape=[slots, *shape], dtype=dtypes[key])
-            for key, shape in layout.shapes.items()
-        }
-        self.search.buffers.update(
-            {
-                "rewards": BufferSpec(shape=[slots], dtype="float64"),
-                "terminated": BufferSpec(shape=[slots], dtype="uint8"),
-                "truncated": BufferSpec(shape=[slots], dtype="uint8"),
-            }
-        )
-        self.search.capacity = slots
+    def _policy_inputs(self, capacity: int, action_overflow: str, card_frames: bool):
+        # Reads are pure. Only a failing read needs to be replayed.
+        def failed_read() -> GameRecord:
+            self.search.operations.append(
+                PoolRead(
+                    capacity=capacity,
+                    action_overflow=action_overflow,
+                    card_frames=card_frames,
+                )
+            )
+            return self._snapshot()
 
-    def encode_active_batch(self) -> tuple[list[int], managym.ObservationBatch]:
-        with self._guard(self._snapshot):
-            return self.native.encode_active_batch()
+        with self._guard(failed_read):
+            return self.native._policy_inputs(capacity, action_overflow, card_frames)
 
-    def step_active_batch(
-        self, actions: list[int]
-    ) -> tuple[list[int], managym.ObservationBatch]:
+    def _step(self, actions: list[int]) -> None:
         self.search.operations.append(list(actions))
         with self._guard(self._snapshot):
-            return self.native.step_active_batch(actions)
+            self.native._step(actions)
 
     def finish_random(self) -> None:
         self.search.operations.append("finish_random")

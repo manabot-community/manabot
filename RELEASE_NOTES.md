@@ -1,29 +1,112 @@
-# v0.3.4
+# v0.4.0
 
-## managym
+<!-- loopflow:release-notes=narrative;gate=safe -->
 
-- Play every card in the post-rotation Standard set lists, including all 306 Star Trek cards ([#1049](https://github.com/manabot-community/manabot/pull/1049)). You can also open Star Trek Play Boosters ([#1073](https://github.com/manabot-community/manabot/pull/1073)) and build from complete Marvel Super Heroes and Spider-Man Limited pools ([#1064](https://github.com/manabot-community/manabot/pull/1064), [#1087](https://github.com/manabot-community/manabot/pull/1087)).
-- Play 96 more Crucible cards ([#1095](https://github.com/manabot-community/manabot/pull/1095), [#1096](https://github.com/manabot-community/manabot/pull/1096)). Choose a companion before drawing your opening hand, reveal a Chancellor, cast either half of a split card, or use Plot, Prototype and Scavenge. Both players can still see which companion was declared after it moves to hand.
-- Modal abilities on the same permanent now track their choices independently. Choosing a mode on one ability leaves the other ability’s modes available ([#1093](https://github.com/manabot-community/manabot/pull/1093)).
-- New rules support includes suspend, harmonize, endure, mobilize, behold, renew, conspire, embalm, miracle reveals, dilemma choices, and chosen-source damage prevention.
-- With Brad Boimler, Eager Ensign’s replacement effect active, assigning all three of Crashing Wave’s stun counters to one creature puts four counters on it. Splitting the assignment two and one puts three counters on the first creature and two on the second. Crashing Wave places the counters together after the last choice.
-- If you tap two creatures to pay for Conspire and sacrifice the Raiding Schemes that granted it to pay for Archon’s Glory’s bargain cost, there is no copy trigger. Sacrificing a different enchantment leaves the paid grant in effect and triggers the copy. Once the trigger is on the stack, it stays there if Raiding Schemes leaves the battlefield.
-- Casualty now supports more than eight grants. Casting prompts identify each grantor and warn when a payment would remove it. If you sacrifice Silverquill, the Disputant while casting, its Casualty ability won’t trigger even if another Silverquill remains.
-- The built-in heuristic and Academy read legal decisions directly from a viewer-safe `DecisionView`. Frequently used engine structs are smaller, and the card catalog has its own allocator heap.
-- Academy replays MTG Arena logs (`mtg_arena_log`) even when cards are missing from the engine catalog. The board and text observations show what granted a mana ability, which rules apply to each player and the choices made as permanents entered ([#1091](https://github.com/manabot-community/manabot/pull/1091)).
-- Academy search accepts v11 `ObservationLayout` or Scene `DecisionFormat` with `DecisionRows`.
+`manabot==0.4.0` installs `managym==0.4.0`. Training, evaluation, search and
+Academy now use the same policy input, a graph of visible game objects,
+relationships, card programs and legal actions. The policy uses a Transformer
+by default to encode card programs. GRU encoders remain available.
+`managym.Observation` still provides the viewer’s board, including opt-in
+decision memory.
 
-## manabot
+## Before upgrading
 
-- The hosted default on `policies.manabot.gg` is the 19.0M Scene policy `w256l12-p6.2026-12-10@u1500-ema` (75.31% ± 1.60% vs. `native-v4` on 160 held-out TLA deals). `managym play` loads it on MLX or Torch with `manabot>=0.3.3`.
-- Scene search works on Torch and MLX in Academy Play, Watch, and Analysis, in `flat_mirror`, `mirror_tree`, and PUCT evaluation, in Forge search, and in pure and hybrid Expert Iteration. With `manabot>=0.3.4`, search the hosted policy with `managym play --opponent manabot --decklists open --search '{"rollouts":64,"depth":12}'`.
-- `tla_trophy.settings` defaults to the Scene `W384L12_P6` (`tla-v4`) recipe with EMA export and memory-capped micro-batching.
-- Scene self-play now handles linked exile and delegated library searches across nine sets. The curriculum report covers the first 1,000 updates ([#1042](https://github.com/manabot-community/manabot/pull/1042)).
-- Run evaluation probes and Forge matches on all 14 registered 17Lands trophy sets. Narrow checkpoints can play with wider evaluation layouts ([#1092](https://github.com/manabot-community/manabot/pull/1092)). Curriculum training reports progress by cohort, adds an observe-only paired-deal probe, and supports warmup-stable-decay learning rates (`WsdSchedule`).
+- The hosted default `w256l12-p6.2026-12-10@u1500-ema` and explicit 0.3.x graph
+  checkpoints load directly on PyTorch and Apple Silicon MLX. The Python API
+  drops the `Scene` prefix. Saved weights, `writer_catalog` and
+  `"policy_input": "scene"` keep their original names.
+- Use [v0.3.4](https://github.com/manabot-community/manabot/releases/tag/v0.3.4)
+  to play v11 policies, including `tla-trophies-tau-x2-1000`, or to read old
+  PyTorch archives, v11 belief inputs and flat failure ledgers. A v11 run
+  cannot resume on 0.4.0.
+- For an ongoing graph training run, write an explicit save on 0.3.4 before
+  upgrading. Implicit training settings and older checkpoints missing
+  `program_depth`, `mlp_mult` or `backbone` require the 0.3.4 reader.
+  Resume runs with update-based schedules on their original 0.3.x revision.
+- For an Academy game stored with `canonical_replay`, resume it in 0.3.4 and
+  make a move to save it in the compact format. If a decision bookmark shows
+  an unavailable position, choose a saved position in Replay.
 
-## Operational notes
+## Python migration
 
-- On `0.3.0`–`0.3.2`, the first default launch downloads the 73 MiB checkpoint and exits with a compatibility error. Subsequent launches with that cache play against Heuristic. On any `0.3.x` release, select the previous policy with `managym play --opponent tla-trophies-tau-x2-1000`.
-- Published v11 flat observation and model APIs emit `DeprecationWarning` ahead of removal in `0.4.0`. Pass `scene=None` on `0.3.4` to keep running v11 recipes. Historical v11 checkpoints rebind renamed crew/saddle and web-slinging tokens.
+Import the engine directly with `import managym`. Replace `ModelConfig`,
+`ObservationConfig` and `ObservationSpace` with `PolicyConfig`,
+`DecisionSettings` and `PolicySpace`. Use `Policy.from_config` in place of
+`ActorCritic` and `save_policy` and `load_policy` for portable weights.
 
-`manabot==0.3.4` installs the matching `managym==0.3.4` engine.
+```python
+from pathlib import Path
+from manabot.backends.torch.checkpoint import load_policy, save_policy
+from manabot.backends.torch.policy import Policy
+from manabot.env.decision_settings import DecisionSettings
+from manabot.env.match import Match
+from manabot.infra.config import MatchConfig
+from manabot.policy.config import PolicyConfig
+from manabot.policy.rows import PolicySpace
+
+space = PolicySpace(DecisionSettings())
+config = PolicyConfig(width=16, heads=2, depth=2)
+policy = Policy.from_config(config, space=space)
+
+match = Match(MatchConfig())
+path = Path("policy.safetensors")
+save_policy(policy, space, path, player_configs=match.to_rust())
+loaded, loaded_space = load_policy(path)
+```
+
+To score a live decision, call `rows = loaded_space.encode(env)` and then
+`loaded.evaluate(loaded.prepare(rows, inference=True))`. Slice the logits
+to the number of legal offers before applying softmax. This replaces
+`evaluate_observation` and `PolicyInference`.
+
+The 0.4 API contract removes 42 previously deprecated entries, including the
+flat observation layouts, batch encoders, memory archives, column helpers
+and version constants. The following eight changes affect calls or fields
+that were still public without a deprecation warning in 0.3.4.
+
+| Removed parameter or field | Why it went away | Migration |
+| --- | --- | --- |
+| `CollectionSession.__init__(layout=...)` | Only v11 needed an inference layout. | Create the session with `device`, `seed` and optional `precision`. |
+| `RolloutBatch.__init__(layout=...)` | The policy prepares its own inputs. | Omit `layout` when building batches. |
+| `RolloutBatch.__init__(observation_needs=...)` | Packed rows need no flat buffer sizes. | Omit `observation_needs`. Pass `clock_readings` by keyword if supplying it. |
+| `RolloutBatch.layout` | The batch no longer selects an inference layout. | Use `AdmittedRollout(agent, batch)` to prepare minibatches. |
+| `RolloutBatch.observation_needs` | Flat buffer sizing telemetry has no graph equivalent. | Remove metrics based on those sizes. |
+| `GameAttempt.decision_memory` | This switch enabled the v11 memory prefix. | Inspect historical prefix settings on 0.3.4. |
+| `GameAttempt.observation` | This stored flat encoder limits for replay. | Replay v11 failures on 0.3.4. For graph failures read `scene_settings` and `unreadable_site`. |
+| `VectorEnv.step_isolated_into_buffers(recover_capacity=...)` | Buffered steps advance games. Capacity checks happen when reading offers. | Pass `actions` and `active`. Handle `ObservationCapacity` on the policy read. |
+
+Some parameter names stay the same while their types change. Pass a
+`PolicySpace` to `open_collector(observation_space, ...)` and a `Policy` to
+`collect`, `CollectionSession.scope` and `AdmittedRollout(agent, batch)`.
+`ActionRows.observation`, `RolloutBatch.observation_selection` and
+`RolloutBatch.next_obs` now hold `PolicyRows`. Pass those rows directly to
+`PackedActions.pack` or the policy. Graph failure ledgers keep the serialized
+keys `GameAttempt.scene_settings` and `GameAttempt.unreadable_site`.
+
+## Managym and Academy
+
+Register reward, termination and truncation buffers with
+`VectorEnv.set_step_outcomes(state)`. Use `PolicySpace.read` for active vector
+slots and `PolicySpace.read_pool` for a `RolloutPool`. The two values from
+`buffered_call_timings()` measure gameplay and policy reads separately.
+
+Omit `InteractionOffer.choices` and `Command.answers` from `experience-v1`
+messages, even when empty. Use `decision_group_command` for grouped choices.
+
+## Training and belief models
+
+Build `SelfPlay` with `policy=PolicyConfig(...)` and
+`decisions=DecisionSettings(...)`. Drop `bucketed_shapes` and `live_tokens`.
+Run records retain the architecture key `scene`. For kickstarting, provide
+a published teacher with matching decision settings and card frames.
+
+Use `LearnerDecisionSchedule` in place of `IterationSchedule`. Count completed
+learner decisions for `Kickstart.fade_transitions`, `WsdSchedule.decay_start_transitions`,
+`WsdSchedule.decay_transitions` and the `tla_trophy` recipe’s `schedule_transitions`.
+Deck schedules and guild curricula also count decisions.
+
+`OpponentHandPredictor` uses the playing policy’s board encoder with independent
+weights. To replace a flat `opponent-hand-predictor/v1` save, fit a new predictor
+from the original closed-game journals. Deck belief and `manabot belief-learn-demo`
+remain available. The v11 embedded-belief wrapper, `manabot belief-demo` and
+legacy cross-set readout headers have been removed.

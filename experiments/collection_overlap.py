@@ -36,15 +36,15 @@ from pydantic import Field
 from experiments import tla_trophies as trophies
 from experiments.tla_frontier import learning, model
 from manabot.experiment.setup import machine_setup
-from manabot.infra.config import ModelConfig
+from manabot.policy.config import PolicyConfig
 from manabot.sim.heuristic import HEURISTIC_VERSION
-from manabot.training.learning import BatchClosure, IterationSchedule
+from manabot.training.learning import BatchClosure, LearnerDecisionSchedule
 from manabot.training.panels import ML, PERF
 
 if TYPE_CHECKING:
     from manabot.backends.torch.collection import CollectionScope
     from manabot.infra.profiler import Profiler
-    from manabot.policy.spans import ObservationSelection
+    from manabot.policy.rows import PolicyRows
     from manabot.training.loops.self_play import SelfPlay
     from manabot.training.rollout.numerics import SampledRows
 
@@ -81,15 +81,6 @@ class Config(trophies.Config):
     sync_probe: bool = Field(default=False, exclude_if=lambda enabled: not enabled)
 
 
-def _model_config(size: BenchSize) -> ModelConfig:
-    base = model("w160l8").model_copy(update={"focus_film": True, "stream_norm": True})
-    if size == "w384l8":
-        return base.model_copy(
-            update={"hidden_dim": 384, "attention_layers": 8, "num_attention_heads": 8}
-        )
-    return base
-
-
 def _arm_config(
     arm: Arm,
     *,
@@ -122,12 +113,14 @@ def settings(config: Config) -> SelfPlay:
             "workers": config.workers,
             "transitions": config.transitions,
             "batch_closure": config.batch_closure,
-            "model": _model_config(config.size),
+            "policy": PolicyConfig(384, 8, 8)
+            if config.size == "w384l8"
+            else model("w160l8"),
             "learning": learning("w64").model_copy(
                 update={
                     "tau_scale": 0.1,
-                    "iteration_schedule": IterationSchedule(
-                        steps=2000,
+                    "decision_schedule": LearnerDecisionSchedule(
+                        transitions=80_000_000,
                         reference_steps=10_000,
                     ),
                 }
@@ -170,7 +163,7 @@ def _probe_collection_sync(enabled: bool) -> Iterator[None]:
 
     def first_sample(
         scope: CollectionScope,
-        observation: ObservationSelection,
+        observation: PolicyRows,
         profiler: Profiler,
         *,
         execution_rows: int | None = None,

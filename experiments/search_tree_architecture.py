@@ -39,16 +39,16 @@ from manabot.experiment.setup import machine_setup
 from manabot.infra.artifacts import verify_file
 from manabot.infra.provenance import source_bundle_sha256
 from manabot.model.world import validate_agent_setup
-from manabot.policy.game_input import game_input
-from manabot.policy.inference import InferenceLayout
+from manabot.policy.rows import PolicyRows
 from manabot.recipes.tla_trophy_pools import corpus_input, corpus_path
+from manabot.sim.player import encode_decisions
 import managym
 from managym.decision import DecisionFrame
 from managym.recording import ScalarCapture, read_record
 from managym.replay import walk
 
 if TYPE_CHECKING:
-    from manabot.policy.inference import PolicyEvaluator, V11Policy
+    from manabot.policy.inference import PolicyEvaluator
     from manabot.sim.search.mirror_tree import Leaf
     from managym.search import FloatArray
 
@@ -104,13 +104,12 @@ def filtered(p: FloatArray, rule: Interior) -> FloatArray:
 def choose(
     arm: Arm,
     config: Setting,
-    model: PolicyEvaluator[V11Policy],
+    model: PolicyEvaluator,
     env: managym.Env,
     obs: managym.Observation,
     seed: int,
 ) -> tuple[int, Row]:
     from manabot.sim.search.mirror_tree import mirror_tree
-    from managym.policy import encode_policy_observations
     from managym.search import (
         Root,
         physical_search_worlds,
@@ -125,28 +124,28 @@ def choose(
     started = perf_counter()
     forwards = rows = tree_commands = tail_commands = worlds = shared = sets = 0
     inference = effective = prior_delta = 0.0
-    layout = model.policy.observation_space.layout
+    space = model.policy.observation_space
 
     def check() -> None:
         if perf_counter() - started >= 120:
             raise TimeoutError(f"{arm} exceeded 120 seconds at decision seed {seed}")
 
-    def forward(batch: managym.ObservationBatch) -> tuple[np.ndarray, np.ndarray]:
+    def forward(batch: PolicyRows) -> tuple[np.ndarray, np.ndarray]:
         nonlocal rows, forwards, inference
         start = perf_counter()
         result = model.forward(model.prepare(batch))
         inference += perf_counter() - start
-        rows += batch.batch_size
+        rows += len(batch)
         forwards += 1
         return result
 
     def evaluate(
-        batch: managym.ObservationBatch,
+        batch: PolicyRows,
     ) -> tuple[list[FloatArray], np.ndarray]:
         logits, values = forward(batch)
         return policy_probabilities(logits, batch.action_counts), values
 
-    (prior,), _ = evaluate(encode_policy_observations([obs], layout))
+    (prior,), _ = evaluate(encode_decisions(space, [env]))
     if len(prior) < 2 or np.any(prior <= 0):
         raise ValueError("search requires a nonforced root with full policy support")
     raw = sample_search_target(prior, seed=seed)
@@ -181,7 +180,7 @@ def choose(
         if arm == "flat":
 
             def flat_forward(
-                batch: managym.ObservationBatch,
+                batch: PolicyRows,
             ) -> tuple[np.ndarray, np.ndarray]:
                 logits, values = forward(batch)
                 if config.flat_filter != "plain":
@@ -198,7 +197,7 @@ def choose(
             (rollout,) = rollout_values(
                 [Root.from_physical_worlds(frame.actor, drawn, actions)],
                 flat_forward,
-                layout,
+                space,
                 depth=config.flat_depth,
                 check=check,
             )
@@ -234,7 +233,7 @@ def choose(
                             [[int(rng.bit_generator.random_raw())]],
                         )
                     )
-                results = rollout_values(roots, forward, layout, depth=8, check=check)
+                results = rollout_values(roots, forward, space, depth=8, check=check)
                 tail_commands = sum(int(r.commands.item()) for r in results)
                 return [float(r.pooled.item()) for r in results]
 
@@ -242,7 +241,7 @@ def choose(
             tree = mirror_tree(
                 snapshots,
                 prior,
-                layout,
+                space,
                 evaluate,
                 interior,
                 depth=3,
@@ -329,19 +328,8 @@ def play_deal(match: Match[ArchitectureDeal], out: Path) -> Result:
         checkpoint.path,
         deal.precision,
         device=device,
-        layout=InferenceLayout.fastest(device, attention_on=True, rows=2),
-        compiled=False,
     )
-    if (
-        model.policy.value_semantic != "signed_outcome"
-        and model.policy.config.value_kind != "categorical_wdl"
-    ):
-        raise ValueError("search requires signed critic cutoffs")
-    game = game_input(model.policy.observation_space, seat_mana=True)
-    options = dict(
-        decision_memory=game.decision_memory,
-        decision_memory_include_own=game.decision_memory_include_own,
-    )
+    settings = model.policy.observation_space.settings
     pairing = held_out_pairing(deal, corpus_path(), corpus_input().sha256, arena=ARENA)
     decisions: list[Row] = []
     plays: list[Row] = []
@@ -353,19 +341,17 @@ def play_deal(match: Match[ArchitectureDeal], out: Path) -> Result:
         spec = pairing.matchup.match(leg).model_copy(
             update={
                 "decklists": "open",
-                "mana_payment": (game.settings.mana_payment,) * 2,
-                "mana_floats": (game.settings.mana_floats,) * 2,
+                "mana_payment": (settings.mana_payment,) * 2,
+                "mana_floats": (settings.mana_floats,) * 2,
             }
         )
         setup = EngineMatch(spec).to_rust()
         validate_agent_setup(model.policy, setup, allow_deck_repetition=True)
-        env = managym.Env(seed=deal.seed, skip_trivial=True, **options)
+        env = managym.Env(seed=deal.seed, skip_trivial=True, decision_memory=False)
         record = out / f"leg-{leg}.jsonl"
         counts = [0, 0]
         with closing(
-            ScalarCapture(
-                deal.seed, games_path=record, failure_directory=out, **options
-            )
+            ScalarCapture(deal.seed, games_path=record, failure_directory=out)
         ) as capture:
             obs, _ = capture.reset(env, setup)
             with capture.guard():

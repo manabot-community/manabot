@@ -210,16 +210,12 @@ class Learner[M: nn.Module]:
         if execution_nodes < 1 or execution_edges < 1:
             raise ValueError("execution graph limits must be positive")
         self.execution_rows, self.bootstrap_rows = execution_rows, bootstrap_rows
-        # Per-forward Scene graph size; policies without a graph never read these.
         self.execution_nodes, self.execution_edges = execution_nodes, execution_edges
         self.device = torch.device(device)
         validate_precision(precision, self.device)
         # Checkpoint admission returns eval mode. Recurrent CUDA kernels need
         # a training-mode forward before backward, including on warm starts.
         self.agent: Final[M] = agent.to(self.device).train()
-        # v11 policies opt into Inductor for CUDA training.
-        if hasattr(self.agent, "_compile_forward"):
-            self.agent._compile_forward = compile_forward and self.device.type == "cuda"
         if hasattr(self.agent, "_compile_programs"):
             self.agent._compile_programs = (
                 compile_forward and self.device.type == "cuda" and precision == "bf16"

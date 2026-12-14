@@ -136,7 +136,6 @@ def _play_steps(game: server.GameSession, rng: random.Random, count: int) -> Non
                 "expected_revision": prompt.revision,
                 "prompt_id": prompt.prompt_id,
                 "offer_id": offer,
-                "answers": [],
             }
         )
         assert outcome["status"] == "accepted"
@@ -261,7 +260,6 @@ def test_swap_sides_end_to_end_with_auto_mana_analysis_and_review(
             "expected_revision": pre_swap_prompt.revision,
             "prompt_id": pre_swap_prompt.prompt_id,
             "offer_id": pre_swap_prompt.offers[0]["id"],
-            "answers": [],
         }
     )
     assert stale["status"] == "rejected"
@@ -478,7 +476,6 @@ def test_swap_refusal_leaves_live_game_untouched_and_accepting_commands(
             "expected_revision": prompt_before.revision,
             "prompt_id": prompt_before.prompt_id,
             "offer_id": prompt_before.offers[0]["id"],
-            "answers": [],
         }
     )
     assert outcome["status"] == "accepted"

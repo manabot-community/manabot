@@ -15,7 +15,7 @@ members = ["src", "state", "state/derive", "cards", "tests/support"]
 default-members = [".", "src", "state", "cards"]
 
 [workspace.package]
-version = "0.3.4"
+version = "0.4.0"
 edition = "2021"
 license = "MIT"
 
@@ -50,10 +50,6 @@ path = "src/bin/semantic_conformance.rs"
 name = "bench_footprint"
 required-features = ["benchmark"]
 test = true
-
-[[example]]
-name = "bench_observation"
-required-features = ["benchmark"]
 
 [[example]]
 name = "bench_execution"

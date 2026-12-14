@@ -2,17 +2,16 @@
 
 import json
 
-import numpy as np
 import pytest
 
-from manabot.env.observation import ObservationSpace
-from manabot.managym.decision import SemanticContractError
-from manabot.managym.experience import LegacyHeroObservation
-from manabot.managym.experience_projection import decision_surface_view
 from manabot.semantic.text_observation import capture_text_decision, submit_response
 from manabot.verify.text_observation import priority_root
 import managym
-from tests.fixtures.observation_rows import observation_arrays
+from managym._managym import _policy_input
+from managym.decision import SemanticContractError
+from managym.experience import LegacyHeroObservation
+from managym.experience_projection import decision_surface_view
+from tests.fixtures.input_nodes import offer_edges
 
 
 def _choose(env: managym.Env, kind: managym.ActionEnum) -> None:
@@ -114,8 +113,7 @@ def test_bloodbending_text_policy_and_academy_share_authority(paid: bool) -> Non
     duration = "turn" if paid else "combat phase"
     assert f"during this {duration}" in decision.text
     assert "Accumulate Wisdom" in decision.text
-    valid = observation_arrays(ObservationSpace(), raw)["actions_valid"]
-    assert int(np.count_nonzero(valid)) == len(raw.action_space.actions) > 0
+    assert len(offer_edges(_policy_input(env))) == len(raw.action_space.actions) > 0
     projection = LegacyHeroObservation.model_validate(decision_surface_view(env, 0))
     assert projection.decision_context is not None
     assert projection.decision_context.actor == 0

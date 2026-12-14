@@ -33,11 +33,12 @@ from pydantic import BaseModel, ConfigDict, Field
 from manabot.infra.artifacts import fetch_etude_checkpoint
 from manabot.infra.config import MatchConfig
 from manabot.llm.session import InferenceSession
-from manabot.verify.llm_game import CheckpointOpponent, GameConfig, GameSummary, play
+from manabot.verify.llm_game import GameConfig, GameSummary, play
+from manabot.verify.llm_opponent import CheckpointOpponent, GameBackend
 
 if TYPE_CHECKING:
     from manabot.llm.openrouter import OpenRouterSession
-    from manabot.policy.protocol import SeededPolicyLoader, SimulationBackend
+    from manabot.policy.protocol import PolicyLoader
 
 
 class Game(BaseModel):
@@ -118,7 +119,7 @@ def seated(match: Match) -> tuple[int, Code, CheckpointPlayer]:
 
 
 def checkpoint_opponent(
-    player: CheckpointPlayer, cache: Path, *, backend: "SimulationBackend"
+    player: CheckpointPlayer, cache: Path, *, backend: "PolicyLoader"
 ) -> CheckpointOpponent:
     """The seated checkpoint, verified and loaded on the CPU once.
 
@@ -130,9 +131,7 @@ def checkpoint_opponent(
         raise ValueError(f"{player.name} is not a checkpoint with a digest and size")
     cache.mkdir(parents=True, exist_ok=True)
     path = fetch_etude_checkpoint(artifact, cache / artifact.sha256)
-    return CheckpointOpponent(
-        path, artifact.sha256, artifact.size_bytes, backend=backend
-    )
+    return CheckpointOpponent(path, backend=backend, verified_sha256=artifact.sha256)
 
 
 def play_game(
@@ -140,7 +139,7 @@ def play_game(
     session: "InferenceSession | OpenRouterSession",
     opponent: CheckpointOpponent,
     *,
-    backend: "SeededPolicyLoader",
+    backend: GameBackend,
 ) -> Result:
     """Play the match's one game and return its rows and record; see the module docstring.
 

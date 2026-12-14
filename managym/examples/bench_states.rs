@@ -13,10 +13,6 @@ use managym::{
     agent::{
         action::{Action, ActionSpaceKind},
         env::Env,
-        observation::Observation,
-        observation_encoder::{relation_count, ObservationEncoderConfig},
-        observation_layout::configured_arrays,
-        observation_rows::PackedRows,
         player_policy::PlayerPolicy,
         vector_env::VectorEnv,
     },
@@ -33,7 +29,7 @@ use managym::{
 };
 use serde::Serialize;
 use serde_json::{json, Value};
-use std::{collections::BTreeMap, hint::black_box, sync::Mutex, time::Instant};
+use std::{collections::BTreeMap, hint::black_box, time::Instant};
 
 const STATES: &[(&str, &str)] = &[
     ("web-slinging-payment", "Spider-Man, Web-Slinger beside a Plains and N ready Llanowar Elves; inspect the mana offers while a tapped return is owed"),
@@ -3075,25 +3071,6 @@ fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
     }
     result
 }
-fn config(obs: &Observation) -> ObservationEncoderConfig {
-    let mut config = ObservationEncoderConfig::default();
-    let limits = &mut config.layout.limits;
-    limits.cards_per_player = obs.agent_cards.len().max(obs.opponent_cards.len()).max(60);
-    // Keep the benchmark corpus in its original object coordinates.
-    limits.permanents_per_player = obs
-        .agent_permanents
-        .len()
-        .max(obs.opponent_permanents.len())
-        .max(40);
-    limits.actions = obs.action_space.actions.len().max(512);
-    let permanents = obs.agent_permanents.iter().chain(&obs.opponent_permanents);
-    limits.relations = limits
-        .relations
-        .max(relation_count(&obs.continuation, permanents));
-    limits.facts = 4096;
-    limits.events = obs.recent_events.len().max(32);
-    config
-}
 fn surface(env: &mut Env) -> Value {
     json!({"actions": actions(env), "state": env.state_digest().unwrap()})
 }
@@ -3136,77 +3113,6 @@ fn run(
     digest: &mut blake3::Hasher,
 ) {
     let actor = root.current_agent_index().unwrap();
-    let obs = root.observation_for_player(actor).unwrap();
-    let mut config = config(&obs);
-    if matches!(
-        recipe.state.as_str(),
-        "last-light" | "settle-wreckage" | "spm-search"
-    ) {
-        // The next vector step can expose the searched library.
-        for player in root.player_configs() {
-            let deck_size = player.deck.main.values().sum();
-            config.layout.limits.cards_per_player =
-                config.layout.limits.cards_per_player.max(deck_size);
-        }
-    }
-    if matches!(
-        recipe.state.as_str(),
-        "esper-terra-saga-copies" | "sephiroth-emblem-deaths"
-    ) {
-        // A response can add a spell above the whole batch of chapters or drains.
-        config.layout.limits.stack_objects = config
-            .layout
-            .limits
-            .stack_objects
-            .max(obs.stack_objects.len() + 1);
-    }
-    if recipe.state == "eoe-second" {
-        // Each Monitor produces two Drones before Zenith counters the creatures.
-        // Each countered creature can put a Terrasymbiosis trigger on the stack.
-        config.layout.limits.stack_objects =
-            config.layout.limits.stack_objects.max(3 * recipe.size + 5);
-    }
-    if recipe.state == "spm-spiders" {
-        // Two Parallel Lives quadruple the Spiders beside six permanents.
-        config.layout.limits.permanents_per_player = config
-            .layout
-            .limits
-            .permanents_per_player
-            .max(4 * recipe.size + 6);
-    }
-    if recipe.state == "counterflux-stack" {
-        // The vector step can add another Opt and Guttersnipe trigger above Counterflux.
-        config.layout.limits.stack_objects =
-            config.layout.limits.stack_objects.max(2 * recipe.size + 3);
-    }
-    if recipe.state == "storm-copies" {
-        // The final retarget leaves N earlier casts, the triggering spell and N copies.
-        config.layout.limits.stack_objects =
-            config.layout.limits.stack_objects.max(2 * recipe.size + 1);
-    }
-    if recipe.state == "orcrist-treasures" {
-        config.layout.limits.permanents_per_player = config
-            .layout
-            .limits
-            .permanents_per_player
-            .max(obs.agent_permanents.len() + recipe.size);
-    }
-    if recipe.state == "necroduality-copies" {
-        // The vector step can put the last copy or the land in hand onto the board.
-        config.layout.limits.permanents_per_player += 1;
-    }
-    if recipe.state == "ultron-copies" {
-        // Paying for the last entry creates two animated copies under Doubling Season.
-        config.layout.limits.permanents_per_player += 2;
-    }
-    if recipe.state == "mathemagics-draw-triggers" && checkpoint == "resolution" {
-        // The vector step draws 64 cards and offers every draw's triggers.
-        let limits = &mut config.layout.limits;
-        limits.cards_per_player = limits.cards_per_player.max(65);
-        limits.actions = limits.actions.max(64 * recipe.size);
-        limits.relations = limits.relations.max(64 * recipe.size + 1);
-    }
-    let arrays = configured_arrays(&config.layout).unwrap();
     for &layer in LAYERS {
         if !layers.is_empty()
             && !layers
@@ -3312,7 +3218,6 @@ fn run(
         for sample in 0..samples {
             let mut env = root.fork().unwrap();
             let mut vector = VectorEnv::new(1, 7, true, [PlayerPolicy::Agent; 2]);
-            let mut buffer = Mutex::new(PackedRows::new(&arrays));
             if layer == "vector" {
                 vector.reset_all(root.player_configs().to_vec()).unwrap();
                 vector.benchmark_load_root(root).unwrap();
@@ -3382,16 +3287,11 @@ fn run(
                     }
                 }
                 "observe" => {
-                    let rows = buffer.get_mut().unwrap();
-                    env.append_observation_for_player(actor, rows, &config)
-                        .unwrap();
-                    let count = |table: &str| *rows.table(table).offsets.last().unwrap() as usize;
-                    black_box(&rows);
+                    let obs = black_box(env.observation_for_player(actor).unwrap());
                     Output::Observation {
-                        cards: count("agent_cards") + count("opponent_cards")
-                            - obs.agent_sideboard.len(),
-                        permanents: count("agent_permanents") + count("opponent_permanents"),
-                        actions: count("actions"),
+                        cards: obs.agent_cards.len() + obs.opponent_cards.len(),
+                        permanents: obs.agent_permanents.len() + obs.opponent_permanents.len(),
+                        actions: obs.action_space.actions.len(),
                     }
                 }
                 "clone" => {
@@ -3400,10 +3300,7 @@ fn run(
                 }
                 "vector" => {
                     let result = vector
-                        .step_isolated_packed(&[0], &[true], false, |_, obs, _, _, _| {
-                            obs.append_to(&mut buffer.lock().unwrap(), &config)?;
-                            Ok(())
-                        })
+                        .step_outcomes(&[0], Some(&[true]), true, |_, _, _, _| Ok(()))
                         .unwrap();
                     if result[0].contains_key("game_error") {
                         panic!("vector failed: {:?}", result[0]);
@@ -3649,7 +3546,7 @@ mod tests {
     }
 
     #[test]
-    fn maximum_copy_states_fit_the_next_vector_observation() {
+    fn maximum_copy_states_advance_in_a_buffered_vector() {
         for name in ["storm-copies", "ultron-copies"] {
             let recipe = recipe(name, 16);
             let layers = ["vector".to_string()];

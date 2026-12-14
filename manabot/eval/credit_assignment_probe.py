@@ -13,7 +13,6 @@ from typing import Literal, Protocol, TypedDict
 
 import numpy as np
 
-from manabot.env.observation import ACTION_TYPE_DIM
 from manabot.eval.policy_games import (
     DecisionWave,
     PolicyGame,
@@ -26,9 +25,9 @@ from manabot.policy.cast_timing import (
     cast_opportunities,
 )
 from manabot.policy.credit_clock import Clock, clock_counter, trace_name
-from manabot.policy.game_input import PolicyRows, PolicySpace
 from manabot.policy.prepare import Prepared
 from manabot.policy.returns import TrajectoryBoundaries, selection_mask, transition_gae
+from manabot.policy.rows import PolicyRows, PolicySpace
 import managym
 from managym.enums import ActionEnum
 
@@ -96,7 +95,7 @@ class TimingRoot:
 
 
 class ProbePolicy(Protocol):
-    """Minimal backend-free policy surface shared by v11 and Scene probes."""
+    """Acting-viewer predictions used to sample and branch timing decisions."""
 
     observation_space: PolicySpace
 
@@ -233,13 +232,10 @@ def branch_credit(
         slots = wave.slots[rows].tolist()
         if slots:
             readings = vector._acting_player_clocks(slots)
-            types = wave.rows.action_columns(
-                rows, wave.actions[rows], range(ACTION_TYPE_DIM)
-            ).argmax(-1)
             assert wave.values is not None
-            for slot, value, clocks, kind in zip(
-                slots, wave.values[rows], readings, types, strict=True
-            ):
+            for row, slot, clocks in zip(rows, slots, readings, strict=True):
+                value = wave.values[row]
+                kind = wave.rows.action_metadata[row][wave.actions[row], 0]
                 traces[slot].append((float(value), tuple(clocks), int(kind)))
 
     settled = play_policy_games(

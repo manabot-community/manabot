@@ -8,19 +8,17 @@ from collections import OrderedDict
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from functools import lru_cache, partial
-import json
 from pathlib import Path
 from time import perf_counter
 from typing import Any
 
 from etude.checkpoints import CheckpointRef
-from etude.eval.records import CheckpointPlayer, Code, Match as EtudeMatch, Player
+from etude.eval.records import CheckpointPlayer, Code, Player
 from etude.records import ArtifactRef
 import numpy as np
 
 from manabot.env.env import Env
 from manabot.env.match import Match
-from manabot.env.observation import ObservationSpace
 from manabot.eval.agent_loader import (
     EvalTarget,
     clear_backend_cache,
@@ -31,17 +29,14 @@ from manabot.infra.config import MatchConfig
 from manabot.infra.identity import file_sha256
 from manabot.infra.profiler import ForwardMetrics, Profiler
 from manabot.model.world import validate_setup_binding
-from manabot.policy.checkpoint import UnsupportedPolicy, read_container, read_metadata
-from manabot.policy.game_input import PolicySpace, v11_decision_rows
-from manabot.policy.inference import (
-    Evaluator,
-    InferenceExecution,
-    InferenceLayout,
-    PolicyRows,
+from manabot.policy.checkpoint import (
+    UnsupportedPolicy,
+    read_metadata,
+    read_policy_checkpoint,
 )
+from manabot.policy.inference import Evaluator, InferenceExecution
 from manabot.policy.prepare import Prepared
-from manabot.scene.checkpoint import read_scene_checkpoint, scene_family
-from manabot.scene.rows import SceneSpace
+from manabot.policy.rows import PolicyRows, PolicySpace
 from manabot.sim.agent import GameChoice
 from manabot.sim.anchors import RandomMatchupPlayer, ScriptedGreedyPlayer
 from manabot.sim.heuristic import HeuristicPlayer, require_heuristic_version
@@ -74,8 +69,6 @@ class CheckpointInputs:
     sha256: str
     size_bytes: int
     writer_revision: str | None
-    stored_programs: int
-    parameter_count: int
     check_rows: Callable[[PolicyRows], None] | None = None
 
     def admit(self, match: MatchConfig, *, allow_deck_repetition: bool) -> None:
@@ -93,26 +86,13 @@ def read_checkpoint_inputs(ref: CheckpointRef) -> CheckpointInputs:
     if ref.artifact.sha256 != digest or ref.artifact.size_bytes != size_bytes:
         raise ValueError("checkpoint differs from its recorded bytes")
     record = read_metadata(path)
-    if scene_family(record):
-        scene = read_scene_checkpoint(path, record)
-        return CheckpointInputs(
-            space=scene.space,
-            world_binding=scene.world_binding,
-            sha256=digest,
-            size_bytes=size_bytes,
-            writer_revision=(record.get("source") or {}).get("commit"),
-            stored_programs=0,
-            parameter_count=sum(int(p.size) for p in scene.parameters.values()),
-        )
-    checkpoint = read_container(path)
+    checkpoint = read_policy_checkpoint(path, record)
     return CheckpointInputs(
         space=checkpoint.space,
-        world_binding=json.loads(checkpoint.metadata["world_binding"]),
+        world_binding=checkpoint.world_binding,
         sha256=digest,
         size_bytes=size_bytes,
-        writer_revision=checkpoint.writer_revision,
-        stored_programs=checkpoint.stored_programs,
-        parameter_count=sum(int(p.size) for p in checkpoint.parameters.values()),
+        writer_revision=(record.get("source") or {}).get("commit"),
     )
 
 
@@ -286,8 +266,6 @@ def policy_cache(
     device: EvalTarget,
     capacity: int = 4,
     *,
-    layout: InferenceLayout | None = None,
-    compiled: bool = True,
     profile_inference: bool = False,
 ) -> PolicyCache:
     profiler = Profiler() if profile_inference else None
@@ -296,8 +274,6 @@ def policy_cache(
         partial(
             load_with_precision,
             device=device,
-            layout=layout,
-            compiled=compiled,
             profiler=profiler,
             metrics=metrics,
         ),
@@ -316,17 +292,6 @@ def resident_policies(device: EvalTarget | None = None) -> PolicyCache:
     return _worker_policies(device if device is not None else select_device())
 
 
-def match_checkpoints(match: EtudeMatch) -> tuple[Path, ...]:
-    """Return the distinct checkpoint paths seated in the match."""
-    return tuple(
-        dict.fromkeys(
-            Path(player.checkpoint.path)
-            for player in match.players
-            if isinstance(player, CheckpointPlayer)
-        )
-    )
-
-
 @dataclass(frozen=True)
 class Sampler:
     """One checkpoint seat, with independent action sampling in scalar or vector play."""
@@ -335,8 +300,6 @@ class Sampler:
     policy: ResidentPolicy
     deterministic: bool = False
     allow_deck_repetition: bool = False
-    # Memory ablation: the policy sees the live board with an empty decision log.
-    blank_decision_memory: bool = False
     search: LocalSearchConfig | None = None
 
     def sample(self, logits: np.ndarray, legal: np.ndarray, seed: int) -> int:
@@ -352,29 +315,11 @@ class Sampler:
         )
 
     def choose(self, env: Env, obs: managym.Observation, seed: int) -> int:
-        return self.choose_native(env._engine, obs, seed, v11_space=env.obs_space)
+        return self.choose_native(env._engine, seed)
 
-    def choose_native(
-        self,
-        engine: managym.Env,
-        obs: managym.Observation,
-        seed: int,
-        *,
-        v11_space: ObservationSpace | None = None,
-    ) -> int:
-        """Read a native decision without allocating a second match or encoder."""
-        space = self.space
-        rows = (
-            space.decision_rows(
-                engine, obs, blank_decision_memory=self.blank_decision_memory
-            )
-            if isinstance(space, SceneSpace)
-            else v11_decision_rows(
-                v11_space or space,
-                obs,
-                blank_decision_memory=self.blank_decision_memory,
-            )
-        )
+    def choose_native(self, engine: managym.Env, seed: int) -> int:
+        """Read the acting player's decision from the live game."""
+        rows = self.space.encode(engine)
         batch = self.policy.prepare(rows)
         logits = checked_logits(self.policy(batch), batch)
         return self.sample(logits[0], batch.legal[0], seed)
@@ -451,29 +396,16 @@ def seat_flag(player: CheckpointPlayer, name: str) -> bool:
     return value
 
 
-def blank_decision_memory(player: CheckpointPlayer) -> bool:
-    """Whether the seat declares the memory ablation."""
-    return seat_flag(player, "blank_decision_memory")
-
-
 def checkpoint_sampler(player: CheckpointPlayer, forward: ResidentPolicy) -> Sampler:
     """Seat a checkpoint; a `local_update` config makes it a pooled-search seat."""
-    blank = blank_decision_memory(player)
-    if blank and isinstance(forward.inputs.space, SceneSpace):
-        raise ValueError("Scene does not support decision-memory ablation")
     search = None
     if "local_update" in player.config:
-        if not forward.active.supports_search:
-            raise ValueError(
-                "local-update seats require observation-only signed values"
-            )
         search = LocalSearchConfig.model_validate(player.config["local_update"])
     return Sampler(
         checkpoint_key=player.checkpoint.key,
         policy=forward,
         deterministic=seat_flag(player, "deterministic"),
         allow_deck_repetition=seat_flag(player, "allow_deck_repetition"),
-        blank_decision_memory=blank,
         search=search,
     )
 

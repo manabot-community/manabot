@@ -58,7 +58,7 @@ function offer(
   focus: number[],
   subjects: InteractionOffer['subjects'] = undefined,
 ): InteractionOffer {
-  return { id, actor: 0, verb, source: null, label, help: null, choices: [], confirm_label: label, action_type: actionType, focus, ...(subjects ? { subjects } : {}) };
+  return { id, actor: 0, verb, source: null, label, help: null, confirm_label: label, action_type: actionType, focus, ...(subjects ? { subjects } : {}) };
 }
 
 const OTTER = subject(83, 'Otter-Penguin');

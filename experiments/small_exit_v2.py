@@ -1,9 +1,9 @@
-"""Fixed Scene ExIt vs saved pure-RL controls on closed-deck TLA trophy self-play.
+"""Fixed ExIt vs saved pure-RL controls on closed-deck TLA trophy self-play.
 
-Replicates the compact `w160l8-p4` RMSNorm+SwiGLU Scene ExIt comparison after
+Replicates the compact `w160l8-p4` RMSNorm+SwiGLU ExIt comparison after
 fixing all four defects diagnosed in `small_exit`:
 
-1. `SceneRows.turns` now returns `clock.turn_number` (true ~2.7-ply end-of-turn
+1. `PolicyRows.turns` now returns `clock.turn_number` (true ~2.7-ply end-of-turn
    rollouts instead of 1-ply).
 2. `target_alpha=0.0` removes the 16.7% uniform magnet from distillation targets
    (pure mirror descent `pi_prior * exp(Q / target_beta)`).
@@ -45,19 +45,18 @@ from etude.spec import Input, Variable
 from etude.stopping import Stopped
 from etude.train.tracking import TrainingRun, track
 import numpy as np
-from pydantic import Field
+from pydantic import ConfigDict, Field
 import torch
 
 from manabot.backends.torch import runtime
-from manabot.env.decision_settings import DecisionSettings
 from manabot.eval import tla_trophy_deals
 from manabot.eval.card_metrics import CARD_ROLLUPS
 from manabot.experiment.setup import machine_setup
 from manabot.infra.config import validate_training_head_width
 from manabot.infra.files import atomic_json
+from manabot.policy.config import PolicyConfig
 from manabot.recipes import tla_trophy
 from manabot.recipes.builders import gray_ogre_self_play
-from manabot.scene.config import SceneConfig
 from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.training.learning import DampedPolicyLearning
 from manabot.training.loops.search_exit import (
@@ -87,7 +86,7 @@ ARMS: tuple[Arm, ...] = get_args(Arm)
 SEEDS: tuple[int, ...] = (81001, 81002)
 PROBE_SEED = 81001
 
-MODEL = SceneConfig(
+MODEL = PolicyConfig(
     width=160,
     heads=5,
     depth=8,
@@ -100,8 +99,8 @@ MODEL = SceneConfig(
 validate_training_head_width(MODEL.width, MODEL.heads)
 
 ANCHOR_UPDATE = 400
-ANCHOR_SCHEDULE_TRANSITIONS = ANCHOR_UPDATE * (
-    tla_trophy.DEFAULT_SCHEDULE_TRANSITIONS // tla_trophy.LARGE.updates
+ANCHOR_SCHEDULE_TRANSITIONS = (
+    ANCHOR_UPDATE * tla_trophy.REFERENCE_TRANSITIONS_PER_UPDATE
 )
 HOUR = 3600
 ACTIVE_HOURS = 6
@@ -314,10 +313,12 @@ def anchor_input(seed: int) -> Input:
 
 
 class Config(tla_trophy.Config):
+    model_config = ConfigDict(validate_by_name=True, serialize_by_alias=True)
+
     stage: Literal["probe", "train"] = "probe"
     arm: Arm = "exit-pure"
     fixture: bool = False
-    scene: SceneConfig = MODEL
+    policy: PolicyConfig = Field(default=MODEL, alias="scene")
     combat_probe_every: int = 0
     updates: int = Field(default=10_000, ge=1)
     checkpoint_every: int = Field(default=10_000, ge=1)
@@ -355,10 +356,7 @@ def settings(config: Config) -> SelfPlay:
         assert base.match is not None
         return base.model_copy(
             update={
-                "model": None,
-                "observation": None,
-                "decisions": DecisionSettings.from_config(base.v11_observation),
-                "scene": SceneConfig(
+                "policy": PolicyConfig(
                     width=32,
                     heads=2,
                     depth=2,
@@ -389,7 +387,7 @@ def settings(config: Config) -> SelfPlay:
             }
         )
 
-    base = tla_trophy.settings(config, scene=config.scene)
+    base = tla_trophy.settings(config, policy=config.policy)
     parent_lr, parent_tau = _fork_rates(base)
     learning = base.learning
     assert isinstance(learning, DampedPolicyLearning)
@@ -399,11 +397,9 @@ def settings(config: Config) -> SelfPlay:
             "learning": learning.model_copy(
                 update={
                     "decision_schedule": None,
-                    "iteration_schedule": None,
                     "learning_rate_min": parent_lr,
                     "learning_rate_max": parent_lr,
                     "warmup_transitions": 5 * minibatch_rows,
-                    "warmup_updates": 0,
                     "tau_scale": parent_tau,
                     "tau_power": 0.0,
                 }
@@ -432,7 +428,7 @@ def _dynamo_unique_graphs() -> int:
 
 
 def _run_probe(config: Config, run: TrainingRun) -> None:
-    """Measure post-fix end-of-turn Scene ExIt throughput, quality, and anchors."""
+    """Measure post-fix end-of-turn ExIt throughput, quality, and anchors."""
     base = settings(config)
     if not config.fixture:
         base = base.model_copy(update={"pretrained": run.input("anchor.safetensors")})
@@ -450,7 +446,7 @@ def _run_probe(config: Config, run: TrainingRun) -> None:
         device_settings(base),
         game_attempts(base, run, log_counts) as (_, record_attempt, _),
     ):
-        # Untimed warmup compiles Scene ExIt collection and learner graphs before timing.
+        # Untimed warmup compiles ExIt collection and learner graphs before timing.
         warm_rng = np.random.default_rng(run.seed)
         warm_learner, warm_ema = create(base, seed=run.seed)
         warm_counts = Counts()

@@ -1,9 +1,10 @@
-//! Scalar adapter over the same viewer-observation selector used by VectorEnv.
+//! Scalar adapter over the same decision selector used by VectorEnv.
 // PyO3's generated wrappers trigger the same false positive as the other bindings.
 #![allow(clippy::useless_conversion)]
 
 use crate::{
     agent::{heuristic::Heuristic, observation::Observation},
+    decision_view::DecisionView,
     python::bindings::PyObservation,
 };
 use pyo3::{exceptions::PyValueError, prelude::*};
@@ -30,8 +31,8 @@ impl PyHeuristic {
     }
     fn select_action(&mut self, observation: &PyObservation) -> PyResult<usize> {
         let raw: Observation = observation.clone().into();
-        self.inner
-            .select_action(&raw, self.max_actions)
+        DecisionView::try_from(raw)
+            .and_then(|view| self.inner.select_action(&view, self.max_actions))
             .map_err(|e| PyValueError::new_err(e.0))
     }
     fn reset(&mut self) {

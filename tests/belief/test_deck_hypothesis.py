@@ -29,8 +29,8 @@ from manabot.belief.deck_hypothesis import (
     LearnedDeckBelief,
     read_deck_hypothesizer_metadata,
 )
-from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.infra.run_settings import RunSettings
+from manabot.policy.config import PolicyConfig
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import Learning
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, self_play
@@ -313,13 +313,7 @@ def test_self_play_deck_belief_is_decoupled_and_resumes_deterministically(
     deck_source = UniformDecks(decks=decks, decklists="closed")
     base_settings = SelfPlay(
         deck_source=deck_source,
-        observation=ObservationConfig(),
-        model=ModelConfig(
-            hidden_dim=16,
-            num_attention_heads=2,
-            attention_layers=1,
-            world=managym.WORLD_SETUP,
-        ),
+        policy=PolicyConfig(16, 2, 1),
         learning=Learning(
             horizon=2,
             minibatches=1,

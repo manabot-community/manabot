@@ -1,4 +1,4 @@
-"""GPU multi-slot packing and single-run scaling benchmark on standing tla-v3.
+"""GPU multi-slot packing and single-run scaling benchmark on the standing TLA recipe.
 
 Measures steady-state aggregate throughput (games/hr, learner decisions/s),
 per-slot speed, GPU/CPU utilization, memory footprint, and phase breakdowns
@@ -530,7 +530,7 @@ def _slot_worker(
             threads=threads,
             rows=arm.rows,
         )
-        sp = tla_trophy.settings(cfg, scene=None)
+        sp = tla_trophy.settings(cfg)
         sp = sp.model_copy(
             update={
                 "transitions": arm.transitions,
@@ -860,31 +860,36 @@ def run_suite(
         "provider": provider,
         "label": label or f"{provider}-{suite}",
         "suite": suite,
-        "recipe": "tla-v3",
+        "recipe": tla_trophy.RECIPE_VERSION,
         "hardware": hw,
         "arms": results,
     }
 
+    reservation = tla_trophy.training_resources(tla_trophy.W384L12_P6)
+    vram = hw.get("gpu_vram_gib") if device == "cuda" else float("inf")
+    if not isinstance(vram, (float, int)):
+        raise RuntimeError("Cannot size benchmark slots without CUDA device memory")
     pack_failed_slots: int | None = None
     for arm in arms:
-        # If a smaller multi-slot pack already failed (OOM), skip even higher slot counts.
-        if (
+        required = reservation.vram_gb * arm.slots
+        if required > vram:
+            reason = f"{arm.slots} slots require {required} GiB of GPU memory"
+        elif (
             arm.name.startswith("pack-")
             and pack_failed_slots is not None
             and arm.slots > pack_failed_slots
         ):
-            results.append(
-                {
-                    "arm": asdict(arm),
-                    "status": "skipped",
-                    "reason": f"skipped after pack failure at slots={pack_failed_slots}",
-                }
-            )
-            continue
-        res = run_arm(arm, effective_vcpus=effective_vcpus, device=device)
-        results.append(res)
-        if arm.name.startswith("pack-") and res["status"] != "ok":
-            pack_failed_slots = arm.slots
+            reason = f"skipped after pack failure at slots={pack_failed_slots}"
+        else:
+            reason = None
+
+        if reason:
+            results.append({"arm": asdict(arm), "status": "skipped", "reason": reason})
+        else:
+            res = run_arm(arm, effective_vcpus=effective_vcpus, device=device)
+            results.append(res)
+            if arm.name.startswith("pack-") and res["status"] != "ok":
+                pack_failed_slots = arm.slots
         if out_path is not None:
             out_path.parent.mkdir(parents=True, exist_ok=True)
             out_path.write_text(json.dumps(payload, indent=2))

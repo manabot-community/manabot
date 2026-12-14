@@ -1,20 +1,17 @@
-"""Deterministic policy projection of canonical manabot beliefs."""
+"""Viewer-relative count marginals for exact-world belief models."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 import hashlib
 import json
-from typing import TYPE_CHECKING, Any, Mapping
+from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
 
 from manabot.belief.range import BeliefError, BeliefState
 from managym.possible_worlds import PossibleWorldSpace
-
-if TYPE_CHECKING:
-    from manabot.infra.config import ModelConfig
 
 OPPONENT_OWNER_ROLE_ID = 1
 LIBRARY_ZONE_ID = 0
@@ -98,130 +95,10 @@ class BeliefEncodingSchema:
         )
         return hashlib.sha256(encoded).hexdigest()
 
-    def admit_model(self, model: ModelConfig) -> None:
-        """Check that the policy can represent every count and semantic row."""
-        if model.belief_count_buckets != self.count_buckets:
-            raise BeliefError("ActorCritic and belief encoding count buckets differ")
-        for label, size, maximum in (
-            (
-                "card",
-                model.belief_card_vocab_size,
-                max(row.card_def_id for row in self.rows),
-            ),
-            (
-                "owner-role",
-                model.belief_owner_role_vocab_size,
-                max(row.owner_role_id for row in self.rows),
-            ),
-            (
-                "hidden-zone",
-                model.belief_hidden_zone_vocab_size,
-                max(row.hidden_zone_id for row in self.rows),
-            ),
-        ):
-            if maximum >= size:
-                raise BeliefError(
-                    f"belief schema exceeds the ActorCritic {label} vocabulary"
-                )
-
-
-@dataclass(frozen=True, slots=True)
-class BeliefCheckpointBinding:
-    """Artifact identities that bind belief weights to their runtime schema."""
-
-    schema_identity: str
-    content_manifest_identity: str
-
-    def __post_init__(self) -> None:
-        if not self.schema_identity:
-            raise BeliefError("checkpoint belief schema identity must be non-empty")
-        if not self.content_manifest_identity:
-            raise BeliefError(
-                "checkpoint belief content manifest identity must be non-empty"
-            )
-
-    @classmethod
-    def from_schema(cls, schema: BeliefEncodingSchema) -> BeliefCheckpointBinding:
-        return cls(
-            schema_identity=schema.identity,
-            content_manifest_identity=schema.content_manifest_identity,
-        )
-
-    @classmethod
-    def from_checkpoint(cls, checkpoint: Mapping[str, Any]) -> BeliefCheckpointBinding:
-        try:
-            schema_identity = checkpoint["belief_schema_identity"]
-            content_manifest_identity = checkpoint["belief_content_manifest_identity"]
-        except KeyError as error:
-            raise BeliefError(
-                "belief-enabled checkpoint is missing its schema binding"
-            ) from error
-        if not isinstance(schema_identity, str) or not isinstance(
-            content_manifest_identity, str
-        ):
-            raise BeliefError("checkpoint belief identities must be strings")
-        return cls(schema_identity, content_manifest_identity)
-
-    def checkpoint_fields(self) -> dict[str, str]:
-        return {
-            "belief_schema_identity": self.schema_identity,
-            "belief_content_manifest_identity": self.content_manifest_identity,
-        }
-
-    def validate_schema(self, schema: BeliefEncodingSchema) -> None:
-        if schema.content_manifest_identity != self.content_manifest_identity:
-            raise BeliefError(
-                "checkpoint belief content manifest does not match the runtime"
-            )
-        if schema.identity != self.schema_identity:
-            raise BeliefError("checkpoint belief schema does not match the runtime")
-
-
-def belief_checkpoint_fields(
-    schema: BeliefEncodingSchema | None,
-    *,
-    count_buckets: int,
-    card_vocab_size: int,
-) -> dict[str, str]:
-    """Validate a model/schema pair and return its serialized artifact binding."""
-
-    if count_buckets <= 0:
-        if schema is not None:
-            raise ValueError(
-                "a belief-free ActorCritic cannot save a belief schema binding"
-            )
-        return {}
-    if schema is None:
-        raise ValueError("belief-enabled checkpoints require an exact belief schema")
-    if count_buckets != schema.count_buckets:
-        raise BeliefError(
-            "belief checkpoint count buckets do not match the encoding schema"
-        )
-    if (
-        card_vocab_size < 1
-        or max(row.card_def_id for row in schema.rows) >= card_vocab_size
-    ):
-        raise BeliefError(
-            "belief checkpoint card vocabulary does not cover the encoding schema"
-        )
-    return BeliefCheckpointBinding.from_schema(schema).checkpoint_fields()
-
-
-@dataclass(frozen=True)
-class BeliefRows[A]:
-    """Explicit belief inputs; no hidden state persists between forwards."""
-
-    cards: A
-    owners: A
-    zones: A
-    probabilities: A
-    validity: A
-    globals: A
-
 
 @dataclass(frozen=True, slots=True)
 class BeliefTensorView:
-    """Receipt-bound marginal view consumed by policy and value inference."""
+    """Hand and library counts with a receipt for the ordered marginals."""
 
     schema_identity: str
     card_def_ids: NDArray[np.int64]
@@ -232,25 +109,6 @@ class BeliefTensorView:
     entropy: float
     effective_support: float
     encoding_receipt: str
-
-    def rows(self, batch_size: int = 1) -> BeliefRows[np.ndarray]:
-        """Broadcast these viewer marginals across decisions sharing this belief."""
-        if batch_size < 1:
-            raise BeliefError("belief batch size must be positive")
-
-        def repeat(values: NDArray) -> np.ndarray:
-            return np.broadcast_to(values, (batch_size, *values.shape)).copy()
-
-        return BeliefRows(
-            cards=repeat(self.card_def_ids),
-            owners=repeat(self.owner_role_ids),
-            zones=repeat(self.hidden_zone_ids),
-            probabilities=repeat(self.count_probabilities),
-            validity=repeat(self.validity),
-            globals=repeat(
-                np.array([self.entropy, self.effective_support], np.float32)
-            ),
-        )
 
 
 def belief_schema_from_engine(
@@ -309,7 +167,7 @@ def belief_schema_from_engine(
 def encode_belief(
     belief: BeliefState, schema: BeliefEncodingSchema
 ) -> BeliefTensorView:
-    """Create the deterministic, receipt-bound policy projection."""
+    """Project world probabilities onto the schema’s ordered count buckets."""
 
     if belief.space.world_schema_identity != schema.world_schema_identity:
         raise BeliefError("belief world schema does not match the encoding schema")

@@ -3,11 +3,8 @@
 
 use std::{
     slice,
-    sync::{
-        atomic::{AtomicU64, Ordering},
-        Arc, Mutex,
-    },
-    time::Instant,
+    sync::Arc,
+    time::{Duration, Instant},
 };
 
 use managym_engine::deck_bindings::PyPlayerConfig;
@@ -18,26 +15,18 @@ use pyo3::{
     types::{PyAny, PyDict, PyModule},
 };
 
-use super::observation_batch::{self, ObservationBatch};
 use crate::{
     agent::{
         action::AgentError,
         env::{Env, HandSnapshot},
-        observation::Observation,
-        observation_encoder::{ActionOverflow, ObservationEncodeError, ObservationEncoderConfig},
-        observation_rows::PackedRows,
         player_policy::PlayerPolicy,
         rollout_pool::RolloutPool,
-        vector_env::{
-            ObservationRead, ObservationWriteError, SlotLoad, SlotLoadError, SlotLoadResult,
-            SlotRanges, VectorEnv,
-        },
+        vector_env::{ObservationRead, SlotLoad, SlotLoadError, SlotLoadResult, VectorEnv},
     },
     infra::profiler::InfoDict,
     python::{
-        bindings::{map_agent_err, map_determinize_err, map_encode_err, PyObservation},
+        bindings::{map_agent_err, map_determinize_err, map_policy_read_error, PyObservation},
         convert::{info_dict_to_pydict, require_numpy_array},
-        layout_bindings::ObservationLayout,
         snapshot_bindings::{PyGameSnapshot, PyRestoreOptions, PySnapshotMetadata},
     },
     state::{deck::Deck, player::PlayerConfig},
@@ -57,177 +46,11 @@ struct StepStateBuffers {
 #[pyclass(name = "VectorEnv")]
 pub struct PyVectorEnv {
     inner: VectorEnv,
-    config: ObservationEncoderConfig,
     num_envs: usize,
     outcomes: Option<StepStateBuffers>,
-    packed: Option<PackedVector>,
     last_info: Vec<InfoDict>,
-    timings: BufferedCallTimings,
-}
-
-/// Published slot coordinates survive masked calls. Each successful call freezes
-/// its writes together; replaced slots drop their previous batch reference.
-struct PackedVector {
-    layout: Py<ObservationLayout>,
-    slots: Vec<Option<(Py<ObservationBatch>, usize)>>,
-}
-
-struct PackedWriters {
-    ranges: SlotRanges,
-    chunks: Vec<Mutex<PackedWrites>>,
-}
-
-impl PackedWriters {
-    fn new(layout: &ObservationLayout, ranges: SlotRanges) -> Self {
-        Self {
-            ranges,
-            chunks: (0..ranges.partitions())
-                .map(|_| Mutex::new(PackedWrites::new(layout)))
-                .collect(),
-        }
-    }
-
-    fn append(
-        &self,
-        slot: usize,
-        encode: impl FnOnce(&mut PackedRows) -> Result<(), ObservationWriteError>,
-    ) -> Result<(), ObservationWriteError> {
-        self.chunks[self.ranges.owner(slot)]
-            .lock()
-            .unwrap()
-            .append(slot, encode)
-    }
-
-    fn finish(self) -> Result<PackedWrites, ObservationWriteError> {
-        let mut chunks = self
-            .chunks
-            .into_iter()
-            .map(|chunk| chunk.into_inner().unwrap());
-        let mut first = chunks.next().expect("vector has at least one writer");
-        if chunks.len() > 0 {
-            let rest = chunks
-                .map(|mut chunk| {
-                    first.slots.append(&mut chunk.slots);
-                    chunk.rows
-                })
-                .collect();
-            first.rows = PackedRows::concatenate(first.rows, rest)?;
-        }
-        Ok(first)
-    }
-}
-
-struct PackedWrites {
-    rows: PackedRows,
-    slots: Vec<usize>,
-}
-
-impl PackedWrites {
-    fn new(layout: &ObservationLayout) -> Self {
-        Self {
-            rows: PackedRows::new(&layout.arrays),
-            slots: Vec::new(),
-        }
-    }
-
-    fn append(
-        &mut self,
-        slot: usize,
-        encode: impl FnOnce(&mut PackedRows) -> Result<(), ObservationWriteError>,
-    ) -> Result<(), ObservationWriteError> {
-        encode(&mut self.rows)?;
-        self.slots.push(slot);
-        Ok(())
-    }
-
-    // Admission encodes in request order. Buffered batch coordinates are in
-    // slot order, so move packed spans without re-encoding the observations.
-    fn order_by_slot(&mut self, layout: &ObservationLayout) {
-        if self.slots.is_sorted() {
-            return;
-        }
-        let mut order: Vec<_> = (0..self.slots.len()).collect();
-        order.sort_unstable_by_key(|&index| self.slots[index]);
-        for (key, table) in self.rows.tables_mut() {
-            let groups = if table.seat_axis { 2 } else { 1 };
-            let stride = layout.packed[key].stride;
-            let mut offsets = Vec::with_capacity(table.offsets.len());
-            let mut values = Vec::with_capacity(table.values.len());
-            let mut end = 0;
-            offsets.push(end);
-            for &index in &order {
-                let start = index * groups;
-                let span = &table.offsets[start..=start + groups];
-                offsets.extend(span[1..].iter().map(|offset| end + (offset - span[0])));
-                end += span[groups] - span[0];
-                values.extend_from_slice(
-                    &table.values[span[0] as usize * stride..span[groups] as usize * stride],
-                );
-            }
-            table.offsets = offsets;
-            table.values = values;
-        }
-        self.slots.sort_unstable();
-    }
-
-    fn freeze(
-        self,
-        py: Python<'_>,
-        layout: &Py<ObservationLayout>,
-        overflow: ActionOverflow,
-    ) -> PyResult<Option<FrozenWrites>> {
-        if self.slots.is_empty() {
-            return Ok(None);
-        }
-        let batch = Py::new(
-            py,
-            observation_batch::freeze(
-                py,
-                layout.clone_ref(py),
-                self.rows,
-                self.slots.len(),
-                overflow,
-            ),
-        )?;
-        Ok(Some(FrozenWrites {
-            batch,
-            slots: self.slots,
-        }))
-    }
-}
-
-struct FrozenWrites {
-    batch: Py<ObservationBatch>,
-    slots: Vec<usize>,
-}
-
-impl FrozenWrites {
-    fn publish(self, py: Python<'_>, slots: &mut [Option<(Py<ObservationBatch>, usize)>]) {
-        for (index, slot) in self.slots.into_iter().enumerate() {
-            slots[slot] = Some((self.batch.clone_ref(py), index));
-        }
-    }
-}
-
-struct PendingSlotLoad {
-    rows: Option<PackedWrites>,
-    openings: Vec<(usize, bool)>,
-}
-
-struct StagedSlotLoad {
-    rows: Option<FrozenWrites>,
-    outcomes: Vec<StepOutcomeWrite>,
-}
-
-impl StagedSlotLoad {
-    fn publish(self, py: Python<'_>, packed: Option<&mut PackedVector>) {
-        for outcome in self.outcomes {
-            outcome.publish();
-        }
-        if let (Some(rows), Some(packed)) = (self.rows, packed) {
-            rows.publish(py, &mut packed.slots);
-        }
-    }
+    stepping: Duration,
+    encoding: Duration,
 }
 
 #[pyclass(name = "SlotLoad", frozen)]
@@ -294,21 +117,6 @@ impl PySlotLoad {
     }
 }
 
-/// Cumulative wall time inside buffered calls: every step or reset, split into
-/// stepping (all work in the call except encoding) and observation encoding.
-#[derive(Default)]
-struct BufferedCallTimings {
-    stepping_nanos: u64,
-    encoding_nanos: u64,
-}
-
-impl BufferedCallTimings {
-    fn record(&mut self, started: Instant, encoding: u64) {
-        self.encoding_nanos += encoding;
-        self.stepping_nanos += (started.elapsed().as_nanos() as u64).saturating_sub(encoding);
-    }
-}
-
 #[pymethods]
 impl PyVectorEnv {
     #[cfg(feature = "benchmark")]
@@ -349,12 +157,11 @@ impl PyVectorEnv {
 
         Ok(Self {
             inner,
-            config: ObservationEncoderConfig::default(),
             num_envs,
             outcomes: None,
-            packed: None,
             last_info: Vec::new(),
-            timings: BufferedCallTimings::default(),
+            stepping: Duration::ZERO,
+            encoding: Duration::ZERO,
         })
     }
 
@@ -399,75 +206,8 @@ impl PyVectorEnv {
             .collect())
     }
 
-    /// Advance all streams and return the exact emitted observations (including
-    /// step events), rewards, termination and truncation in matching row order.
-    #[pyo3(signature = (actions, layout, action_overflow="error"))]
-    fn step_observation_batch(
-        &mut self,
-        py: Python<'_>,
-        actions: Vec<i64>,
-        layout: Py<ObservationLayout>,
-        action_overflow: &str,
-    ) -> PyResult<(
-        super::observation_batch::ObservationBatch,
-        Vec<f64>,
-        Vec<bool>,
-        Vec<bool>,
-    )> {
-        // compatibility: remove in 0.4.0 (retire-v11-flat)
-        crate::agent::observation_limits::warn_retire_v11(py, "VectorEnv.step_observation_batch")?;
-        let config = super::observation_batch::config(&layout.borrow(py), action_overflow)?;
-        let writer = PackedWriters::new(&layout.borrow(py), self.inner.slot_ranges());
-        let (infos, outcomes, writes) = py
-            .allow_threads(|| {
-                let (infos, outcomes) =
-                    self.inner
-                        .step_packed(&actions, None, |slot, obs, reward, done, cut| {
-                            writer.append(slot, |rows| Ok(obs.append_to(rows, &config)?))?;
-                            Ok::<_, ObservationWriteError>((reward, done, cut))
-                        })?;
-                Ok((infos, outcomes, writer.finish()?))
-            })
-            .map_err(map_write_error)?;
-        self.last_info = infos;
-        let (rewards, flags): (Vec<_>, Vec<_>) = outcomes
-            .into_iter()
-            .map(|(reward, done, cut)| (reward, (done, cut)))
-            .unzip();
-        let (terminated, truncated) = flags.into_iter().unzip();
-        let batch = observation_batch::freeze(
-            py,
-            layout,
-            writes.rows,
-            writes.slots.len(),
-            config.action_overflow,
-        );
-        Ok((batch, rewards, terminated, truncated))
-    }
-
-    /// Register step outcomes and select owned v11 observations for buffered calls.
-    #[pyo3(signature = (state, layout, action_overflow="error"))]
-    fn set_observation_layout(
-        &mut self,
-        py: Python<'_>,
-        state: Bound<'_, PyDict>,
-        layout: Py<ObservationLayout>,
-        action_overflow: &str,
-    ) -> PyResult<()> {
-        // compatibility: remove in 0.4.0 (retire-v11-flat)
-        crate::agent::observation_limits::warn_retire_v11(py, "VectorEnv.set_observation_layout")?;
-        let config = observation_batch::config(&layout.borrow(py), action_overflow)?;
-        self._set_step_outcomes(state)?;
-        self.packed = Some(PackedVector {
-            layout,
-            slots: (0..self.num_envs).map(|_| None).collect(),
-        });
-        self.config = config;
-        Ok(())
-    }
-
     /// Register outcome buffers for a caller that reads each decision separately.
-    fn _set_step_outcomes(&mut self, state: Bound<'_, PyDict>) -> PyResult<()> {
+    fn set_step_outcomes(&mut self, state: Bound<'_, PyDict>) -> PyResult<()> {
         if state.len() != 3 {
             return Err(PyValueError::new_err("expected three step outcome buffers"));
         }
@@ -476,34 +216,34 @@ impl PyVectorEnv {
             validate_disjoint_buffers(&state)?;
         }
         self.outcomes = Some(outcomes);
-        self.packed = None;
         Ok(())
     }
 
     #[pyo3(signature = (active, capacity, action_overflow, card_frames=false))]
-    fn _scene_rows(
+    fn _policy_inputs(
         &mut self,
         py: Python<'_>,
         active: Vec<bool>,
         capacity: usize,
         action_overflow: &str,
         card_frames: bool,
-    ) -> PyResult<(crate::PackedScenesHandle, Vec<(usize, String, String)>)> {
+    ) -> PyResult<(crate::PackedInputsHandle, Vec<(usize, String, String)>)> {
         if capacity == 0 {
             return Err(PyValueError::new_err(
-                "Scene action capacity must be positive",
+                "policy action capacity must be positive",
             ));
         }
         let overflow = action_overflow.parse().map_err(PyValueError::new_err)?;
+        let started = Instant::now();
         let (batch, errors) = py
             .allow_threads(|| {
-                let scenes = self
+                let inputs = self
                     .inner
-                    .scene_rows(&active, capacity, overflow, card_frames)?;
+                    .policy_inputs(&active, capacity, overflow, card_frames)?;
                 let mut errors = Vec::new();
-                let batch = crate::PackedScenes::from_scenes(scenes.iter().enumerate().filter_map(
+                let batch = crate::PackedInputs::from_inputs(inputs.iter().enumerate().filter_map(
                     |(slot, result)| match result.as_ref()? {
-                        Ok(scene) => Some(scene),
+                        Ok(input) => Some(input),
                         Err(error) => {
                             errors.push((slot, error.site(), error.to_string()));
                             None
@@ -512,12 +252,13 @@ impl PyVectorEnv {
                 ));
                 Ok((batch, errors))
             })
-            .map_err(map_write_error)?;
+            .map_err(map_policy_read_error)?;
+        self.encoding += started.elapsed();
         Ok((batch.into(), errors))
     }
 
     #[pyo3(signature = (players, capacity, action_overflow, card_frames=false))]
-    fn _scene_rows_for_players(
+    fn _policy_inputs_for_players(
         &mut self,
         py: Python<'_>,
         players: Vec<Option<usize>>,
@@ -526,24 +267,28 @@ impl PyVectorEnv {
         card_frames: bool,
     ) -> PyResult<(
         Vec<ObservationRead>,
-        crate::PackedScenesHandle,
+        crate::PackedInputsHandle,
         Vec<(usize, String, String)>,
     )> {
         if capacity == 0 {
             return Err(PyValueError::new_err(
-                "Scene action capacity must be positive",
+                "policy action capacity must be positive",
             ));
         }
         let overflow = action_overflow.parse().map_err(PyValueError::new_err)?;
+        let started = Instant::now();
         let (reads, batch, errors) = py
             .allow_threads(|| {
-                let (reads, scenes) =
-                    self.inner
-                        .scene_rows_for_players(&players, capacity, overflow, card_frames)?;
+                let (reads, inputs) = self.inner.policy_inputs_for_players(
+                    &players,
+                    capacity,
+                    overflow,
+                    card_frames,
+                )?;
                 let mut errors = Vec::new();
-                let batch = crate::PackedScenes::from_scenes(scenes.iter().enumerate().filter_map(
+                let batch = crate::PackedInputs::from_inputs(inputs.iter().enumerate().filter_map(
                     |(slot, result)| match result.as_ref()? {
-                        Ok(scene) => Some(scene),
+                        Ok(input) => Some(input),
                         Err(error) => {
                             errors.push((slot, error.site(), error.to_string()));
                             None
@@ -552,88 +297,16 @@ impl PyVectorEnv {
                 ));
                 Ok((reads, batch, errors))
             })
-            .map_err(map_write_error)?;
+            .map_err(map_policy_read_error)?;
+        self.encoding += started.elapsed();
         Ok((reads, batch.into(), errors))
-    }
-
-    fn observation_rows(&self, py: Python<'_>) -> PyResult<Vec<(Py<ObservationBatch>, usize)>> {
-        self.packed
-            .as_ref()
-            .ok_or_else(|| PyValueError::new_err("no registered observation layout"))?
-            .slots
-            .iter()
-            .map(|slot| {
-                slot.as_ref()
-                    .map(|(batch, i)| (batch.clone_ref(py), *i))
-                    .ok_or_else(|| PyValueError::new_err("vector has no encoded observation"))
-            })
-            .collect()
-    }
-
-    fn _active_observation_rows(
-        &self,
-        py: Python<'_>,
-        active: Vec<bool>,
-    ) -> PyResult<Vec<Option<(Py<ObservationBatch>, usize)>>> {
-        if active.len() != self.num_envs {
-            return Err(PyValueError::new_err(
-                "active mask length must match environments",
-            ));
-        }
-        let packed = self
-            .packed
-            .as_ref()
-            .ok_or_else(|| PyValueError::new_err("no registered observation layout"))?;
-        Ok(active
-            .into_iter()
-            .zip(&packed.slots)
-            .map(|(active, row)| {
-                row.as_ref()
-                    .filter(|_| active)
-                    .map(|(batch, i)| (batch.clone_ref(py), *i))
-            })
-            .collect())
-    }
-
-    fn observations_for_players(
-        &mut self,
-        py: Python<'_>,
-        players: Vec<Option<usize>>,
-    ) -> PyResult<(Vec<ObservationRead>, ObservationBatch)> {
-        let packed = self
-            .packed
-            .as_ref()
-            .ok_or_else(|| PyValueError::new_err("no registered observation layout"))?;
-        let writer = PackedWriters::new(&packed.layout.borrow(py), self.inner.slot_ranges());
-        let config = self.config;
-        let inner = &mut self.inner;
-        let (reads, writes) = py
-            .allow_threads(move || {
-                let reads = inner.read_player_slots(&players, |slot, env, player| {
-                    writer.append(slot, |rows| {
-                        env.append_observation_for_player(player, rows, &config)
-                    })
-                })?;
-                Ok((reads, writer.finish()?))
-            })
-            .map_err(map_write_error)?;
-        let batch = observation_batch::freeze(
-            py,
-            packed.layout.clone_ref(py),
-            writes.rows,
-            reads.len(),
-            config.action_overflow,
-        );
-        Ok((reads, batch))
     }
 
     /// Scenario harness only; does not change deck admission or future resets.
     fn scenario_naming_vocabulary_into_buffers(&mut self, py: Python<'_>) -> PyResult<()> {
-        self.run_into_buffers(py, None, move |inner, write_buffers, config| {
-            inner.scenario_naming_vocabulary_into(|index, obs| {
-                write_buffers
-                    .write_encoded_row(index, 0.0, false, false, |rows| rows.append(obs, &config))
-                    .map_err(AgentError::from)
+        self.run_into_buffers(py, |inner, buffers| {
+            inner.scenario_naming_vocabulary_into(|index, _| {
+                buffers.write(index, 0.0, false, false)
             })?;
             Ok(vec![InfoDict::new(); inner.len()])
         })
@@ -645,13 +318,13 @@ impl PyVectorEnv {
         player_configs: Bound<'_, PyAny>,
     ) -> PyResult<()> {
         let configs = super::bindings::game_setup(&player_configs)?;
-        self.run_into_buffers(py, None, move |inner, write_buffers, config| {
+        self.run_into_buffers(py, move |inner, buffers| {
             inner.reset_with_writer(
                 vec![configs; inner.len()],
                 None,
                 None,
                 false,
-                |slot, obs, terminal| write_buffers.write_opening(slot, obs, terminal, &config),
+                |slot, _, terminal| buffers.write(slot, 0.0, terminal, false),
             )
         })
     }
@@ -677,9 +350,9 @@ impl PyVectorEnv {
                     .collect::<PyResult<Vec<_>>>()
             })
             .transpose()?;
-        self.run_into_buffers(py, None, move |inner, write_buffers, config| {
-            inner.reset_with_writer(configs, seeds, policies, isolated, |slot, obs, terminal| {
-                write_buffers.write_opening(slot, obs, terminal, &config)
+        self.run_into_buffers(py, move |inner, buffers| {
+            inner.reset_with_writer(configs, seeds, policies, isolated, |slot, _, terminal| {
+                buffers.write(slot, 0.0, terminal, false)
             })
         })
     }
@@ -762,10 +435,7 @@ impl PyVectorEnv {
         let requests: Vec<_> = requests.into_iter().map(|request| request.0).collect();
         py.allow_threads(|| self.inner.load_rollout_slots(&requests))
             .map_err(map_slot_load_error)?;
-        if let Some(packed) = self.packed.as_mut() {
-            packed.slots.fill_with(|| None);
-        }
-        self.timings.record(started, 0);
+        self.stepping += started.elapsed();
         Ok(())
     }
 
@@ -791,29 +461,7 @@ impl PyVectorEnv {
         actions: Vec<i64>,
         active: Option<Vec<bool>>,
     ) -> PyResult<()> {
-        self.run_into_buffers(py, active.as_deref(), |inner, write_buffers, config| {
-            if let Some(mask) = active.as_deref() {
-                for (index, enabled) in mask.iter().enumerate() {
-                    if !enabled {
-                        write_buffers.write_step_state(index, 0.0, false, false)?;
-                    }
-                }
-            }
-            let (infos, _) = inner.step_packed(
-                &actions,
-                active.as_deref(),
-                |env_index, obs, reward, terminated, truncated| {
-                    write_buffers.write_encoded_row(
-                        env_index,
-                        reward,
-                        terminated,
-                        truncated,
-                        |rows| obs.append_to(rows, &config),
-                    )
-                },
-            )?;
-            Ok(infos)
-        })
+        self.step_buffered(py, actions, active, false)
     }
 
     /// Per-env `skip_trivial` collapse counters for the current games.
@@ -925,12 +573,8 @@ impl PyVectorEnv {
         self.inner.current_game_seeds()
     }
 
-    fn decision_memory_cursors(&self) -> PyResult<Vec<[[u64; 5]; 2]>> {
+    fn _decision_memory_cursors(&self) -> PyResult<Vec<[[u64; 5]; 2]>> {
         self.inner.decision_memory_cursors().map_err(map_agent_err)
-    }
-
-    fn decision_memory_counts(&self) -> PyResult<Vec<[[usize; 4]; 2]>> {
-        self.inner.decision_memory_counts().map_err(map_agent_err)
     }
 
     fn current_game_generations(&self) -> Vec<u64> {
@@ -955,39 +599,19 @@ impl PyVectorEnv {
             .map_err(map_agent_err)
     }
 
-    #[pyo3(signature = (actions, active, recover_capacity=false))]
     fn step_isolated_into_buffers(
         &mut self,
         py: Python<'_>,
         actions: Vec<i64>,
         active: Vec<bool>,
-        recover_capacity: bool,
     ) -> PyResult<()> {
-        self.run_into_buffers(py, Some(&active), |inner, buffers, config| {
-            // Never leave a preceding terminal flag on a failed/inactive row.
-            for index in 0..inner.len() {
-                buffers.write_step_state(index, 0.0, false, false)?;
-            }
-            let infos = inner.step_isolated_packed(
-                &actions,
-                &active,
-                recover_capacity,
-                |index, obs, reward, done, truncated| {
-                    buffers.write_encoded_row(index, reward, done, truncated, |rows| {
-                        obs.append_to(rows, &config)
-                    })
-                },
-            )?;
-            Ok(infos)
-        })
+        self.step_buffered(py, actions, Some(active), true)
     }
 
     fn reset_seeds_into_buffers(&mut self, py: Python<'_>, seeds: Vec<u64>) -> PyResult<()> {
-        self.run_into_buffers(py, None, move |inner, write_buffers, config| {
-            inner.reset_seeds_with_writer(seeds, |index, obs, reward, terminated, truncated| {
-                write_buffers.write_encoded_row(index, reward, terminated, truncated, |rows| {
-                    rows.append(obs, &config)
-                })
+        self.run_into_buffers(py, move |inner, buffers| {
+            inner.reset_seeds_into(seeds, |slot, _, reward, done, cut| {
+                buffers.write(slot, reward, done, cut)
             })
         })
     }
@@ -1037,12 +661,9 @@ impl PyVectorEnv {
             .collect()
     }
 
-    /// Cumulative `(stepping_seconds, encoding_seconds)` of buffered calls.
+    /// Cumulative seconds in buffered gameplay and explicit policy input reads.
     fn buffered_call_timings(&self) -> (f64, f64) {
-        (
-            self.timings.stepping_nanos as f64 / 1e9,
-            self.timings.encoding_nanos as f64 / 1e9,
-        )
+        (self.stepping.as_secs_f64(), self.encoding.as_secs_f64())
     }
 }
 
@@ -1069,8 +690,7 @@ fn validate_disjoint_buffers(buffers: &Bound<'_, PyDict>) -> PyResult<()> {
         let (start, end) = match name.as_str() {
             "terminated" | "truncated" => extent::<u8>(&array)?,
             "rewards" => extent::<f64>(&array)?,
-            "action_focus" => extent::<i32>(&array)?,
-            _ => extent::<f32>(&array)?,
+            _ => return Err(PyValueError::new_err("unexpected outcome buffer")),
         };
         if start != end {
             ranges.push((start, end, name));
@@ -1089,20 +709,13 @@ fn validate_disjoint_buffers(buffers: &Bound<'_, PyDict>) -> PyResult<()> {
 }
 
 fn unregistered_outcomes() -> PyErr {
-    PyRuntimeError::new_err("set_observation_layout() must be called first")
+    PyRuntimeError::new_err("set_step_outcomes() must be called first")
 }
 
 fn map_slot_load_error(error: SlotLoadError) -> PyErr {
     match error {
-        SlotLoadError::Write(error) => map_write_error(error),
+        SlotLoadError::Write(error) => map_agent_err(error),
         SlotLoadError::Restore(error) => map_determinize_err(error),
-    }
-}
-
-fn map_write_error(error: ObservationWriteError) -> PyErr {
-    match error {
-        ObservationWriteError::Encoding(error) => map_encode_err(error),
-        ObservationWriteError::Buffer(error) => map_agent_err(error),
     }
 }
 
@@ -1117,65 +730,27 @@ impl PyVectorEnv {
         let requests: Vec<_> = requests.into_iter().map(|request| request.0).collect();
         let state = self.outcomes.as_ref().ok_or_else(unregistered_outcomes)?;
         let started = Instant::now();
-        let mut encoding = 0;
-        let config = self.config;
         let inner = &mut self.inner;
-        let layout = self
-            .packed
-            .as_ref()
-            .map(|packed| packed.layout.clone_ref(py));
-        let layout = layout.as_ref();
         let loaded = with_step_outcomes(py, state, |outcomes| {
-            let pending = PendingSlotLoad {
-                rows: layout.map(|layout| PackedWrites::new(&layout.borrow(py))),
-                openings: Vec::with_capacity(requests.len()),
-            };
-            let (loaded, staged) = py.allow_threads(|| {
+            let (loaded, staged) = py.allow_threads(move || {
                 inner.load_slots_staged(
                     &requests,
                     isolated,
-                    pending,
-                    |pending, result, obs| {
-                        if let (Some(rows), Some(obs)) = (&mut pending.rows, obs) {
-                            let started = Instant::now();
-                            let encoded =
-                                rows.append(result.slot, |rows| Ok(rows.append(obs, &config)?));
-                            encoding += started.elapsed().as_nanos() as u64;
-                            encoded?;
-                        }
-                        pending.openings.push((result.slot, result.terminal));
-                        Ok(())
-                    },
-                    move |mut pending| {
-                        pending.openings.sort_unstable_by_key(|&(slot, _)| slot);
-                        let mut staged = Vec::with_capacity(pending.openings.len());
-                        for (slot, terminal) in pending.openings {
-                            check_output(staged.len())?;
-                            staged.push(
-                                outcomes
-                                    .stage(slot, 0.0, terminal, false)
-                                    .map_err(map_agent_err)?,
-                            );
-                        }
-                        let rows = match pending.rows.zip(layout) {
-                            Some((mut rows, layout)) => Python::with_gil(|py| {
-                                rows.order_by_slot(&layout.borrow(py));
-                                rows.freeze(py, layout, config.action_overflow)
-                            })?,
-                            None => None,
-                        };
-                        Ok(StagedSlotLoad {
-                            rows,
-                            outcomes: staged,
-                        })
+                    |index, result| {
+                        check_output(index)?;
+                        outcomes
+                            .stage(result.slot, 0.0, result.terminal, false)
+                            .map_err(map_agent_err)
                     },
                     map_slot_load_error,
                 )
             })?;
-            staged.publish(py, self.packed.as_mut());
+            for outcome in staged {
+                outcome.publish();
+            }
             Ok(loaded)
         });
-        self.timings.record(started, encoding);
+        self.stepping += started.elapsed();
         let loaded = loaded?;
         self.last_info.resize_with(self.num_envs, InfoDict::new);
         Ok(loaded
@@ -1187,115 +762,66 @@ impl PyVectorEnv {
             .collect())
     }
 
-    fn run_into_buffers(
+    fn step_buffered(
         &mut self,
         py: Python<'_>,
-        active: Option<&[bool]>,
-        run: impl FnOnce(
-                &mut VectorEnv,
-                SendWriteBuffers,
-                ObservationEncoderConfig,
-            ) -> Result<Vec<InfoDict>, ObservationWriteError>
-            + Send,
+        actions: Vec<i64>,
+        active: Option<Vec<bool>>,
+        isolated: bool,
     ) -> PyResult<()> {
-        if active.is_some_and(|mask| mask.len() != self.num_envs) {
+        if active
+            .as_ref()
+            .is_some_and(|mask| mask.len() != self.num_envs)
+        {
             return Err(map_agent_err(AgentError(
                 "active mask length must match environments".into(),
             )));
         }
-        let ranges = self.inner.slot_ranges();
-        let writers = active.map_or_else(|| ranges.partitions(), |mask| ranges.active_count(mask));
-        let config = self.config;
+        self.run_into_buffers(py, move |inner, buffers| {
+            // Failed and inactive slots must not retain an earlier terminal flag.
+            if let Some(mask) = &active {
+                for (slot, &enabled) in mask.iter().enumerate() {
+                    if isolated || !enabled {
+                        buffers.write(slot, 0.0, false, false)?;
+                    }
+                }
+            }
+            inner.step_outcomes(
+                &actions,
+                active.as_deref(),
+                isolated,
+                |slot, reward, done, cut| buffers.write(slot, reward, done, cut),
+            )
+        })
+    }
+
+    fn run_into_buffers(
+        &mut self,
+        py: Python<'_>,
+        run: impl FnOnce(&mut VectorEnv, StepOutcomeWriter) -> Result<Vec<InfoDict>, AgentError> + Send,
+    ) -> PyResult<()> {
         let inner = &mut self.inner;
         let state = self.outcomes.as_ref().ok_or_else(unregistered_outcomes)?;
         let started = Instant::now();
-        let encoding_nanos = AtomicU64::new(0);
-        let writer = self
-            .packed
-            .as_ref()
-            .map(|packed| PackedWriters::new(&packed.layout.borrow(py), ranges));
         let result = with_step_outcomes(py, state, |outcomes| {
-            let buffers = SendWriteBuffers {
-                rows: writer.as_ref(),
-                encoding_nanos: &encoding_nanos,
-                outcomes,
-            };
-            py.allow_threads(|| run(inner, buffers, config))
-                .map_err(map_write_error)
+            py.allow_threads(|| run(inner, outcomes))
+                .map_err(map_agent_err)
         });
-        if result.is_ok() {
-            if let (Some(packed), Some(writer)) = (self.packed.as_mut(), writer) {
-                let writes = py
-                    .allow_threads(move || writer.finish())
-                    .map_err(map_write_error)?;
-                if let Some(rows) = writes.freeze(py, &packed.layout, config.action_overflow)? {
-                    rows.publish(py, &mut packed.slots);
-                }
-            }
-        }
-        let encoding = encoding_nanos.into_inner() / writers.max(1) as u64;
-        self.timings.record(started, encoding);
+        self.stepping += started.elapsed();
         self.last_info = result?;
         Ok(())
     }
 }
 
-/// Batched policy-rollout pool for one flat-MC search decision.
-///
-/// Created via `Env.rollout_pool(...)`. All simulations of the decision run
-/// simultaneously: `encode_active_batch()` / `step_active_batch(actions)`
-/// return the active slot indices with one v11 batch of their observations,
-/// so a policy network can pick every rollout action with one batched
-/// forward pass per step.
+/// Simulations for one search decision, in (world, action, rollout) order.
 #[pyclass(name = "RolloutPool")]
 pub struct PyRolloutPool {
     inner: RolloutPool,
-    config: ObservationEncoderConfig,
-    packed_layout: Option<Py<ObservationLayout>>,
 }
 
 impl PyRolloutPool {
     pub fn from_inner(inner: RolloutPool) -> Self {
-        Self {
-            inner,
-            config: ObservationEncoderConfig::default(),
-            packed_layout: None,
-        }
-    }
-
-    fn run_active_batch(
-        &mut self,
-        py: Python<'_>,
-        run: impl FnOnce(
-                &mut RolloutPool,
-                &mut dyn FnMut(usize, &Observation) -> Result<(), AgentError>,
-            ) -> Result<Vec<usize>, AgentError>
-            + Send,
-    ) -> PyResult<(Vec<usize>, ObservationBatch)> {
-        let layout = self
-            .packed_layout
-            .as_ref()
-            .ok_or_else(|| PyValueError::new_err("no registered observation layout"))?
-            .clone_ref(py);
-        let mut rows = PackedRows::new(&layout.borrow(py).arrays);
-        let config = self.config;
-        let inner = &mut self.inner;
-        let mut encode_err = None;
-        let active = py
-            .allow_threads(|| {
-                run(inner, &mut |_, obs| {
-                    rows.append(obs, &config).map_err(|error| {
-                        encode_err = Some(error);
-                        AgentError(String::new())
-                    })
-                })
-            })
-            .map_err(|err| encode_err.map_or_else(|| map_agent_err(err), map_encode_err))?;
-        let count = active.len();
-        Ok((
-            active,
-            observation_batch::freeze(py, layout, rows, count, config.action_overflow),
-        ))
+        Self { inner }
     }
 }
 
@@ -1334,37 +860,22 @@ impl PyRolloutPool {
         self.inner.root_actions()
     }
 
-    /// Register the v11 observation layout for typed CSR batch rollouts.
-    #[pyo3(signature = (layout, action_overflow="error"))]
-    fn set_observation_layout(
+    fn _policy_inputs(
         &mut self,
         py: Python<'_>,
-        layout: Py<ObservationLayout>,
+        capacity: usize,
         action_overflow: &str,
-    ) -> PyResult<()> {
-        // compatibility: remove in 0.4.0 (retire-v11-flat)
-        crate::agent::observation_limits::warn_retire_v11(
-            py,
-            "RolloutPool.set_observation_layout",
-        )?;
-        let config = observation_batch::config(&layout.borrow(py), action_overflow)?;
-        self.config = config;
-        self.packed_layout = Some(layout);
-        Ok(())
+        card_frames: bool,
+    ) -> PyResult<(Vec<usize>, crate::PackedInputsHandle)> {
+        let overflow = action_overflow.parse().map_err(PyValueError::new_err)?;
+        let (slots, inputs) = py
+            .allow_threads(move || self.inner.policy_inputs(capacity, overflow, card_frames))
+            .map_err(map_policy_read_error)?;
+        Ok((slots, inputs.into()))
     }
 
-    /// Encode observations for every active slot into one immutable v11 batch.
-    fn encode_active_batch(&mut self, py: Python<'_>) -> PyResult<(Vec<usize>, ObservationBatch)> {
-        self.run_active_batch(py, |inner, write| inner.encode_active_into(write))
-    }
-
-    /// Step every active slot and return the still-active indices with one v11 batch.
-    fn step_active_batch(
-        &mut self,
-        py: Python<'_>,
-        actions: Vec<i64>,
-    ) -> PyResult<(Vec<usize>, ObservationBatch)> {
-        self.run_active_batch(py, |inner, write| inner.step_active_into(&actions, write))
+    fn _step(&mut self, py: Python<'_>, actions: Vec<i64>) -> PyResult<()> {
+        py.allow_threads(|| self.inner.step(&actions).map_err(map_agent_err))
     }
 
     /// Finish all still-active slots with engine-side random play to
@@ -1381,7 +892,6 @@ impl PyRolloutPool {
 }
 
 pub fn register_vector_env_bindings(m: &Bound<'_, PyModule>) -> PyResult<()> {
-    super::observation_batch::register(m)?;
     m.add_class::<PyVectorEnv>()?;
     m.add_class::<PySlotLoad>()?;
     m.add_class::<SlotLoadResult>()?;
@@ -1472,12 +982,6 @@ impl<T> SendSlice<T> {
     }
 }
 
-struct SendWriteBuffers<'a> {
-    rows: Option<&'a PackedWriters>,
-    encoding_nanos: &'a AtomicU64,
-    outcomes: StepOutcomeWriter,
-}
-
 struct StepOutcomeWriter {
     rewards: SendSlice<f64>,
     terminated: SendSlice<u8>,
@@ -1527,54 +1031,16 @@ impl StepOutcomeWrite {
     }
 }
 
-impl SendWriteBuffers<'_> {
-    fn write_opening(
+impl StepOutcomeWriter {
+    fn write(
         &self,
         slot: usize,
-        obs: Option<&Observation>,
-        terminal: bool,
-        config: &ObservationEncoderConfig,
-    ) -> Result<(), ObservationWriteError> {
-        match obs {
-            Some(obs) => {
-                self.write_encoded_row(slot, 0.0, terminal, false, |rows| rows.append(obs, config))
-            }
-            None => self
-                .write_step_state(slot, 0.0, false, false)
-                .map_err(ObservationWriteError::from),
-        }
-    }
-
-    fn write_step_state(
-        &self,
-        env_index: usize,
         reward: f64,
         terminated: bool,
         truncated: bool,
     ) -> Result<(), AgentError> {
-        self.outcomes
-            .stage(env_index, reward, terminated, truncated)?
-            .publish();
+        self.stage(slot, reward, terminated, truncated)?.publish();
         Ok(())
-    }
-
-    fn write_encoded_row(
-        &self,
-        env_index: usize,
-        reward: f64,
-        terminated: bool,
-        truncated: bool,
-        encode: impl FnOnce(&mut PackedRows) -> Result<(), ObservationEncodeError>,
-    ) -> Result<(), ObservationWriteError> {
-        if let Some(rows) = self.rows {
-            let started = Instant::now();
-            let encoded = rows.append(env_index, |rows| Ok(encode(rows)?));
-            self.encoding_nanos
-                .fetch_add(started.elapsed().as_nanos() as u64, Ordering::Relaxed);
-            encoded?;
-        }
-        self.write_step_state(env_index, reward, terminated, truncated)
-            .map_err(ObservationWriteError::from)
     }
 }
 

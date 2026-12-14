@@ -11,20 +11,29 @@ Read when the change touches evaluation games, checkpoint input budgets, or repl
     uv run --no-sync etude report experiments/<name>.py --source .runs/eval-track
   ```
 - Keep a study-specific `ETUDE_TRACK_DIR` whenever a smoke tournament shares a name with a full tournament.
-- On a high-RAM development Mac, use the small saved v11 pilot and a single
-  CPU worker to exercise checkpoint loading and tournament resume:
+- On a high-RAM development Mac, use a small world-bound checkpoint and
+  one CPU worker to exercise checkpoint loading and tournament resume.
   ```sh
   qa_dir="$PWD/.runs/eval-pilot"
   mkdir -p "$qa_dir/replays"
+  OMP_NUM_THREADS=1 uv run --no-sync python - "$qa_dir/policy.safetensors" <<'PYTHON'
+  import sys
+  from pathlib import Path
+  import torch
+  from tests.fixtures.tiny_policy import save_tiny_policy
+
+  torch.manual_seed(17)
+  save_tiny_policy(Path(sys.argv[1]))
+  PYTHON
   ETUDE_HOME="$qa_dir/etude" ETUDE_OUTPUT_DIR="$qa_dir/replays" \
     ETUDE_EVAL_WORKERS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
     uv run --no-sync python -m manabot.eval.head_to_head \
-    --candidate tests/fixtures/pinned_pilot/v11/pilot.safetensors \
+    --candidate "$qa_dir/policy.safetensors" \
     --opponent heuristic --deal-seed 17 --out "$qa_dir/head-to-head" \
     --matchup '{"pack_key":"ur-lessons-vs-gw-allies","role_a":"ur_lessons","role_b":"gw_allies","world":"world"}' \
     --game-seconds 20 --device cpu --workers 1
   ```
-  The first invocation delivers four legs. Repeat the command with the same
+  The first invocation delivers four legs. Repeat the evaluation command with the same
   output directory to read the stored deal without playing it again.
 - Mark new source files with `git add -N <path>` and stage any source deletions before evaluation fixtures fingerprint tracked files.
 

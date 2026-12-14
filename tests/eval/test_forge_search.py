@@ -9,7 +9,6 @@ import numpy as np
 import pytest
 
 from manabot.env.decision_settings import DecisionSettings
-from manabot.env.observation import ObservationSpace
 from manabot.eval import search_benchmark
 from manabot.eval.agents import Sampler
 from manabot.eval.forge.decks import smoke_fdn_deck
@@ -17,13 +16,12 @@ from manabot.eval.forge.protocol import Decision, GameRequest
 from manabot.eval.forge.run import main
 from manabot.eval.forge.seats import EvaluationSeat, SearchMetrics, checkpoint_seat
 from manabot.eval.forge.translate import DecisionMetrics, translate
-from manabot.infra.config import ObservationConfig
-from manabot.scene.rows import SceneSpace
+from manabot.policy.rows import PolicySpace
 from manabot.verify.text_observation import priority_root, reset_to_first_main
 from managym import ActionEnum as A, Env, GameSetup, PlayerConfig, StackObjectKindEnum
 from managym._managym import _build_external_position
 from managym.search import SearchError
-from tests.fixtures.scene_checkpoint import save_scene_checkpoint
+from tests.fixtures.tiny_policy import save_tiny_policy
 
 
 class UniformEvaluator:
@@ -36,12 +34,12 @@ class UniformEvaluator:
         )
 
 
-@pytest.fixture(params=[ObservationSpace(), SceneSpace()], ids=["v11", "scene"])
-def search_seat(request):
+@pytest.fixture
+def search_seat():
     policy = Sampler(
         "uniform",
         SimpleNamespace(
-            inputs=SimpleNamespace(space=request.param),
+            inputs=SimpleNamespace(space=PolicySpace()),
             active=UniformEvaluator(),
         ),
     )
@@ -54,7 +52,7 @@ def search_seat(request):
 
 
 def test_forge_uses_game_limits_for_warmup_play_and_overflow(monkeypatch):
-    space = ObservationSpace(ObservationConfig(max_relations=256))
+    space = PolicySpace(DecisionSettings(max_actions=64, action_overflow="first-legal"))
     sampler = Sampler(
         "uniform",
         SimpleNamespace(
@@ -68,17 +66,17 @@ def test_forge_uses_game_limits_for_warmup_play_and_overflow(monkeypatch):
     monkeypatch.setattr(Sampler, "admit", lambda self, match: None)
     seen = []
 
-    def choose(self, env, obs, seed, *, v11_space):
-        seen.append(v11_space.layout.limits.relations)
+    def choose(self, env, seed):
+        seen.append(self.space)
         return 0
 
-    def predict(evaluator, layout, obs, overflow, *, env):
-        seen.append(layout.limits.relations)
-        return np.ones(len(obs.action_space.actions)), 0.0
+    def predict(evaluator, space, env):
+        seen.append(space)
+        return np.ones(env.action_count()), 0.0
 
     monkeypatch.setattr(Sampler, "choose_native", choose)
     monkeypatch.setattr(search_benchmark, "predict_root", predict)
-    env = seat.env(42)
+    env = Env(42)
     obs, _ = env.reset(seat.setup(request, control=False))
     seat.warm(request, control=False)
     seat.open_game()(env, obs, 7)
@@ -87,10 +85,10 @@ def test_forge_uses_game_limits_for_warmup_play_and_overflow(monkeypatch):
     play = search.open_game()
     play(env, obs, 7, loss=SimpleNamespace(truncated=True))
     oversized = SimpleNamespace(
-        action_space=SimpleNamespace(actions=range(space.config.max_actions + 1))
+        action_space=SimpleNamespace(actions=range(space.settings.max_actions + 1))
     )
     play(env, oversized, 7)
-    assert seen == [1024] * 5
+    assert seen == [space] * 5
 
 
 def _step(env, kind):
@@ -222,10 +220,10 @@ def test_search_failure_samples_the_already_computed_prior(
     assert 0 <= slot < len(obs.action_space.actions)
 
 
-def test_scene_checkpoint_seat_searches(tmp_path, monkeypatch):
+def test_checkpoint_seat_searches(tmp_path, monkeypatch):
     monkeypatch.setenv("MANABOT_EVAL_DEVICE", "cpu")
-    path = tmp_path / "scene.safetensors"
-    save_scene_checkpoint(path, DecisionSettings())
+    path = tmp_path / "policy.safetensors"
+    save_tiny_policy(path, DecisionSettings())
     seat = checkpoint_seat(
         path,
         deterministic=False,

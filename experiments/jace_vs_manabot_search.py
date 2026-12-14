@@ -27,7 +27,6 @@ import numpy as np
 from experiments.search_sweep import CHAMPION_CHECKPOINT, GPU_CHECKPOINT
 from manabot.backends.inference import load_evaluator, select_device
 from manabot.env.match import Match as EngineMatch
-from manabot.env.observation import step_buffers
 from manabot.eval.tla_trophy_deals import (
     Deal,
     held_out_deal,
@@ -38,13 +37,13 @@ from manabot.experiment.setup import machine_setup
 from manabot.infra.artifacts import verify_file
 from manabot.infra.provenance import source_bundle_sha256
 from manabot.model.world import validate_agent_setup
-from manabot.policy.game_input import game_input
-from manabot.policy.inference import InferenceLayout, PolicyEvaluator, V11Policy
+from manabot.policy.inference import PolicyEvaluator
+from manabot.policy.rows import PolicyRows, PolicySpace, step_buffers
 from manabot.recipes.tla_trophy_pools import corpus_input, corpus_path
+from manabot.sim.player import encode_decisions
 from manabot.sim.search.mirror_tree import mirror_tree
 import managym
 from managym.decision import DecisionFrame
-from managym.policy import encode_policy_observations
 from managym.recording import ScalarCapture, read_record
 from managym.replay import walk
 from managym.search import (
@@ -61,7 +60,7 @@ from managym.search import (
 
 ARENA = "jace-vs-manabot-search"
 type Method = Literal["raw", "flat", "tree", "serial", "vector"]
-type Forward = Callable[[managym.ObservationBatch], tuple[np.ndarray, np.ndarray]]
+type Forward = Callable[[PolicyRows], tuple[np.ndarray, np.ndarray]]
 type Load = tuple[managym.GameSnapshot, managym.RestoreOptions]
 type Phase = Literal["timing", "screen", "calibration", "confirmation"]
 
@@ -121,12 +120,12 @@ class Readings:
     live: list[int]
     actors: list[int]
     terminal: dict[int, float]
-    batches: list[managym.ObservationBatch]
+    batches: list[PolicyRows]
 
 
 class SerialFrontier:
-    def __init__(self, loads: list[Load], layout: managym.ObservationLayout) -> None:
-        self.layout = layout
+    def __init__(self, loads: list[Load], space: PolicySpace) -> None:
+        self.space = space
         self.envs = [snapshot.restore(options) for snapshot, options in loads]
 
     def fork(self, parents: list[int]) -> None:
@@ -136,7 +135,7 @@ class SerialFrontier:
         )
 
     def step(self, actions: dict[int, int], hero: int) -> Readings:
-        obs = []
+        live = []
         result = Readings([], [], {}, [])
         for i, action in sorted(actions.items()):
             child = self.envs[i]
@@ -149,10 +148,10 @@ class SerialFrontier:
             else:
                 result.live.append(i)
                 result.actors.append(observation.agent.player_index)
-                obs.append(observation)
+                live.append(child)
         result.batches = [
-            encode_policy_observations(obs[i : i + 256], self.layout)
-            for i in range(0, len(obs), 256)
+            encode_decisions(self.space, live[i : i + 256])
+            for i in range(0, len(live), 256)
         ]
         return result
 
@@ -166,8 +165,8 @@ class Slots:
 
 
 class VectorFrontier:
-    def __init__(self, loads: list[Load], layout: managym.ObservationLayout) -> None:
-        self.layout = layout
+    def __init__(self, loads: list[Load], space: PolicySpace) -> None:
+        self.space = space
         self.pools: list[Slots] = []
         self.load(loads)
 
@@ -182,10 +181,9 @@ class VectorFrontier:
                 threads=1,
                 skip_trivial=True,
                 decision_memory_include_own=snapshot.decision_memory_include_own,
-                decision_events=self.layout.policy_history,
             )
             outputs = step_buffers(n)
-            vector.set_observation_layout(outputs, self.layout)
+            vector.set_step_outcomes(outputs)
             vector.load_slots_into_buffers(
                 [managym.SlotLoad.snapshot(i, *load) for i, load in enumerate(group)]
             )
@@ -223,7 +221,7 @@ class VectorFrontier:
                 raise ValueError("truncated S2 branch")
             actors = pool.vector.current_agent_indices()
             winners = pool.vector.winner_indices()
-            views = pool.vector.observation_rows()
+            live = [False] * pool.size
             for local, i in enumerate(slots):
                 if not active[local]:
                     continue
@@ -233,15 +231,14 @@ class VectorFrontier:
                 else:
                     result.live.append(i)
                     result.actors.append(actors[local])
-                    rows.append(views[local])
-        for at in range(0, len(rows), 256):
-            group = rows[at : at + 256]
-            batch = group[0][0]
-            if batch.batch_size != len(group) or any(
-                src is not batch or pos != i for i, (src, pos) in enumerate(group)
-            ):
-                batch = batch.gather(group)
-            result.batches.append(batch)
+                    live[local] = True
+            if any(live):
+                rows.append(self.space.read(pool.vector, live, "error"))
+        if rows:
+            joined = self.space.concatenate(rows)
+            result.batches = [
+                joined.select(slice(at, at + 256)) for at in range(0, len(joined), 256)
+            ]
         return result
 
 
@@ -250,7 +247,7 @@ def selective_values(
     worlds: list[PhysicalSearchWorld],
     n: int,
     hero: int,
-    layout: managym.ObservationLayout,
+    space: PolicySpace,
     forward: Forward,
     seed: int,
     offset: int,
@@ -267,7 +264,7 @@ def selective_values(
         for _ in range(n)
     ]
     frontier = (SerialFrontier if arm.method == "serial" else VectorFrontier)(
-        loads, layout
+        loads, space
     )
     trees = list(range(len(loads)))
     counts = [1] * len(trees)
@@ -351,7 +348,7 @@ def search(
     env: managym.Env,
     hero: int,
     prior: FloatArray,
-    layout: managym.ObservationLayout,
+    space: PolicySpace,
     forward: Forward,
     seed: int,
 ) -> Choice:
@@ -379,7 +376,7 @@ def search(
         worlds = list(islice(samples, arm.worlds))
         root = Root.from_physical_worlds(hero, worlds, actions)
 
-        def tail(batch: managym.ObservationBatch) -> tuple[np.ndarray, np.ndarray]:
+        def tail(batch: PolicyRows) -> tuple[np.ndarray, np.ndarray]:
             logits, values = forward(batch)
             if arm.greedy_tail:
                 greedy = np.full_like(logits, -np.inf)
@@ -389,7 +386,7 @@ def search(
             return logits, values
 
         (result,) = rollout_values(
-            [root], tail, layout, depth=12, threads=1, check=lambda: None
+            [root], tail, space, depth=12, threads=1, check=lambda: None
         )
         q = np.full_like(prior, np.nan)
         q[actions] = result.pooled
@@ -405,7 +402,7 @@ def search(
     if arm.method == "tree":
 
         def evaluate(
-            batch: managym.ObservationBatch,
+            batch: PolicyRows,
         ) -> tuple[list[FloatArray], np.ndarray]:
             logits, v = forward(batch)
             return policy_probabilities(logits, batch.action_counts), v
@@ -414,7 +411,7 @@ def search(
         tree = mirror_tree(
             snaps,
             prior,
-            layout,
+            space,
             evaluate,
             lambda p: p,
             budget=arm.commands,
@@ -440,7 +437,7 @@ def search(
             list(islice(samples, count)),
             len(prior),
             hero,
-            layout,
+            space,
             forward,
             seed,
             choice.worlds,
@@ -483,27 +480,27 @@ def allocated(name: str) -> Arm:
 
 def timed_choice(
     arm: Arm,
-    model: PolicyEvaluator[V11Policy],
+    model: PolicyEvaluator,
     env: managym.Env,
     obs: managym.Observation,
     seed: int,
 ) -> tuple[Choice, Row]:
     calls = rows = 0
     started = perf_counter()
-    layout = model.policy.observation_space.layout
+    space = model.policy.observation_space
 
-    def forward(batch: managym.ObservationBatch) -> tuple[np.ndarray, np.ndarray]:
+    def forward(batch: PolicyRows) -> tuple[np.ndarray, np.ndarray]:
         nonlocal calls, rows
         calls += 1
-        rows += batch.batch_size
+        rows += len(batch)
         return model.forward(model.prepare(batch))
 
-    batch = encode_policy_observations([obs], layout)
+    batch = encode_decisions(space, [env])
     logits, _ = forward(batch)
     (prior,) = policy_probabilities(logits, batch.action_counts)
     if len(prior) != len(obs.action_space.actions):
         raise ValueError("checkpoint did not cover the native offers")
-    choice = search(arm, env, obs.agent.player_index, prior, layout, forward, seed)
+    choice = search(arm, env, obs.agent.player_index, prior, space, forward, seed)
     elapsed = perf_counter() - started
     return choice, {
         "seconds": elapsed,
@@ -542,7 +539,7 @@ def play(match: Match[Panel]) -> Result:
     ref = left.checkpoint
     assert ref.artifact.sha256 and ref.artifact.size_bytes
     verify_file(ref.path, ref.artifact.sha256, ref.artifact.size_bytes)
-    device = select_device(deal.backend, checkpoints=(ref.path,))
+    device = select_device(deal.backend)
     if device == "cuda":
         import torch
 
@@ -551,12 +548,8 @@ def play(match: Match[Panel]) -> Result:
         ref.path,
         deal.precision,
         device=device,
-        layout=InferenceLayout.fastest(device, attention_on=True, rows=2),
-        compiled=False,
     )
-    if not model.supports_search:
-        raise ValueError("checkpoint does not admit signed-outcome search")
-    game = game_input(model.policy.observation_space, seat_mana=True)
+    settings = model.policy.observation_space.settings
     pairing = held_out_pairing(deal, corpus_path(), corpus_input().sha256, arena=ARENA)
     players = (left.name, right.name)
     out = Path(os.environ["ETUDE_OUTPUT_DIR"]) / "arena" / match.key / uuid4().hex
@@ -570,23 +563,17 @@ def play(match: Match[Panel]) -> Result:
         spec = pairing.matchup.match(leg).model_copy(
             update={
                 "decklists": "open",
-                "mana_payment": (game.settings.mana_payment,) * 2,
-                "mana_floats": (game.settings.mana_floats,) * 2,
+                "mana_payment": (settings.mana_payment,) * 2,
+                "mana_floats": (settings.mana_floats,) * 2,
             }
         )
         setup = EngineMatch(spec).to_rust()
         validate_agent_setup(model.policy, setup, allow_deck_repetition=True)
-        options = dict(
-            decision_memory=game.decision_memory,
-            decision_memory_include_own=game.decision_memory_include_own,
-        )
-        env = managym.Env(seed=deal.seed, skip_trivial=True, **options)
+        env = managym.Env(seed=deal.seed, skip_trivial=True, decision_memory=False)
         record = out / f"leg-{leg}.jsonl"
         counts = [0, 0]
         with closing(
-            ScalarCapture(
-                deal.seed, games_path=record, failure_directory=out, **options
-            )
+            ScalarCapture(deal.seed, games_path=record, failure_directory=out)
         ) as capture:
             obs, _ = capture.reset(env, setup)
             timed_choice(ARMS["raw"], model, env, obs, 0)

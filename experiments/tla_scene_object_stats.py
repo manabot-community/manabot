@@ -1,4 +1,4 @@
-"""Train matched Scene policies and replay their TLA and FDN comparisons."""
+"""Train matched policies and replay their TLA and FDN comparisons."""
 
 from collections.abc import Sequence
 from dataclasses import replace
@@ -44,9 +44,9 @@ from manabot.eval.tla_trophy_deals import (
     trophy_heuristic,
 )
 from manabot.experiment.setup import machine_setup
-from manabot.infra.config import validate_training_model
+from manabot.infra.config import validate_training_head_width
 from manabot.infra.provenance import source_bundle_sha256
-from manabot.policy.inference import PolicyRows
+from manabot.policy.rows import PolicyRows
 from manabot.pools import Pool
 from manabot.recipes.tla_trophy_pools import (
     corpus_input,
@@ -55,7 +55,6 @@ from manabot.recipes.tla_trophy_pools import (
     read_playable_pools,
     read_pools,
 )
-from manabot.scene.rows import SceneRows, SceneSpace
 from manabot.training.panels import ML, PERF
 import managym
 
@@ -88,13 +87,13 @@ COMPARISONS = (
 def training_jobs(
     revision: str = "HEAD",
 ) -> list[TrainingJob[frontier.FrontierConfig]]:
-    validate_training_model(frontier.model(frontier.SMALL))
+    policy = frontier.model(frontier.SMALL)
+    validate_training_head_width(policy.width, policy.heads)
     setup = machine_setup(" --extra artifacts")
     config = frontier.FrontierConfig(
         size=frontier.SMALL,
         updates=400,
         streams=16,
-        policy_input="scene",
         card_frames=True,
         checkpoint_every=50,
         checkpoint_weights="raw",
@@ -105,7 +104,7 @@ def training_jobs(
     )
     medium = TrainingJob(
         name=V2,
-        train=frontier.train_input_comparison,
+        train=frontier.train,
         config=config,
         smoke=smoke_config,
         seeds=SEEDS,
@@ -127,7 +126,7 @@ def training_jobs(
             + "uv run --no-sync python -c 'import torch; assert torch.cuda.is_available() "
             "and torch.cuda.is_bf16_supported()'\n"
             "uv run --no-sync --with pytest==9.0.2 python -m pytest -qs "
-            "tests/training/test_scene_self_play.py "
+            "tests/training/test_policy_self_play.py "
             "-k 'train_mode_collection_and_learner_agree and cuda'\n",
         }
     )
@@ -324,22 +323,21 @@ def report() -> Report:
     )
 
 
-def check_writer_scene(rows: PolicyRows) -> None:
-    assert isinstance(rows, SceneRows)
+def check_writer_graph(rows: PolicyRows) -> None:
     failed = tuple(
-        index for index, scene in enumerate(rows.scenes) if scene.writer_graph_changed
+        index for index, row in enumerate(rows.inputs) if row.writer_graph_changed
     )
     if failed:
         raise UnadmittedPolicyRows(
             failed,
-            "Scene v1 scoring requires the writer's node membership and joins",
+            "V1 scoring requires the writer's node membership and joins",
         )
 
 
 def read_scoring_checkpoint(ref: CheckpointRef) -> CheckpointInputs:
     inputs = read_checkpoint_inputs(ref)
-    if isinstance(inputs.space, SceneSpace) and inputs.writer_revision == V1_REVISION:
-        return replace(inputs, check_rows=check_writer_scene)
+    if inputs.writer_revision == V1_REVISION:
+        return replace(inputs, check_rows=check_writer_graph)
     return inputs
 
 

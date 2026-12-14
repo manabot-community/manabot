@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Literal, Protocol, Self
 
 import numpy as np
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, model_validator
 
 from manabot.belief.deck_belief import (
     DeckBatch,
@@ -197,18 +197,6 @@ class OpponentDeckHypothesizerMetadata(StrictModel):
     archetypes: ArchetypeSettings | None = Field(
         default=None, exclude_if=lambda v: v is None
     )
-
-    # compatibility: remove in 0.4.0 (cross-set readout headers)
-    @field_validator("archetypes", mode="before")
-    @classmethod
-    def read_fit_settings(cls, value: object) -> object:
-        if isinstance(value, dict) and "aux_only" in value:
-            return {
-                key: setting
-                for key, setting in value.items()
-                if key not in ("aux_only", "stats_weight", "balance_weight")
-            }
-        return value
 
     @model_validator(mode="after")
     def validate_axes(self) -> Self:
@@ -408,7 +396,7 @@ class LearnedDeckBelief:
 
 
 def hypothesis_catalog() -> CatalogTables:
-    return catalog_tables(managym.WORLD_SETUP, records=False, decision_memory=False)
+    return catalog_tables()
 
 
 def token_joins(catalog: CatalogTables) -> dict[str, np.ndarray]:
@@ -438,7 +426,7 @@ def bind_hypothesis_catalog(
     )
     token_param = "card_encoder.token_embedding.weight"
     weights = arrays[token_param]
-    rows, _ = rebind_program_tokens(
+    rows = rebind_program_tokens(
         len(weights), old, buffers, catalog.embedding_rows, programs
     )
     arrays[token_param] = rows.weights(weights)

@@ -1,8 +1,8 @@
 # Manabot
 
-Manabot is an open-source research stack and building-block library for **Magic: The Gathering** agents — released as two paired Python packages (`0.3.4`, CPython 3.12–3.13, MIT):
+Manabot is an open-source research stack and building-block library for **Magic: The Gathering** agents — released as two paired Python packages (`0.4.0`, CPython 3.12–3.13, MIT):
 
-- **`managym`** — a deterministic Rust rules engine (`1,569` playable cards across real Limited sets, typed card rules-program tokens, viewer-safe CSR tensor batches, exact BLAKE3 replay) and the local **Academy** browser UI. Importing `managym` does not import PyTorch, Gymnasium, or initialize CUDA — independent agents like [jace](https://github.com/ryansaxe/jace) build directly on it.
+- **`managym`** — a deterministic Rust rules engine (`1,569` playable cards across real Limited sets, typed card rules-program tokens, viewer-safe graph policy inputs, exact BLAKE3 replay) and the local **Academy** browser UI. Importing `managym` does not import PyTorch, Gymnasium, or initialize CUDA — independent agents like [jace](https://github.com/ryansaxe/jace) build directly on it.
 - **`manabot`** — the reference self-play RL stack, belief and search modules, crossed-paired-deal evaluator, and open [experiment ledger](experiments/ledger.tsv) (every promoted win and rejected detour recorded in the open).
 
 Essays and project notes live at [manabot.gg](https://manabot.gg), live curves and reports publish at [lab.manabot.gg](https://lab.manabot.gg), and community discussion lives in the [Discord](https://discord.gg/f2YkMKequu).
@@ -79,8 +79,8 @@ Failed experiments are part of the record — every promoted win and rejected id
 <a id="contracts-the-code-enforces"></a>
 ### Architecture
 
-- **Rust rules engine (`managym`):** A continuation-based state machine (`Decision` + `GameState`) where `managym` is the sole rules authority. Trivial single-action choices are skipped universally (`skip_trivial=True`, folding indistinguishable offers so every surfaced decision has ≥ 2 distinct legal choices). `Observation::for_player` strips hidden hands, library order, and closed opponent decklists at the source; full-clone search forks share [`PossibleWorldSpace`](managym/src/possible_worlds.rs), BLAKE3 digests verify every replay bit-for-bit, and GIL-free `VectorEnv` packs variable boards straight into v11 CSR tensor batches.
-- **Policy and value network (`manabot`):** Reads v11 CSR batches with no hand-coded card-ID table ([docs/observation-and-model.md](docs/observation-and-model.md)). Each card's typed rules program (`catalog_tokens()`, emitted directly from the Rust card definitions) is encoded by a GRU, combined with zone/state features, and mixed across live board/hand/stack objects via packed self-attention (`QK-RMSNorm`, `stream_norm`; `w160l8` anchor through `w384l8` ~25.3M params). Variable-length legal actions are scored through `focus_film` conditioned on each action's target `ObjectId`s, paired with a categorical WDL value head. PyTorch (CUDA/CPU/MPS) is the training and reference backend; Apple Silicon MLX ([manabot/backends/mlx.md](manabot/backends/mlx.md)) provides a forward-only Metal evaluation path over the same `Prepared` contract and `.safetensors` checkpoints.
+- **Rust rules engine (`managym`):** A continuation-based state machine (`Decision` + `GameState`) where `managym` is the sole rules authority. Trivial single-action choices are skipped universally (`skip_trivial=True`, folding indistinguishable offers so every surfaced decision has ≥ 2 distinct legal choices). `Observation::for_player` strips hidden hands, library order, and closed opponent decklists at the source; full-clone search forks share [`PossibleWorldSpace`](managym/src/possible_worlds.rs), BLAKE3 digests verify every replay bit-for-bit, and GIL-free `VectorEnv` packs variable boards straight into viewer-safe graph policy inputs.
+- **Policy and value network (`manabot`):** Reads native graph policy inputs with no hand-coded card-ID table ([docs/observation-and-model.md](docs/observation-and-model.md)). Each card's typed rules program (`catalog_tokens()`, emitted directly from the Rust card definitions) is encoded by a packed rotary Transformer (or optional packed GRU), combined with per-kind node features, and mixed across live board/hand/stack/player nodes via packed graph self-attention (`QK-RMSNorm`, multiplicity-weighted keys) and edge message passing (`W256L12_P6` and `W384L12_P6` presets). Variable-length legal offers are scored directly on their offered edges, paired with a count-weighted board/viewer/turn value head. PyTorch (CUDA/CPU/MPS) is the training and reference backend; Apple Silicon MLX ([manabot/backends/mlx.md](manabot/backends/mlx.md)) provides a forward-only Metal evaluation path over the same `Prepared` contract and `.safetensors` checkpoints.
 
 ### How a manabot learns
 
@@ -107,7 +107,7 @@ Scored evaluations run crossed 4-leg paired deals (swapping seats and decks on i
 | **Comprehensive Rules ledger** | `278` worked examples from the 2026-11-06 CR ([`cr_examples.jsonl`](managym/tests/fixtures/cr_examples.jsonl)): `151` tested, `71` needing cards or mechanics, `56` out of scope |
 | **Standing anchor (`tla-v1`, `w160l8`)** | `2,000` updates (~514k games, `95.5M` decisions, `$7.76` on 2-slot L4): **`65.6%`** vs. `native-v4` (`4.4 µs`), **`89.0%`** vs. `native-v3` |
 | **Aligned `bf16` (`tla-v2`, `w160l8`)** | Beat `tla-v1` `54.69% ± 3.23` at `u400` in `1.38` fewer active L4 hours (`8.85 h` vs. `10.23 h`) |
-| **Standing recipe (`tla-v4`, Scene `W384L12_P6`)** | Scene Transformer (`width=384`, `heads=6`, `depth=12`, `program_depth=6`, RMSNorm + SwiGLU, `bf16`, 1 epoch, EMA checkpoints); direct equal-time check vs. `tla-v2` pending ([promotion ledger](manabot/recipes/tla_trophy.md)) |
+| **Standing recipe (`tla-v4`, `W384L12_P6`)** | Program Transformer + graph attention (`width=384`, `heads=6`, `depth=12`, `program_depth=6`, RMSNorm + SwiGLU, `bf16`, 1 epoch, EMA checkpoints); direct equal-time check vs. `tla-v2` pending ([promotion ledger](manabot/recipes/tla_trophy.md)) |
 
 ### Built with Loopflow & Etude
 
@@ -129,9 +129,9 @@ Dependencies flow strictly one way (`managym.academy` → `managym`, `manabot` �
 | [managym/README.md](managym/README.md) · [managym/__init__.pyi](managym/__init__.pyi) | Standalone engine install, recording/statistics, local Academy, typed stub |
 | [manabot/README.md](manabot/README.md) | Published 15-module library API, Torch training/inference, MLX Metal eval, search, beliefs |
 | [manabot/RESEARCH.md](manabot/RESEARCH.md) · [experiments/ledger.tsv](experiments/ledger.tsv) | Research agenda, verified findings, full experiment ledger |
-| [docs/engine.md](docs/engine.md) · [docs/engine-python.md](docs/engine-python.md) | Rust rules engine internals and Python / `VectorEnv` / CSR API |
+| [docs/engine.md](docs/engine.md) · [docs/engine-python.md](docs/engine-python.md) | Rust rules engine internals and Python / `VectorEnv` API |
 | [docs/deck-building.md](docs/deck-building.md) | Decklists, booster collation, Limited and Constructed format legality |
-| [docs/observation-and-model.md](docs/observation-and-model.md) | v11 CSR policy inputs, card-program GRU, live-token attention, FiLM |
+| [docs/observation-and-model.md](docs/observation-and-model.md) | Graph policy inputs, card-program Transformer/GRU, graph attention, readouts |
 | [docs/learning.md](docs/learning.md) · [docs/training-loop.md](docs/training-loop.md) · [docs/training.md](docs/training.md) | Damped policy learning, collection closures, training and checkpoints |
 | [docs/evaluation.md](docs/evaluation.md) · [docs/experiments.md](docs/experiments.md) | Crossed paired deals, Bradley-Terry Elo, replay checks, Etude trials |
 | [docs/academy.md](docs/academy.md) · [protocol/experience-protocol-v1.md](protocol/experience-protocol-v1.md) | Local browser UI, custom Python bots, wire protocol |

@@ -12,9 +12,8 @@ from etude.train.read import read
 import pytest
 
 from experiments.tla_frontier import report
-from manabot.backends.torch.policy import ActorCritic
-from manabot.env.observation import ObservationSpace
-from manabot.infra.config import ModelConfig
+from manabot.backends.torch.policy import Policy
+from manabot.policy.config import PolicyConfig
 from manabot.recipes.builders import gray_ogre_self_play
 from manabot.training.loops.self_play import CLOCKS, self_play
 from manabot.training.panels import ML, MODULE_NORMS, self_play_report
@@ -29,8 +28,8 @@ from manabot.training.updates.health import health_module_of
 from tests.fixtures.training_records import recording
 
 
-def _model(*, width: int = 64, layers: int = 2) -> ModelConfig:
-    return ModelConfig(hidden_dim=width, attention_layers=layers)
+def _model(*, width: int = 64, layers: int = 2) -> PolicyConfig:
+    return PolicyConfig(width, 4, layers)
 
 
 def test_labels_name_width_and_only_a_differing_depth() -> None:
@@ -127,26 +126,17 @@ def test_frontier_opens_ml_with_logged_learning_rates() -> None:
 @pytest.mark.parametrize(
     "config",
     [
-        pytest.param(ModelConfig(), id="default"),
+        pytest.param(PolicyConfig(16, 2, 2, encoder="gru"), id="gru"),
         pytest.param(
-            ModelConfig(
-                hidden_dim=160,
-                num_attention_heads=8,
-                attention_layers=8,
-                world="world",
-                stream_norm=True,
-                policy_film=True,
-                focus_film=True,
-                value_aggregation="attention_readout",
-            ),
-            id="w160l8",
+            PolicyConfig(16, 2, 12, program_depth=6, backbone="rmsnorm_swiglu"),
+            id="trophy-depth",
         ),
     ],
 )
 def test_ml_report_plots_every_standing_module_on_log_scale(
-    config: ModelConfig,
+    config: PolicyConfig,
 ) -> None:
-    policy = ActorCritic(ObservationSpace(), config)
+    policy = Policy.from_config(config)
     modules = {health_module_of(name) for name, _ in policy.named_parameters()}
     log_keys = {
         key
@@ -222,7 +212,9 @@ def test_perf_draws_peak_vram_when_a_run_logged_it(
         title="Peak VRAM", keys=("coordinates/vram_peak_bytes",), unit="bytes"
     )
     (trace,) = page.training.series["updates"]["coordinates/vram_peak_bytes"]
-    assert next(run.name for run in page.training.runs if run.key == trace.owner) == "gpu"
+    assert (
+        next(run.name for run in page.training.runs if run.key == trace.owner) == "gpu"
+    )
     assert list(trace.mean) == [512_000_000]
 
 
@@ -237,7 +229,13 @@ def test_local_report_draws_sparse_combat_probe_readings(
     ) as run:
         self_play(gray_ogre_self_play(horizon=10), run, updates=10)
     recorded = read(track, "local", "probe")
-    for key in ("combat/attack/gap", "time/combat_probe"):
+    for key in (
+        "combat/attack/gap",
+        "combat/attack/saturated",
+        "combat/block/gap",
+        "combat/block/saturated",
+        "time/combat_probe",
+    ):
         assert list(recorded.points(key, "updates").x) == [5, 10]
 
     # Render in the CLI's process so Etude can reload the recipe's neighbours.
@@ -260,12 +258,13 @@ def test_local_report_draws_sparse_combat_probe_readings(
     html = page.read_text()
     for label in (
         "Attack and block log-odds",
-        "Attack gap shift under board edits",
-        "Block gap shift under board edits",
+        "Saturated combat decisions",
         "time/combat_probe",
         "Head and readout parameter norms",
-        "Object and record encoder gradient norms",
-        "Attention layer parameter norms",
+        "Board input gradient norms",
+        "Card programs gradient norms",
+        "Program layer parameter norms",
+        "Board layer parameter norms",
         "Max module relative parameter change",
         "Policy logit z-loss",
     ):

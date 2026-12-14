@@ -1,20 +1,26 @@
 """Recipes use Etude run inputs and keep downstream policy provenance."""
 
 from collections.abc import Callable
-from contextlib import nullcontext
+from contextlib import closing, nullcontext
 import hashlib
+import json
 import math
 from pathlib import Path
 from typing import Literal
-import warnings
 
 from etude.experiment import observe
 import numpy as np
 import pytest
+import torch
 
 from experiments import belief
+from manabot.backends.torch.policy import Policy
 from manabot.belief.sampling_data import read_dataset
-from manabot.infra.config import ModelConfig, ObservationConfig
+from manabot.env.decision_settings import DecisionSettings
+from manabot.env.failures import CaptureScope, capture_scope
+from manabot.env.match import Match
+from manabot.policy.config import PolicyConfig
+from manabot.policy.rows import PolicySpace
 from manabot.recipes import baseline, elemental
 from manabot.recipes.belief_sampler import BeliefConfig, train
 from manabot.recipes.builders import (
@@ -24,7 +30,10 @@ from manabot.recipes.builders import (
     sampled_self_play,
 )
 from manabot.recipes.local import LocalConfig
-from manabot.training.learning import IterationSchedule, LearnerDecisionSchedule
+from manabot.training.learning import (
+    DampedPolicyLearning,
+    LearnerDecisionSchedule,
+)
 from manabot.training.loops.self_play import (
     CLOCKS,
     Counts,
@@ -37,51 +46,43 @@ from manabot.training.loops.self_play import (
 )
 from manabot.training.rollout.selection_data import (
     SelectionDataset,
-    SelectionDraw,
+    SelectionGame,
     SelectionGameSpec,
     collect_selection,
+    collect_selection_game,
+    replay_selection_game,
     selection_prediction,
 )
+import managym
+from managym.decision import Observation
 from tests.fixtures.training_records import recording
 from tests.training.offer_positions import three_offers
 
 
-def test_baseline_and_sampled_horizons_count_learner_decisions() -> None:
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", DeprecationWarning)
-        warnings.filterwarnings(
-            "ignore",
-            message=".*the v11 flat policy input is removed",
-            category=DeprecationWarning,
-        )
-        base = baseline.settings(baseline.BaselineConfig(device="cpu"))
-        half = baseline.settings(baseline.BaselineConfig(updates=64))
-        sampled = sampled_self_play(
-            world="world",
-            agent=base.v11_model,
-            observation=base.v11_observation,
-            match=gray_ogre_match(),
-            wall_seconds=61,
-            seconds_per_update=2,
-        )
+def test_baseline_and_local_share_the_policy_and_scale_decision_horizons() -> None:
+    base = baseline.settings(baseline.BaselineConfig(device="cpu"))
+    half = baseline.settings(baseline.BaselineConfig(updates=64))
+    local = baseline.settings(LocalConfig())
+    assert (
+        base.policy
+        == half.policy
+        == local.policy
+        == PolicyConfig(width=64, heads=4, depth=2)
+    )
+    assert base.policy_space == local.policy_space == PolicySpace()
     assert base.learning.decision_schedule == LearnerDecisionSchedule(
         transitions=109_116
     )
     assert half.learning.decision_schedule == LearnerDecisionSchedule(
         transitions=54_558
     )
-    assert sampled.learning.decision_schedule == LearnerDecisionSchedule(
-        transitions=30 * 256 * 64
+
+
+def test_move_learning_maps_decisions_onto_the_reference_curve() -> None:
+    mapped = move_learning(
+        LearnerDecisionSchedule(transitions=128, reference_steps=2048)
     )
-    assert all(s.learning.iteration_schedule is None for s in (base, half, sampled))
-
-
-def test_move_learning_preserves_recorded_and_unscheduled_curves() -> None:
-    with pytest.warns(DeprecationWarning, match="update-indexed"):
-        legacy = move_learning(IterationSchedule(steps=128, reference_steps=2048))
-    unscheduled = move_learning()
-    assert legacy.rates(128) == unscheduled.rates(2048)
-    assert legacy.rates(128) != unscheduled.rates(128)
+    assert mapped.rates(3, learner_transitions=128) == move_learning().rates(2048)
 
 
 def test_elemental_records_games_for_one_update(
@@ -122,33 +123,26 @@ def test_recipe_refuses_retired_backend_before_opening_a_run(
 
 
 @pytest.mark.parametrize(
-    ("width", "heads", "attention", "accepted"),
-    [
-        (160, 5, True, True),
-        (160, 8, True, False),
-        (64, 16, True, False),
-        (160, 8, False, True),
-        (16, 2, True, True),
-    ],
+    ("width", "heads", "accepted"),
+    [(160, 5, True), (160, 8, False), (64, 16, False), (16, 2, True)],
 )
 def test_sampled_recipe_validates_new_attention_head_widths(
-    width: int, heads: int, attention: bool, accepted: bool
+    width: int, heads: int, accepted: bool
 ) -> None:
-    model = ModelConfig(
-        hidden_dim=width, num_attention_heads=heads, attention_on=attention
-    )
-
+    model = PolicyConfig(width, heads, 2)
     error = "training attention head width must be divisible by 8"
     with nullcontext() if accepted else pytest.raises(ValueError, match=error):
         settings = sampled_self_play(
-            world="world",
-            agent=model,
-            observation=ObservationConfig(),
+            policy=model,
+            decisions=DecisionSettings(),
             match=gray_ogre_match(),
-            wall_seconds=60,
-            seconds_per_update=1,
+            wall_seconds=61,
+            seconds_per_update=2,
         )
-        assert settings.model == model
+        assert settings.policy == model
+        assert settings.learning.decision_schedule == LearnerDecisionSchedule(
+            transitions=30 * 256 * 64
+        )
 
 
 def test_unavailable_device_refused_before_creating_run(
@@ -165,10 +159,11 @@ def test_unavailable_device_refused_before_creating_run(
         elemental.train(elemental.ElementalConfig(device="cuda"))
 
 
-def test_saved_execution_shapes_load_ignored() -> None:
+def test_retired_execution_shapes_are_refused() -> None:
     settings = elemental.settings(elemental.ElementalConfig(device="cpu"))
     saved = {**settings.model_dump(), "bucketed_shapes": False, "live_tokens": True}
-    assert SelfPlay.model_validate(saved) == settings
+    with pytest.raises(ValueError, match="bucketed_shapes"):
+        SelfPlay.model_validate(saved)
 
 
 def test_belief_sampler_uses_given_policy_and_restarts_its_work(
@@ -223,11 +218,15 @@ def test_selection_statistics_follow_the_draw_and_legal_offer_types(
 ) -> None:
     # The first two offers share a type. The final slot is padding.
     prediction = selection_prediction(
-        SelectionDraw(2, -0.75, np.array([0.5, 0.25, 0.25, 0], dtype=np.float32)),
         three_offers(),
+        np.array([0.5, 0.25, 0.25, 0], dtype=np.float32),
         reference,
+        step=0,
+        observation_identity="priority",
+        action=2,
+        value=-0.75,
     )
-    assert (prediction.action, prediction.value, prediction.probability) == (
+    assert (prediction.action, prediction.value, prediction.action_probability) == (
         2,
         -0.75,
         0.25,
@@ -236,14 +235,59 @@ def test_selection_statistics_follow_the_draw_and_legal_offer_types(
     assert prediction.reference_kl == pytest.approx(expected_kl)
 
 
+def check_opening_draws(
+    agent: Policy, match: Match, game: SelectionGame, journal: Path
+) -> None:
+    """Reproduce the start of each stream with the uncached policy."""
+    if game.spec.assignment:
+        match = match.swapped()
+    env = managym.Env(seed=game.spec.seed, skip_trivial=True, decision_memory=False)
+    env.reset(match.to_rust())
+    generator = torch.Generator().manual_seed(game.spec.action_seed)
+    with journal.open() as source:
+        header = json.loads(next(source))
+        assert header["decision_memory"] is False
+        for row in game.rows[:3]:
+            raw = env.observation_for_player(env.current_agent_index())
+            observation = Observation.from_json(
+                env.semantic_observation_json(row.actor)
+            )
+            assert row.observation_identity == observation.viewer_state_hash
+            assert row.actor == env.current_agent_index()
+            inputs = agent.observation_space.encode(env)
+            logits, values = agent.evaluate(agent.prepare(inputs, inference=True))
+            probabilities = torch.from_numpy(logits[0]).softmax(-1)
+            assert row.action == int(
+                torch.multinomial(probabilities, 1, generator=generator)
+            )
+            assert row.value == pytest.approx(values[0], abs=1e-6)
+            assert row.action_probability == pytest.approx(
+                float(probabilities[row.action])
+            )
+            assert row.action_type == int(
+                raw.action_space.actions[row.action].action_type
+            )
+            entry = json.loads(next(source))
+            assert entry["prediction"] == row.model_dump()
+            env.execute_semantic_command_json(json.dumps(entry["command"]))
+
+
+@pytest.mark.parametrize("weights", ["raw", "ema"])
 def test_selection_step_keeps_replayed_population_and_refuses_stale_output(
     tmp_path: Path,
+    weights: Literal["raw", "ema"],
 ) -> None:
-
-    settings = gray_ogre_self_play(horizon=1)
-    learner, _ = create(settings, seed=197)
+    torch.set_num_threads(1)
+    settings = SelfPlay(
+        match=gray_ogre_match(),
+        policy=PolicyConfig(16, 2, 1, card_frames=weights == "ema"),
+        learning=DampedPolicyLearning(gradient="damped_policy"),
+    )
+    learner, ema = create(settings, seed=197)
+    agent = learner.agent if weights == "raw" else ema
+    assert isinstance(agent, Policy)
     policy = write_policy(
-        learner.agent, settings, Counts(), tmp_path / "policy.pt", "raw", seed=197
+        agent, settings, Counts(), tmp_path / "policy.safetensors", weights, seed=197
     )
     population = tuple(
         SelectionGameSpec(
@@ -255,11 +299,20 @@ def test_selection_step_keeps_replayed_population_and_refuses_stale_output(
         for i in range(4)
     )
     target = tmp_path / "selection.json"
-    collect_selection(policy, target, population, match=root_match(settings))
+    rng = torch.get_rng_state()
+    with capture_scope(CaptureScope(tmp_path / "private")):
+        collect_selection(policy, target, population, match=root_match(settings))
     dataset = SelectionDataset.model_validate_json(target.read_bytes())
-    assert len(dataset.games) == 4 and all(game.rows for game in dataset.games)
+    assert torch.equal(torch.get_rng_state(), rng)
+    assert dataset.weights == weights
+    assert tuple(game.spec for game in dataset.games) == population
+    assert all(game.rows for game in dataset.games)
     assert dataset.policy_sha256 == hashlib.sha256(policy.read_bytes()).hexdigest()
-    assert len(list(tmp_path.glob("selection-games-*/*.jsonl"))) == 4
+    journals = sorted(tmp_path.glob("selection-games-*/*.jsonl"))
+    assert len(journals) == 4
+    for game, journal in zip(dataset.games, journals, strict=True):
+        check_opening_draws(agent, Match(root_match(settings)), game, journal)
+
     before = target.read_bytes()
     assert (
         collect_selection(policy, target, population, match=root_match(settings))
@@ -276,7 +329,49 @@ def test_selection_step_keeps_replayed_population_and_refuses_stale_output(
         )
     learner, _ = create(settings, seed=198)
     other = write_policy(
-        learner.agent, settings, Counts(), tmp_path / "other.pt", "raw", seed=198
+        learner.agent,
+        settings,
+        Counts(),
+        tmp_path / "other.safetensors",
+        "raw",
+        seed=198,
     )
     with pytest.raises(ValueError, match="another policy"):
         collect_selection(other, target, population, match=root_match(settings))
+
+
+@pytest.mark.parametrize("prefix", [True, False])
+def test_selection_retains_partial_journal_on_offer_or_step_cap(
+    tmp_path: Path, prefix: bool
+) -> None:
+    torch.set_num_threads(1)
+    space = PolicySpace(
+        DecisionSettings(max_actions=1, action_overflow="first-legal")
+        if prefix
+        else DecisionSettings()
+    )
+    agent = Policy(width=16, heads=2, depth=1, space=space)
+    journal = tmp_path / "prefix.jsonl"
+    with (
+        closing(agent.open_inference()) as inference,
+        capture_scope(CaptureScope(tmp_path / "private")),
+        pytest.raises(
+            ValueError if prefix else RuntimeError,
+            match="complete legal offers" if prefix else "step cap",
+        ),
+    ):
+        collect_selection_game(
+            inference,
+            Match(gray_ogre_match()),
+            SelectionGameSpec(
+                seed=100, action_seed=200, assignment=0, split="development"
+            ),
+            journal,
+            reference="uniform",
+            max_steps=1,
+        )
+    # An incomplete offer set stops before the first draw. A step cap
+    # retains the committed command but cannot supply a terminal label.
+    assert len(journal.read_text().splitlines()) == (1 if prefix else 2)
+    with pytest.raises(ValueError, match="incomplete"):
+        replay_selection_game(journal)

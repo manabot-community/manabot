@@ -106,8 +106,6 @@ def main(argv: Sequence[str] | None = None) -> None:
     # Identify the bytes being loaded; the file may move during a long capture.
     parent_sha256 = file_sha256(args.checkpoint) if args.verb == "capture" else None
     policy = load_evaluator(args.checkpoint, args.precision, device=target)
-    if policy.policy.value_semantic != "signed_outcome":
-        raise ValueError("value lens requires a signed-outcome critic")
     print(
         f"Checkpoint: {args.checkpoint} on {policy.execution.device} ({policy.execution.precision})"
     )

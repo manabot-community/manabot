@@ -4,7 +4,7 @@ use crate::state::{
     target::Target,
 };
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, strum::EnumCount)]
 #[repr(i32)]
 pub enum ActionType {
     PriorityPlayLand = 0,
@@ -338,3 +338,47 @@ impl std::fmt::Display for AgentError {
 }
 
 impl std::error::Error for AgentError {}
+
+#[derive(Debug)]
+pub enum PolicyReadError {
+    Capacity { count: usize, capacity: usize },
+    Agent(AgentError),
+}
+
+impl From<AgentError> for PolicyReadError {
+    fn from(error: AgentError) -> Self {
+        Self::Agent(error)
+    }
+}
+
+/// Policy support selection only; the game's legal actions remain complete.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ActionOverflow {
+    #[default]
+    Error,
+    FirstLegal,
+}
+
+impl std::str::FromStr for ActionOverflow {
+    type Err = &'static str;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        match value {
+            "error" => Ok(Self::Error),
+            "first-legal" => Ok(Self::FirstLegal),
+            _ => Err("unknown action overflow policy"),
+        }
+    }
+}
+
+/// Retain a prefix without renumbering native actions or their Commands.
+pub fn policy_action_count(
+    count: usize,
+    capacity: usize,
+    overflow: ActionOverflow,
+) -> Result<usize, PolicyReadError> {
+    if overflow == ActionOverflow::Error && count > capacity {
+        return Err(PolicyReadError::Capacity { count, capacity });
+    }
+    Ok(count.min(capacity))
+}

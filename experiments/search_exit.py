@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from collections.abc import Callable, Iterator, Sequence
+from contextlib import closing
 from dataclasses import asdict, dataclass, replace
 from decimal import Decimal
 from functools import partial
@@ -42,7 +43,7 @@ import torch
 from manabot.backends.inference import load_evaluator, select_device
 from manabot.backends.torch import runtime
 from manabot.backends.torch.learner import Learner
-from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.policy import Policy, fixed_inference
 from manabot.eval import search_benchmark, tla_trophy_deals
 from manabot.eval.agents import checkpoint_digest
 from manabot.eval.card_metrics import CARD_ROLLUPS
@@ -53,9 +54,10 @@ from manabot.experiment.setup import machine_setup
 from manabot.infra.identity import StrictModel
 from manabot.infra.profiler import Profiler
 from manabot.infra.provenance import source_bundle_sha256
-from manabot.policy.inference import PolicyEvaluator, V11Policy
+from manabot.policy.config import PolicyConfig
+from manabot.policy.inference import PolicyEvaluator
 from manabot.recipes import tla_trophy
-from manabot.recipes.builders import gray_ogre_self_play
+from manabot.recipes.builders import gray_ogre_match
 from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.sim.search.decision_bucket import SEARCH_GATES, DecisionBucket
 from manabot.training.learning import DampedPolicyLearning
@@ -79,7 +81,6 @@ from manabot.training.loops.self_play import (
     MINIBATCH_SEED,
     Counts,
     SelfPlay,
-    collection_layout,
     create,
     device_settings,
     resource_metrics,
@@ -188,29 +189,30 @@ def settings(config: Config) -> SelfPlay:
     # The production control derives its deck source, architecture, precision
     # and advantage filter from the standing trophy recipe.
     if config.fixture:
-        base = gray_ogre_self_play(horizon=2)
-        assert base.match is not None
-        base = base.model_copy(
-            update={
-                "match": base.match.model_copy(update={"decklists": "closed"}),
-                "transitions": 1,
-                "game_errors": GameErrorPolicy(recover_capacity=True),
-                "checkpoint_weights": "raw",
-            }
-        )
         learning = DampedPolicyLearning(gradient="damped_policy", minibatch_rows=4)
+        base = SelfPlay(
+            match=gray_ogre_match().model_copy(update={"decklists": "closed"}),
+            policy=PolicyConfig(16, 2, depth=1),
+            learning=learning,
+            transitions=1,
+            game_errors=GameErrorPolicy(recover_capacity=True),
+            checkpoint_weights="raw",
+        )
     else:
-        base = tla_trophy.settings(config, scene=None)
+        base = tla_trophy.settings(config, policy=tla_trophy.W384L12_P6)
         learning = base.learning
         assert isinstance(learning, DampedPolicyLearning)
+    assert learning.minibatch_rows is not None
     return base.model_copy(
         update={
             "learning": learning.model_copy(
                 update={
-                    "iteration_schedule": None,
+                    "decision_schedule": None,
                     "learning_rate_min": 5e-5,
                     "learning_rate_max": 5e-5,
-                    "warmup_updates": 0 if config.fixture else 5,
+                    "warmup_transitions": 0
+                    if config.fixture
+                    else 5 * learning.minibatch_rows,
                     "tau_scale": 0.01,
                     "tau_power": 0.0,
                 }
@@ -283,7 +285,7 @@ def probe_root_chunks(
 def probe_quality_roots(
     window: SearchExit,
     incumbent: SearchTeacher,
-    learner: Learner[ActorCritic],
+    learner: Learner[Policy],
     *,
     seed: int,
     worlds: int,
@@ -295,16 +297,15 @@ def probe_quality_roots(
     base = window.self_play
     agent = learner.agent
     space = agent.observation_space
-    layout = space.layout
-    vector, traces, buffers = start_search_games(
-        base, layout, window.search_streams, seed
-    )
+    vector, traces, buffers = start_search_games(base, window.search_streams, seed)
     active = [True] * window.search_streams
     pending: list[list[ProbeRoot]] = [[] for _ in active]
     collected: list[ProbeRoot] = []
     rng = np.random.default_rng(seed)
     fallbacks = completed = decisions_per_game = 0
-    with agent.inference_scope(layout=collection_layout(base)) as inference:
+    with closing(
+        fixed_inference(agent, learner.device, learner.precision)
+    ) as inference:
         evaluate = partial(evaluate_search_batch, learner, inference, profiler)
         evaluate_raw = partial(evaluate, clip_value=False)
         while any(active):
@@ -325,10 +326,10 @@ def probe_quality_roots(
                 if not roots:
                     continue
                 depth_scores = score_search_roots(
-                    base, incumbent, roots, evaluate, layout, profiler, check
+                    base, incumbent, roots, evaluate, space, profiler, check
                 )
                 turn_scores = score_search_roots(
-                    base, window.teacher, roots, evaluate, layout, profiler, check
+                    base, window.teacher, roots, evaluate, space, profiler, check
                 )
                 for item, depth, turn in zip(
                     roots, depth_scores, turn_scores, strict=True
@@ -516,8 +517,8 @@ def phase_metrics(metrics: dict[str, float | int]) -> dict[str, float]:
 def time_probe_cell(
     run: TrainingRun,
     window: SearchExit,
-    learner: Learner[ActorCritic],
-    ema: ActorCritic | None,
+    learner: Learner[Policy],
+    ema: Policy | None,
     *,
     check: Callable[[], None],
 ) -> dict[str, float | int]:
@@ -556,7 +557,7 @@ def time_probe_cell(
 def fixture_probe_quality(
     run: TrainingRun,
     fixed: SearchExit,
-    learner: Learner[ActorCritic],
+    learner: Learner[Policy],
     check: Callable[[], None],
 ) -> ProbeQuality:
     """Score a small shared-root cohort for the offline timing fixture."""
@@ -654,8 +655,8 @@ def probe(config: Config) -> None:
 
         with device_settings(base), admit_policies(base, out=run.out) as policies:
             learner, ema = create(policies.loading_settings(base), seed=run.seed)
-            assert isinstance(learner.agent, ActorCritic)
-            assert ema is None or isinstance(ema, ActorCritic)
+            assert isinstance(learner.agent, Policy)
+            assert ema is None or isinstance(ema, Policy)
             initial = {
                 name: tensor.detach().to("cpu", copy=True)
                 for name, tensor in learner.agent.state_dict().items()
@@ -916,10 +917,8 @@ def play_value_lens(match: Match[LensCapture]) -> Result:
     device = select_device()
     precision = "bf16" if device == "cuda" else "float32"
 
-    def load(player: CheckpointPlayer) -> PolicyEvaluator[V11Policy]:
-        return load_evaluator(
-            player.checkpoint.path, precision, device=device, compiled=False
-        )
+    def load(player: CheckpointPlayer) -> PolicyEvaluator:
+        return load_evaluator(player.checkpoint.path, precision, device=device)
 
     policy = load(parent)
     execution = policy.execution

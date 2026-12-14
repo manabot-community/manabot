@@ -194,8 +194,8 @@ The local recipe writes under `$ETUDE_HOME/track/local` when `ETUDE_HOME` is
 set. If `local` already exists, use `--experiment NAME` to train another run
 and replace `local` in the checkpoint path with that name.
 
-- `--candidate` and `--opponent` accept any local policy file (`.safetensors`,
-  or `.pt` from an earlier revision) or code anchor (`heuristic`,
+- `--candidate` and `--opponent` accept a portable `.safetensors` policy
+  or code anchor (`heuristic`,
   `scripted_greedy`, `random`; `--opponent` defaults to `heuristic`). Repeat
   `--candidate` to compare multiple checkpoints against the same opponent on
   shared deals (for example initial vs. endpoint).
@@ -246,6 +246,22 @@ scores = head_to_head(
 Each returned `DealScore(candidate, deal, legs)` is read back from Etude's
 `plays` table through `statsdb`.
 
+### Baseline choice inspection
+
+The nightly baseline reuses the same live decisions across checkpoints.
+Each round under `out/choices/` stores the game seeds, deck orders, action
+traces, root digests, public choice groups and two successor digests in
+`cases.json`. The corresponding `observations.npz` holds the packed policy
+tables keyed by `<case>/<table>`. To reproduce the input, replay the trace
+to the root digest and read the chooser's decision using the checkpoint's
+settings and card frames. Viewer JSON alone omits the live bindings.
+
+Each checkpoint must agree across reloads, single and batched scoring,
+reversed offer slots and relabeled graph nodes within `1e-4` in probability
+and value. Log odds compare the total probability of each public group,
+including equal copies. Only the paired game outcomes determine the learning
+verdict.
+
 ## Comparing measurements across revisions
 
 Seat an older checkpoint alongside its comparator in the same evaluation on
@@ -281,19 +297,12 @@ time (`EvalJob(play=...)`) or `play_batch(matches, emit)` for vectorized waves
 checkpoint-locality bucketing, retries and performance records; each worker
 loads and caches its own checkpoints through `manabot.eval.agents`.
 
-Torch and MLX workers can seat a private Scene checkpoint and a v11 checkpoint
-in the same paired deal (or two Scene checkpoints with different encoders or
-layouts). Each checkpoint reads the native decision of its own seat.
-The two policies must agree on action capacity, overflow and own-decision
-capture. Automatic selection checks whether MLX can score every seated
-checkpoint: Scene checkpoints, supported v11 checkpoints, and mixed Scene-vs-v11
-deals prefer MLX on Apple Silicon. Non-safetensors checkpoints and v11
-checkpoints with a `ModelConfig` field outside the MLX forward's supported set
-off its default use CUDA where available, then MPS or CPU (Etude's Metal lane
-uses MPS or CPU for these deals). An explicit `--device mlx` request on an
-unsupported checkpoint fails at admission naming the portable-checkpoint
-requirement or the unsupported field. Automatic batch results record the
-backend and device used for each deal.
+Torch and MLX workers can seat checkpoints with different program encoders,
+backbones and card-frame settings in the same deal. Each policy reads the
+live decisions for its own seat. Both policies must agree on `max_actions`
+and `action_overflow`. On Apple Silicon, automatic selection prefers MLX.
+Each result records the backend and device. Use v0.3.4 to evaluate v11
+checkpoints.
 
 TLA trophy evaluation sets `play_batch=play_batch` on its `EvalJob` and
 declares precision on each deal's config (`Deal.precision`). `play_deals`
@@ -319,7 +328,7 @@ A caller can supply its own cache to run the entire wave on a chosen device.
 Every maintained evaluation callback runs through `play_deals` (which delegates
 to `manabot.eval.vector.play_pairings` over one `RecordedVectorEnv` per worker).
 `admit_pairing` admits any pair of `(CheckpointPlayer | Code, CheckpointPlayer | Code)`
-— checkpoints (including `local_update` search, `blank_decision_memory`, and
+— checkpoints (including `local_update` search and
 per-seat `mana_payment` overrides flat in `Player.config`) and code anchors
 (`heuristic` with `version="native-v4"`, `scripted_greedy`, `random`), with no
 `PlayerRegistration` blob in `Player.config`. Code-only matches build their
@@ -336,18 +345,14 @@ and contributes a row to each round's forward batch. Python code seats
 (`scripted_greedy`, `random`) run as `("agent", "agent")`, keeping one
 code-player instance per game so per-game state persists across decisions.
 
-The vector runner groups v11 observations by `(checkpoint_digest, precision)`,
-prepares one host batch per key per round (including seats that blank decision
-memory), and calls the worker's cached synchronous `Logits` forward
-(`Prepared[np.ndarray] -> np.ndarray` of float32 masked logits). It owns
-policy-cache capacity directly: grouping pending deals by checkpoint set,
-preferring already-resident policies, reserving a deal's policies until its
-last leg finishes gameplay, and releasing capacity so waiting deals admit
-cleanly (a failed load is never held). A deal encodes at the larger row budget for each
-limit across its seated checkpoints. For example, a 512-fact control plays a
-2,048-fact candidate at 2,048. Deals can share a vector when their resulting
-layout, action overflow and decision-memory capture settings match. Each seat
-keeps its trained mana settings by default. To compare live payment modes,
+The vector runner groups acting slots by `(checkpoint_digest, precision)`.
+It packs one row per slot and prepares one batch per group per round. The
+cached forward returns float32 logits with illegal offers masked. The runner
+prefers resident policies and reserves each deal's policies until its last
+leg finishes gameplay. A failed load releases its capacity immediately.
+
+Deals can share a vector when their offer limits and overflow rules match.
+Each seat keeps its trained mana settings by default. To compare live payment modes,
 seat the same checkpoint twice with different `CheckpointPlayer.config`
 values. Etude keys the participants by checkpoint bytes and config. Each
 replay records the payment mode of each seat.
@@ -359,7 +364,7 @@ auto_seat = CheckpointPlayer(checkpoint=u1868_ref, config={"mana_payment": "auto
 manual_seat = CheckpointPlayer(checkpoint=u1868_ref, config={"mana_payment": "manual"})
 ```
 
-[Checkpoint compatibility](observation-and-model.md#observation-limits-and-compatibility)
+[Checkpoint compatibility](observation-and-model.md#what-a-checkpoint-is-bound-to)
 
 When a leg finishes, the slot writes one `LegContext`
 (`manabot.sim.card_evidence.LegContext`) to `record.context["evaluation"]` and
@@ -415,9 +420,8 @@ each deal (`pairing-deal-role-v1`). For trace comparisons, use
 | `--device` | With `--runner managed`, Etude picks the lane. The worker default ignores ambient `MANABOT_EVAL_DEVICE` and selects MLX on Metal when it can score the checkpoint, then MPS or CPU. Explicit choices must belong to Etude's lane (`mlx` or `mps` on Metal, `cuda` on CUDA, `cpu` on CPU). With `--runner vector`, device selection reads `MANABOT_EVAL_DEVICE`, then `ETUDE_EVAL_DEVICE`, then picks the first available compatible device in the order CUDA, MLX, MPS, CPU. |
 | `--workers` | Vector only. Maximum standalone Manabot workers. Defaults by device are below. On `--runner managed`, Etude sizes its pool from the host's hardware (overridable with `ETUDE_EVAL_WORKERS`). |
 | `--deals` | `128` by default. Each deal uses two distinct held-out pools. The corpus supports 436 deals from 873 playable pools. |
-| `--checkpoint` | Use a local v11 or Scene `.safetensors` policy. Omitting it generates the seeded v11 `w384l8` checkpoint. `--random-width 160` selects `w160l8`. |
+| `--checkpoint` | Use a local `.safetensors` policy. Omitting it generates the seeded `w384l8` checkpoint. `--random-width 160` selects `w160l8`. |
 | `--precision` | `auto` uses the checkpoint shape and available hardware. Pass `float32` or `bf16` to select either explicitly. |
-| `--layout padded` | Vector only, v11 checkpoints only. Use full observation capacities for a reference comparison. Omit it to select the device layout automatically. |
 | `--profile-inference` | Vector only. Write per-worker forward phases and counters to `performance.json`. CUDA diagnostics synchronize each forward. |
 | `--slots` | Up to 64 game slots per vector worker by default. |
 | `--replay-workers` | Two replay threads per vector worker by default. |
@@ -462,12 +466,9 @@ execution time use its share. The Etude run deadline covers admission, replay
 and result delivery too.
 
 Vector evaluation, pooled search, and Academy open fixed weights
-through `PolicyEvaluator`. Its v11 layout defaults to the fastest measured
-layout for the device. CUDA buckets observation shapes and packs live
-attention tokens. CPU and MLX trim unused columns, and MPS buckets attention
-columns and live fact rows. Use `experiments/eval_throughput.py --layout padded`
-to benchmark with full observation capacities. The [matched L4 trial](../experiments/reports/eval_throughput.md#trained-tla-checkpoints-on-runpod-l4-mtg-693)
-records the throughput and paired game outcomes for both CUDA layouts.
+through `load_evaluator` on Torch or MLX. The evaluator prepares graph rows
+from the checkpoint’s own decision settings. Workers choose a device once
+per batch because both backends accept the same checkpoints.
 
 Each forward projects the observed rows and reuses the catalog on the device.
 The forward profile records host preparation and the nested transfer, model,
@@ -476,10 +477,8 @@ CUDA event durations and transfer counts sit beside the host timers. Use
 unprofiled runs for the games/hour comparison and separate profiled runs for
 phase and transfer diagnostics. Paired Etude results record the resolved
 layout, precision, compilation, device and backend for each checkpoint seat in
-`Result.execution`. Scene uses its native graph rows (`PreparedScene`) through
-`load_scene_evaluator` on Torch or MLX (with `layout=None`). MLX Scene seats
-record `compiled=true` for the bucketed board trunk.
-[Scene profiling on M4 Max](../manabot/backends/mlx.md#scene-profiling-on-m4-max)
+`Result.execution`. MLX seats record `compiled=true` for the bucketed board trunk.
+[Policy profiling on M4 Max](../manabot/backends/mlx.md#policy-profiling-on-m4-max)
 
 The [M4 Max synchronous worker smoke](../experiments/reports/eval_throughput.md#etude-synchronous-worker-smoke-mtg-527-november-29-2026)
 records the managed and standalone measurements and their host load.
@@ -582,8 +581,7 @@ searcher = checkpoint_player(ref).model_copy(
 
 Pooled search requires `sampling="physical_deal"` and compact rollout evidence
 (the default). It draws worlds from open decklists with the same sampler as
-Academy. Compatible v11 and Scene checkpoints (observation-only inputs and a
-signed-outcome critic) are admitted on Torch and Apple Silicon MLX. The
+Academy. Search uses the signed-outcome critic on Torch and Apple Silicon MLX. The
 optional prior floor defaults to zero. If it leaves
 one offer, search commits that offer without drawing worlds. You can specify
 `worlds` rollouts per searched offer or a `rollouts` target per decision. Search
@@ -625,14 +623,11 @@ loaders.
 and Metal are usable and MLX can score the checkpoint, else `mps`; `cuda` and
 `cpu` as named; unknown values
 raise `ValueError` naming the variable), then the first available device in the
-order CUDA, MLX, MPS, CPU (skipping MLX when a checkpoint is non-safetensors or
-is a v11 checkpoint that sets an unsupported `ModelConfig` field off its
-default). Install MLX for Apple Silicon Metal with `uv sync --extra mlx`.
-[MLX Metal evaluation](../manabot/backends/mlx.md)
+order CUDA, MLX, MPS, CPU. Install MLX for Apple Silicon Metal with
+`uv sync --extra mlx`. See [MLX Metal evaluation](../manabot/backends/mlx.md).
 
-Loading an MLX policy casts its fixed weights once to the declared dtype. v11
-pre-encodes the card catalog and runs attention eagerly in both precisions.
-Scene caches card rules on demand and runs a shape-bucketed compiled board
+MLX casts fixed weights once to the declared dtype, caches card rules
+on demand and runs a shape-bucketed compiled board
 scorer. The worker prepares the inputs and calls the forward. The checkpoint
 sampler uses each decision's recorded seed for NumPy PCG64 sampling.
 
@@ -641,13 +636,11 @@ authoring an experiment off-GPU. It chooses from the device family and model sha
 
 | Device | Recommended precision |
 | --- | --- |
-| CUDA | bf16 for v11 with attention enabled, hidden width ≥160 and head width divisible by 8. Otherwise float32. |
-| MLX | bf16 at hidden width ≥160 (v11 `hidden_dim` or Scene `width`). Otherwise float32. |
-| MPS, CPU | float32 |
+| MLX | bf16 at `width >= 160`. Otherwise float32. |
+| CUDA, MPS, CPU | float32 |
 
 On the L4, 32-, 40- and 48-wide bf16 heads used memory-efficient SDPA.
 20- and 36-wide heads fell back to math SDPA and ran slower than float32.
-The shared CUDA and MLX width floor keeps `w64` in float32.
 [L4 evaluation precision profile](../experiments/reports/eval_precision_profile.md)
 
 On the M4 Max, eager MLX bf16 improved median throughput over compiled float32
@@ -658,11 +651,6 @@ changed throughput by −2% and +3%, with overlapping ranges.
 At runtime, `resolve_eval_precision(device, model)` falls back to float32 if
 `bf16_supported(device)` is false. Explicit bf16 requires CUDA bf16 support,
 MLX with Metal, or MPS on macOS 14.0 or newer.
-
-A checkpoint with a decision-memory encoder has its log prepared with the
-observation. A seat whose player config holds `blank_decision_memory: True`
-plays the same bytes with the log zeroed at every decision, registered as a
-distinct player. [Reliance comparison](observation-and-model.md#whole-game-decision-memory).
 
 `pairing_result(match, spec, settled)` returns the shared Etude `Result`
 carrying `plays`, heuristic `behaviour` counts, and [card data](#card-data)
@@ -1015,8 +1003,8 @@ its own decisions.
 ### Contract, calibration, and deal panels
 
 - **Chooser boundary and determinism.** `DecisionContext` exposes the resident
-  `Evaluator` (`prepare`, `forward`), `layout` (`managym.ObservationLayout` for
-  v11 or `managym.search.DecisionFormat` for Scene), acting seat `actor`, root
+  `Evaluator` (`prepare`, `forward`), `layout` (a `managym.search.DecisionFormat`
+  that reads the live policy rows), acting seat `actor`, root
   viewer `prior`, retained native `offers` in order, checkpoint
   `action_overflow`, decision `seed`, `deadline`,
   `check_deadline()`, `threads`, `rollout_values(roots, depth=...)`, lazy
@@ -1169,7 +1157,7 @@ declared leg must have an outcome and a gzipped `GameEvidence` blob before
 Etude stores the match. An invalid leg keeps its null score (`eligible=False`,
 `win=None`) and retains its failure record under `failures/` when an output
 directory is set. For a working benchmark callback, see
-[the opponent-memory pilot](../experiments/opponent_memory.py).
+[the TLA trophies experiment](../experiments/tla_trophies.py).
 
 Verify the end-to-end pipeline locally on eight scripted games, then inspect
 the card table, render a self-contained HTML page, or audit the blobs by
@@ -1353,7 +1341,7 @@ it); backend selection lives in `scripts/run_value_lens.py`.
 
 ## Tactics suite
 
-The tactics suite (`manabot.tactics`) gives a CPU competency readout on
+The tactics suite (`manabot.tactics`) measures play on
 115 win-or-lose tactical positions across eleven categories, with at least
 ten positions in each. Every admitted position has a two-sided proof. In the ten
 single-world categories, any unseen villain cards are basic lands whose identities
@@ -1422,7 +1410,9 @@ uv run python -m manabot.tactics score \
 
 The command prints and writes `report.md` (header, category table, difficulty
 band table, and one row per position) and action-level `results.json` under
-`--out`. Excerpt from scoring the retained `w160l8` checkpoint at update 2000:
+`--out`. The example below comes from the retained `w160l8` checkpoint at
+update 2000. Use v0.3.4 to score the original MTG-680 v11 cohort. The current
+scorer accepts the same checkpoints as the live policy evaluator.
 
 ```markdown
 # Tactics suite
@@ -1458,11 +1448,11 @@ baseline with the same command. `random` plays 32 seeded trials per position
 and reports solved trials over all trials; the other solvers play once.
 `flat_mc` is closed-decklist flat Monte Carlo (8 sampled decks × 32 rollouts
 per decision under `UniformDeckBelief`) and is far slower than the others.
-`--workers` defaults to `4` CPU `ChildProcess` workers. Each takes the next
-unscored position when it finishes one, loads a checkpoint and enters one
-inference scope on it once, and chooses greedily by argmax over legal actions. `--backend {torch,mlx}` (default
-`torch`) chooses the float32 CPU backend that opens checkpoints; the report
-header names it after `CPU`.
+`--workers` defaults to four child processes. Each worker holds one checkpoint
+and reuses its cached card programs across positions. At each hero decision
+it reads the live board and chooses the legal action with the highest logit.
+The default `--backend torch` runs on CPU. Use `--backend mlx` for Metal on
+Apple Silicon. Both use float32. The report names the device and backend.
 
 - **Refuting villain and conversion.** The checkpoint plays hero greedily
   against a villain that never gives the game away. On single-world
@@ -1489,10 +1479,10 @@ header names it after `CPU`.
   and the solver observes the position with closed decklists. Whenever worlds
   share the same canonical hero view, the solver is
   called once and its chosen action index is applied to every world in that
-  belief. The checkpoint reads native `recent_events`. Event batch boundaries
+  belief. Scoring and the search for trap refutations and unintended wins
+  include `recent_events` when grouping hero views. Event batch boundaries
   can reveal that the opponent had a priority stop, so the win and allowed
-  prefixes must work even without those batches. Scoring and the search for
-  trap refutations and unintended wins include them. If no information-set
+  prefixes must work even without those batches. If no information-set
   strategy wins from the current belief, villain plays the
   proved belief refutation — concealing the hidden card whenever concealing
   refutes hero's play; otherwise each world uses its single-world refuting
@@ -1517,9 +1507,9 @@ header names it after `CPU`.
 - **Failures and exclusions.** Card/deck admission failures, capacity failures,
   non-finite legal logits, or a score-time villain search exceeding the admission node budget mark that
   position `failed` rather than a tactical miss, exclude it from category and
-  band means, list it in the report header, and exit non-zero. Belief and
-  decision-memory checkpoints are reported as unsupported because injected
-  positions clear prior history. Any position missing from
+  band means, list it in the report header, and exit non-zero. Scoring requires
+  all legal offers even if a checkpoint allowed a truncated action list during
+  training. Any position missing from
   `manabot/tactics/admitted.json` or carrying a stale digest is refused.
 
 ### Author and validate positions
@@ -1801,7 +1791,7 @@ JSON file's directory. Labels must be unique. Each model group needs unique
 updates, including update 0 and at least one later update.
 
 `calibrate` loads the admissions once (filtered by `--subset`, default `all`)
-and scores each checkpoint with the same CPU scorer and villain as `score`.
+and scores each checkpoint with the same scorer and villain as `score`.
 One pool of `--workers` children (default four) scores every checkpoint in
 cohort order, and `--backend` works as for `score`. It writes `results.json` with checkpoint
 digests and action-level scores and `report.md` with the comparison. Spearman
@@ -1887,8 +1877,16 @@ uv run --extra openrouter python -m manabot.verify.llm_game \
   --openrouter configs/llm/openrouter-haiku-high.json --out .runs/openrouter/game
 ```
 
-`GameConfig.opponent_checkpoint` substitutes a frozen policy for the random
-opponent, which is how Haiku 5.5 played MTG-183's final checkpoint to 51–49
+Set `GameConfig.opponent_checkpoint` to a compatible local `.safetensors`
+policy to replace the random opponent. Its seat uses the saved mana settings.
+The game stops if the policy cannot read every native offer, even with
+`action_overflow="first-legal"`. Each CPU draw uses `opponent_seed` plus the
+number of previous checkpoint decisions. The game folder records the digest,
+decision settings and card frames in `opponent.json`. Etude matches seed the
+resident policy once per game. Both paths record the chosen reference and
+timings in each checkpoint decision's `policy.json`.
+
+Historical v11 checkpoints require v0.3.4. Haiku 5.5 played MTG-183's final checkpoint to 51–49
 over 100 games at $0.37 a game
 ([Haiku versus MTG-183](../experiments/reports/haiku-mtg183.md)). Qwen3.5-9B on an L4
 won one functional game in 308 decisions with every selection valid first time
@@ -2030,7 +2028,7 @@ Any mismatch indicates a wrong ability match rather than an opaque stub.
 
 ### Search benchmark
 
-To search over determinized worlds, use a compatible v11 or Scene checkpoint
+To search over determinized worlds, use a compatible policy checkpoint
 (on Torch or Apple Silicon MLX) with `--search flat_mirror --decklists open`.
 Measure search lift against
 `--search none --decklists open` with the same checkpoint, precision, game

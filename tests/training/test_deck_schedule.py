@@ -12,7 +12,6 @@ from pydantic import ValidationError
 import pytest
 import torch
 
-from manabot.env.observation import ObservationSpace
 from manabot.policy.checkpoint import read_safetensors
 from manabot.recipes.builders import gray_ogre_self_play
 from manabot.training.deck_schedule import (
@@ -26,18 +25,12 @@ from manabot.training.deck_schedule import (
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import (
     DampedPolicyLearning,
-    IterationSchedule,
     LearnerDecisionSchedule,
 )
 from manabot.training.loops.self_play import Counts, SelfPlay
 from manabot.training.rollout.collection import StreamRootState
 from manabot.training.state.continuation import HostContinuation, read_host
-from manabot.training.state.training_setup import (
-    AdmittedSetup,
-    collection_settings,
-    resume_setup,
-)
-from managym import WORLD_SETUP, Deck
+from managym import Deck
 from tests.fixtures.self_play import latest, same_arrays, stop_after, train
 
 
@@ -56,8 +49,8 @@ def schedule() -> DeckSchedule:
     return DeckSchedule(
         groups=("ogres", "elves"),
         stages=(
-            DeckStage(name="elves", weights=(0, 4), updates=2, blend_updates=0),
-            DeckStage(name="ogres", weights=(9, 0), updates=None),
+            DeckStage(name="elves", weights=(0, 4), transitions=8),
+            DeckStage(name="ogres", weights=(9, 0), blend_transitions=40),
         ),
     )
 
@@ -80,35 +73,17 @@ def settings(schedule: DeckSchedule) -> SelfPlay:
                 entry_ids=("ogres", "elves"),
             ),
             "deck_schedule": schedule,
-            "model": base.model.model_copy(update={"world": WORLD_SETUP}),
             "learning": DampedPolicyLearning(
                 gradient="damped_policy",
-                iteration_schedule=IterationSchedule(steps=4, reference_steps=20),
+                decision_schedule=LearnerDecisionSchedule(
+                    transitions=16, reference_steps=20
+                ),
                 filter_scope="actor",
             ),
             "transitions": 2,
             "batch_closure": "exact-quota",
         }
     )
-
-
-def test_blends_normalized_targets_on_the_one_based_update_clock(
-    schedule: DeckSchedule,
-) -> None:
-    assert DeckSchedule.model_validate_json(schedule.model_dump_json()) == schedule
-    assert [active_stage(schedule, update) for update in (1, 2, 3, 20)] == [0, 0, 1, 1]
-    for update, expected in {
-        1: (0, 1),
-        2: (0, 1),
-        3: (0.1, 0.9),
-        7: (0.5, 0.5),
-        11: (0.9, 0.1),
-        12: (1, 0),
-        100: (1, 0),
-    }.items():
-        assert active_group_weights(schedule, update) == pytest.approx(expected)
-    with pytest.raises(ValueError, match="update must be positive"):
-        active_group_weights(schedule, 0)
 
 
 @pytest.mark.parametrize(
@@ -120,15 +95,15 @@ def test_blends_normalized_targets_on_the_one_based_update_clock(
         {"weights": (1, float("nan"))},
         {"weights": (1, float("inf"))},
         {"weights": (1e308, 1e308)},
-        {"updates": 0},
-        {"blend_updates": -1},
-        {"blend_updates": 3},
+        {"transitions": 0},
+        {"blend_transitions": -1},
+        {"blend_transitions": 3},
     ],
 )
 def test_rejects_invalid_stage(change: dict[str, object]) -> None:
     with pytest.raises(ValidationError):
         DeckStage.model_validate(
-            dict(name="a", weights=(1, 0), updates=2, blend_updates=2) | change
+            dict(name="a", weights=(1, 0), transitions=2, blend_transitions=2) | change
         )
 
 
@@ -176,20 +151,13 @@ def _roots(saved: RestoredState) -> list[StreamRootState]:
     return HostContinuation.model_validate_json(read_host(saved.path)).collector.streams
 
 
-@pytest.mark.parametrize("clock", ["updates", "learner_transitions"])
 def test_settled_slots_deal_next_stage_before_saving(
-    tmp_path: Path, settings: SelfPlay, schedule: DeckSchedule, clock: str
+    tmp_path: Path, settings: SelfPlay, schedule: DeckSchedule
 ) -> None:
-    if clock == "learner_transitions":
-        stages = (
-            DeckStage(name="elves", weights=(0, 1), transitions=5),
-            DeckStage(name="ogres", weights=(1, 0)),
-        )
-    else:
-        stages = (
-            DeckStage(name="elves", weights=(0, 1), updates=1, blend_updates=0),
-            DeckStage(name="ogres", weights=(1, 0), updates=None, blend_updates=0),
-        )
+    stages = (
+        DeckStage(name="elves", weights=(0, 1), transitions=5),
+        DeckStage(name="ogres", weights=(1, 0)),
+    )
     abrupt = DeckSchedule(groups=schedule.groups, stages=stages)
     complete = settings.model_copy(
         update={"batch_closure": "complete-games", "deck_schedule": abrupt}
@@ -211,7 +179,7 @@ def test_settled_slots_deal_next_stage_before_saving(
         )
 
 
-def test_resume_replays_old_deals_at_the_start_of_a_ten_update_blend(
+def test_resume_replays_old_deals_at_the_start_of_a_decision_blend(
     tmp_path: Path, settings: SelfPlay, schedule: DeckSchedule
 ) -> None:
     whole, split = tmp_path / "whole", tmp_path / "split"
@@ -249,9 +217,15 @@ def test_resume_replays_old_deals_at_the_start_of_a_ten_update_blend(
         data = read(root / "track", "test", "portable")
         for name, values in (
             ("deck_schedule/stage", [0, 0, 1, 1]),
-            ("deck_schedule/weight/ogres", [0, 0, 0.1, 0.2]),
-            ("deck_schedule/weight/elves", [1, 1, 0.9, 0.8]),
-            ("tau", [settings.learning.rates(u)[1] for u in range(1, 5)]),
+            ("deck_schedule/weight/ogres", [0, 0, 0, 0.1]),
+            ("deck_schedule/weight/elves", [1, 1, 1, 0.9]),
+            (
+                "tau",
+                [
+                    settings.learning.rates(u, learner_transitions=4 * (u - 1))[1]
+                    for u in range(1, 5)
+                ],
+            ),
         ):
             points = data.points(name, "updates")
             assert list(points.x) == [1, 2, 3, 4]
@@ -274,8 +248,8 @@ def test_mixed_blend_boundary_counts_only_played_roots_and_actual_choosers(
     schedule = DeckSchedule(
         groups=("elves", "ogres"),
         stages=(
-            DeckStage(name="elves", weights=(1, 0), updates=1, blend_updates=0),
-            DeckStage(name="ogres", weights=(0, 1), updates=None, blend_updates=2),
+            DeckStage(name="elves", weights=(1, 0), transitions=13),
+            DeckStage(name="ogres", weights=(0, 1), blend_transitions=26),
         ),
         same_group_prob=0,
     )
@@ -334,7 +308,7 @@ def test_identical_deck_entries_keep_their_scheduled_group(
     )
     schedule = DeckSchedule(
         groups=("first/group", "second"),
-        stages=(DeckStage(name="first", weights=(1, 0), updates=None),),
+        stages=(DeckStage(name="first", weights=(1, 0)),),
     )
     train(
         tmp_path,
@@ -366,20 +340,6 @@ def test_resume_refuses_added_removed_or_changed_schedule(
         assert latest(root).record.at["updates"] == 1
 
 
-def test_unbound_legacy_save_cannot_opt_into_a_schedule(settings: SelfPlay) -> None:
-    assert settings.deck_source is not None
-    setup = AdmittedSetup(
-        decks=settings.deck_source.match_config(),
-        behavior=settings.behavior,
-        collection=collection_settings(settings),
-        policy_input={"readings": {}, "buffers": {}},
-        pretrained=None,
-        teacher=None,
-    )
-    with pytest.raises(ValueError, match="collection setting deck_schedule differs"):
-        resume_setup(None, setup, ObservationSpace(settings.observation))
-
-
 @pytest.fixture
 def decisions() -> DeckSchedule:
     with warnings.catch_warnings():
@@ -396,7 +356,7 @@ def decisions() -> DeckSchedule:
 def test_completed_decisions_blend_from_the_exact_stage_boundary(
     decisions: DeckSchedule,
 ) -> None:
-    assert decisions.clock == "learner_transitions"
+    assert decisions.model_dump()["stages"][-1]["transitions"] is None
     assert DeckSchedule.model_validate_json(decisions.model_dump_json()) == decisions
     for completed, index, ogres in [
         (4, 0, 0),
@@ -405,15 +365,12 @@ def test_completed_decisions_blend_from_the_exact_stage_boundary(
         (15, 1, 1),
         (100, 1, 1),
     ]:
-        for update in (None, 1, 400):
-            assert (
-                active_stage(decisions, update, learner_transitions=completed) == index
-            )
-            assert active_group_weights(
-                decisions, update, learner_transitions=completed
-            ) == pytest.approx((ogres, 1 - ogres))
+        assert active_stage(decisions, learner_transitions=completed) == index
+        assert active_group_weights(
+            decisions, learner_transitions=completed
+        ) == pytest.approx((ogres, 1 - ogres))
     stage = stage_cohorts(decisions, learner_transitions=7)
-    assert (stage.stage_start_transitions, stage.stage_start_update) == (5, None)
+    assert stage.stage_start_transitions == 5
     assert (stage.old_groups, stage.new_groups) == ((1,), (0,))
 
 
@@ -427,11 +384,9 @@ def test_lookups_require_the_selected_clock(
         classify_cohort_rows,
     ):
         args = {"deck_groups": np.array([1])} if lookup is classify_cohort_rows else {}
-        with pytest.raises(ValueError, match="update must be positive"):
-            lookup(schedule, learner_transitions=1, **args)
         for completed in (None, -1):
             with pytest.raises(ValueError, match="learner_transitions"):
-                lookup(decisions, 1, learner_transitions=completed, **args)
+                lookup(decisions, learner_transitions=completed, **args)
 
 
 @pytest.mark.parametrize(
@@ -449,19 +404,6 @@ def test_lookups_require_the_selected_clock(
 def test_invalid_decision_stage(fields) -> None:
     with pytest.raises(ValidationError):
         DeckStage(name="elves", weights=(1,), **fields)
-
-
-def test_legacy_open_stage_and_mixed_clocks(decisions: DeckSchedule) -> None:
-    with pytest.warns(DeprecationWarning, match="0.4.0"):
-        tail = DeckStage(name="ogres", weights=(1, 0), updates=None)
-    assert tail.model_dump(mode="json") == {
-        "name": "ogres",
-        "weights": [1, 0],
-        "updates": None,
-        "blend_updates": 10,
-    }
-    with pytest.raises(ValueError, match="mix deck stage clocks"):
-        DeckSchedule(groups=decisions.groups, stages=(decisions.stages[0], tail))
 
 
 def test_decision_blend_and_probe_resume_with_the_same_baseline(

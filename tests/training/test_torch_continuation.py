@@ -15,10 +15,10 @@ import pytest
 from manabot.backends.torch import state
 from manabot.backends.torch.collection import CollectionSession
 from manabot.backends.torch.learner import Learner
-from manabot.backends.torch.policy import ActorCritic
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.infra.identity import canonical_sha256, file_sha256
 from manabot.policy.checkpoint import read_safetensors, write_safetensors
+from manabot.policy.config import PolicyConfig
 from manabot.training.loops import self_play as loop
 from manabot.training.rollout.collection import Collector
 from tests.fixtures.self_play import (
@@ -41,9 +41,7 @@ def settings() -> loop.SelfPlay:
             "transitions": 4,
             # Even four low-advantage rows must populate the saved Adam state.
             "learning": recipe.learning.model_copy(update={"filter_scope": "actor"}),
-            "model": recipe.model.model_copy(
-                update={"hidden_dim": 32, "attention_layers": 1}
-            ),
+            "policy": PolicyConfig(32, 4, 1),
         }
     )
 
@@ -52,8 +50,8 @@ def settings() -> loop.SelfPlay:
 def inspect_first_update(
     inspect: Callable[
         [
-            Learner[ActorCritic | ScenePolicy],
-            ActorCritic | ScenePolicy | None,
+            Learner[Policy],
+            Policy | None,
             Collector,
             loop.Counts,
             np.random.Generator,
@@ -67,8 +65,8 @@ def inspect_first_update(
 
     def observed(
         settings: loop.SelfPlay,
-        learner: Learner[ActorCritic | ScenePolicy],
-        ema: ActorCritic | ScenePolicy | None,
+        learner: Learner[Policy],
+        ema: Policy | None,
         collector: Collector,
         counts: loop.Counts,
         rng: np.random.Generator,
@@ -144,8 +142,8 @@ def test_torch_cuda_sampling_on_cpu(tmp_path: Path, settings: loop.SelfPlay) -> 
     sampling.write_bytes(intact)
 
     def inspect(
-        learner: Learner[ActorCritic | ScenePolicy],
-        ema: ActorCritic | ScenePolicy | None,
+        learner: Learner[Policy],
+        ema: Policy | None,
         collector: Collector,
         counts: loop.Counts,
         rng: np.random.Generator,

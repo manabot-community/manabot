@@ -8380,14 +8380,10 @@ fn next_first_main(s: &mut Scenario) {
 }
 
 fn assert_paradigm_observed(s: &Scenario, name: &str) {
-    use managym::agent::{
-        observation::Observation, observation_encoder::ObservationEncoderConfig,
-        observation_rows::InputRows, record_vocabulary::missing_program_tokens,
-    };
+    use managym::agent::{observation::Observation, record_vocabulary::missing_program_tokens};
 
     for viewer in [PlayerId(0), PlayerId(1)] {
         let observation = Observation::for_player(s.game(), viewer);
-        InputRows::read(&observation, &ObservationEncoderConfig::default()).unwrap();
         let frame = (observation.continuation.iter())
             .find(|frame| {
                 (frame.program_description.as_deref())
@@ -8674,13 +8670,9 @@ fn triggers_on_stack(s: &Scenario) -> usize {
 }
 
 fn assert_granted_trigger_observed(s: &Scenario, grantor: &str) {
-    use managym::agent::{
-        observation::Observation, observation_encoder::ObservationEncoderConfig,
-        observation_rows::InputRows,
-    };
+    use managym::agent::observation::Observation;
     for viewer in [PlayerId(0), PlayerId(1)] {
         let observation = Observation::for_player(s.game(), viewer);
-        InputRows::read(&observation, &ObservationEncoderConfig::default()).unwrap();
         let by = format!("(granted by {grantor})");
         assert!(
             (observation.stack_objects.iter()).any(|object| object

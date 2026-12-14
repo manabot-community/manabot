@@ -16,10 +16,10 @@ import numpy as np
 from pydantic import Field
 
 from manabot.belief.deck_belief import log_multinomial_orders
-from manabot.env.observation import ObservationSpace, encode_policy_batch
-from manabot.infra.config import ModelConfig, validate_training_model
+from manabot.infra.config import validate_training_head_width
 from manabot.infra.identity import StrictModel
-from manabot.policy.spans import PolicyObservation
+from manabot.policy.config import PolicyConfig
+from manabot.policy.rows import PolicyRows, PolicySpace
 import managym
 
 MAX_EXACT_STATES = 512
@@ -42,25 +42,15 @@ class HandBeliefTraining(StrictModel):
     prefixes_per_row: int = Field(default=2, ge=1)
     seed_offset: int = 40_000
 
-    def encoder_config(self, model: ModelConfig) -> ModelConfig:
-        """Retain the observation readers while selecting a compact object encoder."""
-        settings = {
-            **model.checkpoint_payload(),
-            "world": managym.WORLD_SETUP,
-            "hidden_dim": self.hidden_dim,
-            "attention_layers": self.attention_layers,
-            "num_attention_heads": self.num_attention_heads,
-            "attention_on": True,
-            "attention_feedforward_dim": None,
-            "value_aggregation": "masked_mean",
-            "value_kind": "scalar",
-            # ModelConfig requires FiLM for memory; only the playing policy builds it.
-            "policy_film": model.decision_memory != "none",
-            "focus_film": False,
-            "belief_count_buckets": 0,
-            "belief_card_vocab_size": 0,
-        }
-        return validate_training_model(ModelConfig.model_validate(settings))
+    def encoder_config(self, space: PolicySpace) -> PolicyConfig:
+        """Fit a compact, independent policy encoder to the same viewer layout."""
+        validate_training_head_width(self.hidden_dim, self.num_attention_heads)
+        return PolicyConfig(
+            width=self.hidden_dim,
+            heads=self.num_attention_heads,
+            depth=self.attention_layers,
+            card_frames=space.card_frames,
+        )
 
 
 class PublicHandConstraints(StrictModel):
@@ -217,13 +207,11 @@ class HandBelief(Protocol):
     def identity(self) -> str: ...
 
     @property
-    def decision_memory_include_own(self) -> bool | None:
-        """Required capture setting, or None if the belief does not use memory."""
-        ...
+    def observation_space(self) -> PolicySpace: ...
 
     def sample(
         self,
-        observation: managym.Observation,
+        observation: PolicyRows,
         conditions: Sequence[HandConditions],
         *,
         seed: int,
@@ -238,10 +226,10 @@ class HandPredictionModel[Encoding](Protocol):
     def identity(self) -> str | None: ...
 
     @property
-    def observation_space(self) -> ObservationSpace: ...
+    def observation_space(self) -> PolicySpace: ...
 
     def encode_for_sampling(
-        self, observation: PolicyObservation, definition_ids: np.ndarray
+        self, observation: PolicyRows, definition_ids: np.ndarray
     ) -> Encoding: ...
 
     def next_card(
@@ -264,15 +252,12 @@ class LearnedHandBelief[Encoding]:
         self.model = model
 
     @property
-    def decision_memory_include_own(self) -> bool | None:
-        config = self.model.observation_space.config
-        if config.max_decision_records or config.decision_memory_include_own:
-            return config.decision_memory_include_own
-        return None
+    def observation_space(self) -> PolicySpace:
+        return self.model.observation_space
 
     def sample(
         self,
-        observation: managym.Observation,
+        observation: PolicyRows,
         conditions: Sequence[HandConditions],
         *,
         seed: int,
@@ -280,9 +265,8 @@ class LearnedHandBelief[Encoding]:
     ) -> tuple[HandDraw, ...]:
         if check is not None:
             check()
-        rows = encode_policy_batch(self.model.observation_space, [observation])
         inputs = HandInputs.batch(conditions)
-        encoded = self.model.encode_for_sampling(rows, inputs.definition_ids)
+        encoded = self.model.encode_for_sampling(observation, inputs.definition_ids)
 
         def next_card(indices: np.ndarray, partial: np.ndarray) -> np.ndarray:
             if check is not None:

@@ -1,0 +1,216 @@
+"""Follow the attacker's split from policy offers through simultaneous damage."""
+
+import pytest
+import torch
+
+from manabot.backends.torch.policy import Policy
+from manabot.semantic.learning import TOKEN_KINDS
+from manabot.verify.modal_spells import choices
+from manabot.verify.text_observation import priority_root
+import managym
+from managym._managym import _policy_input as observe, _PolicyInput
+from managym.experience_projection import definition_names
+from tests.fixtures.input_nodes import (
+    about,
+    amount_on,
+    answer,
+    ask_terms,
+    ask_text,
+    board_nodes,
+    columns,
+    enable_messages,
+    object_in,
+    offer_edges,
+    relation,
+    word,
+)
+
+
+def blocked_attack(blocks: dict[str, tuple[str, ...]]) -> managym.Env:
+    blockers = tuple(creature for group in blocks.values() for creature in group)
+    env = priority_root((), tuple(blocks), opponent=blockers)
+    for _ in range(len(blocks) + len(blockers) + 16):
+        labels = choices(env)
+        if "assigns" in labels[0]:
+            return env
+        if "Pass priority" in labels:
+            env.step(labels.index("Pass priority"))
+        elif labels[0].startswith("Attack with "):
+            env.step(0)
+        else:
+            matches = [
+                i
+                for i, label in enumerate(labels)
+                if label.startswith("Block ")
+                and any(
+                    f"({attacker}) with " in label and label.endswith(f"({creature})")
+                    for attacker, group in blocks.items()
+                    for creature in group
+                )
+            ]
+            (block,) = matches
+            env.step(block)
+    raise AssertionError("combat failed to reach a damage split")
+
+
+def damage_offers(graph: _PolicyInput, total: int, minimum: int = 0) -> dict[int, int]:
+    assert ask_text(graph)[0] == word("variant", "Rule::CombatDamage")
+    integer = TOKEN_KINDS["integer"]
+    assert ask_terms(graph) == [(integer, total)]
+    (target,) = [
+        a.target
+        for a in graph.edges
+        if a.source == graph.ask.holder and answer(a, "target")
+    ]
+    actions = {}
+    for offer in offer_edges(graph):
+        assert offer.source == offer.target == graph.ask.holder
+        ((kind, amount),) = offer.literal
+        assert kind == integer
+        actions[amount] = offer.offered
+    assert sorted(actions) == list(range(minimum, total + 1))
+    return actions
+
+
+@pytest.mark.parametrize(
+    "order", [("Vampire Spawn", "Gray Ogre"), ("Gray Ogre", "Vampire Spawn")]
+)
+def test_regrower_preserves_each_blockers_assigned_damage(
+    order: tuple[str, str],
+) -> None:
+    env = blocked_attack({"Elvish Regrower": ("Hill Giant", "Helpful Hunter", *order)})
+    attacker = env.current_agent_index()
+    assert attacker is not None
+    names = definition_names(env)
+    graphs = []
+    branches = []
+    for first_amount in (0, 1):
+        branch = env.clone_env()
+        shares = dict(
+            zip(reversed(order), (first_amount, 1 - first_amount), strict=True)
+        )
+        for remaining, (name, amount) in zip(
+            (4, 4 - first_amount), shares.items(), strict=True
+        ):
+            graph = observe(branch)
+            actions = damage_offers(graph, remaining)
+            assert f"assigns {amount} to {name}," in choices(branch)[actions[amount]]
+            branch.step(actions[amount])
+
+        graph = observe(branch)
+        graphs.append(graph)
+        source = about(graph)
+        assert (
+            source is not None
+            and names[graph.nodes[source].definition] == "Elvish Regrower"
+        )
+        blockers = {
+            names[graph.nodes[a.source].definition]: a.source
+            for a in graph.edges
+            if a.target == source and relation(a, "Blocks")
+        }
+        assert set(blockers) == {*order, "Helpful Hunter", "Hill Giant"}
+        assigned = {
+            names[graph.nodes[a.target].definition]: amount_on(a)
+            for a in graph.edges
+            if a.source == source and answer(a, "damage")
+        }
+        assert assigned == shares
+        assert all(columns(graph, node)["damage"] == 0 for node in blockers.values())
+        actions = damage_offers(graph, 3)
+        assert any(
+            answer(edge, "target") and edge.target == blockers["Helpful Hunter"]
+            for edge in graph.edges
+        )
+        assert not any(answer(a, "defender") for a in graph.edges)
+        branches.append((branch, actions[1], shares))
+
+    # All four remaining offers are identical across the two branches. Only
+    # the source-to-recipient amounts distinguish their boards in the trunk.
+    with torch.random.fork_rng(devices=[]), torch.no_grad():
+        torch.manual_seed(609)
+        policy = Policy(32, 4).eval()
+        enable_messages(policy)
+        pair = policy.prepare_many(graphs)
+        programs = policy.encode_programs(pair[0].programs)
+        left, right = board_nodes(policy, pair, programs)
+        for name in order:
+            index = blockers[name]
+            assert not torch.equal(left[index], right[index])
+        scores = policy.forward_many(pair)
+        for (branch, action, shares), position, (logits, value) in zip(
+            branches, pair, scores, strict=True
+        ):
+            assert (
+                logits.unique().numel() == 4
+                and logits.isfinite().all()
+                and value.isfinite()
+            )
+            branch.step(position.actions[action])
+            board = branch.observation_for_player(attacker)
+            assert {
+                p.characteristics.name: p.damage for p in board.opponent_permanents
+            } == {**shares, "Hill Giant": 2}
+            assert board.opponent.life == 20
+
+
+def test_trample_remainder_reaches_the_defender() -> None:
+    env = blocked_attack({"War Mammoth": ("Llanowar Elves",)})
+    attacker = env.current_agent_index()
+    assert attacker is not None
+    graph = observe(env)
+    actions = damage_offers(graph, 3, minimum=1)
+    (defender,) = [a.target for a in graph.edges if answer(a, "defender")]
+    assert graph.nodes[defender].kind == word("NodeKind", "Player")
+    assert columns(graph, defender)["is_viewer"] == 0
+    assert any(
+        a.source == about(graph) and a.target == defender and relation(a, "Attacks")
+        for a in graph.edges
+    )
+    for amount, index in actions.items():
+        branch = env.clone_env()
+        branch.step(index)
+        assert branch.observation_for_player(attacker).opponent.life == 20 - (
+            3 - amount
+        )
+
+
+def test_second_attacker_sees_first_attackers_split() -> None:
+    blocks = {
+        "Hippo-Cows": ("Helpful Hunter",),
+        "War Mammoth": ("Llanowar Elves",),
+    }
+    power = {"Hippo-Cows": 5, "War Mammoth": 3}
+    env = blocked_attack(blocks)
+    attacker = env.current_agent_index()
+    assert attacker is not None
+    names = definition_names(env)
+    first = observe(env)
+    name = names[first.nodes[about(first)].definition]
+    env.step(damage_offers(first, power[name], minimum=1)[1])
+    second = observe(env)
+    other = names[second.nodes[about(second)].definition]
+    assert other != name
+    (previous,) = [
+        i
+        for i, node in enumerate(second.nodes)
+        if object_in(node, "permanent") and names[node.definition] == name
+    ]
+    assigned = {
+        a.target: amount_on(a)
+        for a in second.edges
+        if a.source == previous and answer(a, "damage")
+    }
+    (blocker,) = [
+        a.source for a in second.edges if a.target == previous and relation(a, "Blocks")
+    ]
+    (defender,) = [
+        a.target
+        for a in second.edges
+        if a.source == previous and relation(a, "Attacks")
+    ]
+    assert assigned == {blocker: 1, defender: power[name] - 1}
+    assert env.observation_for_player(attacker).opponent.life == 20
+    env.step(damage_offers(second, power[other], minimum=1)[1])
+    board = env.observation_for_player(attacker)
+    assert board.opponent.life == 14 and not board.opponent_permanents

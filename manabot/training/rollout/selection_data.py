@@ -3,32 +3,35 @@
 The calling recipe owns its output paths. This module records
 viewer-only policy predictions before executing semantic Commands; terminal
 outcomes enter only after the game ends. No gradients or policy updates occur.
-Rows are ordered by game, seat, then decision for same-viewer estimators.
+Rows retain command order within each game, with the chooser on every row.
 """
 
-from dataclasses import dataclass
+from contextlib import closing
 import json
 import os
 from pathlib import Path
 import tempfile
-from typing import Literal, Protocol
+from typing import TYPE_CHECKING, Literal
 
 import numpy as np
 from pydantic import ConfigDict, Field, model_validator
 
 from manabot.env.failures import ScalarCapture
 from manabot.env.match import Match
-from manabot.env.observation import ObservationSpace, encode_policy_batch
 from manabot.infra.config import MatchConfig
 from manabot.infra.files import atomic_json
 from manabot.infra.identity import canonical_sha256, file_sha256
 from manabot.infra.schema import Strict
 from manabot.model.world import validate_agent_setup
+from manabot.policy.checkpoint import read_metadata, read_policy_checkpoint
 from manabot.policy.prepare import reference_distribution
-from manabot.policy.protocol import BackendPolicy
-from manabot.policy.spans import PolicyObservation
+from manabot.policy.rows import PolicyRows
+from manabot.sim.player import encode_decisions
 import managym
-from managym.decision import Command, DecisionFrame, Observation
+from managym.decision import Command, Observation
+
+if TYPE_CHECKING:
+    from manabot.backends.torch.policy import Inference
 
 
 class SelectionGameSpec(Strict):
@@ -39,50 +42,6 @@ class SelectionGameSpec(Strict):
     action_seed: int = Field(ge=0, le=2**32 - 1)
     assignment: Literal[0, 1]
     split: Literal["development", "held_out"]
-
-
-@dataclass(frozen=True)
-class SelectionDraw:
-    """One sampled offer, its critic value and the policy mass in offer order."""
-
-    action: int
-    value: float
-    probabilities: np.ndarray  # [action capacity], zero on padding
-
-
-@dataclass(frozen=True)
-class SelectionPrediction:
-    action: int
-    value: float
-    probability: float
-    entropy: float
-    reference_kl: float
-
-
-class SelectionPredictor(Protocol):
-    """Frozen-policy numerics with an independently seeded game-local stream."""
-
-    def predict(self, encoded: PolicyObservation) -> SelectionDraw: ...
-
-
-def selection_prediction(
-    draw: SelectionDraw,
-    encoded: PolicyObservation,
-    reference: Literal["uniform", "action_type_uniform"],
-) -> SelectionPrediction:
-    """Report entropy and KL(policy || reference) in nats for the sampled decision."""
-    probabilities = draw.probabilities
-    ref = reference_distribution(encoded, reference)[0]
-    logs = np.log(np.maximum(probabilities, 1e-12))
-    return SelectionPrediction(
-        action=draw.action,
-        value=draw.value,
-        probability=float(probabilities[draw.action]),
-        entropy=float(-(probabilities * logs).sum()),
-        reference_kl=float(
-            (probabilities * (logs - np.log(np.maximum(ref, 1e-12)))).sum()
-        ),
-    )
 
 
 class FrozenRecord(Strict):
@@ -99,6 +58,35 @@ class SelectionDecision(FrozenRecord):
     action_probability: float = Field(gt=0, le=1)
     entropy: float
     reference_kl: float
+
+
+def selection_prediction(
+    encoded: PolicyRows,
+    probabilities: np.ndarray,
+    reference: Literal["uniform", "action_type_uniform"],
+    *,
+    step: int,
+    observation_identity: str,
+    action: int,
+    value: float,
+) -> SelectionDecision:
+    """Report entropy and KL(policy || reference) in nats for the sampled decision."""
+    (row,) = encoded.inputs
+    (ref,) = reference_distribution(encoded, reference)
+    logs = np.log(np.maximum(probabilities, 1e-12))
+    return SelectionDecision(
+        step=step,
+        actor=row.viewer,
+        observation_identity=observation_identity,
+        action=action,
+        action_type=int(row.action_metadata[action, 0]),
+        value=value,
+        action_probability=float(probabilities[action]),
+        entropy=float(-(probabilities * logs).sum()),
+        reference_kl=float(
+            (probabilities * (logs - np.log(np.maximum(ref, 1e-12)))).sum()
+        ),
+    )
 
 
 class SelectionGame(FrozenRecord):
@@ -139,14 +127,12 @@ class SelectionDataset(FrozenRecord):
 
 
 def collect_selection_game(
-    agent: BackendPolicy,
-    space: ObservationSpace,
+    inference: "Inference",
     match: Match,
     spec: SelectionGameSpec,
     path: Path,
     *,
     reference: Literal["uniform", "action_type_uniform"],
-    predictor: SelectionPredictor,
     max_steps: int,
 ) -> SelectionGame:
     """Retain a replayable journal, including partial evidence on cap/failure.
@@ -155,49 +141,31 @@ def collect_selection_game(
     Both seats use the same frozen model and a game-local action RNG. Forced
     native auto-resolution is not a policy row; distance counts surfaced rows.
     """
-    if agent.belief_count_buckets:
-        raise ValueError(
-            "selection collection requires ordinary observation-only policy"
-        )
-    validate_agent_setup(agent, match.to_rust())
-    env = managym.Env(
-        seed=spec.seed,
-        skip_trivial=True,
-        decision_memory=space.config.max_decision_records > 0,
-        decision_memory_include_own=space.config.decision_memory_include_own,
-    )
-    capture = ScalarCapture(
-        spec.seed,
-        True,
-        decision_memory=space.config.max_decision_records > 0,
-        decision_memory_include_own=space.config.decision_memory_include_own,
-    )
-    raw, _ = capture.reset(env, match.to_rust())
+    import torch
+
+    setup = match.to_rust()
+    validate_agent_setup(inference.policy, setup)
+    space = inference.policy.observation_space
+    generator = torch.Generator(device="cpu").manual_seed(spec.action_seed)
+    env = managym.Env(seed=spec.seed, skip_trivial=True, decision_memory=False)
+    capture = ScalarCapture(spec.seed)
     rows: list[SelectionDecision] = []
     capture.context["receipt_path"] = str(path)
     with (
+        closing(capture),
         capture.guard(),
         os.fdopen(
             os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w"
         ) as output,
     ):
+        capture.reset(env, setup)
         output.write(
             json.dumps(
                 {
                     "seed": spec.seed,
                     "match": match.config.model_dump(mode="json"),
                     "skip_trivial": True,
-                    **(
-                        {"decision_memory": False}
-                        if space.config.max_decision_records == 0
-                        and not space.config.decision_memory_include_own
-                        else {}
-                    ),
-                    **(
-                        {"decision_memory_include_own": True}
-                        if space.config.decision_memory_include_own
-                        else {}
-                    ),
+                    "decision_memory": False,
                 }
             )
             + "\n"
@@ -207,41 +175,41 @@ def collect_selection_game(
                 raise RuntimeError(
                     "selection game exceeded step cap; no terminal label"
                 )
-            actor = env.current_agent_index()
-            if actor not in (0, 1):
-                raise RuntimeError("live selection game has no actor")
-            frame = DecisionFrame.from_json(env.semantic_decision_frame_json())
-            observation = Observation.from_json(env.semantic_observation_json(actor))
-            encoded = encode_policy_batch(space, [raw])
-            if len(frame.offers) > space.config.max_actions or len(frame.offers) != len(
-                raw.action_space.actions
+            encoded = encode_decisions(space, [env])
+            (decision,) = encoded.inputs
+            observation = Observation.from_json(
+                env.semantic_observation_json(decision.viewer)
+            )
+            frame = observation.decision
+            if (
+                frame is None
+                or frame.actor != decision.viewer
+                or len(frame.offers) != decision.action_count
             ):
                 raise ValueError("selection policy cannot encode every legal offer")
-            prediction = selection_prediction(
-                predictor.predict(encoded), encoded, reference
-            )
-            action = prediction.action
-            row = SelectionDecision(
+            logits, values = inference.predict_rows(encoded)
+            probabilities = logits[0].softmax(-1)
+            action = int(torch.multinomial(probabilities, 1, generator=generator))
+            row = selection_prediction(
+                encoded,
+                probabilities.numpy(),
+                reference,
                 step=len(rows),
-                actor=actor,
                 observation_identity=observation.viewer_state_hash,
                 action=action,
-                action_type=int(raw.action_space.actions[action].action_type),
-                value=prediction.value,
-                action_probability=prediction.probability,
-                entropy=prediction.entropy,
-                reference_kl=prediction.reference_kl,
+                value=values.item(),
             )
             command = Command(
                 f"selection-{spec.seed}-{row.step}",
                 frame.revision,
                 int(frame.offers[action]["id"]),
             )
-            transition = capture.command(env, command.to_json())
+            serialized = command.to_json()
+            transition = capture.command(env, serialized)
             output.write(
                 json.dumps(
                     {
-                        "command": json.loads(command.to_json()),
+                        "command": json.loads(serialized),
                         "transition": json.loads(transition),
                         "prediction": row.model_dump(mode="json"),
                     }
@@ -250,8 +218,6 @@ def collect_selection_game(
             )
             output.flush()
             rows.append(row)
-            if not env.is_game_over():
-                raw = env.observation_for_player(env.current_agent_index())
         output.write(
             json.dumps(
                 {"winner": env.winner_index(), "state_digest": env.state_digest()}
@@ -354,38 +320,35 @@ def collect_selection(
         if saved.collection_sha256 != collection_digest:
             raise ValueError("selection output belongs to other collection inputs")
         return out
-    from manabot.backends.torch.checkpoint import load_metadata, load_policy
-    from manabot.backends.torch.collection import SelectionPredictor as TorchPredictor
-    from manabot.backends.torch.policy import ActorCritic
+    from manabot.backends.torch.checkpoint import load_policy
+    from manabot.backends.torch.runtime import preserve_rng
 
-    agent, space = load_policy(policy)
-    if not isinstance(agent, ActorCritic):
-        raise ValueError("selection diagnostics require a v11 policy")
-    out.parent.mkdir(parents=True, exist_ok=True)
-    journals = Path(tempfile.mkdtemp(prefix=f"{out.stem}-games-", dir=out.parent))
+    payload = read_metadata(policy)
+    with preserve_rng("cpu"):
+        agent, _ = load_policy(read_policy_checkpoint(policy, payload))
     base_match = Match(match)
-    payload = load_metadata(policy)
     weights = payload.get("bc", {}).get("weights")
     if weights not in {"raw", "ema"}:
         raise ValueError("selection checkpoint must identify raw or EMA weights")
     if file_sha256(policy) != digest:
         raise ValueError("selection policy changed while loading")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    journals = Path(tempfile.mkdtemp(prefix=f"{out.stem}-games-", dir=out.parent))
     games: list[SelectionGame] = []
-    for index, spec in enumerate(population):
-        journal = journals / f"{index:04d}.jsonl"
-        game = collect_selection_game(
-            agent,
-            space,
-            base_match if spec.assignment == 0 else base_match.swapped(),
-            spec,
-            journal,
-            reference=reference,
-            predictor=TorchPredictor(agent, spec.action_seed),
-            max_steps=max_steps,
-        )
-        if replay_selection_game(journal) != len(game.rows):
-            raise ValueError("selection replay decision count mismatch")
-        games.append(game)
+    with closing(agent.open_inference()) as inference:
+        for index, spec in enumerate(population):
+            journal = journals / f"{index:04d}.jsonl"
+            game = collect_selection_game(
+                inference,
+                base_match if spec.assignment == 0 else base_match.swapped(),
+                spec,
+                journal,
+                reference=reference,
+                max_steps=max_steps,
+            )
+            if replay_selection_game(journal) != len(game.rows):
+                raise ValueError("selection replay decision count mismatch")
+            games.append(game)
     dataset = SelectionDataset(
         run_id=out.parent.name,
         stage_id=out.stem,

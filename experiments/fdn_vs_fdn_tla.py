@@ -29,7 +29,7 @@ from decimal import Decimal
 from functools import cache
 import os
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from typing import Literal
 
 from etude.checkpoints import CheckpointRecord
 from etude.eval.records import (
@@ -47,19 +47,14 @@ from etude.eval.result import Emit
 from etude.jobs import (
     EvalJob,
     ExperimentState,
-    TrainingJob,
     TrainingRunSummary,
-    checkpoint_inputs_for,
 )
 from etude.records import ArtifactRef
 from etude.report import Curve, Matches, Report, Score
-from etude.spec import Input, Variable
-from etude.train.tracking import track
+from etude.spec import Input
 from pydantic import Field
 
 from experiments import tla_trophies as trophies
-from experiments.mana_taps import OBSERVATION
-from experiments.tla_frontier import learning, model
 from manabot.data import load_manifest
 from manabot.eval.batch_play import play_deals
 from manabot.eval.card_metrics import CARD_ROLLUPS
@@ -67,19 +62,11 @@ from manabot.eval.pairing import PairingSpec
 from manabot.experiment.setup import machine_setup
 from manabot.infra.identity import StrictModel, canonical_sha256
 from manabot.pools import Pool, PoolCorpus, PoolSplit
-from manabot.recipes.builders import REFERENCE_UPDATES
 from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.sim.registration import EvalPrecision
-from manabot.training.decks import UniformDecks
-from manabot.training.learning import IterationSchedule, Kickstart
 from manabot.training.panels import ML, PERF
 from manabot.training.report import behaviour_curves, head_to_head
-from manabot.training.state.game_errors import GameErrorPolicy
 import managym
-
-if TYPE_CHECKING:
-    from manabot.training.loops.self_play import SelfPlay
-
 
 ROOT = Path(__file__).resolve().parents[1]
 FDN_POOLS = "experiments/data/mtg540/pools-v1/corpus.json"
@@ -88,13 +75,8 @@ TLA_POOLS = trophies.POOLS
 type Population = Literal["fdn", "tla"]
 POPULATIONS: tuple[Population, Population] = ("fdn", "tla")
 
-SEED = 40902
 UPDATES = 800
-SCHEDULE_STEPS = 2_000
-CHECKPOINT_EVERY = 100
-TAU_SCALE = 0.1
-KICKSTART_POLICY_WEIGHT = 0.2
-KICKSTART_FADE_UPDATES = 400
+
 
 BASE_DEALS = range(32)
 EXTRA_DEALS = range(32, 160)
@@ -130,9 +112,6 @@ ARMS: tuple[Arm, ...] = (
     Arm("fdn-only", "FDN only (w160l8, kickstarted)", ("fdn",)),
     Arm("fdn-tla", "FDN + TLA (w160l8, kickstarted)", ("fdn", "tla")),
 )
-ARMS_BY_NAME: dict[str, Arm] = {arm.name: arm for arm in ARMS}
-
-
 # -- Frozen pool corpora ------------------------------------------------------
 
 
@@ -166,165 +145,7 @@ def playable(population: Population, split: PoolSplit) -> tuple[Pool, ...]:
     )
 
 
-def training_deck_source(populations: Sequence[Population]) -> UniformDecks:
-    decks: list[managym.Deck] = []
-    entry_ids: list[str] = []
-    for population in populations:
-        for pool in playable(population, "train"):
-            decks.append(trophies.deck(pool))
-            entry_ids.append(f"{population}:{pool.id}")
-    return UniformDecks(
-        decks=tuple(decks),
-        entry_ids=tuple(entry_ids),
-        sampling="uniform-independent-v1",
-        decklists="closed",
-    )
-
-
-# -- Training -----------------------------------------------------------------
-
-
-class Config(StrictModel):
-    arm: Literal["fdn-only", "fdn-tla"]
-    updates: int
-    schedule_steps: int = SCHEDULE_STEPS
-    tau_scale: float = TAU_SCALE
-    teacher_policy_weight: float = KICKSTART_POLICY_WEIGHT
-    teacher_value_weight: float = Field(
-        default=0.0, exclude_if=lambda value: value == 0.0
-    )
-    fade_updates: int = KICKSTART_FADE_UPDATES
-    kickstart_schedule: Literal["linear", "cosine"] = Field(
-        default="linear", exclude_if=lambda value: value == "linear"
-    )
-    threads: int = 2
-    workers: Literal[1, 2, 4] = 4
-    streams: int = 256
-    rows: int = 512
-    checkpoint_every: int = CHECKPOINT_EVERY
-    device: Literal["cuda", "cpu"] = "cuda"
-
-
-def settings(config: Config, *, teacher: Path | None = None) -> SelfPlay:
-    from manabot.training.loops.self_play import SelfPlay
-
-    arm = ARMS_BY_NAME[config.arm]
-    local = config.device == "cpu"
-    return SelfPlay(
-        deck_source=training_deck_source(arm.populations),
-        observation=OBSERVATION,
-        model=model("w160l8").model_copy(
-            update={"focus_film": True, "stream_norm": True}
-        ),
-        learning=learning("w64").model_copy(
-            update={
-                "tau_scale": config.tau_scale,
-                "iteration_schedule": IterationSchedule(
-                    steps=config.schedule_steps,
-                    reference_steps=REFERENCE_UPDATES,
-                ),
-                "kickstart": Kickstart(
-                    policy_weight=config.teacher_policy_weight,
-                    value_weight=config.teacher_value_weight,
-                    schedule=config.kickstart_schedule,
-                    fade_updates=config.fade_updates,
-                ),
-            }
-        ),
-        behavior="current-self",
-        device=config.device,
-        streams=config.streams,
-        threads=config.threads,
-        transitions=1 if local else 64,
-        workers=config.workers,
-        precision="float32",
-        bootstrap_rows=config.rows,
-        learner_rows=config.rows,
-        teacher=teacher,
-        checkpoint_every=config.checkpoint_every,
-        checkpoint_weights="raw",
-        game_errors=GameErrorPolicy(
-            threshold=0.25,
-            window=100,
-            warmup=100,
-            max_game_actions=40_000,
-            recover_capacity=True,
-        ),
-    )
-
-
-def train(config: Config) -> None:
-    from manabot.training.loops.self_play import CLOCKS, self_play
-
-    with track(clocks=CLOCKS, config=config) as run:
-        self_play(settings(config, teacher=run.input("teacher")), run, updates=config.updates)
-
-
-def training_jobs(
-    revision: str | None = None,
-    updates: int = UPDATES,
-    schedule_steps: int = SCHEDULE_STEPS,
-    fade_updates: int = KICKSTART_FADE_UPDATES,
-    hours: float = 36.0,
-    usd_per_run: float = 10.50,
-    attempts: int = 6,
-    threads: int = 2,
-    workers: Literal[1, 2, 4] = 4,
-    streams: int = 256,
-    rows: int = 512,
-    checkpoint_every: int = CHECKPOINT_EVERY,
-) -> list[TrainingJob]:
-    """Two paired kickstarted w160l8 runs (`fdn-only` and `fdn-tla`) for one 2-slot L4."""
-    env = tuple(
-        Variable(name=name, value=str(threads))
-        for name in ("OMP_NUM_THREADS", "MKL_NUM_THREADS")
-    )
-    teacher_inputs = checkpoint_inputs_for(TEACHER, "teacher")
-    jobs: list[TrainingJob] = []
-    for arm in ARMS:
-        corpus_inputs = tuple(corpus_input(pop) for pop in arm.populations)
-        jobs.append(
-            TrainingJob(
-                name=arm.name,
-                train=train,
-                config=Config(
-                    arm=arm.name,  # type: ignore[arg-type]
-                    updates=updates,
-                    schedule_steps=schedule_steps,
-                    fade_updates=fade_updates,
-                    threads=threads,
-                    workers=workers,
-                    streams=streams,
-                    rows=rows,
-                    checkpoint_every=checkpoint_every,
-                ),
-                smoke=Config(
-                    arm=arm.name,  # type: ignore[arg-type]
-                    updates=2,
-                    schedule_steps=schedule_steps,
-                    fade_updates=1,
-                    device="cpu",
-                    threads=1,
-                    workers=1,
-                    streams=2,
-                    rows=64,
-                    checkpoint_every=1,
-                ),
-                environment=env,
-                seeds=(SEED,),
-                repo=str(ROOT),
-                revision=revision,
-                setup=machine_setup(" --extra artifacts"),
-                inputs=(*corpus_inputs, *teacher_inputs),
-                extras=("artifacts",),
-                max_hours=hours,
-                max_usd=Decimal(str(usd_per_run)),
-                max_attempts=attempts,
-            )
-        )
-    return jobs
-
-
+# The pinned kickstart teacher requires the original v11 training revision.
 # -- Evaluation ---------------------------------------------------------------
 
 
@@ -478,9 +299,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
         if "updates" in c.at
     }
     has_real_checkpoints = any(
-        c.at.get("updates", 0) >= 100
-        for run in state.runs
-        for c in run.checkpoints
+        c.at.get("updates", 0) >= 100 for run in state.runs for c in run.checkpoints
     )
 
     base_jobs: list[EvalJob] = []
@@ -523,9 +342,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
                 )
 
             # 2. Both arms vs frozen TLA teacher anchor (u200, u400, u600, u800; u800 +128 extra).
-            teacher_ckpts = [
-                c for c in ckpts if c.at.get("updates") in TEACHER_UPDATES
-            ]
+            teacher_ckpts = [c for c in ckpts if c.at.get("updates") in TEACHER_UPDATES]
             if teacher_ckpts:
                 base_jobs.append(
                     _eval_job(
@@ -561,9 +378,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
             # 3. Half-training self-improvement on FDN held-out (u200..u800 vs u/2).
             if population == "fdn":
                 trained_u = {
-                    int(c.at["updates"])
-                    for c in ckpts
-                    if c.at.get("updates", 0) > 0
+                    int(c.at["updates"]) for c in ckpts if c.at.get("updates", 0) > 0
                 }
                 half_ckpts = [
                     c
@@ -588,9 +403,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
                     )
 
         # 4. Head-to-head: fdn-tla vs fdn-only at matched updates (u100..u800; u800 +128 extra).
-        fdn_tla_ckpts = [
-            c for run in runs_by_arm["fdn-tla"] for c in run.checkpoints
-        ]
+        fdn_tla_ckpts = [c for run in runs_by_arm["fdn-tla"] for c in run.checkpoints]
         matched = [
             c
             for c in fdn_tla_ckpts
@@ -661,8 +474,14 @@ def report() -> Report:
         clock="updates",
         score=Score(table="plays", value="score", reference=0.5, range=(0.0, 1.0)),
         evals=(
-            Curve(title="FDN held-out: score against native-v4 heuristic", matches=fdn_heur),
-            Curve(title="TLA held-out: score against native-v4 heuristic", matches=tla_heur),
+            Curve(
+                title="FDN held-out: score against native-v4 heuristic",
+                matches=fdn_heur,
+            ),
+            Curve(
+                title="TLA held-out: score against native-v4 heuristic",
+                matches=tla_heur,
+            ),
             head_to_head(
                 "FDN held-out: FDN+TLA vs FDN-only (equal updates)",
                 (*_h2h_seatings("fdn", BASE_DEALS), *_h2h_seatings("fdn", EXTRA_DEALS)),
@@ -671,8 +490,14 @@ def report() -> Report:
                 "TLA held-out: FDN+TLA vs FDN-only (equal updates)",
                 (*_h2h_seatings("tla", BASE_DEALS), *_h2h_seatings("tla", EXTRA_DEALS)),
             ),
-            Curve(title="FDN held-out: score against frozen TLA teacher", matches=fdn_teacher),
-            Curve(title="TLA held-out: score against frozen TLA teacher", matches=tla_teacher),
+            Curve(
+                title="FDN held-out: score against frozen TLA teacher",
+                matches=fdn_teacher,
+            ),
+            Curve(
+                title="TLA held-out: score against frozen TLA teacher",
+                matches=tla_teacher,
+            ),
             head_to_head(
                 "FDN held-out: against itself at half its updates",
                 _half_seatings("fdn"),

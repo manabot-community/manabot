@@ -2,13 +2,11 @@
 
 from dataclasses import replace
 from pathlib import Path
-from typing import Literal
 
 import numpy as np
 import pytest
 
 from experiments.search_sweep import (
-    CHAMPION_CHECKPOINT,
     GPU_CHECKPOINT,
     BenchConfig,
     Budget,
@@ -20,15 +18,7 @@ from experiments.search_sweep import (
     report,
     score_prefix,
     seatings,
-    training_jobs,
 )
-from manabot.backends.torch import placement
-from manabot.backends.torch.policy import ActorCritic
-from manabot.infra.profiler import ForwardMetrics, Profiler
-from manabot.policy.checkpoint import PolicyCheckpoint
-from manabot.policy.inference import HostForward, InferenceLayout
-from manabot.sim import policy_provider
-from manabot.sim.registration import EvalPrecision
 from managym.search import regularized_update
 from tests.fixtures.search_checkpoint import write_search_checkpoint
 
@@ -105,33 +95,7 @@ def test_finalists_share_deals_and_checkpoint_with_distinct_match_keys() -> None
             assert not base.config
 
 
-def test_benchmark_jobs_bind_checkpoints_budgets_and_flame_report() -> None:
-    jobs = training_jobs()
-    assert [job.name for job in jobs] == [
-        "ataraxos-w64",
-        "ataraxos-w64-compact",
-        "ataraxos-w384l8-paired",
-    ]
-    checkpoints = [GPU_CHECKPOINT, GPU_CHECKPOINT, CHAMPION_CHECKPOINT]
-    for job, checkpoint in zip(jobs, checkpoints, strict=True):
-        assert job.inputs[0].name == "policy"
-        assert job.inputs[0].sha256 == checkpoint.artifact.sha256
-        assert job.smoke is not None
-    compact, champion = jobs[1:]
-    assert "compare_forward_rows" not in compact.config.model_dump()
-    assert champion.config.compare_forward_rows == 256
-    assert champion.config.compare_repeats == 3
-    assert (
-        champion.config.model_copy(
-            update={
-                "compare_forward_rows": compact.config.compare_forward_rows,
-                "compare_repeats": compact.config.compare_repeats,
-            }
-        )
-        == compact.config
-    )
-    assert champion.config.compare_baseline
-    assert champion.config.bucketed_shapes and champion.config.live_tokens
+def test_search_report_includes_flame_timings() -> None:
     page = report()
     assert any(panel.kind == "flame" and panel.prefix == "time/" for panel in page.perf)
 
@@ -155,9 +119,7 @@ def test_cpu_benchmark_times_the_real_rollout(
         assert row.stepping_seconds == pytest.approx(
             phases[f"{rollout}/step"] + phases[f"{rollout}/load/step"]
         )
-        assert row.encoding_seconds == pytest.approx(
-            phases[f"{rollout}/encode"] + phases[f"{rollout}/load/encode"]
-        )
+        assert row.encoding_seconds == pytest.approx(phases[f"{rollout}/encode"])
         for phase in (
             "load",
             "step",
@@ -177,47 +139,3 @@ def test_cpu_benchmark_times_the_real_rollout(
             if name.rpartition("/")[0] == rollout
         )
         assert children <= phases[rollout] <= phases["time/search"] <= row.seconds
-
-
-def test_cuda_benchmark_binds_compaction_in_the_policy_and_evaluator(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    checkpoint = tmp_path / "search.safetensors"
-    write_search_checkpoint(checkpoint)
-    load_forward = placement.load_forward
-
-    def load_on_cpu(
-        path: Path | PolicyCheckpoint,
-        precision: EvalPrecision,
-        device_name: Literal["cpu", "cuda", "mps"],
-        *,
-        compiled: bool,
-        profiler: Profiler,
-        metrics: ForwardMetrics | None,
-    ) -> tuple[ActorCritic, HostForward]:
-        assert device_name == "cuda"
-        assert compiled
-        return load_forward(path, precision, "cpu", profiler=profiler, metrics=metrics)
-
-    def select_cuda(*, checkpoints: tuple[Path, ...]) -> Literal["cuda"]:
-        assert checkpoints == (checkpoint,)
-        return "cuda"
-
-    monkeypatch.setattr(policy_provider, "baseline_device", select_cuda)
-    monkeypatch.setattr(placement, "load_forward", load_on_cpu)
-    with open_session(checkpoint) as (compact, compact_session):
-        assert compact.runner == compact_session.runner_identity
-        assert compact.runner == policy_provider.runner_identity(
-            "cuda",
-            "float32",
-            InferenceLayout.fastest("cuda", attention_on=True, rows=1),
-        )
-    with open_session(checkpoint, layout=InferenceLayout.PADDED) as (
-        padded,
-        padded_session,
-    ):
-        assert padded.runner == padded_session.runner_identity
-        assert padded.runner == policy_provider.runner_identity(
-            "cuda", "float32", InferenceLayout.PADDED
-        )
-    assert padded.id != compact.id

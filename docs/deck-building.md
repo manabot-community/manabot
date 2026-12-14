@@ -5,7 +5,7 @@ of those cards a deck may use. A build is one deck being made from one pool,
 one card at a time:
 
 ```python
-from manabot import managym
+import managym
 
 pool = managym.CardPool({"Llanowar Elves": 6})  # The cards available.
 limited = managym.format.Limited()               # The rules, for any pool.
@@ -83,7 +83,7 @@ embedding already uses.
 import json
 
 import numpy as np
-from manabot import managym
+import managym
 
 limited = managym.format.Limited()
 names = [d["name"] for d in json.loads(managym.card_definitions_json())]
@@ -414,7 +414,7 @@ Load its splits, check legality against the set's Limited format, and filter to
 pools the installed engine can play:
 
 ```python
-from manabot import managym
+import managym
 from manabot.recipes.limited_pools import (
     POPULATIONS,
     deck,
@@ -507,10 +507,11 @@ Add `decklists="closed"` to train without either player knowing the other's
 list, or `decklists="mixed"` for a seeded 50/50 per-game draw; the default is open
 ([closed training](../manabot/README.md#closed-decklists)).
 
-Limited games outgrow the default observation capacities; a run on these decks
-stops with a typed capacity error within its first few dozen games. Copy
-`OBSERVATION` and the `game_errors` policy (with `recover_capacity=True`) of
-[`experiments/tla_frontier.py`](../experiments/tla_frontier.py).
+For Limited self-play the [TLA recipe](../manabot/recipes/tla_trophy.py)
+uses `DecisionSettings(max_actions=64, action_overflow="first-legal")`.
+This keeps the first 64 native offers at a wide decision. For strict
+coverage, use `action_overflow="error"` and inspect any
+[capacity failures](training.md#game-failures).
 
 ### Deriving and publishing
 

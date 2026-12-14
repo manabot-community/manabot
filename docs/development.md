@@ -159,7 +159,7 @@ diff. The common Rust routes appear below.
 | Printing records (`printings/*.tsv`) | Printing and catalog tests and Oracle rulings guard |
 | Collation data (`collation/*.json`) | Catalog tests |
 | Rules, game state, shared card or token code, test support | All card targets, plus representative Rust or Python checks where CI selects them |
-| Observation rows, encoding, history, effects or vocabulary | Native observation and card observability tests, named-layout and capacity checks. Effect projection and vocabulary also select Python effect-token and admission tests. |
+| Policy inputs, history, effects or vocabulary | Native policy graph and card observability tests, offer capacity checks and checkpoint admission. |
 | Vector or snapshot handling | Vector slot-load or replay-divergence tests and the corresponding Python checks |
 | A Cargo-tested example | The example with its required features. Curated inputs select `bench_search` and `bench_layers`. Engine `benchmark_*.rs` modules select every tested example requiring `benchmark`. |
 | Clone allocation test or its shared engine inputs | The named allocation test, alongside ordinary checks for shared inputs |
@@ -269,9 +269,8 @@ including semantic-kernel conformance, and focused browser interactions. Also:
 - A world or manifest change also needs `tests/academy/test_learn_setup.py`
   (its Learn fixture pins manifest and state digests) and
   `uv run --extra dev pytest tests/model/ -q` (checkpoint loading, the
-  [pinned pilots](#pinned-pilots) and refusals by column, key and input
-  version). [manabot/AGENTS.md](../manabot/AGENTS.md) lists the arena-admission and monitoring suite for world
-  or observation-shape changes.
+  [pinned pilots](#pinned-pilots) and refusals for incompatible node columns,
+  word keys and architectures).
 - Trigger-order browser cases need the test-only ASGI root in
   `academy/ui/playwright.release.config.ts`. After building the frontend, run
   `npm --prefix academy/ui run test:e2e -- --config playwright.release.config.ts trigger-order.spec.ts`
@@ -286,30 +285,20 @@ learner state and native streams at the saved update boundary.
 Changes to observation encoding or action selection also require
 `uv run --extra dev pytest tests/env/test_observation.py tests/training/test_action_cutoff.py tests/verify/test_native_buffer_capacities.py -q`.
 Collector or batch-closure changes also require
-`uv run --extra dev --extra artifacts --extra reports pytest tests/training/test_batch_closure.py tests/training/test_collection.py tests/model/test_layer_input.py tests/semantic/test_elemental_world.py -q`.
+`uv run --extra dev --extra artifacts --extra reports pytest tests/training/test_batch_closure.py tests/training/test_collection.py tests/model/test_prepare_rows.py tests/semantic/test_elemental_world.py -q`.
 Fixtures asserting exact transition counts must explicitly select
 `batch_closure="exact-quota"` (and `learning_seats="one"` when asserting the
 rectangular `[transitions, streams]` shape; two-seat exact quota packs
 `streams × transitions` rows into `[rows, 1]` with explicit trajectory spans);
 whole-game closure treats the transition quota as a minimum.
-The native encoder is the only one, so an observation change is written once
-in `managym/src/agent/` with a directed test that asserts its named columns or
-rows on a constructed position, and its `observability.rs` entry. Python
-names a column it reads by its native name (`column("facts", "value")` in
-`manabot/env/observation.py`), and `ObservationSpace` takes every shape from
-its native `layout`, so moving or widening a column needs no
-Python edit; renaming one fails the import. Run
-`uv run --extra dev pytest tests/env/test_named_observation_layout.py -q`
-after changing the layout. Action overflow is checked at the
-public encoder boundary, before the retained action list reaches row encoding.
+For a viewer-visible change, check the viewer's `Observation` and its
+`observability.rs` witness. For a policy input change, project the same
+position through `managym/src/policy_input/` and assert the named node
+fields or offer edges. `PolicySpace` applies the decision's action limit
+before projecting the graph.
 For changes to effects, runtime projections or token registrations, run the
 debug emission, exhaustive witness and Python admission checks in the
 [effect vocabulary guide](../managym/cards/tests/cards/README.md#effect-vocabulary-checks).
-Changes to retained execution or its record vocabulary
-also require
-`uv run --extra dev pytest tests/model/test_record_coverage.py -q` after rebuilding
-the native extension. This bounded sweep checks that emitted execution tokens
-have catalog rows, including decisions reached through changed game paths.
 
 **Local-update search.** Run `tests/sim/test_local_update.py`,
 `tests/sim/test_local_update_sampling.py` and
@@ -321,7 +310,7 @@ a remote host, defer the game-based cases to that job explicitly.
 and native frontier encoding against full evidence: the same roots and seeds
 must choose identical Commands and write identical tensors. It also checks that
 v3 receipts and registrations omitting `rollout_evidence` still read as full
-evidence. A change to `managym.encode_observation_batch` also runs
+evidence. A change to `PolicySpace.encode` also runs
 `tests/env/test_observation.py` and the debug native suite.
 Inspect collector fixtures before selecting laptop-safe model tests:
 `open_collector` defaults to `batch_closure="complete-games"`, so even
@@ -366,8 +355,7 @@ installed entry point.
 
 Check changed Python modules and type stubs with
 `uv run --extra dev ruff check --fix <paths>` and
-`uv run --extra dev ruff format <paths>`. Include moved `.pyi` files: the
-compatibility stub is part of the public package surface.
+`uv run --extra dev ruff format <paths>`. Include moved `.pyi` files in both checks.
 
 **Published library API.** After changing any of the fifteen published `manabot`
 modules ([Library API](../manabot/README.md#library-api)) or
@@ -383,10 +371,10 @@ For non-breaking additions on the current `0.Y.x` line, update
 [Patch-clean main](#patch-clean-main) for breaking changes and minor rollovers.
 
 **Policy backends.** Update, policy-input, or backend changes need
-`uv run --extra dev --extra evaluation python -m pytest tests/model/test_torch_backend_protocol.py tests/model/test_torch_container_load.py tests/model/test_prepare_rows.py tests/model/test_mlx_backend.py tests/eval/test_etude_agents.py tests/test_package_boundaries.py -q`.
+`uv run --extra dev --extra evaluation python -m pytest tests/model/test_policy_checkpoint.py tests/model/test_policy_container.py tests/model/test_prepare_rows.py tests/model/test_mlx_backend.py tests/eval/test_etude_agents.py tests/test_package_boundaries.py -q`.
 MLX cases skip where `mlx` is unavailable; run them on Apple Silicon with
 `--extra mlx` to verify MLX Metal forward parity (`float32` and `bfloat16`),
-`ModelConfig` field classification, and unsupported-checkpoint fallback to MPS.
+both card layouts and hosted checkpoint loading.
 
 **Loopflow workflows.** With `lf` installed, run
 `uv run python scripts/check_loopflow_workflows.py` for graph/skill changes.
@@ -571,7 +559,7 @@ uv run --extra dev pytest tests/infra/test_check_scryfall.py tests/infra/test_ca
 uv run --no-project python scripts/rulings_census.py --set <set>
 uv run --no-project python scripts/judge_qa_census.py check
 uv run --extra dev pytest tests/semantic/test_text_observation.py -k "label or every_observed_field" -q
-uv run --extra dev pytest tests/model/test_input_scales.py -q
+uv run --extra dev pytest tests/model/test_input_readings.py -q
 ```
 
 For a cross-set change, omit `--set` to audit the whole catalog. Report the
@@ -791,76 +779,38 @@ GitHub API errors appear as warnings in the log and summary.
 
 ## Pinned pilots
 
-One small trained `v11` player is committed under
-`tests/fixtures/pinned_pilot/v11/`, with one recorded game: its seed and decks,
-the action taken at every decision and the player's action probabilities there.
-The pilot received one SGD update on an opening decision and was saved on main
-at `44f76fe987`. `tests/model/test_pinned_pilot.py` (Integration) loads it
-through `load_checkpoint`, replays the recorded actions on the current tree and
-compares. Earlier v9/v10 checkpoints (such as frontier Small u1952) are verified
-from `v0.2.6`. A change that would alter what a stored player computes fails,
-and the failure names the layer:
+The current pilot lives in `tests/fixtures/pinned_pilot/v04/`. It is a
+width-16, two-head, two-layer Transformer policy written at `fedd0aced1`
+with seed 353. It received one CPU SGD step at learning rate 0.01 on the
+opening decision, minimizing negative log probability of the first offer
+plus squared error against value +1. The game uses the seed and decks of
+the original v11 pilot. Keep `tests/fixtures/pinned_pilot/v11/` unchanged.
+The last release that can play it is v0.3.4.
 
-```text
-FAILED test_pinned_pilot.py::test_recorded_game
-  the loader refused pilot.safetensors: unexplained record_name key 5779523629;
-  classify it in managym/src/cards/token_renames.rs
-```
-
-```text
-FAILED test_pinned_pilot.py::test_recorded_game
-  the game replays; policy changed at decision 14
-  (maximum probability difference 0.031, chosen-action rank 1 -> 2).
-```
-
-```text
-FAILED test_pinned_pilot.py::test_recorded_game
-  decision 22: the legal actions changed.
-```
-
-The replay checks the acting seat, the ordered offers and their focus before
-using a recorded index. It also checks the winner and the player-column
-prefix the model reads, including columns that were zero throughout this game.
-The save/load regression in `tests/model/test_checkpoint_binding.py` also
-checks that appended card, stack, action, history and decklist columns preserve the
-saved pilot’s logits and value after it is loaded and exported again. The
-vocabulary regression (`test_checkpoint_token_vocabulary_binds`) loads every
-`tests/fixtures/checkpoint-vocabulary-*.json` file, binds its
-`record_token_keys` against the running catalog, and checks that its
-`record_name_keys` remain live or classified in
-[`managym/src/cards/token_renames.rs`](../managym/src/cards/token_renames.rs).
-Whenever a current experiment reads a checkpoint — a champion, warm-fork
-anchor, or evaluation baseline — add its key tables under
-`tests/fixtures/checkpoint-vocabulary-*.json` alongside the
-[TLA champion u800 fixture](../tests/fixtures/checkpoint-vocabulary-tla-fdn-champion-u800.json),
-recording `checkpoint`, `writer_revision`, `decision_memory`,
-`record_token_keys`, and `record_name_keys`, then verify it binds:
+`tests/model/test_pinned_pilot.py` verifies the checkpoint digest and
+loads the current pilot on CPU. Before each recorded action, it checks the
+chooser, ordered legal offers and their focus. It compares the probabilities
+and signed value within 1e-5, checks the chosen action's rank and verifies
+the final winner. The test also checks that loading the v11 pilot names
+its last compatible reader.
 
 ```bash
-uv run python -m pytest tests/model/test_checkpoint_binding.py -k vocabulary -q
+uv run --no-sync python -m pytest tests/model/test_pinned_pilot.py -q
 ```
 
-Probabilities agree within 1e-5 and the chosen action keeps its rank; bit
-equality across Linux and macOS is not claimed.
-
-There are two ways to pass. If the change forgot something, add it: the
-[rename table](observation-and-model.md#the-rename-table) entry, or append the
-new column instead of inserting it. A change to how the model reads a column
-belongs in the rule for fresh models
-([how the network reads a column](observation-and-model.md#how-the-network-reads-a-column));
-the pilots record no readings, so they replay unchanged. If the change means to alter what stored
-players compute (a rules fix reaching the recorded game, a corrected encoder
-column), declare it:
+A loader refusal points to the [checkpoint contract](observation-and-model.md#what-a-checkpoint-is-bound-to).
+A changed legal action points to a difference in the game or its projection.
+If the game replays and predictions differ, check the input columns, word
+bindings and model computation. When a deliberate rules or policy change
+requires a new recording, explain the change and run
 
 ```bash
 uv run python scripts/pinned_pilot.py record --reason "<what changed and why>"
 ```
 
-This rewrites the recordings on the current tree with the reason and commit in
-their headers, as `managym/perf/baseline.json` carries its reference's reason.
-The pilots' weights never change. The recordings' git history is the list of
+This updates only `v04/game.json`, including the reason and revision.
+Recording refuses changed weights. The history of the recording tracks
 declared breaks for [cross-revision comparisons](evaluation.md#comparing-measurements-across-revisions).
-For a pilot the loader refuses, fix the named incompatibility before recording.
 
 ## Engine performance budget
 
@@ -1275,9 +1225,8 @@ should stay measured is a constructed stress state (`counted-tap`,
 One release contains two PyPI distributions at the same `X.Y.Z` version:
 `managym`, the native engine and its Python API, and `manabot`, the Python
 training library and clients. `manabot` requires `managym==X.Y.Z`.
-`import managym` owns the engine; `manabot.managym` remains a compatibility
-alias when `manabot` is installed. One `vX.Y.Z` tag builds and publishes both;
-neither package has an independent release cadence. The Python projects and
+Import the engine with `import managym`. One `vX.Y.Z` tag builds and publishes both packages.
+Neither package has an independent release cadence. The Python projects and
 Rust workspace crates share that version, checked before building. The first
 public release, before this split, is
 [0.2.0](https://pypi.org/project/manabot/0.2.0/). Package versions do not replace
@@ -1399,7 +1348,10 @@ both `BREAKING` changes and `DEPRECATED_REMOVED` drops. Once `pyproject.toml`
 advances to the next minor line (for example `0.3.0`), plain `record` accepts
 dropping entries that were already `deprecated: true` on `0.2.x`, advances
 `line`, and clears prior `breaks`, while still refusing non-deprecated breaks
-unless `--allow-break --reason "<why>"` is passed explicitly.
+unless `--allow-break --reason "<why>"` is passed explicitly. When revising an
+unpublished API already recorded on a branch, pass `--baseline <base-ref>` (for
+example `origin/main` or the prior release tag) so unpublished symbols are not
+recorded as breaks.
 
 ### Build and verify
 
@@ -1466,7 +1418,10 @@ uv run --no-project --python /tmp/manabot-release-venv/bin/python manabot-releas
 The training smoke checks one shared engine behind both import paths, catalog
 binding, gradients, a CPU update on the native lethal-target fixture, and the
 installed historical Academy extension, policy provider registration and compatible
-discovery of the checkpoint just trained. This bounded fixture
+discovery of the checkpoint just trained. When a release removes or changes
+persisted training settings, also verify resume on a copy of an explicit save
+written by the prior published release without mutating the original or
+weakening digest checks. This bounded fixture
 does not certify the default training recipe's completion time. Repeat in a separate environment with
 3.12 and its wheel. `release.yml` covers both interpreters on Linux and macOS,
 then installs and imports the optional extras. Consumer checks run outside the

@@ -1,27 +1,27 @@
-"""Shared-effect capacity and parity across native observation surfaces."""
+"""Public effects, their durations and their exact sources on both viewer paths."""
 
 from collections import Counter
-from collections.abc import Iterator
 import json
 from pathlib import Path
 
-import numpy as np
 import pytest
 
-from manabot.env.observation import (
-    ObservationSpace,
-    column,
-    step_buffers,
-)
-from manabot.infra.config import ObservationConfig
-from manabot.policy.prepare import record_word
+from manabot.policy.rows import PolicySpace, step_buffers
 from manabot.semantic.text_observation import capture_text_decision
 from manabot.verify.text_observation import reset_to_first_main
 import managym
-from managym.experience_projection import serialize_observation
+from managym._managym import _policy_input
+from managym.experience_projection import definition_names, serialize_observation
 from managym.recording import GameInputs
 from tests.current_capacity import capacity_position
-from tests.fixtures.observation_rows import observation_arrays, vector_arrays
+from tests.fixtures.input_nodes import (
+    columns,
+    object_in,
+    offer_edges,
+    printing,
+    relation,
+    word,
+)
 from tests.fixtures.representation import (
     _resolve_stack,
     _submit_offer,
@@ -29,24 +29,6 @@ from tests.fixtures.representation import (
     aged_grant_root,
     source_effect_root,
 )
-
-
-def _permanent_rows(
-    obs: managym.Observation,
-) -> Iterator[tuple[int, int, managym.Permanent]]:
-    for side, permanents in enumerate((obs.agent_permanents, obs.opponent_permanents)):
-        for slot, permanent in enumerate(permanents):
-            yield side, slot, permanent
-
-
-def _permanent_index(config: ObservationConfig, side: int, slot: int) -> int:
-    """Zero-based object index of a v11 permanent row: players, cards, then permanents."""
-    return (
-        2
-        + 2 * config.max_cards_per_player
-        + side * config.max_permanents_per_player
-        + slot
-    )
 
 
 @pytest.mark.parametrize("fragments", (140, 270))
@@ -61,16 +43,14 @@ def test_controlled_drill_prefix_admits_shared_effects(
     scalar = managym.Env(seed=game.seed, skip_trivial=True)
     scalar_obs, _ = scalar.reset(players)
     assert scalar_obs.decklists_closed is closed
-    space = ObservationSpace()
+    space = PolicySpace()
     vector = managym.VectorEnv(
         num_envs=1,
         seed=game.seed,
         skip_trivial=True,
     )
-    vector.set_observation_layout(step_buffers(1), layout=space.layout)
-    ((vector_obs, _),) = vector.reset_all(players)
-    assert vector_obs.decklists_closed is closed
-    vector.reset_seeds_into_buffers([game.seed])
+    vector.set_step_outcomes(step_buffers(1))
+    vector.reset_each_into_buffers([players], seeds=[game.seed])
     assert scalar.observation_for_player(0).decklists_closed is closed
     assert vector.current_player_configs()[0].decklists == (
         "closed" if closed else "open"
@@ -84,7 +64,7 @@ def test_controlled_drill_prefix_admits_shared_effects(
     )
     acting_observation, *_ = scalar.step(game.actions[-1])
     vector.step_into_buffers([game.actions[-1]])
-    published = vector_arrays(space, vector.observation_rows())
+    assert space.read(vector, [True], "error").tables() == space.encode(scalar).tables()
     actor = scalar.current_agent_index()
     assert actor is not None
     for viewer in (0, 1):
@@ -98,25 +78,19 @@ def test_controlled_drill_prefix_admits_shared_effects(
         assert len(obs.shared_effects) == payloads
         assert sum(len(record.members) for record in obs.shared_effects) == memberships
         assert all(len(record.effect.keywords) == 2 for record in obs.shared_effects)
-        encoded = observation_arrays(space, obs)
+        graph = _policy_input(scalar, viewer=viewer)
+        assert sum(relation(e, "Affects") for e in graph.edges) == memberships
         if closed:
             assert not obs.opponent.main_counts
-            assert not encoded["decklists"][1].any()
-        if viewer == actor:
-            for key in encoded:
-                np.testing.assert_array_equal(
-                    encoded[key], published[key][0], err_msg=key
-                )
-        assert np.count_nonzero(encoded["effects"][:, -1]) == payloads
-        assert np.count_nonzero(encoded["effect_members"][:, 0]) == memberships
-        # Shared effects are effect rows, never per-object effect facts.
-        assert not (encoded["facts"][:, 1] == 6).any()
+            assert not any(
+                object_in(n, "pool") and not columns(graph, i)["viewer_owns"]
+                for i, n in enumerate(graph.nodes)
+            )
 
 
 def test_source_dependent_shared_transport_has_exact_public_join() -> None:
     env = source_effect_root()
-    config = ObservationConfig()
-    space = ObservationSpace(config)
+    names = definition_names(env)
     for viewer in (0, 1):
         obs = env.observation_for_player(viewer)
         assert obs.shared_effects is not None
@@ -126,19 +100,18 @@ def test_source_dependent_shared_transport_has_exact_public_join() -> None:
             if record.effect.duration == "WhileYouControlSource"
         )
         assert record.source is not None and record.source.incarnation is not None
-        encoded = observation_arrays(space, obs)
-        row = encoded["effects"][
-            encoded["effects"][:, column("effects", "valid")] == 1
-        ][0]
-        assert row[column("effects", "duration")] == 3
-        # The source join is the one-based index of the source's permanent row.
-        side, slot = next(
-            (side, slot)
-            for side, slot, permanent in _permanent_rows(obs)
-            if permanent.id == record.source.object_id
-        )
+        graph = _policy_input(env, viewer=viewer)
+        [affected] = [e for e in graph.edges if relation(e, "Affects")]
+        [source] = [
+            e.target
+            for e in graph.edges
+            if e.source == affected.source and relation(e, "Source")
+        ]
+        assert printing(names, graph, source) == "Ty Lee, Chi Blocker"
+        assert printing(names, graph, affected.target) == "Gray Ogre"
         assert (
-            row[column("effects", "source")] == _permanent_index(config, side, slot) + 1
+            word("variant", "EffectDuration::WhileYouControlSource")
+            in graph.nodes[affected.source].programs[0]
         )
 
 
@@ -146,13 +119,6 @@ def test_source_dependent_shared_transport_has_exact_public_join() -> None:
 def test_exile_cast_replays_keep_the_mana_grant_during_payment(run: str) -> None:
     fixture = Path(__file__).parents[1] / "fixtures" / "emrakul-exile-cast-replays.json"
     game = GameInputs.model_validate(json.loads(fixture.read_text())[run])
-    config = ObservationConfig(
-        max_cards_per_player=128,
-        max_permanents_per_player=96,
-        max_actions=64,
-        action_overflow="first-legal",
-    )
-    space = ObservationSpace(config)
     vector = managym.VectorEnv(
         num_envs=1,
         seed=game.seed,
@@ -160,13 +126,12 @@ def test_exile_cast_replays_keep_the_mana_grant_during_payment(run: str) -> None
         decision_memory=game.decision_memory,
         threads=1,
     )
-    vector.set_observation_layout(
-        step_buffers(1), layout=space.layout, action_overflow=config.action_overflow
-    )
+    vector.set_step_outcomes(step_buffers(1))
     vector.reset_each_into_buffers([game.setup()], seeds=[game.seed])
     assert game.committed == len(game.actions) - 1
     for action in game.actions:
-        vector.step_isolated_into_buffers([action], [True], True)
+        assert isinstance(action, int)
+        vector.step_isolated_into_buffers([action], [True])
 
     (obs,) = vector.decision_observations([True])
     assert obs is not None
@@ -187,36 +152,68 @@ def test_exile_cast_replays_keep_the_mana_grant_during_payment(run: str) -> None
         and "{C}{C}" in action.description
     ]
 
-    rows = vector_arrays(space, vector.observation_rows())
-    effects = rows["effects"][0]
-    (row,) = effects[effects[:, column("effects", "duration")] == 5]
-    stack_start = 2 + 2 * (
-        config.max_cards_per_player + config.max_permanents_per_player
-    )
-    assert row[column("effects", "source")] == stack_start + 1
-    vector.step_isolated_into_buffers([tap_land], [True], True)
+    [snapshot] = vector.snapshot_slots([True])
+    assert snapshot is not None
+    env = snapshot.restore()
+    space = PolicySpace()
+    assert space.read(vector, [True], "error").tables() == space.encode(env).tables()
+    for viewer in (0, 1):
+        graph = _policy_input(env, viewer=viewer)
+        [grant_edge] = [
+            e
+            for e in graph.edges
+            if relation(e, "Affects")
+            and word("variant", "EffectDuration::UntilSourceCastFromExile")
+            in graph.nodes[e.source].programs[0]
+        ]
+        [source] = [
+            e.target
+            for e in graph.edges
+            if e.source == grant_edge.source and relation(e, "Source")
+        ]
+        assert columns(graph, source)["stack_depth"] == 1
+        assert (
+            printing(definition_names(env), graph, source) == spell.characteristics.name
+        )
+        if viewer == env.current_agent_index():
+            assert grant_edge.target == offer_edges(graph)[tap_land].target
+    vector.step_isolated_into_buffers([tap_land], [True])
     assert "game_error" not in vector.get_last_info()[0]
 
 
-def _history(env: managym.Env, viewer: int) -> np.ndarray:
-    """The viewer's valid public history v1 rows."""
-    encoded = observation_arrays(
-        ObservationSpace(ObservationConfig(policy_history_version=1)),
-        env.observation_for_player(viewer),
-    )
-    return encoded["events"][encoded["events_valid"] == 1]
+def _history(env: managym.Env, viewer: int) -> list[dict]:
+    # The games allocate different public IDs. Preserve repeated references within each window.
+    history = json.loads(env.observation_for_player(viewer).toJSON())["policy_history"]
+    ids: dict[int, int] = {}
+    for event in history:
+        for ref in (event["source"], event["target"]):
+            if isinstance(ref, dict) and "Card" in ref:
+                card = ref["Card"]
+                if card["context_id"] is not None:
+                    card["context_id"] = ids.setdefault(card["context_id"], len(ids))
+    return history
 
 
-def _effect_durations(env: managym.Env, viewer: int) -> set[float]:
-    headers = observation_arrays(
-        ObservationSpace(), env.observation_for_player(viewer)
-    )["effects"]
-    valid = headers[:, column("effects", "valid")] == 1
-    return set(headers[valid, column("effects", "duration")].tolist())
+def _effect_durations(env: managym.Env, viewer: int) -> set[str]:
+    graph = _policy_input(env, viewer=viewer)
+    durations = {
+        record.effect.duration
+        for record in env.observation_for_player(viewer).shared_effects
+    }
+    programs = [
+        graph.nodes[e.source].programs[0] for e in graph.edges if relation(e, "Affects")
+    ]
+    assert len(programs) == len(durations)
+    for duration in durations:
+        assert any(
+            word("variant", f"EffectDuration::{duration}") in program
+            for program in programs
+        )
+    return durations
 
 
 def test_effect_older_than_history_window_survives_only_in_current_state() -> None:
-    """History cannot say which grant cleanup will end; effect headers can.
+    """Only the current effect programs retain the duration after history rolls over.
 
     The roots differ in payload and target as well as duration, so this shows
     only that the window cannot separate them. Equal effective state with
@@ -225,22 +222,22 @@ def test_effect_older_than_history_window_survives_only_in_current_state() -> No
     """
     end_of_turn = aged_grant_root("EndOfTurn", fill=False)
     indefinite = aged_grant_root("Indefinite", fill=False)
-    assert not np.array_equal(_history(end_of_turn, 0), _history(indefinite, 0))
+    assert _history(end_of_turn, 0) != _history(indefinite, 0)
 
     end_of_turn = aged_grant_root("EndOfTurn")
     indefinite = aged_grant_root("Indefinite")
     for viewer in (0, 1):
         window = _history(end_of_turn, viewer)
-        assert window.shape[0] == 32
-        np.testing.assert_array_equal(window, _history(indefinite, viewer))
-        assert _effect_durations(end_of_turn, viewer) == {1.0}
-        assert _effect_durations(indefinite, viewer) == {2.0}
+        assert len(window) == 32
+        assert window == _history(indefinite, viewer)
+        assert _effect_durations(end_of_turn, viewer) == {"EndOfTurn"}
+        assert _effect_durations(indefinite, viewer) == {"Indefinite"}
 
     advance_to_next_turn(end_of_turn)
     advance_to_next_turn(indefinite)
     for viewer in (0, 1):
         assert _effect_durations(end_of_turn, viewer) == set()
-        assert _effect_durations(indefinite, viewer) == {2.0}
+        assert _effect_durations(indefinite, viewer) == {"Indefinite"}
 
 
 def _keyword_order_root() -> managym.Env:
@@ -290,13 +287,15 @@ def _keyword_order_root() -> managym.Env:
     return env
 
 
-def _assert_drake_projection(
-    obs: managym.Observation, space: ObservationSpace, flying: bool
-) -> None:
-    ((side, slot, drake),) = [
-        (side, slot, permanent)
-        for side, slot, permanent in _permanent_rows(obs)
-        if permanent.characteristics.name == "Wind Drake"
+def _assert_drake_projection(env: managym.Env, viewer: int, flying: bool) -> None:
+    obs = env.observation_for_player(viewer)
+    [(side, drake)] = [
+        (side, p)
+        for side, permanents in enumerate(
+            (obs.agent_permanents, obs.opponent_permanents)
+        )
+        for p in permanents
+        if p.characteristics.name == "Wind Drake"
     ]
     assert drake.characteristics.keywords.flying is flying
     side_name = ("agent", "opponent")[side]
@@ -307,17 +306,19 @@ def _assert_drake_projection(
     )
     assert ("flying" in projected.get("keywords", [])) is flying
 
-    encoded = observation_arrays(space, obs)
-    table = f"{side_name}_permanents"
-    assert encoded[table][slot, column(table, "flying")] == int(flying)
-    headers = encoded["effects"]
-    live = headers[headers[:, column("effects", "valid")] == 1]
+    graph = _policy_input(env, viewer=viewer, card_frames=True)
+    names = definition_names(env)
+    [target] = [
+        i
+        for i, node in enumerate(graph.nodes)
+        if object_in(node, "permanent") and names.get(node.definition) == "Wind Drake"
+    ]
+    assert columns(graph, target)["flying"] == int(flying)
+    live = [e for e in graph.edges if relation(e, "Affects") and e.target == target]
     assert obs.shared_effects is not None
     assert len(obs.shared_effects) == len(live) == int(not flying)
     if flying:
         assert "effects" not in projected
-        assert not encoded["effect_details"].any()
-        assert not encoded["effect_members"].any()
         return
 
     (record,) = obs.shared_effects
@@ -329,25 +330,11 @@ def _assert_drake_projection(
     assert record.effect.duration == effect["duration"] == "EndOfTurn"
     assert effect["timestamp"] == record.effect.timestamp
 
-    (header,) = live
-    assert record_word(header, column("effects", "modification_high")) == (
-        managym.catalog_token_value("Modification::LoseKeywords") & 0xFFFFFFFF
-    )
-    assert header[column("effects", "duration")] == 1
-    assert (
-        header[column("effects", "detail_count")]
-        == header[column("effects", "member_count")]
-        == 1
-    )
-    detail = encoded["effect_details"][int(header[column("effects", "detail_offset")])]
-    assert detail[column("effect_details", "kind")] == 1  # Keyword
-    assert record_word(detail, column("effect_details", "value_high")) == (
-        managym.catalog_token_value("flying") & 0xFFFFFFFF
-    )
-    target = encoded["effect_members"][int(header[column("effects", "member_offset")])]
-    assert target[column("effect_members", "object")] == (
-        _permanent_index(space.config, side, slot) + 1
-    )
+    [edge] = live
+    [program] = graph.nodes[edge.source].programs
+    assert word("variant", "Modification::LoseKeywords") in program
+    assert word("variant", "EffectDuration::EndOfTurn") in program
+    assert word("variant", "Keyword::flying") in program
 
 
 def _assert_drake_text(env: managym.Env, flying: bool) -> None:
@@ -373,11 +360,10 @@ def _assert_drake_text(env: managym.Env, flying: bool) -> None:
 
 def test_flying_loss_and_cleanup_agree_across_projections() -> None:
     env = _keyword_order_root()
-    space = ObservationSpace()
 
     def check(*, flying: bool) -> None:
         for viewer in (0, 1):
-            _assert_drake_projection(env.observation_for_player(viewer), space, flying)
+            _assert_drake_projection(env, viewer, flying)
         _assert_drake_text(env, flying)
 
     check(flying=False)
@@ -390,58 +376,16 @@ def test_historical_projection_cannot_invent_shared_provenance() -> None:
     payload = json.loads(env.observation_for_player(0).toJSON())
     payload.pop("shared_effects")
     old = managym.Observation.from_json(json.dumps(payload))
-    with pytest.raises(ValueError, match="provenance"):
-        observation_arrays(ObservationSpace(), old)
+    assert old.shared_effects is None
     assert "shared_effects" not in json.loads(old.toJSON())
-
-
-@pytest.mark.parametrize("field", ("effects", "effect_details", "effect_members"))
-def test_shared_transport_rejects_each_capacity_without_truncation(field: str) -> None:
-    limit = 4
-    space = ObservationSpace(ObservationConfig(**{f"max_{field}": limit}))
-    assert space.shapes[field][0] == limit
-    env = source_effect_root()
-    payload = json.loads(env.observation_for_player(0).toJSON())
-    record = payload["shared_effects"][0]
-    if field == "effects":
-        payload["shared_effects"] = [record] * (limit + 1)
-    elif field == "effect_details":
-        record["effect"]["subtypes"] = ["Ally"] * (limit + 1)
-    else:
-        record["members"] = [record["members"][0]] * (limit + 1)
-    obs = managym.Observation.from_json(json.dumps(payload))
-    with pytest.raises(
-        managym.ObservationCapacity,
-        match=f"observation capacity exceeded: {field} {limit + 1} > {limit}",
-    ):
-        observation_arrays(space, obs)
-
-
-def test_shared_payload_preserves_absence_zero_duration_and_every_detail() -> None:
-    env = source_effect_root()
-    payload = json.loads(env.observation_for_player(0).toJSON())
-    record = payload["shared_effects"][0]
-    effect = record["effect"]
-    effect.pop("power", None)
-    effect.update(
-        toughness=0,
-        amount=3,
-        keywords=["Flying", "Hexproof"],
-        subtypes=["Ally", "Bird"],
-        color="Red",
-    )
-    obs = managym.Observation.from_json(json.dumps(payload))
-    native = observation_arrays(ObservationSpace(), obs)
-    np.testing.assert_array_equal(native["effects"][0, 5:9], [0, 1, 1, 3])
-    assert native["effects"][0, 14] == 5
-    np.testing.assert_array_equal(native["effect_details"][:5, 0], [1, 1, 2, 2, 3])
 
 
 def test_shared_capture_and_text_ignore_hidden_hand_permutations() -> None:
     env = source_effect_root()
     viewer = env.current_agent_index()
     assert viewer is not None
-    space = ObservationSpace()
+    space = PolicySpace()
+    expected = space.encode(env).tables()
     original = capture_text_decision(env)
     assert "exact source" in original.text and "timestamp rank" in original.text
     assert original.text.count("Effect 1:") == 1
@@ -454,9 +398,5 @@ def test_shared_capture_and_text_ignore_hidden_hand_permutations() -> None:
         decision = capture_text_decision(branch)
         assert decision.text == original.text
         assert decision.capture_json == original.capture_json
-        determinized = observation_arrays(space, branch.observation_for_player(viewer))
-        for key, expected in observation_arrays(
-            space, env.observation_for_player(viewer)
-        ).items():
-            np.testing.assert_array_equal(expected, determinized[key], err_msg=key)
+        assert space.encode(branch).tables() == expected
     assert changed > 0

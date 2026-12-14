@@ -9,20 +9,24 @@ import pytest
 import torch
 
 from manabot.backends.torch.arrays import from_numpy, to_numpy
-from manabot.backends.torch.checkpoint import assemble, load_checkpoint, save_checkpoint
+from manabot.backends.torch.checkpoint import (
+    load_policy,
+    restore_policy,
+    save_policy,
+)
 from manabot.backends.torch.learner import Learner
-from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.policy import Policy
 from manabot.backends.torch.precision import validate_precision
 from manabot.backends.torch.rl import NumericalError
 from manabot.backends.torch.state import adam_state, load_adam
 from manabot.env.match import Match
-from manabot.env.observation import ObservationSpace
 from manabot.infra.config import (
     MatchConfig,
-    ModelConfig,
     cuda_bf16_model_supported,
 )
 from manabot.policy.checkpoint import PolicyCheckpoint
+from manabot.policy.config import PolicyConfig
+from manabot.policy.rows import PolicySpace
 from manabot.training.learning import (
     DampedPolicyLearning,
     recommended_training_precision,
@@ -35,15 +39,15 @@ from tests.fixtures.self_play import captured_rollout
 
 
 def test_checkpoint_admission_restores_training_mode(tmp_path: Path) -> None:
-    space = ObservationSpace()
-    path = tmp_path / "policy.pt"
-    save_checkpoint(
-        ActorCritic(space, ModelConfig(hidden_dim=8, num_attention_heads=2)),
+    space = PolicySpace()
+    path = tmp_path / "policy.safetensors"
+    save_policy(
+        Policy(8, 2, depth=1, space=space),
         space,
         path,
         player_configs=Match(MatchConfig()).to_rust(),
     )
-    admitted, _ = load_checkpoint(str(path))
+    admitted, _ = load_policy(str(path))
     assert not admitted.training
     learner = Learner(admitted, "cpu", minibatch_rows=2)
     assert all(module.training for module in learner.agent.modules())
@@ -54,53 +58,48 @@ def test_checkpoint_admission_restores_training_mode(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("device", "model", "expected"),
     [
-        # CUDA torch requires attention_on, hidden_dim >= 160, and 8-aligned heads.
+        # CUDA torch requires width >= 160, and 8-aligned heads.
         (
             "cuda",
-            ModelConfig(hidden_dim=160, num_attention_heads=5),
+            PolicyConfig(depth=1, width=160, heads=5),
             "bf16",
         ),
         (
             "cuda",
-            ModelConfig(hidden_dim=192, num_attention_heads=8),
+            PolicyConfig(depth=1, width=192, heads=8),
             "bf16",
         ),
         (
             "cuda",
-            ModelConfig(hidden_dim=256, num_attention_heads=8),
+            PolicyConfig(depth=1, width=256, heads=8),
             "bf16",
         ),
         (
             "cuda",
-            ModelConfig(hidden_dim=160, num_attention_heads=8),
+            PolicyConfig(depth=1, width=160, heads=8),
             "float32",
         ),
         (
             "cuda",
-            ModelConfig(hidden_dim=128, num_attention_heads=4),
-            "float32",
-        ),
-        (
-            "cuda",
-            ModelConfig(hidden_dim=160, num_attention_heads=5, attention_on=False),
+            PolicyConfig(depth=1, width=128, heads=4),
             "float32",
         ),
         # Torch MPS and CPU stay float32.
         (
             "mps",
-            ModelConfig(hidden_dim=256, num_attention_heads=8),
+            PolicyConfig(depth=1, width=256, heads=8),
             "float32",
         ),
         (
             "cpu",
-            ModelConfig(hidden_dim=256, num_attention_heads=8),
+            PolicyConfig(depth=1, width=256, heads=8),
             "float32",
         ),
     ],
 )
 def test_recommended_training_precision(
     device: Literal["cpu", "mps", "cuda"],
-    model: ModelConfig,
+    model: PolicyConfig,
     expected: str,
 ) -> None:
     assert recommended_training_precision(device, model) == expected
@@ -122,9 +121,9 @@ def test_validate_precision_checks_cuda_bf16_support(
 def test_load_adam_restores_and_steps_unfused_and_fused_optimizers(
     fused: bool,
 ) -> None:
-    space = ObservationSpace()
-    model = ModelConfig(hidden_dim=8, num_attention_heads=2)
-    source = Learner(ActorCritic(space, model), "cpu", minibatch_rows=2)
+    space = PolicySpace()
+    model = PolicyConfig(depth=1, width=8, heads=2)
+    source = Learner(Policy.from_config(model, space=space), "cpu", minibatch_rows=2)
     source_params = list(source.agent.parameters())
     loss = sum(p.square().sum() for p in source_params)
     loss.backward()
@@ -132,7 +131,7 @@ def test_load_adam_restores_and_steps_unfused_and_fused_optimizers(
     source.optimizer.zero_grad(set_to_none=True)
     saved = adam_state(source, step=1)
 
-    target = Learner(ActorCritic(space, model), "cpu", minibatch_rows=2)
+    target = Learner(Policy.from_config(model, space=space), "cpu", minibatch_rows=2)
     target_params = list(target.agent.parameters())
     target.optimizer = torch.optim.Adam(target_params, lr=2.5e-4, eps=1e-5, fused=fused)
     load_adam(target, saved)
@@ -152,16 +151,16 @@ def test_load_adam_restores_and_steps_unfused_and_fused_optimizers(
 
 
 def test_load_adam_places_step_per_parameter_group() -> None:
-    space = ObservationSpace()
-    model = ModelConfig(hidden_dim=8, num_attention_heads=2)
-    source = Learner(ActorCritic(space, model), "cpu", minibatch_rows=2)
+    space = PolicySpace()
+    model = PolicyConfig(depth=1, width=8, heads=2)
+    source = Learner(Policy.from_config(model, space=space), "cpu", minibatch_rows=2)
     loss = sum(p.square().sum() for p in source.agent.parameters())
     loss.backward()
     source.optimizer.step()
     saved = adam_state(source, step=1)
 
     device = "mps" if torch.backends.mps.is_available() else "cpu"
-    target = Learner(ActorCritic(space, model), device, minibatch_rows=2)
+    target = Learner(Policy.from_config(model, space=space), device, minibatch_rows=2)
     params = list(target.agent.parameters())
     first_group = params[: len(params) // 2]
     second_group = params[len(params) // 2 :]
@@ -186,21 +185,25 @@ def test_load_adam_places_step_per_parameter_group() -> None:
 
 
 def test_learner_defaults_fused_adam_by_device() -> None:
-    space = ObservationSpace()
-    model = ModelConfig(hidden_dim=8, num_attention_heads=2)
-    cpu_learner = Learner(ActorCritic(space, model), "cpu", minibatch_rows=2)
+    space = PolicySpace()
+    model = PolicyConfig(depth=1, width=8, heads=2)
+    cpu_learner = Learner(
+        Policy.from_config(model, space=space), "cpu", minibatch_rows=2
+    )
     assert cpu_learner.optimizer.param_groups[0]["fused"] is False
 
     if not torch.backends.mps.is_available():
         pytest.skip("MPS not available")
 
-    mps_learner = Learner(ActorCritic(space, model), "mps", minibatch_rows=2)
+    mps_learner = Learner(
+        Policy.from_config(model, space=space), "mps", minibatch_rows=2
+    )
     assert mps_learner.optimizer.param_groups[0]["fused"] is True
     loss = sum(p.square().sum() for p in mps_learner.agent.parameters())
     loss.backward()
     mps_learner.optimizer.step()
     saved = adam_state(mps_learner, step=1)
-    reloaded = Learner(ActorCritic(space, model), "mps", minibatch_rows=2)
+    reloaded = Learner(Policy.from_config(model, space=space), "mps", minibatch_rows=2)
     load_adam(reloaded, saved)
     step_loss = sum(p.square().sum() for p in reloaded.agent.parameters())
     step_loss.backward()
@@ -211,7 +214,10 @@ def test_learner_defaults_fused_adam_by_device() -> None:
     )
 
     unfused = Learner(
-        ActorCritic(space, model), "mps", minibatch_rows=2, fused_adam=False
+        Policy.from_config(model, space=space),
+        "mps",
+        minibatch_rows=2,
+        fused_adam=False,
     )
     assert unfused.optimizer.param_groups[0]["fused"] is False
 
@@ -267,7 +273,7 @@ def test_actor_filtered_penalty_matches_its_reported_value(
     weights, batch = captured
     # Fresh policy logits are near uniform. Increase their spread so the
     # comparison exercises a KL penalty above float32 cancellation noise.
-    policy_readout = "policy_head.2.weight"
+    policy_readout = "score.2.weight"
     weights = replace(
         weights,
         parameters={
@@ -281,7 +287,7 @@ def test_actor_filtered_penalty_matches_its_reported_value(
             update={"filter_scope": "actor", term: coefficient}
         )
         learner = Learner(
-            assemble(weights),
+            restore_policy(weights),
             "cpu",
             minibatch_rows=batch.actions.size,
             execution_rows=2,

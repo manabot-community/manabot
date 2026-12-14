@@ -26,9 +26,6 @@ from etude.hardware import Accelerator, detect_accelerator
 from etude.records import ArtifactRef
 from pydantic import TypeAdapter
 
-from experiments.mana_taps import OBSERVATION
-from experiments.tla_frontier import model
-from manabot.env.observation import ObservationSpace
 from manabot.eval.agent_loader import (
     EVAL_DEVICES,
     EvalTarget,
@@ -36,7 +33,6 @@ from manabot.eval.agent_loader import (
     select_device,
     validate_eval_precision,
 )
-from manabot.eval.agents import match_checkpoints
 from manabot.eval.batch_play import BatchReport, combine_reports, play_deals
 from manabot.eval.pairing import PairingSpec
 from manabot.eval.tla_trophy_deals import (
@@ -56,11 +52,9 @@ from manabot.eval.workers import (
 from manabot.infra.files import atomic_json
 from manabot.infra.identity import file_sha256
 from manabot.infra.provenance import source_bundle_sha256
-from manabot.policy.checkpoint import read_container, read_metadata
-from manabot.policy.inference import InferenceLayout
+from manabot.policy.checkpoint import read_policy_checkpoint
+from manabot.policy.config import PolicyConfig
 from manabot.recipes.tla_trophy_pools import corpus_input, corpus_path, read_pools
-from manabot.scene.checkpoint import read_scene_checkpoint, scene_family
-from manabot.scene.config import SceneConfig
 from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.sim.registration import EvalPrecision
 import managym
@@ -71,27 +65,16 @@ SLOTS_ENV = "MANABOT_EVAL_THROUGHPUT_SLOTS"
 REPLAY_WORKERS_ENV = "MANABOT_EVAL_THROUGHPUT_REPLAY_WORKERS"
 
 
-def random_checkpoint(
-    path: Path, width: int, heads: int = 8, *, template: Path | None = None
-) -> None:
-    """Generate seeded weights, optionally keeping another policy's input contract."""
+def random_checkpoint(path: Path, width: int) -> None:
+    """Generate the seeded eight-layer policy used by the timing smoke."""
     import torch
 
-    from manabot.backends.torch.checkpoint import save_checkpoint
-    from manabot.backends.torch.policy import ActorCritic
+    from manabot.backends.torch.checkpoint import save_policy
+    from manabot.backends.torch.policy import Policy
 
     torch.manual_seed(RANDOM_SEED)
-    if template is None:
-        space, config, readings = ObservationSpace(OBSERVATION), model("w160l8"), None
-    else:
-        source = read_container(template)
-        space, config, readings = source.space, source.model, source.readings
-    policy = ActorCritic(
-        space,
-        config.model_copy(update={"hidden_dim": width, "num_attention_heads": heads}),
-        readings=readings,
-    )
-    save_checkpoint(policy, space, path, player_configs=None)
+    policy = Policy.from_config(PolicyConfig(width, heads=8, depth=8))
+    save_policy(policy, policy.observation_space, path, player_configs=None)
 
 
 def checkpoint_ref(path: Path, experiment: str) -> CheckpointRef:
@@ -178,9 +161,7 @@ def play_sweep(matches: Sequence[Match], emit: Emit) -> None:
         replay_workers=int(os.environ.get(REPLAY_WORKERS_ENV, REPLAY_WORKERS)),
     )
     worker = os.environ.get("ETUDE_EVAL_WORKER_INDEX", str(os.getpid()))
-    # All deals in the sweep seat the same checkpoint.
-    checkpoints = match_checkpoints(matches[0]) if matches else ()
-    wave = ManagedWave(worker, select_device(checkpoints=checkpoints), report, games)
+    wave = ManagedWave(worker, select_device(), report, games)
     path = Path(os.environ["ETUDE_OUTPUT_DIR"]) / "workers" / f"{uuid4().hex}.json"
     path.parent.mkdir(exist_ok=True)
     atomic_json(path, TypeAdapter(ManagedWave).dump_python(wave, mode="json"))
@@ -206,9 +187,7 @@ def managed_reports(out: Path, deals: int) -> tuple[EvalTarget, list[BatchReport
     return devices.pop(), reports, games
 
 
-def select_managed_device(
-    device: EvalTarget | None, *, checkpoints: tuple[Path, ...] = ()
-) -> EvalTarget:
+def select_managed_device(device: EvalTarget | None) -> EvalTarget:
     """Resolve precision against the same checkpoint lane Etude will open."""
     detected = detect_accelerator()
     lane = detected.kind if isinstance(detected, Accelerator) else "cpu"
@@ -218,7 +197,7 @@ def select_managed_device(
             f"--device {device} is outside Etude's {lane} lane "
             f"(expected {' or '.join(allowed)})"
         )
-    return select_device(device, etude_device=lane, checkpoints=checkpoints)
+    return select_device(device, etude_device=lane)
 
 
 def throughput_environment(corpus_sha256: str, precision: EvalPrecision) -> Environment:
@@ -286,7 +265,6 @@ def run_vector(
     workers: int,
     slots: int,
     replay_workers: int,
-    layout: InferenceLayout | None = None,
     profile_inference: bool = False,
 ) -> tuple[float, list[BatchReport], int]:
     specs = local_pairings(matches)
@@ -312,7 +290,6 @@ def run_vector(
         slots=slots,
         output_dir=out,
         replay_workers=replay_workers,
-        layout=layout,
         profile_inference=profile_inference,
     ) as play:
         reports = play(matches, emit, lambda match: specs[match.key])
@@ -399,11 +376,6 @@ def main() -> None:
     parser.add_argument("--slots", type=int, help="slots per vector")
     parser.add_argument("--replay-workers", type=int)
     parser.add_argument(
-        "--layout",
-        choices=("padded",),
-        help="use full observation capacities as a reference for vector evaluation",
-    )
-    parser.add_argument(
         "--profile-inference",
         action="store_true",
         help="record per-worker forward phases and synchronize CUDA for diagnostics",
@@ -422,7 +394,7 @@ def main() -> None:
         help="disjoint held-out pool pairs (default: 128)",
     )
     policy = parser.add_mutually_exclusive_group()
-    policy.add_argument("--checkpoint", type=Path, help="local v11 or Scene policy")
+    policy.add_argument("--checkpoint", type=Path, help="local policy checkpoint")
     policy.add_argument("--random-width", type=int, choices=(160, 384), default=384)
     args = parser.parse_args()
     if args.workers is not None:
@@ -445,25 +417,18 @@ def main() -> None:
         parser.error(f"--checkpoint {args.checkpoint} is not a file")
     try:
         select = select_managed_device if args.runner == "managed" else select_device
-        checkpoints = (args.checkpoint,) if args.checkpoint is not None else ()
-        device = select(args.device, checkpoints=checkpoints)
+        device = select(args.device)
         if args.precision != "auto":
             validate_eval_precision(device, args.precision)
     except ValueError as error:
         parser.error(str(error))
-    if args.runner != "vector" and (args.layout is not None or args.profile_inference):
-        parser.error("inference comparisons and profiling require --runner vector")
+    if args.runner != "vector" and args.profile_inference:
+        parser.error("inference profiling requires --runner vector")
     path = args.checkpoint
     checkpoint = None
     if path is not None:
         try:
-            record = read_metadata(path)
-            if scene_family(record):
-                if args.layout is not None:
-                    parser.error("--layout padded requires a v11 checkpoint")
-                checkpoint = read_scene_checkpoint(path, record)
-            else:
-                checkpoint = read_container(path)
+            checkpoint = read_policy_checkpoint(path)
         except (KeyError, TypeError, ValueError) as error:
             parser.error(f"--checkpoint {path}: {error}")
     if not corpus_path().is_file():
@@ -489,14 +454,10 @@ def main() -> None:
     if checkpoint is None:
         path = out / f"w{args.random_width}l8.safetensors"
         random_checkpoint(path, args.random_width)
-        checkpoint = read_container(path)
+        checkpoint = read_policy_checkpoint(path)
     ref = checkpoint_ref(path, ARENA)
     config = checkpoint.model
-    model_name = (
-        f"w{config.width}l{config.depth}"
-        if isinstance(config, SceneConfig)
-        else f"w{config.hidden_dim}l{config.attention_layers}"
-    )
+    model_name = f"w{config.width}l{config.depth}"
     precision = (
         resolve_eval_precision(device, config)
         if args.precision == "auto"
@@ -506,7 +467,6 @@ def main() -> None:
     del checkpoint
 
     matches = trophy_matches(ref, deals, precision)
-    layout = InferenceLayout.PADDED if args.layout else None
     load_before = os.getloadavg()
     if args.runner == "managed":
         seconds, run = run_managed(
@@ -541,7 +501,6 @@ def main() -> None:
             workers=workers,
             slots=slots,
             replay_workers=replay_workers,
-            layout=layout,
             profile_inference=args.profile_inference,
         )
         load_after = os.getloadavg()
@@ -555,8 +514,6 @@ def main() -> None:
                     ]
                 },
             )
-    if layout is None and not isinstance(config, SceneConfig):
-        layout = InferenceLayout.fastest(device, config.attention_on, rows=1)
     summary = {
         "platform": platform.platform(),
         "torch": torch.__version__,
@@ -564,7 +521,7 @@ def main() -> None:
         "torch_threads": torch.get_num_threads(),
         "device": device,
         "precision": precision,
-        "layout": asdict(layout) if layout is not None else None,
+        "layout": None,
         "runner": args.runner,
         "slots": slots,
         "replay_workers": replay_workers,

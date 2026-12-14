@@ -4,17 +4,19 @@
 use std::{collections::BTreeMap, sync::Arc};
 
 use crate::{
-    agent::{
-        observation::Observation, observation_encoder::ObservationEncoderConfig,
-        observation_rows::InputRows,
+    agent::observation::Observation,
+    cards::{
+        content_pack::default_content_pack,
+        names::{NameOption, NameScope, NAME_BRANCHING},
+        tokens::{name_value, TokenKind},
     },
-    cards::names::{NameOption, NameScope, NAME_BRANCHING},
     decision::Command,
     flow::{
         decision::{Decision, EffectFrame, ResolutionTarget},
         game::Game,
         scenario::naming_fixture_vocabulary,
     },
+    policy_input::{field, project, tests::offers},
     search_state::witness,
     state::{
         ability::Effect,
@@ -151,18 +153,31 @@ fn catalog_naming_is_a_complete_bounded_hierarchy_beyond_512() {
         .actions
         .is_empty());
 
-    // The policy input encodes group spans at ordinary capacity.
-    let mut config = ObservationEncoderConfig::default();
-    config.layout.limits.actions = NAME_BRANCHING;
-    let encoded = InputRows::read(&obs, &config).unwrap();
-    assert_eq!(encoded.count("name_candidates"), groups.len());
-    for (row, [first, last]) in groups.iter().enumerate() {
+    // The offline vocabulary includes names outside the installed catalog.
+    let installed = default_content_pack().name_candidates();
+    let word = |row| {
+        let name = &names.get(row).unwrap().name;
+        if installed.contains(name) {
+            (TokenKind::Text as u16, name_value(name))
+        } else {
+            (TokenKind::Null as u16, 0)
+        }
+    };
+    let input = project(&game).unwrap().admit().unwrap();
+    assert_eq!(offers(&input).count(), groups.len());
+    for (index, edge) in offers(&input).enumerate() {
+        assert_eq!(edge.offered, Some(index));
+        let [first, last] = groups[index];
         assert_eq!(
-            encoded.row("name_candidates", row),
-            [0.0, 0.0, (first + 1) as f32, (last + 1) as f32, 0.0]
+            edge.literal,
+            [
+                field("answer_term"),
+                field("group"),
+                word(first),
+                word(last)
+            ]
         );
     }
-    assert!(InputRows::read(&obs, &ObservationEncoderConfig::default()).is_ok());
 
     let printed_names = ["Fire Lord Sozin", "Gray Ogre", "Seed Suture"].map(|name| {
         names
@@ -187,11 +202,11 @@ fn catalog_naming_is_a_complete_bounded_hierarchy_beyond_512() {
                     leaf_obs.action_space.actions[offer].description.as_deref(),
                     Some(format!("Name {}", names.get(index).unwrap().name).as_str())
                 );
-                let leaf_encoded = InputRows::read(&leaf_obs, &config).unwrap();
-                assert_eq!(
-                    leaf_encoded.row("name_candidates", offer)[0],
-                    (index + 1) as f32
-                );
+                let leaf = project(&branch).unwrap().admit().unwrap();
+                let edge = offers(&leaf)
+                    .find(|edge| edge.offered == Some(offer))
+                    .unwrap();
+                assert_eq!(edge.literal, [word(index)]);
                 branch.execute_semantic_command(&choose).unwrap();
                 break;
             }
@@ -354,12 +369,7 @@ fn catalog_naming_cost_attribution() {
     measure("naming_observation", || {
         Observation::for_player(&game, PlayerId(0))
     });
-    let obs = Observation::for_player(&game, PlayerId(0));
-    let mut config = ObservationEncoderConfig::default();
-    config.layout.limits.actions = NAME_BRANCHING;
-    measure("naming_input_rows", || {
-        InputRows::read(&obs, &config).unwrap()
-    });
+    measure("naming_policy_input", || project(&game).unwrap());
     measure("naming_search_fork", || game.clone());
     let deck = BTreeMap::from([("Mountain".into(), 40)]);
     let ordinary = Game::new(

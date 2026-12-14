@@ -553,10 +553,10 @@ def test_watch_launch_registers_policy_spec_without_starting(
     academy: Academy, tmp_path: Path
 ) -> None:
     from managym.academy.opponent import policy_registry
-    from tests.academy.test_play_modes import _write_tiny_checkpoint
+    from tests.fixtures.search_checkpoint import write_search_checkpoint
 
-    path = tmp_path / "model.pt"
-    _write_tiny_checkpoint(path)
+    path = tmp_path / "model.safetensors"
+    write_search_checkpoint(path)
     spec = tmp_path / "challenger.json"
     spec.write_text(json.dumps({"provider": "manabot", "artifact": str(path)}))
     before = set(server.LIVE_GAMES)

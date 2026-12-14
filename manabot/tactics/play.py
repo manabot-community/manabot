@@ -29,6 +29,7 @@ from manabot.tactics.position import (
 from manabot.verify.text_observation import keep_opening_hands
 import managym
 
+type LibraryBottom = tuple[tuple[int, str], ...]
 Solver = Callable[[managym.Env, managym.Observation], int]
 
 
@@ -129,7 +130,11 @@ def _resolve_attachment_host(
 
 
 def build_worlds(
-    position: Position, seed: int, setup: managym.GameSetup
+    position: Position,
+    seed: int,
+    setup: managym.GameSetup,
+    *,
+    bottom: LibraryBottom = (),
 ) -> tuple[Play, ...]:
     """Build the root once, then deal each world's hidden villain hand into a fork.
 
@@ -138,7 +143,7 @@ def build_worlds(
     and history and differ only in the cards dealt at the tested decision.
     Without a hidden-card count there is one world, the root itself.
     """
-    root = build_position(position, seed, setup)
+    root = build_position(position, seed, setup, bottom=bottom)
     if position.villain_hidden_cards is None:
         return (root,)
     hands = position.worlds
@@ -161,6 +166,8 @@ def build_position(
     position: Position,
     seed: int,
     setup: managym.GameSetup,
+    *,
+    bottom: LibraryBottom = (),
 ) -> Play:
     """Rebuild the root using journaled GameStateEdits so replays open in Academy."""
     env = managym.Env(seed=seed)
@@ -180,7 +187,11 @@ def build_position(
     obs = env.edit_game_state([edit.clear_hand(HERO), edit.clear_hand(VILLAIN)])
 
     # Batch 2: reserve hidden-hand copies, move cards into zones, create tokens, set life.
-    place_edits: list[managym.GameStateEdit] = []
+    # Park replacement cards before the prelude so it still draws the authored basics.
+    place_edits = [
+        edit.move_card(seat, name, to="library_bottom", zone="library")
+        for seat, name in bottom
+    ]
     if position.villain_hidden_cards is not None:
         for name, count in position.villain_reserve().items():
             for _ in range(count):
@@ -396,7 +407,7 @@ def hero_view_key(obs: managym.Observation, *, events: bool = False) -> str:
     last stop, and trivial-decision skipping drops villain's stop only in a
     world where villain holds nothing castable, so their batching would tell
     the proof villain's hand. Trap, cook and scoring searches include events
-    because the policy reads them.
+    to distinguish all views a solver can see.
     """
     view = json.loads(obs.toJSON())
     if not events:

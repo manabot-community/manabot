@@ -1,14 +1,14 @@
 """Find trained policy checkpoints and check them against the running engine.
 
 The catalog answers "which bots could play here?" without constructing them.
-``inspect_checkpoint`` reads container metadata or a legacy ``.pt`` with
-Torch's ``weights_only`` unpickler, and returns a ``CheckpointSummary``: exact bytes,
+``inspect_checkpoint`` returns a ``CheckpointSummary`` with exact bytes,
 model shape, training step, producer and — when the checkpoint cannot play in
 this runtime — a sentence naming the mismatch. ``discover_checkpoints`` walks
 run directories, explicit files and Tournament files into summaries.
 
-Admission belongs to the injected backend's policy loader; the catalog
-uses its bound checkpoint reader so tensor and metadata refusals appear in the listing.
+Inspection uses the same policy admission as both backends. Legacy PyTorch
+archives cannot be distinguished from optimizer state without deserialization
+and are skipped when scanning directories.
 """
 
 from __future__ import annotations
@@ -20,11 +20,9 @@ import json
 from pathlib import Path
 from typing import Any, Literal
 
-from manabot.infra.config import ModelConfig
 from manabot.infra.identity import file_sha256
-from manabot.policy.protocol import CheckpointReader
-from manabot.scene.checkpoint import read_scene_checkpoint
-from manabot.scene.config import SceneConfig
+from manabot.policy.checkpoint import read_metadata, read_policy_checkpoint
+from manabot.policy.config import PolicyConfig
 import managym
 
 CheckpointSource = Literal["path", "runs", "tournament"]
@@ -57,11 +55,7 @@ class CheckpointSummary:
     weights: str | None = None
     updates: int | None = None
     transitions: int | None = None
-    supports_search: bool = False
-    policy_input_version: int | None = None
-    policy_input: str | None = None
-    search_reason: str | None = None
-    model_config: ModelConfig | SceneConfig | None = None
+    model_config: PolicyConfig | None = None
 
     @property
     def compatible(self) -> bool:
@@ -80,7 +74,6 @@ class NotAPolicyCheckpoint(ValueError):
 def inspect_checkpoint(
     path: Path,
     *,
-    backend: CheckpointReader,
     label: str | None = None,
     source: CheckpointSource = "path",
     producer: str | None = None,
@@ -96,7 +89,7 @@ def inspect_checkpoint(
     stat = resolved.stat()
     if stat.st_size > MAX_CHECKPOINT_BYTES:
         raise NotAPolicyCheckpoint(f"{resolved} is too large to be a policy")
-    summary = _inspect_cached(str(resolved), stat.st_size, stat.st_mtime_ns, backend)
+    summary = _inspect_cached(resolved, stat.st_size, stat.st_mtime_ns)
     if isinstance(summary, NotAPolicyCheckpoint):
         raise summary
     return replace(
@@ -109,33 +102,23 @@ def inspect_checkpoint(
 
 @lru_cache(maxsize=512)
 def _inspect_cached(
-    path: str, size: int, mtime_ns: int, backend: CheckpointReader
+    path: Path, size: int, mtime_ns: int
 ) -> CheckpointSummary | NotAPolicyCheckpoint:
     # Refusals are returned, not raised, so they are cached too: run
     # directories hold large optimizer and dataset files that every listing
     # and every game admission would otherwise read again in full.
     del mtime_ns  # cache key only: a rewritten file is re-read
     try:
-        checkpoint = backend.metadata(path)
-    except Exception as error:  # legacy unpickling and malformed container headers
+        checkpoint = read_metadata(path)
+    except (TypeError, ValueError) as error:
         return NotAPolicyCheckpoint(f"{path} holds no policy: {error}")
-    if not isinstance(checkpoint, dict) or not isinstance(
-        checkpoint.get("hypers"), Mapping
-    ):
+    if not isinstance(checkpoint.get("hypers"), Mapping):
         return NotAPolicyCheckpoint(f"{path} holds no policy")
-    config = checkpoint["hypers"]
     step = checkpoint.get("global_step")
-    search_reason = checkpoint_search_incompatibility(checkpoint)
-    family = checkpoint.get("policy_input")
-    model_config = None
-    scene = None
+    policy = None
     incompatibility = None
     try:
-        if family is None:
-            model_config = backend.read_policy(path).model
-        else:
-            scene = read_scene_checkpoint(Path(path), checkpoint)
-            model_config = scene.model
+        policy = read_policy_checkpoint(path, checkpoint)
     except (
         ValueError,
         TypeError,
@@ -153,56 +136,24 @@ def _inspect_cached(
             "its deck setup or observation settings no longer build in this engine"
         )
     return CheckpointSummary(
-        path=Path(path),
+        path=path,
         sha256=file_sha256(path),
         bytes=size,
-        label=_default_label(Path(path)),
+        label=_default_label(path),
         source="path",
         producer=_producer(checkpoint),
-        model=f"Scene, width {scene.model.width}, {scene.model.depth} attention layers"
-        if scene is not None
-        else _model_shape(config.get("agent_hypers")),
-        parameters=sum(p.size for p in scene.parameters.values())
-        if scene is not None
-        else (checkpoint.get("architecture") or {})
-        .get("parameters", {})
-        .get("total", checkpoint.get("parameter_count", 0)),
+        model=_model_shape(policy.model) if policy is not None else "unknown shape",
+        parameters=sum(p.size for p in policy.parameters.values())
+        if policy is not None
+        else 0,
         step=step if isinstance(step, int) and step > 0 else None,
         run_id=_text(checkpoint.get("bc"), "run_id"),
         stage=_text(checkpoint.get("bc"), "stage_id"),
         weights=_text(checkpoint.get("bc"), "weights"),
         setups=_setups(checkpoint.get("world_binding")),
         incompatibility=incompatibility,
-        model_config=model_config,
-        policy_input_version=config.get("observation_hypers", {}).get(
-            "policy_input_version", 1
-        ),
-        policy_input=family,
-        supports_search=search_reason is None,
-        search_reason=search_reason,
+        model_config=policy.model if policy is not None else None,
     )
-
-
-def checkpoint_search_incompatibility(checkpoint: Mapping[str, object]) -> str | None:
-    """Explain baseline search admission from the same declared capabilities."""
-    if checkpoint.get("policy_input") == "scene":
-        # The Scene reader refuses belief inputs and other critics outright.
-        return None
-    hypers = checkpoint.get("hypers")
-    agent = hypers.get("agent_hypers") if isinstance(hypers, Mapping) else None
-    if not isinstance(agent, Mapping):
-        return "Search requires a declared policy configuration."
-    metadata = checkpoint.get("bc")
-    semantic = metadata.get("value_semantic") if isinstance(metadata, Mapping) else None
-    if agent.get("value_kind") != "categorical_wdl" and semantic != "signed_outcome":
-        return (
-            "Search requires a W/D/L value head or a scalar declared as signed_outcome."
-        )
-    if agent.get("recent_events"):
-        return "Search requires evaluation from the current view alone, without policy history."
-    if agent.get("belief_count_buckets"):
-        return "Search requires evaluation without belief-model inputs."
-    return None
 
 
 def _setups(binding: Any) -> tuple[managym.Deck, ...]:
@@ -226,18 +177,9 @@ def _producer(checkpoint: Mapping[str, Any]) -> str:
     return "unknown"
 
 
-def _model_shape(agent_config: Any) -> str:
-    try:
-        spec = ModelConfig(**agent_config)
-    except Exception:  # unknown fields from another code version
-        return "unknown shape"
-    if not spec.attention_on:
-        return f"width {spec.hidden_dim}, no attention"
-    layers = "layer" if spec.attention_layers == 1 else "layers"
-    return (
-        f"width {spec.hidden_dim}, {spec.attention_layers} attention {layers}"
-        f" × {spec.num_attention_heads} heads"
-    )
+def _model_shape(spec: PolicyConfig) -> str:
+    layers = "layer" if spec.depth == 1 else "layers"
+    return f"width {spec.width}, {spec.depth} attention {layers} × {spec.heads} heads"
 
 
 def _default_label(path: Path) -> str:
@@ -261,11 +203,11 @@ class UnavailableEntry:
 
 
 def discover_checkpoints(
-    sources: Iterable[Path], *, backend: CheckpointReader, runs_dir: Path | None = None
+    sources: Iterable[Path], *, runs_dir: Path | None = None
 ) -> tuple[list[CheckpointSummary], list[UnavailableEntry]]:
     """Summarize every policy checkpoint reachable from ``sources``.
 
-    A source may be a ``.pt`` file, a run directory (searched recursively) or
+    A source may be a policy file, a run directory (searched recursively) or
     a Tournament JSON file. Tournament entrant ``file`` names are resolved
     beside the Tournament file and in each directory source, and admitted
     only when the bytes match the entrant's pinned SHA-256. ``runs_dir``
@@ -287,32 +229,29 @@ def discover_checkpoints(
 
     for source in sources:
         if source.suffix == ".json" and source.is_file():
-            for entry in _tournament(source, directories, backend):
+            for entry in _tournament(source, directories):
                 if isinstance(entry, CheckpointSummary):
                     add(entry)
                 else:
                     missing.append(entry)
         elif source.is_file():
-            add(inspect_checkpoint(source, backend=backend))
+            add(inspect_checkpoint(source))
         elif source.is_dir():
-            for summary in _scan(source, "path", backend):
+            for summary in _scan(source, "path"):
                 add(summary)
     if runs_dir is not None and runs_dir.is_dir():
-        for summary in _scan(runs_dir, "runs", backend):
+        for summary in _scan(runs_dir, "runs"):
             add(summary)
     return list(found.values()), missing
 
 
-def _scan(
-    directory: Path, source: CheckpointSource, backend: CheckpointReader
-) -> list[CheckpointSummary]:
+def _scan(directory: Path, source: CheckpointSource) -> list[CheckpointSummary]:
     summaries = []
     for path in sorted([*directory.rglob("*.pt"), *directory.rglob("*.safetensors")]):
         try:
             summaries.append(
                 inspect_checkpoint(
                     path,
-                    backend=backend,
                     label=str(path.relative_to(directory).with_suffix("")),
                     source=source,
                 )
@@ -407,7 +346,7 @@ def _with_run_facts(summary: CheckpointSummary, root: Path) -> CheckpointSummary
 
 
 def _tournament(
-    path: Path, directories: list[Path], backend: CheckpointReader
+    path: Path, directories: list[Path]
 ) -> list[CheckpointSummary | UnavailableEntry]:
     """Read checkpoint entrants from a Tournament file.
 
@@ -433,7 +372,6 @@ def _tournament(
             try:
                 summary = inspect_checkpoint(
                     candidate,
-                    backend=backend,
                     label=label,
                     source="tournament",
                     producer=producer,

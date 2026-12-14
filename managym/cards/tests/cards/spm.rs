@@ -8,10 +8,7 @@ use crate::support::{
 use managym::state::ability::DamageKind;
 use managym::state::permanent::Designation;
 use managym::{
-    agent::{
-        action::Action, observation::Observation, observation_encoder::ObservationEncoderConfig,
-        observation_rows::InputRows,
-    },
+    agent::{action::Action, observation::Observation},
     state::{
         game_object::{AttachmentTarget, PermanentId, PlayerId},
         mana::Mana,
@@ -56,7 +53,6 @@ fn supportive_parents_repeats_only_with_distinct_shared_creatures() {
                 observation.continuation.last().unwrap().mode,
                 Some(2 - index)
             );
-            InputRows::read(&observation, &ObservationEncoderConfig::default()).unwrap();
             let object = s.game().state.permanents[permanent]
                 .as_ref()
                 .unwrap()

@@ -1,24 +1,14 @@
 """Focused test fixtures for belief contracts; production demos use managym."""
 
-import torch
-
-from manabot.backends.torch.policy import ActorCritic
-from manabot.belief import (
+from manabot.belief.encoding import (
     HAND_ZONE_ID,
     LIBRARY_ZONE_ID,
     OPPONENT_OWNER_ROLE_ID,
     BeliefEncodingSchema,
     BeliefRow,
-    CompatibleDealBeliefModel,
-    Manabot,
-    ViewerDecision,
-    ViewerHistory,
 )
-from manabot.env.match import Match
-from manabot.env.observation import ObservationSpace
-from manabot.infra.config import ModelConfig
-import managym
-from managym.decision import SEMANTIC_DECISION_VERSION, Command, Observation
+from manabot.belief.state import ViewerHistory
+from managym.decision import SEMANTIC_DECISION_VERSION, Observation
 from managym.possible_worlds import PossibleWorldSpace
 
 
@@ -72,44 +62,4 @@ def fixture_schema(space: PossibleWorldSpace) -> BeliefEncodingSchema:
             )
         ),
         count_buckets=3,
-    )
-
-
-def fixture_observation() -> managym.Observation:
-    observation, _ = managym.Env(seed=19).reset(Match().to_rust())
-    return observation
-
-
-def fixture_decision() -> tuple[ViewerDecision, BeliefEncodingSchema]:
-    history = fixture_history()
-    space = fixture_space(history)
-    return (
-        ViewerDecision(
-            observation=fixture_observation(),
-            world_space=space,
-            viewer_history=history,
-            legal_commands=(
-                Command("opening-0", 17, 0),
-                Command("opening-1", 17, 1),
-            ),
-        ),
-        fixture_schema(space),
-    )
-
-
-def fixture_manabot(schema: BeliefEncodingSchema) -> Manabot:
-    torch.manual_seed(19)
-    policy_value = ActorCritic(
-        ObservationSpace(),
-        ModelConfig(
-            hidden_dim=8,
-            num_attention_heads=2,
-            belief_count_buckets=schema.count_buckets,
-            belief_card_vocab_size=3,
-        ),
-    )
-    return Manabot(
-        policy_value=policy_value,
-        belief_model=CompatibleDealBeliefModel(),
-        belief_schema=schema,
     )

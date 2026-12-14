@@ -9,13 +9,12 @@ from typing import cast
 
 import pytest
 
-from manabot import managym
 from manabot.env.failures import RecordedVectorEnv
 from manabot.env.match import Match
-from manabot.env.observation import ObservationSpace, step_buffers
 from manabot.eval.admission import register_anchor
 from manabot.infra.config import MatchConfig
 from manabot.infra.identity import file_sha256
+from manabot.policy.rows import step_buffers
 from manabot.sim import anchors
 from manabot.sim.heuristic import (
     HEURISTIC_VERSION,
@@ -24,6 +23,7 @@ from manabot.sim.heuristic import (
 )
 from manabot.sim.players import build_code_player
 from manabot.sim.registration import PlayerRegistration
+import managym
 
 ANCHORS = Path(__file__).parents[1] / "fixtures/int-6-skill-arena-v1.json"
 
@@ -141,11 +141,11 @@ def test_recorded_vector_accepts_native_heuristic() -> None:
     with closing(
         RecordedVectorEnv(num_envs=2, player_policies=("agent", "heuristic"))
     ) as env:
-        env.set_observation_layout(step_buffers(2), layout=ObservationSpace().layout)
+        env.set_step_outcomes(step_buffers(2))
         env.reset_all_into_buffers(match.to_rust())
         env.step_into_buffers([0, 0])
-        rows = env.observation_rows()
-        assert len(rows) == 2 and all(batch.action_counts[i] for batch, i in rows)
+        assert env.current_agent_indices() == [0, 0]
+        assert all(count > 0 for count, _ in env.current_action_summaries())
 
 
 def test_closed_decklists_stay_closed_for_native_selector() -> None:

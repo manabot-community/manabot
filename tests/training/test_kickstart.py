@@ -1,19 +1,18 @@
 """Kickstarting with a decaying teacher loss: schedules, loss, cross-arch transfer and resume."""
 
-import math
 from pathlib import Path
-from typing import Literal
 
 from etude.train.read import read
 import pytest
 import torch
 
 from manabot.backends.torch import rl
-from manabot.backends.torch.checkpoint import load_checkpoint
-from manabot.env.observation import ObservationSpace
-from manabot.infra.config import ModelConfig, ObservationConfig
+from manabot.backends.torch.checkpoint import load_policy
+from manabot.backends.torch.policy import Policy
+from manabot.env.decision_settings import DecisionSettings
 from manabot.infra.identity import file_sha256
-from manabot.policy.protocol import BackendPolicy
+from manabot.policy.config import PolicyConfig
+from manabot.policy.rows import PolicySpace
 from manabot.recipes.builders import gray_ogre_match
 from manabot.training.learning import DampedPolicyLearning, Kickstart, Learning
 from manabot.training.loops import self_play as loop
@@ -32,16 +31,16 @@ SEED = 44601
 
 def _damped_settings(
     *,
-    model: ModelConfig | None = None,
+    model: PolicyConfig | None = None,
     kickstart: Kickstart | None = None,
     teacher: Path | None = None,
-    observation: ObservationConfig | None = None,
+    decisions: DecisionSettings | None = None,
     learner_rows: int | None = None,
 ) -> SelfPlay:
     return SelfPlay(
         match=gray_ogre_match(),
-        observation=observation or ObservationConfig(),
-        model=model or ModelConfig(hidden_dim=16, num_attention_heads=2),
+        decisions=decisions or DecisionSettings(),
+        policy=model or PolicyConfig(16, 2, 1),
         learning=DampedPolicyLearning(
             gradient="damped_policy",
             advantage_quantile=0.5,
@@ -50,6 +49,7 @@ def _damped_settings(
         ),
         streams=2,
         transitions=12,
+        batch_closure="exact-quota",
         learner_rows=learner_rows,
         checkpoint_every=1,
         checkpoint_weights="raw",
@@ -63,12 +63,12 @@ def _publish_teacher(
     *,
     name: str = "teacher",
     seed: int = 44600,
-    model: ModelConfig | None = None,
-    observation: ObservationConfig | None = None,
+    model: PolicyConfig | None = None,
+    decisions: DecisionSettings | None = None,
 ) -> Path:
     monkeypatch.setenv("ETUDE_OUT", str(directory / f"out-{name}"))
     monkeypatch.setenv("ETUDE_SEED", str(seed))
-    settings = _damped_settings(model=model, observation=observation)
+    settings = _damped_settings(model=model, decisions=decisions)
     with recording(
         experiment="test",
         run=name,
@@ -99,18 +99,12 @@ def test_kickstart_config_validation(tmp_path: Path) -> None:
     dummy = tmp_path / "teacher.safetensors"
     dummy.write_bytes(b"placeholder")
 
-    with pytest.raises(
-        ValueError, match="exactly one of fade_updates or fade_transitions"
-    ):
+    with pytest.raises(ValueError, match="fade_transitions"):
         Kickstart(policy_weight=0.2)
-    with pytest.raises(
-        ValueError, match="exactly one of fade_updates or fade_transitions"
-    ):
-        Kickstart(policy_weight=0.2, fade_updates=10, fade_transitions=100)
     with pytest.raises(ValueError):
-        Kickstart(policy_weight=-0.1, fade_updates=10)
+        Kickstart(policy_weight=-0.1, fade_transitions=10)
     with pytest.raises(ValueError):
-        Kickstart(value_weight=-0.1, fade_updates=10)
+        Kickstart(value_weight=-0.1, fade_transitions=10)
 
     with pytest.raises(
         ValueError, match="requires DampedPolicyLearning with kickstart"
@@ -121,48 +115,17 @@ def test_kickstart_config_validation(tmp_path: Path) -> None:
     ):
         SelfPlay(
             match=gray_ogre_match(),
-            model=ModelConfig(hidden_dim=16, num_attention_heads=2),
+            policy=PolicyConfig(16, 2, 1),
             learning=Learning(horizon=2, epochs=1, minibatches=1),
             streams=2,
             transitions=8,
             teacher=dummy,
         )
     with pytest.raises(ValueError, match="requires a teacher checkpoint"):
-        _damped_settings(kickstart=Kickstart(policy_weight=0.2, fade_updates=10))
+        _damped_settings(kickstart=Kickstart(policy_weight=0.2, fade_transitions=10))
     # Zero weights are valid without a teacher path for control comparisons.
-    zero = _damped_settings(kickstart=Kickstart(policy_weight=0.0, fade_updates=10))
+    zero = _damped_settings(kickstart=Kickstart(policy_weight=0.0, fade_transitions=10))
     assert zero.teacher is None
-
-
-@pytest.mark.parametrize("schedule", ["linear", "cosine"])
-def test_kickstart_update_schedule_decays_to_exact_zero(
-    schedule: Literal["linear", "cosine"],
-) -> None:
-    with pytest.warns(DeprecationWarning, match="0.4.0"):
-        ks = Kickstart(
-            policy_weight=0.4, value_weight=0.2, schedule=schedule, fade_updates=4
-        )
-    assert ks.weights(1) == (0.4, 0.2)
-    mid_policy, mid_value = ks.weights(3)
-    assert mid_policy == pytest.approx(0.2)
-    assert mid_value == pytest.approx(0.1)
-    if schedule == "linear":
-        assert ks.weights(2)[0] == pytest.approx(0.3)
-        assert ks.weights(4)[0] == pytest.approx(0.1)
-    else:
-        assert ks.weights(2)[0] == pytest.approx(
-            0.4 * 0.5 * (1 + math.cos(math.pi / 4))
-        )
-        assert ks.weights(4)[0] == pytest.approx(
-            0.4 * 0.5 * (1 + math.cos(3 * math.pi / 4))
-        )
-    # Exact zero once fade_updates updates have run.
-    assert ks.weights(5) == (0.0, 0.0)
-    assert ks.weights(500) == (0.0, 0.0)
-
-    one_step = Kickstart(policy_weight=0.5, schedule=schedule, fade_updates=1)
-    assert one_step.weights(1) == (0.5, 0.0)
-    assert one_step.weights(2) == (0.0, 0.0)
 
 
 @pytest.mark.filterwarnings("error::DeprecationWarning")
@@ -170,15 +133,15 @@ def test_kickstart_transition_schedule_decays_to_exact_zero() -> None:
     ks = Kickstart(
         policy_weight=0.5, value_weight=0.1, schedule="linear", fade_transitions=100
     )
-    assert ks.weights(1, learner_transitions=0) == (0.5, 0.1)
-    assert ks.weights(2, learner_transitions=50) == (
+    assert ks.weights(learner_transitions=0) == (0.5, 0.1)
+    assert ks.weights(learner_transitions=50) == (
         pytest.approx(0.25),
         pytest.approx(0.05),
     )
-    assert ks.weights(3, learner_transitions=100) == (0.0, 0.0)
-    assert ks.weights(4, learner_transitions=250) == (0.0, 0.0)
+    assert ks.weights(learner_transitions=100) == (0.0, 0.0)
+    assert ks.weights(learner_transitions=250) == (0.0, 0.0)
     with pytest.raises(ValueError, match="nonnegative learner_transitions"):
-        ks.weights(1, learner_transitions=None)
+        ks.weights(learner_transitions=None)
 
 
 # ---------------------------------------------------------------------------
@@ -344,14 +307,16 @@ def test_zero_weight_kickstart_matches_baseline_bit_for_bit(
     zero_path, zero_metrics = run_arm(
         "zero",
         _damped_settings(
-            kickstart=Kickstart(policy_weight=0.0, value_weight=0.0, fade_updates=2),
+            kickstart=Kickstart(
+                policy_weight=0.0, value_weight=0.0, fade_transitions=48
+            ),
             teacher=teacher_path,
         ),
     )
 
     assert zero_metrics == baseline_metrics
-    base_state = load_checkpoint(baseline_path)[0].state_dict()
-    zero_state = load_checkpoint(zero_path)[0].state_dict()
+    base_state = load_policy(baseline_path)[0].state_dict()
+    zero_state = load_policy(zero_path)[0].state_dict()
     for name, value in base_state.items():
         assert torch.equal(zero_state[name], value), name
 
@@ -359,23 +324,11 @@ def test_zero_weight_kickstart_matches_baseline_bit_for_bit(
 def test_cross_architecture_kickstart_fades_to_zero_and_skips_teacher_forwards(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    teacher_model = ModelConfig(
-        hidden_dim=16,
-        attention_layers=1,
-        num_attention_heads=2,
-        focus_film=False,
-        stream_norm=False,
-    )
-    student_model = ModelConfig(
-        hidden_dim=32,
-        attention_layers=2,
-        num_attention_heads=4,
-        focus_film=True,
-        stream_norm=True,
-    )
+    teacher_model = PolicyConfig(16, 2, 1, encoder="gru")
+    student_model = PolicyConfig(32, 4, 2)
     teacher_path = _publish_teacher(tmp_path, monkeypatch, model=teacher_model)
     teacher_before = {
-        k: v.clone() for k, v in load_checkpoint(teacher_path)[0].state_dict().items()
+        k: v.clone() for k, v in load_policy(teacher_path)[0].state_dict().items()
     }
 
     teacher_calls_by_update: dict[int, int] = {}
@@ -384,8 +337,8 @@ def test_cross_architecture_kickstart_fades_to_zero_and_skips_teacher_forwards(
 
     def instrumented_teacher_policy(
         settings: SelfPlay,
-        space: ObservationSpace,
-    ) -> BackendPolicy:
+        space: PolicySpace,
+    ) -> Policy:
         teacher = original_teacher_policy(settings, space)
         original_forward = teacher.forward_distribution
 
@@ -413,7 +366,7 @@ def test_cross_architecture_kickstart_fades_to_zero_and_skips_teacher_forwards(
             policy_weight=0.5,
             value_weight=0.25,
             schedule="linear",
-            fade_updates=2,
+            fade_transitions=48,
         ),
         teacher=teacher_path,
         learner_rows=4,
@@ -454,79 +407,24 @@ def test_cross_architecture_kickstart_fades_to_zero_and_skips_teacher_forwards(
     assert run_table.rows[0]["teacher_sha256"] == file_sha256(teacher_path)
 
     # Teacher file on disk is unchanged.
-    teacher_after = load_checkpoint(teacher_path)[0].state_dict()
+    teacher_after = load_policy(teacher_path)[0].state_dict()
     for key, value in teacher_before.items():
         assert torch.equal(teacher_after[key], value)
 
 
-def test_teacher_admission_checks_observation_and_value_head(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("frames", [False, True])
+def test_teacher_requires_matching_policy_rows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, frames: bool
 ) -> None:
-    scalar_teacher = _publish_teacher(
-        tmp_path,
-        monkeypatch,
-        name="scalar-teacher",
-        model=ModelConfig(hidden_dim=16, num_attention_heads=2, value_kind="scalar"),
+    teacher = _publish_teacher(tmp_path, monkeypatch)
+    settings = _damped_settings(
+        model=PolicyConfig(16, 2, 1, card_frames=frames),
+        decisions=DecisionSettings(max_actions=512 if frames else 32),
+        kickstart=Kickstart(policy_weight=0.2, fade_transitions=48),
+        teacher=teacher,
     )
-    wdl_teacher = _publish_teacher(
-        tmp_path,
-        monkeypatch,
-        name="wdl-teacher",
-        model=ModelConfig(
-            hidden_dim=16, num_attention_heads=2, value_kind="categorical_wdl"
-        ),
-    )
-
-    # Mismatched observation config is refused.
-    bad_obs = _damped_settings(
-        observation=ObservationConfig(max_actions=32),
-        kickstart=Kickstart(policy_weight=0.2, fade_updates=2),
-        teacher=scalar_teacher,
-    )
-    monkeypatch.setenv("ETUDE_OUT", str(tmp_path / "out-bad-obs"))
-    with recording(
-        experiment="test",
-        run="bad-obs",
-        clocks=CLOCKS,
-        directory=tmp_path / "track-bad-obs",
-    ) as run:
-        with pytest.raises(ValueError, match="another observation config"):
-            self_play(bad_obs, run, updates=1)
-
-    # Scalar teacher -> categorical_wdl student with value_weight > 0 is refused.
-    bad_val = _damped_settings(
-        model=ModelConfig(
-            hidden_dim=16, num_attention_heads=2, value_kind="categorical_wdl"
-        ),
-        kickstart=Kickstart(policy_weight=0.2, value_weight=0.1, fade_updates=2),
-        teacher=scalar_teacher,
-    )
-    monkeypatch.setenv("ETUDE_OUT", str(tmp_path / "out-bad-val"))
-    with recording(
-        experiment="test",
-        run="bad-val",
-        clocks=CLOCKS,
-        directory=tmp_path / "track-bad-val",
-    ) as run:
-        with pytest.raises(ValueError, match="requires a categorical_wdl teacher"):
-            self_play(bad_val, run, updates=1)
-
-    # Categorical WDL teacher -> scalar student with value_weight > 0 succeeds
-    # (distills expected outcome P(win) - P(loss)).
-    cross_val = _damped_settings(
-        model=ModelConfig(hidden_dim=24, num_attention_heads=2, value_kind="scalar"),
-        kickstart=Kickstart(policy_weight=0.2, value_weight=0.1, fade_updates=2),
-        teacher=wdl_teacher,
-    )
-    monkeypatch.setenv("ETUDE_OUT", str(tmp_path / "out-cross-val"))
-    with recording(
-        experiment="test",
-        run="cross-val",
-        clocks=CLOCKS,
-        directory=tmp_path / "track-cross-val",
-    ) as run:
-        final = self_play(cross_val, run, updates=1)
-    assert final.is_file()
+    with pytest.raises(ValueError, match="different decision settings or card frames"):
+        loop.fresh_iteration(settings, seed=SEED, out=tmp_path / "student")
 
 
 def test_kickstart_resume_is_deterministic_and_refuses_teacher_changes(
@@ -536,9 +434,9 @@ def test_kickstart_resume_is_deterministic_and_refuses_teacher_changes(
     teacher_b = _publish_teacher(tmp_path, monkeypatch, name="teacher-b", seed=44611)
 
     settings = _damped_settings(
-        model=ModelConfig(hidden_dim=24, num_attention_heads=2),
+        model=PolicyConfig(24, 2, 1),
         kickstart=Kickstart(
-            policy_weight=0.5, value_weight=0.2, schedule="cosine", fade_updates=2
+            policy_weight=0.5, value_weight=0.2, schedule="cosine", fade_transitions=48
         ),
         teacher=teacher_a,
     )
@@ -579,9 +477,7 @@ def test_kickstart_resume_is_deterministic_and_refuses_teacher_changes(
             )
 
     # Refuses removing teacher on resume.
-    without_teacher = _damped_settings(
-        model=ModelConfig(hidden_dim=24, num_attention_heads=2)
-    )
+    without_teacher = _damped_settings(model=PolicyConfig(24, 2, 1))
     with recording(
         experiment="test",
         run="resumed",
@@ -603,8 +499,8 @@ def test_kickstart_resume_is_deterministic_and_refuses_teacher_changes(
     ) as run:
         resumed_path = self_play(settings, run, updates=3)
 
-    whole_state = load_checkpoint(whole_path)[0].state_dict()
-    resumed_state = load_checkpoint(resumed_path)[0].state_dict()
+    whole_state = load_policy(whole_path)[0].state_dict()
+    resumed_state = load_policy(resumed_path)[0].state_dict()
     for name, value in whole_state.items():
         torch.testing.assert_close(resumed_state[name], value, rtol=0, atol=0)
 

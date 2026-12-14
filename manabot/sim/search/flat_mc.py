@@ -24,6 +24,7 @@ from typing import Any, Protocol
 
 import numpy as np
 
+from manabot.env.decision_settings import shared_settings
 from manabot.env.env import Env
 from manabot.env.match import Match, Reward
 from manabot.infra.confidence import wilson_interval
@@ -31,10 +32,10 @@ from manabot.infra.config import (
     MatchConfig,
     RewardConfig,
 )
-from manabot.policy.game_input import PolicySpace, game_input, require_v11_space
-from manabot.policy.protocol import BackendPolicy, PolicyLoader
+from manabot.policy.protocol import PolicyLoader
+from manabot.policy.rows import PolicySpace
 from manabot.sim.anchors import RandomMatchupPlayer
-from manabot.sim.player import ModelPlayer, SceneDecisionPolicy
+from manabot.sim.player import DecisionPolicy, ModelPlayer
 from manabot.sim.search.runtime import DEFAULT_MAX_PLAYOUT_STEPS, SearchStats
 from manabot.verify.games import INTERACTIVE_DECK
 import managym
@@ -128,18 +129,13 @@ class AgentMatchupPlayer(ModelPlayer):
 
     def __init__(
         self,
-        agent: BackendPolicy | SceneDecisionPolicy,
+        agent: DecisionPolicy,
         deterministic: bool = False,
         *,
         allow_deck_repetition: bool = False,
-        blank_decision_memory: bool = False,
     ) -> None:
         super().__init__("checkpoint", agent, deterministic)
         self.allow_deck_repetition = allow_deck_repetition
-        self.blank_decision_memory = blank_decision_memory
-        if not isinstance(agent, SceneDecisionPolicy):
-            agent.eval()
-            agent.cache_programs()
 
     def act(self, env: Env, obs: managym.Observation) -> int:
         from manabot.model.world import validate_agent_setup
@@ -149,12 +145,7 @@ class AgentMatchupPlayer(ModelPlayer):
             env.match.to_rust(),
             allow_deck_repetition=self.allow_deck_repetition,
         )
-        return self.get_action(
-            obs,
-            space=env.obs_space,
-            engine=env._engine,
-            blank_decision_memory=self.blank_decision_memory,
-        )
+        return self.get_action(env._engine)
 
 
 # -----------------------------------------------------------------------------
@@ -172,21 +163,21 @@ def make_player(
         {"kind": "determinized_puct", "sims": 64, "worlds": 4,
          "c_puct": 1.5, "max_steps": 2000}
         {"kind": "agent_puct", "sims": 16, "worlds": 4,
-         "checkpoint": "/abs/visit-value.pt", "device": "cpu"}
-        {"kind": "policy_search", "sims": 16, "checkpoint": "/abs/path.pt",
+         "checkpoint": "/abs/visit-value.safetensors", "device": "cpu"}
+        {"kind": "policy_search", "sims": 16, "checkpoint": "/abs/path.safetensors",
          "epsilon": 0.1, "rollouts_per_world": 1}
         {"kind": "random"}
-        {"kind": "checkpoint", "path": "/abs/path/step_65536.pt"}
-        {"kind": "value_greedy", "checkpoint": "/abs/value.pt", "device": "cpu"}
-        {"kind": "value_search", "sims": 64, "checkpoint": "/abs/value.pt",
+        {"kind": "checkpoint", "path": "/abs/path/step_65536.safetensors"}
+        {"kind": "value_greedy", "checkpoint": "/abs/value.safetensors", "device": "cpu"}
+        {"kind": "value_search", "sims": 64, "checkpoint": "/abs/value.safetensors",
          "depth": 0, "rollouts_per_world": 1, "device": "cpu"}
-        {"kind": "exact_range", "sims": 64, "checkpoint": "/abs/policy.pt",
+        {"kind": "exact_range", "sims": 64, "checkpoint": "/abs/policy.safetensors",
          "checkpoint_sha256": "...", "epsilon": 0.05}
         {"kind": "uniform_range", ...same fields...}
-        {"kind": "local_update", "checkpoint": "/abs/policy.pt",
+        {"kind": "local_update", "checkpoint": "/abs/policy.safetensors",
          "checkpoint_sha256": "...", "config": {...}}
     Returns (player, observation_space_or_None). Checkpoint players carry the
-    ObservationSpace their encoder was trained with.
+    PolicySpace their encoder was trained with.
     """
 
     kind = spec["kind"]
@@ -289,7 +280,6 @@ def make_player(
         from manabot.sim.rollout import BatchedSampler, PolicyRolloutMCPlayer
 
         agent, obs_space = backend.load_policy(spec["checkpoint"])
-        require_v11_space(obs_space)
         sampler = BatchedSampler(
             agent,
             epsilon=float(spec.get("epsilon", 0.1)),
@@ -321,7 +311,7 @@ def make_player(
                 max_steps=int(spec.get("max_steps", DEFAULT_MAX_PLAYOUT_STEPS)),
                 seed=seed,
             ),
-            None,
+            scorer.agent.observation_space,
         )
     if kind == "value_search":
         from manabot.sim.search.value import ValueSearchPlayer, load_value_scorer
@@ -338,7 +328,7 @@ def make_player(
                 max_steps=int(spec.get("max_steps", DEFAULT_MAX_PLAYOUT_STEPS)),
                 seed=seed,
             ),
-            None,
+            scorer.agent.observation_space,
         )
     if kind in ("exact_range", "uniform_range"):
         from manabot.belief.likelihood import FrozenPolicyLikelihood
@@ -373,34 +363,12 @@ def make_player(
     if kind == "random":
         return RandomMatchupPlayer(seed=seed), None
     if kind == "checkpoint":
-        from manabot.belief.protocol import BeliefPolicy
-        from manabot.belief.runtime import ManabotPlayer
-
         agent, obs_space = backend.load_policy(spec["path"])
-        scene = isinstance(agent, SceneDecisionPolicy)
-        if scene and spec.get("blank_decision_memory"):
-            raise ValueError("Scene does not support decision-memory ablation")
-        if not scene and agent.belief_count_buckets > 0:
-            binding = getattr(agent, "belief_binding", None)
-            if spec.get("blank_decision_memory"):
-                raise ValueError("memory blanking requires an ordinary checkpoint")
-            if spec.get("allow_deck_repetition"):
-                raise ValueError(
-                    "mirror evaluation does not support belief checkpoints"
-                )
-            if binding is None:
-                raise ValueError("belief-enabled checkpoint has no schema binding")
-            if not isinstance(agent, BeliefPolicy):
-                raise ValueError(
-                    "belief checkpoint requires a policy with belief admission"
-                )
-            return ManabotPlayer(agent, checkpoint_binding=binding), obs_space
         return (
             AgentMatchupPlayer(
                 agent,
                 deterministic=bool(spec.get("deterministic", False)),
                 allow_deck_repetition=bool(spec.get("allow_deck_repetition", False)),
-                blank_decision_memory=bool(spec.get("blank_decision_memory", False)),
             ),
             obs_space,
         )
@@ -492,7 +460,7 @@ def play_games(
     spaces = [
         space for space in (hero_obs_space, villain_obs_space) if space is not None
     ]
-    obs_space = game_input(*spaces, seat_mana=False)
+    settings = shared_settings(*(space.settings for space in spaces), seat_mana=False)
 
     match = Match(
         MatchConfig(
@@ -505,7 +473,7 @@ def play_games(
     match_swapped = match.swapped()
     env = Env(
         match,
-        obs_space,
+        settings,
         Reward(RewardConfig()),
         seed=seed,
         enable_profiler=False,

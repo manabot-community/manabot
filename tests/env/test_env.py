@@ -6,10 +6,11 @@ import logging
 
 import pytest
 
+from manabot.env.decision_settings import DecisionSettings
+
 # Local imports
 from manabot.env.env import Env
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace
 from manabot.infra.config import RewardConfig
 import managym
 
@@ -30,9 +31,9 @@ SAMPLE_DECKS = {
 
 
 @pytest.fixture
-def observation_space() -> ObservationSpace:
-    """Create an observation space for testing."""
-    return ObservationSpace()
+def settings() -> DecisionSettings:
+    """Create decision settings for testing."""
+    return DecisionSettings()
 
 
 @pytest.fixture
@@ -48,9 +49,9 @@ def reward() -> Reward:
 
 
 @pytest.fixture
-def env(sample_match, observation_space, reward) -> Env:
+def env(sample_match, settings, reward) -> Env:
     """Create a fresh environment instance for each test."""
-    return Env(sample_match, observation_space, reward)
+    return Env(sample_match, settings, reward)
 
 
 class TestEnvironment:
@@ -140,7 +141,7 @@ class TestEnvironment:
             if done or truncated:
                 break
 
-        print(f"ActorCritic turn counts: {turn_counts}")
+        print(f"Player turn counts: {turn_counts}")
         assert len(turn_counts) >= 2, (
             f"Expected at least 2 different agent indices, got {turn_counts}"
         )
@@ -175,9 +176,9 @@ class TestResetSeed:
         deal_b = self._deal(env)
         assert deal_a != deal_b, "different reset seeds must produce different deals"
 
-    def test_reset_seed_reproducible(self, sample_match, observation_space, reward):
-        env_a = Env(sample_match, observation_space, reward, seed=1)
-        env_b = Env(sample_match, observation_space, reward, seed=2)
+    def test_reset_seed_reproducible(self, sample_match, settings, reward):
+        env_a = Env(sample_match, settings, reward, seed=1)
+        env_b = Env(sample_match, settings, reward, seed=2)
         env_a.reset(seed=300)
         env_b.reset(seed=300)
         assert self._deal(env_a) == self._deal(env_b), (

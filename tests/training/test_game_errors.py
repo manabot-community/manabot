@@ -1,6 +1,5 @@
 """Deterministic failures through the ordinary collector and update boundary."""
 
-from contextlib import closing
 import json
 from pathlib import Path
 import sys
@@ -14,24 +13,21 @@ from manabot.backends.torch.collection import (
     CollectionSession as TorchCollectionSession,
 )
 from manabot.backends.torch.learner import Learner
-from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.policy import Policy
 from manabot.backends.torch.rl import transition_gae
 from manabot.env.decision_settings import DecisionSettings
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace, step_buffers
 from manabot.infra.config import (
     MatchConfig,
-    ModelConfig,
-    ObservationConfig,
     RewardConfig,
 )
-from manabot.policy.spans import BatchRow
+from manabot.policy.rows import PolicyRow, PolicyRows, PolicySpace, ReadFailure
 from manabot.training.learning import BatchClosure, Learning
 from manabot.training.rollout.collection import (
     Collector,
+    _retain_obs_rows,
     close_collector,
     collect,
-    live_observations,
     open_collector,
 )
 from manabot.training.state import game_errors
@@ -48,17 +44,15 @@ from manabot.training.state.game_errors import (
 )
 from manabot.training.updates.ppo import update_iteration
 import managym
-from managym.recording import RecordedVectorEnv, read_record, runtime_identities
-from tests.fixtures.rollout_arrays import trajectory_field
-from tests.fixtures.scripted_decisions import marked_rows
+from managym.recording import runtime_identities
 from tests.training.game_error_fixtures import replay_receipt
 
 
 class ScriptedFailures:
     """Two complete five-move games; stream 1 fails after both seats acted.
 
-    Stream 0 advances before that failure. A replacement uses disjoint visible
-    markers so any leaked rows, duplicate steps or cross-game returns are visible.
+    Track retained native rows by game and position to detect leaked rows,
+    duplicate steps or cross-game returns.
     """
 
     skip_trivial = True
@@ -72,7 +66,9 @@ class ScriptedFailures:
         resource_limit: bool = False,
     ) -> None:
         self.buffers = collector._buffers
-        self.space = collector.observation_space
+        self.markers: dict[PolicyRow, int] = {}
+        self.root = managym.Env(seed=0)
+        self.root.reset(Match().to_rust())
         self.positions = [0, 0]
         self.generation = [0, 0]
         self.steps = [0, 0]
@@ -81,16 +77,18 @@ class ScriptedFailures:
         self.resource_limit = resource_limit
         self.infos: list[dict[str, Any]] = [{}, {}]
 
-    def observation_rows(self) -> list[BatchRow]:
-        return marked_rows(
-            self.space,
-            [
-                10 * i + p + 100 * g
-                for i, (p, g) in enumerate(
-                    zip(self.positions, self.generation, strict=True)
-                )
-            ],
-        )
+    def read_policy_rows(
+        self, space: PolicySpace, slots: np.ndarray
+    ) -> tuple[PolicyRows, dict[int, ReadFailure]]:
+        rows = []
+        for slot in slots:
+            assert self.positions[slot] < 5
+            decision = space.encode(self.root)
+            self.markers[decision.inputs[0]] = (
+                10 * slot + self.positions[slot] + 100 * self.generation[slot]
+            )
+            rows.append(decision)
+        return space.concatenate(rows), {}
 
     def _acting_player_clocks(self, slots: list[int]) -> list[list[int]]:
         return [[1, 0, 1] for _ in slots]
@@ -102,7 +100,7 @@ class ScriptedFailures:
         return [row + self.generation[row] * 2 for row in (0, 1)]
 
     def step_isolated_into_buffers(
-        self, actions: list[int], active: list[bool], recover_capacity: bool = False
+        self, actions: list[int], active: list[bool]
     ) -> None:
         self.buffers["terminated"].fill(0)
         self.buffers["truncated"].fill(0)
@@ -115,22 +113,38 @@ class ScriptedFailures:
                 self.always
                 or (row == 1 and self.generation[row] == self.failure_generation)
             ):
-                self.infos[row] = {
-                    "game_error": "not enough producible mana",
-                    "game_error_class": "AgentError",
-                }
                 if self.resource_limit:
-                    assert recover_capacity
-                    self.infos[row].update(
-                        game_error="observation capacity exceeded: agent_permanents 41 > 40",
-                        game_error_class="ObservationCapacity",
-                        game_error_kind="resource_limit",
-                    )
+                    self.positions[row] += 1
+                else:
+                    self.infos[row] = {
+                        "game_error": "not enough producible mana",
+                        "game_error_class": "AgentError",
+                    }
                 continue
             self.positions[row] += 1
             if self.positions[row] == 5:
                 self.buffers["terminated"][row] = 1
                 self.infos[row] = {"winner_index": 1}
+
+    def current_action_summaries(self) -> list[tuple[int, str]]:
+        return [
+            (
+                600
+                if self.resource_limit
+                and row == 1
+                and self.generation[row] == self.failure_generation
+                and pos == 4
+                else 2,
+                "Priority",
+            )
+            for row, pos in enumerate(self.positions)
+        ]
+
+    def semantic_decision_frames_json(self, active: list[bool]) -> list[str | None]:
+        return [
+            self.root.semantic_decision_frame_json() if live else None
+            for live in active
+        ]
 
     def load_slots_into_buffers(self, requests: list[managym.SlotLoad]) -> None:
         for request in requests:
@@ -142,11 +156,9 @@ class ScriptedFailures:
         return self.infos
 
 
-def agent() -> ActorCritic:
+def agent() -> Policy:
     torch.set_num_threads(1)
-    return ActorCritic(
-        ObservationSpace(), ModelConfig(attention_on=False, hidden_dim=8)
-    )
+    return Policy(16, 2, depth=1)
 
 
 def attempt(failed: bool, seed: int = 0) -> GameAttempt:
@@ -188,105 +200,37 @@ def test_unreadable_allowance_uses_settled_games_and_expires() -> None:
     assert state.unreadable_recent == [5]
 
 
-def test_historical_capacity_replay_diverges_at_opening_hand() -> None:
-    evidence = read_record(
-        Path(__file__).parents[1] / "fixtures/tla-pilot-permanent-capacity.jsonl"
-    )
-    (game,) = evidence.games
-    hero, villain = game.players
-    actions: list[int] = []
-    for action in game.actions:
-        assert isinstance(action, int)
-        actions.append(action)
-    row = GameAttempt(
-        stream=game.stream,
-        seed=game.seed,
-        seat=1,
-        matchup=MatchConfig(
-            hero=hero.name,
-            villain=villain.name,
-            hero_deck=hero.decklist,
-            villain_deck=villain.decklist,
-            hero_sideboard=hero.sideboard,
-            villain_sideboard=villain.sideboard,
-            world=hero.world,
-        ),
-        outcome="resource_limit",
-        actions=actions,
-        error_class="ObservationCapacity",
-        error="observation capacity exceeded: agent_permanents 41 > 40",
-        frame_json=game.frame,
-        observation=ObservationConfig(
-            max_cards_per_player=128,
-            max_permanents_per_player=40,
-            max_actions=64,
-            action_overflow="first-legal",
-        ),
-    )
-    result = replay_attempt(row)
-    # The receipt starts at turn one. Its first index is illegal at Keep/Mulligan.
-    assert result["status"] == "failed"
-    assert result["action_index"] == 0
-    assert result["error_class"] == managym.AgentError.__name__
-    assert result["matches_binding"] is None
-    assert result["at_retained_failure"] is False
-    assert result["matches_error"] is False
-
-
-@pytest.mark.parametrize("error_class", ["ObservationCapacity", "AgentError", None])
-def test_resource_limit_replay_checks_binding_and_error_class(
-    error_class: str | None,
+def test_replay_retains_the_03_viewer_and_decision_settings(
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    match = Match(MatchConfig(hero_deck={"Forest": 12}, villain_deck={"Forest": 12}))
-    space = ObservationSpace(ObservationConfig(max_permanents_per_player=1))
-    with closing(RecordedVectorEnv(num_envs=1, seed=7)) as vector:
-        vector.set_observation_layout(step_buffers(1), layout=space.layout)
-        vector.reset_all_into_buffers(match.to_rust())
-        for _ in range(16):
-            vector.step_isolated_into_buffers([0], recover_capacity=True)
-            [info] = vector.get_last_info()
-            if "game_error" in info:
-                break
-        else:
-            pytest.fail("game did not exceed its permanent buffer")
-        game = vector.game_inputs(0)
-    assert info["game_error_class"] == "ObservationCapacity"
-    row = GameAttempt(
-        stream=game.stream,
-        seed=game.seed,
-        seat=0,
-        matchup=match.config,
-        outcome="resource_limit",
-        actions=game.actions,
-        observation=space.config,
-        error=info["game_error"],
-        error_class=error_class,
-        frame_json=info["game_error_frame"],
+    receipt = GameAttempt.model_validate_json(
+        '{"stream":0,"seed":609,"seat":1,"matchup":{},"outcome":"unreadable",'
+        '"scene_settings":{"max_actions":64,"action_overflow":"first-legal",'
+        '"mana_payment":"manual","mana_floats":"off"},"unreadable_site":"projection.rs:10"}'
     )
-    stale = json.loads(info["game_error_frame"])
-    stale["schema_version"] -= 1
-    rejected = replay_attempt(
-        row.model_copy(update={"frame_json": json.dumps(stale, separators=(",", ":"))})
+    assert receipt.scene_settings == DecisionSettings(
+        max_actions=64, action_overflow="first-legal"
     )
-    assert rejected["status"] == "binding_mismatch"
-    assert rejected["matches_binding"] is False
-    assert rejected["at_retained_failure"] is False
-    assert rejected["matches_error"] is None
-    assert rejected["action_index"] == len(row.actions) - 1
+    env = managym.Env(seed=receipt.seed)
+    env.reset(Match(receipt.matchup).to_rust())
+    assert env.current_agent_index() == 0
+    receipt.frame_json = env.semantic_decision_frame_json()
+    project = game_errors._policy_input
+    viewers = []
 
-    result = replay_attempt(row)
-    assert result["status"] == "failed"
-    assert result["matches_binding"] and result["at_retained_failure"]
-    assert result["matches_error"] is (
-        None if error_class is None else error_class == "ObservationCapacity"
-    )
-    assert result["action_index"] == len(row.actions) - 1
-    assert "recover_capacity" not in GameErrorPolicy().model_dump()
-    assert "observation" not in attempt(False).model_dump()
+    def record_viewer(engine, count, **kwargs):
+        item = project(engine, count, **kwargs)
+        rows = PolicyRows.from_input(item, 64)
+        viewers.append((rows.seats, rows.action_counts.tolist()))
+        return item
+
+    monkeypatch.setattr(game_errors, "_policy_input", record_viewer)
+    assert replay_attempt(receipt)["status"] == "advanced"
+    assert viewers == [((1,), [0])]
 
 
 def _tolerant_collector(
-    model: ActorCritic,
+    model: Policy,
     ledger: GameErrorLedger,
     *,
     seats: Literal["one", "both"] = "both",
@@ -444,7 +388,7 @@ def test_quarantine_refills_without_leaking_seats_or_returns(
     scripted = ScriptedFailures(collector, resource_limit=resource_limit)
     collector._env = scripted
     batch = collect(collector, model, 1)
-    markers = trajectory_field(batch, "agent_player")[:, 0, 0, 0]
+    markers = [scripted.markers[row] for row in batch.observation_selection.inputs]
     assert not any(10 <= marker < 100 for marker in markers)
     assert scripted.steps == [5, 9]
     assert (
@@ -457,8 +401,6 @@ def test_quarantine_refills_without_leaking_seats_or_returns(
     ]
     (failure,) = [row for row in attempts if row.outcome != "completed"]
     assert failure.outcome == ("resource_limit" if resource_limit else "engine_error")
-    if resource_limit:
-        assert failure.observation == model.observation_space.config
     assert collector.game_error_state.discarded_samples == (4 if seats == "both" else 2)
     assert collector.stats.learner_transitions == batch.actions.size
     assert int(batch.dones.sum()) == (4 if seats == "both" else 2)
@@ -497,14 +439,14 @@ def test_exact_quota_keeps_learned_rows_and_refills_after_a_capacity_failure(
 
     # Stream 1 learns from seat 1: its game pauses at its second decision.
     first = collect(collector, model, 1)
-    assert trajectory_field(first, "agent_player")[0, 1, 0, 0] == 11
+    assert scripted.markers[first.observation_selection.inputs[1]] == 11
     assert not first.next_done[1] and collector.game_error_state.crashed == 0
 
     # That decision overflows. The learned row stays learned, the pending one goes
     # and the replacement game fills the quota.
     second = collect(collector, model, 1)
     assert second.actions.shape == (1, 2)
-    assert trajectory_field(second, "agent_player")[0, 1, 0, 0] == 111
+    assert scripted.markers[second.observation_selection.inputs[1]] == 111
     assert not second.dones[0, 1]
     failure = GameAttempt.model_validate(
         json.loads(ledger.path.read_text().splitlines()[-1])["attempt"]
@@ -597,13 +539,14 @@ def _assert_native_failure_replay(collector: Collector) -> None:
     assert native["failed_action_index"] == row.actions[-1]
     assert native["post_error_state"] is not None
     assert replay["frame"] == row.frame_json
-    advanced = live_observations(collector)
+    healthy = np.array([0, 2])
+    advanced = _retain_obs_rows(collector, healthy)
     collector._env.load_slots_into_buffers([managym.SlotLoad.fresh(1)])
     assert collector._env.current_game_seeds() == [0, 4, 2]
-    current = live_observations(collector)
-    np.testing.assert_equal(
-        current.select(np.array([0, 2])).batch.tables(),
-        advanced.select(np.array([0, 2])).batch.tables(),
+    current = _retain_obs_rows(collector, healthy)
+    assert (
+        current.inputs[0].batch.handle.tables()
+        == advanced.inputs[0].batch.handle.tables()
     )
 
 
@@ -681,7 +624,9 @@ def test_later_crash_preserves_previous_complete_games(
         collector, failure_generation=1, resource_limit=resource_limit
     )
     batch = collect(collector, model, 7)
-    markers = set(trajectory_field(batch, "agent_player")[:, 0, 0, 0])
+    markers = {
+        collector._env.markers[row] for row in batch.observation_selection.inputs
+    }
     assert markers == set(range(5)) | set(range(10, 15)) | set(range(100, 105)) | set(
         range(210, 215)
     )
@@ -822,7 +767,7 @@ def test_action_limit_is_a_failed_attempt_and_bounded(tmp_path: Path) -> None:
 def test_truncation_is_not_a_completed_game_or_a_second_reset(tmp_path: Path) -> None:
     class TruncatedGames(ScriptedFailures):
         def step_isolated_into_buffers(
-            self, actions: list[int], active: list[bool], recover_capacity: bool = False
+            self, actions: list[int], active: list[bool]
         ) -> None:
             super().step_isolated_into_buffers(actions, active)
             if "game_error" in self.infos[1]:
@@ -839,71 +784,6 @@ def test_truncation_is_not_a_completed_game_or_a_second_reset(tmp_path: Path) ->
     assert collector.game_error_state.crashed == collector.stats.truncations == 1
     assert scripted.generation == [0, 1]
     assert batch.actions.size == 10 and int(batch.dones.sum()) == 4
-
-
-def test_replay_resource_limit_on_a_restored_memory_boundary() -> None:
-    config = ObservationConfig(
-        max_decision_records=1,
-        max_decision_references=128,
-        max_decision_reference_details=2048,
-        max_decision_members=256,
-    )
-    space = ObservationSpace(config)
-    match = Match(
-        MatchConfig(hero_deck={"Mountain": 12}, villain_deck={"Mountain": 12})
-    )
-    source = managym.Env(seed=42)
-    source.reset(match.to_rust())
-    for _ in range(4):
-        source.step(0)
-    vector = RecordedVectorEnv(num_envs=1, decision_memory=True)
-    vector.set_observation_layout(step_buffers(1), layout=space.layout)
-    vector.reset_all_into_buffers(match.to_rust())
-    vector.load_slots_into_buffers(
-        [
-            managym.SlotLoad.snapshot(
-                0,
-                source.snapshot(),
-                managym.RestoreOptions.shuffle_libraries(
-                    17, enable_decision_memory=True
-                ),
-            )
-        ]
-    )
-    for _ in range(8):
-        vector.step_isolated_into_buffers([0], recover_capacity=True)
-        [info] = vector.get_last_info()
-        if "game_error" in info:
-            break
-    else:
-        pytest.fail("fixture did not overflow its viewer memory")
-    assert info["game_error_kind"] == "resource_limit"
-    game = vector.game_inputs(0)
-    assert (
-        not game.decision_memory and game.interventions[-1].op == "set_decision_memory"
-    )
-    receipt = GameAttempt(
-        stream=0,
-        seed=game.seed,
-        seat=0,
-        matchup=match.config,
-        outcome="resource_limit",
-        actions=game.actions,
-        interventions=game.interventions,
-        observation=config,
-        decision_memory=game.decision_memory,
-        frame_json=info["game_error_frame"],
-        error_class=info["game_error_class"],
-        error=info["game_error"],
-    )
-    vector.close()
-    result = replay_attempt(GameAttempt.model_validate_json(receipt.model_dump_json()))
-    assert (
-        result["matches_binding"]
-        and result["at_retained_failure"]
-        and result["matches_error"]
-    )
-    assert result["action_index"] == len(receipt.actions) - 1
 
 
 def test_open_ledger_ignores_unterminated_eof_tail_and_rejects_newline_corruption(

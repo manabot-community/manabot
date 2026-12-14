@@ -1,13 +1,11 @@
 """Value-guided players and evaluation of frozen policy checkpoints.
 
-ValueScorer interprets a scalar value head as an acting-player win logit.
+ValueScorer maps signed outcomes to acting-player scores in [0, 1].
 VGreedyPlayer scores one-step successors; ValueSearchPlayer uses batched value
 estimates at the leaves of determinized rollouts. Terminal rollouts contribute
 their true outcome; unfinished leaves use the frozen model. Callers convert
 acting-player probabilities to the root player's perspective.
 
-The assessment helpers compare retained predictions with rollout outcomes.
-This module performs inference and assessment, not parameter fitting.
 """
 
 from __future__ import annotations
@@ -18,12 +16,10 @@ import time
 import numpy as np
 
 from manabot.env.env import Env
-from manabot.env.observation import (
-    ObservationSpace,
-)
 from manabot.model.world import validate_agent_setup
-from manabot.policy.game_input import require_v11_space
-from manabot.policy.protocol import BackendPolicy, PolicyLoader
+from manabot.policy.protocol import PolicyLoader
+from manabot.policy.rows import PolicyRows
+from manabot.sim.player import DecisionPolicy
 from manabot.sim.search.flat_mc import DEFAULT_MAX_PLAYOUT_STEPS, SearchStats
 import managym
 
@@ -33,36 +29,23 @@ import managym
 
 
 class ValueScorer:
-    """Win probability V(obs) for rows of encoded observation buffers.
+    """Map a signed critic prediction to the pool's win/draw/loss scale."""
 
-    One masked forward per call; V = sigmoid(value head), the probability
-    that the observation's *agent* (the acting player it is encoded for)
-    wins. Callers flip 1-V for non-hero actors.
-    """
-
-    def __init__(self, agent: BackendPolicy, *, device: str = "cpu") -> None:
-        self.agent = agent.to(device)
-        self.agent.eval()
-        self.device = device
+    def __init__(self, agent: DecisionPolicy, *, device: str = "cpu") -> None:
+        self.agent = agent
+        agent.to(device)
+        agent.eval()
+        self.inference = agent.open_inference()
         self.forward_calls = 0
         self.obs_scored = 0
 
-    def score(
-        self,
-        buffers: managym.ObservationBatch,
-        rows: np.ndarray | None = None,
-    ) -> np.ndarray:
-        count = buffers.batch_size if rows is None else len(rows)
-        selected = (
-            buffers
-            if rows is None
-            else buffers.gather([(buffers, int(i)) for i in rows])
-        )
-        obs = self.agent.prepare(selected, inference=True)
-        probs = self.agent.win_probabilities(obs)
+    def score(self, rows: PolicyRows) -> np.ndarray:
+        _, values = self.inference.evaluate_rows(rows)
+        if not np.isfinite(values).all():
+            raise ValueError("Policy returned a nonfinite value estimate.")
         self.forward_calls += 1
-        self.obs_scored += count
-        return probs
+        self.obs_scored += len(rows)
+        return (values.clip(-1, 1) + 1) / 2
 
 
 # -----------------------------------------------------------------------------
@@ -81,9 +64,7 @@ class ValueSearchStats(SearchStats):
         return out
 
 
-def _random_valid_actions(
-    batch: managym.ObservationBatch, rng: np.random.Generator
-) -> np.ndarray:
+def _random_valid_actions(batch: PolicyRows, rng: np.random.Generator) -> np.ndarray:
     counts = np.maximum(np.asarray(batch.action_counts, dtype=np.int64), 1)
     return (rng.random(len(counts)) * counts).astype(np.int64)
 
@@ -121,7 +102,6 @@ class _ValueLeafScorer:
         self._rng = np.random.default_rng(seed ^ 0x5EED)
         self._calls = 0
         self.stats = ValueSearchStats()
-        self._obs_space = ObservationSpace()
 
     def score_actions(self, env: Env) -> np.ndarray:
         """Hero-perspective score per legal root action (engine order)."""
@@ -133,8 +113,8 @@ class _ValueLeafScorer:
 
         pool = env.rollout_pool(self.worlds, self.rollouts, call_seed, self.max_steps)
         num_slots = pool.num_slots
-        pool.set_observation_layout(self._obs_space.layout)
-        active, batch = pool.encode_active_batch()
+        space = self.scorer.agent.observation_space
+        active, batch = space.read_pool(pool)
 
         for _ in range(self.depth):
             if not active:
@@ -142,7 +122,8 @@ class _ValueLeafScorer:
             rows = np.asarray(active, dtype=np.int64)
             actions_full = np.zeros(num_slots, dtype=np.int64)
             actions_full[rows] = _random_valid_actions(batch, self._rng)
-            active, batch = pool.step_active_batch(actions_full.tolist())
+            pool._step(actions_full.tolist())
+            active, batch = space.read_pool(pool)
 
         denominator = float(self.worlds * self.rollouts)
         base_scores, simulations, cap_hits = pool.scores()
@@ -151,12 +132,10 @@ class _ValueLeafScorer:
         if active:
             rows = np.asarray(active, dtype=np.int64)
             values = self.scorer.score(batch).astype(np.float64)
-            acting = np.asarray(pool.acting_players(), dtype=np.int64)[rows]
-            hero = int(pool.hero_index)
-            # V is the acting player's win prob; flip for the non-hero actor.
-            # A missing actor (should not happen for active slots) scores 0.5.
-            hero_values = np.where(acting == hero, values, 1.0 - values)
-            hero_values = np.where(acting < 0, 0.5, hero_values)
+            # The viewer of each live leaf is its chooser.
+            hero_values = np.where(
+                np.asarray(batch.seats) == pool.hero_index, values, 1.0 - values
+            )
             roots = np.asarray(pool.root_actions(), dtype=np.int64)[rows]
             np.add.at(totals, roots, hero_values)
             self.stats.net_obs = self.scorer.obs_scored
@@ -252,13 +231,5 @@ class ValueSearchPlayer:
 def load_value_scorer(
     checkpoint: str, *, backend: PolicyLoader, device: str = "cpu"
 ) -> ValueScorer:
-    agent, space = backend.load_policy(checkpoint)
-    require_v11_space(space)
+    agent, _ = backend.load_policy(checkpoint)
     return ValueScorer(agent, device=device)
-
-
-# -----------------------------------------------------------------------------
-# Assessing V: rollout ground truth + strategic buckets (wave README protocol)
-# -----------------------------------------------------------------------------
-
-_HAND_ZONE = 1  # managym.ZoneEnum.HAND

@@ -59,10 +59,7 @@ fn confiscate_competes_with_later_control_and_releases_its_permanent() {
         play::{cast, settle, spend_colorless},
     };
     use managym::{
-        agent::{
-            observation::Observation, observation_encoder::ObservationEncoderConfig,
-            observation_layout::permanent as columns, observation_rows::InputRows,
-        },
+        agent::observation::Observation,
         state::{
             effect::{EffectDuration, Modification},
             game_object::Target,
@@ -84,20 +81,9 @@ fn confiscate_competes_with_later_control_and_releases_its_permanent() {
         assert_eq!(permanent(s, ogre).controller, PlayerId(0));
         assert!(permanent(s, ogre).without_continuous_control);
         let view = Observation::for_player(s.game(), PlayerId(1));
-        let row = view
-            .opponent_permanents
-            .iter()
-            .position(|p| p.id == permanent(s, ogre).id.0 as i32)
-            .unwrap();
-        assert_eq!(
-            view.opponent_permanents[row].entry_controller_id,
-            Some(view.agent.id)
-        );
-        let encoded = InputRows::read(&view, &ObservationEncoderConfig::default()).unwrap();
-        assert_eq!(
-            encoded.row("opponent_permanents", row)[columns::CONTROL_DIFFERS_FROM_ENTRY],
-            1.0
-        );
+        let row = crate::support::inspect::visible_permanent(s.game(), &view, ogre);
+        assert_eq!(row.entry_controller_id, Some(view.agent.id));
+        assert_eq!(row.controller_id, view.opponent.id);
         let affected = s.game().affected_permanent(ogre);
         s.game_mut().apply_continuous(
             None,

@@ -1,4 +1,4 @@
-"""Benchmark wider Scene policies on the standing TLA trophy split.
+"""Benchmark wider policies on the standing TLA trophy split.
 
 Bench jobs keep the training population, logical minibatch and schedule fixed.
 The encoder comparison seats saved raw milestones on held-out trophy deals.
@@ -52,7 +52,7 @@ from etude.spec import Input
 from etude.train.read import RunData, read_all
 from etude.train.tracking import track
 import numpy as np
-from pydantic import Field, TypeAdapter
+from pydantic import ConfigDict, Field, TypeAdapter
 
 from manabot.env.failures import ActionCutoffCounts
 from manabot.eval.results import RateInterval, bootstrap_mean_interval
@@ -73,6 +73,7 @@ from manabot.eval.tla_trophy_deals import (
 from manabot.experiment.setup import machine_setup
 from manabot.infra.artifacts import fetch_etude_checkpoint
 from manabot.infra.config import validate_training_head_width
+from manabot.policy.config import PolicyConfig
 from manabot.recipes import tla_trophy
 from manabot.recipes.tla_trophy_cohort import (
     LARGE_40902,
@@ -83,7 +84,6 @@ from manabot.recipes.tla_trophy_cohort import (
     Preset,
 )
 from manabot.recipes.tla_trophy_pools import corpus_input
-from manabot.scene.config import SceneConfig
 from manabot.training.learning import recommended_training_precision
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, self_play
 from manabot.training.panels import ML, PERF
@@ -98,7 +98,7 @@ ENDPOINT = Preset(
     max_usd=Decimal("5"),
     max_attempts=1,
 )
-SCHEDULE_STEPS = 2000
+SCHEDULE_TRANSITIONS = 80_000_000
 BENCH = replace(
     ENDPOINT,
     updates=8,
@@ -130,18 +130,18 @@ Stage = Literal[
     "encoder-pace",
     "encoders",
 ]
-BENCH_SCENES: dict[BenchStage, tuple[tuple[SceneConfig, int], ...]] = {
-    "bench-a": tuple((SceneConfig(160, 5, 8, encoder), 64) for encoder in ENCODERS),
+BENCH_POLICIES: dict[BenchStage, tuple[tuple[PolicyConfig, int], ...]] = {
+    "bench-a": tuple((PolicyConfig(160, 5, 8, encoder), 64) for encoder in ENCODERS),
     "bench-b": (
-        (SceneConfig(160, 5, 4, "gru"), 64),
-        (SceneConfig(256, 4, 8, "gru"), 64),
-        (SceneConfig(384, 6, 4, "gru"), 64),
-        (SceneConfig(384, 6, 8, "gru"), 64),
-        (SceneConfig(384, 6, 8, "transformer"), 64),
-        (SceneConfig(384, 6, 8, "gru"), 256),
+        (PolicyConfig(160, 5, 4, "gru"), 64),
+        (PolicyConfig(256, 4, 8, "gru"), 64),
+        (PolicyConfig(384, 6, 4, "gru"), 64),
+        (PolicyConfig(384, 6, 8, "gru"), 64),
+        (PolicyConfig(384, 6, 8, "transformer"), 64),
+        (PolicyConfig(384, 6, 8, "gru"), 256),
     ),
     "bench-encoder-rows": tuple(
-        (SceneConfig(160, 5, 8, encoder), 256) for encoder in ENCODERS
+        (PolicyConfig(160, 5, 8, encoder), 256) for encoder in ENCODERS
     ),
 }
 
@@ -195,19 +195,21 @@ ARCHIVES = (*EP1, V2_MEDIUM_40901, V2_MEDIUM_40902)
 
 
 class Config(tla_trophy.Config):
+    model_config = ConfigDict(validate_by_name=True, serialize_by_alias=True)
+
     backend: Literal["torch"] = "torch"
     device: Literal["cpu", "cuda"] = "cuda"
     updates: int = Field(default=ENDPOINT.updates, ge=1)
     checkpoint_every: int = Field(default=ENDPOINT.checkpoint_every, ge=1)
-    scene: SceneConfig
+    policy: PolicyConfig = Field(alias="scene")
     rows: int = 64
     combat_probe_every: Literal[0] = 0
 
 
 def settings(config: Config) -> SelfPlay:
-    validate_training_head_width(config.scene.width, config.scene.heads)
+    validate_training_head_width(config.policy.width, config.policy.heads)
     base = tla_trophy.settings(
-        config, scene=config.scene, schedule_steps=SCHEDULE_STEPS
+        config, policy=config.policy, schedule_transitions=SCHEDULE_TRANSITIONS
     )
     return base.model_copy(update={"checkpoint_weights": "raw"})
 
@@ -227,25 +229,25 @@ def wait_for_encoders(directory: Path, label: str, *, timeout: float = 300) -> N
         remaining = deadline - monotonic()
         if remaining <= 0:
             raise TimeoutError(
-                f"Scene writers did not start: {', '.join(sorted(missing))}"
+                f"Encoder writers did not start: {', '.join(sorted(missing))}"
             )
         sleep(min(0.25, remaining))
 
 
 def wait_for_encoder_writers(config: Config, seed: int | None) -> Path | None:
     if config.device == "cuda" and os.environ.get("ETUDE_ATTEMPT"):
-        cohort = os.environ["ETUDE_JOB_NAME"].removesuffix(f"-{config.scene.encoder}")
+        cohort = os.environ["ETUDE_JOB_NAME"].removesuffix(f"-{config.policy.encoder}")
         # The launched slots share this worker directory. Keep the ready
         # files outside the track store so the courier has nothing to ship.
         peers = (
             Path(os.environ["ETUDE_TRACK_DIR"]).parent
-            / "scene-encoders"
+            / "policy-encoders"
             / os.environ["ETUDE_EXPERIMENT"]
             / cohort
             / os.environ["ETUDE_COMMIT"]
         )
-        wait_for_encoders(peers, f"{config.scene.encoder}@{seed}")
-        print("All four Scene encoder writers ready", flush=True)
+        wait_for_encoders(peers, f"{config.policy.encoder}@{seed}")
+        print("All four encoder writers ready", flush=True)
         return peers
     return None
 
@@ -256,13 +258,13 @@ def train_paired(config: Config) -> None:
         peers = wait_for_encoder_writers(config, run.seed)
         if peers is not None and peers.parent.name == PACE_COHORT:
             # All four slots stay occupied while one worker times both layouts.
-            if (config.scene.encoder, run.seed) == ("gru", ENDPOINT.seeds[0]):
+            if (config.policy.encoder, run.seed) == ("gru", ENDPOINT.seeds[0]):
                 subprocess.run(
-                    scene_test_command("scene_printing_layout_cost and cuda"),
+                    policy_test_command("policy_printing_layout_cost and cuda"),
                     check=True,
                 )
             wait_for_encoders(
-                peers / "layout-measured", f"{config.scene.encoder}@{run.seed}"
+                peers / "layout-measured", f"{config.policy.encoder}@{run.seed}"
             )
         self_play(resolved, run, updates=config.updates)
 
@@ -270,13 +272,13 @@ def train_paired(config: Config) -> None:
 def encoder_parity_probe(config: Config) -> None:
     with track(clocks=CLOCKS, config=config) as run:
         wait_for_encoder_writers(config, run.seed)
-        subprocess.run(parity_test_command(config.scene), check=True)
+        subprocess.run(parity_test_command(config.policy), check=True)
 
 
 def parity_gated_job(
     name: str,
     preset: Preset,
-    scene: SceneConfig,
+    policy: PolicyConfig,
     rows: int,
     train: Callable[[Config], None],
     revision: str | None,
@@ -285,28 +287,28 @@ def parity_gated_job(
         name,
         preset=preset,
         train=train,
-        config=tla_trophy.preset_config(preset, Config, scene=scene, rows=rows),
-        smoke=tla_trophy.smoke_config(Config, scene=scene),
+        config=tla_trophy.preset_config(preset, Config, policy=policy, rows=rows),
+        smoke=tla_trophy.smoke_config(Config, policy=policy),
         revision=revision,
         resources=tla_trophy.DEFAULT_TRAINING_RESOURCES,
     )
     setup = (
         (job.setup or "")
         + 'uv run --no-sync python -c "import torch; assert torch.cuda.is_available()"\n'
-        + join(parity_test_command(job.config.scene))
+        + join(parity_test_command(job.config.policy))
         + "\n"
     )
     return job.model_copy(update={"setup": setup})
 
 
-def parity_test_command(scene: SceneConfig) -> list[str]:
-    case = f"w{scene.width}l{scene.depth}-{scene.encoder}"
-    return scene_test_command(
-        f"scene_collection_and_learner_agree_at_training_sizes and cuda and {case}"
+def parity_test_command(policy: PolicyConfig) -> list[str]:
+    case = f"w{policy.width}l{policy.depth}-{policy.encoder}"
+    return policy_test_command(
+        f"policy_collection_and_learner_agree_at_training_sizes and cuda and {case}"
     )
 
 
-def scene_test_command(selection: str) -> list[str]:
+def policy_test_command(selection: str) -> list[str]:
     return [
         "uv",
         "run",
@@ -317,17 +319,19 @@ def scene_test_command(selection: str) -> list[str]:
         "-m",
         "pytest",
         "-qs",
-        "tests/training/test_scene_self_play.py",
+        "tests/training/test_policy_self_play.py",
         "-k",
         selection,
     ]
 
 
-def encoder_probe_job(scene: SceneConfig, revision: str | None) -> TrainingJob[Config]:
+def encoder_probe_job(
+    policy: PolicyConfig, revision: str | None
+) -> TrainingJob[Config]:
     return TrainingJob(
-        name=f"encoder-parity-{scene.encoder}",
+        name=f"encoder-parity-{policy.encoder}",
         train=encoder_parity_probe,
-        config=tla_trophy.preset_config(ENDPOINT, Config, scene=scene, rows=256),
+        config=tla_trophy.preset_config(ENDPOINT, Config, policy=policy, rows=256),
         seeds=ENDPOINT.seeds,
         repo=str(tla_trophy.ROOT),
         revision=revision,
@@ -347,18 +351,18 @@ def training_jobs(
     if stage not in ("encoder-parity", "encoder-pace", "encoders"):
         return [
             parity_gated_job(
-                f"bench-w{scene.width}l{scene.depth}-{scene.encoder}-r{rows}-fp32-critic",
+                f"bench-w{policy.width}l{policy.depth}-{policy.encoder}-r{rows}-fp32-critic",
                 BENCH,
-                scene,
+                policy,
                 rows,
                 train,
                 revision,
             )
-            for scene, rows in BENCH_SCENES[stage]
+            for policy, rows in BENCH_POLICIES[stage]
         ]
-    scenes = [SceneConfig(160, 5, 8, encoder) for encoder in ENCODERS]
+    policies = [PolicyConfig(160, 5, 8, encoder) for encoder in ENCODERS]
     if stage == "encoder-parity":
-        return [encoder_probe_job(scene, revision) for scene in scenes]
+        return [encoder_probe_job(policy, revision) for policy in policies]
     preset, prefix = (
         (ENCODER_PACE, PACE_COHORT)
         if stage == "encoder-pace"
@@ -366,16 +370,16 @@ def training_jobs(
     )
     return [
         parity_gated_job(
-            f"{prefix}-{scene.encoder}", preset, scene, 256, train_paired, revision
+            f"{prefix}-{policy.encoder}", preset, policy, 256, train_paired, revision
         )
-        for scene in scenes
+        for policy in policies
     ]
 
 
 def smoke_evaluations(state: ExperimentState) -> list[EvalJob]:
-    """Verify that each local smoke produces a playable Scene checkpoint."""
+    """Verify that each local smoke produces a playable checkpoint."""
     jobs = []
-    stages: tuple[Stage, ...] = (*BENCH_SCENES, "encoders")
+    stages: tuple[Stage, ...] = (*BENCH_POLICIES, "encoders")
     for training in (job for stage in stages for job in training_jobs(stage=stage)):
         if training.smoke is None:
             continue
@@ -480,7 +484,7 @@ def encoder_runs(
             if run.state != "finished":
                 missing.append(f"{label}: training is {run.state}")
                 saved.pop(endpoint, None)
-            runs.append(EncoderRun(job.config.scene.encoder, seed, run, saved))
+            runs.append(EncoderRun(job.config.policy.encoder, seed, run, saved))
     return runs, missing
 
 
@@ -500,7 +504,7 @@ def encoder_launch_failures(state: ExperimentState) -> tuple[str, ...]:
                 and status.outcome not in (None, "succeeded")
                 and recorded_training_config(run) == config
             ):
-                label = f"{job.config.scene.encoder}@{run.seed}"
+                label = f"{job.config.policy.encoder}@{run.seed}"
                 failures.append(f"{label}: {status.phase_and_clock()}")
     return tuple(sorted(failures))
 
@@ -1319,7 +1323,7 @@ def retained_training_counts(
         ):
             continue
         # Remote ledgers can be large. Release each download after reading it.
-        with TemporaryDirectory(prefix="scene-score-") as temp:
+        with TemporaryDirectory(prefix="policy-score-") as temp:
             path = fetch_etude_checkpoint(
                 ArtifactRef(
                     uri=member.uri, sha256=member.sha256, size_bytes=member.size_bytes
@@ -1448,7 +1452,7 @@ def training_readings(
                     "backend": config.backend,
                     "device": config.device,
                     "precision": recommended_training_precision(
-                        config.device, config.scene
+                        config.device, config.policy
                     ),
                 },
                 receipt,
@@ -1549,9 +1553,7 @@ class ScoreReadout:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(
-        description="Read replay-complete Scene deal scores"
-    )
+    parser = argparse.ArgumentParser(description="Read replay-complete deal scores")
     parser.add_argument("--source", required=True)
     parser.add_argument(
         "--pace", action="store_true", help="read the four-writer pace probe"

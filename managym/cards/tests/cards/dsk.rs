@@ -1,10 +1,7 @@
 //! Manifest Dread's private library choice and viewer-specific battlefield projection.
 use crate::support::game::{five_color_setup, pin_top};
 use managym::{
-    agent::{
-        observation::Observation, observation_encoder::ObservationEncoderConfig,
-        observation_rows::InputRows,
-    },
+    agent::observation::Observation,
     state::{game_object::PlayerId, player::DecklistDisclosure, zone::ZoneType},
 };
 
@@ -56,19 +53,12 @@ fn manifest_projections_match(disclosure: DecklistDisclosure) {
             );
         }
         let opponent = Observation::for_player(s.game(), PlayerId(1));
-        let encoded = InputRows::read(&opponent, &ObservationEncoderConfig::default()).unwrap();
         assert_anonymous_manifest(&opponent);
         assert_eq!(
             opponent.opponent.unseen_counts.is_none(),
             disclosure == DecklistDisclosure::Closed
         );
-        (
-            opponent.to_json().to_string(),
-            opponent.opponent_permanents,
-            encoded.cells("opponent_permanents"),
-            opponent.opponent.unseen_counts,
-            [0, 1].map(|seat| encoded.seat("decklists", seat).to_vec()),
-        )
+        opponent
     });
     assert_eq!(projections[0], projections[1]);
 }
@@ -407,7 +397,6 @@ fn two_generations_copy_only_the_manifested_face() {
             .is_none());
         for viewer in [PlayerId(0), PlayerId(1)] {
             let view = Observation::for_player(s.game(), viewer);
-            InputRows::read(&view, &ObservationEncoderConfig::default()).unwrap();
             let rows = view
                 .agent_permanents
                 .iter()
@@ -633,7 +622,6 @@ fn manifested_cecil_reveals_in_place_between_two_ember_island_copies() {
         assert_eq!(row.object_id, Some(public));
         assert_eq!(row.plus1_counters, 1);
         assert_eq!(row.characteristics.name, "Cecil, Dark Knight");
-        InputRows::read(&view, &ObservationEncoderConfig::default()).unwrap();
     }
     resolve_top(&mut s);
     assert_eq!(
@@ -856,9 +844,8 @@ fn a_face_down_permanent_bounced_to_hand_hides_the_arriving_slot() {
 
 /// Undying Malice and Fake Your Own Death grant a face-down manifest two
 /// dies triggers. When it dies, its controller orders triggers whose source
-/// shows no definition (CR 708.2); capture, encoding and the stacked
-/// abilities publish none, and the countered ability is named only as a
-/// face-down permanent's.
+/// shows no definition (CR 708.2). The stacked abilities keep the printing
+/// private even when one of them is countered.
 #[test]
 fn granted_triggers_of_a_dead_manifest_stack_and_counter_without_its_printing() {
     use crate::support::{
@@ -890,11 +877,13 @@ fn granted_triggers_of_a_dead_manifest_stack_and_counter_without_its_printing() 
         s.game()
             .capture_decision(PlayerId(0), 8)
             .expect("ordering captures");
-        InputRows::read(
-            &Observation::for_player(s.game(), PlayerId(0)),
-            &ObservationEncoderConfig::default(),
-        )
-        .expect("ordering encodes");
+        assert_eq!(
+            Observation::for_player(s.game(), PlayerId(0))
+                .action_space
+                .actions
+                .len(),
+            s.action_space().actions.len()
+        );
         s.step_action(0);
         while s.action_space().kind == ActionSpaceKind::OrderTriggers {
             s.step_action(0);
@@ -928,7 +917,6 @@ fn granted_triggers_of_a_dead_manifest_stack_and_counter_without_its_printing() 
         }
         let viewer = s.action_space().player.unwrap();
         let opponent = Observation::for_player(s.game(), PlayerId(1));
-        InputRows::read(&opponent, &ObservationEncoderConfig::default()).expect("opponent encodes");
         let context = s.game().decision_context(viewer).unwrap();
         assert!(
             context
@@ -1009,10 +997,7 @@ fn a_clone_of_a_manifest_is_nameless_but_not_face_down() {
         inspect::permanent_of,
         play::{cast, cast_clone_as},
     };
-    use managym::agent::{
-        observation::{EventEntityKind, EventType},
-        observation_layout::permanent,
-    };
+    use managym::agent::observation::{EventEntityKind, EventType};
     let mut s = five_color_setup(&["Clone", "Lightning Bolt", "Gray Ogre"]);
     let card = pin_top(&mut s, &["Gray Ogre"])[0];
     let manifest = s.game_mut().manifest(card, PlayerId(0));
@@ -1020,24 +1005,12 @@ fn a_clone_of_a_manifest_is_nameless_but_not_face_down() {
     s.game_mut().scenario_refresh_priority().unwrap();
     let clone = cast_clone_as(&mut s, manifest);
     let copy = permanent_of(&s, clone).expect("entered");
-    let ids =
-        [manifest, copy].map(|id| s.game().state.permanents[id].as_ref().unwrap().id.0 as i32);
     for viewer in [PlayerId(0), PlayerId(1)] {
         let view = Observation::for_player(s.game(), viewer);
-        let encoded = InputRows::read(&view, &ObservationEncoderConfig::default()).unwrap();
-        let (rows, table) = if viewer == PlayerId(0) {
-            (&view.agent_permanents, "agent_permanents")
-        } else {
-            (&view.opponent_permanents, "opponent_permanents")
-        };
-        for (id, face_down) in ids.into_iter().zip([true, false]) {
-            let slot = rows.iter().position(|row| row.id == id).unwrap();
-            assert!(rows[slot].characteristics.name.is_empty());
-            assert_eq!(rows[slot].face_down, face_down);
-            assert_eq!(
-                encoded.row(table, slot)[permanent::FACE_DOWN],
-                f32::from(u8::from(face_down))
-            );
+        for (id, face_down) in [(manifest, true), (copy, false)] {
+            let row = crate::support::inspect::visible_permanent(s.game(), &view, id);
+            assert!(row.characteristics.name.is_empty());
+            assert_eq!(row.face_down, face_down);
         }
     }
 
@@ -1064,11 +1037,11 @@ fn a_clone_of_a_manifest_is_nameless_but_not_face_down() {
 }
 
 /// Witness Protection names a manifest (CR 613.1c) without turning it face
-/// up: its row and v11 buffer still say face down.
+/// up. The opponent still sees it face down.
 #[test]
 fn a_named_manifest_is_still_face_down() {
     use crate::support::play::{cast, settle};
-    use managym::{agent::observation_layout::permanent, state::game_object::Target};
+    use managym::state::game_object::Target;
     let mut s = five_color_setup(&["Witness Protection", "Gray Ogre"]);
     let card = pin_top(&mut s, &["Gray Ogre"])[0];
     let object = s.game_mut().manifest(card, PlayerId(0));
@@ -1077,19 +1050,8 @@ fn a_named_manifest_is_still_face_down() {
     cast(&mut s, "Witness Protection");
     assert!(s.choose_target(Target::Permanent(manifest)));
     settle(&mut s);
-    let id = s.game().state.permanents[manifest].as_ref().unwrap().id.0 as i32;
     let view = Observation::for_player(s.game(), PlayerId(1));
-    let slot = view
-        .opponent_permanents
-        .iter()
-        .position(|row| row.id == id)
-        .unwrap();
-    let row = &view.opponent_permanents[slot];
+    let row = crate::support::inspect::visible_permanent(s.game(), &view, manifest);
     assert_eq!(row.characteristics.name, "Legitimate Businessperson");
     assert!(row.face_down);
-    let encoded = InputRows::read(&view, &ObservationEncoderConfig::default()).unwrap();
-    assert_eq!(
-        encoded.row("opponent_permanents", slot)[permanent::FACE_DOWN],
-        1.0
-    );
 }

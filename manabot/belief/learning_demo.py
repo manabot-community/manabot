@@ -11,7 +11,6 @@ from typing import Any, Mapping
 
 import numpy as np
 
-from manabot.belief.demo import runtime_env
 from manabot.belief.encoding import BeliefEncodingSchema, belief_schema_from_engine
 from manabot.belief.population import (
     BehaviorPopulationProvenance,
@@ -26,6 +25,13 @@ from manabot.belief.population import (
 )
 from manabot.belief.range import BeliefState
 from manabot.belief.state import CompatibleDealBeliefModel, ViewerHistory
+from manabot.env.decision_settings import DecisionSettings
+from manabot.env.env import Env
+from manabot.env.match import Match, Reward
+from manabot.infra.config import MatchConfig, RewardConfig
+from manabot.verify.games import INTERACTIVE_DECK
+from manabot.verify.text_observation import keep_opening_index
+import managym
 from managym.decision import (
     Command,
     DecisionFrame,
@@ -38,6 +44,28 @@ SCRIPTED_POPULATION = BehaviorPopulationProvenance(
     policy="scripted-most-held-land-then-pass",
     version="1",
 )
+
+
+def runtime_env() -> tuple[Env, managym.Observation]:
+    match = Match(
+        MatchConfig(
+            hero="belief-demo-hero",
+            villain="belief-demo-villain",
+            hero_deck=dict(INTERACTIVE_DECK),
+            villain_deck=dict(INTERACTIVE_DECK),
+        )
+    )
+    env = Env(
+        match,
+        DecisionSettings(),
+        Reward(RewardConfig()),
+        seed=19,
+        enable_profiler=False,
+    )
+    observation, _ = env.reset(seed=19)
+    while env.last_raw_obs.turn.turn_number == 0:
+        observation, *_ = env.step(keep_opening_index(env.last_raw_obs))
+    return env, observation
 
 
 def _scripted_offer(frame: DecisionFrame) -> Mapping[str, Any]:

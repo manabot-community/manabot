@@ -5,13 +5,13 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 import pytest
 
+from manabot.env.decision_settings import DecisionSettings
 from manabot.env.env import Env
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace
 from manabot.infra.config import MatchConfig, RewardConfig
-from manabot.managym.experience import ExperienceFrame, InteractionOffer
 import managym
 from managym.academy import server, trace as trace_store
+from managym.experience import ExperienceFrame, InteractionOffer
 from tests.academy.socket_messages import settled_message
 from tests.fixtures.recorded_commands import preferred_action
 
@@ -38,7 +38,6 @@ def _command(
         "expected_revision": frame.revision,
         "prompt_id": frame.prompt.id,
         "offer_id": offer.id,
-        "answers": [],
     }
 
 
@@ -143,7 +142,7 @@ def test_submitted_tla_decks_play_through_the_training_environment() -> None:
         [("hero", managym.Decklist(HERO)), ("villain", managym.Decklist(VILLAIN))]
     )
     config = MatchConfig.from_import(*imports)
-    env = Env(Match(config), ObservationSpace(), Reward(RewardConfig()), seed=3)
+    env = Env(Match(config), DecisionSettings(), Reward(RewardConfig()), seed=3)
     env.reset()
     for _ in range(240):
         raw = env._last_obs

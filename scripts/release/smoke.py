@@ -9,8 +9,7 @@ import sys
 import torch
 
 import manabot
-from manabot import managym as compatibility
-from manabot.backends.torch.checkpoint import load_checkpoint
+from manabot.backends.torch.checkpoint import load_policy
 from manabot.eval.admission import (
     EvaluationError,
     register_anchor,
@@ -68,7 +67,6 @@ def check_heuristic_registration() -> str:
 
 def main() -> None:
     assert version("managym") == version("manabot")
-    assert compatibility is managym
     assert "/managym/" in managym._managym.__file__
     # The runner copies this script into a temporary directory and unsets PYTHONPATH.
     assert Path(manabot.__file__).resolve().is_relative_to(Path(sys.prefix).resolve())
@@ -108,7 +106,7 @@ def main() -> None:
         timeout=180,
     )
     checkpoint_path = output / "etude/track/smoke/out/policies/00000002-raw.safetensors"
-    policy, _ = load_checkpoint(str(checkpoint_path))
+    policy, _ = load_policy(str(checkpoint_path))
     assert not policy.training
     extension = bot_extension()
     assert extension is not None and extension.name == "manabot", (

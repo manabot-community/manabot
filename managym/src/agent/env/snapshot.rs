@@ -248,10 +248,7 @@ impl GameSnapshot {
             pool_morph_or_suspend: self.pool_morph_or_suspend,
             hypothesized_for: self.hypothesized_for,
             seen: self.seen.clone(),
-            decision_memory: self
-                .decision_memory
-                .each_ref()
-                .map(DecisionLog::fork_lineage),
+            decision_memory: self.decision_memory.clone(),
             decision_memory_enabled: self.memory_enabled,
             record_viewer_history: true,
             decision_memory_include_own: self.include_own,
@@ -721,11 +718,9 @@ mod card_history_tests {
 
     #[test]
     fn steel_hellkite_pending_snapshot_retains_combat_seat_after_source_departure() {
-        use crate::agent::{
-            observation::Observation, observation_encoder::ObservationEncoderConfig,
-            observation_layout::stack, observation_rows::InputRows,
-        };
+        use crate::agent::observation::Observation;
         use crate::flow::proposed_event::ProposedDamageTarget;
+        use crate::policy_input::{project_for_player, tests};
         let mut env = Env::new(418, true, false);
         let deck = [("Steel Hellkite".to_owned(), 12), ("Forest".to_owned(), 28)]
             .into_iter()
@@ -800,6 +795,7 @@ mod card_history_tests {
                 crate::state::effect::Modification::Control,
                 crate::state::effect::EffectDuration::Indefinite,
             );
+            game.refresh_priority_actions(game.state.priority.holder);
             let pending = branch.snapshot().unwrap();
             let mut restored = pending.restore(RestoreOptions::default()).unwrap();
             assert_eq!(
@@ -818,16 +814,11 @@ mod card_history_tests {
                         &[]
                     }
                 );
-                let encoded = InputRows::read(&obs, &ObservationEncoderConfig::default()).unwrap();
-                let spell = encoded.row("stack", 0);
-                assert_eq!(
-                    spell[stack::COMBAT_DAMAGE_TO_ME],
-                    f32::from(permanent == hit && viewer == victim)
-                );
-                assert_eq!(
-                    spell[stack::COMBAT_DAMAGE_TO_OPPONENT],
-                    f32::from(permanent == hit && viewer == actor)
-                );
+                let input = project_for_player(game, viewer, usize::MAX, false)
+                    .unwrap()
+                    .admit()
+                    .unwrap();
+                tests::check_stack_combat_hit(&input, (permanent == hit).then_some(victim));
             }
             game.resolve_top_of_stack();
             assert_eq!(game.state.permanents[token].is_none(), permanent == hit);
@@ -848,12 +839,9 @@ mod card_history_tests {
 
     #[test]
     fn predator_ooze_remembers_only_the_exact_damage_pair_this_turn() {
-        use crate::agent::{
-            observation::Observation, observation_encoder::ObservationEncoderConfig,
-            observation_layout::relation, observation_rows::InputRows,
-        };
         use crate::flow::game::Game;
         use crate::flow::proposed_event::ProposedDamageTarget;
+        use crate::policy_input::{project_for_player, tests};
         let mut env = Env::new(418, true, false);
         let deck = [("Predator Ooze".to_owned(), 12), ("Forest".to_owned(), 28)].into();
         env.reset(vec![
@@ -892,24 +880,21 @@ mod card_history_tests {
         let mut alternate = game.clone();
         hit(&mut alternate, other_ooze);
         hit(game, ooze);
-        let config = ObservationEncoderConfig::default();
         for viewer in [PlayerId(0), PlayerId(1)] {
             let encoded_pair = |g: &Game| {
-                let obs = Observation::for_player(g, viewer);
-                let encoded = InputRows::read(&obs, &config).unwrap();
-                let rows: Vec<_> = encoded
-                    .rows("relations")
-                    .into_iter()
-                    .filter(|r| r[relation::KIND] == 11.)
-                    .collect();
-                assert_eq!(rows.len(), 1);
-                (rows[0][relation::SOURCE], rows[0][relation::REFERENCE])
+                let input = project_for_player(g, viewer, usize::MAX, false)
+                    .unwrap()
+                    .admit()
+                    .unwrap();
+                let [edge] = tests::answers(&input, "damaged").collect::<Vec<_>>()[..] else {
+                    panic!("one damage pair");
+                };
+                (edge.source, edge.target)
             };
             let pair = encoded_pair(game);
             let other_pair = encoded_pair(&alternate);
             assert_ne!(pair.0, other_pair.0);
             assert_eq!(pair.1, other_pair.1);
-            assert!(pair.0 > 0. && pair.1 > 0.);
         }
         let witness = env.selected_witness().unwrap();
         let snapshot = env.snapshot().unwrap();

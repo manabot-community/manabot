@@ -1,10 +1,7 @@
-//! Group a fact suffix and project its commit boards into viewer-relative rows.
+//! Group a fact suffix and rebase its public boards for the viewer.
 
 use super::{Game, Observation, PlayerId, PublicBoard, PublicFact, PublicFactKind};
-use crate::agent::{
-    observation_encoder::{object_coordinates, ObservationEncodeError},
-    observation_limits::ObservationLimits,
-};
+use std::collections::HashSet;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(i32)]
@@ -80,10 +77,10 @@ impl PublicGroupHeader {
     }
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, PartialEq, Eq)]
 pub struct PublicGroupSlice {
     pub cursor: u32,
-    /// The last row is the current public board, even for an empty suffix.
+    /// The last entry is the current public board, even for an empty suffix.
     pub boards: Vec<Observation>,
     pub lands_played: Vec<u32>,
     /// Outcome of the current position from the requested viewer's seat.
@@ -93,7 +90,7 @@ pub struct PublicGroupSlice {
     pub tail_closed: bool,
     pub group_header: Vec<PublicGroupHeader>,
     pub role_offsets: Vec<usize>,
-    /// One-based commit-board object coordinate, role, ordinal.
+    /// Public object ID on the commit board, role, ordinal.
     pub group_roles: Vec<(i32, i32, u32)>,
     pub pass_offsets: Vec<usize>,
     pub passes: Vec<(i32, usize)>,
@@ -106,7 +103,6 @@ pub enum PublicGroupError {
     CaptureDisabled,
     InvalidViewer,
     CursorPastEnd,
-    Encode(ObservationEncodeError),
 }
 
 impl Game {
@@ -116,7 +112,6 @@ impl Game {
         &self,
         since: u32,
         viewer: PlayerId,
-        limits: ObservationLimits,
     ) -> Result<PublicGroupSlice, PublicGroupError> {
         if viewer.0 > 1 {
             return Err(PublicGroupError::InvalidViewer);
@@ -148,8 +143,8 @@ impl Game {
             let stored = &log.boards[board_facts[0].board];
             let board = stored.observation.clone().public_for_viewer(viewer);
             let row = slice.boards.len();
-            let coordinates = if board_facts.iter().any(|fact| !fact.roles.is_empty()) {
-                object_coordinates(&board, limits).map_err(PublicGroupError::Encode)?
+            let visible = if board_facts.iter().any(|fact| !fact.roles.is_empty()) {
+                stored.object_ids().collect::<HashSet<_>>()
             } else {
                 Default::default()
             };
@@ -175,10 +170,11 @@ impl Game {
                     row,
                 ));
                 for role in &first.roles {
-                    if let Some(&index) = coordinates.get(&(role.object.0 as i32)) {
+                    let object = role.object.0 as i32;
+                    if visible.contains(&object) {
                         slice
                             .group_roles
-                            .push((index + 1, role.role as i32, role.ordinal));
+                            .push((object, role.role as i32, role.ordinal));
                     }
                 }
                 slice.role_offsets.push(slice.group_roles.len());

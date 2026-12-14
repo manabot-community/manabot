@@ -13,15 +13,15 @@ from etude.eval.records import Match, checkpoint_player
 from etude.eval.result import Result
 import pytest
 
-from manabot.env.observation import ObservationSpace
+from manabot.env.decision_settings import DecisionSettings
 from manabot.eval import workers
 from manabot.eval.agent_loader import EvalTarget
 from manabot.eval.pairing import PairingSpec
-from manabot.infra.config import ObservationConfig
 from manabot.sim.child import ChildProcess
 from manabot.sim.registration import EvalPrecision
+from tests.eval.policy_fixture import fixture_checkpoint
 from tests.eval.test_batch_play import assert_replay, heuristic, spec
-from tests.eval.test_vector_eval import _fixture_checkpoint, cpu_eval as cpu_eval
+from tests.eval.test_vector_eval import cpu_eval as cpu_eval
 
 pytestmark = pytest.mark.usefixtures("cpu_eval")
 
@@ -126,10 +126,10 @@ def test_cuda_sizing_falls_back_to_total_capacity(
 def test_shards_balance_contiguous_checkpoint_groups(
     tmp_path: Path, counts: tuple[int, int], count: int, expected: list[int]
 ) -> None:
-    space = ObservationSpace(ObservationConfig())
+    space = DecisionSettings()
     players = sorted(
         [
-            checkpoint_player(_fixture_checkpoint(tmp_path, seed, space))
+            checkpoint_player(fixture_checkpoint(tmp_path, seed, space))
             for seed in range(2)
         ],
         key=lambda player: player.checkpoint.key,
@@ -180,7 +180,7 @@ def test_shards_group_by_pairing_precision(paired_deals: list[Match]) -> None:
 
 @pytest.fixture
 def paired_deals(tmp_path: Path) -> list[Match]:
-    ref = _fixture_checkpoint(tmp_path, 29, ObservationSpace(ObservationConfig()))
+    ref = fixture_checkpoint(tmp_path, 29, DecisionSettings())
     players = (checkpoint_player(ref), heuristic())
     return [
         Match(players=players, config={"deal": index}, games=4) for index in range(3)

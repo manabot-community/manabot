@@ -23,15 +23,10 @@ from typing import Any, Mapping, Protocol
 import numpy as np
 
 from manabot.env.env import Env
-from manabot.env.observation import (
-    encode_policy_batch,
-)
 from manabot.infra.identity import canonical_sha256, file_sha256
 from manabot.model.world import validate_agent_setup
-from manabot.policy.game_input import PolicySpace
-from manabot.policy.protocol import BackendPolicy
-from manabot.scene.rows import SceneSpace
-from manabot.sim.player import SceneDecisionPolicy, encode_decisions
+from manabot.policy.rows import PolicySpace
+from manabot.sim.player import DecisionPolicy, encode_decisions
 from manabot.sim.search.branch import (
     SELECTED_BRANCH_DRIVER_ID,
     BranchSession,
@@ -53,10 +48,8 @@ def puct_source_sha256() -> str:
         "manabot/sim/search/flat_mc.py",
         "manabot/sim/search/branch.py",
         "manabot/backends/torch/policy.py",
-        "manabot/backends/torch/scene_policy.py",
         "manabot/model/world.py",
-        "manabot/env/observation.py",
-        "manabot/scene/rows.py",
+        "manabot/policy/rows.py",
         "manabot/sim/player.py",
     )
     return canonical_sha256({path: file_sha256(root / path) for path in paths})
@@ -177,12 +170,11 @@ class AgentLeafEvaluator:
 
     Signed outcomes map affinely: -1/0/+1 becomes 0/.5/1. Scalar predictions
     remain unconstrained, so estimates outside those endpoints are not clipped.
-    Only explicitly declared win logits use sigmoid.
     """
 
     def __init__(
         self,
-        agent: BackendPolicy | SceneDecisionPolicy,
+        agent: DecisionPolicy,
         observation_space: PolicySpace,
         *,
         value_mode: str = "learned",
@@ -193,14 +185,9 @@ class AgentLeafEvaluator:
             raise ValueError(
                 "agent leaf evaluator value_mode must be learned or neutral"
             )
-        if isinstance(observation_space, SceneSpace):
-            if not isinstance(agent, SceneDecisionPolicy):
-                raise ValueError("PUCT requires a Torch Scene policy")
-            self._inference = agent.scene_inference()
-        elif agent.belief_count_buckets:
-            raise ValueError("PUCT requires an observation-only policy")
-        if value_mode == "learned" and agent.value_semantic is None:
-            raise ValueError("PUCT scalar critic requires an explicit value semantic")
+        self._inference = agent.open_inference()
+        if value_mode == "learned" and agent.value_semantic != "signed_outcome":
+            raise ValueError("PUCT requires a signed-outcome critic")
         self.agent = agent.eval()
         self.observation_space = observation_space
         self.value_mode = value_mode
@@ -212,46 +199,19 @@ class AgentLeafEvaluator:
             raise ValueError("PUCT critic returned a nonfinite value")
         if self.value_mode == "neutral":
             return 0.5
-        if self.agent.value_semantic == "signed_outcome":
-            return (value + 1.0) / 2.0
-        if self.agent.value_semantic == "win_logit":
-            if value >= 0.0:
-                return 1.0 / (1.0 + math.exp(-value))
-            scaled = math.exp(value)
-            return scaled / (1.0 + scaled)
-        raise ValueError("PUCT critic has an unsupported value semantic")
-
-    def _forward(
-        self, env: Any, observation: managym.Observation | None, action_count: int
-    ) -> tuple[np.ndarray, np.ndarray]:
-        if isinstance(self.observation_space, SceneSpace):
-            if env.action_count() != action_count:
-                raise ValueError(
-                    "PUCT policy cannot represent the complete legal offers"
-                )
-            return self._inference.evaluate_rows(
-                encode_decisions(self.observation_space, [env])
-            )
-        if observation is None:
-            raise ValueError("agent leaf evaluator requires the root observation")
-        if (
-            not 0 < action_count <= self.observation_space.config.max_actions
-            or len(observation.action_space.actions) != action_count
-        ):
-            raise ValueError("PUCT policy cannot represent the complete legal offers")
-        batch = self.agent.prepare(
-            encode_policy_batch(self.observation_space, [observation]), inference=True
-        )
-        return self.agent.evaluate(batch)
+        return (value + 1.0) / 2.0
 
     def _predict(
         self,
-        env: Any,
-        observation: managym.Observation | None,
+        env: managym.Env,
         *,
         action_count: int,
     ) -> tuple[np.ndarray, float]:
-        logits, value = self._forward(env, observation, action_count)
+        if env.action_count() != action_count:
+            raise ValueError("PUCT policy cannot represent the complete legal offers")
+        logits, value = self._inference.evaluate_rows(
+            encode_decisions(self.observation_space, [env])
+        )
         legal_logits = logits[0, :action_count]
         if not np.isfinite(legal_logits).all():
             raise ValueError("PUCT policy returned nonfinite legal logits")
@@ -271,7 +231,7 @@ class AgentLeafEvaluator:
         *,
         action_count: int,
     ) -> np.ndarray:
-        priors, _ = self._predict(env, observation, action_count=action_count)
+        priors, _ = self._predict(env, action_count=action_count)
         self.last_root_priors = priors.copy()
         return priors
 
@@ -287,9 +247,7 @@ class AgentLeafEvaluator:
         branch_session: BranchSession | None = None,
     ) -> LeafEvaluation:
         del branch_session, seed, max_steps
-        priors, node_value = self._predict(
-            env, observation, action_count=int(env.action_count())
-        )
+        priors, node_value = self._predict(env, action_count=int(env.action_count()))
         root_value = node_value if node_player == root_player else 1.0 - node_value
         return LeafEvaluation(priors=priors, root_value=root_value)
 

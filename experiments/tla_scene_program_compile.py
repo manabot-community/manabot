@@ -1,8 +1,7 @@
-"""Time compiled Scene program encoding against the board-only compiled baseline.
+"""Time compiled program encoding against the board-only compiled baseline.
 
-Each reading is a fresh process running self-play on CUDA BF16. The Scene
-arms differ only in where `encode_program_tokens` is compiled. A stabilized
-v11 reference runs on the same host. Block two inherits only MegaCache from
+Each reading is a fresh process running self-play on CUDA BF16. The
+arms differ only in where `_encode_program_tokens` is compiled. Block two inherits only MegaCache from
 block one, never the Inductor or Triton cache directories.
 """
 
@@ -30,21 +29,20 @@ from pydantic import BaseModel
 
 from experiments import tla_frontier as frontier
 from manabot.experiment.setup import machine_setup
-from manabot.recipes.tla_trophy import stabilized_w384l8
 from scripts.bench_training_update import BenchmarkConfig, UpdateRow, measure_run
 
 if TYPE_CHECKING:
-    from manabot.backends.torch.scene_policy import ScenePolicy
+    from manabot.backends.torch.policy import Policy
 
 SEEDS = (61001, 61002)
-type ProgramArm = Literal["board-only", "collection", "collection+learner", "v11"]
+type ProgramArm = Literal["board-only", "collection", "collection+learner"]
 SHAPES = {"w256l8-p4": (256, 4), "w384l8-p6": (384, 6)}
 ARM_ORDER: tuple[ProgramArm, ...] = ("board-only", "collection", "collection+learner")
 _PYTEST = "uv run --no-sync --with pytest==9.0.2 python -m pytest -q --tb=short -p no:cacheprovider "
 GATE_A = (
-    _PYTEST + "tests/model/test_scene_compile.py -k compiled\n"
-    "gate_a_model=$?\n" + _PYTEST + "tests/training/test_scene_self_play.py "
-    "-k 'stabilized_scene_collection_learner_parity or blackwell_scene_study_parity "
+    _PYTEST + "tests/model/test_policy_compile.py -k compiled\n"
+    "gate_a_model=$?\n" + _PYTEST + "tests/training/test_policy_self_play.py "
+    "-k 'stabilized_policy_collection_learner_parity or blackwell_policy_study_parity "
     "or train_mode_collection_and_learner_agree or training_sizes'\n"
     "gate_a_training=$?\n"
     "test $gate_a_model -eq 0 -a $gate_a_training -eq 0\n"
@@ -77,14 +75,13 @@ def slots(config: ProbeConfig) -> Iterator[Slot]:
         yield Slot("w256l8-p4", "collection+learner", 1)
         return
     forward = [(shape, arm) for shape in SHAPES for arm in ARM_ORDER]
-    forward.append(("w384l8", "v11"))
     for block, order in enumerate((forward, forward[::-1]), 1):
         for shape, arm in order:
             yield Slot(shape, arm, block)
 
 
 def reading(config: ProbeConfig, slot: Slot) -> Reading:
-    from manabot.scene.config import SceneConfig
+    from manabot.policy.config import PolicyConfig
 
     smoke = config.device == "cpu"
     settings = frontier.settings(
@@ -94,24 +91,19 @@ def reading(config: ProbeConfig, slot: Slot) -> Reading:
             device=config.device,
             streams=2 if smoke else 16,
             workers=1 if smoke else 4,
-            policy_input="v11" if slot.arm == "v11" else "scene",
             checkpoint_every=config.updates,
             checkpoint_weights="raw",
             unreadable_threshold=0.01,
         ),
-        compare_inputs=True,
     )
-    if slot.arm == "v11":
-        settings.model = stabilized_w384l8()
-    else:
-        width, depth = SHAPES[slot.shape]
-        settings.scene = SceneConfig(
-            width,
-            4 if width == 256 else 6,
-            8,
-            encoder="transformer",
-            program_depth=depth,
-        )
+    width, depth = SHAPES[slot.shape]
+    settings.policy = PolicyConfig(
+        width,
+        4 if width == 256 else 6,
+        8,
+        encoder="transformer",
+        program_depth=depth,
+    )
     return Reading(
         settings=settings, updates=config.updates, shape=slot.shape, arm=slot.arm
     )
@@ -122,15 +114,15 @@ def run_reading(config: Reading) -> None:
     from torch._dynamo.utils import counters
 
     from manabot.backends.torch.compile import eager_forward
-    from manabot.backends.torch.scene_policy import ScenePolicy
+    from manabot.backends.torch.policy import Policy
     from manabot.training.loops import self_play as execution
 
-    encode_tokens = ScenePolicy.encode_program_tokens
+    encode_tokens = Policy._encode_program_tokens
     original_collect = execution.collect
     original_step = execution.step
     u1_collection: dict[str, int] = {}
 
-    def gated(self: ScenePolicy, table, *, compiled=False):  # type: ignore[no-untyped-def]
+    def gated(self: Policy, table, *, compiled=False):  # type: ignore[no-untyped-def]
         eager = config.arm == "board-only" or torch.is_grad_enabled()
         with eager_forward() if eager else nullcontext():
             return encode_tokens(self, table, compiled=compiled)
@@ -158,7 +150,7 @@ def run_reading(config: Reading) -> None:
             stack.enter_context(patch.object(execution, "step", step))
             if config.arm in ("board-only", "collection"):
                 stack.enter_context(
-                    patch.object(ScenePolicy, "encode_program_tokens", gated)
+                    patch.object(Policy, "_encode_program_tokens", gated)
                 )
         with track(clocks=execution.CLOCKS, config=config) as run:
             execution.self_play(config.settings, run, updates=config.updates)
@@ -200,12 +192,12 @@ def train_probe(config: ProbeConfig) -> None:
     }
     with (
         track(clocks=["readings"], config=config) as run,
-        TemporaryDirectory(prefix="scene-program-compile-") as temporary,
+        TemporaryDirectory(prefix="policy-program-compile-") as temporary,
     ):
         cache = Path(temporary)
         out = run.out / "program_compile.json"
         for index, slot in enumerate(slots(config), 1):
-            with TemporaryDirectory(prefix="scene-inductor-") as fresh:
+            with TemporaryDirectory(prefix="policy-inductor-") as fresh:
                 env = {
                     "MANABOT_TORCH_COMPILE": "1",
                     "MANABOT_COMPILE_CACHE": "1",
@@ -245,11 +237,11 @@ def verify_replay(config: ReplayConfig) -> None:
         raise RuntimeError("replay verification requires CUDA BF16")
     tests = [
         "tests/model/test_torch_compile_cache.py::"
-        f"test_scene_megacache_replays_all_bodies_in_a_fresh_process[{device}]"
+        f"test_policy_megacache_replays_all_bodies_in_a_fresh_process[{device}]"
     ]
     if device == "cuda":
         tests.append(
-            "tests/model/test_scene_multiplicity.py::test_compiled_cuda_scene_multiplicity"
+            "tests/model/test_policy_multiplicity.py::test_compiled_cuda_policy_multiplicity"
         )
     with track(clocks=["checks"], config=config) as run:
         result = subprocess.run(

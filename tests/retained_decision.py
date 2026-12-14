@@ -2,7 +2,7 @@
 
 import json
 
-from manabot.managym.decision import SEMANTIC_DECISION_VERSION
+from managym.decision import SEMANTIC_DECISION_VERSION
 
 
 def assert_retained_frame(

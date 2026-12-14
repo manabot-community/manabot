@@ -92,13 +92,18 @@ def test_tla_nested_projection_keeps_size_and_audits_synthetic_copies() -> None:
     )
     assert audit["full"].sideboard_copy_loss_share == 0
 
-    schedule = e2.nested_schedule((small, large, full))
+    quota = 256 * 64
+    schedule = e2.nested_schedule((small, large, full), quota=quota)
     assert schedule.same_group_prob == 1
-    assert active_group_weights(schedule, 100) == (1, 0, 0)
-    assert active_group_weights(schedule, 101) == pytest.approx((0.9, 0.1, 0))
-    assert active_group_weights(schedule, 200) == (0, 1, 0)
-    assert active_group_weights(schedule, 201) == pytest.approx((0, 0.9, 0.1))
-    assert active_group_weights(schedule, 210) == (0, 0, 1)
+    assert active_group_weights(schedule, learner_transitions=100 * quota) == (1, 0, 0)
+    assert active_group_weights(
+        schedule, learner_transitions=101 * quota
+    ) == pytest.approx((0.9, 0.1, 0))
+    assert active_group_weights(schedule, learner_transitions=200 * quota) == (0, 1, 0)
+    assert active_group_weights(
+        schedule, learner_transitions=201 * quota
+    ) == pytest.approx((0, 0.9, 0.1))
+    assert active_group_weights(schedule, learner_transitions=210 * quota) == (0, 0, 1)
 
 
 def test_tla_guild_ramp_finishes_with_the_flat_per_entry_draw() -> None:
@@ -139,17 +144,34 @@ def test_tla_guild_ramp_finishes_with_the_flat_per_entry_draw() -> None:
         )
     assert cells["RW"][-1] is mono
 
-    schedule = e2.guild_schedule(cells)
+    quota = 2
+    schedule = e2.guild_schedule(cells, quota=quota)
     assert schedule.same_group_prob == 0  # independent seats, mirrors allowed
-    early = dict(zip(schedule.groups, active_group_weights(schedule, 100), strict=True))
+    early = dict(
+        zip(
+            schedule.groups,
+            active_group_weights(schedule, learner_transitions=100 * quota),
+            strict=True,
+        )
+    )
     assert {guild for guild, w in early.items() if w} == {"GW", "BU", "BR"}
     assert all(not w or w == pytest.approx(1 / 3) for w in early.values())
     middle = dict(
-        zip(schedule.groups, active_group_weights(schedule, 200), strict=True)
+        zip(
+            schedule.groups,
+            active_group_weights(schedule, learner_transitions=200 * quota),
+            strict=True,
+        )
     )
     assert {guild for guild, w in middle.items() if w} == {"UW", "BU", "BR", "GR", "GW"}
     assert all(not w or w == pytest.approx(1 / 5) for w in middle.values())
-    final = dict(zip(schedule.groups, active_group_weights(schedule, 210), strict=True))
+    final = dict(
+        zip(
+            schedule.groups,
+            active_group_weights(schedule, learner_transitions=210 * quota),
+            strict=True,
+        )
+    )
     assert [final[guild] / len(cells[guild]) for guild in cells] == pytest.approx(
         [1 / len(pools)] * 10
     )

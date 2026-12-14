@@ -311,7 +311,7 @@ clocks. Equal updates do not imply equal transitions, exposures or dollars.
 
 ## The standing TLA recipe
 
-The standing TLA trophy recipe, `tla-v4`, trains the Scene `W384L12_P6` policy
+The standing TLA trophy recipe, `tla-v4`, trains the `W384L12_P6` policy
 (`W256L12_P6` is the smaller preset) and exports EMA weights, with one epoch of
 256-row packed minibatches and a decision-indexed `160M`-transition learning
 schedule (`LearnerDecisionSchedule(transitions=160_000_000, reference_steps=10_000)`).
@@ -319,10 +319,8 @@ Each update closes at exactly 64 decisions per stream
 (`batch_closure="exact-quota"`, 16,384 decisions per update at 256 streams), so
 updates come about 3.7× as often as with complete games while learning-rate and
 `tau` decay stay invariant to batch size and closure. Training uses `bf16` on
-CUDA, and `float32` on CPU and MPS. Passing `scene=None` selects the deprecated
-v11 recipe (`complete-games` and `IterationSchedule` unless
-`schedule_transitions` is passed explicitly), which reproduces recorded `0.3.x`
-experiments and is removed in `0.4.0`.
+CUDA, and `float32` on CPU and MPS. Use the recorded revision and lockfile to reproduce
+v11 runs.
 [Recipe](../manabot/recipes/tla_trophy.py)
 
 The cohort module defines the presets, frozen controls and anchors. The
@@ -334,8 +332,9 @@ versions and combat saturation ceilings.
 The trial chooses its comparison. The template selects `tla-v2`, which has
 `MEDIUM` controls (`w160l8`, two epochs, QK-RMSNorm and logit z-loss disabled,
 ending at `u400`) and the retained `tla-v1` `LARGE` baseline (`w160l8`, ending
-at `u2000`). A candidate-only trial compares its full recipe with those
-controls. They trained before `tla-v2` raised `max_facts` from 512 to 2,048.
+at `u2000`). Those frozen controls require the v0.3.4 reader. Use their
+recorded revision for reproductions. For new head-to-head comparisons on
+0.4, declare a matched control job with a compatible policy.
 
 The evaluation environment fingerprints the deal worker, vector arena,
 scoring code, native rules sources, policy catalog binding and its learning
@@ -346,13 +345,13 @@ recorded revision.
 
 ### Running a trial
 
-Copy the template to `experiments/<name>.py` and set `NAME` and `PRESET`.
-Keep `COMPARISON = "tla-v2"` as a literal to pin the opponents used by
-`eval_jobs` and `control_report` across recipe promotions. Replace the
-template's `epochs=2` field and its `settings()` override with the change you
-want to test. To isolate one factor, add a baseline with the same workload
-and other settings to `training_jobs()` and compare the jobs head to head.
-[Trial template](../experiments/tla_trial_template.py)
+Copy the [trial template](../experiments/tla_trial_template.py) to
+`experiments/<name>.py` and set `NAME` and `PRESET`. Replace the template's
+`epochs=2` override with the change to test. Add a matching baseline to
+`training_jobs()`. Before launching a full trial, replace the frozen
+`tla-v2` comparison in both `eval_jobs` and `report` with a head-to-head
+comparison of those two jobs. Only the original v11 experiments should
+score against the frozen pins.
 
 Fresh runs use the standing recipe from the launch revision. To rerun an
 earlier recipe, launch from its recorded revision or continue its Etude run.
@@ -372,19 +371,18 @@ next: etude run experiments/tla_trial_template.py
 GPU quote: etude run experiments/tla_trial_template.py --gpu NAME --quote
 ```
 
-Set the experiment's spending ceiling, quote and launch training, play the
-evaluations locally, and open the report. Training rents `colab-l4-s2`, which
-packs both `MEDIUM` seeds onto one 2-slot Colab L4 as the controls trained.
-The equal-time objective requires this machine class and packing. To play the
-evaluations on rented machines, run `etude launch` again on the same file.
+Set the experiment's spending ceiling, check the quote, then launch the
+matched jobs on shared hardware. Keep machine class and packing equal
+across arms. Run `etude launch` again on the same file for rented evaluation.
+The historical `tla-v2` controls used two slots on a Colab L4. Reproducing
+their equal-time objective requires that machine class and packing.
 
 ```sh
 uv run etude limit set <name> --max-usd 25
 uv run etude launch experiments/<name>.py --revision COMMIT \
-  --rent colab-l4-s2 --source r2://manabot/jobs --quote
+  --rent rp-pro6000-s8 --source r2://manabot/jobs --quote
 uv run etude launch experiments/<name>.py --revision COMMIT \
-  --rent colab-l4-s2 --source r2://manabot/jobs
-uv run etude eval experiments/<name>.py --source r2://manabot/jobs
+  --rent rp-pro6000-s8 --source r2://manabot/jobs
 uv run etude report experiments/<name>.py --source r2://manabot/jobs --open
 ```
 
@@ -395,12 +393,11 @@ allowance. For a short probe with its own job cap, reserve the machine
 first with `etude rent colab-g4-s8 --hours 11.9` so later jobs can share
 the full lease.
 
-`uv run etude smoke experiments/<name>.py` trains one update on this computer,
-plays the heuristic family against it and draws the report, spending nothing.
-Its checkpoints sit on no control grid, so it never loads a control pin. Until
-a candidate's endpoint deals are played, the report opens with one note per
-unplayed per-deal seating (about 320 for a fresh trial); the curves follow
-below them.
+With a small CPU config, `uv run etude smoke experiments/<name>.py`
+trains one update locally, evaluates it and draws the report. The original
+template smoke plays only the heuristic family. It never loads a control pin,
+so passing it does not verify the frozen cohort. Before endpoint scoring,
+the report shows one note per unplayed seating above the curves.
 
 `tla_trophy.training_job` fills the preset's seeds, caps, thread environment
 variables, corpus input, machine setup and extras. It checks that
@@ -410,15 +407,15 @@ variables, corpus input, machine setup and extras. It checks that
 | Standing builder / helper | VRAM (GiB) | Host RAM (GiB) | vCPUs |
 |---|---:|---:|---:|
 | `tla_trophy.training_resources(W384L12_P6)` | 16 | 9 | 2 |
-| `tla_trophy.training_resources(W256L12_P6)` / `DEFAULT_TRAINING_RESOURCES` (`scene=None`) | 10 | 9 | 2 |
+| `tla_trophy.training_resources(W256L12_P6)` | 10 | 9 | 2 |
 | `control_evaluations` | 6 | 6 | 6 |
 
-Pass `resources=tla_trophy.training_resources(scene)` so GPU reservations match
-the chosen Scene width (under the default execution caps, `w384l12` peaks at
+Pass `resources=tla_trophy.training_resources(policy)` so GPU reservations match
+the chosen policy width (under the default execution caps, `w384l12` peaks at
 14.4 GiB allocated CUDA memory and `w256l12` at 8.5 GiB;
 [execution budgets](training-loop.md#execution-budgets-and-micro-batching)).
 At 16 GiB VRAM (`W384L12_P6`), a 96 GiB RTX PRO 6000 fits up to six runs and a
-48 GiB L40S fits three; at 10 GiB (`W256L12_P6` or v11), a 16-vCPU RTX PRO
+48 GiB L40S fits three; at 10 GiB (`W256L12_P6`), a 16-vCPU RTX PRO
 6000 fits six runs with 64 GiB of host RAM or eight with 128 GiB, and an L40S
 fits four. The evaluation share allows up to two CUDA workers. Both builders
 accept `resources=Resources(...)` to change placement independently of the run
@@ -623,8 +620,8 @@ evaluation call takes checkpoints from one Etude job and policy role.
   - Combat-probe saturation averaged over the candidate's final 50 updates
     (`u751–800` for `MEDIUM`, `u3951–4000` for `LARGE`) no higher than the
     cohort's ceiling, read separately for `combat/attack/saturated` and
-    `combat/block/saturated`. Scene saturation climbs with update count, and
-    exact-quota runs take ~3.7× more updates per hour, so read Scene runs
+    `combat/block/saturated`. Saturation climbs with update count, and
+    exact-quota runs take ~3.7× more updates per hour, so read these runs
     against an update-matched control. Until a
     newer control cohort sets full-horizon baselines, both presets keep the
     worst `MEDIUM` control seed's `u351–400` means as their ceiling (`tla-v1`:
@@ -755,12 +752,10 @@ confirm the new supplying run and that all four legs now score.
   `manabot/recipes/tla_trophy.py`. Add the recipe row, guard status and notes
   to the promotion history. When the PR pins new controls, add the new `Cohort` entry
   and comparison row. [Recipe promotion history](../manabot/recipes/tla_trophy.md)
-- **Architecture.** `tla-v1` keeps the incumbent's eight 20-wide attention
-  heads so its settings equal the pinned controls'. Any trial or promotion that
-  chooses a new architecture validates head-width alignment — `validate_training_head_width`
-  for Scene (`tla-v4`: `W384L12_P6` `6×64`, `W256L12_P6` `4×64`), and
-  `validate_training_model` for v11 (`tla-v2` `5×32`, `tla-v3` `6×64`;
-  [training](training.md)).
+- **Architecture.** Check new attention head widths with
+  `validate_training_head_width`. The two `tla-v4` presets use six 64-wide
+  heads for `W384L12_P6` and four for `W256L12_P6`. Keep the original widths
+  when reproducing historical controls. [Training](training.md)
 - **Freeze the trial.** Fix the comparison, preset, guards, tolerance, deal set,
   and `manabot/eval/tla_control.py` before a trial runs. Keep every seed and
   checkpoint after scoring. `SMALL` supports throughput and numerics checks.

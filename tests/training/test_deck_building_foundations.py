@@ -10,10 +10,9 @@ import pytest
 
 from experiments.tla_corpus import Corpus, GameEvidence, Source, Trophy
 from experiments.tla_pools import derive_pools, main as pools_main
-from manabot import managym
-from manabot.managym.format import LimitedBuild
 from manabot.pools import PoolCorpus
-from managym.format import Limited
+import managym
+from managym.format import Limited, LimitedBuild
 
 
 def test_limited_builds_select_from_a_pool_and_reject_bad_input() -> None:

@@ -12,21 +12,19 @@ from etude.eval.result import Result
 import numpy as np
 import pytest
 
-from manabot.env.observation import ObservationSpace
+from manabot.env.decision_settings import DecisionSettings
 from manabot.eval import agents
 from manabot.eval.agent_loader import load_with_precision
 from manabot.eval.agents import ForwardError, PolicyCache
 from manabot.eval.batch_play import play_deals, play_resolved
 from manabot.eval.pairing import PairingSpec
-from manabot.infra.config import ObservationConfig
 from manabot.policy.inference import Evaluator
 from manabot.policy.prepare import Prepared
 from manabot.sim.heuristic import HEURISTIC_VERSION, heuristic_source_paths
 from manabot.sim.registration import EvalPrecision
-from tests.eval.policy_fixture import Logits, stub_evaluator
+from tests.eval.policy_fixture import Logits, fixture_checkpoint, stub_evaluator
 from tests.eval.test_vector_eval import (
     _allies_lessons_matchup,
-    _fixture_checkpoint,
     cpu_eval as cpu_eval,
 )
 
@@ -64,9 +62,7 @@ def test_batch_emits_replay_checked_games_and_reports_forward_rows(
 ) -> None:
     monkeypatch.setenv("ETUDE_OUTPUT_DIR", str(tmp_path))
     monkeypatch.setenv("MANABOT_EVAL_DEVICE", "invalid-without-injected-cache")
-    checkpoint = _fixture_checkpoint(
-        tmp_path, 19, ObservationSpace(ObservationConfig())
-    )
+    checkpoint = fixture_checkpoint(tmp_path, 19, DecisionSettings())
     match = Match(players=(checkpoint_player(checkpoint), heuristic()), games=4)
     outcomes: list[Result | Exception] = []
     report = play_deals(
@@ -88,9 +84,9 @@ def test_batch_emits_replay_checked_games_and_reports_forward_rows(
 def test_two_checkpoints_stay_verified_and_resident_across_batches(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    space = ObservationSpace(ObservationConfig())
-    first = _fixture_checkpoint(tmp_path, 29, space)
-    second = _fixture_checkpoint(tmp_path, 30, space)
+    space = DecisionSettings()
+    first = fixture_checkpoint(tmp_path, 29, space)
+    second = fixture_checkpoint(tmp_path, 30, space)
     match = Match(
         players=(checkpoint_player(first), checkpoint_player(second)), games=4
     )
@@ -130,9 +126,7 @@ def test_two_checkpoints_stay_verified_and_resident_across_batches(
 def test_mixed_precision_routes_and_isolates_forward_errors(
     tmp_path: Path, fail_bf16: bool
 ) -> None:
-    checkpoint = _fixture_checkpoint(
-        tmp_path, 19, ObservationSpace(ObservationConfig())
-    )
+    checkpoint = fixture_checkpoint(tmp_path, 19, DecisionSettings())
     players = (checkpoint_player(checkpoint), heuristic())
     full = Match(players=players, games=4, config={"precision": "float32"})
     reduced = Match(players=players, games=4, config={"precision": "bf16"})
@@ -170,8 +164,8 @@ def test_mixed_precision_routes_and_isolates_forward_errors(
 def test_fifth_policy_releases_the_least_recently_used_idle_forward(
     tmp_path: Path,
 ) -> None:
-    space = ObservationSpace(ObservationConfig())
-    checkpoints = [_fixture_checkpoint(tmp_path, i, space) for i in range(5)]
+    space = DecisionSettings()
+    checkpoints = [fixture_checkpoint(tmp_path, i, space) for i in range(5)]
     loaded: dict[str, ReferenceType[Logits]] = {}
     evicted: list[str] = []
 
@@ -204,8 +198,8 @@ def test_fifth_policy_releases_the_least_recently_used_idle_forward(
 def test_five_policies_fit_through_four_resident_slots(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    space = ObservationSpace(ObservationConfig())
-    checkpoints = [_fixture_checkpoint(tmp_path, i, space) for i in range(5)]
+    space = DecisionSettings()
+    checkpoints = [fixture_checkpoint(tmp_path, i, space) for i in range(5)]
     loads: Counter[str] = Counter()
     loaded: list[ReferenceType[Logits]] = []
     peak = 0
@@ -250,8 +244,8 @@ def test_five_policies_fit_through_four_resident_slots(
 
 
 def test_load_failure_releases_capacity_for_the_waiting_deal(tmp_path: Path) -> None:
-    space = ObservationSpace(ObservationConfig())
-    first, second = [_fixture_checkpoint(tmp_path, seed, space) for seed in range(2)]
+    space = DecisionSettings()
+    first, second = [fixture_checkpoint(tmp_path, seed, space) for seed in range(2)]
     opponent = heuristic()
     failed = Match(players=(checkpoint_player(first), opponent), games=4)
     waiting = Match(players=(checkpoint_player(second), opponent), games=4)
@@ -278,12 +272,8 @@ def test_load_failure_releases_capacity_for_the_waiting_deal(tmp_path: Path) -> 
 def test_host_admission_and_residency_errors_do_not_load_weights(
     tmp_path: Path,
 ) -> None:
-    first = _fixture_checkpoint(
-        tmp_path, 1, ObservationSpace(ObservationConfig(max_actions=32))
-    )
-    second = _fixture_checkpoint(
-        tmp_path, 2, ObservationSpace(ObservationConfig(max_actions=64))
-    )
+    first = fixture_checkpoint(tmp_path, 1, DecisionSettings(max_actions=32))
+    second = fixture_checkpoint(tmp_path, 2, DecisionSettings(max_actions=64))
     match = Match(
         players=(checkpoint_player(first), checkpoint_player(second)), games=4
     )
@@ -293,7 +283,7 @@ def test_host_admission_and_residency_errors_do_not_load_weights(
 
     for capacity, message in (
         (1, "match needs 2 policies but cache capacity is 1"),
-        (2, "players have different observation layouts"),
+        (2, "players have different decision settings"),
     ):
         outcomes: list[Result | Exception] = []
         report = play_resolved(
@@ -309,9 +299,7 @@ def test_host_admission_and_residency_errors_do_not_load_weights(
 
 
 def test_duplicate_matches_are_refused_before_emitting(tmp_path: Path) -> None:
-    checkpoint = _fixture_checkpoint(
-        tmp_path, 19, ObservationSpace(ObservationConfig())
-    )
+    checkpoint = fixture_checkpoint(tmp_path, 19, DecisionSettings())
     match = Match(players=(checkpoint_player(checkpoint), heuristic()), games=4)
     pairing = spec()
 
@@ -330,9 +318,7 @@ def test_duplicate_matches_are_refused_before_emitting(tmp_path: Path) -> None:
 def test_unverified_checkpoint_never_loads(
     tmp_path: Path, invalid: dict[str, str | None] | None
 ) -> None:
-    checkpoint = _fixture_checkpoint(
-        tmp_path, 19, ObservationSpace(ObservationConfig())
-    )
+    checkpoint = fixture_checkpoint(tmp_path, 19, DecisionSettings())
     candidate = checkpoint_player(checkpoint)
     opponent = heuristic()
     match = Match(players=(candidate, opponent), games=4)

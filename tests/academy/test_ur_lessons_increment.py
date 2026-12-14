@@ -6,8 +6,8 @@ import pytest
 
 from manabot.env.env import Env
 from manabot.env.match import Match, Reward
-from manabot.env.observation import PERMANENT_DIM, ObservationSpace
 from manabot.infra.config import MatchConfig, RewardConfig
+from manabot.policy.rows import PolicySpace
 import managym
 from managym.experience_projection import describe_actions, serialize_observation
 
@@ -46,18 +46,17 @@ def test_match_config_candidate_finishes_with_complete_native_and_python_encodin
     match = candidate_match()
     if reverse:
         match = match.swapped()
-    space = ObservationSpace()
-    assert space.shapes["agent_permanents"][-1] == PERMANENT_DIM
-    env = Env(match, space, Reward(RewardConfig()), seed=seed)
+    space = PolicySpace()
+    env = Env(match, space.settings, Reward(RewardConfig()), seed=seed)
     obs, _ = env.reset(seed=seed)
     rng = random.Random(seed)
     for _ in range(5000):
-        batch = managym.encode_observation_batch([obs], space.layout)
+        batch = space.encode(env._engine)
         action_count = int(batch.action_counts[0])
         assert action_count == len(obs.action_space.actions)
         obs, _, terminal, truncated, info = env.step(rng.randrange(action_count))
         assert not truncated
-        assert not info.get("action_truncated", False)
+        assert not info["action_space_truncated"]
         if terminal:
             break
     else:

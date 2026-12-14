@@ -11,12 +11,12 @@ import numpy as np
 import pytest
 import torch
 
+from manabot.backends.torch.checkpoint import policy_arrays, policy_record
 from manabot.backends.torch.collection import CollectionSession
-from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.policy import Policy
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace
-from manabot.infra.config import ModelConfig, RewardConfig
-from manabot.policy.checkpoint import PolicyCheckpoint, from_torch_state
+from manabot.infra.config import RewardConfig
+from manabot.policy.checkpoint import PolicyCheckpoint, policy_from_arrays
 from manabot.recipes import baseline
 from manabot.training.loops import self_play as loop
 from manabot.training.loops.self_play import SelfPlay
@@ -26,7 +26,6 @@ from manabot.training.rollout.collection import (
     collect,
     open_collector,
 )
-import managym
 from tests.fixtures.training_records import recording
 
 
@@ -104,23 +103,9 @@ def stop_after(root: Path, settings: SelfPlay, update: int) -> None:
 def captured_rollout() -> tuple[PolicyCheckpoint, RolloutBatch]:
     """Starting weights and six decisions per stream from one CPU collection."""
     torch.manual_seed(7)
-    space = ObservationSpace()
-    agent = ActorCritic(
-        space,
-        ModelConfig(
-            hidden_dim=16,
-            num_attention_heads=2,
-            value_aggregation="masked_mean",
-            world=managym.WORLD_SETUP,
-        ),
-    )
-    weights = from_torch_state(
-        agent.config,
-        space.config,
-        {name: tensor.numpy().copy() for name, tensor in agent.state_dict().items()},
-        parameter_names=dict(agent.named_parameters()),
-        readings=agent.readings,
-    )
+    agent = Policy(16, 2, depth=1)
+    space = agent.observation_space
+    weights = policy_from_arrays(policy_arrays(agent), policy_record(agent))
     collector = open_collector(
         space,
         Match(),

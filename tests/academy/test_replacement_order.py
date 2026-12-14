@@ -1,19 +1,26 @@
-"""A real replacement decision stays intact from v11 input to Review."""
+"""A real replacement decision stays intact from policy input to Review."""
 
 from pathlib import Path
 
 import pytest
 
-from manabot.env.observation import ObservationSpace, column
-from manabot.policy.spans import ObservationSelection
 from manabot.semantic.text_observation import capture_text_decision, submit_response
 import managym
+from managym._managym import _policy_input
 from managym.academy import server
 from managym.academy.recording import Recording
 from managym.academy.trace import GameConfig, academy_actions
 from managym.bots import BotPolicy, passive_policy
 from managym.experience import ExperienceFrame
+from managym.experience_projection import definition_names
 from tests.academy.socket_messages import make_command
+from tests.fixtures.input_nodes import (
+    ask_text,
+    focused_target,
+    offer_edges,
+    printing,
+    word,
+)
 
 
 def preferred_action(offered: list[str], priorities: list[str]) -> int | None:
@@ -117,42 +124,25 @@ def test_damage_replacement_offers_reach_policy_text_and_academy(
     env = game.env
     obs = game.obs
     assert obs is not None
-    space = ObservationSpace()
-    batch = managym.encode_observation_batch([env], space.layout)
-    assert list(batch.action_counts) == [2]
-    selection = ObservationSelection(space, ((batch, 0),))
-    actions = selection.project("actions")[0]
-    assert actions[:2, column("actions", "mode")].tolist() == [1, 2]
-    relations = selection.project("relations")[0]
-    assert (
-        29
-        in relations[
-            relations[:, column("relations", "kind")] == 1,
-            column("relations", "decision"),
-        ]
-    )
-    focus = selection.project("action_focus")[0]
+    graph = _policy_input(env)
+    assert ask_text(graph)[0] == word("variant", "Rule::Replacements")
+    edges = offer_edges(graph)
+    names = definition_names(env)
 
     text = capture_text_decision(env)
     assert f"Stage: order replacement. {instruction}" in text.text
     assert len(text.actions) == 2
-    for i, (offer, action) in enumerate(zip(pending.offers, text.actions, strict=True)):
+    for edge, offer, action in zip(edges, pending.offers, text.actions, strict=True):
         (subject,) = offer.subjects
         name = subject.object.label
         assert offer.label == f"{name}: {sources[name]}"
-        slot, permanent = next(
-            (seat * space.config.max_permanents_per_player + slot, permanent)
-            for seat, permanents in enumerate(
-                (obs.agent_permanents, obs.opponent_permanents)
-            )
-            for slot, permanent in enumerate(permanents)
+        permanent = next(
+            permanent
+            for permanent in (*obs.agent_permanents, *obs.opponent_permanents)
             if permanent.characteristics.name == name
         )
         assert offer.focus == [permanent.id] == [subject.object.display_id]
-        assert focus[i].tolist() == [
-            2 + 2 * space.config.max_cards_per_player + slot,
-            -1,
-        ]
+        assert printing(names, graph, focused_target(edge)) == name
         assert action.description.startswith("Choose mode P")
         assert f"({name});" in action.description
         assert action.description.endswith(f"Native description: {offer.label}")

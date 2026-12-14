@@ -26,8 +26,7 @@ prompt 3 at revision 2.
     "match_id": "fixture-match",
     "expected_revision": 2,
     "prompt_id": 3,
-    "offer_id": 1,
-    "answers": []
+    "offer_id": 1
   }
 }
 ```

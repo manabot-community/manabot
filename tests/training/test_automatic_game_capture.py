@@ -11,14 +11,14 @@ import torch
 
 from manabot.backends.torch.collection import (
     CollectionSession as TorchCollectionSession,
-    SelectionPredictor,
 )
-from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.policy import Policy
+from manabot.env.decision_settings import DecisionSettings
 from manabot.env.env import Env
 from manabot.env.failures import CaptureScope, RecordedVectorEnv, capture_scope
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace, step_buffers
-from manabot.infra.config import MatchConfig, ModelConfig, RewardConfig
+from manabot.infra.config import MatchConfig, RewardConfig
+from manabot.policy.rows import PolicyRows, PolicySpace, step_buffers
 from manabot.sim import rollout
 from manabot.training.rollout import selection_data
 from manabot.training.rollout.collection import (
@@ -32,15 +32,8 @@ from managym.recording import ScalarCapture, read_record
 from tests.training.game_error_fixtures import replay_receipt
 
 
-def _model() -> ActorCritic:
-    torch.set_num_threads(1)
-    return ActorCritic(
-        ObservationSpace(), ModelConfig(hidden_dim=8, attention_on=False)
-    )
-
-
 def _env() -> Env:
-    return Env(Match(), ObservationSpace(), Reward(RewardConfig()), seed=24)
+    return Env(Match(), DecisionSettings(), Reward(RewardConfig()), seed=24)
 
 
 def test_scalar_prefix_and_reset_capture(tmp_path: Path) -> None:
@@ -57,7 +50,7 @@ def test_scalar_prefix_and_reset_capture(tmp_path: Path) -> None:
     assert evidence.context["update"] == 7
     assert evidence.context["allocation_deadline"] == 123.0
     assert evidence.error == str(failure.value)
-    assert evidence.identities["input_shapes"]
+    assert evidence.identities["policy_input"] == "scene"
     assert evidence.identities["content_manifest"]
     result = replay_receipt(scope.paths[0])["results"][0]
     assert result["at_retained_failure"] and result["matches_error"]
@@ -77,9 +70,7 @@ def test_bounded_replay_separates_binding_and_error_agreement(
     with capture_scope(scope):
         if mode == "vector":
             with closing(RecordedVectorEnv(num_envs=1, seed=24)) as vector:
-                vector.set_observation_layout(
-                    step_buffers(1), layout=ObservationSpace().layout
-                )
+                vector.set_step_outcomes(step_buffers(1), DecisionSettings())
                 vector.reset_all_into_buffers(Match().to_rust())
                 with pytest.raises(managym.AgentError):
                     vector.step_into_buffers([-1])
@@ -88,10 +79,9 @@ def test_bounded_replay_separates_binding_and_error_agreement(
             env.reset()
             if mode == "search":
                 pool = env.rollout_pool(1, 1, 197, 100)
-                pool.set_observation_layout(ObservationSpace().layout)
-                pool.encode_active_batch()
+                PolicySpace().read_pool(pool)
                 with pytest.raises(managym.AgentError):
-                    pool.step_active_batch([-1] * pool.num_slots)
+                    pool._step([-1] * pool.num_slots)
             else:
                 with pytest.raises(managym.AgentError):
                     env.step(-1)
@@ -135,7 +125,7 @@ def test_ordinary_vector_replays_current_game_after_refill(
         ) as env,
     ):
         outcomes = step_buffers(2)
-        env.set_observation_layout(outcomes, layout=ObservationSpace().layout)
+        env.set_step_outcomes(outcomes, DecisionSettings())
         env.reset_all_into_buffers(Match().to_rust())
         for _ in range(2000):
             env.step_into_buffers([0, 0])
@@ -154,7 +144,7 @@ def test_ordinary_vector_replays_current_game_after_refill(
     assert [game.seed for game in evidence.games] == seeds
     assert evidence.seed_stride == 2
     assert all(game.frame for game in evidence.games)
-    assert evidence.identities["input_buffers"]
+    assert evidence.identities["policy_input"] == "scene"
     replay = replay_receipt(scope.paths[0])
     assert replay["original_outcome"] == "failed"
     result = replay["results"]
@@ -170,7 +160,7 @@ def test_strict_collector_preserves_masked_prefixes(
     scope = CaptureScope(tmp_path)
     with capture_scope(scope):
         collector = open_collector(
-            ObservationSpace(),
+            PolicySpace(),
             Match(),
             Reward(RewardConfig()),
             num_envs=2,
@@ -202,19 +192,25 @@ def test_semantic_training_retains_rejected_command_and_offer_frame(
         return Command(command_id, revision, 999999)
 
     monkeypatch.setattr(selection_data, "Command", invalid_command)
-    with capture_scope(scope), pytest.raises(managym.AgentError):
+    torch.set_num_threads(1)
+    agent = Policy(width=16, heads=2, depth=1)
+    with (
+        closing(agent.open_inference()) as inference,
+        capture_scope(scope),
+        pytest.raises(managym.AgentError),
+    ):
         selection_data.collect_selection_game(
-            _model(),
-            ObservationSpace(),
+            inference,
             Match(),
             SelectionGameSpec(
                 seed=24, action_seed=1, assignment=0, split="development"
             ),
             tmp_path / "complete.jsonl",
             reference="uniform",
-            predictor=SelectionPredictor(_model(), seed=1),
             max_steps=100,
         )
+    with pytest.raises(ValueError, match="incomplete"):
+        selection_data.replay_selection_game(tmp_path / "complete.jsonl")
     evidence = read_record(scope.paths[0])
     assert evidence.games[0].frame
     assert json.loads(evidence.games[0].frame)["offers"]
@@ -238,12 +234,28 @@ def test_semantic_training_retains_rejected_command_and_offer_frame(
     assert result["original_outcome"] == "execution_outcome_unknown"
 
 
+def test_search_read_failure_replays_with_offer_limit(tmp_path: Path) -> None:
+    from manabot.env.decision_settings import DecisionSettings
+
+    scope = CaptureScope(tmp_path)
+    with capture_scope(scope):
+        env = _env()
+        env.reset()
+        pool = env.rollout_pool(1, 1, 197, 100)
+        space = PolicySpace(DecisionSettings(max_actions=1), card_frames=True)
+        with pytest.raises(managym.ObservationCapacity):
+            space.read_pool(pool)
+
+    result = replay_receipt(scope.paths[0])["results"][0]
+    assert result["matches_error"] and result["at_retained_failure"]
+
+
 def test_search_slot_failures_replay(tmp_path: Path) -> None:
     scope = CaptureScope(tmp_path)
     with capture_scope(scope):
         env = Env(
             Match(),
-            ObservationSpace(),
+            DecisionSettings(),
             Reward(RewardConfig()),
             seed=24,
             enable_profiler=False,
@@ -251,11 +263,10 @@ def test_search_slot_failures_replay(tmp_path: Path) -> None:
         env.failure_context.update(game_index=11)
         env.reset(seed=24)
         pool = env.rollout_pool(1, 1, 197, 100)
-        pool.set_observation_layout(ObservationSpace().layout)
-        active, _ = pool.encode_active_batch()
+        active, _ = PolicySpace().read_pool(pool)
         assert active
         with pytest.raises(managym.AgentError):
-            pool.step_active_batch([-1] * pool.num_slots)
+            pool._step([-1] * pool.num_slots)
         with pytest.raises(managym.AgentError):
             env.step(-1)
     assert read_record(scope.paths[0]).mode == "search"
@@ -304,12 +315,13 @@ def test_value_search_failure_keeps_sampled_pool_actions(
     from manabot.sim.search import value
 
     class Scorer:
-        agent = None
+        class Agent:
+            observation_space = PolicySpace()
 
-    def invalid_actions(
-        batch: managym.ObservationBatch, rng: np.random.Generator
-    ) -> np.ndarray:
-        return np.full(batch.batch_size, -1, dtype=np.int64)
+        agent = Agent()
+
+    def invalid_actions(batch: PolicyRows, rng: np.random.Generator) -> np.ndarray:
+        return np.full(len(batch), -1, dtype=np.int64)
 
     monkeypatch.setattr(value, "_random_valid_actions", invalid_actions)
     scope = CaptureScope(tmp_path)
@@ -328,10 +340,8 @@ def test_rollout_evaluation_propagates_without_completed_denominator(
     tmp_path: Path,
 ) -> None:
     class InvalidController:
-        def select(
-            self, batch: managym.ObservationBatch, rows: np.ndarray
-        ) -> np.ndarray:
-            return np.full(len(rows), -1, dtype=np.int64)
+        def select(self, batch: PolicyRows) -> np.ndarray:
+            return np.full(len(batch), -1, dtype=np.int64)
 
     scope = CaptureScope(tmp_path)
     with capture_scope(scope), pytest.raises(managym.AgentError):
@@ -345,7 +355,7 @@ def test_threaded_failure_names_global_stream(tmp_path: Path) -> None:
     scope = CaptureScope(tmp_path)
     with capture_scope(scope):
         collector = open_collector(
-            ObservationSpace(),
+            PolicySpace(),
             Match(),
             Reward(RewardConfig()),
             num_envs=2,
@@ -414,7 +424,7 @@ def test_strict_uniform_capture_replays_actual_sampled_root(tmp_path: Path) -> N
     )
     with capture_scope(scope):
         collector = open_collector(
-            ObservationSpace(),
+            PolicySpace(),
             match,
             Reward(RewardConfig()),
             num_envs=2,

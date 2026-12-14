@@ -3,20 +3,20 @@
 import hashlib
 from pathlib import Path
 import random
+import shutil
 
 from fastapi.testclient import TestClient
 import pytest
-import torch
 
-from manabot.backends import resolve
 from manabot.sim.policy_provider import BaselineFactory
 from managym.academy import server, trace as trace_store
 from managym.academy.opponent import Opponent, opponent_catalog, policy_registry
 from managym.academy.server import app
 from managym.policy import PolicyRegistry, PolicySpec
 from tests.academy.socket_messages import play_frame, send_offer, settled_message
-from tests.academy.test_play_modes import _recorded_traces, _write_tiny_checkpoint
-from tests.model.checkpoint_fixture import read_checkpoint, write_checkpoint
+from tests.academy.test_play_modes import _recorded_traces
+from tests.fixtures.search_checkpoint import write_search_checkpoint
+from tests.fixtures.tiny_policy import save_tiny_policy
 
 
 @pytest.fixture()
@@ -26,15 +26,14 @@ def runs(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     monkeypatch.setenv("MANABOT_RUNS_DIR", str(tmp_path / ".runs"))
     monkeypatch.setattr("managym.academy.opponent._registry", None)
     server.LIVE_GAMES.clear()
-    # Catalog checkpoints sample their actions; fix the game's length.
-    torch.manual_seed(0)
-    current = tmp_path / ".runs" / "self-play" / "step_0.pt"
-    _write_tiny_checkpoint(current)
-    checkpoint = read_checkpoint(current, map_location="cpu", weights_only=False)
-    checkpoint["world_binding"]["policy_input_version"] = 1
-    (tmp_path / ".runs" / "older").mkdir()
-    write_checkpoint(checkpoint, tmp_path / ".runs" / "older" / "step_0.pt")
-    return tmp_path / ".runs"
+    runs = tmp_path / ".runs"
+    write_search_checkpoint(runs / "self-play" / "step_0.safetensors")
+    (runs / "older").mkdir()
+    shutil.copyfile(
+        "tests/fixtures/pinned_pilot/v11/pilot.safetensors",
+        runs / "older" / "step_0.safetensors",
+    )
+    return runs
 
 
 def _sha(path: Path) -> str:
@@ -61,31 +60,30 @@ def test_catalog_lists_admissible_and_refused_checkpoints(runs: Path) -> None:
     entries = {entry["name"]: entry for entry in catalog["opponents"]}
     current = entries["self-play/step_0"]
     assert current["available"] and current["reason"] is None
-    assert not current["supports_search"]
-    assert "W/D/L value head" in current["search_reason"]
-    assert current["sha256"] == _id(runs / "self-play" / "step_0.pt")
+    assert current["supports_search"] and current["search_reason"] is None
+    assert current["sha256"] == _id(runs / "self-play" / "step_0.safetensors")
     details = {line["label"]: line["value"] for line in current["details"]}
     assert "World" not in details
     assert details["Source"] == "runs"
-    assert details["Model"].startswith("width 64")
+    assert details["Model"].startswith("width 16")
     assert set(details["Bound decks"].split(" vs ")) == {"ur_lessons", "gw_allies"}
     assert details["Updates"] == "not recorded"
     older = entries["older/step_0"]
     assert not older["available"]
-    assert "differs from this runtime in policy_input_version" in older["reason"]
+    assert "v0.3.4" in older["reason"]
 
 
 def test_catalog_skips_ambient_etude_home_until_configured(
     runs: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     monkeypatch.setenv("ETUDE_HOME", str(tmp_path / "etude"))
-    trained = tmp_path / "etude/track/local/out/policies/00000002-ema.pt"
-    _write_tiny_checkpoint(trained)
+    trained = tmp_path / "etude/track/local/out/policies/00000002-ema.safetensors"
+    save_tiny_policy(trained)
     with TestClient(app) as client:
         catalog = client.get("/api/opponents").json()
     shas = {entry["sha256"] for entry in catalog["opponents"] if entry["available"]}
     assert _id(trained) not in shas
-    assert _id(runs / "self-play" / "step_0.pt") in shas
+    assert _id(runs / "self-play" / "step_0.safetensors") in shas
 
     monkeypatch.setenv("ACADEMY_PLAY_CHECKPOINTS", str(trained))
     monkeypatch.setattr("managym.academy.opponent._registry", None)
@@ -130,16 +128,16 @@ def test_incompatible_checkpoint_is_refused_with_the_mismatch(runs: Path) -> Non
             client,
             {
                 "villain_type": "policy",
-                "opponent_sha256": _id(runs / "older" / "step_0.pt"),
+                "opponent_sha256": _id(runs / "older" / "step_0.safetensors"),
             },
         )
-        assert "differs from this runtime in policy_input_version" in message
+        assert "v0.3.4" in message
 
         message = _new_game_error(
             client,
             {
                 "villain_type": "policy",
-                "opponent_sha256": _id(runs / "self-play" / "step_0.pt"),
+                "opponent_sha256": _id(runs / "self-play" / "step_0.safetensors"),
                 "hero_deck": "interactive",
                 "villain_deck": "interactive",
             },
@@ -154,7 +152,7 @@ def test_incompatible_checkpoint_is_refused_with_the_mismatch(runs: Path) -> Non
 def test_chosen_checkpoint_plays_either_deck_and_is_recorded(
     runs: Path, hero_deck: str, villain_deck: str
 ) -> None:
-    sha256 = _id(runs / "self-play" / "step_0.pt")
+    sha256 = _id(runs / "self-play" / "step_0.safetensors")
     rng = random.Random(4)
     with TestClient(app) as client:
         with client.websocket_connect("/ws/play") as websocket:
@@ -188,13 +186,13 @@ def test_chosen_checkpoint_plays_either_deck_and_is_recorded(
     record = config["opponent_checkpoint"]
     assert record["schema"] == "managym-policy-1"
     assert record["policy"]["artifacts"]["actor"] == _sha(
-        runs / "self-play" / "step_0.pt"
+        runs / "self-play" / "step_0.safetensors"
     )
     assert record["policy"]["runner"]
 
 
 def test_replaced_checkpoint_cannot_replace_playable_match(runs: Path) -> None:
-    checkpoint = runs / "self-play" / "step_0.pt"
+    checkpoint = runs / "self-play" / "step_0.safetensors"
     sha256 = _id(checkpoint)
     game = server.GameSession(trace_dir=trace_store.TRACES_DIR)
     game.new_game({"villain_type": "passive", "seed": 79})
@@ -215,22 +213,15 @@ def _deck_import() -> dict[str, object]:
 def test_imported_decks_play_world_checkpoints_and_refuse_setup_bindings(
     runs: Path,
 ) -> None:
-    from manabot.backends.torch.checkpoint import save_checkpoint
-    from manabot.backends.torch.policy import ActorCritic
-    from manabot.env.observation import ObservationSpace
-    from manabot.infra.config import ModelConfig
-
-    space = ObservationSpace()
-    agent = ActorCritic(space, ModelConfig(world="world"))
-    world = runs / "world" / "step_0.pt"
-    save_checkpoint(agent, space, world, player_configs=None)
+    world = runs / "world" / "step_0.safetensors"
+    save_tiny_policy(world)
     rng = random.Random(0)
     with TestClient(app) as client:
         message = _new_game_error(
             client,
             {
                 "villain_type": "policy",
-                "opponent_sha256": _id(runs / "self-play" / "step_0.pt"),
+                "opponent_sha256": _id(runs / "self-play" / "step_0.safetensors"),
                 "deck_import": _deck_import(),
             },
         )
@@ -265,13 +256,12 @@ def test_imported_decks_play_world_checkpoints_and_refuse_setup_bindings(
 
 def test_run_facts_join_exact_bytes_and_prefer_run_file(runs: Path) -> None:
     import json
-    import shutil
 
     from manabot.model.catalog import discover_checkpoints
 
     directory = runs / "self-play"
-    raw = directory / "step_0.pt"
-    copy = directory / "tracker" / "long-id" / "weights.pt"
+    raw = directory / "step_0.safetensors"
+    copy = directory / "tracker" / "long-id" / "weights.safetensors"
     copy.parent.mkdir(parents=True)
     shutil.copyfile(raw, copy)
     record = {
@@ -283,13 +273,16 @@ def test_run_facts_join_exact_bytes_and_prefer_run_file(runs: Path) -> None:
                 "updates": 7,
                 "learner_transitions": 1234,
                 "artifacts": {
-                    "raw": {"path": "/another/machine/raw.pt", "sha256": _sha(raw)}
+                    "raw": {
+                        "path": "/another/machine/raw.safetensors",
+                        "sha256": _sha(raw),
+                    }
                 },
             }
         ],
     }
     (directory / "run.json").write_text(json.dumps(record))
-    found, _ = discover_checkpoints([], backend=resolve("torch"), runs_dir=runs)
+    found, _ = discover_checkpoints([], runs_dir=runs)
     entry = next(entry for entry in found if entry.sha256 == _sha(raw))
     assert entry.path == raw.resolve()
     assert (
@@ -302,7 +295,7 @@ def test_run_facts_join_exact_bytes_and_prefer_run_file(runs: Path) -> None:
     ) == ("self-play", "run-123", "self-play", "raw", 7, 1234)
     record["stages"][0]["artifacts"]["raw"]["sha256"] = "f" * 64
     (directory / "run.json").write_text(json.dumps(record))
-    found, _ = discover_checkpoints([], backend=resolve("torch"), runs_dir=runs)
+    found, _ = discover_checkpoints([], runs_dir=runs)
     entry = next(entry for entry in found if entry.sha256 == _sha(raw))
     assert entry.updates is None and entry.transitions is None and entry.run is None
 
@@ -315,7 +308,7 @@ def test_monitoring_counts_override_stage_and_unfinished_exports_stay_unknown(
     from manabot.model.catalog import discover_checkpoints
 
     directory = runs / "self-play"
-    raw = directory / "step_0.pt"
+    raw = directory / "step_0.safetensors"
     record = {
         "stages": [
             {
@@ -329,39 +322,27 @@ def test_monitoring_counts_override_stage_and_unfinished_exports_stay_unknown(
     }
     path = directory / "run.json"
     path.write_text(json.dumps(record))
-    found, _ = discover_checkpoints([directory], backend=resolve("torch"))
+    found, _ = discover_checkpoints([directory])
     assert found[0].updates is None and found[0].transitions is None
     record["monitoring_checkpoints"] = [
         {"updates": 4, "learner_transitions": 32, "artifact": {"sha256": _sha(raw)}}
     ]
     path.write_text(json.dumps(record))
-    found, _ = discover_checkpoints([directory], backend=resolve("torch"))
+    found, _ = discover_checkpoints([directory])
     assert (found[0].updates, found[0].transitions) == (4, 32)
 
 
-def test_portable_container_is_registered_and_plays(runs: Path) -> None:
-    from manabot.backends.convert import convert
-    from manabot.backends.torch.checkpoint import save_checkpoint
-    from manabot.backends.torch.policy import ActorCritic
-    from manabot.env.observation import ObservationSpace
-    from manabot.infra.config import ModelConfig
+def test_portable_container_is_registered_and_plays(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("managym.academy.opponent._registry", None)
+    monkeypatch.setenv("MANABOT_RUNS_DIR", str(tmp_path))
     import managym
 
     config = server._parse_game_config({"villain_type": "random"})
-    space = ObservationSpace()
-    model = ActorCritic(
-        space,
-        ModelConfig(
-            hidden_dim=8,
-            num_attention_heads=2,
-            value_aggregation="masked_mean",
-            world="ur-lessons-vs-gw-allies",
-        ),
-    )
-    path = runs / "portable.pt"
-    save_checkpoint(model, space, path, player_configs=config.to_rust())
-    converted, _ = convert(path)
-    key = _id(converted)
+    path = tmp_path / "portable.safetensors"
+    save_tiny_policy(path, player_configs=config.to_rust())
+    key = _id(path)
     config = server._parse_game_config(
         {"villain_type": "policy", "opponent_sha256": key}
     )
@@ -382,7 +363,7 @@ def test_portable_container_is_registered_and_plays(runs: Path) -> None:
 
 
 def test_setup_preview_names_bound_decks_without_loading(runs: Path) -> None:
-    key = _id(runs / "self-play" / "step_0.pt")
+    key = _id(runs / "self-play" / "step_0.safetensors")
     with TestClient(app) as client:
         config = {
             "villain_type": "policy",
