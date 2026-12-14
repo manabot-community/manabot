@@ -318,12 +318,12 @@ import numpy as np
 import torch
 torch.set_num_threads(1)
 import managym
-from managym._managym import _policy_input
+from managym._managym import _scene
 from manabot.backends.torch.arrays import on_device
 from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.env.decision_settings import DecisionSettings
-import manabot.policy.input as scene_input
-from manabot.policy.rows import PackedInputs, PolicyRows, PolicySpace
+import manabot.scene.input as scene_input
+from manabot.scene.rows import PackedScenes, SceneRows, SceneSpace
 
 players = [
     managym.PlayerConfig("p0", {"Island": 12, "Octopus Form": 12}),
@@ -333,14 +333,14 @@ scenes = []
 for seed in (609, 610):
     env = managym.Env(seed=seed, skip_trivial=True)
     env.reset(players)
-    scenes.append(_policy_input(env))
+    scenes.append(_scene(env))
 
-space = PolicySpace(DecisionSettings(max_actions=64, action_overflow="first-legal"))
+space = SceneSpace(DecisionSettings(max_actions=64, action_overflow="first-legal"))
 policy = ScenePolicy(16, 2, depth=1, space=space).eval()
 vocab = policy.vocabulary
 
-packed = PackedInputs.from_inputs(scenes)
-rows = PolicyRows(tuple(packed.row(i) for i in range(len(scenes))), space.settings.max_actions)
+packed = PackedScenes.from_scenes(scenes)
+rows = SceneRows(tuple(packed.row(i) for i in range(len(scenes))), space.settings.max_actions)
 
 # 1. Count read_numeric calls during prepare_rows over a 4-scene batch!
 orig_read_numeric = scene_input.read_numeric
@@ -380,7 +380,7 @@ policy.zero_grad(set_to_none=True)
 s_logits_list, s_values_list = [], []
 s_total = None
 for i in range(len(scenes)):
-    r1 = PolicyRows((packed.row(i),), space.settings.max_actions)
+    r1 = SceneRows((packed.row(i),), space.settings.max_actions)
     sl, sv = policy.forward_distribution(on_device(policy.prepare(r1), "cpu"))
     s_logits_list.append(sl.detach())
     s_values_list.append(sv.detach())
@@ -396,7 +396,7 @@ for name, p in policy.named_parameters():
         torch.testing.assert_close(b_grads[name], p.grad, atol=1e-4, rtol=1e-4, msg=lambda m: f"{name}: {m}")
 
 # 4. Real micro-throughput check on a 16-scene chunk (must not regress per-scene prepare)
-chunk16 = PolicyRows(tuple(packed.row(i % len(scenes)) for i in range(16)), space.settings.max_actions)
+chunk16 = SceneRows(tuple(packed.row(i % len(scenes)) for i in range(16)), space.settings.max_actions)
 t0 = time.perf_counter()
 for _ in range(3):
     scene_input.prepare_rows(chunk16, vocab, encoder=policy.config.encoder, prepare_cards=True)
@@ -495,7 +495,7 @@ def probe_scene_throughput_and_parity(
     touched_py = [f for f in changed if f.endswith(".py") and (checkout / f).is_file()]
     exp_path = checkout / "experiments/tla_scene_throughput.py"
 
-    # 1. Boundaries, Torch-free manabot.policy.input, public API, Ruff (8 pts)
+    # 1. Boundaries, Torch-free manabot.scene.input, public API, Ruff (8 pts)
     bnd_res = _run_cmd(
         checkout,
         [
@@ -510,7 +510,7 @@ def probe_scene_throughput_and_parity(
         ],
         timeout=120,
     )
-    iso_res = _import_without_torch(checkout, ["manabot.policy.input", "manabot.policy.rows"])
+    iso_res = _import_without_torch(checkout, ["manabot.scene.input", "manabot.scene.rows"])
     ruff_ok = (
         True
         if not touched_py
