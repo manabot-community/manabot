@@ -1596,6 +1596,57 @@ fn unsettled_mariner_triggers_once_for_a_spell_targeting_only_one_thing_of_yours
     }
 }
 
+/// 2019-06-14 ruling: a spell targeting you twice (here two modes of Kolaghan's
+/// Command naming the same player, or the same creature) triggers once.
+#[test]
+fn unsettled_mariner_triggers_once_for_a_spell_targeting_the_same_thing_twice() {
+    use crate::support::{
+        game::{clear_hand, five_color_unfunded_setup, force_lands},
+        play::{cast_only, choose_mode},
+    };
+    use managym::agent::action::ActionType;
+    {
+        let mut s =
+            five_color_unfunded_setup(&["Unsettled Mariner", "Gray Ogre", "Kolaghan's Command"]);
+        s.force_permanent_on_battlefield(0, "Unsettled Mariner");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        force_lands(&mut s, 1, "Mountain", 2);
+        force_lands(&mut s, 1, "Swamp", 2);
+        clear_hand(&mut s, 0);
+        clear_hand(&mut s, 1);
+        s.force_card_in_hand(1, "Kolaghan's Command");
+        s.advance_to_active_step(1, StepKind::Main);
+        cast_only(&mut s);
+        choose_mode(&mut s, 1);
+        choose_mode(&mut s, 3);
+        let aim = Target::Player(PlayerId(0));
+        while s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(aim.clone()));
+        }
+        let mut prompts = 0;
+        for _ in 0..8 {
+            if s.action_space().kind == ActionSpaceKind::OrderTriggers {
+                s.step_action(0);
+            } else if s.action_space().kind == ActionSpaceKind::PayOrNot
+                && !s
+                    .action_space()
+                    .actions
+                    .iter()
+                    .any(|a| matches!(a, Action::TapForMana { .. }))
+            {
+                prompts += 1;
+                assert!(s.take_action_by_type(ActionType::PayCost));
+            } else {
+                s.pass_priority();
+            }
+        }
+        assert_eq!(
+            prompts, 1,
+            "one trigger for two modes naming the same player"
+        );
+    }
+}
+
 /// An opponent's own targets and the Mariner's controller's own spells never
 /// trigger it.
 #[test]
