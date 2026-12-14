@@ -49,7 +49,12 @@
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "Opponent", "chosen_player": true},
+          "condition": {
+            "when": "BeginningOf",
+            "step": "Upkeep",
+            "whose": "Opponent",
+            "chosen_player": true
+          },
           "program": [
             {
               "effect": "DealDamage",

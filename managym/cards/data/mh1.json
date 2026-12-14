@@ -689,7 +689,7 @@
         "Triggered": {
           "condition": {
             "when": "BecomesTargeted",
-            "subject": {"Matching": {"whose": {"controlled_by": "You"}, "predicate": {}}},
+            "subject": {"Matching": {"whose": {"controlled_by": "You"}}},
             "by": "Opponent",
             "players": "You"
           },

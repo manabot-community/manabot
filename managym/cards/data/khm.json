@@ -286,13 +286,24 @@
             "subject": {"Matching": {"whose": {"controlled_by": "Opponent"}}},
             "to": "Graveyard"
           },
-          "program": [{"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}]
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
         }
       },
       {
         "Triggered": {
           "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
-          "intervening_if": {"if": "Compare", "left": {"value": "Property", "of": "This", "property": {"Counters": "plus_one_plus_one"}}, "op": "Ge", "right": 1},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "Property",
+              "of": "This",
+              "property": {"Counters": "plus_one_plus_one"}
+            },
+            "op": "Ge",
+            "right": 1
+          },
           "program": [
             {
               "effect": "May",

@@ -36,10 +36,20 @@
                     "right": 4
                   },
                   "then": [
-                    {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 3}
+                    {
+                      "effect": "PutCounters",
+                      "on": "Target",
+                      "kind": "plus_one_plus_one",
+                      "amount": 3
+                    }
                   ],
                   "otherwise": [
-                    {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1}
+                    {
+                      "effect": "PutCounters",
+                      "on": "Target",
+                      "kind": "plus_one_plus_one",
+                      "amount": 1
+                    }
                   ]
                 }
               ]
