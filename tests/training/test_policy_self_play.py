@@ -1037,7 +1037,7 @@ def test_tla_scene_scale_bench_declarations() -> None:
     stage_a = tla_scene_scale.training_jobs(stage="bench-a")
     stage_b = tla_scene_scale.training_jobs(stage="bench-b")
     encoder_rows = tla_scene_scale.training_jobs(stage="bench-encoder-rows")
-    assert {job.config.scene.encoder for job in stage_a} == {"gru", "transformer"}
+    assert {job.config.policy.encoder for job in stage_a} == {"gru", "transformer"}
     assert [job.config for job in encoder_rows] == [
         job.config.model_copy(update={"rows": 256}) for job in stage_a
     ]
@@ -1048,7 +1048,7 @@ def test_tla_scene_scale_bench_declarations() -> None:
     assert sum(job.max_usd for job in stage_a + stage_b if job.max_usd is not None) == 3
     assert {(job.config.streams, job.config.updates) for job in arms} == {(256, 8)}
     wide = PolicyConfig(384, 6, 8, "gru")
-    assert {job.config.rows for job in arms if job.config.scene == wide} == {64, 256}
+    assert {job.config.rows for job in arms if job.config.policy == wide} == {64, 256}
     score = tla_scene_scale.report().score
     assert score is not None and score.table == "plays"
 
@@ -1082,7 +1082,7 @@ def test_policy_scale_rendezvous_waits_for_all_four_writers(
     monkeypatch.setenv("ETUDE_EXPERIMENT", "tla_scene_scale")
     monkeypatch.setenv("ETUDE_ATTEMPT", "fixture-attempt")
     monkeypatch.setenv("ETUDE_COMMIT", "same-commit")
-    shared = tmp_path / "scene-encoders" / "tla_scene_scale"
+    shared = tmp_path / "policy-encoders" / "tla_scene_scale"
     pace, *_ = tla_scene_scale.training_jobs(stage="encoder-pace")
     endpoint, *_ = tla_scene_scale.training_jobs()
     first = "gru@40901"
@@ -1109,7 +1109,7 @@ def test_policy_scale_rendezvous_waits_for_all_four_writers(
     assert tla_scene_scale.wait_for_encoder_writers(endpoint.config, 40901) == peers
     assert not outstanding
 
-    with pytest.raises(TimeoutError, match="Scene writers did not start: gru@40902"):
+    with pytest.raises(TimeoutError, match="Encoder writers did not start: gru@40902"):
         tla_scene_scale.wait_for_encoders(tmp_path / "another-commit", first, timeout=0)
 
 
@@ -1179,7 +1179,7 @@ def test_tla_scene_scale_cpu_smoke(
     (record,) = (tmp_path / "out").glob("runs/**/_training/config.json")
     recorded = json.loads(record.read_bytes())["settings"]
     assert isinstance(loaded, Policy)
-    assert loaded.config == job.config.scene
+    assert loaded.config == job.config.policy
     assert (
         loaded.blocks[0].mlp[0].out_features
         == loaded.config.width * loaded.config.heads

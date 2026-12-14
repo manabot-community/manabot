@@ -1,4 +1,4 @@
-"""Compare the parity-aligned Scene policy with the retained R11 v11 arms."""
+"""Compare the parity-aligned policy with the retained R11 v11 arms."""
 
 from decimal import Decimal
 

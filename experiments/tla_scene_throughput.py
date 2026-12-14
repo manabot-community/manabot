@@ -84,7 +84,7 @@ FAMILIES: tuple[Family, ...] = ("scene", "v11")
 SMOKE_SEED = 60901
 SEEDS = (60903, 60904)
 ENDPOINT = 400
-SCENE_CEILING = 500
+CANDIDATE_CEILING = 500
 ANCHORS = (200, ENDPOINT)
 PROGRESS = (100, 200, 300, ENDPOINT)
 EXPORT_EVERY = 5
@@ -144,7 +144,7 @@ def training_jobs(
             attempts=2,
             setup_check=PARITY_CHECK,
         ),
-        job(SCENE_CEILING),
+        job(CANDIDATE_CEILING),
     ]
 
 
@@ -182,7 +182,7 @@ class Comparison:
     candidate: CheckpointRecord | None
     opponent: CheckpointRecord | Code | None
     missing_reason: str | None = None
-    last_scene_seconds: float | None = None
+    last_candidate_seconds: float | None = None
 
     def seatings(self) -> Iterator[Seating[Deal]]:
         if self.candidate is None or self.opponent is None:
@@ -218,13 +218,17 @@ def time_comparison(
     seed: int,
     update: int,
     anchor: CheckpointRecord | None,
-    scene: Sequence[CheckpointRecord],
+    candidate: Sequence[CheckpointRecord],
     *,
     ended: bool,
 ) -> Comparison:
     budget = active_seconds(anchor) if anchor is not None else None
     last = max(
-        (seconds for point in scene if (seconds := active_seconds(point)) is not None),
+        (
+            seconds
+            for point in candidate
+            if (seconds := active_seconds(point)) is not None
+        ),
         default=None,
     )
     partner = None
@@ -239,7 +243,7 @@ def time_comparison(
         partner = max(
             (
                 point
-                for point in scene
+                for point in candidate
                 if (seconds := active_seconds(point)) is not None
                 and 0.95 * budget <= seconds <= budget
             ),
@@ -258,9 +262,9 @@ def comparison_schedule(
     """Use the available history or stop at the sealed run's final raw updates."""
     heuristic = trophy_heuristic("native-v4")
     for seed in SEEDS:
-        scene_run = frontier.one_run(state, "scene", seed=seed)
-        scene = raw_checkpoints(
-            scene_run, through_update=SCENE_CEILING if sealed else None
+        candidate_run = frontier.one_run(state, "scene", seed=seed)
+        candidate = raw_checkpoints(
+            candidate_run, through_update=CANDIDATE_CEILING if sealed else None
         )
         v11 = raw_checkpoints(
             frontier.one_run(state, "v11", seed=seed),
@@ -268,15 +272,15 @@ def comparison_schedule(
         )
         by_update = {
             family: {frontier.checkpoint_update(point): point for point in points}
-            for family, points in (("scene", scene), ("v11", v11))
+            for family, points in (("scene", candidate), ("v11", v11))
         }
         anchors = [
             time_comparison(
                 seed,
                 update,
                 by_update["v11"].get(update),
-                scene,
-                ended=sealed or (scene_run is not None and scene_run.ended),
+                candidate,
+                ended=sealed or (candidate_run is not None and candidate_run.ended),
             )
             for update in ANCHORS
         ]
@@ -623,7 +627,7 @@ def strength_tables(
             )
             admission.append(
                 f"| {seed} | u{update} | {checkpoint_label(opponent)} "
-                f"| {checkpoint_label(candidate)} | {clock_label(point.last_scene_seconds)} "
+                f"| {checkpoint_label(candidate)} | {clock_label(point.last_candidate_seconds)} "
                 f"| {status} |"
             )
         row = score_row(schedule, games, resamples)

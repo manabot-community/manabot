@@ -1,7 +1,7 @@
-"""Small-model Scene ExIt vs pure-RL on closed-deck TLA trophy self-play.
+"""Small-model ExIt vs pure-RL on closed-deck TLA trophy self-play.
 
 Design and run a four-stage trial on a compact `w160l8-p4` RMSNorm+SwiGLU
-Transformer Scene policy (5.78M params, 5x32 BF16-aligned heads, `ema=0.99`
+Transformer policy (5.78M params, 5x32 BF16-aligned heads, `ema=0.99`
 with warmup):
 
 1. `anchor`: Train two independent warm `u400` anchors (`81001`, `81002`)
@@ -16,11 +16,6 @@ with warmup):
 4. `evaluate`: Score `0h..6h` curves vs `native-v4` and `2h/4h/6h` direct
    head-to-head on held-out closed-deck TLA deals (64 deals/pair; 128 deals
    at the 6h endpoint).
-
-Execution of Stages 2-3 requires sibling task `15c5b2` (Scene search parity)
-and the ExIt throughput prerequisites from `04d456` (persistent rollout
-`VectorEnv`, Rust parallel determinization, `rollout_mana_payment="auto"`,
-`checkpoint_every_seconds`) to land on `main` first.
 
     uv run etude check experiments/small_exit.py
     uv run etude check experiments/small_exit.py --stage probe --fixture
@@ -51,7 +46,7 @@ from etude.spec import Input, Variable
 from etude.stopping import Stopped
 from etude.train.tracking import TrainingRun, track
 import numpy as np
-from pydantic import Field
+from pydantic import ConfigDict, Field
 import torch
 
 from manabot.backends.torch import runtime
@@ -96,9 +91,6 @@ ARMS: tuple[Arm, ...] = get_args(Arm)
 SEEDS: tuple[int, ...] = (81001, 81002)
 PROBE_SEED = 81001
 
-# Compact BF16-eligible Scene architecture: 5.78M params (4.9x smaller than
-# v11-w384l8), sitting right at BF16_MIN_HIDDEN_DIM=160 with 5x32 FlashAttention
-# heads, RoPE, card_frames=False, and RMSNorm + SwiGLU.
 MODEL = PolicyConfig(
     width=160,
     heads=5,
@@ -242,11 +234,12 @@ def anchor_input(seed: int) -> Input:
 
 
 class Config(tla_trophy.Config):
+    model_config = ConfigDict(validate_by_name=True, serialize_by_alias=True)
+
     stage: Literal["anchor", "probe", "train"] = "anchor"
     arm: Arm = "pure-rl"
     fixture: bool = False
-    scene: PolicyConfig = MODEL
-    # Combat edits require legacy v11 observation columns; keep disabled for Scene.
+    policy: PolicyConfig = Field(default=MODEL, alias="scene")
     combat_probe_every: int = 0
     updates: int = Field(default=ANCHOR_UPDATE, ge=1)
     checkpoint_every: int = Field(default=ANCHOR_CHECKPOINT_EVERY, ge=1)
@@ -309,7 +302,7 @@ def settings(config: Config) -> SelfPlay:
             }
         )
 
-    base = tla_trophy.settings(config, policy=config.scene)
+    base = tla_trophy.settings(config, policy=config.policy)
     if config.stage == "anchor":
         return base.model_copy(
             update={
@@ -339,7 +332,7 @@ def settings(config: Config) -> SelfPlay:
             "checkpoint_every": config.checkpoint_every,
             "checkpoint_weights": "raw",
             # Keep learner milestone on pure-rl so its 6h endpoint (~u1200-1600)
-            # doubles as a free mature Scene anchor for optional follow-up cohorts.
+            # doubles as a free mature anchor for optional follow-up cohorts.
             "checkpoint_learner": config.arm == "pure-rl",
         }
     )
@@ -353,7 +346,7 @@ def _dynamo_unique_graphs() -> int:
 
 
 def _run_probe(config: Config, run: TrainingRun) -> None:
-    """Measure pure-RL and Scene ExIt throughput, phases, memory, and GPU util."""
+    """Measure pure-RL and ExIt throughput, phases, memory, and GPU util."""
     base = settings(config)
     if not config.fixture:
         base = base.model_copy(update={"pretrained": run.input("anchor.safetensors")})
@@ -371,7 +364,7 @@ def _run_probe(config: Config, run: TrainingRun) -> None:
         device_settings(base),
         game_attempts(base, run, log_counts) as (_, record_attempt, _),
     ):
-        # Untimed warmup compiles both pure-RL and Scene ExIt graphs before timing.
+        # Untimed warmup compiles both pure-RL and ExIt graphs before timing.
         warm_rng = np.random.default_rng(run.seed)
         warm_learner, warm_ema = create(base, seed=run.seed)
         warm_counts = Counts()

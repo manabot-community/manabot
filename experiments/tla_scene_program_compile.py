@@ -1,6 +1,6 @@
-"""Time compiled Scene program encoding against the board-only compiled baseline.
+"""Time compiled program encoding against the board-only compiled baseline.
 
-Each reading is a fresh process running self-play on CUDA BF16. The Scene
+Each reading is a fresh process running self-play on CUDA BF16. The
 arms differ only in where `encode_program_tokens` is compiled. Block two inherits only MegaCache from
 block one, never the Inductor or Triton cache directories.
 """
@@ -192,12 +192,12 @@ def train_probe(config: ProbeConfig) -> None:
     }
     with (
         track(clocks=["readings"], config=config) as run,
-        TemporaryDirectory(prefix="scene-program-compile-") as temporary,
+        TemporaryDirectory(prefix="policy-program-compile-") as temporary,
     ):
         cache = Path(temporary)
         out = run.out / "program_compile.json"
         for index, slot in enumerate(slots(config), 1):
-            with TemporaryDirectory(prefix="scene-inductor-") as fresh:
+            with TemporaryDirectory(prefix="policy-inductor-") as fresh:
                 env = {
                     "MANABOT_TORCH_COMPILE": "1",
                     "MANABOT_COMPILE_CACHE": "1",

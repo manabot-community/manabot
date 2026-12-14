@@ -1,4 +1,4 @@
-"""Train matched Scene encoders on the TLA trophy population.
+"""Train matched program encoders on the TLA trophy population.
 
 See reports/tla_scene_encoder_2x2.md for complete-deal strength results.
 """
@@ -438,7 +438,7 @@ def report() -> Report:
             *ML,
             *(
                 Series(
-                    title=f"Scene module {measure} norms",
+                    title=f"Policy module {measure} norms",
                     keys=tuple(
                         f"numerical/module_{measure}_norm/{module}"
                         for module in (

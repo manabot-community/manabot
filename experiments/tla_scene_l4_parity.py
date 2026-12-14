@@ -1,4 +1,4 @@
-"""Replay the Scene block with fixed printings and deterministic CUDA control."""
+"""Replay the board block with fixed printings and deterministic CUDA control."""
 
 from decimal import Decimal
 import os

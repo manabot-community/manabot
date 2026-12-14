@@ -37,19 +37,19 @@ from tests.fixtures.training_records import recording
 
 
 def test_strength_jobs_share_the_raw_export_grid() -> None:
-    smoke, scene = study.training_jobs()
+    smoke, candidate = study.training_jobs()
     assert smoke.seeds == (study.SMOKE_SEED,)
-    assert scene.seeds == study.SEEDS
+    assert candidate.seeds == study.SEEDS
     assert smoke.config.updates == 10
-    assert scene.config.updates == study.SCENE_CEILING > study.ENDPOINT
+    assert candidate.config.updates == study.CANDIDATE_CEILING > study.ENDPOINT
     assert all(
         job.config.updates % study.EXPORT_EVERY == 0
         and job.config.checkpoint_every == study.EXPORT_EVERY
         and job.config.checkpoint_weights == "raw"
         and job.config.streams == 16
-        for job in (smoke, scene)
+        for job in (smoke, candidate)
     )
-    assert len(study.SEEDS) * scene.max_usd == Decimal("4.90")
+    assert len(study.SEEDS) * candidate.max_usd == Decimal("4.90")
 
 
 def test_timing_is_one_job_with_alternating_matched_arms(tmp_path: Path) -> None:
@@ -233,13 +233,15 @@ def test_equal_time_uses_only_the_one_sided_active_seconds_window() -> None:
         checkpoint("scene", 195, 100),
         checkpoint("scene", 200, 100.01),
     )
-    for scene, expected in (
+    for candidate, expected in (
         (candidates, candidates[3]),
         (candidates[:3], candidates[2]),
         (candidates[:2], None),
         (candidates[-1:], None),
     ):
-        point = study.time_comparison(study.SEEDS[0], 200, anchor, scene, ended=True)
+        point = study.time_comparison(
+            study.SEEDS[0], 200, anchor, candidate, ended=True
+        )
         assert point.candidate == expected
     missing_clock = study.time_comparison(
         study.SEEDS[0], 400, checkpoint("v11", 400, None), candidates, ended=True
@@ -249,16 +251,16 @@ def test_equal_time_uses_only_the_one_sided_active_seconds_window() -> None:
 
 
 def test_declares_only_fixed_raw_seed_pairs_on_the_same_64_deals() -> None:
-    scene = run("scene", [(195, 96), (400, 220)])
+    candidate = run("scene", [(195, 96), (400, 220)])
     v11 = run("v11", [(200, 100), (400, 200)])
-    state = ExperimentState(experiment="tla_scene_throughput", runs=(scene, v11))
+    state = ExperimentState(experiment="tla_scene_throughput", runs=(candidate, v11))
     points = tuple(study.comparison_schedule(state))
     first, missing, equal_update = points[:3]
-    assert first.candidate == scene.checkpoints.at("updates", 195).last
+    assert first.candidate == candidate.checkpoints.at("updates", 195).last
     assert first.opponent == v11.checkpoints.at("updates", 200).last
     assert missing.candidate is None
     assert not list(missing.seatings())
-    assert equal_update.candidate == scene.checkpoints.at("updates", 400).last
+    assert equal_update.candidate == candidate.checkpoints.at("updates", 400).last
 
     [job] = study.eval_jobs(state)
     assert isinstance(job.tournament, Benchmark)
@@ -341,11 +343,11 @@ def test_report_uses_sealed_seatings_and_complete_replayed_deals(
     monkeypatch.setattr(study, "DEAL_INDICES", (0, 1))
     experiment = study.EXPERIMENT
     first, second = study.SEEDS
-    for seed, scene_points in (
+    for seed, candidate_points in (
         (first, [(400, 199), (500, 210)]),
         (second, [(400, 182), (500, 183)]),
     ):
-        for family, points in (("scene", scene_points), ("v11", [(400, 200)])):
+        for family, points in (("scene", candidate_points), ("v11", [(400, 200)])):
             name = f"{family}@{seed}"
             with recording(
                 experiment=experiment,
@@ -426,10 +428,10 @@ def test_report_uses_sealed_seatings_and_complete_replayed_deals(
     assert (latest.run, latest.score) == ("later-delivery", 0)
 
     sealed = study.report(source=tmp_path)
-    scene_run = f"scene@{second}"
+    candidate_run = f"scene@{second}"
     with recording(
         experiment=experiment,
-        run=scene_run,
+        run=candidate_run,
         job="scene",
         seed=second,
         config=study.recipe(500),
@@ -438,7 +440,7 @@ def test_report_uses_sealed_seatings_and_complete_replayed_deals(
         strict=True,
         resume=True,
     ) as active:
-        newer = checkpoint(scene_run, 505, 199)
+        newer = checkpoint(candidate_run, 505, 199)
         active.checkpoint(newer.artifact, newer.at)
     updated = state_of(read_all(tmp_path, experiment), experiment, retained=())
     new_time_partner = next(

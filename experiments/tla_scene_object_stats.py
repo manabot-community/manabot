@@ -1,4 +1,4 @@
-"""Train matched Scene policies and replay their TLA and FDN comparisons."""
+"""Train matched policies and replay their TLA and FDN comparisons."""
 
 from collections.abc import Sequence
 from dataclasses import replace
@@ -46,7 +46,7 @@ from manabot.eval.tla_trophy_deals import (
 from manabot.experiment.setup import machine_setup
 from manabot.infra.config import validate_training_head_width
 from manabot.infra.provenance import source_bundle_sha256
-from manabot.policy.rows import PolicyRows, PolicySpace
+from manabot.policy.rows import PolicyRows
 from manabot.pools import Pool
 from manabot.recipes.tla_trophy_pools import (
     corpus_input,
@@ -323,22 +323,21 @@ def report() -> Report:
     )
 
 
-def check_writer_scene(rows: PolicyRows) -> None:
-    assert isinstance(rows, PolicyRows)
+def check_writer_graph(rows: PolicyRows) -> None:
     failed = tuple(
-        index for index, scene in enumerate(rows.inputs) if scene.writer_graph_changed
+        index for index, row in enumerate(rows.inputs) if row.writer_graph_changed
     )
     if failed:
         raise UnadmittedPolicyRows(
             failed,
-            "Scene v1 scoring requires the writer's node membership and joins",
+            "V1 scoring requires the writer's node membership and joins",
         )
 
 
 def read_scoring_checkpoint(ref: CheckpointRef) -> CheckpointInputs:
     inputs = read_checkpoint_inputs(ref)
-    if isinstance(inputs.space, PolicySpace) and inputs.writer_revision == V1_REVISION:
-        return replace(inputs, check_rows=check_writer_scene)
+    if inputs.writer_revision == V1_REVISION:
+        return replace(inputs, check_rows=check_writer_graph)
     return inputs
 
 

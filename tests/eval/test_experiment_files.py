@@ -13,6 +13,7 @@ from collections.abc import Sequence
 from dataclasses import replace
 from decimal import Decimal
 from importlib import import_module
+import json
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
@@ -806,19 +807,25 @@ def test_policy_stabilized_declares_matched_probe_and_screen() -> None:
         request.job.name: stabilized.Config.model_validate_json(request.job.config)
         for request in probe_jobs
     }
+    for request in probe_jobs:
+        record = json.loads(request.job.config)
+        assert "policy" not in record
+        assert record["scene"]["width"] == probe[request.job.name].policy.width
     assert len(probe) == 4
     init = probe["probe-no-combat-w256l8-p4-init"]
     clip = probe["probe-no-combat-w256l8-p4-clip"]
     swiglu = probe["probe-no-combat-w256l8-p4-swiglu"]
     wide = probe["probe-no-combat-w384l8-p4-swiglu"]
-    assert init.updates == 200 and init.scene.program_depth == init.scene.mlp_mult == 4
+    assert (
+        init.updates == 200 and init.policy.program_depth == init.policy.mlp_mult == 4
+    )
     assert init.run_settings.combat_probe_every == 0
     assert clip == init.model_copy(update={"separate_critic_clip": True})
     assert swiglu == init.model_copy(
-        update={"scene": replace(init.scene, backbone="rmsnorm_swiglu")}
+        update={"policy": replace(init.policy, backbone="rmsnorm_swiglu")}
     )
     assert wide == swiglu.model_copy(
-        update={"scene": replace(swiglu.scene, width=384, heads=6)}
+        update={"policy": replace(swiglu.policy, width=384, heads=6)}
     )
 
     screen = read_training_jobs(
@@ -847,12 +854,12 @@ def test_policy_stabilized_declares_matched_probe_and_screen() -> None:
     assert all(
         config.run_settings.combat_probe_every == 0 for config in configs.values()
     )
-    assert {name: config.scene for name, config in configs.items()} == {
-        "scene-w256l8-p4": swiglu.scene,
-        "scene-w256l8-p2": replace(swiglu.scene, program_depth=2),
-        "scene-w256l8-p6": replace(swiglu.scene, program_depth=6),
-        "scene-w256l12-p4": replace(swiglu.scene, depth=12),
-        "scene-w384l8-p4": wide.scene,
+    assert {name: config.policy for name, config in configs.items()} == {
+        "scene-w256l8-p4": swiglu.policy,
+        "scene-w256l8-p2": replace(swiglu.policy, program_depth=2),
+        "scene-w256l8-p6": replace(swiglu.policy, program_depth=6),
+        "scene-w256l12-p4": replace(swiglu.policy, depth=12),
+        "scene-w384l8-p4": wide.policy,
     }
     assert all(config.separate_critic_clip for config in configs.values())
     assert {
@@ -1016,7 +1023,7 @@ def test_credit_forks_lower_waves_and_hold_parent_rates(
     assert anchor.max_hours == forks.COLAB_LEASE_HOURS == 11.9
     assert anchor.config.checkpoint_learner is True
     assert anchor.config.use_pretrained is False
-    assert anchor.config.scene == forks.MODEL
+    assert anchor.config.policy == forks.MODEL
 
     parent = _finished_run(
         tmp_path,
@@ -1037,14 +1044,14 @@ def test_credit_forks_lower_waves_and_hold_parent_rates(
         experiment="credit_assignment_forks", runs=(parent_ready,)
     )
 
-    # Wave 1 needs no scale calibration; wave 2/3 block until Scene scales are calibrated.
+    # Wave 1 needs no scale calibration; wave 2/3 block until parent scales are calibrated.
     wave1 = forks.training_jobs(state=ready_state, wave="wave1")
     assert [job.name for job in wave1] == [
         forks.CONTROL,
         forks.AA_CONTROL,
         "w160-round-raw",
     ]
-    with pytest.raises(ValueError, match="Scene-calibrated ADVANTAGE_SCALES"):
+    with pytest.raises(ValueError, match="parent-calibrated ADVANTAGE_SCALES"):
         forks.training_jobs(state=ready_state, wave="wave2")
 
     calibrated = {
@@ -1085,7 +1092,7 @@ def test_credit_forks_lower_waves_and_hold_parent_rates(
         if job.name in arm_scales:
             assert config.learning.advantage_scale == arm_scales[job.name]
         assert (config.updates, config.checkpoint_every) == (400, 100)
-        assert config.scene == forks.MODEL
+        assert config.policy == forks.MODEL
         assert config.checkpoint_learner is False
         assert config.learning.filter_scope == "actor_critic"
         assert config.learning.kickstart is None
@@ -1644,11 +1651,11 @@ def test_frontier_medium_input_evaluation_uses_matched_seeds(
             tmp_path, updates, name=f"{job}@{seed}", job=job, seed=seed
         )
 
-    scene_one = run("scene-medium", 40901, (50, 100, 400))
+    candidate_one = run("scene-medium", 40901, (50, 100, 400))
     v11_two = run("v11-medium", 40902, (50, 100, 400))
-    assert not tla_frontier.eval_jobs(replace(state, runs=(scene_one, v11_two)))
+    assert not tla_frontier.eval_jobs(replace(state, runs=(candidate_one, v11_two)))
     runs = (
-        scene_one,
+        candidate_one,
         v11_two,
         run("v11-medium", 40901, (50, 100)),
         run("scene-medium", 40902, (50, 400)),

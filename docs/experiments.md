@@ -311,7 +311,7 @@ clocks. Equal updates do not imply equal transitions, exposures or dollars.
 
 ## The standing TLA recipe
 
-The standing TLA trophy recipe, `tla-v4`, trains the Scene `W384L12_P6` policy
+The standing TLA trophy recipe, `tla-v4`, trains the `W384L12_P6` policy
 (`W256L12_P6` is the smaller preset) and exports EMA weights, with one epoch of
 256-row packed minibatches and a decision-indexed `160M`-transition learning
 schedule (`LearnerDecisionSchedule(transitions=160_000_000, reference_steps=10_000)`).
@@ -319,10 +319,8 @@ Each update closes at exactly 64 decisions per stream
 (`batch_closure="exact-quota"`, 16,384 decisions per update at 256 streams), so
 updates come about 3.7× as often as with complete games while learning-rate and
 `tau` decay stay invariant to batch size and closure. Training uses `bf16` on
-CUDA, and `float32` on CPU and MPS. Passing `scene=None` selects the deprecated
-v11 recipe (`complete-games` and `IterationSchedule` unless
-`schedule_transitions` is passed explicitly), which reproduces recorded `0.3.x`
-experiments and is removed in `0.4.0`.
+CUDA, and `float32` on CPU and MPS. Use the recorded revision and lockfile to reproduce
+v11 runs.
 [Recipe](../manabot/recipes/tla_trophy.py)
 
 The cohort module defines the presets, frozen controls and anchors. The
@@ -410,11 +408,11 @@ variables, corpus input, machine setup and extras. It checks that
 | Standing builder / helper | VRAM (GiB) | Host RAM (GiB) | vCPUs |
 |---|---:|---:|---:|
 | `tla_trophy.training_resources(W384L12_P6)` | 16 | 9 | 2 |
-| `tla_trophy.training_resources(W256L12_P6)` / `DEFAULT_TRAINING_RESOURCES` (`scene=None`) | 10 | 9 | 2 |
+| `tla_trophy.training_resources(W256L12_P6)` | 10 | 9 | 2 |
 | `control_evaluations` | 6 | 6 | 6 |
 
-Pass `resources=tla_trophy.training_resources(scene)` so GPU reservations match
-the chosen Scene width (under the default execution caps, `w384l12` peaks at
+Pass `resources=tla_trophy.training_resources(policy)` so GPU reservations match
+the chosen policy width (under the default execution caps, `w384l12` peaks at
 14.4 GiB allocated CUDA memory and `w256l12` at 8.5 GiB;
 [execution budgets](training-loop.md#execution-budgets-and-micro-batching)).
 At 16 GiB VRAM (`W384L12_P6`), a 96 GiB RTX PRO 6000 fits up to six runs and a
@@ -623,8 +621,8 @@ evaluation call takes checkpoints from one Etude job and policy role.
   - Combat-probe saturation averaged over the candidate's final 50 updates
     (`u751–800` for `MEDIUM`, `u3951–4000` for `LARGE`) no higher than the
     cohort's ceiling, read separately for `combat/attack/saturated` and
-    `combat/block/saturated`. Scene saturation climbs with update count, and
-    exact-quota runs take ~3.7× more updates per hour, so read Scene runs
+    `combat/block/saturated`. Saturation climbs with update count, and
+    exact-quota runs take ~3.7× more updates per hour, so read these runs
     against an update-matched control. Until a
     newer control cohort sets full-horizon baselines, both presets keep the
     worst `MEDIUM` control seed's `u351–400` means as their ceiling (`tla-v1`:
@@ -755,12 +753,10 @@ confirm the new supplying run and that all four legs now score.
   `manabot/recipes/tla_trophy.py`. Add the recipe row, guard status and notes
   to the promotion history. When the PR pins new controls, add the new `Cohort` entry
   and comparison row. [Recipe promotion history](../manabot/recipes/tla_trophy.md)
-- **Architecture.** `tla-v1` keeps the incumbent's eight 20-wide attention
-  heads so its settings equal the pinned controls'. Any trial or promotion that
-  chooses a new architecture validates head-width alignment — `validate_training_head_width`
-  for Scene (`tla-v4`: `W384L12_P6` `6×64`, `W256L12_P6` `4×64`), and
-  `validate_training_model` for v11 (`tla-v2` `5×32`, `tla-v3` `6×64`;
-  [training](training.md)).
+- **Architecture.** Check new attention head widths with
+  `validate_training_head_width`. The two `tla-v4` presets use six 64-wide
+  heads for `W384L12_P6` and four for `W256L12_P6`. Keep the original widths
+  when reproducing historical controls. [Training](training.md)
 - **Freeze the trial.** Fix the comparison, preset, guards, tolerance, deal set,
   and `manabot/eval/tla_control.py` before a trial runs. Keep every seed and
   checkpoint after scoring. `SMALL` supports throughput and numerics checks.

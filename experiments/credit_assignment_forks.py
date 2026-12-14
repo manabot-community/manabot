@@ -1,6 +1,6 @@
-"""Compare actor credit clocks, selection, and critic trace on Scene warm-Adam forks.
+"""Compare actor credit clocks, selection, and critic trace on warm-Adam forks.
 
-Runs a 9-arm warm-Adam credit-clock screen on compact Scene `w160l8-p4`
+Runs a 9-arm warm-Adam credit-clock screen on compact `w160l8-p4`
 (RMSNorm + SwiGLU, modernized Transformer program encoder, `card_frames=False`,
 `ema=0.99` with warmup, #1000 VRAM caps) over closed-deck TLA trophy pools on
 Colab G4 (`colab-g4-s8`, `max_hours=11.9`; fallback `colab-l4-4x-s2`):
@@ -9,9 +9,9 @@ Colab G4 (`colab-g4-s8`, `max_hours=11.9`; fallback `colab-l4-4x-s2`):
    Reuse `small_exit/anchor-u400@81002` (or `@81001`) by pinning `PARENT_LEARNER`
    and `PARENT_POLICY` once delivered, or run `--stage anchor` to train an
    identical `parent-u400` anchor inside the same experiment.
-2. Offline Scene calibration (`scripts/credit_assignment_probe.py`):
-   Run `filter-replay` and `branch-probe` on the Scene `u400` parent checkpoint
-   to measure Main 1 / Main 2 / opponent-turn cast timing and Scene
+2. Offline calibration (`scripts/credit_assignment_probe.py`):
+   Run `filter-replay` and `branch-probe` on the `u400` parent checkpoint
+   to measure Main 1 / Main 2 / opponent-turn cast timing and
    `advantage_scale` constants before queuing fixed-selection forks.
 3. Nine warm-Adam forks (`+400` updates, `u400 -> u800`, EMA export):
    Two unchanged controls (`w160-control-a`, `w160-control-b`), raw own-turn
@@ -46,7 +46,7 @@ from etude.records import ArtifactRef
 from etude.report import Curve, Matches, Report, Score, markdown_file
 from etude.spec import Input, Variable
 from etude.train.tracking import track
-from pydantic import Field
+from pydantic import ConfigDict, Field
 
 from experiments import fdn_vs_fdn_tla as joint
 from experiments.tla_turn_lambda import trained_checkpoints
@@ -76,7 +76,7 @@ from manabot.training.panels import ML, PERF
 from manabot.training.state.game_errors import GameErrorPolicy
 from manabot.training.state.policy_sources import policy_path
 
-# Compact Scene architecture matching `small_exit/anchor-u400@81002`:
+# Compact architecture matching `small_exit/anchor-u400@81002`:
 # 5.78M params, 5x32 BF16-aligned heads, Transformer program encoder,
 # card_frames=False, RMSNorm + SwiGLU, ema=0.99 with warmup.
 MODEL = PolicyConfig(
@@ -96,7 +96,7 @@ PARENT_SEED = 81002
 PARENT_UPDATE = 400
 PARENT_CHECKPOINT_EVERY = 200
 
-# Pinned Scene `w160l8-p4` warm-Adam parent anchor from `small_exit/anchor-u400@81002`
+# Pinned `w160l8-p4` warm-Adam parent anchor from `small_exit/anchor-u400@81002`
 # (commit `e45f91b3e3ec`, 400 updates, 20.12M transitions, ema=0.99 with warmup).
 # Leaving these None enables the self-contained `--stage anchor` fallback.
 PARENT_LEARNER: Input | None = Input(
@@ -243,11 +243,13 @@ WAVES = waves()
 
 
 class Config(tla_trophy.Config):
+    model_config = ConfigDict(validate_by_name=True, serialize_by_alias=True)
+
     updates: int = Field(default=FORK_UPDATES, ge=1)
     checkpoint_every: int = Field(default=FORK_CHECKPOINT_EVERY, ge=1)
     workers: int = Field(default=2, ge=1)
     threads: int = Field(default=2, ge=1)
-    scene: PolicyConfig = MODEL
+    policy: PolicyConfig = Field(default=MODEL, alias="scene")
     learning: DampedPolicyLearning = BASE_LEARNING
     use_pretrained: bool = True
     checkpoint_learner: bool = False
@@ -306,7 +308,7 @@ def settings(config: Config, *, pretrained: Path | None = None) -> SelfPlay:
             }
         )
 
-    base = tla_trophy.settings(config, policy=config.scene)
+    base = tla_trophy.settings(config, policy=config.policy)
     return base.model_copy(
         update={
             "learning": config.learning,
@@ -430,7 +432,7 @@ def training_jobs(
     if parent is None:
         if stage == "train":
             raise ValueError(
-                "No Scene u400 learner milestone is available. Pin PARENT_LEARNER "
+                "No u400 learner milestone is available. Pin PARENT_LEARNER "
                 "(e.g. small_exit/anchor-u400@81002) or finish --stage anchor first."
             )
         return [_anchor_job(revision)]
@@ -449,8 +451,8 @@ def training_jobs(
                 and name in SCALED_ARMS
             ):
                 raise ValueError(
-                    f"{name} requires Scene-calibrated ADVANTAGE_SCALES. Run "
-                    "`scripts/credit_assignment_probe.py filter-replay` on the Scene "
+                    f"{name} requires parent-calibrated ADVANTAGE_SCALES. Run "
+                    "`scripts/credit_assignment_probe.py filter-replay` on the "
                     "u400 parent, update ADVANTAGE_SCALES, and set "
                     "ADVANTAGE_SCALES_CALIBRATED = True before queuing wave2/wave3."
                 )

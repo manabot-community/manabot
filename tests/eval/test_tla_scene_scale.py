@@ -104,7 +104,7 @@ def test_encoder_grid_scores_complete_deals(
             ) as run:
                 for update in range(301):
                     clock = update * (
-                        1.5 if job.config.scene.encoder == "transformer" else 1.0
+                        1.5 if job.config.policy.encoder == "transformer" else 1.0
                     )
                     if update:
                         run.log(
@@ -397,7 +397,7 @@ def test_encoder_grid_scores_complete_deals(
     assert {row.update for row in pair.checkpoints} == {200, 300}
     assert all(row.training_seconds == 300 for row in pair.checkpoints)
     transformer_job = next(
-        job.name for job in jobs if job.config.scene.encoder == "transformer"
+        job.name for job in jobs if job.config.policy.encoder == "transformer"
     )
     assert (
         pair.checkpoints[0].sha256
@@ -627,7 +627,7 @@ def test_encoder_setup_failure_is_ineligible_while_queue_is_pending(
     for job in study.training_jobs():
         for seed in job.seeds:
             address = f"{experiment}/{job.name}@{seed}"
-            failed_setup = job.config.scene.encoder == "gru" and seed == 40902
+            failed_setup = job.config.policy.encoder == "gru" and seed == 40902
             standings.append(
                 Standing(
                     record=RunRecord(

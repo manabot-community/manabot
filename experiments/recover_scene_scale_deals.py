@@ -129,7 +129,7 @@ def main() -> None:
         os.environ["MANABOT_EVAL_DEVICE"] = "cpu"
         os.environ["ETUDE_OUTPUT_DIR"] = str(directory)
         selected = outstanding[: args.limit]
-        with TemporaryDirectory(prefix="scene-recovery-inputs-") as folder:
+        with TemporaryDirectory(prefix="recovery-inputs-") as folder:
             paths = fetch_checkpoints(selected, state, (), Path(folder))
             local = [relocate_match(match, paths) for match in selected]
             if [match.key for match in local] != [match.key for match in selected]:

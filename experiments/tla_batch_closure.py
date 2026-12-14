@@ -1,4 +1,4 @@
-"""Validate `batch_closure="exact-quota"` against `complete-games` on Scene `w256l12-p6`.
+"""Validate `batch_closure="exact-quota"` against `complete-games` on `w256l12-p6`.
 
 Three arms × two independent seeds (40901, 40902) = 6 packed runs on one shared
 RTX PRO 6000 / Colab G4, all stopping at matched active training time (5.0 h):
@@ -8,9 +8,9 @@ RTX PRO 6000 / Colab G4, all stopping at matched active training time (5.0 h):
 - `exact-quota-matched`: `batch_closure="exact-quota"`, `transitions=160`
   (matches `complete-games`'s ~41k learner decisions per update)
 
-All arms use Scene `w256l12-p6` (`rmsnorm_swiglu`, 19.25M parameters),
+All arms use `w256l12-p6` (`rmsnorm_swiglu`, 19.25M parameters),
 `ema=0.99` with `ema_warmup=True`, EMA milestone checkpoints aligned on a
-~4.1M-decision / ~0.5h cadence, and Scene combat-saturation probes. Held-out
+~4.1M-decision / ~0.5h cadence, and combat-saturation probes. Held-out
 TLA trophy evaluations (32-deal learning curves + 160-deal endpoints vs
 `native-v4` and direct paired H2H at matched active time and equal learner
 decisions) run locally on M4 Max MLX at $0.
@@ -58,7 +58,7 @@ class Arm:
     checkpoint_every: int
 
 
-SCENE = PolicyConfig(
+POLICY = PolicyConfig(
     width=256,
     heads=4,
     depth=12,
@@ -101,8 +101,8 @@ class Config(tla_trophy.Config):
 
 
 def settings(config: Config) -> SelfPlay:
-    validate_training_head_width(SCENE.width, SCENE.heads)
-    base = tla_trophy.settings(config, policy=SCENE)
+    validate_training_head_width(POLICY.width, POLICY.heads)
+    base = tla_trophy.settings(config, policy=POLICY)
     local = config.device == "cpu"
     learning = base.learning.model_copy(update={"ema": 0.99, "ema_warmup": True})
     return base.model_copy(
@@ -137,7 +137,7 @@ def training_jobs(
 ) -> list[TrainingJob[Config]]:
     if stage == "evaluate":
         return []
-    validate_training_head_width(SCENE.width, SCENE.heads)
+    validate_training_head_width(POLICY.width, POLICY.heads)
     jobs: list[TrainingJob[Config]] = []
     for arm in ARMS:
         preset = replace(

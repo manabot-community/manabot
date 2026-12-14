@@ -941,12 +941,14 @@ def input_matchups(
 ) -> Iterable[Seating]:
     medium = preset.name == "medium"
     for seed in preset.seeds:
-        scene = one_run(state, f"scene-{preset.name}", seed=seed if medium else None)
+        candidate_run = one_run(
+            state, f"scene-{preset.name}", seed=seed if medium else None
+        )
         v11 = one_run(state, f"v11-{preset.name}", seed=seed if medium else None)
-        if scene is None or v11 is None:
+        if candidate_run is None or v11 is None:
             continue
         for update in protocol.milestones if medium else (preset.updates,):
-            candidate = scene.checkpoints.at("updates", update).last
+            candidate = candidate_run.checkpoints.at("updates", update).last
             opponent = v11.checkpoints.at("updates", update).last
             if candidate is None or opponent is None:
                 continue

@@ -1,6 +1,6 @@
-"""Big Scene (w384l12-p6) x 9-set real-17Lands geometric expansion curriculum.
+"""W384L12_P6 x 9-set real-17Lands geometric expansion curriculum.
 
-Exploratory four-arm Colab study combining standing `tla-v4` Scene `W384L12_P6`
+Exploratory four-arm Colab study combining standing `tla-v4` `W384L12_P6`
 (41.4M, RMSNorm + SwiGLU, EMA export), all nine real 17Lands trophy corpora
 (`FDN, VOW, FRA, TLA, FIN, TMT, MSH, HOB, SPM`, ~2,360 eligible nonbasic cards),
 observe-only Periodic CRN Progress Probes, cohort-stratified telemetry, and

@@ -1,6 +1,6 @@
-"""Fixed Scene ExIt vs saved pure-RL controls on closed-deck TLA trophy self-play.
+"""Fixed ExIt vs saved pure-RL controls on closed-deck TLA trophy self-play.
 
-Replicates the compact `w160l8-p4` RMSNorm+SwiGLU Scene ExIt comparison after
+Replicates the compact `w160l8-p4` RMSNorm+SwiGLU ExIt comparison after
 fixing all four defects diagnosed in `small_exit`:
 
 1. `PolicyRows.turns` now returns `clock.turn_number` (true ~2.7-ply end-of-turn
@@ -45,7 +45,7 @@ from etude.spec import Input, Variable
 from etude.stopping import Stopped
 from etude.train.tracking import TrainingRun, track
 import numpy as np
-from pydantic import Field
+from pydantic import ConfigDict, Field
 import torch
 
 from manabot.backends.torch import runtime
@@ -313,10 +313,12 @@ def anchor_input(seed: int) -> Input:
 
 
 class Config(tla_trophy.Config):
+    model_config = ConfigDict(validate_by_name=True, serialize_by_alias=True)
+
     stage: Literal["probe", "train"] = "probe"
     arm: Arm = "exit-pure"
     fixture: bool = False
-    scene: PolicyConfig = MODEL
+    policy: PolicyConfig = Field(default=MODEL, alias="scene")
     combat_probe_every: int = 0
     updates: int = Field(default=10_000, ge=1)
     checkpoint_every: int = Field(default=10_000, ge=1)
@@ -385,7 +387,7 @@ def settings(config: Config) -> SelfPlay:
             }
         )
 
-    base = tla_trophy.settings(config, policy=config.scene)
+    base = tla_trophy.settings(config, policy=config.policy)
     parent_lr, parent_tau = _fork_rates(base)
     learning = base.learning
     assert isinstance(learning, DampedPolicyLearning)
@@ -426,7 +428,7 @@ def _dynamo_unique_graphs() -> int:
 
 
 def _run_probe(config: Config, run: TrainingRun) -> None:
-    """Measure post-fix end-of-turn Scene ExIt throughput, quality, and anchors."""
+    """Measure post-fix end-of-turn ExIt throughput, quality, and anchors."""
     base = settings(config)
     if not config.fixture:
         base = base.model_copy(update={"pretrained": run.input("anchor.safetensors")})
@@ -444,7 +446,7 @@ def _run_probe(config: Config, run: TrainingRun) -> None:
         device_settings(base),
         game_attempts(base, run, log_counts) as (_, record_attempt, _),
     ):
-        # Untimed warmup compiles Scene ExIt collection and learner graphs before timing.
+        # Untimed warmup compiles ExIt collection and learner graphs before timing.
         warm_rng = np.random.default_rng(run.seed)
         warm_learner, warm_ema = create(base, seed=run.seed)
         warm_counts = Counts()
