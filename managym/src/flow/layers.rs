@@ -355,6 +355,7 @@ pub(super) enum GraveyardCardKey<'a> {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct StateReads {
     pub mana: bool,
+    /// Hand and library sizes (`CardsInHand`, `CardsInLibrary`).
     pub hand: bool,
     pub tapped: bool,
     pub life: bool,
@@ -1236,7 +1237,9 @@ impl ReadSet {
                 self.zone(ZoneType::Battlefield);
             }
             EffectValue::Player { quantity, .. } => match quantity {
-                PlayerQuantity::CardsInHand => self.state.hand = true,
+                PlayerQuantity::CardsInHand | PlayerQuantity::CardsInLibrary => {
+                    self.state.hand = true
+                }
                 PlayerQuantity::LifeTotal => self.state.life = true,
                 PlayerQuantity::CardsInGraveyard => self.state.graveyard.any = true,
                 PlayerQuantity::TotalCounters => self.state.counters = true,
@@ -1244,7 +1247,7 @@ impl ReadSet {
                 PlayerQuantity::TurnsTaken | PlayerQuantity::ExtraTurnsBegun => {
                     self.state.history.include(HistoryReads::TURN)
                 }
-                PlayerQuantity::StartingLife | PlayerQuantity::CardsInLibrary => {}
+                PlayerQuantity::StartingLife => {}
             },
             EffectValue::TurnHistory { count, turn, .. } => self
                 .state

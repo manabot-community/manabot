@@ -2370,7 +2370,8 @@ impl TrackedState {
             self.forget_library_appearance(self.state.objects[object.slot()].owner, object);
         }
         let touches = |zone| to_zone == zone || from_zone == Some(zone);
-        let hand = touches(ZoneType::Hand);
+        // The hand revision also counts library size (`CardsInLibrary`).
+        let hand = touches(ZoneType::Hand) || touches(ZoneType::Library);
         let graveyard = touches(ZoneType::Graveyard) || touches(ZoneType::Exile);
         if hand {
             self.revisions.hand += 1;

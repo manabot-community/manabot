@@ -157,6 +157,46 @@
     "text_box": "If this card is in your opening hand, you may begin the game with it on the battlefield.\nEach nonland permanent you control is all colors.\nLands you control are every basic land type in addition to their other types."
   },
   {
+    "key": "mkm.living_conundrum",
+    "scryfall_id": "97fb11c7-7b7f-4bdb-a022-53e28ebadecc",
+    "name": "Living Conundrum",
+    "mana_cost": "{4}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["hexproof"],
+    "replacement_effects": [
+      {
+        "replace": "ActiveIf",
+        "active_if": {
+          "if": "Compare",
+          "left": {"value": "Player", "who": "You", "quantity": "CardsInLibrary"},
+          "op": "Eq",
+          "right": 0
+        },
+        "effect": {"replace": "DrawInstead", "who": "You", "effects": []}
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "Player", "who": "You", "quantity": "CardsInLibrary"},
+          "op": "Eq",
+          "right": 0
+        },
+        "modifications": [
+          {"SetBasePt": {"power": 10, "toughness": 10}},
+          {"AddKeywords": ["flying", "vigilance"]}
+        ]
+      }
+    ],
+    "text_box": "Hexproof\nIf you would draw a card while your library has no cards in it, skip that draw instead.\nAs long as there are no cards in your library, this creature has base power and toughness 10/10 and has flying and vigilance."
+  },
+  {
     "key": "mkm.long_goodbye",
     "scryfall_id": "c3896705-bbd2-4ffb-a590-ee78e0eabdc5",
     "name": "Long Goodbye",

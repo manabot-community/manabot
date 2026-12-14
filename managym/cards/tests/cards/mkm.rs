@@ -445,3 +445,28 @@ fn crucible_long_goodbye_ignores_ward_but_cannot_target_a_large_creature() {
     settle(&mut s);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
 }
+
+/// CR 614.1a, 121.4: with an empty library the draw is skipped, so nothing
+/// is lost; with cards left the draw happens, and the 10/10 turns off.
+#[test]
+fn living_conundrum_skips_draws_from_an_empty_library_and_grows() {
+    use crate::support::game::{five_color_setup, shorten_library};
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Living Conundrum"]);
+    let bird = crate::support::game::put_onto_battlefield(&mut s, 0, "Living Conundrum");
+    shorten_library(&mut s, 0, 1);
+    assert_eq!(s.game().characteristics(bird).pt(), (1, 1));
+    // Drawing two with one card left: the second draw is skipped (CR 121.4).
+    s.game_mut().draw_cards(PlayerId(0), 2);
+    settle(&mut s);
+    assert!(!s.game().is_game_over());
+    assert_eq!(s.zone_size(0, ZoneType::Library), 0);
+    let view = s.game().characteristics(bird);
+    assert_eq!(view.pt(), (10, 10));
+    assert!(view.keywords.has(Keyword::Flying));
+    assert!(view.keywords.has(Keyword::Vigilance));
+    // Further draws are skipped too.
+    s.game_mut().draw_cards(PlayerId(0), 1);
+    settle(&mut s);
+    assert!(!s.game().is_game_over());
+}
