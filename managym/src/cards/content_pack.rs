@@ -176,7 +176,17 @@ pub(crate) fn spent_mana_read(id: CardDefId) -> Option<SpentManaRead> {
         .flatten()
 }
 
+/// Whether the visible face has a prototype card's alternative mana cost.
+#[doc(hidden)]
+pub fn shows_prototype(id: CardDefId, cost: Option<&crate::state::mana::ManaCost>) -> bool {
+    default_content_pack()
+        .definition(id)
+        .and_then(|row| row.printed.inset_definition(SpellProfile::Prototype))
+        .is_some_and(|prototype| prototype.mana_cost.as_ref() == cost)
+}
+
 /// The printed face used to announce, pay for or stack `object` under `profile`.
+///
 /// Reads the front or inset face directly without touching the global catalog
 /// unless `profile` selects a back face.
 #[inline]
@@ -233,6 +243,16 @@ impl ContentPack {
                     continue;
                 }
                 let card = &row.definition;
+                if let Some((left, right)) = card.split_halves() {
+                    for half in [left, right] {
+                        names.insert(half.name.clone(), Some(id));
+                        if half.types.is_artifact() {
+                            artifacts.insert(half.name.as_str());
+                        }
+                        nonlands.insert(half.name.as_str());
+                    }
+                    continue;
+                }
                 names.insert(card.name.clone(), Some(id));
                 let inset = card.inset.as_ref().map(|inset| inset.characteristics());
                 if let Some(face) = inset {
@@ -610,6 +630,9 @@ impl ContentPack {
             SpellProfile::Adventure
             | SpellProfile::Omen
             | SpellProfile::Swapped(_)
+            | SpellProfile::SplitLeft
+            | SpellProfile::SplitRight
+            | SpellProfile::Prototype
             | SpellProfile::FaceDown => printing
                 .inset_definition(profile)
                 .map_or(printing, |spell| &**spell),

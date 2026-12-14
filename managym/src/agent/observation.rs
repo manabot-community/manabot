@@ -28,7 +28,9 @@ use crate::{
             CardDefId, CardType, CardTypes, DamageSource, DamageTransform, ReplacementEffect,
             Restriction,
         },
-        effect::{Affected, ContinuousEffect, CopyEffect, MaxHandSize, Modification},
+        effect::{
+            Affected, ContinuousEffect, CopyEffect, CopyException, MaxHandSize, Modification,
+        },
         game_object::{AttachmentTarget, ObjectId, PlayerId, PublicId, Target, Timestamp},
         mana::{Color, Mana, ManaCost, ManaRestriction, SpendPredicates},
         permanent::{CounterKind, Permanent},
@@ -310,6 +312,9 @@ pub struct CastPermissionData {
     /// Foretold: face down, so only its owner sees the card or this permission.
     #[serde(default)]
     pub foretold: bool,
+    /// Exiled face up and plotted (CR 702.170).
+    #[serde(default)]
+    pub plotted: bool,
     #[serde(default)]
     pub on_adventure: bool,
     /// This exact exiled copy stays prepared while linked to its source.
@@ -620,6 +625,9 @@ pub struct StackObjectData {
     pub sneak_defender: Option<i32>,
     /// A prepare spell, including copies of a prepare spell.
     pub from_prepared: bool,
+    /// This spell used its own flash permission (CR 603.7a).
+    #[serde(default)]
+    pub flash_cleanup_sacrifice: bool,
     /// A spell cast with flashback, exiled when it leaves the stack
     /// (CR 702.34a); its stack copies are not.
     pub flashback: bool,
@@ -637,10 +645,18 @@ pub struct StackObjectData {
     pub spell: Option<SpellData>,
 }
 
-/// The observed code of a printed spell profile: 0 the front face, 1 an
-/// Adventure, 2 an Omen, 3 a modal back face, 4 a cleaved or overloaded spell, 5 a face-down
-/// spell. Offers and announcement frames share it, and its
-/// category columns read it, so a new profile appends a code.
+/// Keep newer profiles outside the frozen v11 policy category. The live
+/// observation and Scene retain the full profile.
+pub(super) fn legacy_spell_profile_code(code: u8) -> i64 {
+    if code < 6 {
+        i64::from(code)
+    } else {
+        0
+    }
+}
+
+/// The live code of a printed spell profile. Offers and announcement frames
+/// share these codes, so new profiles append to the vocabulary.
 pub fn spell_profile_code(profile: SpellProfile) -> u8 {
     match profile {
         SpellProfile::Front => 0,
@@ -649,6 +665,9 @@ pub fn spell_profile_code(profile: SpellProfile) -> u8 {
         SpellProfile::BackFace => 3,
         SpellProfile::Swapped(_) => 4,
         SpellProfile::FaceDown => 5,
+        SpellProfile::SplitRight => 6,
+        SpellProfile::SplitLeft => 7,
+        SpellProfile::Prototype => 8,
     }
 }
 
@@ -732,24 +751,56 @@ pub struct CopyData {
 
 impl CopyData {
     fn new(copy: &CopyEffect, timestamp: i32) -> Self {
+        let source = copy.of.catalog_id();
+        let mut exceptions: Vec<ContinuousEffectData> = Vec::with_capacity(copy.exceptions.len());
+        // Inherited grants can repeat between other exceptions. All rows in
+        // this copy have the same provenance, so reuse only within this copy.
+        let mut last_trigger: Option<(_, usize)> = None;
+        for exception in &copy.exceptions {
+            let record =
+                |name| ContinuousEffectData::record(name, "Indefinite".into(), source, timestamp);
+            let row = match exception {
+                CopyException::AddSubtypes(types) => ContinuousEffectData {
+                    subtypes: types.clone(),
+                    ..record("AddSubtypes")
+                },
+                CopyException::GrantTriggered(ability) => {
+                    if let Some((previous, index)) = last_trigger {
+                        if previous == ability {
+                            exceptions.push(exceptions[index].clone());
+                            continue;
+                        }
+                    }
+                    last_trigger = Some((ability, exceptions.len()));
+                    // CopyException serializes in the Modification vocabulary.
+                    ContinuousEffectData {
+                        program: crate::cards::tokens::rules_tokens(
+                            exception,
+                            default_content_pack(),
+                        )
+                        .expect("registered rules payload"),
+                        description: Some(super::ability_description::granted_trigger_description(
+                            "This", ability, "",
+                        )),
+                        ..record("GrantTriggered")
+                    }
+                }
+                _ => ContinuousEffectData::of_modification(
+                    &exception.modification(),
+                    "Indefinite".into(),
+                    source,
+                    timestamp,
+                ),
+            };
+            exceptions.push(row);
+        }
         Self {
             registry_key: copy.of.0 as i32,
             name: default_content_pack()
                 .definition(copy.of)
                 .map(|definition| definition.name.clone())
                 .unwrap_or_default(),
-            exceptions: copy
-                .exceptions
-                .iter()
-                .map(|exception| {
-                    ContinuousEffectData::of_modification(
-                        &exception.modification(),
-                        "Indefinite".into(),
-                        copy.of.catalog_id(),
-                        timestamp,
-                    )
-                })
-                .collect(),
+            exceptions,
         }
     }
 }
@@ -757,7 +808,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 103] = [
+pub const MODIFICATION_NAMES: [&str; 104] = [
     "SetCreatureTypes",
     "AddTypes",
     "RemoveTypes",
@@ -859,6 +910,7 @@ pub const MODIFICATION_NAMES: [&str; 103] = [
     "DamageLifeFloor",
     "CantCastOrActivate",
     "HandRevealed",
+    "SetEnchant",
     "ControlledWhileSearchingLibrary",
     "SearchedCardsExiled",
 ];
@@ -891,8 +943,7 @@ impl ContinuousEffectData {
                 &crate::state::ability::ObjectSelector::you(),
             );
         }
-        if matches!(effect.affected, Affected::NextSpell(_)) {
-            let selector = crate::state::ability::ObjectSelector::NextSpellYouCast;
+        if let Some(selector) = effect.affected.next_spell_selector() {
             let mut program = crate::cards::tokens::rules_tokens(&selector, default_content_pack())
                 .expect("registered spell selector");
             program.append(&mut data.program);
@@ -929,6 +980,23 @@ impl ContinuousEffectData {
         ));
     }
 
+    fn record(name: &str, duration: String, source: Option<CardDefId>, timestamp: i32) -> Self {
+        debug_assert!(
+            MODIFICATION_NAMES.contains(&name),
+            "unknown modification {name}"
+        );
+        Self {
+            modification: name.to_owned(),
+            duration,
+            source_registry_key: source.map(|id| id.0 as i32),
+            source_name: source
+                .and_then(|id| default_content_pack().definition(id))
+                .map(|definition| definition.name.clone()),
+            timestamp,
+            ..Default::default()
+        }
+    }
+
     /// One modification with its provenance: a record's, or a copy
     /// exception's (`CopyData`).
     fn of_modification(
@@ -939,21 +1007,7 @@ impl ContinuousEffectData {
     ) -> Self {
         use crate::state::ability::{EffectValue, ObjectSelector};
 
-        let name = modification.record_name();
-        debug_assert!(
-            MODIFICATION_NAMES.contains(&name),
-            "unknown modification {name}"
-        );
-        let mut data = Self {
-            modification: name.to_owned(),
-            duration,
-            source_registry_key: source.map(|id| id.0 as i32),
-            source_name: source
-                .and_then(|id| default_content_pack().definition(id))
-                .map(|definition| definition.name.clone()),
-            timestamp,
-            ..Default::default()
-        };
+        let mut data = Self::record(modification.record_name(), duration, source, timestamp);
         match modification {
             Modification::Copy(values) => {
                 data.description = Some(format!("Copy of {}", values.definition.name));
@@ -985,6 +1039,14 @@ impl ContinuousEffectData {
             | Modification::GrantTriggered(_)
             | Modification::GrantStatic(_) => {
                 data.describe_program(modification, &ObjectSelector::This);
+            }
+            Modification::SetEnchant(_) => {
+                data.describe_program(
+                    &Modification::SetEnchant(Box::new(
+                        crate::state::effect::EnchantCreature::Selected(ObjectSelector::Moved),
+                    )),
+                    &ObjectSelector::This,
+                );
             }
             Modification::SpellCost(_) | Modification::NextSpellCost(_) => {
                 data.describe_program(modification, &ObjectSelector::you());
@@ -1136,7 +1198,7 @@ impl ContinuousEffectData {
             .effects
             .iter()
             .filter(|effect| {
-                matches!(effect.affected, Affected::Player(id) | Affected::NextSpell(id) if id == player)
+                matches!(effect.affected, Affected::Player(id) | Affected::NextSpell(id) | Affected::NextSpellOfType(id, _) if id == player)
             })
             .map(|effect| Self::observed(game, effect))
             .collect();
@@ -2107,6 +2169,10 @@ impl Observation {
             (Vec::new(), activations)
         };
         let changed_colors = Color::bits(&characteristics.colors) != object.color_bits();
+        let shows_prototype = crate::cards::content_pack::shows_prototype(
+            object.definition_id,
+            object.mana_cost.as_ref(),
+        );
         let mut counters_put_this_turn = Vec::new();
         let mut opponent_counters_put_this_turn = Vec::new();
         for (by, kind) in game.state.turn.counters_put_entries(permanent.object) {
@@ -2136,7 +2202,7 @@ impl Observation {
             } else {
                 Vec::new()
             },
-            colors: changed_colors.then(|| {
+            colors: (changed_colors || shows_prototype).then(|| {
                 characteristics
                     .colors
                     .iter()
@@ -2236,6 +2302,11 @@ impl Observation {
                         .ok()
                         .and_then(|_| game.object_event_ref(object))
                         .map(|object| object.entity.0 as i32),
+                    AttachmentTarget::Card(card) => (game.state.zones.zone_of(card)
+                        == Some(ZoneType::Graveyard))
+                    .then(|| game.object_event_ref(card))
+                    .flatten()
+                    .map(|object| object.entity.0 as i32),
                     AttachmentTarget::Player(seat) => {
                         Some(game.state.players[seat as usize].id.0 as i32)
                     }
@@ -2523,7 +2594,10 @@ impl Observation {
         };
         let (colors, color_sources) = match stack_object {
             StackObject::Spell(spell) => {
-                let bits = game.color_override_bits(spell.object, game.global_added_colors());
+                let mut bits = game.color_override_bits(spell.object, game.global_added_colors());
+                if spell.profile == SpellProfile::Prototype {
+                    bits |= game.state[spell.object].color_bits();
+                }
                 Self::off_board_colors(game, spell.object, bits)
             }
             _ => (None, Vec::new()),
@@ -2688,6 +2762,7 @@ impl Observation {
                 _ => None,
             },
             from_prepared: matches!(stack_object, StackObject::Spell(spell) if spell.from_prepared),
+            flash_cleanup_sacrifice: matches!(stack_object, StackObject::Spell(spell) if spell.flash_cleanup_sacrifice),
             flashback: matches!(stack_object, StackObject::Spell(spell)
                 if spell.leave_stack == LeaveStack::Exile && !harmonizing),
             chosen_creature_type: match stack_object {
@@ -3088,7 +3163,13 @@ impl Observation {
                 };
                 (
                     game.play_route_code(*object, route),
-                    game.route_mana_value(action.player(), *object, profile, route),
+                    game.route_mana_value(
+                        action.player(),
+                        *object,
+                        profile,
+                        route,
+                        action.flash_cleanup_sacrifice(),
+                    ),
                     quota,
                 )
             }
@@ -3193,6 +3274,7 @@ impl Observation {
             | Action::ActivateCardAbility { object, .. }
             | Action::TurnFaceUp { object, .. }
             | Action::Foretell { object, .. }
+            | Action::Plot { object, .. }
             | Action::Suspend { object, .. }
             | Action::ScryCard { object, .. }
             | Action::SelectCard { object, .. }

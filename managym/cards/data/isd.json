@@ -259,6 +259,100 @@
     "text_box": "If you would draw a card while your library has no cards in it, you win the game instead."
   },
   {
+    "key": "isd.mayor_of_avabruck",
+    "scryfall_id": "dd8ca448-f734-4cb9-b1d5-790eed9a4b2d",
+    "name": "Mayor of Avabruck",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Advisor", "Werewolf"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "TurnHistory",
+              "who": "EachPlayer",
+              "count": "SpellsCast",
+              "turn": "LastTurn"
+            },
+            "op": "Eq",
+            "right": 0
+          },
+          "program": [{"effect": "Transform", "what": "This"}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"card_type": "Creature", "subtype": "Human"},
+            "another": true
+          }
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      }
+    ],
+    "text_box": "Other Human creatures you control get +1/+1.\nAt the beginning of each upkeep, if no spells were cast last turn, transform this creature.",
+    "back_face": {
+      "name": "Howlpack Alpha",
+      "color_override": ["Green"],
+      "types": ["Creature"],
+      "subtypes": ["Werewolf"],
+      "power": 3,
+      "toughness": 3,
+      "abilities": [
+        {
+          "Triggered": {
+            "condition": {"when": "BeginningOf", "step": "Upkeep"},
+            "intervening_if": {
+              "if": "Compare",
+              "left": {
+                "value": "TurnHistory",
+                "who": "EachPlayer",
+                "count": "SpellsCast",
+                "turn": "LastTurn",
+                "aggregate": "Max"
+              },
+              "op": "Ge",
+              "right": 2
+            },
+            "program": [{"effect": "Transform", "what": "This"}]
+          }
+        },
+        {
+          "Triggered": {
+            "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+            "program": [{"effect": "CreateToken", "token": "token.wolf_2_2_g", "count": 1}]
+          }
+        }
+      ],
+      "statics": [
+        {
+          "static": "Continuous",
+          "scope": {
+            "Matching": {
+              "whose": {"controlled_by": "You"},
+              "predicate": {
+                "any_of": [{"subtype": "Werewolf"}, {"subtype": "Wolf"}],
+                "card_type": "Creature"
+              },
+              "another": true
+            }
+          },
+          "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+        }
+      ],
+      "text_box": "Each other creature you control that's a Werewolf or a Wolf gets +1/+1.\nAt the beginning of your end step, create a 2/2 green Wolf creature token.\nAt the beginning of each upkeep, if a player cast two or more spells last turn, transform this creature."
+    }
+  },
+  {
     "key": "isd.mentor_of_the_meek",
     "scryfall_id": "bd8f179a-f6ab-4d4c-8195-ed077a7770d3",
     "name": "Mentor of the Meek",
@@ -350,6 +444,39 @@
     "types": ["Enchantment"],
     "replacement_effects": [{"replace": "MultiplyTokens", "multiplier": 2}],
     "text_box": "If an effect would create one or more tokens under your control, it creates twice that many of those tokens instead."
+  },
+  {
+    "key": "isd.snapcaster_mage",
+    "scryfall_id": "9e5b279e-4670-4a1e-87d0-3cab7e4f9e58",
+    "name": "Snapcaster Mage",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "GrantPlay",
+              "what": {
+                "select": "Target",
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "card_types_any": ["Instant", "Sorcery"]
+              },
+              "until": "ThisTurn",
+              "terms": {"face": "FrontOnly", "cost": "OwnManaCost", "leave_stack": "Exile"},
+              "keyword": "Flashback"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flash\nWhen this creature enters, target instant or sorcery card in your graveyard gains flashback until end of turn. The flashback cost is equal to its mana cost. (You may cast that card from your graveyard for its flashback cost. Then exile it.)"
   },
   {
     "key": "isd.stromkirk_noble",

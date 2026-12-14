@@ -891,3 +891,188 @@ fn hunters_insight_ignores_noncombat_damage_and_damage_to_blockers() {
     assert!(s.game().permanent_object(ogre).is_none());
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
 }
+
+#[test]
+fn phantasmal_image_copies_prototype_and_its_own_exceptions_are_copiable() {
+    use crate::support::{
+        game::{move_to_hand, until_end_of_turn},
+        inspect::{card_of, permanent_of},
+        play::{cast_profile, resolve_top},
+    };
+    use managym::state::{
+        card::SpellProfile, game_object::Target, mana::Color, player::ManaPayment,
+    };
+
+    let mut s = five_color_setup(&[
+        "Phyrexian Fleshgorger",
+        "Phantasmal Image",
+        "Lightning Bolt",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let fleshgorger = move_to_hand(&mut s, "Phyrexian Fleshgorger");
+    cast_profile(&mut s, fleshgorger, SpellProfile::Prototype);
+    settle(&mut s);
+    let original = permanent_of(&s, fleshgorger).unwrap();
+    until_end_of_turn(
+        &mut s,
+        original,
+        Modification::ModifyPt {
+            power: 2,
+            toughness: 0,
+        },
+    );
+    let mut source = original;
+    for _ in 0..2 {
+        let image = cast(&mut s, "Phantasmal Image");
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(source)));
+        settle(&mut s);
+        source = permanent_of(&s, image).unwrap();
+        let object = &s.game().state[card_of(&s, source)];
+        assert_eq!(object.name, "Phyrexian Fleshgorger");
+        assert_eq!(object.mana_cost.as_ref().unwrap().mana_value, 3);
+        assert!(object.colors().contains(&Color::Black));
+        assert!(object.has_subtype("Illusion"));
+        assert_eq!(s.game().characteristics(source).pt(), (3, 3));
+        assert!(object.is_card());
+    }
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(source)));
+    settle(&mut s);
+    assert!(s.game().state.permanents[source].is_none());
+    assert_eq!(s.game().characteristics(original).pt(), (5, 3));
+}
+
+#[test]
+fn phantasmal_image_can_copy_an_existing_token_but_stays_a_card() {
+    use crate::support::{inspect::card_of, play::resolve_top};
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        player::ManaPayment,
+    };
+
+    let mut s = five_color_setup(&["Phantasmal Image"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let token = s
+        .game_mut()
+        .create_token("token.beast_3_3_g", PlayerId(0))
+        .unwrap();
+    let image = cast(&mut s, "Phantasmal Image");
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(token)));
+    settle(&mut s);
+    let id = permanent_of(&s, image).unwrap();
+    let object = &s.game().state[card_of(&s, id)];
+    assert!(object.is_card());
+    assert!(object.has_subtype("Beast"));
+    assert!(object.has_subtype("Illusion"));
+    assert_eq!(s.game().characteristics(id).pt(), (3, 3));
+}
+
+#[test]
+fn phantasmal_image_cannot_copy_a_creature_entering_in_the_same_batch() {
+    use crate::support::inspect::offered_targets;
+    use managym::state::{game_object::Target, player::ManaPayment};
+
+    let mut s = five_color_setup(&[
+        "Phantasmal Image",
+        "Gray Ogre",
+        "Rise of the Dark Realms",
+        "Steel Hellkite",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let hellkite = s.force_permanent_on_battlefield(1, "Steel Hellkite");
+    let image = plant_in_graveyard(&mut s, 0, "Phantasmal Image");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    cast(&mut s, "Rise of the Dark Realms");
+    crate::support::play::resolve_top(&mut s);
+    assert_eq!(offered_targets(&s), vec![Target::Permanent(hellkite)]);
+    assert!(s.choose_target(Target::Permanent(hellkite)));
+    settle(&mut s);
+    assert!(permanent_of(&s, ogre).is_some());
+    let copied = permanent_of(&s, image).unwrap();
+    assert_eq!(s.game().characteristics(copied).name, "Steel Hellkite");
+    assert_eq!(s.game().characteristics(copied).pt(), (5, 5));
+}
+
+#[test]
+fn phantasmal_image_copies_entry_abilities() {
+    use crate::support::play::resolve_top;
+    use managym::state::{game_object::Target, player::ManaPayment};
+
+    let mut s = five_color_setup(&["Phantasmal Image", "Man-o'-War", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let original = s.force_permanent_on_battlefield(0, "Man-o'-War");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = crate::support::inspect::card_of(&s, ogre);
+    let image = cast(&mut s, "Phantasmal Image");
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(original)));
+    crate::support::play::pass_until(
+        &mut s,
+        managym::agent::action::ActionSpaceKind::ChooseTarget,
+    );
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(permanent_of(&s, image).is_some());
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Hand));
+}
+
+#[test]
+fn phantasmal_image_copies_x_as_zero_and_does_not_copy_counters() {
+    use crate::support::play::{choose_mode, resolve_top};
+    use managym::state::{game_object::Target, player::ManaPayment};
+
+    let mut s = five_color_setup(&["Phantasmal Image", "Marketback Walker"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let walker = cast(&mut s, "Marketback Walker");
+    choose_mode(&mut s, 2);
+    settle(&mut s);
+    let original = permanent_of(&s, walker).unwrap();
+    let image = cast(&mut s, "Phantasmal Image");
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(original)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, image), Some(ZoneType::Graveyard));
+    assert_eq!(s.game().characteristics(original).pt(), (2, 2));
+}
+
+#[test]
+fn phantasmal_image_as_steel_hellkite_uses_its_own_combat_damage_to_destroy_at_zero() {
+    use crate::support::{
+        game::{clear_summoning_sickness, force_new_card_in_hand, response_priority_setup},
+        play::{attack_with, cast_card, choose_mode, resolve_top},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s =
+        response_priority_setup(&["Phantasmal Image", "Steel Hellkite", "Marketback Walker"]);
+    let hellkite = s.force_permanent_on_battlefield(1, "Steel Hellkite");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "4");
+    let walker = force_new_card_in_hand(&mut s, 1, "Marketback Walker");
+    cast_card(&mut s, walker);
+    choose_mode(&mut s, 2);
+    settle(&mut s);
+
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "1U");
+    s.game_mut().skip_trivial = false;
+    let image = cast(&mut s, "Phantasmal Image");
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(hellkite)));
+    settle(&mut s);
+    let copy = permanent_of(&s, image).unwrap();
+
+    clear_summoning_sickness(&mut s, copy);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, copy);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(1, 15);
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, copy, 1);
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert!(s.game().state.permanents[hellkite].is_some());
+    assert_eq!(zone_of(&s, walker), Some(ZoneType::Graveyard));
+}

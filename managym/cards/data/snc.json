@@ -169,6 +169,21 @@
     "text_box": "Alliance — Whenever another creature you control enters, this creature gains deathtouch until end of turn. If this is the second time this ability has resolved this turn, all creatures you control gain deathtouch until end of turn."
   },
   {
+    "key": "snc.void_rend",
+    "scryfall_id": "2daab74d-d66b-4164-aa19-24e8d5536f7d",
+    "name": "Void Rend",
+    "mana_cost": "{W}{U}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {"select": "Target", "zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]}
+      }
+    ],
+    "statics": ["CantBeCountered"],
+    "text_box": "This spell can't be countered.\nDestroy target nonland permanent."
+  },
+  {
     "key": "snc.witness_protection",
     "scryfall_id": "a2be6f2c-8ad0-402d-a7ca-9fe817e83b72",
     "notes": ["One effect across layers 1, 4, 5, 6 and 7b (CR 613.6)."],

@@ -685,3 +685,497 @@ fn harbinger_of_the_seas_keeps_making_islands_after_losing_its_abilities() {
         ["Island"]
     );
 }
+
+fn flip_ajani(
+    s: &mut Scenario,
+    ajani: managym::state::game_object::PermanentId,
+) -> managym::state::game_object::PermanentId {
+    use crate::support::inspect::permanent_of;
+    let front = card_of(s, ajani);
+    bolt(s, permanent_named(s, "Cat Warrior Token"));
+    resolve_top(s);
+    choose_mode(s, 0);
+    settle(s);
+    permanent_of(s, front).expect("Ajani returned transformed")
+}
+
+#[test]
+fn ajani_enters_and_returns_with_loyalty_then_strengthens_cats() {
+    use crate::support::inspect::current_object;
+    use managym::state::{card::CardType, mana::Color, permanent::CounterKind};
+
+    let mut s = five_color_setup(&[
+        "Ajani, Nacatl Pariah",
+        "Lightning Bolt",
+        "Hill Giant",
+        "Savannah Lions",
+    ]);
+    let front = cast(&mut s, "Ajani, Nacatl Pariah");
+    spend_colorless(&mut s);
+    assert!(current_object(&s, front)
+        .types
+        .types
+        .contains(&CardType::Creature));
+    settle(&mut s);
+    let lion = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let lion_card = card_of(&s, lion);
+    bolt(&mut s, lion);
+    resolve_top(&mut s);
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, lion_card), Some(ZoneType::Graveyard));
+    let avenger = crate::support::inspect::permanent_of(&s, front).unwrap();
+    assert_eq!(avenger, permanent_named(&s, "Ajani, Nacatl Avenger"));
+    let back = current_object(&s, front);
+    assert!(back.types.types.contains(&CardType::Planeswalker));
+    assert!(!back.types.types.contains(&CardType::Creature));
+    assert!(back.colors().contains(&Color::Red));
+    assert!(back.colors().contains(&Color::White));
+    assert_eq!(back.mana_value_with_x(0), 2);
+    let cat = s
+        .game_mut()
+        .create_token("token.cat_warrior_2_1_w", PlayerId(0))
+        .unwrap();
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let opponent_cat = s
+        .game_mut()
+        .create_token("token.cat_warrior_2_1_w", PlayerId(1))
+        .unwrap();
+    activate(&mut s, avenger, 0);
+    settle(&mut s);
+    for (id, kind, count) in [
+        (avenger, CounterKind::Loyalty, 5),
+        (cat, CounterKind::PlusOnePlusOne, 1),
+        (opponent_cat, CounterKind::PlusOnePlusOne, 0),
+        (giant, CounterKind::PlusOnePlusOne, 0),
+    ] {
+        assert_eq!(
+            s.game().state.permanents[id]
+                .as_ref()
+                .unwrap()
+                .counter_count(kind),
+            count
+        );
+    }
+    let walker = card_of(&s, avenger);
+    move_card(&mut s, walker, ZoneType::Graveyard);
+    let departed = current_object(&s, front);
+    assert_eq!(departed.name, "Ajani, Nacatl Pariah");
+    assert!(departed.types.types.contains(&CardType::Creature));
+    assert!(!departed.colors().contains(&Color::Red));
+}
+
+#[test]
+fn ajani_zero_targets_after_each_committed_cat_and_rechecks_red() {
+    use crate::support::play::{choose, enter_and_settle};
+    use managym::state::{
+        card::{ReplacementEffect, TokenReplacement},
+        predicate::CardPredicate,
+    };
+
+    for (doubled, red, remove_red, replace_cat) in [
+        (false, false, false, false),
+        (false, true, false, false),
+        (true, true, false, false),
+        (true, true, true, false),
+        (false, true, false, true),
+    ] {
+        let mut s = five_color_setup(&[
+            "Ajani, Nacatl Pariah",
+            "Lightning Bolt",
+            "Hill Giant",
+            "Doubling Season",
+        ]);
+        enter_and_settle(&mut s, "Ajani, Nacatl Pariah");
+        let ajani = permanent_named(&s, "Ajani, Nacatl Pariah");
+        let avenger = flip_ajani(&mut s, ajani);
+        if doubled {
+            s.force_permanent_on_battlefield(0, "Doubling Season");
+        }
+        let red_source = red.then(|| s.force_permanent_on_battlefield(0, "Hill Giant"));
+        if replace_cat {
+            let source = card_of(&s, red_source.unwrap());
+            s.game_mut().state[source].replacement_effects.push(
+                ReplacementEffect::ReplaceTokenCreation {
+                    with: TokenReplacement::Token("token.flying_spirit".into()),
+                    optional: false,
+                    predicate: CardPredicate::default(),
+                },
+            );
+        }
+        activate(&mut s, avenger, 1);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        resolve_top(&mut s);
+        let cat_count = if replace_cat {
+            0
+        } else if doubled {
+            2
+        } else {
+            1
+        };
+        for _ in 0..if red { cat_count } else { 0 } {
+            if s.action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::ChooseTrigger { .. }))
+            {
+                choose(&mut s, |a| matches!(a, Action::ChooseTrigger { .. }));
+            }
+            assert!(s.choose_target(Target::Player(PlayerId(1))));
+        }
+        if replace_cat {
+            assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+            assert!(s.game().state.stack_objects.is_empty());
+            assert_eq!(s.battlefield_permanents_named(0, "Spirit Token").len(), 1);
+        }
+        if remove_red {
+            let source = card_of(&s, red_source.unwrap());
+            move_card(&mut s, source, ZoneType::Graveyard);
+        }
+        settle(&mut s);
+        let damage = if red && !remove_red {
+            cat_count * (cat_count + 1)
+        } else {
+            0
+        };
+        s.assert_life(1, 20 - damage);
+        assert_eq!(
+            s.game()
+                .state
+                .permanents
+                .iter()
+                .flatten()
+                .filter(|p| { s.game().state[p.object].name == "Cat Warrior Token" })
+                .count(),
+            cat_count as usize
+        );
+    }
+}
+
+#[test]
+fn ajani_ultimate_keeps_one_per_category_with_overlap_and_cold_replay() {
+    use crate::support::{
+        game::set_counters,
+        play::{enter_and_settle, selection_command},
+    };
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_setup(&[
+        "Ajani, Nacatl Pariah",
+        "Lightning Bolt",
+        "Sol Ring",
+        "Marketback Walker",
+        "Hill Giant",
+        "Power Depot",
+    ]);
+    enter_and_settle(&mut s, "Ajani, Nacatl Pariah");
+    let ajani = permanent_named(&s, "Ajani, Nacatl Pariah");
+    let avenger = flip_ajani(&mut s, ajani);
+    set_counters(&mut s, avenger, CounterKind::Loyalty, 5);
+    let keep = s.force_permanent_on_battlefield(1, "Marketback Walker");
+    set_counters(&mut s, keep, CounterKind::PlusOnePlusOne, 1);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let land = s.force_permanent_on_battlefield(1, "Power Depot");
+    activate(&mut s, avenger, 2);
+    resolve_top(&mut s);
+    let keep_card = card_of(&s, keep);
+    let mut cold = s.clone();
+    cold.restore(&s.snapshot());
+    for expected in [ring, giant] {
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        assert!(s.action_space().actions.contains(&Action::SelectCard {
+            player: PlayerId(1),
+            object: card_of(&s, expected),
+        }));
+        assert!(!s.action_space().actions.contains(&Action::SelectCard {
+            player: PlayerId(1),
+            object: card_of(&s, land),
+        }));
+        let command = selection_command(&s, keep_card);
+        s.game_mut().execute_semantic_command(&command).unwrap();
+        cold.game_mut().execute_semantic_command(&command).unwrap();
+    }
+    for branch in [&s, &cold] {
+        for (id, survives) in [(ring, false), (giant, false), (keep, true), (land, true)] {
+            assert_eq!(branch.game().state.permanents[id].is_some(), survives);
+        }
+    }
+}
+
+#[test]
+fn ajani_direct_transform_has_no_loyalty_and_combat_return_waits_for_main() {
+    use crate::support::play::enter_and_settle;
+    use managym::flow::zones::TransformCause;
+
+    let mut s = five_color_setup(&["Ajani, Nacatl Pariah", "Lightning Bolt"]);
+    let front = enter_and_settle(&mut s, "Ajani, Nacatl Pariah");
+    let ajani = permanent_named(&s, "Ajani, Nacatl Pariah");
+    let mut direct = s.clone();
+    direct
+        .game_mut()
+        .transform_permanent(ajani, TransformCause::Instruction);
+    direct.pass_priority();
+    assert_eq!(zone_of(&direct, front), Some(ZoneType::Graveyard));
+
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    let avenger = flip_ajani(&mut s, ajani);
+    assert!(!s.action_space().actions.iter().any(|a| matches!(
+        a, Action::ActivateAbility { permanent, .. } if *permanent == avenger
+    )));
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    activate(&mut s, avenger, 0);
+    settle(&mut s);
+}
+
+#[test]
+fn ajani_single_faced_clone_stays_exiled() {
+    use crate::support::play::enter_and_settle;
+
+    let mut s = five_color_setup(&["Ajani, Nacatl Pariah", "Clone", "Lightning Bolt"]);
+    enter_and_settle(&mut s, "Ajani, Nacatl Pariah");
+    let ajani = permanent_named(&s, "Ajani, Nacatl Pariah");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "3UR");
+    let clone = force_new_card_in_hand(&mut s, 1, "Clone");
+    cast_card(&mut s, clone);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(ajani)));
+    settle(&mut s);
+
+    let cat = s.battlefield_permanents_named(1, "Cat Warrior Token")[0];
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(cat)));
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, clone), Some(ZoneType::Exile));
+    assert!(s.game().state.permanents[ajani].is_some());
+}
+
+#[test]
+fn ajani_triggers_once_when_two_other_cats_die_together() {
+    use crate::support::play::enter_and_settle;
+
+    let mut s = five_color_setup(&["Ajani, Nacatl Pariah", "Giant Growth", "Pyroclasm"]);
+    enter_and_settle(&mut s, "Ajani, Nacatl Pariah");
+    let ajani = permanent_named(&s, "Ajani, Nacatl Pariah");
+    let card = card_of(&s, ajani);
+    s.game_mut()
+        .create_token("token.cat_warrior_2_1_w", PlayerId(0))
+        .unwrap();
+    cast(&mut s, "Giant Growth");
+    assert!(s.choose_target(Target::Permanent(ajani)));
+    settle(&mut s);
+    cast(&mut s, "Pyroclasm");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Cat Warrior Token")
+        .is_empty());
+    assert!(matches!(
+        &s.game().state.stack_objects[..],
+        [StackObject::TriggeredAbility(_)]
+    ));
+    resolve_top(&mut s);
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    assert_eq!(card_of(&s, ajani), card);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+}
+
+#[test]
+fn ajani_stays_in_graveyard_without_a_choice_when_cat_dies_with_him() {
+    let mut s = five_color_setup(&["Ajani, Nacatl Pariah", "Savannah Lions", "Day of Judgment"]);
+    let ajani = s.force_permanent_on_battlefield(0, "Ajani, Nacatl Pariah");
+    let front = card_of(&s, ajani);
+    s.force_permanent_on_battlefield(0, "Savannah Lions");
+    cast(&mut s, "Day of Judgment");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(matches!(
+        &s.game().state.stack_objects[..],
+        [StackObject::TriggeredAbility(_)]
+    ));
+    assert_eq!(zone_of(&s, front), Some(ZoneType::Graveyard));
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(zone_of(&s, front), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn ajani_returns_transformed_when_cat_is_sacrificed_to_goblin_bombardment() {
+    use crate::support::{
+        inspect::permanent_of,
+        play::{enter_and_settle, select_card},
+    };
+
+    let mut s = five_color_setup(&["Ajani, Nacatl Pariah", "Goblin Bombardment"]);
+    let front = enter_and_settle(&mut s, "Ajani, Nacatl Pariah");
+    let cat = permanent_named(&s, "Cat Warrior Token");
+    let cat_card = card_of(&s, cat);
+    let outlet = s.force_permanent_on_battlefield(0, "Goblin Bombardment");
+    activate(&mut s, outlet, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    select_card(&mut s, cat_card);
+    resolve_top(&mut s);
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert!(permanent_of(&s, cat_card).is_none());
+    assert_eq!(
+        permanent_of(&s, front),
+        Some(permanent_named(&s, "Ajani, Nacatl Avenger"))
+    );
+    s.assert_life(1, 19);
+}
+
+#[test]
+fn crucible_fanatic_of_rhonas_eternalizes_as_four_power() {
+    use crate::support::game::{five_color_setup, plant_in_graveyard};
+    use crate::support::inspect::zone_of;
+    use crate::support::play::{activate_card, pay_rest, settle};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Fanatic of Rhonas"]);
+    let card = plant_in_graveyard(&mut s, 0, "Fanatic of Rhonas");
+    activate_card(&mut s, card, 2);
+    pay_rest(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    settle(&mut s);
+    let copies = s.battlefield_permanents_named(0, "Fanatic of Rhonas");
+    assert_eq!(copies.len(), 1);
+    let copy = &s.game().state[crate::support::inspect::card_of(&s, copies[0])];
+    assert_eq!(copy.kind(), managym::state::game_object::ObjectKind::Token);
+    assert_eq!(
+        copy.colors(),
+        [managym::state::mana::Color::Black].into_iter().collect()
+    );
+    assert!(["Zombie", "Snake", "Druid"]
+        .into_iter()
+        .all(|subtype| copy.has_subtype(subtype)));
+    assert!(copy.mana_cost.is_none());
+    assert_eq!(s.game().characteristics(copies[0]).pt(), (4, 4));
+}
+
+#[test]
+fn crucible_phlage_from_hand_still_deals_damage_and_gains_life() {
+    use crate::support::game::five_color_setup;
+    use crate::support::inspect::zone_of;
+    use crate::support::play::{cast, pay_rest, settle_targeting_opponent};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Phlage, Titan of Fire's Fury"]);
+    let card = cast(&mut s, "Phlage, Titan of Fire's Fury");
+    pay_rest(&mut s);
+    settle_targeting_opponent(&mut s);
+    s.assert_life(0, 23);
+    s.assert_life(1, 17);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn crucible_emperor_adapts_and_returns_its_linked_card_with_finality() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard, set_counters},
+        inspect::{keywords, permanent_of, zone_of},
+        play::{activate, pay_rest, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{card::Keyword, game_object::Target, permanent::CounterKind, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Emperor of Bones", "Gray Ogre"]);
+    let emperor = s.force_permanent_on_battlefield(0, "Emperor of Bones");
+    let ogre = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+    s.set_player_mana_pool(0, "1B");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, emperor, 0);
+    pay_rest(&mut s);
+    settle(&mut s);
+    let permanent = permanent_of(&s, ogre).unwrap();
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre"), [permanent]);
+    assert!(keywords(&s, permanent).has(Keyword::Haste));
+    assert_eq!(
+        s.game().state.permanents[permanent]
+            .as_ref()
+            .unwrap()
+            .counters
+            .get(CounterKind::Finality),
+        1
+    );
+    s.set_player_mana_pool(0, "1B");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, emperor, 0);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(emperor).pt(), (4, 4));
+    set_counters(&mut s, emperor, CounterKind::PlusOnePlusOne, 0);
+    s.set_player_mana_pool(0, "1B");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, emperor, 0);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(emperor).pt(), (4, 4));
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+}
+
+#[test]
+fn crucible_sink_into_stupor_bounces_an_uncounterable_spell() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::zone_of,
+        play::{cast, cast_card, pay_rest, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Sink into Stupor", "Carnage Tyrant"]);
+    let sink = force_new_card_in_hand(&mut s, 1, "Sink into Stupor");
+    let tyrant = cast(&mut s, "Carnage Tyrant");
+    pay_rest(&mut s);
+    s.pass_priority();
+    cast_card(&mut s, sink);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, tyrant), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, sink), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn crucible_soporific_springs_offers_to_pay_three_life_to_enter_untapped() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::{permanent_of, tapped},
+        play::choose,
+    };
+    use managym::agent::action::Action;
+
+    for paid in [false, true] {
+        let mut s = five_color_setup(&["Sink into Stupor"]);
+        let card = move_to_hand(&mut s, "Sink into Stupor");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(
+            &mut s,
+            |a| matches!(a, Action::PlayLand { object, .. } if *object == card),
+        );
+        choose(&mut s, |a| {
+            if paid {
+                matches!(a, Action::PayCost { .. })
+            } else {
+                matches!(a, Action::Decline { .. })
+            }
+        });
+        let springs = permanent_of(&s, card).unwrap();
+        assert_eq!(s.game().characteristics(springs).name, "Soporific Springs");
+        assert_eq!(tapped(&s, springs), !paid);
+        s.assert_life(0, if paid { 17 } else { 20 });
+    }
+}

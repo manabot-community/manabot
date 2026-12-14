@@ -574,6 +574,8 @@ pub struct PlayerId(pub usize);
 pub enum AttachmentTarget {
     Permanent(ObjectId),
     Player(u32),
+    /// An exact card in a graveyard (CR 303.4, 702.5a).
+    Card(ObjectId),
 }
 
 impl AttachmentTarget {
@@ -581,10 +583,10 @@ impl AttachmentTarget {
         Self::Player(u32::try_from(player.0).expect("seat fits in u32"))
     }
 
-    /// The attached object, when attached to a permanent.
+    /// The attached object, when the host is an object (CR 303.4).
     pub fn object(self) -> Option<ObjectId> {
         match self {
-            Self::Permanent(object) => Some(object),
+            Self::Permanent(object) | Self::Card(object) => Some(object),
             Self::Player(_) => None,
         }
     }
@@ -593,7 +595,7 @@ impl AttachmentTarget {
     pub fn player(self) -> Option<PlayerId> {
         match self {
             Self::Player(seat) => Some(PlayerId(seat as usize)),
-            Self::Permanent(_) => None,
+            Self::Permanent(_) | Self::Card(_) => None,
         }
     }
 }
@@ -604,6 +606,12 @@ impl ExactIds for AttachmentTarget {
     fn serialize_exact<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         match self {
             Self::Permanent(object) => object.serialize_exact(serializer),
+            Self::Card(object) => {
+                use serde::ser::SerializeStruct;
+                let mut attached = serializer.serialize_struct("AttachedCard", 1)?;
+                attached.serialize_field("card", &Exact(object))?;
+                attached.end()
+            }
             Self::Player(seat) => {
                 use serde::ser::SerializeStruct;
                 let mut attached = serializer.serialize_struct("AttachedPlayer", 1)?;
@@ -1098,7 +1106,13 @@ impl Object {
     /// physical printing.
     pub fn mint_appearance(&mut self, from: Option<ZoneType>, to: ZoneType, entry_copy: bool) {
         debug_assert!(!entry_copy || (to == ZoneType::Battlefield && self.copy().is_some()));
-        if !entry_copy && (self.is_card() || from == Some(ZoneType::Battlefield)) {
+        // CR 719.3b: a prototyped spell keeps its characteristics as it resolves.
+        let keeps_prototype =
+            from == Some(ZoneType::Stack) && to == ZoneType::Battlefield && self.is_prototyped();
+        if !entry_copy
+            && !keeps_prototype
+            && (self.is_card() || from == Some(ZoneType::Battlefield))
+        {
             if let Some(form) = self.form.as_deref_mut() {
                 if let Some((id, definition)) = form.backing.take() {
                     // An entry copy, meld or face-down form ends with its
@@ -1291,10 +1305,17 @@ impl Object {
         }
     }
 
+    /// Whether the current appearance uses its prototype characteristics (CR 719.3b).
+    fn is_prototyped(&self) -> bool {
+        self.backing()
+            .and_then(|(_, printed)| printed.inset_definition(SpellProfile::Prototype))
+            .is_some_and(|prototype| Arc::ptr_eq(prototype, &self.definition))
+    }
+
     /// The shared characteristics used to announce, pay for and stack a spell.
     #[inline]
     pub fn front_or_inset(&self, profile: SpellProfile) -> Option<&Arc<PrintedCharacteristics>> {
-        if profile.is_front() {
+        if profile.is_front() || (profile == SpellProfile::Prototype && self.is_prototyped()) {
             Some(&self.definition)
         } else {
             self.inset_definition(profile)

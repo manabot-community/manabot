@@ -439,6 +439,70 @@ impl Game {
         self.state.priority_mut().on_non_pass_action();
     }
 
+    /// CR 702.170a: priority during the caster's main phase, with an empty stack.
+    pub(super) fn can_plot(&self, player: PlayerId, object: ObjectId) -> bool {
+        self.state.priority.holder == player
+            && self.can_cast_sorceries(player)
+            && self.state.zones.contains(object, ZoneType::Hand, player)
+            && self.state[object]
+                .plot()
+                .is_some_and(|cost| self.can_pay_mana_cost(player, cost))
+    }
+
+    pub(super) fn plot(&mut self, player: PlayerId, object: ObjectId) -> Result<(), AgentError> {
+        let cost = self
+            .state
+            .object(object)
+            .ok()
+            .and_then(|card| card.plot())
+            .filter(|_| self.can_plot(player, object))
+            .ok_or_else(|| AgentError("card cannot be plotted now".into()))?
+            .clone();
+        let card = self
+            .state
+            .card_of(object)
+            .ok_or_else(|| AgentError("plot must name a card".into()))?;
+        self.announce(Announcement::Plot, |game| {
+            game.produce_mana(player, &cost)?;
+            game.begin_mana_spend(
+                player,
+                cost,
+                SpendCompletion::Plot(card),
+                EffectFrame::new(player, Vec::new()),
+            )
+        })
+    }
+
+    pub(super) fn complete_plot(&mut self, card: CardId) {
+        let object = self.state.object_of(card);
+        if let Some(exiled) = self.latest_appearance(object).and_then(|appearance| {
+            self.move_object_with_entry(appearance, ZoneType::Exile, ZoneEntry::default())
+        }) {
+            self.become_plotted(exiled.arrival.into_id());
+        }
+        self.complete_announcement(Announcement::Plot);
+        self.state.priority_mut().on_non_pass_action();
+    }
+
+    /// CR 702.170c–d: the owner can cast this exact exiled card at sorcery
+    /// timing on a later turn, without paying its mana cost.
+    pub(super) fn become_plotted(&mut self, object: ObjectId) {
+        let grant = self.bind_play_grant(
+            object,
+            self.state[object].owner,
+            PlayDuration::WhileInExileAfterThisTurn,
+            PlayTerms {
+                cost: PlayCost::WithoutPayingManaCost,
+                sorcery_only: true,
+                ..PlayTerms::default()
+            },
+        );
+        self.grant_if_exiled(object, |_| PlayGrant {
+            keyword: Some(PlayKeyword::Plot),
+            ..grant
+        });
+    }
+
     /// Whether `player` may suspend `card` now (CR 702.62a, 116.2f): a card
     /// with suspend in their hand that they could begin to cast, with its
     /// suspend cost available. Mana cost and targets don't matter.
@@ -964,9 +1028,11 @@ impl Game {
             .copied()
             .filter(move |object| {
                 !self.is_face_down_in_exile(*object)
-                    && self.state[*object]
-                        .play_permissions()
-                        .any(|play| play.from == PlayScope::ThisCard(ZoneType::Exile))
+                    && self.state[*object].play_permissions().any(|play| {
+                        play.from
+                            .places()
+                            .contains(&PlayScope::ThisCard(ZoneType::Exile))
+                    })
             });
         self.state
             .cast_permissions
@@ -1047,7 +1113,9 @@ mod tests {
                             | Some(
                                 PlayKeyword::Mayhem
                                 | PlayKeyword::Harmonize
-                                | PlayKeyword::BeamMeUp,
+                                | PlayKeyword::BeamMeUp
+                                | PlayKeyword::Aftermath
+                                | PlayKeyword::Escape,
                             ),
                             PlayLimit::Unlimited,
                         ) => 9,

@@ -1158,3 +1158,66 @@ fn bolass_citadel_only_allows_its_controller_to_cast_from_the_library() {
         assert_eq!(castable(&mut s, top), player == 0);
     }
 }
+
+#[test]
+fn crucible_dreadhorde_arcanist_offers_only_spells_within_its_power() {
+    use crate::support::game::{clear_summoning_sickness, five_color_setup, plant_in_graveyard};
+    use crate::support::inspect::offered_targets;
+    use crate::support::play::attack_with;
+    use managym::flow::turn::StepKind;
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Dreadhorde Arcanist", "Lightning Bolt", "Divination"]);
+    let arcanist = s.force_permanent_on_battlefield(0, "Dreadhorde Arcanist");
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    let divination = plant_in_graveyard(&mut s, 0, "Divination");
+    clear_summoning_sickness(&mut s, arcanist);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, arcanist);
+    let targets = offered_targets(&s);
+    assert!(targets.contains(&Target::GraveyardCard(bolt)));
+    assert!(!targets.contains(&Target::GraveyardCard(divination)));
+}
+
+#[test]
+fn crucible_dreadhorde_arcanist_casts_during_resolution_using_last_known_power() {
+    use crate::support::game::{
+        clear_summoning_sickness, five_color_setup, move_card, plant_in_graveyard,
+        until_end_of_turn,
+    };
+    use crate::support::inspect::{card_of, zone_of};
+    use crate::support::play::{
+        attack_with, pay_rest, resolve_top, select_card, settle, target_opponent,
+    };
+    use managym::flow::turn::StepKind;
+    use managym::state::{effect::Modification, game_object::Target, zone::ZoneType};
+
+    for (spell, power, leaves) in [
+        ("Lightning Bolt", 1, false),
+        ("Lightning Bolt", 1, true),
+        ("Lightning Strike", 2, true),
+    ] {
+        let mut s = five_color_setup(&["Dreadhorde Arcanist", spell, "Consider"]);
+        let arcanist = s.force_permanent_on_battlefield(0, "Dreadhorde Arcanist");
+        let creature = card_of(&s, arcanist);
+        let spell = plant_in_graveyard(&mut s, 0, spell);
+        plant_in_graveyard(&mut s, 0, "Consider");
+        clear_summoning_sickness(&mut s, arcanist);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        if power > 1 {
+            until_end_of_turn(&mut s, arcanist, Modification::pump(power - 1, 0));
+        }
+        attack_with(&mut s, arcanist);
+        assert!(s.choose_target(Target::GraveyardCard(spell)));
+        if leaves {
+            move_card(&mut s, creature, ZoneType::Graveyard);
+        }
+        resolve_top(&mut s);
+        select_card(&mut s, spell);
+        target_opponent(&mut s);
+        pay_rest(&mut s);
+        settle(&mut s);
+        s.assert_life(1, 17);
+        assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
+    }
+}

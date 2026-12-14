@@ -495,16 +495,23 @@ impl Game {
     }
 
     /// Whether `player` may play their next creature card with flash timing.
-    pub(crate) fn has_next_creature_cast_flash(&self, player: PlayerId) -> bool {
+    pub(crate) fn has_next_creature_cast_flash(&self, player: PlayerId, is_land: bool) -> bool {
         self.player_effects(player)
             .any(|effect| effect.modification == Modification::NextCreatureCastFlash)
+            || (!is_land
+                && self
+                    .state
+                    .effects
+                    .on_next_spell(player)
+                    .any(|effect| effect.modification == Modification::NextCreatureCastFlash))
     }
 
     /// A creature spell cast or creature land played ends every next-creature
     /// flash grant for that player (CR 601.2i, 305.1).
-    pub(crate) fn end_next_creature_cast_flash(&mut self, player: PlayerId) {
+    pub(crate) fn end_next_creature_cast_flash(&mut self, player: PlayerId, is_land: bool) {
         self.end_effects(|effect| {
-            effect.affects_player(player)
+            (effect.affects_player(player)
+                || (!is_land && matches!(effect.affected, Affected::NextSpellOfType(seat, crate::state::card::CardType::Creature) if seat == player)))
                 && effect.modification == Modification::NextCreatureCastFlash
         });
     }

@@ -474,6 +474,20 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     );
     register_rules(out, &StaticAbility::Protection(SourceQuality::Everything));
     register_rules(out, &StaticAbility::Landwalk(CardPredicate::default()));
+    register_rules(out, &StaticAbility::FlashWithCleanupSacrifice);
+    register_rules(out, &StaticAbility::GraveyardCardsHaveScavenge);
+    register_rules(
+        out,
+        &ActivatedAbilityDefinition::scavenge(ManaCost::parse("{B}")),
+    );
+    let mut graveyard_activation =
+        CostModification::reduce(CostSubject::activated(CardPredicate::creature()), 1);
+    graveyard_activation.activation_zone = Some(ZoneType::Graveyard);
+    register_rules(out, &graveyard_activation);
+    register_rules(
+        out,
+        &TriggerCondition::beginning_of(crate::state::ability::TurnStep::Cleanup, Actor::AnyPlayer),
+    );
     // The untap question offered for "you may choose not to untap" (CR 502.3).
     register_rules(
         out,
@@ -493,7 +507,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, CastAlternative; Free, Permission, Warp, FaceDown, Cost(0), Mana(two), TextSwap(TextSwap::Cleave));
     register_rules::<CastAlternative>(out, &CastAlternative::TextSwap(TextSwap::Overload));
     witnesses!(out, CastChoiceStep; Alternative(0), Additional(0), Casualty(0), Conspire(0));
-    witnesses!(out, SpellProfile; Front, Adventure, Omen, BackFace, FaceDown, Swapped(TextSwap::Cleave));
+    witnesses!(out, SpellProfile; Front, Adventure, Omen, BackFace, FaceDown, SplitLeft, SplitRight, Prototype, Swapped(TextSwap::Cleave));
     register_rules::<SpellProfile>(out, &SpellProfile::Swapped(TextSwap::Overload));
     witnesses!(out, ZoneType; Library, Hand, Battlefield, Graveyard, Stack, Exile, Command);
     witnesses!(out, How; Tapped, Sacrificed, Exiled, Discarded, Returned, Beheld, Blighted, Exerted, Chosen, LibraryBottom, CounterRemoved(counter), Unattached);
@@ -595,6 +609,15 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         }),
     );
     register_rules(out, &ObjectSelector::chosen(creature()));
+    register_rules(
+        out,
+        &Effect::WhenYouDo {
+            per_created_token: Some("token.soldier".into()),
+            intervening_if: Some(Box::new(Condition::Always)),
+            x: None,
+            program: vec![Effect::gain_life(1)].into(),
+        },
+    );
     register_rules(
         out,
         &ObjectSelector::each_controlled_by(BoundController::TargetPlayer, creature()),
@@ -708,6 +731,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                 cost_increase: Some(ManaCost::parse("{1}")),
                 lands_enter_tapped: true,
                 warped: true,
+                sorcery_only: true,
             }),
         },
         Milled,
@@ -837,6 +861,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         GrantActivated(activated()),
         GrantTriggered(triggered()),
         GrantStatic(static_ability()),
+        SetEnchant(Box::new(crate::state::effect::EnchantCreature::Selected(ObjectSelector::Moved))),
         LoyaltyAtInstantSpeed(predicate()),
         CantCast(predicate()),
         CantCastMoreThan { spells: predicate(), each_turn: 1 },
@@ -959,6 +984,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             // Projection clears the route; this retains the original route keys.
             route: Some(PlayRoute::Hand),
             limited_route: true,
+            flash_cleanup_sacrifice: true,
             from_prepared: true,
             alternative: Some(CastAlternative::Cost(1)),
             x: 1,
@@ -1036,6 +1062,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             cost_increase: Some(&ManaCost::parse("{1}")),
             lands_enter_tapped: true,
             warped: true,
+            plotted: true,
             harmonize: true,
         },
     );
@@ -1076,6 +1103,9 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(out, &Condition::DuringMainPhase);
     register_rules(out, &Condition::DuringEndStep);
     register_rules(out, &ObjectSelector::NextSpellYouCast);
+    register_rules(out, &ObjectSelector::NextSpellOfType(CardType::Creature));
+    register_rules(out, &ObjectSelector::CounteredAbilitySources);
+    register_rules(out, &Condition::SourceSuspended);
     register_rules(out, &ObjectSelector::TriggeringSpellTargets);
     register_rules(
         out,
@@ -1109,7 +1139,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     );
 
     // The cards crate covers Effect with its exhaustive observability witnesses.
-    for field in ["definition", "index", "iterating", "name"] {
+    for field in ["card_types", "definition", "index", "iterating", "name"] {
         out.push(runtime_token(TokenKind::Field, field));
     }
     for variant in [
@@ -1119,6 +1149,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         "HaveAbilitiesOf",
         "ExileNamed",
         "GrantPlay",
+        "BecomePlotted",
     ] {
         out.push(runtime_token(
             TokenKind::Variant,

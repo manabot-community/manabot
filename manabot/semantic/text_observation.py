@@ -366,6 +366,9 @@ _SPELL_PROFILES = {
     3: "back face",
     4: "cleaved text",
     5: "face-down spell",
+    6: "right half",
+    7: "left half",
+    8: "prototype",
 }
 
 
@@ -1304,6 +1307,8 @@ class _Renderer:
                 )
             if card.x is not None:
                 optional += f"; announced X {card.x}"
+            if any(permission.plotted for permission in card.cast_permissions):
+                optional += "; plotted, cast only as a sorcery on a later turn"
             if card.from_battlefield_this_turn:
                 optional += "; put into the graveyard from the battlefield this turn"
             elif card.put_into_graveyard_this_turn:
@@ -1398,6 +1403,8 @@ class _Renderer:
         for permanent in state.agent_permanents + state.opponent_permanents:
             characteristics = permanent.characteristics
             optional = ""
+            if prototype := permanent.prototype_mana_cost:
+                optional += f"; prototyped for {_mana(prototype)}"
             if permanent.blocked:
                 optional += "; blocked"
             if (
@@ -1831,6 +1838,10 @@ class _Renderer:
                 details.append(
                     f"enters attacking {self.name(item.sneak_defender)} if still legal"
                 )
+            if prototype := item.prototype_mana_cost:
+                details.append(f"prototyped for {_mana(prototype)}")
+            if item.flash_cleanup_sacrifice:
+                details.append("sacrifice at the beginning of the next cleanup step")
             if item.from_prepared:
                 details.append("prepare spell")
             if item.flashback:

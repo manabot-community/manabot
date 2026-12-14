@@ -570,6 +570,8 @@ macro_rules! for_each_keyword {
             /// CR 702.36b — Can't be blocked except by artifact creatures
             /// and/or black creatures.
             Fear => fear,
+            /// CR 702.127a — Cast this half only from a graveyard and exile it as it leaves the stack.
+            Aftermath => aftermath,
         }
     };
 }
@@ -2437,6 +2439,33 @@ impl ActivatedAbilityDefinition {
         }
     }
 
+    /// Scavenge (CR 702.97a). Exile this card to put counters on a creature.
+    pub fn scavenge(mana_cost: ManaCost) -> Self {
+        use crate::ability::{Aggregate, ObjectProperty};
+        Self {
+            zone: ActivationZone::Graveyard,
+            mana_cost,
+            costs: vec![PaymentCost::source(How::Exiled)],
+            scavenge: true,
+            restrictions: ActivationRestrictions::sorcery(),
+            effects: Self::scavenge_effects(
+                ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
+            ),
+            ..Default::default()
+        }
+    }
+
+    /// The Scavenge instruction (CR 702.97a), with the source's power
+    /// expressed symbolically before activation and fixed at payment.
+    #[doc(hidden)]
+    pub fn scavenge_effects(power: EffectValue) -> Vec<Effect> {
+        vec![Effect::PutCounters {
+            on: ObjectSelector::target(TargetSpec::creature()),
+            kind: CounterKind::PlusOnePlusOne,
+            amount: power,
+        }]
+    }
+
     /// Cycling (CR 702.29a). Discard this card to draw a card.
     pub fn cycling(mana_cost: ManaCost) -> Self {
         Self::discard_from_hand(mana_cost, vec![Effect::draw_cards(1.into())])
@@ -3175,14 +3204,17 @@ pub struct ActivatedAbilityDefinition {
     /// order `Game::cost_components` pays them in.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub costs: Vec<PaymentCost>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub cost_modifications: Vec<CostModification>,
+    #[serde(skip_serializing_if = "<[CostModification]>::is_empty")]
+    pub cost_modifications: Box<[CostModification]>,
     /// Omitted for battlefield abilities so existing definition digests hold.
     #[serde(skip_serializing_if = "is_battlefield")]
     pub zone: ActivationZone,
     /// This activation is cycling or a typecycling variant (CR 702.29).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub cycling: bool,
+    /// This activation is Scavenge (CR 702.97a).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub scavenge: bool,
     /// This activation is a ninjutsu ability (CR 702.49a): it returns an
     /// unblocked attacker you control and puts its source onto the battlefield
     /// attacking the same defender.
@@ -3687,6 +3719,9 @@ pub enum StaticAbility {
     /// One continuous effect whose parts may apply in different layers.
     Continuous(StaticContinuous),
     PlayPermission(Arc<StaticPlay>),
+    /// Creature cards in your graveyard have scavenge equal to their mana cost
+    /// (CR 702.1a, 702.97a).
+    GraveyardCardsHaveScavenge,
     /// The controller may cast matching spells as though they had flash,
     /// while `condition` holds as the spell is announced (CR 601.3b).
     CastSpellsAsThoughFlash {
@@ -3842,6 +3877,10 @@ pub enum StaticAbility {
     /// Morph [cost] (CR 702.37a): the card may be cast face down for {3},
     /// and its controller may turn the permanent face up for this cost.
     Morph(ManaCost),
+    /// CR 117.1a, 603.7a: flash permission that requires sacrifice at the next cleanup.
+    FlashWithCleanupSacrifice,
+    /// Plot this card from hand for this cost (CR 702.170a).
+    Plot(ManaCost),
 }
 
 /// A state-based action a static ability can exempt permanents from.
@@ -4190,7 +4229,8 @@ pub enum AlternativeCost {
         condition: Option<Box<Condition>>,
     },
     /// Evoke (CR 702.74a). The sacrifice is `Ability::evoke()`.
-    Evoke(ManaCost),
+    #[serde(serialize_with = "serialize_mana_bare")]
+    Evoke(PaymentCost),
     /// Dash (CR 702.109a): "You may cast this spell for [cost]." The creature
     /// has haste and returns to its owner's hand at the next end step; the engine
     /// grants both when the dashed spell resolves (`schedule_dash_return`).
@@ -4267,9 +4307,8 @@ impl AlternativeCost {
     /// alternative that costs no mana.
     pub fn mana(&self) -> ManaCost {
         match self {
-            Self::Pay { cost, .. } => cost.mana().unwrap_or_default(),
-            Self::Evoke(cost)
-            | Self::Dash(cost)
+            Self::Pay { cost, .. } | Self::Evoke(cost) => cost.mana().unwrap_or_default(),
+            Self::Dash(cost)
             | Self::Sneak(cost)
             | Self::WebSlinging(cost)
             | Self::Cleave(cost)
@@ -4293,7 +4332,9 @@ impl AlternativeCost {
                 attached_to_source: false,
             })),
             Self::Sneak(_) => Some(Self::creature_return()),
-            Self::Pay { cost, .. } if cost.mana().is_none() => Some(cost.clone()),
+            Self::Pay { cost, .. } | Self::Evoke(cost) if cost.mana().is_none() => {
+                Some(cost.clone())
+            }
             _ => None,
         }
     }
@@ -4313,8 +4354,9 @@ impl AlternativeCost {
     /// The predicate of the card this alternative exiles from its caster's
     /// hand as it is paid.
     pub fn exile_from_hand(&self) -> Option<&crate::predicate::CardPredicate> {
-        let Self::Pay { cost, .. } = self else {
-            return None;
+        let cost = match self {
+            Self::Pay { cost, .. } | Self::Evoke(cost) => cost,
+            _ => return None,
         };
         let parts = match cost {
             PaymentCost::All(parts) => parts.as_slice(),
@@ -4376,9 +4418,8 @@ impl AlternativeCost {
     pub fn may_spend_mana(&self) -> bool {
         let spends = |cost: &ManaCost| cost.mana_value > 0 || cost.x > 0;
         match self {
-            Self::Pay { cost, .. } => cost.may_spend_mana(),
-            Self::Evoke(cost)
-            | Self::Dash(cost)
+            Self::Pay { cost, .. } | Self::Evoke(cost) => cost.may_spend_mana(),
+            Self::Dash(cost)
             | Self::Sneak(cost)
             | Self::WebSlinging(cost)
             | Self::Cleave(cost)
@@ -4459,6 +4500,12 @@ pub enum SpellProfile {
     Swapped(TextSwap),
     /// Cast face down as a morph (CR 702.37c, 708.4).
     FaceDown,
+    /// A split card’s left half (CR 709.3).
+    SplitLeft,
+    /// A split card’s right half (CR 709.3).
+    SplitRight,
+    /// Cast using the prototype characteristics (CR 719.3a).
+    Prototype,
 }
 
 impl SpellProfile {
@@ -4481,11 +4528,14 @@ impl serde::Serialize for SpellProfile {
                 serializer.serialize_unit_variant("SpellProfile", 6, "Overloaded")
             }
             Self::FaceDown => serializer.serialize_unit_variant("SpellProfile", 5, "FaceDown"),
+            Self::SplitLeft => serializer.serialize_unit_variant("SpellProfile", 7, "SplitLeft"),
+            Self::SplitRight => serializer.serialize_unit_variant("SpellProfile", 8, "SplitRight"),
+            Self::Prototype => serializer.serialize_unit_variant("SpellProfile", 9, "Prototype"),
         }
     }
 }
 
-/// The second spell printed on a physical card.
+/// Additional spell characteristics printed on a physical card.
 #[derive(
     managym_state_derive::Authoring,
     managym_state_derive::CatalogBin,
@@ -4506,6 +4556,13 @@ pub enum InsetSpell {
     /// The card's text with "target" changed to "each", cast for its overload
     /// cost (CR 702.96a). The rest of the card stays, as for cleave.
     Overload(Arc<PrintedCharacteristics>),
+    /// Two faces sharing one card (CR 709.1).
+    Split {
+        left: Arc<PrintedCharacteristics>,
+        right: Arc<PrintedCharacteristics>,
+    },
+    /// Alternative characteristics of a prototype card (CR 719.2).
+    Prototype(Arc<PrintedCharacteristics>),
 }
 
 impl InsetSpell {
@@ -4514,9 +4571,10 @@ impl InsetSpell {
         match self {
             Self::Adventure(_) => Some(SpellProfile::Adventure),
             Self::Omen(_) => Some(SpellProfile::Omen),
+            Self::Prototype(_) => Some(SpellProfile::Prototype),
             Self::Cleave(_) => Some(SpellProfile::Swapped(TextSwap::Cleave)),
             Self::Overload(_) => Some(SpellProfile::Swapped(TextSwap::Overload)),
-            Self::Prepared(_) => None,
+            Self::Prepared(_) | Self::Split { .. } => None,
         }
     }
 
@@ -4526,7 +4584,9 @@ impl InsetSpell {
             | Self::Omen(program)
             | Self::Prepared(program)
             | Self::Cleave(program)
-            | Self::Overload(program) => program,
+            | Self::Overload(program)
+            | Self::Prototype(program) => program,
+            Self::Split { right, .. } => right,
         }
     }
 }
@@ -4753,6 +4813,12 @@ struct DefinitionWire<'a> {
     cleave: Option<&'a PrintedCharacteristics>,
     #[serde(skip_serializing_if = "Option::is_none")]
     overload: Option<&'a PrintedCharacteristics>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    split_left: Option<&'a PrintedCharacteristics>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    split_right: Option<&'a PrintedCharacteristics>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    prototype: Option<&'a PrintedCharacteristics>,
     name: &'a String,
     mana_cost: &'a Option<ManaCost>,
     types: &'a CardTypes,
@@ -4827,14 +4893,20 @@ impl PrintedCharacteristics {
     /// (no card in the match has morph).
     pub fn cast_profiles(&self, may_morph: bool) -> impl Iterator<Item = SpellProfile> {
         debug_assert!(may_morph || self.morph().is_none());
-        std::iter::once(SpellProfile::Front)
-            .chain(self.inset.as_ref().and_then(InsetSpell::casting_profile))
-            .chain(
-                may_morph
-                    .then(|| self.morph().map(|_| SpellProfile::FaceDown))
-                    .flatten(),
-            )
-            .chain(self.casts_back_face().then_some(SpellProfile::BackFace))
+        let split = self.split_halves().is_some();
+        std::iter::once(if split {
+            SpellProfile::SplitLeft
+        } else {
+            SpellProfile::Front
+        })
+        .chain(split.then_some(SpellProfile::SplitRight))
+        .chain(self.inset.as_ref().and_then(InsetSpell::casting_profile))
+        .chain(
+            may_morph
+                .then(|| self.morph().map(|_| SpellProfile::FaceDown))
+                .flatten(),
+        )
+        .chain(self.casts_back_face().then_some(SpellProfile::BackFace))
     }
 
     /// Whether this card has morph or suspend (CR 702.37a, 702.62a).
@@ -4848,6 +4920,13 @@ impl PrintedCharacteristics {
     }
 
     pub fn inset_definition(&self, profile: SpellProfile) -> Option<&Arc<Self>> {
+        if let Some((left, right)) = self.split_halves() {
+            return match profile {
+                SpellProfile::SplitLeft => Some(left),
+                SpellProfile::SplitRight => Some(right),
+                _ => None,
+            };
+        }
         if profile == SpellProfile::FaceDown {
             return self.morph().map(|_| Self::face_down());
         }
@@ -4855,6 +4934,95 @@ impl PrintedCharacteristics {
             .as_ref()
             .filter(|inset| inset.casting_profile() == Some(profile))
             .map(InsetSpell::characteristics)
+    }
+
+    pub fn split_halves(&self) -> Option<(&Arc<Self>, &Arc<Self>)> {
+        match &self.inset {
+            Some(InsetSpell::Split { left, right }) => Some((left, right)),
+            _ => None,
+        }
+    }
+
+    /// Whether either printed name matches (CR 201.2, 709.4a). A selected
+    /// split spell has only its selected half's name (CR 709.3b).
+    pub fn matches_name(&self, mut accepts: impl FnMut(&str) -> bool) -> bool {
+        match self.split_halves() {
+            Some((left, right)) => accepts(&left.name) || accepts(&right.name),
+            None => accepts(&self.name),
+        }
+    }
+
+    /// Compile the off-stack characteristics from both halves (CR 709.4).
+    /// This runs at catalog build time, so play and observation can read the
+    /// combined card directly without constructing it during priority.
+    pub fn combine_split_halves(&mut self) {
+        let Some((left, right)) = self.split_halves() else {
+            return;
+        };
+        let left = Arc::clone(left);
+        let right = Arc::clone(right);
+        self.name = format!("{} // {}", left.name, right.name);
+        self.mana_cost = match (&left.mana_cost, &right.mana_cost) {
+            (Some(left), Some(right)) => Some(left.combine_printed(right)),
+            (left, right) => left.as_ref().or(right.as_ref()).cloned(),
+        };
+        self.color_override = Some(left.colors().union(&right.colors()).copied().collect());
+        self.types = CardTypes::new(
+            left.types
+                .types
+                .iter()
+                .chain(right.types.types.iter())
+                .copied(),
+        );
+        self.keywords = left.keywords.union(right.keywords);
+        self.text_box = format!("{} // {}", left.text_box, right.text_box).into();
+        self.supertypes = left
+            .supertypes
+            .iter()
+            .chain(&right.supertypes)
+            .cloned()
+            .collect();
+        self.subtypes = left
+            .subtypes
+            .iter()
+            .chain(&right.subtypes)
+            .cloned()
+            .collect();
+        self.supertypes.sort_unstable();
+        self.supertypes.dedup();
+        self.subtypes.sort_unstable();
+        self.subtypes.dedup();
+        self.statics = left.statics.iter().chain(&right.statics).cloned().collect();
+        self.abilities = left
+            .abilities
+            .iter()
+            .chain(&right.abilities)
+            .cloned()
+            .collect();
+        self.activated_abilities = left
+            .activated_abilities
+            .iter()
+            .chain(&right.activated_abilities)
+            .cloned()
+            .collect();
+        self.mana_abilities = left
+            .mana_abilities
+            .iter()
+            .chain(&right.mana_abilities)
+            .cloned()
+            .collect();
+        self.triggered_mana_abilities = left
+            .triggered_mana_abilities
+            .iter()
+            .chain(&right.triggered_mana_abilities)
+            .cloned()
+            .collect();
+        self.replacement_effects = left
+            .replacement_effects
+            .iter()
+            .chain(&right.replacement_effects)
+            .cloned()
+            .collect();
     }
 
     fn wire<'a>(
@@ -4876,6 +5044,15 @@ impl PrintedCharacteristics {
                 .map(Arc::as_ref),
             overload: self
                 .inset_definition(SpellProfile::Swapped(TextSwap::Overload))
+                .map(Arc::as_ref),
+            split_left: self
+                .inset_definition(SpellProfile::SplitLeft)
+                .map(Arc::as_ref),
+            split_right: self
+                .inset_definition(SpellProfile::SplitRight)
+                .map(Arc::as_ref),
+            prototype: self
+                .inset_definition(SpellProfile::Prototype)
                 .map(Arc::as_ref),
             name: &self.name,
             mana_cost: &self.mana_cost,
@@ -5186,10 +5363,10 @@ impl PrintedCharacteristics {
         })
     }
 
-    /// The printed evoke cost (CR 702.74a).
+    /// The printed mana-only evoke cost (CR 702.74a).
     pub fn evoke_cost(&self) -> Option<&ManaCost> {
         self.alternative_costs.iter().find_map(|cost| match cost {
-            AlternativeCost::Evoke(cost) => Some(cost),
+            AlternativeCost::Evoke(PaymentCost::Mana(cost)) => Some(cost),
             _ => None,
         })
     }
@@ -5270,6 +5447,13 @@ impl PrintedCharacteristics {
     pub fn suspend(&self) -> Option<(u8, &ManaCost)> {
         self.statics.iter().find_map(|ability| match ability {
             StaticAbility::Suspend { time, cost } => Some((*time, cost)),
+            _ => None,
+        })
+    }
+
+    pub fn plot(&self) -> Option<&ManaCost> {
+        self.statics.iter().find_map(|ability| match ability {
+            StaticAbility::Plot(cost) => Some(cost),
             _ => None,
         })
     }

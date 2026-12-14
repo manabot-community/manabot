@@ -14,7 +14,7 @@ import json
 from pathlib import Path
 import re
 import sqlite3
-from typing import Any, Literal, NamedTuple, TypedDict
+from typing import Any, Literal, NamedTuple, NotRequired, TypedDict
 
 import managym
 
@@ -36,6 +36,11 @@ PRINTED_TYPE_ORDER = (
 )
 
 
+class PrintedPt(TypedDict):
+    power: int
+    toughness: int
+
+
 class CardFace(TypedDict):
     """What a printed face shows besides its name, art and rules text.
 
@@ -52,6 +57,7 @@ class CardFace(TypedDict):
     keywords: list[str] | None
     power: int | None
     toughness: int | None
+    prototype: NotRequired[PrintedPt]
 
 
 def cost_symbols(mana_cost: dict[str, Any] | None) -> str:
@@ -127,14 +133,24 @@ def type_line(definition: dict[str, Any]) -> str:
 
 
 def face(definition: dict[str, Any]) -> CardFace:
-    return CardFace(
-        cost=cost_symbols(definition.get("mana_cost")),
+    halves = (
+        (definition["split_left"], definition["split_right"])
+        if "split_left" in definition
+        else (definition,)
+    )
+    result = CardFace(
+        cost=" // ".join(cost_symbols(half.get("mana_cost")) for half in halves),
         colors=colors(definition),
-        type_line=type_line(definition),
+        type_line=" // ".join(type_line(half) for half in halves),
         keywords=list(definition["keywords"]),
         power=definition.get("power"),
         toughness=definition.get("toughness"),
     )
+    if (prototype := definition.get("prototype")) is not None:
+        power, toughness = prototype.get("power"), prototype.get("toughness")
+        if power is not None and toughness is not None:
+            result["prototype"] = PrintedPt(power=power, toughness=toughness)
+    return result
 
 
 def agreed[T](values: list[T]) -> T | None:
@@ -143,7 +159,7 @@ def agreed[T](values: list[T]) -> T | None:
 
 def shared_face(matches: list[CardFace]) -> CardFace:
     """The fields every match prints alike; the rest are `None`."""
-    return CardFace(
+    result = CardFace(
         cost=agreed([match["cost"] for match in matches]),
         colors=agreed([match["colors"] for match in matches]),
         type_line=agreed([match["type_line"] for match in matches]),
@@ -151,6 +167,9 @@ def shared_face(matches: list[CardFace]) -> CardFace:
         power=agreed([match["power"] for match in matches]),
         toughness=agreed([match["toughness"] for match in matches]),
     )
+    if (prototype := agreed([match.get("prototype") for match in matches])) is not None:
+        result["prototype"] = prototype
+    return result
 
 
 # A `key` identifies one catalog definition. `card` names a deck entry and
@@ -235,9 +254,17 @@ def catalog_index() -> CatalogIndex:
     by_label: dict[str, list[CatalogDefinition]] = {}
     by_key: dict[str, NameMatch] = {}
     for row in managym.content_pool(managym.WORLD_SETUP)["definitions"]:
+        printed = faces[row["card_def_id"]]
+        card = face(printed)
+        if "split_left" in printed:
+            halves = (printed["split_left"], printed["split_right"])
+            for half in halves:
+                by_label.setdefault(half["name"], []).append(
+                    CatalogDefinition(False, NameMatch(face(half), row["scryfall_id"]))
+                )
         definition = CatalogDefinition(
             deck_entry=row["kind"] == "card" and not row["fixture"],
-            match=NameMatch(face(faces[row["card_def_id"]]), row["scryfall_id"]),
+            match=NameMatch(card, row["scryfall_id"]),
         )
         by_label.setdefault(row["registry_name"], []).append(definition)
         if row["key"] is not None:

@@ -1427,8 +1427,9 @@ fn heuristic_surviving_mana_respects_honest_work_summoning_sickness() {
         let elf = game
             .scenario_force_battlefield(player, "Llanowar Elves", ready)
             .unwrap();
+        let opponent = game.non_active_player();
         let aura = game
-            .scenario_force_battlefield(player, "Honest Work", true)
+            .scenario_force_battlefield(opponent, "Honest Work", true)
             .unwrap();
         assert!(game.attach_permanent_to(aura, elf));
         game.refresh_priority_actions(player);

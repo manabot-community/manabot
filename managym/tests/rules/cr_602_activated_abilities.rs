@@ -65,7 +65,7 @@ fn cr_602_prices_targeted_activation_after_announcing_x() {
     let source = card_of(&s, ogre);
     s.game_mut().state[source].activated_abilities = vec![ActivatedAbilityDefinition {
         mana_cost: ManaCost::parse("{X}"),
-        cost_modifications: vec![CostModification::reduce(CostSubject::This, 2)],
+        cost_modifications: vec![CostModification::reduce(CostSubject::This, 2)].into_boxed_slice(),
         effects: vec![Effect::TargetClause {
             requirement: Box::new(TargetRequirement::one(TargetSpec::creature())),
             effects: vec![Effect::gain_life(EffectValue::X)],

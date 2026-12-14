@@ -82,9 +82,13 @@
   const grantStatuses = $derived.by(() => {
     const counts = new Map<string, number>();
     for (const effect of player.effects ?? []) {
-      if (effect.modification !== 'NextSpellCost') continue;
-      const status = effect.description ?? 'Next spell costs less';
-      counts.set(status, (counts.get(status) ?? 0) + 1);
+      const { modification, description } = effect;
+      if (modification === 'GrantStatic' && description && !description.startsWith('You: protection from ')) {
+        counts.set(description, 1);
+      } else if (modification === 'NextSpellCost' || modification === 'EntersWithCounters') {
+        const status = description ?? (modification === 'NextSpellCost' ? 'Next spell costs less' : null);
+        if (status) counts.set(status, (counts.get(status) ?? 0) + 1);
+      }
     }
     return [...counts].map(([status, count]) => (count > 1 ? `${status} ×${count}` : status));
   });
