@@ -9,22 +9,10 @@ import random
 import re
 from typing import Any, Literal
 
-import numpy as np
 import pytest
 
 from manabot.env.match import Match
-from manabot.env.observation import (
-    CARD_PERMISSION_INDEX,
-    FACT_ABILITY_RESOLUTION,
-    FACT_ID_INDEX,
-    FACT_KIND_INDEX,
-    FACT_VALUE_INDEX,
-    PERMANENT_ONCE_EACH_TURN_INDEX,
-    ObservationSpace,
-    column,
-)
-from manabot.infra.config import ObservationConfig
-from manabot.policy.spans import batch_layout
+from manabot.policy.rows import PackedInputs
 from manabot.semantic.learning import TOKEN_KINDS
 from manabot.semantic.text_observation import (
     _OBLIGATIONS,
@@ -61,11 +49,26 @@ from managym.decision_capture import KEYWORD_COLUMNS, KEYWORD_NAMES, DecisionInp
 from managym.decision_memory import DecisionRecord, read_records
 from managym.experience_projection import (
     decision_surface_view,
+    definition_names,
     describe_actions,
     serialize_observation,
 )
-from tests.fixtures.observation_rows import observation_arrays
 from tests.fixtures.representation import advance_to_next_turn, sylvan_library_draw_root
+from tests.fixtures.scene_nodes import (
+    about,
+    answer,
+    ask_terms,
+    ask_text,
+    columns,
+    hand_counts,
+    known_library,
+    mana_remaining,
+    offer_edges,
+    printing,
+    relation,
+    resolve,
+    word,
+)
 
 
 def test_every_native_decision_code_has_a_label() -> None:
@@ -517,15 +520,14 @@ def test_copy_order_reaches_text_and_packed_policy_input() -> None:
         )
         assert "decision_context" not in legacy["projection"]
         legacy_hashes.append(legacy["frame_hash"])
+        packed = PackedInputs.from_inputs([_policy_input(branch)])
+        assert packed.row(0).action_count == 1
+        tables = packed.handle.tables()
+        assert PackedInputs.from_tables(tables).handle.tables() == tables
     assert frame_hashes[0] != frame_hashes[1]
     assert legacy_hashes[0] == legacy_hashes[1]
     assert results[0][0] != results[1][0]
     assert results[0][1] == results[1][1]
-    batch = managym.encode_observation_batch([obs], managym.ObservationLayout())
-    assert batch.action_counts == [1]
-    assert (
-        managym.ObservationBatch.from_bytes(batch.to_bytes()).tables() == batch.tables()
-    )
 
 
 def test_a_partly_ordered_library_bottom_reaches_text() -> None:
@@ -1090,27 +1092,20 @@ def test_phyrexian_cost_reaches_observation_text_and_remaining_payment() -> None
     )
     context = decision_surface_view(env, env.current_agent_index())["decision_context"]
     assert context["mana_progress"]["remaining"] == printed
-    rows = observation_arrays(ObservationSpace(), env.decision_observation())[
-        "relations"
+    graph = _policy_input(env)
+    assert mana_remaining(graph) == 7
+    [balance] = [
+        p for p in graph.nodes[0].programs if p[0] == word("field", "remaining")
     ]
-    announcement = rows[rows[:, column("relations", "frame_kind")] == 4]
-    row_kind = announcement[:, column("relations", "kind")]
-    assert announcement[
-        row_kind == 1, column("relations", "mana_remaining")
-    ].tolist() == [7]
-    assert (
-        announcement[row_kind == 5, column("relations", "hybrid_first")].tolist()
-        == [3] * 3
-    )
-    assert (
-        announcement[row_kind == 5, column("relations", "hybrid_second")].tolist()
-        == [0] * 3
-    )
+    start = balance.index(word("field", "phyrexian")) + 2
+    assert balance[start : start + 5] == [
+        (TOKEN_KINDS["integer"], v) for v in (0, 0, 3, 0, 0)
+    ]
 
 
 def test_foretold_card_and_its_permission_reach_only_its_owner() -> None:
     """Text and the policy input show the owner its foretold card and terms; the
-    opponent's text, JSON and tensor hold no trace beyond the exile count."""
+    opponent's text, JSON and policy input hold no trace beyond the exile count."""
     env = priority_root(("Sozin's Comet",), ("Mountain", "Mountain"))
     decision = capture_text_decision(env)
     foretell = next(a for a in decision.actions if "Foretell" in a.description)
@@ -1121,9 +1116,13 @@ def test_foretold_card_and_its_permission_reach_only_its_owner() -> None:
     assert "may be cast from exile by You: cast for {2}{R}, only after turn" in (
         owner.text
     )
-    space = ObservationSpace(ObservationConfig())
-    owner_rows = observation_arrays(space, _viewer_observation(owner))["agent_cards"]
-    assert owner_rows[:, CARD_PERMISSION_INDEX + 11].sum() == 1
+    graph = _policy_input(env)
+    [grant] = [e for e in graph.edges if answer(e, "grantee")]
+    assert printing(definition_names(env), graph, grant.source) == "Sozin's Comet"
+    assert columns(graph, grant.target)["is_viewer"]
+    assert grant.span is not None
+    terms = graph.nodes[grant.source].programs[grant.span.text]
+    assert terms[-2] == (TOKEN_KINDS["boolean"], 1)  # foretold
 
     pass_priority = next(a for a in owner.actions if "Pass" in a.description)
     submit_response(env, owner, pass_priority.reference)
@@ -1140,9 +1139,7 @@ def test_foretold_card_and_its_permission_reach_only_its_owner() -> None:
         for card in observation.opponent_cards
     )
     assert observation.opponent.zone_counts[5] == 1
-    encoded = observation_arrays(space, observation)
-    for key in ("agent_cards", "opponent_cards"):
-        assert not encoded[key][:, CARD_PERMISSION_INDEX].any()
+    assert not any(answer(e, "grantee") for e in _policy_input(env).edges)
 
 
 def test_a_cast_grant_names_its_source_permanent_by_its_viewer_id() -> None:
@@ -1208,19 +1205,10 @@ def test_flameshape_cards_show_face_down_with_their_condition() -> None:
     assert "face down" not in opponent.text
 
 
-@pytest.mark.parametrize(
-    "config",
-    [
-        ObservationConfig(max_facts=256),
-        ObservationConfig(),
-    ],
-    ids=["256-facts", "default"],
-)
+@pytest.mark.parametrize("card_frames", [False, True])
 def test_once_each_turn_use_reaches_text_and_the_policy_input(
-    config: ObservationConfig,
+    card_frames: bool,
 ) -> None:
-    """Barrels' once-each-turn mana ability, once used, is in the text and in
-    its permanent column of the policy input at either fact capacity."""
     env = priority_root(
         (), ("Barrels of Blasting Jelly", "Mountain"), mana_floats="all"
     )
@@ -1237,15 +1225,14 @@ def test_once_each_turn_use_reaches_text_and_the_policy_input(
     ):
         submit_response(env, decision, decision.actions[0].reference)
 
-    observation = _viewer_observation(decision)
-    space = ObservationSpace(config)
-    encoded = observation_arrays(space, observation)
-    row = next(
-        index
-        for index, permanent in enumerate(observation.agent_permanents)
-        if permanent.once_each_turn_used
-    )
-    assert encoded["agent_permanents"][row, PERMANENT_ONCE_EACH_TURN_INDEX] == 1
+    graph = _policy_input(env, card_frames=card_frames)
+    [used] = [
+        i
+        for i, node in enumerate(graph.nodes)
+        for program in node.programs
+        if program[:2] == [word("field", "used_ability"), (TOKEN_KINDS["integer"], 1)]
+    ]
+    assert printing(definition_names(env), graph, used) == "Barrels of Blasting Jelly"
 
 
 def _redigest(payload: dict[str, object]) -> str:
@@ -1446,8 +1433,15 @@ def test_steel_hellkite_announces_x_and_shows_its_combat_hit_on_the_stack() -> N
         assert restored.stack_objects[0].combat_damage_to_players == [1]
         (entry,) = decision_surface_view(env, viewer)["stack_objects"]
         assert entry["combat_damage_to_players"] == [1]
-        row = observation_arrays(ObservationSpace(), restored)["stack"][0]
-        assert row[column("stack", "combat_damage_to_me")] == (viewer == 1)
+        graph = _policy_input(env, viewer=viewer)
+        [damage] = [e for e in graph.edges if answer(e, "dealt_combat_damage_to")]
+        assert any(
+            relation(e, "Source")
+            and e.target == damage.source
+            and columns(graph, e.source).get("stack_depth") == 1
+            for e in graph.edges
+        )
+        assert columns(graph, damage.target)["is_viewer"] == (viewer == 1)
 
 
 def test_miracle_offers_reveal_instead_of_payment() -> None:
@@ -1852,8 +1846,16 @@ def test_zul_ashur_graveyard_cast_in_text_and_policy_input(
         _card_line(decision.text, alias)
     )
     observation = _viewer_observation(decision)
-    space = ObservationSpace(ObservationConfig())
-    encoded = observation_arrays(space, observation)
+    graph = _policy_input(env)
+    [grant] = [e for e in graph.edges if answer(e, "grantee")]
+    assert printing(definition_names(env), graph, grant.source) == "Hungry Ghoul"
+    assert columns(graph, grant.target)["is_viewer"]
+    assert grant.span is not None
+    terms = graph.nodes[grant.source].programs[grant.span.text]
+    assert terms[terms.index(word("structure", "/ManaCost")) + 1] == (
+        TOKEN_KINDS["boolean"],
+        1,
+    )  # this turn
     if with_muldrotha:
         projected = [
             a
@@ -1863,15 +1865,12 @@ def test_zul_ashur_graveyard_cast_in_text_and_policy_input(
         assert len(projected) == 2
         for action in projected:
             label = action["description"]
-            quota = encoded["actions"][action["index"], column("actions", "quota_type")]
-            assert (quota > 0) == ("using Muldrotha" in label)
+            offer = offer_edges(graph)[action["index"]]
+            assert offer.target == grant.source
+            assert (word("field", "permission") in offer.literal) == (
+                "using Zul Ashur" in label
+            )
             assert "using Muldrotha" in label or "using Zul Ashur" in label
-    rows = encoded["agent_cards"]
-    row = next(
-        i for i, card in enumerate(observation.agent_cards) if card.cast_permissions
-    )
-    assert rows[row, CARD_PERMISSION_INDEX] == 1
-    assert rows[row, column("agent_cards", "permission_this_turn")] == 1
     for viewer in (0, 1):
         board = decision_surface_view(env, viewer)
         seat = "agent" if viewer == env.current_agent_index() else "opponent"
@@ -1898,29 +1897,15 @@ def test_zul_ashur_graveyard_cast_in_text_and_policy_input(
             "{1}{B}",
             "{0}",
         }
-        # A public source sustains one specific cost. Swapping those sources
-        # must exchange their terms even when every legal action stays fixed.
-        sources = state["agent_permanents"][:2]
-        first_permanent = 3 + 2 * space.config.max_cards_per_player
-        source_terms = []
-        for order in (sources, sources[::-1]):
-            for grant, permanent in zip(card["cast_permissions"], order, strict=True):
-                grant["source_permanent_id"] = permanent["id"]
-            bound = managym.Observation.from_json(json.dumps(state))
-            buffers = observation_arrays(space, bound)
-            facts = buffers["facts"]
-            owners = facts[:, column("facts", "object")]
-            source_terms.append(
-                [facts[owners == first_permanent + i, 1:] for i in range(2)]
-            )
-
-        # Changing only entitlement changes the linked terms for policy and people.
+        for grant_data, permanent in zip(
+            card["cast_permissions"], state["agent_permanents"][:2], strict=True
+        ):
+            grant_data["source_permanent_id"] = permanent["id"]
         first = card["cast_permissions"][0]
         first["follows_source_controller"] = True
         following = managym.Observation.from_json(json.dumps(state))
         following_card = next(c for c in following.agent_cards if c.id == card["id"])
         assert following_card.cast_permissions[0].follows_source_controller
-        assert not np.array_equal(observation_arrays(space, following)["facts"], facts)
         line = _card_line(render_decision(_redigest(payload)).text, alias)
         assert (
             "permission follows the controller of" in line
@@ -1936,7 +1921,6 @@ def test_zul_ashur_graveyard_cast_in_text_and_policy_input(
 
         first["flashback"] = True
         flashed = managym.Observation.from_json(json.dumps(state))
-        assert not np.array_equal(observation_arrays(space, flashed)["facts"], facts)
         line = _card_line(render_decision(_redigest(payload)).text, alias)
         assert "with flashback" in line
         board_card = next(
@@ -1946,17 +1930,6 @@ def test_zul_ashur_graveyard_cast_in_text_and_policy_input(
         )
         assert board_card["cast_permissions"][0]["flashback"]
         del first["flashback"]
-
-        # A reader using the original card columns still sees the first grant.
-        card["cast_permission"] = card.pop("cast_permissions")[0]
-        single = managym.Observation.from_json(json.dumps(state))
-        np.testing.assert_array_equal(
-            observation_arrays(space, single)["agent_cards"], buffers["agent_cards"]
-        )
-        original, swapped = source_terms
-        assert len(original[0]) and not np.array_equal(original[0], original[1])
-        np.testing.assert_array_equal(original[0], swapped[1])
-        np.testing.assert_array_equal(original[1], swapped[0])
     submit_response(env, decision, cast.reference)
 
 
@@ -2518,9 +2491,6 @@ def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:
     assert battlefield[0]["combat_damage_to_players"] == [1]
     assert "dealt combat damage to seat 1 this turn" in decision.text
     assert battlefield[0]["damaged_permanents"] == [ogre["id"]]
-    facts = observation_arrays(ObservationSpace(ObservationConfig()), observation)[
-        "facts"
-    ]
     assert "A creature died this turn." in decision.text
     assert serialize_observation(observation)["turn"]["creature_died_this_turn"]
     assert "It is night." in decision.text
@@ -2530,14 +2500,9 @@ def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:
         turn.day_night = "dusk"
     turn.day_night = None
     assert turn.day_night is None
-    turn_state = observation_arrays(ObservationSpace(), observation)[
-        "player_turn_state"
-    ]
-    assert turn_state[0, column("player_turn_state", "creatures_died")] == 1
-    counts = facts[facts[:, FACT_KIND_INDEX] == FACT_ABILITY_RESOLUTION]
-    assert counts[:, [FACT_ID_INDEX + 1, FACT_VALUE_INDEX]].tolist() == [[1, 2]]
-    assert turn_state[0, column("player_turn_state", "life_gains")] == 2
-    assert turn_state[0, column("player_turn_state", "life_gained")] == 5
+    assert observation.agent.turn_history.creatures_died == 1
+    assert observation.agent.turn_history.life_gains == 2
+    assert observation.agent.turn_history.life_gained == 5
     assert "gained 5 life" in decision.text
     text = decision.text
     assert "; blocking P2 (Gray Ogre);" in text
@@ -2560,7 +2525,7 @@ def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:
     assert "Restricted mana for anything but nonartifact spells: C 2." in text
 
 
-def test_turn_and_lifetime_history_reaches_text_and_native_rows() -> None:
+def test_turn_and_lifetime_history_reaches_text() -> None:
     env = priority_root((), ("Gray Ogre",))
     payload = json.loads(capture_text_decision(env).capture_json)
     state = payload["observation"]["viewer_state"]
@@ -2583,14 +2548,6 @@ def test_turn_and_lifetime_history_reaches_text_and_native_rows() -> None:
         "scried; surveilled; searched their library; took 3 noncombat damage; "
         "took 2 combat damage." in decision.text
     )
-    observation = _viewer_observation(decision)
-    arrays = observation_arrays(ObservationSpace(), observation)
-    turn = arrays["player_turn_state"][0]
-    assert turn[column("player_turn_state", "noncombat_damage_taken_last_turn")] == 4
-    assert turn[column("player_turn_state", "cards_from_library_to_graveyard")] == 2
-    assert turn[column("player_turn_state", "combat_damage_taken")] == 2
-    combat_damage = column("agent_permanents", "dealt_combat_damage")
-    assert arrays["agent_permanents"][0, combat_damage] == 1
 
 
 def test_pooled_mana_text_puts_amounts_before_optional_qualifiers() -> None:
@@ -3550,8 +3507,7 @@ def test_sozin_search_plays_through_text_policy_and_academy_projection() -> None
     assert {card["id"] for card in projection["agent"]["inspected"]} == inspected_ids
     assert not projection["opponent"]["hand"]
     assert not decision_surface_view(env, 1 - viewer)["agent"].get("inspected")
-    valid = observation_arrays(ObservationSpace(), raw)["actions_valid"]
-    assert int(np.count_nonzero(valid)) == len(raw.action_space.actions)
+    assert len(offer_edges(_policy_input(env))) == len(raw.action_space.actions)
     stop = next(
         action
         for action in decision.actions
@@ -3568,9 +3524,8 @@ def _assert_policy_input_holds_the_decision(
     # Read the native observation: captured viewer JSON omits continuation frames.
     viewer = DecisionInput.model_validate_json(decision.capture_json).observation.viewer
     observation = env.observation_for_player(viewer)
-    encoded = observation_arrays(ObservationSpace(ObservationConfig()), observation)
-    valid = int(np.count_nonzero(encoded["actions_valid"]))
-    assert valid == len(observation.action_space.actions)
+    offers = offer_edges(_policy_input(env, viewer=viewer))
+    assert len(offers) == len(observation.action_space.actions) == len(decision.actions)
     return observation
 
 
@@ -3649,7 +3604,6 @@ def test_lightshell_duo_private_choices_reach_each_viewer(
     names = ("Gray Ogre", "Hill Giant")
     orders = (names, names[::-1])
     roots = [_lightshell_surveil(*order) for order in orders]
-    space = ObservationSpace()
     for env, order in zip(roots, orders, strict=True):
         if stage == "order library top":
             _choose(env, "Keep on top")
@@ -3661,10 +3615,12 @@ def test_lightshell_duo_private_choices_reach_each_viewer(
         assert [c.characteristics.name for c in cards] == list(order)
         inspected = decision_surface_view(env, 0)["agent"]["inspected"]
         assert [c["id"] for c in inspected] == [c.id for c in cards]
-        rows = observation_arrays(space, own)
-        assert len(decision.actions) == np.count_nonzero(rows["actions_valid"]) == count
-        focus = rows["action_focus"][:2, 0]
-        assert min(focus) >= 0 and focus[0] != focus[1]
+        graph = _policy_input(env)
+        offers = offer_edges(graph)
+        assert len(decision.actions) == len(offers) == count
+        assert [
+            printing(definition_names(env), graph, e.target) for e in offers[:2]
+        ] == list(order)
         for name, action in zip(order, decision.actions[:2], strict=True):
             assert name in action.description
 
@@ -3677,12 +3633,12 @@ def test_lightshell_duo_private_choices_reach_each_viewer(
         assert name not in other and name not in json.dumps(table)
     with pytest.raises(managym.AgentError, match="no active decision"):
         left.capture_decision(1)
-    left_rows, right_rows = [
-        observation_arrays(space, env.observation_for_player(1)) for env in roots
-    ]
-    assert not left_rows["actions_valid"].any()
-    for key in left_rows:
-        np.testing.assert_array_equal(left_rows[key], right_rows[key], err_msg=key)
+    hidden = [_policy_input(env, viewer=1) for env in roots]
+    assert all(not offer_edges(graph) for graph in hidden)
+    assert (
+        PackedInputs.from_inputs([hidden[0]]).handle.tables()
+        == PackedInputs.from_inputs([hidden[1]]).handle.tables()
+    )
 
 
 def _assert_private_library(env: managym.Env, expected: dict[int, str]) -> None:
@@ -3690,13 +3646,9 @@ def _assert_private_library(env: managym.Env, expected: dict[int, str]) -> None:
     definitions = DecisionInput.model_validate_json(decision.capture_json).definitions
     keys = {card.name: int(key) for key, card in definitions.items()}
     facts = {position: keys[name] for position, name in expected.items()}
-    space = ObservationSpace()
     own = env.observation_for_player(0)
     assert own.agent.known_library == facts
-    rows = observation_arrays(space, own)["known_library"][0]
-    assert [(key, pos) for key, pos in rows if pos] == [
-        (key + 1, pos + 1) for pos, key in sorted(facts.items())
-    ]
+    assert known_library(_policy_input(env, viewer=0), 0) == facts
     for pos, name in expected.items():
         label = next(
             line.split(" — ")[0]
@@ -3706,7 +3658,7 @@ def _assert_private_library(env: managym.Env, expected: dict[int, str]) -> None:
         assert f"Known library position {pos + 1} from top: {label}." in decision.text
     other = env.observation_for_player(1)
     assert not other.opponent.known_library
-    assert not observation_arrays(space, other)["known_library"][1].any()
+    assert not known_library(_policy_input(env, viewer=1), 1)
     table = decision_surface_view(env, 1)
     assert not table["agent"].get("inspected")
     for name in set(expected.values()) - {"Mountain"}:  # Seat 1 plays Mountains.
@@ -4220,12 +4172,9 @@ def test_manual_mana_sources_reach_text_commands_and_policy_input() -> None:
 
 
 @pytest.mark.parametrize("restricted", [False, True])
-def test_payment_progress_reaches_text_tensor_and_scene_without_spending(
+def test_payment_progress_reaches_text_and_policy_input_without_spending(
     restricted: bool,
 ) -> None:
-    from manabot.semantic.learning import TOKEN_KINDS
-    from managym._managym import _policy_input
-    from tests.fixtures.scene_nodes import ask_terms, mana_remaining, word
 
     env = priority_root(
         ("Lightning Strike",),
@@ -4262,28 +4211,18 @@ def test_payment_progress_reaches_text_tensor_and_scene_without_spending(
         other = decision_surface_view(env, 1 - payer)["decision_context"]
         assert not other or "mana_progress" not in other
         obs = env.decision_observation()
-        rows = observation_arrays(ObservationSpace(), obs)["relations"]
-        kind = column("relations", "frame_kind")
-        header = column("relations", "kind")
-        (announcement,) = rows[(rows[:, kind] == 4) & (rows[:, header] == 1)]
-        assert announcement[column("relations", "mana_remaining")] == amount
-        assert announcement[column("relations", "mana_red")] == 1
         retained = managym.Observation.from_json(
             obs.toJSON(), continuation_json=obs.continuation_json()
         )
-        retained_rows = observation_arrays(ObservationSpace(), retained)["relations"]
-        np.testing.assert_array_equal(
-            rows[:, column("relations", "mana_remaining")],
-            retained_rows[:, column("relations", "mana_remaining")],
-        )
+        assert retained.continuation_json() == obs.continuation_json()
         for card_frames in (False, True):
-            scene = _policy_input(env, card_frames=card_frames)
-            terms = ask_terms(scene)
+            graph = _policy_input(env, card_frames=card_frames)
+            terms = ask_terms(graph)
             assert terms[terms.index(word("field", "mana_value")) + 1] == (
                 TOKEN_KINDS["integer"],
                 2,
             )
-            assert mana_remaining(scene) == amount
+            assert mana_remaining(graph) == amount
         assert env.state_digest() == digest
 
     check("{1}{R}", "{U}" if restricted else "{0}", 2)
@@ -4292,7 +4231,6 @@ def test_payment_progress_reaches_text_tensor_and_scene_without_spending(
 
 
 def test_channel_permission_and_life_payment_reach_text_and_policy_input() -> None:
-    from tests.fixtures.scene_nodes import word
 
     env = priority_root(
         ("Channel", "Sol Ring"), ("Forest", "Forest"), mana_floats="all"
@@ -4319,7 +4257,6 @@ def test_channel_permission_and_life_payment_reach_text_and_policy_input() -> No
 
 
 def test_food_chain_exile_payment_reaches_text_and_policy_input() -> None:
-    from tests.fixtures.scene_nodes import ask_text, offer_edges, word
 
     env = priority_root(
         (), ("Food Chain", "Gray Ogre", "Hill Giant"), mana_floats="all"
@@ -4360,16 +4297,7 @@ def test_food_chain_exile_payment_reaches_text_and_policy_input() -> None:
 def test_cast_mana_sources_reach_text_policy_input_and_play_prompt(
     spell: str, smaug: bool, treasure_first: bool, decklists: Literal["open", "closed"]
 ) -> None:
-    from manabot.policy.rows import PackedInputs
-    from manabot.semantic.learning import TOKEN_KINDS
     from managym.academy.trace import academy_actions
-    from tests.fixtures.scene_nodes import (
-        columns,
-        offer_edges,
-        printing,
-        relation,
-        word,
-    )
 
     followup = spell == "Duress" and not smaug
     hand = ("Deadly Dispute", spell) + (("Devour Intellect",) if followup else ())
@@ -4576,8 +4504,6 @@ def test_cast_mana_sources_reach_text_policy_input_and_play_prompt(
 
 
 def test_relaxed_payment_reaches_text_continuation_and_policy_input() -> None:
-    from manabot.semantic.learning import TOKEN_KINDS
-    from tests.fixtures.scene_nodes import ask_terms, mana_remaining, word
 
     env = priority_root(
         ("Heartfire Immolator",),
@@ -4643,9 +4569,8 @@ def test_drake_hatcher_text_and_decision_context_show_pending_damage() -> None:
     pytest.fail("Drake Hatcher did not deal combat damage")
 
 
-def test_necromancy_flash_labels_reach_text_scene_and_academy() -> None:
+def test_necromancy_flash_labels_reach_text_policy_and_academy() -> None:
     from managym.academy.trace import academy_actions
-    from tests.fixtures.scene_nodes import offer_edges, word
 
     env = priority_root(("Necromancy",), ("High Fae Trickster",) + ("Swamp",) * 3)
     caster = env.current_agent_index()
@@ -4711,8 +4636,14 @@ def test_live_warp_route_and_exile_gate_reach_text_and_academy() -> None:
         pytest.fail("Warp did not exile its permanent")
 
     assert obs.turn.turn_number == first_turn
-    rows = observation_arrays(ObservationSpace(), obs)["agent_cards"]
-    assert rows[:, column("agent_cards", "permission_not_yet")].sum() == 1
+    graph = _policy_input(env, viewer=caster)
+    [grant] = [e for e in graph.edges if answer(e, "grantee")]
+    assert grant.span is not None
+    terms = graph.nodes[grant.source].programs[grant.span.text]
+    assert terms[terms.index(word("structure", "/ManaCost")) + 4] == (
+        TOKEN_KINDS["integer"],
+        first_turn,
+    )
     for viewer in (caster, 1 - caster):
         view = decision_surface_view(env, viewer)
         side = "agent" if viewer == caster else "opponent"
@@ -4735,8 +4666,6 @@ def test_eoe_hand_offers_are_private_to_the_chooser(
     scanship: bool, sylvan: bool
 ) -> None:
     from managym.academy.trace import academy_actions
-    from managym.experience_projection import definition_names
-    from tests.fixtures.scene_nodes import hand_counts, offer_edges, printing
 
     played = "Uthros Scanship" if scanship else "Tannuk, Steadfast Second"
     secret = "Hill Giant"
@@ -4796,8 +4725,8 @@ def test_eoe_hand_offers_are_private_to_the_chooser(
     assert env.current_agent_index() == actor
     own, opposing = (env.observation_for_player(seat) for seat in (actor, other))
     decision = capture_text_decision(env)
-    scene = _policy_input(env)
-    scene_offers = offer_edges(scene)
+    graph = _policy_input(env)
+    policy_offers = offer_edges(graph)
     offers = academy_actions(own, actor)
     private = [
         offer
@@ -4811,7 +4740,8 @@ def test_eoe_hand_offers_are_private_to_the_chooser(
     assert len(private) == len(expected)
     names = definition_names(env)
     assert {
-        printing(names, scene, scene_offers[offer["index"]].target) for offer in private
+        printing(names, graph, policy_offers[offer["index"]].target)
+        for offer in private
     } == set(expected)
     assert all(offer["focus"] for offer in private)
     assert not academy_actions(opposing, actor)
@@ -4851,8 +4781,8 @@ def test_eoe_hand_offers_are_private_to_the_chooser(
             assert branch.current_agent_index() == other
             assert hand_counts(branch, _policy_input(branch)) == {None: 2}
     else:
-        # Scene is chooser-only. Pass without revealing the hand to inspect
-        # the other seat's first eligible Scene at the same priority window.
+        # Pass without revealing the hand to inspect
+        # the other seat's first decision at the same priority window.
         _choose(env, "Pass priority")
         assert env.current_agent_index() == other
         assert hand_counts(env, _policy_input(env)) == {None: 1}
@@ -4864,13 +4794,16 @@ def test_pending_station_amount_reaches_policy_text_and_academy() -> None:
     _choose(env, "Activate ability")
     _choose(env, "Tap Hill Giant to station")
     views = [env.observation_for_player(viewer) for viewer in (0, 1)]
-    batch = managym.encode_observation_batch(views, ObservationSpace().layout)
-    _, _, data = batch.tables()["stack"]
-    stack = np.frombuffer(data, batch_layout(batch.layout).records["stack"].dtype)
-    np.testing.assert_allclose(stack["paid_amount"], [0.3, 0.3])
     for viewer, obs in enumerate(views):
         (ability,) = obs.stack_objects
         assert ability.paid_amount == 3
+        graph = _policy_input(env, viewer=viewer)
+        [stack] = [
+            node
+            for i, node in enumerate(graph.nodes)
+            if columns(graph, i).get("stack_depth") == 1
+        ]
+        assert any((TOKEN_KINDS["integer"], 3) in program for program in stack.programs)
         (entry,) = decision_surface_view(env, viewer)["stack_objects"]
         assert "paid its cost: 3" in entry["label"]
     assert "paid its cost: 3" in capture_text_decision(env, history_capacity=0).text
@@ -4925,21 +4858,18 @@ def test_bakersbane_duo_spell_spend_is_public_to_both_viewers() -> None:
         obs = env.observation_for_player(viewer)
         caster = obs.agent if viewer == payer else obs.opponent
         assert caster.turn_history.mana_spent_casting == 5
-        turn_state = observation_arrays(ObservationSpace(), obs)["player_turn_state"]
-        assert (
-            turn_state[
-                int(viewer != payer), column("player_turn_state", "mana_spent_casting")
-            ]
-            == 5
-        )
+        assert [
+            word("field", "mana_spent_casting"),
+            (TOKEN_KINDS["integer"], 5),
+        ] in _policy_input(env).nodes[int(viewer != payer)].programs
         assert "spent 5 mana casting spells" in capture_text_decision(env).text
 
 
 def test_previous_turn_reaches_policy_text_and_academy() -> None:
-    env = priority_root(("Gray Ogre",), ("Mountain",) * 3)
+    env = priority_root(("Gray Ogre", "Into the Night"), ("Mountain",) * 3)
     caster = env.current_agent_index()
     turn = env.observation_for_player(caster).turn.turn_number
-    _choose(env, "Cast")
+    _choose(env, "(Gray Ogre)")
     for _ in range(24):
         if env.observation_for_player(caster).turn.turn_number > turn:
             break
@@ -4947,16 +4877,17 @@ def test_previous_turn_reaches_policy_text_and_academy() -> None:
     else:
         pytest.fail("Next turn did not start")
 
-    space = ObservationSpace()
-    cast_column = column("player_turn_state", "spells_cast_last_turn")
-    active_column = column("player_turn_state", "was_active_last_turn")
     for viewer in (0, 1):
-        obs = env.observation_for_player(viewer)
-        rows = observation_arrays(space, obs)["player_turn_state"]
+        graph = _policy_input(env, viewer=viewer)
         previous = int(viewer != caster)
-        assert rows[previous, cast_column] == 1
-        assert rows[previous, active_column] == 1
-        assert rows[1 - previous, active_column] == 0
+        assert [
+            word("variant", "TurnCount::SpellsCast"),
+            word("variant", "HistoryTurn::LastTurn"),
+            (TOKEN_KINDS["integer"], 1),
+        ] in graph.nodes[previous].programs
+        active = [word("field", "was_active_last_turn")]
+        assert active in graph.nodes[previous].programs
+        assert active not in graph.nodes[1 - previous].programs
         side = "agent" if viewer == caster else "opponent"
         view = decision_surface_view(env, viewer)
         assert view[side]["spells_cast_last_turn"] == 1
@@ -4979,15 +4910,16 @@ def test_second_draw_triggers_share_public_history_in_text_and_policy_input() ->
     ):
         _choose(env, action)
 
-    space = ObservationSpace()
-    for viewer, side in ((drawer, "agent_player"), (1 - drawer, "opponent_player")):
+    for viewer in (drawer, 1 - drawer):
         assert env.current_agent_index() == viewer
         obs = env.observation_for_player(viewer)
         player = obs.agent if viewer == drawer else obs.opponent
         assert player.turn_history.cards_drawn == 3
         assert "drew 3 cards" in capture_text_decision(env).text
-        row = observation_arrays(space, obs)[side]
-        assert row[..., column(side, "cards_drawn")].item() == pytest.approx(0.3)
+        assert [
+            word("variant", "TurnCount::CardsDrawn"),
+            (TOKEN_KINDS["integer"], 3),
+        ] in _policy_input(env).nodes[int(viewer != drawer)].programs
         if viewer == drawer:
             _choose(env, "Pass priority")
 
@@ -5380,28 +5312,6 @@ def _pass_until_retarget(env: managym.Env, viewer: int) -> None:
     raise AssertionError("Retarget decision was not offered")
 
 
-def _packed_retarget_reference(
-    space: ObservationSpace, observation: managym.Observation, object_id: int
-) -> int:
-    [(frame_index, references)] = [
-        (index, frame.effect_execution_references)
-        for index, frame in enumerate(observation.continuation, 1)
-        if frame.kind == 6 and frame.decision == 21
-    ]
-    [ordinal] = [
-        index
-        for index, reference in enumerate(references, 1)
-        if reference.object == object_id
-    ]
-    rows = observation_arrays(space, observation)["relations"]
-    [row] = rows[
-        (rows[:, column("relations", "kind")] == 10)
-        & (rows[:, column("relations", "frame")] == frame_index)
-        & (rows[:, column("relations", "ordinal")] == ordinal)
-    ]
-    return int(row[column("relations", "reference")])
-
-
 def test_retarget_ability_keeps_its_stack_row_and_bound_command(tmp_path: Path) -> None:
     root = priority_root(
         ("Bolt Bend",),
@@ -5469,10 +5379,6 @@ def test_retarget_ability_keeps_its_stack_row_and_bound_command(tmp_path: Path) 
             for entry in abilities
         }
 
-    space = ObservationSpace()
-    stack_start = 2 + 2 * (
-        space.config.max_cards_per_player + space.config.max_permanents_per_player
-    )
     for index, entry in enumerate(abilities):
         branch = root.snapshot().restore()
         _choose(branch, f"Target S{index + 2}")
@@ -5494,9 +5400,8 @@ def test_retarget_ability_keeps_its_stack_row_and_bound_command(tmp_path: Path) 
         obs = restored.observation_for_player(0)
         assert obs.stack_objects[1 + index].stack_object_id == entry.stack_object_id
         assert obs.continuation[1 + index].source.object == entry.source_permanent_id
-        assert _packed_retarget_reference(space, obs, entry.stack_object_id) == (
-            stack_start + index + 2
-        )
+        graph = _policy_input(restored)
+        assert columns(graph, about(graph))["stack_depth"] == index + 2
 
         [offer] = frame["offers"]
         command = command_for_offer(frame, offer)
@@ -5533,8 +5438,6 @@ def test_retarget_keep_binds_same_name_permanents(tmp_path: Path) -> None:
         _choose(root, "Pass priority")
     _choose(root, "(Lightning Bolt)")
 
-    space = ObservationSpace()
-    permanent_start = 2 + 2 * space.config.max_cards_per_player
     packed_targets: set[int] = set()
     for alias, display_id, seat in (("P4", 205, 0), ("P5", 206, 1)):
         branch = root.snapshot().restore()
@@ -5558,18 +5461,10 @@ def test_retarget_keep_binds_same_name_permanents(tmp_path: Path) -> None:
             "kind": "object",
             "id": {"entity": display_id, "incarnation": 0},
         }
-        permanents = obs.agent_permanents if seat == 0 else obs.opponent_permanents
-        [index] = [
-            i for i, permanent in enumerate(permanents) if permanent.id == display_id
-        ]
-        packed = _packed_retarget_reference(space, obs, display_id)
-        assert (
-            packed
-            == permanent_start
-            + seat * space.config.max_permanents_per_player
-            + index
-            + 1
-        )
+        graph = _policy_input(branch)
+        [packed] = [e.target for e in graph.edges if answer(e, "inherited")]
+        assert printing(definition_names(branch), graph, packed) == "Wind Drake"
+        assert columns(graph, packed)["viewer_controls"] == (seat == 0)
         packed_targets.add(packed)
         _choose(branch, f"Keep {alias} (Wind Drake)")
         copy = branch.observation_for_player(0).stack_objects[0]
@@ -6013,7 +5908,7 @@ def test_absolute_virtue_static_protection_reaches_text_and_experience() -> None
 
 
 def test_a_chosen_behold_type_is_public_on_the_stack() -> None:
-    """Celestial Reunion's chosen type reaches text, Observation and Scene."""
+    """Celestial Reunion's chosen type reaches text, Observation and policy input."""
     env = priority_root(
         ("Celestial Reunion",), ("Llanowar Elves", "Llanowar Elves", "Forest", "Forest")
     )
@@ -6110,10 +6005,8 @@ def test_deflecting_palm_source_choice_and_shield_reach_text() -> None:
     assert "The next time Mountain would deal damage to that player" in shielded.text
 
 
-def test_opposition_agent_search_and_exile_permission_reach_scene_and_text() -> None:
+def test_opposition_agent_search_and_exile_permission_reach_policy_and_text() -> None:
     from manabot.verify.scene_modes import choose
-    from managym._managym import _policy_input
-    from tests.fixtures.scene_nodes import answer, definition_names, resolve, word
 
     env = priority_root(
         ("Idyllic Tutor",),
@@ -6140,12 +6033,12 @@ def test_opposition_agent_search_and_exile_permission_reach_scene_and_text() -> 
     assert "may be played from exile by Opponent" in capture.text
     assert "spending mana as though it were mana of any color" in capture.text
     assert render_decision(capture.capture_json).text == capture.text
-    scene = _policy_input(env)
-    [grant] = [edge for edge in scene.edges if answer(edge, "grantee")]
+    graph = _policy_input(env)
+    [grant] = [edge for edge in graph.edges if answer(edge, "grantee")]
     assert (
-        definition_names(env)[scene.nodes[grant.source].definition] == "Bitterblossom"
+        definition_names(env)[graph.nodes[grant.source].definition] == "Bitterblossom"
     )
-    assert grant.target != scene.ask.holder
+    assert grant.target != graph.ask.holder
     board = serialize_observation(env.observation_for_player(searcher))
     [exiled] = [
         card
@@ -6157,5 +6050,5 @@ def test_opposition_agent_search_and_exile_permission_reach_scene_and_text() -> 
     assert "any_mana" not in exiled["cast_permission"]
     assert any(
         word("field", "any_color") in program
-        for program in scene.nodes[grant.source].programs
+        for program in graph.nodes[grant.source].programs
     )

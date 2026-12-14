@@ -1,22 +1,19 @@
 """Elemental combat setup through live rules, belief and learning readers."""
 
 from copy import deepcopy
+import json
 
-import numpy as np
 import pytest
-import torch
 
-from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.policy import Policy
 from manabot.belief.tracker import BeliefTracker
-from manabot.env.observation import ObservationSpace
-from manabot.infra.config import ModelConfig, ObservationConfig
+from manabot.policy.rows import PackedInputs
 from manabot.semantic.learning import BoundSemanticPack, ContentPackBindingError
 from manabot.verify.text_observation import keep_opening_hands
 import managym
+from managym._managym import _policy_input
 from managym.decision import Command, DecisionFrame, SemanticTransition
 from managym.experience_projection import describe_actions
-from tests.fixtures.observation_rows import observation_arrays
-from tests.model.prepared_routes import device_input
 
 PACK = "elemental-combat-v1"
 
@@ -85,31 +82,29 @@ def test_search_reaches_belief_and_public_history_consumers() -> None:
     assert tracker.stats.updates == 1
     assert tracker.posterior.normalization_error < 1e-12
     assert engine.state_digest() != root
-    history_space = ObservationSpace(ObservationConfig(policy_history_version=1))
-    obs = engine.observation_for_player(0)
-    encoded = observation_arrays(history_space, obs)
-    assert np.asarray(encoded["events_valid"]).any()
-    assert np.asarray(encoded["events"])[..., [2, 7]].max() > 0
-    torch.set_num_threads(1)
-    agent = ActorCritic(
-        history_space,
-        ModelConfig(hidden_dim=16, world=PACK, recent_events=True),
-    )
-    policy, value = agent(device_input(agent, obs))
-    assert torch.isfinite(policy[:, : len(obs.action_space.actions)]).all()
-    assert torch.isfinite(value).all()
-    assert agent.recent_events is not None
-    gradients = torch.autograd.grad(
-        value.sum(), tuple(agent.recent_events.parameters())
-    )
-    assert sum(float(g.abs().sum()) for g in gradients) > 0
-    # Determinization must not alter the viewer's private search or its public history.
+    history = json.loads(engine.observation_for_player(viewer).toJSON())[
+        "policy_history"
+    ]
+    assert history
+    graph = _policy_input(engine, viewer=viewer)
     sibling = engine.clone_env()
-    sibling.determinize(16101, perspective=0)
-    sibling_encoded = observation_arrays(
-        history_space, sibling.observation_for_player(0)
+    sibling.determinize(16101, perspective=viewer)
+    assert (
+        json.loads(sibling.observation_for_player(viewer).toJSON())["policy_history"]
+        == history
     )
-    np.testing.assert_array_equal(sibling_encoded["events"], encoded["events"])
-    np.testing.assert_array_equal(
-        sibling_encoded["events_valid"], encoded["events_valid"]
+    assert (
+        PackedInputs.from_inputs(
+            [_policy_input(sibling, viewer=viewer)]
+        ).handle.tables()
+        == PackedInputs.from_inputs([graph]).handle.tables()
+    )
+
+    agent = Policy(16, 2, depth=1)
+    logits, value = agent(agent.prepare(_policy_input(engine)))
+    assert logits.shape == (engine.action_count(),)
+    assert logits.isfinite().all() and value.isfinite().all()
+    value.sum().backward()
+    assert (
+        agent.words.weight.grad is not None and agent.words.weight.grad.abs().sum() > 0
     )

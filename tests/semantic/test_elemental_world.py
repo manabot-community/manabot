@@ -1,11 +1,9 @@
 """Exact ten-deck admission through native, Academy and ordinary policy inputs."""
 
 from collections import Counter
-from copy import deepcopy
 import csv
 import json
 from pathlib import Path
-from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -19,27 +17,29 @@ from manabot.backends.torch.checkpoint import (
 from manabot.backends.torch.policy import Policy
 from manabot.env.env import Env
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace
 from manabot.infra.config import (
     MatchConfig,
-    ObservationConfig,
     RewardConfig,
 )
 from manabot.model.catalog import inspect_checkpoint
 from manabot.model.world import (
-    checkpoint_world,
     validate_agent_setup,
-    validate_checkpoint_world,
 )
 from manabot.policy.rows import PolicySpace
 from manabot.semantic.learning import BoundSemanticPack
 from manabot.verify.text_observation import keep_opening_hands
 import managym
+from managym._managym import _policy_input
 from managym.academy.curated_pack import ELEMENTAL_WORLD_PACK, curated_pack_for_matchup
 from managym.academy.server import GameSession, _parse_game_config
 from managym.experience import LegacyPermanentView
-from managym.experience_projection import describe_actions, serialize_observation
-from tests.fixtures.observation_rows import observation_arrays
+from managym.experience_projection import (
+    definition_names,
+    describe_actions,
+    serialize_observation,
+)
+from tests.fixtures.scene_nodes import object_in, word
+from tests.fixtures.tiny_policy import save_tiny_policy
 
 PACK = "elemental-world-v2"
 
@@ -90,34 +90,23 @@ def test_both_seats_and_mirrors_preserve_complete_academy_setups(left: str) -> N
         assert "pack_key" not in engine.content_pack_manifest()
 
 
-def test_full_roster_checkpoint_admits_every_pair_and_rejects_drift() -> None:
-    space = ObservationSpace()
+def test_full_roster_checkpoint_admits_every_pair_and_rejects_drift(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "roster.safetensors"
     pair = Match(MatchConfig.authored(PACK, "elemental_ug", "elemental_bg"))
-    binding = checkpoint_world(pair.to_rust(), space)
-    assert len(binding["setups"]) == 10
-    assert validate_checkpoint_world({"world_binding": binding}, space) == binding
-    agent = SimpleNamespace(world_binding=binding)
+    save_tiny_policy(path, player_configs=pair.to_rust())
+    agent, _ = load_policy(path)
+    assert len(agent.world_binding["setups"]) == 10
     for key in managym.authored_deck_keys(PACK):
         configs = Match(MatchConfig.authored(PACK, key, key)).to_rust()
         validate_agent_setup(agent, configs)
-        assert (
-            validate_checkpoint_world({"world_binding": binding}, space, configs)
-            == binding
-        )
     bad = list(pair.to_rust())
     bad[0] = managym.PlayerConfig("wrong pool", bad[0].decklist, {})
     with pytest.raises(ValueError, match="outside checkpoint"):
         validate_agent_setup(agent, bad)
     with pytest.raises(ValueError, match="retired"):
         managym.PlayerConfig("legacy", bad[0].decklist, {}, PACK)
-    drifted = deepcopy(binding)
-    drifted["setups"][0]["sideboard"] = {}
-    with pytest.raises(ValueError, match="invalid setup|binding differs"):
-        validate_checkpoint_world({"world_binding": drifted}, space)
-    stale = deepcopy(binding)
-    stale["world"] = "w9"
-    # A world label from an earlier revision is not compared.
-    validate_checkpoint_world({"world_binding": stale}, space)
 
 
 def test_ordinary_policy_has_complete_programs_and_trains_on_a_real_offer(
@@ -140,8 +129,8 @@ def test_ordinary_policy_has_complete_programs_and_trains_on_a_real_offer(
     pack = BoundSemanticPack.from_env(native)
     assert pack.definition_count == managym.CARD_DEFINITION_COUNT
     assert pack.schema.raw["schema_version"] == 10
-    rows = space.encode(env._engine)
-    policy, value = agent(agent.prepare_many(rows.inputs)[0])
+    graph = _policy_input(env._engine)
+    policy, value = agent(agent.prepare(graph))
     action_count = len(observation.action_space.actions)
     assert torch.isfinite(policy[:action_count]).all()
     assert torch.isfinite(value).all()
@@ -159,7 +148,7 @@ def test_ordinary_policy_has_complete_programs_and_trains_on_a_real_offer(
     assert summary.compatible
     assert len(summary.setups) == 10
     restored, _ = load_policy(str(path))
-    restored_policy, restored_value = restored(restored.prepare_many(rows.inputs)[0])
+    restored_policy, restored_value = restored(restored.prepare(graph))
     torch.testing.assert_close(restored_policy, policy)
     torch.testing.assert_close(restored_value, value)
 
@@ -226,8 +215,17 @@ def test_avatar_grant_reaches_native_python_and_academy_views() -> None:
         obs = engine.step(action["index"])[0]
     else:
         pytest.fail("Avatar grant did not resolve")
-    encoded = observation_arrays(ObservationSpace(ObservationConfig()), view)
-    assert encoded["agent_permanents"][0, 26] == 1
+    graph = _policy_input(engine, viewer=0)
+    names = definition_names(engine)
+    [healer] = [
+        n
+        for n in graph.nodes
+        if object_in(n, "permanent")
+        and names.get(n.definition) == "Compassionate Healer"
+    ]
+    assert any(
+        program[0] == word("field", "effective_subtypes") for program in healer.programs
+    )
     payload = serialize_observation(view)
     permanent = next(
         row
