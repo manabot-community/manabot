@@ -10,7 +10,7 @@ from pydantic import Field, NonNegativeInt, PositiveInt, model_validator
 from manabot.infra.files import atomic_json, exclusive_file_lock
 from manabot.infra.identity import SHA256_PATTERN, StrictModel, canonical_sha256
 from manabot.tactics.ladder import RANDOM_CEILING, Band, Ladder
-from manabot.tactics.play import deck_issues
+from manabot.tactics.play import LibraryBottom, deck_issues
 from manabot.tactics.position import Position, Subset, read_position
 from manabot.tactics.score import RANDOM_TRIALS
 from manabot.tactics.validation import Validation, review
@@ -60,8 +60,12 @@ class AdmissionIndex(StrictModel):
 
 @dataclass(frozen=True)
 class SuitePosition:
+    """A playable deal with the difficulty band of its admitted puzzle."""
+
     position: Position
-    admission: Admission
+    seed: int
+    band: Band
+    bottom: LibraryBottom = ()
 
 
 @dataclass(frozen=True)
@@ -181,7 +185,7 @@ def load_suite(root: Path, subset: Subset = "all") -> Suite:
             or (subset == "tla" and tla)
             or (subset == "tla-launch" and position.key in launch)
         ):
-            entries.append(SuitePosition(position, admission))
+            entries.append(SuitePosition(position, admission.seed, admission.band))
     if remaining:
         raise ValueError(
             f"admissions have no position file: {', '.join(sorted(remaining))}"
@@ -191,6 +195,9 @@ def load_suite(root: Path, subset: Subset = "all") -> Suite:
             f"the tactics suite has no admitted positions for subset {subset}"
         )
     identity = canonical_sha256(
-        {entry.position.key: entry.admission.digest for entry in entries}
+        {
+            entry.position.key: index.positions[entry.position.key].digest
+            for entry in entries
+        }
     )
     return Suite(identity, tuple(entries), subset)

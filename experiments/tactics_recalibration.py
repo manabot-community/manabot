@@ -1,18 +1,18 @@
 """MTG-680: 91-position TLA tactics recalibration, 38-basic shell ablation, and non-land-draw probe.
 
-Runs three CPU-only ($0 rental) evaluations against the admitted 91-position TLA
-tactics suite (81 public-information + 10 `playing_around` positions) and the 16
-retained closed-decklist `tla_trophies_colab_500k_v2` checkpoints (`w64` and
-`w160l8`, seed 40902, updates 0..2000):
+Run against current policy checkpoints on the admitted TLA tactics suite.
+Torch runs on CPU and MLX on Metal, both in float32. The 16 retained
+`tla_trophies_colab_500k_v2` checkpoints (`w64` and `w160l8`, seed 40902,
+updates 0..2000) require v0.3.4 for the original v11 calibration.
 
-1. `recalibrate`: score the 16 checkpoints plus `random` and `heuristic`
+1. `recalibrate`: score the cohort plus `random` and `heuristic`
    baselines on all 91 TLA positions against the current plan-free concealing
    villain, emitting calibration rank correlations and a policy x category heat
    matrix (`matrix.html`, `report.md`, `results.json`).
 2. `shell-ablation`: replace hero's excess basic-land filler (37-39 basics)
    with real 17Lands TLA trophy spells (leaving 17 basics on top of hero's
    library, with filler spells parked on `library_bottom`) so only hero's
-   visible `decklists` observation changes, testing whether 38-basic shells
+   disclosed pool of unseen cards changes, testing whether 38-basic shells
    explain the flat `w64` curve.
 3. `non-land-probe`: substitute every legal TLA Limited card outside villain's
    deck into villain's unseen card on all 36 single-world TLA positions where
@@ -25,7 +25,6 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter, deque
-from collections.abc import Sequence
 from contextlib import ExitStack
 from dataclasses import asdict, dataclass, replace
 from functools import cache
@@ -37,12 +36,10 @@ from statistics import StatisticsError, correlation
 from time import perf_counter
 from typing import Literal
 
-from manabot.env.observation import ObservationSpace, encode_policy_batch
-from manabot.infra.config import ObservationConfig
 from manabot.infra.files import atomic_json
-from manabot.infra.identity import file_sha256
-from manabot.model.world import validate_agent_setup
+from manabot.policy.input import input_columns
 from manabot.policy.protocol import BackendName
+from manabot.policy.rows import PolicyRow, PolicySpace
 from manabot.sim.child import ChildProcess
 from manabot.tactics.admission import SUITE_ROOT, Suite, SuitePosition, load_suite
 from manabot.tactics.adversary import NODE_LIMIT, NodeLimit, Search, adversary
@@ -50,6 +47,7 @@ from manabot.tactics.calibration import (
     CalibrationCheckpoint,
     CalibrationResult,
     CheckpointScore,
+    calibrate,
     group_agreement,
     read_cohort,
     write_calibration,
@@ -65,6 +63,7 @@ from manabot.tactics.matrix import (
 from manabot.tactics.play import (
     OpeningMainSkipped,
     Play,
+    build_position,
     build_worlds,
     commit,
     format_card_names,
@@ -75,22 +74,8 @@ from manabot.tactics.play import (
 )
 from manabot.tactics.position import Position, remaining_cards
 from manabot.tactics.proof import first_losing_step, tested_prefix
-from manabot.tactics.run import (
-    OpenCheckpoint,
-    PositionResult,
-    SuiteResult,
-    aggregate,
-    aggregate_by,
-    error_message,
-    position_result,
-)
-from manabot.tactics.score import (
-    DealResult,
-    legal_argmax,
-    score_worlds,
-)
+from manabot.tactics.run import aggregate, error_message
 from manabot.tactics.validation import OPENING_SEED_LIMIT
-from manabot.verify.text_observation import keep_opening_hands
 import managym
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -103,17 +88,6 @@ LIBRARY_ZONE = int(managym.ZoneEnum.LIBRARY)
 
 
 # -- Realistic 17Lands TLA deck shell construction ----------------------------
-
-
-@dataclass(frozen=True)
-class ShellVariant:
-    """One position with hero's 38-basic shell replaced by a real 17Lands TLA shell."""
-
-    entry: SuitePosition
-    position: Position
-    seed: int
-    filler: tuple[tuple[str, int], ...]
-    replaced_basics: int
 
 
 @cache
@@ -189,449 +163,101 @@ def build_shell_deck(position: Position) -> tuple[dict[str, int], Counter[str]]:
     return dict(new_hero), filler
 
 
-def build_position_with_bottom(
-    position: Position,
-    seed: int,
-    setup: managym.GameSetup,
-    *,
-    hero_bottom: Sequence[tuple[str, int]] = (),
-    villain_bottom: Sequence[tuple[str, int]] = (),
-) -> Play:
-    """Build a tactics root while parking extra cards on library bottom before prelude."""
-    env = managym.Env(seed=seed)
-    obs = keep_opening_hands(env, env.reset(setup)[0])
-    if (
-        obs.turn.turn_number != 1
-        or obs.turn.phase != managym.PhaseEnum.PRECOMBAT_MAIN
-        or obs.agent.player_index != HERO
-        or obs.action_space.action_space_type != managym.ActionSpaceEnum.PRIORITY
-    ):
-        raise OpeningMainSkipped(
-            f"{position.key}: deal {seed} skipped hero turn-one main priority"
+def split_hero_pool(row: PolicyRow) -> tuple[Counter[int], dict[str, object]]:
+    """Separate the disclosed pool, renumbering the remaining graph in native order."""
+    schema = dict(input_columns(row.card_frames))
+    packed = row.batch
+    pool: Counter[int] = Counter()
+    nodes = []
+    indices: dict[int, int] = {}
+    for index, node in enumerate(row.nodes):
+        kind = node["kind"], node["value"]
+        values = packed.values[node["value_start"] : node["value_end"]]
+        fields = dict(zip((field[0] for field in schema[kind]), values, strict=True))
+        # The native pool follows the last real zone in the one-based Object layout.
+        if (
+            fields.get("zone") == int(managym.ZoneEnum.COMMAND) + 2
+            and fields["viewer_owns"]
+        ):
+            pool[int(node["definition"])] += int(node["count"])
+            continue
+        indices[index] = len(nodes)
+        programs = packed.node_programs[node["program_start"] : node["program_end"]]
+        nodes.append(
+            (
+                kind,
+                node["definition"],
+                node["count"],
+                values.tobytes(),
+                programs.tobytes(),
+            )
         )
 
-    edit = managym.GameStateEdit
-    obs = env.edit_game_state([edit.clear_hand(HERO), edit.clear_hand(VILLAIN)])
-
-    place_edits: list[managym.GameStateEdit] = []
-    for name, count in hero_bottom:
-        for _ in range(count):
-            place_edits.append(
-                edit.move_card(HERO, name, to="library_bottom", zone="library")
-            )
-    for name, count in villain_bottom:
-        for _ in range(count):
-            place_edits.append(
-                edit.move_card(VILLAIN, name, to="library_bottom", zone="library")
-            )
-    if position.villain_hidden_cards is not None:
-        for name, count in position.villain_reserve().items():
-            for _ in range(count):
-                place_edits.append(
-                    edit.move_card(VILLAIN, name, to="library_bottom", zone="library")
-                )
-
-    placed_specs: dict[int, list[object]] = {HERO: [], VILLAIN: []}
-    attached_specs: list[tuple[int, object]] = []
-    for seat, authored in (
-        (HERO, position.setup.hero),
-        (VILLAIN, position.setup.villain),
-    ):
-        for name in authored.hand:
-            place_edits.append(edit.move_card(seat, name, to="hand", zone="library"))
-        for name in authored.graveyard:
-            place_edits.append(
-                edit.move_card(seat, name, to="graveyard", zone="library")
-            )
-        for name in authored.exile:
-            place_edits.append(edit.move_card(seat, name, to="exile", zone="library"))
-        for perm in authored.battlefield:
-            if perm.attached_to is not None:
-                attached_specs.append((seat, perm))
-                continue
-            controller = (
-                seat
-                if perm.controller is None
-                else (HERO if perm.controller == "hero" else VILLAIN)
-            )
-            place_edits.append(
-                edit.move_to_battlefield(
-                    seat,
-                    perm.name,
-                    zone="library",
-                    controller=controller if perm.controller is not None else None,
-                    ready=perm.ready,
-                    tapped=perm.tapped,
-                )
-            )
-            placed_specs[controller].append(perm)
-        for token in authored.tokens:
-            place_edits.append(
-                edit.create_token(
-                    token.key, seat, ready=token.ready, tapped=token.tapped
-                )
-            )
-            placed_specs[seat].append(token)
-        place_edits.append(edit.set_life(seat, authored.life))
-
-    if place_edits:
-        obs = env.edit_game_state(place_edits)
-
-    attr_edits: list[managym.GameStateEdit] = []
-    for seat, permanents in (
-        (HERO, obs.agent_permanents),
-        (VILLAIN, obs.opponent_permanents),
-    ):
-        for spec, perm in zip(placed_specs[seat], permanents, strict=True):
-            if spec.damage:  # type: ignore[attr-defined]
-                attr_edits.append(edit.set_damage(perm.id, spec.damage))  # type: ignore[attr-defined]
-            for kind, count in sorted(spec.counters.items()):  # type: ignore[attr-defined]
-                attr_edits.append(edit.set_counters(perm.id, kind, count))
-
-    attached_by_controller: dict[int, list[object]] = {HERO: [], VILLAIN: []}
-    counts_before = {
-        HERO: len(obs.agent_permanents),
-        VILLAIN: len(obs.opponent_permanents),
+    edges = row.edges.copy()
+    for field in ("source", "target"):
+        edges[field] = [indices[index] for index in edges[field]]
+    return pool, {
+        "nodes": nodes,
+        "edges": edges.tobytes(),
+        "tokens": packed.tokens.tobytes(),
+        "offsets": packed.program_offsets.tobytes(),
+        "actions": row.action_metadata.tobytes(),
+        "turn": indices[row.turn],
+        "holder": indices[row.holder],
+        "viewer": row.viewer,
     }
-    for seat, perm in attached_specs:
-        target = perm.attached_to  # type: ignore[attr-defined]
-        perms = (
-            obs.agent_permanents if target.side == "hero" else obs.opponent_permanents
-        )
-        matches = [p.id for p in perms if p.characteristics.name == target.card]
-        host_id = matches[target.index]
-        controller = (
-            seat
-            if perm.controller is None  # type: ignore[attr-defined]
-            else (HERO if perm.controller == "hero" else VILLAIN)  # type: ignore[attr-defined]
-        )
-        attr_edits.append(
-            edit.move_to_battlefield(
-                seat,
-                perm.name,  # type: ignore[attr-defined]
-                zone="library",
-                controller=controller if perm.controller is not None else None,  # type: ignore[attr-defined]
-                ready=perm.ready,  # type: ignore[attr-defined]
-                tapped=perm.tapped,  # type: ignore[attr-defined]
-                attached_to=host_id,
+
+
+def assert_decklist_only_diff(original: Play, shell: Play, key: str) -> None:
+    """Only the identities and multiplicities in hero's remaining deck can change."""
+    for frames in (False, True):
+        space = PolicySpace(card_frames=frames)
+        before, board = split_hero_pool(space.encode(original.env).inputs[0])
+        after, modified = split_hero_pool(space.encode(shell.env).inputs[0])
+        if before == after or before.total() != after.total():
+            raise ValueError(f"{key}: expected a different hero pool of equal size")
+        if changed := [field for field in board if board[field] != modified[field]]:
+            raise ValueError(
+                f"{key}: shell changed policy input outside hero pool: {changed}"
             )
-        )
-        attached_by_controller[controller].append(perm)
-
-    if attr_edits:
-        obs = env.edit_game_state(attr_edits)
-
-    aura_attrs: list[managym.GameStateEdit] = []
-    for seat, permanents in (
-        (HERO, obs.agent_permanents[counts_before[HERO] :]),
-        (VILLAIN, obs.opponent_permanents[counts_before[VILLAIN] :]),
-    ):
-        for spec, perm in zip(attached_by_controller[seat], permanents, strict=True):
-            if spec.damage:  # type: ignore[attr-defined]
-                aura_attrs.append(edit.set_damage(perm.id, spec.damage))  # type: ignore[attr-defined]
-            for kind, count in sorted(spec.counters.items()):  # type: ignore[attr-defined]
-                aura_attrs.append(edit.set_counters(perm.id, kind, count))
-    if aura_attrs:
-        obs = env.edit_game_state(aura_attrs)
-
-    play = Play(env, obs)
-    if len(obs.action_space.actions) == 1:
-        play = replace(play, obs=env.step(0)[0])
-    play = play_line(play, position, position.prelude)
-    if play.obs.game_over or play.obs.agent.player_index != HERO:
-        raise ValueError(f"{position.key}: prelude did not stop at live hero decision")
-    return replace(play, line=())
 
 
-def build_shell_worlds(
-    variant: ShellVariant, setup: managym.GameSetup
-) -> tuple[Play, ...]:
-    """Build single-world or multi-world `playing_around` roots for a `ShellVariant`."""
-    root = build_position_with_bottom(
-        variant.position,
-        variant.seed,
-        setup,
-        hero_bottom=variant.filler,
-    )
-    if variant.position.villain_hidden_cards is None:
-        return (root,)
-    edit = managym.GameStateEdit
-    worlds: list[Play] = []
-    for hand in variant.position.worlds:
-        env = root.env.clone_env()
-        obs = env.edit_game_state(
-            [edit.move_card(VILLAIN, name, to="hand", zone="library") for name in hand]
-        )
-        worlds.append(Play(env, obs, root_hand=hand))
-    return tuple(worlds)
-
-
-def assert_decklist_only_diff(
-    space: ObservationSpace,
-    orig_obs: managym.Observation,
-    shell_obs: managym.Observation,
-    key: str,
-) -> None:
-    """Assert that every encoded policy table except `decklists` is invariant.
-
-    Allows `events` to differ only in opaque object-id numbering while keeping
-    identical event types, controllers, zones, kinds, and amounts.
-    """
-    orig_tables = encode_policy_batch(space, [orig_obs]).tables()
-    shell_tables = encode_policy_batch(space, [shell_obs]).tables()
-    if orig_tables.keys() != shell_tables.keys():
-        raise ValueError(f"{key}: encoded observation table keys diverged")
-    changed = [
-        name for name in sorted(orig_tables) if orig_tables[name] != shell_tables[name]
-    ]
-    unexpected = [name for name in changed if name not in ("decklists", "events")]
-    if unexpected or "decklists" not in changed:
-        raise ValueError(
-            f"{key}: expected only decklists (and opaque event ids) to change, got {changed}"
-        )
-    if "events" in changed:
-        ev_keys = (
-            "event_type",
-            "controller_id",
-            "from_zone",
-            "to_zone",
-            "source_kind",
-            "target_kind",
-            "amount",
-        )
-        orig_ev = [
-            tuple(e[k] for k in ev_keys)
-            for e in json.loads(orig_obs.toJSON())["recent_events"]
-        ]
-        shell_ev = [
-            tuple(e[k] for k in ev_keys)
-            for e in json.loads(shell_obs.toJSON())["recent_events"]
-        ]
-        if orig_ev != shell_ev:
-            raise ValueError(f"{key}: recent_events structure diverged under shell")
-
-
-def prepare_shell_variants(suite: Suite) -> tuple[ShellVariant, ...]:
-    """Build and verify realistic 17Lands TLA shells for every position in `suite`.
-
-    Verifies for every position that:
-    1. Every encoded policy-input table except `decklists` is byte-identical
-       between the authored 38-basic root and the realistic 17Lands shell root
-       (and `decklists` changes).
-    2. The authored `win` line still solves the first world on the chosen seed.
-    """
-    space = ObservationSpace(ObservationConfig())
-    variants: list[ShellVariant] = []
+def prepare_shell_variants(suite: Suite) -> Suite:
+    """Verify every world's policy input and replay the win on the first world."""
+    variants: list[SuitePosition] = []
     for entry in suite.positions:
         orig = entry.position
-        orig_root = build_worlds(orig, entry.admission.seed, matchup(orig))[0]
-
+        originals = build_worlds(orig, entry.seed, matchup(orig))
         new_hero, filler = build_shell_deck(orig)
         shell_pos = orig.model_copy(
             update={"decks": orig.decks.model_copy(update={"hero": new_hero})}
         )
-        filler_items = tuple(sorted(filler.items()))
+        bottom = tuple((HERO, card) for card in sorted(filler.elements()))
         setup = matchup(shell_pos)
 
-        # Prefer the exact admitted seed; fall back only on OpeningMainSkipped.
-        candidate_seeds = [entry.admission.seed] + [
-            s for s in range(OPENING_SEED_LIMIT) if s != entry.admission.seed
+        # Prefer the exact admitted seed. Only an opening skip permits a redeal.
+        candidate_seeds = [entry.seed] + [
+            s for s in range(OPENING_SEED_LIMIT) if s != entry.seed
         ]
-        chosen_seed: int | None = None
         for seed in candidate_seeds:
             try:
-                variant = ShellVariant(
-                    entry=entry,
-                    position=shell_pos,
-                    seed=seed,
-                    filler=filler_items,
-                    replaced_basics=sum(filler.values()),
-                )
-                worlds = build_shell_worlds(variant, setup)
+                worlds = build_worlds(shell_pos, seed, setup, bottom=bottom)
             except OpeningMainSkipped:
                 continue
-            assert_decklist_only_diff(space, orig_root.obs, worlds[0].obs, orig.key)
+            for original, shell in zip(originals, worlds, strict=True):
+                assert_decklist_only_diff(original, shell, orig.key)
             win_end = play_line(worlds[0].fork(), shell_pos, shell_pos.win)
             if not solved(win_end, shell_pos):
                 raise ValueError(
                     f"{orig.key}: authored win line failed under realistic TLA shell"
                 )
-            chosen_seed = seed
-            variants.append(variant)
+            variants.append(SuitePosition(shell_pos, seed, entry.band, bottom))
             break
-        if chosen_seed is None:
+        else:
             raise ValueError(
                 f"{orig.key}: no eligible deal seed found for realistic TLA shell"
             )
-    return tuple(variants)
-
-
-# -- Shell ablation worker pool -----------------------------------------------
-
-
-def score_shell_entry(variant: ShellVariant, player: OpenCheckpoint) -> PositionResult:
-    position = variant.position
-    try:
-        space = player.policy.observation_space
-        if (
-            player.policy.config.decision_memory != "none"
-            or space.config.max_decision_records
-            or space.config.decision_memory_include_own
-        ):
-            raise ValueError("tactics requires a checkpoint without decision memory")
-        setup = matchup(position)
-        validate_agent_setup(player.policy, setup)
-
-        def greedy(_env: managym.Env, obs: managym.Observation) -> int:
-            batch = encode_policy_batch(space, [obs])
-            return legal_argmax(
-                player.inference.infer(batch).logits[0], batch.action_counts[0]
-            )
-
-        worlds = build_shell_worlds(variant, setup)
-        ended = score_worlds(worlds, position, greedy, Search(NODE_LIMIT))
-        lost = [play for play in ended if not solved(play, position)]
-        deal = DealResult(
-            variant.seed,
-            not lost,
-            (lost[0] if lost else ended[0]).line,
-            tuple(play.root_hand for play in lost if play.root_hand),
-        )
-        return position_result(variant.entry, deals=(deal,))
-    except (ValueError, RuntimeError, OSError) as error:
-        return position_result(variant.entry, failed=error_message(error))
-
-
-def shell_score_worker(
-    connection: Connection, backend_name: BackendName, subset: str
-) -> None:
-    """Score `(checkpoint_path, position_key, seed, hero_deck, filler)` jobs."""
-    from manabot.backends import resolve
-
-    suite = load_suite(SUITE_ROOT, subset)  # type: ignore[arg-type]
-    by_key = {entry.position.key: entry for entry in suite.positions}
-    opened: tuple[Path, OpenCheckpoint | str] | None = None
-    scope = ExitStack()
-    try:
-        while True:
-            try:
-                solver_str, key, seed, hero_deck, filler = connection.recv()
-            except EOFError:
-                return
-            solver = Path(solver_str)
-            entry = by_key[key]
-            shell_pos = entry.position.model_copy(
-                update={
-                    "decks": entry.position.decks.model_copy(update={"hero": hero_deck})
-                }
-            )
-            variant = ShellVariant(
-                entry=entry,
-                position=shell_pos,
-                seed=seed,
-                filler=filler,
-                replaced_basics=sum(count for _, count in filler),
-            )
-            if opened is None or opened[0] != solver:
-                scope.close()
-                try:
-                    policy, _space = resolve(backend_name).load_policy(solver)
-                    inference = scope.enter_context(policy.inference_scope())
-                    opened = (solver, OpenCheckpoint(policy, inference))
-                except Exception as error:
-                    scope.close()
-                    opened = (solver, error_message(error))
-            player = opened[1]
-            if isinstance(player, str):
-                connection.send(position_result(variant.entry, failed=player))
-            else:
-                connection.send(score_shell_entry(variant, player))
-    finally:
-        scope.close()
-
-
-def score_shell_cohort(
-    suite: Suite,
-    variants: tuple[ShellVariant, ...],
-    cohort_path: Path,
-    *,
-    workers: int,
-    backend: BackendName = "torch",
-) -> CalibrationResult:
-    """Score every cohort checkpoint on the realistic TLA shell variants."""
-    cohort = read_cohort(cohort_path)
-    checkpoints = [cohort_path.parent / row.checkpoint for row in cohort]
-    digests = [file_sha256(path) for path in checkpoints]
-    jobs = [(path, variant) for path in checkpoints for variant in variants]
-    payloads = [
-        (
-            str(path),
-            variant.entry.position.key,
-            variant.seed,
-            variant.position.decks.hero,
-            variant.filler,
-        )
-        for path, variant in jobs
-    ]
-
-    results: dict[int, PositionResult] = {}
-    queue = deque(range(len(jobs)))
-    running: dict[Connection, int] = {}
-
-    def dispatch(connection: Connection) -> None:
-        if not queue:
-            return
-        index = queue.popleft()
-        try:
-            connection.send(payloads[index])
-        except OSError:
-            queue.appendleft(index)
-            return
-        running[connection] = index
-
-    with ExitStack() as stack:
-        for _ in range(min(workers, len(jobs))):
-            child = ChildProcess(
-                "experiments.tactics_recalibration:shell_score_worker",
-                (backend, suite.subset),
-            )
-            stack.callback(child.close)
-            dispatch(child.connection)
-        while running:
-            for connection in wait(list(running)):
-                index = running.pop(connection)
-                try:
-                    results[index] = connection.recv()
-                except (EOFError, OSError):
-                    results[index] = position_result(
-                        jobs[index][1].entry,
-                        failed="shell worker exited before reporting this position",
-                    )
-                    continue
-                dispatch(connection)
-
-    ordered = iter(results[i] for i in range(len(jobs)))
-    rows: list[CheckpointScore] = []
-    for row, path, digest in zip(cohort, checkpoints, digests, strict=True):
-        pos_rows = tuple(next(ordered) for _ in variants)
-        suite_result = SuiteResult(
-            identity=f"tla-shell:{suite.identity}",
-            solver=f"checkpoint:{path}",
-            checkpoint_sha256=digest,
-            backend=backend,
-            positions=pos_rows,
-            categories=aggregate_by(pos_rows, lambda r: r.category),
-            bands=aggregate_by(pos_rows, lambda r: r.band),
-            overall=aggregate(pos_rows),
-            subset=suite.subset,
-        )
-        rows.append(CheckpointScore(row, suite_result))
-
-    groups = tuple(
-        group_agreement(name, tuple(group))
-        for name, group in groupby(rows, key=lambda r: r.checkpoint.group)
-    )
-    return CalibrationResult(f"tla-shell:{suite.identity}", tuple(rows), groups)
+    return Suite(f"tla-shell:{suite.identity}", tuple(variants), suite.subset)
 
 
 # -- Single-world non-land-draw probe -----------------------------------------
@@ -678,7 +304,7 @@ def classify_single_world_targets(
         pos = entry.position
         if pos.villain_hidden_cards is not None:
             continue
-        root = build_position_with_bottom(pos, entry.admission.seed, matchup(pos))
+        root = build_position(pos, entry.seed, matchup(pos))
         v_hand = root.obs.opponent.zone_counts[HAND_ZONE]
         turn = root.obs.turn.turn_number
         if v_hand > 0:
@@ -707,16 +333,14 @@ def run_single_non_land_pair(
     try:
         # Park candidate on library_bottom during prelude so prelude never breaks
         # on villain instant priority stops (fixing the 592 unmeasured pairs).
-        candidate_seeds = [entry.admission.seed] + [
-            s for s in range(OPENING_SEED_LIMIT) if s != entry.admission.seed
+        candidate_seeds = [entry.seed] + [
+            s for s in range(OPENING_SEED_LIMIT) if s != entry.seed
         ]
         root: Play | None = None
         chosen_seed: int | None = None
         for seed in candidate_seeds:
             try:
-                root = build_position_with_bottom(
-                    widened, seed, setup, villain_bottom=((card, 1),)
-                )
+                root = build_position(widened, seed, setup, bottom=((VILLAIN, card),))
                 chosen_seed = seed
                 break
             except OpeningMainSkipped:
@@ -739,8 +363,8 @@ def run_single_non_land_pair(
                 if "suspended choices" not in str(exc) or not widened.prelude:
                     raise
                 pre_pos = widened.model_copy(update={"prelude": widened.prelude[:-1]})
-                pre_root = build_position_with_bottom(
-                    pre_pos, chosen_seed, setup, villain_bottom=((card, 1),)
+                pre_root = build_position(
+                    pre_pos, chosen_seed, setup, bottom=((VILLAIN, card),)
                 )
                 obs = pre_root.env.edit_game_state(swap_edits)
                 replayed = play_line(
@@ -1146,13 +770,11 @@ def run_shell_ablation(
     authored: CalibrationResult | None = None,
 ) -> dict[str, object]:
     t0 = perf_counter()
-    variants = prepare_shell_variants(suite)
-    shell_cal = score_shell_cohort(
-        suite, variants, cohort_path, workers=workers, backend=backend
-    )
+    shell = prepare_shell_variants(suite)
+    shell_cal = calibrate(shell, cohort_path, workers=workers, backend=backend)
     write_calibration(out / "calibration-tla-shell", shell_cal)
     shell_matrix = MatrixResult(
-        suite_identity=f"tla-shell:{suite.identity}",
+        suite_identity=shell.identity,
         subset=suite.subset,
         categories=tuple(sorted({e.position.category for e in suite.positions})),
         rows=tuple(
@@ -1165,19 +787,23 @@ def run_shell_ablation(
     payload: dict[str, object] = {
         "suite_identity": suite.identity,
         "elapsed_seconds": round(perf_counter() - t0, 2),
-        "positions": len(variants),
+        "positions": len(shell.positions),
+        "verdict": shell_cal.verdict,
         "seed_changes": [
             {
-                "position": v.entry.position.key,
-                "authored_seed": v.entry.admission.seed,
-                "shell_seed": v.seed,
+                "position": entry.position.key,
+                "authored_seed": entry.seed,
+                "shell_seed": variant.seed,
             }
-            for v in variants
-            if v.seed != v.entry.admission.seed
+            for entry, variant in zip(suite.positions, shell.positions, strict=True)
+            if variant.seed != entry.seed
         ],
         "shell_groups": [asdict(g) for g in shell_cal.groups],
     }
-    if authored is not None:
+    if authored is not None and "incomplete" not in (
+        authored.verdict,
+        shell_cal.verdict,
+    ):
         payload["comparison"] = summarize_shell_comparison(authored, shell_cal)
     atomic_json(out / "shell_ablation.json", payload)
     return payload
@@ -1212,8 +838,11 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "smoke":
         t0 = perf_counter()
-        variants = prepare_shell_variants(suite)
-        seed_changes = sum(v.seed != v.entry.admission.seed for v in variants)
+        shell = prepare_shell_variants(suite)
+        seed_changes = sum(
+            entry.seed != variant.seed
+            for entry, variant in zip(suite.positions, shell.positions, strict=True)
+        )
         probe = run_non_land_probe(
             suite, workers=args.workers, max_positions=2, max_cards=4
         )
@@ -1222,7 +851,7 @@ def main(argv: list[str] | None = None) -> int:
                 {
                     "suite_identity": suite.identity,
                     "tla_positions": len(suite.positions),
-                    "shell_variants_verified": len(variants),
+                    "shell_variants_verified": len(shell.positions),
                     "shell_seed_changes": seed_changes,
                     "probe_smoke": {
                         "total_pairs": probe["total_pairs"],
@@ -1256,7 +885,7 @@ def main(argv: list[str] | None = None) -> int:
             backend=args.backend,
         )
         print(json.dumps(summary, indent=2))
-        return 0
+        return int(summary["verdict"] == "incomplete")
 
     if args.command == "non-land-probe":
         result = run_non_land_probe(
@@ -1322,7 +951,10 @@ def main(argv: list[str] | None = None) -> int:
                 },
             },
         )
-        return 0 if (cal.verdict != "incomplete" and not probe_result["errors"]) else 1
+        return int(
+            "incomplete" in (cal.verdict, shell_summary["verdict"])
+            or bool(probe_result["errors"])
+        )
 
     return 1
 

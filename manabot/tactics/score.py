@@ -11,15 +11,16 @@ import numpy as np
 
 from manabot.belief.deck_belief import UniformDeckBelief
 from manabot.belief.state import ViewerHistory
-from manabot.env.observation import encode_policy_batch, shared_space
 from manabot.model.world import validate_agent_setup
-from manabot.policy.protocol import BackendPolicy, InferenceScope
+from manabot.policy.inference import PolicyEvaluator
 from manabot.sim.anchors import RandomMatchupPlayer
 from manabot.sim.heuristic import HeuristicPlayer
+from manabot.sim.player import encode_decisions
 from manabot.sim.search.deck_worlds import closed_flat_mc_scores
 from manabot.tactics.adversary import NODE_LIMIT, Search, adversary, refute
 from manabot.tactics.choices import HERO, PlayedAction, PositionError
 from manabot.tactics.play import (
+    LibraryBottom,
     Play,
     Solver,
     build_worlds,
@@ -27,7 +28,6 @@ from manabot.tactics.play import (
     deck_issues,
     finished,
     hero_view_key,
-    matchup,
     solved,
     suite_format,
 )
@@ -99,8 +99,9 @@ def score_deal(
     solver: Solver,
     *,
     node_limit: int = NODE_LIMIT,
+    bottom: LibraryBottom = (),
 ) -> DealResult:
-    worlds = build_worlds(position, seed, setup)
+    worlds = build_worlds(position, seed, setup, bottom=bottom)
     ended = score_worlds(worlds, position, solver, Search(node_limit))
     lost = [play for play in ended if not solved(play, position)]
     return DealResult(
@@ -231,27 +232,14 @@ def legal_argmax(logits: np.ndarray, legal: int) -> int:
     return int(offered.argmax())
 
 
-def score_checkpoint(
-    position: Position, seed: int, policy: BackendPolicy, inference: InferenceScope
-) -> DealResult:
-    """Play the checkpoint greedily as hero inside the caller's inference scope.
+def checkpoint_solver(evaluator: PolicyEvaluator, setup: managym.GameSetup) -> Solver:
+    """Admit both decks once and choose greedily from every live hero offer."""
+    validate_agent_setup(evaluator.policy, setup)
+    space = evaluator.policy.observation_space
 
-    Entering a scope caches the card programs, so a caller scoring many
-    positions holds one scope for all of them. Non-finite legal logits raise.
-    """
-    space = policy.observation_space
-    if (
-        policy.config.decision_memory != "none"
-        or space.config.max_decision_records
-        or space.config.decision_memory_include_own
-    ):
-        raise ValueError("tactics requires a checkpoint without decision memory")
-    setup = matchup(position)
-    validate_agent_setup(policy, setup)
-    evaluation_space = shared_space(space, seat_mana=True)
+    def greedy(env: managym.Env, _obs: managym.Observation) -> int:
+        rows = encode_decisions(space, [env])
+        logits = evaluator(evaluator.prepare(rows))
+        return legal_argmax(logits[0], rows.inputs[0].action_count)
 
-    def greedy(_env: managym.Env, obs: managym.Observation) -> int:
-        batch = encode_policy_batch(evaluation_space, [obs])
-        return legal_argmax(inference.infer(batch).logits[0], batch.action_counts[0])
-
-    return score_deal(position, seed, setup, greedy)
+    return greedy

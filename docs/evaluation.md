@@ -1325,7 +1325,7 @@ it); backend selection lives in `scripts/run_value_lens.py`.
 
 ## Tactics suite
 
-The tactics suite (`manabot.tactics`) gives a CPU competency readout on
+The tactics suite (`manabot.tactics`) measures play on
 115 win-or-lose tactical positions across eleven categories, with at least
 ten positions in each. Every admitted position has a two-sided proof. In the ten
 single-world categories, any unseen villain cards are basic lands whose identities
@@ -1394,7 +1394,9 @@ uv run python -m manabot.tactics score \
 
 The command prints and writes `report.md` (header, category table, difficulty
 band table, and one row per position) and action-level `results.json` under
-`--out`. Excerpt from scoring the retained `w160l8` checkpoint at update 2000:
+`--out`. The example below comes from the retained `w160l8` checkpoint at
+update 2000. Use v0.3.4 to score the original MTG-680 v11 cohort. The current
+scorer accepts the same checkpoints as the live policy evaluator.
 
 ```markdown
 # Tactics suite
@@ -1430,11 +1432,11 @@ baseline with the same command. `random` plays 32 seeded trials per position
 and reports solved trials over all trials; the other solvers play once.
 `flat_mc` is closed-decklist flat Monte Carlo (8 sampled decks × 32 rollouts
 per decision under `UniformDeckBelief`) and is far slower than the others.
-`--workers` defaults to `4` CPU `ChildProcess` workers. Each takes the next
-unscored position when it finishes one, loads a checkpoint and enters one
-inference scope on it once, and chooses greedily by argmax over legal actions. `--backend {torch,mlx}` (default
-`torch`) chooses the float32 CPU backend that opens checkpoints; the report
-header names it after `CPU`.
+`--workers` defaults to four child processes. Each worker holds one checkpoint
+and reuses its cached card programs across positions. At each hero decision
+it reads the live board and chooses the legal action with the highest logit.
+The default `--backend torch` runs on CPU. Use `--backend mlx` for Metal on
+Apple Silicon. Both use float32. The report names the device and backend.
 
 - **Refuting villain and conversion.** The checkpoint plays hero greedily
   against a villain that never gives the game away. On single-world
@@ -1461,10 +1463,10 @@ header names it after `CPU`.
   and the solver observes the position with closed decklists. Whenever worlds
   share the same canonical hero view, the solver is
   called once and its chosen action index is applied to every world in that
-  belief. The checkpoint reads native `recent_events`. Event batch boundaries
+  belief. Scoring and the search for trap refutations and unintended wins
+  include `recent_events` when grouping hero views. Event batch boundaries
   can reveal that the opponent had a priority stop, so the win and allowed
-  prefixes must work even without those batches. Scoring and the search for
-  trap refutations and unintended wins include them. If no information-set
+  prefixes must work even without those batches. If no information-set
   strategy wins from the current belief, villain plays the
   proved belief refutation — concealing the hidden card whenever concealing
   refutes hero's play; otherwise each world uses its single-world refuting
@@ -1489,9 +1491,9 @@ header names it after `CPU`.
 - **Failures and exclusions.** Card/deck admission failures, capacity failures,
   non-finite legal logits, or a score-time villain search exceeding the admission node budget mark that
   position `failed` rather than a tactical miss, exclude it from category and
-  band means, list it in the report header, and exit non-zero. Belief and
-  decision-memory checkpoints are reported as unsupported because injected
-  positions clear prior history. Any position missing from
+  band means, list it in the report header, and exit non-zero. Scoring requires
+  all legal offers even if a checkpoint allowed a truncated action list during
+  training. Any position missing from
   `manabot/tactics/admitted.json` or carrying a stale digest is refused.
 
 ### Author and validate positions
@@ -1773,7 +1775,7 @@ JSON file's directory. Labels must be unique. Each model group needs unique
 updates, including update 0 and at least one later update.
 
 `calibrate` loads the admissions once (filtered by `--subset`, default `all`)
-and scores each checkpoint with the same CPU scorer and villain as `score`.
+and scores each checkpoint with the same scorer and villain as `score`.
 One pool of `--workers` children (default four) scores every checkpoint in
 cohort order, and `--backend` works as for `score`. It writes `results.json` with checkpoint
 digests and action-level scores and `report.md` with the comparison. Spearman

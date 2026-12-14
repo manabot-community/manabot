@@ -1,4 +1,5 @@
 from collections import Counter
+from dataclasses import replace
 import json
 from pathlib import Path
 from unittest.mock import Mock
@@ -9,12 +10,14 @@ from manabot.tactics.__main__ import main
 from manabot.tactics.admission import (
     INDEX_NAME,
     SUITE_ROOT,
+    Suite,
     load_suite,
     position_digest,
     read_index,
     record_admissions,
 )
 from manabot.tactics.ladder import Ladder, SolveCount
+from manabot.tactics.play import build_worlds, matchup
 from manabot.tactics.position import (
     CardChoice,
     Decks,
@@ -23,7 +26,7 @@ from manabot.tactics.position import (
     read_position,
 )
 from manabot.tactics.proof import prove
-from manabot.tactics.run import score_suites
+from manabot.tactics.run import render_report, score_suites
 from manabot.tactics.validation import Validation, review, validate
 import managym
 
@@ -254,6 +257,141 @@ def test_cli_admits_and_scores_in_two_workers_with_repeatable_output(
         load_suite(root)
 
 
+@pytest.fixture
+def tactics_suite() -> Suite:
+    suite = load_suite(SUITE_ROOT, "tla")
+    keys = {"lethal/burn_the_blocker", "playing_around/pay_for_the_counter"}
+    return replace(
+        suite, positions=tuple(e for e in suite.positions if e.position.key in keys)
+    )
+
+
+@pytest.fixture
+def tactics_policy():
+    import torch
+
+    from manabot.backends.torch.scene_policy import ScenePolicy
+    from manabot.policy.config import PolicyConfig
+
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(15)
+        return ScenePolicy.from_config(
+            PolicyConfig(width=16, heads=2, depth=1, card_frames=True)
+        )
+
+
+def test_checkpoint_worker_admits_each_deal_and_recovers_after_v11(
+    tmp_path: Path, tactics_suite: Suite, tactics_policy
+) -> None:
+    from manabot.backends.torch.checkpoint import save_policy
+
+    first, second = tactics_suite.positions
+    path = tmp_path / "bound.safetensors"
+    save_policy(
+        tactics_policy,
+        tactics_policy.observation_space,
+        path,
+        player_configs=matchup(first.position),
+    )
+    legacy = Path("tests/fixtures/pinned_pilot/v11/pilot.safetensors")
+    refused, scored = score_suites(tactics_suite, (legacy, path), workers=1)
+    assert refused.overall is None
+    assert all(row.failed and "v0.3.4" in row.failed for row in refused.positions)
+    assert scored.overall and scored.overall.trials == 1
+    assert "CPU (torch)" in render_report(scored)
+    accepted, rejected = scored.positions
+    (deal,) = accepted.deals
+    assert deal.seed == first.seed and deal.line
+    assert rejected.position == second.position.key
+    assert rejected.failed and "checkpoint setup differs" in rejected.failed
+    assert rejected.rate is None
+
+
+def test_shell_ablation_keeps_offers_and_detects_a_changed_board(
+    tactics_suite: Suite,
+) -> None:
+    from experiments.tactics_recalibration import (
+        assert_decklist_only_diff,
+        prepare_shell_variants,
+    )
+
+    shell = prepare_shell_variants(tactics_suite)
+    original, variant = tactics_suite.positions[0], shell.positions[0]
+    assert shell.identity == f"tla-shell:{tactics_suite.identity}"
+    assert variant.bottom
+    (root,) = build_worlds(original.position, original.seed, matchup(original.position))
+    (changed,) = build_worlds(
+        variant.position, variant.seed, matchup(variant.position), bottom=variant.bottom
+    )
+    with pytest.raises(ValueError, match="different hero pool"):
+        assert_decklist_only_diff(root, root, original.position.key)
+    changed.env.edit_game_state([managym.GameStateEdit.set_life(0, 1)])
+    with pytest.raises(ValueError, match="outside hero pool"):
+        assert_decklist_only_diff(root, changed, original.position.key)
+
+
+def test_shell_calibration_excludes_truncated_decisions(
+    tmp_path: Path, tactics_suite: Suite
+) -> None:
+    from experiments.tactics_recalibration import run_shell_ablation
+    from manabot.backends.torch.checkpoint import save_policy
+    from manabot.backends.torch.scene_policy import ScenePolicy
+    from manabot.env.decision_settings import DecisionSettings
+    from manabot.policy.config import PolicyConfig
+    from manabot.policy.rows import PolicySpace
+
+    space = PolicySpace(DecisionSettings(max_actions=1, action_overflow="first-legal"))
+    agent = ScenePolicy.from_config(
+        PolicyConfig(width=16, heads=2, depth=1), space=space
+    )
+    path = tmp_path / "prefix.safetensors"
+    save_policy(agent, space, path, player_configs=None)
+    cohort = tmp_path / "cohort.json"
+    cohort.write_text(
+        json.dumps(
+            [
+                dict(
+                    label=name,
+                    group="tiny",
+                    update=i,
+                    checkpoint=name,
+                    held_out_win_rate=0.5,
+                )
+                for i, name in enumerate((path.name, "missing.safetensors"))
+            ]
+        )
+    )
+    summary = run_shell_ablation(
+        tactics_suite, cohort, tmp_path, workers=1, backend="torch"
+    )
+    assert summary["verdict"] == "incomplete"
+    report = (tmp_path / "calibration-tla-shell/report.md").read_text()
+    assert "cannot represent the complete legal offers" in report
+    assert "FileNotFoundError" in report
+
+
+def test_shell_checkpoint_lines_agree_on_torch_and_metal(
+    tmp_path: Path, tactics_suite: Suite, tactics_policy
+) -> None:
+    from experiments.tactics_recalibration import prepare_shell_variants
+    from manabot.backends.inference import mlx_available
+    from manabot.backends.torch.checkpoint import save_policy
+
+    if not mlx_available():
+        pytest.skip("requires MLX and Metal")
+    shell = prepare_shell_variants(tactics_suite)
+    path = tmp_path / "policy.safetensors"
+    save_policy(
+        tactics_policy, tactics_policy.observation_space, path, player_configs=None
+    )
+    (cpu,) = score_suites(shell, (path,), workers=1)
+    (metal,) = score_suites(shell, (path,), workers=1, backend="mlx")
+    assert not cpu.failures
+    assert cpu.overall and cpu.overall.trials == 2
+    assert metal.positions == cpu.positions
+    assert "Metal (mlx)" in render_report(metal)
+
+
 def test_checked_in_admissions_bind_current_positions_and_replay_wins() -> None:
     launch = load_suite(SUITE_ROOT, "tla-launch")
     assert len(launch.positions) == 40
@@ -271,8 +409,11 @@ def test_checked_in_admissions_bind_current_positions_and_replay_wins() -> None:
     assert hidden >= 10
     assert len(categories) == 10
     assert min(categories.values()) >= 10
+    index = read_index(SUITE_ROOT / INDEX_NAME)
     for entry in suite.positions:
-        assert entry.admission.digest == position_digest(entry.position)
+        admission = index.positions[entry.position.key]
+        assert admission.digest == position_digest(entry.position)
+        assert (entry.seed, entry.band) == (admission.seed, admission.band)
 
 
 def test_admission_identity_uses_referenced_definitions(
