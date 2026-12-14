@@ -1627,3 +1627,16 @@ fn shifting_ceratops_grants_a_chosen_keyword() {
     let k = keywords(&s, ceratops);
     assert!(k.has(Keyword::Reach) ^ k.has(Keyword::Trample) ^ k.has(Keyword::Haste));
 }
+
+/// With no card in hand, Rotting Regisaur's upkeep discard does nothing.
+#[test]
+fn rotting_regisaur_with_an_empty_hand_discards_nothing() {
+    use crate::support::{game::five_color_setup, play::resolve_everything};
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+    let mut s = five_color_setup(&["Rotting Regisaur"]);
+    s.force_permanent_on_battlefield(0, "Rotting Regisaur");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    resolve_everything(&mut s);
+    s.assert_zone_size(0, ZoneType::Graveyard, 0);
+}

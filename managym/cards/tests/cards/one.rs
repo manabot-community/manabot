@@ -709,13 +709,20 @@ fn bring_the_ending_skips_the_payment_offer_when_corrupted() {
 }
 
 fn gleeful_demolition(owner_of_artifact: usize) -> crate::support::game::Scenario {
+    gleeful_demolition_of(owner_of_artifact, "Sol Ring")
+}
+
+fn gleeful_demolition_of(
+    owner_of_artifact: usize,
+    artifact: &str,
+) -> crate::support::game::Scenario {
     use crate::support::{
         game::five_color_setup,
         play::{cast, resolve_everything, spend_colorless},
     };
     use managym::state::game_object::Target;
-    let mut s = five_color_setup(&["Gleeful Demolition", "Sol Ring"]);
-    let ring = s.force_permanent_on_battlefield(owner_of_artifact, "Sol Ring");
+    let mut s = five_color_setup(&["Gleeful Demolition", artifact]);
+    let ring = s.force_permanent_on_battlefield(owner_of_artifact, artifact);
     cast(&mut s, "Gleeful Demolition");
     assert!(s.choose_target(Target::Permanent(ring)));
     spend_colorless(&mut s);
@@ -737,5 +744,22 @@ fn gleeful_demolition_makes_goblins_only_for_your_artifact() {
         s.battlefield_permanents_named(0, "Phyrexian Goblin Token")
             .len(),
         0
+    );
+}
+
+/// An indestructible artifact survives, but the Goblins still come: the card
+/// asks only whether you controlled it, not whether it was destroyed.
+#[test]
+fn gleeful_demolition_cannot_destroy_an_indestructible_artifact() {
+    let s = gleeful_demolition_of(0, "Darksteel Colossus");
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Darksteel Colossus")
+            .len(),
+        1
+    );
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Phyrexian Goblin Token")
+            .len(),
+        3
     );
 }

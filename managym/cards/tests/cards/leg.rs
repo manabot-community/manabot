@@ -349,3 +349,19 @@ fn karakas_returns_only_a_legendary_creature() {
     assert_eq!(zone_of(&s, alesha_card), Some(ZoneType::Hand));
     assert!(tapped(&s, land));
 }
+
+/// Karakas taps for {W} only: it pays a white spell and not a black one.
+#[test]
+fn karakas_taps_for_white_mana() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        play::castable,
+    };
+    for (spell, expect) in [("Healer's Hawk", true), ("Typhoid Rats", false)] {
+        let mut s = five_color_setup(&["Karakas", spell]);
+        s.force_permanent_on_battlefield(0, "Karakas");
+        s.set_player_mana_pool(0, "0");
+        let id = move_to_hand(&mut s, spell);
+        assert_eq!(castable(&mut s, id), expect, "{spell}");
+    }
+}
