@@ -30,9 +30,10 @@ SNAPSHOT = ROOT / "tests/public_api.json"
 RECORD = "uv run python scripts/public_api.py record"
 PUBLIC_MODULES = (
     "manabot.infra.config",
-    "manabot.env.observation",
+    "manabot.env.decision_settings",
     "manabot.env.match",
-    "manabot.env.memory_store",
+    "manabot.policy.config",
+    "manabot.policy.rows",
     "manabot.training.decks",
     "manabot.backends.torch.policy",
     "manabot.backends.torch.checkpoint",
@@ -50,8 +51,6 @@ NATIVE_STUBS = {
 }
 OPAQUE_TYPES = {
     "manabot.policy.prepare.Prepared",
-    "manabot.env.memory_store.Prefix",
-    "manabot.env.memory_store.MemoryArchive",
     "manabot.training.rollout.collection.Collector",
 }
 

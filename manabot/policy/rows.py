@@ -19,6 +19,7 @@ from managym._managym import (
 if TYPE_CHECKING:
     from manabot.env.failures import CapturedSearch, RecordedVectorEnv
 
+__all__ = ["PolicySpace"]
 
 # Native action types distinguish offers within a single decision kind.
 ACTION_TYPE_DIM = _PolicyInput.ACTION_TYPE_COUNT

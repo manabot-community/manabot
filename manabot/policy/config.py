@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 from typing import ClassVar, Literal
 
+__all__ = ["PolicyConfig"]
+
 type Encoder = Literal["transformer", "gru", "separate-gru"]
 type Backbone = Literal["layernorm_relu", "rmsnorm_swiglu"]
 DEFAULT_ENCODER: Encoder = "transformer"

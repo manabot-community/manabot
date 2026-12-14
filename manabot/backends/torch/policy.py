@@ -42,6 +42,8 @@ from manabot.policy.rows import PolicyRow, PolicyRows, PolicySpace
 from manabot.sim.registration import EvalPrecision
 from managym._managym import _PolicyInput
 
+__all__ = ["Policy"]
+
 
 def layer_init(
     layer: nn.Module, gain: float = 1.0, bias_const: float = 0.0

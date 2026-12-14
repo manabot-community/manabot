@@ -13,6 +13,7 @@ from manabot.backends.torch.checkpoint import load_policy, save_policy
 from manabot.backends.torch.collection import CollectionSession
 from manabot.backends.torch.policy import Policy
 from manabot.backends.torch.rollout import AdmittedRollout
+from manabot.env.decision_settings import DecisionSettings
 from manabot.env.match import Match, Reward
 from manabot.infra.config import MatchConfig, RewardConfig
 from manabot.policy.config import PolicyConfig
@@ -23,7 +24,7 @@ import managym
 
 
 def test_external_policy_gradient_update(tmp_path: Path) -> None:
-    space = PolicySpace()
+    space = PolicySpace(DecisionSettings(max_actions=128))
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(17)
         policy = Policy.from_config(
@@ -95,6 +96,7 @@ def test_external_policy_gradient_update(tmp_path: Path) -> None:
     path = tmp_path / "policy.safetensors"
     save_policy(policy, space, path, player_configs=match.to_rust())
     loaded, loaded_space = load_policy(path)
+    assert loaded_space == space
     env = managym.Env(seed=17)
     env.reset(match.to_rust())
     logits, value = policy.evaluate(policy.prepare(space.encode(env), inference=True))

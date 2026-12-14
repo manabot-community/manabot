@@ -6,6 +6,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from managym import ManaFloats, ManaPayment
 
+__all__ = ["DecisionSettings"]
+
 
 class DecisionSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)

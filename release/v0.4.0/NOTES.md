@@ -2,23 +2,40 @@
 
 <!-- loopflow:release-notes=narrative;gate=safe -->
 
-This minor release makes the graph/program policy input and policy architecture the sole architecture across `managym` and `manabot`, deletes the deprecated policy input v11 / flat observation stack, removes live `Scene` naming qualifiers, and drops all `0.3.x` compatibility layers scheduled for `0.4.0`.
+`manabot==0.4.0` installs `managym==0.4.0`. Training, evaluation, search and
+Academy now use the same policy input, a graph of visible game objects,
+relationships, card programs and legal actions. The policy uses a Transformer
+by default to encode card programs. GRU encoders remain available.
+`managym.Observation` still provides the viewer’s board, including opt-in
+decision memory.
 
-## Single graph/program policy input and steady-state `manabot` API
+## Before upgrading
 
-`managym` and `manabot` now have one policy input (the native viewer-safe graph of nodes, typed edges, card rules programs, and offered actions) and one policy architecture (Transformer or GRU card-program encoder over packed graph attention and edge message passing). Live `Scene` module, class, and function prefixes are replaced with steady-state names while serialized checkpoint keys (`"policy_input": "scene"`, parameter names, `writer_catalog`, and `GameAttempt.scene_settings`) remain unchanged.
+- The hosted default `w256l12-p6.2026-12-10@u1500-ema` and explicit 0.3.x graph
+  checkpoints load directly on PyTorch and Apple Silicon MLX. The Python API
+  drops the `Scene` prefix. Saved weights, `writer_catalog` and
+  `"policy_input": "scene"` keep their original names.
+- Use [v0.3.4](https://github.com/manabot-community/manabot/releases/tag/v0.3.4)
+  to play v11 policies, including `tla-trophies-tau-x2-1000`, or to read old
+  PyTorch archives, v11 belief inputs and flat failure ledgers. A v11 run
+  cannot resume on 0.4.0.
+- For an ongoing graph training run, write an explicit save on 0.3.4 before
+  upgrading. Implicit training settings and older checkpoints missing
+  `program_depth`, `mlp_mult` or `backbone` require the 0.3.4 reader.
+  Resume runs with update-based schedules on their original 0.3.x revision.
+- For an Academy game stored with `canonical_replay`, resume it in 0.3.4 and
+  make a move to save it in the compact format. If a decision bookmark shows
+  an unavailable position, choose a saved position in Replay.
 
-- **Steady-state published modules:** Publish `manabot.policy.config.PolicyConfig`, `manabot.env.decision_settings.DecisionSettings`, `manabot.policy.rows.PolicySpace`, `manabot.backends.torch.policy.Policy`, and `manabot.backends.torch.checkpoint.{load_policy, save_policy}` alongside the surviving `manabot` library modules.
-- **Retired policy input v11 and flat-layout stack:** Removed `manabot.env.observation`, `manabot.env.memory_store`, `manabot.env.decision_memory`, `manabot.env.shared_effects`, `manabot.backends.torch.bot` (`evaluate_observation`), `manabot.model.{architecture, interface, writer_catalog}`, `manabot.managym` (use `import managym`), `ObservationConfig`, `ModelConfig`, `UnsupportedPolicyInput`, `PolicyInputVersion`, `POLICY_INPUT_VERSION`, `ActorCritic`, `PolicyInference`, `load_checkpoint`, `save_checkpoint`, `stabilized_w384l8`, and the v11 embedded-belief wrapper (`BeliefRows`, `BeliefCheckpointBinding`, `Manabot`, `ManabotPlayer`, and `manabot belief-demo`). `manabot belief-learn-demo`, deck belief, and `OpponentHandPredictor` (rebased onto `Policy` and `PolicyConfig`) remain available.
-- **Single-path checkpoint admission:** Hosted default checkpoints (such as `w256l12-p6.2026-12-10@u1500-ema`) and explicit `0.3.x` graph checkpoints load directly on PyTorch and Apple Silicon MLX with no conversion. Any v11 checkpoint (`.safetensors` without `"policy_input": "scene"` or legacy `.pt`), implicit `0.3.x` training save, or pre-`scene-backbone` checkpoint missing explicit `program_depth`/`mlp_mult`/`backbone` fields is refused with `UnsupportedPolicy` or `ValueError` naming [`v0.3.4`](https://github.com/manabot-community/manabot/releases/tag/v0.3.4) as the last compatible reader. Checkpoints requiring v11 belief input (`belief_schema_identity` / `belief_content_manifest_identity`) are likewise refused.
+## Python migration
 
-Hand prediction uses the same board encoder as the playing policy with independent weights. For flat `opponent-hand-predictor/v1` saves, use v0.3.4 to read the old weights or fit a new predictor on 0.4.0 from the original closed-game journals.
-
-### Quick migration example
+Import the engine directly with `import managym`. Replace `ModelConfig`,
+`ObservationConfig` and `ObservationSpace` with `PolicyConfig`,
+`DecisionSettings` and `PolicySpace`. Use `Policy.from_config` in place of
+`ActorCritic` and `save_policy` and `load_policy` for portable weights.
 
 ```python
 from pathlib import Path
-import managym
 from manabot.backends.torch.checkpoint import load_policy, save_policy
 from manabot.backends.torch.policy import Policy
 from manabot.env.decision_settings import DecisionSettings
@@ -37,40 +54,59 @@ save_policy(policy, space, path, player_configs=match.to_rust())
 loaded, loaded_space = load_policy(path)
 ```
 
-## Removed `managym`, protocol, and training compatibility layers
+To score a live decision, call `rows = loaded_space.encode(env)` and then
+`loaded.evaluate(loaded.prepare(rows, inference=True))`. Slice the logits
+to the number of legal offers before applying softmax. This replaces
+`evaluate_observation` and `PolicyInference`.
 
-- **Removed v11 flat-layout `managym` bindings:** Removed `ObservationLimits`, `ObservationLayout`, `observation_layout`, `ObservationBatch`, `encode_observation_batch`, `ObservationRead`, `ObservationValueLayout`, `ObservationColumnLayout`, `ObservationArrayLayout`, `record_vocabulary`, `decision_memory_names`, `unrepresentable_state`, `VectorEnv.{step_observation_batch, set_observation_layout, observation_rows, observations_for_players, decision_memory_cursors, decision_memory_counts}`, and `RolloutPool.{set_observation_layout, encode_active_batch, step_active_batch}`. Register buffered outcomes with `VectorEnv.set_step_outcomes(state)`. Viewer observations and opt-in decision memory remain available. `buffered_call_timings()` reports gameplay time and explicit policy read time separately.
-- **Academy commands and recordings.** Omit `InteractionOffer.choices` and `Command.answers` from `experience-v1` messages, even when empty. Use `decision_group_command` for grouped choices. Resume a SQLite game with `canonical_replay` in 0.3.4 and make a move there to save it in the compact format. Retired decision bookmarks now show an unavailable position. Choose a saved position in Replay.
-- **Removed update-indexed training schedules and legacy training shims:** Removed `IterationSchedule`, `Kickstart.fade_updates`, `WsdSchedule.{decay_start_update, decay_updates}`, update-indexed `DeckSchedule` / `guild_curriculum` / `tla_trophy` schedule options (use decision-indexed `LearnerDecisionSchedule`, `fade_transitions`, `decay_start_transitions`, `decay_transitions`, and `schedule_transitions`), implicit `0.3.x` training saves, `bucketed_shapes`/`live_tokens` execution-shape parameters, `SelfPlay` legacy execution-shape fields, the `Scene` v11 model companion shim, and legacy cross-set deck-hypothesis readout headers.
+The 0.4 API contract removes 42 previously deprecated entries, including the
+flat observation layouts, batch encoders, memory archives, column helpers
+and version constants. The following eight changes affect calls or fields
+that were still public without a deprecation warning in 0.3.4.
 
-Build `SelfPlay` with `policy=PolicyConfig(...)` and `decisions=DecisionSettings(...)`.
-Run records retain the serialized architecture key `scene`. Resume older runs
-with implicit settings or update schedules on their original 0.3.x revision.
-For kickstarting, provide a published teacher with matching decision settings
-and card frames.
-
-## Public API rollover (`0.4` line)
-
-`tests/public_api.json` advances to `"line": "0.4"`. In addition to removing the APIs deprecated in `0.3.4`, the following non-deprecated v11 transition fields and parameters are removed on `0.4.0`:
-
-| Removed symbol / parameter | Reason | Migration |
+| Removed parameter or field | Why it went away | Migration |
 | --- | --- | --- |
-| `VectorEnv.step_isolated_into_buffers(recover_capacity=...)` | Buffered steps no longer encode observations | Pass actions and the active mask. Handle `ObservationCapacity` when reading policy offers. |
-| `GameAttempt.observation` | Carried v11 `ObservationConfig` on v11 failure attempts | Read v11 failure ledgers on `v0.3.4`; surviving attempts carry `GameAttempt.scene_settings` (`DecisionSettings`) |
-| `GameAttempt.decision_memory` | Recorded v11 decision-memory enablement | Read v11 failure ledgers on `v0.3.4` |
-| `CollectionSession.__init__(layout=...)` | Selected v11 `InferenceLayout` | Drop `layout=`; policies have a single preparation layout |
-| `RolloutBatch.observation_needs` | Carried v11 host bucket-need telemetry | Drop reads of `observation_needs` |
-| `RolloutBatch.layout` | Carried v11 `InferenceLayout` | Drop reads of `layout` |
+| `CollectionSession.__init__(layout=...)` | Only v11 needed an inference layout. | Create the session with `device`, `seed` and optional `precision`. |
+| `RolloutBatch.__init__(layout=...)` | The policy prepares its own inputs. | Omit `layout` when building batches. |
+| `RolloutBatch.__init__(observation_needs=...)` | Packed rows need no flat buffer sizes. | Omit `observation_needs`. Pass `clock_readings` by keyword if supplying it. |
+| `RolloutBatch.layout` | The batch no longer selects an inference layout. | Use `AdmittedRollout(agent, batch)` to prepare minibatches. |
+| `RolloutBatch.observation_needs` | Flat buffer sizing telemetry has no graph equivalent. | Remove metrics based on those sizes. |
+| `GameAttempt.decision_memory` | This switch enabled the v11 memory prefix. | Inspect historical prefix settings on 0.3.4. |
+| `GameAttempt.observation` | This stored flat encoder limits for replay. | Replay v11 failures on 0.3.4. For graph failures read `scene_settings` and `unreadable_site`. |
+| `VectorEnv.step_isolated_into_buffers(recover_capacity=...)` | Buffered steps advance games. Capacity checks happen when reading offers. | Pass `actions` and `active`. Handle `ObservationCapacity` on the policy read. |
 
-Published signatures whose argument or attribute types move from v11 types to the steady-state types without changing parameter names:
+Some parameter names stay the same while their types change. Pass a
+`PolicySpace` to `open_collector(observation_space, ...)` and a `Policy` to
+`collect`, `CollectionSession.scope` and `AdmittedRollout(agent, batch)`.
+`ActionRows.observation`, `RolloutBatch.observation_selection` and
+`RolloutBatch.next_obs` now hold `PolicyRows`. Pass those rows directly to
+`PackedActions.pack` or the policy. Graph failure ledgers keep the serialized
+keys `GameAttempt.scene_settings` and `GameAttempt.unreadable_site`.
 
-- `open_collector(observation_space, ...)`: takes `PolicySpace` (previously `ObservationSpace`).
-- `AdmittedRollout(agent, batch)`: takes `Policy` (previously `ActorCritic`).
-- `ActionRows.observation` and `RolloutBatch.observation_selection`: hold `PolicyRows` (previously `ObservationSelection`).
+## Managym and Academy
 
-`GameAttempt.scene_settings` and `GameAttempt.unreadable_site` keep their serialized field names so `0.3.x` graph failure ledgers validate directly on `0.4.0`.
+Register reward, termination and truncation buffers with
+`VectorEnv.set_step_outcomes(state)`. Use `PolicySpace.read` for active vector
+slots and `PolicySpace.read_pool` for a `RolloutPool`. The two values from
+`buffered_call_timings()` measure gameplay and policy reads separately.
 
-## Upgrade and compatibility notes
+Omit `InteractionOffer.choices` and `Command.answers` from `experience-v1`
+messages, even when empty. Use `decision_group_command` for grouped choices.
 
-- **Upgrading from `0.3.x`:** If you need to load v11 checkpoints, read v11 `.pt` files, resume implicit `0.3.x` training saves, inspect v11 `GameAttempt` ledgers, or migrate off `0.3.x` deprecation warnings step-by-step, stay on [`v0.3.4`](https://github.com/manabot-community/manabot/releases/tag/v0.3.4). Active `0.3.x` graph training runs that will continue across the cutover must write an explicit save on `0.3.4`.
-- **Dependencies:** `manabot==0.4.0` requires `managym==0.4.0`.
+## Training and belief models
+
+Build `SelfPlay` with `policy=PolicyConfig(...)` and
+`decisions=DecisionSettings(...)`. Drop `bucketed_shapes` and `live_tokens`.
+Run records retain the architecture key `scene`. For kickstarting, provide
+a published teacher with matching decision settings and card frames.
+
+Use `LearnerDecisionSchedule` in place of `IterationSchedule`. Count completed
+learner decisions for `Kickstart.fade_transitions`, `WsdSchedule.decay_start_transitions`,
+`WsdSchedule.decay_transitions` and the `tla_trophy` recipe’s `schedule_transitions`.
+Deck schedules and guild curricula also count decisions.
+
+`OpponentHandPredictor` uses the playing policy’s board encoder with independent
+weights. To replace a flat `opponent-hand-predictor/v1` save, fit a new predictor
+from the original closed-game journals. Deck belief and `manabot belief-learn-demo`
+remain available. The v11 embedded-belief wrapper, `manabot belief-demo` and
+legacy cross-set readout headers have been removed.

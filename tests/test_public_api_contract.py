@@ -125,41 +125,6 @@ def test_stub_comments_mark_only_the_deprecated_declaration() -> None:
     assert not exports["KeepType"].members["keep"].deprecated
     assert not exports["KeepType"].members["active"].deprecated
 
-    live = native_exports()
-    assert {name for name, symbol in live.items() if symbol.deprecated} == {
-        "ObservationArrayLayout",
-        "ObservationBatch",
-        "ObservationColumnLayout",
-        "ObservationLayout",
-        "ObservationLimits",
-        "ObservationRead",
-        "ObservationValueLayout",
-        "decision_memory_names",
-        "encode_observation_batch",
-        "observation_layout",
-        "record_vocabulary",
-        "unrepresentable_state",
-    }
-    assert {
-        f"{name}.{member}"
-        for name, symbol in live.items()
-        if not symbol.deprecated
-        for member, value in (symbol.members or {}).items()
-        if value.deprecated
-    } == {
-        "RolloutPool.encode_active_batch",
-        "RolloutPool.set_observation_layout",
-        "RolloutPool.step_active_batch",
-        "VectorEnv.decision_memory_counts",
-        "VectorEnv.decision_memory_cursors",
-        "VectorEnv.observation_rows",
-        "VectorEnv.observations_for_players",
-        "VectorEnv.set_observation_layout",
-        "VectorEnv.step_observation_batch",
-    }
-    assert not live["PlayerConfig"].members["deck"].deprecated
-    assert not live["Observation"].members["validate"].deprecated
-
 
 def test_readme_lists_the_published_exports() -> None:
     section = (
@@ -331,7 +296,6 @@ def test_native_module_all_exposes_no_private_symbols() -> None:
 
 
 def test_importing_published_modules_raises_no_deprecation() -> None:
-    """A caller who uses no v11 symbol sees no v11 warning."""
     modules = (*PUBLIC_MODULES, "manabot.recipes.tla_trophy", "managym.replay")
     standing = (
         "from manabot.recipes import tla_trophy; "
