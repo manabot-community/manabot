@@ -183,6 +183,7 @@ impl TargetingSource {
         ability.protects_from(|quality| match quality {
             SourceQuality::Opponents => self.controller != protected,
             SourceQuality::Player(player) => self.controller == player,
+            SourceQuality::OpponentsOf(player) => self.controller != player,
             quality => self.matches(quality),
         })
     }
@@ -208,7 +209,9 @@ pub(crate) fn matches_source_quality(
         SourceQuality::Everything => true,
         SourceQuality::ChosenColor | SourceQuality::ChosenPlayer => false,
         // A relation between controllers, never a characteristic.
-        SourceQuality::Opponents | SourceQuality::Player(_) => false,
+        SourceQuality::Opponents | SourceQuality::Player(_) | SourceQuality::OpponentsOf(_) => {
+            false
+        }
         SourceQuality::Monocolored => colors.count_ones() == 1,
         SourceQuality::NotColor(color) => colors & color.bit() == 0,
         SourceQuality::Color(Color::Colorless) => colors == 0,
@@ -3058,6 +3061,29 @@ impl Game {
                         Some(crate::state::permanent::ValueChoice::Color(color)),
                     ) => Modification::SetColors([*color].into_iter().collect()),
                     (Modification::SetChosenColor, _) => return None,
+                    (Modification::GrantStatic(ability), choice)
+                        if matches!(
+                            **ability,
+                            StaticAbility::Protection(SourceQuality::ChosenColor)
+                        ) =>
+                    {
+                        let Some(ValueChoice::Color(color)) = choice else {
+                            return None;
+                        };
+                        Modification::GrantStatic(Box::new(StaticAbility::Protection(
+                            SourceQuality::Color(*color),
+                        )))
+                    }
+                    (Modification::GrantStatic(ability), _)
+                        if matches!(
+                            **ability,
+                            StaticAbility::CantBeTargetedBy(SourceQuality::Opponents)
+                        ) =>
+                    {
+                        Modification::GrantStatic(Box::new(StaticAbility::CantBeTargetedBy(
+                            SourceQuality::OpponentsOf(frame.controller),
+                        )))
+                    }
                     (
                         Modification::AddChosenCreatureType,
                         Some(crate::state::permanent::ValueChoice::CreatureType(name)),
@@ -7516,6 +7542,10 @@ impl Game {
                                 StaticAbility::SpellsCantTarget(q) => {
                                     !source.from_ability && source.matches(*q)
                                 }
+                                StaticAbility::CantBeTargetedBy(q) => source.is_warded_off_by(
+                                    &StaticAbility::Protection(*q),
+                                    permanent.controller,
+                                ),
                                 _ => source.is_warded_off_by(ability, permanent.controller),
                             });
                         !disallowed

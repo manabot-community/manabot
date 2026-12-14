@@ -251,5 +251,28 @@
       }
     },
     "text_box": "Choose one —\n• Each opponent sacrifices a nontoken creature of their choice.\n• Each opponent sacrifices a creature token of their choice.\n• Each opponent sacrifices a planeswalker of their choice."
+  },
+  {
+    "key": "one.thrun_breaker_of_silence",
+    "scryfall_id": "374b5642-8fd2-414b-b634-9a9cba801846",
+    "name": "Thrun, Breaker of Silence",
+    "mana_cost": "{3}{G}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Troll", "Shaman"],
+    "power": 5,
+    "toughness": 5,
+    "keywords": ["trample"],
+    "statics": [
+      "CantBeCountered",
+      {"HexproofFrom": {"NotColor": "Green"}},
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": "YourTurn",
+        "modifications": [{"AddKeywords": ["indestructible"]}]
+      }
+    ],
+    "text_box": "This spell can't be countered.\nTrample\nThrun can't be the target of nongreen spells your opponents control or abilities from nongreen sources your opponents control.\nDuring your turn, Thrun has indestructible."
   }
 ]

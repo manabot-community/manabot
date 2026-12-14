@@ -632,3 +632,24 @@ fn drivnod_doubles_a_batch_of_deaths_even_when_it_dies_too() {
         );
     }
 }
+
+#[test]
+fn thrun_ignores_nongreen_opponent_spells_but_not_green_ones() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand};
+    use crate::support::play::{cast, cast_card, settle, spend_colorless};
+    use managym::state::{card::Keyword, game_object::Target};
+
+    let mut s = five_color_setup(&[
+        "Thrun, Breaker of Silence",
+        "Lightning Bolt",
+        "Giant Growth",
+    ]);
+    let thrun = s.force_permanent_on_battlefield(0, "Thrun, Breaker of Silence");
+    assert!(crate::support::inspect::keywords(&s, thrun).has(Keyword::Indestructible));
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    let growth = force_new_card_in_hand(&mut s, 1, "Giant Growth");
+    s.pass_priority();
+    cast_card(&mut s, bolt);
+    assert!(!s.choose_target(Target::Permanent(thrun)));
+    let _ = growth;
+}

@@ -2336,6 +2336,8 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "gran_gran_reduction_threshold_noncreature_and_generic_floor",
         ),
         StaticAbility::HexproofFrom(_) => witnessed("StaticAbility::HexproofFrom", Seen::Via("its learning tokens and the legal actions"), "Knight of Grace", "dom", "knights_restrict_opposing_sources_and_count_either_battlefield"),
+        StaticAbility::SpellsCantTarget(_) => witnessed("StaticAbility::SpellsCantTarget", Seen::Via("the legal targets of an opposing spell"), "Autumn's Veil", "m11", "autumns_veil_stops_blue_and_black_spells_from_targeting_your_creatures_only_this_turn"),
+        StaticAbility::CantBeTargetedBy(_) => witnessed("StaticAbility::CantBeTargetedBy", Seen::Via("the legal targets of an opposing spell"), "Vines of Vastwood", "zen", "vines_of_vastwood_stops_only_the_casters_opponents_from_targeting_the_creature"),
         StaticAbility::AbilitiesCantTarget(_) => witnessed("StaticAbility::AbilitiesCantTarget", Seen::Via("its learning tokens and the legal actions"), "Species 8472", "trk", "species_8472_cannot_be_targeted_by_opponents_artifact_abilities"),
         StaticAbility::GraveyardCardsHaveScavenge => witnessed(
             "StaticAbility::GraveyardCardsHaveScavenge",
@@ -2769,7 +2771,10 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::SpellsCantBeCountered(managym::state::card::UncounterableSpells {
             who: Actor::You,
             predicate: CardPredicate::instant_or_sorcery(),
+            by_spells: None,
         }),
+        StaticAbility::SpellsCantTarget(managym::state::card::SourceQuality::Everything),
+        StaticAbility::CantBeTargetedBy(managym::state::card::SourceQuality::Everything),
         StaticAbility::CantBeCountered,
         StaticAbility::CantBeCopied,
         StaticAbility::FlashIf(Condition::YourTurn),
@@ -4007,6 +4012,15 @@ fn continuously_granted_statics(ability: &StaticAbility) -> impl Iterator<Item =
         })
 }
 
+/// Statics only a resolving spell grants (CR 611.2c); no card prints them, so
+/// only the bare-definition token check and the behavior test apply.
+fn granted_by_spell_only(token: &str) -> bool {
+    matches!(
+        token,
+        "StaticAbility::SpellsCantTarget" | "StaticAbility::CantBeTargetedBy"
+    )
+}
+
 /// Every variant is witnessed by a real card that prints it, and that card's
 /// named directed test exists in its card test file and names the card.
 #[test]
@@ -4015,16 +4029,20 @@ fn every_static_and_cost_variant_names_a_real_card_and_its_behavior_test() {
         let row = static_seen(&ability);
         let card = card_definition(row.card);
         // A copy exception's grant (Flesh Duplicate's vanishing) prints it too.
-        let printed = card
-            .statics
-            .iter()
-            .chain(card.statics.iter().flat_map(continuously_granted_statics))
-            .chain(
-                card.replacement_effects
-                    .iter()
-                    .flat_map(copy_exception_statics),
-            )
-            .any(|candidate| std::mem::discriminant(candidate) == std::mem::discriminant(&ability));
+        let granted = granted_by_spell_only(row.token);
+        let printed = granted
+            || card
+                .statics
+                .iter()
+                .chain(card.statics.iter().flat_map(continuously_granted_statics))
+                .chain(
+                    card.replacement_effects
+                        .iter()
+                        .flat_map(copy_exception_statics),
+                )
+                .any(|candidate| {
+                    std::mem::discriminant(candidate) == std::mem::discriminant(&ability)
+                });
         (row, printed)
     });
     let costs = cost_witnesses().into_iter().map(|cost| {
@@ -4111,10 +4129,12 @@ fn every_static_and_cost_variant_reaches_the_learning_tokens() {
             }
         }
         let without = tokens_of(&stripped);
-        assert_ne!(tokens, without, "{}", row.card);
-        for name in names {
-            assert!(tokens.contains(&variant(name)), "{} lacks {name}", row.card);
-            assert!(!without.contains(&variant(name)), "{name}");
+        if !granted_by_spell_only(row.token) {
+            assert_ne!(tokens, without, "{}", row.card);
+            for name in names {
+                assert!(tokens.contains(&variant(name)), "{} lacks {name}", row.card);
+                assert!(!without.contains(&variant(name)), "{name}");
+            }
         }
         // The token also appears for a bare definition with only this ability.
         let bare = ObjectDefinition::face(PrintedCharacteristics {

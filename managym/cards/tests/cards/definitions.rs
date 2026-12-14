@@ -438,6 +438,7 @@ fn rejects_nested_source_relation_in_sourceless_choice() {
             managym::state::card::UncounterableSpells {
                 who: Actor::You,
                 predicate: CardPredicate::namesake(),
+                by_spells: None,
             },
         ));
     assert!(misplaced_source_relations(&definition).is_empty());

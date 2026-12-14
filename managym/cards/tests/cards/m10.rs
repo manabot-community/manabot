@@ -296,3 +296,20 @@ fn goblin_chieftain_pumps_and_hastes_only_your_other_goblins() {
     assert_eq!(chars(&s, ogre).pt(), (2, 2));
     assert!(!chars(&s, ogre).keywords.has(Keyword::Haste));
 }
+
+#[test]
+fn great_sable_stag_has_protection_from_blue_and_black_only() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand};
+    use crate::support::play::{cast, cast_card, settle, spend_colorless};
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Great Sable Stag", "Gray Ogre", "Fatal Push"]);
+    let stag = s.force_permanent_on_battlefield(0, "Great Sable Stag");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let push = force_new_card_in_hand(&mut s, 1, "Fatal Push");
+    s.pass_priority();
+    cast_card(&mut s, push);
+    assert!(!s.choose_target(Target::Permanent(stag)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    let _ = (cast, settle, spend_colorless);
+}

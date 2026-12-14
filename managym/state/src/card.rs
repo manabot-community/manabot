@@ -3504,6 +3504,10 @@ pub enum SourceQuality {
     /// Sources a player controls (CR 702.16a).
     #[author(runtime)]
     Player(PlayerId),
+    /// Sources controlled by an opponent of a player (CR 102.2), bound from
+    /// `Opponents` when a resolving effect grants the ability (Vines of Vastwood).
+    #[author(runtime)]
+    OpponentsOf(PlayerId),
 }
 
 impl SourceQuality {
@@ -3539,6 +3543,7 @@ impl SourceQuality {
             Self::ChosenColor => "chosen color",
             Self::ChosenPlayer => "chosen player",
             Self::Player(_) => "player",
+            Self::OpponentsOf(_) => "your opponents",
             Self::Opponents => "your opponents",
             Self::Monocolored => "monocolored",
             Self::NotColor(Color::White) => "nonwhite",
@@ -3598,6 +3603,7 @@ impl SourceQuality {
             Self::NotColor(color) => QualityLeaf::Variant(format!("NotColor::{color:?}")),
             Self::ChosenPlayer => QualityLeaf::Variant("SourceQuality::ChosenPlayer".into()),
             Self::Player(_) => QualityLeaf::Variant("SourceQuality::Player".into()),
+            Self::OpponentsOf(_) => QualityLeaf::Variant("SourceQuality::OpponentsOf".into()),
             Self::Color(color) => QualityLeaf::Variant(format!("Color::{color:?}")),
             Self::CardType(kind) => QualityLeaf::Variant(format!("CardType::{kind:?}")),
             Self::Subtype(subtype) => QualityLeaf::Text(subtype),
@@ -3839,6 +3845,10 @@ pub enum StaticAbility {
     /// "This creature can't be the target of [quality] spells" from any
     /// player (CR 115.9, Autumn's Veil); abilities may still target it.
     SpellsCantTarget(SourceQuality),
+    /// "This creature can't be the target of [quality] spells or abilities"
+    /// whoever controls the permanent (CR 115.9). `Opponents` binds to the
+    /// granting effect's controller (Vines of Vastwood).
+    CantBeTargetedBy(SourceQuality),
     Protection(SourceQuality),
     /// CR 702.14 — Can't be blocked while the defending player controls a
     /// land matching the predicate (`[type]walk`).

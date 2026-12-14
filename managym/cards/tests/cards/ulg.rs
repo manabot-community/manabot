@@ -338,3 +338,29 @@ fn grim_monolith_stays_tapped_through_untap_but_can_be_untapped_by_its_ability()
     settle(&mut s);
     assert!(!tapped(&s, monolith));
 }
+
+#[test]
+fn mother_of_runes_grants_protection_from_the_color_chosen_on_resolution() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand};
+    use crate::support::play::{activate_first, choose_entry_value};
+    use crate::support::play::{cast, cast_card, settle, spend_colorless};
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Mother of Runes", "Gray Ogre", "Lightning Bolt"]);
+    let mother = s.force_permanent_on_battlefield(0, "Mother of Runes");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crate::support::game::clear_summoning_sickness(&mut s, mother);
+    activate_first(&mut s, mother);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    s.pass_priority();
+    s.pass_priority();
+    choose_entry_value(&mut s, "Red");
+    settle(&mut s);
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.pass_priority();
+    cast_card(&mut s, bolt);
+    assert!(!s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(mother)));
+    let _ = spend_colorless;
+    let _ = cast;
+}

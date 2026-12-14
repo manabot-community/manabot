@@ -1423,3 +1423,21 @@ fn lorthos_targets_permanents_before_choosing_whether_to_pay() {
         "the earlier untap step consumed its restriction"
     );
 }
+
+#[test]
+fn vines_of_vastwood_stops_only_the_casters_opponents_from_targeting_the_creature() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand};
+    use crate::support::play::{cast, cast_card, settle, spend_colorless};
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Vines of Vastwood", "Gray Ogre", "Lightning Bolt"]);
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Vines of Vastwood");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.pass_priority();
+    cast_card(&mut s, bolt);
+    // The creature's own controller is one of the caster's opponents.
+    assert!(!s.choose_target(Target::Permanent(theirs)));
+}

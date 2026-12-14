@@ -73,6 +73,12 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
                 quality.wire_name()
             )
         }
+        StaticAbility::CantBeTargetedBy(quality) => {
+            format!(
+                "Can't be the target of spells or abilities from {} sources",
+                quality.wire_name()
+            )
+        }
         StaticAbility::Protection(quality) => {
             format!("Protection from {}", protection_quality(*quality))
         }

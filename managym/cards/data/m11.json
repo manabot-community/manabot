@@ -21,6 +21,53 @@
     "text_box": "Whenever you gain life, put a +1/+1 counter on this creature."
   },
   {
+    "key": "m11.autumns_veil",
+    "scryfall_id": "7e354ce5-b4c1-4a9c-99d1-7624301b594b",
+    "name": "Autumn's Veil",
+    "mana_cost": "{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": {
+          "GrantStatic": {
+            "static": "SpellsCantBeCountered",
+            "by_spells": {"colors_any": ["Blue", "Black"]}
+          }
+        },
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          }
+        },
+        "modification": {"GrantStatic": {"SpellsCantTarget": {"Color": "Blue"}}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          }
+        },
+        "modification": {"GrantStatic": {"SpellsCantTarget": {"Color": "Black"}}},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Spells you control can't be countered by blue or black spells this turn, and creatures you control can't be the targets of blue or black spells this turn."
+  },
+  {
     "key": "m11.diminish",
     "scryfall_id": "298a8e4c-2bcf-4302-bef8-f126fe865f08",
     "name": "Diminish",
@@ -229,39 +276,5 @@
       }
     ],
     "text_box": "You may choose new targets for target spell."
-  },
-  {
-    "key": "m11.autumns_veil",
-    "scryfall_id": "7e354ce5-b4c1-4a9c-99d1-7624301b594b",
-    "name": "Autumn's Veil",
-    "mana_cost": "{G}",
-    "types": ["Instant"],
-    "spell_effects": [
-      {
-        "effect": "ApplyContinuous",
-        "affected": {"Players": "You"},
-        "modification": {"GrantStatic": {"static": "SpellsCantBeCountered", "by_spells": {"colors_any": ["Blue", "Black"]}}},
-        "duration": "EndOfTurn"
-      },
-      {
-        "effect": "ApplyContinuous",
-        "affected": {
-          "select": "Each",
-          "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}, "card_type": "Creature"}
-        },
-        "modification": {"GrantStatic": {"SpellsCantTarget": {"Color": "Blue"}}},
-        "duration": "EndOfTurn"
-      },
-      {
-        "effect": "ApplyContinuous",
-        "affected": {
-          "select": "Each",
-          "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}, "card_type": "Creature"}
-        },
-        "modification": {"GrantStatic": {"SpellsCantTarget": {"Color": "Black"}}},
-        "duration": "EndOfTurn"
-      }
-    ],
-    "text_box": "Spells you control can't be countered by blue or black spells this turn, and creatures you control can't be the targets of blue or black spells this turn."
   }
 ]
