@@ -3034,9 +3034,8 @@ fn modal_activation_card_prices_base_and_bullet_once() {
                     .into(),
             );
         } else {
-            ability
-                .cost_modifications
-                .push(CostModification::reduce(CostSubject::This, 2));
+            ability.cost_modifications =
+                vec![CostModification::reduce(CostSubject::This, 2)].into_boxed_slice();
         }
         game.state[card].activated_abilities = vec![ability];
         game.state
