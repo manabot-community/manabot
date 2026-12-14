@@ -1,12 +1,16 @@
-# Academy QA guide
+Read when the change touches Academy play, Watch, Replay, or the browser's rules and observation views.
 
 ## Starting Academy locally
 
 - Full dev stack (backend + Vite frontend, Ctrl-C stops both): `./scripts/play` (uses isolated `play-venv` via `UV_PROJECT_ENVIRONMENT`).
 - Static production bundle check:
   ```sh
+  npm --prefix academy/ui ci --no-audit --no-fund
   ACADEMY_STATIC_BUILD=1 npm --prefix academy/ui run build
-  ACADEMY_FRONTEND_BUILD=academy/ui/build uv run --no-sync python -c 'import sys; from managym.cli import main; sys.exit(main())' academy --no-open --port <port>
+  mkdir -p .runs/qa
+  ACADEMY_FRONTEND_BUILD="$PWD/academy/ui/build" ETUDE_HOME="$PWD/.runs/qa/etude" \
+    .venv/bin/python -c 'import sys; from managym.cli import main; sys.exit(main())' \
+    academy --no-open --no-discover --port 18371 --traces-dir .runs/qa/traces
   ```
   Bare `uvicorn managym.academy.server:app` serves the API but 404s the UI.
 - Keep temporary databases, logs, and `ETUDE_HOME` under `.runs/`. Send `SIGINT` to the Python server PID (not an outer `uv` wrapper; `nohup` ignores `SIGINT`, so stop those with `SIGTERM`, and use a pty or direct child process when testing graceful shutdown).
@@ -14,6 +18,7 @@
 
 - Scene opponent: save one with `tests.fixtures.scene_checkpoint.save_scene_checkpoint(path, DecisionSettings())`, write `{"provider":"manabot","artifact":"<absolute path>","config":{}}`, and pass it as `--policy`. The baseline takes MLX when installed (`uv pip install mlx` in this venv); `MANABOT_EVAL_DEVICE=cpu|mps` covers Torch. Search needs `--decklists open` (`watch` too).
 - A browser opening `/?game=<id>` takes the socket from a script (close 4000). Screenshot mid-script by closing the script's socket, shooting, then sending `{"type": "resume", "game": id}`.
+- Read `recovery.presentation_tail` on resume or the Replay recording's `history` for events split across command replies.
 - `/ws/play` scripts: `new_game.config` takes `{card: count}` decks, `villain_type` (`"passive"` casts nothing—give your deck targets; 40-card decks mill out ~turn 30—or `"random"`), optional `seed`, and `human_seat: 1` for on the draw (needed for Gemstone Caverns). Skip `work_status` replies, read `recovery.frame.match_id`, and send `{"type": "command", "command": {command_id, answers: [], match_id, expected_revision, offer_id, prompt_id}}`. Replies arrive as `command_outcome` (`update.frame`); drain the socket (~0.5 s idle; `thinking` frames carry no offers) before the next offer or hit `stale_revision`. Unknown cards fail as "Could not prepare the requested game" (name is in the server log).
 - Priority passes through to your next turn, so an "until your next turn" effect shows on the board only if you hold your land drop and cast first.
 - Surveil and library order use `arrange-panel`: click each `arrange-unplaced` card (`arrange-bucket-keep` for surveil), then `arrange-confirm`. Combat is a draft with no `action-option`: click `.board [data-testid=board-card]`s under `[data-testid=combat-draft][data-kind=attackers]`, then `primary-action`; `Space` confirms "No blocks".

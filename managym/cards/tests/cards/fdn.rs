@@ -658,7 +658,10 @@ fn blasphemous_edict_costs_one_black_at_thirteen_creatures() {
     }
     let spell = top_spell(&s);
     assert_eq!(spell.spent.total(), 1);
-    assert!(!spell.kicked, "an alternative cost is not kicker");
+    assert!(
+        !spell.announced_costs.has_optional_additional_cost(),
+        "an alternative cost is not kicker"
+    );
     let printed = s.game().state[spell.object].mana_cost.as_ref().unwrap();
     assert_eq!(printed.mana_value, 5);
     settle(&mut s);
@@ -3344,7 +3347,7 @@ fn graveyard_of(s: &mut crate::support::game::Scenario, player: usize, count: us
 #[test]
 fn kiora_loots_and_offers_the_scion_at_threshold() {
     use crate::support::{game::clear_summoning_sickness, play::pass_until};
-    use managym::agent::action::{ActionSpaceKind, ActionType};
+    use managym::agent::action::ActionSpaceKind;
     for cards in [6, 7] {
         let mut s = five_color_setup(&["Kiora, the Rising Tide"]);
         let kiora = enter_and_settle(&mut s, "Kiora, the Rising Tide");
@@ -3364,8 +3367,8 @@ fn kiora_loots_and_offers_the_scion_at_threshold() {
         pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
         attack_with(&mut s, kiora);
         if cards == 7 {
-            pass_until(&mut s, ActionSpaceKind::PayOrNot);
-            assert!(s.take_action_by_type(ActionType::PayCost));
+            pass_until(&mut s, ActionSpaceKind::Modal);
+            crate::support::play::choose_mode(&mut s, 0);
         }
         settle(&mut s);
         let scions = s.battlefield_permanents_named(0, "Scion of the Deep");
@@ -3740,6 +3743,7 @@ fn conqueror_drain_loop(
             condition: TriggerCondition::GainsLife {
                 who: Actor::You,
                 nth: None,
+                player_condition: None,
             },
             program: [Effect::LoseLife {
                 player: PlayerSelector::EachOpponent,
@@ -4015,6 +4019,7 @@ fn conqueror_gain_chain(
             condition: TriggerCondition::GainsLife {
                 who: Actor::You,
                 nth: None,
+                player_condition: None,
             },
             program: effects.into(),
         },
@@ -7215,7 +7220,8 @@ fn quilled_greatwurm_casts_from_the_graveyard_by_removing_six_counters() {
         &mut own,
         |a| matches!(a, Action::SelectCard { object, .. } if *object == ogre_object),
     );
-    assert!(counters(&own, ogre).is_empty());
+    // Reserved on the payment; counters leave only when the cost commits.
+    assert_eq!(counters(&own, ogre), vec![(CounterKind::PlusOnePlusOne, 1)]);
     owed(&own, "5 counters left to remove.");
     choose(
         &mut own,
@@ -7255,6 +7261,7 @@ fn quilled_greatwurm_casts_from_the_graveyard_by_removing_six_counters() {
         );
     }
     settle(&mut own);
+    assert!(counters(&own, ogre).is_empty());
     assert!(counters(&own, muldrotha).is_empty());
     assert!(own.game().state.cast_permissions.spent_types.is_empty());
     assert_eq!(
@@ -9282,7 +9289,7 @@ fn divine_resilience_targets_one_creature_or_any_number_when_kicked() {
     assert!(castable(&mut s, spell));
     cast_card(&mut s, spell);
     spend_colorless(&mut s);
-    assert!(top_spell(&s).kicked);
+    assert!(top_spell(&s).announced_costs.has_optional_additional_cost());
     assert!(top_spell(&s).answers.chosen.is_empty());
     s.restore(&empty);
 
@@ -10745,7 +10752,7 @@ fn cackling_prowler_only_triggers_at_end_step_if_a_creature_died() {
 #[test]
 fn kiora_rechecks_threshold_before_creating_the_scion() {
     use crate::support::{game::clear_summoning_sickness, play::pass_until};
-    use managym::agent::action::{ActionSpaceKind, ActionType};
+    use managym::agent::action::ActionSpaceKind;
 
     for (cards, exiled) in [(6, false), (7, false), (7, true)] {
         let mut s = five_color_setup(&["Kiora, the Rising Tide"]);
@@ -10764,8 +10771,8 @@ fn kiora_rechecks_threshold_before_creating_the_scion() {
             move_card(&mut s, card, ZoneType::Exile);
         }
         if cards == 7 && !exiled {
-            pass_until(&mut s, ActionSpaceKind::PayOrNot);
-            assert!(s.take_action_by_type(ActionType::PayCost));
+            pass_until(&mut s, ActionSpaceKind::Modal);
+            crate::support::play::choose_mode(&mut s, 0);
         }
         settle(&mut s);
         assert_eq!(

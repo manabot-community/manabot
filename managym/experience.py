@@ -376,6 +376,7 @@ class LegacyCastPermissionView(ProtocolModel):
         default=None, exclude_if=lambda value: value is None
     )
     flash: bool = Field(default=False, exclude_if=lambda value: not value)
+    any_color: bool = Field(default=False, exclude_if=lambda value: not value)
     any_mana: bool = Field(default=False, exclude_if=lambda value: not value)
     waterbend: bool = Field(default=False, exclude_if=lambda value: not value)
     foretold: bool = Field(default=False, exclude_if=lambda value: not value)
@@ -449,6 +450,9 @@ class PlayerTurnHistoryView(ProtocolModel):
     cards_put_into_exile: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     tokens_created: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     dilemmas_faced: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    permanents_returned_to_hand: UInt32 = Field(
+        default=0, exclude_if=lambda value: not value
+    )
     proliferated: bool = Field(default=False, exclude_if=lambda value: not value)
     counters_put_on_creatures: UInt32 = Field(
         default=0, exclude_if=lambda value: not value
@@ -479,6 +483,9 @@ class LegacyCardView(ProtocolModel):
     text_box: str = Field(default="", exclude_if=lambda value: not value)
     id: UInt32
     registry_key: UInt32
+    definition_key: str | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     name: str
     zone: str
     owner_id: UInt32
@@ -487,6 +494,10 @@ class LegacyCardView(ProtocolModel):
     mana_value: Int32
     types: LegacyCardTypesView
     face_down: bool = Field(default=False, exclude_if=lambda value: not value)
+    drawn_this_turn: bool = Field(default=False, exclude_if=lambda value: not value)
+    put_into_graveyard_this_turn: bool = Field(default=False, exclude_if=lambda value: not value)
+    from_battlefield_this_turn: bool = Field(default=False, exclude_if=lambda value: not value)
+    discarded_this_turn: bool = Field(default=False, exclude_if=lambda value: not value)
     cast_permissions: list[LegacyCastPermissionView] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )
@@ -499,6 +510,13 @@ class LegacyCardView(ProtocolModel):
     )
     chosen_creature_type: str | None = Field(
         default=None, exclude_if=lambda value: value is None
+    )
+    # Effective colors when a global effect adds one (CR 613.1e).
+    colors: list[str] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    color_sources: list[str] = Field(
+        default_factory=list, exclude_if=lambda value: not value
     )
     effects: list["ContinuousEffectView"] = Field(
         default_factory=list, exclude_if=lambda value: not value
@@ -577,6 +595,16 @@ class RestrictionView(ProtocolModel):
 
 
 class LegacyPermanentView(ProtocolModel):
+    # Effective colors when a layer changes the copiable colors. An empty list means colorless.
+    colors: list[str] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    color_sources: list[str] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
+    definition_key: str | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     printed_loyalty: Int32 | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
@@ -645,6 +673,11 @@ class LegacyPermanentView(ProtocolModel):
         exclude_if=lambda value: not value,
         description="Counter kinds its controller put on it this turn (CR 122.6).",
     )
+    opponent_counters_put_this_turn: list[str] = Field(
+        default_factory=list,
+        exclude_if=lambda value: not value,
+        description="Counter kinds its controller's opponent put on it this turn (CR 122.6).",
+    )
     attached_to: UInt32 | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
@@ -671,6 +704,9 @@ class LegacyPermanentView(ProtocolModel):
         default_factory=list, exclude_if=lambda value: not value
     )
     protection_from: list[str] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
+    landwalk: list[str] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )
     abilities_lost: bool = Field(default=False, exclude_if=lambda value: not value)
@@ -706,6 +742,11 @@ class LegacyPermanentView(ProtocolModel):
     dealt_damage_this_turn: bool = Field(
         default=False, exclude_if=lambda value: not value
     )
+    has_dealt_damage: bool = Field(default=False, exclude_if=lambda value: not value)
+    has_dealt_damage_this_turn: bool = Field(
+        default=False, exclude_if=lambda value: not value
+    )
+    tapped_this_turn: bool = Field(default=False, exclude_if=lambda value: not value)
     effects: list[ContinuousEffectView] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )
@@ -816,6 +857,8 @@ class LegacyPlayerView(ProtocolModel):
     spells_cast: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     spells_cast_last_turn: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     extra_turns: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    extra_turns_begun: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    cast_in_earlier_turn: bool = Field(default=False, exclude_if=lambda value: not value)
     additional_combats: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     additional_upkeep_steps: UInt32 = Field(
         default=0, exclude_if=lambda value: not value
@@ -874,8 +917,7 @@ class StackEntryView(ProtocolModel):
     source_permanent: UInt32 | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
-    # An ability's source while that exact appearance is in a public zone,
-    # a spell on the stack included: the `id` the board draws for it.
+    # Board ID of the exact public source, including a revealed miracle in hand.
     source_object: UInt32 | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
@@ -903,6 +945,13 @@ class StackEntryView(ProtocolModel):
     # The creature type chosen as the spell was cast.
     chosen_creature_type: str | None = Field(
         default=None, exclude_if=lambda value: value is None
+    )
+    # Effective colors when a global effect adds one (CR 613.1e).
+    colors: list[str] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    color_sources: list[str] = Field(
+        default_factory=list, exclude_if=lambda value: not value
     )
 
 
@@ -1106,6 +1155,31 @@ class DrewPresentation(ProtocolModel):
     object: ObjectRenderId | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
+class CoinFlippedPresentation(ProtocolModel):
+    kind: Literal["coin_flipped"]
+    player: UInt8
+    results: list[bool]
+
+
+class TurnsSkippedPresentation(ProtocolModel):
+    kind: Literal["turns_skipped"]
+    player: UInt8
+    count: UInt32
+    scheduled: bool
+
+
+class MillSkippedPresentation(ProtocolModel):
+    kind: Literal["mill_skipped"]
+    player: UInt8
+    count: UInt32
+
+
+class MilledPresentation(ProtocolModel):
+    kind: Literal["milled"]
+    player: UInt8
+    objects: list[ObjectRenderId]
+
+
 class DiscardedPresentation(ProtocolModel):
     kind: Literal["discarded"]
     objects: list[ObjectRenderId]
@@ -1227,6 +1301,10 @@ PresentationKind: TypeAlias = Annotated[
     | TurnStartedPresentation
     | LandPlayedPresentation
     | DrewPresentation
+    | CoinFlippedPresentation
+    | TurnsSkippedPresentation
+    | MillSkippedPresentation
+    | MilledPresentation
     | DiscardedPresentation
     | RevealedPresentation
     | ActivatedPresentation
@@ -1257,6 +1335,7 @@ PresentationRule: TypeAlias = Literal[
     "zero_defense",
     "legend_rule",
     "unattached_aura",
+    "role_rule",
     "zero_life",
     "empty_library",
     "poison",
@@ -1267,6 +1346,10 @@ PresentationRule: TypeAlias = Literal[
 class PresentationLabels(ProtocolModel):
     objects: dict[str, str] = Field(default_factory=dict, exclude_if=lambda v: not v)
     stacks: dict[str, str] = Field(default_factory=dict, exclude_if=lambda v: not v)
+    object_keys: dict[str, str] = Field(default_factory=dict, exclude_if=lambda v: not v)
+    stack_keys: dict[str, str] = Field(default_factory=dict, exclude_if=lambda v: not v)
+    object_face_keys: dict[str, str] = Field(default_factory=dict, exclude_if=lambda v: not v)
+    stack_face_keys: dict[str, str] = Field(default_factory=dict, exclude_if=lambda v: not v)
 
 
 class PresentationEvent(ProtocolModel):

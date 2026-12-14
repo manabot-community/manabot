@@ -185,6 +185,29 @@
     "text_box": "Exile target creature with mana value 3 or greater."
   },
   {
+    "key": "eld.escape_to_the_wilds",
+    "scryfall_id": "3e26c10b-179f-4a6e-bc8d-3ec1d6783fb9",
+    "name": "Escape to the Wilds",
+    "mana_cost": "{3}{R}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "Move", "what": {"LibraryTop": 5}, "to": "Exile"},
+      {
+        "effect": "GrantPlay",
+        "what": "Moved",
+        "until": "ThroughYourNextTurn",
+        "terms": {"play_lands": true}
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": "AdditionalLandPlay",
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Exile the top five cards of your library. You may play cards exiled this way until the end of your next turn.\nYou may play an additional land this turn."
+  },
+  {
     "key": "eld.fabled_passage",
     "scryfall_id": "b841bfa8-7c17-4df2-8466-780ab9a4a53a",
     "name": "Fabled Passage",
@@ -677,6 +700,34 @@
     "additional_costs": [{"Pay": "Discard"}],
     "spell_effects": [{"effect": "DrawCards", "count": 2}],
     "text_box": "As an additional cost to cast this spell, discard a card.\nDraw two cards."
+  },
+  {
+    "key": "eld.torbran_thane_of_red_fell",
+    "scryfall_id": "79f591cd-d277-4ba5-b1bf-1c09cac9cb8a",
+    "name": "Torbran, Thane of Red Fell",
+    "mana_cost": "{1}{R}{R}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Dwarf", "Noble"],
+    "power": 2,
+    "toughness": 4,
+    "replacement_effects": [
+      {
+        "replace": "ModifyDamage",
+        "source": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"colors_any": ["Red"]}}
+        },
+        "recipient": {
+          "Matching": {
+            "players": "Opponent",
+            "whose": {"controlled_by": "Opponent"},
+            "permanents": {}
+          }
+        },
+        "transform": {"Add": 2}
+      }
+    ],
+    "text_box": "If a red source you control would deal damage to an opponent or a permanent an opponent controls, it deals that much damage plus 2 instead."
   },
   {
     "key": "eld.wildborn_preserver",

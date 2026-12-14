@@ -289,6 +289,8 @@ pub struct SuspendedDecision {
     pub chosen_object_action: Option<ChosenObjectAction>,
     /// `Scry`: cards already kept on top, in selection order.
     pub kept_on_top: Vec<i32>,
+    /// Visible object IDs and amounts assigned before counters are placed.
+    pub pending_counters: Vec<(i32, i32)>,
     /// `SelectObjects`: each player chooses in turn.
     pub each_player: bool,
     /// `OrderLibrary`: the end being ordered.
@@ -439,6 +441,7 @@ impl WaitingEvent {
                 cast_from: None,
                 cast_outside_hand: false,
                 not_owned_by_caster: false,
+                modal: false,
                 ..
             } => Self::YouCastSpell,
             _ => Self::Condition,
@@ -628,6 +631,7 @@ impl Game {
             kind: decision.kind(),
             chosen_object_action: None,
             kept_on_top: Vec::new(),
+            pending_counters: Vec::new(),
             each_player: decision.walks_each_player(),
             ordered_end: None,
             source: VisibleReference::default(),
@@ -728,6 +732,14 @@ impl Game {
                 if *end == LibraryEnd::Top {
                     suspended.count = Some(*next);
                 }
+            }
+            Decision::DistributeCounters { allocations, .. } => {
+                suspended.pending_counters = allocations
+                    .iter()
+                    .filter_map(|&(object, amount)| {
+                        Some((self.visible_reference(object, viewer).object?, amount))
+                    })
+                    .collect();
             }
             Decision::Scry { top, .. } => {
                 suspended.kept_on_top = top
@@ -944,7 +956,7 @@ impl Game {
             .and(effect.ability_key)
             .map(|key| key.slot.index());
         program.inherited_from = effect.inherited_from.map(|id| id.0);
-        program.kicked = effect.kicked;
+        program.kicked = effect.announced_costs.has_optional_additional_cost();
         program.x = effect.x;
         program.source_transforms = effect.source_transforms;
         program.resolutions_this_turn = effect.resolutions_this_turn;
@@ -983,7 +995,7 @@ impl Game {
             .map(|id| id.0);
         program.ability = Some(trigger.ability_index);
         program.inherited_from = trigger.inherited_from.map(|id| id.0);
-        program.kicked = trigger.kicked;
+        program.kicked = trigger.announced_costs.has_optional_additional_cost();
         program.x = trigger.x;
         program.mode = trigger.final_modes().and_then(single_mode);
         program.triggering_amount = trigger.triggering_amount;
@@ -1031,6 +1043,11 @@ impl Game {
                         program.source = self.activation_source(*source, viewer);
                         program.ability = Some(*ability_index);
                         program.x = *x;
+                        program.remembered = payment
+                            .receipt
+                            .paid_as(How::Unattached)
+                            .map(|object| self.object_reference(object, viewer))
+                            .collect();
                     }
                 }
                 match payment.owed.first() {
@@ -1099,12 +1116,12 @@ impl Game {
                 cast,
             } => {
                 program.source = self.object_reference(*object, viewer);
-                program.kicked = cast.kicked;
+                program.kicked = cast.announced_costs.has_optional_additional_cost();
                 program.spell_profile = spell_profile_code(cast.profile);
                 program.x = i32::from(cast.x);
                 program.mode = Some(cast.hybrid.unwrap_or_default().count());
                 program.mana = self
-                    .spell_cost_after_hybrid_choices(*player, *object, *cast)
+                    .spell_cost_after_hybrid_choices(*player, *object, cast)
                     .map(|(cost, _)| AnnouncedMana { cost, payer: None });
             }
             PendingChoice::AdditionalCost { object, cast, .. }
@@ -1119,6 +1136,11 @@ impl Game {
                 self.read_activation(targeting, viewer, &mut program);
             }
             PendingChoice::ActivationX {
+                source,
+                ability_index,
+                ..
+            }
+            | PendingChoice::ActivationUnattach {
                 source,
                 ability_index,
                 ..
@@ -1171,7 +1193,7 @@ impl Game {
     ) -> Result<(), AgentError> {
         let spell = self.announced_spell(object)?;
         program.source = self.object_reference(object, viewer);
-        program.kicked = spell.kicked;
+        program.kicked = spell.announced_costs.has_optional_additional_cost();
         program.spell_profile = spell_profile_code(spell.profile);
         program.x = i32::from(spell.x);
         program.mode = single_mode(&spell.chosen_modes);
@@ -1193,6 +1215,11 @@ impl Game {
         program.ability = Some(targeting.ability_index);
         program.active_clause = Some(targeting.targets.clause);
         program.targets = self.answered_targets(&targeting.targets.answers, viewer);
+        program.remembered = targeting
+            .spent
+            .paid_as(How::Unattached)
+            .map(|object| self.object_reference(object, viewer))
+            .collect();
     }
 
     fn activation_source(&self, source: ActivationSource, viewer: PlayerId) -> VisibleReference {

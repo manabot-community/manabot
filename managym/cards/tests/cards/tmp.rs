@@ -629,24 +629,39 @@ fn reflecting_pool_pays_with_borrowed_types() {
     };
     use managym::state::player::ManaPayment;
 
-    let cases: [(&str, &str, bool); 4] = [
-        ("Forest", "Runeclaw Bear", true),
-        ("Plains", "Llanowar Elves", false),
-        ("Plaza of Heroes", "Llanowar Elves", true),
-        ("Grove of the Burnwillows", "Llanowar Elves", true),
+    let cases: &[(&[&str], &str, bool)] = &[
+        (&[], "Runeclaw Bear", false),
+        (&["Reflecting Pool"], "Runeclaw Bear", false),
+        (&["Forest"], "Runeclaw Bear", true),
+        (&["Plains"], "Runeclaw Bear", false),
+        (&["Plains"], "Llanowar Elves", false),
+        (&["Plaza of Heroes"], "Llanowar Elves", true),
+        (&["Plaza of Heroes"], "Runeclaw Bear", true),
+        (&["Grove of the Burnwillows"], "Llanowar Elves", true),
+        (
+            &["Plains", "Plains", "Mana Confluence"],
+            "Gnarlback Rhino",
+            true,
+        ),
     ];
-    for (land, spell, payable) in cases {
-        let mut s = five_color_unfunded_setup(&["Reflecting Pool", land, spell]);
+    for &(lands, spell, payable) in cases {
+        let names = [&["Reflecting Pool", spell][..], lands].concat();
+        let mut s = five_color_unfunded_setup(&names);
         s.game_mut().mana_payment = [ManaPayment::Auto; 2];
         s.force_permanent_on_battlefield(0, "Reflecting Pool");
-        let other = s.force_permanent_on_battlefield(0, land);
-        // A tapped Grove still lends its types and leaves Pool to pay.
-        s.game_mut().state.permanents[other]
-            .as_mut()
-            .unwrap()
-            .tapped = land == "Grove of the Burnwillows";
+        for &land in lands {
+            let other = s.force_permanent_on_battlefield(0, land);
+            // A tapped Grove still lends its types and leaves Pool to pay.
+            if land == "Grove of the Burnwillows" {
+                s.game_mut().state.permanents[other]
+                    .as_mut()
+                    .unwrap()
+                    .tapped = true;
+            }
+        }
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
         let card = force_new_card_in_hand(&mut s, 0, spell);
-        assert_eq!(castable(&mut s, card), payable, "{land}");
+        assert_eq!(castable(&mut s, card), payable, "{lands:?} {spell}");
         if payable {
             cast_card(&mut s, card);
             pay_rest(&mut s);
@@ -655,4 +670,104 @@ fn reflecting_pool_pays_with_borrowed_types() {
             assert_eq!(s.life(1), 20);
         }
     }
+}
+
+#[test]
+fn reanimate_uses_graveyard_mana_value_and_loses_life_before_entry_trigger() {
+    use crate::support::{
+        game::{five_color_setup, move_from_library},
+        inspect::permanent_of,
+        play::{cast, resolve_top, settle},
+    };
+    use managym::{
+        flow::event::GameEvent,
+        state::{game_object::Target, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Reanimate", "Clone", "Balamb T-Rexaur", "Wildwood Scourge"]);
+    let trex = s.force_permanent_on_battlefield(1, "Balamb T-Rexaur");
+    let clone = move_from_library(&mut s, 1, "Clone", ZoneType::Graveyard);
+    let scourge = move_from_library(&mut s, 1, "Wildwood Scourge", ZoneType::Graveyard);
+    s.set_player_mana_pool(0, "B");
+    cast(&mut s, "Reanimate");
+    let mut x = s.clone();
+    assert!(x.choose_target(Target::GraveyardCard(scourge)));
+    settle(&mut x);
+    x.assert_life(0, 19);
+    assert!(permanent_of(&x, scourge).is_none());
+    assert!(s.choose_target(Target::GraveyardCard(clone)));
+    resolve_top(&mut s);
+    s.drain_events();
+    assert!(s.choose_target(Target::Permanent(trex)));
+    let events = s.drain_events();
+    let arrival = events
+        .iter()
+        .position(|event| {
+            matches!(
+                event,
+                GameEvent::CardMoved {
+                    from: Some(ZoneType::Graveyard),
+                    to: ZoneType::Battlefield,
+                    ..
+                }
+            )
+        })
+        .unwrap();
+    let loss = events
+        .iter()
+        .position(|event| {
+            matches!(
+                event,
+                GameEvent::LifeChanged {
+                    old: 20,
+                    new: 16,
+                    ..
+                }
+            )
+        })
+        .unwrap();
+    assert!(arrival < loss);
+    s.assert_life(0, 16);
+    settle(&mut s);
+    s.assert_life(0, 19);
+
+    let mut game = five_color_setup(&["Reanimate", "Balamb T-Rexaur"]);
+    let dead = move_from_library(&mut game, 1, "Balamb T-Rexaur", ZoneType::Graveyard);
+    game.game_mut().state.players[0].life = 6;
+    game.set_player_mana_pool(0, "B");
+    cast(&mut game, "Reanimate");
+    assert!(game.choose_target(Target::GraveyardCard(dead)));
+    settle(&mut game);
+    game.assert_winner(1);
+}
+
+#[test]
+fn reflecting_pool_reads_tapped_rainbow_and_colorless_lands() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, Scenario},
+        inspect::tapped,
+        play::{activate, choose_mode, tap_for_mana},
+    };
+    use managym::state::mana::Mana;
+
+    let mut s = five_color_unfunded_setup(&["Reflecting Pool", "Mana Confluence", "Wastes"]);
+    let pool = s.force_permanent_on_battlefield(0, "Reflecting Pool");
+    let rainbow = s.force_permanent_on_battlefield(0, "Mana Confluence");
+    let plains = s.force_permanent_on_battlefield(0, "Plains");
+    s.allow_priority_floats();
+    activate(&mut s, rainbow, 0);
+    choose_mode(&mut s, 2);
+    tap_for_mana(&mut s, plains);
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("WB"));
+    for land in [rainbow, plains] {
+        assert!(tapped(&s, land));
+    }
+    assert!(!tapped(&s, pool));
+    let offered = |s: &Scenario| {
+        s.game().characteristics(pool).activated_abilities[0]
+            .mana_choices()
+            .unwrap()
+    };
+    assert_eq!(offered(&s), ["W", "U", "B", "R", "G"].map(Mana::parse));
+    s.force_permanent_on_battlefield(0, "Wastes");
+    assert_eq!(offered(&s), ["W", "U", "B", "R", "G", "C"].map(Mana::parse));
 }

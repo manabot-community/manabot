@@ -734,7 +734,8 @@ fn cr_400_7_permanent_spell_and_copy_mint_distinct_appearances() {
         if let StackObject::Spell(spell) = stack {
             if spell.object == original {
                 spell.x = 7;
-                spell.kicked = true;
+                spell.announced_costs =
+                    managym::state::stack_object::AnnouncedCosts::from_legacy_kicked(None);
             }
         }
     }
@@ -789,7 +790,7 @@ fn cr_400_7_permanent_spell_and_copy_mint_distinct_appearances() {
         .spell_entry
         .as_deref()
         .unwrap();
-    assert!(copied.kicked);
+    assert!(copied.announced_costs.was_kicked());
     assert_eq!(copied.x, 7);
     assert!(copied.payment.is_none());
     assert_eq!(s.game().state.card_of(token_appearance), None);
@@ -844,7 +845,7 @@ fn cr_400_7_outside_card_is_in_no_zone_until_it_enters_the_game() {
     assert_eq!(physical.owner, PlayerId(0));
     let outside = s.game().state.object_of(card);
     assert_eq!(s.game().state.live(outside), None);
-    assert_eq!(s.game().state.card_of(outside), None);
+    assert_eq!(s.game().state.card_of(outside), Some(card));
     assert_eq!(
         s.game().state.cards[s.game().state.players[1].sideboard[0]].owner,
         PlayerId(1)

@@ -40,6 +40,102 @@
     "text_box": "Search your library for a creature card, reveal that card, put it into your hand, then shuffle."
   },
   {
+    "key": "pls.hull_breach",
+    "scryfall_id": "6907fa19-29ed-4319-8835-68f424c92831",
+    "name": "Hull Breach",
+    "mana_cost": "{R}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Artifact"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Destroy", "what": "Target"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Enchantment"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Destroy", "what": "Target"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Artifact"},
+                "min": 1,
+                "max": 1
+              }
+            },
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Enchantment"},
+                "min": 1,
+                "max": 1
+              }
+            },
+            {"effect": "Destroy", "what": "AllTargets"}
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Destroy target artifact.\n• Destroy target enchantment.\n• Destroy target artifact and target enchantment."
+  },
+  {
+    "key": "pls.lord_of_the_undead",
+    "scryfall_id": "0a7f50f4-37a0-476e-8655-edba228aafd6",
+    "name": "Lord of the Undead",
+    "mana_cost": "{1}{B}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Zombie"],
+    "power": 2,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}{B}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {
+              "select": "Target",
+              "zones": ["Graveyard"],
+              "whose": {"owned_by": "You"},
+              "subtype": "Zombie"
+            },
+            "to": "Hand"
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "predicate": {"card_type": "Creature", "subtype": "Zombie"},
+            "another": true
+          }
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      }
+    ],
+    "text_box": "Other Zombie creatures get +1/+1.\n{1}{B}, {T}: Return target Zombie card from your graveyard to your hand."
+  },
+  {
     "key": "pls.meteor_crater",
     "scryfall_id": "043a2299-1cfc-4732-a10a-58c773b9992c",
     "name": "Meteor Crater",
@@ -52,6 +148,21 @@
       }
     ],
     "text_box": "{T}: Choose a color of a permanent you control. Add one mana of that color."
+  },
+  {
+    "key": "pls.terminate",
+    "scryfall_id": "190ca502-672d-4cc0-b6e0-b9de517058d0",
+    "name": "Terminate",
+    "mana_cost": "{B}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "cant_regenerate": true
+      }
+    ],
+    "text_box": "Destroy target creature. It can't be regenerated."
   },
   {
     "key": "pls.thunderscape_familiar",

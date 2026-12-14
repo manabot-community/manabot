@@ -612,6 +612,20 @@ fn kinnan_puts_a_non_human_creature_from_the_top_five_onto_the_battlefield() {
     assert_eq!(library_top(&s, 0), top[5]);
 }
 
+#[test]
+fn kinnan_doubles_mana_from_a_sacrificed_nontoken_artifact() {
+    let mut s = five_color_unfunded_setup(&["Kinnan, Bonder Prodigy", "Omni-Cheese Pizza"]);
+    s.force_permanent_on_battlefield(0, "Kinnan, Bonder Prodigy");
+    let pizza = s.force_permanent_on_battlefield(0, "Omni-Cheese Pizza");
+    let card = card_of(&s, pizza);
+    s.set_player_mana_pool(0, "1");
+    s.allow_priority_floats();
+    activate(&mut s, pizza, 0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 2);
+}
+
 /// Kinnan also doubles a Treasure's mana, which is sacrificed as it is tapped
 /// (CR 106.12): the second mana matches the color the Treasure produced.
 #[test]
@@ -816,6 +830,39 @@ fn emergent_ultimatum_shuffles_the_opponents_pick_and_casts_the_rest_free() {
 }
 
 #[test]
+fn genesis_ultimatum_selects_a_modal_front_from_a_short_library() {
+    use crate::support::game::pin_top;
+
+    let mut s = five_color_setup(&[
+        "Genesis Ultimatum",
+        "Bruce Banner",
+        "Gray Ogre",
+        "Hill Giant",
+    ]);
+    let top = pin_top(
+        &mut s,
+        &["Bruce Banner", "Forest", "Gray Ogre", "Hill Giant"],
+    );
+    let spell = cast(&mut s, "Genesis Ultimatum");
+    for id in library(&s, 0) {
+        if !top.contains(&id) {
+            move_card(&mut s, id, ZoneType::Exile);
+        }
+    }
+    resolve_top(&mut s);
+    for &id in &top[..3] {
+        select_card(&mut s, id);
+    }
+    settle(&mut s);
+    for name in ["Bruce Banner", "Forest", "Gray Ogre"] {
+        assert_eq!(s.battlefield_permanents_named(0, name).len(), 1);
+    }
+    assert_eq!(zone_of(&s, top[3]), Some(ZoneType::Hand));
+    assert!(library(&s, 0).is_empty());
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
+}
+
+#[test]
 fn genesis_ultimatum_deploys_permanents_and_draws_the_rest() {
     use crate::support::game::pin_top;
     let mut s = five_color_setup(&["Genesis Ultimatum", "Gray Ogre", "Divination"]);
@@ -1011,4 +1058,366 @@ fn inspired_ultimatum_resolves_unless_every_target_is_illegal() {
             assert_eq!((s.life(0), drawn), (25, 5));
         }
     }
+}
+
+/// Reconnaissance Mission: cycling {2} draws a card from hand.
+#[test]
+fn reconnaissance_mission_cycles_for_two() {
+    use crate::support::{game::force_new_card_in_hand, play::choose};
+    use managym::{agent::action::Action, state::zone::ZoneType};
+
+    let mut s = five_color_unfunded_setup(&["Reconnaissance Mission", "Forest"]);
+    let card = force_new_card_in_hand(&mut s, 0, "Reconnaissance Mission");
+    s.set_player_mana_pool(0, "2");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let hand = s.zone_size(0, ZoneType::Hand);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == card),
+    );
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
+
+/// Extinction Event exiles every creature with the chosen mana-value parity;
+/// zero counts as even.
+#[test]
+fn extinction_event_exiles_the_chosen_parity() {
+    use crate::support::play::choose_entry_value;
+    let mut s = five_color_setup(&["Extinction Event", "Gray Ogre", "Hill Giant", "Mountain"]);
+    let odd = s.force_permanent_on_battlefield(0, "Gray Ogre"); // mana value 3
+    let even = s.force_permanent_on_battlefield(1, "Hill Giant"); // mana value 4
+    cast(&mut s, "Extinction Event");
+    crate::support::play::spend_colorless(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    choose_entry_value(&mut s, "odd");
+    settle(&mut s);
+    assert!(s.game().state.permanents[odd].is_none());
+    assert!(s.game().state.permanents[even].is_some());
+    assert_eq!(s.zone_size(0, ZoneType::Exile), 1);
+}
+
+/// A token that is not a copy has mana value 0, so it counts as even and
+/// Extinction Event exiles it only when "even" is chosen (CR 202.3b).
+#[test]
+fn extinction_event_treats_a_noncopy_token_as_mana_value_zero() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, choose_entry_value, settle},
+    };
+    let mut s = five_color_setup(&["Extinction Event", "Dragon Fodder", "Gray Ogre", "Mountain"]);
+    s.set_player_mana_pool(0, "1R");
+    let fodder = force_new_card_in_hand(&mut s, 0, "Dragon Fodder");
+    cast_card(&mut s, fodder);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Goblin Token").len(), 2);
+    let odd = s.force_permanent_on_battlefield(1, "Gray Ogre"); // mana value 3
+    let event = force_new_card_in_hand(&mut s, 0, "Extinction Event");
+    s.set_player_mana_pool(0, "3BB");
+    cast_card(&mut s, event);
+    crate::support::play::spend_colorless(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    choose_entry_value(&mut s, "even");
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Goblin Token").is_empty());
+    assert!(s.game().state.permanents[odd].is_some());
+}
+
+/// Reconnaissance Mission triggers once per creature that deals combat damage
+/// to a player, and each resolution asks again whether to draw.
+#[test]
+fn reconnaissance_mission_triggers_per_creature_and_the_draw_is_optional_each_time() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::hand,
+        play::{attack_with_group, choose_mode},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = five_color_setup(&["Reconnaissance Mission", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Reconnaissance Mission");
+    let ogres = [
+        s.force_permanent_on_battlefield(0, "Gray Ogre"),
+        s.force_permanent_on_battlefield(0, "Gray Ogre"),
+    ];
+    for ogre in ogres {
+        clear_summoning_sickness(&mut s, ogre);
+    }
+    for _ in 0..4 {
+        if s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+            break;
+        }
+        s.pass_priority();
+    }
+    attack_with_group(&mut s, &ogres);
+    let before = hand(&s, 0).len();
+    let mut asked = Vec::new();
+    for _ in 0..40 {
+        if s.action_space().kind == ActionSpaceKind::Modal {
+            // Draw the first time, decline the second.
+            let take = asked.is_empty();
+            asked.push(take);
+            choose_mode(&mut s, usize::from(!take));
+        } else if s.action_space().kind == ActionSpaceKind::OrderTriggers {
+            s.step_action(0);
+        } else if s.life(1) < 20 && asked.len() == 2 {
+            break;
+        } else {
+            s.pass_priority();
+        }
+    }
+    assert_eq!(asked, [true, false], "one optional draw per creature");
+    s.assert_life(1, 16);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+}
+
+/// Winota triggers for each attacking non-Human, not for a Human attacker;
+/// the Human found among the top six enters tapped and attacking with
+/// indestructible, and the other five go to the bottom.
+#[test]
+fn winota_puts_a_human_from_the_top_six_onto_the_battlefield_attacking() {
+    use crate::support::play::{attack_with, select_card};
+    use managym::flow::turn::StepKind;
+    use managym::state::{card::Keyword, zone::ZoneType};
+
+    let mut s = five_color_setup(&[
+        "Winota, Joiner of Forces",
+        "Gray Ogre",
+        "Tymna the Weaver",
+        "Craw Wurm",
+    ]);
+    let winota = s.force_permanent_on_battlefield(0, "Winota, Joiner of Forces");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, winota);
+    clear_summoning_sickness(&mut s, ogre);
+    let pinned = crate::support::game::pin_top(&mut s, &["Craw Wurm", "Tymna the Weaver"]);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    for _ in 0..4 {
+        if !offered_cards(&s).is_empty() {
+            break;
+        }
+        s.pass_priority();
+    }
+    let offered = offered_cards(&s);
+    assert_eq!(
+        offered,
+        vec![now(&s, pinned[1])],
+        "only the Human is offered"
+    );
+    select_card(&mut s, offered[0]);
+    assert_eq!(zone_of(&s, pinned[0]), Some(ZoneType::Library));
+    let tymna = permanent_named(&s, "Tymna the Weaver");
+    assert!(tapped(&s, tymna));
+    assert!(keywords(&s, tymna).has(Keyword::Indestructible));
+}
+
+#[test]
+fn winota_bottoms_all_six_cards_when_none_is_human() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{library, library_top},
+        play::attack_with,
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&[
+        "Winota, Joiner of Forces",
+        "Gray Ogre",
+        "Craw Wurm",
+        "Tymna the Weaver",
+    ]);
+    s.force_permanent_on_battlefield(0, "Winota, Joiner of Forces");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    let pinned = pin_top(
+        &mut s,
+        &[
+            "Gray Ogre",
+            "Craw Wurm",
+            "Gray Ogre",
+            "Craw Wurm",
+            "Gray Ogre",
+            "Craw Wurm",
+            "Tymna the Weaver",
+        ],
+    );
+    attack_with(&mut s, ogre);
+    for _ in 0..4 {
+        assert!(offered_cards(&s).is_empty());
+        if s.game().state.stack_objects.is_empty() {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert!(offered_cards(&s).is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Tymna the Weaver")
+        .is_empty());
+    assert_eq!(library_top(&s, 0), now(&s, pinned[6]));
+    let library = library(&s, 0);
+    for card in &pinned[..6] {
+        assert!(library[..6].contains(&now(&s, *card)));
+    }
+}
+
+#[test]
+fn winota_ignores_a_human_attacker() {
+    use crate::support::play::attack_with;
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Winota, Joiner of Forces", "Tymna the Weaver"]);
+    let winota = s.force_permanent_on_battlefield(0, "Winota, Joiner of Forces");
+    clear_summoning_sickness(&mut s, winota);
+    let pinned = crate::support::game::pin_top(&mut s, &["Tymna the Weaver"]);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, winota);
+    s.pass_priority();
+    assert!(offered_cards(&s).is_empty());
+    assert_eq!(
+        zone_of(&s, pinned[0]),
+        Some(managym::state::zone::ZoneType::Library)
+    );
+}
+
+/// Pass priority until Winota's trigger offers a Human to put onto the battlefield.
+fn winota_offer(s: &mut crate::support::game::Scenario) {
+    for _ in 0..4 {
+        if !offered_cards(s).is_empty() {
+            return;
+        }
+        if s.action_space().kind == managym::agent::action::ActionSpaceKind::Priority {
+            s.pass_priority();
+        } else {
+            s.step_action(0);
+        }
+    }
+    panic!("Winota's trigger offered no card");
+}
+
+/// Each attacking non-Human triggers Winota on its own: two Ogres put two
+/// Humans onto the battlefield, one per trigger.
+#[test]
+fn winota_triggers_separately_for_each_attacking_non_human() {
+    use crate::support::play::{attack_with_group, select_card};
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&[
+        "Winota, Joiner of Forces",
+        "Gray Ogre",
+        "Tymna the Weaver",
+        "Adeline, Resplendent Cathar",
+    ]);
+    s.force_permanent_on_battlefield(0, "Winota, Joiner of Forces");
+    let first = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let second = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, first);
+    clear_summoning_sickness(&mut s, second);
+    let top = crate::support::game::pin_top(&mut s, &["Tymna the Weaver"]);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[first, second]);
+    winota_offer(&mut s);
+    select_card(&mut s, top[0]);
+    let next = crate::support::game::pin_top(&mut s, &["Adeline, Resplendent Cathar"]);
+    winota_offer(&mut s);
+    select_card(&mut s, next[0]);
+    for name in ["Tymna the Weaver", "Adeline, Resplendent Cathar"] {
+        assert!(
+            tapped(&s, permanent_named(&s, name)),
+            "{name} entered attacking"
+        );
+    }
+}
+
+/// The Human's controller chooses whether it attacks the player or a planeswalker.
+#[test]
+fn winota_human_chooses_which_defender_it_attacks() {
+    use crate::support::{
+        game::set_counters,
+        inspect::offered_targets,
+        play::{attack_with, select_card},
+    };
+    use managym::{
+        flow::{combat::AttackTarget, turn::StepKind},
+        state::{
+            game_object::{PlayerId, Target},
+            permanent::CounterKind,
+        },
+    };
+
+    let mut s = five_color_setup(&[
+        "Winota, Joiner of Forces",
+        "Gray Ogre",
+        "Tymna the Weaver",
+        "Ajani Resolute",
+    ]);
+    s.force_permanent_on_battlefield(0, "Winota, Joiner of Forces");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let walker = s.force_permanent_on_battlefield(1, "Ajani Resolute");
+    set_counters(&mut s, walker, CounterKind::Loyalty, 4);
+    let walker_object = s.game().permanent_object(walker).unwrap();
+    let top = crate::support::game::pin_top(&mut s, &["Tymna the Weaver"]);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    winota_offer(&mut s);
+    select_card(&mut s, top[0]);
+    let offered = offered_targets(&s);
+    assert!(offered.contains(&Target::Player(PlayerId(1))));
+    assert!(offered.contains(&Target::Permanent(walker)));
+    assert!(s.choose_target(Target::Permanent(walker)));
+    let human = permanent_named(&s, "Tymna the Weaver");
+    assert_eq!(
+        s.game().state.combat.as_ref().unwrap().defender(human),
+        Some(AttackTarget::Permanent(walker_object))
+    );
+}
+
+/// Dáin's attack tax applies when attackers are declared; a Human Winota
+/// puts onto the battlefield attacking pays nothing (the ruling's Propaganda
+/// case: attack restrictions and costs only affect the declaration).
+#[test]
+fn winota_human_enters_attacking_past_an_attack_tax() {
+    use crate::support::play::{attack_with, select_card};
+    use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
+
+    let mut s = five_color_setup(&[
+        "Winota, Joiner of Forces",
+        "Gray Ogre",
+        "Tymna the Weaver",
+        "Dáin, Lord of the Iron Hills",
+        "Plains",
+    ]);
+    s.force_permanent_on_battlefield(0, "Winota, Joiner of Forces");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.force_permanent_on_battlefield(1, "Dáin, Lord of the Iron Hills");
+    s.game_mut().state.players[1].enduring_story = true;
+    let lands = [
+        s.force_permanent_on_battlefield(0, "Plains"),
+        s.force_permanent_on_battlefield(0, "Plains"),
+    ];
+    let top = crate::support::game::pin_top(&mut s, &["Tymna the Weaver"]);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    if s.action_space().kind == ActionSpaceKind::PayOrNot {
+        s.step_action(0);
+    }
+    winota_offer(&mut s);
+    select_card(&mut s, top[0]);
+    let human = permanent_named(&s, "Tymna the Weaver");
+    assert!(s
+        .game()
+        .state
+        .combat
+        .as_ref()
+        .unwrap()
+        .defender(human)
+        .is_some());
+    let tapped_lands = lands.iter().filter(|&&l| tapped(&s, l)).count();
+    assert_eq!(tapped_lands, 1, "only the Ogre's declaration paid the tax");
 }

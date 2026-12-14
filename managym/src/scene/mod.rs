@@ -43,7 +43,7 @@ use crate::{
         cast_permission::PlayGrant, decision::Decision, game::PendingChoice,
         history_reads::HistoryReads, resolution::stacked_trigger_rule, statics::Characteristics,
     },
-    permanent_details::remaining_activations,
+    permanent_details::projected_activations,
     state::{
         ability::Effect,
         card::{
@@ -366,6 +366,16 @@ fn vocabulary_words() -> Vec<Word> {
     words
 }
 
+fn effective_colors(game: &Game, id: ObjectId, added: u8) -> Option<Vec<Color>> {
+    let bits = game.color_override_bits(id, added);
+    (bits != 0).then(|| {
+        Color::COLORS
+            .into_iter()
+            .filter(|color| bits & color.bit() != 0)
+            .collect()
+    })
+}
+
 pub(crate) fn program(value: &impl Serialize) -> Result<Program, SceneReadError> {
     rules_tokens_unchecked(value, default_content_pack())
         .map_err(|error| SceneReadError::projection(error.to_string()))
@@ -385,8 +395,8 @@ fn inset_word(profile: SpellProfile) -> Option<Word> {
     let field = match profile {
         SpellProfile::Adventure => "adventure",
         SpellProfile::Omen => "omen",
-        SpellProfile::Cleaved => "cleave",
-        SpellProfile::Front | SpellProfile::BackFace => return None,
+        SpellProfile::Swapped(keyword) => keyword.word(),
+        SpellProfile::Front | SpellProfile::BackFace | SpellProfile::FaceDown => return None,
     };
     Some((TokenKind::Field as u16, name_value(field)))
 }
@@ -474,6 +484,7 @@ impl Projection<'_> {
         program(&PlayGrantTerms::of(
             &terms,
             self.game.state.players[self.viewer.0].id.0 as i32,
+            true,
         ))
     }
 
@@ -599,7 +610,9 @@ impl Projection<'_> {
                         && view.restricted_by_summoning_sickness())
                     .into(),
                     is_token: (object.kind() == ObjectKind::Token).into(),
-                    kicked: cast.is_some_and(|entry| entry.kicked).into(),
+                    kicked: cast
+                        .is_some_and(|entry| entry.announced_costs.has_optional_additional_cost())
+                        .into(),
                     x: cast.map_or(0, |entry| i32::from(entry.x)).into(),
                     exhausted_abilities,
                     ..ObjectNode::default()
@@ -800,10 +813,8 @@ impl Projection<'_> {
         if view.abilities_lost {
             programs.push(vec![TextTerm::AbilitiesLost.word()]);
         }
-        for ability in remaining_activations(view) {
-            programs.push(program(&crate::cards::tokens::public_activation(
-                &ability.ability,
-            ))?);
+        for ability in projected_activations(view) {
+            programs.push(program(&ability)?);
         }
         let printed_abilities = shown.filter(|_| !view.abilities_lost);
         if let Some(ward) = view
@@ -834,7 +845,9 @@ impl Projection<'_> {
         for ability in &view.static_abilities {
             if matches!(
                 ability,
-                StaticAbility::HexproofFrom(_) | StaticAbility::Protection(_)
+                StaticAbility::HexproofFrom(_)
+                    | StaticAbility::Protection(_)
+                    | StaticAbility::Landwalk(_)
             ) && ((hexproof_from_lost && matches!(ability, StaticAbility::HexproofFrom(_)))
                 || !printed_abilities.is_some_and(|face| face.statics.contains(ability)))
             {
@@ -881,19 +894,34 @@ impl Projection<'_> {
                         stack_depth,
                         is_copy: (copy_face.is_some() || !card.is_card()).into(),
                         from_prepared: s.from_prepared.into(),
-                        kicked: s.kicked.into(),
+                        kicked: s.announced_costs.has_optional_additional_cost().into(),
                         x: s.x.into(),
                         zone: ZoneType::Stack as i32 + 1,
                         viewer_owns: (card.owner == self.viewer).into(),
+                        face_down: card.is_face_down().into(),
                         ..frame
                     },
-                    card.definition_id,
+                    // CR 708.5: its controller may look at a face-down spell.
+                    if card.is_face_down()
+                        && self.game.shares_information(self.viewer, s.controller)
+                    {
+                        card.retained_base().0
+                    } else {
+                        card.definition_id
+                    },
                     s.profile,
                     &card.spell_effects_for_modes(&s.chosen_modes),
                     s.leave_stack,
                 )?;
                 if let Some(name) = s.spent.creature_type() {
                     self.entry_answer(node, &ValueChoice::CreatureType(name.to_owned()))?;
+                }
+                if let Some(colors) =
+                    effective_colors(self.game, s.object, self.game.global_added_colors())
+                {
+                    self.nodes[node]
+                        .programs
+                        .push(fact(TextTerm::EffectiveColors, program(&colors)?));
                 }
                 if let Some(keywords) = granted {
                     self.nodes[node].programs.push(fact(
@@ -933,7 +961,7 @@ impl Projection<'_> {
     ) -> Result<(), SceneReadError> {
         match item {
             StackObject::Spell(s) => {
-                self.cost_objects(node, &s.spent);
+                self.cost_objects(node, &s.spent)?;
                 if let Some(defender) = s
                     .sneak_defender
                     .and_then(|d| self.game.attack_target_subject(d))
@@ -950,7 +978,15 @@ impl Projection<'_> {
             }
             StackObject::ActivatedAbility(a) => {
                 self.object_edge(node, a.source_object, (EdgeKind::Source, None));
-                self.cost_objects(node, &a.paid);
+                self.cost_objects(node, &a.paid)?;
+                if let Some(defender) = a
+                    .paid
+                    .returned_attack_target()
+                    .and_then(|d| self.game.attack_target_subject(d))
+                {
+                    let target = self.target(defender);
+                    self.edge(node, target, (EdgeKind::Attacks, None));
+                }
                 if self.reads.reads(HistoryReads::COMBAT_HITS)
                     && self.game.state.permanent_of(a.source_object).is_none()
                 {
@@ -1019,7 +1055,11 @@ impl Projection<'_> {
         }
     }
 
-    fn cost_objects(&mut self, subject: usize, receipt: &PaymentReceipt) {
+    fn cost_objects(
+        &mut self,
+        subject: usize,
+        receipt: &PaymentReceipt,
+    ) -> Result<(), SceneReadError> {
         for paid in receipt.contributions() {
             let role = match (paid.how, paid.toward) {
                 (
@@ -1035,6 +1075,8 @@ impl Projection<'_> {
                 (How::Beheld, _) => answer(AnswerLabel::Beheld),
                 (How::Blighted, _) => answer(AnswerLabel::Blighted),
                 (How::Chosen, _) => answer(AnswerLabel::Chosen),
+                (How::CounterRemoved(_), _) => answer(AnswerLabel::CounterRemoved),
+                (How::Unattached, _) => answer(AnswerLabel::Selected),
                 _ => continue,
             };
             // The receipt names the card in hand that was chosen. Once the
@@ -1049,8 +1091,14 @@ impl Projection<'_> {
                     .unwrap_or(paid.object),
                 _ => paid.object,
             };
-            self.object_edge(subject, object, role);
+            if let Some(&target) = self.cards.get(&object) {
+                let edge = self.edge(subject, target, role);
+                if let How::CounterRemoved(kind) = paid.how {
+                    edge.literal = program(&kind)?;
+                }
+            }
         }
+        Ok(())
     }
 
     fn card(&self, object: ObjectId) -> Result<usize, SceneReadError> {
@@ -1266,7 +1314,42 @@ pub(crate) fn project_with_offer_limit(
     let viewer = space
         .player
         .ok_or_else(|| SceneReadError::projection("Scene requires a chooser"))?;
-    let actions = &space.actions[..space.actions.len().min(limit)];
+    project_view(game, viewer, Some((space, limit)), card_frames)
+}
+
+/// Project the current state for one fixed viewer without following the acting
+/// seat. When the viewer is the current chooser, the projection matches
+/// `project_with_offer_limit`; otherwise it projects only the viewer-safe board
+/// with zero offered actions (for critic bootstrapping at a rollout cut).
+pub(crate) fn project_for_player(
+    game: &Game,
+    viewer: PlayerId,
+    limit: usize,
+    card_frames: bool,
+) -> Result<Scene, SceneReadError> {
+    if viewer.0 >= game.state.players.len() {
+        return Err(SceneReadError::projection(format!(
+            "player index {} is out of bounds",
+            viewer.0
+        )));
+    }
+    let decision = game
+        .action_space()
+        .filter(|space| space.player == Some(viewer))
+        .map(|space| (space, limit));
+    project_view(game, viewer, decision, card_frames)
+}
+
+fn project_view(
+    game: &Game,
+    viewer: PlayerId,
+    decision: Option<(&crate::agent::action::ActionSpace, usize)>,
+    card_frames: bool,
+) -> Result<Scene, SceneReadError> {
+    let full_actions = decision.map_or(&[][..], |(space, _)| space.actions.as_slice());
+    let actions = decision.map_or(&[][..], |(space, limit)| {
+        &space.actions[..space.actions.len().min(limit)]
+    });
     let mut view = Projection {
         game,
         reads: game.history_reads(),
@@ -1288,11 +1371,15 @@ pub(crate) fn project_with_offer_limit(
         ask_slot: 0,
         context: Vec::new(),
     };
-    view.board(&space.actions)?;
+    view.board(full_actions)?;
     view.play_permissions()?;
     view.delayed_triggers()?;
     let clock = &game.state.turn;
     let playing = game.state.opening().is_none();
+    let priority_empty_stack = game
+        .action_space()
+        .is_some_and(|space| space.kind == crate::agent::action::ActionSpaceKind::Priority)
+        && game.state.stack_objects.is_empty();
     let turn = Turn {
         turn: clock.turn_number as i32,
         phase: if playing {
@@ -1305,9 +1392,7 @@ pub(crate) fn project_with_offer_limit(
         } else {
             0
         },
-        step_after_passes: if space.kind == crate::agent::action::ActionSpaceKind::Priority
-            && game.state.stack_objects.is_empty()
-        {
+        step_after_passes: if priority_empty_stack {
             game.step_after_passes() as i32 + 1
         } else {
             0
@@ -1321,7 +1406,9 @@ pub(crate) fn project_with_offer_limit(
         .transpose()?
         .unwrap_or_default();
     view.turn = view.node(NodeData::Turn(turn), None, day_night);
-    view.decision(space.kind, actions)?;
+    if let Some((space, _)) = decision {
+        view.decision(space.kind, actions)?;
+    }
     let holder = view.holder.unwrap_or(view.turn);
     view.link_resolving_ability(holder);
     let span = if let Some(span) = view.ask_span.take() {
@@ -1391,7 +1478,13 @@ pub(crate) fn project_with_offer_limit(
         writer_graph_changed: view.has_outside_game,
         card_frames,
     };
-    stack_objects(game, &mut scene, view.cards, &view.remembered_library);
+    stack_objects(
+        game,
+        viewer,
+        &mut scene,
+        view.cards,
+        &view.remembered_library,
+    );
     Ok(scene)
 }
 
@@ -1399,6 +1492,7 @@ pub(crate) fn project_with_offer_limit(
 /// equivalence class may still have one member named by a published offer.
 fn stack_objects(
     game: &Game,
+    viewer: PlayerId,
     view: &mut Scene,
     objects: HashMap<ObjectId, usize>,
     remembered_library: &[usize],
@@ -1420,7 +1514,7 @@ fn stack_objects(
         .collect();
     candidates.sort_unstable_by_key(|&(_, row)| row);
     let objects: Vec<_> = candidates.iter().map(|&(object, _)| object).collect();
-    let Some(reps) = game.interchangeable_object_reps(&objects) else {
+    let Some(reps) = game.interchangeable_object_reps(&objects, viewer) else {
         return;
     };
     let mut removed = vec![false; view.nodes.len()];

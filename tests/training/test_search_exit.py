@@ -1,6 +1,8 @@
 """Exercise closed-deck search targets through real native games and Adam."""
 
+from contextlib import nullcontext
 from copy import deepcopy
+from itertools import islice
 from math import ceil
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -13,7 +15,7 @@ import torch
 
 from manabot.backends.torch.arrays import on_device
 from manabot.backends.torch.checkpoint import load_policy
-from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.policy import ActorCritic, PolicyInference
 from manabot.backends.torch.rl import NumericalError
 from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.env.decision_settings import DecisionSettings
@@ -26,7 +28,7 @@ from manabot.scene.config import Encoder, SceneConfig
 from manabot.scene.rows import SceneReadFailure, SceneRow, SceneSpace
 from manabot.sim.search.decision_bucket import classify_decision
 from manabot.training.learning import DampedPolicyLearning
-from manabot.training.loops import search_exit as exit_loop
+from manabot.training.loops import search_exit as exit_loop, self_play as play_loop
 from manabot.training.loops.self_play import (
     CLOCKS,
     Counts,
@@ -46,6 +48,7 @@ from manabot.training.state.game_errors import (
 )
 from manabot.training.state.training_setup import admitted_setup
 from manabot.training.updates.search_target import (
+    AnchorTarget,
     SearchScores,
     SearchTargetLearning,
     cross_fitted_value,
@@ -57,10 +60,14 @@ from manabot.training.updates.search_target import (
     update_search_target_iteration,
 )
 import managym
+from managym.decision import DecisionFrame
+from managym.search import Root, physical_search_worlds
 from tests.fixtures.training_records import recording
 
 
-def settings(*, warmup_updates: int = 0) -> exit_loop.SearchExit:
+def settings(
+    *, warmup_transitions: int = 0, warmup_updates: int = 0
+) -> exit_loop.SearchExit:
     base = gray_ogre_self_play(horizon=2)
     assert base.match is not None
     base = base.model_copy(
@@ -72,6 +79,7 @@ def settings(*, warmup_updates: int = 0) -> exit_loop.SearchExit:
                 minibatch_rows=4,
                 learning_rate_min=5e-5,
                 learning_rate_max=5e-5,
+                warmup_transitions=warmup_transitions,
                 warmup_updates=warmup_updates,
             ),
             "game_errors": GameErrorPolicy(recover_capacity=True),
@@ -114,7 +122,7 @@ def assert_closed(batch: managym.ObservationBatch) -> None:
     assert (spans[::2][:-1] < spans[1::2]).all()
 
 
-def test_mana_payment_is_gated_before_snapshotting() -> None:
+def test_mana_payment_is_gated_before_world_sampling() -> None:
     teacher = exit_loop.SearchTeacher(
         worlds=3, depth=2, turn_horizon=1, gate="no_mana_payment"
     )
@@ -201,7 +209,135 @@ def test_mana_payment_is_gated_before_snapshotting() -> None:
     )
     assert len(drawn.root.worlds) == 3
     tracked.decision_observations.assert_called_once_with([True, True])
-    tracked.snapshot_slots.assert_called_once_with([False, True])
+    [(slot, _, _, _)] = tracked._sample_closed_deck_worlds.call_args.args[0]
+    assert slot == 1
+    tracked.snapshot_slots.assert_not_called()
+
+
+def test_native_sampling_matches_python_on_overflow_and_fallback() -> None:
+    deck = {"Mountain": 16, "Forest": 16, "Gray Ogre": 16}
+    setup = managym.GameSetup(
+        [managym.PlayerConfig(name, deck) for name in ("a", "b")], decklists="closed"
+    )
+    engine = managym.Env(seed=42)
+    engine.reset(setup)
+    opening = engine.snapshot()
+    engine.step(0)
+    engine.step(0)
+    viewer = engine.current_agent_index()
+    assert viewer is not None
+    engine.scenario_clear_hand(viewer)
+    for card in ("Forest", "Gray Ogre"):
+        engine.scenario_force_card_in_hand(viewer, card)
+    for land in ("Mountain", "Mountain", "Forest"):
+        engine.scenario_force_battlefield(viewer, land)
+    engine.scenario_refresh()
+    rich = engine.snapshot()
+    layout = managym.ObservationLayout(limits=managym.ObservationLimits(actions=2))
+    vector = managym.VectorEnv(6, threads=2)
+    vector.set_observation_layout(
+        {
+            "rewards": np.zeros(6),
+            "terminated": np.zeros(6, dtype=np.uint8),
+            "truncated": np.zeros(6, dtype=np.uint8),
+        },
+        layout,
+        "first-legal",
+    )
+    vector.reset_all_into_buffers(setup)
+    vector.load_slots_into_buffers(
+        [
+            managym.SlotLoad.snapshot(slot, root)
+            for slot, root in ((5, rich), (1, opening))
+        ]
+    )
+    digests = vector.state_digests()
+    assert engine.action_count() > 2
+    batch, row = vector.observation_rows()[5]
+    assert batch.action_counts[row] == 2
+    traces = [exit_loop.GameTrace(setup, 42) for _ in range(6)]
+    impossible = managym.GameSetup(
+        [managym.PlayerConfig(name, {"Forest": 1}) for name in ("a", "b")],
+        decklists="closed",
+    )
+    traces[4] = exit_loop.GameTrace(impossible, 42)
+    selected = [
+        exit_loop.SelectedRoot(
+            slot, row, [0, 1], np.full(2, 0.5), 0, 71 + row, None, slot == 5
+        )
+        for row, slot in enumerate((5, 4, 1))
+    ]
+
+    drawn = exit_loop.determinize_search_roots(
+        vector, traces, selected, lambda count: 3, Profiler(), lambda: None
+    )
+    assert [sample.decision.slot for sample in drawn] == [5, 1]
+    for sample, snapshot in zip(drawn, (rich, opening), strict=True):
+        env = snapshot.restore()
+        seed = sample.decision.seed
+        actor = env.current_agent_index()
+        assert actor is not None
+        hidden = env.hypothesize_decklist(
+            env.known_decklist(actor), setup[1 - actor].deck, seed
+        )
+        frame = DecisionFrame.from_json(hidden.semantic_decision_frame_json())
+        worlds = physical_search_worlds(
+            hidden,
+            frame,
+            hidden.semantic_viewer_state_hash(actor),
+            seed=seed,
+            check=lambda: None,
+        )
+        expected = Root.from_physical_worlds(actor, list(islice(worlds, 3)), [0, 1])
+        assert sample.root.rollout_seeds == expected.rollout_seeds
+        assert sample.root.viewer == expected.viewer
+        assert sample.root.weights == expected.weights
+        assert [world.state_digest for world in sample.root.worlds] == [
+            world.state_digest for world in expected.worlds
+        ]
+    assert vector.state_digests() == digests
+    with pytest.raises(managym.AgentError, match="invalid or duplicate slot"):
+        vector._sample_closed_deck_worlds([(6, setup[0].deck, 0, [1, 2])])
+    with pytest.raises(managym.AgentError, match="reset"):
+        managym.VectorEnv(1)._sample_closed_deck_worlds([(0, setup[0].deck, 0, [1, 2])])
+
+
+def test_search_forward_validates_unclipped_scores_in_one_readback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    logits = torch.tensor([[0, 1, float("nan")], [1, float("-inf"), float("inf")]])
+    scores = torch.tensor([2.0, -3.0])
+    learner = Mock(agent=Mock(return_value=(logits, scores)))
+    learner.forward_precision.return_value = nullcontext()
+    inference = Mock(spec=PolicyInference, device=torch.device("cpu"))
+    batch = Mock(spec=managym.ObservationBatch, batch_size=2, action_counts=[2, 1])
+    readback = Mock(wraps=exit_loop.to_numpy)
+    monkeypatch.setattr(exit_loop, "to_numpy", readback)
+
+    policy, value = exit_loop.evaluate_search_batch(
+        learner, inference, Profiler(), batch
+    )
+    readback.assert_called_once()
+    np.testing.assert_array_equal(policy, logits.numpy())
+    np.testing.assert_array_equal(value, [1.0, -1.0])
+    _, raw = exit_loop.evaluate_search_batch(
+        learner, inference, Profiler(), batch, clip_value=False
+    )
+    np.testing.assert_array_equal(raw, [2.0, -3.0])
+
+    for legal_logit, score, failed in (
+        (1, float("inf"), [False, True]),
+        (float("-inf"), -3, [True, False]),
+    ):
+        logits[0, 1] = legal_logit
+        scores[1] = score
+        readback.reset_mock()
+        with pytest.raises(NumericalError, match="nonfinite_search_forward") as exc:
+            exit_loop.evaluate_search_batch(learner, inference, Profiler(), batch)
+        readback.assert_called_once()
+        assert exc.value.tensors["failed"].tolist() == failed
+        assert exc.value.tensors["value"].tolist() == [2.0, score]
+        assert exc.value.tensors["logits"][0, 1] == legal_logit
 
 
 def test_zero_label_generation_finishes_without_adam_or_ema(
@@ -307,7 +443,7 @@ def test_real_closed_deck_rollouts_learn_and_reopen(
     base = ex.self_play
     rng = np.random.default_rng(79101)
     rollout_values = exit_loop.rollout_values
-    sample_root = exit_loop.search_root
+    determinize = exit_loop.determinize_search_roots
     calls: list[int] = []
     attempted = 0
     attempts: list[GameAttempt] = []
@@ -321,12 +457,18 @@ def test_real_closed_deck_rollouts_learn_and_reopen(
         )
         return settle(state, attempt, error_policy)
 
-    def sometimes_unavailable(*args, **kwargs):
-        nonlocal attempted
-        attempted += 1
-        if attempted == 1:
-            raise managym.InfeasibleHypothesis("fixture: unsampleable root")
-        return sample_root(*args, **kwargs)
+    def sometimes_unavailable(vector, *args, **kwargs):
+        def sample(requests):
+            nonlocal attempted
+            results = vector._sample_closed_deck_worlds(requests)
+            if not attempted:
+                results[0] = None
+            attempted += len(results)
+            return results
+
+        tracked = Mock(wraps=vector)
+        tracked._sample_closed_deck_worlds.side_effect = sample
+        return determinize(tracked, *args, **kwargs)
 
     def inspect_rollouts(roots, evaluate, layout, **kwargs):
         calls.append(len(roots))
@@ -341,7 +483,7 @@ def test_real_closed_deck_rollouts_learn_and_reopen(
 
         return rollout_values(roots, checked, layout, **kwargs)
 
-    monkeypatch.setattr(exit_loop, "search_root", sometimes_unavailable)
+    monkeypatch.setattr(exit_loop, "determinize_search_roots", sometimes_unavailable)
     monkeypatch.setattr(exit_loop, "rollout_values", inspect_rollouts)
     with device_settings(base):
         learner, ema = create(base, seed=17)
@@ -755,11 +897,52 @@ def test_canonical_rl_stops_and_publishes_on_active_time(
     assert saved is not None and saved.record.at["updates"] == 1
 
 
+def test_active_time_checkpoints_compose_with_update_cadence_after_resume(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    base = settings().self_play.model_copy(update={"checkpoint_every": 4})
+    scheduled = base.model_copy(update={"checkpoint_every_seconds": 10.0})
+    elapsed = [4.0, 11.0, 12.0, 13.0, 20.0, 22.0]
+    step = play_loop.step
+
+    def use_fixture_clock(settings, learner, ema, collector, counts, rng, **kwargs):
+        metrics = step(settings, learner, ema, collector, counts, rng, **kwargs)
+        counts.training_seconds = elapsed[counts.updates - 1]
+        return metrics
+
+    monkeypatch.setattr(play_loop, "step", use_fixture_clock)
+    monkeypatch.setenv("ETUDE_OUT", str(tmp_path / "out"))
+    record = dict(
+        experiment="search_exit",
+        run="cadence",
+        seed=17,
+        clocks=CLOCKS,
+        directory=tmp_path / "track",
+    )
+    with recording(**record) as run:
+        self_play(base, run, updates=1)
+    with recording(**record, resume=True) as run:
+        self_play(scheduled, run, updates=len(elapsed))
+        assert {
+            ref.at["updates"]: ref.at["training_seconds"] for ref in run.checkpoints()
+        } == {
+            0: 0.0,
+            1: 4.0,
+            2: 11.0,
+            4: 13.0,
+            5: 20.0,
+            6: 22.0,
+        }
+
+
 @pytest.mark.parametrize("scene", [False, True], ids=["v11", "scene"])
 def test_hybrid_resume_replays_rl_and_search_with_one_adam(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, scene: bool
 ) -> None:
-    ex = settings(warmup_updates=5).model_copy(update={"hybrid_rl_steps": 1})
+    # Five decisions span two four-row minibatches. Keep the old ramp on v11.
+    base = settings(warmup_transitions=5) if scene else settings(warmup_updates=5)
+    ex = base.model_copy(update={"hybrid_rl_steps": 1})
     if scene:
         ex = with_scene(ex)
     rate = 5e-5
@@ -785,7 +968,7 @@ def test_hybrid_resume_replays_rl_and_search_with_one_adam(
             row, errors = exit_step(settings, learner, ema, counts, rng, **kwargs)
         assert rates[-1] == row["exit/learning_rate"] == rate
         if first:
-            ramp = min(5, len(rates))
+            ramp = min(2 if scene else 5, len(rates))
             assert rates == pytest.approx(
                 [rate * min(1, index / ramp) for index in range(1, len(rates) + 1)]
             )
@@ -829,7 +1012,9 @@ def test_hybrid_resume_replays_rl_and_search_with_one_adam(
             resume=True,
             settings=ex.model_copy(update={"hybrid_rl_steps": 2}),
         )
-    resumed = attempt("resumed", 3, resume=True)
+    resumed = attempt(
+        "resumed", 3, resume=True, settings=ex.model_copy(update={"forward_rows": 2048})
+    )
     assert resumed.record.at["updates"] == 3
     assert resumed.record.at["learner_transitions"] > 2 * ex.batch_roots
     assert seen == [1, 3, 1, 3]
@@ -900,3 +1085,306 @@ def test_stop_during_search_keeps_previous_completed_save(
         )
         assert run.at("training_seconds") > saved.record.at["training_seconds"]
     load_policy(path)
+
+
+def test_distillation_defaults_to_pure_mirror_descent_without_entropy_drift() -> None:
+    defaults = SearchTargetLearning()
+    assert defaults.target_alpha == 0.0
+    assert defaults.outcome_blend == 1.0
+
+    prior = np.array([0.97, 0.01, 0.01, 0.01])
+    actions = [0, 1, 2, 3]
+    flat = distillation_policy(prior, actions, np.zeros(4), beta=0.1)
+    np.testing.assert_allclose(flat, prior, atol=1e-12)
+
+    q = np.array([0.01, 0.0, 0.0, 0.0])
+    pure = prior.copy()
+    softened = prior.copy()
+    for _ in range(100):
+        pure = distillation_policy(pure, actions, q, beta=0.1)
+        softened = distillation_policy(softened, actions, q, alpha=0.02, beta=0.1)
+    assert pure[0] > 0.99
+    assert softened[0] < 0.40
+
+
+def test_outcome_blend_one_trains_critic_purely_on_terminal_outcomes() -> None:
+    ex = with_scene(settings())
+    base = ex.self_play
+    with device_settings(base):
+        learner, _ = create(base, seed=17)
+        collection = exit_loop.collect_search_targets(
+            ex, learner, np.random.default_rng(79101), seed=4, check=lambda: None
+        )
+        targets = collection.targets
+        assert targets
+        shifted = [
+            exit_loop.replace(target, values=target.values + 0.5) for target in targets
+        ]
+        initial = deepcopy(learner.agent.state_dict())
+
+        def run_once(rows, blend: float):
+            learner.agent.load_state_dict(initial)
+            learner.optimizer.state.clear()
+            metrics = update_search_target_iteration(
+                learner,
+                rows,
+                SearchTargetLearning(epochs=1, outcome_blend=blend),
+                np.random.default_rng(5),
+                learning_rate=5e-5,
+                max_grad_norm=0.267,
+                minibatch_rows=4,
+                layout=None,
+            )
+            critic_grads = {
+                name: param.grad.clone()
+                for name, param in learner.agent.named_parameters()
+                if param.grad is not None and name.startswith("value")
+            }
+            return metrics, critic_grads
+
+        m_orig, g_orig = run_once(targets, 1.0)
+        m_shift, g_shift = run_once(shifted, 1.0)
+        assert m_orig["value_mse"] == pytest.approx(m_shift["value_mse"], rel=1e-6)
+        assert m_orig["loss"] == pytest.approx(m_shift["loss"], rel=1e-6)
+        torch.testing.assert_close(g_orig, g_shift, rtol=1e-6, atol=1e-7)
+
+        m_blend_orig, _ = run_once(targets, 0.5)
+        m_blend_shift, _ = run_once(shifted, 0.5)
+        assert abs(m_blend_orig["value_mse"] - m_blend_shift["value_mse"]) > 1e-3
+
+
+def test_unsearched_anchors_capture_high_confidence_and_gate_skipped_without_tau_drift() -> (
+    None
+):
+    prior = np.array([0.995, 0.005], dtype=np.float32)
+    logits = torch.tensor(np.log(prior)[None, :], requires_grad=True)
+    valid = torch.ones((1, 2), dtype=torch.bool)
+    policy_target = torch.from_numpy(prior[None, :])
+    reference = torch.full((1, 2), 0.5, dtype=torch.float32)
+    learning = SearchTargetLearning(logit_z_loss=0.0, tau=0.5)
+
+    # Anchor row (`tau_mask=False`) has zero policy gradient at logits == log(prior).
+    loss, _, _ = search_target_loss(
+        logits,
+        torch.zeros(1),
+        valid,
+        policy_target,
+        None,
+        reference,
+        learning,
+        tau_mask=torch.tensor([False]),
+    )
+    loss.backward()
+    assert logits.grad is not None
+    torch.testing.assert_close(
+        logits.grad, torch.zeros_like(logits.grad), atol=1e-6, rtol=0
+    )
+
+    # Searched row (`tau_mask=True`) still receives the tau pull toward uniform.
+    logits.grad.zero_()
+    loss_searched, _, _ = search_target_loss(
+        logits,
+        torch.zeros(1),
+        valid,
+        policy_target,
+        None,
+        reference,
+        learning,
+        tau_mask=torch.tensor([True]),
+    )
+    loss_searched.backward()
+    assert logits.grad[0, 0] > 0.01 and logits.grad[0, 1] < -0.01
+
+    # Selection captures uncontested (>=0.98) and gate-skipped multi-action states,
+    # excludes 1-action forced states, and respects unsearched_anchor_ratio=0.
+    teacher = exit_loop.SearchTeacher(
+        worlds=2, depth=2, turn_horizon=1, gate="no_mana_payment"
+    )
+    ex = settings().model_copy(update={"teacher": teacher})
+    base = ex.self_play
+    deck = {"Mountain": 16, "Forest": 16, "Gray Ogre": 16}
+    setup = managym.GameSetup(
+        [managym.PlayerConfig(name, deck) for name in ("a", "b")], decklists="closed"
+    )
+    engine = managym.Env(seed=42)
+    engine.reset(setup)
+    opening = engine.snapshot()
+    engine.step(0)
+    engine.step(0)
+    viewer = engine.current_agent_index()
+    assert viewer is not None
+    engine.scenario_clear_hand(viewer)
+    engine.scenario_force_card_in_hand(viewer, "Gray Ogre")
+    for land in ("Mountain", "Mountain", "Forest", "Forest"):
+        engine.scenario_force_battlefield(viewer, land)
+    ready = engine.scenario_refresh()
+    cast = next(
+        i
+        for i, action in enumerate(ready.action_space.actions)
+        if action.action_type == managym.ActionEnum.PRIORITY_CAST_SPELL
+    )
+    engine.step(cast)
+    payment = engine.snapshot()
+
+    space = ObservationSpace(base.v11_observation)
+    vector = managym.VectorEnv(2, threads=1)
+    vector.set_observation_layout(
+        {
+            "rewards": np.zeros(2),
+            "terminated": np.zeros(2, dtype=np.uint8),
+            "truncated": np.zeros(2, dtype=np.uint8),
+        },
+        space.layout,
+        base.v11_observation.action_overflow,
+    )
+    vector.reset_all_into_buffers(setup)
+    vector.load_slots_into_buffers(
+        [
+            managym.SlotLoad.snapshot(0, payment),
+            managym.SlotLoad.snapshot(1, opening),
+        ]
+    )
+
+    def sharp_slot1(batch: managym.ObservationBatch) -> tuple[np.ndarray, np.ndarray]:
+        out = np.zeros((batch.batch_size, batch.layout.limits.actions))
+        # Slot 1 gets >=0.99 prior on action 0; slot 0 stays uniform (gate-skipped mana).
+        out[1, 0] = 6.0
+        return out, np.zeros(batch.batch_size)
+
+    selected = exit_loop.select_search_roots(
+        ex,
+        vector,
+        [True, True],
+        space,
+        sharp_slot1,
+        np.random.default_rng(7),
+        Profiler(),
+    )
+    assert selected.roots == []
+    assert {anchor.slot for anchor in selected.anchors} == {0, 1}
+    assert selected.gate_skipped == 1
+
+    disabled = exit_loop.select_search_roots(
+        ex.model_copy(update={"unsearched_anchor_ratio": 0.0}),
+        vector,
+        [True, True],
+        space,
+        sharp_slot1,
+        np.random.default_rng(7),
+        Profiler(),
+    )
+    assert disabled.anchors == []
+
+
+def test_scene_anchors_match_chunk_accumulation_and_subsample_in_step(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ex = with_scene(settings()).model_copy(
+        update={
+            "teacher": exit_loop.SearchTeacher(
+                rollouts=4, depth=2, alpha=0.02, beta=0.05
+            ),
+            "target_learning": SearchTargetLearning(
+                epochs=1, target_alpha=0.0, outcome_blend=1.0, tau=0.02
+            ),
+            "unsearched_anchor_ratio": 0.5,
+        }
+    )
+    base = ex.self_play
+    with device_settings(base):
+        learner, _ = create(base, seed=17)
+        assert isinstance(learner.agent, ScenePolicy)
+        collection = exit_loop.collect_search_targets(
+            ex, learner, np.random.default_rng(79101), seed=4, check=lambda: None
+        )
+        targets = collection.targets
+        assert targets
+        # Build explicit Scene AnchorTargets so chunk accumulation tests mixed batches.
+        anchors = [
+            AnchorTarget(
+                prior=target.prior,
+                observation=target.observation,
+                viewer=target.viewer,
+                played_action=target.played_action,
+                decision_index=target.decision_index,
+                outcome=target.outcome,
+            )
+            for target in targets[:3]
+        ]
+        initial = deepcopy(learner.agent.state_dict())
+
+        def run_mixed(exec_nodes: int):
+            learner.agent.load_state_dict(initial)
+            learner.optimizer.state.clear()
+            learner.execution_nodes = exec_nodes
+            metrics = update_search_target_iteration(
+                learner,
+                targets,
+                ex.target_learning,
+                np.random.default_rng(9),
+                anchors=anchors,
+                learning_rate=5e-5,
+                max_grad_norm=0.267,
+                minibatch_rows=4,
+                layout=None,
+            )
+            grads = {
+                name: param.grad.clone()
+                for name, param in learner.agent.named_parameters()
+                if param.grad is not None
+            }
+            return metrics, grads
+
+        whole, whole_grads = run_mixed(32_768)
+        split, split_grads = run_mixed(1)
+        assert whole["optimizer_exposures"] == len(targets) + len(anchors)
+        for name in ("loss", "policy_ce", "value_mse"):
+            assert split[name] == pytest.approx(whole[name], rel=1e-5)
+        torch.testing.assert_close(split_grads, whole_grads, rtol=1e-3, atol=1e-5)
+
+        # Verify search_exit_step passes target_alpha=0.0 (not teacher.alpha=0.02)
+        # and caps anchors at round(unsearched_anchor_ratio * len(targets)).
+        seen_alpha: list[float] = []
+        orig_quality = exit_loop.search_target_quality
+
+        def spy_quality(*args, **kwargs):
+            seen_alpha.append(kwargs["alpha"])
+            return orig_quality(*args, **kwargs)
+
+        orig_collect = exit_loop.collect_search_targets
+
+        def with_many_anchors(*args, **kwargs):
+            col = orig_collect(*args, **kwargs)
+            extra = [
+                AnchorTarget(
+                    prior=t.prior,
+                    observation=t.observation,
+                    viewer=t.viewer,
+                    played_action=t.played_action,
+                    decision_index=t.decision_index,
+                    outcome=t.outcome,
+                )
+                for t in col.targets
+            ] * 2
+            return exit_loop.replace(col, anchors=extra)
+
+        monkeypatch.setattr(exit_loop, "search_target_quality", spy_quality)
+        monkeypatch.setattr(exit_loop, "collect_search_targets", with_many_anchors)
+        learner.agent.load_state_dict(initial)
+        learner.optimizer.state.clear()
+        learner.execution_nodes = 32_768
+        counts = Counts()
+        row, _ = exit_loop.search_exit_step(
+            ex,
+            learner,
+            None,
+            counts,
+            np.random.default_rng(11),
+            seed=4,
+            check=lambda: None,
+            game_errors=GameErrorState(),
+        )
+        assert seen_alpha == [0.0]
+        assert row["exit/anchors"] == round(0.5 * row["exit/roots"])
+        assert row["exit/anchor_candidates"] == 2 * row["exit/roots"]
+        assert counts.learner_transitions == row["exit/roots"] + row["exit/anchors"]

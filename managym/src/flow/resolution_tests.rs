@@ -5,6 +5,7 @@ use crate::state::ability::Actor;
 use crate::state::ability::TriggerCondition;
 use crate::state::ability::TriggerSubject;
 use crate::state::ability::TurnStep;
+use crate::state::card::TextSwap;
 use crate::state::cost_modification::{CostModification, CostSubject};
 use crate::state::permission::{PlayCost, PlayDuration, PlayFace, PlayKeyword, PlayTerms};
 use crate::state::stack_object::TargetAnswers;
@@ -507,7 +508,7 @@ fn stack(
                 clauses: indices,
                 divisions: Vec::new(),
             },
-            Default::default(),
+            &Default::default(),
         )
         .unwrap();
         return;
@@ -559,8 +560,9 @@ fn stack(
             follows_departure: false,
             inherited_from: None,
             source_face: Some(game.state[source_object].copiable_definition()),
-            kicked: false,
+            announced_costs: Default::default(),
             triggering_amount: 0,
+            triggering_modes: 0,
             program: false,
             remembered: Vec::new(),
             source_transforms: 0,
@@ -1015,6 +1017,7 @@ fn resolution_positional_power_damage_never_substitutes_an_illegal_victim() {
                             .property(ObjectProperty::Power, Aggregate::Sum),
                         what: ObjectSelector::ClauseTarget(1),
                         by: Some(ObjectSelector::ClauseTarget(0)),
+                        excess_to_controller: false,
                     },
                     Effect::gain_life(7),
                 ],
@@ -1159,8 +1162,9 @@ fn counter_spell_cannot_affect_an_ability() {
         follows_departure: false,
         inherited_from: None,
         source_face: Some(game.state[source_object].copiable_definition()),
-        kicked: false,
+        announced_costs: Default::default(),
         triggering_amount: 0,
+        triggering_modes: 0,
         program: false,
         remembered: Vec::new(),
         source_transforms: 0,
@@ -3028,6 +3032,7 @@ fn manifest_dread_resumes_entry_replacements_before_milling_the_other_card() {
                         ..Default::default()
                     }),
                     to: ReplacementZone::Exile,
+                    counter: None,
                 });
         }
         game.run_frame(EffectFrame::new(
@@ -3811,6 +3816,7 @@ fn hypothesize_decklist_and_determinize_refuse_an_unseen_discard_replacement() {
             .push(ReplacementEffect::GraveyardInstead {
                 what: GraveyardMover::all_cards(CardPredicate::creature()),
                 to,
+                counter: None,
             });
         if to == ReplacementZone::Exile {
             source.state[object]
@@ -3821,6 +3827,7 @@ fn hypothesize_decklist_and_determinize_refuse_an_unseen_discard_replacement() {
                         ..Default::default()
                     }),
                     to,
+                    counter: None,
                 });
         }
     }
@@ -4249,7 +4256,7 @@ fn library_keyword_completion_handles_empty_libraries_and_zero_counts() {
                 Entry::Spell,
                 PlayerId(0),
                 vec![if scry {
-                    Effect::Scry { count }
+                    Effect::scry(count as i32)
                 } else {
                     Effect::surveil(count as i32)
                 }],
@@ -4481,6 +4488,51 @@ fn choose_one_drops_an_unaffordable_mill_and_keeps_the_other_options() {
 }
 
 #[test]
+fn optional_effect_stage_follows_live_take_or_decline_choices() {
+    use super::EffectFrame;
+
+    let you = PlayerId(0);
+    for (effect, stage) in [
+        (
+            Effect::May {
+                effects: vec![Effect::mill(1)],
+            },
+            "optional_effect",
+        ),
+        (Effect::MayExileTriggeringWithSource, "optional_effect"),
+        (
+            Effect::RemoveCounters {
+                from: ObjectSelector::Remembered,
+                count: 1.into(),
+                optional: true,
+                chosen: None,
+            },
+            "optional_effect",
+        ),
+        (
+            Effect::ChooseOne {
+                options: vec![vec![], vec![Effect::gain_life(2)]],
+            },
+            "resolution_mode",
+        ),
+    ] {
+        let (mut game, first, second) = fixture(you);
+        let object = game.permanent_object(first).unwrap();
+        let other = game.permanent_object(second).unwrap();
+        let graveyard = game.move_object(other, ZoneType::Graveyard);
+        game.change_counters(first, CounterKind::PlusOnePlusOne, 1);
+        let mut frame = EffectFrame::new(you, vec![effect]);
+        frame.context = Some(Target::GraveyardCard(graveyard));
+        frame.remember_exact(object);
+
+        game.run_frame(frame);
+        game.tick().unwrap();
+        assert_eq!(game.decision_context(you).unwrap().stage, stage);
+        assert_eq!(game.action_space().unwrap().actions.len(), 2);
+    }
+}
+
+#[test]
 fn manifest_dread_preserves_known_library_below_top_two_and_hides_choice() {
     use super::EffectFrame;
     let you = PlayerId(0);
@@ -4539,6 +4591,7 @@ fn manifest_dread_suspended_replacement_guards_sampling_and_clears_public_prefix
                 .push(ReplacementEffect::GraveyardInstead {
                     what: GraveyardMover::all_cards(CardPredicate::default()),
                     to,
+                    counter: None,
                 });
         }
         let objects = game.library_top_objects(you, 6);
@@ -4783,6 +4836,7 @@ fn mill_batch_with_a_shuffle_replacement_shifts_below_the_staying_card() {
                 end: None,
                 reveal: true,
             },
+            counter: None,
         });
     game.run_frame(EffectFrame::new(you, vec![Effect::mill(3)]));
     assert!(game.state.suspended_decision.is_none());
@@ -4817,6 +4871,7 @@ fn exile_redirected_mill_shifts_known_library_and_keeps_viewer_privacy() {
         .push(ReplacementEffect::GraveyardInstead {
             what: GraveyardMover::all_cards(CardPredicate::default()),
             to: ReplacementZone::Exile,
+            counter: None,
         });
     game.run_frame(EffectFrame::new(you, vec![Effect::mill(2)]));
     for object in &objects[..2] {
@@ -4868,6 +4923,7 @@ fn top_exiles_shift_known_library_below_the_exiled_prefix() {
     game.run_frame(EffectFrame::new(
         you,
         vec![Effect::ExileUntil {
+            max_mana_value: None,
             player: PlayerSelector::You,
             until: Box::new(ExileStop::Card(CardPredicate::creature())),
             effects: vec![],
@@ -4939,6 +4995,7 @@ fn suspended_each_player_mill_samples_only_before_the_unseen_mover() {
                 .push(ReplacementEffect::GraveyardInstead {
                     what: GraveyardMover::all_cards(CardPredicate::default()),
                     to,
+                    counter: None,
                 });
         }
         // Forcing the sources onto the battlefield took cards from the library.
@@ -5616,22 +5673,30 @@ fn partly_paid_counter_removal_cost_cannot_be_declined() {
     use crate::flow::decision::{Decision, EffectFrame, SuspendedResolution};
     use crate::flow::payment::{CostComponent, PaymentProgress};
     let player = PlayerId(0);
-    let (mut game, _, _) = fixture(player);
-    let ogre = game
-        .scenario_force_battlefield(player, "Gray Ogre", true)
+    const BOUNTY: &str = "H.M.S. Bounty, Unlikely Timeship";
+    let deck = BTreeMap::from([(BOUNTY.into(), 4), ("Mountain".into(), 36)]);
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new("p0", deck.clone()),
+            PlayerConfig::new("p1", deck),
+        ],
+        608_2026,
+        false,
+    );
+    game.keep_opening_hands();
+    let bounty = game
+        .scenario_force_battlefield(player, BOUNTY, true)
         .unwrap();
-    let ogre_object = game.permanent_object(ogre).unwrap();
-    game.state.permanents[ogre]
-        .as_mut()
-        .unwrap()
-        .change_counters(CounterKind::PlusOnePlusOne, 2);
+    let bounty_object = game.permanent_object(bounty).unwrap();
+    game.state.change_counters(bounty, CounterKind::Charge, 8);
+    assert!(game.characteristics(bounty).is_creature());
     game.state.suspended_decision = Some(SuspendedResolution {
         frame: EffectFrame::new(player, Vec::new()),
         decision: Decision::Payment(PaymentProgress::new(
             player,
             vec![CostComponent::RemoveCounters {
                 from: ObjectSelector::each_you_control(CardPredicate::creature()),
-                kind: Some(CounterKind::PlusOnePlusOne),
+                kind: Some(CounterKind::Charge),
                 remaining: 2,
                 choosing_from: None,
             }],
@@ -5652,19 +5717,126 @@ fn partly_paid_counter_removal_cost_cannot_be_declined() {
         &mut game,
         Action::SelectCard {
             player,
-            object: ogre_object,
+            object: bounty_object,
         },
     );
     assert_eq!(
-        game.state.permanents[ogre]
+        game.state.permanents[bounty]
             .as_ref()
             .unwrap()
-            .counter_count(CounterKind::PlusOnePlusOne),
-        1
+            .counter_count(CounterKind::Charge),
+        8
     );
     assert!(
         !declines(&game),
-        "one counter is gone; the payer is committed"
+        "one counter is reserved; the payer is committed"
+    );
+    assert!(game.characteristics(bounty).is_creature());
+    checked_command(
+        &mut game,
+        Action::SelectCard {
+            player,
+            object: bounty_object,
+        },
+    );
+    assert_eq!(game.state.players[player.0].life, 23);
+    assert_eq!(
+        game.live_permanent(bounty)
+            .counter_count(CounterKind::Charge),
+        6
+    );
+    assert!(!game.characteristics(bounty).is_creature());
+}
+
+#[test]
+fn counter_removal_preserves_a_later_component_and_offers_counter_kinds() {
+    use crate::flow::decision::{Decision, EffectFrame, SuspendedResolution};
+    use crate::flow::payment::{CostComponent, PaymentProgress};
+
+    let player = PlayerId(0);
+    let (mut game, _, _) = fixture(player);
+    let [source, other] = [0, 1].map(|_| {
+        game.scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap()
+    });
+    let source_object = game.live_permanent(source).object;
+    let other_object = game.live_permanent(other).object;
+    let parts = [
+        CostComponent::RemoveCounters {
+            from: ObjectSelector::each_you_control(CardPredicate::creature()),
+            kind: None,
+            remaining: 1,
+            choosing_from: None,
+        },
+        CostComponent::RemoveCounters {
+            from: ObjectSelector::This,
+            kind: Some(CounterKind::Charge),
+            remaining: 1,
+            choosing_from: None,
+        },
+    ];
+    game.state.change_counters(source, CounterKind::Charge, 1);
+    assert!(!game.nonmana_parts_payable(player, source_object, &parts, None));
+    game.state.change_counters(other, CounterKind::Quest, 1);
+    game.state.change_counters(other, CounterKind::Stun, 1);
+    assert!(game.nonmana_parts_payable(player, source_object, &parts, None));
+
+    let mut frame = EffectFrame::new(player, Vec::new());
+    frame.bind_source(Some(source_object), Some(source_object));
+    game.state.suspended_decision = Some(SuspendedResolution {
+        frame,
+        decision: Decision::Payment(PaymentProgress::new(player, parts.into(), vec![], vec![])),
+    });
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+    let select = |object| Action::SelectCard { player, object };
+    assert!(game
+        .action_space()
+        .unwrap()
+        .actions
+        .contains(&select(other_object)));
+    assert!(!game
+        .action_space()
+        .unwrap()
+        .actions
+        .contains(&select(source_object)));
+    checked_command(&mut game, select(other_object));
+    assert_eq!(
+        game.action_space().unwrap().actions,
+        [
+            Action::ChooseMode {
+                player,
+                mode: CounterKind::Stun as usize
+            },
+            Action::ChooseMode {
+                player,
+                mode: CounterKind::Quest as usize
+            },
+        ]
+    );
+    checked_command(
+        &mut game,
+        Action::ChooseMode {
+            player,
+            mode: CounterKind::Quest as usize,
+        },
+    );
+    assert_eq!(
+        game.live_permanent(other).counter_count(CounterKind::Quest),
+        1
+    );
+    checked_command(&mut game, select(source_object));
+    assert_eq!(
+        game.live_permanent(other).counter_count(CounterKind::Quest),
+        0
+    );
+    assert_eq!(
+        game.live_permanent(other).counter_count(CounterKind::Stun),
+        1
+    );
+    assert_eq!(
+        game.live_permanent(source)
+            .counter_count(CounterKind::Charge),
+        0
     );
 }
 
@@ -6535,8 +6707,10 @@ fn retained_creation_precedes_allocation_and_preserves_copy_entry_terms() {
             .scenario_force_battlefield(player, "Mountain", true)
             .unwrap();
         let object = game.state.permanents[id].as_ref().unwrap().object;
-        game.state[object].replacement_effects =
-            vec![ReplacementEffect::MultiplyTokens { multiplier }];
+        game.state[object].replacement_effects = vec![ReplacementEffect::MultiplyTokens {
+            controlled_by: Actor::You,
+            multiplier,
+        }];
     }
     counter_replacement_drivers(&mut game, player);
     let mut frame = EffectFrame::new(
@@ -6634,7 +6808,7 @@ fn hidden_selection_library_inspections_preserve_known_prefixes_and_refresh_unkn
         possible_worlds::{MaterializeMode, PossibleWorldSpace},
     };
     for effect in [
-        Effect::Scry { count: 3 },
+        Effect::scry(3),
         Effect::surveil(3),
         Effect::look_at_top(
             3,
@@ -6912,7 +7086,7 @@ fn resolution_casts_offer_and_execute_cleave_only_when_paying() {
         let cleaved = Action::CastSpell {
             player,
             object,
-            profile: SpellProfile::Cleaved,
+            profile: SpellProfile::Swapped(TextSwap::Cleave),
             route: None,
         };
         assert!(space.actions.contains(&front));
@@ -6927,7 +7101,7 @@ fn resolution_casts_offer_and_execute_cleave_only_when_paying() {
             if free {
                 SpellProfile::Front
             } else {
-                SpellProfile::Cleaved
+                SpellProfile::Swapped(TextSwap::Cleave)
             }
         );
         assert_eq!(
@@ -8915,8 +9089,10 @@ fn a_departed_manifests_token_copy_captures_through_replacement_pauses() {
             .scenario_force_battlefield(player, "Mountain", true)
             .unwrap();
         let object = game.state.permanents[id].as_ref().unwrap().object;
-        game.state[object].replacement_effects =
-            vec![ReplacementEffect::MultiplyTokens { multiplier }];
+        game.state[object].replacement_effects = vec![ReplacementEffect::MultiplyTokens {
+            controlled_by: Actor::You,
+            multiplier,
+        }];
     }
     let card = *game
         .state
@@ -9007,7 +9183,7 @@ fn pending_manifest_entry(owner: PlayerId, controller: PlayerId, name: &str) -> 
     let mut counters = Counters::default();
     counters.change(CounterKind::PlusOnePlusOne, 1);
     let entry = ZoneEntry {
-        face: EntryFace::Manifested,
+        face: EntryFace::FaceDown,
         controller: Some(controller),
         counters,
         ..Default::default()
@@ -9132,7 +9308,7 @@ fn hypothesize_decklist_keeps_top_departures_at_their_library_ranks() {
             object,
             ZoneType::Battlefield,
             ZoneEntry {
-                face: EntryFace::Manifested,
+                face: EntryFace::FaceDown,
                 library_departure: crate::flow::proposed_event::LibraryDeparture::Top,
                 counters,
                 ..Default::default()
@@ -9231,7 +9407,7 @@ fn hypothesize_decklist_reads_a_face_up_pending_entry_from_face_down_exile() {
     ));
     assert!(game.hides_face_down_exile(exiled, viewer));
     assert!(!game.sees_printing(exiled, viewer));
-    for face in [EntryFace::Front, EntryFace::Manifested] {
+    for face in [EntryFace::Front, EntryFace::FaceDown] {
         let mut source = game.clone();
         let mut counters = Counters::default();
         counters.change(CounterKind::PlusOnePlusOne, 1);
@@ -10204,7 +10380,7 @@ fn preparation_resolution_coursework_unprepares_only_the_attached_creature() {
             clauses: vec![0],
             divisions: Vec::new(),
         },
-        Default::default(),
+        &Default::default(),
     )
     .unwrap();
     game.resolve_top_of_stack();
@@ -10596,6 +10772,18 @@ fn effect_value_counts_sacrificed_tokens_with_their_departure_characteristics() 
     let token = game.permanent_object(ally).unwrap();
     let life = game.state.players[controller.0].life;
     let creatures = ObjectSelector::Moved.matching(CardPredicate::creature());
+    let owned_creatures = ObjectSelector::Matching {
+        of: Box::new(ObjectSelector::Moved),
+        predicate: Box::new(CardPredicate::creature()),
+        in_zone: None,
+        owned_by: Actor::You,
+    };
+    let opponent_creatures = ObjectSelector::Matching {
+        of: Box::new(ObjectSelector::Moved),
+        predicate: Box::new(CardPredicate::creature()),
+        in_zone: None,
+        owned_by: Actor::Opponent,
+    };
     game.run_frame(super::EffectFrame::new(
         controller,
         vec![
@@ -10607,12 +10795,14 @@ fn effect_value_counts_sacrificed_tokens_with_their_departure_characteristics() 
             },
             Effect::gain_life(creatures.clone().count()),
             Effect::gain_life(creatures.property(ObjectProperty::Toughness, Aggregate::Sum)),
+            Effect::gain_life(owned_creatures.count()),
+            Effect::gain_life(opponent_creatures.count()),
         ],
     ));
 
     assert!(game.state.live(token).is_none());
-    // Two creatures, with toughness 1 and 2. The Clue contributes to neither.
-    assert_eq!(game.state.players[controller.0].life, life + 2 + 3);
+    // Two creatures, with toughness 1 and 2, both owned by controller. The Clue contributes to neither.
+    assert_eq!(game.state.players[controller.0].life, life + 2 + 3 + 2);
 }
 
 #[test]
@@ -10626,6 +10816,7 @@ fn effect_value_reads_an_attachment_in_static_amounts() {
         of: Box::new(ObjectSelector::Attached),
         predicate: Box::new(CardPredicate::creature()),
         in_zone: None,
+        owned_by: Actor::AnyPlayer,
     }
     .property(ObjectProperty::Power, Aggregate::Sum)
     .non_negative();
@@ -10729,6 +10920,7 @@ fn effect_value_comparison_depends_on_earlier_type_changes() {
         of: Box::new(ObjectSelector::each_you_control(CardPredicate::default())),
         predicate: Box::new(CardPredicate::card_type(CardType::Artifact)),
         in_zone: None,
+        owned_by: Actor::AnyPlayer,
     }
     .count()
     .non_negative();
@@ -10783,7 +10975,7 @@ fn effect_value_prices_the_great_henge_by_greatest_creature_power() {
     }
     let henge = in_hand(&game).unwrap();
     let price = |game: &Game| {
-        game.effective_spell_cost(controller, henge, CastChoices::default(), None)
+        game.effective_spell_cost(controller, henge, &CastChoices::default(), None)
             .unwrap()
             .cost
     };
@@ -10844,7 +11036,7 @@ fn effect_value_prices_own_and_granted_discounts_with_their_sources() {
     .into()];
 
     let cost = game
-        .effective_spell_cost(player, spell, CastChoices::default(), None)
+        .effective_spell_cost(player, spell, &CastChoices::default(), None)
         .unwrap();
     // The Bolt receives only its own discount.
     assert_eq!(cost.cost, ManaCost::parse("{R}").cost);
@@ -10859,7 +11051,7 @@ fn effect_value_prices_own_and_granted_discounts_with_their_sources() {
         .find(|object| game.state[*object].name == "Gray Ogre")
         .unwrap();
     let cost = game
-        .effective_spell_cost(player, other, CastChoices::default(), None)
+        .effective_spell_cost(player, other, &CastChoices::default(), None)
         .unwrap();
     assert_eq!(cost.cost, ManaCost::parse("{1}{R}").cost);
 }
@@ -11109,6 +11301,7 @@ fn a_replacement_shuffle_retires_a_card_revealed_earlier_in_the_instruction() {
                 end: None,
                 reveal: true,
             },
+            counter: None,
         });
     game.run_frame(EffectFrame::new(
         owner,
@@ -11314,7 +11507,6 @@ fn speed_trigger_needs_speed_below_four() {
 /// speed trigger unless the spec restricts the ability's source.
 #[test]
 fn unrestricted_ability_target_admits_the_source_less_speed_trigger() {
-    use crate::flow::resolution::TargetingSource;
     use crate::state::ability::{AbilityTarget, TargetSpec};
     use crate::state::target::Target;
     let active = PlayerId(0);
@@ -11329,7 +11521,7 @@ fn unrestricted_ability_target_admits_the_source_less_speed_trigger() {
         abilities: Some(AbilityTarget::default()),
         ..Default::default()
     };
-    let opponent = TargetingSource::printed(PlayerId(1), &Default::default());
+    let opponent = game.face_targeting_source(PlayerId(1), &Default::default());
     assert!(game.target_is_legal(Target::StackAbility(id), &spec, &opponent, Asker::Rules));
 }
 
@@ -11410,7 +11602,10 @@ fn zone_of_library_search_counts_only_the_controllers_own_library() {
     let (selector, who) = target(PlayerId(1));
     let (searched, suspended) = search(&mut game, selector, who);
     assert!(suspended, "an opponent's library offers cards");
-    assert_eq!(searched, 0, "Bribery-style looks are not searches");
+    assert_eq!(
+        searched, 1,
+        "searching an opponent's library is a search (CR 701.23)"
+    );
 
     let mut game = fresh();
     let (searched, suspended) = search(&mut game, PlayerSelector::EachPlayer, None);
@@ -11444,6 +11639,7 @@ fn mill_modifiers_on_opponents_ogre(
             .push(ReplacementEffect::GraveyardInstead {
                 what: GraveyardMover::all_cards(CardPredicate::default()),
                 to: ReplacementZone::Exile,
+                counter: None,
             });
     }
     game.process_game_events();

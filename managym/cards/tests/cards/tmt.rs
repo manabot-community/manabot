@@ -2278,6 +2278,8 @@ fn madame_null_pays_life_for_counters() {
             counters_of(&s, entered, CounterKind::PlusOnePlusOne),
             if pay { 2 } else { 0 }
         );
+        let size = if pay { 4 } else { 2 };
+        assert_eq!(s.game().characteristics(entered).pt(), (size, size));
         assert_eq!(s.life(0), if pay { 18 } else { 20 });
     }
 }
@@ -2987,7 +2989,9 @@ fn quintessential_katana_follows_an_entering_ninja_when_accepted() {
         s.set_player_mana_pool(0, "4W");
         s.game_mut().scenario_refresh_priority().unwrap();
         cast_card(&mut s, jennika);
-        settle_choosing(&mut s, accept);
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        crate::support::play::choose_mode(&mut s, usize::from(!accept));
+        settle(&mut s);
         let jennika = s.battlefield_permanents_named(0, "Jennika, Bad Apple Big Sister")[0];
         let attached = s.game().state.permanents[katana]
             .as_ref()
@@ -3063,19 +3067,34 @@ fn shredders_armor_equips_by_sacrifice_once_each_turn() {
 /// dealt to a blocker: the creature untaps and its controller gains 2 life.
 #[test]
 fn quintessential_katana_untaps_and_gains_life_on_combat_damage() {
-    let mut s = five_color_setup(&["Quintessential Katana", "Gray Ogre"]);
-    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    clear_summoning_sickness(&mut s, ogre);
-    let katana = s.force_permanent_on_battlefield(0, "Quintessential Katana");
-    s.set_player_mana_pool(0, "2");
-    activate(&mut s, katana, 0);
-    assert!(s.choose_target(Target::Permanent(ogre)));
-    settle(&mut s);
-    s.advance_to_active_step(0, StepKind::DeclareAttackers);
-    attack_with(&mut s, ogre);
-    s.advance_to_active_step(0, StepKind::PostcombatMain);
-    s.assert_life(0, 22);
-    assert!(!tapped(&s, ogre), "untapped by its own trigger");
+    for blocked in [false, true] {
+        let mut s = five_color_setup(&["Quintessential Katana", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        let katana = s.force_permanent_on_battlefield(0, "Quintessential Katana");
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, katana, 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(ogre).pt(), (3, 3));
+        let blocker = blocked.then(|| {
+            let other = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            card_of(&s, other)
+        });
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, ogre);
+        if blocked {
+            s.advance_to_active_step(0, StepKind::DeclareBlockers);
+            s.declare_block();
+        }
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        if let Some(card) = blocker {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+        }
+        s.assert_life(1, if blocked { 20 } else { 17 });
+        s.assert_life(0, 22);
+        assert!(!tapped(&s, ogre), "untapped by its own trigger");
+    }
 }
 
 /// Discarding Action News Crew is a cost (ruling 76734c841631): it is in the
@@ -5708,6 +5727,22 @@ fn fugitive_droid_is_unblockable_after_an_artifact_enters() {
     }
 }
 
+#[test]
+fn donatello_keeps_an_artifact_creatures_base_stats_and_subtypes() {
+    let mut s = five_color_setup(&["Donatello, Mutant Mechanic", "Ice Cream Kitty"]);
+    let donatello = s.force_permanent_on_battlefield(0, "Donatello, Mutant Mechanic");
+    let kitty = s.force_permanent_on_battlefield(0, "Ice Cream Kitty");
+    clear_summoning_sickness(&mut s, donatello);
+    s.advance_to_active_step(0, StepKind::Main);
+    activate(&mut s, donatello, 0);
+    assert!(s.choose_target(Target::Permanent(kitty)));
+    settle(&mut s);
+    let cat = s.game().characteristics(kitty);
+    assert!(cat.types.is_artifact() && cat.types.is_creature());
+    assert!(cat.has_subtype("Cat") && !cat.has_subtype("Robot"));
+    assert_eq!(cat.pt(), (4, 6));
+}
+
 /// Donatello animates a noncreature artifact with three counters; when that
 /// artifact dies its counters move to another creature or artifact.
 #[test]
@@ -5723,7 +5758,8 @@ fn donatello_animates_an_artifact_and_moves_its_counters_when_it_dies() {
     settle(&mut s);
     assert_eq!(counters(&s, van), 3);
     let robot = s.game().characteristics(van);
-    assert!(robot.types.is_creature());
+    assert!(robot.types.is_artifact() && robot.types.is_creature());
+    assert!(robot.has_subtype("Robot"));
     assert_eq!((robot.power, robot.toughness), (3, 3));
 
     let object = card_of(&s, van);
@@ -6496,8 +6532,8 @@ fn kitsune_exchanges_control_of_creatures_controlled_by_different_players() {
     assert!(s.choose_target(Target::Permanent(ogre)));
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
     assert!(s.choose_target(Target::Permanent(giant)));
-    pass_until(&mut s, ActionSpaceKind::PayOrNot);
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre"), [ogre]);
     assert_eq!(s.battlefield_permanents_named(0, "Hill Giant"), [giant]);
@@ -6762,6 +6798,62 @@ fn turtles_forever_pools_library_and_outside_game_legends() {
     assert!(library_names.contains(&"Michelangelo, Game Master".to_string()));
     assert!(!in_hand.contains(&"Armaggon, Future Shark".to_string()));
     assert!(library_names.len() >= library_before - 1);
+}
+
+/// Opposition Agent controls a combined library and outside-game search.
+/// The controller may see and find cards in the library (CR 724.4).
+#[test]
+fn turtles_forever_search_under_opposition_agent_exiles_four_library_cards() {
+    use crate::support::{
+        game::{deck, Scenario},
+        inspect::offered_cards,
+        play::{resolve_top, select_card},
+    };
+    use managym::state::player::{DecklistDisclosure, ManaPayment};
+
+    let owner = PlayerId(0);
+    let chooser = PlayerId(1);
+    let mut s = Scenario::with_sideboards(
+        deck(&[
+            ("Swamp", 20),
+            ("Turtles Forever", 4),
+            ("Michelangelo, Game Master", 4),
+            ("Michelangelo, Mutant BFF", 4),
+            ("Donatello, Turtle Techie", 4),
+            ("Armaggon, Future Shark", 4),
+        ]),
+        deck(&[("Island", 40), ("Opposition Agent", 4)]),
+        deck(&[("Najeela, the Blade-Blossom", 1)]),
+        deck(&[]),
+        7,
+    );
+    s.game_mut().state.disclosure = DecklistDisclosure::Closed;
+    s.advance_to_active_step(0, StepKind::Main);
+    s.force_permanent_on_battlefield(1, "Opposition Agent");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "3W");
+    let spell = force_new_card_in_hand(&mut s, 0, "Turtles Forever");
+    cast_card(&mut s, spell);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().player, Some(chooser));
+
+    let mut found = Vec::new();
+    for _ in 0..4 {
+        let offers = offered_cards(&s);
+        assert!(offers
+            .iter()
+            .all(|&object| zone_of(&s, object) == Some(ZoneType::Library)));
+        let chosen = offers[0];
+        assert!(s.game().unseen_objects(owner, owner).contains(&chosen));
+        assert!(!s.game().unseen_objects(owner, chooser).contains(&chosen));
+        select_card(&mut s, chosen);
+        found.push(chosen);
+    }
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    for chosen in found {
+        assert_eq!(zone_of(&s, chosen), Some(ZoneType::Exile));
+    }
+    assert_eq!(s.game().state.cast_permissions.grants.len(), 4);
 }
 
 /// Declining the four-card search finds nothing and leaves the sideboard whole.

@@ -1017,6 +1017,10 @@ pub struct PyPlayer {
     #[pyo3(get, set)]
     pub extra_turns: u32,
     #[pyo3(get, set)]
+    pub extra_turns_begun: u32,
+    #[pyo3(get, set)]
+    pub cast_in_earlier_turn: bool,
+    #[pyo3(get, set)]
     pub additional_combats: u32,
     #[pyo3(get, set)]
     pub additional_upkeep_steps: u32,
@@ -1291,6 +1295,8 @@ impl From<PlayerData> for PyPlayer {
             spells_cast: value.spells_cast,
             spells_cast_last_turn: value.spells_cast_last_turn,
             extra_turns: value.extra_turns,
+            extra_turns_begun: value.extra_turns_begun,
+            cast_in_earlier_turn: value.cast_in_earlier_turn,
             additional_combats: value.additional_combats,
             additional_upkeep_steps: value.additional_upkeep_steps,
             additional_end_steps: value.additional_end_steps,
@@ -1343,6 +1349,8 @@ impl From<PyPlayer> for PlayerData {
             spells_cast: value.spells_cast,
             spells_cast_last_turn: value.spells_cast_last_turn,
             extra_turns: value.extra_turns,
+            extra_turns_begun: value.extra_turns_begun,
+            cast_in_earlier_turn: value.cast_in_earlier_turn,
             additional_combats: value.additional_combats,
             additional_upkeep_steps: value.additional_upkeep_steps,
             additional_end_steps: value.additional_end_steps,
@@ -1733,6 +1741,16 @@ impl PyCard {
     fn set_discarded_this_turn(&mut self, value: bool) {
         self.data.discarded_this_turn = value;
     }
+
+    #[getter]
+    fn drawn_this_turn(&self) -> bool {
+        self.data.drawn_this_turn
+    }
+
+    #[setter]
+    fn set_drawn_this_turn(&mut self, value: bool) {
+        self.data.drawn_this_turn = value;
+    }
     /// The creature type an emblem was created with.
     #[getter]
     fn chosen_creature_type(&self) -> Option<String> {
@@ -1741,6 +1759,23 @@ impl PyCard {
     #[setter]
     fn set_chosen_creature_type(&mut self, value: Option<String>) {
         self.data.chosen_creature_type = value;
+    }
+    /// Effective colors when a global effect adds one (CR 613.1e).
+    #[getter]
+    fn colors(&self) -> Option<Vec<String>> {
+        self.data.colors.clone()
+    }
+    #[getter]
+    fn color_sources(&self) -> Vec<String> {
+        self.data.color_sources.clone()
+    }
+    #[setter]
+    fn set_colors(&mut self, value: Option<Vec<String>>) {
+        self.data.colors = value;
+    }
+    #[setter]
+    fn set_color_sources(&mut self, value: Vec<String>) {
+        self.data.color_sources = value;
     }
     /// Counters on the card off the battlefield, by kind name.
     #[getter]
@@ -1781,6 +1816,8 @@ pub struct PyCastPermission {
     pub flash: bool,
     #[pyo3(get)]
     pub any_mana: bool,
+    #[pyo3(get)]
+    pub any_color: bool,
     #[pyo3(get)]
     pub waterbend: bool,
     #[pyo3(get)]
@@ -1829,6 +1866,7 @@ impl From<CastPermissionData> for PyCastPermission {
             source_permanent_id: value.source_permanent_id,
             flash: value.flash,
             any_mana: value.any_mana,
+            any_color: value.any_color,
             waterbend: value.waterbend,
             foretold: value.foretold,
             follows_source_controller: value.follows_source_controller,
@@ -1873,13 +1911,22 @@ impl PyPermanent {
     fn mana_value(&self) -> u8 {
         self.data.mana_value()
     }
+    /// Effective colors when a layer changes the copiable colors. An empty list means colorless.
     #[getter]
     fn colors(&self) -> Option<Vec<String>> {
         self.data.colors.clone()
     }
+    #[getter]
+    fn color_sources(&self) -> Vec<String> {
+        self.data.color_sources.clone()
+    }
     #[setter]
     fn set_colors(&mut self, value: Option<Vec<String>>) {
         self.data.colors = value;
+    }
+    #[setter]
+    fn set_color_sources(&mut self, value: Vec<String>) {
+        self.data.color_sources = value;
     }
     #[getter]
     fn keyword_counter_timestamps(&self) -> BTreeMap<String, i32> {
@@ -2024,6 +2071,14 @@ impl PyPermanent {
     #[setter]
     fn set_counters_put_this_turn(&mut self, value: Vec<String>) {
         self.data.counters_put_this_turn = value;
+    }
+    #[getter]
+    fn opponent_counters_put_this_turn(&self) -> Vec<String> {
+        self.data.opponent_counters_put_this_turn.clone()
+    }
+    #[setter]
+    fn set_opponent_counters_put_this_turn(&mut self, value: Vec<String>) {
+        self.data.opponent_counters_put_this_turn = value;
     }
     #[getter]
     fn exhausted_abilities(&self) -> i32 {
@@ -2196,12 +2251,24 @@ impl PyPermanent {
         self.data.protection_from.clone()
     }
     #[getter]
+    fn landwalk(&self) -> Vec<String> {
+        self.data.landwalk.clone()
+    }
+    #[getter]
     fn remaining_activated_abilities(&self) -> Vec<String> {
         self.data.remaining_activated_abilities.clone()
     }
     #[setter]
     fn set_remaining_activated_abilities(&mut self, value: Vec<String>) {
         self.data.remaining_activated_abilities = value;
+    }
+    #[getter]
+    fn granted_mana_abilities(&self) -> Vec<String> {
+        self.data.granted_mana_abilities.clone()
+    }
+    #[setter]
+    fn set_granted_mana_abilities(&mut self, value: Vec<String>) {
+        self.data.granted_mana_abilities = value;
     }
     #[getter]
     fn abilities_lost(&self) -> bool {
@@ -2270,6 +2337,30 @@ impl PyPermanent {
     #[setter]
     fn set_dealt_damage_this_turn(&mut self, value: bool) {
         self.data.dealt_damage_this_turn = value;
+    }
+    #[getter]
+    fn has_dealt_damage(&self) -> bool {
+        self.data.has_dealt_damage
+    }
+    #[setter]
+    fn set_has_dealt_damage(&mut self, value: bool) {
+        self.data.has_dealt_damage = value;
+    }
+    #[getter]
+    fn has_dealt_damage_this_turn(&self) -> bool {
+        self.data.has_dealt_damage_this_turn
+    }
+    #[setter]
+    fn set_has_dealt_damage_this_turn(&mut self, value: bool) {
+        self.data.has_dealt_damage_this_turn = value;
+    }
+    #[getter]
+    fn tapped_this_turn(&self) -> bool {
+        self.data.tapped_this_turn
+    }
+    #[setter]
+    fn set_tapped_this_turn(&mut self, value: bool) {
+        self.data.tapped_this_turn = value;
     }
     #[getter]
     fn effects(&self) -> Vec<PyContinuousEffect> {
@@ -2777,6 +2868,14 @@ impl PyStackObject {
     #[getter]
     fn chosen_creature_type(&self) -> Option<String> {
         self.data.chosen_creature_type.clone()
+    }
+    #[getter]
+    fn colors(&self) -> Option<Vec<String>> {
+        self.data.colors.clone()
+    }
+    #[getter]
+    fn color_sources(&self) -> Vec<String> {
+        self.data.color_sources.clone()
     }
     #[getter]
     fn announced_x(&self) -> Option<i32> {
@@ -4204,6 +4303,15 @@ impl PyEnv {
         Ok(PyObservation::from(
             env.decision_board(viewer).map_err(map_agent_err)?,
         ))
+    }
+
+    #[pyo3(name = "_board_definition_keys")]
+    fn board_definition_keys(&self, viewer: usize) -> PyResult<BTreeMap<u32, String>> {
+        let env = self
+            .inner
+            .lock()
+            .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
+        env.board_definition_keys(viewer).map_err(map_agent_err)
     }
 
     /// Return a fixed-viewer projection even when another player now acts.

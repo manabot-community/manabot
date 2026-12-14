@@ -11,11 +11,11 @@ on:
         description: Engine Budget only; commit or branch to benchmark with this ref's benchmarks and record without comparing
         default: ''
 
-# A newer PR revision replaces its obsolete run. Main and manual runs retain
-# independent groups, so publication does not cancel another main verification.
+# First attempts replace obsolete PR runs. Reruns, main and manual runs use
+# their own groups so a rerun for an older commit cannot displace the PR head.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.run_attempt == '1' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.run_attempt == '1' }}
 
 env:
   ACADEMY_CARD_ART: "off"
@@ -70,6 +70,8 @@ jobs:
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
 
       - name: Cache Rust artifacts
         uses: Swatinem/rust-cache@v2
@@ -87,10 +89,13 @@ jobs:
         with:
           enable-cache: false
 
-      # Run every test of every binary, retaining the ci profile's timeouts.
       - name: Check Rust formatting
         run: cargo fmt --manifest-path managym/Cargo.toml --all -- --check
 
+      - name: Check Rust clippy
+        run: cargo clippy --manifest-path managym/Cargo.toml --workspace --all-targets
+
+      # Run every test of every binary, retaining the ci profile's timeouts.
       - name: Rust tests
         id: rust-tests
         run: uv run --no-project python scripts/verify_plan.py rust-suite
@@ -343,6 +348,8 @@ jobs:
         working-directory: academy/ui
         run: |
           npm ci
+          # Chromium uses Ubuntu packages and does not need the runner's Microsoft feed.
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.{list,sources}
           npx playwright install --with-deps chromium
 
       - name: Focused UI checks and browser interactions

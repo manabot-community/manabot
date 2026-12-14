@@ -10,6 +10,16 @@ const board = (p: PermanentState) => badgesOf(p).filter(b => !b.inspectOnly);
 const face = { cost: '', type_line: 'Creature', power: 1, toughness: 1, colors: [], keywords: ['flash', 'defender'] };
 
 describe('effective battlefield state', () => {
+  it('keeps damage dealt, tapping and counter placement in Inspect', () => {
+    const p = creature({ has_dealt_damage: true, has_dealt_damage_this_turn: true, tapped_this_turn: true,
+      counters_put_this_turn: ['plus_one_plus_one'], opponent_counters_put_this_turn: ['double_strike'] });
+    expect(board(p)).toEqual(board(creature()));
+    expect(badgesOf(p).map(badgeReading)).toEqual(expect.arrayContaining([
+      'has dealt damage', 'has dealt damage this turn', 'tapped this turn',
+      'controller put counters on it this turn: +1/+1', 'opponent put counters on it this turn: double strike',
+    ]));
+  });
+
   it('uses public frame details even with no face, or a same-name face with other abilities', () => {
     const p = creature({ keywords: ['menace', 'flash'], keyword_grants: { menace: { source: 'Sokka' } },
       keyword_abilities: [{ label: 'Prowess', granted: true, source: 'Sokka' }] });
@@ -66,6 +76,22 @@ describe('effective battlefield state', () => {
   it('shows status and designations projected from the permanent', () => {
     const p = creature({ phased_out: true, class_level: 2, designations: ['harnessed', 'prepared'] });
     expect(board(p).map(b => b.label)).toEqual(['Phased out', 'Level 2', 'Harnessed', 'Prepared']);
+  });
+
+  it('packs effective colors before counters and keeps the full reading', () => {
+    expect(board(creature({ colors: null }))).toEqual([]);
+    expect(board(creature({ colors: [] })).map(badgeReading)).toEqual(['Colorless']);
+    expect(board(creature({ colors: ['Blue'] })).map(b => b.label)).toEqual(['Blue']);
+
+    const [badge, counter] = board(creature({ colors: ['Blue', 'Red'], plus1_counters: 1, effects: [
+      { modification: 'SetColors', duration: 'EndOfTurn', source: 'Color spell', timestamp: 1 },
+      { modification: 'AddChosenColor', duration: 'EndOfTurn', source: 'Color spell', timestamp: 2 },
+      { modification: 'AddKeywords', duration: 'EndOfTurn', source: 'Other spell', timestamp: 3 },
+    ] }));
+    expect(counter.kind).toBe('counter');
+    expect(badge.label).toBe('Blue/Red');
+    expect(badgeReading(badge)).toBe('Colors: Blue, Red from Color spell, until end of turn');
+    expect(fitBadges([badge], [3], text => text.length).rows[0][0].label).toBe('U/R');
   });
 
   it('shows how long Old Fat Spider prevents damage', () => {

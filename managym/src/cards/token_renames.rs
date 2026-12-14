@@ -8,6 +8,8 @@ use super::tokens::TokenKind::{self, Field, Structure, Text, Variant};
 use crate::agent::record_vocabulary::content_names;
 
 pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
+    (Field, "flash_surcharge", None),
+    (Field, "artifact_only", Some("filter")),
     // One additional-step effect names which step (CR 500.9).
     (
         Variant,
@@ -969,6 +971,12 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
         "/Effect::RevealUntilToHand",
         Some("/Effect::RevealUntil"),
     ),
+    (Variant, "Effect::MillUntil", Some("Effect::RevealUntil")),
+    (
+        Structure,
+        "/Effect::MillUntil",
+        Some("/Effect::RevealUntil"),
+    ),
     (Variant, "StaticAbility::LegendRuleDoesntApply", None),
     (Variant, "TriggerCondition::AttacksAlone", None),
     (Variant, "TriggerCondition::AttacksWithAnother", None),
@@ -1113,11 +1121,11 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Structure, "/Condition::DealtNoncombatDamage", None),
     (Variant, "Condition::LandEnteredThisTurn", None),
     (Variant, "Condition::AttackedWithThisTurn", None),
-    (
-        Structure,
-        "/Condition::AttackedWithThisTurn",
-        Some("/Condition::AttackedThisTurn"),
-    ),
+    (Structure, "/Condition::AttackedWithThisTurn", None),
+    (Variant, "Condition::AttackedThisTurn", None),
+    (Structure, "/Condition::AttackedThisTurn", None),
+    (Variant, "Condition::PermanentEnteredThisTurn", None),
+    (Structure, "/Condition::PermanentEnteredThisTurn", None),
     (Variant, "Condition::TargetControlledByYou", None),
     (Variant, "Condition::TargetIsSource", None),
     // Source relations and composed exclusions replace these predicate fields.
@@ -2271,11 +2279,11 @@ mod tests {
             (Structure, "/Condition::DealtNoncombatDamage", None),
             (Variant, "Condition::LandEnteredThisTurn", None),
             (Variant, "Condition::AttackedWithThisTurn", None),
-            (
-                Structure,
-                "/Condition::AttackedWithThisTurn",
-                Some("/Condition::AttackedThisTurn"),
-            ),
+            (Structure, "/Condition::AttackedWithThisTurn", None),
+            (Variant, "Condition::AttackedThisTurn", None),
+            (Structure, "/Condition::AttackedThisTurn", None),
+            (Variant, "Condition::PermanentEnteredThisTurn", None),
+            (Structure, "/Condition::PermanentEnteredThisTurn", None),
             (Variant, "Condition::TargetControlledByYou", None),
             (Variant, "Condition::TargetIsSource", None),
         ] {

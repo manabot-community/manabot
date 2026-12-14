@@ -160,13 +160,18 @@ fn public_facts_off_board_activation_uses_only_a_visible_source() {
             |action| matches!(action, Action::ActivateCardAbility { object: chosen, .. } if *chosen == object),
         );
         let log = fact_log(&game);
-        let [fact] = log.facts.as_slice() else {
-            panic!("expected one activation")
+        let facts: Vec<_> = log
+            .facts
+            .iter()
+            .filter(|fact| matches!(fact.kind, PublicFactKind::Stack { .. }))
+            .collect();
+        let [fact] = facts.as_slice() else {
+            panic!("expected one activation: {:?}", log.facts)
         };
-        assert_eq!(
-            full_slice(&game, player).group_header[0].kind,
-            PublicGroupKind::Stack as i32
-        );
+        assert!(full_slice(&game, player)
+            .group_header
+            .iter()
+            .any(|header| header.kind == PublicGroupKind::Stack as i32));
         let stack = &log.boards[fact.board].observation.stack_objects[0];
         assert_eq!(
             stack.source_card_registry_key,
@@ -1485,7 +1490,7 @@ fn public_facts_private_scry_order_is_invariant() {
     root.enable_public_facts();
     let pair = [false, true].map(|reverse| {
         let mut game = root.rollback_snapshot();
-        let mut frame = EffectFrame::new(player, vec![Effect::Scry { count: 2 }]);
+        let mut frame = EffectFrame::new(player, vec![Effect::scry(2)]);
         frame.completion = FrameCompletion::Continue;
         game.run_frame(frame);
         for _ in 0..2 {
@@ -1513,7 +1518,7 @@ fn public_facts_private_scry_order_is_invariant() {
     assert_eq!(pair[0], pair[1]);
 
     let mut branch = root.rollback_snapshot();
-    branch.run_frame(EffectFrame::new(player, vec![Effect::Scry { count: 2 }]));
+    branch.run_frame(EffectFrame::new(player, vec![Effect::scry(2)]));
     for to_bottom in [true, false] {
         branch.publish_action_space(branch.suspended_decision_action_space().unwrap());
         choose(

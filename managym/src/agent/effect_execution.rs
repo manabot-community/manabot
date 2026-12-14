@@ -32,7 +32,7 @@ use crate::{
         },
         event::GameEvent,
         game::{ActivationSource, CastChoices, DivisionParent, Game, HarmonizeTap, PendingChoice},
-        payment::{CostComponent, Operation, Payment},
+        payment::{CostComponent, CostStage, Operation, Payment},
         proposed_event::{
             EntryFace, EventBatch, EventBinding, ProposedDamageTarget, ProposedEvent, TokenSource,
             ZoneEntry,
@@ -46,7 +46,9 @@ use crate::{
         game_object::{AttachmentTarget, CopiableValues, ObjectId, PermanentLki, PlayerId, Target},
         mana::Mana,
         payment::{Contribution, How, PaymentReceipt, SpentMana, Toward},
-        stack_object::{CopiableSpell, Departed, SpellLki, StackObject},
+        stack_object::{
+            AnnouncedCost, AnnouncedCosts, CopiableSpell, Departed, SpellLki, StackObject,
+        },
     },
 };
 
@@ -163,6 +165,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "discard from hand",
     "draw",
     "mill",
+    "begin extra turn",
     "discards remaining",
     "effect execution",
     "end batch",
@@ -323,6 +326,8 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "choose the next conniver",
     "still to connive",
     "cast with",
+    "conspire grantor",
+    "casualty grantor",
 ];
 
 /// The text products of a walk: every fact in `name: value` form for the LLM
@@ -622,7 +627,10 @@ impl<'a> Projection<'a> {
     fn copiable_spell(&mut self, copy: &CopiableSpell) {
         let spell = &copy.spell;
         self.field("X", &spell.x);
-        self.field("last known kicker", &spell.kicked);
+        self.field(
+            "last known kicker",
+            &spell.announced_costs.has_optional_additional_cost(),
+        );
         self.spell_modes(&spell.chosen_modes);
         self.division(&spell.answers.chosen, &spell.answers.divisions);
         self.field("target clauses", &spell.answers.clauses);
@@ -914,11 +922,36 @@ impl<'a> Projection<'a> {
         self.summary(|| division_description(visible, targets, divisions));
     }
 
+    fn focus_label(visible: &VisibleObjects<'_>, object: ObjectId) -> String {
+        let name = Self::label(visible.reference(object));
+        match visible.focus_id(object) {
+            Some(id) => format!("{name} #{}", id.0),
+            None => name,
+        }
+    }
+
+    fn cost_grantors(&mut self, costs: &AnnouncedCosts) {
+        let visible = self.visible;
+        for cost in costs.entries() {
+            let (label, name, grant) = match cost {
+                AnnouncedCost::Printed { .. } => continue,
+                AnnouncedCost::Casualty(grant) => ("casualty grantor", "Casualty", grant),
+                AnnouncedCost::Conspire(grant) => ("conspire grantor", "Conspire", grant),
+            };
+            self.object(label, grant.source);
+            self.summary(|| {
+                let source = Self::focus_label(visible, grant.source);
+                format!("{name} from {source}.")
+            });
+        }
+    }
+
     fn payment(&mut self, payment: &Payment) -> Result<(), AgentError> {
         match &payment.operation {
             Operation::Spell { object, cast, .. } => {
                 let spell = self.visible.game.announced_spell(*object)?;
                 self.object_id("paid spell", *object);
+                self.cost_grantors(&spell.announced_costs);
                 // Storage keys identify the chosen permission only within the game.
                 // The payment already gives its cost. Project a quota source as a
                 // viewer-safe object reference, including when it left to pay a cost.
@@ -936,7 +969,8 @@ impl<'a> Projection<'a> {
                         route: None,
                         harmonize,
                         x: spell.x,
-                        ..*cast
+                        announced_costs: cast.announced_costs.without_grants(),
+                        ..cast.clone()
                     },
                 );
                 if let Some(crate::flow::cast_permission::PlayRoute::Static {
@@ -998,6 +1032,7 @@ impl<'a> Projection<'a> {
         &mut self,
         spent: &PaymentReceipt,
         source: Option<ObjectId>,
+        pending: bool,
         reads_paid: impl FnOnce() -> bool,
     ) {
         if !spent.mana().is_empty() {
@@ -1019,7 +1054,7 @@ impl<'a> Projection<'a> {
         for paid in shown {
             let visible = self.visible;
             self.field_with_note("contribution", &(paid.how, paid.toward), || {
-                contribution_phrase(visible, paid)
+                contribution_phrase(visible, paid, pending)
             });
             self.reference("paid by", self.visible.reference(paid.object));
             if reads_paid {
@@ -1029,7 +1064,7 @@ impl<'a> Projection<'a> {
         let visible = self.visible;
         self.summary(|| {
             let paid: Vec<_> = shown_contributions(spent, source)
-                .map(|paid| contribution_phrase(visible, paid))
+                .map(|paid| contribution_phrase(visible, paid, pending))
                 .collect();
             format!("Paid with: {}.", paid.join("; "))
         });
@@ -1041,18 +1076,23 @@ impl<'a> Projection<'a> {
             Operation::Spell { object, .. } => Some(game.announced_spell(*object)?),
             Operation::Activation { .. } => None,
         };
-        self.receipt(&payment.receipt, None, || match &payment.operation {
-            Operation::Spell { object, cast, .. } => {
-                let spell = spell.expect("checked announced spell");
-                spell_face(&game.state[*object], cast.profile).is_some_and(|face| {
-                    ContextRead::PaidCost
-                        .in_effects(face.spell_effects.in_modes(&spell.chosen_modes))
-                })
-            }
-            Operation::Activation { ability, .. } => {
-                ContextRead::PaidCost.in_effects(&ability.effects)
-            }
-        });
+        self.receipt(
+            &payment.receipt,
+            None,
+            payment.stage != CostStage::ChosenCostsMade,
+            || match &payment.operation {
+                Operation::Spell { object, cast, .. } => {
+                    let spell = spell.expect("checked announced spell");
+                    spell_face(&game.state[*object], cast.profile).is_some_and(|face| {
+                        ContextRead::PaidCost
+                            .in_effects(face.spell_effects.in_modes(&spell.chosen_modes))
+                    })
+                }
+                Operation::Activation { ability, .. } => {
+                    ContextRead::PaidCost.in_effects(&ability.effects)
+                }
+            },
+        );
         Ok(())
     }
 
@@ -1289,7 +1329,7 @@ impl<'a> Projection<'a> {
         match entry.face {
             EntryFace::Transformed => self.field("enters transformed", &true),
             EntryFace::ModalBack => self.field("enters back face up", &true),
-            EntryFace::Front | EntryFace::Manifested | EntryFace::Melded { .. } => {}
+            EntryFace::Front | EntryFace::FaceDown | EntryFace::Melded { .. } => {}
         }
         if let Some(attachment) = entry.attached_to {
             self.attachment("enters attached to", attachment);
@@ -1368,6 +1408,12 @@ impl<'a> Projection<'a> {
                         format!("{} draws a card{step}", player.note())
                     });
                     self.summary(|| format!("Pending: player {} draws a card.", player.0));
+                }
+                ProposedEvent::BeginExtraTurn { player } => {
+                    self.field_with_note("begin extra turn", player, || {
+                        format!("{} begins an extra turn", player.note())
+                    });
+                    self.summary(|| format!("Pending: player {} begins an extra turn.", player.0));
                 }
                 ProposedEvent::Mill { player, count } => {
                     self.field_with_note("mill", &(player, count), || {
@@ -1542,9 +1588,16 @@ impl<'a> Projection<'a> {
                         });
                     }
                 }
-                ProposedEvent::Destroy { target, cause } => {
+                ProposedEvent::Destroy {
+                    target,
+                    cause,
+                    cant_regenerate,
+                } => {
                     self.object("pending destruction", *target);
                     self.field("destruction cause", cause);
+                    if *cant_regenerate {
+                        self.field("can't be regenerated", cant_regenerate);
+                    }
                     let visible = self.visible;
                     self.summary(|| {
                         format!(
@@ -1581,7 +1634,7 @@ impl<'a> Projection<'a> {
             if pending.riot_owed > 0 {
                 self.field("riot choices remaining", &pending.riot_owed);
             }
-            if let Some((kind, count)) = pending.copy_counters {
+            for &(kind, count) in pending.copy_counters.iter().flat_map(|c| c.iter()) {
                 self.field_with_note("copy entry counters", &(kind, count), || {
                     counted_counters(kind, count as i64)
                 });
@@ -1623,9 +1676,16 @@ impl<'a> Projection<'a> {
                         self.field("bind moved attacking player", player);
                     }
                 }
-                if let Some((linked_source, returns)) = linked {
+                if let Some((linked_source, linked_exile)) = linked {
                     self.object("linked source", linked_source.creator);
-                    self.field("linked return", returns);
+                    self.field(
+                        "linked return",
+                        &(*linked_exile == crate::state::ability::LinkedExile::UntilSourceLeaves),
+                    );
+                    self.field(
+                        "linked champion",
+                        &(*linked_exile == crate::state::ability::LinkedExile::Champion),
+                    );
                 }
             }
             EventBinding::ExileLinked {
@@ -1721,7 +1781,11 @@ impl ManaSpent {
 /// sacrifice, return to hand, or graveyard exile is carried out as the payment
 /// completes (CR 601.2h). The phrase reports the reservation while the object
 /// is still in its original zone.
-pub(crate) fn contribution_phrase(visible: &VisibleObjects<'_>, paid: &Contribution) -> String {
+pub(crate) fn contribution_phrase(
+    visible: &VisibleObjects<'_>,
+    paid: &Contribution,
+    counters_pending: bool,
+) -> String {
     let how = match paid.how {
         How::Tapped => "tapped",
         How::Sacrificed => "sacrificed",
@@ -1732,7 +1796,17 @@ pub(crate) fn contribution_phrase(visible: &VisibleObjects<'_>, paid: &Contribut
         How::Chosen => "chosen",
         How::Blighted => "blighted",
         How::Exerted => "exerted",
+        How::Unattached => "unattached",
         How::LibraryBottom => "put on the bottom of the library",
+        How::CounterRemoved(kind) => {
+            let kind = counter_description(kind);
+            let object = Projection::label(visible.reference(paid.object));
+            return if counters_pending {
+                format!("{object}, {kind} counter removed when the payment completes")
+            } else {
+                format!("removed a {kind} counter from {object}")
+            };
+        }
     };
     let toward = match paid.toward {
         Toward::Printed => "",
@@ -1752,6 +1826,7 @@ pub(crate) fn contribution_phrase(visible: &VisibleObjects<'_>, paid: &Contribut
         Toward::LinkedExile => " to be exiled with this",
         Toward::Conspire => " to conspire",
         Toward::BeamMeUp => " to be beamed up",
+        Toward::Ninjutsu => " to ninjutsu",
         Toward::Harmonize => " to harmonize",
     };
     let game = visible.game;
@@ -1801,10 +1876,11 @@ fn shown_contributions(
     spent: &PaymentReceipt,
     source: Option<ObjectId>,
 ) -> impl Iterator<Item = &Contribution> {
-    spent
-        .contributions()
-        .iter()
-        .filter(move |paid| !(paid.toward == Toward::Printed && Some(paid.object) == source))
+    spent.contributions().iter().filter(move |paid| {
+        matches!(paid.how, How::CounterRemoved(_))
+            || paid.toward != Toward::Printed
+            || Some(paid.object) != source
+    })
 }
 
 /// Whether the frame of `source`, an object defined by `definition`, shows
@@ -1839,6 +1915,7 @@ fn project_pending_payment(out: &mut Projection<'_>, payment: &Payment) -> Resul
     match &payment.operation {
         Operation::Spell { object, .. } => {
             let spell = out.visible.game.announced_spell(*object)?;
+            out.cost_grantors(&spell.announced_costs);
             out.division(&spell.answers.chosen, &spell.answers.divisions);
         }
         Operation::Activation { answers, .. } => out.division(&answers.chosen, &answers.divisions),
@@ -2132,7 +2209,7 @@ fn project_stack_object(out: &mut Projection<'_>, object: &StackObject) {
         }
     }
     if let Some(spent) = super::continuation::stack_receipt(object) {
-        out.receipt(spent, object.source_object(), || {
+        out.receipt(spent, object.source_object(), false, || {
             game.stack_object_reads(object, ContextRead::PaidCost)
         });
     }
@@ -2255,6 +2332,9 @@ fn project_frame(
     if effect.counters_removed != 0 {
         out.field("counters removed this way", &effect.counters_removed);
     }
+    if effect.counters_moved != 0 {
+        out.field("counters moved this way", &effect.counters_moved);
+    }
     if effect.countered != 0 {
         out.field("countered this way", &effect.countered);
     }
@@ -2262,7 +2342,7 @@ fn project_frame(
         .source()
         .and_then(|object| game.observed_source_definition(object));
     if receipt_matters(&effect.spent, source_definition, effect.source()) {
-        out.receipt(&effect.spent, effect.source(), || {
+        out.receipt(&effect.spent, effect.source(), false, || {
             frame_reads_paid_cost(effect, following)
         });
     }
@@ -2342,11 +2422,11 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                 }
                 SpendCompletion::Resolution(payment) => {
                     out.decision_instructions(decision);
-                    out.receipt(&payment.receipt, None, || false);
+                    out.receipt(&payment.receipt, None, true, || false);
                     out.once_each_turn(payment.spends);
                 }
 
-                SpendCompletion::Foretell(card) => {
+                SpendCompletion::Foretell(card) | SpendCompletion::Suspend(card) => {
                     out.object_id("cast from hand", game.state.object_of(*card))
                 }
                 SpendCompletion::Upfront(_) => {}
@@ -2542,37 +2622,43 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             // Only the front component can retain selections made so far.
             // Keep those objects in the visible reference table.
             let mut owed = std::borrow::Cow::Borrowed(progress.owed.as_slice());
-            match progress.current() {
-                Some(CostComponent::TapPower {
-                    power,
-                    toward,
-                    selected,
-                }) if !selected.is_empty() => {
-                    out.object_ids("creatures chosen to tap", selected);
-                    owed.to_mut()[0] = CostComponent::TapPower {
-                        power: *power,
-                        toward: *toward,
-                        selected: Vec::new(),
-                    };
+            for (index, component) in progress.owed.iter().enumerate() {
+                match component {
+                    CostComponent::TapPower {
+                        power,
+                        toward,
+                        selected,
+                    } if index == 0 && !selected.is_empty() => {
+                        out.object_ids("creatures chosen to tap", selected);
+                        owed.to_mut()[index] = CostComponent::TapPower {
+                            power: *power,
+                            toward: *toward,
+                            selected: Vec::new(),
+                        };
+                    }
+                    CostComponent::RemoveCounters {
+                        from,
+                        kind,
+                        remaining,
+                        choosing_from,
+                    } if choosing_from.is_some() => {
+                        if index == 0 {
+                            if let Some(object) = choosing_from {
+                                out.object_id("permanent chosen for counter removal", *object);
+                            }
+                        }
+                        owed.to_mut()[index] = CostComponent::RemoveCounters {
+                            from: from.clone(),
+                            kind: *kind,
+                            remaining: *remaining,
+                            choosing_from: None,
+                        };
+                    }
+                    _ => {}
                 }
-                Some(CostComponent::RemoveCounters {
-                    from,
-                    kind,
-                    remaining,
-                    choosing_from: Some(object),
-                }) => {
-                    out.object_id("permanent chosen for counter removal", *object);
-                    owed.to_mut()[0] = CostComponent::RemoveCounters {
-                        from: from.clone(),
-                        kind: *kind,
-                        remaining: *remaining,
-                        choosing_from: None,
-                    };
-                }
-                _ => {}
             }
             out.field("remaining payment", &owed);
-            out.receipt(&progress.receipt, None, || false);
+            out.receipt(&progress.receipt, None, true, || false);
             out.decision_instructions(decision);
             out.once_each_turn(progress.spends);
             if let Some(target) = progress.counters_on_decline {
@@ -2598,10 +2684,35 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             }
         }
         Decision::DistributeCounters {
-            kind, remaining, ..
-        } => out.field_with_note("counters remaining", &(kind, remaining), || {
-            counted_counters(*kind, *remaining as i64)
-        }),
+            kind,
+            remaining,
+            allocations,
+            ..
+        } => {
+            out.summary(|| {
+                format!(
+                    "{} left to assign.",
+                    counted_counters(*kind, *remaining as i64)
+                )
+            });
+            out.field_with_note("counters remaining", &(kind, remaining), || {
+                counted_counters(*kind, *remaining as i64)
+            });
+            for &(object, amount) in allocations {
+                let visible = out.visible;
+                out.summary(|| {
+                    format!(
+                        "{} pending on {}.",
+                        counted_counters(*kind, i64::from(amount)),
+                        Projection::focus_label(visible, object)
+                    )
+                });
+                out.object("counter recipient", object);
+                out.field_with_note("selected so far", &(kind, amount), || {
+                    format!("assigned {}", counted_counters(*kind, i64::from(amount)))
+                });
+            }
+        }
         Decision::SearchNamed {
             owner,
             name,
@@ -2850,7 +2961,7 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             out.once_each_turn(*spends);
         }
         Decision::ManaUpfront { activation, .. } => {
-            out.receipt(&activation.chosen, None, || false);
+            out.receipt(&activation.chosen, None, true, || false);
         }
         // Output and caller chains already have relation frames. Naming has name candidates.
         Decision::ManaChoice { .. } | Decision::Learn { .. } | Decision::NameCard { .. } => {}
@@ -3129,6 +3240,35 @@ mod tests {
             .unwrap();
         });
         assert!(frame.effect_execution.contains(&label("cycling")));
+    }
+
+    #[test]
+    fn reserved_counter_removals_report_commitment_without_a_zone_change() {
+        let mut game = mountain_game(7);
+        let player = PlayerId(0);
+        let object = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
+        let object = game.move_object(object, ZoneType::Battlefield);
+        let mut receipt = PaymentReceipt::default();
+        receipt.contribute(
+            object,
+            How::CounterRemoved(CounterKind::Charge),
+            Toward::Printed,
+        );
+        let visible = game.visible_objects(player);
+        for (pending, expected) in [
+            (
+                true,
+                "Mountain, charge counter removed when the payment completes",
+            ),
+            (false, "removed a charge counter from Mountain"),
+        ] {
+            let mut out = Projection::new(&visible, true);
+            out.receipt(&receipt, Some(object), pending, || false);
+            assert_eq!(
+                out.text.unwrap().summary,
+                [format!("Paid with: {expected}.")]
+            );
+        }
     }
 
     #[test]
@@ -3715,13 +3855,14 @@ mod tests {
                 ability_index: 0,
                 program: false,
                 triggering_amount: 3,
+                triggering_modes: 0,
                 remembered: Vec::new(),
                 source_transforms: 0,
                 answers: Default::default(),
                 context: None,
                 departed: None,
                 player: None,
-                kicked: false,
+                announced_costs: Default::default(),
                 x: 0,
                 spent: PaymentReceipt::default(),
                 chosen_modes: Vec::new(),
@@ -3892,7 +4033,7 @@ mod tests {
             let mut game = mountain_game(0);
             game.keep_opening_hands();
             let effects = vec![
-                Effect::Scry { count: 1 },
+                Effect::scry(1),
                 Effect::ExileNamed {
                     name: name.into(),
                     player: crate::state::ability::PlayerSelector::EachOpponent,
@@ -4001,7 +4142,7 @@ mod tests {
             with(r#""transformed":false,"modal_back":true"#)
         );
         assert_eq!(
-            bytes(EntryFace::Manifested),
+            bytes(EntryFace::FaceDown),
             with(r#""manifested":true,"transformed":false"#)
         );
         assert_eq!(

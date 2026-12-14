@@ -817,7 +817,10 @@ impl EffectContext<'_, '_> {
             || !accepts_stack(spec, stack, self.board.agent.id)
             || effects
                 .counter_tax(self.counter_tax_x(effects))
-                .is_some_and(|tax| Mana::visible(self.board, false).total >= tax)
+                .is_some_and(|tax| {
+                    Mana::visible(self.board.opponent.mana, self.board.opponent_permanents).total
+                        >= tax
+                })
         {
             return -1.0;
         }
@@ -1144,6 +1147,9 @@ fn observed_predicate_atoms(
         counters,
         in_combat,
         attacking_alone,
+        attacking_you,
+        blocking,
+        blocked,
         token,
         with_counter,
         attacking,
@@ -1189,6 +1195,9 @@ fn observed_predicate_atoms(
         || *modified
         || max_power_plus_toughness.is_some()
         || *attacking_alone
+        || *attacking_you
+        || *blocking
+        || *blocked
         || source_relation.is_some()
         || subtype.is_some()
         || !subtypes_any.is_empty()
@@ -1217,7 +1226,10 @@ fn observed_predicate_atoms(
         let type_only = named.is_none()
             && keyword.is_none()
             && !in_combat
+            && !attacking_you
             && !attacking_alone
+            && !blocking
+            && !blocked
             && !token
             && !attacking
             && !attacked_this_turn

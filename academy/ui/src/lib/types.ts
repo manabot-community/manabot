@@ -21,6 +21,7 @@ export interface CardState {
   text_box?: string;
   id: number;
   registry_key: number;
+  definition_key?: string;
   name: string;
   zone: string;
   owner_id: number;
@@ -30,6 +31,10 @@ export interface CardState {
   types: CardTypes;
   /** Face down in exile; only views of players who may look at it list it. */
   face_down?: boolean;
+  drawn_this_turn?: boolean;
+  put_into_graveyard_this_turn?: boolean;
+  from_battlefield_this_turn?: boolean;
+  discarded_this_turn?: boolean;
   /** The permission to play this card from its current zone, when it has one. */
   cast_permission?: CastPermission;
   cast_permissions?: CastPermission[];
@@ -39,6 +44,9 @@ export interface CardState {
   counters?: Record<string, number>;
   /** The creature type an emblem was created with. */
   chosen_creature_type?: string | null;
+  /** Effective colors when a global effect adds one (Painter's Servant). */
+  colors?: string[] | null;
+  color_sources?: string[];
   /** Public continuous effects on it off the battlefield, such as a suspended creature's haste. */
   effects?: ContinuousEffect[];
 }
@@ -58,6 +66,7 @@ export interface CastPermission {
   source_permanent_id?: number;
   flash?: boolean;
   any_mana?: boolean;
+  any_color?: boolean;
   waterbend?: boolean;
   foretold?: boolean;
   flashback?: boolean;
@@ -150,6 +159,10 @@ export interface RestrictionView {
 }
 
 export interface PermanentState {
+  /** Effective colors when a layer changes the copiable colors. An empty list means colorless. */
+  colors?: string[] | null;
+  color_sources?: string[];
+  definition_key?: string;
   printed_loyalty?: number | null;
   loyalty_activated_this_turn?: boolean;
   attacked_permanent?: number;
@@ -197,6 +210,10 @@ export interface PermanentState {
   counters?: Record<string, number>;
   /** Counter kinds its controller put on it this turn (CR 122.6). */
   counters_put_this_turn?: string[];
+  opponent_counters_put_this_turn?: string[];
+  has_dealt_damage?: boolean;
+  has_dealt_damage_this_turn?: boolean;
+  tapped_this_turn?: boolean;
   /** The permanent or player this Aura or Equipment is attached to (CR 303.4). */
   attached_to?: number;
   /** Creature types set by an effect; `name` is then the set name. */
@@ -220,6 +237,7 @@ export interface PermanentState {
   /** It has lost all abilities. */
   abilities_lost?: boolean;
   protection_from?: string[];
+  landwalk?: string[];
   hexproof_from?: string[];
   /** Face down (CR 708.2). */
   face_down?: boolean;
@@ -353,6 +371,10 @@ export interface PlayerState {
   spells_cast_last_turn?: number;
   /** Extra turns this player will take after this one. */
   extra_turns?: number;
+  /** Extra turns this player has begun this game. */
+  extra_turns_begun?: number;
+  /** Whether this player has cast a spell in an earlier turn of the game. */
+  cast_in_earlier_turn?: boolean;
   /** Additional combat phases still to come this turn. */
   additional_combats?: number;
   /** Additional upkeep steps still to come this turn. */
@@ -442,8 +464,7 @@ export interface StackEntryView {
   /** A spell's object id: the `id` of its card in the owner's `stack` list. Absent in older frames. */
   object_id?: number;
   source_permanent?: number;
-  /** An ability's source while that exact appearance is in a public zone other
-   *  than the stack: the `id` the board draws for it. Absent once it has left. */
+  /** The board id of an ability's exact public source, including a revealed miracle in hand. */
   source_object?: number;
   ability_index?: number;
   chosen_mode?: number;
@@ -461,6 +482,9 @@ export interface StackEntryView {
   cast_with?: string;
   /** The creature type chosen as the spell was cast. */
   chosen_creature_type?: string | null;
+  /** Effective colors when a global effect adds one (Painter's Servant). */
+  colors?: string[] | null;
+  color_sources?: string[];
 }
 
 export interface PlayerControlView {
@@ -703,6 +727,10 @@ export const PRESENTATION_KIND_NAMES = [
   'turn_started',
   'land_played',
   'drew',
+  'coin_flipped',
+  'turns_skipped',
+  'mill_skipped',
+  'milled',
   'discarded',
   'revealed',
   'activated',
@@ -732,6 +760,7 @@ export const PRESENTATION_RULES = [
   'zero_defense',
   'legend_rule',
   'unattached_aura',
+  'role_rule',
   'zero_life',
   'empty_library',
   'poison',
@@ -799,6 +828,10 @@ export type PresentationKind =
       object: ObjectRenderId;
       player: number;
     }
+  | { kind: 'coin_flipped'; player: number; results: boolean[] }
+  | { kind: 'turns_skipped'; player: number; count: number; scheduled: boolean }
+  | { kind: 'mill_skipped'; player: number; count: number }
+  | { kind: 'milled'; player: number; objects: ObjectRenderId[] }
   | {
       kind: 'discarded';
       objects: ObjectRenderId[];
@@ -911,7 +944,7 @@ export interface PresentationEvent {
   /** The earlier event on this track this one follows from; absent for a root. */
   cause?: number;
   rule?: PresentationRule;
-  labels?: Partial<Pick<PresentationLabels, 'objects' | 'stacks'>>;
+  labels?: Partial<Omit<PresentationLabels, 'players'>>;
 }
 
 export interface FrameUpdate {
@@ -1162,6 +1195,10 @@ export interface Trace {
 
 /** Viewer-safe names captured from authoritative projections around a beat. */
 export interface PresentationLabels {
+  object_keys?: Record<string, string>;
+  stack_keys?: Record<string, string>;
+  object_face_keys?: Record<string, string>;
+  stack_face_keys?: Record<string, string>;
   objects: Record<string, string>;
   players: Record<string, string>;
   stacks: Record<string, string>;

@@ -128,6 +128,7 @@ _STAGES = frozenset(
         "scry",
         "resolution_payment",
         "resolution_mode",
+        "optional_effect",
         "name_card",
         "choose_creature_type",
         "discard",
@@ -168,6 +169,7 @@ _STAGES = frozenset(
         "order_library_top",
         "order_spell_copies",
         "choose_conniver",
+        "choose_damage_source",
     )
 )
 
@@ -341,6 +343,11 @@ def _type_flags(types: managym.CardTypes) -> str:
     return f"; type flags {flags}" if flags else ""
 
 
+def _colors(colors: list[str], sources: list[str]) -> str:
+    label = ", ".join(colors) or "colorless"
+    return f"colors {label} from {', '.join(sources)}" if sources else f"colors {label}"
+
+
 def _ward_life(characteristics: managym.ObservationCharacteristics) -> str:
     """A ward paid in life, which the ward mana value cannot state."""
     if characteristics.ward_life <= 0:
@@ -353,7 +360,13 @@ def _yes(value: bool) -> str:
 
 
 # Native `spell_profile_code`: the printed spell an offer or announcement casts.
-_SPELL_PROFILES = {1: "Adventure", 2: "Omen", 3: "back face", 4: "cleaved text"}
+_SPELL_PROFILES = {
+    1: "Adventure",
+    2: "Omen",
+    3: "back face",
+    4: "cleaved text",
+    5: "face-down spell",
+}
 
 
 def _selectors(mode: int | None, ability: int | None) -> list[str]:
@@ -441,6 +454,10 @@ def _turn_history(player: managym.Player) -> str:
         parts.append(f"created {count} token{'' if count == 1 else 's'}")
     if count := history.dilemmas_faced:
         parts.append(f"faced {count} dilemma{'' if count == 1 else 's'}")
+    if count := history.permanents_returned_to_hand:
+        parts.append(
+            f"had {count} permanent{'' if count == 1 else 's'} returned to their hand"
+        )
     if count := history.plus_one_counters_put_on_creatures:
         parts.append(
             f"put {count} +1/+1 counter{'' if count == 1 else 's'} on creatures"
@@ -613,6 +630,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
             "the next creature card played can be played as though it had flash"
         ),
         "NextSpellFree": "the next matching spell it casts can be cast without paying its mana cost",
+        "NextSpellHasStorm": "the next matching spell it casts has storm",
         "CreatureRule": "creatures it controls follow a creature rule exception",
         "BlockRestriction": "blocking is restricted for creatures that match",
         "SpellCost": "spells it casts cost a different amount",
@@ -627,12 +645,20 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "ReuseExhaustOnceEachTurn": "may reuse an exhaust ability during their turn",
         "ExtraPowerUpActivation": "may activate each power-up ability one more time",
         "SeesOpponentsHands": "sees their opponents' hands",
+        "ControlledWhileSearchingLibrary": "is controlled by the source's controller while searching their library",
+        "SearchedCardsExiled": "exiles each card they find while searching their library",
         "PayLifeForMana": f"may pay 2 life for each {(effect.color or '').lower()} mana",
         "SpendAnyManaToCast": "may spend mana as though it were any type to cast certain spells",
         "CastOnlyFromHand": "can cast spells only from their hand",
+        "CastOnlyAsSorcery": "can cast spells only any time they could cast a sorcery",
         "CantCastOrActivateNonmana": "can't cast spells or activate nonmana abilities",
+        "CantCastOrActivate": "can't cast spells or activate abilities",
+        "HandRevealed": "plays with their hand revealed",
         "CantLoseAndOpponentsCantWin": "can't lose the game and their opponents can't win the game",
         "CantActivatePowerUp": "can't activate power-up abilities",
+        "DamageLifeFloor": (
+            "damage that would reduce life total below 1 reduces it to 1 instead"
+        ),
         "Hexproof": "has hexproof",
         "ProtectionFromEverything": "protection from everything",
         "ProtectionFromOpponents": "protection from opponents",
@@ -849,6 +875,7 @@ class _Renderer:
         )
         if simple_choice_tap:
             kind = "tap_for_mana"
+        description = action.description
         if kind == "declare_attacker":
             if action.declared is None or len(focus) not in (1, 2):
                 raise TextEncodingError("attack declaration missing")
@@ -887,6 +914,9 @@ class _Renderer:
                 "learn_take_lesson": "Take Lesson",
                 "learn_discard": "Discard for Learn",
             }[kind]
+            if self.capture.continuation.stage == "miracle" and description:
+                # The native verb describes the reveal, not a payment.
+                verb, description = description, None
             label = verb + (" " + ", ".join(focus) if focus else "")
         # Attack/block verbs already express participation. Keep other declared
         # values and every present selector; omit absent optional metadata.
@@ -902,8 +932,8 @@ class _Renderer:
             details.append(f"trigger context R{action.continuation_index + 1}")
         if details:
             label += "; " + "; ".join(details)
-        if action.description:
-            label += f". Native description: {action.description}"
+        if description:
+            label += f". Native description: {description}"
         return label
 
     def relation(self, index: int, relation: managym.ContinuationFrame) -> str:
@@ -1194,6 +1224,12 @@ class _Renderer:
                 lines.append(
                     f"Will take {player.extra_turns} extra turn(s) after this one."
                 )
+            if player.extra_turns_begun:
+                lines.append(
+                    f"Has begun {player.extra_turns_begun} extra turn(s) this game."
+                )
+            if player.cast_in_earlier_turn:
+                lines.append("Has cast a spell in an earlier turn of this game.")
             if player.additional_combats:
                 lines.append(
                     f"Has {player.additional_combats} additional combat phase(s) "
@@ -1274,12 +1310,16 @@ class _Renderer:
                 optional += "; put into the graveyard this turn"
             if card.discarded_this_turn:
                 optional += "; discarded this turn"
+            if card.drawn_this_turn:
+                optional += "; drawn this turn"
             for kind, count in sorted(card.counters.items()):
                 optional += f"; {kind.replace('_', ' ')} counters {count}"
             for permission in card.cast_permissions:
                 optional += "; " + self._cast_permission(permission, int(card.zone))
             if card.chosen_creature_type:
                 optional += f"; chosen {card.chosen_creature_type}"
+            if card.colors:
+                optional += "; " + _colors(card.colors, card.color_sources)
             mana_cost = characteristics.mana_cost
             cost = self._occurrence_cost(mana_cost, card.registry_key)
             lines.append(
@@ -1336,6 +1376,8 @@ class _Renderer:
             terms.append("as though it had flash")
         if permission.any_mana:
             terms.append("spending mana of any type")
+        if permission.any_color:
+            terms.append("spending mana as though it were mana of any color")
         if permission.waterbend:
             terms.append("generic may be paid by waterbending")
         if permission.prepared:
@@ -1375,7 +1417,7 @@ class _Renderer:
             if permanent.attacking:
                 optional += "; attacking"
             if permanent.colors is not None:
-                optional += f"; colors {', '.join(permanent.colors) or 'colorless'}"
+                optional += "; " + _colors(permanent.colors, permanent.color_sources)
             if permanent.keyword_counter_timestamps:
                 optional += f"; keyword counter timestamps {permanent.keyword_counter_timestamps}"
             if permanent.chosen:
@@ -1396,11 +1438,13 @@ class _Renderer:
                 optional += f"; class level {permanent.class_level}"
             if permanent.chosen_modes:
                 optional += f"; modes already chosen {sorted(permanent.chosen_modes)}"
-            if permanent.counters_put_this_turn:
-                kinds = ", ".join(
-                    kind.replace("_", " ") for kind in permanent.counters_put_this_turn
-                )
-                optional += f"; controller put counters on it this turn: {kinds}"
+            for who, kinds in (
+                ("controller", permanent.counters_put_this_turn),
+                ("opponent", permanent.opponent_counters_put_this_turn),
+            ):
+                if kinds:
+                    names = ", ".join(kind.replace("_", " ") for kind in kinds)
+                    optional += f"; {who} put counters on it this turn: {names}"
             if characteristics.printed_loyalty is not None:
                 optional += f"; printed loyalty {characteristics.printed_loyalty}"
             if permanent.loyalty_activated_this_turn:
@@ -1466,6 +1510,7 @@ class _Renderer:
                     f"{quality} sources" if quality in _SOURCE_CARD_TYPES else quality
                 )
                 parts.append(f"{ability} from {label}")
+        parts.extend(permanent.landwalk)
         if permanent.abilities_lost:
             if remaining := permanent.remaining_activated_abilities:
                 noun = "ability" if len(remaining) == 1 else "abilities"
@@ -1475,6 +1520,9 @@ class _Renderer:
                 )
             else:
                 parts.append("has lost all abilities")
+        elif granted := permanent.granted_mana_abilities:
+            noun = "ability" if len(granted) == 1 else "abilities"
+            parts.append(f"granted mana {noun} {' | '.join(granted)}")
         if permanent.back_face_up is not None:
             face = "back" if permanent.back_face_up else "front"
             parts.append(f"double-faced with {face} face up")
@@ -1509,6 +1557,12 @@ class _Renderer:
             parts.append(f"chose {self.name(chosen)}")
         if permanent.dealt_damage_this_turn:
             parts.append("dealt damage this turn")
+        if permanent.has_dealt_damage:
+            parts.append("has dealt damage")
+        if permanent.has_dealt_damage_this_turn:
+            parts.append("has dealt damage this turn")
+        if permanent.tapped_this_turn:
+            parts.append("tapped this turn")
         if permanent.copy is not None:
             parts.append(self._copy(permanent.copy))
         if self.state.shared_effects is None:
@@ -1784,6 +1838,8 @@ class _Renderer:
                 details.append(exiled if beamed else f"cast with flashback ({exiled})")
             if item.chosen_creature_type:
                 details.append(f"chosen {item.chosen_creature_type}")
+            if item.colors:
+                details.append(_colors(item.colors, item.color_sources))
             if targets:
                 details.append("targets " + ", ".join(targets))
             spell = ""

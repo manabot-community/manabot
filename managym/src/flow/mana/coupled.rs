@@ -14,6 +14,7 @@ pub(super) struct CoupledPayment<'a> {
     game: &'a Game,
     player: PlayerId,
     ordered_taps: bool,
+    mana_abilities_closed: bool,
     pub(super) reservations: Vec<SourceReservation>,
     help: Help,
     /// Graveyard cards the cost exiles after its mana that the mana
@@ -144,6 +145,7 @@ impl<'a> CoupledPayment<'a> {
         include_simple_taps: bool,
     ) -> Option<Representatives> {
         let graveyard = self.graveyard.as_ref()?;
+        let departing = self.game.upfront_departures();
         self.game
             .interchangeable_permanent_reps(sources.iter().map(|source| {
                 let candidate = source
@@ -152,6 +154,7 @@ impl<'a> CoupledPayment<'a> {
                     .any(|a| include_simple_taps || !a.automatic)
                     && Some(source.object) != graveyard.source
                     && Some(source.object) != graveyard.excluded
+                    && !departing.contains(&source.permanent)
                     && !self
                         .reservations
                         .iter()
@@ -211,6 +214,7 @@ impl<'a> CoupledPayment<'a> {
         scan: &ScannedSources,
         graveyard: Option<GraveyardExile>,
         tapped_return: Option<TappedReturn>,
+        mana_abilities_closed: bool,
     ) -> Option<Box<Self>> {
         // The resource filters can remove sources after this check. Keeping a
         // coupled classification is safe even when a reservation does so.
@@ -242,6 +246,7 @@ impl<'a> CoupledPayment<'a> {
             game,
             player,
             ordered_taps,
+            mana_abilities_closed,
             reservations: Vec::new(),
             help,
             graveyard,
@@ -256,24 +261,28 @@ impl<'a> CoupledPayment<'a> {
             || any_activation_mutates(sources, profile, self.help)
     }
 
-    fn leaves(&self, id: PermanentId) -> bool {
-        self.reservations
-            .iter()
-            .any(|r| r.permanent() == id && r.leaves())
+    fn leaves(&self, game: &Game) -> impl Fn(PermanentId) -> bool + '_ {
+        let upfront = game.upfront_departures();
+        move |id| {
+            upfront.contains(&id)
+                || self
+                    .reservations
+                    .iter()
+                    .any(|r| r.permanent() == id && r.leaves())
+        }
     }
 
     fn tapped_return_holds(&self, game: &Game, eligible: impl Fn(PermanentId) -> bool) -> bool {
         self.tapped_return.as_ref().is_none_or(|need| {
-            game.cost_candidates(
+            let leaves = self.leaves(game);
+            game.tapped_return_holds(
                 self.player,
-                How::Returned,
-                &need.cost.predicate,
-                Asker::if_present(need.source),
+                &need.cost,
+                need.source,
+                need.excluded,
+                need.toward,
+                |id| !leaves(id) && eligible(id),
             )
-            .filter(|&id| !self.leaves(id) && eligible(id))
-            .take(need.cost.count)
-            .count()
-                == need.cost.count
         })
     }
 
@@ -675,8 +684,9 @@ impl CoupledSearch<'_, '_> {
         {
             return true;
         }
+        let leaves = self.payment.leaves(game);
         let returnable_after_tap = |id| {
-            !self.payment.leaves(id)
+            !leaves(id)
                 && game.permanent_is_battlefield_creature(id)
                 && !game.live_permanent(id).tapped
         };
@@ -763,7 +773,7 @@ impl CoupledSearch<'_, '_> {
                 game.begin_mana_activation(player, permanent, ability);
             }
             PaymentCandidate::Produce((permanent, ManaActivationKind::FixedTap)) => {
-                game.produce_fixed_tap(player, permanent);
+                game.produce_fixed_tap(player, permanent).ok()?;
             }
             PaymentCandidate::Chosen(permanent) => {
                 game.apply_mana_cost_choice(permanent);
@@ -939,10 +949,10 @@ impl CoupledSearch<'_, '_> {
         for &reservation in &self.payment.reservations {
             model.reserve_source(reservation);
         }
-        game.reserve_mana_callers(self.payment.player, &mut model);
+        game.reserve_mana_upfronts(|reservation| model.reserve_source(reservation));
         game.mark_help_taps(&mut model, self.payment.help);
         let profile = game.with_layer_board(|board| board.arithmetic);
-        if self.payment.game.mana_abilities_closed(self.payment.player)
+        if self.payment.mana_abilities_closed
             || matches!(obligations.first(), Some(Obligation::Helped(helped))
                 if !helped.permissions.stage.mana_abilities_open())
         {
@@ -1656,3 +1666,6 @@ mod memo_tests {
         assert!(key(&unused) == key(&unused.clone()));
     }
 }
+
+#[cfg(test)]
+mod reservations;

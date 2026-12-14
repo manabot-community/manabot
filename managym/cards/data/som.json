@@ -54,6 +54,49 @@
     "text_box": "Each opponent loses X life. You gain life equal to the life lost this way."
   },
   {
+    "key": "som.galvanic_blast",
+    "scryfall_id": "f5881bbc-8600-464d-9dcd-5a7780918d1d",
+    "name": "Galvanic Blast",
+    "mana_cost": "{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "players": "AnyPlayer",
+            "zones": ["Battlefield"],
+            "card_types_any": ["Creature", "Planeswalker", "Battle"]
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "If",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Artifact"
+              }
+            }
+          },
+          "op": "Ge",
+          "right": 3
+        },
+        "then": [{"effect": "DealDamage", "amount": 4, "what": {"ClauseTarget": 0}}],
+        "otherwise": [{"effect": "DealDamage", "amount": 2, "what": {"ClauseTarget": 0}}]
+      }
+    ],
+    "text_box": "Galvanic Blast deals 2 damage to any target.\nMetalcraft — Galvanic Blast deals 4 damage instead if you control three or more artifacts."
+  },
+  {
     "key": "som.genesis_wave",
     "scryfall_id": "c920236f-c3d7-421c-b021-103996da790e",
     "name": "Genesis Wave",
@@ -204,6 +247,43 @@
       }
     ],
     "text_box": "You may have this creature enter as a copy of any creature on the battlefield, except it's 7/7."
+  },
+  {
+    "key": "som.skithiryx_the_blight_dragon",
+    "scryfall_id": "c930c9cc-1b64-4f36-afe2-6bf120a74ce2",
+    "name": "Skithiryx, the Blight Dragon",
+    "mana_cost": "{3}{B}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Phyrexian", "Dragon", "Skeleton"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["flying", "infect"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{B}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddKeywords": ["haste"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      },
+      {
+        "mana_cost": "{B}{B}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"Replacement": "Regenerate"},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Flying\nInfect (This creature deals damage to creatures in the form of -1/-1 counters and to players in the form of poison counters.)\n{B}: Skithiryx gains haste until end of turn.\n{B}{B}: Regenerate Skithiryx."
   },
   {
     "key": "som.steel_hellkite",

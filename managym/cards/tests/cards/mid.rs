@@ -360,3 +360,184 @@ fn bramble_armor_attaches_as_it_enters() {
         "free, on the opponent's turn"
     );
 }
+
+/// Unnatural Growth doubles each of your creatures' power and toughness at the
+/// beginning of each combat, and two copies double twice.
+#[test]
+fn unnatural_growth_doubles_your_creatures_at_the_beginning_of_combat() {
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Unnatural Growth", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Unnatural Growth");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (4, 4));
+    assert_eq!(s.game().characteristics(theirs).pt(), (2, 2));
+}
+
+/// Each Unnatural Growth applies independently: two copies take a 2/2 to 4/4
+/// and then to 8/8 at the same beginning of combat.
+#[test]
+fn unnatural_growth_two_copies_double_independently() {
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Unnatural Growth", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Unnatural Growth");
+    s.force_permanent_on_battlefield(0, "Unnatural Growth");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (8, 8));
+}
+
+/// Adeline's power counts every creature its controller has, itself included;
+/// "whenever you attack" fires for another attacker and makes a tapped, attacking Human.
+#[test]
+fn adeline_attack_trigger_makes_an_attacking_human_and_power_counts_creatures() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        inspect::tapped,
+        play::{attack_with, pass_until, resolve_top},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = five_color_unfunded_setup(&["Adeline, Resplendent Cathar", "Bear Cub"]);
+    let adeline = s.force_permanent_on_battlefield(0, "Adeline, Resplendent Cathar");
+    let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+    assert_eq!(s.game().characteristics(adeline).power, 2);
+    clear_summoning_sickness(&mut s, cub);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, cub);
+    resolve_top(&mut s);
+    let humans = s.battlefield_permanents_named(0, "Human Token");
+    assert_eq!(humans.len(), 1);
+    assert!(tapped(&s, humans[0]));
+    assert!(s
+        .game()
+        .state
+        .combat
+        .as_ref()
+        .unwrap()
+        .defender(humans[0])
+        .is_some());
+    assert_eq!(s.game().characteristics(adeline).power, 3);
+}
+
+/// Drive an Adeline attack trigger to the token's attack-target choice with
+/// Adeline attacking `at_walker` or the player, and a planeswalker opposite.
+fn adeline_token_defender(
+    at_walker: bool,
+    token_at_walker: bool,
+) -> (
+    managym::state::game_object::AttackTarget,
+    managym::state::game_object::AttackTarget,
+) {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup, set_counters},
+        inspect::offered_targets,
+        play::choose,
+    };
+    use managym::{
+        agent::action::Action,
+        flow::{combat::AttackTarget, turn::StepKind},
+        state::{
+            game_object::{PlayerId, Target},
+            permanent::CounterKind,
+        },
+    };
+
+    let mut s = five_color_unfunded_setup(&["Adeline, Resplendent Cathar", "Ajani Resolute"]);
+    let adeline = s.force_permanent_on_battlefield(0, "Adeline, Resplendent Cathar");
+    let walker = s.force_permanent_on_battlefield(1, "Ajani Resolute");
+    set_counters(&mut s, walker, CounterKind::Loyalty, 4);
+    let walker_object = s.game().permanent_object(walker).unwrap();
+    clear_summoning_sickness(&mut s, adeline);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    choose(&mut s, |a| {
+        matches!(a, Action::DeclareAttacker { permanent, attack: Some(t), .. }
+            if *permanent == adeline
+                && matches!(t, AttackTarget::Permanent(o) if *o == walker_object) == at_walker)
+    });
+    for _ in 0..4 {
+        if !offered_targets(&s).is_empty() {
+            break;
+        }
+        s.pass_priority();
+    }
+    let offered = offered_targets(&s);
+    assert!(offered.contains(&Target::Player(PlayerId(1))));
+    assert!(offered.contains(&Target::Permanent(walker)));
+    let pick = if token_at_walker {
+        Target::Permanent(walker)
+    } else {
+        Target::Player(PlayerId(1))
+    };
+    assert!(s.choose_target(pick));
+    crate::support::play::settle(&mut s);
+    let token = s.battlefield_permanents_named(0, "Human Token")[0];
+    let combat = s.game().state.combat.as_ref().unwrap();
+    (
+        combat.defender(adeline).unwrap(),
+        combat.defender(token).unwrap(),
+    )
+}
+
+/// Adeline attacking alone triggers (CR 508.1m "whenever you attack"), and the
+/// token's controller picks its defender independently of the attacker's:
+/// here the player while Adeline attacks the planeswalker.
+#[test]
+fn adeline_token_picks_its_own_attack_target_apart_from_the_attacker() {
+    use managym::flow::combat::AttackTarget;
+    let (adeline, token) = adeline_token_defender(true, false);
+    assert!(matches!(adeline, AttackTarget::Permanent(_)));
+    assert!(matches!(token, AttackTarget::Player(_)));
+}
+
+/// The token is created for each opponent, not only the one Adeline attacked,
+/// and may attack that opponent's planeswalker.
+#[test]
+fn adeline_token_may_attack_a_planeswalker_while_adeline_attacks_the_player() {
+    use managym::flow::combat::AttackTarget;
+    let (adeline, token) = adeline_token_defender(false, true);
+    assert!(matches!(adeline, AttackTarget::Player(_)));
+    assert!(matches!(token, AttackTarget::Permanent(_)));
+}
+
+#[test]
+fn infernal_grasp_loses_life_only_if_the_spell_resolves() {
+    use crate::support::{
+        game::{five_color_setup, move_card, until_end_of_turn},
+        inspect::{card_of, permanent_of},
+        play::{cast, pay_rest, settle},
+    };
+    use managym::state::{
+        card::{Keyword, Keywords},
+        effect::Modification,
+        game_object::Target,
+        zone::ZoneType,
+    };
+
+    for remove_target in [false, true] {
+        let mut s = five_color_setup(&["Infernal Grasp", "Gray Ogre", "Hill Giant"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Hill Giant");
+        until_end_of_turn(
+            &mut s,
+            ogre,
+            Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+        );
+        let card = card_of(&s, ogre);
+        let life = s.life(0);
+        cast(&mut s, "Infernal Grasp");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        if remove_target {
+            move_card(&mut s, card, ZoneType::Hand);
+        }
+        settle(&mut s);
+        assert_eq!(s.life(0), life - if remove_target { 0 } else { 2 });
+        assert_eq!(permanent_of(&s, card).is_some(), !remove_target);
+    }
+}

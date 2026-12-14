@@ -745,8 +745,9 @@ pub enum ObjectKind {
     /// A token (CR 111.1), from a [`TokenDefinition`](crate::card::TokenDefinition) or a copy effect. It
     /// ceases to exist in any zone but the battlefield (CR 111.7, 704.5d).
     Token,
-    /// A copy of a spell (CR 707.10, 723.3c), made on the stack. It ceases to exist
-    /// in any zone but the stack (CR 704.5e).
+    /// A spell copy on the stack (CR 707.10) or a copy in exile while its
+    /// battlefield source keeps it prepared (CR 723.3c). Otherwise the copy
+    /// ceases to exist as a state-based action (CR 704.5e).
     Copy,
     /// An emblem in the command zone (CR 114).
     Emblem,
@@ -1118,7 +1119,7 @@ impl Object {
         }
     }
 
-    /// A fresh copy of a spell on the stack (CR 707.10), never a card.
+    /// A fresh copy for the stack or for preparation in exile, never a card.
     pub fn spell_copy(source: Self, id: PublicId, owner: PlayerId) -> Self {
         Self {
             id,
@@ -1207,8 +1208,13 @@ impl Object {
 
     /// Show an inset spell while keeping the underlying card for its next move.
     pub fn show_inset(&mut self, profile: SpellProfile) {
-        if !profile.is_front() {
-            let spell = Arc::clone(self.inset_definition(profile).expect("offered inset spell"));
+        if profile.is_front() {
+            return;
+        }
+        let spell = Arc::clone(self.inset_definition(profile).expect("offered inset spell"));
+        if profile == SpellProfile::FaceDown {
+            self.turn_face_down(spell);
+        } else {
             self.show_over_backing(self.definition_id, spell);
         }
     }
@@ -1369,7 +1375,7 @@ impl std::fmt::Display for Object {
 
 /// CR 508.1b. A permanent defender is bound to its battlefield appearance.
 #[derive(
-    Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, serde::Serialize, crate::walk::Walk,
+    Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize, crate::walk::Walk,
 )]
 pub enum AttackTarget {
     Player(PlayerId),

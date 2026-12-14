@@ -382,6 +382,7 @@ class ScenePolicy(nn.Module):
         *,
         inference: bool = False,
         layout: InferenceLayout | None = None,
+        allow_empty_actions: bool = False,
     ) -> PreparedScene[np.ndarray]: ...
 
     # Scene rows have one layout; a v11 `layout` does not apply to them.
@@ -391,6 +392,7 @@ class ScenePolicy(nn.Module):
         *,
         inference: bool = False,
         layout: InferenceLayout | None = None,
+        allow_empty_actions: bool = False,
     ) -> SceneInput[Tensor] | PreparedScene[np.ndarray]:
         if isinstance(scene, SceneRows):
             return prepare_rows(
@@ -398,8 +400,19 @@ class ScenePolicy(nn.Module):
                 self.vocabulary,
                 encoder=self.config.encoder,
                 prepare_cards=not inference,
+                allow_empty_actions=allow_empty_actions,
             )
         return self.prepare_many([scene])[0]
+
+    @torch.no_grad()
+    def evaluate(
+        self, batch: PreparedScene[np.ndarray]
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Run one admitted Scene batch without gradients and return host arrays."""
+        inputs = on_device(batch, self.words.weight.device)
+        logits, values = self.forward_distribution(inputs)
+        logits = logits.masked_fill(~inputs.legal, -1e8)
+        return to_numpy(logits), to_numpy(values[:, 0])
 
     def check_observation(
         self, rows: SceneRows, *, layout: InferenceLayout | None = None
@@ -749,9 +762,13 @@ class SceneInference:
         self.policy = policy
         self.compiled = compiled
         self.card_vectors: dict[int, Tensor] = {}
+        self.card_vector_hits = 0
+        self.card_vector_misses = 0
 
     def close(self) -> None:
         self.card_vectors.clear()
+        self.card_vector_hits = 0
+        self.card_vector_misses = 0
 
     def score_board(
         self, scene: SceneBatch[Tensor], programs: Tensor, max_nodes: int
@@ -784,6 +801,8 @@ class SceneInference:
         missing = tuple(
             dict.fromkeys(d for d in definitions if d not in self.card_vectors)
         )
+        self.card_vector_misses += len(missing)
+        self.card_vector_hits += len(definitions) - len(missing)
         if missing:
             encoded = self.policy.encode_card_rules(missing, compiled=self.compiled)
             self.card_vectors.update(zip(missing, encoded.unbind(), strict=True))

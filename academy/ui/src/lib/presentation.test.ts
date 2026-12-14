@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  mergePresentationLabels,
+  presentationEventLabels,
   validatePresentationEvents,
   validatePresentationTail,
   validatePresentationUpdate,
@@ -30,10 +32,32 @@ describe('Lightning Bolt presentation fixture', () => {
   it('recovers exact names from the event when the card has left the board', () => {
     const event = structuredClone(LIGHTNING_BOLT_PRESENTATION.events[0]);
     event.kind = { kind: 'drew', player: 1, object: { entity: 14, incarnation: 3 } };
-    event.labels = { objects: { '14:3': 'Island' } };
+    event.labels = { objects: { '14:3': 'Island' }, object_keys: { '14:3': 'm11.island' } };
+    validatePresentationEvents([event]);
     const player = createPresentationPlayer();
     player.recover([event], { objects: { '14:3': 'Mountain' }, players: {}, stacks: {} });
     expect(player.labelsAt(0).objects).toEqual({ '14:3': 'Island' });
+    expect(player.labelsAt(0).object_keys).toEqual({ '14:3': 'm11.island' });
+    expect(() => validatePresentationEvents([{
+      ...event, labels: { ...event.labels, object_keys: { '14:0': 'm11.island' } },
+    }])).toThrow(/invalid labels/);
+  });
+
+  it('retains only named, disjoint copied faces and replaces stale keys', () => {
+    const event = structuredClone(LIGHTNING_BOLT_PRESENTATION.events[0]);
+    event.kind = { kind: 'died', objects: [{ entity: 14, incarnation: 3 }] };
+    const objects = { '14:3': 'Chameleon, Master of Disguise' };
+    const keys = { '14:3': 'lea.gray_ogre' };
+    event.labels = { objects, object_face_keys: keys };
+    validatePresentationEvents([event]);
+    const printed = { objects, stacks: {}, players: {}, object_keys: keys };
+    const copied = presentationEventLabels(event, printed);
+    expect(copied.object_face_keys).toEqual(keys);
+    expect(mergePresentationLabels(printed, copied).object_keys?.['14:3']).toBeUndefined();
+    expect(mergePresentationLabels(copied, printed).object_face_keys?.['14:3']).toBeUndefined();
+    for (const labels of [{ ...event.labels, object_keys: keys }, { object_face_keys: keys }]) {
+      expect(() => validatePresentationEvents([{ ...event, labels }])).toThrow(/invalid labels/);
+    }
   });
 
   it('rejects unordered input instead of silently inventing an order', () => {

@@ -432,6 +432,7 @@ fn take_up_the_shield_adds_counter_lifelink_and_indestructible() {
     cast(&mut s, "Take Up the Shield");
     assert!(s.choose_target(Target::Permanent(ogre)));
     pay_rest(&mut s);
+    eprintln!("PRE {}", s.game().state.stack_objects.len());
     resolve_top(&mut s);
     let chars = s.game().characteristics(ogre);
     assert_eq!(chars.pt(), (3, 3));
@@ -531,4 +532,450 @@ fn plaza_of_heroes_reads_legends_and_restricts_its_any_color_mana() {
     let keywords = s.game().characteristics(sram).keywords;
     assert!(keywords.has(managym::state::card::Keyword::Hexproof));
     assert!(keywords.has(managym::state::card::Keyword::Indestructible));
+}
+
+/// Leaf-Crowned Visionary gives other Elves +1/+1 but not itself.
+#[test]
+fn leaf_crowned_visionary_pumps_other_elves_only() {
+    use crate::support::game::five_color_setup;
+
+    let mut s = five_color_setup(&["Leaf-Crowned Visionary", "Llanowar Elves"]);
+    let visionary = s.force_permanent_on_battlefield(0, "Leaf-Crowned Visionary");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    assert_eq!(s.game().characteristics(visionary).pt(), (1, 1));
+    assert_eq!(s.game().characteristics(elves).pt(), (2, 2));
+}
+
+/// The trigger resolves before the Elf spell and still draws for {G} when
+/// the Visionary has left the battlefield in response.
+#[test]
+fn leaf_crowned_visionary_trigger_pays_after_it_left_the_battlefield() {
+    use crate::support::{game::five_color_setup, inspect::card_of, play::cast};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Leaf-Crowned Visionary", "Llanowar Elves"]);
+    let visionary = s.force_permanent_on_battlefield(0, "Leaf-Crowned Visionary");
+    cast(&mut s, "Llanowar Elves");
+    crate::support::play::pay_rest(&mut s);
+    let object = card_of(&s, visionary);
+    s.game_mut().move_object(object, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    s.pass_priority();
+    let hand = s.zone_size(0, ZoneType::Hand);
+    crate::support::play::choose(&mut s, |a| {
+        matches!(a, managym::agent::action::Action::PayCost { .. })
+    });
+    crate::support::play::pay_rest(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "the Elf spell is still pending"
+    );
+}
+
+/// Casting a legendary spell from hand exiles until a legendary card of
+/// lesser mana value, casts it free, and bottoms the other exiled cards;
+/// legendary creatures get +X/+X for the legendary creatures controlled.
+#[test]
+fn jodah_casts_a_lesser_legendary_card_free_and_pumps_legends() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand, pin_top};
+    use crate::support::inspect::{now, offered_cards, zone_of};
+    use crate::support::play::{cast_card, select_card, settle};
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&[
+        "Jodah, the Unifier",
+        "Venser, Shaper Savant",
+        "Tymna the Weaver",
+        "Craw Wurm",
+        "Gray Ogre",
+    ]);
+    let jodah = s.force_permanent_on_battlefield(0, "Jodah, the Unifier");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = crate::support::inspect::card_of(&s, ogre);
+    let venser = force_new_card_in_hand(&mut s, 0, "Venser, Shaper Savant");
+    let pinned = pin_top(&mut s, &["Craw Wurm", "Tymna the Weaver"]);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    s.set_player_mana_pool(0, "2UU");
+    cast_card(&mut s, venser);
+    for _ in 0..4 {
+        if !offered_cards(&s).is_empty() {
+            break;
+        }
+        s.pass_priority();
+    }
+    // Mana value 4 skips the nonlegendary Wurm and finds the mana value 3 Tymna.
+    let offered = offered_cards(&s);
+    assert_eq!(offered, vec![now(&s, pinned[1])]);
+    select_card(&mut s, offered[0]);
+    assert_eq!(zone_of(&s, pinned[0]), Some(ZoneType::Library));
+    // Tymna resolves before Venser, whose enter trigger then bounces the Ogre.
+    for _ in 0..6 {
+        if s.choose_target(Target::Permanent(ogre)) {
+            break;
+        }
+        s.pass_priority();
+    }
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Hand));
+    // Jodah, Venser and Tymna: three legends, so 5/5 becomes 8/8.
+    assert_eq!(s.game().characteristics(jodah).power, 8);
+}
+
+#[test]
+fn jodah_skips_a_legendary_land() {
+    use crate::support::game::{force_new_card_in_hand, pin_top};
+    use crate::support::inspect::{library, now, offered_cards};
+    use crate::support::play::{cast_card, choose};
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&[
+        "Jodah, the Unifier",
+        "Venser, Shaper Savant",
+        "Inventors' Fair",
+        "Tymna the Weaver",
+    ]);
+    s.force_permanent_on_battlefield(0, "Jodah, the Unifier");
+    let venser = force_new_card_in_hand(&mut s, 0, "Venser, Shaper Savant");
+    s.advance_to_active_step(0, StepKind::Main);
+    let pinned = pin_top(&mut s, &["Inventors' Fair", "Tymna the Weaver"]);
+    s.set_player_mana_pool(0, "2UU");
+    cast_card(&mut s, venser);
+    s.advance_until(
+        |s| !offered_cards(s).is_empty(),
+        "Jodah should offer Tymna".into(),
+    );
+    assert_eq!(offered_cards(&s), vec![now(&s, pinned[1])]);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    assert_eq!(library(&s, 0)[0], now(&s, pinned[0]));
+}
+
+/// Jodah's exile-until finds a legendary card of lesser mana value; declining
+/// the free cast leaves that card in exile (ruling 2022-09-09).
+#[test]
+fn jodah_declined_cast_leaves_the_legendary_card_in_exile() {
+    use crate::support::game::{force_new_card_in_hand, pin_top};
+    use crate::support::inspect::{now, offered_cards, zone_of};
+    use crate::support::play::{cast_card, choose};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&[
+        "Jodah, the Unifier",
+        "Venser, Shaper Savant",
+        "Tymna the Weaver",
+    ]);
+    s.force_permanent_on_battlefield(0, "Jodah, the Unifier");
+    let venser = force_new_card_in_hand(&mut s, 0, "Venser, Shaper Savant");
+    let pinned = pin_top(&mut s, &["Tymna the Weaver"]);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    s.set_player_mana_pool(0, "2UU");
+    cast_card(&mut s, venser);
+    for _ in 0..4 {
+        if !offered_cards(&s).is_empty() {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert_eq!(offered_cards(&s), vec![now(&s, pinned[0])]);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    assert_eq!(zone_of(&s, pinned[0]), Some(ZoneType::Exile));
+}
+
+/// With no legendary nonland card of lesser mana value, the whole library is
+/// exiled and then returns as the library (ruling 2022-09-09).
+#[test]
+fn jodah_with_no_legendary_card_exiles_then_restores_the_library() {
+    use crate::support::game::force_new_card_in_hand;
+    use crate::support::play::{cast_card, settle};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Jodah, the Unifier", "Venser, Shaper Savant", "Craw Wurm"]);
+    s.force_permanent_on_battlefield(0, "Jodah, the Unifier");
+    let venser = force_new_card_in_hand(&mut s, 0, "Venser, Shaper Savant");
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    s.set_player_mana_pool(0, "2UU");
+    let library = s.zone_size(0, ZoneType::Library);
+    assert!(library > 0);
+    cast_card(&mut s, venser);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Exile), 0, "exiled cards returned");
+    assert_eq!(s.zone_size(0, ZoneType::Library), library);
+}
+
+/// The mana value of the spell that triggered Jodah comes only from its mana
+/// cost: Ragavan dashed for {1}{R} is still mana value 1, so the mana value 1
+/// Basri is not "lesser" and the library comes back untouched (ruling
+/// 2022-09-09).
+#[test]
+fn jodah_trigger_uses_printed_mana_value_of_a_dashed_spell() {
+    use crate::support::game::{force_new_card_in_hand, pin_top};
+    use crate::support::inspect::{offered_cards, zone_of};
+    use crate::support::play::{cast_card, choose, resolve_everything, spend_colorless};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&[
+        "Jodah, the Unifier",
+        "Ragavan, Nimble Pilferer",
+        "Basri, Tomorrow's Champion",
+    ]);
+    s.force_permanent_on_battlefield(0, "Jodah, the Unifier");
+    let ragavan = force_new_card_in_hand(&mut s, 0, "Ragavan, Nimble Pilferer");
+    let pinned = pin_top(&mut s, &["Basri, Tomorrow's Champion"]);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    cast_card(&mut s, ragavan);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert!(
+        offered_cards(&s).is_empty(),
+        "no legendary card of mana value 0"
+    );
+    assert_eq!(zone_of(&s, pinned[0]), Some(ZoneType::Library));
+    assert_eq!(s.zone_size(0, ZoneType::Exile), 0);
+}
+
+/// CR 608.2h, WotC ruling 2022-09-09: Ertai can counter an activated ability,
+/// and its controller still draws the card after the ability has left the stack.
+#[test]
+fn ertai_resurrected_counters_an_activated_ability_and_its_controller_draws() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::hand,
+        play::{activate, cast, choose, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Ertai Resurrected", "Fanatical Firebrand"]);
+    let firebrand = s.force_permanent_on_battlefield(0, "Fanatical Firebrand");
+    activate(&mut s, firebrand, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    let ability = Target::StackAbility(s.game().state.stack_objects.last().unwrap().id());
+    cast(&mut s, "Ertai Resurrected");
+    let hand_before = hand(&s, 0).len();
+    crate::support::play::spend_colorless(&mut s);
+    while s.action_space().kind != ActionSpaceKind::Modal {
+        s.pass_priority();
+    }
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+    assert!(s.choose_target(ability), "{:?}", s.action_space());
+    settle(&mut s);
+    s.assert_life(1, 20);
+    assert_eq!(hand(&s, 0).len(), hand_before + 1);
+}
+
+/// Cast Ertai Resurrected for player 0 and run until its enter trigger offers
+/// its modes; its controller's mana is already spent.
+fn ertai_modes(s: &mut crate::support::game::Scenario) {
+    crate::support::play::cast(s, "Ertai Resurrected");
+    crate::support::play::spend_colorless(s);
+    while s.action_space().kind != ActionSpaceKind::Modal {
+        s.pass_priority();
+    }
+}
+
+/// Ertai's second mode destroys another creature or planeswalker, never Ertai
+/// itself, and the destroyed permanent's controller draws a card (WotC ruling
+/// 2022-09-09). An indestructible target is still legal, so its controller
+/// draws even though nothing is destroyed.
+#[test]
+fn ertai_resurrected_destroys_another_creature_and_its_controller_draws() {
+    use crate::support::{
+        inspect::{hand, offered_targets, zone_of},
+        play::{choose, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    for indestructible in [false, true] {
+        let name = if indestructible {
+            "Darksteel Colossus"
+        } else {
+            "Gray Ogre"
+        };
+        let mut s = five_color_setup(&["Ertai Resurrected", "Gray Ogre", "Darksteel Colossus"]);
+        let victim = s.force_permanent_on_battlefield(1, name);
+        ertai_modes(&mut s);
+        let theirs = hand(&s, 1).len();
+        choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
+        let offered = offered_targets(&s);
+        assert!(offered.contains(&Target::Permanent(victim)));
+        let ertai = crate::support::inspect::permanent_named(&s, "Ertai Resurrected");
+        assert!(
+            !offered.contains(&Target::Permanent(ertai)),
+            "another creature or planeswalker"
+        );
+        assert!(s.choose_target(Target::Permanent(victim)));
+        settle(&mut s);
+        let object = s.game().permanent_object(victim);
+        assert_eq!(
+            object.is_none() || zone_of(&s, object.unwrap()) != Some(ZoneType::Battlefield),
+            !indestructible,
+            "indestructible={indestructible}"
+        );
+        assert_eq!(hand(&s, 1).len(), theirs + 1, "its controller draws");
+    }
+}
+
+/// "Choose up to one" lets Ertai's controller choose no mode at all, and the
+/// trigger then does nothing.
+#[test]
+fn ertai_resurrected_may_choose_no_mode() {
+    use crate::support::{
+        inspect::hand,
+        play::{choose, settle},
+    };
+    let mut s = five_color_setup(&["Ertai Resurrected", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    ertai_modes(&mut s);
+    let (mine, theirs) = (hand(&s, 0).len(), hand(&s, 1).len());
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert!(s.game().permanent_object(ogre).is_some());
+    assert_eq!((hand(&s, 0).len(), hand(&s, 1).len()), (mine, theirs));
+}
+
+/// Sheoldred, the Apocalypse rulings [2022-09-08]: each draw triggers
+/// separately, +2 life for you and -2 life for an opponent.
+#[test]
+fn sheoldred_drains_opponent_draws_and_gains_on_yours() {
+    use crate::support::play::{cast, settle};
+    let mut s = five_color_setup(&["Sheoldred, the Apocalypse", "Divination"]);
+    s.force_permanent_on_battlefield(0, "Sheoldred, the Apocalypse");
+    s.set_player_mana_pool(0, "2U");
+    cast(&mut s, "Divination");
+    settle(&mut s);
+    assert_eq!(s.life(0), 24, "two draws, +2 each");
+    assert_eq!(s.life(1), 20);
+}
+
+/// Cranial Insertion 4302#q3: with a Sheoldred on each side, the active
+/// player's gain trigger goes on the stack first (CR 603.3b), so the
+/// opponent's lose-2 trigger resolves first and a player at 2 life loses
+/// before gaining.
+#[test]
+fn sheoldred_opposing_triggers_put_the_active_player_trigger_below() {
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Sheoldred, the Apocalypse"]);
+    s.force_permanent_on_battlefield(0, "Sheoldred, the Apocalypse");
+    s.force_permanent_on_battlefield(1, "Sheoldred, the Apocalypse");
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    s.game_mut().state.players[0].life = 2;
+    for _ in 0..8 {
+        if s.game().is_game_over() {
+            break;
+        }
+        s.pass_priority();
+    }
+    s.assert_game_over();
+    s.assert_winner(1);
+}
+
+/// Sheoldred, the Apocalypse [2022-09-08]: each card an opponent draws costs
+/// that opponent 2 life, and each card you draw gains you 2.
+#[test]
+fn sheoldred_drains_an_opponent_for_each_card_they_draw() {
+    use crate::support::play::{cast_owned, choose_mode, settle};
+    let mut s = five_color_setup(&["Sheoldred, the Apocalypse", "Prosperity"]);
+    s.force_permanent_on_battlefield(0, "Sheoldred, the Apocalypse");
+    s.set_player_mana_pool(0, "2U");
+    cast_owned(&mut s, "Prosperity");
+    choose_mode(&mut s, 2);
+    settle(&mut s);
+    assert_eq!(s.life(1), 20 - 2 * 2, "two draws, -2 each");
+    assert_eq!(s.life(0), 20 + 2 * 2, "two draws, +2 each");
+}
+
+#[test]
+fn leyline_binding_returns_its_exiled_card_and_checks_the_sources_appearance() {
+    crate::support::cards::assert_linked_exile_departure("Leyline Binding", false, 0);
+}
+
+#[test]
+fn leyline_binding_counts_distinct_land_types_without_changing_mana_value() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::top_spell,
+        play::{cast_card, castable, pay_rest},
+    };
+    let mut s = five_color_unfunded_setup(&["Leyline Binding"]);
+    let binding = move_to_hand(&mut s, "Leyline Binding");
+    for (domain, land) in ["Island", "Swamp", "Mountain", "Forest", "Plains"]
+        .into_iter()
+        .enumerate()
+    {
+        s.set_player_mana_pool(0, &format!("{}W", 4 - domain));
+        assert!(!castable(&mut s, binding));
+        let land = s.force_permanent_on_battlefield(0, land);
+        s.game_mut().state.permanents[land].as_mut().unwrap().tapped = true;
+        assert!(castable(&mut s, binding));
+        if domain == 0 {
+            let duplicate = s.force_permanent_on_battlefield(0, "Island");
+            s.game_mut().state.permanents[duplicate]
+                .as_mut()
+                .unwrap()
+                .tapped = true;
+            s.set_player_mana_pool(0, "3W");
+            assert!(!castable(&mut s, binding));
+        }
+    }
+    s.set_player_mana_pool(0, "W");
+    assert!(castable(&mut s, binding));
+    cast_card(&mut s, binding);
+    pay_rest(&mut s);
+    assert_eq!(top_spell(&s).spent.total(), 1);
+    let spell = top_spell(&s).object;
+    assert_eq!(s.game().state[spell].mana_value_with_x(0), 6);
+}
+
+#[test]
+fn leyline_binding_exile_clears_counters_and_attachments_and_cannot_return_a_token() {
+    use crate::support::{
+        game::{five_color_setup, move_card, set_counters},
+        inspect::{card_of, counters, permanent, permanent_of, zone_of},
+        play::{enter_until_target, settle},
+    };
+    use managym::state::{
+        game_object::{AttachmentTarget, PlayerId, Target},
+        permanent::CounterKind,
+        zone::ZoneType,
+    };
+
+    let mut s = five_color_setup(&["Leyline Binding", "Gray Ogre", "Rancor", "Colossus Hammer"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let object = card_of(&s, ogre);
+    let aura = s.force_permanent_on_battlefield(1, "Rancor");
+    let aura_card = card_of(&s, aura);
+    let equipment = s.force_permanent_on_battlefield(1, "Colossus Hammer");
+    for attachment in [aura, equipment] {
+        s.game_mut().state.permanents[attachment]
+            .as_mut()
+            .unwrap()
+            .attached_to = Some(AttachmentTarget::Permanent(object));
+    }
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+    let binding = enter_until_target(&mut s, "Leyline Binding");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Exile));
+    assert_eq!(
+        zone_of(&s, aura_card),
+        Some(ZoneType::Hand),
+        "Rancor's graveyard trigger"
+    );
+    assert!(permanent(&s, equipment).attached_to.is_none());
+    move_card(&mut s, binding, ZoneType::Hand);
+    let returned = permanent_of(&s, object).unwrap();
+    assert_eq!(counters(&s, returned), 0);
+
+    let mut s = five_color_setup(&["Leyline Binding"]);
+    let token = s
+        .game_mut()
+        .create_token("token.knight_3_3_w", PlayerId(1))
+        .unwrap();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let binding = enter_until_target(&mut s, "Leyline Binding");
+    assert!(s.choose_target(Target::Permanent(token)));
+    settle(&mut s);
+    assert_eq!(s.zone_size(1, ZoneType::Exile), 0);
+    move_card(&mut s, binding, ZoneType::Hand);
+    assert!(s.battlefield_permanents_named(1, "Knight Token").is_empty());
 }

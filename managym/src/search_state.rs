@@ -243,13 +243,14 @@ mod tests {
         spell_lki.state.spell_lki.insert(
             object,
             crate::state::stack_object::SpellLki {
+                announced_costs: Default::default(),
                 x: 0,
                 object,
                 definition_id: game.state[object].definition_id,
                 controller: PlayerId(0),
                 profile: Default::default(),
                 mana_value: 3,
-                cast_from: crate::state::zone::ZoneType::Hand,
+                cast_from: Some(crate::state::zone::ZoneType::Hand),
                 spent: {
                     let mut spent = crate::state::payment::PaymentReceipt::default();
                     spent.record_mana((0..3).map(|_| crate::state::payment::SpentMana {

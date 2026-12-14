@@ -22,7 +22,6 @@ use crate::{
     flow::{
         decision::{Decision, EffectFrame},
         game::Game,
-        resolution::TargetingSource,
     },
     state::{
         ability::TargetRequirement,
@@ -111,7 +110,7 @@ impl Game {
         let source = stacked.effect_source()?;
         let targeting = face.map_or_else(
             || self.targeting_source(controller, source.object()),
-            |face| TargetingSource::printed(controller, face),
+            |face| self.face_targeting_source(controller, face),
         );
         let fits = |target, requirement: &TargetRequirement| match face {
             Some(face) => self.target_fits_pending_spell_clause(
@@ -477,10 +476,14 @@ impl Game {
                 // A copy retains prepare-spell identity (CR 723.3d), but
                 // it was never cast (CR 707.10) and does not inherit flashback's
                 // exit replacement (CR 702.34a) or spell-bound entry counters.
+                spell.announced_costs = spell.announced_costs.without_grants();
                 spell.spent = spell.spent.without_mana();
                 spell
                     .spent
                     .clear_cast_keyword(crate::state::permission::PlayKeyword::Warp);
+                spell
+                    .spent
+                    .clear_cast_keyword(crate::state::permission::PlayKeyword::Dash);
                 spell.extra_entry_counters = None;
                 spell.leave_stack = crate::state::permission::LeaveStack::Normal;
                 spell.controller = controller;
@@ -519,6 +522,13 @@ impl Game {
         let target = stacked.as_target();
         self.push_to_stack(stacked);
         self.emit_targeted(&targets, target, controller);
+        if let Target::StackSpell(object_id) = target {
+            // Only triggers hear it: the stack entry is what everyone sees.
+            self.emit_trigger_event(crate::flow::event::GameEvent::SpellCopied {
+                object_id,
+                controller,
+            });
+        }
         target
     }
 
@@ -562,7 +572,7 @@ impl Game {
             return Vec::new();
         }
         let requirements = self.stack_target_requirements(&stacked, Some(&face));
-        let targeting = TargetingSource::printed(controller, &face);
+        let targeting = self.face_targeting_source(controller, &face);
         candidates
             .into_iter()
             .filter(|&target| {

@@ -164,3 +164,80 @@ fn fact_or_fiction_can_make_and_choose_an_empty_pile() {
         .iter()
         .all(|&card| zone_of(&s, card) == Some(ZoneType::Graveyard)));
 }
+
+/// Empress Galina: control of a legendary permanent changes indefinitely.
+#[test]
+fn empress_galina_steals_legendary_permanent() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::{offered_targets, permanent},
+        play::{activate, settle},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+    let mut s = five_color_setup(&["Empress Galina", "Torbran, Thane of Red Fell", "Gray Ogre"]);
+    let galina = s.force_permanent_on_battlefield(0, "Empress Galina");
+    clear_summoning_sickness(&mut s, galina);
+    let torbran = s.force_permanent_on_battlefield(1, "Torbran, Thane of Red Fell");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "UU");
+    activate(&mut s, galina, 0);
+    let offered = offered_targets(&s);
+    assert!(offered.contains(&Target::Permanent(torbran)));
+    assert!(!offered.contains(&Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(torbran)));
+    settle(&mut s);
+    assert_eq!(permanent(&s, torbran).controller, PlayerId(0));
+}
+
+#[test]
+fn tangle_prevents_combat_damage_and_freezes_only_the_current_attackers() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup, move_to_hand},
+        play::{attack_with, bolt, cast_card, pay_rest},
+    };
+    use managym::{
+        flow::{combat::AttackTarget, turn::StepKind},
+        state::game_object::PlayerId,
+    };
+
+    let mut s = combat_priority_setup(&["Tangle", "Gray Ogre", "Hill Giant", "Lightning Bolt"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let fog = move_to_hand(&mut s, "Tangle");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    let spawn_attacker = |s: &mut crate::support::game::Scenario| {
+        s.game_mut()
+            .create_token_attacking(
+                "token.goblin_1_1_r",
+                PlayerId(0),
+                AttackTarget::Player(PlayerId(1)),
+            )
+            .unwrap()
+    };
+    let early = spawn_attacker(&mut s);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.set_player_mana_pool(0, "1GR");
+    cast_card(&mut s, fog);
+    pay_rest(&mut s);
+    settle(&mut s);
+    let late = spawn_attacker(&mut s);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    bolt(&mut s, victim);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    s.advance_to_active_step(0, StepKind::End);
+    assert_eq!(s.life(1), 20);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(tapped(&s, ogre));
+    assert!(tapped(&s, early), "already attacking as Tangle resolved");
+    assert!(!tapped(&s, late), "entered attacking after Tangle resolved");
+    assert!(!tapped(&s, giant));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(!tapped(&s, ogre));
+}

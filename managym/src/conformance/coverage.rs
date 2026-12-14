@@ -1208,7 +1208,7 @@ fn characteristic_prop(
         let printed = pack.definition(id).unwrap();
         id != front
             && fits_route(printed)
-            && predicate.matches_printed_spell(printed, ObjectKind::Card, None)
+            && predicate.matches_printed_spell(printed, ObjectKind::Card, None, 0)
     })
 }
 
@@ -1222,7 +1222,7 @@ fn crew_with_source(front: CardDefId, attack: Option<&CardPredicate>) -> Option<
     let printed = pack.definition(id).unwrap();
     (id != front
         && attack.is_none_or(|predicate| {
-            predicate.matches_printed_spell(printed, ObjectKind::Card, None)
+            predicate.matches_printed_spell(printed, ObjectKind::Card, None, 0)
         }))
     .then_some(need)
 }
@@ -1643,6 +1643,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                 TriggerCondition::GainsLife {
                     who,
                     nth: None | Some(1),
+                    ..
                 } if !who.is_opponent() => {
                     needs.push(Need::GainLife {
                         face,
@@ -1663,7 +1664,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                 {
                     needs.push(Need::BurnOpponent(BurnTiming::WithSource));
                 }
-                TriggerCondition::Draws { who, nth } => needs.push(Need::LibraryEvent {
+                TriggerCondition::Draws { who, nth, .. } => needs.push(Need::LibraryEvent {
                     who: *who,
                     event: LibraryEvent::Draw(*nth),
                 }),
@@ -1800,8 +1801,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
         {
             visit_condition(condition, &mut |condition| {
                 if is_intervening {
-                    if matches!(condition, Condition::AttackedThisTurn(predicate) if predicate.is_default())
-                    {
+                    if condition.is_default_attacked_this_turn() {
                         needs.push(Need::Raid);
                     }
                     life_gained |= matches!(condition,

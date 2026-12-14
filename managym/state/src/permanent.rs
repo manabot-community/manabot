@@ -133,6 +133,17 @@ pub enum CounterKind {
     Luck,
     /// No rules meaning of its own; Beckett Mariner counts and removes it.
     Promotion,
+    /// No rules meaning of its own; Helix Pinnacle counts it.
+    Tower,
+    /// No rules meaning of its own; Peace in Our Time counts and wins on it.
+    Peace,
+    /// No rules meaning of its own; Strixhaven Stadium counts it.
+    Point,
+    /// No rules meaning of its own; Dauthi Voidwalker puts it on the cards it
+    /// exiles and plays one that has it.
+    Void,
+    /// CR 122.1: no rules meaning of its own; Nine Lives counts it.
+    Incarnation,
 }
 
 impl CounterKind {
@@ -195,6 +206,11 @@ impl CounterKind {
             CounterKind::Decayed => "decayed",
             CounterKind::Luck => "luck",
             CounterKind::Promotion => "promotion",
+            CounterKind::Tower => "tower",
+            CounterKind::Peace => "peace",
+            CounterKind::Point => "point",
+            CounterKind::Void => "void",
+            CounterKind::Incarnation => "incarnation",
         }
     }
 
@@ -233,7 +249,7 @@ impl CounterKind {
             .find(|kind| kind.keyword() == Some(keyword))
     }
 
-    pub const ALL: [CounterKind; 56] = [
+    pub const ALL: [CounterKind; 61] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -290,6 +306,11 @@ impl CounterKind {
         CounterKind::Decayed,
         CounterKind::Luck,
         CounterKind::Promotion,
+        CounterKind::Tower,
+        CounterKind::Peace,
+        CounterKind::Point,
+        CounterKind::Void,
+        CounterKind::Incarnation,
     ];
 }
 
@@ -355,11 +376,11 @@ impl serde::Serialize for Counters {
 }
 
 /// Casting choices retained by the permanent a spell becomes (CR 400.7d).
-/// A spell copy keeps kicker and X but paid nothing. A cast for zero has
+/// A spell copy keeps printed choices and X but paid nothing. A cast for zero has
 /// an empty payment receipt.
 #[derive(Clone, Debug, PartialEq, Eq, crate::walk::Walk)]
 pub struct SpellEntry {
-    pub kicked: bool,
+    pub announced_costs: crate::stack_object::AnnouncedCosts,
     pub x: u8,
     pub payment: Option<crate::payment::PaymentReceipt>,
     /// Where the spell was cast from, kept after it resolves (CR 400.7d).
@@ -373,6 +394,13 @@ pub struct SpellEntry {
 
 impl SpellEntry {
     /// Whether the spell was cast, or copied from a spell cast, with `keyword`.
+    /// The origin of the card spell that became this permanent: `None` when
+    /// nothing was cast, `Some(None)` when it was cast from outside the game
+    /// (CR 400.11), which is no zone.
+    pub fn cast_origin(&self) -> Option<Option<crate::zone::ZoneType>> {
+        (self.payment.is_some() || self.cast_from.is_some()).then_some(self.cast_from)
+    }
+
     pub fn was_cast_with(&self, keyword: crate::permission::PlayKeyword) -> bool {
         self.cast_keyword == Some(keyword)
     }
@@ -396,8 +424,8 @@ fn serialize_spell_entry<S: serde::Serializer>(
     if let Some(payment) = entry.payment.as_ref().filter(|paid| !paid.is_empty()) {
         map.serialize_entry("cast_spent", payment)?;
     }
-    if entry.kicked {
-        map.serialize_entry("kicked", &true)?;
+    if !entry.announced_costs.is_empty() {
+        map.serialize_entry("announced_costs", &entry.announced_costs)?;
     }
     if let Some(zone) = entry
         .cast_from

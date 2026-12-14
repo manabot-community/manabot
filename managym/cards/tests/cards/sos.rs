@@ -459,7 +459,7 @@ fn prepared_copy_follows_its_controllers_cast_permission() {
     cast_card(&mut s, copy);
     let spell = top_spell(&s);
     assert_eq!(spell.controller, PlayerId(1));
-    assert_eq!(spell.cast_from, ZoneType::Exile);
+    assert_eq!(spell.cast_from, Some(ZoneType::Exile));
     assert!(s.game().state.turn.cast_of(spell.object).is_some());
     settle(&mut s);
     s.assert_zone_size(0, ZoneType::Exile, 0);
@@ -2794,6 +2794,30 @@ fn lluwen_exchange_student_pest_friend_pest_token_and_sorcery_activation() {
 }
 
 #[test]
+fn already_prepared_lluwen_can_exile_two_creatures_without_copying_pest_friend_again() {
+    use crate::support::{inspect::offered_cards, play::select_card};
+
+    let mut s = five_color_setup(&["Lluwen, Exchange Student", "Gray Ogre"]);
+    let ogres = [0, 1].map(|_| move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard));
+    let lluwen = enter_battlefield(&mut s, "Lluwen, Exchange Student");
+    settle(&mut s);
+    assert!(is_prepared(&s, lluwen));
+    let copy = only_exiled(&s, "Pest Friend");
+    for ogre in ogres {
+        activate(&mut s, lluwen, 0);
+        if !offered_cards(&s).is_empty() {
+            select_card(&mut s, ogre);
+        }
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+        assert!(is_prepared(&s, lluwen));
+        assert_eq!(prepared_copy(&s, "Pest Friend"), Some(copy));
+    }
+    s.assert_zone_size(0, ZoneType::Graveyard, 0);
+    s.assert_zone_size(0, ZoneType::Exile, 3);
+}
+
+#[test]
 fn increment_rules_thresholds_swap_buff_countered_and_noncreature() {
     use crate::support::{
         game::{move_to_hand, until_end_of_turn},
@@ -2924,6 +2948,35 @@ fn increment_rules_thresholds_swap_buff_countered_and_noncreature() {
 }
 
 #[test]
+fn ambitious_augmenter_increments_before_dying_and_shares_the_counter_with_added_tokens() {
+    use crate::support::{inspect::counters, play::cast_owned};
+
+    for quina in [false, true] {
+        let mut s = response_priority_setup(&[
+            "Ambitious Augmenter",
+            "Hero's Downfall",
+            "Quina, Qu Gourmet",
+        ]);
+        let aug = s.force_permanent_on_battlefield(0, "Ambitious Augmenter");
+        if quina {
+            s.force_permanent_on_battlefield(0, "Quina, Qu Gourmet");
+        }
+        cast_owned(&mut s, "Hero's Downfall");
+        choose_targets_if_asked(&mut s, aug);
+        settle(&mut s);
+
+        let fractals = s.battlefield_permanents_named(0, "Fractal Token");
+        assert_eq!(fractals.len(), 1);
+        assert_eq!(counters(&s, fractals[0]), 1);
+        let frogs = s.battlefield_permanents_named(0, "Frog Token");
+        assert_eq!(frogs.len(), usize::from(quina));
+        for frog in frogs {
+            assert_eq!(counters(&s, frog), 1);
+        }
+    }
+}
+
+#[test]
 fn ambitious_augmenter_transfers_counters_including_minus_and_token_multiplier() {
     use crate::support::{
         inspect::{counters, offered_targets},
@@ -2936,8 +2989,12 @@ fn ambitious_augmenter_transfers_counters_including_minus_and_token_multiplier()
         predicate::CardPredicate,
     };
 
-    let mut base =
-        response_priority_setup(&["Ambitious Augmenter", "Hero's Downfall", "Gray Ogre"]);
+    let mut base = response_priority_setup(&[
+        "Ambitious Augmenter",
+        "Hero's Downfall",
+        "Gray Ogre",
+        "Cauldron of Essence",
+    ]);
     let aug = base.force_permanent_on_battlefield(0, "Ambitious Augmenter");
     let aug_obj = card_of(&base, aug);
     let kill = |s: &mut Scenario, target: PermanentId| {
@@ -2954,7 +3011,10 @@ fn ambitious_augmenter_transfers_counters_including_minus_and_token_multiplier()
 
     // 1) Dies with 0 counters: intervening-if prevents trigger (no Fractal token).
     let mut no_counters = base.clone();
+    no_counters.force_permanent_on_battlefield(0, "Cauldron of Essence");
     kill(&mut no_counters, aug);
+    no_counters.assert_life(0, 21);
+    assert_eq!(zone_of(&no_counters, aug_obj), Some(ZoneType::Graveyard));
     assert!(no_counters
         .battlefield_permanents_named(0, "Fractal Token")
         .is_empty());
@@ -3022,7 +3082,10 @@ fn ambitious_augmenter_transfers_counters_including_minus_and_token_multiplier()
     let doubler_obj = card_of(&doubled, doubler);
     doubled.game_mut().state[doubler_obj]
         .replacement_effects
-        .push(ReplacementEffect::MultiplyTokens { multiplier: 2 });
+        .push(ReplacementEffect::MultiplyTokens {
+            controlled_by: managym::state::ability::Actor::You,
+            multiplier: 2,
+        });
     doubled.game_mut().state.permanents[aug]
         .as_mut()
         .unwrap()
@@ -3949,16 +4012,11 @@ fn infusion_moseo_vein_s_new_dean_scenarios() {
     };
     use managym::state::{ability::Effect, card::ActivatedAbilityDefinition};
 
-    // XMage MoseoVeinsNewDeanTest:
-    // 1) ETB creates 1/1 B/G Pest with attack-gain-1-life trigger.
-    // 2) test_NoTrigger (ruling #2): intervening-if does NOT trigger at end step if no life gained.
-    // 3) test_Gain5_NoValidTarget: triggers with up-to-1 target, resolves cleanly with 0 targets.
-    // 4) test_Gain5_ValidTarget + ruling #1 ({X} card has MV=0 in graveyard): returns eligible creature
-    //    (MV <= life gained) and excludes higher-MV creatures.
     let mut s = five_color_setup(&[
         "Moseo, Vein's New Dean",
         "Runeclaw Bear",
         "Serra Angel",
+        "Dryad Arbor",
         "Wildwood Scourge",
     ]);
 
@@ -3987,14 +4045,14 @@ fn infusion_moseo_vein_s_new_dean_scenarios() {
             ..Default::default()
         });
 
-    // test_NoTrigger: advance to end step without gaining life -> nothing triggers, graveyard unchanged.
-    s.advance_to_active_step(0, StepKind::End);
-    assert!(s.game().state.stack_objects.is_empty());
-    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 3);
+    // Even a zero-mana-value creature cannot make Infusion trigger without life gain.
+    let mut no_gain = s.clone();
+    let arbor = move_from_library(&mut no_gain, 0, "Dryad Arbor", ZoneType::Graveyard);
+    no_gain.advance_to_active_step(0, StepKind::End);
+    assert!(no_gain.game().state.stack_objects.is_empty());
+    assert_eq!(zone_of(&no_gain, arbor), Some(ZoneType::Graveyard));
 
-    // Next turn of player 0: gain 1 life -> only Wildwood Scourge (MV 1, since X=0) is legal!
-    s.advance_to_active_step(1, StepKind::Main);
-    s.advance_to_active_step(0, StepKind::Main);
+    // Gain 1 life -> only Wildwood Scourge (MV 1, since X=0) is legal.
     activate(&mut s, moseo, 0);
     settle(&mut s);
     s.assert_life(0, 21);
@@ -4036,7 +4094,7 @@ fn infusion_moseo_vein_s_new_dean_scenarios() {
     activate(&mut s, moseo, 0);
     settle(&mut s);
     s.advance_to_active_step(0, StepKind::End);
-    // Trigger fires with 0 legal targets -> resolves cleanly (up to one) without returning Angel.
+    assert!(!s.choose_target(Target::GraveyardCard(angel_card)));
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Serra Angel").len(), 0);
 }
@@ -6646,14 +6704,16 @@ fn erode_destroys_and_controller_searches_or_fizzles_without_search() {
     assert!(s.choose_target(Target::Permanent(target)));
     resolve_top(&mut s);
     assert_eq!(zone_of(&s, target_card), Some(ZoneType::Graveyard));
-    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
     assert_eq!(s.action_space().player, Some(PlayerId(1)));
 
     let mut declined = s.clone();
-    choose(&mut declined, |a| matches!(a, Action::Decline { .. }));
+    choose(&mut declined, |a| {
+        matches!(a, Action::ChooseMode { mode: 1, .. })
+    });
     assert_eq!(library(&declined, 1), before);
 
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
     assert_eq!(s.action_space().player, Some(PlayerId(1)));
     let basics = offered_cards(&s);
     assert!(!basics.is_empty());
@@ -7076,7 +7136,7 @@ fn practiced_offense_independent_targets_keyword_choice_and_flashback() {
     let in_graveyard = now(&s, offense);
     announce(&mut s, in_graveyard);
     let spell = top_spell(&s);
-    assert_eq!(spell.cast_from, ZoneType::Graveyard);
+    assert_eq!(spell.cast_from, Some(ZoneType::Graveyard));
     assert_eq!(spell.spent.total(), 2);
     assert_eq!(s.game().state[spell.object].mana_value_with_x(spell.x), 3);
     resolve_top(&mut s);
@@ -8829,6 +8889,50 @@ fn casualty_victim(s: &mut Scenario, name: &str) {
 }
 
 #[test]
+fn adventure_copy_grants_match_chop_down_until_casting_finishes() {
+    use crate::support::play::{cast_profile, choose, resolve_top};
+    const SCHEMES: &str = "Raiding Schemes";
+
+    for (grantor, sacrifice) in [
+        (SILVERQUILL, Some("Savannah Lions")),
+        (SILVERQUILL, Some(SILVERQUILL)),
+        (SCHEMES, None),
+    ] {
+        let mut s = granted_spell_setup(&[grantor, "Giant Killer", "Craw Wurm", "Savannah Lions"]);
+        s.force_permanent_on_battlefield(0, grantor);
+        s.force_permanent_on_battlefield(0, "Savannah Lions");
+        if grantor == SCHEMES {
+            s.force_permanent_on_battlefield(0, "Savannah Lions");
+        }
+        let first = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        let second = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        let killer = move_from_library(&mut s, 0, "Giant Killer", ZoneType::Hand);
+        s.set_player_mana_pool(0, "2W");
+        cast_profile(&mut s, killer, SpellProfile::Adventure);
+        pay_cost(&mut s, true);
+        assert!(s.choose_target(Target::Permanent(first)));
+        if let Some(victim) = sacrifice {
+            casualty_victim(&mut s, victim);
+        } else {
+            for _ in 0..2 {
+                choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+            }
+        }
+
+        let copies = sacrifice != Some(grantor);
+        assert_eq!(triggers_on_stack(&s), usize::from(copies));
+        if copies {
+            assert_granted_trigger_observed(&s, grantor);
+            resolve_top(&mut s);
+            assert!(s.choose_target(Target::Permanent(second)));
+        }
+        settle(&mut s);
+        assert!(s.game().state.permanents[first].is_none());
+        assert_eq!(s.game().state.permanents[second].is_none(), copies);
+    }
+}
+
+#[test]
 fn silverquill_granted_spell_casualty_copies_only_when_paid() {
     use crate::support::play::{cast_owned, resolve_top, settle};
     for pay in [true, false] {
@@ -9311,7 +9415,7 @@ fn spell_copy_aziza_and_mica_copy_resolves_even_if_the_spell_is_countered() {
 fn spell_copy_social_snub_copies_only_while_you_control_a_creature() {
     use crate::support::{
         inspect::card_of,
-        play::{select_card, settle},
+        play::{choose_mode, select_card, settle},
     };
     use managym::agent::action::ActionSpaceKind;
     let mut s = granted_spell_setup(&["Social Snub", "Gray Ogre", "Hill Giant"]);
@@ -9327,7 +9431,7 @@ fn spell_copy_social_snub_copies_only_while_you_control_a_creature() {
     cast_spell_now(&mut s, "Social Snub");
     assert_eq!(triggers_on_stack(&s), 1);
     crate::support::play::resolve_top(&mut s);
-    pay_cost(&mut s, true);
+    choose_mode(&mut s, 0);
     crate::support::play::resolve_top(&mut s);
     // The turn's player chooses first, then each other player (CR 101.4);
     // nothing leaves until both have chosen.
@@ -9849,6 +9953,26 @@ fn mana_tablet_mills_a_playable_card_and_restricts_its_double_red() {
     assert!(!can_cast(&s, ogre));
 }
 
+/// Tablet of Discovery [2026-03-20]: when an opponent's Bruvac doubles the
+/// mill, every milled card may be played this turn.
+#[test]
+fn mana_tablet_lets_you_play_each_card_milled_by_a_doubled_mill() {
+    use crate::support::{
+        game::pin_library_top,
+        inspect::{can_play_land, now},
+        play::enter_and_settle,
+    };
+    let mut s = mana_setup(&["Tablet of Discovery", "Bruvac the Grandiloquent"], &[]);
+    s.force_permanent_on_battlefield(1, "Bruvac the Grandiloquent");
+    let top = pin_library_top(&mut s, 0, &["Mountain", "Mountain"]);
+    enter_and_settle(&mut s, "Tablet of Discovery");
+    for id in top {
+        let milled = now(&s, id);
+        assert_eq!(zone_of(&s, milled), Some(ZoneType::Graveyard));
+        assert!(can_play_land(&s, milled));
+    }
+}
+
 #[test]
 fn mana_resonating_lute_doubles_lands_for_instants_and_sorceries_only() {
     use crate::support::{game::move_to_hand, inspect::can_cast};
@@ -10101,7 +10225,7 @@ fn grant_flashback_ruling_chooses_x_and_pays_kicker() {
     cast_card(&mut s, burst);
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     target_opponent(&mut s);
-    assert!(top_spell(&s).kicked);
+    assert!(top_spell(&s).announced_costs.was_kicked());
     settle(&mut s);
     s.assert_life(1, 16);
     assert_eq!(zone_of(&s, burst), Some(ZoneType::Exile));
@@ -10976,7 +11100,7 @@ fn composition_strixhaven_skycoach_searches_and_crews() {
     while s.action_space().kind == managym::agent::action::ActionSpaceKind::Priority {
         s.pass_priority();
     }
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
     choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
     settle(&mut s);
     assert_eq!(
@@ -11322,18 +11446,116 @@ fn miracle_draw(top: &[&str]) -> Scenario {
         game::{five_color_unfunded_setup, pin_top},
         play::{cast_owned, resolve_top},
     };
-    let mut s = five_color_unfunded_setup(&[
-        "Lorehold, the Historian",
-        "Divination",
-        "Lightning Bolt",
-        "Gray Ogre",
-    ]);
+    let mut names = vec!["Lorehold, the Historian", "Divination"];
+    names.extend_from_slice(top);
+    let mut s = five_color_unfunded_setup(&names);
     s.force_permanent_on_battlefield(0, "Lorehold, the Historian");
     only_pool(&mut s, "UCCCC");
     pin_top(&mut s, top);
     cast_owned(&mut s, "Divination");
     resolve_top(&mut s);
     s
+}
+
+fn cast_lorehold_miracle(s: &mut Scenario) -> ObjectId {
+    use crate::support::{
+        inspect::offered_cards,
+        play::{resolve_top, select_card},
+    };
+    assert!(s.take_action_by_type(ActionType::PayCost));
+    resolve_top(s);
+    let spell = offered_cards(s)[0];
+    select_card(s, spell);
+    spell
+}
+
+#[test]
+fn lorehold_miracle_casts_a_sorcery_for_two_on_either_turn() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, pin_top},
+        play::select_card,
+    };
+    let spell = "Transporter Malfunction";
+    for upkeep in [false, true] {
+        let mut s = if upkeep {
+            let mut s = five_color_unfunded_setup(&["Lorehold, the Historian", spell, "Gray Ogre"]);
+            s.force_permanent_on_battlefield(0, "Lorehold, the Historian");
+            let discard = move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Hand);
+            pin_top(&mut s, &[spell]);
+            s.advance_until(
+                |s| s.action_space().kind == ActionSpaceKind::LookAndSelect,
+                "no upkeep discard".into(),
+            );
+            assert_eq!(s.game().state.turn.active_player, PlayerId(1));
+            select_card(&mut s, discard);
+            assert_eq!(zone_of(&s, discard), Some(ZoneType::Graveyard));
+            only_pool(&mut s, "CC");
+            s
+        } else {
+            miracle_draw(&[spell, "Gray Ogre"])
+        };
+        let card = cast_lorehold_miracle(&mut s);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+        assert_eq!(
+            s.game().state.players[0].mana_pool.mana.iter().sum::<u8>(),
+            0
+        );
+        s.assert_life(1, 17);
+    }
+}
+
+#[test]
+fn lorehold_miracle_casts_living_end_without_a_printed_mana_cost() {
+    let mut s = miracle_draw(&["Living End", "Gray Ogre"]);
+    let dead = move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+    let living = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let living = card_of(&s, living);
+    let spell = cast_lorehold_miracle(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, dead), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, living), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn lorehold_miracle_fixes_x_at_zero_even_with_mana_to_spare() {
+    let mut s = miracle_draw(&["Choco-Comet", "Gray Ogre"]);
+    only_pool(&mut s, "CCCCC");
+    let spell = cast_lorehold_miracle(&mut s);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+    assert_eq!(
+        s.game().state.players[0].mana_pool.mana.iter().sum::<u8>(),
+        3
+    );
+    s.assert_life(1, 20);
+}
+
+#[test]
+fn lorehold_miracle_adds_into_the_roils_kicker_to_the_two_mana_cost() {
+    use crate::support::inspect::hand;
+
+    let mut s = miracle_draw(&["Into the Roil", "Gray Ogre", "Plains"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let bounced = card_of(&s, ogre);
+    only_pool(&mut s, "CCCU");
+    let spell = cast_lorehold_miracle(&mut s);
+    assert!(s.take_action_by_type(ActionType::PayCost));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, bounced), Some(ZoneType::Hand));
+    assert_eq!(hand(&s, 0).len(), 2);
+    assert!(hand(&s, 0)
+        .iter()
+        .any(|&id| s.game().state[id].name == "Plains"));
+    assert_eq!(
+        s.game().state.players[0].mana_pool.mana.iter().sum::<u8>(),
+        0
+    );
 }
 
 #[test]
@@ -11402,10 +11624,12 @@ fn lorehold_miracle_prompt_names_the_drawn_card_to_its_owner_only() {
 #[test]
 fn lorehold_miracle_asks_nothing_for_a_later_draw_or_an_unmatched_card() {
     use crate::support::inspect::hand;
-    let s = miracle_draw(&["Gray Ogre", "Lightning Bolt"]);
-    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
-    assert_eq!(hand(&s, 0).len(), 2);
-    assert!(s.game().state.stack_objects.is_empty());
+    for creature in ["Gray Ogre", "Giant Killer"] {
+        let s = miracle_draw(&[creature, "Lightning Bolt"]);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        assert_eq!(hand(&s, 0).len(), 2);
+        assert!(s.game().state.stack_objects.is_empty());
+    }
 }
 
 #[test]
@@ -11696,6 +11920,94 @@ fn ral_zarek_ultimate_with_edgar_flips_five_heads() {
     for seed in 0..3 {
         assert_eq!(ral_zarek_ultimate(seed, &["Edgar, King of Figaro"]), 5);
     }
+}
+
+/// CR 616.1. Each skipped extra turn uses just the replacement chosen for it.
+#[test]
+fn ral_zarek_and_trouble_in_pairs_offer_one_choice_per_skip_kind() {
+    use managym::{
+        agent::observation::Observation,
+        experience::{PlayerId as Seat, PresentationKind},
+        flow::{decision::Decision, turn::ExtraTurn},
+    };
+    let mut s = five_color_setup(&[
+        "Ral Zarek, Guest Lecturer",
+        "Trouble in Pairs",
+        "Edgar, King of Figaro",
+    ]);
+    for name in [
+        "Trouble in Pairs",
+        "Trouble in Pairs",
+        "Edgar, King of Figaro",
+    ] {
+        s.force_permanent_on_battlefield(0, name);
+    }
+    let ral = ral_zarek(&mut s, 7);
+    let opponent = PlayerId(1);
+    activate(&mut s, ral, 3);
+    assert!(s.choose_target(Target::Player(opponent)));
+    settle(&mut s);
+    for _ in 0..2 {
+        s.game_mut()
+            .state
+            .turn
+            .extra_turns
+            .push(ExtraTurn::plain(opponent));
+    }
+    s.advance_until(
+        |s| {
+            matches!(
+                s.game()
+                    .state
+                    .suspended_decision
+                    .as_ref()
+                    .map(|d| &d.decision),
+                Some(Decision::OrderReplacement { .. })
+            )
+        },
+        "expected competing skips".into(),
+    );
+    for (remaining, choice) in [
+        (2, "Trouble in Pairs: Skip that extra turn"),
+        (1, "Ral Zarek, Guest Lecturer: Skip your next turn"),
+    ] {
+        assert_eq!(s.game().state.turn.extra_turns.len(), remaining);
+        assert_eq!(s.action_space().player, Some(opponent));
+        let obs = Observation::for_player(s.game(), opponent);
+        let actions = &obs.action_space.actions;
+        assert_eq!(actions.len(), 2);
+        let slot = actions
+            .iter()
+            .position(|a| a.description.as_deref() == Some(choice))
+            .unwrap();
+        s.assert_exact_restore(|s| {
+            s.game_mut().enable_presentation();
+            s.step_action(slot);
+            let skips = s
+                .game()
+                .presentation_facts(opponent)
+                .into_iter()
+                .flat_map(|fact| fact.lines)
+                .filter(|line| {
+                    matches!(
+                        line.kind,
+                        PresentationKind::TurnsSkipped {
+                            player: Seat(1),
+                            scheduled: false,
+                            count: 1,
+                        }
+                    )
+                })
+                .count();
+            // The second choice also advances past the next ordinary turn.
+            assert_eq!(skips, 3 - remaining);
+        });
+    }
+    // Edgar made five heads. Only the second extra turn spent a record,
+    // so four ordinary turns pass over before the opponent plays.
+    assert_eq!(s.active_player(), 0);
+    assert_eq!(next_turn_owners(&mut s, 4), [0, 0, 0, 1]);
+    assert_eq!(s.game().state.turn.extra_turns_begun, [0, 0]);
 }
 
 /// CR 614.10a, 500.11: skips from two resolutions add up, an "until your next

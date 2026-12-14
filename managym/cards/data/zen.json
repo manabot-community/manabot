@@ -99,9 +99,8 @@
           },
           "program": [
             {
-              "effect": "OptionalPayment",
-              "cost": {"Mana": "{0}"},
-              "if_paid": [{"effect": "PutCounters", "on": "This", "kind": "quest", "amount": 1}]
+              "effect": "May",
+              "effects": [{"effect": "PutCounters", "on": "This", "kind": "quest", "amount": 1}]
             }
           ]
         }
@@ -143,9 +142,8 @@
           },
           "program": [
             {
-              "effect": "OptionalPayment",
-              "cost": {"Mana": "{0}"},
-              "if_paid": [{"effect": "PutCounters", "on": "This", "kind": "quest", "amount": 1}]
+              "effect": "May",
+              "effects": [{"effect": "PutCounters", "on": "This", "kind": "quest", "amount": 1}]
             }
           ]
         }
@@ -161,9 +159,8 @@
           },
           "program": [
             {
-              "effect": "OptionalPayment",
-              "cost": {"Mana": "{0}"},
-              "if_paid": [
+              "effect": "May",
+              "effects": [
                 {"effect": "LoseLife", "player": "TriggeringPlayer", "amount": 2},
                 {"effect": "GainLife", "amount": 2}
               ]
@@ -196,11 +193,7 @@
             }
           },
           "program": [
-            {
-              "effect": "OptionalPayment",
-              "cost": {"Mana": "{0}"},
-              "if_paid": [{"effect": "Move", "what": "This", "to": "Battlefield"}]
-            }
+            {"effect": "May", "effects": [{"effect": "Move", "what": "This", "to": "Battlefield"}]}
           ]
         }
       }
@@ -421,6 +414,46 @@
     "text_box": "Kicker {1}{U} (You may pay an additional {1}{U} as you cast this spell.)\nReturn target nonland permanent to its owner's hand. If this spell was kicked, draw a card."
   },
   {
+    "key": "zen.lorthos_the_tidemaker",
+    "scryfall_id": "60ddf68e-e78e-4709-9c7a-c6e8cbb1f56f",
+    "name": "Lorthos, the Tidemaker",
+    "mana_cost": "{5}{U}{U}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Octopus"],
+    "power": 8,
+    "toughness": 8,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Battlefield"]}, "max": 8},
+              "effects": [
+                {
+                  "effect": "OptionalPayment",
+                  "cost": {"Mana": "{8}"},
+                  "if_paid": [
+                    {"effect": "Tap", "what": "Targets"},
+                    {
+                      "effect": "ApplyContinuous",
+                      "affected": "Targets",
+                      "modification": {"Restriction": "DoesntUntap"},
+                      "duration": "ControllersNextUntapStep"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever Lorthos attacks, you may pay {8}. If you do, tap up to eight target permanents. Those permanents don't untap during their controllers' next untap steps."
+  },
+  {
     "key": "zen.lotus_cobra",
     "scryfall_id": "19adde22-e5eb-4815-beb6-c520b3274cc9",
     "name": "Lotus Cobra",
@@ -484,6 +517,40 @@
       }
     ],
     "text_box": "{T}, Pay 1 life, Sacrifice this land: Search your library for a Plains or Swamp card, put it onto the battlefield, then shuffle."
+  },
+  {
+    "key": "zen.mindbreak_trap",
+    "scryfall_id": "4f51140b-6254-431a-8810-94307bfdfbbe",
+    "name": "Mindbreak Trap",
+    "mana_cost": "{2}{U}{U}",
+    "types": ["Instant"],
+    "subtypes": ["Trap"],
+    "alternative_costs": [
+      {
+        "Pay": {
+          "cost": {"Mana": "{0}"},
+          "condition": {
+            "if": "Compare",
+            "left": {
+              "value": "TurnHistory",
+              "who": "EachOpponent",
+              "count": "SpellsCast",
+              "aggregate": "Max"
+            },
+            "op": "Ge",
+            "right": 3
+          }
+        }
+      }
+    ],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"zones": ["Stack"]}, "max": 2147483647},
+        "effects": [{"effect": "Move", "what": "Targets", "to": "Exile"}]
+      }
+    ],
+    "text_box": "If an opponent cast three or more spells this turn, you may pay {0} rather than pay this spell's mana cost.\nExile any number of target spells."
   },
   {
     "key": "zen.misty_rainforest",
@@ -653,9 +720,8 @@
               },
               "effects": [
                 {
-                  "effect": "OptionalPayment",
-                  "cost": {"Mana": "{0}"},
-                  "if_paid": [{"effect": "DealDamage", "amount": 3, "what": "Target"}]
+                  "effect": "May",
+                  "effects": [{"effect": "DealDamage", "amount": 3, "what": "Target"}]
                 }
               ]
             }

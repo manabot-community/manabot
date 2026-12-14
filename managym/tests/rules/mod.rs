@@ -20,6 +20,7 @@ pub mod cr_602_activated_abilities;
 pub mod cr_603_trigger_examples;
 pub mod cr_603_triggers;
 pub mod cr_605_mana_abilities;
+pub mod cr_607_linked_abilities;
 pub mod cr_608_resolution;
 mod cr_609_effects;
 pub mod cr_613_continuous_effects;

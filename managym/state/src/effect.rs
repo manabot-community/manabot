@@ -79,6 +79,9 @@ pub enum Modification<N = i32> {
     SetCreatureTypes(Vec<String>),
     /// Add card types without replacing existing ones.
     AddTypes(Vec<CardType>),
+    /// Layer 4 (CR 613.1d): the permanent loses these card types ("isn't a
+    /// creature"). Its subtypes of a lost type go with it (CR 205.1a).
+    RemoveTypes(Vec<CardType>),
     /// Replace card types and subtypes ("is a land ...").
     SetTypes {
         types: Vec<CardType>,
@@ -90,6 +93,10 @@ pub enum Modification<N = i32> {
     /// Layer 5: the color the source's "as enters, choose a color" chose
     /// (Shimmerwilds Growth: "Enchanted land is the chosen color").
     SetChosenColor,
+    /// Layer 5: the chosen color added to the colors an object already has
+    /// (CR 613.1e; Painter's Servant: "... are the chosen color in addition
+    /// to their other colors").
+    AddChosenColor,
     /// Layer 4: the creature type the source's "as enters, choose a creature
     /// type" chose (Lifecraft Engine).
     AddChosenCreatureType,
@@ -104,6 +111,10 @@ pub enum Modification<N = i32> {
     GrantActivated(Box<ActivatedAbilityDefinition>),
     GrantTriggered(Box<Ability>),
     GrantStatic(Box<StaticAbility>),
+    /// "If a triggered ability of that creature triggers, that ability
+    /// triggers an additional time" (CR 603.2d). A record on the creature,
+    /// not an ability it has, so losing abilities doesn't remove it.
+    TriggersAdditionalTime,
     /// Layer 7d, after setters, modifiers and counters.
     SwitchPt,
     /// Layer 4: adds creature subtypes ("becomes an Ally in addition to its
@@ -183,6 +194,12 @@ pub enum Modification<N = i32> {
     /// without paying its mana cost (World War Hulk). Casting any matching
     /// spell ends every such record, whether or not the cost was waived.
     NextSpellFree(Box<super::predicate::CardPredicate>),
+    /// The next spell the player casts that matches the predicate has storm
+    /// (CR 702.40a; Storm, Force of Nature). The grant is latched onto the
+    /// spell as it is cast, before it joins the turn's cast spells, and casting
+    /// any matching spell ends every such record. Each record is a separate
+    /// instance of storm (CR 702.40b).
+    NextSpellHasStorm(Box<super::predicate::CardPredicate>),
     /// The next spell the player casts that the modifier's subject matches is
     /// priced by it (Don & Raph's affinity). Casting any matching spell ends
     /// every such record, even when the change reduced nothing.
@@ -231,10 +248,21 @@ pub enum Modification<N = i32> {
     CantGainLife,
     /// The affected player can cast spells only from their hand.
     CastOnlyFromHand,
+    /// The affected player can cast spells only any time they could cast a
+    /// sorcery (CR 307.5, 101.2): this beats flash and resolution-time casts.
+    CastOnlyAsSorcery,
     /// The affected player can't cast spells or activate nonmana abilities.
     CantCastOrActivateNonmana,
+    /// The affected player can't cast spells or activate abilities, mana
+    /// abilities included (CR 101.2, 602.5, 605.3a).
+    CantCastOrActivate,
+    /// The affected player plays with their hand revealed (CR 402.3).
+    HandRevealed,
     /// The affected player can't lose the game and their opponents can't win it.
     CantLoseAndOpponentsCantWin,
+    /// "Damage that would reduce your life total to less than 1 reduces it to
+    /// 1 instead" (CR 120.3a, 614.1a). Life loss that isn't damage ignores it.
+    DamageLifeFloor,
     /// The first time the affected player flips a coin each turn, they win the flip.
     FirstCoinFlipWins,
     /// During their turn, the affected player may reuse an exhaust ability if
@@ -245,6 +273,13 @@ pub enum Modification<N = i32> {
     ExtraPowerUpActivation,
     /// The affected player sees their opponents' hands (CR 402.3).
     SeesOpponentsHands,
+    /// The source's controller makes the choices for the affected player
+    /// while they search their own library (CR 701.23, CR 724).
+    ControlledWhileSearchingLibrary,
+    /// Cards the affected player finds while searching their own library are
+    /// exiled instead (CR 614.1a); the source's controller may play them
+    /// while they remain exiled, spending mana as though of any color.
+    SearchedCardsExiled,
     /// Each pip of this color in a cost the affected player pays may cost two life.
     PayLifeForMana(Color),
     /// The affected player may spend mana as though it were mana of any type
@@ -277,10 +312,12 @@ impl<N> Modification<N> {
             | Self::SetName(_)
             | Self::SetCreatureTypes(_)
             | Self::AddTypes(_)
+            | Self::RemoveTypes(_)
             | Self::SetTypes { .. }
             | Self::SetColors(_)
             | Self::AddColors(_)
             | Self::GrantEmbalm
+            | Self::TriggersAdditionalTime
             | Self::NoManaCost
             | Self::GrantActivated(_)
             | Self::GrantTriggered(_)
@@ -308,6 +345,7 @@ impl<N> Modification<N> {
             | Self::LoyaltyAtInstantSpeed(_)
             | Self::NextCreatureCastFlash
             | Self::NextSpellFree(_)
+            | Self::NextSpellHasStorm(_)
             | Self::NextSpellCost(_)
             | Self::CreatureRule(_)
             | Self::BlockRestriction(_)
@@ -323,16 +361,23 @@ impl<N> Modification<N> {
             | Self::CantGainLife
             | Self::CantDraw
             | Self::CastOnlyFromHand
+            | Self::CastOnlyAsSorcery
             | Self::CantCastOrActivateNonmana
+            | Self::CantCastOrActivate
+            | Self::HandRevealed
             | Self::FirstCoinFlipWins
             | Self::ReuseExhaustOnceEachTurn
             | Self::ExtraPowerUpActivation
             | Self::SeesOpponentsHands
+            | Self::ControlledWhileSearchingLibrary
+            | Self::SearchedCardsExiled
             | Self::PayLifeForMana(_)
             | Self::SpendAnyManaToCast(_)
             | Self::SetChosenColor
+            | Self::AddChosenColor
             | Self::AddChosenCreatureType
-            | Self::CantLoseAndOpponentsCantWin => None,
+            | Self::CantLoseAndOpponentsCantWin
+            | Self::DamageLifeFloor => None,
         }
     }
 
@@ -385,6 +430,7 @@ impl<N> Modification<N> {
             Self::SetName(name) => Modification::SetName(name.clone()),
             Self::SetCreatureTypes(types) => Modification::SetCreatureTypes(types.clone()),
             Self::AddTypes(types) => Modification::AddTypes(types.clone()),
+            Self::RemoveTypes(types) => Modification::RemoveTypes(types.clone()),
             Self::SetTypes { types, subtypes } => Modification::SetTypes {
                 types: types.clone(),
                 subtypes: subtypes.clone(),
@@ -392,8 +438,10 @@ impl<N> Modification<N> {
             Self::SetColors(colors) => Modification::SetColors(colors.clone()),
             Self::AddColors(colors) => Modification::AddColors(colors.clone()),
             Self::SetChosenColor => Modification::SetChosenColor,
+            Self::AddChosenColor => Modification::AddChosenColor,
             Self::AddChosenCreatureType => Modification::AddChosenCreatureType,
             Self::GrantEmbalm => Modification::GrantEmbalm,
+            Self::TriggersAdditionalTime => Modification::TriggersAdditionalTime,
             Self::NoManaCost => Modification::NoManaCost,
             Self::GrantActivated(ability) => Modification::GrantActivated(ability.clone()),
             Self::GrantTriggered(ability) => Modification::GrantTriggered(ability.clone()),
@@ -431,6 +479,7 @@ impl<N> Modification<N> {
             }
             Self::NextCreatureCastFlash => Modification::NextCreatureCastFlash,
             Self::NextSpellFree(p) => Modification::NextSpellFree(p.clone()),
+            Self::NextSpellHasStorm(p) => Modification::NextSpellHasStorm(p.clone()),
             Self::NextSpellCost(modifier) => Modification::NextSpellCost(modifier.clone()),
             Self::CreatureRule(rule) => Modification::CreatureRule(*rule),
             Self::BlockRestriction(r) => Modification::BlockRestriction(r.clone()),
@@ -445,12 +494,18 @@ impl<N> Modification<N> {
             Self::CantGainLife => Modification::CantGainLife,
             Self::CantDraw => Modification::CantDraw,
             Self::CastOnlyFromHand => Modification::CastOnlyFromHand,
+            Self::CastOnlyAsSorcery => Modification::CastOnlyAsSorcery,
             Self::CantCastOrActivateNonmana => Modification::CantCastOrActivateNonmana,
+            Self::CantCastOrActivate => Modification::CantCastOrActivate,
+            Self::HandRevealed => Modification::HandRevealed,
             Self::CantLoseAndOpponentsCantWin => Modification::CantLoseAndOpponentsCantWin,
+            Self::DamageLifeFloor => Modification::DamageLifeFloor,
             Self::FirstCoinFlipWins => Modification::FirstCoinFlipWins,
             Self::ReuseExhaustOnceEachTurn => Modification::ReuseExhaustOnceEachTurn,
             Self::ExtraPowerUpActivation => Modification::ExtraPowerUpActivation,
             Self::SeesOpponentsHands => Modification::SeesOpponentsHands,
+            Self::ControlledWhileSearchingLibrary => Modification::ControlledWhileSearchingLibrary,
+            Self::SearchedCardsExiled => Modification::SearchedCardsExiled,
             Self::PayLifeForMana(color) => Modification::PayLifeForMana(*color),
             Self::SpendAnyManaToCast(spells) => Modification::SpendAnyManaToCast(spells.clone()),
             Self::Hexproof => Modification::Hexproof,
@@ -789,10 +844,18 @@ mod tests {
         for (i, &(left, names)) in enums.iter().enumerate() {
             for &(right, other_names) in &enums[i + 1..] {
                 for name in names {
-                    // These containers share the same rule payloads.
+                    // These containers express the same rules, including
+                    // additional triggers scoped by a static ability or
+                    // recorded on a creature by a continuous effect.
                     if left == "Modification"
                         && right == "StaticAbility"
-                        && matches!(*name, "Restriction" | "CreatureRule" | "BlockRestriction")
+                        && matches!(
+                            *name,
+                            "Restriction"
+                                | "CreatureRule"
+                                | "BlockRestriction"
+                                | "TriggersAdditionalTime"
+                        )
                     {
                         continue;
                     }
@@ -929,6 +992,10 @@ pub enum EffectDuration {
     /// exact source object leaves the battlefield, whoever controls it
     /// (CR 611.2b).
     WhileSourceOnBattlefield,
+    /// "For as long as [this] remains tapped": never starts if its exact
+    /// source isn't tapped, and ends once it untaps, leaves the battlefield
+    /// or phases out, whoever controls it (CR 611.2b).
+    WhileSourceTapped,
     /// "For as long as [that permanent] has a [kind] counter on it": ends
     /// for good once the affected object has none, even if it gets another
     /// later (CR 611.2b).
@@ -947,6 +1014,7 @@ impl EffectDuration {
         match self {
             Self::WhileYouControlSource
             | Self::WhileSourceOnBattlefield
+            | Self::WhileSourceTapped
             | Self::UntilSourceCastFromExile => read == super::ability::ContextRead::SourceObject,
             Self::WhileYouControlAffected
             | Self::EndOfTurn
@@ -1058,6 +1126,7 @@ struct EffectRecordsInner {
     restriction_bits: u32,
     /// Four SpellCostRecord bits per player.
     spell_cost_bits: u8,
+    has_additional_trigger: bool,
     has_copy: bool,
     has_card_ability: bool,
     has_replacement: bool,
@@ -1090,6 +1159,7 @@ impl EffectRecordsInner {
             Affected::NextSpell(player) => self.next_spell[player.0].push(index),
         }
         match record.modification {
+            Modification::TriggersAdditionalTime => self.has_additional_trigger = true,
             Modification::Copy(_) => self.has_copy = true,
             Modification::GrantActivated(ref ability)
                 if ability.zone != ActivationZone::Battlefield =>
@@ -1156,6 +1226,13 @@ impl EffectRecords {
         self.inner
             .as_ref()
             .is_some_and(|inner| !inner.next_spell[player.0].is_empty())
+    }
+
+    #[inline]
+    pub fn has_additional_trigger(&self) -> bool {
+        self.inner
+            .as_ref()
+            .is_some_and(|inner| inner.has_additional_trigger)
     }
 
     /// Records affecting `object`, in timestamp order.

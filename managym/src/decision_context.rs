@@ -36,7 +36,7 @@ use crate::{
         card::{AdditionalCost, AlternativeCost, SpellProfile},
         game_object::{ObjectId, PlayerId, Target},
         mana::ManaCost,
-        payment::{PaidWith, PaymentReceipt, Toward},
+        payment::{PaidWith, Toward},
         stack_object::StackObject,
     },
 };
@@ -291,7 +291,8 @@ impl Game {
                     | Action::ActivateAbility { .. }
                     | Action::ActivateCardAbility { .. }
                     | Action::TurnFaceUp { .. }
-                    | Action::Foretell { .. } => "source",
+                    | Action::Foretell { .. }
+                    | Action::Suspend { .. } => "source",
                     Action::DeclareAttacker {
                         attack: Some(_), ..
                     } if index == 0 => "source",
@@ -358,8 +359,7 @@ impl Game {
     /// are public to every viewer.
     ///
     /// `stack_source:<stack id>` names an ability's source while that exact
-    /// appearance is still in a public zone (a permanent, a spell on the stack,
-    /// or a card in a graveyard, exile or the command zone), so a board can
+    /// appearance is in a public zone or revealed in hand for miracle. A board can
     /// show it without joining a later appearance of the same card (CR 400.7).
     /// A spell source carries the spell's own object id, the id its stack entry
     /// shows, and the link ends when the spell resolves or is countered.
@@ -414,7 +414,8 @@ impl Game {
                 .state
                 .zones
                 .zone_of(source)
-                .is_some_and(|zone| zone.is_public());
+                .is_some_and(|zone| zone.is_public())
+                || self.miracle_source(stacked).is_some();
             let Some(identity) = public.then(|| self.observed_identity(source)).flatten() else {
                 continue;
             };
@@ -721,10 +722,10 @@ impl Game {
         view.paid = self
             .pending_receipt()
             .iter()
-            .flat_map(PaymentReceipt::in_order)
-            .map(|paid| match paid {
+            .flat_map(|(receipt, pending)| receipt.in_order().map(move |paid| (paid, *pending)))
+            .map(|(paid, pending)| match paid {
                 PaidWith::Object(paid) => PaidView {
-                    phrase: contribution_phrase(&visible, paid),
+                    phrase: contribution_phrase(&visible, paid, pending),
                     object: self.paid_object(paid.object, viewer),
                 },
                 PaidWith::Mana(unit) => PaidView {
@@ -761,24 +762,32 @@ impl Game {
         // The optional cost choice is named for what the card
         // offers: `CastCostChoice` asks bargain and alternative costs too.
         let cast_option = match &self.pending_choice {
-            Some(PendingChoice::CastCostChoice { object, cast, step, .. }) => self.describe_cast_cost(*object, *cast, *step, |prompt| match prompt {
-                Some(CastCostPrompt::Alternative(cost @ AlternativeCost::Pay { .. })) if cost.exile_from_hand().is_some() => "Choose whether to exile a card from hand rather than pay the mana cost: paying the cost uses the alternative.".into(),
-                Some(CastCostPrompt::Alternative(cost @ AlternativeCost::Pay { .. })) => format!("Choose whether to pay {} rather than the mana cost.", cost_description(&cost.mana())),
-                Some(CastCostPrompt::Alternative(AlternativeCost::WebSlinging(cost))) => format!("Choose whether to web-sling: pay {} and return a tapped creature you control to its owner's hand rather than pay the mana cost.", cost_description(cost)),
-                Some(CastCostPrompt::Alternative(AlternativeCost::Evoke(cost))) => format!("Choose whether to evoke: pay {} rather than the mana cost; the permanent is sacrificed when it enters.", cost_description(cost)),
-                Some(CastCostPrompt::Alternative(AlternativeCost::Sneak(cost))) => format!("Choose whether to cast with sneak, paying {} and returning an unblocked attacker you control to its owner's hand.", cost_description(cost)),
-                Some(CastCostPrompt::Alternative(AlternativeCost::Cleave(_))) | None => String::new(),
-                Some(CastCostPrompt::Casualty(instance)) => format!("Choose whether to pay casualty {} from {}: sacrifice a creature with power {} or greater to copy this spell.", instance.power, self.observed_object_name(instance.source), instance.power),
-                Some(CastCostPrompt::Conspire) => "Choose whether to conspire: tap two untapped creatures you control that share a color with this spell. If you do, it is copied.".into(),
-                Some(CastCostPrompt::Additional(AdditionalCost::FlashSurcharge(cost))) => format!("Choose whether to {} to cast as though it had flash.", flash_surcharge_description(cost)),
-                Some(CastCostPrompt::Additional(AdditionalCost::Bargain)) => "Choose whether to bargain: sacrifice an artifact, enchantment or token as you cast this spell.".into(),
-                Some(CastCostPrompt::Additional(AdditionalCost::Gift(gift))) => format!("Choose whether to promise an opponent a gift ({}) as you cast this spell. They get it before the spell's other effects.", gift.name()),
-                Some(CastCostPrompt::Additional(AdditionalCost::Optional(crate::state::ability::PaymentCost::TapPower { power, toward: Toward::Teamwork }))) => format!("Choose whether to cast using teamwork: tap any number of untapped creatures you control with total power {power} or more."),
-                Some(CastCostPrompt::Additional(AdditionalCost::Optional(crate::state::ability::PaymentCost::BeholdChosenType { count, .. }))) => format!("Choose whether to choose a creature type and behold {count} creatures of that type as you cast this spell."),
-                Some(CastCostPrompt::Additional(AdditionalCost::Kicker(_))) => "Choose whether to pay the kicker cost.".into(),
-                Some(CastCostPrompt::Additional(AdditionalCost::Optional(_))) => "Choose whether to pay the optional additional cost as you cast this spell.".into(),
-                Some(CastCostPrompt::Additional(AdditionalCost::Pay(_) | AdditionalCost::Replicate(_))) => String::new(),
-            }),
+            Some(PendingChoice::CastCostChoice { player, object, cast, step }) => match self.cast_cost_prompt(*player, *object, cast, *step).as_ref() {
+                Some(CastCostPrompt::Alternative(_, cost @ AlternativeCost::Pay { .. })) if cost.exile_from_hand().is_some() => match cost.life() {
+                    0 => "Choose whether to exile a card from hand rather than pay the mana cost: paying the cost uses the alternative.".into(),
+                    life => format!("Choose whether to pay {life} life and exile a card from hand rather than pay the mana cost."),
+                },
+                Some(CastCostPrompt::Alternative(_, cost @ AlternativeCost::Pay { .. })) => format!("Choose whether to pay {} rather than the mana cost.", cost_description(&cost.mana())),
+                Some(CastCostPrompt::Alternative(_, AlternativeCost::WebSlinging(cost))) => format!("Choose whether to web-sling: pay {} and return a tapped creature you control to its owner's hand rather than pay the mana cost.", cost_description(cost)),
+                Some(CastCostPrompt::Alternative(_, AlternativeCost::Evoke(cost))) => format!("Choose whether to evoke: pay {} rather than the mana cost; the permanent is sacrificed when it enters.", cost_description(cost)),
+                Some(CastCostPrompt::Alternative(_, AlternativeCost::Dash(cost))) => format!("Choose whether to dash: pay {} rather than the mana cost; the creature has haste and returns to its owner's hand at the next end step.", cost_description(cost)),
+                Some(CastCostPrompt::Alternative(_, AlternativeCost::Sneak(cost))) => format!("Choose whether to cast with sneak, paying {} and returning an unblocked attacker you control to its owner's hand.", cost_description(cost)),
+                Some(CastCostPrompt::Alternative(_,
+                    AlternativeCost::Cleave(_) | AlternativeCost::Overload(_),
+                ))
+                | None => String::new(),
+                Some(CastCostPrompt::Casualty(_, instance)) => format!("Choose whether to pay casualty {} from {} #{}: sacrifice a creature with power {} or greater to copy this spell.", instance.power, self.observed_object_name(instance.grant.source), self.observed_object_id(instance.grant.source).0, instance.power),
+                Some(CastCostPrompt::Conspire(_, grant)) => format!("Choose whether to conspire with {} #{} by tapping two untapped creatures you control that share a color with this spell. The copy triggers if the grant still applies when cast.", self.observed_object_name(grant.source), self.observed_object_id(grant.source).0),
+                Some(CastCostPrompt::Additional(_, _, AdditionalCost::FlashSurcharge(cost))) => format!("Choose whether to {} to cast as though it had flash.", flash_surcharge_description(cost)),
+                Some(CastCostPrompt::Additional(_, _, AdditionalCost::Bargain)) => "Choose whether to bargain: sacrifice an artifact, enchantment or token as you cast this spell.".into(),
+                Some(CastCostPrompt::Additional(_, _, AdditionalCost::Gift(gift))) => format!("Choose whether to promise an opponent a gift ({}) as you cast this spell. They get it before the spell's other effects.", gift.name()),
+                Some(CastCostPrompt::Additional(_, _, AdditionalCost::Optional(crate::state::ability::PaymentCost::TapPower { power, toward: Toward::Teamwork }))) => format!("Choose whether to cast using teamwork: tap any number of untapped creatures you control with total power {power} or more."),
+                Some(CastCostPrompt::Additional(_, _, AdditionalCost::Optional(crate::state::ability::PaymentCost::BeholdChosenType { count, .. }))) => format!("Choose whether to choose a creature type and behold {count} creatures of that type as you cast this spell."),
+                Some(CastCostPrompt::Additional(_, _, AdditionalCost::Entwine(_))) => "Choose whether to entwine: pay the entwine cost to choose every mode of this spell.".into(),
+                Some(CastCostPrompt::Additional(_, _, AdditionalCost::Kicker(_))) => "Choose whether to pay the kicker cost.".into(),
+                Some(CastCostPrompt::Additional(_, _, AdditionalCost::Optional(_))) => "Choose whether to pay the optional additional cost as you cast this spell.".into(),
+                Some(CastCostPrompt::Additional(_, _, AdditionalCost::Pay(_) | AdditionalCost::Replicate(_))) => String::new(),
+            },
             _ => String::new(),
         };
         let discard_instruction;
@@ -809,6 +818,10 @@ impl Game {
                 CostComponent::Choose(_) => (
                     "additional_cost",
                     "Choose an object this cost names. Nothing happens to it.",
+                ),
+                CostComponent::Unattach(_) => (
+                    "additional_cost",
+                    "Choose a permanent attached to this to unattach as a cost.",
                 ),
                 CostComponent::Blight(count) => (
                     "additional_cost",
@@ -890,11 +903,11 @@ impl Game {
                     ..
                 } => (
                     "additional_cost",
-                    "Choose a permanent to remove one of the stated counters from. Each removal commits immediately; the cost completes once the stated number of counters are removed from among the eligible permanents.",
+                    "Choose a permanent with a counter that can pay this cost. Chosen counters are reserved and removed together when the payment completes.",
                 ),
                 CostComponent::RemoveCounters { .. } => (
                     "additional_cost",
-                    "Choose which kind of counter to remove from the chosen creature. Each mode is one counter kind on it.",
+                    "Choose which kind of counter to remove from the chosen permanent. Each mode is one counter kind on it.",
                 ),
                 CostComponent::TapPays { .. } => (
                     "payment",
@@ -942,6 +955,10 @@ impl Game {
                 PendingChoice::AnnounceHybrid { .. } | PendingChoice::ActivationHybrid { .. },
             ) => ("mode", "Choose how to pay the hybrid mana symbol."),
             Some(PendingChoice::SpellMode { .. }) => ("mode", "Choose a spell mode."),
+            Some(PendingChoice::ActivationUnattach { .. }) => (
+                "announcement",
+                "Choose the Equipment to unattach as the cost. Its mana value is the amount to divide among the targets.",
+            ),
             Some(PendingChoice::ActivationX { .. }) => (
                 "announcement",
                 "Choose the value of X. Each choice is a value the announced total cost can pay.",
@@ -1190,9 +1207,13 @@ impl Game {
                     "name_card",
                     "Choose a card name from this group of the installed naming vocabulary.",
                 ),
-                Decision::ChooseOption { .. } => {
-                    ("resolution_mode", "Choose a mode for the resolving effect.")
-                }
+                Decision::ChooseOption { options, .. } => match options.as_slice() {
+                    [take, decline] if !take.is_empty() && decline.is_empty() => (
+                        "optional_effect",
+                        "Choose whether to take the optional effect.",
+                    ),
+                    _ => ("resolution_mode", "Choose a mode for the resolving effect."),
+                },
                 Decision::Discard { .. } => (
                     "discard",
                     "Choose a card to discard, or decline when offered.",
@@ -1270,7 +1291,7 @@ impl Game {
                 ),
                 Decision::DistributeCounters { .. } => (
                     "distribute_counters",
-                    "Place the next counter on a tapped creature an opponent controls; each placement is one choice.",
+                    "Assign the next counter. All counters are placed together after the last choice.",
                 ),
                 Decision::Retarget { object, chosen, .. } => {
                     let keep = space.actions.iter().any(|action| {

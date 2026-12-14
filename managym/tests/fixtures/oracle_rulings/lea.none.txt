@@ -1,4 +1,5 @@
 lea.ancestral_recall
+lea.armageddon
 lea.counterspell
 lea.craw_wurm
 lea.dark_ritual
@@ -21,3 +22,4 @@ lea.swamp
 lea.unsummon
 lea.wall_of_stone
 lea.war_mammoth
+lea.lord_of_atlantis

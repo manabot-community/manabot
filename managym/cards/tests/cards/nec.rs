@@ -97,3 +97,87 @@ fn release_to_memory_spirits_block_and_are_blocked_by_nonspirits() {
             Action::DeclareBlocker { blocker: b, attacker: Some(a), .. } if *b == blocker && *a == attacker)));
     }
 }
+
+/// Cyberdrive Awakener: noncreature artifacts become 4/4 artifact creatures
+/// and, as artifact creatures, gain flying from the Awakener.
+#[test]
+fn cyberdrive_awakener_animates_noncreature_artifacts() {
+    use crate::support::play::{cast, settle, spend_colorless};
+    let mut s = five_color_setup(&["Cyberdrive Awakener", "Sol Ring", "Ice Cream Kitty"]);
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let kitty = s.force_permanent_on_battlefield(0, "Ice Cream Kitty");
+    s.set_player_mana_pool(0, "5U");
+    cast(&mut s, "Cyberdrive Awakener");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let view = s.game().characteristics(ring);
+    assert!(view
+        .types
+        .types
+        .contains(&managym::state::card::CardType::Creature));
+    assert_eq!((view.power, view.toughness), (4, 4));
+    assert!(view.keywords.has(managym::state::card::Keyword::Flying));
+    // An artifact that is already a creature is not "becoming" one, so it
+    // keeps its own 1/3 base power and toughness (CR 613.1d, 613.4b).
+    let kitty_view = s.game().characteristics(kitty);
+    assert_eq!((kitty_view.power, kitty_view.toughness), (1, 3));
+    assert!(kitty_view
+        .keywords
+        .has(managym::state::card::Keyword::Flying));
+}
+
+#[test]
+fn silkguard_applies_counters_before_selecting_modified_creatures() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        inspect::{card_of, counters, keywords},
+        play::{cast, choose_mode, pay_rest, settle},
+    };
+    use managym::state::{
+        card::Keyword,
+        game_object::{AttachmentTarget, Target},
+        permanent::CounterKind,
+    };
+    for x in [0, 1] {
+        let mut s = five_color_setup(&["Silkguard", "Gray Ogre", "Colossus Hammer", "Rancor"]);
+        let target = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let modified = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let plain = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let opposing = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let equipment = s.force_permanent_on_battlefield(0, "Colossus Hammer");
+        let aura = s.force_permanent_on_battlefield(0, "Rancor");
+        let enemy_aura = s.force_permanent_on_battlefield(1, "Rancor");
+        let enemy_gear = s.force_permanent_on_battlefield(1, "Colossus Hammer");
+        let equipped = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        for (attachment, host) in [
+            (aura, opposing),
+            (enemy_aura, plain),
+            (enemy_gear, equipped),
+        ] {
+            let host = card_of(&s, host);
+            s.game_mut().state.permanents[attachment]
+                .as_mut()
+                .unwrap()
+                .attached_to = Some(AttachmentTarget::Permanent(host));
+        }
+        set_counters(&mut s, modified, CounterKind::Stun, 1);
+        cast(&mut s, "Silkguard");
+        choose_mode(&mut s, x);
+        if x != 0 {
+            assert!(!s.choose_target(Target::Permanent(opposing)));
+            assert!(s.choose_target(Target::Permanent(target)));
+        }
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(counters(&s, target), x as i32);
+        assert_eq!(keywords(&s, target).has(Keyword::Hexproof), x != 0);
+        assert!(keywords(&s, modified).has(Keyword::Hexproof));
+        assert!(keywords(&s, equipment).has(Keyword::Hexproof));
+        assert!(!keywords(&s, plain).has(Keyword::Hexproof));
+        assert!(!keywords(&s, opposing).has(Keyword::Hexproof));
+        assert!(keywords(&s, aura).has(Keyword::Hexproof));
+        assert!(keywords(&s, equipped).has(Keyword::Hexproof));
+        assert!(!keywords(&s, enemy_gear).has(Keyword::Hexproof));
+        assert!(!keywords(&s, enemy_aura).has(Keyword::Hexproof));
+    }
+}

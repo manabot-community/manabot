@@ -12,15 +12,17 @@ use crate::{
             ActivatedTargeting, ActivationSource, CastChoices, DivisionParent, Game, PendingChoice,
             SpellTargeting,
         },
-        payment::Operation,
-        resolution::TargetingSource,
+        payment::{CostComponent, Operation},
         trigger::PendingTrigger,
     },
     state::{
-        ability::{TargetClauseRef, TargetRelation, TargetsTogether},
+        ability::{
+            EffectValue, ObjectSelector, PaymentCost, TargetClauseRef, TargetRelation,
+            TargetsTogether,
+        },
         card::EffectiveActivation,
         game_object::{AbilitySource, ObjectId, PlayerId, PublicId, Target},
-        payment::PaymentReceipt,
+        payment::{How, PaymentReceipt, Toward},
         stack_object::TargetAnswers,
     },
 };
@@ -140,7 +142,7 @@ impl TargetAnnouncement {
 enum TargetProducer<'a> {
     Spell {
         object: ObjectId,
-        cast: CastChoices,
+        cast: &'a CastChoices,
     },
     Activation {
         source: ActivationSource,
@@ -164,14 +166,14 @@ struct TargetContext<'a> {
 }
 
 impl<'a> TargetContext<'a> {
-    fn spell(controller: PlayerId, object: ObjectId, cast: CastChoices) -> Self {
+    fn spell(controller: PlayerId, object: ObjectId, cast: &'a CastChoices) -> Self {
         Self {
             controller,
             identity: Some(AbilitySource::new(object, None)),
             x: i32::from(cast.x),
             triggering_amount: 0,
             spent: PaymentReceipt::none(),
-            kicked: cast.kicked,
+            kicked: cast.announced_costs.has_optional_additional_cost(),
             follows_departure: false,
             producer: TargetProducer::Spell { object, cast },
         }
@@ -184,7 +186,7 @@ impl<'a> TargetContext<'a> {
             x: trigger.x,
             triggering_amount: trigger.triggering_amount,
             spent: &trigger.spent,
-            kicked: trigger.kicked,
+            kicked: trigger.announced_costs.has_optional_additional_cost(),
             follows_departure: trigger.follows_departure,
             producer: TargetProducer::Trigger,
         }
@@ -273,6 +275,7 @@ impl Game {
         index: usize,
         ability: &'a EffectiveActivation,
         x: i32,
+        spent: &'a PaymentReceipt,
     ) -> TargetContext<'a> {
         TargetContext {
             controller,
@@ -281,7 +284,7 @@ impl Game {
                 .map(|object| AbilitySource::new(object, Some(object))),
             x,
             triggering_amount: 0,
-            spent: PaymentReceipt::none(),
+            spent,
             kicked: false,
             follows_departure: false,
             producer: TargetProducer::Activation {
@@ -314,7 +317,7 @@ impl Game {
         };
         let targeting = match spell {
             Some((object, cast)) => {
-                TargetingSource::printed(player, cast.spell(&self.state[object]))
+                self.face_targeting_source(player, cast.spell(&self.state[object]))
             }
             None => self.targeting_source(player, identity.object()),
         };
@@ -517,7 +520,7 @@ impl Game {
         &self,
         player: PlayerId,
         object: ObjectId,
-        cast: CastChoices,
+        cast: &CastChoices,
         requirements: &[TargetClauseRef<'_>],
     ) -> bool {
         let context = TargetContext::spell(player, object, cast);
@@ -532,9 +535,94 @@ impl Game {
         ability: &EffectiveActivation,
         x: i32,
     ) -> bool {
-        let context = self.activation_target_context(player, source, ability_index, ability, x);
+        if Self::unattach_division(ability) {
+            return self
+                .activation_unattach_options(player, source, ability_index, ability, x)
+                .next()
+                .is_some();
+        }
+        self.activation_targets_available_paid(
+            player,
+            source,
+            ability_index,
+            ability,
+            x,
+            PaymentReceipt::none(),
+        )
+    }
+
+    pub(super) fn activation_targets_available_paid(
+        &self,
+        player: PlayerId,
+        source: ActivationSource,
+        ability_index: usize,
+        ability: &EffectiveActivation,
+        x: i32,
+        spent: &PaymentReceipt,
+    ) -> bool {
+        let context =
+            self.activation_target_context(player, source, ability_index, ability, x, spent);
         let requirements = ability.target_clauses();
         (0..requirements.len()).all(|index| self.clause_available(context, &requirements, index))
+    }
+
+    /// Whether a target division reads the Equipment unattached as the cost
+    /// ("divided as you choose, where X is its mana value"), so that Equipment
+    /// is announced before targets (CR 602.2b, 601.2d).
+    pub(super) fn unattach_division(ability: &EffectiveActivation) -> bool {
+        ability
+            .costs
+            .iter()
+            .any(|cost| matches!(cost, PaymentCost::Unattach(_)))
+            && ability.target_clauses().iter().any(|clause| {
+                clause.division().is_some_and(|value| {
+                    matches!(
+                        value,
+                        EffectValue::Property { of, .. }
+                            if matches!(**of, ObjectSelector::Paid(How::Unattached))
+                    )
+                })
+            })
+    }
+
+    /// Equipment the activation could unattach (CR 701.3d) that leaves its
+    /// targets and division available.
+    pub(crate) fn activation_unattach_options<'a>(
+        &'a self,
+        player: PlayerId,
+        source: ActivationSource,
+        ability_index: usize,
+        ability: &'a EffectiveActivation,
+        x: i32,
+    ) -> impl Iterator<Item = ObjectId> + 'a {
+        let predicate = ability.costs.iter().find_map(|cost| match cost {
+            PaymentCost::Unattach(predicate) => Some(predicate.clone()),
+            _ => None,
+        });
+        let frame = EffectFrame::at_announcement(player, None, x, false);
+        predicate
+            .into_iter()
+            .flat_map(move |predicate| {
+                self.cost_objects(
+                    player,
+                    self.activation_object(source),
+                    &frame,
+                    &CostComponent::Unattach(predicate),
+                    PaymentReceipt::none(),
+                )
+            })
+            .filter(move |&object| {
+                let mut spent = PaymentReceipt::default();
+                spent.contribute(object, How::Unattached, Toward::Printed);
+                self.activation_targets_available_paid(
+                    player,
+                    source,
+                    ability_index,
+                    ability,
+                    x,
+                    &spent,
+                )
+            })
     }
 
     pub(super) fn trigger_mode_targets_available(
@@ -563,6 +651,7 @@ impl Game {
                 context.follows_departure,
             );
             frame.triggering_amount = context.triggering_amount;
+            frame.spent = context.spent.clone();
             frame
         };
         if let Some(value) = clause.max_value() {
@@ -680,7 +769,7 @@ impl Game {
         targeting: &SpellTargeting,
         legal: &[Target],
     ) -> Option<ActionSpace> {
-        let context = TargetContext::spell(targeting.player, targeting.object, targeting.cast);
+        let context = TargetContext::spell(targeting.player, targeting.object, &targeting.cast);
         let spell = targeting.cast.spell(&self.state[targeting.object]);
         let requirements = spell.target_clauses_for_modes(&targeting.chosen_modes);
         let clause = *requirements.get(targeting.targets.clause)?;
@@ -704,6 +793,7 @@ impl Game {
             targeting.ability_index,
             &targeting.ability,
             targeting.x,
+            &targeting.spent,
         );
         let targets = &targeting.targets;
         let requirements = targeting.ability.target_clauses();
@@ -720,7 +810,7 @@ impl Game {
         &mut self,
         mut targeting: SpellTargeting,
     ) -> Result<(), AgentError> {
-        let context = TargetContext::spell(targeting.player, targeting.object, targeting.cast);
+        let context = TargetContext::spell(targeting.player, targeting.object, &targeting.cast);
         let step = {
             let spell = targeting.cast.spell(&self.state[targeting.object]);
             let requirements = spell.target_clauses_for_modes(&targeting.chosen_modes);
@@ -766,6 +856,7 @@ impl Game {
             targeting.ability_index,
             &targeting.ability,
             targeting.x,
+            &targeting.spent,
         );
         let step = self.advance_target_announcement(
             context,
@@ -807,7 +898,7 @@ impl Game {
             }) => {
                 let step = {
                     let context =
-                        TargetContext::spell(targeting.player, targeting.object, targeting.cast);
+                        TargetContext::spell(targeting.player, targeting.object, &targeting.cast);
                     let spell = targeting.cast.spell(&self.state[targeting.object]);
                     let requirements = spell.target_clauses_for_modes(&targeting.chosen_modes);
                     self.select_clause_target(
@@ -838,6 +929,7 @@ impl Game {
                     targeting.ability_index,
                     &targeting.ability,
                     targeting.x,
+                    &targeting.spent,
                 );
                 let step = self.select_clause_target(
                     context,

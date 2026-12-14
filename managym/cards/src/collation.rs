@@ -10,6 +10,8 @@ use serde::Deserialize;
 use crate::printings::keys_by_oracle_id;
 
 const SOURCES: &[(&str, &str)] = &[
+    ("dft", include_str!("collation/dft.json")),
+    ("ecl", include_str!("collation/ecl.json")),
     ("eoe", include_str!("collation/eoe.json")),
     ("fdn", include_str!("collation/fdn.json")),
     ("fin", include_str!("collation/fin.json")),
@@ -21,6 +23,7 @@ const SOURCES: &[(&str, &str)] = &[
     ("tdm", include_str!("collation/tdm.json")),
     ("tla", include_str!("collation/tla.json")),
     ("tmt", include_str!("collation/tmt.json")),
+    ("trk", include_str!("collation/trk.json")),
     ("vow", include_str!("collation/vow.json")),
 ];
 

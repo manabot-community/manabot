@@ -1468,10 +1468,19 @@
           "chosen_creature_type": {
             "kind": "attribute"
           },
+          "color_sources": {
+            "kind": "attribute"
+          },
+          "colors": {
+            "kind": "attribute"
+          },
           "counters": {
             "kind": "attribute"
           },
           "discarded_this_turn": {
+            "kind": "attribute"
+          },
+          "drawn_this_turn": {
             "kind": "attribute"
           },
           "face_down": {
@@ -1567,6 +1576,9 @@
         "kind": "class",
         "members": {
           "after_turn": {
+            "kind": "attribute"
+          },
+          "any_color": {
             "kind": "attribute"
           },
           "any_mana": {
@@ -3301,6 +3313,9 @@
           "class_level": {
             "kind": "attribute"
           },
+          "color_sources": {
+            "kind": "attribute"
+          },
           "colors": {
             "kind": "attribute"
           },
@@ -3364,6 +3379,15 @@
           "granted_firebending": {
             "kind": "attribute"
           },
+          "granted_mana_abilities": {
+            "kind": "attribute"
+          },
+          "has_dealt_damage": {
+            "kind": "attribute"
+          },
+          "has_dealt_damage_this_turn": {
+            "kind": "attribute"
+          },
           "has_exile_link": {
             "kind": "attribute"
           },
@@ -3391,6 +3415,9 @@
           "kicked": {
             "kind": "attribute"
           },
+          "landwalk": {
+            "kind": "attribute"
+          },
           "loyalty_activated_this_turn": {
             "kind": "attribute"
           },
@@ -3404,6 +3431,9 @@
             "kind": "attribute"
           },
           "once_each_turn_used": {
+            "kind": "attribute"
+          },
+          "opponent_counters_put_this_turn": {
             "kind": "attribute"
           },
           "owner_id": {
@@ -3428,6 +3458,9 @@
             "kind": "attribute"
           },
           "tapped": {
+            "kind": "attribute"
+          },
+          "tapped_this_turn": {
             "kind": "attribute"
           },
           "temp_subtypes": {
@@ -3481,6 +3514,9 @@
           "additional_upkeep_steps": {
             "kind": "attribute"
           },
+          "cast_in_earlier_turn": {
+            "kind": "attribute"
+          },
           "combat_damage_sources": {
             "kind": "attribute"
           },
@@ -3497,6 +3533,9 @@
             "kind": "attribute"
           },
           "extra_turns": {
+            "kind": "attribute"
+          },
+          "extra_turns_begun": {
             "kind": "attribute"
           },
           "graveyard_lessons": {
@@ -3685,6 +3724,9 @@
             "kind": "attribute"
           },
           "permanents_left": {
+            "kind": "attribute"
+          },
+          "permanents_returned_to_hand": {
             "kind": "attribute"
           },
           "permanents_sacrificed": {
@@ -4084,6 +4126,12 @@
           },
           "chosen_mode": {
             "kind": "attribute"
+          },
+          "color_sources": {
+            "kind": "property"
+          },
+          "colors": {
+            "kind": "property"
           },
           "combat_damage_to_players": {
             "kind": "attribute"

@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import dataclass
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+import fcntl
 import json
 from pathlib import Path
 import re
@@ -19,6 +21,7 @@ else:
 
 
 LEDGER = Path("managym/tests/fixtures/external_scenarios.jsonl")
+CR_LEDGER = LEDGER.with_name("cr_examples.jsonl")
 BASICS = {"plains", "island", "swamp", "mountain", "forest"}
 
 # Files selected for their rules interactions, independent of the test class name.
@@ -67,6 +70,11 @@ class Upstream:
     pin: str
     directory: str
     suites: tuple[str, ...]
+    extra_paths: tuple[str, ...] = ()
+
+    @property
+    def checkout_paths(self) -> tuple[str, ...]:
+        return (self.directory, *self.extra_paths)
 
 
 XMAGE = Upstream(
@@ -82,6 +90,7 @@ FORGE = Upstream(
     "068513f95dba4820cd02d9c7c96581559f364fda",
     "forge-gui-desktop/src/test/java/forge",
     FORGE_SUITES,
+    ("forge-game",),
 )
 
 
@@ -110,15 +119,21 @@ def git(path: Path, *args: str) -> str:
 
 
 def checkout(cache: Path, upstream: Upstream) -> Path:
-    path = cache / upstream.engine
+    cache.mkdir(parents=True, exist_ok=True)
+    with (cache / f".{upstream.engine}.lock").open("a") as lock:
+        # Keep pin checks and sparse updates out of another invocation's writes.
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return prepare_checkout(cache / upstream.engine, upstream)
+
+
+def prepare_checkout(path: Path, upstream: Upstream) -> Path:
     if not path.exists():
-        cache.mkdir(parents=True, exist_ok=True)
-        with TemporaryDirectory(dir=cache) as temporary:
+        with TemporaryDirectory(dir=path.parent) as temporary:
             staging = Path(temporary) / upstream.engine
             staging.mkdir()
             git(staging, "init", "-q")
             git(staging, "remote", "add", "origin", upstream.url)
-            git(staging, "sparse-checkout", "set", upstream.directory)
+            git(staging, "sparse-checkout", "set", *upstream.checkout_paths)
             git(
                 staging,
                 "fetch",
@@ -139,43 +154,74 @@ def checkout(cache: Path, upstream: Upstream) -> Path:
     if git(path, "rev-parse", "HEAD") != upstream.pin:
         raise ValueError(f"{path} must be at {upstream.pin}; delete it to fetch again")
     if git(
-        path, "status", "--porcelain", "--untracked-files=no", "--", upstream.directory
+        path,
+        "status",
+        "--porcelain",
+        "--untracked-files=no",
+        "--",
+        *upstream.checkout_paths,
     ):
         raise ValueError(f"{path} has modified test sources; delete it to fetch again")
+    configured = git(path, "sparse-checkout", "list").splitlines()
+    missing = [entry for entry in upstream.checkout_paths if entry not in configured]
+    if missing:
+        git(path, "sparse-checkout", "add", *missing)
     return path
 
 
-def java_tests(source: str, path: str) -> list[str]:
+def java_tests(source: str, path: str) -> set[str]:
     # Mask comments and literals so examples inside them cannot become tests.
     code = JAVA_TOKEN.sub(lambda match: " " + "\n" * match[0].count("\n"), source)
-    tests = []
+    tests = set()
     for annotation in JAVA_TEST.finditer(code):
         method = JAVA_METHOD.match(code, annotation.end())
         if method is None:
             line = code.count("\n", 0, annotation.start()) + 1
             raise ValueError(f"{path}:{line}: cannot read method after @Test")
-        tests.append(method[1])
-    if len(set(tests)) != len(tests):
-        raise ValueError(
-            f"{path}: overloaded tests cannot be identified by method name"
-        )
+        if method[1] in tests:
+            raise ValueError(
+                f"{path}: overloaded tests cannot be identified by method name"
+            )
+        tests.add(method[1])
     return tests
+
+
+@dataclass
+class Checkout:
+    root: Path
+    methods: dict[str, set[str]] = field(default_factory=dict)
+
+    def tests(self, path: str) -> set[str]:
+        if path not in self.methods:
+            source = self.root / path
+            self.methods[path] = (
+                java_tests(source.read_text(encoding="utf-8"), path)
+                if source.is_file()
+                else set()
+            )
+        return self.methods[path]
 
 
 def census(
     root: Path, faces: dict[str, str]
-) -> tuple[set[SourceTest], dict[str, str], dict[str, Path]]:
+) -> tuple[set[SourceTest], dict[str, str], dict[str, Checkout]]:
     tests = set()
     subjects = {}
     checkouts = {}
     for upstream in (XMAGE, FORGE):
-        local = checkouts[upstream.engine] = checkout(
-            root / ".cache/external", upstream
+        local = checkouts[upstream.engine] = Checkout(
+            checkout(root / ".cache/external", upstream)
         )
         files = {f"{upstream.directory}/{path}" for path in upstream.suites}
         if upstream == XMAGE:
             paths = git(
-                local, "ls-tree", "-r", "--name-only", "HEAD", "--", upstream.directory
+                local.root,
+                "ls-tree",
+                "-r",
+                "--name-only",
+                "HEAD",
+                "--",
+                upstream.directory,
             )
             for path in paths.splitlines():
                 stem = Path(path).stem
@@ -185,51 +231,48 @@ def census(
                     files.add(path)
                     subjects[path] = owner
         for path in sorted(files):
-            methods = java_tests((local / path).read_text(encoding="utf-8"), path)
+            methods = local.tests(path)
             if not methods:
                 raise ValueError(f"{path}: no @Test methods in a covered file")
             tests.update((upstream.engine, path, method) for method in methods)
     return tests, subjects, checkouts
 
 
-def pinned_tests(local: Path, path: str, cache: dict[str, set[str]]) -> set[str]:
-    if path not in cache:
-        source = local / path
-        cache[path] = (
-            set(java_tests(source.read_text(encoding="utf-8"), path))
-            if source.is_file()
-            else set()
-        )
-    return cache[path]
+def ledger_rows(path: Path) -> Iterator[dict]:
+    with path.open(encoding="utf-8") as lines:
+        for number, line in enumerate(lines, 1):
+            try:
+                yield json.loads(line)
+            except json.JSONDecodeError as error:
+                raise ValueError(f"{path}:{number}: {error}") from error
+
+
+def stale_needs(row: dict, label: str, faces: dict[str, str]) -> Iterator[str]:
+    for slug in row.get("needs", ()):
+        if name_key(slug) in faces:
+            yield f"{label}: needs {slug}, now a catalog card"
 
 
 def check(root: Path) -> bool:
     faces = catalog_faces(root)
     owners = set(faces.values())
+    if not owners:
+        raise ValueError(f"{root / CARD_ROOT}: no non-basic catalog cards")
     tests, subjects, checkouts = census(root, faces)
     rows = {}
     stale = []
-    sources: dict[str, set[str]] = {}
-    lines = (root / LEDGER).read_text(encoding="utf-8").splitlines()
-    for number, line in enumerate(lines, 1):
-        try:
-            row = json.loads(line)
-        except json.JSONDecodeError as error:
-            raise ValueError(f"{LEDGER}:{number}: {error}") from error
+    for row in ledger_rows(root / LEDGER):
         key = (row["engine"], row["source_file"], row["source_test"])
+        label = " ".join(key)
         if key in rows:
-            raise ValueError(f"Duplicate ledger row: {' '.join(key)}")
+            raise ValueError(f"Duplicate ledger row: {label}")
         rows[key] = row["status"]
         engine, path, method = key
-        if engine in checkouts and method not in pinned_tests(
-            checkouts[engine], path, sources
-        ):
-            stale.append(f"{' '.join(key)}: no such test at the pin")
-        stale.extend(
-            f"{' '.join(key)}: needs {slug}, now a catalog card"
-            for slug in row.get("needs", ())
-            if name_key(slug) in faces
-        )
+        if engine in checkouts and method not in checkouts[engine].tests(path):
+            stale.append(f"{label}: no such test at the pin")
+        stale.extend(stale_needs(row, label, faces))
+    for row in ledger_rows(root / CR_LEDGER):
+        stale.extend(stale_needs(row, f"{row['rule']} #{row['n']}", faces))
 
     files = {(engine, path) for engine, path, _ in tests}
     counts = Counter(engine for engine, _, _ in tests)
@@ -268,6 +311,9 @@ def check(root: Path) -> bool:
 def main() -> int:
     try:
         return 0 if check(Path(__file__).resolve().parents[1]) else 1
+    except KeyboardInterrupt:
+        print("External census interrupted", file=sys.stderr)
+        return 130
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         print(error, file=sys.stderr)
         return 1

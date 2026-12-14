@@ -295,7 +295,7 @@ fn muldrotha_allows_an_alternative_cost_and_can_be_sacrificed_to_the_spell() {
     select_card(&mut s, source);
     assert_eq!(zone_of(&s, source), Some(ZoneType::Graveyard));
     let spell = top_spell(&s);
-    assert_eq!(spell.cast_from, ZoneType::Graveyard);
+    assert_eq!(spell.cast_from, Some(ZoneType::Graveyard));
     assert_eq!(spell.spent.total(), 1);
     settle(&mut s);
     assert!(permanent_of(&s, arbiter).is_some());
@@ -913,4 +913,45 @@ fn traxos_ignores_a_legendary_land_that_was_played() {
     play_and_settle(&mut s, "Eye of Ugin");
     assert_eq!(s.battlefield_permanents_named(0, "Eye of Ugin").len(), 1);
     assert!(tapped(&s, traxos), "a played legendary land is not a spell");
+}
+
+/// Jhoira, Weatherlight Captain rulings [2018-04-27]: a historic spell draws
+/// once however many ways it is historic; an ordinary spell does not.
+#[test]
+fn jhoira_draws_once_per_historic_spell() {
+    use crate::support::play::{cast, settle};
+    let mut s = five_color_setup(&["Jhoira, Weatherlight Captain", "Sol Ring", "Bear Cub"]);
+    s.force_permanent_on_battlefield(0, "Jhoira, Weatherlight Captain");
+    s.set_player_mana_pool(0, "1G");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    cast(&mut s, "Bear Cub");
+    settle(&mut s);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        hand,
+        "ordinary spell: no draw"
+    );
+    s.set_player_mana_pool(0, "1");
+    cast(&mut s, "Sol Ring");
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+}
+
+/// Jhoira, Weatherlight Captain [2020-08-07]: a spell that is historic in two
+/// ways (legendary and artifact) still draws exactly one card.
+#[test]
+fn jhoira_draws_once_for_a_legendary_artifact_spell() {
+    use crate::support::play::{cast, settle, spend_colorless};
+    let mut s = five_color_setup(&["Jhoira, Weatherlight Captain", "Traxos, Scourge of Kroog"]);
+    s.force_permanent_on_battlefield(0, "Jhoira, Weatherlight Captain");
+    s.set_player_mana_pool(0, "4");
+    let before = s.zone_size(0, ZoneType::Hand);
+    cast(&mut s, "Traxos, Scourge of Kroog");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        before + 1,
+        "drawn once, not twice"
+    );
 }

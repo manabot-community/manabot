@@ -665,7 +665,8 @@ mana as mana symbols, with any restriction or expiry written under them and
 wrapped within
 the plate ("Floating {R}{R} normally expires at step end" shows its pips, not
 braces, and is never cut off); open a graveyard or
-exile count to list its cards. A player who can be targeted has an
+exile count to list its cards. Graveyard rows distinguish same-named copies
+with captions such as `Spider-Islanders · discarded this turn`. A player who can be targeted has an
 outlined plate. Identical permanents with the same effective abilities, status
 and choices share a pile, its count after the top copy's name ("Forest ×4"; the
 copies beneath show no name of their own). When copies on the board or in hand
@@ -683,7 +684,7 @@ anything scrolls, and each half gives the crowded row more of its height.
 
 Every card has a printed card's proportions (63:88). A permanent's name is on
 a bar above its art, wrapping to a second line rather than being cut; its mana
-cost is left to the hand and the inspection. The name bar carries the card's
+cost is left to the hand and the inspection. The name bar carries the card's printed
 colours: a pale tint in light mode and a solid bar in dark mode, white a
 neutral ivory-grey and colourless a cool grey, a land the colour of its basic
 land types, and a card of several colours blended left to right as printed
@@ -722,14 +723,19 @@ the Moon** (if both apply, only `{T}: Add {C}` remains), whereas a stripped
 permanent with no surviving abilities shows `No abilities` and a basic
 **Forest** carries no extra chip;
 and **Ty Lee, Chi Blocker** shows `Prowess` on the board while leaving `Flash`
-to the inspection. Permanents with different effective abilities or status
-never share a pile, so a vanilla 1/1 Soldier token stays separate from a
-Firebending 1 Soldier token. Attacking and blocking do not take chip space: an
+to the inspection. When **Painter's Servant** chooses blue, a **Mountain** shows
+`Blue` and a **Raging Goblin** shows `Blue/Red` (`U/R` on a narrow card).
+A permanent made colourless shows `Colorless`. The chip appears only when the
+effective colours differ from the copiable colours (colourless when face down).
+Permanents with different definitions, effective abilities,
+effective colours, status, or turn history never share a pile, so a vanilla 1/1 Soldier token stays separate
+from a Firebending 1 Soldier token, and a white prowess Monk Token stays
+separate from a red one. Attacking and blocking do not take chip space: an
 attacker steps toward the player it attacks and tilts a few degrees (one that
 tapped lies just past the quarter, a vigilant one stays upright), and a blocker
 is joined to its attacker by a line. Chips are placed whole and never clipped
 mid-word. A narrow card can show `Firebend 2`, `Ward` or `Add {R}`. Hover the chip or
-inspect the card for the full ability and Ward cost. Chips use the space beside
+inspect the card for the full ability, colours, and Ward cost. Chips use the space beside
 power/toughness when available. Hover a trailing `+N` for the hidden badges.
 The inspection and the card’s accessible name include every badge. On a short
 tapped card the count can sit beside the name. Something a spell on the stack targets has a dashed red edge.
@@ -761,13 +767,34 @@ explain as "other effects"), and its full battlefield state (summoning sickness
 in words, attacking or blocking, active restrictions from static abilities or
 effects with their provenance — deduplicating static and continuous `MinBlockers`
 rules with the same threshold — permanent status and designations such as
-`Phased out`, `Level N`, `Harnessed`, `Suspected`, and `Prepared`, power-up
-activations, and ability loss). For example, a creature
-enchanted by Watery Grasp reads “Doesn’t untap · Watery Grasp”. Older recordings without
+`Phased out`, `Level N`, `Harnessed`, `Suspected`, and `Prepared`, changes to
+effective colours, power-up activations, ability loss, and permanent history
+such as `has dealt damage`, `has dealt damage this turn`, `tapped this turn`,
+and counters put on it this turn by its controller or an opponent). For example,
+a creature enchanted by Watery Grasp reads “Doesn’t untap · Watery Grasp”;
+**Karakyk Guardian** still shows `has dealt damage` after dealing damage even if
+an effect removes its abilities, and a creature that an opponent puts a stun
+counter on shows `opponent put counters on it this turn: stun`.
+
+When Painter's Servant names Blue, Inspect shows `Colors: Blue, Red from Painter's Servant`
+for Raging Goblin and for Lightning Bolt in hand or on the stack. If Shimmerwilds
+Growth sets a painted Mountain to Blue, Inspect names the Growth even though the
+colour stays Blue. Recorded effects include duration, as in
+`Colorless from Color spell, until end of turn`.
+
+A recorded draw appears as
+`Drawn this turn` in inspection and in the card’s accessible name. Revealing
+a hand with Duress shows the cards’ identities while keeping draw history
+private. A card that entered either graveyard this turn shows one arrival line
+in inspection—`Discarded this turn`, `Put into the graveyard from the
+battlefield this turn`, or `Put into the graveyard this turn`—and uses that phrase
+in the tray card’s accessible name. Earlier turns, historical captures without
+arrival flags, and imported MTG Arena logs omit the line. Older recordings without
 extended permanent details still render plain `Defender`, effective keywords,
 recorded effect statuses (including legacy `Harnessed`, `Suspected`, and
 `ClassLevel` records with their provenance) and granted Firebending, and omit
-`remaining_activated_abilities`. The
+`remaining_activated_abilities`, non-printed permanent colour chips, static colour
+sources, and the permanent damage/tap/opponent-counter history lines. The
 inspection floats beside the card and closes when the pointer leaves, when you
 click or when the game moves on; a card you just clicked does not reopen it
 until the pointer leaves and returns; **Pin the card preview** in Settings keeps it in a pane in the left sidebar
@@ -812,9 +839,13 @@ The rail flows from the past into the present:
   attacks: add one {R}”", in its controller's words, with that controller
   beneath it; hover a cut-off row for all of it) and shows its source while
   that exact object is still visible: on the battlefield, a spell still on the
-  stack (a cast trigger or cascade), or a card in a graveyard, exile or the
-  command zone, which stays there with its own choices. An ability whose source
-  is gone inspects as its kind and text. The recorded
+  stack (a cast trigger or cascade), a card in a graveyard, exile or the
+  command zone, or a card publicly revealed in a hand to put the trigger on the
+  stack (such as a miracle trigger), which stays there with its own choices. For
+  a revealed miracle, both seats see the same card’s thumbnail and printed
+  face until the card leaves hand or the trigger leaves the stack. An open
+  or declined reveal creates no trigger and reveals nothing to the opponent.
+  An ability whose source is gone inspects as its kind and text. The recorded
   stack entries alone set the rows and their order. A stack entry an action applies to
   is outlined. A line joins every spell or
   ability on the stack to each of its targets. A spell you are casting, or an
@@ -1367,17 +1398,37 @@ actions, state-based losses, and triggers with no recent cause also appear at
 the left edge, naming their rule or source instead of a player move. The lines
 indented under a line are what followed from it: damage, deaths, destruction,
 exile, token creation, power/toughness changes, control changes (and their
-cleanup return), counters, triggers reaching the stack, abilities resolving or
-being countered, cards drawn, discarded, revealed or sacrificed, a library
-searched, a scry or surveil, life gained or lost other than by damage, a player
-losing. An
+cleanup return), counters, triggers reaching the stack (including revealed
+miracle triggers for both seats), abilities resolving or being countered, coin flips
+(single flips such as **The Gold Saucer**, or multiple flips coalesced into one line), turns
+scheduled to be skipped and skipped turns executed at turn boundaries, cards
+drawn, discarded, milled ("You milled Grizzly Bears and Forest"), revealed or
+sacrificed, a library searched, a scry or surveil, an optional mill skipped for
+a short library ("You couldn't mill 2 cards · not enough cards in library"),
+life gained or lost other than by damage, a player losing. For example,
+activating **Ral Zarek, Guest Lecturer**'s −7 and winning three of five flips
+records:
+
+```
+Activate Ral Zarek, Guest Lecturer, targeting Heuristic
+  You flipped 5 coins: 3 heads, 2 tails
+  Heuristic will skip their next 3 turns
+```
+
+When your turn ends, the rail notes `Heuristic skipped a turn` before your next
+turn starts. An
 ability names its targets as a spell does. A fact about a card you may not
 see names it by role ("a card", "a permanent"). Tapping for mana is never a line.
 
 **In what order.** The list is strictly the order things happened and is never
 rearranged. A spell that resolves with nothing in between (ignoring priority
 passes) reads as one folded line with its consequences beneath, as Lightning
-Strike does above. When something happened in between, such as your response,
+Strike does above. When a resolving spell or ability suspends for a choice
+before producing any visible effect — such as **Petrified Hamlet**'s trigger
+asking you to name a land — its `"resolved"` line waits while that prompt is
+open and appears once a consequence happens or resolution finishes (an
+intervening-"if" trigger that fails its check on resolution under CR 603.4 prints
+no `"trigger resolved"` line). When something happened in between, such as your response,
 the resolution is its own line in its own place:
 
 ```
@@ -1464,8 +1515,8 @@ at the first stop of each move). Click a tick to put the cursor on that stop and
 hold; rest the pointer on the caption or combat table to hold the walk while you
 read it. The rail highlights the matching history line throughout. With **Off**
 or reduced motion the board stays on now and nothing walks automatically, while
-the scrubber, captions, **Replay turn**, the combat table and **Since your last
-move** all still work by hand.
+the scrubber, captions, **Replay turn** and the combat table all still work by
+hand.
 
 **Motion** is the drawn difference between one board stop and the next,
 180 ms at most, and never holds a choice:
@@ -1509,11 +1560,27 @@ happened.
 
 ### Card art
 
-Cards on the board, in replays and in the deck browser show their Scryfall
-art. There is nothing to run first: the first time a card is shown, the
-Academy server fetches its image and artist credit from Scryfall, saves them
-and serves them to the browser itself. Later views, and later launches, read
-the saved copy. The browser never contacts Scryfall.
+Cards, tokens and copies on the board, in replays and in the deck browser show
+their Scryfall art and printed frame details. There is nothing to run first:
+the first time an object is shown, the Academy server fetches its image and
+artist credit from Scryfall, saves them and serves them to the browser itself.
+Later views, and later launches, read the saved copy. The browser never
+contacts Scryfall.
+
+Face-up objects on the board, in hands, on the stack, in zones, in history
+entries (including departed permanents and resolved stack entries) and in
+grouped card-arrangement panels (Scry, Surveil, OrderLibrary and PartitionPiles)
+resolve art and printed frame color, type line, keywords and power/toughness by
+their catalog definition rather than display name alone. Distinct definitions
+that share a name — such as a white prowess Monk Token and a red prowess Monk
+Token, the different Beast Tokens, or a card and token both named Ajani's
+Pridemate — each show their own Scryfall art and colored frame, including when
+you inspect a departed token in History or arrange an Ajani's Pridemate card
+while scrying. Revealed deck cards and offered sideboard cards (such as Lessons
+in a Learn tray) resolve among cards rather than tokens. On the board and in History (including after it leaves the board), a copy
+whose own name replaces the copied card's name — such as **Chameleon, Master of
+Disguise** copying **Gray Ogre** — keeps art for its own name while showing the
+copied definition's printed face (cost, type line, power and toughness).
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -1526,18 +1593,21 @@ ACADEMY_CARD_ART=off uv run --no-project managym academy
 
 A card is drawn with Academy's own procedural treatment until its image
 arrives, and keeps it when there is none: with art off, without a network
-connection, and for the few objects that have no printing (back faces and one
-token). A failed fetch is tried again after ten minutes. The first view of a
-new deck is therefore slower than later ones; requests to Scryfall are spaced
-100 ms apart.
+connection, on face-down permanents, for the few objects that have no printing
+(back faces and unprinted tokens), for ambiguous names in older recordings
+without definition keys, and for coalesced history entries that group distinct
+definitions under one display name. A failed fetch is tried again after ten
+minutes. The first view of a new deck is therefore slower than later ones;
+requests to Scryfall are spaced 100 ms apart.
 
-Art is requested only for cards your view already shows. An opponent's closed
-decklist causes no request, so the cache and its timing say nothing about
-cards you have not seen.
+Art is requested only for face-up objects and cards your view already shows.
+Face-down permanents and an opponent's closed decklist cause no request, so the
+cache and its timing say nothing about cards you have not seen.
 
 **Card art credits** in the Board's **Settings → View** and on the setup screen
-lists the artist, source and copyright of every image shown so far. The package
-itself contains no card images, and deleting the cache directory is safe.
+lists the artist and source, with separate credits for distinct printings even
+when two tokens share a display name. The package itself contains no card
+images, and deleting the cache directory is safe.
 
 ### Inspect a replay
 
@@ -1679,7 +1749,10 @@ choice **its choice**. An estimate after an option reads the policy at the
 next decision: your own when you choose next, otherwise the opponent's in a
 world re-dealt from what you knew, never the real hidden cards. With closed
 decklists nothing can be re-dealt, so options after which the opponent
-chooses have no estimate.
+chooses have no estimate. Likewise, if choosing an option would push the board
+past a fixed-capacity policy's observation limit (such as resolving a token
+trigger past a legacy checkpoint's permanent cap), that option alone omits its
+after-choice estimate while the decision and its other options still read.
 
 Each of your moves in the rail reads **same** when you chose as the policy
 would and **differs** otherwise, with a small track of the two estimates on
@@ -1702,16 +1775,18 @@ Differs · 62% on its first choice, 8% on yours** or **Its expected score moved
 48 → 71 by your next decision**. A reading that barely moves, as an untrained
 policy's does, has none.
 
-**See its line**, at any analysed decision of a played game (finished or
-unfinished), plays the policy's first choice there and carries on: the policy's
-first choice at each of your decisions and your opponent's own choice at theirs,
-to the end of the next turn or the end of the game. The board shows each move
-from your seat; **Previous** and **Next**, or the arrow keys, step through it,
-and **Return to the game**, or Escape, goes back to the decision. The line is
-one play-out of the real game's cards, not a forecast, and nothing about it is
-saved. Your opponent's moves are named once the game is over; in an unfinished
-or stopped game they read **Opponent's move**. Priority passes fold into the
-move before them.
+**See its line**, at any decision the policy read (finished or unfinished),
+plays the policy's first choice there and carries on: the policy's first choice
+at each of your decisions and your opponent's own choice at theirs, to the end
+of the next turn, the end of the game, its length limit, or **until the board
+exceeded policy capacity** (keeping every move played up to that point). Decisions
+the policy could not read do not offer **See its line**. The board shows each
+move from your seat; **Previous** and **Next**, or the arrow keys, step through
+it, and **Return to the game**, or Escape, goes back to the decision. The line
+is one play-out of the real game's cards, not a forecast, and nothing about it
+is saved. Your opponent's moves are named once the game is over; in an
+unfinished or stopped game they read **Opponent's move**. Priority passes fold
+into the move before them.
 
 **Play on from here**, at any of your deliberate decisions of any saved played
 game (finished or unfinished, including after a server restart), opens Play
@@ -1732,11 +1807,16 @@ are read-only in Replay and cannot be forked with **Play on from here**.
 run is saved beside the game, and **Shown** switches between them. Analyses
 are never part of the game's recording or its exports.
 
+Legacy checkpoints can read up to 96 permanents per player. Scene policies
+have no permanent cap. On an unread decision, Replay shows **Board beyond
+Reader's capacity here** and omits the **same** or **differs** mark.
+
 | You see | Why | What to do |
 |---|---|---|
 | **No analysis yet · Analyse with… in Settings** | Your opponent was Random, Passive, Heuristic or Search, and the recommended policy cannot read these decks, or the game is unfinished. | Choose a policy under **Analyse with…** (or click **Analyse**). |
 | **No analysis: no registered policy can read this game** | This server has no trained policy for these decks. | [Register a policy](#trained-opponents-and-other-bots), then restart Academy. |
-| **Analysis stopped after 12 of 81 decisions**, with a reason | The policy failed there, the game stopped replaying as recorded, or Academy restarted. Earlier decisions keep their readings. | **Analyse again**. |
+| **Read 74 of 81 decisions (7 beyond this policy's board capacity)** | Those boards exceeded a stateless policy's fixed observation limit (for example, a legacy checkpoint on a wide token board). They are kept as unread; later in-capacity decisions still read. | Read the rest of the game as usual, or run **Analyse with…** with a Scene policy. |
+| **Analysis stopped after 12 of 81 decisions**, with a reason | The policy failed there, a recurrent policy hit its board capacity, the game stopped replaying as recorded, or Academy restarted. Earlier decisions keep their readings. | **Analyse again** (or choose a stateless or Scene policy if capacity was reached). |
 | A line naming another build | A deck card is missing, a referenced card or rules behavior changed, or a digest-less game came from another card set and cannot be replayed here. | Open it with that build. |
 
 A policy with Search is not offered: Search plays out from the real hidden
@@ -1778,7 +1858,8 @@ their marks. A game you play without it saves exactly as before.
 | You see | Why | What to do |
 |---|---|---|
 | **No registered policy can read this game** under the switch | This server has no trained policy for these decks. | [Register a policy](#trained-opponents-and-other-bots), then restart Academy. |
-| A reason under the switch, and no probabilities | The policy failed, or the game could not be replayed here. Your game goes on. | Turn the switch off and on to start again. |
+| **Board beyond Reader's capacity here**, with no probabilities | This board exceeded a stateless policy's fixed observation limit. Your game goes on, and this choice is not marked **analysis shown**. | Keep playing (readings resume once the board fits again), or pick a Scene policy in **Read by**. |
+| A reason under the switch, and no probabilities | The policy failed, a recurrent policy hit its board capacity, or the game could not be replayed here. Your game goes on. | Turn the switch off and on to start again, or switch to a Scene policy if capacity was reached. |
 
 #### Open hands while you play
 
@@ -2397,32 +2478,34 @@ scripted prefixes and do not count as human completions.
 ## Presentation runtime
 
 The presentation track is the one record of what happened in a game as one
-viewer may read it. The rail's history, the recap, the move walk
+viewer may read it. The rail's history, the move walk
 (caption, scrubber and large-combat table), board marks, game-over summary
 counts, the live decision strip count, and motion are all views of it; none of
 them is a source of game facts, and none can alter or delay the committed frame.
 
 ```json
 [
-  {"seq": 41, "kind": "cast",      "group": 41, "labels": {"objects": {"12:0": "Lightning Strike"}}},
-  {"seq": 42, "kind": "targeted",  "cause": 41, "group": 41, "labels": {"objects": {"19:0": "Earth Kingdom Jailer"}}},
-  {"seq": 43, "kind": "resolved",  "cause": 41, "group": 41, "labels": {"objects": {"12:0": "Lightning Strike"}}},
-  {"seq": 44, "kind": "damage",    "cause": 43, "group": 41, "labels": {"objects": {"19:0": "Earth Kingdom Jailer"}}},
-  {"seq": 45, "kind": "died",      "cause": 43, "group": 41, "rule": "lethal_damage", "labels": {"objects": {"19:0": "Earth Kingdom Jailer"}}},
-  {"seq": 46, "kind": "triggered", "cause": 45, "group": 41, "labels": {"objects": {"24:0": "Tiger-Seal"}}}
+  {"seq": 41, "kind": "cast",      "group": 41, "labels": {"objects": {"12:0": "Lightning Strike"}, "object_keys": {"12:0": "ths.lightning_strike"}}},
+  {"seq": 42, "kind": "targeted",  "cause": 41, "group": 41, "labels": {"objects": {"19:0": "Earth Kingdom Jailer"}, "object_keys": {"19:0": "tla.earth_kingdom_jailer"}}},
+  {"seq": 43, "kind": "resolved",  "cause": 41, "group": 41, "labels": {"stacks": {"7": "Lightning Strike"}, "stack_keys": {"7": "ths.lightning_strike"}}},
+  {"seq": 44, "kind": "damage",    "cause": 43, "group": 41, "labels": {"objects": {"19:0": "Earth Kingdom Jailer"}, "object_keys": {"19:0": "tla.earth_kingdom_jailer"}}},
+  {"seq": 45, "kind": "died",      "cause": 43, "group": 41, "rule": "lethal_damage", "labels": {"objects": {"19:0": "Earth Kingdom Jailer"}, "object_keys": {"19:0": "tla.earth_kingdom_jailer"}}},
+  {"seq": 46, "kind": "triggered", "cause": 45, "group": 41, "labels": {"objects": {"24:0": "Tiger-Seal"}, "object_keys": {"24:0": "tla.tiger_seal"}}}
 ]
 ```
 
 (Subjects, revisions, amounts, passes and `caused_by` are omitted here;
-`cause`, `rule` and `labels` are optional fields omitted when absent.)
+`cause`, `rule` and `labels` are optional fields omitted when absent, and
+`object_keys`, `stack_keys`, `object_face_keys` and `stack_face_keys` are
+omitted when empty.)
 
 | Field | Meaning |
 |---|---|
 | `seq` | Position on this viewer's track. |
-| `kind` | `cast`, `targeted`, `resolved`, `activated`, `triggered`, `ability_resolved`, `countered`, `passed`, `damage`, `destroyed`, `died`, `exiled`, `token_created`, `pt_changed`, `control_changed`, `counters`, `searched`, `looked` (scry, surveil), `sacrificed`, `drew`, `discarded`, `revealed`, `land_played`, `attack_group`, `blocked`, `turn_started`, `lost`, `life` (gained or lost other than by damage; damage to a player is told only as `damage`). State-based deaths are told as `died` (with `rule`); spell/ability destruction is told as `destroyed`. |
+| `kind` | `cast`, `targeted`, `resolved`, `activated`, `triggered`, `ability_resolved`, `countered`, `passed`, `damage`, `destroyed`, `died`, `exiled`, `token_created`, `pt_changed`, `control_changed`, `counters`, `coin_flipped` (`player`, `results: bool[]`; coalesced across multi-flip effects), `turns_skipped` (`player`, `count`, `scheduled`: `true` when scheduled by a replacement, coalesced across repeat loops, and `false` when executed at a turn boundary), `searched`, `looked` (scry, surveil), `sacrificed`, `drew`, `discarded`, `milled` (cards that reached the graveyard during a keyword mill, grouped by player; reveal-and-put effects narrate as `revealed` with no `milled` line), `revealed`, `mill_skipped` (optional mill dropped under CR 701.17b when the library has fewer cards than the mill count; carries no `rule`), `land_played`, `attack_group`, `blocked`, `turn_started`, `lost`, `life` (gained or lost other than by damage; damage to a player is told only as `damage`), `day_night`. State-based deaths are told as `died` (with `rule`); spell/ability destruction is told as `destroyed`. |
 | `cause` | Optional; omitted when root. The `seq` of the earlier event this one follows from. A move is one of the player-choice kinds (`cast`, `activated`, `land_played`, `attack_group`, `blocked`, `passed`) with no `cause` and no `rule`. |
 | `rule` | Optional; omitted when chosen by a player. The state-based, turn-based, or resolution rule (`illegal_targets`) that did it. |
-| `labels` | Optional; omitted on older recordings or when no object or stack entry is cited. Viewer-safe `PresentationLabels` (`objects`, `stacks`) naming only the objects and stack entries this event mentions, at exact incarnation. |
+| `labels` | Viewer-safe names and definition keys for the exact objects and stack entries cited by this event. Older recordings may omit them. See **Names and definition keys** below. |
 | `group` | The `seq` of the event's root, its move. It is not a turn identifier; `turn_started` events establish turn headings. |
 | `caused_by` | The Command that committed the step, or null. A move by the viewer's seat with a null `caused_by` is automation. |
 | `from_revision`, `to_revision` | The frame revisions the event lies between. |
@@ -2433,13 +2516,25 @@ clones omit it, rollback snapshots preserve it, and it is never hashed or
 exposed to a policy. Academy turns it on at setup; with it off the read
 returns nothing. Every committed `GameEvent` is mirrored into it, and the
 engine notes directly what has no event: an activated ability reaching the
-stack, an ability resolving or leaving the stack, a priority pass, and each
+stack, an ability resolving or leaving the stack, an optional mill skipped for
+a short library, a priority pass, and each
 state-based or turn-based action with its rule. Mana abilities are never
 noted. During stack resolution the sink holds the resolution as its active
 cause and carries it across stabilization until state-based actions finish, so
 state-based actions following a resolution or combat damage inherit that cause
 beside their `rule`; triggers carry the triggering event (or nothing for
-upkeep/delayed triggers).
+upkeep/delayed triggers). The sink reserves a resolution’s `FactId` before
+its children so even silent moves retain their cause across choices. It publishes
+the resolution and withheld facts at the first visible consequence, draw or
+completion. A failed intervening-if check (CR 603.4) discards the pending
+resolution. Simultaneous, death, discard, exile, and graveyard
+departure triggers follow the first matching fact with a line for either
+viewer. For example, Robot Domination appears under its controller's coalesced
+`milled` line. A death uses `sacrificed` in preference to `destroyed` or `died`
+because a finished Saga also appears in the death batch. If no match has a
+line, the first matching fact becomes the cause. Each viewer's projector
+follows untold causes to the nearest visible ancestor, so a return from a
+graveyard to hand can lead back to the resolving spell.
 
 One non-destructive native read per viewer returns a step's facts with the
 per-event `labels` that viewer may read; a hidden-zone move names no card to
@@ -2472,11 +2567,19 @@ mid-step `boards` patches beside `presentation` (outside replay identity) so
 Review draws per-line boards with the same patcher; Watch keeps its own
 acting-viewer transport and stores no person-seat `boards`.
 
-**Names.** Each event's `labels` carry the viewer-safe names for every object
-and stack entry it mentions, at exact incarnation, across live updates,
-reconnect `presentation_tail` and Review. No reader recovers a name
-from text or from a neighbouring frame (frame labels remain only as a fallback
-for older recordings); an object the viewer may not name stays unnamed.
+**Names and definition keys.** Live updates, reconnect `presentation_tail` and
+Review use the event’s `objects` and `stacks` names. Each named ID can appear
+in at most one corresponding key table, even after the subject leaves play.
+
+- `object_keys` and `stack_keys` supply both art and printed face (`of=key`).
+- `object_face_keys` and `stack_face_keys` supply a renamed copy’s printed face.
+  Its art follows its displayed name (`of=object`).
+- Face-down objects omit all keys. Inspection uses no single key for grouped
+  subjects with different definitions.
+
+No reader recovers a name from text
+or from a neighbouring frame (frame labels remain only as a fallback for older
+recordings); an object the viewer may not name stays unnamed.
 
 **Ordering on the live socket.** Sequence-gate the `FrameUpdate`, commit its
 complete `ExperienceFrame`, validate every event against the update's base and

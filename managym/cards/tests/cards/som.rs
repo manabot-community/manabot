@@ -996,3 +996,179 @@ fn genesis_wave_reveals_its_short_library_and_can_put_a_land_onto_the_battlefiel
     assert_eq!(zone_of(&s, instant), Some(ZoneType::Graveyard));
     assert!(!s.game().is_game_over());
 }
+
+/// Galvanic Blast reads metalcraft on resolution: 2 damage below three
+/// artifacts, 4 at three, to any target.
+#[test]
+fn galvanic_blast_deals_four_only_with_three_artifacts() {
+    use crate::support::play::target_opponent;
+    for (artifacts, damage) in [(0, 2), (2, 2), (3, 4)] {
+        let mut s = five_color_setup(&["Galvanic Blast", "Sol Ring"]);
+        for _ in 0..artifacts {
+            s.force_permanent_on_battlefield(0, "Sol Ring");
+        }
+        s.set_player_mana_pool(0, "R");
+        let spell = force_new_card_in_hand(&mut s, 0, "Galvanic Blast");
+        cast_card(&mut s, spell);
+        target_opponent(&mut s);
+        settle(&mut s);
+        s.assert_life(1, 20 - damage);
+    }
+}
+
+#[test]
+fn skithiryx_paid_haste_enables_a_first_turn_infect_attack() {
+    use crate::support::{
+        game::combat_priority_setup,
+        inspect::permanent_of,
+        play::{activate_first, attack_with, cast, pass_until, settle},
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = combat_priority_setup(&["Skithiryx, the Blight Dragon"]);
+    s.set_player_mana_pool(0, "3BB");
+    let spell = cast(&mut s, "Skithiryx, the Blight Dragon");
+    settle(&mut s);
+    let skithiryx = permanent_of(&s, spell).unwrap();
+    s.set_player_mana_pool(0, "B");
+    activate_first(&mut s, skithiryx);
+    settle(&mut s);
+    pass_until(
+        &mut s,
+        managym::agent::action::ActionSpaceKind::DeclareAttacker,
+    );
+    attack_with(&mut s, skithiryx);
+    let mut lethal = s.clone();
+    lethal.game_mut().state.players[1]
+        .counters
+        .change(CounterKind::Poison, 6);
+    lethal.advance_to_active_step(0, StepKind::End);
+    lethal.assert_winner(0);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::End);
+    s.assert_life(1, 20);
+    assert_eq!(
+        s.game().state.players[1].counters.get(CounterKind::Poison),
+        4
+    );
+}
+
+#[test]
+fn skithiryx_regeneration_is_one_shield_and_preserves_counters() {
+    use crate::support::{
+        game::set_counters,
+        inspect::{permanent, tapped},
+        play::{activate_named, cast, settle},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+    let mut s = five_color_setup(&["Skithiryx, the Blight Dragon", "Hero's Downfall"]);
+    let dragon = s.force_permanent_on_battlefield(0, "Skithiryx, the Blight Dragon");
+    set_counters(&mut s, dragon, CounterKind::MinusOneMinusOne, 1);
+    s.set_player_mana_pool(0, "BB");
+    activate_named(&mut s, "Skithiryx, the Blight Dragon", 1);
+    settle(&mut s);
+    for expected in [1, 0] {
+        s.set_player_mana_pool(0, "1BB");
+        cast(&mut s, "Hero's Downfall");
+        assert!(s.choose_target(Target::Permanent(dragon)));
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Skithiryx, the Blight Dragon")
+                .len(),
+            expected
+        );
+        if expected == 1 {
+            assert!(tapped(&s, dragon));
+            assert_eq!(
+                permanent(&s, dragon)
+                    .counters
+                    .get(CounterKind::MinusOneMinusOne),
+                1
+            );
+        }
+    }
+    s.assert_zone_size(0, ZoneType::Graveyard, 3);
+}
+
+#[test]
+fn skithiryx_infect_counters_survive_combat_and_regeneration_heals_lethal_damage() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        inspect::{permanent, tapped},
+        play::{activate_named, attack_with, pass_until},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::permanent::CounterKind};
+    let mut s = combat_priority_setup(&["Skithiryx, the Blight Dragon", "Shivan Dragon"]);
+    let skithiryx = s.force_permanent_on_battlefield(0, "Skithiryx, the Blight Dragon");
+    let blocker = s.force_permanent_on_battlefield(1, "Shivan Dragon");
+    clear_summoning_sickness(&mut s, skithiryx);
+    s.set_player_mana_pool(0, "BB");
+    activate_named(&mut s, "Skithiryx, the Blight Dragon", 1);
+    settle(&mut s);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, skithiryx);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    s.declare_block();
+    s.advance_to_active_step(0, StepKind::End);
+    let defender = permanent(&s, blocker);
+    assert_eq!(defender.damage, 0);
+    assert_eq!(defender.counters.get(CounterKind::MinusOneMinusOne), 4);
+    assert_eq!(permanent(&s, skithiryx).damage, 0);
+    assert!(tapped(&s, skithiryx));
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(
+        permanent(&s, blocker)
+            .counters
+            .get(CounterKind::MinusOneMinusOne),
+        4
+    );
+}
+
+#[test]
+fn skithiryx_damage_still_uses_lifelink_and_can_be_prevented() {
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, combat_priority_setup, move_from_library, until_end_of_turn,
+        },
+        play::{attack_with, cast_card, pass_until},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{
+            card::{Keyword, Keywords},
+            effect::Modification,
+            permanent::CounterKind,
+            zone::ZoneType,
+        },
+    };
+    let mut s = combat_priority_setup(&["Skithiryx, the Blight Dragon", "Darkness"]);
+    let dragon = s.force_permanent_on_battlefield(0, "Skithiryx, the Blight Dragon");
+    clear_summoning_sickness(&mut s, dragon);
+    let darkness = move_from_library(&mut s, 1, "Darkness", ZoneType::Hand);
+    until_end_of_turn(
+        &mut s,
+        dragon,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Lifelink])),
+    );
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, dragon);
+    let mut prevented = s.clone();
+    prevented.set_player_mana_pool(1, "B");
+    prevented.pass_priority();
+    cast_card(&mut prevented, darkness);
+    settle(&mut prevented);
+    prevented.advance_to_active_step(0, StepKind::End);
+    prevented.assert_life(0, 20);
+    assert_eq!(
+        prevented.game().state.players[1]
+            .counters
+            .get(CounterKind::Poison),
+        0
+    );
+
+    s.advance_to_active_step(0, StepKind::End);
+    s.assert_life(0, 24);
+    s.assert_life(1, 20);
+    assert_eq!(
+        s.game().state.players[1].counters.get(CounterKind::Poison),
+        4
+    );
+}

@@ -97,9 +97,8 @@
           },
           "program": [
             {
-              "effect": "OptionalPayment",
-              "cost": {"Mana": "{0}"},
-              "if_paid": [
+              "effect": "May",
+              "effects": [
                 {
                   "effect": "MoveCounters",
                   "from": "This",
@@ -268,13 +267,7 @@
                 "min": 1,
                 "max": 1
               },
-              "effects": [
-                {
-                  "effect": "OptionalPayment",
-                  "cost": {"Mana": "{0}"},
-                  "if_paid": [{"effect": "Destroy", "what": "Target"}]
-                }
-              ]
+              "effects": [{"effect": "May", "effects": [{"effect": "Destroy", "what": "Target"}]}]
             }
           ]
         }

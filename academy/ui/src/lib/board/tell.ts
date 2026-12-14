@@ -1,6 +1,7 @@
+import type { CardRef } from '$lib/card-art';
 /**
  * One browser teller for every Academy view of a `PresentationEvent`: the
- * rail's history, "since your last move", opponent-turn captions and Review.
+ * rail's history, opponent-turn captions and Review.
  *
  * Reads viewer-safe names from `event.labels` first, falling back to retained
  * frame labels only for older recordings whose events carry no `labels`. Card
@@ -16,14 +17,20 @@ import type {
   SubjectRef,
 } from '$lib/types';
 
-export interface Segment {
+export interface LabelRefs {
+  /** Catalog lookup for both art and face, or just the copied face on a renamed object. */
+  ref?: CardRef;
+  faceRef?: CardRef;
+}
+
+export interface Segment extends LabelRefs {
   text: string;
   /** Set when this segment is a card name the viewer can inspect. */
   card: string | null;
   /**
    * The event's objects this name stands for. Inspection reads their text
    * where they are at the shown stop; without subjects (a name-only line, a
-   * departed object, several unlike objects) it shows the name alone and
+   * departed object, several unlike objects) it uses the recorded label and
    * never borrows text from another object of that name.
    */
   subjects?: readonly ObjectRenderId[];
@@ -48,7 +55,7 @@ export interface TellOptions {
   /**
    * `'move'` omits the leading player name on move kinds (used in the history
    * rail where `.who` sits in its own column). `'sentence'` includes it (used
-   * in the recap and captions).
+   * in captions).
    */
   form?: 'move' | 'sentence';
   /** True when indented directly under the spell or ability that caused it. */
@@ -70,6 +77,7 @@ const RULE_WORDS: Record<PresentationRule, string> = {
   zero_defense: 'defense 0',
   legend_rule: 'legend rule',
   unattached_aura: 'Aura had nothing to enchant',
+  role_rule: 'Replaced by a newer Role',
   zero_life: '0 life',
   empty_library: 'drew from an empty library',
   poison: '10 poison counters',
@@ -99,21 +107,38 @@ export function segmentText(parts: readonly Segment[]): string {
 }
 
 const txt = (text: string): Segment => ({ text, card: null });
-const cardSeg = (name: string, subjects?: readonly ObjectRenderId[]): Segment =>
-  (subjects ? { text: name, card: name, subjects } : { text: name, card: name });
-const cardOr = (name: string | null, role: string, subjects?: readonly ObjectRenderId[]): Segment =>
-  (name ? cardSeg(name, subjects) : txt(role));
+const cardSeg = (name: string, subjects?: readonly ObjectRenderId[], refs?: LabelRefs): Segment =>
+  ({ text: name, card: name, ...(subjects && { subjects }), ...refs });
+
+function labelRefs(key?: string, face?: string): LabelRefs {
+  if (key) return { ref: { of: 'key', target: key } };
+  return face ? { faceRef: { of: 'key', target: face } } : {};
+}
+
+function objectRef(event: PresentationEvent | undefined, fallback: PresentationLabels, ids: readonly ObjectRenderId[]): LabelRefs {
+  const labels = event?.labels ?? fallback;
+  const shared = (keys?: Record<string, string>) => {
+    const first = ids[0] && keys?.[objectLabelKey(ids[0])];
+    return first && ids.every(id => keys?.[objectLabelKey(id)] === first) ? first : undefined;
+  };
+  return labelRefs(shared(labels.object_keys), shared(labels.object_face_keys));
+}
+
+function stackRef(event: PresentationEvent | undefined, fallback: PresentationLabels, id: number): LabelRefs {
+  const labels = event?.labels ?? fallback;
+  return labelRefs(labels.stack_keys?.[id], labels.stack_face_keys?.[id]);
+}
 
 /** A token's name as a counted noun. An unnamed token's name already ends in
  * "Token" (CR 111.4: "Ally Token"), so only its display text is inflected and
  * the canonical name stays the inspection target; a named token ("Boo") or an
  * older recorded label ("Ally") takes the noun after it. */
-function tokenNoun(name: string, subjects: readonly ObjectRenderId[]): Segment[] {
+function tokenNoun(name: string, subjects: readonly ObjectRenderId[], refs: LabelRefs): Segment[] {
   const count = subjects.length;
   if (/(^| )Token$/.test(name)) {
-    return [{ ...cardSeg(name, subjects), text: count === 1 ? name : `${name}s` }];
+    return [{ ...cardSeg(name, subjects, refs), text: count === 1 ? name : `${name}s` }];
   }
-  return [cardSeg(name, subjects), txt(count === 1 ? ' token' : ' tokens')];
+  return [cardSeg(name, subjects, refs), txt(count === 1 ? ' token' : ' tokens')];
 }
 
 function joinSegments(items: readonly Segment[]): Segment[] {
@@ -130,21 +155,21 @@ export function playerSide(seat: number, youSeat: number): 'you' | 'opponent' {
 }
 
 export function eventObjectName(
-  event: PresentationEvent,
+  event: PresentationEvent | undefined,
   id: ObjectRenderId,
   fallback: PresentationLabels,
 ): string | null {
   const key = objectLabelKey(id);
-  return event.labels?.objects?.[key] ?? fallback.objects[key] ?? null;
+  return event?.labels?.objects?.[key] ?? fallback.objects[key] ?? null;
 }
 
 export function eventStackName(
-  event: PresentationEvent,
+  event: PresentationEvent | undefined,
   id: number,
   fallback: PresentationLabels,
 ): string | null {
   const key = String(id);
-  return event.labels?.stacks?.[key] ?? fallback.stacks[key] ?? null;
+  return event?.labels?.stacks?.[key] ?? fallback.stacks[key] ?? null;
 }
 
 function subjectName(
@@ -179,15 +204,11 @@ function subjectSegment(
     return txt(name);
   }
   if (subject.kind === 'stack') {
-    const name = event
-      ? eventStackName(event, subject.id, fallback)
-      : (fallback.stacks[String(subject.id)] ?? null);
-    return cardOr(name, capitalize ? 'A spell' : 'a spell');
+    const name = eventStackName(event, subject.id, fallback);
+    return name ? cardSeg(name, undefined, stackRef(event, fallback, subject.id)) : txt(capitalize ? 'A spell' : 'a spell');
   }
-  const name = event
-    ? eventObjectName(event, subject.id, fallback)
-    : (fallback.objects[objectLabelKey(subject.id)] ?? null);
-  return cardOr(name, capitalize ? 'A permanent' : 'a permanent', [subject.id]);
+  const name = eventObjectName(event, subject.id, fallback);
+  return name ? cardSeg(name, [subject.id], objectRef(event, fallback, [subject.id])) : txt(capitalize ? 'A permanent' : 'a permanent');
 }
 
 function targetClause(
@@ -215,11 +236,17 @@ export function tell(
 ): Segment[] {
   const form = options.form ?? 'move';
   const kind = event.kind;
-  const obj = (id: ObjectRenderId, role: string): Segment =>
-    cardOr(eventObjectName(event, id, fallbackLabels), role, [id]);
-  const stackOrObj = (id: ObjectRenderId, stack: number, role: string): Segment => {
+  const obj = (id: ObjectRenderId, role: string): Segment => {
     const name = eventObjectName(event, id, fallbackLabels);
-    return name ? cardSeg(name, [id]) : cardOr(eventStackName(event, stack, fallbackLabels), role);
+    return name ? cardSeg(name, [id], objectRef(event, fallbackLabels, [id])) : txt(role);
+  };
+  const stack = (id: number, role: string, subjects?: readonly ObjectRenderId[]): Segment => {
+    const name = eventStackName(event, id, fallbackLabels);
+    return name ? cardSeg(name, subjects, stackRef(event, fallbackLabels, id)) : txt(role);
+  };
+  const stackOrObj = (id: ObjectRenderId, stackId: number, role: string): Segment => {
+    const source = obj(id, role);
+    return source.card ? source : stack(stackId, role, [id]);
   };
 
   switch (kind.kind) {
@@ -272,25 +299,20 @@ export function tell(
       return [txt('Trigger · '), source, ...targeting];
     }
     case 'resolved': {
-      const spell = cardOr(eventStackName(event, kind.stack, fallbackLabels), 'A spell');
+      const spell = stack(kind.stack, 'A spell');
       return [spell, txt(' resolved')];
     }
     case 'ability_resolved': {
-      const name =
-        eventObjectName(event, kind.source, fallbackLabels)
-        ?? eventStackName(event, kind.stack, fallbackLabels);
       const noun = options.trigger ? 'trigger' : 'ability';
-      return name
-        ? [cardSeg(name), txt(`'s ${noun} resolved`)]
-        : [txt(`An ${noun} resolved`)];
+      const source = stackOrObj(kind.source, kind.stack, `An ${noun}`);
+      return [source, txt(source.card ? `'s ${noun} resolved` : ' resolved')];
     }
     case 'countered': {
-      const name = eventStackName(event, kind.stack, fallbackLabels);
-      const subject: Segment[] = options.trigger
-        ? (name ? [cardSeg(name), txt("'s trigger")] : [txt('A trigger')])
-        : options.ability
-          ? (name ? [cardSeg(name), txt("'s ability")] : [txt('An ability')])
-          : [cardOr(name, 'A spell')];
+      const source = stack(kind.stack, options.trigger ? 'A trigger' : options.ability ? 'An ability' : 'A spell');
+      const subject = [source];
+      if (source.card && (options.trigger || options.ability)) {
+        subject.push(txt(options.trigger ? "'s trigger" : "'s ability"));
+      }
       if (event.rule === 'illegal_targets') {
         return [...subject, txt(' did not resolve'), ...ruleClause(event.rule)];
       }
@@ -327,6 +349,32 @@ export function tell(
       const card = kind.object ? obj(kind.object, 'a card') : txt('a card');
       return [txt(`${who} drew `), card, ...ruleClause(event.rule)];
     }
+    case 'coin_flipped': {
+      const who = subjectName(kind.player, players);
+      const total = kind.results.length;
+      const heads = kind.results.filter(Boolean).length;
+      return [txt(total === 1
+        ? `${who} flipped a coin: ${heads ? 'heads' : 'tails'}`
+        : `${who} flipped ${total} coins: ${heads} heads, ${total - heads} tails`)];
+    }
+    case 'turns_skipped': {
+      const who = subjectName(kind.player, players);
+      const whose = kind.player === players.youSeat ? 'your' : 'their';
+      const turns = kind.count === 1 ? 'turn' : `${kind.count} turns`;
+      return [txt(kind.scheduled
+        ? `${who} will skip ${whose} next ${turns}`
+        : `${who} skipped ${kind.count === 1 ? 'a turn' : turns}`)];
+    }
+    case 'mill_skipped': {
+      const who = subjectName(kind.player, players);
+      const cards = kind.count === 1 ? 'a card' : `${kind.count} cards`;
+      return [txt(`${who} couldn't mill ${cards} · not enough cards in library`)];
+    }
+    case 'milled': {
+      const who = subjectName(kind.player, players);
+      const cards = joinSegments(kind.objects.map(id => obj(id, 'a card')));
+      return [txt(`${who} milled `), ...cards];
+    }
     case 'discarded': {
       const who = subjectName(kind.player, players);
       const cards = joinSegments(kind.objects.map(id => obj(id, 'a card')));
@@ -334,7 +382,7 @@ export function tell(
     }
     case 'revealed': {
       const who = subjectName(kind.player, players);
-      const cards = joinSegments(kind.cards.map(name => cardSeg(name)));
+      const cards = joinSegments(kind.cards.map(name => cardSeg(name, undefined, { ref: { of: 'card', target: name } })));
       return [txt(`${who} revealed `), ...cards];
     }
     case 'searched': {
@@ -366,7 +414,7 @@ export function tell(
       const names = kind.objects.map(id => eventObjectName(event, id, fallbackLabels));
       const first = names[0];
       if (names.length > 1 && first && names.every(name => name === first)) {
-        return [txt(`${who} created ${names.length} `), ...tokenNoun(first, kind.objects)];
+        return [txt(`${who} created ${names.length} `), ...tokenNoun(first, kind.objects, objectRef(event, fallbackLabels, kind.objects))];
       }
       const created: Segment[] = [txt(`${who} created `)];
       names.forEach((name, index) => {
@@ -375,7 +423,7 @@ export function tell(
           created.push(txt('a token'));
           return;
         }
-        created.push(txt(/^[aeiou]/i.test(name) ? 'an ' : 'a '), ...tokenNoun(name, [kind.objects[index]]));
+        created.push(txt(/^[aeiou]/i.test(name) ? 'an ' : 'a '), ...tokenNoun(name, [kind.objects[index]], objectRef(event, fallbackLabels, [kind.objects[index]])));
       });
       return created;
     }

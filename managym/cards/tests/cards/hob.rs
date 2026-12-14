@@ -1,5 +1,6 @@
 //! Beorn's real combat trigger composes with Kellan's independently resolved upgrades.
 use managym::state::ability::DamageKind;
+use managym::state::card::TextSwap;
 use managym::state::card::{DamageRecipient, DamageSource, DamageTransform, ReplacementEffect};
 use managym::state::permission::PlayCost;
 
@@ -1119,7 +1120,7 @@ fn flameshape_cards_are_hidden_and_locked_without_a_wizard() {
     let wizard = permanent_named(&s, "Gandalf, Goblins' Bane");
     let object = s.game().state.permanents[wizard].as_ref().unwrap().object;
     let mut response = s.clone();
-    assert_eq!(top_spell(&response).cast_from, ZoneType::Exile);
+    assert_eq!(top_spell(&response).cast_from, Some(ZoneType::Exile));
     move_card(&mut response, object, ZoneType::Graveyard);
     assert_eq!(
         zone_of(&response, now(&response, strike)),
@@ -2580,12 +2581,14 @@ fn mirkwood_meditator_layers_base_setters_and_modifiers() {
     );
     assert_eq!(s.game().characteristics(meditator).pt(), (4, 7));
     play_land(&mut s, "Island");
-    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    pass_until(&mut s, ActionSpaceKind::Modal);
     let mut decline = s.clone();
-    choose(&mut decline, |a| matches!(a, Action::Decline { .. }));
+    choose(&mut decline, |a| {
+        matches!(a, Action::ChooseMode { mode: 1, .. })
+    });
     settle(&mut decline);
     assert_eq!(decline.game().characteristics(meditator).pt(), (4, 7));
-    choose(&mut s, |a| !matches!(a, Action::Decline { .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
     settle(&mut s);
     assert_eq!(s.game().characteristics(meditator).pt(), (7, 3));
     until_end_of_turn(&mut s, meditator, Modification::pump(0, 2));
@@ -2625,15 +2628,17 @@ fn mirkwood_meditator_lowering_toughness_makes_marked_damage_lethal() {
     assert_eq!(permanent(&s, meditator).damage, 3);
 
     play_land(&mut s, "Island");
-    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    pass_until(&mut s, ActionSpaceKind::Modal);
     let mut decline = s.clone();
-    choose(&mut decline, |a| matches!(a, Action::Decline { .. }));
+    choose(&mut decline, |a| {
+        matches!(a, Action::ChooseMode { mode: 1, .. })
+    });
     settle(&mut decline);
     assert_eq!(permanent(&decline, meditator).damage, 3);
     decline.advance_to_active_step(1, StepKind::Main);
     assert_eq!(permanent(&decline, meditator).damage, 0);
 
-    choose(&mut s, |a| !matches!(a, Action::Decline { .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
     settle(&mut s);
     assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Graveyard));
 }
@@ -4569,7 +4574,7 @@ fn the_eagles_are_coming_adds_kicker_once_before_applying_the_discount() {
         if kicked {
             assert!(s.choose_target(Target::Permanent(other)));
         }
-        assert_eq!(top_spell(&s).kicked, kicked);
+        assert_eq!(top_spell(&s).announced_costs.was_kicked(), kicked);
         assert_eq!(
             top_spell(&s).answers.chosen.len(),
             if kicked { 2 } else { 1 }
@@ -8539,7 +8544,11 @@ fn bilbos_gambit_gift_order_uncounterable_return_and_prohibition() {
         spend_colorless(&mut s);
         assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
         let spell = crate::support::inspect::top_spell(&s);
-        assert_eq!(spell.kicked, promise, "one optional additional cost");
+        assert_eq!(
+            spell.announced_costs.gift_promised().is_some(),
+            promise,
+            "one optional additional cost"
+        );
         assert_eq!(spell.answers.chosen, [Target::StackSpell(ogre)]);
         for player in [0, 1] {
             assert!(s
@@ -8891,7 +8900,7 @@ fn inside_information_disallows_cleave_but_keeps_mandatory_additional_costs() {
     ]);
     s.game_mut().mana_payment[0] = ManaPayment::Auto;
     let hand_fugue = move_from_library(&mut s, 0, "Dread Fugue", ZoneType::Hand);
-    assert!(cast_profiles(&mut s, hand_fugue).contains(&SpellProfile::Cleaved));
+    assert!(cast_profiles(&mut s, hand_fugue).contains(&SpellProfile::Swapped(TextSwap::Cleave)));
     let top = pin_library_top(&mut s, 1, &["Stir Up Trouble", "Dread Fugue"]);
     cast(&mut s, "Inside Information");
     choose_mode(&mut s, 2);
@@ -8910,7 +8919,7 @@ fn inside_information_disallows_cleave_but_keeps_mandatory_additional_costs() {
     assert!(s.choose_target(Target::Permanent(giant)));
     let payment = card_of(&s, ogre);
     select_card(&mut s, payment);
-    assert_eq!(top_spell(&s).cast_from, ZoneType::Exile);
+    assert_eq!(top_spell(&s).cast_from, Some(ZoneType::Exile));
     assert_cast_price(&s, "", 1);
     s.assert_life(0, 19);
     assert!(s.game().state.permanents[ogre].is_none());
@@ -9043,7 +9052,7 @@ fn thranduils_decree_keeps_additional_costs_but_not_another_alternative_or_posit
     colony.set_player_mana_pool(0, "2G");
     cast_card(&mut colony, card);
     choose(&mut colony, |a| matches!(a, Action::PayCost { .. }));
-    assert!(top_spell(&colony).kicked);
+    assert!(top_spell(&colony).announced_costs.was_kicked());
     assert_cast_price(&colony, "2G", 2);
     colony.assert_life(0, 18);
     settle(&mut colony);

@@ -844,6 +844,7 @@ fn retched_wretch_returns_once_and_loses_its_ability() {
     set_counters(&mut s, returned, CounterKind::MinusOneMinusOne, 2);
     s.pass_priority();
     resolve_everything(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
     assert!(s
         .battlefield_permanents_named(0, "Retched Wretch")
         .is_empty());
@@ -1681,13 +1682,13 @@ fn dose_of_dawnglow_blights_outside_your_own_main_phase() {
     use crate::support::game::plant_in_graveyard;
     use managym::flow::turn::StepKind;
 
-    // Your main phase (no blight), your combat (blight 2), the opponent's main (blight 2).
-    for (phase, expected) in [("main", 0), ("combat", 2), ("opponent", 2)] {
+    for (phase, expected) in [("main", 0), ("upkeep", 2), ("combat", 2), ("opponent", 2)] {
         let mut s = five_color_setup(&["Dose of Dawnglow", "Hill Giant", "Serra Angel"]);
-        let giant = s.force_permanent_on_battlefield(0, "Serra Angel");
-        let ogre = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
+        let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
         let dose = force_new_card_in_hand(&mut s, 0, "Dose of Dawnglow");
         match phase {
+            "upkeep" => s.advance_to_active_step(0, StepKind::Upkeep),
             "combat" => s.advance_to_step(StepKind::BeginningOfCombat),
             "opponent" => {
                 s.advance_to_active_step(1, StepKind::Main);
@@ -1702,25 +1703,36 @@ fn dose_of_dawnglow_blights_outside_your_own_main_phase() {
         cast_card(&mut s, dose);
         s.step_action(0); // the graveyard's only creature card
         spend_colorless(&mut s);
+        if expected > 0 {
+            resolve_top(&mut s);
+            let holder = card_of(&s, angel);
+            select_card(&mut s, holder);
+        }
         resolve_everything(&mut s);
-        let blighted = counters_of(&s, giant, CounterKind::MinusOneMinusOne)
-            + crate::support::inspect::permanent_of(&s, ogre)
-                .map_or(0, |id| counters_of(&s, id, CounterKind::MinusOneMinusOne));
-        assert_eq!(blighted, expected, "{phase}");
+        assert!(crate::support::inspect::permanent_of(&s, giant).is_some());
+        assert_eq!(
+            counters_of(&s, angel, CounterKind::MinusOneMinusOne),
+            expected,
+            "{phase}"
+        );
+        let size = 4 - expected;
+        assert_eq!(pt_of(&s, angel), (size, size));
     }
 }
 
 /// Changeling Wayfinder's search is a "may": declining neither searches nor shuffles.
 #[test]
 fn changeling_wayfinder_may_decline_its_search() {
-    use crate::support::play::enter_and_settle;
+    use crate::support::play::{cast, choose_mode, pass_until, settle};
     use managym::state::zone::ZoneType;
 
     let mut s = five_color_setup(&["Changeling Wayfinder", "Forest"]);
     let library = s.zone_size(0, ZoneType::Library);
     let hand = s.zone_size(0, ZoneType::Hand);
-    enter_and_settle(&mut s, "Changeling Wayfinder");
-    // `settle` takes the decline on the optional search.
+    cast(&mut s, "Changeling Wayfinder");
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 1);
+    settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Library), library - 1);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
 }
@@ -2711,7 +2723,7 @@ fn catharsis_cast_from_exile_can_be_evoked() {
     let catharsis = now(&s, catharsis);
     s.set_player_mana_pool(0, "WW");
     cast_card(&mut s, catharsis);
-    assert_eq!(top_spell(&s).cast_from, ZoneType::Exile);
+    assert_eq!(top_spell(&s).cast_from, Some(ZoneType::Exile));
     assert!(s.game().state.players[0].mana_pool.total() == 0);
     resolve_everything(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Kithkin Token").len(), 2);
@@ -5606,6 +5618,28 @@ fn moonshadow_loses_one_counter_per_batch_of_permanent_cards() {
     assert!(s.game().state.pending_triggers.is_empty());
 }
 
+#[test]
+fn moonshadow_counts_death_mill_and_discard_as_three_batches() {
+    let mut s = five_color_setup(&["Moonshadow", "Gray Ogre", "Scarblade Scout"]);
+    let shadow = enter_and_settle(&mut s, "Moonshadow");
+    let shadow = s.game().state.permanent_of(shadow).unwrap();
+    let counters = |s: &Scenario| counters_of(s, shadow, CounterKind::MinusOneMinusOne);
+    let ogre = enter_and_settle(&mut s, "Gray Ogre");
+    move_and_settle(&mut s, ogre, ZoneType::Graveyard);
+    assert_eq!(counters(&s), 5);
+
+    let milled = pin_top(&mut s, &["Gray Ogre", "Gray Ogre"]);
+    enter_and_settle(&mut s, "Scarblade Scout");
+    assert_eq!(counters(&s), 4);
+
+    let discarded = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    move_and_settle(&mut s, discarded, ZoneType::Graveyard);
+    assert_eq!(counters(&s), 3);
+    for card in [ogre, milled[0], milled[1], discarded] {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
+}
+
 /// The card is drawn only if a creature entered under your control this turn,
 /// and not at all when the target is gone (ruling: illegal target).
 #[test]
@@ -5813,6 +5847,17 @@ fn swat_away_is_cheaper_only_while_a_creature_is_attacking_you() {
         s.set_player_mana_pool(0, "UU");
         assert_eq!(castable(&mut s, swat), at_player);
         if at_player {
+            let mut combat = s.clone();
+            let card = card_of(&combat, ogre);
+            cast_card(&mut combat, swat);
+            assert!(combat.choose_target(Target::Permanent(ogre)));
+            resolve_top(&mut combat);
+            assert_eq!(combat.action_space().player, Some(PlayerId(1)));
+            choose_mode(&mut combat, 0);
+            assert_eq!(library_top(&combat, 1), now(&combat, card));
+            combat.advance_to_step(StepKind::End);
+            combat.assert_life(0, 20);
+
             // An attacker that leaves stops attacking you (CR 506.4).
             let object = s.game().state.permanents[ogre].as_ref().unwrap().object;
             move_and_settle(&mut s, object, ZoneType::Graveyard);
@@ -7017,13 +7062,35 @@ fn morningtides_light_exiles_and_returns_creatures_tapped() {
 
 #[test]
 fn morningtides_light_returns_an_opponents_creature_to_its_owner() {
-    let mut s = five_color_setup(&["Morningtide's Light", "Gray Ogre"]);
+    let mut s = five_color_setup(&[
+        "Morningtide's Light",
+        "Gray Ogre",
+        "Hill Giant",
+        "Lightning Bolt",
+    ]);
+    let giant = own(&mut s, "Hill Giant");
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    cast_owned(&mut s, "Morningtide's Light");
-    s.choose_target(Target::Permanent(ogre));
+    let light = force_new_card_in_hand(&mut s, 0, "Morningtide's Light");
+    cast_card(&mut s, light);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
     spend_colorless(&mut s);
     resolve_everything(&mut s);
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    choose_and_pay(&mut s, you());
+    resolve_everything(&mut s);
+    s.assert_life(0, 20);
     resolve_end_step(&mut s);
+    assert_eq!(zone_of(&s, now(&s, light)), Some(ZoneType::Exile));
+    assert!(tapped(
+        &s,
+        s.battlefield_permanents_named(0, "Hill Giant")[0]
+    ));
+    assert!(tapped(
+        &s,
+        s.battlefield_permanents_named(1, "Gray Ogre")[0]
+    ));
     assert_eq!(on_battlefield(&s, 0, "Gray Ogre"), 0);
     assert_eq!(on_battlefield(&s, 1, "Gray Ogre"), 1);
 }
@@ -7331,13 +7398,17 @@ fn kinscaer_sentry_puts_a_creature_into_the_attack() {
 #[test]
 fn lluwen_stacks_a_milled_card_and_grows_worms() {
     let mut s = five_color_setup(&["Lluwen, Imperfect Naturalist", "Hill Giant"]);
+    let other = own(&mut s, "Hill Giant");
     let top = pin_top(&mut s, &["Hill Giant", "Forest", "Forest", "Forest"]);
     let lluwen = enter_battlefield(&mut s, "Lluwen, Imperfect Naturalist");
     to_choice(&mut s);
-    assert_eq!(offered_cards(&s).len(), 4);
+    let offered = offered_cards(&s);
+    assert_eq!(offered.len(), 4);
+    assert!(!offered.contains(&card_of(&s, other)));
+    assert!(top.iter().all(|&id| offered.contains(&now(&s, id))));
     select_card(&mut s, top[0]);
     resolve_everything(&mut s);
-    assert_eq!(card_name(&s, library_top(&s, 0)), "Hill Giant");
+    assert_eq!(library_top(&s, 0), now(&s, top[0]));
 
     clear_summoning_sickness(&mut s, lluwen);
     clear_hand(&mut s, 0);
@@ -7947,7 +8018,7 @@ fn asked_to_conspire(s: &Scenario) -> bool {
         matches!(
             choice,
             PendingChoice::CastCostChoice {
-                step: CastChoiceStep::Conspire,
+                step: CastChoiceStep::Conspire(_),
                 ..
             }
         )
@@ -7978,18 +8049,110 @@ fn conspire_a_bolt(creatures: &[&str], schemes: usize, pay: usize) -> (Scenario,
         choose(&mut s, |a| matches!(a, Action::Decline { .. }));
     }
     target_opponent(&mut s);
-    // The taps are chosen as the cost is paid.
-    for _ in 0..8 {
+    choose_conspire_taps(&mut s, pay);
+    (s, creatures)
+}
+
+fn choose_conspire_taps(s: &mut Scenario, instances: usize) {
+    for _ in 0..2 * instances {
         if s.game().pending_choice.is_none() {
             break;
         }
-        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        choose(s, |a| matches!(a, Action::SelectCard { .. }));
     }
-    (s, creatures)
 }
 
 fn tapped_count(s: &Scenario, creatures: &[PermanentId]) -> usize {
     creatures.iter().filter(|&&id| tapped(s, id)).count()
+}
+
+#[test]
+fn raiding_schemes_must_still_grant_the_paid_conspire_after_bargain() {
+    for other in ["Weaponize the Monsters", "Raiding Schemes"] {
+        let mut s = five_color_unfunded_setup(&[
+            "Archon's Glory",
+            "Savannah Lions",
+            "Raiding Schemes",
+            other,
+        ]);
+        let paid = s.force_permanent_on_battlefield(0, "Raiding Schemes");
+        let spare = s.force_permanent_on_battlefield(0, other);
+        let lions = [(); 2].map(|_| s.force_permanent_on_battlefield(0, "Savannah Lions"));
+        let glory = force_new_card_in_hand(&mut s, 0, "Archon's Glory");
+        s.set_player_mana_pool(0, "W");
+        cast_card(&mut s, glory);
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        assert!(asked_to_conspire(&s));
+        let source = format!("Raiding Schemes #{}", object_public_id(&s, paid));
+        assert!(s
+            .game()
+            .decision_context(PlayerId(0))
+            .unwrap()
+            .instruction
+            .contains(&source));
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        assert!(s.choose_target(Target::Permanent(lions[0])));
+        let grantor = card_of(&s, paid);
+        for sacrifice in [paid, spare] {
+            let chosen = card_of(&s, sacrifice);
+            s.clone().assert_exact_restore(|line| {
+                assert!(offer_labels(line)
+                    .iter()
+                    .any(|label| label.contains(&source)));
+                select_card(line, chosen);
+                choose_conspire_taps(line, 1);
+                assert_eq!(tapped_count(line, &lions), 2);
+                if sacrifice == paid {
+                    assert_eq!(line.game().state.stack_objects.len(), 1);
+                    settle(line);
+                    assert_eq!(line.game().characteristics(lions[0]).power, 4);
+                } else {
+                    assert_eq!(line.game().state.stack_objects.len(), 2);
+                    move_and_settle(line, grantor, ZoneType::Graveyard);
+                    assert_eq!(line.game().characteristics(lions[0]).power, 6);
+                }
+            });
+        }
+    }
+}
+
+#[test]
+fn raiding_schemes_decline_first_pay_second_and_sacrifice_for_deadly_dispute() {
+    let mut s = five_color_unfunded_setup(&["Deadly Dispute", "Raiding Schemes", "Typhoid Rats"]);
+    let [first, second] = [(); 2].map(|_| s.force_permanent_on_battlefield(0, "Raiding Schemes"));
+    for source in [first, second] {
+        until_end_of_turn(
+            &mut s,
+            source,
+            Modification::AddTypes(vec![managym::state::card::CardType::Artifact]),
+        );
+    }
+    let creatures = [(); 2].map(|_| s.force_permanent_on_battlefield(0, "Typhoid Rats"));
+    let spell = force_new_card_in_hand(&mut s, 0, "Deadly Dispute");
+    s.set_player_mana_pool(0, "BB");
+    cast_card(&mut s, spell);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    let source = format!("Raiding Schemes #{}", object_public_id(&s, second));
+    assert!(s
+        .game()
+        .decision_context(PlayerId(0))
+        .unwrap()
+        .instruction
+        .contains(&source));
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    assert!(offer_labels(&s).contains(&format!("Sacrifice {source} (loses paid conspire)")));
+    for sacrifice in [first, second] {
+        let chosen = card_of(&s, sacrifice);
+        s.clone().assert_exact_restore(|line| {
+            select_card(line, chosen);
+            choose_conspire_taps(line, 1);
+            assert_eq!(tapped_count(line, &creatures), 2);
+            assert_eq!(
+                line.game().state.stack_objects.len(),
+                if sacrifice == second { 1 } else { 2 }
+            );
+        });
+    }
 }
 
 #[test]
@@ -8016,6 +8179,38 @@ fn raiding_schemes_conspire_needs_two_creatures_sharing_a_color() {
         assert_eq!(tapped_count(&s, &creatures), 0);
         resolve_everything_keeping_targets(&mut s);
         assert_eq!(s.game().state.players[1].life, 17);
+    }
+}
+
+/// A colorless noncreature spell shares no color with anything (CR 702.78a), until
+/// Painter's Servant makes it the chosen color (CR 105.2) and the Ogre and
+/// Giant, both red, can conspire it.
+#[test]
+fn raiding_schemes_conspires_a_colorless_spell_only_once_painted() {
+    use managym::state::{mana::Color, permanent::ValueChoice};
+    for painted in [false, true] {
+        let mut s = five_color_unfunded_setup(&[
+            "Raiding Schemes",
+            "Painter's Servant",
+            "Sol Ring",
+            "Gray Ogre",
+            "Hill Giant",
+        ]);
+        s.force_permanent_on_battlefield(0, "Raiding Schemes");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Hill Giant");
+        if painted {
+            let servant = s.force_permanent_on_battlefield(0, "Painter's Servant");
+            s.game_mut().state.permanents[servant]
+                .as_mut()
+                .unwrap()
+                .chosen = Some(std::sync::Arc::new(ValueChoice::Color(Color::Red)));
+            s.game_mut().scenario_refresh_priority().unwrap();
+        }
+        let spell = force_new_card_in_hand(&mut s, 0, "Sol Ring");
+        s.set_player_mana_pool(0, "1");
+        cast_card(&mut s, spell);
+        assert_eq!(asked_to_conspire(&s), painted, "painted = {painted}");
     }
 }
 
@@ -9200,24 +9395,40 @@ fn end_blaze_epiphany_exiles_cards_equal_to_the_dead_creatures_power() {
 /// instant exiled this way is castable by you with any mana.
 #[test]
 fn taster_of_wares_takes_a_revealed_instant() {
-    let mut s = five_color_setup(&["Taster of Wares", "Lightning Bolt", "Hill Giant"]);
+    let mut s = five_color_setup(&[
+        "Taster of Wares",
+        "Lightning Bolt",
+        "Hill Giant",
+        "Raging Goblin",
+    ]);
+    own(&mut s, "Raging Goblin");
+    own(&mut s, "Raging Goblin");
     clear_hand(&mut s, 1);
     let bolt_card = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
-    force_new_card_in_hand(&mut s, 1, "Hill Giant");
+    let giant = force_new_card_in_hand(&mut s, 1, "Hill Giant");
+    let forest = force_new_card_in_hand(&mut s, 1, "Forest");
+    let hidden = force_new_card_in_hand(&mut s, 1, "Swamp");
     enter_until_target(&mut s, "Taster of Wares");
     target_opponent(&mut s);
     resolve_top(&mut s);
     assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    select_card(&mut s, giant);
     select_card(&mut s, bolt_card);
+    select_card(&mut s, forest);
     assert_eq!(s.action_space().player, Some(PlayerId(0)));
-    assert_eq!(offered_cards(&s), vec![bolt_card]);
+    let revealed = offered_cards(&s);
+    assert_eq!(revealed.len(), 3);
+    assert!(!revealed.contains(&hidden));
     select_card(&mut s, bolt_card);
     resolve_everything(&mut s);
     let exiled = now(&s, bolt_card);
     assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
     s.set_player_mana_pool(0, "G");
     s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(can_cast(&s, exiled), "green mana pays the red cost");
+    cast_card(&mut s, exiled);
+    target_opponent(&mut s);
+    resolve_everything(&mut s);
+    s.assert_life(1, 17);
 }
 
 #[test]
@@ -9270,6 +9481,28 @@ fn dawnhand_dissident_casts_only_your_exiled_creatures_for_counters() {
     resolve_everything(&mut s);
     assert_eq!(battlefield_count(&s, 0, "Savannah Lions"), 1);
     assert_eq!(counters_of(&s, wall, CounterKind::MinusOneMinusOne), 1);
+}
+
+#[test]
+fn maralen_casts_the_creature_face_of_an_exiled_modal_double_faced_card() {
+    let mut s = five_color_unfunded_setup(&[
+        "Maralen, Fae Ascendant",
+        "Llanowar Elves",
+        "Glasspool Mimic",
+    ]);
+    own(&mut s, "Maralen, Fae Ascendant");
+    let elf = own(&mut s, "Llanowar Elves");
+    let top = pin_library_top(&mut s, 1, &["Glasspool Mimic", "Forest"]);
+    enter_until_target(&mut s, "Llanowar Elves");
+    target_opponent(&mut s);
+    resolve_everything(&mut s);
+    let mimic = now(&s, top[0]);
+    assert_eq!(zone_of(&s, mimic), Some(ZoneType::Exile));
+    cast_card(&mut s, mimic);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(elf)));
+    resolve_everything(&mut s);
+    assert_eq!(battlefield_count(&s, 0, "Llanowar Elves"), 3);
 }
 
 #[test]
@@ -9594,7 +9827,7 @@ fn spinerock_tyrant_copy_and_original_both_gain_wither() {
     assert!(s.choose_target(Target::Permanent(mine)));
     pay_rest(&mut s);
     resolve_top(&mut s);
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
     assert!(
         s.choose_target(Target::Permanent(theirs)),
         "{:?}",
@@ -10591,7 +10824,7 @@ fn spinerock_tyrant_copy_may_keep_the_target() {
     target_opponent(&mut s);
     pay_rest(&mut s);
     resolve_top(&mut s);
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
     choose(&mut s, |a| matches!(a, Action::Decline { .. }));
     resolve_everything(&mut s);
     assert_eq!(s.game().state.players[1].life, 14);
@@ -10917,12 +11150,12 @@ fn spinerock_tyrant_copies_a_countered_spell_with_wither() {
     // Counterspell has a single target too: decline that trigger, then
     // resolve the counter.
     resolve_top(&mut s);
-    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    choose_mode(&mut s, 1);
     resolve_top(&mut s);
     let bolt = now(&s, bolt);
     assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
     resolve_top(&mut s);
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
     choose(&mut s, |a| matches!(a, Action::Decline { .. }));
     resolve_everything(&mut s);
     assert_eq!(counters_of(&s, theirs, CounterKind::MinusOneMinusOne), 3);

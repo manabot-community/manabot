@@ -63,6 +63,8 @@ pub struct PendingTrigger {
     /// Whether this occurrence can find its source's departure arrival (CR 400.7e, f).
     pub follows_departure: bool,
     pub triggering_amount: i32,
+    /// Modes chosen for the spell that fired a cast trigger (CR 700.2d); 0 unless it is modal.
+    pub triggering_modes: u8,
     /// Exact subjects captured at delayed-trigger creation, independent of event context.
     pub remembered: Vec<ObjectBinding>,
     /// `None` for a player's inherent ability (CR 702.179d), which has no source object.
@@ -82,8 +84,7 @@ pub struct PendingTrigger {
     /// The player the triggering event names ("they": the caster of the
     /// triggering spell), separate from its context object.
     pub player: Option<PlayerId>,
-    /// Kicker choice carried by the triggering source's spell.
-    pub kicked: bool,
+    pub announced_costs: crate::state::stack_object::AnnouncedCosts,
     /// The ability's X: for an entering permanent's own trigger, the X of
     /// the spell that became it (CR 107.3m); for a counters or per-creature
     /// combat damage trigger, its event's amount ("that many"); otherwise 0.
@@ -291,7 +292,8 @@ impl PendingTrigger {
             player: None,
             attacker: None,
             triggering_amount: 0,
-            kicked: false,
+            triggering_modes: 0,
+            announced_costs: Default::default(),
             x: 0,
             spent: Default::default(),
         }
@@ -362,11 +364,14 @@ impl serde::Serialize for PendingTrigger {
         if self.player.is_some() {
             map.serialize_entry("player", &self.player)?;
         }
-        if self.kicked {
-            map.serialize_entry("kicked", &true)?;
+        if !self.announced_costs.is_empty() {
+            map.serialize_entry("announced_costs", &self.announced_costs)?;
         }
         if self.triggering_amount != 0 {
             map.serialize_entry("triggering_amount", &self.triggering_amount)?;
+        }
+        if self.triggering_modes != 0 {
+            map.serialize_entry("triggering_modes", &self.triggering_modes)?;
         }
         if self.x != 0 {
             map.serialize_entry("x", &self.x)?;

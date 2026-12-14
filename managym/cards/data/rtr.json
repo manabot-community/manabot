@@ -51,6 +51,50 @@
     "text_box": "Lands you control have \"{T}: Add one mana of any color.\"\n{T}: Add one mana of any color."
   },
   {
+    "key": "rtr.cyclonic_rift",
+    "scryfall_id": "205c4689-8b02-4d40-9274-3c1fcafa8b82",
+    "name": "Cyclonic Rift",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "alternative_costs": [{"Overload": "{6}{U}"}],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "whose": {"controlled_by": "Opponent"},
+          "none_of": [{"card_type": "Land"}]
+        },
+        "to": "Hand"
+      }
+    ],
+    "inset": {
+      "Overload": {
+        "name": "Cyclonic Rift",
+        "mana_cost": "{1}{U}",
+        "types": ["Instant"],
+        "alternative_costs": [{"Overload": "{6}{U}"}],
+        "spell_effects": [
+          {
+            "effect": "Move",
+            "what": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "none_of": [{"card_type": "Land"}]
+              }
+            },
+            "to": "Hand"
+          }
+        ],
+        "text_box": "Return target nonland permanent you don't control to its owner's hand.\nOverload {6}{U} (You may cast this spell for its overload cost. If you do, change \"target\" in its text to \"each.\")"
+      }
+    },
+    "text_box": "Return target nonland permanent you don't control to its owner's hand.\nOverload {6}{U} (You may cast this spell for its overload cost. If you do, change \"target\" in its text to \"each.\")"
+  },
+  {
     "key": "rtr.desecration_demon",
     "scryfall_id": "8242fade-754c-4404-b3fb-f3cccf84b3b6",
     "name": "Desecration Demon",
@@ -205,6 +249,35 @@
     "text_box": "This land enters tapped.\n{T}: Add {B} or {R}."
   },
   {
+    "key": "rtr.rest_in_peace",
+    "scryfall_id": "37c2b1d1-faa0-40fd-82f4-216604ce7635",
+    "name": "Rest in Peace",
+    "mana_cost": "{1}{W}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Move",
+              "what": {"select": "Each", "clause": {"zones": ["Graveyard"]}},
+              "to": "Exile"
+            }
+          ]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "GraveyardInstead",
+        "what": {"Matching": {"include_tokens": true}},
+        "to": "Exile"
+      }
+    ],
+    "text_box": "When this enchantment enters, exile all graveyards.\nIf a card or token would be put into a graveyard from anywhere, exile it instead."
+  },
+  {
     "key": "rtr.rogues_passage",
     "scryfall_id": "f416e36a-15cb-43c8-b27f-82f65a95ddef",
     "name": "Rogue's Passage",
@@ -249,5 +322,39 @@
     ],
     "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
     "text_box": "This land enters tapped.\n{T}: Add {G} or {W}."
+  },
+  {
+    "key": "rtr.sundering_growth",
+    "scryfall_id": "14d5048e-cb76-48c4-8a95-70dcc14775f6",
+    "name": "Sundering Growth",
+    "mana_cost": "{G/W}{G/W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Artifact", "Enchantment"]
+        }
+      },
+      {
+        "effect": "SelectCards",
+        "from": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "token": true,
+            "card_type": "Creature"
+          }
+        },
+        "predicate": {"card_type": "Creature"},
+        "min": 1,
+        "max": 1,
+        "effects": [{"effect": "CreateTokenCopy", "of": "Selected"}]
+      }
+    ],
+    "text_box": "Destroy target artifact or enchantment, then populate. (Create a token that's a copy of a creature token you control.)"
   }
 ]

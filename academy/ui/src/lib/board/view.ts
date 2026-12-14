@@ -23,7 +23,7 @@ import type {
   SideboardCard,
   StackEntryView,
 } from '$lib/types';
-import { badgesOf } from './badges';
+import { badgesOf, colorReading } from './badges';
 import { subjectNamer } from './recent';
 
 // ———————————————————————————————————————— Types
@@ -83,11 +83,8 @@ export interface HandItem {
 export interface StackItem {
   entry: StackEntryView;
   card: CardState | null;
-  /** An ability's source while the viewer can see that exact appearance
-   *  (on the battlefield, or a card in a graveyard, exile or the command
-   *  zone): what the row focuses, previews and pictures. It stays drawn in
-   *  its own zone with its own offers. A spell, or an ability whose source
-   *  has left, has none. */
+  /** The exact visible source the ability row previews. Its own offers
+   *  stay in its zone, including when revealed in hand. */
   source: PermanentState | CardState | null;
   /** What the entry targets, named from the projection that draws the row
    *  ("you", a player, a permanent or another entry), so a replayed stop
@@ -191,7 +188,7 @@ function askedObjects(buttons: PlacedOffer[], frame: ExperienceFrame): Set<numbe
 /** Every card this viewer can see off the battlefield, by zone, then the
  *  cards it may inspect elsewhere (a library top it may play, a controlled
  *  opponent's hand). */
-export function inspectableCards(players: PlayerState[]): CardState[] {
+export function inspectableCards(players: readonly PlayerState[]): CardState[] {
   return players.flatMap(player => [
     ...player.hand, ...player.graveyard, ...player.exile, ...(player.command ?? []), ...player.stack, ...(player.inspected ?? []),
   ]);
@@ -262,7 +259,7 @@ function isLand(permanent: PermanentState): boolean {
 function pileKey(item: PermanentItem): string {
   const p = item.permanent;
   if (item.paid || item.enchanting || item.attached.length || p.attacking || p.first_strike_participant || p.blocking !== undefined || p.effects?.length || p.copy_of) return `#${p.id}`;
-  return JSON.stringify([p.name, p.controller_id, p.power, p.toughness, p.face_down ?? false,
+  return JSON.stringify([p.name, p.definition_key, p.controller_id, p.power, p.toughness, p.face_down ?? false,
     p.summoning_sick, p.printed_loyalty ?? null, badgesOf(p),
     item.offers.map(placed => placed.offer.label)]);
 }
@@ -382,22 +379,20 @@ function spellCard(entry: StackEntryView, entries: readonly StackEntryView[], ca
 /** What an ability's source may be, by drawn id; built at most once per projection. */
 interface SourceIndex {
   permanents: ReadonlyMap<number, PermanentState>;
-  /** Cards in a graveyard, exile or the command zone, and spells on the stack. */
   cards: ReadonlyMap<number, CardState>;
 }
 
 function sourceIndex(players: readonly PlayerState[]): SourceIndex {
   return {
     permanents: new Map(players.flatMap(player => player.battlefield.map(permanent => [permanent.id, permanent] as const))),
-    cards: new Map(players.flatMap(player => [...player.graveyard, ...player.exile, ...(player.command ?? []), ...player.stack]
-      .map(card => [card.id, card] as const))),
+    cards: new Map(inspectableCards(players).map(card => [card.id, card])),
   };
 }
 
 /**
  * An ability's source while the viewer can see that exact appearance: a
  * permanent, a spell on the stack (a cast trigger, cascade), or a card in a
- * graveyard, exile or the command zone. New frames name it by
+ * hand, graveyard, exile or the command zone. New frames name it by
  * `source_object`, which the projection drops once the source has changed
  * zones (CR 400.7); a card keeps its id across zones, so only a permanent is
  * joined by `source_permanent`, the id no later appearance takes.
@@ -469,7 +464,15 @@ export function possessive(name: string): string {
 
 /** Stack badges for prepare-spell identity and how the spell was cast. */
 export function stackProvenance(entry: StackEntryView, sneakDefender?: string): string[] {
-  return [entry.sneak_defender && (sneakDefender ? `sneak → ${sneakDefender}` : 'sneak'), entry.from_prepared && 'prepare spell', entry.flashback && 'flashback', entry.cast_with === 'Harmonize' && 'harmonize', entry.cast_with === 'BeamMeUp' && 'beam me up', entry.chosen_creature_type && `chosen ${entry.chosen_creature_type}`].filter((tag): tag is string => Boolean(tag));
+  return [
+    entry.sneak_defender && (sneakDefender ? `sneak → ${sneakDefender}` : 'sneak'),
+    entry.from_prepared && 'prepare spell',
+    entry.flashback && 'flashback',
+    entry.cast_with === 'Harmonize' && 'harmonize',
+    entry.cast_with === 'BeamMeUp' && 'beam me up',
+    entry.chosen_creature_type && `chosen ${entry.chosen_creature_type}`,
+    entry.colors?.length && colorReading(entry.colors, entry.color_sources, 'stack'),
+  ].filter((tag): tag is string => Boolean(tag));
 }
 
 /**
@@ -587,8 +590,12 @@ export function boardView(frame: ExperienceFrame, players: PlayerNames): BoardVi
   };
 
   // What the pending cost has already taken, by the object as it is now.
-  const paid = new Map((frame.projection.decision_context?.paid ?? [])
-    .flatMap(entry => (entry.object ? [[entry.object.display_id, entry.phrase] as const] : [])));
+  const paid = new Map<number, string>();
+  for (const { object, phrase } of frame.projection.decision_context?.paid ?? []) {
+    if (!object) continue;
+    const previous = paid.get(object.display_id);
+    paid.set(object.display_id, previous === undefined ? phrase : `${previous}; ${phrase}`);
+  }
   const items = attachedItems(seats, players, agent, offersAt, paid);
   const stack = stackItems(frame, players, offersAt);
   const onStack = new Set(stack.map(item => item.card?.id));

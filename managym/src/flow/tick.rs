@@ -11,7 +11,7 @@ use crate::{
         event::{BlockAssignment, BlockerStatus, GameEvent},
         game::{Game, GameOutcome},
         priority::LoopSample,
-        proposed_event::EventBinding,
+        proposed_event::{EventBinding, ProposedEvent},
         turn::{PhaseKind, StepKind, TurnSkips, TurnState, PHASE_STEPS},
     },
     state::{
@@ -111,11 +111,7 @@ impl Game {
             .decision_epoch
             .checked_add(1)
             .expect("decision epoch exhausted");
-        action_space.player = action_space
-            .actions
-            .first()
-            .map(|action| action.player())
-            .map(|player| self.decision_controller(player));
+        action_space.player = self.action_space_chooser(&action_space);
         self.remember_player_information(self.state.suspended_decision.is_some());
         let aliases = if action_space.kind == ActionSpaceKind::GameOver {
             None
@@ -276,6 +272,9 @@ impl Game {
             // CR 514.3a: repeat cleanup after its priority round finishes.
             self.state.repeat_cleanup_step();
         } else {
+            if step == StepKind::Cleanup && self.resolve_extra_turn_skips() {
+                return self.suspended_decision_action_space();
+            }
             self.advance_to_next_step();
         }
 
@@ -291,6 +290,43 @@ impl Game {
         };
         self.on_step_end(step);
         self.state.start_cleanup();
+    }
+
+    /// CR 616.1. Leave the turn queued while its player chooses a replacement.
+    /// Resume at the end of cleanup after the batch commits the chosen skip.
+    fn resolve_extra_turn_skips(&mut self) -> bool {
+        while let Some(turn) = self.state.turn.extra_turns.last() {
+            let player = turn.player;
+            let owed =
+                self.state.effects.has_replacement() && self.record_skips(player, Skipped::Turn);
+            match (owed, self.skips(player, Skipped::ExtraTurn)) {
+                (false, false) => break,
+                (true, true) => {
+                    let mut frame = EffectFrame::new(player, Vec::new());
+                    frame.batch = Some(self.event_batch(
+                        EventBinding::None,
+                        [ProposedEvent::BeginExtraTurn { player }],
+                    ));
+                    frame.completion = FrameCompletion::Continue;
+                    self.run_frame(frame);
+                    if self.state.suspended_decision.is_some() {
+                        return true;
+                    }
+                }
+                _ => {
+                    self.skip_extra_turn(player);
+                    if owed {
+                        self.spend_turn_skips(player, 1);
+                    }
+                }
+            }
+        }
+        false
+    }
+
+    pub(super) fn skip_extra_turn(&mut self, player: PlayerId) {
+        self.state.pop_extra_turn();
+        self.presentation_turn_skipped(player, false);
     }
 
     /// A skipped step has no turn-based actions, triggers or priority.
@@ -320,14 +356,15 @@ impl Game {
             [0; 2]
         };
         let mut skips = TurnSkips {
-            extra_turns: if self.state.turn.extra_turns.is_empty() {
-                [false; 2]
-            } else {
-                seats.map(|player| self.skips(player, Skipped::ExtraTurn))
-            },
             next_turns: owed,
+            skipped: self.presentation.as_ref().map(|_| Vec::new()),
         };
         self.state.advance_step_from(step, &mut skips);
+        if let Some(order) = skips.skipped {
+            for player in order {
+                self.presentation_turn_skipped(player, false);
+            }
+        }
         for player in seats {
             let spent = owed[player.0] - skips.next_turns[player.0];
             self.spend_turn_skips(player, spent);
@@ -423,9 +460,10 @@ impl Game {
             self.queue_suspend_upkeep();
         }
         match step {
+            StepKind::Untap => self.begin_untap_step(active),
             StepKind::BeginningOfCombat => {
                 // CR 507.1 — Beginning of combat creates/refreshes combat state.
-                self.state.combat = Some(Box::default());
+                self.state.begin_combat();
             }
             StepKind::DeclareAttackers => {
                 // CR 508.1 — Active player declares attackers.
@@ -445,17 +483,29 @@ impl Game {
         }
     }
 
+    fn begin_untap_step(&mut self, active: PlayerId) {
+        // "Until your next turn" ends as the turn begins. Reconcile daybound
+        // and nightbound permanents as they phase in (CR 502.1), then process
+        // their transform events before the day/night check can turn them
+        // back (CR 502.2, 603.2).
+        self.end_until_your_next_turn_effects(active);
+        self.refresh_control();
+        self.presentation_cut();
+        self.phase_in(active);
+        self.sync_day_night();
+        self.process_game_events();
+        self.check_day_night_at_untap();
+        self.mark_permanents_not_summoning_sick(active);
+    }
+
     fn on_step_end(&mut self, step: StepKind) {
         // CR 106.4 — Unspent mana empties at the end of each step and phase,
         // respecting classes that survive until end of combat or end of turn.
         self.clear_mana_pools(step);
         if step == StepKind::EndOfCombat {
             // CR 511.3 — Creatures stop being attacking as combat ends.
-            for permanent in self.state.permanents.iter_mut().flatten() {
-                permanent.attacking = false;
-            }
             self.finish_combat_capture();
-            self.state.combat = None;
+            self.state.finish_combat();
             self.end_combat_effects();
         }
         self.remember_player_information(false);
@@ -493,22 +543,13 @@ impl Game {
     ) -> Option<ActionSpace> {
         match step {
             StepKind::Untap => {
-                // CR 502.2 — Active player untaps permanents they control.
-                // "Until your next turn" ends as the turn begins, and their
-                // phased-out permanents phase in first (CR 502.1), before
-                // the day/night check (CR 502.2). A daybound or nightbound
-                // permanent phasing in is reconciled before that check, and
-                // its turning over is matched against the face it turned to
-                // before the check can turn it back (CR 603.2).
                 let active = self.active_player();
-                self.end_until_your_next_turn_effects(active);
-                self.refresh_control();
-                self.presentation_cut();
-                self.phase_in(active);
-                self.sync_day_night();
-                self.process_game_events();
-                self.check_day_night_at_untap();
-                self.mark_permanents_not_summoning_sick(active);
+                // CR 502.3 — Each choice not to untap comes before the
+                // permanents untap, one question at a time: either answer
+                // takes that permanent out of the next round of questions.
+                if let Some(space) = self.ask_next_may_not_untap(active) {
+                    return Some(space);
+                }
                 self.untap_all_permanents(active);
                 self.end_controllers_next_untap_step(active);
                 self.untap_during_other_untap_steps(active);
@@ -521,17 +562,15 @@ impl Game {
                 let events = self
                     .layer_views(self.iter_battlefield_permanents(active))
                     .filter(|(_, view)| view.final_chapter().is_some())
-                    .map(
-                        |(id, _)| crate::flow::proposed_event::ProposedEvent::CounterChange {
-                            provenance: crate::flow::proposed_event::CounterProvenance::new(
-                                crate::flow::proposed_event::EventCause::TurnAction,
-                            ),
-                            target: self.permanent_object(id).expect("battlefield"),
-                            kind: CounterKind::Lore,
-                            delta: 1,
-                            by: Some(active),
-                        },
-                    );
+                    .map(|(id, _)| ProposedEvent::CounterChange {
+                        provenance: crate::flow::proposed_event::CounterProvenance::new(
+                            crate::flow::proposed_event::EventCause::TurnAction,
+                        ),
+                        target: self.permanent_object(id).expect("battlefield"),
+                        kind: CounterKind::Lore,
+                        delta: 1,
+                        by: Some(active),
+                    });
                 let mut frame = crate::flow::decision::EffectFrame::new(active, Vec::new());
                 frame.batch = Some(self.event_batch(EventBinding::None, events));
                 frame.completion = crate::flow::decision::FrameCompletion::Continue;
@@ -825,14 +864,12 @@ impl Game {
 
             let player = self.state.priority.holder;
             self.capture_priority_mana(player);
-            let space = self.priority_action_space(player);
-            if self.skip_trivial && space.actions.len() == 1 {
-                self.skipped_priority_passes += 1;
-                self.pass_priority(player);
-                continue;
+            let actions = self.priority_actions(player, self.skip_trivial);
+            if !actions.is_empty() {
+                return Some(ActionSpace::priority(player, actions));
             }
-
-            return Some(space);
+            self.skipped_priority_passes += 1;
+            self.pass_priority(player);
         }
     }
 
@@ -851,16 +888,7 @@ impl Game {
             .loop_watch
             .take()
             .unwrap_or_default();
-        let looped = watch.repeats(|| {
-            let seats = [PlayerId(0), PlayerId(1)];
-            LoopSample {
-                fingerprint: self.state.loop_fingerprint(),
-                life: seats.map(|seat| self.state.players[seat.0].life),
-                poison: seats
-                    .map(|seat| self.state.players[seat.0].counters.get(CounterKind::Poison)),
-                can_lose: seats.map(|seat| !self.protected_from_loss(seat)),
-            }
-        });
+        let looped = watch.repeats(|| self.mandatory_loop_sample(self.state.loop_fingerprint()));
         self.state.priority_mut().loop_watch = Some(watch);
         if looped {
             self.finish_game(GameOutcome::Draw {
@@ -868,5 +896,15 @@ impl Game {
             });
         }
         looped
+    }
+
+    pub(super) fn mandatory_loop_sample(&self, fingerprint: u64) -> LoopSample {
+        let seats = [PlayerId(0), PlayerId(1)];
+        LoopSample {
+            fingerprint,
+            life: seats.map(|seat| self.state.players[seat.0].life),
+            poison: seats.map(|seat| self.state.players[seat.0].counters.get(CounterKind::Poison)),
+            can_lose: seats.map(|seat| !self.protected_from_loss(seat)),
+        }
     }
 }

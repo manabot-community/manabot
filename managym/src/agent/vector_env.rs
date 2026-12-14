@@ -247,6 +247,14 @@ pub struct SlotRanges {
 }
 
 impl SlotRanges {
+    fn new(slots: usize, threads: usize) -> Self {
+        Self {
+            threads,
+            width: slots / threads,
+            wider: slots % threads,
+        }
+    }
+
     #[cfg(feature = "python")]
     pub fn partitions(self) -> usize {
         self.threads
@@ -711,11 +719,7 @@ impl VectorEnv {
     }
 
     pub fn slot_ranges(&self) -> SlotRanges {
-        SlotRanges {
-            threads: self.threads,
-            width: self.len() / self.threads,
-            wider: self.len() % self.threads,
-        }
+        SlotRanges::new(self.len(), self.threads)
     }
 
     /// Override the reset stride before dealing the first vector roots.
@@ -937,6 +941,50 @@ impl VectorEnv {
                 Ok(Some(env.scene(count, card_frames)))
             },
         )
+    }
+
+    #[cfg(feature = "python")]
+    #[doc(hidden)]
+    pub fn scene_rows_for_players(
+        &mut self,
+        players: &[Option<usize>],
+        capacity: usize,
+        overflow: crate::agent::observation_encoder::ActionOverflow,
+        card_frames: bool,
+    ) -> Result<
+        (
+            Vec<ObservationRead>,
+            Vec<Option<Result<crate::Scene, crate::SceneReadError>>>,
+        ),
+        ObservationWriteError,
+    > {
+        let reads = self.observation_reads(players)?;
+        let active: Vec<bool> = players.iter().map(Option::is_some).collect();
+        let scenes = self.map_active_slots(
+            Some(&active),
+            || None,
+            |slot, env, state| {
+                state.readable()?;
+                let player = players[slot].ok_or_else(|| {
+                    AgentError("active slot missing requested viewer".to_string())
+                })?;
+                let count = if env.current_agent_index() == Some(player) {
+                    crate::agent::observation_encoder::policy_action_count(
+                        env.action_count()?,
+                        capacity,
+                        overflow,
+                    )?
+                } else {
+                    0
+                };
+                Ok::<_, ObservationWriteError>(Some(env.scene_for_player(
+                    player,
+                    count,
+                    card_frames,
+                )))
+            },
+        )?;
+        Ok((reads, scenes))
     }
 
     /// Retain the exact surfaced offers before a strict batch can mutate any row.

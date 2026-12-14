@@ -929,7 +929,9 @@ impl<'a> Chooser<'a> {
             Action::PlayLand {
                 object, profile, ..
             } => self.score_land(object, profile),
-            Action::Foretell { object, .. } | Action::TurnFaceUp { object, .. }
+            Action::Foretell { object, .. }
+            | Action::Suspend { object, .. }
+            | Action::TurnFaceUp { object, .. }
                 if self.ctx.player && self.ctx.is_card(object) =>
             {
                 self.score_tested_card(false)
@@ -1139,13 +1141,8 @@ impl<'a> Chooser<'a> {
                 return 7;
             }
         }
-        if ctx.player && game.coverage_offer_matches(action, |key| ctx.reaches_with(key)) {
-            return 7;
-        }
-        if self.offers.wants_opposing_mana
-            && game.coverage_offer_matches(action, |key| ctx.granted_mana(key))
-        {
-            return 8;
+        if let Some(score) = self.score_granted_ability(action) {
+            return score;
         }
         if let Some(min) = self.walker.loyalty_to_remove {
             return match game.characteristics(permanent).activated_abilities[ability_index]
@@ -1184,9 +1181,25 @@ impl<'a> Chooser<'a> {
         0
     }
 
+    fn score_granted_ability(&self, action: &Action) -> Option<i32> {
+        let ctx = &self.ctx;
+        let game = ctx.game;
+        if ctx.player && game.coverage_offer_matches(action, |key| ctx.reaches_with(key)) {
+            return Some(7);
+        }
+        if self.offers.wants_opposing_mana
+            && game.coverage_offer_matches(action, |key| ctx.granted_mana(key))
+        {
+            return Some(8);
+        }
+        None
+    }
+
     fn score_tap_for_mana(&self, action: &Action, permanent: PermanentId) -> i32 {
         if self.wanted_offer(action) {
             8
+        } else if let Some(score) = self.score_granted_ability(action) {
+            score
         } else if self.ctx.player && self.offers.wants_bonus_mana {
             let view = self.ctx.game.characteristics(permanent);
             i32::from(view.types.is_land() && view.types.is_creature()) * 3

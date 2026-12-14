@@ -4,6 +4,7 @@ import { costSymbols, type CardFace } from '$lib/card-faces.svelte';
 import { manaRuns } from '$lib/mana';
 import type { PermanentRestriction, PermanentState } from '$lib/types';
 import { counterTerm, effectLabel, labelText, sourceQuality } from './inspect';
+import { tellCounter } from './tell';
 
 export interface Badge {
   label: string;
@@ -69,6 +70,9 @@ const recordStatuses: Record<string, string> = {
   // Recorded by engines before `ExileInstead`.
   ExileIfWouldLeave: 'Exile if it would leave',
 };
+
+const colorCodes = new Map([['White', 'W'], ['Blue', 'U'], ['Black', 'B'], ['Red', 'R'], ['Green', 'G']]);
+const colorModifications = new Set(['SetColors', 'AddColors', 'SetChosenColor', 'AddChosenColor']);
 
 function abilitiesOf(p: PermanentState, face: CardFace | null): Badge[] {
   const effects = p.effects ?? [];
@@ -182,6 +186,19 @@ export function badgesOf(p: PermanentState, face: CardFace | null = null, blocks
   for (const name of p.designations ?? []) {
     badges.push({ kind: 'status', label: name.charAt(0).toUpperCase() + name.slice(1) });
   }
+  if (p.colors != null) {
+    const colors = p.colors;
+    const sources = new Set(p.color_sources);
+    for (const effect of effects) {
+      if (colorModifications.has(effect.modification)) sources.add(effectLabel(effect));
+    }
+    badges.push({
+      kind: 'status',
+      label: colors.join('/') || 'Colorless',
+      shortLabel: colors.length > 1 ? colors.map(color => colorCodes.get(color) ?? color).join('/') : undefined,
+      detail: colorReading(colors, [...sources]),
+    });
+  }
   if (p.power_up_activations) badges.push({ kind: 'status', label: p.power_up_activations === 1 ? 'Powered up' : `Powered up ×${p.power_up_activations}` });
   if (p.first_strike_participant) badges.push({ kind: 'status', label: 'Struck first', detail: 'first-strike participant' });
   const counters = { '+1/+1': p.plus1_counters, ...p.counters };
@@ -196,12 +213,18 @@ export function badgesOf(p: PermanentState, face: CardFace | null = null, blocks
     p.tapped ? 'Tapped' : 'Untapped',
     ...(p.hexproof_from ?? []).map(quality => `hexproof from ${sourceQuality(quality)}`),
     ...(p.protection_from ?? []).map(quality => `protection from ${sourceQuality(quality)}`),
+    ...(p.landwalk ?? []),
     p.blocked && 'blocked',
     p.entry_controller_id !== undefined && p.entry_controller_id !== p.controller_id
       && `entered under ${enteredUnder ?? `player #${p.entry_controller_id}'s`} control`,
     p.attacking && 'attacking',
     p.chosen && `chosen ${p.chosen}`,
     p.blocking !== undefined && `blocking ${blocks ?? 'an attacker'}`,
+    p.has_dealt_damage && 'has dealt damage',
+    p.has_dealt_damage_this_turn && 'has dealt damage this turn',
+    p.tapped_this_turn && 'tapped this turn',
+    p.counters_put_this_turn?.length && `controller put counters on it this turn: ${p.counters_put_this_turn.map(tellCounter).join(', ')}`,
+    p.opponent_counters_put_this_turn?.length && `opponent put counters on it this turn: ${p.opponent_counters_put_this_turn.map(tellCounter).join(', ')}`,
     p.entered_this_turn && 'entered this turn',
     p.attacked_this_turn && 'attacked this turn',
     p.kicked && 'kicked',
@@ -211,6 +234,13 @@ export function badgesOf(p: PermanentState, face: CardFace | null = null, blocks
   ];
   for (const label of states) if (label) badges.push({ label, kind: 'state', inspectOnly: true });
   return badges;
+}
+
+export function colorReading(colors: string[], sources: string[] = [], surface: 'inspect' | 'stack' = 'inspect'): string {
+  const label = surface === 'stack'
+    ? `colors ${colors.join('/')}`
+    : colors.length ? `Colors: ${colors.join(', ')}` : 'Colorless';
+  return sources.length ? `${label} from ${sources.join(' · ')}` : label;
 }
 
 export function badgeReading(badge: Badge): string {

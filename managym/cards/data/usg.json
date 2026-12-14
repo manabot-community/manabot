@@ -18,6 +18,21 @@
     "text_box": "Counter target artifact or enchantment spell."
   },
   {
+    "key": "usg.bedlam",
+    "scryfall_id": "a3e97dc9-8df3-4912-8564-7bdb2ac6564b",
+    "name": "Bedlam",
+    "mana_cost": "{2}{R}{R}",
+    "types": ["Enchantment"],
+    "statics": [
+      {
+        "static": "Restriction",
+        "scope": {"Matching": {"predicate": {"card_type": "Creature"}}},
+        "kind": "CantBlock"
+      }
+    ],
+    "text_box": "Creatures can't block."
+  },
+  {
     "key": "usg.blanchwood_armor",
     "scryfall_id": "9b5f3776-74f4-4626-833b-e1b0921d3cbc",
     "name": "Blanchwood Armor",
@@ -66,6 +81,68 @@
       }
     ],
     "text_box": "Enchant creature\nEnchanted creature gets +1/+1 for each Forest you control."
+  },
+  {
+    "key": "usg.carpet_of_flowers",
+    "scryfall_id": "93abb48a-85f2-432d-8602-0a1d17fbb409",
+    "name": "Carpet of Flowers",
+    "mana_cost": "{G}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "BeginningOf", "step": "FirstMain", "whose": "You"},
+              {"when": "BeginningOf", "step": "SecondMain", "whose": "You"}
+            ]
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "If",
+                  "condition": {
+                    "if": "Compare",
+                    "left": {
+                      "value": "Objects",
+                      "of": {
+                        "select": "Each",
+                        "clause": {"zones": ["Battlefield"], "subtype": "Island"},
+                        "controller": "TargetPlayer"
+                      }
+                    },
+                    "op": "Ge",
+                    "right": 1
+                  },
+                  "then": [
+                    {
+                      "effect": "MayOnceEachTurn",
+                      "effects": [
+                        {
+                          "effect": "AddOneColorManaValue",
+                          "amount": {
+                            "value": "Objects",
+                            "of": {
+                              "select": "Each",
+                              "clause": {"zones": ["Battlefield"], "subtype": "Island"},
+                              "controller": "TargetPlayer"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of each of your main phases, if you haven't added mana with this ability this turn, you may add X mana of any one color, where X is the number of Islands target opponent controls."
   },
   {
     "key": "usg.chimeric_staff",
@@ -159,6 +236,48 @@
       }
     ],
     "text_box": "Defender (This creature can't attack.)\nFlying\nPrevent all combat damage that would be dealt to and dealt by this creature."
+  },
+  {
+    "key": "usg.phyrexian_tower",
+    "scryfall_id": "4f915cf0-6273-4896-bf24-fb0ec17b6096",
+    "name": "Phyrexian Tower",
+    "supertypes": ["Legendary"],
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Sacrifice", "predicate": {"card_type": "Creature"}}
+        ],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddMana", "mana": "{B}{B}"}]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}, Sacrifice a creature: Add {B}{B}."
+  },
+  {
+    "key": "usg.show_and_tell",
+    "scryfall_id": "4b851c17-55ed-4671-b471-dc7b34944432",
+    "name": "Show and Tell",
+    "mana_cost": "{2}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "EachPlayerChooses",
+        "from": {
+          "select": "Matching",
+          "of": {"Zone": "Hand"},
+          "predicate": {"card_types_any": ["Artifact", "Creature", "Enchantment", "Land"]}
+        },
+        "own": true,
+        "chooser": "EachPlayer",
+        "min": 0,
+        "max": 1,
+        "effects": [{"effect": "Move", "what": "Selected", "to": "Battlefield", "under": "Owner"}]
+      }
+    ],
+    "text_box": "Each player may put an artifact, creature, enchantment, or land card from their hand onto the battlefield."
   },
   {
     "key": "usg.telepathy",

@@ -83,6 +83,8 @@ coverage!(PLAYER, PlayerData {
     spells_cast => Derived("current SpellsCast count"),
     spells_cast_last_turn => Derived("previous-turn SpellsCast count"),
     extra_turns => Term(TextTerm::ExtraTurn),
+    extra_turns_begun => Term(TextTerm::ExtraTurnsBegun),
+    cast_in_earlier_turn => Term(TextTerm::CastInEarlierTurn),
     additional_combats => Term(TextTerm::AdditionalCombat),
     additional_upkeep_steps => Term(TextTerm::AdditionalUpkeepSteps),
     additional_end_steps => Term(TextTerm::AdditionalEndSteps),
@@ -98,6 +100,7 @@ coverage!(PERMANENT, PermanentData {
     owner_id => Column("viewer_owns"),
     is_token => Column("is_token"),
     colors => Term(TextTerm::EffectiveColors),
+    color_sources => Omitted("Inspect labels for the effective colors already encoded"),
     keyword_counter_timestamps => Omitted("layered characteristics already resolve timestamp order"),
     transforms => Term(TextTerm::Transforms),
     id => Node,
@@ -128,6 +131,7 @@ coverage!(PERMANENT, PermanentData {
     temp_subtypes => Term(TextTerm::EffectiveSubtypes),
     counters => Program,
     counters_put_this_turn => Term(TextTerm::CounterPutThisTurn),
+    opponent_counters_put_this_turn => Term(TextTerm::CounterPutThisTurn),
     attached_to => Edge(EdgeKind::Attached),
     name => Term(TextTerm::EffectiveName),
     creature_types => Term(TextTerm::EffectiveSubtypes),
@@ -136,8 +140,12 @@ coverage!(PERMANENT, PermanentData {
     attacked_permanent => Edge(EdgeKind::Attacks),
     abilities_lost => Term(TextTerm::AbilitiesLost),
     remaining_activated_abilities => Program,
+    granted_mana_abilities => Program,
+    remaining_activations => Derived("remaining_activated_abilities programs"),
+    granted_mana_activations => Derived("granted_mana_abilities programs"),
     hexproof_from => Program,
     protection_from => Program,
+    landwalk => Program,
     face_down => Column("face_down"),
     used_abilities => Term(TextTerm::UsedAbility),
     combat_damage_to_players => Edge(EdgeKind::Answers),
@@ -147,6 +155,9 @@ coverage!(PERMANENT, PermanentData {
     ability_resolutions => Term(TextTerm::AbilityResolved),
     activation_resolutions => Term(TextTerm::AbilityResolved),
     dealt_damage_this_turn => Term(TextTerm::DealtDamageThisTurn),
+    has_dealt_damage => Term(TextTerm::HasDealtDamage),
+    has_dealt_damage_this_turn => Term(TextTerm::HasDealtDamageThisTurn),
+    tapped_this_turn => Term(TextTerm::TappedThisTurn),
     entered_this_turn => Term(TextTerm::EnteredThisTurn),
     attacked_this_turn => Term(TextTerm::AttackedThisTurn),
     kicked => Column("kicked"),
@@ -187,8 +198,11 @@ coverage!(CARD, CardData {
     from_battlefield_this_turn => Term(TextTerm::FromBattlefieldThisTurn),
     put_into_graveyard_this_turn => Term(TextTerm::PutIntoGraveyardThisTurn),
     discarded_this_turn => Term(TextTerm::DiscardedThisTurn),
+    drawn_this_turn => Term(TextTerm::DrawnThisTurn),
     counters => Program,
     chosen_creature_type => Program,
+    colors => Term(TextTerm::EffectiveColors),
+    color_sources => Omitted("Inspect labels for the effective colors already encoded"),
 });
 
 coverage!(STACK_OBJECT, StackObjectData {
@@ -214,6 +228,8 @@ coverage!(STACK_OBJECT, StackObjectData {
     from_prepared => Column("from_prepared"),
     flashback => Program,
     chosen_creature_type => Program,
+    colors => Term(TextTerm::EffectiveColors),
+    color_sources => Omitted("Inspect labels for the effective colors already encoded"),
     spell => Derived("SpellData coverage below for stacked Object nodes"),
 });
 
@@ -284,7 +300,7 @@ fn scene_coverage_columns_and_gap_count() {
             "StackObjectData uses missing Effect column {name}"
         );
     }
-    assert_eq!(omissions.len(), 5, "Scene omissions: {omissions:?}");
+    assert_eq!(omissions.len(), 8, "Scene omissions: {omissions:?}");
 }
 
 #[cfg(test)]
@@ -328,6 +344,7 @@ fn every_object_history_bit_maps_to_a_scene_fact() {
             HistoryReads::SOURCE_COMBAT_DAMAGE => vec![DealtCombatDamage.word()],
             HistoryReads::SOURCE_DAMAGE => vec![HasDealtDamage.word()],
             HistoryReads::DISCARDED => vec![DiscardedThisTurn.word()],
+            HistoryReads::DRAWN => vec![DrawnThisTurn.word()],
             HistoryReads::MANA_SPENT => program(&ManaSpent {
                 amounts: [1, 0, 0, 0, 0, 0],
                 entry_counters: 1,

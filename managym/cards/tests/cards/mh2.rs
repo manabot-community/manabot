@@ -402,7 +402,7 @@ fn power_depot_restricts_mana_and_moves_its_counters_as_a_land() {
     select_card(&mut s, card);
     assert!(s.choose_target(Target::Permanent(ravager)));
     resolve_top(&mut s);
-    crate::support::play::pay_rest(&mut s);
+    crate::support::play::choose_mode(&mut s, 0);
     settle(&mut s);
     // One it had, three from the Depot, one for the sacrifice.
     assert_eq!(counters_of(&s, ravager, CounterKind::PlusOnePlusOne), 5);
@@ -444,7 +444,7 @@ fn power_depot_killed_by_minus_counters_passes_on_its_plus_counters() {
     assert!(s.game().state.permanents[depot].is_none());
     assert!(s.choose_target(Target::Permanent(ravager)));
     resolve_top(&mut s);
-    crate::support::play::pay_rest(&mut s);
+    crate::support::play::choose_mode(&mut s, 0);
     settle(&mut s);
     assert_eq!(counters_of(&s, ravager, CounterKind::PlusOnePlusOne), 3);
 }
@@ -455,12 +455,9 @@ fn modular_counters_may_be_left_behind() {
     use crate::support::{
         game::{five_color_setup, set_counters},
         inspect::counters_of,
-        play::{bolt, choose, resolve_top},
+        play::{bolt, choose_mode, resolve_top},
     };
-    use managym::{
-        agent::action::Action,
-        state::{permanent::CounterKind, target::Target},
-    };
+    use managym::state::{permanent::CounterKind, target::Target};
 
     let mut s = five_color_setup(&["Arcbound Ravager", "Lightning Bolt"]);
     let dying = s.force_permanent_on_battlefield(0, "Arcbound Ravager");
@@ -470,7 +467,7 @@ fn modular_counters_may_be_left_behind() {
     bolt(&mut s, dying);
     assert!(s.choose_target(Target::Permanent(other)));
     resolve_top(&mut s);
-    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    choose_mode(&mut s, 1);
     assert!(s.game().state.stack_objects.is_empty());
     assert_eq!(counters_of(&s, other, CounterKind::PlusOnePlusOne), 1);
 }
@@ -503,7 +500,7 @@ fn modular_moves_each_deaths_counters_to_an_animated_nexus() {
     use crate::support::{
         game::{animate, five_color_setup, move_card, set_counters},
         inspect::{card_of, counters_of, permanent_named},
-        play::{activate, bolt, choose, pay_rest, resolve_top, settle},
+        play::{activate, bolt, choose, choose_mode, resolve_top, settle},
     };
     use managym::{
         agent::action::Action,
@@ -524,7 +521,7 @@ fn modular_moves_each_deaths_counters_to_an_animated_nexus() {
         bolt(&mut s, depot);
         assert!(s.choose_target(Target::Permanent(nexus)));
         resolve_top(&mut s);
-        pay_rest(&mut s);
+        choose_mode(&mut s, 0);
         settle(&mut s);
         assert_eq!(counters_of(&s, nexus, CounterKind::PlusOnePlusOne), total);
         if counters == 2 {
@@ -536,4 +533,691 @@ fn modular_moves_each_deaths_counters_to_an_animated_nexus() {
             depot = permanent_named(&s, "Power Depot");
         }
     }
+}
+
+#[test]
+fn prismatic_ending_exiles_a_permanent_up_to_the_colors_spent() {
+    use crate::support::play::{cast_owned, choose_mode, settle, spend_colorless};
+    let mut s = crate::support::game::five_color_setup(&[
+        "Prismatic Ending",
+        "Llanowar Elves",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    s.set_player_mana_pool(0, "W");
+    cast_owned(&mut s, "Prismatic Ending");
+    choose_mode(&mut s, 0);
+    s.choose_target_named("Llanowar Elves");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(1, "Llanowar Elves")
+        .is_empty());
+}
+
+/// The blockers offered at least one attacker when `attacker` attacks.
+fn legal_blocks(
+    s: &mut crate::support::game::Scenario,
+    attacker: managym::state::game_object::PermanentId,
+) -> Vec<(
+    managym::state::game_object::PermanentId,
+    Vec<managym::state::game_object::PermanentId>,
+)> {
+    let mut blocks = crate::support::cards::blocks_against(s, attacker);
+    blocks.retain(|(_, offered)| !offered.is_empty());
+    blocks
+}
+
+/// CR 702.28b: shadow blocks and is blocked only across shadow.
+#[test]
+fn cr_702_28b_shadow_creatures_block_and_are_blocked_only_by_shadow() {
+    use crate::support::game::five_color_setup;
+
+    let mut s = five_color_setup(&["Dauthi Voidwalker", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let shadow_attacker = s.force_permanent_on_battlefield(0, "Dauthi Voidwalker");
+    assert!(legal_blocks(&mut s.clone(), shadow_attacker).is_empty());
+
+    let shadow_blocker = s.force_permanent_on_battlefield(1, "Dauthi Voidwalker");
+    assert_eq!(
+        legal_blocks(&mut s, shadow_attacker),
+        [(shadow_blocker, vec![shadow_attacker])]
+    );
+
+    // A shadow creature can't block a creature without shadow.
+    let mut s = five_color_setup(&["Dauthi Voidwalker", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Dauthi Voidwalker");
+    let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(legal_blocks(&mut s, attacker).is_empty());
+    let _ = ogre;
+}
+
+/// CR 509.1b example: shadow plus flying needs a blocker with both.
+#[test]
+fn cr_509_1b_shadow_and_flying_need_a_blocker_with_both() {
+    use crate::support::game::{five_color_setup, until_end_of_turn};
+    use managym::state::{
+        card::{Keyword, Keywords},
+        effect::Modification,
+    };
+
+    let mut s = five_color_setup(&["Dauthi Voidwalker"]);
+    let attacker = s.force_permanent_on_battlefield(0, "Dauthi Voidwalker");
+    until_end_of_turn(
+        &mut s,
+        attacker,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
+    );
+    let shadow = s.force_permanent_on_battlefield(1, "Dauthi Voidwalker");
+    assert!(legal_blocks(&mut s.clone(), attacker).is_empty());
+    until_end_of_turn(
+        &mut s,
+        shadow,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Reach])),
+    );
+    assert_eq!(legal_blocks(&mut s, attacker), [(shadow, vec![attacker])]);
+}
+
+/// CR 702.36b: fear is blocked only by artifact and/or black creatures.
+#[test]
+fn cr_702_36b_fear_is_blocked_only_by_black_or_artifact_creatures() {
+    use crate::support::game::{five_color_setup, until_end_of_turn};
+    use managym::state::{
+        card::{Keyword, Keywords},
+        effect::Modification,
+    };
+
+    let mut s = five_color_setup(&["Gray Ogre", "Vile Entomber", "Bear Cub"]);
+    let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    until_end_of_turn(
+        &mut s,
+        attacker,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Fear])),
+    );
+    s.force_permanent_on_battlefield(1, "Bear Cub");
+    assert!(legal_blocks(&mut s.clone(), attacker).is_empty());
+    let black = s.force_permanent_on_battlefield(1, "Vile Entomber");
+    assert_eq!(legal_blocks(&mut s, attacker), [(black, vec![attacker])]);
+}
+
+/// Dauthi Voidwalker exiles opponents' cards with void counters (never
+/// tokens or its controller's cards), and any Voidwalker can play one free.
+#[test]
+fn dauthi_voidwalker_exiles_opponent_cards_with_void_counters_and_plays_one_free() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{activate, bolt, castable, settle},
+    };
+    use managym::state::{game_object::PlayerId, permanent::CounterKind, zone::ZoneType};
+
+    let mut s = five_color_setup(&[
+        "Dauthi Voidwalker",
+        "Gray Ogre",
+        "Bear Cub",
+        "Lightning Bolt",
+    ]);
+    s.force_permanent_on_battlefield(0, "Dauthi Voidwalker");
+    let mine = s.force_permanent_on_battlefield(0, "Bear Cub");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    bolt(&mut s, mine);
+    settle(&mut s);
+    assert_eq!(
+        s.game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Graveyard, PlayerId(0))
+            .len(),
+        2,
+        "own card (and the Bolt) go to the graveyard"
+    );
+    s.set_player_mana_pool(0, "R");
+    bolt(&mut s, theirs);
+    settle(&mut s);
+    let exile = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(1))
+        .to_vec();
+    let [exiled] = exile[..] else {
+        panic!("expected the Ogre in exile, got {exile:?}");
+    };
+    assert_eq!(
+        s.game().state.object_counters[&exiled].get(CounterKind::Void),
+        1
+    );
+    assert!(s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Graveyard, PlayerId(1))
+        .is_empty());
+
+    // A second Voidwalker plays the card; the marker lives on the card.
+    let walker = s.force_permanent_on_battlefield(0, "Dauthi Voidwalker");
+    clear_summoning_sickness(&mut s, walker);
+    assert!(!castable(&mut s, exiled));
+    activate(&mut s, walker, 0);
+    settle(&mut s);
+    assert!(castable(&mut s, exiled));
+    cast_card(&mut s, exiled);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+}
+
+/// Ruling 2021-06-18: tokens still die under Dauthi Voidwalker.
+#[test]
+fn dauthi_voidwalker_leaves_dying_tokens_to_cease_in_the_graveyard() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{bolt, settle},
+    };
+    use managym::state::{game_object::PlayerId, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Dauthi Voidwalker", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Dauthi Voidwalker");
+    s.game_mut().create_token("token.bear_2_2_g", PlayerId(1));
+    let bear = s.battlefield_permanents_named(1, "Bear Token")[0];
+    bolt(&mut s, bear);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Bear Token").is_empty());
+    assert!(s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(1))
+        .is_empty());
+}
+
+/// Ruling 2021-06-18: a card discarded by an opponent is exiled with a void
+/// counter instead of reaching the graveyard (CR 614.6, 122.1).
+#[test]
+fn dauthi_voidwalker_exiles_cards_an_opponent_discards() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast, choose_mode, settle, spend_colorless, target_opponent},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    use managym::state::{game_object::PlayerId, permanent::CounterKind, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Dauthi Voidwalker", "Mind Twist", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Dauthi Voidwalker");
+    for _ in 0..4 {
+        force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    }
+    cast(&mut s, "Mind Twist");
+    choose_mode(&mut s, 1);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        target_opponent(&mut s);
+    }
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let exile = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(1))
+        .to_vec();
+    assert_eq!(exile.len(), 1);
+    assert_eq!(
+        s.game().state.object_counters[&exile[0]].get(CounterKind::Void),
+        1
+    );
+    // The exiled card was still discarded (CR 701.9c), so discard triggers see it.
+    assert_eq!(s.game().state.turn.history[1].cards_discarded, 1);
+    assert!(s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Graveyard, PlayerId(1))
+        .is_empty());
+}
+
+/// Rulings 2021-06-18: playing an exiled card still follows normal timing
+/// (CR 601.3) and still requires its additional costs (CR 601.2b, 118.9d).
+#[test]
+fn dauthi_voidwalker_play_permission_keeps_timing_and_additional_costs() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, force_new_card_in_hand},
+        play::{activate, cast, castable, choose_mode, settle, spend_colorless, target_opponent},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    use managym::state::{game_object::PlayerId, zone::ZoneType};
+
+    let mut s = five_color_setup(&[
+        "Dauthi Voidwalker",
+        "Mind Twist",
+        "Thrill of Possibility",
+        "Gray Ogre",
+        "Lightning Bolt",
+        "Lightning Bolt",
+    ]);
+    let walker = s.force_permanent_on_battlefield(0, "Dauthi Voidwalker");
+    clear_summoning_sickness(&mut s, walker);
+    force_new_card_in_hand(&mut s, 1, "Thrill of Possibility");
+    cast(&mut s, "Mind Twist");
+    choose_mode(&mut s, 1);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        target_opponent(&mut s);
+    }
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let exile = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(1))
+        .to_vec();
+    let [thrill] = exile[..] else {
+        panic!("expected Thrill in exile, got {exile:?}");
+    };
+    activate(&mut s, walker, 0);
+    settle(&mut s);
+
+    // The additional discard cost is still owed; with no card to discard the
+    // free cast is unavailable.
+    assert!(!castable(&mut s, thrill));
+    force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    assert!(castable(&mut s, thrill));
+}
+
+/// Ruling 2021-06-18: a card played through Dauthi Voidwalker keeps its
+/// normal timing (CR 601.3).
+#[test]
+fn dauthi_voidwalker_play_permission_keeps_sorcery_timing() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{activate, bolt, castable, settle},
+    };
+    use managym::state::{game_object::PlayerId, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Dauthi Voidwalker", "Gray Ogre", "Lightning Bolt"]);
+    let walker = s.force_permanent_on_battlefield(0, "Dauthi Voidwalker");
+    clear_summoning_sickness(&mut s, walker);
+    let their_ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "R");
+    bolt(&mut s, their_ogre);
+    settle(&mut s);
+    let exile = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(1))
+        .to_vec();
+    let [ogre] = exile[..] else {
+        panic!("expected the Ogre in exile, got {exile:?}");
+    };
+    activate(&mut s, walker, 0);
+    settle(&mut s);
+    assert!(castable(&mut s, ogre));
+    let other = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "R");
+    bolt(&mut s, other);
+    assert!(
+        !castable(&mut s, ogre),
+        "a spell on the stack blocks sorcery-speed casting"
+    );
+}
+
+#[test]
+fn dauthi_voidwalker_recasts_a_countered_bolt_against_its_owner() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::now,
+        play::{activate, cast, settle, target_opponent},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+
+    let mut s = five_color_setup(&["Dauthi Voidwalker", "Lightning Bolt", "Counterspell"]);
+    let walker = s.force_permanent_on_battlefield(0, "Dauthi Voidwalker");
+    clear_summoning_sickness(&mut s, walker);
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.set_player_mana_pool(1, "R");
+    s.set_player_mana_pool(0, "UU");
+    s.pass_priority();
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    s.pass_priority();
+    cast(&mut s, "Counterspell");
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::StackSpell(now(&s, bolt))));
+    }
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
+    activate(&mut s, walker, 0);
+    settle(&mut s);
+    cast_card(&mut s, bolt);
+    target_opponent(&mut s);
+    settle(&mut s);
+    s.assert_life(0, 20);
+    s.assert_life(1, 17);
+}
+
+/// XMage #13089: Dauthi Voidwalker's replacement functions only on the
+/// battlefield; in hand an opponent's dying creature reaches the graveyard.
+#[test]
+fn dauthi_voidwalker_in_hand_does_not_exile_opponent_cards() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{bolt, settle},
+    };
+    use managym::state::{game_object::PlayerId, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Dauthi Voidwalker", "Gray Ogre", "Lightning Bolt"]);
+    force_new_card_in_hand(&mut s, 0, "Dauthi Voidwalker");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "R");
+    bolt(&mut s, theirs);
+    settle(&mut s);
+    assert_eq!(
+        s.game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Graveyard, PlayerId(1))
+            .len(),
+        1
+    );
+    assert!(s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(1))
+        .is_empty());
+}
+
+/// XMage `test_FromStack`: an opponent's resolving instant is exiled with a
+/// void counter instead of reaching the graveyard (CR 614.6, 122.1).
+#[test]
+fn dauthi_voidwalker_exiles_an_opponents_resolving_spell() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast, cast_card, settle, target_opponent},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        permanent::CounterKind,
+        zone::ZoneType,
+    };
+
+    let mut s = five_color_setup(&["Dauthi Voidwalker", "Lightning Bolt", "Mountain"]);
+    s.force_permanent_on_battlefield(0, "Dauthi Voidwalker");
+    s.force_permanent_on_battlefield(0, "Mountain");
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    s.pass_priority();
+    s.force_permanent_on_battlefield(1, "Mountain");
+    let theirs = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    cast_card(&mut s, theirs);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    let exile = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(1))
+        .to_vec();
+    let [exiled] = exile[..] else {
+        panic!("expected their Bolt in exile, got {exile:?}");
+    };
+    assert_eq!(
+        s.game().state.object_counters[&exiled].get(CounterKind::Void),
+        1
+    );
+    // Our own Bolt still goes to our graveyard.
+    assert_eq!(
+        s.game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Graveyard, PlayerId(0))
+            .len(),
+        1
+    );
+}
+
+use crate::support::{
+    game::{five_color_setup, force_new_card_in_hand, Scenario},
+    inspect::zone_of,
+    play::{attack_with, cast_card, choose, resolve_everything, spend_colorless},
+};
+use managym::{
+    agent::action::{Action, ActionSpaceKind},
+    flow::turn::StepKind,
+    state::{game_object::ObjectId, zone::ZoneType},
+};
+
+const RAGAVAN: &str = "Ragavan, Nimble Pilferer";
+
+/// Cast Ragavan in the first main phase, dashing it or not.
+fn cast_ragavan(s: &mut Scenario, dash: bool) -> ObjectId {
+    let card = force_new_card_in_hand(s, 0, RAGAVAN);
+    s.advance_to_active_step(0, StepKind::Main);
+    cast_card(s, card);
+    assert_eq!(
+        s.action_space().kind,
+        ActionSpaceKind::PayOrNot,
+        "dash is offered"
+    );
+    choose(s, |a| {
+        if dash {
+            matches!(a, Action::PayCost { .. })
+        } else {
+            matches!(a, Action::Decline { .. })
+        }
+    });
+    spend_colorless(s);
+    resolve_everything(s);
+    card
+}
+
+/// CR 702.109a: the dashed creature has haste, so it attacks the turn it is
+/// cast; the Treasure and exiled card come from its combat damage.
+#[test]
+fn dashed_ragavan_attacks_immediately_and_steals_the_top_card() {
+    let mut s = five_color_setup(&[RAGAVAN, "Gray Ogre"]);
+    let card = cast_ragavan(&mut s, true);
+    let ragavan = s.battlefield_permanents_named(0, RAGAVAN)[0];
+    let top = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Library, managym::state::game_object::PlayerId(1))
+        .last()
+        .copied();
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ragavan);
+    resolve_everything(&mut s);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+    assert_eq!(zone_of(&s, top.unwrap()), Some(ZoneType::Exile));
+    let _ = card;
+}
+
+/// CR 702.109a: the dashed creature returns at the beginning of the next
+/// end step.
+#[test]
+fn dashed_ragavan_returns_to_hand_at_the_end_step() {
+    let mut s = five_color_setup(&[RAGAVAN]);
+    let card = cast_ragavan(&mut s, true);
+    assert_eq!(s.battlefield_permanents_named(0, RAGAVAN).len(), 1);
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    assert!(s.battlefield_permanents_named(0, RAGAVAN).is_empty());
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
+}
+
+/// CR 702.109a: the return is a delayed trigger created on resolution, so
+/// losing all abilities before the end step doesn't stop it.
+#[test]
+fn dashed_ragavan_that_lost_all_abilities_still_returns() {
+    let mut s = five_color_setup(&[RAGAVAN]);
+    let card = cast_ragavan(&mut s, true);
+    let ragavan = s.battlefield_permanents_named(0, RAGAVAN)[0];
+    crate::support::game::until_end_of_turn(
+        &mut s,
+        ragavan,
+        managym::state::effect::Modification::LoseAllAbilities,
+    );
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
+}
+
+/// Ruling 2021-06-18: a creature that left the battlefield before the end
+/// step doesn't return.
+#[test]
+fn dashed_ragavan_that_died_stays_in_the_graveyard() {
+    let mut s = five_color_setup(&[RAGAVAN, "Lightning Bolt"]);
+    let card = cast_ragavan(&mut s, true);
+    let ragavan = s.battlefield_permanents_named(0, RAGAVAN)[0];
+    crate::support::play::bolt(&mut s, ragavan);
+    resolve_everything(&mut s);
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
+
+/// Ruling 2021-06-18: a Clone copying a dashed Ragavan isn't dashed
+/// itself, so it stays on the battlefield at the end step.
+#[test]
+fn a_copy_of_a_dashed_ragavan_is_not_dashed() {
+    let mut s = five_color_setup(&[RAGAVAN, "Clone"]);
+    let card = cast_ragavan(&mut s, true);
+    let ragavan = s.battlefield_permanents_named(0, RAGAVAN)[0];
+    let clone = force_new_card_in_hand(&mut s, 0, "Clone");
+    cast_card(&mut s, clone);
+    spend_colorless(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(ragavan)));
+    // The copy is legendary too (CR 704.5j): keep the copy, so the dash
+    // return trigger's object is gone and nothing returns the copy.
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LegendRule);
+    let copy = crate::support::inspect::permanent_of(&s, clone).unwrap();
+    let copy_object = crate::support::inspect::card_of(&s, copy);
+    let index = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|a| matches!(a, Action::SelectCard { object, .. } if *object == copy_object))
+        .unwrap();
+    s.step_action(index);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, clone), Some(ZoneType::Battlefield));
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, clone), Some(ZoneType::Battlefield));
+}
+
+/// Dash Ragavan into an undefended opponent with `top` pinned on their
+/// library; returns the exiled card and the second main phase scenario.
+fn steal_with_ragavan(top: &str) -> Scenario {
+    let mut s = five_color_setup(&[RAGAVAN, "Gray Ogre", "Mountain"]);
+    crate::support::game::pin_library_top(&mut s, 1, &[top]);
+    cast_ragavan(&mut s, true);
+    let ragavan = s.battlefield_permanents_named(0, RAGAVAN)[0];
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ragavan);
+    resolve_everything(&mut s);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s
+}
+
+/// Whether any offered cast takes a card out of exile.
+fn cast_offered_from_exile(s: &Scenario) -> bool {
+    s.action_space().actions.iter().any(|a| {
+        matches!(a, Action::CastSpell { object, .. }
+            if zone_of(s, *object) == Some(ZoneType::Exile))
+    })
+}
+
+/// Ruling 2021-06-18: the exiled card is cast with all costs paid and at
+/// ordinary timing (a creature only in a main phase, never at the end step).
+#[test]
+fn the_exiled_card_can_be_cast_with_its_mana_cost() {
+    let mut s = steal_with_ragavan("Gray Ogre");
+    s.set_player_mana_pool(0, "");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !cast_offered_from_exile(&s),
+        "the exiled card still costs its mana cost"
+    );
+    s.set_player_mana_pool(0, "2R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(cast_offered_from_exile(&s));
+    s.advance_to_active_step(0, StepKind::End);
+    s.set_player_mana_pool(0, "2R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !cast_offered_from_exile(&s),
+        "a creature keeps sorcery timing"
+    );
+}
+
+/// Ruling 2021-06-18: the Treasure is created even when the defending
+/// player has no card left to exile.
+#[test]
+fn ragavan_creates_a_treasure_when_the_library_is_empty() {
+    let mut s = five_color_setup(&[RAGAVAN, "Gray Ogre"]);
+    crate::support::game::shorten_library(&mut s, 1, 0);
+    cast_ragavan(&mut s, true);
+    let ragavan = s.battlefield_permanents_named(0, RAGAVAN)[0];
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ragavan);
+    resolve_everything(&mut s);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}
+
+/// Ruling 2021-06-18: paying the dash cost is still casting a spell, so it
+/// can be countered and then never reaches the battlefield.
+#[test]
+fn a_dashed_ragavan_is_still_cast_as_a_spell_and_can_be_countered() {
+    use crate::support::cards::counter_pending_spell;
+    let mut s = five_color_setup(&[RAGAVAN, "Counterspell"]);
+    let card = force_new_card_in_hand(&mut s, 0, RAGAVAN);
+    s.advance_to_active_step(0, StepKind::Main);
+    cast_card(&mut s, card);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    spend_colorless(&mut s);
+    counter_pending_spell(&mut s, card, 1);
+    assert!(s.battlefield_permanents_named(0, RAGAVAN).is_empty());
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
+
+/// Ruling 2021-06-18: a land exiled this way can't be played.
+#[test]
+fn an_exiled_land_cannot_be_played() {
+    let s = steal_with_ragavan("Mountain");
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::PlayLand { object, .. } if zone_of(&s, *object) == Some(ZoneType::Exile))));
+}
+
+/// The permission lasts until end of turn only.
+#[test]
+fn the_exiled_card_cannot_be_cast_next_turn() {
+    let mut s = steal_with_ragavan("Gray Ogre");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(0, "2R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!cast_offered_from_exile(&s));
+}
+
+/// Casting for {R} neither grants haste nor returns it.
+#[test]
+fn normally_cast_ragavan_is_summoning_sick_and_stays() {
+    let mut s = five_color_setup(&[RAGAVAN]);
+    cast_ragavan(&mut s, false);
+    let ragavan = s.battlefield_permanents_named(0, RAGAVAN)[0];
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::DeclareAttacker { permanent, .. } if *permanent == ragavan)));
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, RAGAVAN).len(), 1);
 }

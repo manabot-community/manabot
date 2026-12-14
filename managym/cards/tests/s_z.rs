@@ -8,6 +8,8 @@ mod s99;
 mod scg;
 #[path = "cards/shm.rs"]
 mod shm;
+#[path = "cards/sld.rs"]
+mod sld;
 #[path = "cards/snc.rs"]
 mod snc;
 #[path = "cards/soi.rs"]
@@ -38,8 +40,12 @@ mod tsp;
 mod uds;
 #[path = "cards/ulg.rs"]
 mod ulg;
+#[path = "cards/unf.rs"]
+mod unf;
 #[path = "cards/usg.rs"]
 mod usg;
+#[path = "cards/v11.rs"]
+mod v11;
 #[path = "cards/vis.rs"]
 mod vis;
 #[path = "cards/voc.rs"]

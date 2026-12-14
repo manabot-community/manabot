@@ -266,6 +266,14 @@ pub(crate) struct GameRecording {
     exposure: Option<String>,
 }
 
+#[cfg(feature = "python")]
+#[doc(hidden)]
+pub struct ClosedDeckWorlds {
+    pub viewer: usize,
+    pub offer_count: usize,
+    pub snapshots: Vec<Arc<GameSnapshot>>,
+}
+
 /// One canonical space prepared for bounded materialization against the same
 /// live `Env` root. It retains no source snapshot and never re-enumerates.
 #[derive(Debug)]
@@ -1001,6 +1009,25 @@ impl Env {
         Observation::try_board(game, PlayerId(viewer))
     }
 
+    /// Catalog keys indexed by the viewer-visible board row IDs.
+    #[cfg(feature = "python")]
+    #[doc(hidden)]
+    pub fn board_definition_keys(
+        &self,
+        viewer: usize,
+    ) -> Result<BTreeMap<u32, String>, AgentError> {
+        let game = self
+            .game
+            .as_ref()
+            .ok_or_else(|| AgentError("env._board_definition_keys called before reset".into()))?;
+        if viewer >= game.state.players.len() {
+            return Err(AgentError(format!(
+                "player index {viewer} is out of bounds"
+            )));
+        }
+        Ok(game.board_definition_keys(PlayerId(viewer)))
+    }
+
     /// Current chooser view preserving the last step's emitted events, matching
     /// what scalar `Env::reset` / `Env::step` returns to external callers.
     pub fn decision_observation(&self) -> Result<Observation, AgentError> {
@@ -1418,6 +1445,47 @@ impl Env {
         Ok(branch)
     }
 
+    #[cfg(feature = "python")]
+    pub(super) fn sample_closed_deck_worlds(
+        &self,
+        deck: &Deck,
+        hypothesis_seed: u64,
+        world_seeds: &[u64],
+    ) -> Option<ClosedDeckWorlds> {
+        let game = self.game.as_ref()?;
+        if game.is_game_over() {
+            return None;
+        }
+        // Reading offers for search must not issue object candidate addresses
+        // on the live game. Only the detached worlds need semantic frames.
+        let live = game.decision_projection(game.action_space()?).ok()?;
+        let viewer = usize::from(live.actor);
+        let hidden = self
+            .hypothesize_decklist(&self.known_decklist(viewer).ok()?, deck, hypothesis_seed)
+            .ok()?;
+        let frame = hidden.semantic_decision_frame().ok()?;
+        if frame.actor != live.actor || frame.offers != live.offers {
+            return None;
+        }
+        let viewer_hash = hidden.semantic_viewer_state_hash(viewer).ok()?;
+        let mut worlds = Vec::with_capacity(world_seeds.len());
+        for &seed in world_seeds {
+            let mut world = hidden.fork().ok()?;
+            world.determinize_checked(viewer, seed).ok()?;
+            if world.semantic_viewer_state_hash(viewer).ok()? != viewer_hash
+                || world.semantic_decision_frame().ok()?.offers != frame.offers
+            {
+                return None;
+            }
+            worlds.push(Arc::new(world.snapshot().ok()?));
+        }
+        Some(ClosedDeckWorlds {
+            viewer,
+            offer_count: frame.offers.len(),
+            snapshots: worlds,
+        })
+    }
+
     /// Direct sampled-hand materialization; never enumerates possible worlds.
     pub fn materialize_sampled_hand(
         &self,
@@ -1674,6 +1742,20 @@ impl Env {
             crate::scene::SceneReadError::projection("Scene requires an active game")
         })?;
         crate::scene::project_with_offer_limit(game, limit, card_frames)?.admit()
+    }
+
+    #[cfg(feature = "python")]
+    #[doc(hidden)]
+    pub fn scene_for_player(
+        &self,
+        player_index: usize,
+        limit: usize,
+        card_frames: bool,
+    ) -> Result<crate::Scene, crate::SceneReadError> {
+        let game = self.game.as_ref().ok_or_else(|| {
+            crate::scene::SceneReadError::projection("Scene requires an active game")
+        })?;
+        crate::scene::project_for_player(game, PlayerId(player_index), limit, card_frames)?.admit()
     }
 
     /// Manifest of the catalog this match runs on.

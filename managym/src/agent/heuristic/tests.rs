@@ -63,6 +63,7 @@ fn suspended(kind: DecisionKind) -> SuspendedDecision {
         kind,
         chosen_object_action: None,
         kept_on_top: Vec::new(),
+        pending_counters: Vec::new(),
         each_player: false,
         ordered_end: None,
         source: VisibleReference::default(),
@@ -1147,6 +1148,370 @@ fn heuristic_manual_mana_tap_shares_autotapper_followup_and_reluctance() {
         obs.action_space.actions.push(opt);
     }
     assert_eq!(choose(&obs), 1);
+}
+
+fn mana_fixture(names: &[&str]) -> (Env, PlayerId) {
+    let mut deck = BTreeMap::from([("Plains".into(), 24)]);
+    deck.extend(names.iter().map(|name| ((*name).to_owned(), 1)));
+    let mut env = Env::new(42, true, false);
+    env.reset(vec![
+        PlayerConfig::new("a", deck.clone()),
+        PlayerConfig::new("b", deck),
+    ])
+    .unwrap();
+    let game = env.fixture_game_mut();
+    game.keep_opening_hands();
+    let player = game.active_player();
+    game.state.turn.current_phase = 1;
+    game.state.turn.current_step = 0;
+    game.state.priority.holder = player;
+    game.scenario_clear_hand(player);
+    (env, player)
+}
+
+#[test]
+fn granted_mana_adds_colors_without_double_counting_the_land() {
+    use crate::state::mana::Color;
+    let (mut env, player) = mana_fixture(&["Chromatic Lantern", "Forest"]);
+    let game = env.fixture_game_mut();
+    for name in ["Chromatic Lantern", "Forest"] {
+        game.scenario_force_battlefield(player, name, true).unwrap();
+    }
+    game.refresh_priority_actions(player);
+    let obs = env.observation_for_player(player.0).unwrap();
+    let rebuilt: Observation = serde_json::from_str(&obs.to_json()).unwrap();
+    let forest = |obs: &Observation| {
+        obs.agent_permanents
+            .iter()
+            .position(|p| p.card_types.is_land)
+            .unwrap()
+    };
+    let land = &obs.agent_permanents[forest(&obs)];
+    let wire = &rebuilt.agent_permanents[forest(&rebuilt)];
+    assert_eq!(
+        land.granted_mana_abilities,
+        ["{T}: Add one mana of any color"]
+    );
+    assert_eq!(wire.granted_mana_abilities, land.granted_mana_abilities);
+    assert!(wire.granted_mana_activations.is_empty());
+    let visible = mana::Mana::visible([0; 6], std::slice::from_ref(land));
+    assert_eq!(visible.total, 1);
+    assert_eq!(visible.color_capacity(Color::Red), 1);
+    assert!(mana::fixed_mana_output(land).is_none());
+}
+
+#[test]
+fn granted_mana_on_a_face_down_card_hides_printed_output() {
+    use crate::state::{
+        ability::PaymentCost,
+        card::ActivatedAbilityDefinition,
+        mana::{Color, Mana},
+        payment::How,
+    };
+    let mut p = PermanentData {
+        registry_key: definition("Forest"),
+        face_down: true,
+        ..Default::default()
+    };
+    assert_eq!(mana::permanent_mana_colors(&p), 0);
+    let before = super::value::permanent(&p);
+    p.granted_mana_activations.push(ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::source(How::Tapped)],
+        effects: vec![Effect::add_mana(Mana::parse("U"))],
+        ..Default::default()
+    });
+    assert_eq!(mana::permanent_mana_colors(&p), Color::Blue.bit());
+    assert_eq!(mana::fixed_mana_output(&p), Some(Mana::parse("U")));
+    assert!(super::value::permanent(&p) > before);
+    p.face_down = false;
+    assert_eq!(
+        mana::permanent_mana_colors(&p),
+        Color::Green.bit() | Color::Blue.bit()
+    );
+    assert!(mana::fixed_mana_output(&p).is_none());
+}
+
+#[test]
+fn heuristic_surviving_mana_casts_with_magus_of_the_moon() {
+    use crate::state::mana::Color;
+
+    let (mut env, player) = mana_fixture(&["Magus of the Moon", "Dark Depths", "Raging Goblin"]);
+    let game = env.fixture_game_mut();
+    for name in ["Magus of the Moon", "Dark Depths"] {
+        game.scenario_force_battlefield(player, name, true).unwrap();
+    }
+    game.scenario_force_card_in_hand(player, "Raging Goblin")
+        .unwrap();
+    game.refresh_priority_actions(player);
+
+    let view = env.decision_view(player.0).unwrap();
+    let obs = env.observation_for_player(player.0).unwrap();
+    for permanents in [&view.board.agent_permanents, &obs.agent_permanents] {
+        let visible = mana::Mana::visible([0; 6], permanents);
+        assert_eq!(visible.total, 1);
+        assert_eq!(visible.color_capacity(Color::Red), 1);
+    }
+    let cast = Heuristic::default()
+        .select_action_from_view(&view, None)
+        .unwrap();
+    assert_eq!(view.offers[cast].action_type, Action::PriorityCastSpell);
+    assert_eq!(choose(&obs), cast);
+    env.step(cast as i64).unwrap();
+}
+
+#[test]
+fn heuristic_surviving_mana_pays_with_imprisoned_land_and_saves_red() {
+    use crate::{
+        flow::decision::EffectFrame,
+        state::{
+            ability::{EffectValue, PaymentCost},
+            mana::{Color, ManaCost},
+            player::ManaFloats,
+        },
+    };
+
+    let (mut env, player) = mana_fixture(&[
+        "Mountain",
+        "Gray Ogre",
+        "Imprisoned in the Moon",
+        "Lightning Bolt",
+    ]);
+    let game = env.fixture_game_mut();
+    // Keep both legal sources offered even when either can cover the whole cost.
+    game.mana_floats[player.0] = ManaFloats::Usable;
+    game.scenario_force_battlefield(player, "Mountain", true)
+        .unwrap();
+    let ogre = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let aura = game
+        .scenario_force_battlefield(player, "Imprisoned in the Moon", true)
+        .unwrap();
+    assert!(game.attach_permanent_to(aura, ogre));
+    game.scenario_force_card_in_hand(player, "Lightning Bolt")
+        .unwrap();
+    game.run_frame(EffectFrame::new(
+        player,
+        vec![Effect::OptionalPayment {
+            cost: Box::new(PaymentCost::Mana(ManaCost::parse("{1}"))),
+            if_paid: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+            if_declined: Vec::new(),
+        }],
+    ));
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+
+    let payment = env.decision_view(player.0).unwrap();
+    let ogre = payment
+        .board
+        .agent_permanents
+        .iter()
+        .find(|p| p.abilities_lost)
+        .unwrap();
+    assert_eq!(mana::permanent_mana_colors(ogre), Color::Colorless.bit());
+    assert_eq!(
+        payment.offers.iter().filter(|a| a.is_mana_ability).count(),
+        2
+    );
+    let tap = Heuristic::default()
+        .select_action_from_view(&payment, None)
+        .unwrap();
+    assert!(payment.offers[tap].is_mana_ability, "{:?}", payment.offers);
+    assert_eq!(payment.offers[tap].focus, [ogre.id]);
+    env.step(tap as i64).unwrap();
+}
+
+#[test]
+fn heuristic_source_reluctance_excludes_plain_intrinsic_mana() {
+    use crate::{
+        flow::{decision::EffectFrame, mana::Reluctance},
+        state::{
+            ability::{EffectValue, PaymentCost},
+            card::ActivatedAbilityDefinition,
+            effect::{EffectDuration, Modification},
+            mana::ManaCost,
+            player::ManaFloats,
+        },
+    };
+
+    let (mut env, player) = mana_fixture(&["Magus of the Moon", "Dark Depths", "Mountain"]);
+    let game = env.fixture_game_mut();
+    let depths = game
+        .scenario_force_battlefield(player, "Dark Depths", true)
+        .unwrap();
+    game.scenario_force_battlefield(player, "Mountain", true)
+        .unwrap();
+    game.scenario_force_battlefield(player, "Magus of the Moon", true)
+        .unwrap();
+    game.refresh_priority_actions(player);
+    let view = env.decision_view(player.0).unwrap();
+    let lands: Vec<_> = view
+        .board
+        .agent_permanents
+        .iter()
+        .filter(|p| p.card_types.is_land)
+        .map(choices::source_reluctance)
+        .collect();
+    assert_eq!(lands, [Reluctance::Land, Reluctance::BasicLand]);
+
+    let game = env.fixture_game_mut();
+    game.apply_continuous(
+        None,
+        player,
+        [game.affected_permanent(depths).unwrap()],
+        Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
+            mana_cost: ManaCost::parse("1"),
+            effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+            ..Default::default()
+        })),
+        EffectDuration::Indefinite,
+    );
+    game.refresh_priority_actions(player);
+    let view = env.decision_view(player.0).unwrap();
+    let land = view
+        .board
+        .agent_permanents
+        .iter()
+        .find(|p| p.abilities_lost)
+        .unwrap();
+    assert_eq!(choices::source_reluctance(land), Reluctance::UtilityLand);
+
+    for order in [
+        ["Gray Ogre", "Secret Tunnel"],
+        ["Secret Tunnel", "Gray Ogre"],
+    ] {
+        let (mut env, player) =
+            mana_fixture(&["Gray Ogre", "Secret Tunnel", "Imprisoned in the Moon"]);
+        let game = env.fixture_game_mut();
+        game.mana_floats[player.0] = ManaFloats::Usable;
+        let sources =
+            order.map(|name| game.scenario_force_battlefield(player, name, true).unwrap());
+        let aura = game
+            .scenario_force_battlefield(player, "Imprisoned in the Moon", true)
+            .unwrap();
+        assert!(game.attach_permanent_to(aura, sources[usize::from(order[1] == "Gray Ogre")]));
+        game.run_frame(EffectFrame::new(
+            player,
+            vec![Effect::OptionalPayment {
+                cost: Box::new(PaymentCost::Mana(ManaCost::parse("1"))),
+                if_paid: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+                if_declined: Vec::new(),
+            }],
+        ));
+        game.publish_action_space(game.suspended_decision_action_space().unwrap());
+
+        let view = env.decision_view(player.0).unwrap();
+        let land = view
+            .board
+            .agent_permanents
+            .iter()
+            .find(|p| p.abilities_lost)
+            .unwrap();
+        assert_eq!(choices::source_reluctance(land), Reluctance::Land);
+        assert_eq!(view.offers.iter().filter(|a| a.is_mana_ability).count(), 2);
+        let tap = Heuristic::default()
+            .select_action_from_view(&view, None)
+            .unwrap();
+        assert!(view.offers[tap].is_mana_ability);
+        assert_eq!(view.offers[tap].focus, [land.id]);
+        env.step(tap as i64).unwrap();
+    }
+}
+
+#[test]
+fn heuristic_surviving_mana_respects_honest_work_summoning_sickness() {
+    use crate::state::mana::Color;
+
+    for ready in [false, true] {
+        let (mut env, player) = mana_fixture(&["Honest Work", "Llanowar Elves"]);
+        let game = env.fixture_game_mut();
+        let elf = game
+            .scenario_force_battlefield(player, "Llanowar Elves", ready)
+            .unwrap();
+        let aura = game
+            .scenario_force_battlefield(player, "Honest Work", true)
+            .unwrap();
+        assert!(game.attach_permanent_to(aura, elf));
+        game.refresh_priority_actions(player);
+
+        let view = env.decision_view(player.0).unwrap();
+        let merchant = view
+            .board
+            .agent_permanents
+            .iter()
+            .find(|p| p.abilities_lost)
+            .unwrap();
+        assert_eq!(
+            mana::permanent_mana_colors(merchant),
+            Color::Colorless.bit()
+        );
+        assert_eq!(mana::fixed_mana_output(merchant).is_some(), ready);
+        let visible = mana::Mana::visible(view.board.agent.mana, &view.board.agent_permanents);
+        assert_eq!(visible.color_capacity(Color::Colorless), i32::from(ready));
+    }
+}
+
+#[test]
+fn heuristic_reads_every_printed_lone_plain_tap() {
+    use crate::state::card::ActivationZone;
+    let mut checked = 0;
+    for (index, card) in default_content_pack().definitions().enumerate() {
+        if !card.printed.mana_abilities.is_empty() {
+            continue;
+        }
+        let mut options = card
+            .printed
+            .activated_abilities
+            .iter()
+            .filter(|a| a.zone == ActivationZone::Battlefield && a.is_mana_ability());
+        let Some(output) = options.next().and_then(|a| a.plain_mana_tap()) else {
+            continue;
+        };
+        if options.next().is_some() {
+            continue;
+        }
+        let permanent = PermanentData {
+            registry_key: index as i32,
+            ..Default::default()
+        };
+        assert_eq!(
+            mana::fixed_mana_output(&permanent).as_ref(),
+            Some(output),
+            "{}",
+            card.printed.name
+        );
+        checked += 1;
+    }
+    assert!(checked > 0);
+}
+
+#[test]
+fn heuristic_surviving_mana_counts_a_modal_land_once_and_an_empty_land_zero() {
+    use crate::state::{
+        ability::PaymentCost,
+        card::ActivatedAbilityDefinition,
+        mana::{Color, Mana},
+        payment::How,
+    };
+
+    let mut land = PermanentData {
+        abilities_lost: true,
+        registry_key: definition("Forest"),
+        ..Default::default()
+    };
+    land.card_types.is_land = true;
+    let visible = |p: &PermanentData| mana::Mana::visible([0; 6], std::slice::from_ref(p));
+    assert_eq!(visible(&land).total, 0);
+
+    land.remaining_activations.push(ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::source(How::Tapped)],
+        effects: vec![Effect::mana_choice([Mana::parse("R"), Mana::parse("U")])],
+        ..Default::default()
+    });
+    assert!(mana::fixed_mana_output(&land).is_none());
+    let visible = visible(&land);
+    assert_eq!(visible.total, 1);
+    assert_eq!(visible.color_capacity(Color::Red), 1);
+    assert_eq!(visible.color_capacity(Color::Blue), 1);
 }
 
 #[test]

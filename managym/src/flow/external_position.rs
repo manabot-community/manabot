@@ -152,6 +152,19 @@ struct Announced {
     modes: Vec<usize>,
 }
 
+impl Announced {
+    fn costs(
+        &self,
+        face: &crate::state::card::PrintedCharacteristics,
+    ) -> crate::state::stack_object::AnnouncedCosts {
+        if self.kicked {
+            crate::state::stack_object::AnnouncedCosts::from_legacy_kicked(Some(face))
+        } else {
+            Default::default()
+        }
+    }
+}
+
 fn valid_modes(rule: Option<&Modes>, announced: &Announced) -> bool {
     let Some(rule) = rule else {
         return announced.modes.is_empty();
@@ -847,13 +860,13 @@ impl Game {
             {
                 effect
             }
-            (None, Some(effect @ Effect::ChooseOne { options }))
+            (None, Some(effect @ Effect::May { effects }))
                 if matches!(
-                    options.as_slice(),
-                    [yes, no] if no.is_empty()
-                        && matches!(yes.as_slice(), [Effect::SelectObjects {
-                            from: ObjectSelector::Zone(ZoneType::Library), ..
-                        }])
+                    effects.as_slice(),
+                    [Effect::SelectObjects {
+                        from: ObjectSelector::Zone(ZoneType::Library),
+                        ..
+                    }]
                 ) =>
             {
                 effect
@@ -865,7 +878,7 @@ impl Game {
         let mut frame = EffectFrame {
             source_identity: Some(identity),
             ability_face: Some(definition_id),
-            kicked: item.announced.kicked,
+            announced_costs: item.announced.costs(face),
             x,
             completion: FrameCompletion::Continue,
             ..EffectFrame::new(viewer, Vec::new())
@@ -1284,7 +1297,12 @@ impl Game {
             let object = match item.kind {
                 StackKind::Spell => {
                     let spell = &self.state[source];
-                    if !valid_modes(spell.spell_modes(), announced) {
+                    let announced_costs = announced.costs(spell);
+                    let modes_match = match spell.fixed_spell_modes(&announced_costs) {
+                        Some(fixed) => announced.modes == fixed,
+                        None => valid_modes(spell.spell_modes(), announced),
+                    };
+                    if !modes_match {
                         return Err(invalid("stack spell has unmatched modes"));
                     }
                     let requirements = spell.target_requirements_for_modes(&announced.modes);
@@ -1297,7 +1315,7 @@ impl Game {
                     }
                     StackObject::Spell(SpellOnStack {
                         leave_stack: Default::default(),
-                        cast_from: ZoneType::Hand,
+                        cast_from: Some(ZoneType::Hand),
                         from_prepared: false,
                         profile: Default::default(),
                         id,
@@ -1309,11 +1327,9 @@ impl Game {
                             clauses: target_req_indices,
                             divisions: Vec::new(),
                         },
-                        kicked: announced.kicked,
+                        announced_costs,
                         x,
-                        replicate: 0,
-                        casualty: Vec::new(),
-                        conspire: 0,
+                        storm: 0,
                         chosen_modes: announced.modes.clone(),
                         spent: Default::default(),
                         extra_entry_counters: None,
@@ -1361,6 +1377,7 @@ impl Game {
                         program: index.is_none(),
                         follows_departure: false,
                         triggering_amount: 0,
+                        triggering_modes: 0,
                         remembered: Vec::new(),
                         source_transforms: 0,
                         id,
@@ -1377,7 +1394,7 @@ impl Game {
                         context: None,
                         departed: None,
                         player: None,
-                        kicked: announced.kicked,
+                        announced_costs: announced.costs(&source_base),
                         x: i32::from(x),
                         spent: Default::default(),
                         chosen_modes: index.map_or_else(Vec::new, |_| announced.modes.clone()),

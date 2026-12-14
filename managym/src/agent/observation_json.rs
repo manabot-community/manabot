@@ -222,8 +222,17 @@ impl Serialize for CardJson<'_> {
         if let Some(chosen) = &value.chosen_creature_type {
             map.serialize_entry("chosen_creature_type", chosen)?;
         }
+        if let Some(colors) = &value.colors {
+            map.serialize_entry("colors", colors)?;
+            if !value.color_sources.is_empty() {
+                map.serialize_entry("color_sources", &value.color_sources)?;
+            }
+        }
         if value.discarded_this_turn {
             map.serialize_entry("discarded_this_turn", &true)?;
+        }
+        if value.drawn_this_turn {
+            map.serialize_entry("drawn_this_turn", &true)?;
         }
         if value.face_down {
             map.serialize_entry("face_down", &true)?;
@@ -310,6 +319,9 @@ impl Serialize for CastPermissionJson<'_> {
         let mut map = serializer.serialize_map(None)?;
         if let Some(after_turn) = &value.after_turn {
             map.serialize_entry("after_turn", after_turn)?;
+        }
+        if value.any_color {
+            map.serialize_entry("any_color", &true)?;
         }
         if value.any_mana {
             map.serialize_entry("any_mana", &true)?;
@@ -430,6 +442,12 @@ impl Serialize for StackObjectJson<'_> {
         }
         if let Some(name) = &value.chosen_creature_type {
             map.serialize_entry("chosen_creature_type", name)?;
+        }
+        if let Some(colors) = &value.colors {
+            map.serialize_entry("colors", colors)?;
+            if !value.color_sources.is_empty() {
+                map.serialize_entry("color_sources", &value.color_sources)?;
+            }
         }
         if value.flashback {
             map.serialize_entry("flashback", &true)?;
@@ -1000,12 +1018,18 @@ pub(super) struct WireCardData {
     /// A graveyard card discarded there this turn (`TurnState::graveyard_arrivals`).
     #[serde(default)]
     pub discarded_this_turn: bool,
+    #[serde(default)]
+    pub drawn_this_turn: bool,
     /// Counters on the card off the battlefield, by kind name.
     #[serde(default)]
     pub counters: BTreeMap<String, i32>,
     /// The creature type an emblem was created with.
     #[serde(default)]
     pub chosen_creature_type: Option<String>,
+    #[serde(default)]
+    pub colors: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub color_sources: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -1020,6 +1044,8 @@ pub(super) struct WirePermanentData {
     /// Effective colors when a layer changes the copiable colors.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub colors: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub color_sources: Vec<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub keyword_counter_timestamps: BTreeMap<String, i32>,
     /// Transformations of this exact permanent; repeated flips still count.
@@ -1091,6 +1117,9 @@ pub(super) struct WirePermanentData {
     /// controller put on this appearance this turn (CR 122.6, 400.7).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub counters_put_this_turn: Vec<String>,
+    /// Counter kinds its controller's opponent put on it this turn (CR 122.6).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub opponent_counters_put_this_turn: Vec<String>,
     /// The permanent or player this Aura or Equipment is attached to (CR 301.5,
     /// 303.4); a player is named by its player id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1116,9 +1145,13 @@ pub(super) struct WirePermanentData {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub remaining_activated_abilities: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub granted_mana_abilities: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hexproof_from: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub protection_from: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub landwalk: Vec<String>,
     /// Face down (CR 708.2); omitted when face up.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub face_down: bool,
@@ -1143,6 +1176,15 @@ pub(super) struct WirePermanentData {
     /// marked.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub dealt_damage_this_turn: bool,
+    /// It has dealt damage since entering, when tracked by the match.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub has_dealt_damage: bool,
+    /// It dealt damage as a source this turn.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub has_dealt_damage_this_turn: bool,
+    /// It became tapped this turn.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tapped_this_turn: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub entered_this_turn: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -1223,6 +1265,10 @@ pub(super) struct WireStackObjectData {
     #[serde(default)]
     pub chosen_creature_type: Option<String>,
     #[serde(default)]
+    pub colors: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub color_sources: Vec<String>,
+    #[serde(default)]
     pub cast_from_graveyard: bool,
     /// A spell's card record (zone stack, with its announced X); absent for
     /// abilities and in historical captures, whose card lists held spells.
@@ -1248,8 +1294,11 @@ impl From<WireCardData> for CardData {
             from_battlefield_this_turn: w.from_battlefield_this_turn,
             put_into_graveyard_this_turn: w.put_into_graveyard_this_turn,
             discarded_this_turn: w.discarded_this_turn,
+            drawn_this_turn: w.drawn_this_turn,
             counters: w.counters,
             chosen_creature_type: w.chosen_creature_type,
+            colors: w.colors,
+            color_sources: w.color_sources,
             characteristics: CharacteristicsData {
                 name: w.name,
                 text_box: w.text_box,
@@ -1279,6 +1328,7 @@ impl From<WirePermanentData> for PermanentData {
             front_mana_value: w.front_mana_value,
             back_face_up: w.back_face_up,
             colors: w.colors,
+            color_sources: w.color_sources,
             keyword_counter_timestamps: w.keyword_counter_timestamps,
             transforms: w.transforms,
             id: w.id,
@@ -1309,6 +1359,7 @@ impl From<WirePermanentData> for PermanentData {
             temp_subtypes: w.temp_subtypes,
             counters: w.counters,
             counters_put_this_turn: w.counters_put_this_turn,
+            opponent_counters_put_this_turn: w.opponent_counters_put_this_turn,
             attached_to: w.attached_to,
             name: w.name,
             creature_types: w.creature_types,
@@ -1317,8 +1368,12 @@ impl From<WirePermanentData> for PermanentData {
             attacked_permanent: w.attacked_permanent,
             abilities_lost: w.abilities_lost,
             remaining_activated_abilities: w.remaining_activated_abilities,
+            remaining_activations: Vec::new(),
+            granted_mana_abilities: w.granted_mana_abilities,
+            granted_mana_activations: Vec::new(),
             hexproof_from: w.hexproof_from,
             protection_from: w.protection_from,
+            landwalk: w.landwalk,
             face_down: w.face_down,
             combat_damage_to_players: w.combat_damage_to_players,
             damaged_permanents: w.damaged_permanents,
@@ -1332,6 +1387,9 @@ impl From<WirePermanentData> for PermanentData {
             kicked: w.kicked,
             cast_with: w.cast_with,
             dealt_damage_this_turn: w.dealt_damage_this_turn,
+            has_dealt_damage: w.has_dealt_damage,
+            has_dealt_damage_this_turn: w.has_dealt_damage_this_turn,
+            tapped_this_turn: w.tapped_this_turn,
             effects: w.effects,
             timestamp: w.timestamp,
             copy: w.copy,
@@ -1365,8 +1423,11 @@ impl PermanentData {
             from_battlefield_this_turn: false,
             put_into_graveyard_this_turn: false,
             discarded_this_turn: false,
+            drawn_this_turn: false,
             counters: BTreeMap::new(),
             chosen_creature_type: None,
+            colors: None,
+            color_sources: Vec::new(),
             characteristics: self.characteristics.clone(),
         })
     }
@@ -1379,6 +1440,11 @@ impl Serialize for PermanentData {
             front_mana_value: self.front_mana_value,
             back_face_up: self.back_face_up,
             colors: self.colors.clone(),
+            color_sources: if self.colors.is_some() {
+                self.color_sources.clone()
+            } else {
+                Vec::new()
+            },
             keyword_counter_timestamps: self.keyword_counter_timestamps.clone(),
             transforms: self.transforms,
             id: self.id,
@@ -1409,6 +1475,7 @@ impl Serialize for PermanentData {
             temp_subtypes: self.temp_subtypes.clone(),
             counters: self.counters.clone(),
             counters_put_this_turn: self.counters_put_this_turn.clone(),
+            opponent_counters_put_this_turn: self.opponent_counters_put_this_turn.clone(),
             attached_to: self.attached_to,
             name: self.name.clone(),
             creature_types: self.creature_types.clone(),
@@ -1417,8 +1484,10 @@ impl Serialize for PermanentData {
             attacked_permanent: self.attacked_permanent,
             abilities_lost: self.abilities_lost,
             remaining_activated_abilities: self.remaining_activated_abilities.clone(),
+            granted_mana_abilities: self.granted_mana_abilities.clone(),
             hexproof_from: self.hexproof_from.clone(),
             protection_from: self.protection_from.clone(),
+            landwalk: self.landwalk.clone(),
             face_down: self.face_down,
             combat_damage_to_players: self.combat_damage_to_players.clone(),
             damaged_permanents: self.damaged_permanents.clone(),
@@ -1432,6 +1501,9 @@ impl Serialize for PermanentData {
             kicked: self.kicked,
             cast_with: self.cast_with.clone(),
             dealt_damage_this_turn: self.dealt_damage_this_turn,
+            has_dealt_damage: self.has_dealt_damage,
+            has_dealt_damage_this_turn: self.has_dealt_damage_this_turn,
+            tapped_this_turn: self.tapped_this_turn,
             effects: self.effects.clone(),
             timestamp: self.timestamp,
             copy: self.copy.clone(),
@@ -1469,6 +1541,8 @@ impl From<WireStackObjectData> for StackObjectData {
             from_prepared: w.from_prepared,
             flashback: w.flashback,
             chosen_creature_type: w.chosen_creature_type,
+            colors: w.colors,
+            color_sources: w.color_sources,
             spell: w.card.map(|mut card| {
                 card.characteristics.mana_cost.x = w.x_symbols;
                 let spell = SpellData::from_legacy_card(card, w.x);
@@ -1512,8 +1586,11 @@ impl SpellData {
             from_battlefield_this_turn: false,
             put_into_graveyard_this_turn: false,
             discarded_this_turn: false,
+            drawn_this_turn: false,
             counters: BTreeMap::new(),
             chosen_creature_type: None,
+            colors: None,
+            color_sources: Vec::new(),
             characteristics: self.characteristics.clone(),
         }
     }

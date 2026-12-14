@@ -1,8 +1,67 @@
 //! Estimate which printed costs the visible pool and untapped sources can cover.
 
-use super::{knowledge::profile, value, Board};
-use crate::state::card::Keyword;
-use crate::state::mana::{Color, ManaCost};
+use super::{
+    knowledge::{mana_bits, profile, Profile},
+    value,
+};
+use crate::agent::observation::PermanentData;
+use crate::state::card::{fixed_tap, ActivatedAbilityDefinition, ActivationZone, Keyword};
+use crate::state::mana::{Color, Mana as ManaOutput, ManaCost};
+
+pub(super) fn printed(p: &PermanentData) -> Option<&'static Profile> {
+    if p.abilities_lost || p.face_down {
+        return None;
+    }
+    profile(p.registry_key, 0)
+}
+
+fn projected(p: &PermanentData) -> &[ActivatedAbilityDefinition] {
+    if p.abilities_lost {
+        &p.remaining_activations
+    } else {
+        &p.granted_mana_activations
+    }
+}
+
+pub(super) fn battlefield_activations(
+    p: &PermanentData,
+) -> impl Iterator<Item = &ActivatedAbilityDefinition> + Clone {
+    printed(p)
+        .into_iter()
+        .flat_map(|prof| &prof.printed.activated_abilities)
+        .chain(projected(p))
+        .filter(|a| a.zone == ActivationZone::Battlefield)
+}
+
+pub(super) fn permanent_mana_colors(p: &PermanentData) -> u8 {
+    let colors = printed(p).map_or(0, |prof| prof.mana_colors);
+    projected(p)
+        .iter()
+        .filter(|a| {
+            a.zone == ActivationZone::Battlefield && a.taps_source() && a.mana_cost.mana_value == 0
+        })
+        .filter_map(|ability| ability.mana_choices())
+        .flatten()
+        .fold(colors, |bits, mana| bits | mana_bits(&mana))
+}
+
+pub(super) fn can_pay_tap_cost(p: &PermanentData) -> bool {
+    !p.tapped && (!value::is_creature(p) || !p.is_summoning_sick || p.keywords.has(Keyword::Haste))
+}
+
+pub(super) fn fixed_mana_output(p: &PermanentData) -> Option<ManaOutput> {
+    if !can_pay_tap_cost(p) {
+        return None;
+    }
+    let fixed = printed(p).map_or(&[][..], |prof| prof.printed.mana_abilities.as_slice());
+    let activations = battlefield_activations(p);
+    // With another mana ability the heuristic must rank individual offers.
+    if !fixed.is_empty() && activations.clone().any(|a| a.is_mana_ability()) {
+        return None;
+    }
+    let mana = fixed_tap(fixed, activations)?.mana;
+    mana.classes().is_empty().then_some(mana)
+}
 
 #[derive(Default)]
 pub(super) struct Mana {
@@ -12,22 +71,15 @@ pub(super) struct Mana {
 }
 
 impl Mana {
-    pub(super) fn visible(board: &Board<'_>, own: bool) -> Self {
-        let player = if own { &board.agent } else { &board.opponent };
+    pub(super) fn visible(pool: [i32; 6], permanents: &[PermanentData]) -> Self {
         let mut available = Self {
-            total: player.mana.iter().sum(),
-            colors: player.mana,
+            total: pool.iter().sum(),
+            colors: pool,
             flexible: Vec::new(),
         };
-        for p in board.permanents(own).iter().filter(|p| {
-            !p.tapped
-                && !p.abilities_lost
-                && (!value::is_creature(p)
-                    || !p.is_summoning_sick
-                    || p.keywords.has(Keyword::Haste))
-        }) {
-            let colors = profile(p.registry_key, 0).map_or(0, |p| p.mana_colors);
-            if colors != 0 || p.card_types.is_land {
+        for p in permanents.iter().filter(|p| can_pay_tap_cost(p)) {
+            let colors = permanent_mana_colors(p);
+            if colors != 0 || p.card_types.is_land && !p.abilities_lost {
                 available.total += 1;
                 match colors.count_ones() {
                     0 => {}

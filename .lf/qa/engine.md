@@ -1,4 +1,4 @@
-# Engine QA guide
+Read when the change touches engine rules, action offers, payments, observations, or replay.
 
 ## Debug validation and native builds
 
@@ -15,9 +15,19 @@
   anything else is a play change to explain, including twins that stop folding.
   `touch` a `git archive` base tree before building it: archive mtimes make Cargo
   reuse newer artifacts, and both wheels run the same engine.
-- To reach one interaction on a live board, `Env.edit_game_state` places the
-  permanents; pick offers by `capture_text_decision(env).actions[i].description`
-  (`Env` action descriptions are `None` for printed abilities).
+- Reset `managym.Env(seed=…)` with a `GameSetup` and play legal offers from the
+  opening hand. For two external seats, call
+  `capture_text_decision(env)`, select an entry from `decision.actions`, and
+  call `submit_response(env, decision, action.reference)`. The acting seat is
+  `env.current_agent_index()`. Play land and pass priority when waiting for an
+  interaction. Print the seed, selected action descriptions, and competing
+  offers at the decision under review. Use `env.decision()` and `env.preview`
+  to inspect and validate grouped plans.
+- To resume a live choice, save `env.snapshot().to_replay_json()` under ignored
+  `.runs/` and reopen it with `GameSnapshot.from_replay_json(raw).restore()`.
+  Capture fresh offers on the restored env and compare the state digests
+  before and after submitting the same choice. Keep the original capture to
+  verify a second submission to the original env is rejected as stale.
 - For a card batch, play seeded random games with the new cards in both
   `ManaPayment` modes, with at most 60-card decks, and render
   `manabot.semantic.text_observation.capture_text_decision` at every decision:
@@ -29,10 +39,9 @@
   `git show <base>:manabot/semantic/text_observation.py` loaded as a module:
   the base must fail where fixed and match byte for byte elsewhere.
 - Check Python bindings quickly without linking: `cargo check --manifest-path managym/Cargo.toml -p managym --features python`.
-- Rebuild the release Python extension from `managym/` and install the matching `.so` atomically (`mv`) to avoid macOS codesign `SIGKILL`:
-  ```sh
-  uv run --project .. --extra play maturin build --release -i ../.venv/bin/python -m Cargo.toml -o target/wheels
-  ```
+- Rebuild and atomically install the checkout's extension with
+  `uv run --no-sync python scripts/build_managym_extension.py` from the repo root.
+  The conformance recorder runs this build itself.
 - After merging `main` or changing Rust code, verify `uv run --no-sync python -c "import managym; print(managym._managym.__file__)"` points to the checkout's rebuilt `.so` (never rely on `python -I`, which skips repo root and can load an older wheel).
 
 ## Conformance, replay, and fixtures

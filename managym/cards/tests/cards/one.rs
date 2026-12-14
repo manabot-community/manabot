@@ -282,3 +282,353 @@ fn all_will_be_one_triggers_once_for_simultaneous_toxic_counters() {
     settle(&mut s);
     assert_eq!(s.game().state.players[1].life, 20 - 2 - 2);
 }
+
+#[test]
+fn sheoldreds_edict_nontoken_mode_spares_tokens() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast_owned, choose_mode, select_card, settle, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Sheoldred's Edict", "Gray Ogre", "Craw Wurm"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let _ = wurm;
+    cast_owned(&mut s, "Sheoldred's Edict");
+    choose_mode(&mut s, 0);
+    spend_colorless(&mut s);
+    s.pass_priority();
+    let _ = select_card;
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(1, "Gray Ogre").len()
+            + s.battlefield_permanents_named(1, "Craw Wurm").len(),
+        1
+    );
+}
+
+#[test]
+fn sheoldreds_edict_token_mode_spares_nontoken_creatures() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast_owned, choose_mode, settle, spend_colorless},
+    };
+    use managym::state::game_object::PlayerId;
+    let mut s = five_color_setup(&["Sheoldred's Edict", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut()
+        .create_token("token.cat_1_1_w", PlayerId(1))
+        .unwrap();
+    cast_owned(&mut s, "Sheoldred's Edict");
+    choose_mode(&mut s, 1);
+    spend_colorless(&mut s);
+    s.pass_priority();
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(1, "Cat Token").len(), 0);
+}
+
+#[test]
+fn sheoldreds_edict_planeswalker_mode_spares_creatures() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast_owned, choose_mode, settle, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Sheoldred's Edict", "Gray Ogre", "Chandra, Spark Hunter"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Chandra, Spark Hunter");
+    cast_owned(&mut s, "Sheoldred's Edict");
+    choose_mode(&mut s, 2);
+    spend_colorless(&mut s);
+    s.pass_priority();
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+    assert_eq!(
+        s.battlefield_permanents_named(1, "Chandra, Spark Hunter")
+            .len(),
+        0
+    );
+}
+
+/// Ruling 2023-02-04: a multi-type card fills any one slot, so the artifact
+/// creature can take Artifact while another card takes Creature.
+#[test]
+fn atraxa_grand_unifier_fills_each_card_type_once_with_overlapping_cards() {
+    use crate::support::game::{five_color_setup, pin_top};
+    use crate::support::inspect::{hand, now, offered_cards, zone_of};
+    use crate::support::play::{cast, resolve_top, select_card, settle, spend_colorless};
+    use managym::state::zone::ZoneType;
+
+    // Pick in order. The last card in each case must have no slot left.
+    let cases: &[&[&str]] = &[
+        &["Mountain", "Gray Ogre", "Forest"],
+        &[
+            "Arcbound Ravager",
+            "Gray Ogre",
+            "Nameless Inversion",
+            "Lightning Bolt",
+            "Forest",
+            "Gray Ogre",
+        ],
+        // Arbor must fill Land to leave both Artifact and Creature available.
+        &[
+            "Dryad Arbor",
+            "Arcbound Ravager",
+            "Three Tree Mascot",
+            "Ice Cream Kitty",
+        ],
+    ];
+    for &revealed in cases {
+        let mut deck = revealed.to_vec();
+        deck.push("Atraxa, Grand Unifier");
+        let mut s = five_color_setup(&deck);
+        let top = pin_top(&mut s, revealed);
+        let (&excluded, picks) = top.split_last().unwrap();
+        cast(&mut s, "Atraxa, Grand Unifier");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        resolve_top(&mut s);
+        for &card in picks {
+            assert!(
+                offered_cards(&s).contains(&card),
+                "{card:?} offered for {revealed:?}"
+            );
+            select_card(&mut s, card);
+        }
+        assert!(!offered_cards(&s).contains(&excluded));
+        settle(&mut s);
+        for &card in picks {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
+            assert!(hand(&s, 0).contains(&now(&s, card)));
+        }
+        assert_eq!(zone_of(&s, excluded), Some(ZoneType::Library));
+    }
+}
+
+/// Drivnod, Carnage Dominus: a creature dying makes a triggered ability of a
+/// permanent you control trigger an additional time.
+#[test]
+fn drivnod_doubles_creature_death_triggers() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&[
+        "Drivnod, Carnage Dominus",
+        "Bastion of Remembrance",
+        "Gray Ogre",
+        "Shock",
+    ]);
+    s.force_permanent_on_battlefield(0, "Drivnod, Carnage Dominus");
+    s.force_permanent_on_battlefield(0, "Bastion of Remembrance");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, "Shock");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.life(1), 18, "Bastion of Remembrance drains twice");
+    assert_eq!(s.life(0), 22);
+}
+
+/// 2023-02-04: with two Drivnods, a creature dying triggers abilities three
+/// times, not four; the legend-rule death of one Drivnod is such a death.
+#[test]
+fn drivnod_two_copies_trigger_three_times_including_legend_rule_death() {
+    use crate::support::{game::five_color_setup, play::settle};
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_setup(&["Drivnod, Carnage Dominus", "Bastion of Remembrance"]);
+    s.game_mut().skip_trivial = false;
+    s.force_permanent_on_battlefield(0, "Bastion of Remembrance");
+    s.force_permanent_on_battlefield(0, "Drivnod, Carnage Dominus");
+    s.force_permanent_on_battlefield(0, "Drivnod, Carnage Dominus");
+    let mut saw_legend_rule = false;
+    for _ in 0..10 {
+        match s.action_space().kind {
+            ActionSpaceKind::LegendRule => {
+                saw_legend_rule = true;
+                s.step_action(0);
+            }
+            _ if saw_legend_rule => break,
+            _ => s.pass_priority(),
+        }
+    }
+    assert!(saw_legend_rule);
+    settle(&mut s);
+    assert_eq!(s.life(1), 17, "Bastion triggers three times, not four");
+    assert_eq!(s.life(0), 23);
+}
+
+/// Drivnod, Carnage Dominus [2023-02-04]: Drivnod doubles a dying creature's
+/// own "when this creature dies" ability.
+#[test]
+fn drivnod_doubles_a_creatures_own_dies_trigger() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Drivnod, Carnage Dominus", "Doomed Dissenter", "Shock"]);
+    s.force_permanent_on_battlefield(0, "Drivnod, Carnage Dominus");
+    let dissenter = s.force_permanent_on_battlefield(0, "Doomed Dissenter");
+    cast(&mut s, "Shock");
+    assert!(s.choose_target(Target::Permanent(dissenter)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Zombie Token").len(), 2);
+}
+
+/// Drivnod, Carnage Dominus [2023-02-04]: "leaves the battlefield" abilities
+/// trigger twice when the creature leaves by dying.
+#[test]
+fn drivnod_doubles_leaves_the_battlefield_when_the_creature_dies() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Drivnod, Carnage Dominus", "City Pigeon", "Shock"]);
+    s.force_permanent_on_battlefield(0, "Drivnod, Carnage Dominus");
+    let pigeon = s.force_permanent_on_battlefield(0, "City Pigeon");
+    cast(&mut s, "Shock");
+    assert!(s.choose_target(Target::Permanent(pigeon)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 2);
+}
+
+/// Drivnod, Carnage Dominus [2023-02-04]: the extra trigger is not a copy;
+/// targets are chosen separately for each instance.
+#[test]
+fn drivnod_chooses_targets_separately_for_each_instance() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&[
+        "Drivnod, Carnage Dominus",
+        "Bile-Vial Boggart",
+        "Gray Ogre",
+        "Hill Giant",
+        "Shock",
+    ]);
+    s.force_permanent_on_battlefield(0, "Drivnod, Carnage Dominus");
+    let boggart = s.force_permanent_on_battlefield(0, "Bile-Vial Boggart");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    cast(&mut s, "Shock");
+    assert!(s.choose_target(Target::Permanent(boggart)));
+    crate::support::play::resolve_top(&mut s);
+    s.step_action(0);
+    for target in [ogre, giant] {
+        assert!(s.choose_target(Target::Permanent(target)));
+    }
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (1, 1));
+    assert_eq!(s.game().characteristics(giant).pt(), (2, 2));
+}
+
+/// Drivnod, Carnage Dominus [2023-02-04]: another permanent leaving the
+/// battlefield at the same time as the dying creature triggers an extra time.
+#[test]
+#[ignore = "7c32e6: the leave trigger sees only its own departure, not the batch with the dying creature"]
+fn drivnod_doubles_a_simultaneous_leave_trigger_of_another_permanent() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::hand,
+        play::{cast, settle},
+    };
+    let mut s = five_color_setup(&[
+        "Drivnod, Carnage Dominus",
+        "Cryogen Relic",
+        "Vicious Rivalry",
+    ]);
+    s.force_permanent_on_battlefield(0, "Drivnod, Carnage Dominus");
+    s.force_permanent_on_battlefield(0, "Cryogen Relic");
+    cast(&mut s, "Vicious Rivalry");
+    crate::support::play::choose_mode(&mut s, 5);
+    let before = hand(&s, 0).len();
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Drivnod, Carnage Dominus")
+        .is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Cryogen Relic")
+        .is_empty());
+    assert_eq!(
+        hand(&s, 0).len(),
+        before + 2,
+        "Cryogen Relic's leave trigger draws twice"
+    );
+}
+
+/// Drivnod, Carnage Dominus [2023-02-04]: "put into a graveyard from the
+/// battlefield" events count too.
+#[test]
+fn drivnod_doubles_put_into_graveyard_triggers() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::counters_of,
+        play::{cast, settle},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind};
+    let mut s = five_color_setup(&[
+        "Drivnod, Carnage Dominus",
+        "Soulcipher Board",
+        "Gray Ogre",
+        "Shock",
+    ]);
+    s.force_permanent_on_battlefield(0, "Drivnod, Carnage Dominus");
+    let board = s.force_permanent_on_battlefield(0, "Soulcipher Board");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crate::support::game::set_counters(&mut s, board, CounterKind::Omen, 3);
+    let before = counters_of(&s, board, CounterKind::Omen);
+    cast(&mut s, "Shock");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, board, CounterKind::Omen), before - 2);
+}
+
+#[test]
+fn drivnod_doubles_a_batch_of_deaths_even_when_it_dies_too() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, settle},
+    };
+    use managym::{flow::event::GameEvent, state::game_object::PlayerId};
+
+    for (spell, cost, survives) in [("Pyroclasm", "1R", true), ("Day of Judgment", "2WW", false)] {
+        let mut s = five_color_setup(&[
+            "Drivnod, Carnage Dominus",
+            "Great Fierce Bee",
+            "Gray Ogre",
+            spell,
+        ]);
+        let drivnod = s.force_permanent_on_battlefield(0, "Drivnod, Carnage Dominus");
+        s.force_permanent_on_battlefield(0, "Great Fierce Bee");
+        let ogres = [0, 1].map(|player| s.force_permanent_on_battlefield(player, "Gray Ogre"));
+        s.set_player_mana_pool(0, cost);
+        cast(&mut s, spell);
+        settle(&mut s);
+        for ogre in ogres {
+            assert!(s.game().state.permanents[ogre].is_none());
+        }
+        assert_eq!(s.game().state.permanents[drivnod].is_some(), survives);
+        let scries = s
+            .game()
+            .state
+            .events
+            .iter()
+            .filter(|event| {
+                matches!(
+                    event,
+                    GameEvent::Scried {
+                        player: PlayerId(0)
+                    }
+                )
+            })
+            .count();
+        assert_eq!(
+            scries, 2,
+            "one Bee trigger plus one additional trigger for {spell}"
+        );
+    }
+}

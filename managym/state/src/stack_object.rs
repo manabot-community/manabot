@@ -4,8 +4,224 @@ use super::game_object::{
     AbilitySource, Exact, ObjectId, PermanentLki, PlayerId, PublicId, Target,
 };
 use crate::binding::ObjectBinding;
-use crate::card::SpellProfile;
+use crate::card::{AdditionalCost, GiftKind, PrintedCharacteristics, SpellProfile};
 use crate::payment::PaymentReceipt;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, crate::walk::Walk)]
+pub struct CostGrant {
+    #[serde(serialize_with = "crate::game_object::exact")]
+    pub source: ObjectId,
+    pub key: crate::ability::GrantKey,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, crate::walk::Walk)]
+pub enum AnnouncedPrintedCost {
+    Kicker,
+    Optional,
+    Bargain,
+    Gift(GiftKind),
+    FlashSurcharge,
+    Replicate,
+    Entwine,
+}
+
+fn is_one(n: &u8) -> bool {
+    *n == 1
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, crate::walk::Walk)]
+pub enum AnnouncedCost {
+    Printed {
+        slot: usize,
+        kind: AnnouncedPrintedCost,
+        #[serde(skip_serializing_if = "is_one")]
+        count: u8,
+    },
+    Casualty(CostGrant),
+    Conspire(CostGrant),
+}
+
+/// Choices made during announcement, in order. Ordinary spells allocate nothing.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+pub struct AnnouncedCosts(Option<std::sync::Arc<Vec<AnnouncedCost>>>);
+
+impl AnnouncedCosts {
+    pub const NONE: Self = Self(None);
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_none()
+    }
+
+    pub fn entries(&self) -> &[AnnouncedCost] {
+        self.0.as_deref().map_or(&[], Vec::as_slice)
+    }
+
+    /// Keep ordinary casts byte-identical in canonical state.
+    pub fn serialize_choices<S: serde::Serializer>(
+        &self,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut map = serializer.serialize_map(Some(1))?;
+        if self.is_empty() {
+            map.serialize_entry("kicked", &false)?;
+        } else {
+            map.serialize_entry("announced_costs", self)?;
+        }
+        map.end()
+    }
+
+    pub fn printed(&self) -> impl Iterator<Item = (usize, AnnouncedPrintedCost, u8)> + '_ {
+        self.entries().iter().filter_map(|entry| match *entry {
+            AnnouncedCost::Printed { slot, kind, count } => Some((slot, kind, count)),
+            _ => None,
+        })
+    }
+
+    pub fn record_additional(&mut self, slot: usize, cost: &AdditionalCost, count: u8) {
+        use AnnouncedPrintedCost as Kind;
+        let kind = match cost {
+            AdditionalCost::Pay(_) => return,
+            AdditionalCost::Kicker(_) => Kind::Kicker,
+            AdditionalCost::Entwine(_) => Kind::Entwine,
+            AdditionalCost::Optional(_) => Kind::Optional,
+            AdditionalCost::Bargain => Kind::Bargain,
+            AdditionalCost::Gift(gift) => Kind::Gift(*gift),
+            AdditionalCost::FlashSurcharge(_) => Kind::FlashSurcharge,
+            AdditionalCost::Replicate(_) => Kind::Replicate,
+        };
+        self.record(AnnouncedCost::Printed { slot, kind, count });
+    }
+
+    pub fn from_legacy_kicked(face: Option<&PrintedCharacteristics>) -> Self {
+        let mut costs = Self::NONE;
+        if let Some((slot, cost)) = face.and_then(PrintedCharacteristics::kicked_cost_slot) {
+            costs.record_additional(slot, cost, 1);
+        } else {
+            costs.record(AnnouncedCost::Printed {
+                slot: 0,
+                kind: AnnouncedPrintedCost::Kicker,
+                count: 1,
+            });
+        }
+        costs
+    }
+
+    pub fn has_printed_slot(&self, slot: usize) -> bool {
+        self.printed().any(|(i, _, _)| i == slot)
+    }
+
+    fn count(&self, kind: AnnouncedPrintedCost) -> u8 {
+        self.printed()
+            .filter(|(_, k, _)| *k == kind)
+            .fold(0u8, |sum, (_, _, n)| sum.saturating_add(n))
+    }
+
+    pub fn kicker_count(&self) -> u8 {
+        self.count(AnnouncedPrintedCost::Kicker)
+    }
+
+    pub fn was_kicked(&self) -> bool {
+        self.kicker_count() > 0
+    }
+
+    pub fn was_entwined(&self) -> bool {
+        self.count(AnnouncedPrintedCost::Entwine) > 0
+    }
+
+    pub fn was_optional_paid(&self) -> bool {
+        self.count(AnnouncedPrintedCost::Optional) > 0
+    }
+
+    pub fn was_bargained(&self) -> bool {
+        self.count(AnnouncedPrintedCost::Bargain) > 0
+    }
+
+    pub fn gift_promised(&self) -> Option<GiftKind> {
+        self.printed().find_map(|(_, kind, _)| match kind {
+            AnnouncedPrintedCost::Gift(gift) => Some(gift),
+            _ => None,
+        })
+    }
+
+    pub fn has_flash_surcharge(&self) -> bool {
+        self.count(AnnouncedPrintedCost::FlashSurcharge) > 0
+    }
+
+    pub fn replicate_count(&self) -> u8 {
+        self.count(AnnouncedPrintedCost::Replicate)
+    }
+    /// Legacy catalog conditions and observation fields use one bit.
+    pub fn has_optional_additional_cost(&self) -> bool {
+        use AnnouncedPrintedCost::*;
+        self.printed()
+            .any(|(_, kind, _)| matches!(kind, Kicker | Entwine | Optional | Bargain | Gift(_)))
+    }
+
+    pub fn record(&mut self, cost: AnnouncedCost) {
+        if let AnnouncedCost::Printed { slot, count, .. } = cost {
+            if let Some(index) = self
+                .entries()
+                .iter()
+                .position(|e| matches!(e, AnnouncedCost::Printed { slot: i, .. } if *i == slot))
+            {
+                let entries = std::sync::Arc::make_mut(self.0.get_or_insert_with(Default::default));
+                if count == 0 {
+                    entries.remove(index);
+                    if entries.is_empty() {
+                        self.0 = None;
+                    }
+                } else {
+                    entries[index] = cost;
+                }
+                return;
+            }
+            if count == 0 {
+                return;
+            }
+        } else if self.entries().contains(&cost) {
+            return;
+        }
+        std::sync::Arc::make_mut(self.0.get_or_insert_with(Default::default)).push(cost);
+    }
+
+    pub fn casualty_grants(&self) -> impl Iterator<Item = CostGrant> + '_ {
+        self.entries().iter().filter_map(|cost| match cost {
+            AnnouncedCost::Casualty(grant) => Some(*grant),
+            _ => None,
+        })
+    }
+
+    pub fn conspire_grants(&self) -> impl Iterator<Item = CostGrant> + '_ {
+        self.entries().iter().filter_map(|cost| match cost {
+            AnnouncedCost::Conspire(grant) => Some(*grant),
+            _ => None,
+        })
+    }
+
+    pub fn grants(&self) -> impl Iterator<Item = CostGrant> + '_ {
+        self.entries().iter().filter_map(|cost| match cost {
+            AnnouncedCost::Printed { .. } => None,
+            AnnouncedCost::Casualty(grant) | AnnouncedCost::Conspire(grant) => Some(*grant),
+        })
+    }
+
+    /// A copy was never cast, so it cannot trigger either granting ability.
+    pub fn without_grants(&self) -> Self {
+        if self.grants().next().is_none() {
+            return self.clone();
+        }
+        if self.printed().next().is_none() {
+            return Self::NONE;
+        }
+        let mut result = self.clone();
+        if let Some(entries) = &mut result.0 {
+            std::sync::Arc::make_mut(entries)
+                .retain(|e| matches!(e, AnnouncedCost::Printed { .. }));
+        }
+        result
+    }
+}
 
 /// The target, clause and division answers of one announcement (CR 601.2c-d),
 /// held the same way while it is being announced and once it is on the stack.
@@ -56,7 +272,9 @@ impl TargetAnswers {
 pub struct SpellOnStack {
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub leave_stack: crate::permission::LeaveStack,
-    pub cast_from: super::zone::ZoneType,
+    /// The zone it was cast from (CR 601.2a); `None` from outside the game
+    /// (CR 400.11), which is no zone.
+    pub cast_from: Option<super::zone::ZoneType>,
     /// A prepare spell, including copies of a prepare spell (CR 723.3d).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub from_prepared: bool,
@@ -74,22 +292,16 @@ pub struct SpellOnStack {
     /// divided amounts through retargeting.
     #[serde(flatten, serialize_with = "TargetAnswers::serialize_stacked")]
     pub answers: TargetAnswers,
-    /// Whether the kicker cost was paid while casting (CR 702.33).
-    pub kicked: bool,
+    #[serde(flatten, serialize_with = "AnnouncedCosts::serialize_choices")]
+    pub announced_costs: AnnouncedCosts,
     /// The value of X announced while casting (CR 107.3); its mana value
     /// on the stack includes it only for printed {X} symbols (CR 202.3e).
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub x: u8,
-    /// How many times the replicate cost was paid (CR 702.56a).
+    /// How many instances of storm the spell was cast with (CR 702.40a):
+    /// its own keyword plus each granted by a resolved effect.
     #[serde(skip_serializing_if = "crate::is_zero")]
-    pub replicate: u8,
-    /// The sources of each casualty instance paid as this was cast (CR
-    /// 702.153a). A source that has left no longer grants the copy.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub casualty: Vec<crate::game_object::ObjectId>,
-    /// How many instances of conspire were paid (CR 702.78a).
-    #[serde(skip_serializing_if = "crate::is_zero")]
-    pub conspire: u8,
+    pub storm: u8,
     #[serde(flatten, serialize_with = "serialize_spell_modes")]
     pub chosen_modes: Vec<usize>,
     /// The mana actually spent to cast it (CR 601.2h), for "mana spent to
@@ -120,6 +332,10 @@ pub fn serialize_spell_modes<S: serde::Serializer>(
         map.serialize_entry("mode", &chosen.first())?;
     }
     map.end()
+}
+
+fn cast_from_hand(zone: &Option<super::zone::ZoneType>) -> bool {
+    *zone == Some(super::zone::ZoneType::Hand)
 }
 
 /// The choices and face to copy if the triggering spell has left the stack.
@@ -154,6 +370,8 @@ impl Departed {
 /// spells are spells too (CR 707.10); one cast without paying mana spent none.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct SpellLki {
+    #[serde(skip_serializing_if = "AnnouncedCosts::is_empty")]
+    pub announced_costs: AnnouncedCosts,
     #[serde(serialize_with = "super::game_object::exact")]
     pub object: ObjectId,
     pub definition_id: CardDefId,
@@ -165,8 +383,8 @@ pub struct SpellLki {
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub x: u8,
     /// Where it was cast from (CR 601.2a), for "cast from outside your hand".
-    #[serde(skip_serializing_if = "super::zone::ZoneType::is_hand")]
-    pub cast_from: super::zone::ZoneType,
+    #[serde(skip_serializing_if = "cast_from_hand")]
+    pub cast_from: Option<super::zone::ZoneType>,
     /// The mana actually spent to cast it (CR 601.2h) and the objects
     /// that produced it, for "mana spent to cast" and "mana from a
     /// Treasure was spent" after the spell has left the stack.
@@ -256,6 +474,9 @@ pub struct TriggeredAbilityOnStack {
     pub follows_departure: bool,
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub triggering_amount: i32,
+    /// Modes chosen for the spell that fired this cast trigger (CR 700.2d).
+    #[serde(skip_serializing_if = "crate::is_zero")]
+    pub triggering_modes: u8,
     /// Exact subjects captured at delayed-trigger creation, independent of event context.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub remembered: Vec<ObjectBinding>,
@@ -283,8 +504,8 @@ pub struct TriggeredAbilityOnStack {
     /// The trigger's player ("they": the caster of the triggering spell).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub player: Option<PlayerId>,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub kicked: bool,
+    #[serde(skip_serializing_if = "AnnouncedCosts::is_empty")]
+    pub announced_costs: AnnouncedCosts,
     /// The ability's X (`PendingTrigger::x`).
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub x: i32,
@@ -393,8 +614,10 @@ impl StackObject {
     /// The spell's kicker choice, including the choice carried by its ETB trigger.
     pub fn kicked(&self) -> bool {
         match self {
-            Self::Spell(spell) => spell.kicked,
-            Self::TriggeredAbility(trigger) => trigger.kicked,
+            Self::Spell(spell) => spell.announced_costs.has_optional_additional_cost(),
+            Self::TriggeredAbility(trigger) => {
+                trigger.announced_costs.has_optional_additional_cost()
+            }
             Self::ActivatedAbility(_) => false,
         }
     }
@@ -489,6 +712,7 @@ impl TriggeredAbilityOnStack {
     pub fn source_object(&self) -> Option<ObjectId> {
         self.source_identity.map(AbilitySource::object)
     }
+
     pub fn source_ref(&self) -> Option<ObjectId> {
         self.source_identity.and_then(AbilitySource::reference)
     }

@@ -72,8 +72,9 @@ describe('what is committed to the pending cost', () => {
   const pay = retained.map(({ frame }) => frame)
     .find(frame => frame.projection.decision_context && frame.projection.agent.battlefield.length >= 2)!;
   const [ogre, other] = pay.projection.agent.battlefield;
+  const object = { entity_id: 0, subject: { kind: 'object' as const, id: { entity: ogre.id, incarnation: 0 } }, display_id: ogre.id, label: ogre.name ?? '' };
   const paying: ExperienceFrame = { ...pay, projection: { ...pay.projection, decision_context: { ...pay.projection.decision_context!, paid: [
-    { phrase: `sacrificed ${ogre.name}`, object: { entity_id: 0, subject: { kind: 'object', id: { entity: ogre.id, incarnation: 0 } }, display_id: ogre.id, label: ogre.name ?? '' } },
+    { phrase: `sacrificed ${ogre.name}`, object },
     { phrase: 'exiled Opt to delve' },
   ] } } };
 
@@ -84,6 +85,20 @@ describe('what is committed to the pending cost', () => {
     const pile = [...view.you.creatures, ...view.you.support].find(candidate => candidate.items.some(item => item.permanent.id === ogre.id))!;
     expect(pile.items.map(item => item.permanent.id)).toEqual([ogre.id]);
     expect(permanents(view).find(item => item.permanent.id === other.id)?.paid).toBeNull();
+  });
+
+  it('joins every reserved counter on the same permanent in receipt order', () => {
+    const context = paying.projection.decision_context!;
+    const phrases = ['charge counter removed when the payment completes', 'shield counter removed when the payment completes'];
+    const frame: ExperienceFrame = {
+      ...paying,
+      projection: {
+        ...paying.projection,
+        decision_context: { ...context, paid: phrases.map(phrase => ({ phrase, object })) },
+      },
+    };
+    const item = permanents(boardView(frame, PLAYERS)).find(item => item.permanent.id === ogre.id);
+    expect(item?.paid).toBe(phrases.join('; '));
   });
 
   it('marks nothing when nothing has paid', () => {
@@ -267,6 +282,21 @@ describe('where decisions land', () => {
     expect(piles.map(pile => pile.items.map(item => item.permanent.id))).toEqual([
       [1000, 1001], ...copies.slice(2).map((_, i) => [1002 + i]),
     ]);
+  });
+
+  it('separates same-name Monk Tokens by definition and still piles copies of one definition', () => {
+    const frame = structuredClone(navigation.CHOOSE_TARGET.frame);
+    const monk: PermanentState = {
+      id: 1000, name: 'Monk Token', definition_key: 'token.monk_1_1_w_prowess', controller_id: 0,
+      tapped: false, damage: 0, summoning_sick: false, power: 1, toughness: 1,
+      base_power: 1, base_toughness: 1, plus1_counters: 0, is_token: true, keyword_abilities: [{ label: 'Prowess' }],
+    };
+    frame.offers = [];
+    frame.projection.agent.battlefield = [
+      monk, { ...monk, id: 1001, definition_key: 'token.monk' }, { ...monk, id: 1002 },
+    ];
+    const piles = boardView(frame, PLAYERS).you.creatures;
+    expect(piles.map(pile => pile.items.map(item => item.permanent.id))).toEqual([[1000, 1002], [1001]]);
   });
 
   it('draws an opponent\'s Aura with the creature of yours it enchants', () => {
@@ -729,7 +759,7 @@ describe('the spell being cast', () => {
     const segments: Segment[] = [{ text: `${verb} `, card: null }, { text: name, card: name, subjects: [{ entity, incarnation: 0 }] }];
     return {
       id, seq: null, boardSeq: null, seqs: [], sourceSeq: null, fromRevision: null, actor: 'opponent', who: 'Heuristic', side: 'opponent',
-      castStackId: null, segments, sentenceSegments: segments, sentence: '', isMove: true, children: [], rule: null, subjects: [entity],
+      segments, sentence: '', isMove: true, children: [], rule: null, subjects: [entity],
       count: 1, passes: null, jumpKey: null,
     };
   }
@@ -792,6 +822,8 @@ describe('the spell being cast', () => {
     const atLearn = inspectBoard(learn);
     expect(lessons.map(pin => inspected(pin, atLearn)?.name)).toEqual(['Accumulate Wisdom', 'Firebending Lesson']);
     expect(inspected(lessons[1], atLearn)?.text).toMatch(/^Kicker \{4\}/);
+    const ref = { of: 'card', target: 'Firebending Lesson' };
+    expect(inspected(lessons[1], atLearn)).toMatchObject({ faceRef: ref, artRef: ref });
     // The position before it, at the same revision: no prompt and no offers, so no tray.
     const before = { ...learn, offers: [], prompt: null };
     expect(before.revision).toBe(learn.revision);
@@ -903,6 +935,28 @@ describe('the spell being cast', () => {
     // Open hands off again: the pin goes blank rather than keeping the closed reveal's name.
     expect(inspected(secret, inspectBoard(stop))).toBeNull();
     for (const hand of [[], open, []]) expect(inspected(shown, inspectBoard(stop, hand))).toMatchObject({ name: 'Hill Giant', card: { id: 42 } });
+  });
+
+  it('pictures a miracle in the owner’s hand and in an inspected opponent hand', () => {
+    const frame = structuredClone(navigation.CHOOSE_TARGET.frame);
+    frame.projection.decision_context = undefined;
+    const name = 'Lightning Bolt';
+    const key = 'lea.lightning_bolt';
+    const card = { ...frame.projection.agent.hand[0], name, definition_key: key };
+    frame.projection.agent.hand = [card];
+    const trigger = { id: 85, kind: 'triggered_ability', controller: 0, label: 'You may cast this card' };
+    frame.projection.stack_objects = [{ ...trigger, source_object: card.id }];
+    const [own] = boardView(frame, PLAYERS).stack;
+    expect(stackSubjectName(own)).toBe(name);
+    expect(stackInspection(own)).toMatchObject({ name, card });
+    frame.projection.agent.hand = [];
+    frame.projection.player_controls = [{ player: 1, controller: 0, whole_turn: true, active: true, effective: true }];
+    const revealed = { ...card, owner_id: frame.projection.opponent.id };
+    frame.projection.agent.inspected = [{ ...revealed, id: card.id + 100 }, revealed];
+    frame.projection.stack_objects = [{ ...trigger, controller: 1, source_object: card.id }];
+    const [other] = boardView(frame, PLAYERS).stack;
+    expect(stackSubjectName(other)).toBe(name);
+    expect(stackInspection(other)).toMatchObject({ name, card: revealed });
   });
 
   /** Reassembling Skeleton activated from the graveyard: card 16, stack entry 85. */
@@ -1062,6 +1116,13 @@ describe('handFan', () => {
 
 describe('stack provenance', () => {
   const spell = { id: 1, kind: 'spell', controller: 0, label: 'Soul Tether' };
+  it('attributes painted spells and keeps older stack rows readable', () => {
+    const painted = { ...spell, colors: ['Blue', 'Red'] };
+    expect(stackProvenance(painted)).toEqual(['colors Blue/Red']);
+    expect(stackProvenance({ ...painted, color_sources: ["Painter's Servant"] }))
+      .toEqual(["colors Blue/Red from Painter's Servant"]);
+  });
+
   it('names a prepare spell even when it spent no mana, and names flashback separately', () => {
     expect(stackProvenance({ ...spell, from_prepared: true })).toEqual(['prepare spell']);
     expect(stackProvenance({ ...spell, from_prepared: true, mana_spent: 3 })).toEqual(['prepare spell']);

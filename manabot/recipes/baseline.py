@@ -14,7 +14,7 @@ from pydantic import Field
 from manabot.infra.config import ModelConfig, validate_training_model
 from manabot.recipes.builders import PACK, SelfPlayRecipe
 from manabot.sim.matchup import selected_match
-from manabot.training.learning import DampedPolicyLearning, IterationSchedule
+from manabot.training.learning import DampedPolicyLearning, LearnerDecisionSchedule
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, self_play
 from manabot.training.panels import self_play_report
 
@@ -22,6 +22,9 @@ if TYPE_CHECKING:
     from manabot.verify.learning_regression import BaselineReport
 
 BASELINE_STEPS = 128
+# Completed decisions at u128 in the CPU nightly (cf0b584ecfdb, seed 197).
+# Both seats finish their games, so 4 × 64 is only the floor per update.
+BASELINE_HORIZON_TRANSITIONS = 109_116
 BASELINE_DEALS = tuple(range(1_915_100_000, 1_915_100_024))
 
 
@@ -32,7 +35,7 @@ class BaselineConfig(SelfPlayRecipe):
 
 
 def settings(config: BaselineConfig) -> SelfPlay:
-    """The recipe horizon fixes its rates; a later launch target runs past it at the final rates."""
+    """Scale the measured decision horizon with the recipe length, independent of stop targets."""
     model = ModelConfig(
         hidden_dim=64,
         attention_layers=2,
@@ -56,7 +59,11 @@ def settings(config: BaselineConfig) -> SelfPlay:
             # Twice the rule's default tau keeps combat choices from locking
             # (experiments/reports/tla_trophies_floor.md).
             tau_scale=0.1,
-            iteration_schedule=IterationSchedule(steps=config.updates),
+            decision_schedule=LearnerDecisionSchedule(
+                transitions=BASELINE_HORIZON_TRANSITIONS
+                * config.updates
+                // BASELINE_STEPS
+            ),
         ),
         device=config.device,
         checkpoint_every=max(1, config.updates // 2),

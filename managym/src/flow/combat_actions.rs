@@ -266,44 +266,73 @@ impl Game {
     /// left to answer, and the last creature left to answer must join one
     /// declared alone.
     pub(crate) fn attack_obligation(&self, attacker: PermanentId) -> AttackObligation {
-        if let Some(combat) = &self.state.combat {
-            if combat.attackers_to_declare.is_empty() {
-                let declared = &combat.attack_targets[combat.already_attacking..];
-                let needs_partner = |id| self.has_restriction(id, Restriction::CantAttackAlone);
-                match declared {
-                    [] if needs_partner(attacker) => return AttackObligation::CantAttack,
-                    [(partner, _)] if needs_partner(*partner) => {
-                        return AttackObligation::MustAttack
+        self.declaration_obligation(attacker, None)
+    }
+
+    // Grouped plans can name either copy. Only a sequential decline rules
+    // out every interchangeable copy still in the queue.
+    pub(crate) fn attacker_must_attack_in_declaration(
+        &self,
+        attacker: PermanentId,
+        order: &[PermanentId],
+    ) -> bool {
+        self.declaration_obligation(attacker, Some(order)) == AttackObligation::MustAttack
+    }
+
+    fn declaration_obligation(
+        &self,
+        attacker: PermanentId,
+        grouped: Option<&[PermanentId]>,
+    ) -> AttackObligation {
+        if !self.has_permitted_attack(attacker) {
+            return AttackObligation::CantAttack;
+        }
+        if let Some(combat) = self
+            .state
+            .combat
+            .as_deref()
+            .filter(|_| self.may_have_restriction(Restriction::CantAttackAlone))
+        {
+            let declared = &combat.attack_targets[combat.already_attacking..];
+            let needs_partner = |id| self.has_restriction(id, Restriction::CantAttackAlone);
+            let mut partners = grouped
+                .unwrap_or(&combat.attackers_to_declare)
+                .iter()
+                .copied()
+                .filter(|&id| {
+                    id != attacker
+                        && self.has_permitted_attack(id)
+                        && (grouped.is_some() || !self.declined_interchangeable_attacker(id))
+                })
+                .peekable();
+            if declared.is_empty() && needs_partner(attacker) && partners.peek().is_none() {
+                return AttackObligation::CantAttack;
+            }
+
+            let mut remaining = partners
+                .filter(|&id| grouped.is_some() || !self.interchangeable_permanents(id, attacker));
+            match declared {
+                [] => {
+                    if remaining.next().is_some_and(|waiting| {
+                        needs_partner(waiting)
+                            && self.must_attack(waiting)
+                            && remaining.next().is_none()
+                            && self.untaxed_attack_exists()
+                    }) {
+                        return AttackObligation::MustAttack;
                     }
-                    _ => {}
                 }
+                [(partner, _)] if needs_partner(*partner) && remaining.next().is_none() => {
+                    return AttackObligation::MustAttack;
+                }
+                _ => {}
             }
         }
-        if !self.has_permitted_attack(attacker) {
-            AttackObligation::CantAttack
-        } else if (self.must_attack(attacker) || self.last_partner_of_a_required_attacker())
-            && self.untaxed_attack_exists()
-        {
+        if self.must_attack(attacker) && self.untaxed_attack_exists() {
             AttackObligation::MustAttack
         } else {
             AttackObligation::Free
         }
-    }
-
-    /// Whether the creature now asked is the only partner left for one that
-    /// both must attack and can't attack alone: staying home would break that
-    /// requirement (CR 508.1d, 506.5).
-    fn last_partner_of_a_required_attacker(&self) -> bool {
-        let Some(combat) = &self.state.combat else {
-            return false;
-        };
-        let [waiting] = combat.attackers_to_declare[..] else {
-            return false;
-        };
-        combat.attack_targets.len() == combat.already_attacking
-            && self.has_restriction(waiting, Restriction::CantAttackAlone)
-            && self.must_attack(waiting)
-            && self.has_permitted_attack(waiting)
     }
 
     fn has_permitted_attack(&self, attacker: PermanentId) -> bool {
@@ -586,15 +615,13 @@ impl Game {
             .characteristics(permanent_id)
             .keywords
             .has(Keyword::Vigilance);
-        if let Some(permanent) = self.state.permanents[permanent_id].as_mut() {
-            permanent.attacking = true;
-        }
+        self.state.set_attacking(permanent_id, true);
         if !has_vigilance {
             // CR 508.1f — Attackers without vigilance become tapped, which
             // fires "becomes tapped" triggers.
             self.tap_in_batch(permanent_id, false);
         }
-        if let Some(combat) = self.state.combat.as_mut() {
+        if let Some(combat) = self.state.combat_mut() {
             combat.attack_targets.push((permanent_id, Some(target)));
             combat.attacker_to_blockers.entry(permanent_id).or_default();
             if let Some(exposure) = self.exposure_mut() {
@@ -614,7 +641,7 @@ impl Game {
                     "block declaration is illegal for this attacker/blocker pair".to_string(),
                 ));
             }
-            if let Some(combat) = self.state.combat.as_mut() {
+            if let Some(combat) = self.state.combat_mut() {
                 combat.assign_blocker(blocker, attacker_id);
                 if let Some(exposure) = self.exposure_mut() {
                     exposure.combat.blocks.push((blocker, attacker_id));
@@ -1009,15 +1036,31 @@ impl Game {
     }
 
     pub(crate) fn eligible_attackers(&self, player: PlayerId) -> Vec<PermanentId> {
+        if !self.player_can_attack(player) {
+            return Vec::new();
+        }
         self.iter_battlefield_permanents(player)
-            .filter(|&permanent_id| self.permanent_can_attack(permanent_id))
+            .filter(|&id| self.creature_can_attack(id))
             .collect()
+    }
+
+    fn player_can_attack(&self, player: PlayerId) -> bool {
+        !self.player_has(
+            player,
+            &crate::state::effect::Modification::Restriction(Restriction::CantAttack),
+        )
+    }
+
+    fn permanent_can_attack(&self, id: PermanentId) -> bool {
+        self.state.permanents[id].as_ref().is_some_and(|permanent| {
+            self.creature_can_attack(id) && self.player_can_attack(permanent.controller)
+        })
     }
 
     /// Whether a permanent can be declared as an attacker (CR 508.1a):
     /// a creature that can tap, without defender unless an effect lets it
     /// attack as though it didn't have defender (Platypus-Bear).
-    fn permanent_can_attack(&self, permanent_id: PermanentId) -> bool {
+    fn creature_can_attack(&self, permanent_id: PermanentId) -> bool {
         let Some(permanent) = self.state.permanents[permanent_id].as_ref() else {
             return false;
         };
@@ -1098,6 +1141,17 @@ impl Game {
                     attacker_id,
                     blocker_id,
                 ),
+                StaticAbility::Landwalk(quality) => self
+                    .iter_battlefield_permanents(blocker_source.controller)
+                    .any(|land| {
+                        board.view(land).types.is_land()
+                            && self.permanent_matches_predicate_on_board(
+                                land,
+                                quality,
+                                Asker::Rules,
+                                board,
+                            )
+                    }),
                 _ => blocker_source.is_warded_off_by(ability, attacker.controller),
             })
         {
@@ -1137,7 +1191,19 @@ impl Game {
         {
             return false;
         }
-
+        // CR 702.28b: shadow blocks and is blocked only across shadow.
+        if attacker_keywords.has(Keyword::Shadow) != blocker_keywords.has(Keyword::Shadow) {
+            return false;
+        }
+        // CR 702.36b.
+        if attacker_keywords.has(Keyword::Fear)
+            && !(blocker_view.types.is_artifact()
+                || blocker_view
+                    .colors
+                    .contains(&managym_state::mana::Color::Black))
+        {
+            return false;
+        }
         true
     }
 }

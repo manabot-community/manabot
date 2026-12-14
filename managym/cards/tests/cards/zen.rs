@@ -107,13 +107,13 @@ fn beastmaster_ascension_collects_quest_counters_and_pumps_at_seven() {
         if s.action_space()
             .actions
             .iter()
-            .any(|a| matches!(a, Action::PayCost { .. }))
+            .any(|a| matches!(a, Action::ChooseMode { mode: 0, .. }))
         {
             break;
         }
         s.pass_priority();
     }
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
     resolve_everything(&mut s);
     assert_eq!(counters_of(&s, ascension, CounterKind::Quest), 1);
     assert_eq!(s.game().characteristics(ogre).power, 2);
@@ -151,9 +151,9 @@ fn beastmaster_ascension_triggers_once_for_each_attacker() {
         if s.action_space()
             .actions
             .iter()
-            .any(|a| matches!(a, Action::PayCost { .. }))
+            .any(|a| matches!(a, Action::ChooseMode { mode: 0, .. }))
         {
-            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+            choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
             paid += 1;
         } else if s.game().state.stack_objects.is_empty() && paid > 0 {
             break;
@@ -197,9 +197,9 @@ fn valakut_deals_three_when_a_sixth_mountain_enters() {
             } else if space
                 .actions
                 .iter()
-                .any(|a| matches!(a, Action::PayCost { .. }))
+                .any(|a| matches!(a, Action::ChooseMode { mode: 0, .. }))
             {
-                choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+                choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
             } else if s.game().state.stack_objects.is_empty()
                 && s.game().state.pending_triggers.is_empty()
             {
@@ -222,8 +222,10 @@ fn valakut_chooses_its_target_before_asking_to_deal_damage() {
     use managym::agent::action::{Action, ActionSpaceKind};
 
     let (mut s, _, _) = valakut_trigger_waiting();
-    pass_until(&mut s, ActionSpaceKind::PayOrNot);
-    choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose(&mut s, |action| {
+        matches!(action, Action::ChooseMode { mode: 1, .. })
+    });
     settle_valakut(&mut s);
     s.assert_life(1, 20);
 }
@@ -246,9 +248,9 @@ fn settle_valakut(s: &mut crate::support::game::Scenario) {
         } else if space
             .actions
             .iter()
-            .any(|a| matches!(a, Action::PayCost { .. }))
+            .any(|a| matches!(a, Action::ChooseMode { mode: 0, .. }))
         {
-            choose(s, |a| matches!(a, Action::PayCost { .. }));
+            choose(s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
         } else if space.kind == ActionSpaceKind::OrderTriggers {
             s.step_action(0);
         } else if s.game().state.stack_objects.is_empty()
@@ -414,10 +416,9 @@ fn valakut_triggers_for_each_of_six_mountains_entering_together() {
     }
 }
 
-/// Drive the stack to rest, accepting each "you may" (an optional payment of
-/// no mana) when `accept`, declining it otherwise.
+/// Drive the stack to rest, answering each optional trigger with `accept`.
 fn settle_choosing(s: &mut crate::support::game::Scenario, accept: bool) {
-    use managym::agent::action::{Action, ActionSpaceKind};
+    use managym::agent::action::ActionSpaceKind;
     for _ in 0..40 {
         let space = s.action_space();
         if space.kind == ActionSpaceKind::Priority
@@ -426,18 +427,9 @@ fn settle_choosing(s: &mut crate::support::game::Scenario, accept: bool) {
         {
             return;
         }
-        let pay = space
-            .actions
-            .iter()
-            .position(|a| matches!(a, Action::PayCost { .. }));
-        let decline = space
-            .actions
-            .iter()
-            .position(|a| matches!(a, Action::Decline { .. }));
-        match (pay, decline) {
-            (Some(index), _) if accept => s.step_action(index),
-            (_, Some(index)) => s.step_action(index),
-            _ if space.kind == ActionSpaceKind::OrderTriggers => s.step_action(0),
+        match space.kind {
+            ActionSpaceKind::Modal => crate::support::play::choose_mode(s, usize::from(!accept)),
+            ActionSpaceKind::OrderTriggers => s.step_action(0),
             _ => s.pass_priority(),
         }
     }
@@ -545,7 +537,7 @@ fn burst_lightning_deals_four_only_when_kicked() {
         });
         assert!(s.choose_target(Target::Player(PlayerId(1))));
         let spell = top_spell(&s);
-        assert_eq!(spell.kicked, kicked);
+        assert_eq!(spell.announced_costs.was_kicked(), kicked);
         assert_eq!(spell.spent.total(), if kicked { 4 } else { 1 });
         assert_eq!(s.game().state[spell.object].mana_value_with_x(spell.x), 1);
         settle(&mut s);
@@ -647,7 +639,9 @@ fn kicked_into_the_roil_does_not_draw_if_the_target_is_gone() {
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     assert!(s.choose_target(Target::Permanent(ogre)));
     spend_colorless(&mut s);
-    assert!(crate::support::inspect::top_spell(&s).kicked);
+    assert!(crate::support::inspect::top_spell(&s)
+        .announced_costs
+        .was_kicked());
     let opening = hand(&s, 0).len();
     let object = card_of(&s, ogre);
     move_card(&mut s, object, ZoneType::Graveyard);
@@ -1146,26 +1140,8 @@ fn landfall(accept: bool) -> (crate::support::game::Scenario, ObjectId) {
     let mut s = five_color_setup(&[BLOODGHAST, "Forest"]);
     let ghast = plant_in_graveyard(&mut s, 0, BLOODGHAST);
     play_land(&mut s, "Forest");
-    answer(&mut s, accept);
+    settle_choosing(&mut s, accept);
     (s, ghast)
-}
-
-fn answer(s: &mut crate::support::game::Scenario, accept: bool) {
-    for _ in 0..12 {
-        match s.action_space().kind {
-            ActionSpaceKind::Priority if s.game().state.stack_objects.is_empty() => return,
-            ActionSpaceKind::Priority => s.pass_priority(),
-            _ => {
-                let index = s
-                    .action_space()
-                    .actions
-                    .iter()
-                    .position(|a| matches!(a, Action::Decline { .. }) != accept)
-                    .expect("an answer");
-                s.step_action(index);
-            }
-        }
-    }
 }
 
 /// WotC: the card must already be in the graveyard when the land enters.
@@ -1206,7 +1182,7 @@ fn bloodghast_sees_lands_enter_not_permanents_becoming_lands() {
     assert!(s.game().state.stack_objects.is_empty());
     put_onto_battlefield(&mut s, 0, "Forest");
     s.pass_priority();
-    answer(&mut s, true);
+    settle_choosing(&mut s, true);
     assert_ne!(
         s.game().state.zones.zone_of(ghast),
         Some(ZoneType::Graveyard)
@@ -1285,4 +1261,165 @@ fn zendikar_fetchlands_pay_life_for_a_nonbasic_dual() {
             "{fetch}"
         );
     }
+}
+
+#[test]
+fn mindbreak_trap_counts_casts_and_exiles_the_original_and_storm_copies() {
+    use crate::support::{
+        game::{five_color_setup, move_from_library},
+        inspect::offered_targets,
+        play::{cast_card, castable, choose, resolve_top},
+    };
+    use managym::{
+        agent::action::Action,
+        flow::turn::StepKind,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+    let mut s = five_color_setup(&["Mindbreak Trap", "Shock", "Empty the Warrens"]);
+    let trap = move_from_library(&mut s, 0, "Mindbreak Trap", ZoneType::Hand);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(0, "");
+    s.set_player_mana_pool(1, "3RRR");
+    for _ in 0..2 {
+        let shock = move_from_library(&mut s, 1, "Shock", ZoneType::Hand);
+        cast_card(&mut s, shock);
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        s.pass_priority();
+        assert!(!castable(&mut s, trap));
+        s.pass_priority();
+    }
+    let warrens = move_from_library(&mut s, 1, "Empty the Warrens", ZoneType::Hand);
+    cast_card(&mut s, warrens);
+    s.pass_priority();
+    assert!(
+        castable(&mut s, trap),
+        "the third spell counts before it resolves"
+    );
+    assert!(s.game().state.stack_objects.len() == 2);
+    s.pass_priority();
+    assert_eq!(s.game().state.stack_objects.len(), 3);
+    s.pass_priority();
+    cast_card(&mut s, trap);
+    let targets = offered_targets(&s);
+    assert_eq!(targets.len(), 3);
+    for target in targets {
+        assert!(matches!(target, Target::StackSpell(_)));
+        assert!(s.choose_target(target));
+    }
+    if s.action_space()
+        .actions
+        .iter()
+        .any(|action| matches!(action, Action::Decline { .. }))
+    {
+        choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+    }
+    resolve_top(&mut s);
+    assert!(s.game().state.stack_objects.is_empty());
+    s.assert_zone_size(1, ZoneType::Exile, 1);
+    s.assert_life(0, 16);
+}
+
+#[test]
+fn mindbreak_trap_can_exile_an_uncounterable_spell_or_choose_zero_targets() {
+    use crate::support::{
+        game::{five_color_setup, move_from_library},
+        play::{cast_card, choose, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{game_object::Target, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Mindbreak Trap", "Rending Volley", "Savannah Lions"]);
+    let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let trap = move_from_library(&mut s, 0, "Mindbreak Trap", ZoneType::Hand);
+    let volley = move_from_library(&mut s, 1, "Rending Volley", ZoneType::Hand);
+    s.set_player_mana_pool(0, "2UU");
+    s.set_player_mana_pool(1, "R");
+    s.pass_priority();
+    cast_card(&mut s, volley);
+    assert!(s.choose_target(Target::Permanent(lions)));
+    s.pass_priority();
+    cast_card(&mut s, trap);
+    let mut zero = s.clone();
+    choose(&mut zero, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut zero);
+    zero.assert_zone_size(1, ZoneType::Exile, 0);
+    zero.assert_zone_size(0, ZoneType::Graveyard, 2);
+    assert!(s.choose_target(crate::support::inspect::offered_targets(&s)[0]));
+    settle(&mut s);
+    s.assert_zone_size(1, ZoneType::Exile, 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Savannah Lions"), [lions]);
+}
+
+#[test]
+fn lorthos_targets_permanents_before_choosing_whether_to_pay() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        inspect::tapped,
+        play::{attack_with, choose, pass_until, pay_rest, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{
+            effect::{EffectDuration, Modification},
+            game_object::{PlayerId, Target},
+        },
+    };
+
+    let mut s = combat_priority_setup(&["Lorthos, the Tidemaker", "Gray Ogre"]);
+    let octopus = s.force_permanent_on_battlefield(0, "Lorthos, the Tidemaker");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let plains = s.force_permanent_on_battlefield(0, "Plains");
+    clear_summoning_sickness(&mut s, octopus);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    s.set_player_mana_pool(0, "8");
+    attack_with(&mut s, octopus);
+    assert!(s.choose_target(Target::Permanent(octopus)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(plains)));
+    choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    let payment = s.snapshot();
+    settle(&mut s);
+    assert!(!tapped(&s, ogre));
+
+    s.restore(&payment);
+    choose(&mut s, |action| matches!(action, Action::PayCost { .. }));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(tapped(&s, ogre));
+    assert!(tapped(&s, plains));
+    s.game_mut().state.permanents[plains]
+        .as_mut()
+        .unwrap()
+        .tapped = false;
+    let affected = s.game().affected_permanent(ogre).unwrap();
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(0),
+        [affected],
+        Modification::Control,
+        EffectDuration::Indefinite,
+    );
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(tapped(&s, ogre));
+    assert!(tapped(&s, octopus));
+    assert!(!tapped(&s, plains));
+    s.game_mut().state.permanents[plains]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(!tapped(&s, ogre));
+    assert!(!tapped(&s, octopus));
+    assert!(
+        !tapped(&s, plains),
+        "the earlier untap step consumed its restriction"
+    );
 }

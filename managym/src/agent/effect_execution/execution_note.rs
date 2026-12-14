@@ -37,6 +37,7 @@ use crate::{
 
 use super::ManaSpent;
 use crate::cards::content_pack::default_content_pack;
+use crate::state::card::TextSwap;
 
 pub(super) trait ExecutionNote {
     fn note(&self) -> String;
@@ -229,7 +230,9 @@ impl ExecutionNote for SpellProfile {
             SpellProfile::Adventure => "adventure",
             SpellProfile::Omen => "omen",
             SpellProfile::BackFace => "back face",
-            SpellProfile::Cleaved => "cleaved",
+            SpellProfile::Swapped(TextSwap::Cleave) => "cleaved",
+            SpellProfile::Swapped(TextSwap::Overload) => "overloaded",
+            SpellProfile::FaceDown => "face down",
         }
         .into()
     }
@@ -364,16 +367,12 @@ impl ExecutionNote for CastChoices {
             route,
             limited_route,
             from_prepared,
-            flash_surcharge,
-            kicked,
             alternative,
             x,
-            replicate,
-            casualty,
-            conspire,
+            announced_costs,
             harmonize,
             additional_cost,
-            tiered_mode,
+            priced_modes,
             hybrid,
             spending,
             resolving,
@@ -394,8 +393,14 @@ impl ExecutionNote for CastChoices {
         for (set, words) in [
             (*limited_route, "uses a limited permission"),
             (*from_prepared, "a prepared copy"),
-            (*flash_surcharge, "paying extra for flash"),
-            (*kicked, "kicked"),
+            (
+                announced_costs.has_flash_surcharge(),
+                "paying extra for flash",
+            ),
+            (announced_costs.was_kicked(), "kicked"),
+            (announced_costs.was_bargained(), "bargained"),
+            (announced_costs.gift_promised().is_some(), "gift promised"),
+            (announced_costs.was_optional_paid(), "optional cost paid"),
             (*resolving, "cast during resolution"),
         ] {
             if set {
@@ -407,7 +412,10 @@ impl ExecutionNote for CastChoices {
             Some(CastAlternative::Free) => facts.push("without paying its mana cost".into()),
             Some(CastAlternative::Permission) => facts.push("for the permission's cost".into()),
             Some(CastAlternative::Warp) => facts.push("for its warp cost".into()),
-            Some(CastAlternative::Cleave) => facts.push("for its cleave cost".into()),
+            Some(CastAlternative::TextSwap(keyword)) => {
+                facts.push(format!("for its {} cost", keyword.word()));
+            }
+            Some(CastAlternative::FaceDown) => facts.push("face down".into()),
             Some(CastAlternative::Mana(mana)) => {
                 facts.push(format!("for {}", cost_description(&mana.cost())));
             }
@@ -416,10 +424,10 @@ impl ExecutionNote for CastChoices {
             }
         }
         for (count, name) in [
-            (*x, "X ="),
-            (*replicate, "replicated"),
-            (*casualty, "casualty"),
-            (*conspire, "conspired"),
+            (usize::from(*x), "X ="),
+            (usize::from(announced_costs.replicate_count()), "replicated"),
+            (announced_costs.casualty_grants().count(), "casualty"),
+            (announced_costs.conspire_grants().count(), "conspired"),
         ] {
             if count > 0 {
                 facts.push(format!("{name} {count}"));
@@ -433,8 +441,8 @@ impl ExecutionNote for CastChoices {
         if let Some(index) = additional_cost {
             facts.push(format!("additional cost option {}", index + 1));
         }
-        if let Some(mode) = tiered_mode {
-            facts.push(format!("tier {}", mode + 1));
+        for mode in (0..8).filter(|mode| priced_modes & (1 << mode) != 0) {
+            facts.push(format!("paid mode {}", mode + 1));
         }
         if let Some(hybrid) = hybrid {
             let mana = ManaCost {
@@ -487,7 +495,9 @@ fn how_words(how: How) -> &'static str {
         How::Chosen => "choose",
         How::Blighted => "blight",
         How::Exerted => "exert",
+        How::Unattached => "unattach",
         How::LibraryBottom => "put on the bottom of your library",
+        How::CounterRemoved(_) => "remove a counter from",
     }
 }
 
@@ -571,6 +581,7 @@ impl ExecutionNote for CostComponent {
             Self::Choose(clause) => clause.note(),
             Self::Reveal(predicate) => format!("reveal: {}", predicate.note()),
             Self::DiscardMatching(predicate) => format!("discard: {}", predicate.note()),
+            Self::Unattach(predicate) => format!("unattach from this: {}", predicate.note()),
             Self::ExileFromHand(predicate) => {
                 format!("exile from your hand: {}", predicate.note())
             }
@@ -647,7 +658,7 @@ impl ExecutionNote for CostComponent {
                 from,
                 kind,
                 remaining,
-                choosing_from: _,
+                ..
             } => {
                 let counters = match kind {
                     Some(kind) => counted_counters(*kind, i64::from(*remaining)),
@@ -699,6 +710,7 @@ impl ExecutionNote for EventBinding {
         match self {
             EventBinding::None => "nothing".into(),
             EventBinding::CountersPut => "the counters put".into(),
+            EventBinding::CountersMoved => "the counters moved".into(),
             EventBinding::Moved {
                 linked,
                 shuffle,
@@ -744,7 +756,15 @@ impl ExecutionNote for EventBinding {
             } => format!("the damage dealt, for clause {}", clause + 1),
             EventBinding::Deaths => "the deaths".into(),
             EventBinding::Combat => "combat".into(),
-            EventBinding::Shuffle { player } => format!("{} shuffles", player.note()),
+            EventBinding::Shuffle { players } => format!(
+                "{} shuffle{}",
+                players
+                    .iter()
+                    .map(|player| player.note())
+                    .collect::<Vec<_>>()
+                    .join(" and "),
+                if players.len() == 1 { "s" } else { "" }
+            ),
             EventBinding::Bending { player, kind } => {
                 format!("{} {}s", player.note(), kind.note())
             }

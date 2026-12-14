@@ -1031,6 +1031,7 @@ fn syr_konrad_counts_deaths_graveyard_entries_and_departures_separately() {
         game::{clear_summoning_sickness, move_card, pin_library_top},
         inspect::card_of,
     };
+    use managym::experience::PresentationKind;
 
     let mut s = five_color_setup(&[
         "Syr Konrad, the Grim",
@@ -1062,8 +1063,19 @@ fn syr_konrad_counts_deaths_graveyard_entries_and_departures_separately() {
     };
     let ogre = pin_library_top(&mut s, 0, &["Gray Ogre", "Island"])[0];
     let killer = pin_library_top(&mut s, 1, &["Giant Killer", "Island"])[0];
+    s.game_mut().enable_presentation();
     mill(&mut s);
     check(&mut s, 2, "creature cards milled from both libraries");
+    let facts = s.game().presentation_facts(PlayerId(0));
+    let seats: Vec<_> = facts
+        .iter()
+        .flat_map(|fact| &fact.lines)
+        .filter_map(|line| match line.kind {
+            PresentationKind::Milled { player, .. } => Some(player.0),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(seats, [0, 1]);
     mill(&mut s);
     check(&mut s, 0, "land cards milled");
 
@@ -1077,6 +1089,59 @@ fn syr_konrad_counts_deaths_graveyard_entries_and_departures_separately() {
     let konrad_obj = card_of(&s, konrad);
     move_card(&mut s, konrad_obj, ZoneType::Graveyard);
     check(&mut s, 0, "Konrad's own death");
+}
+
+#[test]
+fn syr_konrad_counts_only_our_departures_when_both_graveyards_empty() {
+    use crate::support::{game::plant_in_graveyard, play::spend_colorless};
+
+    let mut s = five_color_setup(&[
+        "Syr Konrad, the Grim",
+        "Lantern of the Lost",
+        "Runeclaw Bear",
+    ]);
+    for player in [0, 0, 1] {
+        plant_in_graveyard(&mut s, player, "Runeclaw Bear");
+    }
+    s.force_permanent_on_battlefield(0, "Syr Konrad, the Grim");
+    let lantern = s.force_permanent_on_battlefield(0, "Lantern of the Lost");
+    activate(&mut s, lantern, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    for player in [0, 1] {
+        assert_eq!(s.zone_size(player, ZoneType::Graveyard), 0);
+    }
+    assert_eq!((s.life(0), s.life(1)), (20, 18));
+}
+
+#[test]
+fn syr_konrad_ignores_reanimating_an_opponents_creature_under_our_control() {
+    use crate::support::{game::plant_in_graveyard, play::resolve_top};
+
+    let mut s = five_color_setup(&["Syr Konrad, the Grim", "Grave Researcher", "Runeclaw Bear"]);
+    s.force_permanent_on_battlefield(0, "Grave Researcher");
+    for _ in 0..3 {
+        plant_in_graveyard(&mut s, 0, "Runeclaw Bear");
+    }
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::Main);
+    let reanimate = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(0))[0];
+    let bear = plant_in_graveyard(&mut s, 1, "Runeclaw Bear");
+    s.force_permanent_on_battlefield(0, "Syr Konrad, the Grim");
+    s.set_player_mana_pool(0, "B");
+    cast_card(&mut s, reanimate);
+    assert!(s.choose_target(Target::GraveyardCard(bear)));
+    settle(&mut s);
+    assert_eq!(s.zone_size(1, ZoneType::Graveyard), 0);
+    assert_eq!(s.battlefield_permanents_named(0, "Runeclaw Bear").len(), 1);
+    assert_eq!((s.life(0), s.life(1)), (18, 20));
 }
 
 /// Kenrith's first ability affects only creatures on the battlefield when it
@@ -1235,4 +1300,251 @@ fn deafening_silence_counts_a_countered_spell() {
     s.assert_life(1, 20);
     let second = put_in_hand(&mut s, 0, "Lightning Bolt");
     assert!(!can_cast(&s, second));
+}
+
+/// Torbran, Thane of Red Fell rulings [2019-10-04]: red sources you control
+/// deal 2 more damage to opponents and their permanents, not to you or yours.
+#[test]
+fn torbran_adds_two_to_red_damage_against_opponents_only() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, settle},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+
+    let mut s = five_color_setup(&["Torbran, Thane of Red Fell", "Lightning Bolt", "Shock"]);
+    s.force_permanent_on_battlefield(0, "Torbran, Thane of Red Fell");
+    s.set_player_mana_pool(0, "RR");
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(s.life(1), 15, "3 + 2");
+    cast(&mut s, "Shock");
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    assert_eq!(s.life(0), 18, "no bonus to yourself");
+}
+
+#[test]
+fn torbran_boosts_both_bolts_and_his_own_combat_damage() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::card_of,
+        play::{attack_with, bolt},
+    };
+
+    let mut s = five_color_setup(&[
+        "Torbran, Thane of Red Fell",
+        "Lightning Bolt",
+        "Giant Spider",
+    ]);
+    let torbran = s.force_permanent_on_battlefield(0, "Torbran, Thane of Red Fell");
+    clear_summoning_sickness(&mut s, torbran);
+    let spider = s.force_permanent_on_battlefield(1, "Giant Spider");
+    let victim = card_of(&s, spider);
+    let first = put_in_hand(&mut s, 0, "Lightning Bolt");
+    bolt_player(&mut s, first, 1);
+    assert_eq!(s.life(1), 15);
+    bolt(&mut s, spider);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, victim), Some(ZoneType::Graveyard));
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, torbran);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!((s.life(0), s.life(1)), (20, 11));
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
+}
+
+#[test]
+fn torbran_boosts_his_controllers_attacker_but_not_the_opposing_planeswalker() {
+    use crate::support::{
+        game::{clear_summoning_sickness, enter_battlefield, pin_top},
+        play::attack_with,
+    };
+
+    let mut s = five_color_setup(&[
+        "Chandra, Torch of Defiance",
+        "Torbran, Thane of Red Fell",
+        "Shivan Dragon",
+    ]);
+    let chandra = enter_battlefield(&mut s, "Chandra, Torch of Defiance");
+    s.force_permanent_on_battlefield(1, "Torbran, Thane of Red Fell");
+    let dragon = s.force_permanent_on_battlefield(1, "Shivan Dragon");
+    clear_summoning_sickness(&mut s, dragon);
+    pin_top(&mut s, &["Mountain"]);
+    activate(&mut s, chandra, 0);
+    settle(&mut s);
+    assert_eq!(s.life(1), 18);
+
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    attack_with(&mut s, dragon);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert_eq!(s.life(0), 13);
+    activate(&mut s, chandra, 2);
+    assert!(s.choose_target(Target::Permanent(dragon)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Shivan Dragon"), [dragon]);
+    assert_eq!(counters_of(&s, chandra, CounterKind::Loyalty), 2);
+}
+
+/// Torbran, Thane of Red Fell [2019-10-04]: divided damage is divided first and
+/// then each amount gets +2.
+#[test]
+fn torbran_adds_two_to_each_amount_after_arc_trail_divides_damage() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, settle},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+
+    let mut s = five_color_setup(&["Torbran, Thane of Red Fell", "Arc Trail", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Torbran, Thane of Red Fell");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.set_player_mana_pool(0, "1R");
+    cast(&mut s, "Arc Trail");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert!(
+        s.battlefield_permanents_named(1, "Hill Giant").is_empty(),
+        "2 + 2 kills the 3/3"
+    );
+    assert_eq!(s.life(1), 17, "1 + 2");
+}
+
+/// Torbran, Thane of Red Fell [2019-10-04]: if all of the damage is
+/// prevented, Torbran's added damage no longer applies.
+#[test]
+fn torbran_adds_nothing_when_all_the_damage_is_prevented() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{attack_with, cast, settle},
+    };
+    use managym::flow::turn::StepKind;
+    for darkness in [false, true] {
+        let mut s = five_color_setup(&["Torbran, Thane of Red Fell", "Gray Ogre", "Darkness"]);
+        s.force_permanent_on_battlefield(0, "Torbran, Thane of Red Fell");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        if darkness {
+            s.set_player_mana_pool(0, "B");
+            cast(&mut s, "Darkness");
+            settle(&mut s);
+        }
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, ogre);
+        s.advance_to_step(StepKind::EndOfCombat);
+        assert_eq!(
+            s.life(1),
+            if darkness { 20 } else { 16 },
+            "2 + 2 unless prevented"
+        );
+    }
+}
+
+/// Cranial Insertion 3912#q3: lethal damage is assigned without Torbran's
+/// bonus (CR 510.1c), so a 3-power trampling Torbran puts 2 on a 2/2 blocker
+/// and 1 on the player, and each of those hits is 2 higher (CR 614.1);
+/// lifelink gains all 7.
+#[test]
+fn torbran_with_shadowspear_tramples_over_a_blocker_for_seven() {
+    use crate::support::{game::clear_summoning_sickness, play::attack_with};
+    let mut s = five_color_setup(&["Torbran, Thane of Red Fell", "Shadowspear", "Bear Cub"]);
+    let torbran = s.force_permanent_on_battlefield(0, "Torbran, Thane of Red Fell");
+    clear_summoning_sickness(&mut s, torbran);
+    let spear = s.force_permanent_on_battlefield(0, "Shadowspear");
+    let cub = s.force_permanent_on_battlefield(1, "Bear Cub");
+    let cub_card = s.game().permanent_object(cub).unwrap();
+    s.set_player_mana_pool(0, "8");
+    activate(&mut s, spear, 1);
+    assert!(s.choose_target(Target::Permanent(torbran)));
+    crate::support::play::spend_colorless(&mut s);
+    settle(&mut s);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, torbran);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    s.declare_block();
+    while s.action_space().kind != ActionSpaceKind::Modal {
+        s.pass_priority();
+    }
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 2, .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, cub_card), Some(ZoneType::Graveyard));
+    s.assert_life(1, 17);
+    s.assert_life(0, 27);
+}
+
+/// Escape to the Wilds exiles the top five cards, lets you play them through
+/// your next turn, and allows an extra land this turn.
+#[test]
+fn escape_to_the_wilds_exiles_five_and_allows_an_extra_land() {
+    use crate::support::{game::pin_top, inspect::can_play_land, play::play_land};
+
+    let mut s = five_color_setup(&["Escape to the Wilds", "Lightning Bolt"]);
+    let escape = move_to_hand(&mut s, "Escape to the Wilds");
+    let bolt = pin_top(&mut s, &["Lightning Bolt"])[0];
+    let before = s.zone_size(0, ZoneType::Library);
+    cast_card(&mut s, escape);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Exile), 5);
+    assert_eq!(s.zone_size(0, ZoneType::Library), before - 5);
+    play_land(&mut s, "Forest");
+    play_land(&mut s, "Forest");
+    let third = put_in_hand(&mut s, 0, "Forest");
+    assert!(!can_play_land(&s, third));
+
+    for (player, step, allowed) in [
+        (1, StepKind::PostcombatMain, true),
+        (0, StepKind::End, true),
+        (0, StepKind::Main, false),
+    ] {
+        s.advance_to_active_step(player, step);
+        s.set_player_mana_pool(0, "R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        if player == 1 {
+            s.pass_priority();
+        }
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+        assert_eq!(can_cast(&s, bolt), allowed, "{step:?}");
+        assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
+    }
+    assert_eq!(s.zone_size(0, ZoneType::Exile), 5);
+}
+
+/// Escape to the Wilds grants permission to play the exiled cards, not a new
+/// timing: a land still needs a land play, and an unplayed card stays exiled.
+#[test]
+fn escape_to_the_wilds_keeps_normal_timing_and_unplayed_cards_stay_exiled() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{can_play_land, zone_of},
+        play::{cast, play_land, settle},
+    };
+    use managym::state::{game_object::PlayerId, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Escape to the Wilds", "Forest"]);
+    cast(&mut s, "Escape to the Wilds");
+    settle(&mut s);
+    let exiled = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(0))
+        .to_vec();
+    assert_eq!(exiled.len(), 5);
+    let land = exiled
+        .iter()
+        .copied()
+        .find(|&c| can_play_land(&s, c))
+        .expect("a land among the top five");
+    // Escape grants one extra land play this turn; spend both.
+    let hand_land = force_new_card_in_hand(&mut s, 0, "Forest");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    play_land(&mut s, "Forest");
+    let _ = hand_land;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    play_land(&mut s, "Forest");
+    // No land play remains, so the exiled land cannot be played.
+    assert!(!can_play_land(&s, land));
+    assert_eq!(zone_of(&s, land), Some(ZoneType::Exile));
 }

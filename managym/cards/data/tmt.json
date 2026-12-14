@@ -1928,7 +1928,14 @@
         "static": "Restriction",
         "scope": "This",
         "kind": "CantBeBlocked",
-        "unless": {"Not": {"if": "PermanentEnteredThisTurn", "card_type": "Artifact"}}
+        "unless": {
+          "Not": {
+            "if": "Compare",
+            "left": {"value": "PermanentsEnteredThisTurn", "predicate": {"card_type": "Artifact"}},
+            "op": "Ge",
+            "right": 1
+          }
+        }
       }
     ],
     "text_box": "This creature can't be blocked if an artifact entered the battlefield under your control this turn.\n{U}, Sacrifice this creature: Counter target spell that targets an artifact or creature you control."
@@ -2636,11 +2643,7 @@
                 "relation": {"DifferentControllerFrom": 0}
               },
               "effects": [
-                {
-                  "effect": "OptionalPayment",
-                  "cost": {"Mana": "{0}"},
-                  "if_paid": [{"effect": "ExchangeControl", "what": "AllTargets"}]
-                }
+                {"effect": "May", "effects": [{"effect": "ExchangeControl", "what": "AllTargets"}]}
               ]
             }
           ]
@@ -2674,11 +2677,7 @@
                 "relation": {"DifferentControllerFrom": 0}
               },
               "effects": [
-                {
-                  "effect": "OptionalPayment",
-                  "cost": {"Mana": "{0}"},
-                  "if_paid": [{"effect": "ExchangeControl", "what": "AllTargets"}]
-                }
+                {"effect": "May", "effects": [{"effect": "ExchangeControl", "what": "AllTargets"}]}
               ]
             }
           ]
@@ -5080,9 +5079,8 @@
           },
           "program": [
             {
-              "effect": "OptionalPayment",
-              "cost": {"Mana": "{0}"},
-              "if_paid": [{"effect": "Attach", "attachment": "This", "what": "Triggering"}]
+              "effect": "May",
+              "effects": [{"effect": "Attach", "attachment": "This", "what": "Triggering"}]
             }
           ]
         }
@@ -5259,17 +5257,14 @@
           },
           "program": [
             {
-              "effect": "ChooseOne",
-              "options": [
-                [
-                  {
-                    "effect": "Move",
-                    "what": {"LibraryTop": 1},
-                    "to": "Exile",
-                    "linked": "WithSource"
-                  }
-                ],
-                []
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "Move",
+                  "what": {"LibraryTop": 1},
+                  "to": "Exile",
+                  "linked": "WithSource"
+                }
               ]
             }
           ]
@@ -7408,6 +7403,16 @@
         "may": true,
         "distinct_names": true,
         "effects": [
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {"value": "Objects", "of": "Selected"},
+              "op": "Eq",
+              "right": 0
+            },
+            "then": ["ShuffleLibrary"]
+          },
           {
             "effect": "OpponentChoosesRevealed",
             "from": "Selected",

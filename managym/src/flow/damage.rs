@@ -106,7 +106,8 @@ impl Game {
         counters
     }
 
-    /// Excess after replacement, measured against each applicable type (CR 120.10).
+    /// Excess after replacement, measured against the greatest lethal amount of
+    /// any applicable type (CR 120.10).
     /// Deathtouch makes one remaining damage lethal (CR 120.4a).
     fn excess_for_damage(
         &self,
@@ -118,23 +119,67 @@ impl Game {
         let Some(permanent) = self.state.permanents[permanent_id].as_ref() else {
             return 0;
         };
-        let mut excess = 0;
+        // The greatest lethal amount among the object's types sets the excess.
+        let mut lethal = 0;
         if view.is_creature() {
             let remaining = (view.toughness - permanent.damage).max(0);
-            let lethal = if deathtouch {
+            lethal = lethal.max(if deathtouch {
                 remaining.min(1)
             } else {
                 remaining
-            };
-            excess = excess.max(amount - lethal);
+            });
         }
         if view.types.is_planeswalker() {
-            excess = excess.max(amount - permanent.counter_count(CounterKind::Loyalty));
+            lethal = lethal.max(permanent.counter_count(CounterKind::Loyalty));
         }
         if view.types.is_battle() {
-            excess = excess.max(amount - permanent.counter_count(CounterKind::Defense));
+            lethal = lethal.max(permanent.counter_count(CounterKind::Defense));
         }
-        excess
+        (amount - lethal).max(0)
+    }
+
+    /// CR 120.4a: "excess damage is dealt to that permanent's controller
+    /// instead". The lethal share is fixed before replacement and prevention
+    /// (CR 120.10) and both shares are proposed in the same batch.
+    pub(crate) fn split_excess_to_controller(&self, event: ProposedEvent) -> Vec<ProposedEvent> {
+        let ProposedEvent::Damage {
+            source,
+            target: ProposedDamageTarget::Object(object),
+            amount,
+            combat,
+        } = event
+        else {
+            return vec![event];
+        };
+        let Ok(permanent_id) = self.lookup_current_permanent(object) else {
+            return vec![event];
+        };
+        let deathtouch =
+            source.is_some_and(|source| self.source_keywords(source).has(Keyword::Deathtouch));
+        let view = self.layer_view(permanent_id);
+        let excess = self.excess_for_damage(permanent_id, &view, amount, deathtouch);
+        let controller = self.state.permanents[permanent_id]
+            .as_ref()
+            .map(|permanent| permanent.controller);
+        let (Some(controller), true) = (controller, excess > 0) else {
+            return vec![event];
+        };
+        let mut events = Vec::with_capacity(2);
+        if amount > excess {
+            events.push(ProposedEvent::Damage {
+                source,
+                target: ProposedDamageTarget::Object(object),
+                amount: amount - excess,
+                combat,
+            });
+        }
+        events.push(ProposedEvent::Damage {
+            source,
+            target: ProposedDamageTarget::Player(controller),
+            amount: excess,
+            combat,
+        });
+        events
     }
 
     pub(crate) fn commit_damage(
@@ -163,12 +208,19 @@ impl Game {
                 self.player_damage_capture(source, player, amount);
                 // CR 120.3b: infect gives poison instead of losing life.
                 let locked = keywords.has(Keyword::Infect) || self.life_total_cant_change(player);
+                let floored = self.player_has(player, &Modification::DamageLifeFloor);
                 let Some(life) = self.state.life_mut(player) else {
                     return result;
                 };
                 let old_life = *life;
                 if !locked {
-                    *life = life.saturating_sub(amount);
+                    // The floor holds only a life total still at 1 or more.
+                    let floor = if floored && old_life >= 1 {
+                        1
+                    } else {
+                        i32::MIN
+                    };
+                    *life = life.saturating_sub(amount).max(floor);
                 }
                 let new_life = *life;
                 let history = self.state.record_player(
@@ -439,16 +491,7 @@ impl Game {
         if let Ok(id) = self.lookup_current_permanent(source) {
             return Some(self.state.permanents[id].as_ref()?.controller);
         }
-        if let Some(controller) = self
-            .spell_on_stack(source)
-            .map(|spell| spell.controller)
-            .or_else(|| {
-                self.state
-                    .spell_lki
-                    .get(&source)
-                    .map(|spell| spell.controller)
-            })
-        {
+        if let Some(controller) = self.spell_controller(source) {
             return Some(controller);
         }
         self.object_lki(source)

@@ -52,22 +52,19 @@
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
           "program": [
             {
-              "effect": "ChooseOne",
-              "options": [
-                [
-                  {
-                    "effect": "SelectCards",
-                    "from": {"Zone": "Library"},
-                    "predicate": {"card_type": "Artifact"},
-                    "max": 1,
-                    "effects": [
-                      {"effect": "Move", "what": "Selected", "to": "Exile", "linked": "WithSource"},
-                      "ShuffleLibrary"
-                    ],
-                    "if_declined": ["ShuffleLibrary"]
-                  }
-                ],
-                []
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "predicate": {"card_type": "Artifact"},
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Move", "what": "Selected", "to": "Exile", "linked": "WithSource"},
+                    "ShuffleLibrary"
+                  ],
+                  "if_declined": ["ShuffleLibrary"]
+                }
               ]
             }
           ]
@@ -78,8 +75,8 @@
           "condition": {"when": "Dies", "subject": "This"},
           "program": [
             {
-              "effect": "ChooseOne",
-              "options": [[{"effect": "Move", "what": "ExiledWithSource", "to": "Hand"}], []]
+              "effect": "May",
+              "effects": [{"effect": "Move", "what": "ExiledWithSource", "to": "Hand"}]
             }
           ]
         }
@@ -131,6 +128,15 @@
     "text_box": "{T}: Add {C}.\n{4}, {T}: Exile target attacking creature an opponent controls. At the beginning of the next end step, return it to the battlefield tapped under its owner's control."
   },
   {
+    "key": "m11.preordain",
+    "scryfall_id": "e3868c3d-4fcd-444b-866f-0f8e50ce7b67",
+    "name": "Preordain",
+    "mana_cost": "{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [{"effect": "Scry", "count": 2}, {"effect": "DrawCards", "count": 1}],
+    "text_box": "Scry 2, then draw a card. (To scry 2, look at the top two cards of your library, then put any number of them on the bottom and the rest on top in any order.)"
+  },
+  {
     "key": "m11.primeval_titan",
     "scryfall_id": "feee9327-b937-46ba-a2aa-6c015ab6cdd5",
     "notes": ["\"You may search\": declining skips the search and its shuffle."],
@@ -152,22 +158,19 @@
           },
           "program": [
             {
-              "effect": "ChooseOne",
-              "options": [
-                [
-                  {
-                    "effect": "SelectCards",
-                    "from": {"Zone": "Library"},
-                    "predicate": {"card_type": "Land"},
-                    "max": 2,
-                    "effects": [
-                      {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
-                      "ShuffleLibrary"
-                    ],
-                    "if_declined": ["ShuffleLibrary"]
-                  }
-                ],
-                []
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "predicate": {"card_type": "Land"},
+                  "max": 2,
+                  "effects": [
+                    {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+                    "ShuffleLibrary"
+                  ],
+                  "if_declined": ["ShuffleLibrary"]
+                }
               ]
             }
           ]
@@ -175,6 +178,15 @@
       }
     ],
     "text_box": "Trample\nWhenever this creature enters or attacks, you may search your library for up to two land cards, put them onto the battlefield tapped, then shuffle."
+  },
+  {
+    "key": "m11.pyretic_ritual",
+    "scryfall_id": "1e577638-a7ed-4bcc-90fb-0cffe87d5a28",
+    "name": "Pyretic Ritual",
+    "mana_cost": "{1}{R}",
+    "types": ["Instant"],
+    "spell_effects": [{"effect": "AddMana", "mana": "{R}{R}{R}"}],
+    "text_box": "Add {R}{R}{R}."
   },
   {
     "key": "m11.reassembling_skeleton",

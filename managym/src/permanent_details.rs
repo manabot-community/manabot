@@ -15,7 +15,7 @@ use crate::{
         ability::{
             Ability, AbilityOrigin, Effect, EffectValue, Per, TriggerCondition, TriggerSubject,
         },
-        card::{EffectiveActivation, Keywords, Restriction},
+        card::{ActivatedAbilityDefinition, EffectiveActivation, Keywords, Restriction},
         game_object::PlayerId,
         mana::Color,
     },
@@ -80,7 +80,7 @@ fn keyword_label(ability: &Ability) -> Option<String> {
 /// The activated abilities a permanent that lost its abilities (CR 613.1f)
 /// still has: intrinsic land mana (CR 305.6) and later grants. Empty while
 /// the printed ones apply.
-pub(crate) fn remaining_activations(view: &Characteristics) -> &[EffectiveActivation] {
+fn remaining_activations(view: &Characteristics) -> &[EffectiveActivation] {
     if view.abilities_lost {
         &view.activated_abilities
     } else {
@@ -88,30 +88,60 @@ pub(crate) fn remaining_activations(view: &Characteristics) -> &[EffectiveActiva
     }
 }
 
-pub(crate) fn activation_label(ability: &EffectiveActivation) -> String {
-    activated_ability_description(&public_activation(&ability.ability))
+/// Show every survivor after ability loss, otherwise only mana grants
+/// that supplement the printed face.
+pub(crate) fn projected_activations(
+    view: &Characteristics,
+) -> impl Iterator<Item = ActivatedAbilityDefinition> + '_ {
+    view.activated_abilities
+        .iter()
+        .filter(move |a| {
+            view.abilities_lost || (a.acquired.is_some() || a.copy_granted) && a.is_mana_ability()
+        })
+        .map(|a| public_activation(&a.ability))
 }
 
 impl Game {
+    fn origin_name(&self, origin: AbilityOrigin) -> Option<String> {
+        match origin {
+            AbilityOrigin::Permanent(id) => Some(self.characteristics(id).name.clone()),
+            AbilityOrigin::Object(id) => {
+                let name = &self.state[id].name;
+                Some(if name.is_empty() {
+                    self.unnamed_label(id).to_owned()
+                } else {
+                    name.clone()
+                })
+            }
+            _ => None,
+        }
+    }
+
+    pub(crate) fn color_source_names(
+        &self,
+        own_name: Option<&str>,
+        origins: impl IntoIterator<Item = AbilityOrigin>,
+    ) -> Vec<String> {
+        let mut names = Vec::new();
+        for name in origins.into_iter().filter_map(|origin| match origin {
+            AbilityOrigin::Own => own_name.map(str::to_owned),
+            _ => self.origin_name(origin),
+        }) {
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        names
+    }
+
     pub fn permanent_details(&self, viewer: PlayerId) -> BTreeMap<u32, PermanentDetails> {
         let sides = [viewer, PlayerId(1 - viewer.0)];
         let ids = sides
             .into_iter()
             .flat_map(|side| self.iter_battlefield_including_phased_out(side));
         let grant = |origin| match origin {
-            AbilityOrigin::Permanent(id) => AbilityGrantView {
-                source: Some(self.characteristics(id).name.clone()),
-                ..Default::default()
-            },
-            AbilityOrigin::Object(id) => AbilityGrantView {
-                source: Some({
-                    let name = &self.state[id].name;
-                    if name.is_empty() {
-                        self.unnamed_label(id).to_owned()
-                    } else {
-                        name.clone()
-                    }
-                }),
+            AbilityOrigin::Permanent(_) | AbilityOrigin::Object(_) => AbilityGrantView {
+                source: self.origin_name(origin),
                 ..Default::default()
             },
             AbilityOrigin::Effect(timestamp) => AbilityGrantView {
@@ -159,7 +189,10 @@ impl Game {
                                 _ => AbilityOrigin::Effect(acquired.key.timestamp),
                             },
                         };
-                        ability_view(activation_label(ability), origin)
+                        ability_view(
+                            activated_ability_description(&public_activation(&ability.ability)),
+                            origin,
+                        )
                     })
                     .collect();
                 let mut restrictions: Vec<_> = [

@@ -2,8 +2,9 @@
 use crate::support::game::{five_color_setup, move_card};
 use crate::support::inspect::{card_of, offered_targets, permanent, permanent_of, zone_of};
 use crate::support::play::{activate, cast, settle};
+use managym::flow::turn::StepKind;
 use managym::state::ability::{InlineTrigger, TriggerCarrier};
-use managym::state::game_object::{PlayerId, Target};
+use managym::state::game_object::{PermanentId, PlayerId, Target};
 use managym::state::player::ManaPayment;
 use managym::state::zone::ZoneType;
 
@@ -667,4 +668,486 @@ fn sublime_epiphany_modes_are_unique_and_resolve_in_printed_order() {
         })
         .collect();
     assert_eq!(events, ["counter", "return", "draw"]);
+}
+
+/// Light of Promise grants the enchanted creature a trigger of its own: the
+/// creature's controller gaining life puts that many counters on it.
+#[test]
+fn light_of_promise_puts_counters_on_the_creature_when_its_controller_gains_life() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::counters,
+        play::{attack_with, spend_colorless},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Light of Promise", "Healer's Hawk"]);
+    let hawk = s.force_permanent_on_battlefield(0, "Healer's Hawk");
+    clear_summoning_sickness(&mut s, hawk);
+    cast(&mut s, "Light of Promise");
+    assert!(s.choose_target(Target::Permanent(hawk)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, hawk);
+    s.advance_to_active_step(0, StepKind::CombatDamage);
+    settle(&mut s);
+    // Lifelink gains 1; the Aura's grant adds one +1/+1 counter to the Hawk.
+    assert_eq!(counters(&s, hawk), 1);
+}
+
+/// Fiery Emancipation triples damage from each source its controller
+/// controls (CR 614.1a), to players and permanents alike, and two copies
+/// compound to nine times.
+#[test]
+fn fiery_emancipation_triples_damage_from_sources_you_control() {
+    for (copies, expected) in [(0, 3), (1, 9), (2, 27)] {
+        let mut s = five_color_setup(&["Fiery Emancipation", "Lightning Strike"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        for _ in 0..copies {
+            s.force_permanent_on_battlefield(0, "Fiery Emancipation");
+        }
+        cast(&mut s, "Lightning Strike");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        assert_eq!(s.life(1), 20 - expected, "{copies} copies");
+    }
+}
+
+#[test]
+fn fiery_emancipation_triples_shock_damage_to_a_planeswalker() {
+    let mut s = five_color_setup(&["Fiery Emancipation", "Chandra, Torch of Defiance", "Shock"]);
+    s.force_permanent_on_battlefield(0, "Fiery Emancipation");
+    let chandra = s.force_permanent_on_battlefield(1, "Chandra, Torch of Defiance");
+    let card = card_of(&s, chandra);
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, "Shock");
+    assert!(s.choose_target(Target::Permanent(chandra)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
+
+/// Damage from an opponent's sources is not tripled.
+#[test]
+fn fiery_emancipation_leaves_opposing_damage_alone() {
+    let mut s = five_color_setup(&["Fiery Emancipation", "Lightning Strike"]);
+    s.force_permanent_on_battlefield(1, "Fiery Emancipation");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    cast(&mut s, "Lightning Strike");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(s.life(1), 17);
+}
+
+/// A tripling replacement applies to the damage a trampler assigns, not to the
+/// lethal amount it must assign first (CR 702.19b): a 6/5 trampler blocked by
+/// a 2/2 assigns 2 and 4, dealing 6 and 12.
+#[test]
+fn fiery_emancipation_triples_after_trample_damage_is_assigned() {
+    use crate::support::game::clear_summoning_sickness;
+    use crate::support::play::attack_with;
+    let mut s = five_color_setup(&["Fiery Emancipation", "Siege Wurm", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Fiery Emancipation");
+    let wurm = s.force_permanent_on_battlefield(0, "Siege Wurm");
+    clear_summoning_sickness(&mut s, wurm);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.advance_to_step(managym::flow::turn::StepKind::DeclareAttackers);
+    attack_with(&mut s, wurm);
+    s.advance_until(
+        |s| s.action_space().kind == managym::agent::action::ActionSpaceKind::DeclareBlocker,
+        "failed to reach blocks".into(),
+    );
+    s.declare_block();
+    s.advance_to_phase(managym::flow::turn::PhaseKind::PostcombatMain);
+    assert_eq!(s.life(1), 20 - 9);
+}
+
+/// Damage divided among targets is divided first and each part tripled
+/// (CR 601.2d, 614): Twin Bolt's 1 and 1 become 3 and 3.
+#[test]
+fn fiery_emancipation_divides_damage_before_tripling() {
+    use crate::support::play::{choose, spend_colorless, target_opponent};
+    use managym::agent::action::Action;
+    let mut s = five_color_setup(&["Fiery Emancipation", "Twin Bolt", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Fiery Emancipation");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    cast(&mut s, "Twin Bolt");
+    target_opponent(&mut s);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == giant),
+    );
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.assert_life(1, 17);
+    // Three damage on a 3/3 would not kill it; tripled it does.
+    assert!(s.game().state.permanents[giant].is_none());
+}
+
+/// The damaged permanent's controller orders tripling against a prevention
+/// shield (CR 616.1): 3 damage is prevented to nothing or tripled to 9 then
+/// shielded down to 6.
+#[test]
+fn fiery_emancipation_and_prevention_apply_in_the_chosen_order() {
+    use crate::support::game::force_new_card_in_hand;
+    use crate::support::play::{cast_card, choose_mode};
+    use managym::agent::action::Action;
+    use managym::state::{
+        ability::DamageKind,
+        card::{DamageRecipient, DamageSource, DamageTransform, ReplacementEffect},
+    };
+    let mut outcomes = Vec::new();
+    for order in 0..2 {
+        let mut s = five_color_setup(&["Fiery Emancipation", "Lightning Bolt", "Siege Wurm"]);
+        s.force_permanent_on_battlefield(0, "Fiery Emancipation");
+        let theirs = s.force_permanent_on_battlefield(1, "Siege Wurm");
+        let object = s.game().state.permanents[theirs].as_ref().unwrap().object;
+        s.game_mut().state[object].replacement_effects = vec![ReplacementEffect::ModifyDamage {
+            source: DamageSource::any(),
+            recipient: DamageRecipient::This,
+            kind: DamageKind::Any,
+            transform: DamageTransform::Prevent(3),
+        }];
+        let card = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        s.set_player_mana_pool(0, "R");
+        cast_card(&mut s, card);
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        for _ in 0..10 {
+            if s.action_space()
+                .actions
+                .iter()
+                .any(|action| matches!(action, Action::ChooseMode { .. }))
+            {
+                break;
+            }
+            s.pass_priority();
+        }
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        choose_mode(&mut s, order);
+        settle(&mut s);
+        outcomes.push(s.game().state.permanents[theirs].is_some());
+    }
+    outcomes.sort_unstable();
+    // Shielding first leaves nothing to triple; tripling first leaves 6 on a 5/5.
+    assert_eq!(outcomes, [false, true]);
+}
+
+/// The opponent attacks with one Gray Ogre per entry of `at_planeswalker`:
+/// `true` aims it at the planeswalker `Ajani` that player 0 controls, `false`
+/// at player 0. Returns the ogres and player 0's hand size before the attack.
+fn mangara_attack(
+    at_planeswalker: &[bool],
+) -> (crate::support::game::Scenario, Vec<PermanentId>, usize) {
+    let (mut s, ogres, hand) = mangara_declared(at_planeswalker);
+    settle(&mut s);
+    (s, ogres, hand)
+}
+
+/// As [`mangara_attack`], stopping with Mangara's trigger still on the stack.
+fn mangara_declared(
+    at_planeswalker: &[bool],
+) -> (crate::support::game::Scenario, Vec<PermanentId>, usize) {
+    use managym::agent::action::{Action, ActionSpaceKind};
+    use managym::flow::turn::StepKind;
+    use managym::state::game_object::AttackTarget;
+    let mut s = five_color_setup(&[
+        "Mangara, the Diplomat",
+        "Gray Ogre",
+        "Ajani, Caller of the Pride",
+    ]);
+    s.force_permanent_on_battlefield(0, "Mangara, the Diplomat");
+    let ajani = s.force_permanent_on_battlefield(0, "Ajani, Caller of the Pride");
+    crate::support::game::set_counters(
+        &mut s,
+        ajani,
+        managym::state::permanent::CounterKind::Loyalty,
+        4,
+    );
+    let ajani_object = s.game().permanent_object(ajani).unwrap();
+    let ogres: Vec<_> = at_planeswalker
+        .iter()
+        .map(|_| {
+            let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            crate::support::game::clear_summoning_sickness(&mut s, ogre);
+            ogre
+        })
+        .collect();
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+        let index = s.action_space().actions.iter().position(|action| {
+            matches!(action, Action::DeclareAttacker { permanent, attack: Some(attack), .. }
+            if ogres.iter().position(|o| o == permanent).is_some_and(|i| {
+                *attack == if at_planeswalker[i] {
+                    AttackTarget::Permanent(ajani_object)
+                } else {
+                    AttackTarget::Player(PlayerId(0))
+                }
+            }))
+        });
+        match index {
+            Some(index) => s.step_action(index),
+            None => s.decline_attack(),
+        }
+    }
+    (s, ogres, hand)
+}
+
+#[test]
+fn mangara_draws_once_for_two_attackers_at_you_and_your_planeswalkers() {
+    for (at_planeswalker, drawn) in [
+        (vec![false, true], 1),
+        (vec![true, true], 1),
+        (vec![false, false], 1),
+        (vec![false, false, true], 1),
+        (vec![false], 0),
+        (vec![true], 0),
+    ] {
+        let (s, _, hand) = mangara_attack(&at_planeswalker);
+        assert_eq!(
+            s.zone_size(0, ZoneType::Hand),
+            hand + drawn,
+            "{at_planeswalker:?}"
+        );
+    }
+}
+
+#[test]
+fn mangara_draws_for_each_opponents_second_spell_only() {
+    let mut s = five_color_setup(&["Mangara, the Diplomat", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Mangara, the Diplomat");
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    s.advance_to_active_step(1, StepKind::Main);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    for expected in [0, 1] {
+        let ogre = crate::support::game::force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        s.set_player_mana_pool(1, "2R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::cast_card(&mut s, ogre);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + expected);
+    }
+}
+
+/// CR 603.4 / 608.2b: attackers that leave while Mangara's trigger is on the
+/// stack are still judged by who they were attacking, so you still draw.
+#[test]
+fn mangara_still_draws_when_the_attackers_leave_with_the_trigger_on_the_stack() {
+    for (at_planeswalker, drawn) in [(vec![false, true], 1), (vec![false, false], 1)] {
+        let (mut s, ogres, hand) = mangara_declared(&at_planeswalker);
+        assert!(
+            !s.game().state.stack_objects.is_empty(),
+            "trigger is on the stack"
+        );
+        for ogre in ogres {
+            let card = card_of(&s, ogre);
+            move_card(&mut s, card, ZoneType::Graveyard);
+        }
+        settle(&mut s);
+        assert_eq!(
+            s.zone_size(0, ZoneType::Hand),
+            hand + drawn,
+            "{at_planeswalker:?}"
+        );
+    }
+}
+
+/// CR 603.4 / 506.4 (ruling 2020-06-23): an attacker removed from combat but
+/// still on the battlefield no longer counts, so one removed leaves one
+/// attacker at you and the recheck fails; a departed one still counts.
+#[test]
+fn mangara_draws_nothing_when_an_attacker_is_removed_from_combat() {
+    for (removed, left, drawn) in [(1, 0, 0), (0, 1, 1), (1, 1, 0)] {
+        let (mut s, ogres, hand) = mangara_declared(&[false, false]);
+        let (first, second) = (ogres[0], ogres[1]);
+        if removed == 1 {
+            s.game_mut()
+                .state
+                .combat
+                .as_mut()
+                .unwrap()
+                .remove_from_combat(first);
+        }
+        if left == 1 {
+            let card = card_of(&s, second);
+            move_card(&mut s, card, ZoneType::Graveyard);
+        }
+        settle(&mut s);
+        assert_eq!(
+            s.zone_size(0, ZoneType::Hand),
+            hand + drawn,
+            "removed {removed}, left {left}"
+        );
+    }
+}
+
+/// Mangara's second-spell trigger resolves before the spell that caused it,
+/// and players get priority in between (CR 603.3b, 117.3b).
+#[test]
+fn mangara_resolves_and_passes_priority_before_the_triggering_spell() {
+    let mut s = five_color_setup(&["Mangara, the Diplomat", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Mangara, the Diplomat");
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    s.advance_to_active_step(1, StepKind::Main);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    for second in [false, true] {
+        let ogre = crate::support::game::force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        s.set_player_mana_pool(1, "2R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::cast_card(&mut s, ogre);
+        if !second {
+            settle(&mut s);
+        }
+    }
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        2,
+        "the spell and the trigger above it"
+    );
+    // Pass until the trigger resolves; the second Ogre spell is still on the stack.
+    for _ in 0..4 {
+        if s.zone_size(0, ZoneType::Hand) == hand + 1 {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        hand + 1,
+        "drew from the trigger"
+    );
+    assert_eq!(s.game().state.stack_objects.len(), 1, "the spell remains");
+    assert_eq!(
+        s.action_space().kind,
+        managym::agent::action::ActionSpaceKind::Priority,
+        "a player may act before the triggering spell resolves"
+    );
+}
+
+/// Nine Lives prevents each source's damage to its controller and puts one
+/// incarnation counter on itself per prevented source, however much that
+/// source dealt; at nine counters its state trigger exiles it and leaving the
+/// battlefield loses the game.
+#[test]
+fn nine_lives_counts_prevented_sources_not_damage_and_exiling_it_loses_the_game() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::permanent,
+        play::{attack_with_group, settle},
+    };
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_setup(&["Nine Lives", "Gray Ogre"]);
+    let lives = s.force_permanent_on_battlefield(0, "Nine Lives");
+    let ogres: Vec<_> = (0..3)
+        .map(|_| {
+            let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            clear_summoning_sickness(&mut s, ogre);
+            ogre
+        })
+        .collect();
+    crate::support::game::set_counters(&mut s, lives, CounterKind::Incarnation, 7);
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &ogres);
+    s.advance_to_active_step(1, StepKind::CombatDamage);
+    s.assert_life(0, 20);
+    assert_eq!(
+        permanent(&s, lives).counter_count(CounterKind::Incarnation),
+        10
+    );
+    settle(&mut s);
+    assert!(s.game().state.permanents[lives].is_none());
+    assert!(s.game().is_game_over());
+}
+
+/// Under "damage can't be prevented" the damage is dealt, yet Nine Lives still
+/// gets its counter (CR 615.12).
+#[test]
+fn nine_lives_still_counts_damage_that_cant_be_prevented() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::permanent,
+        play::attack_with,
+    };
+    use managym::state::{
+        ability::DamageKind,
+        effect::{Affected, EffectDuration, Modification},
+        permanent::CounterKind,
+    };
+
+    let mut s = five_color_setup(&["Nine Lives", "Gray Ogre"]);
+    let lives = s.force_permanent_on_battlefield(0, "Nine Lives");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(1),
+        [Affected::Player(PlayerId(1))],
+        Modification::DamageCantBePrevented(DamageKind::Any),
+        EffectDuration::EndOfTurn,
+    );
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(1, StepKind::EndOfCombat);
+    s.assert_life(0, 18);
+    assert_eq!(
+        permanent(&s, lives).counter_count(CounterKind::Incarnation),
+        1
+    );
+}
+
+#[test]
+fn nine_lives_state_trigger_waits_rearms_and_survives_removal() {
+    use crate::support::{
+        game::{force_new_card_in_hand, set_counters},
+        play::{cast_card, choose_mode, resolve_top, spend_colorless},
+    };
+    use managym::state::{permanent::CounterKind, stack_object::StackObject};
+
+    let mut s = five_color_setup(&["Nine Lives", "Consign to Memory", "Lightning Bolt"]);
+    let lives = s.force_permanent_on_battlefield(0, "Nine Lives");
+    let object = card_of(&s, lives);
+    set_counters(&mut s, lives, CounterKind::Incarnation, 8);
+    let damage = |s: &mut crate::support::game::Scenario| {
+        let bolt = force_new_card_in_hand(s, 1, "Lightning Bolt");
+        s.pass_priority();
+        cast_card(s, bolt);
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        spend_colorless(s);
+        resolve_top(s);
+    };
+    damage(&mut s);
+    let stack = &s.game().state.stack_objects;
+    assert!(matches!(
+        stack.as_slice(),
+        [StackObject::TriggeredAbility(_)]
+    ));
+    let first = stack[0].id();
+
+    damage(&mut s);
+    assert_eq!(
+        permanent(&s, lives).counter_count(CounterKind::Incarnation),
+        10
+    );
+    let stack = &s.game().state.stack_objects;
+    assert_eq!(stack.len(), 1);
+    assert_eq!(stack[0].id(), first);
+
+    let consign = force_new_card_in_hand(&mut s, 1, "Consign to Memory");
+    s.pass_priority();
+    cast_card(&mut s, consign);
+    choose_mode(&mut s, 0);
+    assert!(s.choose_target(Target::StackAbility(first)));
+    resolve_top(&mut s);
+    let stack = &s.game().state.stack_objects;
+    assert!(matches!(
+        stack.as_slice(),
+        [StackObject::TriggeredAbility(_)]
+    ));
+    assert_ne!(stack[0].id(), first);
+
+    move_card(&mut s, object, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    settle(&mut s);
+    assert!(s.game().is_game_over());
 }

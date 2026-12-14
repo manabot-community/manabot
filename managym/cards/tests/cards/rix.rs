@@ -447,7 +447,10 @@ fn etali_free_casts_force_x_to_zero_and_keep_additional_costs() {
             spell.spent.total(),
             if name == "Burst Lightning" { 4 } else { 0 }
         );
-        assert_eq!(spell.kicked, name == "Burst Lightning");
+        assert_eq!(
+            spell.announced_costs.was_kicked(),
+            name == "Burst Lightning"
+        );
     }
 }
 

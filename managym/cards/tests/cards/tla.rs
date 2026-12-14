@@ -3,7 +3,7 @@
 //! Tests that exercise one mechanic or contract across many cards follow at the
 //! end.
 
-use crate::support::cards::cant_block_sources;
+use crate::support::cards::{cant_block_sources, offers_tap_for_mana};
 use crate::support::game::move_card;
 use crate::support::inspect::{
     current_object, now, object_public_id, offer_labels, permanent_of, tap_pays_choice,
@@ -28,11 +28,12 @@ use crate::support::{
         cast_and_resolve, cast_card, cast_only, cast_owned, castable, choose, choose_mode,
         enter_and_settle, offers_ability, pass_until, pay_rest, play_and_settle, play_land,
         resolve_everything, resolve_top, resolve_until_priority, select_card, settle,
-        settle_targeting_opponent, spend_colorless, spend_named, target_opponent,
+        settle_targeting_opponent, spend_colorless, spend_named, tap_for_mana, target_opponent,
     },
 };
 use managym::flow::zones::TransformCause;
 use managym::state::ability::DamageKind;
+use managym::state::card::TextSwap;
 use managym::state::game_object::ObjectKind;
 use managym::{
     agent::{
@@ -1291,7 +1292,7 @@ fn azula_spends_any_mana_on_the_cost_after_reductions_and_kicker() {
     cast_card(&mut s, roil);
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     assert!(s.choose_target(Target::Permanent(target)));
-    assert!(top_spell(&s).kicked);
+    assert!(top_spell(&s).announced_costs.has_optional_additional_cost());
     assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
     let drawn = hand(&s, 0).len();
     settle(&mut s);
@@ -1307,14 +1308,14 @@ fn azula_spends_any_mana_on_the_cost_after_reductions_and_kicker() {
     s.set_player_mana_pool(0, "2");
     assert_eq!(
         crate::support::play::cast_profiles(&mut s, retrieval),
-        [SpellProfile::Front, SpellProfile::Cleaved]
+        [SpellProfile::Front, SpellProfile::Swapped(TextSwap::Cleave)]
     );
     let mut normal = s.clone();
     crate::support::play::cast_profile(&mut normal, retrieval, SpellProfile::Front);
     assert!(!offered_targets(&normal).contains(&Target::Permanent(theirs)));
     assert!(normal.choose_target(Target::Permanent(ours)));
     assert_eq!(top_spell(&normal).spent.mana().len(), 1);
-    crate::support::play::cast_profile(&mut s, retrieval, SpellProfile::Cleaved);
+    crate::support::play::cast_profile(&mut s, retrieval, SpellProfile::Swapped(TextSwap::Cleave));
     assert!(s.choose_target(Target::Permanent(theirs)));
     assert_eq!(top_spell(&s).spent.mana().len(), 2);
     settle(&mut s);
@@ -3131,7 +3132,7 @@ fn solstice_revelations_free_counterspell(origin: ZoneType, destination: ZoneTyp
     );
     cast_card(&mut s, solstice);
     spend_colorless(&mut s);
-    assert_eq!(top_spell(&s).cast_from, origin);
+    assert_eq!(top_spell(&s).cast_from, Some(origin));
     let resolving = top_spell(&s).object;
     assert_eq!(s.game().state.stack_objects.len(), 1);
 
@@ -7288,10 +7289,13 @@ fn energybending_lets_your_lands_tap_for_any_color_this_turn() {
         1,
         "draws a card"
     );
-    assert!(observed(&s, forest)
-        .temp_subtypes
-        .contains(&"Swamp".to_owned()));
-    assert!(observed(&s, theirs).temp_subtypes.is_empty());
+    let row = observed(&s, forest);
+    assert!(row.temp_subtypes.contains(&"Swamp".to_owned()));
+    assert_eq!(row.granted_mana_abilities.len(), 1);
+    assert!(row.remaining_activated_abilities.is_empty());
+    let opponent = observed(&s, theirs);
+    assert!(opponent.temp_subtypes.is_empty());
+    assert!(opponent.granted_mana_abilities.is_empty());
 
     activate(&mut s, forest, 0);
     choose_mode(&mut s, 2);
@@ -7303,6 +7307,7 @@ fn energybending_lets_your_lands_tap_for_any_color_this_turn() {
 
     untap(&mut s, forest);
     s.advance_to_active_step(1, StepKind::Main);
+    assert!(observed(&s, forest).granted_mana_abilities.is_empty());
     assert!(!offers_ability(&mut s, forest, 0), "until end of turn");
 }
 
@@ -8462,17 +8467,10 @@ fn honest_work_turns_the_creature_into_a_humble_merchant() {
         "no stun counter remains to replace the untap"
     );
     s.set_player_mana_pool(1, "1");
-    assert!(
-        offers_ability(&mut s, drake, 0),
-        "the merchant's mana ability"
-    );
-    assert!(
-        !offers_ability(&mut s, drake, 1),
-        "the Boomerang's grant is lost"
-    );
+    assert!(offers_tap_for_mana(&mut s, drake));
+    assert!(!can_activate(&s, drake), "the Boomerang's grant is lost");
     s.set_player_mana_pool(1, "");
-    activate(&mut s, drake, 0);
-    choose(&mut s, |a| matches!(a, Action::ChooseMode { .. }));
+    tap_for_mana(&mut s, drake);
     assert_eq!(s.game().state.players[1].mana_pool, Mana::parse("C"));
     assert!(tapped(&s, drake));
 }
@@ -8482,20 +8480,19 @@ fn honest_work_replaces_a_printed_mana_ability_until_it_leaves() {
     let mut s = five_color_unfunded_setup(&["Honest Work", "Llanowar Elves"]);
     let elves = s.force_permanent_on_battlefield(1, "Llanowar Elves");
     clear_summoning_sickness(&mut s, elves);
-    let green = |s: &mut Scenario| s.game().producible_mana(PlayerId(1));
-    assert_eq!(green(&mut s), Mana::parse("G"));
+    assert_eq!(s.game().producible_mana(PlayerId(1)), Mana::parse("G"));
 
     let aura = enchant(&mut s, "Honest Work", "U", elves);
     s.game_mut().state.permanents[elves]
         .as_mut()
         .unwrap()
         .tapped = false;
-    assert_eq!(green(&mut s), Mana::default(), "no fixed {{G}} remains");
+    assert_eq!(s.game().producible_mana(PlayerId(1)), Mana::parse("C"));
     assert!(!s.game().characteristics(elves).has_subtype("Elf"));
 
     let aura = card_of(&s, aura);
     move_card(&mut s, aura, ZoneType::Graveyard);
-    assert_eq!(green(&mut s), Mana::parse("G"));
+    assert_eq!(s.game().producible_mana(PlayerId(1)), Mana::parse("G"));
     assert_eq!(s.game().characteristics(elves).name, "Llanowar Elves");
     assert!(s.game().characteristics(elves).has_subtype("Elf"));
 }
@@ -8515,9 +8512,9 @@ fn honest_work_takes_haste_from_a_summoning_sick_merchant() {
     s.advance_to_active_step(1, StepKind::Main);
 
     set_sick(&mut s, goblin, true);
-    assert!(!offers_ability(&mut s, goblin, 0), "no haste remains");
+    assert!(!offers_tap_for_mana(&mut s, goblin), "no haste remains");
     set_sick(&mut s, goblin, false);
-    assert!(offers_ability(&mut s, goblin, 0));
+    assert!(offers_tap_for_mana(&mut s, goblin));
 }
 
 /// CR 613.7: Honest Work's characteristics apply at the Aura's timestamp, so
@@ -8932,6 +8929,78 @@ fn cr_701_67b_spirit_water_revival_taps_only_for_waterbend() {
     assert!(helpers.into_iter().all(|id| tapped(&s, id)));
     settle(&mut s);
     assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
+}
+
+fn crashing_wave_with_boimler(double: bool) -> (Scenario, PermanentId, PermanentId) {
+    let mut s = five_color_unfunded_setup(&[
+        "Crashing Wave",
+        "Nebelgast Beguiler",
+        "Brad Boimler, Eager Ensign",
+        "Gray Ogre",
+        "Doubling Season",
+    ]);
+    let beguiler = s.force_permanent_on_battlefield(0, "Nebelgast Beguiler");
+    let boimler = s.force_permanent_on_battlefield(1, "Brad Boimler, Eager Ensign");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    if double {
+        s.force_permanent_on_battlefield(1, "Doubling Season");
+    }
+    clear_summoning_sickness(&mut s, beguiler);
+    s.set_player_mana_pool(0, "W");
+    activate(&mut s, beguiler, 0);
+    assert!(s.choose_target(Target::Permanent(boimler)));
+    settle(&mut s);
+    assert!(tapped(&s, boimler));
+    s.set_player_mana_pool(0, "1UU");
+    cast(&mut s, "Crashing Wave");
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    resolve_top(&mut s);
+    (s, ogre, boimler)
+}
+
+#[test]
+fn crashing_wave_batches_stun_counter_replacements() {
+    let (mut s, ogre, boimler) = crashing_wave_with_boimler(false);
+    let first = card_of(&s, ogre);
+    let second = card_of(&s, boimler);
+    for _ in 0..2 {
+        select_card(&mut s, first);
+        assert_eq!(counters_of(&s, ogre, CounterKind::Stun), 0);
+    }
+    for (last, expected) in [(first, [4, 0]), (second, [3, 2])] {
+        s.clone().assert_exact_restore(|line| {
+            select_card(line, last);
+            assert_eq!(
+                [ogre, boimler].map(|id| counters_of(line, id, CounterKind::Stun)),
+                expected
+            );
+            assert!(line.game().state.stack_objects.is_empty());
+        });
+    }
+}
+
+#[test]
+fn crashing_wave_orders_replacements_once_for_the_full_allocation() {
+    let (mut s, ogre, _) = crashing_wave_with_boimler(true);
+    let recipient = card_of(&s, ogre);
+    for _ in 0..3 {
+        select_card(&mut s, recipient);
+    }
+    assert_eq!(counters_of(&s, ogre, CounterKind::Stun), 0);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert_eq!(s.action_space().actions.len(), 2);
+    let mut totals = [0, 1].map(|order| {
+        let mut branch = s.clone();
+        branch.assert_exact_restore(|line| {
+            choose_mode(line, order);
+            assert!(line.game().state.stack_objects.is_empty());
+        });
+        counters_of(&branch, ogre, CounterKind::Stun)
+    });
+    totals.sort_unstable();
+    assert_eq!(totals, [7, 8]);
 }
 
 #[test]
@@ -15242,8 +15311,8 @@ fn planetarium_kicked_lesson_on_opponents_turn() {
 
     assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
     let spell = top_spell(&s);
-    assert_eq!(spell.cast_from, ZoneType::Library);
-    assert!(spell.kicked);
+    assert_eq!(spell.cast_from, Some(ZoneType::Library));
+    assert!(spell.announced_costs.has_optional_additional_cost());
 }
 
 /// Paying {1} as Ty Lee attacks triggers a reflexive ability whose target is
@@ -15930,13 +15999,13 @@ fn combustion_man_destroys_unless_the_controller_takes_damage_equal_to_his_power
         }
         pass_until(&mut s, ActionSpaceKind::ChooseTarget);
         assert!(s.choose_target(Target::Permanent(ogre)));
-        pass_until(&mut s, ActionSpaceKind::PayOrNot);
+        pass_until(&mut s, ActionSpaceKind::Modal);
         assert_eq!(s.action_space().player, Some(PlayerId(1)), "its controller");
         let life = s.life(1);
         if take_damage {
-            assert!(s.take_action_by_type(ActionType::PayCost));
+            crate::support::play::choose_mode(&mut s, 0);
         } else {
-            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+            choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
         }
         resolve_until_priority(&mut s);
         if take_damage {
@@ -15961,10 +16030,10 @@ fn price_of_freedom_destroys_a_land_its_controller_may_replace_and_you_draw() {
         cast(&mut s, "Price of Freedom");
         assert!(s.choose_target(Target::Permanent(mountain)));
         spend_colorless(&mut s);
-        pass_until(&mut s, ActionSpaceKind::PayOrNot);
+        pass_until(&mut s, ActionSpaceKind::Modal);
         assert_eq!(s.action_space().player, Some(PlayerId(1)));
         if search {
-            assert!(s.take_action_by_type(ActionType::PayCost));
+            crate::support::play::choose_mode(&mut s, 0);
             assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
             assert_eq!(s.action_space().player, Some(PlayerId(1)), "their library");
             let plains = offered_cards(&s)
@@ -15973,7 +16042,7 @@ fn price_of_freedom_destroys_a_land_its_controller_may_replace_and_you_draw() {
                 .unwrap();
             select_card(&mut s, plains);
         } else {
-            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+            choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
         }
         settle(&mut s);
         assert!(s.battlefield_permanents_named(1, "Mountain").is_empty());
@@ -16234,8 +16303,8 @@ fn the_fire_nation_drill_taps_to_destroy_and_strips_protection() {
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     s.force_permanent_on_battlefield(1, "Craw Wurm");
     enter_battlefield(&mut s, "The Fire Nation Drill");
-    pass_until(&mut s, ActionSpaceKind::PayOrNot);
-    assert!(s.take_action_by_type(ActionType::PayCost));
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    crate::support::play::choose_mode(&mut s, 0);
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
     let wurm = s.battlefield_permanents_named(1, "Craw Wurm")[0];
     assert!(
@@ -16390,8 +16459,8 @@ fn sandbender_scavengers_grows_on_sacrifice_and_reanimates_within_its_power() {
     cast(&mut s, "Lightning Strike");
     assert!(s.choose_target(Target::Permanent(scavengers)));
     spend_colorless(&mut s);
-    pass_until(&mut s, ActionSpaceKind::PayOrNot);
-    assert!(s.take_action_by_type(ActionType::PayCost));
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    crate::support::play::choose_mode(&mut s, 0);
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
     let ogre_object = now(&s, ogre_card);
     let wurm_object = now(&s, wurm);
@@ -16501,8 +16570,8 @@ fn iroh_tea_master_targets_before_choosing_and_needs_both_targets() {
         }
         resolve_top(&mut s);
         if invalid.is_none() {
-            assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
-            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+            assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+            choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
         }
         assert_eq!(
             s.action_space().kind,
@@ -16529,8 +16598,8 @@ fn iroh_tea_master_gives_a_permanent_away_for_a_grown_ally() {
     target_opponent(&mut s);
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
     assert!(s.choose_target(Target::Permanent(food)));
-    pass_until(&mut s, ActionSpaceKind::PayOrNot);
-    assert!(s.take_action_by_type(ActionType::PayCost));
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    crate::support::play::choose_mode(&mut s, 0);
     resolve_until_priority(&mut s);
     assert_eq!(permanent(&s, food).controller, PlayerId(1));
     let ally = s.battlefield_permanents_named(0, "Ally Token")[0];
@@ -16876,9 +16945,9 @@ fn firebender_ascension_counts_attack_triggers_and_copies_them_at_four() {
     while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
         s.decline_attack();
     }
-    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    pass_until(&mut s, ActionSpaceKind::Modal);
     assert_eq!(counters_of(&s, ascension, CounterKind::Quest), 4);
-    assert!(s.take_action_by_type(ActionType::PayCost));
+    crate::support::play::choose_mode(&mut s, 0);
     resolve_until_priority(&mut s);
     assert_eq!(
         s.game().state.players[0]
@@ -18821,8 +18890,8 @@ fn koh_the_face_stealer_keeps_the_donor_slot_through_a_stack_copy_and_resolution
     set_counters(&mut s, ascension, CounterKind::Quest, 3);
 
     attack_until_decision(&mut s, &[koh]);
-    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
-    assert!(s.take_action_by_type(ActionType::PayCost));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    crate::support::play::choose_mode(&mut s, 0);
     let entries = &s.game().state.stack_objects;
     let pair = entries
         .iter()
@@ -19714,6 +19783,24 @@ fn koh_inherits(s: &mut Scenario, name: &str) -> PermanentId {
     choose_mode(s, 0);
     settle(s);
     koh
+}
+
+#[test]
+fn koh_inherits_the_fixed_mana_ability_of_llanowar_elves() {
+    let mut s = five_color_setup(&["Koh, the Face Stealer", "Llanowar Elves"]);
+    let koh = koh_inherits(&mut s, "Llanowar Elves");
+    assert_eq!(observed(&s, koh).granted_mana_abilities, ["{T}: Add {G}"]);
+    clear_summoning_sickness(&mut s, koh);
+    s.set_player_mana_pool(0, "");
+    s.allow_priority_floats();
+    assert_eq!(s.game().producible_mana(PlayerId(0)), Mana::parse("G"));
+    assert!(offers_tap_for_mana(&mut s, koh));
+    choose(
+        &mut s,
+        |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == koh),
+    );
+    assert!(tapped(&s, koh));
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("G"));
 }
 
 #[test]
@@ -20899,7 +20986,7 @@ fn combustion_man_uses_departed_source_power_across_a_choice_and_reentry() {
     }
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
     assert!(s.choose_target(Target::Permanent(ogre)));
-    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    pass_until(&mut s, ActionSpaceKind::Modal);
     let source = move_card(&mut s, source, ZoneType::Graveyard);
     let source = move_card(&mut s, source, ZoneType::Battlefield);
     let returned = permanent_of(&s, source).unwrap();
@@ -20910,7 +20997,7 @@ fn combustion_man_uses_departed_source_power_across_a_choice_and_reentry() {
         .action_space()
         .actions
         .iter()
-        .position(|action| matches!(action, Action::PayCost { .. }))
+        .position(|action| matches!(action, Action::ChooseMode { mode: 0, .. }))
         .unwrap();
     let frame = s.game().semantic_decision_frame().unwrap();
     let command = Command {
@@ -21497,7 +21584,7 @@ fn gran_gran_does_not_count_the_lesson_being_cast_from_the_graveyard() {
                 |a| matches!(a, Action::CastSpell { object, .. } if *object == lesson),
             );
             assert!(!s.game().state.turn.casts.this_turn[0].is_empty());
-            assert_eq!(top_spell(&s).cast_from, ZoneType::Graveyard);
+            assert_eq!(top_spell(&s).cast_from, Some(ZoneType::Graveyard));
         }
     }
 }
@@ -21692,7 +21779,7 @@ fn earthbending_lesson_keeps_basic_forest_type_mana_and_no_color() {
     assert!(view.keywords.has(Keyword::Haste));
     s.set_player_mana_pool(0, "");
     s.allow_priority_floats();
-    crate::support::play::tap_for_mana(&mut s, forest);
+    tap_for_mana(&mut s, forest);
     assert_eq!(pool(&s), &Mana::parse("G"));
 }
 
@@ -21736,7 +21823,7 @@ fn aang_airbends_firebending_lesson_and_its_owner_can_still_kick_it() {
     cast_card(&mut s, lesson);
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     assert!(s.choose_target(Target::Permanent(wurm)));
-    assert!(top_spell(&s).kicked);
+    assert!(top_spell(&s).announced_costs.has_optional_additional_cost());
     assert_eq!(top_spell(&s).spent.total(), 6);
     settle(&mut s);
     assert_eq!(zone_of(&s, wurm_card), Some(ZoneType::Graveyard));
@@ -21774,7 +21861,6 @@ fn glider_staff_airbent_river_spirit_still_requires_waterbend() {
 // Release notes: tla/waterbend #4 (CR 601.2g, 701.67a)
 #[test]
 fn beneath_a_waterbend_payment_mana_sources_cannot_also_contribute_a_tap() {
-    use crate::support::play::tap_for_mana;
     let mut s =
         five_color_unfunded_setup(&["Benevolent River Spirit", "Bender's Waterskin", "Gray Ogre"]);
     let skin = s.force_permanent_on_battlefield(0, "Bender's Waterskin");
@@ -22070,7 +22156,10 @@ fn oracle_free_cast_windows_waive_only_the_printed_cost_and_fix_mana_x_to_zero()
                 spell.spent.mana().len(),
                 if name == "Burst Lightning" { 4 } else { 0 }
             );
-            assert_eq!(spell.kicked, name == "Burst Lightning");
+            assert_eq!(
+                spell.announced_costs.has_optional_additional_cost(),
+                name == "Burst Lightning"
+            );
             settle(&mut s);
             s.assert_life(1, if name == "Burst Lightning" { 16 } else { 20 });
         }
@@ -22175,7 +22264,7 @@ fn oracle_foretell_with_priority_is_immediate_and_later_casts_follow_card_timing
     );
     cast_card(&mut s, instant);
     target_opponent(&mut s);
-    assert_eq!(top_spell(&s).cast_from, ZoneType::Exile);
+    assert_eq!(top_spell(&s).cast_from, Some(ZoneType::Exile));
     assert_eq!(top_spell(&s).spent.mana().len(), 1);
     settle(&mut s);
     s.advance_to_active_step(0, StepKind::Main);
@@ -22247,7 +22336,7 @@ fn oracle_foretell_combines_with_additional_costs_but_not_cleave() {
     }
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
     let spell = top_spell(&s);
-    assert!(spell.kicked);
+    assert!(spell.announced_costs.has_optional_additional_cost());
     assert_eq!(spell.spent.mana().len(), 3, "foretell plus kicker");
 }
 
@@ -22530,8 +22619,8 @@ fn oracle_firebender_ascension_copies_the_chosen_mode_above_the_original() {
     };
     let (original, copying) = (original.id, copying.id);
     assert_ne!(original, copying);
-    pass_until(&mut s, ActionSpaceKind::PayOrNot);
-    assert!(s.take_action_by_type(ActionType::PayCost));
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    crate::support::play::choose_mode(&mut s, 0);
     if s.action_space().kind == ActionSpaceKind::ChooseTarget {
         choose(&mut s, |a| matches!(a, Action::Decline { .. }));
     }

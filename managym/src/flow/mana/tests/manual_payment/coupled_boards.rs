@@ -122,6 +122,95 @@ fn cast_offer(game: &Game, spell: ObjectId) -> Option<usize> {
 }
 
 #[test]
+fn lone_plain_tap_offers_one_fixed_action_and_credits_the_printed_activation() {
+    use crate::flow::ability_coverage::{AbilityKind, CoverageKey};
+    let mut game = payment_game(
+        490,
+        [
+            ("Federation Outpost", 1),
+            ("Forest", 38),
+            ("Imprisoned in the Moon", 1),
+        ],
+    );
+    game.keep_opening_hands();
+    game.mana_payment[PAYER.0] = ManaPayment::Manual;
+    let forest = put(&mut game, "Forest");
+    let aura = put(&mut game, "Imprisoned in the Moon");
+    assert!(game.attach_permanent_to(aura, forest));
+    let land = put(&mut game, "Federation Outpost");
+    game.ability_coverage = Some(Box::default());
+    let face = game
+        .coverage_face(game.permanent_object(land).unwrap())
+        .unwrap();
+    let key = CoverageKey(face, AbilityKind::Activated, 0);
+    pay_during_resolution(&mut game, "1", 0);
+    let actions = &game.action_space().unwrap().actions;
+    for permanent in [land, forest] {
+        assert_eq!(actions.iter().filter(|a| **a == tap(permanent)).count(), 1);
+        assert!(!offer(&game, &activate(permanent, 0)));
+    }
+    assert!(game.coverage_offer_matches(&tap(land), |k| k == key));
+    step_action(&mut game, tap(land)).unwrap();
+    assert_eq!(game.coverage_sink().counts[&key].resolved, 1);
+    assert!(game.state.permanents[land].as_ref().unwrap().tapped);
+}
+
+#[test]
+fn lone_plain_tap_still_pays_activation_taxes() {
+    let mut game = payment_game(490, [("Federation Outpost", 40)]);
+    game.keep_opening_hands();
+    let land = put(&mut game, "Federation Outpost");
+    let object = game.permanent_object(land).unwrap();
+    game.state[object]
+        .statics
+        .push(StaticAbility::from(CostModification::increase(
+            CostSubject::ThisActivated { ability: None },
+            1,
+        )));
+    let model = game.payment_model(PAYER, None);
+    assert!(model.sources[0].fixed.is_none());
+    assert_eq!(model.sources[0].abilities.len(), 1);
+    assert!(!game.can_pay_with_mana_abilities(PAYER, &ManaCost::parse("1"), None));
+}
+
+#[test]
+fn player_activation_locks_agree_for_priority_payment_and_direct_mana_abilities() {
+    for (rule, allowed) in [
+        (Modification::CantCastOrActivateNonmana, true),
+        (Modification::CantCastOrActivate, false),
+    ] {
+        let mut game = payment_game(363, [("Forest", 38), ("Gray Ogre", 2)]);
+        game.keep_opening_hands();
+        only_card_in_main(&mut game, PAYER, "Gray Ogre");
+        let source = put(&mut game, "Forest");
+        let object = game.live_permanent(source).object;
+        game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+            costs: vec![PaymentCost::source(How::Tapped)],
+            effects: vec![Effect::add_mana(Mana::parse("R"))],
+            ..Default::default()
+        }];
+        game.mana_floats[PAYER.0] = ManaFloats::All;
+        game.apply_continuous(
+            None,
+            PAYER,
+            [crate::state::effect::Affected::Player(PAYER)],
+            rule,
+            EffectDuration::EndOfTurn,
+        );
+        game.scenario_refresh_priority().unwrap();
+        assert_eq!(offer(&game, &activate(source, 0)), allowed);
+        assert_eq!(
+            game.can_pay_mana_cost(PAYER, &ManaCost::parse("R")),
+            allowed
+        );
+        assert_eq!(
+            game.activate_ability_action(PAYER, source, 0).is_ok(),
+            allowed
+        );
+    }
+}
+
+#[test]
 fn nyxbloom_still_multiplies_after_the_last_mana_trigger_leaves() {
     let mut game = payment_game(
         361,
@@ -983,6 +1072,7 @@ fn coupled_counted_tap_leaves_the_pre_payment_board_for_mana() {
     assert!(game
         .pending_receipt()
         .unwrap()
+        .0
         .paid_as(How::Tapped)
         .any(|o| o == forest_object));
 
@@ -1052,7 +1142,7 @@ fn announced_mana_stays_in_pool_until_the_last_ability_produces() {
             .unwrap()
             .clone();
         step_action(&mut game, cast).unwrap();
-        assert!(!offer(&game, &activate(reader, 0)));
+        assert!(!offer(&game, &tap(reader)));
         if choose_output {
             step_action(&mut game, activate(land, 1)).unwrap();
             choose_mana(&mut game, "G");
@@ -1062,10 +1152,9 @@ fn announced_mana_stays_in_pool_until_the_last_ability_produces() {
         assert_eq!(game.pooled_mana(PAYER), Mana::parse("G"));
         let cost = game.pending_payment(PAYER).unwrap().mana().0;
         assert_eq!(cost.cost, ManaCost::parse("2R").cost);
-        assert_eq!(game.pending_receipt().unwrap().total(), 0);
-        assert!(offer(&game, &activate(reader, 0)));
-        step_action(&mut game, activate(reader, 0)).unwrap();
-        choose_mana(&mut game, "RR");
+        assert_eq!(game.pending_receipt().unwrap().0.total(), 0);
+        assert!(offer(&game, &tap(reader)));
+        step_action(&mut game, tap(reader)).unwrap();
         finish_payment(&mut game);
         assert_eq!(game.pooled_mana(PAYER).total(), 0);
         assert_eq!(game.state.stack_objects.len(), 1);

@@ -51,6 +51,11 @@ impl BoosterCollation {
         let collation = default_content_pack()
             .collation(set)
             .ok_or_else(|| ContentError(format!("unknown collation set {set:?}")))?;
+        Self::from_collation(collation, arena)
+    }
+
+    fn from_collation(collation: &'static SetCollation, arena: bool) -> Result<Self, ContentError> {
+        let set = collation.set;
         let missing: Vec<_> = collation.unadmitted().collect();
         if !missing.is_empty() {
             let shown = missing
@@ -136,7 +141,7 @@ impl BoosterCollation {
 }
 
 /// Card names per pack for packs `0..count` of any checked-in set, complete or
-/// not: the validator samples `fin` through the one sampler with this.
+/// not. The validator can compare pack distributions before a set is admitted.
 pub fn pack_names(
     set: &str,
     arena: bool,
@@ -149,6 +154,16 @@ pub fn pack_names(
     let collation = default_content_pack()
         .collation(set)
         .ok_or_else(|| ContentError(format!("unknown collation set {set:?}")))?;
+    sample_pack_names(collation, arena, seed, count)
+}
+
+fn sample_pack_names(
+    collation: &SetCollation,
+    arena: bool,
+    seed: u64,
+    count: usize,
+) -> Result<Vec<BTreeMap<String, usize>>, ContentError> {
+    let set = collation.set;
     check(collation, arena).map_err(|message| ContentError(format!("{set:?}: {message}")))?;
     Ok((0..count as u64)
         .map(|index| {
@@ -432,7 +447,9 @@ mod tests {
                 .pack_size()
         };
         assert_eq!((size("vow", false), size("vow", true)), (15, 14));
-        for set in ["fdn", "fin", "fra", "hob", "msh", "spm", "tla", "tmt"] {
+        for set in [
+            "dft", "fdn", "fin", "fra", "hob", "msh", "spm", "tla", "tmt",
+        ] {
             assert_eq!(size(set, true), 14, "{set}");
         }
     }
@@ -533,7 +550,10 @@ mod tests {
     fn sets_lists_only_sets_that_open() {
         assert_eq!(
             BoosterCollation::sets(),
-            ["eoe", "fdn", "fra", "hob", "tdm", "tla", "tmt", "vow"]
+            [
+                "dft", "ecl", "eoe", "fdn", "fin", "fra", "hob", "msh", "sos", "spm", "tdm", "tla",
+                "tmt", "trk", "vow"
+            ]
         );
     }
 
@@ -548,21 +568,34 @@ mod tests {
                 .iter()
                 .all(|(name, n)| pool.cards()[name.as_str()] == *n));
         }
-        assert_eq!(pack_names("fin", true, 1, 2).unwrap().len(), 2);
+        let incomplete = incomplete_collation();
+        let packs = sample_pack_names(incomplete, true, 3, 4).unwrap();
+        assert_eq!(packs, names);
+    }
+
+    fn incomplete_collation() -> &'static SetCollation {
+        static INCOMPLETE: OnceLock<SetCollation> = OnceLock::new();
+        INCOMPLETE.get_or_init(|| {
+            let mut collation = default_content_pack().collation("fdn").unwrap().clone();
+            collation.set = "incomplete";
+            collation.cards[0].key = None;
+            collation
+        })
     }
 
     #[test]
     fn incomplete_and_unknown_sets_are_rejected() {
-        let error = BoosterCollation::of_set("fin", true)
-            .unwrap_err()
-            .to_string();
+        let Err(error) = BoosterCollation::from_collation(incomplete_collation(), true) else {
+            panic!("incomplete collation opened");
+        };
+        let error = error.to_string();
         assert!(error.contains("without a definition"), "{error}");
         assert!(BoosterCollation::of_set("zzz", false).is_err());
     }
 
     #[test]
     fn complete_sets_open_pools_a_limited_deck_can_use() {
-        for set in ["fdn", "tla", "fra", "vow", "hob"] {
+        for set in ["fdn", "tla", "fra", "vow", "hob", "msh", "spm"] {
             let booster = BoosterCollation::of_set(set, true).unwrap();
             let packs = booster.open_packs(7, 24).unwrap();
             assert!(packs

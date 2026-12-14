@@ -253,22 +253,19 @@
         "player": "Target",
         "effects": [
           {
-            "effect": "ChooseOne",
-            "options": [
-              [
-                {
-                  "effect": "SelectCards",
-                  "from": {"Zone": "Library"},
-                  "predicate": {"supertype": "basic", "card_type": "Land"},
-                  "max": {"value": "Objects", "of": "Moved"},
-                  "effects": [
-                    {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
-                    "ShuffleLibrary"
-                  ],
-                  "if_declined": ["ShuffleLibrary"]
-                }
-              ],
-              []
+            "effect": "May",
+            "effects": [
+              {
+                "effect": "SelectCards",
+                "from": {"Zone": "Library"},
+                "predicate": {"supertype": "basic", "card_type": "Land"},
+                "max": {"value": "Objects", "of": "Moved"},
+                "effects": [
+                  {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+                  "ShuffleLibrary"
+                ],
+                "if_declined": ["ShuffleLibrary"]
+              }
             ]
           }
         ]
@@ -307,7 +304,12 @@
       {
         "Triggered": {
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
-          "intervening_if": {"if": "AttackedThisTurn"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "AttackedThisTurn"},
+            "op": "Ge",
+            "right": 1
+          },
           "program": [{"effect": "DrawCards", "count": 1}]
         }
       }
