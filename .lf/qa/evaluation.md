@@ -11,8 +11,8 @@ Read when the change touches evaluation games, checkpoint input budgets, or repl
     uv run --no-sync etude report experiments/<name>.py --source .runs/eval-track
   ```
 - Keep a study-specific `ETUDE_TRACK_DIR` whenever a smoke tournament shares a name with a full tournament.
-- To exercise a saved v11 checkpoint with a 64-row relation budget, use the
-  small pinned pilot and a single CPU worker:
+- On a high-RAM development Mac, use the small saved v11 pilot and a single
+  CPU worker to exercise checkpoint loading and tournament resume:
   ```sh
   qa_dir="$PWD/.runs/eval-pilot"
   mkdir -p "$qa_dir/replays"

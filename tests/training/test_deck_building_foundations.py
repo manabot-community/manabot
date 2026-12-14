@@ -231,7 +231,7 @@ def test_unknown_cards_stay_in_their_pools_without_moving_the_split(
 def test_pool_types_import_no_engine_or_training() -> None:
     probe = (
         "import sys; import manabot.pools; "
-        "loaded = [m for m in sys.modules if m.startswith(('manabot.managym', "
+        "loaded = [m for m in sys.modules if m.startswith(('managym', 'etude', "
         "'manabot.training', 'manabot.model', 'torch'))]; assert not loaded, loaded"
     )
     subprocess.run([sys.executable, "-c", probe], check=True)

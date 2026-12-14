@@ -19,7 +19,7 @@ from manabot.eval.pairing import PairingSpec
 from manabot.infra.identity import StrictModel
 from manabot.infra.provenance import source_bundle_sha256
 from manabot.pools import Pool
-from manabot.recipes.tla_trophy_pools import (
+from manabot.recipes.limited_pools import (
     ROOT,
     corpus_input,
     corpus_path,
@@ -120,8 +120,8 @@ def trophy_heuristic(version: str | None) -> Code:
 
 def trophy_pairings() -> SpecFor[Deal]:
     """Verify the staged standing split before resolving individual deals."""
-    path = corpus_path()
-    corpus_sha256 = corpus_input().sha256
+    path = corpus_path("TLA")
+    corpus_sha256 = corpus_input("TLA").sha256
     read_pools(path, corpus_sha256, "held_out")
 
     def pairing_spec(match: Match[Deal]) -> PairingSpec:
@@ -168,7 +168,7 @@ def scoring_sources() -> list[Path]:
         "manabot/infra/run_settings.py",
         "manabot/infra/source.py",
         "manabot/pools.py",
-        "manabot/recipes/tla_trophy_pools.py",
+        "manabot/recipes/limited_pools.py",
         "manabot/semantic/learning.py",
         "manabot/verify/games.py",
         "content/semantic/current/learning_schema.json",
