@@ -1033,7 +1033,7 @@ fn clever_impersonator_copied_entry_trigger_targets_with_its_new_controller() {
 }
 
 fn crackling_doom_setup(opponent: &[&str]) -> (crate::support::game::Scenario, Vec<PermanentId>) {
-    let mut s = five_color_setup(&["Crackling Doom", "Gray Ogre", "Hill Giant"]);
+    let mut s = five_color_setup(&["Crackling Doom", "Gray Ogre", "Hill Giant", "Comeuppance"]);
     let board = opponent
         .iter()
         .map(|name| s.force_permanent_on_battlefield(1, name))
@@ -1160,4 +1160,29 @@ fn siege_rhino_drains_three_on_entering() {
     let id = crate::support::inspect::permanent_named(&s, "Siege Rhino");
     let _ = rhino;
     assert!(keywords(&s, id).has(Keyword::Trample));
+}
+
+/// The sacrifice does not depend on the damage being dealt: with the damage to
+/// the opponent prevented (Comeuppance in response), the greatest-power
+/// creature is still sacrificed (2014-09-20 ruling).
+#[test]
+fn crackling_doom_sacrifices_even_when_its_damage_is_prevented() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{card_of, zone_of},
+        play::cast_card,
+    };
+    use managym::state::zone::ZoneType;
+    let (mut s, board) = crackling_doom_setup(&["Gray Ogre", "Hill Giant"]);
+    let giant = card_of(&s, board[1]);
+    let shield = force_new_card_in_hand(&mut s, 1, "Comeuppance");
+    cast(&mut s, "Crackling Doom");
+    spend_colorless(&mut s);
+    s.pass_priority();
+    s.set_player_mana_pool(1, "3W");
+    cast_card(&mut s, shield);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard));
+    s.assert_life(1, 20);
 }

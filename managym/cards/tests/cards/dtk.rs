@@ -574,3 +574,38 @@ fn kolaghans_command_resolves_the_legal_bullet_when_the_other_target_is_gone() {
     );
     s.assert_life(1, 18);
 }
+
+/// CR 608.2b: when every chosen bullet's target is illegal the whole spell is
+/// removed from the stack and none of its effects happen.
+#[test]
+fn kolaghans_command_fizzles_when_every_target_is_gone() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, choose_mode, resolve_everything},
+    };
+
+    let mut s = five_color_setup(&["Kolaghan's Command", "Gray Ogre"]);
+    let ogre = crate::support::game::plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let foe_card = card_of(&s, foe);
+    let card = force_new_card_in_hand(&mut s, 0, "Kolaghan's Command");
+    cast_card(&mut s, card);
+    choose_mode(&mut s, 0);
+    choose_mode(&mut s, 3);
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    assert!(s.choose_target(Target::Permanent(foe)));
+    spend_colorless(&mut s);
+    move_card(&mut s, ogre, ZoneType::Exile);
+    move_card(&mut s, foe_card, ZoneType::Exile);
+    resolve_everything(&mut s);
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, ogre),
+        Some(ZoneType::Exile)
+    );
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, card),
+        Some(ZoneType::Graveyard)
+    );
+    s.assert_life(1, 20);
+    s.assert_life(0, 20);
+}

@@ -816,3 +816,33 @@ fn heartless_pillage_makes_a_treasure_after_attacking() {
     s.assert_zone_size(1, ZoneType::Graveyard, 2);
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
 }
+
+/// Raid checks only that you attacked: the Treasure arrives even when the
+/// target opponent discards one card or none (2020-08-07 ruling).
+#[test]
+fn heartless_pillage_raid_makes_a_treasure_when_the_opponent_discards_fewer_than_two() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, force_new_card_in_hand},
+        play::{attack_with, cast, resolve_everything, spend_colorless, target_opponent},
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+    for cards in [0usize, 1] {
+        let mut s = five_color_setup(&["Heartless Pillage", "Gray Ogre", "Lightning Bolt"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        for _ in 0..cards {
+            force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, ogre);
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        s.set_player_mana_pool(0, "20BBBB");
+        cast(&mut s, "Heartless Pillage");
+        target_opponent(&mut s);
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        s.assert_zone_size(1, ZoneType::Hand, 0);
+        s.assert_zone_size(1, ZoneType::Graveyard, cards);
+        assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+    }
+}

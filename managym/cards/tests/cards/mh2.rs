@@ -1564,3 +1564,32 @@ fn solitude_evoked_exiles_target_then_is_sacrificed() {
     assert!(s.battlefield_permanents_named(0, "Solitude").is_empty());
     s.assert_life(1, 22);
 }
+
+/// CR 608.2b: a mode whose only target became illegal does nothing while the
+/// other mode, still holding a legal target, resolves (2021-06-18 ruling).
+#[test]
+fn verdant_command_resolves_the_legal_mode_when_the_other_target_is_gone() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, move_card, plant_in_graveyard},
+        inspect::zone_of,
+        play::{cast_card, choose_mode, resolve_everything, spend_colorless},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+
+    let mut s = five_color_setup(&["Verdant Command", "Bear Cub"]);
+    let cub = plant_in_graveyard(&mut s, 1, "Bear Cub");
+    let card = force_new_card_in_hand(&mut s, 0, "Verdant Command");
+    cast_card(&mut s, card);
+    choose_mode(&mut s, 2);
+    choose_mode(&mut s, 3);
+    assert!(s.choose_target(Target::GraveyardCard(cub)));
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    spend_colorless(&mut s);
+    let moved = move_card(&mut s, cub, ZoneType::Hand);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, moved), Some(ZoneType::Hand));
+    s.assert_life(0, 23);
+}

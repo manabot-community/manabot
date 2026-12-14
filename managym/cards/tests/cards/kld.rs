@@ -1654,3 +1654,26 @@ fn unlicensed_disintegration_damages_even_when_the_target_is_indestructible() {
     assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
     s.assert_life(1, 17);
 }
+
+/// CR 608.2b: with its only target gone the spell does not resolve, so the
+/// artifact rider deals no damage either.
+#[test]
+fn unlicensed_disintegration_fizzles_without_damage_when_its_target_is_gone() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::{card_of, zone_of},
+        play::{cast, resolve_everything},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Unlicensed Disintegration", "Gray Ogre", "Sol Ring"]);
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    cast(&mut s, "Unlicensed Disintegration");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    move_card(&mut s, card, ZoneType::Exile);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    s.assert_life(1, 20);
+}
