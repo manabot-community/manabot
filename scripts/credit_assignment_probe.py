@@ -277,8 +277,6 @@ def main(argv: Sequence[str] | None = None) -> None:
     validate_eval_precision(args.device, args.precision)
     precision_scope = torch_forward_context(args.precision, torch.device(args.device))
     agent, _ = BACKEND.load_policy(args.checkpoint)
-    if agent.value_semantic == "win_logit":
-        raise ValueError("credit assignment requires a signed-outcome critic")
     agent.to(args.device).eval()
     probe = ProbeInference(agent)
 

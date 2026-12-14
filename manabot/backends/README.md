@@ -69,8 +69,9 @@ directly (`torch.Tensor`, `torch.device`, `Learner`, `AdmittedRollout`, and
 or recipes.
 
 Outside training, library modules in simulation, evaluation, belief, and
-verification stay independent of framework imports (receiving a `DecisionPolicy`,
-`PolicyLoader`, or `CheckpointReader`). Only composition roots choose a backend:
+verification receive a `DecisionPolicy` or `PolicyLoader`. Checkpoint discovery
+reads the portable container directly, without loading a framework.
+Composition roots choose the backend for inference.
 
 - `experiments/` and `scripts/`;
 - CLI and child-process entry points;

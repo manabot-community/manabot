@@ -211,8 +211,6 @@ def capture_root_pack(
     capture: LensCapture,
 ) -> tuple[RootPack, Counter[Failure | Literal["no_decision"]]]:
     """Play closed-deck mirrors and freeze the pilot and both scoring halves."""
-    if policy.policy.value_semantic != "signed_outcome":
-        raise ValueError("value lens requires a signed-outcome critic")
     deal_seed, capture_seed, branch_seed = np.random.SeedSequence(capture.seed).spawn(3)
     rng = np.random.default_rng(deal_seed)
     config = policy.policy.observation_space.settings
@@ -370,8 +368,6 @@ def score_critic_on_roots(
     streams: int,
 ) -> np.ndarray:
     """Read signed critic values from each restored decision."""
-    if policy.policy.value_semantic != "signed_outcome":
-        raise ValueError("value lens requires a signed-outcome critic")
     space = policy.policy.observation_space
     predictions = np.full(len(roots), np.nan)
     for batch in batched(enumerate(roots), streams):

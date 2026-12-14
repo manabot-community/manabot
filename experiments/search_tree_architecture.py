@@ -329,8 +329,6 @@ def play_deal(match: Match[ArchitectureDeal], out: Path) -> Result:
         deal.precision,
         device=device,
     )
-    if not model.supports_search:
-        raise ValueError("search requires signed critic cutoffs")
     settings = model.policy.observation_space.settings
     pairing = held_out_pairing(deal, corpus_path(), corpus_input().sha256, arena=ARENA)
     decisions: list[Row] = []

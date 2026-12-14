@@ -24,7 +24,6 @@ from manabot.policy.checkpoint import (
     PolicyVocabulary,
     checkpoint_metadata,
     policy_architecture,
-    read_metadata as load_metadata,
     read_policy_checkpoint,
     write_safetensors,
 )
@@ -190,8 +189,6 @@ class TorchBackend:
     seeded_inference = staticmethod(seeded_inference)
 
     load_policy = staticmethod(load_policy)
-
-    metadata = staticmethod(load_metadata)
 
     seed = staticmethod(seed)
 

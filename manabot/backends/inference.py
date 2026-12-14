@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 import platform
-from typing import TYPE_CHECKING, cast
+from typing import cast
 
 from manabot.backends import resolve
 from manabot.infra.config import BF16_MIN_HIDDEN_DIM
@@ -17,13 +17,7 @@ from manabot.policy.inference import (
     InferenceExecution,
     PolicyEvaluator,
 )
-from manabot.policy.rows import PolicyRows
 from manabot.sim.registration import EvalPrecision, etude_compute_class
-
-if TYPE_CHECKING:
-    import numpy as np
-
-    from manabot.policy.prepare import Prepared
 
 EVAL_DEVICES: tuple[EvalTarget, ...] = ("cuda", "mlx", "mps", "cpu")
 
@@ -186,9 +180,6 @@ def load_evaluator(
             checkpoint, precision, device, profiler=profiler, metrics=metrics
         )
 
-    def project(rows: PolicyRows) -> Prepared[np.ndarray]:
-        return model.prepare(rows, inference=True)
-
     return PolicyEvaluator(
         model,
         InferenceExecution(
@@ -197,10 +188,7 @@ def load_evaluator(
             precision,
             compiled=device == "mlx",
         ),
-        project,
         run,
         profiler,
         metrics,
-        # The checkpoint reader admits only observation-only signed outcomes.
-        supports_search=True,
     )

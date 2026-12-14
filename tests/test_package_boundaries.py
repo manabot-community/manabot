@@ -315,6 +315,9 @@ def test_policy_contract_imports_no_array_framework() -> None:
         f"""
         import sys
         import manabot.policy.checkpoint, manabot.policy.prepare, manabot.policy.protocol
+        from pathlib import Path
+        from manabot.model.catalog import inspect_checkpoint
+        inspect_checkpoint(Path("tests/fixtures/pinned_pilot/v04/pilot.safetensors"))
         loaded = sorted(m for m in sys.modules if m.split(".")[0] in {_FRAMEWORKS!r})
         assert not loaded, loaded
         """

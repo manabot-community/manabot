@@ -394,7 +394,7 @@ def test_policy_milestones_are_fork_inputs_only(
 ) -> None:
     with pytest.raises(ValueError, match="is a learner file"):
         load_policy(milestone)
-    discovered, _ = discover_checkpoints([milestone.parent], backend=BACKEND)
+    discovered, _ = discover_checkpoints([milestone.parent])
     assert {summary.path.name for summary in discovered} == {
         "00000001-ema.safetensors",
         "00000001-raw.safetensors",

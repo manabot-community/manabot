@@ -14,11 +14,7 @@ import numpy as np
 import pytest
 import torch
 
-from manabot.backends.torch.checkpoint import (
-    BACKEND as TORCH_BACKEND,
-    load_policy,
-    save_policy,
-)
+from manabot.backends.torch.checkpoint import load_policy, save_policy
 from manabot.backends.torch.collection import (
     CollectionSession as TorchCollectionSession,
 )
@@ -260,7 +256,7 @@ def test_checkpoint_plays_unseen_admitted_decks(
     arrays, metadata = read_safetensors(target)
     binding = json.loads(metadata["world_binding"])
     assert binding == {"world_digest": managym.world_identity()["card_digest"]}
-    assert inspect_checkpoint(target, backend=TORCH_BACKEND).compatible
+    assert inspect_checkpoint(target).compatible
     policy, _ = load_policy(str(target))
 
     unseen = Deck({"Swamp": 10, "Forest": 4, "Accumulate Wisdom": 1}).player()
@@ -280,7 +276,7 @@ def test_checkpoint_plays_unseen_admitted_decks(
         write_safetensors(
             path, arrays, metadata | {"world_binding": json.dumps(invalid)}
         )
-        assert not inspect_checkpoint(path, backend=TORCH_BACKEND).compatible
+        assert not inspect_checkpoint(path).compatible
         with pytest.raises(ValueError, match="binding"):
             load_policy(path)
 

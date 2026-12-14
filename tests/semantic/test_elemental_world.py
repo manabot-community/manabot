@@ -9,11 +9,7 @@ import numpy as np
 import pytest
 import torch
 
-from manabot.backends.torch.checkpoint import (
-    BACKEND as TORCH_BACKEND,
-    load_policy,
-    save_policy,
-)
+from manabot.backends.torch.checkpoint import load_policy, save_policy
 from manabot.backends.torch.policy import Policy
 from manabot.env.env import Env
 from manabot.env.match import Match, Reward
@@ -144,7 +140,7 @@ def test_ordinary_policy_has_complete_programs_and_trains_on_a_real_offer(
     assert not info["action_space_truncated"]
     path = tmp_path / "elemental.safetensors"
     save_policy(agent, space, path, player_configs=env.match.to_rust())
-    summary = inspect_checkpoint(path, backend=TORCH_BACKEND)
+    summary = inspect_checkpoint(path)
     assert summary.compatible
     assert len(summary.setups) == 10
     restored, _ = load_policy(str(path))

@@ -273,8 +273,6 @@ def play(match: Match[FilteringDeal]) -> Result:
         deal.precision,
         device=device,
     )
-    if not policy.supports_search:
-        raise ValueError("search requires signed outcome values")
     space = policy.policy.observation_space
     pairing = held_out_pairing(deal, corpus_path(), corpus_input().sha256, arena=ARENA)
     arms = (Arm.model_validate(left.config), Arm.model_validate(right.config))

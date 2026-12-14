@@ -549,8 +549,6 @@ def play(match: Match[Panel]) -> Result:
         deal.precision,
         device=device,
     )
-    if not model.supports_search:
-        raise ValueError("checkpoint does not admit signed-outcome search")
     settings = model.policy.observation_space.settings
     pairing = held_out_pairing(deal, corpus_path(), corpus_input().sha256, arena=ARENA)
     players = (left.name, right.name)

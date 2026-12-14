@@ -429,8 +429,6 @@ def play_search_match(
     resident = policies.forward(first.checkpoint, deal.precision)
     space = resident.inputs.space
     evaluator = resident.active
-    if not evaluator.supports_search:
-        raise ValueError("search requires a signed-outcome checkpoint")
     spec = pairing(deal)
     plays: list[Row] = []
     decisions: list[Row] = []

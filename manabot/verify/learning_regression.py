@@ -25,7 +25,8 @@ from manabot.infra.files import atomic_json
 from manabot.infra.identity import canonical_sha256, file_sha256
 from manabot.infra.schema import Strict
 from manabot.model.world import validate_agent_setup
-from manabot.policy.protocol import Backend, PolicyLoader
+from manabot.policy.checkpoint import read_metadata
+from manabot.policy.protocol import PolicyLoader
 from manabot.policy.rows import PolicyRows, PolicySpace
 from manabot.sim.matchup import selected_decks
 from manabot.sim.player import DecisionInference
@@ -50,7 +51,7 @@ class ExecutionScope(Protocol):
     def preserve_rng(self, device: str) -> AbstractContextManager[object]: ...
 
 
-class VerificationBackend(Backend, Protocol):
+class VerificationBackend(PolicyLoader, Protocol):
     @property
     def runtime(self) -> ExecutionScope: ...
 
@@ -496,7 +497,7 @@ def report_recipe(
                 or exported[-1].updates != updates
             ):
                 raise ValueError("missing initial or endpoint checkpoint")
-            payload = backend.metadata(str(exported[-1].path))
+            payload = read_metadata(exported[-1].path)
             counts = Counts.model_validate(payload.get("bc", {}).get("counts"))
             if counts.updates != updates or counts.optimizer_updates == 0:
                 raise ValueError(

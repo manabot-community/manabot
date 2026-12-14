@@ -69,8 +69,6 @@ class CheckpointInputs:
     sha256: str
     size_bytes: int
     writer_revision: str | None
-    stored_programs: int
-    parameter_count: int
     check_rows: Callable[[PolicyRows], None] | None = None
 
     def admit(self, match: MatchConfig, *, allow_deck_repetition: bool) -> None:
@@ -95,8 +93,6 @@ def read_checkpoint_inputs(ref: CheckpointRef) -> CheckpointInputs:
         sha256=digest,
         size_bytes=size_bytes,
         writer_revision=(record.get("source") or {}).get("commit"),
-        stored_programs=0,
-        parameter_count=sum(int(p.size) for p in checkpoint.parameters.values()),
     )
 
 
@@ -404,10 +400,6 @@ def checkpoint_sampler(player: CheckpointPlayer, forward: ResidentPolicy) -> Sam
     """Seat a checkpoint; a `local_update` config makes it a pooled-search seat."""
     search = None
     if "local_update" in player.config:
-        if not forward.active.supports_search:
-            raise ValueError(
-                "local-update seats require observation-only signed values"
-            )
         search = LocalSearchConfig.model_validate(player.config["local_update"])
     return Sampler(
         checkpoint_key=player.checkpoint.key,

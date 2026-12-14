@@ -32,9 +32,12 @@ from manabot.backends.inference import (
     select_device,
 )
 from manabot.infra.profiler import ForwardMetrics, Profiler
-from manabot.policy.inference import (
-    PolicyEvaluator,
+from manabot.model.catalog import (
+    CheckpointSummary,
+    discover_checkpoints,
+    inspect_checkpoint,
 )
+from manabot.policy.inference import PolicyEvaluator
 from manabot.policy.rows import PolicyRows, PolicySpace
 from manabot.sim.registration import EvalPrecision
 import managym
@@ -53,7 +56,6 @@ from managym.search import DecisionRows, policy_probabilities
 
 if TYPE_CHECKING:
     from manabot.env.env import Env
-    from manabot.model.catalog import CheckpointSummary
 
 # Scripted reference players: no artifact, selected by `config["kind"]`.
 _ANCHORS = ("heuristic", "greedy")
@@ -112,14 +114,11 @@ class BaselineFactory:
 
     def _inspect(self) -> CheckpointSummary | None:
         """Current checkpoint facts, or None for a scripted reference player."""
-        from manabot.backends import resolve
-        from manabot.model.catalog import inspect_checkpoint
-
         if self.spec.artifact is None:
             if self.spec.config.get("kind") not in _ANCHORS:
                 raise ValueError("Manabot policy requires an artifact.")
             return None
-        return inspect_checkpoint(Path(self.spec.artifact), backend=resolve("torch"))
+        return inspect_checkpoint(Path(self.spec.artifact))
 
     def describe(self) -> PolicyDescriptor:
         summary = self._inspect()
@@ -157,7 +156,6 @@ class BaselineFactory:
                 ),
             )
 
-        # Search admission belongs to the shared composition, not a bare flag.
         return PolicyDescriptor(
             displayed.label,
             "manabot",
@@ -167,8 +165,8 @@ class BaselineFactory:
             group=displayed.run or displayed.run_id,
             details=details,
             incompatibility=summary.incompatibility,
-            supports_search=summary.supports_search,
-            search_reason=summary.search_reason,
+            supports_search=summary.compatible,
+            search_reason=summary.incompatibility,
         )
 
     def admit(self, setup: Sequence[managym.PlayerConfig]) -> None:
@@ -461,17 +459,9 @@ class HostedPolicy:
         if self.entry.get("updates") is not None:
             details.append(PolicyDetail("Updates", str(self.entry["updates"])))
         cached = self._cached_path()
-        incompatibility: str | None = None
-        supports_search = True
-        search_reason: str | None = None
-        if cached is not None:
-            from manabot.backends import resolve
-            from manabot.model.catalog import inspect_checkpoint
-
-            summary = inspect_checkpoint(cached, backend=resolve("torch"))
-            incompatibility = summary.incompatibility
-            supports_search = summary.supports_search
-            search_reason = summary.search_reason
+        incompatibility = (
+            inspect_checkpoint(cached).incompatibility if cached is not None else None
+        )
         raw_settings = self.entry.get("trained_settings")
         trained_settings = (
             dict(raw_settings) if isinstance(raw_settings, dict) else None
@@ -486,8 +476,8 @@ class HostedPolicy:
             details=tuple(details),
             alias="manabot" if self.is_default else str(self.entry["id"]),
             incompatibility=incompatibility,
-            supports_search=supports_search,
-            search_reason=search_reason,
+            supports_search=incompatibility is None,
+            search_reason=incompatibility,
             recommended=self.is_default,
             summary=str(self.entry["description"])
             if self.entry.get("description")
@@ -529,9 +519,6 @@ class BaselineProvider:
         return out
 
     def discover(self, config: dict[str, JSONValue] | None) -> list[Policy]:
-        from manabot.backends import resolve
-        from manabot.model.catalog import discover_checkpoints
-
         ambient = config is None
         if config is None:
             explicit_paths = [
@@ -560,7 +547,6 @@ class BaselineProvider:
         if paths or root is not None:
             summaries, missing = discover_checkpoints(
                 [Path(p).expanduser() for p in paths],
-                backend=resolve("torch"),
                 runs_dir=Path(root).expanduser() if root is not None else None,
             )
         else:

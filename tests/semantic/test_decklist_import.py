@@ -25,7 +25,7 @@ from manabot.infra.config import (
     SimulationConfig,
 )
 from manabot.model.world import validate_agent_setup
-from manabot.policy.protocol import Backend
+from manabot.policy.protocol import SimulationBackend
 from manabot.policy.rows import PolicySpace
 from manabot.sim import sim
 from manabot.sim.player import ModelPlayer
@@ -107,7 +107,7 @@ def test_sim_cli_preserves_overrides_with_optional_deck_files(
     configs: list[SimulationConfig] = []
 
     def capture(
-        config: SimulationConfig, runtime: RuntimeConfig, *, backend: Backend
+        config: SimulationConfig, runtime: RuntimeConfig, *, backend: SimulationBackend
     ) -> None:
         assert backend is TORCH_BACKEND
         configs.append(config)

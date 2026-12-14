@@ -14,6 +14,9 @@ def test_academy_lists_v11_but_requires_its_last_reader_to_play() -> None:
     path = Path("tests/fixtures/pinned_pilot/v11/pilot.safetensors")
     registry = PolicyRegistry(providers={"manabot": provider})
     key = registry.register(PolicySpec("manabot", str(path)))
+    descriptor = registry.descriptor(key)
+    assert not descriptor.supports_search
+    assert descriptor.search_reason == descriptor.incompatibility
     with pytest.raises(ValueError, match=r"v0\.3\.4"):
         registry.admit(key, Match().to_rust())
 

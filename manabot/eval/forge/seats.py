@@ -210,8 +210,6 @@ def checkpoint_seat(
     if precision == "auto":
         precision = "float32"
     policy = policy_cache(device, capacity=1).forward(ref, precision)
-    if search is not None and not policy.active.supports_search:
-        raise ValueError("search requires a signed-outcome checkpoint")
     sampler = Sampler(
         ref.key, policy, deterministic=deterministic, allow_deck_repetition=True
     )

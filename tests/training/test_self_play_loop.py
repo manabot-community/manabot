@@ -18,11 +18,12 @@ from manabot.backends import resolve
 from manabot.backends.torch import (
     runtime,
 )
-from manabot.backends.torch.checkpoint import load_metadata, load_policy
+from manabot.backends.torch.checkpoint import load_policy
 from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.policy import Policy
 from manabot.backends.torch.rl import NumericalError
 from manabot.infra.run_settings import RunSettings
+from manabot.policy.checkpoint import read_metadata
 from manabot.policy.config import PolicyConfig
 from manabot.recipes.builders import (
     gray_ogre_match,
@@ -224,7 +225,7 @@ def test_resume_refuses_changed_model_settings(
     (state,) = (out / "state").glob("save-*/state.json")
     saved = json.loads(state.read_text())
     initial = out / "policies/00000000-raw.safetensors"
-    assert "model" not in load_metadata(initial)["bc"]["counts"]
+    assert "model" not in read_metadata(initial)["bc"]["counts"]
     assert saved["extra"]["model"] == settings.model_dump(mode="json")["policy"]
     initial.unlink()  # A run with recorded settings is self-contained.
     changed = settings.model_copy(update={"policy": PolicyConfig(32, 2, 1)})

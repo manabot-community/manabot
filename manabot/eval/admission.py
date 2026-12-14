@@ -20,7 +20,8 @@ from manabot.infra.provenance import (
     source_bundle_sha256,
 )
 from manabot.model.world import validate_agent_setup
-from manabot.policy.protocol import Backend
+from manabot.policy.checkpoint import read_metadata, read_policy_checkpoint
+from manabot.policy.protocol import PolicyLoader
 from manabot.policy.rows import PolicySpace
 from manabot.sim import anchors
 from manabot.sim.heuristic import (
@@ -84,7 +85,7 @@ class CheckpointAdmission:
 def register_checkpoint(
     path: Path,
     *,
-    backend: Backend,
+    backend: PolicyLoader,
     match: MatchConfig,
     content_suite: str,
     player_id: str,
@@ -105,8 +106,8 @@ def register_checkpoint(
         expected_bytes is not None and size != expected_bytes
     ):
         raise ValueError("checkpoint differs from recorded artifact")
-    record = backend.metadata(str(path))
-    agent, space = backend.load_policy(path)
+    record = read_metadata(path)
+    agent, space = backend.load_policy(read_policy_checkpoint(path, record))
     writer_revision = (record.get("source") or {}).get("commit")
     validate_agent_setup(
         agent, Match(match).to_rust(), allow_deck_repetition=allow_deck_repetition

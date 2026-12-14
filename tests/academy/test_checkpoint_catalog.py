@@ -8,7 +8,6 @@ import shutil
 from fastapi.testclient import TestClient
 import pytest
 
-from manabot.backends import resolve
 from manabot.sim.policy_provider import BaselineFactory
 from managym.academy import server, trace as trace_store
 from managym.academy.opponent import Opponent, opponent_catalog, policy_registry
@@ -283,7 +282,7 @@ def test_run_facts_join_exact_bytes_and_prefer_run_file(runs: Path) -> None:
         ],
     }
     (directory / "run.json").write_text(json.dumps(record))
-    found, _ = discover_checkpoints([], backend=resolve("torch"), runs_dir=runs)
+    found, _ = discover_checkpoints([], runs_dir=runs)
     entry = next(entry for entry in found if entry.sha256 == _sha(raw))
     assert entry.path == raw.resolve()
     assert (
@@ -296,7 +295,7 @@ def test_run_facts_join_exact_bytes_and_prefer_run_file(runs: Path) -> None:
     ) == ("self-play", "run-123", "self-play", "raw", 7, 1234)
     record["stages"][0]["artifacts"]["raw"]["sha256"] = "f" * 64
     (directory / "run.json").write_text(json.dumps(record))
-    found, _ = discover_checkpoints([], backend=resolve("torch"), runs_dir=runs)
+    found, _ = discover_checkpoints([], runs_dir=runs)
     entry = next(entry for entry in found if entry.sha256 == _sha(raw))
     assert entry.updates is None and entry.transitions is None and entry.run is None
 
@@ -323,13 +322,13 @@ def test_monitoring_counts_override_stage_and_unfinished_exports_stay_unknown(
     }
     path = directory / "run.json"
     path.write_text(json.dumps(record))
-    found, _ = discover_checkpoints([directory], backend=resolve("torch"))
+    found, _ = discover_checkpoints([directory])
     assert found[0].updates is None and found[0].transitions is None
     record["monitoring_checkpoints"] = [
         {"updates": 4, "learner_transitions": 32, "artifact": {"sha256": _sha(raw)}}
     ]
     path.write_text(json.dumps(record))
-    found, _ = discover_checkpoints([directory], backend=resolve("torch"))
+    found, _ = discover_checkpoints([directory])
     assert (found[0].updates, found[0].transitions) == (4, 32)
 
 

@@ -17,7 +17,7 @@ import numpy as np
 from pydantic import ConfigDict, Field, model_validator
 import torch
 
-from manabot.backends.torch.checkpoint import load_metadata, load_policy
+from manabot.backends.torch.checkpoint import load_policy
 from manabot.backends.torch.policy import Inference
 from manabot.backends.torch.runtime import preserve_rng
 from manabot.env.failures import ScalarCapture
@@ -27,7 +27,7 @@ from manabot.infra.files import atomic_json
 from manabot.infra.identity import canonical_sha256, file_sha256
 from manabot.infra.schema import Strict
 from manabot.model.world import validate_agent_setup
-from manabot.policy.checkpoint import read_policy_checkpoint
+from manabot.policy.checkpoint import read_metadata, read_policy_checkpoint
 from manabot.policy.prepare import reference_distribution
 from manabot.policy.rows import PolicyRows
 from manabot.sim.player import encode_decisions
@@ -319,7 +319,7 @@ def collect_selection(
         if saved.collection_sha256 != collection_digest:
             raise ValueError("selection output belongs to other collection inputs")
         return out
-    payload = load_metadata(policy)
+    payload = read_metadata(policy)
     with preserve_rng("cpu"):
         agent, _ = load_policy(read_policy_checkpoint(policy, payload))
     base_match = Match(match)

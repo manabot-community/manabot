@@ -28,7 +28,6 @@ class StubEvaluator:
     project: Callable[[PolicyRows], Prepared[np.ndarray]]
     logits: Logits
     execution: InferenceExecution
-    supports_search: bool = False
 
     def prepare(self, batch: PolicyRows) -> Prepared[np.ndarray]:
         return self.project(batch)

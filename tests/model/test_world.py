@@ -5,12 +5,13 @@ from pathlib import Path
 
 import pytest
 
-from manabot.backends.torch.checkpoint import load_metadata, load_policy, save_policy
+from manabot.backends.torch.checkpoint import load_policy, save_policy
 from manabot.backends.torch.policy import Policy
 from manabot.env.match import Match
 from manabot.infra.config import MatchConfig, RewardConfig
 from manabot.infra.source import source_commit
 from manabot.model.world import validate_agent_setup
+from manabot.policy.checkpoint import read_metadata
 from manabot.sim.policy_provider import provider
 from managym.policy import PolicyRegistry, PolicySpec
 
@@ -33,7 +34,7 @@ def test_ordinary_loader_and_play_accept_full_setup_in_either_seat(
 ) -> None:
     path = checkpoint(tmp_path, selected_match())
     agent, space = load_policy(path)
-    assert agent.world_binding == load_metadata(path)["world_binding"]
+    assert agent.world_binding == read_metadata(path)["world_binding"]
     registry = PolicyRegistry(providers={"manabot": provider})
     key = registry.register(PolicySpec("manabot", str(path)))
     for match in (selected_match(), selected_match().swapped()):
@@ -89,6 +90,6 @@ def test_mirror_checkpoint_reload_preserves_explicit_native_pack(
 def test_a_saved_checkpoint_records_the_revision_that_wrote_it(
     tmp_path: Path,
 ) -> None:
-    source = load_metadata(checkpoint(tmp_path, Match()))["source"]
+    source = read_metadata(checkpoint(tmp_path, Match()))["source"]
     assert source["commit"] == source_commit()
     assert set(source) == {"commit", "dirty", "etude_experiment", "etude_run"}

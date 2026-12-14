@@ -21,9 +21,8 @@ from pathlib import Path
 from typing import Any, Literal
 
 from manabot.infra.identity import file_sha256
-from manabot.policy.checkpoint import read_policy_checkpoint
+from manabot.policy.checkpoint import read_metadata, read_policy_checkpoint
 from manabot.policy.config import PolicyConfig
-from manabot.policy.protocol import CheckpointReader
 import managym
 
 CheckpointSource = Literal["path", "runs", "tournament"]
@@ -56,8 +55,6 @@ class CheckpointSummary:
     weights: str | None = None
     updates: int | None = None
     transitions: int | None = None
-    supports_search: bool = False
-    search_reason: str | None = None
     model_config: PolicyConfig | None = None
 
     @property
@@ -77,7 +74,6 @@ class NotAPolicyCheckpoint(ValueError):
 def inspect_checkpoint(
     path: Path,
     *,
-    backend: CheckpointReader,
     label: str | None = None,
     source: CheckpointSource = "path",
     producer: str | None = None,
@@ -93,7 +89,7 @@ def inspect_checkpoint(
     stat = resolved.stat()
     if stat.st_size > MAX_CHECKPOINT_BYTES:
         raise NotAPolicyCheckpoint(f"{resolved} is too large to be a policy")
-    summary = _inspect_cached(str(resolved), stat.st_size, stat.st_mtime_ns, backend)
+    summary = _inspect_cached(resolved, stat.st_size, stat.st_mtime_ns)
     if isinstance(summary, NotAPolicyCheckpoint):
         raise summary
     return replace(
@@ -106,19 +102,17 @@ def inspect_checkpoint(
 
 @lru_cache(maxsize=512)
 def _inspect_cached(
-    path: str, size: int, mtime_ns: int, backend: CheckpointReader
+    path: Path, size: int, mtime_ns: int
 ) -> CheckpointSummary | NotAPolicyCheckpoint:
     # Refusals are returned, not raised, so they are cached too: run
     # directories hold large optimizer and dataset files that every listing
     # and every game admission would otherwise read again in full.
     del mtime_ns  # cache key only: a rewritten file is re-read
     try:
-        checkpoint = backend.metadata(path)
+        checkpoint = read_metadata(path)
     except (TypeError, ValueError) as error:
         return NotAPolicyCheckpoint(f"{path} holds no policy: {error}")
-    if not isinstance(checkpoint, dict) or not isinstance(
-        checkpoint.get("hypers"), Mapping
-    ):
+    if not isinstance(checkpoint.get("hypers"), Mapping):
         return NotAPolicyCheckpoint(f"{path} holds no policy")
     step = checkpoint.get("global_step")
     policy = None
@@ -142,10 +136,10 @@ def _inspect_cached(
             "its deck setup or observation settings no longer build in this engine"
         )
     return CheckpointSummary(
-        path=Path(path),
+        path=path,
         sha256=file_sha256(path),
         bytes=size,
-        label=_default_label(Path(path)),
+        label=_default_label(path),
         source="path",
         producer=_producer(checkpoint),
         model=_model_shape(policy.model) if policy is not None else "unknown shape",
@@ -159,8 +153,6 @@ def _inspect_cached(
         setups=_setups(checkpoint.get("world_binding")),
         incompatibility=incompatibility,
         model_config=policy.model if policy is not None else None,
-        supports_search=incompatibility is None,
-        search_reason=incompatibility,
     )
 
 
@@ -211,7 +203,7 @@ class UnavailableEntry:
 
 
 def discover_checkpoints(
-    sources: Iterable[Path], *, backend: CheckpointReader, runs_dir: Path | None = None
+    sources: Iterable[Path], *, runs_dir: Path | None = None
 ) -> tuple[list[CheckpointSummary], list[UnavailableEntry]]:
     """Summarize every policy checkpoint reachable from ``sources``.
 
@@ -237,32 +229,29 @@ def discover_checkpoints(
 
     for source in sources:
         if source.suffix == ".json" and source.is_file():
-            for entry in _tournament(source, directories, backend):
+            for entry in _tournament(source, directories):
                 if isinstance(entry, CheckpointSummary):
                     add(entry)
                 else:
                     missing.append(entry)
         elif source.is_file():
-            add(inspect_checkpoint(source, backend=backend))
+            add(inspect_checkpoint(source))
         elif source.is_dir():
-            for summary in _scan(source, "path", backend):
+            for summary in _scan(source, "path"):
                 add(summary)
     if runs_dir is not None and runs_dir.is_dir():
-        for summary in _scan(runs_dir, "runs", backend):
+        for summary in _scan(runs_dir, "runs"):
             add(summary)
     return list(found.values()), missing
 
 
-def _scan(
-    directory: Path, source: CheckpointSource, backend: CheckpointReader
-) -> list[CheckpointSummary]:
+def _scan(directory: Path, source: CheckpointSource) -> list[CheckpointSummary]:
     summaries = []
     for path in sorted([*directory.rglob("*.pt"), *directory.rglob("*.safetensors")]):
         try:
             summaries.append(
                 inspect_checkpoint(
                     path,
-                    backend=backend,
                     label=str(path.relative_to(directory).with_suffix("")),
                     source=source,
                 )
@@ -357,7 +346,7 @@ def _with_run_facts(summary: CheckpointSummary, root: Path) -> CheckpointSummary
 
 
 def _tournament(
-    path: Path, directories: list[Path], backend: CheckpointReader
+    path: Path, directories: list[Path]
 ) -> list[CheckpointSummary | UnavailableEntry]:
     """Read checkpoint entrants from a Tournament file.
 
@@ -383,7 +372,6 @@ def _tournament(
             try:
                 summary = inspect_checkpoint(
                     candidate,
-                    backend=backend,
                     label=label,
                     source="tournament",
                     producer=producer,

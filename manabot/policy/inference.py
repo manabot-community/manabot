@@ -33,9 +33,6 @@ class Evaluator(Protocol):
     @property
     def execution(self) -> InferenceExecution: ...
 
-    @property
-    def supports_search(self) -> bool: ...
-
     def prepare(self, batch: PolicyRows) -> Prepared[np.ndarray]: ...
 
     def __call__(self, batch: Prepared[np.ndarray]) -> np.ndarray: ...
@@ -45,10 +42,11 @@ class Evaluator(Protocol):
 
 class EvaluatedPolicy(Protocol):
     @property
-    def value_semantic(self) -> str | None: ...
-
-    @property
     def observation_space(self) -> PolicySpace: ...
+
+    def prepare(
+        self, rows: PolicyRows, /, *, inference: bool
+    ) -> Prepared[np.ndarray]: ...
 
 
 @dataclass(frozen=True)
@@ -57,15 +55,13 @@ class PolicyEvaluator:
 
     policy: EvaluatedPolicy
     execution: InferenceExecution
-    project: Callable[[PolicyRows], Prepared[np.ndarray]]
     run: HostForward
     profiler: Profiler
     metrics: ForwardMetrics | None
-    supports_search: bool
 
     def prepare(self, batch: PolicyRows) -> Prepared[np.ndarray]:
         with self.profiler.track("prepare"):
-            return self.project(batch)
+            return self.policy.prepare(batch, inference=True)
 
     def _forward(
         self, batch: Prepared[np.ndarray], *, values: bool
@@ -89,7 +85,5 @@ class PolicyEvaluator:
         assert critic is not None
         if not np.isfinite(critic).all():
             raise ValueError("Policy returned a nonfinite value estimate.")
-        if self.policy.value_semantic == "signed_outcome":
-            # Regression can overshoot the signed outcome targets.
-            critic = critic.clip(-1, 1)
-        return logits, critic
+        # Regression can overshoot the signed outcome targets.
+        return logits, critic.clip(-1, 1)
