@@ -105,7 +105,7 @@ def test_threaded_rollouts_preserve_scalar_play_and_the_source() -> None:
     stats = profiler.get_stats()
     for phase in ("step", "encode", "load/step"):
         assert stats[phase]["total_time"] > 0
-    assert stats["load/encode"]["total_time"] == 0
+    assert "load/encode" not in stats
     np.testing.assert_array_equal(scalar_threads.by_depth, parallel_threads.by_depth)
     np.testing.assert_array_equal(scalar_threads.commands, parallel_threads.commands)
     np.testing.assert_array_equal(scalar_threads.terminal, parallel_threads.terminal)
@@ -210,7 +210,9 @@ def test_reused_rollout_vector_packs_a_smaller_wave_in_logical_order(
     assert not cache.vectors
     assert trace_fresh == trace_reused
     assert trace_reused[0] == [0, 1, 0, 1, 0, 1]
-    assert profiler.get_stats()["load/encode"]["total_time"] == 0
+    stats = profiler.get_stats()
+    assert "load/encode" not in stats
+    assert stats["encode"]["count"] == len(trace_reused)
     np.testing.assert_array_equal(reused.by_depth, fresh.by_depth)
     np.testing.assert_array_equal(reused.commands, fresh.commands)
     np.testing.assert_array_equal(reused.terminal, fresh.terminal)

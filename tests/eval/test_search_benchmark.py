@@ -168,7 +168,9 @@ def test_discovered_chooser_delivers_replay_verified_deal(
         assert "held-chooser" in report
     labeled = search_ladder.MeasuredComparison("custom", result)
     report = search_ladder.render_results("fixture", [labeled])
-    assert "torch cpu float32" in report and "/used_columns" in report
+    assert complete.execution is not None
+    assert complete.execution["inference"] == INFERENCE
+    assert "torch cpu float32, local / 1 native thread(s)" in report
     assert "Peak RSS / CUDA reserved" in report
     assert complete.work is not None and complete.work.commands > 0
     assert "1/2" in report and "95% CI" in report
@@ -792,6 +794,21 @@ def test_report_includes_missed_target_and_duel_ratio() -> None:
     report = search_ladder.render_results("fixture", [unmatched, matched])
     assert "1.14× (unmatched)" in report and "missed" in report
     assert "1.06× (matched)" in report
+
+
+def test_historical_search_report_keeps_the_recorded_layout() -> None:
+    inference = {
+        **INFERENCE,
+        "layout": {
+            "attention": "dense",
+            "facts": "used_columns",
+            "bucketed_shapes": True,
+        },
+    }
+    deal = search.DealResult(7, score=0.5, execution={"inference": inference})
+    assert "torch cpu float32 dense/used_columns/bucketed" in search_ladder.diagnostics(
+        [deal], [deal]
+    )
 
 
 def test_throughput_excludes_time_between_retry_attempts() -> None:

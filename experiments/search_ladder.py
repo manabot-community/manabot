@@ -502,14 +502,14 @@ def diagnostics(
         if isinstance(inference, dict):
             layout = inference.get("layout")
             description = (
-                f"{layout.get('attention')}/{layout.get('facts')}"
+                f" {layout.get('attention')}/{layout.get('facts')}"
                 f"{'/bucketed' if layout.get('bucketed_shapes') else ''}"
                 if isinstance(layout, dict)
-                else "no layout"
+                else ""
             )
             runtimes.add(
                 f"{inference.get('backend')} {inference.get('device')} "
-                f"{inference.get('precision')} {description}"
+                f"{inference.get('precision')}{description}"
                 f"{' compiled' if inference.get('compiled') else ''}"
                 + (
                     f", {search['placement']} / {search['threads']} native thread(s)"
