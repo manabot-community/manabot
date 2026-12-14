@@ -209,6 +209,7 @@ pub(crate) fn matches_source_quality(
         // A relation between controllers, never a characteristic.
         SourceQuality::Opponents => false,
         SourceQuality::Monocolored => colors.count_ones() == 1,
+        SourceQuality::NotColor(color) => colors & color.bit() == 0,
         SourceQuality::Color(Color::Colorless) => colors == 0,
         SourceQuality::Color(color) => colors & color.bit() != 0,
         SourceQuality::CardType(kind) => has_type(kind),

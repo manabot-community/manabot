@@ -469,6 +469,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Subtype("Wizard"),
         Opponents,
         Monocolored,
+        NotColor(Color::Green),
     );
     for &quality in SourceQuality::ALL {
         register_rules(out, &quality);

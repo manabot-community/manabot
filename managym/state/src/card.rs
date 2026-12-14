@@ -3493,6 +3493,9 @@ pub enum SourceQuality {
     Opponents,
     /// "Hexproof from monocolored": a source of exactly one color (CR 105.2a).
     Monocolored,
+    /// "Nongreen": a source that is not the color (CR 105.2); colorless
+    /// sources match.
+    NotColor(Color),
 }
 
 impl SourceQuality {
@@ -3514,6 +3517,11 @@ impl SourceQuality {
         Self::CardType(CardType::Land),
         Self::CardType(CardType::Planeswalker),
         Self::CardType(CardType::Sorcery),
+        Self::NotColor(Color::White),
+        Self::NotColor(Color::Blue),
+        Self::NotColor(Color::Black),
+        Self::NotColor(Color::Red),
+        Self::NotColor(Color::Green),
     ];
 
     /// Plain domain name exposed on wire, Python, and Academy surfaces.
@@ -3523,6 +3531,12 @@ impl SourceQuality {
             Self::ChosenColor => "chosen color",
             Self::Opponents => "your opponents",
             Self::Monocolored => "monocolored",
+            Self::NotColor(Color::White) => "nonwhite",
+            Self::NotColor(Color::Blue) => "nonblue",
+            Self::NotColor(Color::Black) => "nonblack",
+            Self::NotColor(Color::Red) => "nonred",
+            Self::NotColor(Color::Green) => "nongreen",
+            Self::NotColor(_) => "noncolor",
             Self::Color(Color::White) => "white",
             Self::Color(Color::Blue) => "blue",
             Self::Color(Color::Black) => "black",
@@ -3571,6 +3585,7 @@ impl SourceQuality {
             Self::ChosenColor => QualityLeaf::Variant("SourceQuality::ChosenColor".into()),
             Self::Opponents => QualityLeaf::Variant("SourceQuality::Opponents".into()),
             Self::Monocolored => QualityLeaf::Variant("SourceQuality::Monocolored".into()),
+            Self::NotColor(color) => QualityLeaf::Variant(format!("NotColor::{color:?}")),
             Self::Color(color) => QualityLeaf::Variant(format!("Color::{color:?}")),
             Self::CardType(kind) => QualityLeaf::Variant(format!("CardType::{kind:?}")),
             Self::Subtype(subtype) => QualityLeaf::Text(subtype),
