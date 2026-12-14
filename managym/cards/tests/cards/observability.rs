@@ -1,27 +1,14 @@
-//! Every mechanic reaches the policy three ways: match state through the
-//! observation tensor (`agent::observation_encoder`), card
-//! rules through learning tokens (`cards::tokens`), and both through the
-//! LLM text (`manabot/semantic/text_observation.py`, guarded in Python).
-//! Legacy `v11` tensor columns are frozen for `0.4.0` removal — do not widen
-//! `observation_layout.rs`; record new state fields with `Seen::Via(...)` and
-//! `Encoded::Excluded("v11 policy inputs are frozen")` while projecting them
-//! into `Observation`, `Experience`, `Scene`, `text_observation`, and `Academy`.
-//! The guards destructure or match exhaustively, with no wildcard, so a new
-//! keyword, counter kind, `Observation`, `Permanent` or `Player` field, or
-//! `Effect`, `Ability`, `TriggerCondition`, `StaticAbility` or `AdditionalCost`
-//! variant does not compile until it
-//! names where the policy sees it; every listed column is checked against the
-//! row widths and every row column must be claimed. Directed tests put a game
-//! into each state and check that the named column or token changes against
-//! an otherwise equal baseline.
-//! Viewer-safety tests check hidden cards change neither.
+//! State witnesses describe what each viewer sees. Exhaustive patterns keep
+//! new state fields and card rules in review alongside the directed examples.
+//! Catalog tests check the learning tokens independently of the viewer.
+//! Policy graph projections are tested in the engine's policy_input module.
 
 use managym::state::card::SourceQuality;
 use managym::state::cost_modification::{CostModification, CostSubject};
 use managym::state::permission::{PlayDuration, PlayScope, PlayTerms, StaticPlay};
 
 use crate::support::game::move_card;
-use crate::support::inspect::{current_object, zone_of};
+use crate::support::inspect::{current_object, observed, visible_permanent, zone_of};
 use crate::support::{
     game::{
         clear_summoning_sickness, deck, five_color_setup, five_color_unfunded_setup,
@@ -34,9 +21,6 @@ use crate::support::{
         spend_colorless, tap_for_mana, target_opponent,
     },
 };
-use managym::agent::observation_layout::{
-    action, card, fact, permanent, player, relation, stack, turn_state,
-};
 use managym::flow::zones::TransformCause;
 use managym::state::ability::{
     AbilitySet, AbilitySlot, EntersUnder, ExileStop, ManaTypeSource, Modes, Program,
@@ -45,23 +29,9 @@ use managym::state::game_object::ObjectKind;
 use managym::{
     agent::{
         action::{Action, ActionSpaceKind},
-        continuation::{
-            delayed_event_code, ClauseTarget, ContinuationFrame, ManaOutput, VisibleReference,
-            MAX_DELAYED_EVENT_CODE, RELATION_DIM,
-        },
-        observation::{
-            ActionOption, ActionSpaceData, CardData, CardTypeData, CastPermissionData,
-            CharacteristicsData, ContinuousEffectData, CopyData, EventData, Observation,
-            PermanentData, PlayerData, PooledManaClassData, RestrictedManaData, SideboardCardData,
-            SpellData, StackObjectData, StackTargetData, TurnData, KEYWORD_COUNT,
-        },
-        observation_encoder::{
-            FactKind, ObservationEncoderConfig, CARD_DIM, FACT_DIM, PERMANENT_DIM, PLAYER_DIM,
-            STACK_DIM, TURN_STATE_DIM,
-        },
-        observation_rows::InputRows,
+        continuation::{delayed_event_code, ContinuationFrame, MAX_DELAYED_EVENT_CODE},
+        observation::{CardData, CharacteristicsData, ContinuousEffectData, Observation},
         record_vocabulary::missing_program_tokens,
-        shared_effects::{EffectMembership, EffectObject, SharedEffectData},
     },
     flow::{
         trigger::DelayedTriggerEvent,
@@ -121,17 +91,12 @@ use std::sync::Arc;
 /// How the policy sees one state field.
 #[derive(Clone, Copy, Debug)]
 enum Seen {
-    /// Permanent tensor column.
-    Permanent(usize),
-    /// Card tensor column.
-    Card(usize),
-    /// Player tensor columns `start..end`.
-    Player(usize, usize),
-    /// Fact rows of this kind (`FACT_*`).
-    Fact(FactKind),
+    Power,
+    Ward,
+    Kicker,
     /// Observed through another field named here.
     Via(&'static str),
-    /// Changes which actions are legal (the action tensor), as described.
+    /// Changes which actions are legal (the action space), as described.
     Actions(&'static str),
     /// Never visible at a decision point, with the reason.
     Transient(&'static str),
@@ -139,48 +104,10 @@ enum Seen {
     Identity,
 }
 
-/// Evergreen keywords have fixed columns. Changeling, split second,
-/// daybound, nightbound, storied, shroud, fear and decayed use keyword facts.
-fn keyword_columns(keyword: Keyword) -> Option<(usize, usize)> {
-    Some(match keyword {
-        Keyword::Changeling
-        | Keyword::SplitSecond
-        | Keyword::Daybound
-        | Keyword::Nightbound
-        | Keyword::Storied
-        | Keyword::StartYourEngines
-        | Keyword::Wither
-        | Keyword::Decayed
-        | Keyword::Infect
-        | Keyword::Suspend
-        | Keyword::Rebound
-        | Keyword::Storm
-        | Keyword::Aftermath
-        | Keyword::Shadow
-        | Keyword::Fear
-        | Keyword::Shroud => return None,
-        Keyword::Flying => (card::FLYING, permanent::FLYING),
-        Keyword::Reach => (card::REACH, permanent::REACH),
-        Keyword::Haste => (card::HASTE, permanent::HASTE),
-        Keyword::Flash => (card::FLASH, permanent::FLASH),
-        Keyword::Vigilance => (card::VIGILANCE, permanent::VIGILANCE),
-        Keyword::Trample => (card::TRAMPLE, permanent::TRAMPLE),
-        Keyword::FirstStrike => (card::FIRST_STRIKE, permanent::FIRST_STRIKE),
-        Keyword::DoubleStrike => (card::DOUBLE_STRIKE, permanent::DOUBLE_STRIKE),
-        Keyword::Deathtouch => (card::DEATHTOUCH, permanent::DEATHTOUCH),
-        Keyword::Lifelink => (card::LIFELINK, permanent::LIFELINK),
-        Keyword::Defender => (card::DEFENDER, permanent::DEFENDER),
-        Keyword::Menace => (card::MENACE, permanent::MENACE),
-        Keyword::Hexproof => (card::HEXPROOF, permanent::HEXPROOF),
-        Keyword::Indestructible => (card::INDESTRUCTIBLE, permanent::INDESTRUCTIBLE),
-    })
-}
-
 fn permanent_fields(permanent: &Permanent) -> Vec<(&'static str, Seen)> {
     let Permanent {
         chosen: _,
         entered_face_down: _,
-
         transforms: _,
         id: _,
         object: _,
@@ -212,53 +139,59 @@ fn permanent_fields(permanent: &Permanent) -> Vec<(&'static str, Seen)> {
         ("id", Seen::Identity),
         (
             "entered_this_turn",
-            Seen::Permanent(permanent::ENTERED_THIS_TURN),
+            Seen::Via("PermanentData.entered_this_turn"),
         ),
-        ("card", Seen::Permanent(permanent::DEFINITION)),
+        ("card", Seen::Via("PermanentData.registry_key")),
         (
             "manifested",
-            Seen::Via("face_down column and viewer-specific definition and object reference"),
+            Seen::Via("face_down field and viewer-specific definition and object reference"),
         ),
-        ("controller", Seen::Permanent(permanent::IS_MINE)),
+        ("controller", Seen::Via("PermanentData.controller_id")),
         (
             "control_differs_from_entry",
-            Seen::Permanent(permanent::CONTROL_DIFFERS_FROM_ENTRY),
+            Seen::Via("PermanentData.entry_controller_id"),
         ),
-        ("transforms", Seen::Via("Transforms fact rows")),
-        ("tapped", Seen::Permanent(permanent::TAPPED)),
-        ("summoning_sick", Seen::Permanent(permanent::SUMMONING_SICK)),
-        ("damage", Seen::Permanent(permanent::DAMAGE)),
+        ("transforms", Seen::Via("PermanentData.transforms")),
+        ("tapped", Seen::Via("PermanentData.tapped")),
+        ("phased_out", Seen::Via("PermanentData.phased_out")),
+        ("designations", Seen::Via("PermanentData.designations")),
+        ("class_level", Seen::Via("PermanentData.class_level")),
+        (
+            "summoning_sick",
+            Seen::Via("PermanentData.is_summoning_sick"),
+        ),
+        ("damage", Seen::Via("PermanentData.damage")),
         (
             "deathtouch_damage",
             Seen::Transient("the state-based action check consumes the record before priority"),
         ),
         (
             "dealt_damage_this_turn",
-            Seen::Permanent(permanent::DEALT_DAMAGE_THIS_TURN),
+            Seen::Via("PermanentData.dealt_damage_this_turn"),
         ),
         (
             "dealt_combat_damage",
-            Seen::Permanent(permanent::DEALT_COMBAT_DAMAGE),
+            Seen::Via("PermanentData.dealt_combat_damage"),
         ),
-        ("timestamp", Seen::Permanent(permanent::TIMESTAMP)),
-        ("counters", Seen::Fact(FactKind::Counter)),
+        ("timestamp", Seen::Via("PermanentData.timestamp")),
+        ("counters", Seen::Via("counters")),
         (
             "keyword_counter_timestamps",
-            Seen::Fact(FactKind::KeywordCounterTimestamp),
+            Seen::Via("keyword_counter_timestamps"),
         ),
-        ("attacking", Seen::Permanent(permanent::ATTACKING)),
+        ("attacking", Seen::Via("PermanentData.attacking")),
         (
             "spell_entry",
             Seen::Transient("its own entering trigger captures the spell's choices and payment"),
         ),
-        ("attached_to", Seen::Permanent(permanent::ATTACHED_TO)),
+        ("attached_to", Seen::Via("PermanentData.attached_to")),
         (
             "ability_history.spent_abilities",
-            Seen::Fact(FactKind::UsedAbility),
+            Seen::Via("used_abilities"),
         ),
         (
             "loyalty_activated_this_turn",
-            Seen::Permanent(permanent::LOYALTY_ACTIVATED_THIS_TURN),
+            Seen::Via("PermanentData.loyalty_activated_this_turn"),
         ),
     ]
 }
@@ -286,20 +219,14 @@ fn player_fields(player: &Player) -> Vec<(&'static str, Seen)> {
         ("index", Seen::Identity),
         (
             "companion",
-            Seen::Via("revealed definition and availability in Scene and PlayerData"),
+            Seen::Via("revealed definition and availability in PlayerData"),
         ),
-        (
-            "deck",
-            Seen::Via("decklists tensor (main and unseen counts)"),
-        ),
-        (
-            "sideboard",
-            Seen::Via("decklists tensor (sideboard counts)"),
-        ),
-        ("known_hand", Seen::Via("known_hand tensor")),
-        ("known_library", Seen::Via("known_library tensor")),
+        ("deck", Seen::Via("decklists (main and unseen counts)")),
+        ("sideboard", Seen::Via("decklists (sideboard counts)")),
+        ("known_hand", Seen::Via("known_hand")),
+        ("known_library", Seen::Via("known_library")),
         ("name", Seen::Identity),
-        ("life", Seen::Player(player::LIFE, player::IS_ACTIVE)),
+        ("life", Seen::Via("PlayerData.life")),
         (
             "starting_life",
             Seen::Actions("activations gated on life above it are offered or withheld"),
@@ -308,19 +235,10 @@ fn player_fields(player: &Player) -> Vec<(&'static str, Seen)> {
             "drew_when_empty",
             Seen::Transient("the player loses at the next state-based check"),
         ),
-        (
-            "enduring_story",
-            Seen::Player(player::ENDURING_STORY, player::ENDURING_STORY + 1),
-        ),
-        (
-            "speed",
-            Seen::Via("Observation, Experience, Scene, text, and Academy (v11 frozen)"),
-        ),
-        ("counters", Seen::Fact(FactKind::Counter)),
-        (
-            "mana_pool",
-            Seen::Player(player::MANA_WHITE, player::RESTRICTED_LESSON_WHITE),
-        ),
+        ("enduring_story", Seen::Via("PlayerData.enduring_story")),
+        ("speed", Seen::Via("PlayerData.speed")),
+        ("counters", Seen::Via("counters")),
+        ("mana_pool", Seen::Via("PlayerData.mana")),
     ]
 }
 
@@ -520,25 +438,6 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
             .map(|kind| permanent(Modification::Restriction(kind))),
     );
     witnesses
-}
-
-/// The fact-row duration code of each `EffectDuration`; no wildcard.
-fn duration_code(duration: EffectDuration) -> f32 {
-    match duration {
-        EffectDuration::EndOfTurn => 1.0,
-        EffectDuration::Indefinite => 2.0,
-        EffectDuration::WhileYouControlSource => 3.0,
-        EffectDuration::UntilYourNextTurn => 4.0,
-        EffectDuration::UntilSourceCastFromExile => 5.0,
-        EffectDuration::ControllersNextUntapStep => 6.0,
-        EffectDuration::WhileSourceOnBattlefield => 7.0,
-        EffectDuration::UntilEndOfYourNextTurn => 8.0,
-        EffectDuration::WhileAffectedHasCounter(_) => 9.0,
-        EffectDuration::EndOfCombat => 10.0,
-        EffectDuration::YourNextUntapStep => 11.0,
-        EffectDuration::WhileYouControlAffected => 12.0,
-        EffectDuration::WhileSourceTapped => 13.0,
-    }
 }
 
 /// The token each `ObjectSelector` contributes; no wildcard.
@@ -809,13 +708,13 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         life_lost: _,
     } = history[0];
     vec![
-        ("player_controls", Seen::Via("v5 relations kind 13: controller, affected player, duration, active/pending, creation order")),
+        ("player_controls", Seen::Via("player control frame: controller, affected player, duration, active/pending, creation order")),
         ("drawn_this_turn", Seen::Via("recorded draw history on viewer-authorized hand cards")),
         ("attacks_this_turn", Seen::Via("exact attacking permanent")),
-        ("active_player", Seen::Player(player::IS_ACTIVE, player::LIBRARY_COUNT)),
+        ("active_player", Seen::Via("PlayerData.is_active")),
         (
             "turn_number",
-            Seen::Player(player::TURN, player::TURN + 1),
+            Seen::Via("TurnData.turn_number"),
         ),
         (
             "lands_played",
@@ -823,11 +722,11 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         ),
         (
             "day_night",
-            Seen::Player(player::IS_DAY, player::IS_NIGHT + 1),
+            Seen::Via("TurnData.day_night"),
         ),
         (
             "casts.this_turn",
-            Seen::Via("player_turn_state column 1 (PlayerData.spells_cast)"),
+            Seen::Via("PlayerData.spells_cast"),
         ),
         ("casts.unidentified", Seen::Via("PlayerData.spells_cast")),
         ("history.exhaust_abilities_activated", Seen::Via("player turn state")),
@@ -845,40 +744,34 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         ("history.cards_put_into_exile", Seen::Via("PlayerData.turn_history")),
         (
             "history.tokens_created",
-            Seen::Via("Scene turn facts and the optional replacement offer that reads it"),
+            Seen::Via("player turn history and the optional replacement offer that reads it"),
         ),
-        ("history.dilemmas_faced", Seen::Via("Scene turn facts")),
-        ("history.permanents_returned_to_hand", Seen::Via("Scene turn facts")),
+        ("history.dilemmas_faced", Seen::Via("player turn history")),
+        ("history.permanents_returned_to_hand", Seen::Via("player turn history")),
         ("casts.previous.casts", Seen::Via("PlayerData.spells_cast_last_turn")),
         ("casts.previous.unidentified", Seen::Via("PlayerData.spells_cast_last_turn")),
         ("casts.previous.active_player", Seen::Via("TurnData.last_turn_player_id")),
         (
             "history",
-            Seen::Via("each player's history columns, listed next"),
+            Seen::Via("each player's history fields, listed next"),
         ),
         (
             "extra_turns",
-            Seen::Player(player::EXTRA_TURNS, player::EXTRA_TURNS + 1),
+            Seen::Via("PlayerData.extra_turns"),
         ),
-        ("extra_turns_begun", Seen::Via("Scene player facts")),
-        ("casts.cast_in_earlier_turn", Seen::Via("Scene player facts")),
+        ("extra_turns_begun", Seen::Via("player history")),
+        ("casts.cast_in_earlier_turn", Seen::Via("player history")),
         (
             "beginning",
             Seen::Via("the scheduled-turn continuation program until the turn starts, then its records and delayed triggers"),
         ),
         (
             "additional_combats",
-            Seen::Player(
-                player::ADDITIONAL_COMBATS,
-                player::ADDITIONAL_COMBATS + 1,
-            ),
+            Seen::Via("PlayerData.additional_combats"),
         ),
         (
             "additional_end_steps",
-            Seen::Player(
-                player::ADDITIONAL_END_STEPS,
-                player::ADDITIONAL_END_STEPS + 1,
-            ),
+            Seen::Via("PlayerData.additional_end_steps"),
         ),
         (
             "combat_attackers",
@@ -886,7 +779,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         ),
         (
             "resume_with",
-            Seen::Via("the player after the interrupted turn: the extra-turn columns and the active player"),
+            Seen::Via("the player after the interrupted turn: the extra-turn fields and the active player"),
         ),
         (
             "history.life_gained", Seen::Via("player turn state"),
@@ -940,35 +833,35 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         ),
         (
             "history.cards_drawn",
-            Seen::Player(player::CARDS_DRAWN, player::CARDS_DRAWN + 1),
+            Seen::Via("PlayerData.turn_history.cards_drawn"),
         ),
         (
             "history.bent",
-            Seen::Player(player::BENT_WATER, player::BENT_WATER + 4),
+            Seen::Via("PlayerData.turn_history.bent"),
         ),
         (
             "history.life_lost",
-            Seen::Via("player_turn_state column 0"),
+            Seen::Via("PlayerData.turn_history.life_lost"),
         ),
         (
             "entered_this_turn",
-            Seen::Via("permanent column entered_this_turn while the permanent is on the battlefield"),
+            Seen::Via("permanent field entered_this_turn while the permanent is on the battlefield"),
         ),
         (
             "graveyard_arrivals",
-            Seen::Via("card column put_into_graveyard_this_turn, card_turn_state (from_battlefield_this_turn), and mayhem cast offers for discarded cards (play route codes 7 and 9)"),
+            Seen::Via("CardData graveyard arrival and discard fields, and mayhem cast offers"),
         ),
         (
             "history.attacked",
-            Seen::Player(player::ATTACKED, player::ATTACKED + 1),
+            Seen::Via("PlayerData.turn_history.attacked"),
         ),
         (
             "history.permanents_sacrificed",
-            Seen::Player(player::PERMANENTS_SACRIFICED, player::PERMANENTS_SACRIFICED + 1),
+            Seen::Via("PlayerData.turn_history.permanents_sacrificed"),
         ),
         (
             "history.land_entered",
-            Seen::Player(player::LAND_ENTERED, player::LAND_ENTERED + 1),
+            Seen::Via("PlayerData.turn_history.land_entered"),
         ),
         (
             "ability_triggers_this_turn",
@@ -993,14 +886,14 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
             "ability_resolutions_this_turn",
             Seen::Via("ability_resolution facts on live sources and prior resolutions on stack rows"),
         ),
-        ("current_phase", Seen::Player(player::PHASE_BEGINNING, player::STEP_UNTAP)),
-        ("current_step", Seen::Player(player::STEP_UNTAP, player::GRAVEYARD_LESSONS)),
+        ("current_phase", Seen::Via("TurnData.phase")),
+        ("current_step", Seen::Via("TurnData.step")),
         ("step_initialized", Seen::Identity),
         ("turn_based_actions_complete", Seen::Identity),
         ("cleanup_priority", Seen::Identity),
         (
             "active_drew_this_step",
-            Seen::Via("the draw step's turn-based draw precedes its priority: the step and the cards-drawn column"),
+            Seen::Via("the draw step's turn-based draw precedes its priority: the step and the cards-drawn field"),
         ),
     ]
 }
@@ -2390,7 +2283,7 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
         ),
         StaticAbility::Continuous(_) => witnessed(
             "StaticAbility::Continuous",
-            Seen::Permanent(permanent::POWER),
+            Seen::Power,
             "Beorn the Fierce",
             "hob",
             "beorn_adds_bear_and_keeps_trample_after_kellan_replaces_types",
@@ -2498,7 +2391,7 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
         ),
         StaticAbility::Foretell(_) => witnessed(
             "StaticAbility::Foretell",
-            Seen::Actions("foretelling is offered from hand; then the foretold permission columns"),
+            Seen::Actions("foretelling is offered from hand; then the foretold permission fields"),
             "Sozin's Comet",
             "tla",
             "sozins_comet_foretells_face_down_and_casts_on_a_later_turn",
@@ -2519,14 +2412,14 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
         ),
         StaticAbility::Vanishing(_) => witnessed(
             "StaticAbility::Vanishing",
-            Seen::Fact(FactKind::Counter),
+            Seen::Via("counters"),
             "Flesh Duplicate",
             "who",
             "flesh_duplicate_vanishes_after_three_of_its_controllers_upkeeps",
         ),
         StaticAbility::Ward(_) => witnessed(
             "StaticAbility::Ward",
-            Seen::Permanent(permanent::WARD_COST),
+            Seen::Ward,
             "Waterfall Aerialist",
             "stx",
             "ward_asks_spell_controller_and_counters_on_decline",
@@ -2560,7 +2453,7 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
         StaticAbility::AttachedSetsCharacteristics(_) => witnessed(
             "StaticAbility::AttachedSetsCharacteristics",
             Seen::Via(
-                "the enchanted creature's characteristics-set, P/T and lost-abilities columns",
+                "the enchanted creature's characteristics-set, P/T and lost-abilities fields",
             ),
             "Honest Work",
             "tla",
@@ -2568,7 +2461,7 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
         ),
         StaticAbility::KeywordGrant(_) => witnessed(
             "StaticAbility::KeywordGrant",
-            Seen::Via("the granted permanents' keyword columns"),
+            Seen::Via("the granted permanents' keyword fields"),
             "Badgermole",
             "tla",
             "badgermole_earthbends_and_grants_trample_to_countered_creatures",
@@ -2606,14 +2499,14 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
         ),
         StaticAbility::MayNotUntap => witnessed(
             "StaticAbility::MayNotUntap",
-            Seen::Via("the untap step's choice and the permanent's tapped column"),
+            Seen::Via("the untap step's choice and the permanent's tapped field"),
             "Lwaxana Troi, Charming Guest",
             "trk",
             "lwaxana_asks_at_untap_and_staying_tapped_keeps_the_doubling_across_turns",
         ),
         StaticAbility::UntapsDuringOtherUntapSteps => witnessed(
             "StaticAbility::UntapsDuringOtherUntapSteps",
-            Seen::Via("the permanent's tapped column after another player's untap step"),
+            Seen::Via("the permanent's tapped field after another player's untap step"),
             "Bender's Waterskin",
             "tla",
             "benders_waterskin_untaps_during_the_other_players_untap_step",
@@ -2623,7 +2516,7 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "Karn, Argent Defender", "fra", "karn_suppresses_simultaneous_creature_entry_triggers"),
         StaticAbility::TypeGrant(_) => witnessed(
             "StaticAbility::TypeGrant",
-            Seen::Via("the granted permanents' card type columns"),
+            Seen::Via("the granted permanents' card type fields"),
             "Toph, the First Metalbender",
             "tla",
             "toph_makes_your_nontoken_artifacts_lands_and_earthbends_at_your_end_step",
@@ -2651,14 +2544,14 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
         ),
         StaticAbility::KeepMarkedDamage => witnessed(
             "StaticAbility::KeepMarkedDamage",
-            Seen::Via("the permanent's damage column, which survives cleanup"),
+            Seen::Via("the permanent's damage field, which survives cleanup"),
             "Ancient Adamantoise",
             "fin",
             "adamantoise_takes_damage_for_its_controller_and_keeps_it_through_cleanup",
         ),
         StaticAbility::SetsLandType(_) => witnessed(
             "StaticAbility::SetsLandType",
-            Seen::Via("the land's abilities-lost column and added-subtype fact row"),
+            Seen::Via("the land's abilities-lost field and added-subtype fact row"),
             "Zhao, the Moon Slayer",
             "tla",
             "zhao_taps_nonbasic_lands_and_makes_them_mountains_once_he_conquers",
@@ -2693,7 +2586,7 @@ fn cost_seen(cost: &AdditionalCost) -> Witnessed {
         AdditionalCost::FlashSurcharge(_) => witnessed("AdditionalCost::FlashSurcharge", Seen::Actions("timing-dependent total casting cost"), "Harbinger of the Tides","ori","harbinger_requires_its_surcharge_only_for_its_own_flash_permission"),
         AdditionalCost::Kicker(_) => witnessed(
             "AdditionalCost::Kicker",
-            Seen::Card(card::KICKER_COST),
+            Seen::Kicker,
             "Firebending Lesson",
             "tla",
             "firebending_lesson_kicked_deals_five",
@@ -2707,7 +2600,7 @@ fn cost_seen(cost: &AdditionalCost) -> Witnessed {
         ),
         AdditionalCost::Optional(PaymentCost::Waterbend { .. }) => witnessed(
             "AdditionalCost::Optional",
-            Seen::Card(card::KICKER_COST),
+            Seen::Kicker,
             "Spirit Water Revival",
             "tla",
             "spirit_water_revival_waterbends_its_additional_cost",
@@ -3060,40 +2953,26 @@ fn ogre_game() -> (Game, PermanentId) {
     (game, ogre)
 }
 
-fn observe(game: &Game, viewer: usize) -> (Observation, InputRows) {
-    let observation = Observation::for_player(game, PlayerId(viewer));
-    let encoded = InputRows::read(&observation, &ObservationEncoderConfig::default()).unwrap();
-    (observation, encoded)
+fn observe(s: &Scenario, viewer: usize) -> Observation {
+    Observation::for_player(s.game(), PlayerId(viewer))
 }
 
-fn permanent_row(encoded: &InputRows) -> &[f32] {
-    encoded.row("agent_permanents", 0)
-}
-
-fn battlefield_row<'a>(
-    game: &Game,
-    observation: &Observation,
-    encoded: &'a InputRows,
-    permanent: PermanentId,
-) -> &'a [f32] {
-    let slot = permanent_slot(game, observation, permanent);
-    encoded.row("agent_permanents", slot)
-}
-
-/// The permanent's slot among the agent's permanents.
-fn permanent_slot(game: &Game, observation: &Observation, permanent: PermanentId) -> usize {
-    let id = game.state.permanents[permanent].as_ref().unwrap().id.0 as i32;
-    observation
-        .agent_permanents
+fn listed_card(view: &Observation, id: i32) -> Option<&CardData> {
+    view.agent_cards
         .iter()
-        .position(|row| row.id == id)
-        .unwrap()
+        .chain(&view.opponent_cards)
+        .find(|card| card.id == id)
 }
 
-fn changed(before: &[f32], after: &[f32]) -> Vec<usize> {
-    (0..before.len())
-        .filter(|&column| before[column] != after[column])
-        .collect()
+fn effect<'a>(view: &'a Observation, name: &str) -> &'a ContinuousEffectData {
+    &view
+        .shared_effects
+        .as_ref()
+        .unwrap()
+        .iter()
+        .find(|shared| shared.effect.modification == name)
+        .unwrap_or_else(|| panic!("no shared effect {name}"))
+        .effect
 }
 
 fn tokens_of(definition: &ObjectDefinition) -> Vec<(TokenKind, i32)> {
@@ -3477,28 +3356,17 @@ fn every_permanent_and_player_field_names_where_it_is_seen() {
     let (game, ogre) = ogre_game();
     let permanent = game.state.permanents[ogre].as_ref().unwrap();
     let player = &game.state.players[0];
-    let fields = permanent_fields(permanent)
+    for (field, seen) in permanent_fields(permanent)
         .into_iter()
-        .map(|(field, seen)| (field, seen, PERMANENT_DIM))
-        .chain(
-            player_fields(player)
-                .into_iter()
-                .chain(turn_fields(&game.state.turn))
-                .map(|(field, seen)| (field, seen, PLAYER_DIM)),
-        );
-    for (field, seen, width) in fields {
+        .chain(player_fields(player))
+        .chain(turn_fields(&game.state.turn))
+    {
         match seen {
-            Seen::Permanent(column) => {
-                assert!(column < width && column != permanent::VALID, "{field}")
-            }
-            Seen::Player(start, end) => assert!(start < end && end <= width, "{field}"),
-            Seen::Card(column) => assert!(column < CARD_DIM, "{field}"),
             Seen::Via(place) | Seen::Actions(place) | Seen::Transient(place) => {
                 assert!(!place.is_empty(), "{field}")
             }
-            // Fact rows of a kind that states a permanent's field.
-            Seen::Fact(kind) => assert!(fact_field(kind).starts_with("PermanentData."), "{field}"),
             Seen::Identity => {}
+            _ => panic!("{field} is state, not a static or cost"),
         }
     }
 }
@@ -3582,7 +3450,6 @@ fn every_continuous_effect_variant_reaches_the_learning_tokens() {
         };
         let name = format!("EffectDuration::{duration:?}");
         assert!(tokens_of(&spell(vec![effect])).contains(&(TokenKind::Variant, name_value(&name))));
-        assert!(duration_code(duration) > 0.0);
     }
     let tokens_for = |affected| {
         tokens_of(&spell(vec![Effect::ApplyContinuous {
@@ -3729,12 +3596,16 @@ fn every_target_relation_reaches_the_learning_tokens() {
 }
 
 // ---------------------------------------------------------------------------
-// (b) Directed: each mechanic moves its named column or token.
+// (b) Directed: each mechanic moves its named field or token.
 
 #[test]
-fn printed_and_granted_keywords_set_their_permanent_columns_and_tokens() {
+fn printed_and_granted_keywords_reach_the_viewer_and_learning_tokens() {
     let (base_game, ogre) = ogre_game();
-    let (base_obs, base) = observe(&base_game, 0);
+    let visible = |game: &Game| {
+        visible_permanent(game, &Observation::for_player(game, PlayerId(0)), ogre)
+            .characteristics
+            .keywords
+    };
     let bare = tokens_of(&ObjectDefinition::face(PrintedCharacteristics {
         name: "Gray Ogre".into(),
         ..Default::default()
@@ -3743,36 +3614,21 @@ fn printed_and_granted_keywords_set_their_permanent_columns_and_tokens() {
         let name = keyword.name();
         let keywords = Keywords::of(&[keyword]);
 
-        if let Some((_, permanent_column)) = keyword_columns(keyword) {
-            let mut granted = base_game.clone();
-            let affected = granted.affected_permanent(ogre).unwrap();
-            granted.apply_continuous(
-                None,
-                PlayerId(0),
-                [affected],
-                Modification::AddKeywords(keywords),
-                EffectDuration::EndOfTurn,
-            );
-            let (_, after) = observe(&granted, 0);
-            assert_eq!(
-                changed(permanent_row(&base), permanent_row(&after)),
-                [permanent_column],
-                "{name}"
-            );
-
-            let mut printed = base_game.clone();
-            let object = printed.state.permanents[ogre].as_ref().unwrap().object;
-            printed.state[object].keywords = keywords;
-            let (obs, after) = observe(&printed, 0);
-            assert!(
-                changed(
-                    battlefield_row(&base_game, &base_obs, &base, ogre),
-                    battlefield_row(&printed, &obs, &after, ogre),
-                )
-                .contains(&permanent_column),
-                "{name}"
-            );
-        }
+        let mut granted = base_game.clone();
+        let affected = granted.affected_permanent(ogre).unwrap();
+        granted.apply_continuous(
+            None,
+            PlayerId(0),
+            [affected],
+            Modification::AddKeywords(keywords),
+            EffectDuration::EndOfTurn,
+        );
+        let mut printed = base_game.clone();
+        let object = printed.state.permanents[ogre].as_ref().unwrap().object;
+        printed.state[object].keywords = keywords;
+        assert!(!visible(&base_game).has(keyword), "{name}");
+        assert!(visible(&granted).has(keyword), "{name}");
+        assert!(visible(&printed).has(keyword), "{name}");
 
         let definition = ObjectDefinition::face(PrintedCharacteristics {
             name: "Gray Ogre".into(),
@@ -3837,137 +3693,108 @@ fn an_uncopiable_ability_reaches_the_activated_ability_tokens() {
 }
 
 #[test]
-fn each_permanent_status_moves_its_named_column() {
-    let (base_game, ogre) = ogre_game();
-    let (_, base) = observe(&base_game, 0);
-    let fields = permanent_fields(base_game.state.permanents[ogre].as_ref().unwrap());
-    let mutate = |field: &str, permanent: &mut Permanent| match field {
-        "loyalty_activated_this_turn" => permanent.loyalty_activated_this_turn = true,
-        "control_differs_from_entry" => permanent.control_differs_from_entry = true,
-        "tapped" => permanent.tapped = !permanent.tapped,
-        "summoning_sick" => {
-            permanent.without_continuous_control = !permanent.without_continuous_control
-        }
-        "damage" => permanent.damage = 1,
-        "entered_this_turn" => permanent.entry_turn = base_game.state.turn.turn_number,
-        "dealt_damage_this_turn" => {
-            permanent.history.record_taken();
-        }
-        "dealt_combat_damage" => {
-            permanent.history.record_dealt_combat();
-        }
-        "attacking" => permanent.attacking = true,
-        other => panic!("no directed mutation for {other}"),
-    };
-    for (field, seen) in fields {
-        let Seen::Permanent(column) = seen else {
-            continue;
-        };
-        if matches!(field, "card" | "controller") {
-            continue; // Identity of the row itself; covered by the encoder's own tests.
-        }
-        if matches!(field, "attached_to" | "timestamp") {
-            // Need a real attachment, or other timestamps to be ranked
-            // among; the directed v5 tests below reach these states.
-            continue;
-        }
-        let mut game = base_game.clone();
-        mutate(field, game.state.permanents[ogre].as_mut().unwrap());
-        let (_, after) = observe(&game, 0);
-        assert!(
-            changed(permanent_row(&base), permanent_row(&after)).contains(&column),
-            "{field} did not move column {column}"
-        );
-    }
-}
-
-#[test]
-fn player_life_and_mana_move_their_named_columns() {
-    let (base_game, _) = ogre_game();
-    let (_, base) = observe(&base_game, 0);
-    let fields = player_fields(&base_game.state.players[0]);
-    for (field, seen) in fields {
-        let Seen::Player(start, end) = seen else {
-            continue;
-        };
-        let mut game = base_game.clone();
-        let player = &mut game.state.players[0];
-        match field {
-            "life" => player.life = 7,
-            "mana_pool" => player.mana_pool = Mana::parse("R").into(),
-            "enduring_story" => player.enduring_story = true,
-            other => panic!("no directed mutation for {other}"),
-        }
-        let (_, after) = observe(&game, 0);
-        let moved = changed(base.row("agent_player", 0), after.row("agent_player", 0));
-        assert!(
-            moved.iter().any(|column| (start..end).contains(column)),
-            "{field} moved {moved:?}, expected {start}..{end}"
-        );
-    }
-}
-
-#[test]
-fn turn_history_moves_each_players_named_column() {
-    let (base_game, _) = ogre_game();
-    let (_, base) = observe(&base_game, 0);
-    for (field, seen) in turn_fields(&base_game.state.turn) {
-        let Seen::Player(start, end) = seen else {
-            continue;
-        };
-        if start < player::KEEPS_RED_MANA && field != "turn_number" && field != "day_night" {
-            continue; // Phase, step and the active player: the turn structure itself.
-        }
-        let mut game = base_game.clone();
-        let turn = &mut game.state.turn;
-        let history = &mut turn.history[0];
-        match field {
-            "turn_number" => turn.turn_number += 1,
-            "day_night" => turn.day_night = Some(DayNight::Night),
-            "history.cards_drawn" => history.cards_drawn += 1,
-            "history.bent" => history.bent = 0b0101,
-            "history.attacked" => history.attacked = true,
-            "history.permanents_sacrificed" => history.permanents_sacrificed = 2,
-            "history.land_entered" => history.land_entered = true,
-            "extra_turns" => turn
-                .extra_turns
-                .push(managym::flow::turn::ExtraTurn::plain(PlayerId(0))),
-            "additional_combats" => {
-                turn.additional_combats
-                    .push(managym::flow::turn::AdditionalCombat {
-                        attackers: None,
-                        followed_by_main: false,
-                        after_main: false,
-                    })
+fn permanent_status_reaches_both_viewers() {
+    let (base, ogre) = ogre_game();
+    macro_rules! check {
+        ($p:ident, $mutation:expr, $field:ident) => {{
+            let mut changed = base.clone();
+            let $p = changed.state.permanents[ogre].as_mut().unwrap();
+            $mutation;
+            for viewer in [PlayerId(0), PlayerId(1)] {
+                let before = Observation::for_player(&base, viewer);
+                let after = Observation::for_player(&changed, viewer);
+                assert_ne!(
+                    visible_permanent(&base, &before, ogre).$field,
+                    visible_permanent(&changed, &after, ogre).$field,
+                    stringify!($field)
+                );
             }
-            "additional_end_steps" => turn.additional_end_steps = 1,
-            other => panic!("no directed mutation for {other}"),
-        }
-        let (_, after) = observe(&game, 0);
-        let moved = changed(base.row("agent_player", 0), after.row("agent_player", 0));
-        assert!(
-            moved.iter().any(|column| (start..end).contains(column)),
-            "{field} moved {moved:?}, expected {start}..{end}"
+        }};
+    }
+    check!(
+        p,
+        p.loyalty_activated_this_turn = true,
+        loyalty_activated_this_turn
+    );
+    check!(p, p.control_differs_from_entry = true, entry_controller_id);
+    check!(p, p.tapped = !p.tapped, tapped);
+    check!(
+        p,
+        p.without_continuous_control = !p.without_continuous_control,
+        is_summoning_sick
+    );
+    check!(p, p.damage = 1, damage);
+    check!(
+        p,
+        p.entry_turn = base.state.turn.turn_number,
+        entered_this_turn
+    );
+    check!(p, p.history.record_taken(), dealt_damage_this_turn);
+    check!(p, p.history.record_dealt_combat(), dealt_combat_damage);
+    check!(p, p.attacking = true, attacking);
+}
+
+#[test]
+fn life_mana_turn_schedule_and_history_stay_with_their_player() {
+    let (mut game, _) = ogre_game();
+    let before = Observation::for_player(&game, PlayerId(0));
+    let player = &mut game.state.players[0];
+    player.life = 7;
+    player.mana_pool = Mana::parse("R").into();
+    player.enduring_story = true;
+    let turn = &mut game.state.turn;
+    turn.turn_number += 1;
+    turn.day_night = Some(DayNight::Night);
+    let history = &mut turn.history[0];
+    history.cards_drawn += 1;
+    history.bent = 0b0101;
+    history.attacked = true;
+    history.permanents_sacrificed = 2;
+    history.land_entered = true;
+    turn.extra_turns
+        .push(managym::flow::turn::ExtraTurn::plain(PlayerId(0)));
+    turn.additional_combats
+        .push(managym::flow::turn::AdditionalCombat {
+            attackers: None,
+            followed_by_main: false,
+            after_main: false,
+        });
+    turn.additional_end_steps = 1;
+    for viewer in [0, 1] {
+        let view = Observation::for_player(&game, PlayerId(viewer));
+        assert_eq!(view.turn.turn_number, before.turn.turn_number + 1);
+        assert_eq!(view.turn.day_night, Some(DayNight::Night));
+        let [player, other] = if viewer == 0 {
+            [&view.agent, &view.opponent]
+        } else {
+            [&view.opponent, &view.agent]
+        };
+        assert_eq!(player.life, 7);
+        assert_eq!(player.mana, [0, 0, 0, 1, 0, 0]);
+        assert!(player.enduring_story);
+        assert_eq!(player.turn_history, game.state.turn.history[0]);
+        assert_eq!(other.turn_history, before.opponent.turn_history);
+        assert_eq!(
+            (
+                player.extra_turns,
+                player.additional_combats,
+                player.additional_end_steps
+            ),
+            (1, 1, 1)
         );
-        if field != "turn_number" && field != "day_night" {
-            // Player 0's history is not the opponent's.
-            assert!(
-                changed(
-                    base.row("opponent_player", 0),
-                    after.row("opponent_player", 0)
-                )
-                .is_empty(),
-                "{field}"
-            );
-        }
+        assert_eq!(
+            (
+                other.extra_turns,
+                other.additional_combats,
+                other.additional_end_steps
+            ),
+            (0, 0, 0)
+        );
     }
 }
 
-// ---------------------------------------------------------------------------
-// (c) Viewer safety: hidden cards change neither the tensor nor the catalog.
-
 #[test]
-fn opponent_hidden_cards_do_not_reach_the_viewer_tensor() {
+fn opponent_hidden_cards_do_not_reach_the_viewer() {
     let game = |opponent: &[(&str, usize)]| {
         Game::new(
             vec![
@@ -3992,22 +3819,15 @@ fn opponent_hidden_cards_do_not_reach_the_viewer_tensor() {
         names
     };
     assert_ne!(hand(&mountains), hand(&ogres), "the hidden hands differ");
-    let (_, left) = observe(&mountains, 0);
-    let (_, right) = observe(&ogres, 0);
-    for table in [
-        "agent_player",
-        "opponent_player",
-        "agent_cards",
-        "opponent_cards",
-        "opponent_permanents",
-        "known_hand",
-        "known_library",
-        "semantic_cards",
-    ] {
-        for seat in 0..2 {
-            assert_eq!(left.seat(table, seat), right.seat(table, seat), "{table}");
-        }
-    }
+    let view = |game: &Game| Observation::for_player(game, PlayerId(0));
+    let (left, right) = (view(&mountains), view(&ogres));
+    assert_eq!(left.agent, right.agent);
+    assert_eq!(left.agent_cards, right.agent_cards);
+    assert_eq!(left.opponent_cards, right.opponent_cards);
+    assert_eq!(left.opponent_permanents, right.opponent_permanents);
+    assert_eq!(left.opponent.zone_counts, right.opponent.zone_counts);
+    assert_eq!(left.opponent.known_hand, right.opponent.known_hand);
+    assert_eq!(left.opponent.known_library, right.opponent.known_library);
 }
 
 #[test]
@@ -4244,17 +4064,10 @@ fn every_static_and_cost_variant_names_a_real_card_and_its_behavior_test() {
                 });
         assert!(runs_card, "{} does not run {}", row.test, row.card);
         match row.seen {
-            Seen::Permanent(column) => assert!(
-                column < PERMANENT_DIM && column != permanent::VALID,
-                "{}",
-                row.token
-            ),
-            Seen::Card(column) => assert!(column < CARD_DIM, "{}", row.token),
-            Seen::Player(start, end) => assert!(start < end && end <= PLAYER_DIM, "{}", row.token),
+            Seen::Power | Seen::Ward | Seen::Kicker => {}
             Seen::Via(place) | Seen::Actions(place) | Seen::Transient(place) => {
                 assert!(!place.is_empty(), "{}", row.token)
             }
-            Seen::Fact(kind) => assert!(!fact_field(kind).is_empty(), "{}", row.token),
             Seen::Identity => panic!("{} is rules, not identity", row.token),
         }
     }
@@ -4355,11 +4168,8 @@ fn every_static_and_cost_variant_reaches_the_learning_tokens() {
     }
 }
 
-/// Every variant whose row names a tensor column moves that column when the
-/// ogre gains it: ward, kicker, optional waterbend and pay-life-or-mana set card
-/// columns; a continuous P/T effect moves the permanent's power column.
 #[test]
-fn tensor_visible_statics_and_costs_move_their_named_columns() {
+fn visible_statics_and_costs_change_the_ogres_characteristics() {
     let (mut base_game, ogre) = ogre_game();
     base_game
         .scenario_force_card_in_hand(PlayerId(0), "Gray Ogre")
@@ -4371,7 +4181,7 @@ fn tensor_visible_statics_and_costs_move_their_named_columns() {
         .iter()
         .find(|&&id| base_game.state[id].name == "Gray Ogre")
         .unwrap();
-    let (base_obs, base) = observe(&base_game, 0);
+    let base = Observation::for_player(&base_game, PlayerId(0));
     let object = base_game.state.permanents[ogre].as_ref().unwrap().object;
     let edits = static_witnesses()
         .into_iter()
@@ -4397,35 +4207,37 @@ fn tensor_visible_statics_and_costs_move_their_named_columns() {
     for (row, edit) in edits {
         let mut game = base_game.clone();
         edit(
-            &mut game.state[if matches!(row.seen, Seen::Card(_)) {
+            &mut game.state[if matches!(row.seen, Seen::Kicker) {
                 hand
             } else {
                 object
             }],
         );
-        let (obs, after) = observe(&game, 0);
-        let moved = match row.seen {
-            Seen::Card(column) => changed(
-                &listed_card_row(&base_obs, base_game.state[hand].id.0 as i32).unwrap(),
-                &listed_card_row(&obs, base_game.state[hand].id.0 as i32).unwrap(),
-            )
-            .contains(&column),
-            Seen::Permanent(column) => {
-                changed(permanent_row(&base), permanent_row(&after)).contains(&column)
+        let after = Observation::for_player(&game, PlayerId(0));
+        let old = &visible_permanent(&base_game, &base, ogre).characteristics;
+        let new = &visible_permanent(&game, &after, ogre).characteristics;
+        match row.seen {
+            Seen::Kicker => {
+                let id = base_game.state[hand].id.0 as i32;
+                assert_ne!(
+                    listed_card(&base, id).unwrap().characteristics.kicker_cost,
+                    listed_card(&after, id).unwrap().characteristics.kicker_cost,
+                    "{}",
+                    row.token
+                );
             }
+            Seen::Ward => assert_ne!(old.ward_cost, new.ward_cost),
+            Seen::Power => assert_ne!(old.power, new.power),
             _ => continue,
-        };
-        assert!(moved, "{} did not move its column", row.token);
+        }
         checked += 1;
     }
     assert_eq!(checked, 4);
 }
 
-/// With no maximum hand size, the hand-count column keeps its size through
-/// cleanup; without it, the controller discards to seven.
 #[test]
-fn no_maximum_hand_size_keeps_the_hand_count_column_through_cleanup() {
-    let hand_column = |has_static: bool| {
+fn no_maximum_hand_size_keeps_the_hand_through_cleanup() {
+    let hand_count = |has_static: bool| {
         let mut s = ur_lessons_setup();
         let proft = put_onto_battlefield(&mut s, 0, "Proft's Eidetic Memory");
         s.pass_priority();
@@ -4441,21 +4253,20 @@ fn no_maximum_hand_size_keeps_the_hand_count_column_through_cleanup() {
             s.step_action(0);
         }
         s.advance_to_active_step(1, StepKind::Upkeep);
-        let (_, encoded) = observe(s.game(), 0);
-        let row = encoded.row("agent_player", 0);
-        assert_eq!(row[player::NO_MAXIMUM_HAND_SIZE], 0.0);
-        row[player::HAND_COUNT]
+        let view = observe(&s, 0);
+        assert!(!view.agent.no_maximum_hand_size);
+        view.agent.zone_counts[ZoneType::Hand as usize]
     };
-    let kept = hand_column(true);
-    let discarded = hand_column(false);
-    assert_eq!(discarded, 7.0 / 60.0);
+    let kept = hand_count(true);
+    let discarded = hand_count(false);
+    assert_eq!(discarded, 7);
     assert!(kept > discarded, "{kept} vs {discarded}");
 }
 
 /// June's conditional unblockability removes the blocks against it from the
-/// defending player's action tensor.
+/// defending player's action space.
 #[test]
-fn cant_be_blocked_if_removes_blocks_from_the_action_tensor() {
+fn cant_be_blocked_if_removes_blocks_from_the_action_space() {
     let valid_actions = |draws: usize| {
         let mut s = five_color_setup(&["June, Bounty Hunter", "Callous Inspector"]);
         let june = s.force_permanent_on_battlefield(0, "June, Bounty Hunter");
@@ -4465,8 +4276,7 @@ fn cant_be_blocked_if_removes_blocks_from_the_action_tensor() {
         s.advance_to_active_step(0, StepKind::DeclareAttackers);
         s.declare_attack();
         s.advance_to_active_step(0, StepKind::DeclareBlockers);
-        let (_, encoded) = observe(s.game(), 1);
-        encoded.count("actions")
+        observe(&s, 1).action_space.actions.len()
     };
     assert!(valid_actions(2) < valid_actions(0));
 }
@@ -4509,7 +4319,7 @@ fn every_token_is_referenced_by_its_creator_and_observed_with_its_characteristic
         } else {
             game.create_token(token.key, PlayerId(0));
         }
-        let (observation, encoded) = observe(&game, 0);
+        let observation = Observation::for_player(&game, PlayerId(0));
         let slot = observation
             .agent_permanents
             .iter()
@@ -4517,782 +4327,13 @@ fn every_token_is_referenced_by_its_creator_and_observed_with_its_characteristic
                 permanent.characteristics.name == token.name && permanent.is_token
             })
             .unwrap_or_else(|| panic!("{} is not observed", token.key));
-        let row = encoded.row("agent_permanents", slot);
+        let c = &observation.agent_permanents[slot].characteristics;
+        assert_eq!(c.card_types.is_creature, token.types.is_creature());
+        assert_eq!(c.card_types.is_artifact, token.types.is_artifact());
         assert_eq!(
-            row[permanent::IS_TOKEN],
-            1.0,
-            "{} is_token column",
-            token.key
+            c.keywords.has(Keyword::Flying),
+            token.keywords.has(Keyword::Flying)
         );
-        assert_eq!(
-            row[permanent::IS_CREATURE],
-            f32::from(token.types.is_creature())
-        );
-        assert_eq!(
-            row[permanent::IS_ARTIFACT],
-            f32::from(token.types.is_artifact())
-        );
-        assert_eq!(
-            row[permanent::FLYING],
-            f32::from(token.keywords.has(Keyword::Flying))
-        );
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Policy input: every `Observation` field.
-
-// ---------------------------------------------------------------------------
-// Guard
-// ---------------------------------------------------------------------------
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum Buffer {
-    Player,
-    Card,
-    Permanent,
-    Relation,
-    Action,
-    Facts,
-    /// `player_turn_state`: one row per seat.
-    PlayerTurnState,
-    /// `card_turn_state`: one value per card row.
-    CardTurnState,
-    /// Input v11 `stack`: one row per spell or ability.
-    Stack,
-}
-
-impl Buffer {
-    /// Row width.
-    fn width(self) -> usize {
-        match self {
-            Buffer::Player => PLAYER_DIM,
-            Buffer::Card => CARD_DIM,
-            Buffer::Permanent => PERMANENT_DIM,
-            Buffer::Relation => RELATION_DIM,
-            Buffer::Action => managym::agent::observation_encoder::ACTION_DIM,
-            Buffer::Facts => FACT_DIM,
-            Buffer::PlayerTurnState => TURN_STATE_DIM,
-            Buffer::CardTurnState => 1,
-            Buffer::Stack => STACK_DIM,
-        }
-    }
-
-    /// The row's validity column; player validity is a buffer of its own.
-    fn validity(self) -> Option<usize> {
-        match self {
-            Buffer::Player | Buffer::PlayerTurnState | Buffer::CardTurnState => None,
-            Buffer::Stack => Some(stack::VALID),
-            Buffer::Relation => Some(relation::VALID),
-            Buffer::Facts => Some(fact::VALID),
-            Buffer::Action => Some(action::VALID),
-            Buffer::Permanent => Some(permanent::VALID),
-            Buffer::Card => Some(card::VALID),
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug)]
-enum Encoded {
-    /// Columns `start..start + len` of the named row buffer.
-    Columns(Buffer, usize, usize),
-    /// Object index + 1 of another object: a join, never a magnitude.
-    Join(Buffer, usize),
-    /// Fixed by the card definition, which its row's definition reference names.
-    Definition,
-    /// Which seat's buffer holds the row, or the agent-relative view itself.
-    Side,
-    /// The object-table key that focus and joins resolve to.
-    Identity,
-    /// Rows of their own: cards, permanents, relations, events, actions,
-    /// action focus, known hand or definition references.
-    Rows(&'static str),
-    /// Fact rows of this kind, joined to the field's object.
-    Fact(FactKind),
-    /// A further ordered occurrence of a fact kind another field owns,
-    /// separated by an ordinal reset.
-    FactOccurrence(FactKind),
-    /// Not a decision input, for the stated reason.
-    Excluded(&'static str),
-}
-
-/// The field each fact kind states; no wildcard, so a new kind must name it.
-fn fact_field(kind: FactKind) -> &'static str {
-    match kind {
-        FactKind::ContinuationProgram => "ContinuationFrame.program",
-        FactKind::EffectProgram => "ContinuousEffectData.program",
-        FactKind::ChosenColor
-        | FactKind::ChosenSubtype
-        | FactKind::ChosenName
-        | FactKind::ChosenOpponent
-        | FactKind::ChosenParity => "PermanentData.chosen",
-        FactKind::CombatDamageSource => "PlayerData.combat_damage_sources",
-        FactKind::CounterPutThisTurn => "PermanentData.counters_put_this_turn",
-        FactKind::EffectiveColor => "PermanentData.colors",
-        FactKind::KeywordCounterTimestamp => "PermanentData.keyword_counter_timestamps",
-        FactKind::Counter => "PermanentData.counters",
-        FactKind::AddedSubtype => "PermanentData.temp_subtypes",
-        FactKind::SetName => "PermanentData.name",
-        FactKind::SetCreatureType => "PermanentData.creature_types",
-        FactKind::Keyword => "CharacteristicsData.keywords",
-        FactKind::TriggeringAmount => "ContinuationFrame.triggering_amount",
-        FactKind::AbilityResolution => "PermanentData.ability_resolutions",
-        FactKind::UsedAbility => "PermanentData.used_abilities",
-        FactKind::Copy => "PermanentData.copy",
-        FactKind::CopyException => "CopyData.exceptions",
-        FactKind::Transforms => "PermanentData.transforms",
-        FactKind::CombatRestriction => "ContinuationFrame.attackers",
-    }
-}
-
-fn column(buffer: Buffer, index: usize) -> Encoded {
-    Encoded::Columns(buffer, index, 1)
-}
-
-/// `(field, encodings)` for every field of `$ty`. The pattern is exhaustive,
-/// so a new field fails to compile until it is listed here.
-macro_rules! encoding {
-    ($ty:ident { $($field:ident => [$($encoded:expr),+ $(,)?]),* $(,)? }) => {{
-        #[allow(dead_code)]
-        fn exhaustive(value: &$ty) {
-            let $ty { $($field: _),* } = value;
-        }
-        vec![$((concat!(stringify!($ty), ".", stringify!($field)), vec![$($encoded),+])),*]
-    }};
-}
-
-const HISTORY: &str = "zone and incarnation metadata belong to the public history rows \
-    (policy_history_version 1); the v0 event tensor is frozen";
-
-fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
-    use Buffer::*;
-    use Encoded::*;
-    let mut fields = encoding!(Observation {
-        shared_effects => [Rows("v7 effects, effect_details, effect_members")],
-        continuation => [Rows("relations")],
-        decision => [Excluded("typed holder for the built-in heuristic; relations carry its facts")],
-        decklists_closed => [column(Player, player::DECKLISTS_OPEN)],
-        game_over => [Excluded("no decision follows the end of the game")],
-        won => [Excluded("no decision follows the end of the game")],
-        turn => [Rows("player")],
-        action_space => [Rows("actions")],
-        agent => [Rows("agent_player")],
-        agent_cards => [Rows("agent_cards")],
-        agent_sideboard => [Rows("agent_cards")],
-        agent_permanents => [Rows("agent_permanents")],
-        opponent => [Rows("opponent_player")],
-        opponent_cards => [Rows("opponent_cards")],
-        opponent_permanents => [Rows("opponent_permanents")],
-        stack_objects => [Rows("stack"), Rows("relations")],
-        recent_events => [Rows("events")],
-        policy_history => [Rows("events")],
-        decision_memory => [Rows("decision_records, decision_references, decision_reference_details and decision_members")],
-    });
-    fields.extend(encoding!(SharedEffectData {
-        effect => [Rows("v7 effects columns 0..10, 11 and effect_details")],
-        controller_id => [Rows("v7 effects column 10: exact player join")],
-        source => [Rows("v7 effects column 12: exact source join")],
-        members => [Rows("v7 effects columns 15/16 index effect_members")],
-    }));
-    fields.extend(encoding!(EffectObject {
-        object_id => [Identity, Rows("v7 controller/source/member joins")],
-        incarnation => [Identity, Rows("native exact-reference admission, never a numeric identity feature")],
-    }));
-    fields.extend(encoding!(EffectMembership {
-        target => [Rows("v7 effect_members column 0: exact affected object")],
-        order => [Rows("v7 effect_members column 1: reversible native record order")],
-    }));
-    fields.extend(encoding!(TurnData {
-        creature_died_this_turn => [column(PlayerTurnState, turn_state::CREATURES_DIED)],
-        day_night => [Columns(Player, player::IS_DAY, 2)],
-        turn_number => [column(Player, player::TURN)],
-        phase => [Columns(Player, player::PHASE_BEGINNING, 5)],
-        step => [
-            Columns(Player, player::STEP_UNTAP, 12),
-            column(Player, player::STEP_FIRST_STRIKE_COMBAT_DAMAGE),
-        ],
-        active_player_id => [column(Player, player::IS_ACTIVE)],
-        agent_player_id => [Side],
-        last_turn_player_id => [column(PlayerTurnState, turn_state::WAS_ACTIVE_LAST_TURN)],
-    }));
-    fields.extend(encoding!(PlayerData {
-        companion => [Excluded("v11 columns are frozen; Scene carries the revealed companion")],
-        player_index => [column(Player, player::SEAT)],
-        id => [Identity],
-        is_agent => [Side],
-        is_active => [column(Player, player::IS_ACTIVE)],
-        life => [column(Player, player::LIFE)],
-        counters => [FactOccurrence(FactKind::Counter)],
-        zone_counts => [Columns(Player, player::LIBRARY_COUNT, 7)],
-        graveyard_lessons => [column(Player, player::GRAVEYARD_LESSONS)],
-        combat_mana => [column(Player, player::COMBAT_MANA)],
-        mana => [Columns(Player, player::MANA_WHITE, 6)],
-        lesson_mana => [Columns(Player, player::LESSON_MANA_WHITE, 6)],
-        restricted_mana => [Rows("restricted mana below")],
-        pooled_mana_classes => [Rows("pooled mana classes below")],
-        pooled_mana_sources => [Excluded("v11 rows are frozen; Scene carries pooled mana sources")],
-        spent_graveyard_types => [FactOccurrence(FactKind::EffectProgram)],
-        combat_damage_sources => [Fact(FactKind::CombatDamageSource)],
-        hand_only_until => [column(Player, player::HAND_ONLY)],
-        known_hand => [Rows("known_hand")],
-        known_library => [Rows("known_library")],
-        main_counts => [Rows("decklists")],
-        unseen_counts => [Rows("decklists")],
-        sideboard_counts => [Rows("decklists")],
-        remaining_sideboard_counts => [Rows("decklists")],
-        keeps_red_mana => [column(Player, player::KEEPS_RED_MANA)],
-        hexproof => [column(Player, player::HEXPROOF)],
-        no_maximum_hand_size => [column(Player, player::NO_MAXIMUM_HAND_SIZE)],
-        enduring_story => [column(Player, player::ENDURING_STORY)],
-        speed => [Encoded::Excluded("v11 policy inputs are frozen")],
-        effects => [Rows("shared-effect rows, ContinuousEffectData below")],
-        turn_history => [Rows("turn history below")],
-        noncombat_damage_taken_last_turn => [column(PlayerTurnState, turn_state::NONCOMBAT_DAMAGE_TAKEN_LAST_TURN)],
-        spells_cast => [column(PlayerTurnState, turn_state::SPELLS_CAST)],
-        spells_cast_last_turn => [column(PlayerTurnState, turn_state::SPELLS_CAST_LAST_TURN)],
-        extra_turns => [column(Player, player::EXTRA_TURNS)],
-        extra_turns_begun => [Encoded::Excluded("v11 columns are frozen; the Scene player facts carry it")],
-        cast_in_earlier_turn => [Encoded::Excluded("v11 columns are frozen; the Scene player facts carry it")],
-        additional_combats => [column(Player, player::ADDITIONAL_COMBATS)],
-        additional_upkeep_steps => [Encoded::Excluded("v11 columns are frozen; the Scene turn schedule carries it")],
-        additional_end_steps => [column(Player, player::ADDITIONAL_END_STEPS)],
-    }));
-    fields.extend(encoding!(PlayerTurnHistory {
-        attacked => [column(Player, player::ATTACKED)],
-        permanents_sacrificed => [column(Player, player::PERMANENTS_SACRIFICED)],
-        land_entered => [column(Player, player::LAND_ENTERED)],
-        cards_drawn => [column(Player, player::CARDS_DRAWN)],
-        bent => [Columns(Player, player::BENT_WATER, 4)],
-        life_gains => [column(PlayerTurnState, turn_state::LIFE_GAINS)],
-        life_gained => [column(PlayerTurnState, turn_state::LIFE_GAINED)],
-        mana_spent_casting => [column(PlayerTurnState, turn_state::MANA_SPENT_CASTING)],
-        creatures_died => [column(PlayerTurnState, turn_state::CREATURES_DIED)],
-        permanents_left => [column(PlayerTurnState, turn_state::PERMANENTS_LEFT)],
-        nonland_permanents_left => [column(PlayerTurnState, turn_state::NONLAND_PERMANENTS_LEFT)],
-        warped_this_turn => [column(PlayerTurnState, turn_state::WARPED_THIS_TURN)],
-        loyalty_abilities_activated => [column(PlayerTurnState, turn_state::LOYALTY_ABILITIES_ACTIVATED)],
-        exhaust_abilities_activated => [column(PlayerTurnState, turn_state::EXHAUST_ABILITIES_ACTIVATED)],
-        speed_trigger_fired => [Encoded::Excluded("the engine queues the speed trigger itself; it is never offered as a choice")],
-        cards_discarded => [column(PlayerTurnState, turn_state::CARDS_DISCARDED)],
-        cards_from_library_to_graveyard => [column(PlayerTurnState, turn_state::CARDS_FROM_LIBRARY_TO_GRAVEYARD)],
-        scried => [column(PlayerTurnState, turn_state::SCRIED)],
-        surveilled => [column(PlayerTurnState, turn_state::SURVEILLED)],
-        proliferated => [column(PlayerTurnState, turn_state::PROLIFERATED)],
-        flipped_coin => [column(PlayerTurnState, turn_state::FLIPPED_COIN)],
-        plays_outside_hand => [column(PlayerTurnState, turn_state::PLAYS_OUTSIDE_HAND)],
-        cards_left_graveyard => [Encoded::Excluded("v11 policy inputs are frozen")],
-        cards_put_into_exile => [Encoded::Excluded("v11 policy inputs are frozen")],
-        tokens_created => [Encoded::Excluded("a fixed column would widen the frozen player turn state; the Scene turn fact carries it, and the offer to replace shows the window is open")],
-        dilemmas_faced => [Encoded::Excluded("a fixed column would widen the frozen player turn state; the Scene turn fact carries it")],
-        permanents_returned_to_hand => [Encoded::Excluded("a fixed column would widen the frozen player turn state; the Scene turn fact carries it")],
-        plus_one_counters_put_on_creatures => [column(PlayerTurnState, turn_state::PLUS_ONE_COUNTERS_PUT_ON_CREATURES)],
-        counters_put_on_creatures => [Excluded("v11 columns are frozen; the Scene turn-history fact carries it")],
-        searched_library => [column(PlayerTurnState, turn_state::SEARCHED_LIBRARY)],
-        noncombat_damage_taken => [column(PlayerTurnState, turn_state::NONCOMBAT_DAMAGE_TAKEN)],
-        combat_damage_taken => [column(PlayerTurnState, turn_state::COMBAT_DAMAGE_TAKEN)],
-        equip_abilities_activated => [column(PlayerTurnState, turn_state::EQUIP_ABILITIES_ACTIVATED)],
-        max_attack_batch_power => [column(PlayerTurnState, turn_state::MAX_ATTACK_BATCH_POWER)],
-        combat_phases => [column(PlayerTurnState, turn_state::COMBAT_PHASES)],
-        end_steps => [column(PlayerTurnState, turn_state::END_STEPS)],
-
-        life_lost => [column(PlayerTurnState, turn_state::LIFE_LOST)],
-    }));
-    fields.extend(encoding!(CharacteristicsData {
-        name => [Definition],
-        text_box => [Definition],
-        power => [column(Card, card::POWER), column(Permanent, permanent::POWER), column(Stack, stack::POWER)],
-        printed_loyalty => [column(Card, card::PRINTED_LOYALTY), column(Permanent, permanent::PRINTED_LOYALTY), column(Stack, stack::PRINTED_LOYALTY)],
-        toughness => [column(Card, card::TOUGHNESS), column(Permanent, permanent::TOUGHNESS), column(Stack, stack::TOUGHNESS)],
-        is_legendary => [
-            column(Card, card::IS_LEGENDARY),
-            column(Permanent, permanent::IS_LEGENDARY),
-            column(Stack, stack::IS_LEGENDARY),
-        ],
-        is_ally => [column(Card, card::IS_ALLY), column(Permanent, permanent::IS_ALLY)],
-        is_lesson => [column(Card, card::IS_LESSON), column(Permanent, permanent::IS_LESSON)],
-        ward_cost => [Columns(Card, card::HAS_WARD, 2), Columns(Permanent, permanent::HAS_WARD, 2)],
-        ward_life => [
-            column(Card, card::HAS_WARD),
-            column(Permanent, permanent::HAS_WARD),
-            FactOccurrence(FactKind::EffectProgram),
-        ],
-        ward_program => [FactOccurrence(FactKind::EffectProgram)],
-        kicker_cost => [Columns(Card, card::HAS_KICKER, 2)],
-        card_types => [Rows("card types below")],
-        keywords => [Rows("evergreen keyword columns"), Fact(FactKind::Keyword)],
-        mana_cost => [
-            column(Card, card::MANA_VALUE),
-            column(Permanent, permanent::MANA_VALUE),
-            column(Stack, stack::MANA_VALUE),
-            Definition,
-        ],
-        // Face-down cards are foretold, and only their owner sees them.
-    }));
-    fields.extend(encoding!(CardData {
-        characteristics => [Rows("CharacteristicsData below")],
-        zone => [Columns(Card, card::ZONE_LIBRARY, 7)],
-        owner_id => [column(Card, card::IS_MINE), Side],
-        id => [Identity],
-        registry_key => [Rows("semantic_cards")],
-        is_token => [
-            column(Card, card::IS_TOKEN),
-            column(Permanent, permanent::IS_TOKEN),
-            column(Stack, stack::IS_COPY),
-        ],
-        face_down => [column(Card, card::PERMISSION_FORETOLD), FactOccurrence(FactKind::EffectProgram)],
-        cast_permissions => [Rows("cast permission below"), FactOccurrence(FactKind::EffectProgram)],
-        x => [Columns(Card, card::HAS_X, 2), Columns(Stack, stack::HAS_X, 2)],
-        from_battlefield_this_turn => [column(CardTurnState, 0)],
-        put_into_graveyard_this_turn => [column(Card, card::PUT_INTO_GRAVEYARD_THIS_TURN)],
-        discarded_this_turn => [Excluded("v11 policy inputs are frozen")],
-        drawn_this_turn => [Excluded("v11 policy inputs are frozen")],
-        counters => [FactOccurrence(FactKind::Counter)],
-        chosen_creature_type => [FactOccurrence(FactKind::ChosenSubtype)],
-        colors => [FactOccurrence(FactKind::EffectiveColor)],
-        color_sources => [Excluded("Inspect labels for the effective colors already encoded")],
-    }));
-    fields.extend(encoding!(CastPermissionData {
-        player_id => [Columns(Card, card::PERMISSION, 2)],
-        cost => [Columns(Card, card::PERMISSION_HAS_COST, 2)],
-        this_turn => [column(Card, card::PERMISSION_THIS_TURN)],
-        own_turn_only => [column(Card, card::PERMISSION_OWN_TURN_ONLY)],
-        after_turn => [column(Card, card::PERMISSION_NOT_YET)],
-        source_permanent_id => [column(Card, card::PERMISSION_HAS_SOURCE)],
-        flash => [column(Card, card::PERMISSION_FLASH)],
-        any_mana => [column(Card, card::PERMISSION_ANY_MANA)],
-        any_color => [Excluded("v11 policy inputs are frozen")],
-        waterbend => [column(Card, card::PERMISSION_WATERBEND)],
-        flashback => [FactOccurrence(FactKind::EffectProgram)],
-        follows_source_controller => [FactOccurrence(FactKind::EffectProgram)],
-        harmonize => [FactOccurrence(FactKind::EffectProgram)],
-        on_adventure => [FactOccurrence(FactKind::EffectProgram)],
-        prepared => [FactOccurrence(FactKind::EffectProgram)],
-        face_down => [FactOccurrence(FactKind::EffectProgram)],
-        play_lands => [FactOccurrence(FactKind::EffectProgram)],
-        pay_life => [FactOccurrence(FactKind::EffectProgram)],
-        put_lore_counter_on_source => [FactOccurrence(FactKind::EffectProgram)],
-        until_your_next_end_step => [FactOccurrence(FactKind::EffectProgram)],
-        one_of => [FactOccurrence(FactKind::EffectProgram)],
-        condition => [FactOccurrence(FactKind::EffectProgram)],
-        foretold => [column(Card, card::PERMISSION_FORETOLD)],
-        plotted => [Excluded("v11 policy inputs are frozen")],
-        through_next_turn => [column(Card, card::PERMISSION_THROUGH_NEXT_TURN)],
-        cost_increase => [FactOccurrence(FactKind::EffectProgram)],
-        lands_enter_tapped => [FactOccurrence(FactKind::EffectProgram)],
-        warped => [FactOccurrence(FactKind::EffectProgram)],
-    }));
-    fields.extend(encoding!(PooledManaClassData {
-        combat => [FactOccurrence(FactKind::EffectProgram)],
-        expiry => [FactOccurrence(FactKind::EffectProgram)],
-        restriction => [FactOccurrence(FactKind::EffectProgram)],
-        effect => [FactOccurrence(FactKind::EffectProgram)],
-        mana => [
-            FactOccurrence(FactKind::EffectProgram),
-            Columns(Player, player::MANA_WHITE, 6),
-        ],
-        program => [FactOccurrence(FactKind::EffectProgram)],
-    }));
-    fields.extend(encoding!(RestrictedManaData {
-        spells => [Columns(Player, player::RESTRICTED_LESSON_WHITE, 18)],
-        abilities => [Columns(Player, player::RESTRICTED_LESSON_WHITE, 18)],
-        except_nonartifact_spells => [Columns(PlayerTurnState, turn_state::NONARTIFACT_MANA_WHITE, 6)],
-        mana => [
-            Columns(Player, player::RESTRICTED_LESSON_WHITE, 18),
-            Columns(Player, player::LESSON_MANA_WHITE, 6),
-            Columns(PlayerTurnState, turn_state::NONARTIFACT_MANA_WHITE, 6),
-        ],
-    }));
-    fields.extend(encoding!(CardTypeData {
-        is_castable => [Definition],
-        is_permanent => [Definition],
-        is_non_land_permanent => [Definition],
-        is_non_creature_permanent => [Definition],
-        is_spell => [Definition],
-        is_creature => [
-            column(Card, card::IS_CREATURE),
-            column(Permanent, permanent::IS_CREATURE),
-            column(Stack, stack::IS_CREATURE),
-        ],
-        is_land => [
-            column(Card, card::IS_LAND),
-            column(Permanent, permanent::IS_LAND),
-            column(Stack, stack::IS_LAND),
-        ],
-        is_planeswalker => [
-            column(Card, card::IS_PLANESWALKER),
-            column(Permanent, permanent::IS_PLANESWALKER),
-            column(Stack, stack::IS_PLANESWALKER),
-        ],
-        is_enchantment => [
-            column(Card, card::IS_ENCHANTMENT),
-            column(Permanent, permanent::IS_ENCHANTMENT),
-            column(Stack, stack::IS_ENCHANTMENT),
-        ],
-        is_artifact => [
-            column(Card, card::IS_ARTIFACT),
-            column(Permanent, permanent::IS_ARTIFACT),
-            column(Stack, stack::IS_ARTIFACT),
-        ],
-        is_kindred => [Definition],
-        is_battle => [
-            column(Card, card::IS_BATTLE),
-            column(Permanent, permanent::IS_BATTLE),
-            column(Stack, stack::IS_BATTLE),
-        ],
-    }));
-    fields.extend(encoding!(SideboardCardData {
-        candidate_id => [Identity, column(Card, card::OUTSIDE)],
-        owner_id => [column(Card, card::IS_MINE)],
-        registry_key => [Rows("semantic_cards")],
-        name => [Definition],
-        text_box => [Definition],
-    }));
-    fields.extend(encoding!(PermanentData {
-        chosen => [Fact(FactKind::ChosenColor), Fact(FactKind::ChosenSubtype), Fact(FactKind::ChosenName), Fact(FactKind::ChosenOpponent), Fact(FactKind::ChosenParity)],
-        front_mana_value => [column(Permanent, permanent::MANA_VALUE)],
-        back_face_up => [column(Permanent, permanent::DOUBLE_FACED_ORIENTATION)],
-        colors => [Fact(FactKind::EffectiveColor)],
-        color_sources => [Excluded("Inspect labels for the effective colors already encoded")],
-        keyword_counter_timestamps => [Fact(FactKind::KeywordCounterTimestamp)],
-        transforms => [Fact(FactKind::Transforms)],
-        id => [Identity],
-        registry_key => [Join(Permanent, permanent::DEFINITION)],
-        controller_id => [column(Permanent, permanent::IS_MINE), Side],
-        tapped => [column(Permanent, permanent::TAPPED)],
-        damage => [column(Permanent, permanent::DAMAGE)],
-        is_summoning_sick => [column(Permanent, permanent::SUMMONING_SICK)],
-        plus1_counters => [column(Permanent, permanent::PLUS_ONE_COUNTERS), Rows("Counter fact rows")],
-        cant_be_blocked_this_turn => [column(Permanent, permanent::CANT_BE_BLOCKED_THIS_TURN)],
-        is_animated => [column(Permanent, permanent::ANIMATED)],
-        has_exile_link => [column(Permanent, permanent::HAS_EXILE_LINK)],
-        exile_if_dies_this_turn => [column(Permanent, permanent::EXILE_IF_DIES_THIS_TURN)],
-        blocked => [column(Permanent, permanent::BLOCKED)],
-        entry_controller_id => [column(Permanent, permanent::CONTROL_DIFFERS_FROM_ENTRY)],
-        first_strike_participant => [column(Permanent, permanent::FIRST_STRIKE_PARTICIPANT)],
-        dealt_combat_damage => [column(Permanent, permanent::DEALT_COMBAT_DAMAGE)],
-        attacking => [column(Permanent, permanent::ATTACKING)],
-        exhausted_abilities => [column(Permanent, permanent::EXHAUSTED_ABILITIES)],
-        power_up_activations => [Excluded("v11 policy inputs are frozen")],
-        phased_out => [Excluded("v11 policy inputs are frozen")],
-        designations => [Excluded("v11 policy inputs are frozen")],
-        class_level => [Excluded("v11 policy inputs are frozen")],
-        chosen_modes => [Excluded("v11 policy inputs are frozen")],
-        loyalty_activated_this_turn => [column(Permanent, permanent::LOYALTY_ACTIVATED_THIS_TURN)],
-        once_each_turn_used => [column(Permanent, permanent::ONCE_EACH_TURN_USED)],
-        granted_firebending => [column(Permanent, permanent::GRANTED_FIREBENDING)],
-        temp_subtypes => [
-            column(Permanent, permanent::ADDED_AVATAR),
-            Fact(FactKind::AddedSubtype),
-            Columns(Facts, fact::ID_HIGH, 2),
-        ],
-        counters => [
-            Fact(FactKind::Counter),
-            Columns(Facts, fact::ID_HIGH, 2),
-            column(Facts, fact::VALUE),
-        ],
-        counters_put_this_turn => [Fact(FactKind::CounterPutThisTurn)],
-        opponent_counters_put_this_turn => [Excluded("v11 policy inputs are frozen")],
-        attached_to => [
-            Join(Permanent, permanent::ATTACHED_TO),
-            column(Permanent, permanent::ATTACHED_TO_ME),
-            column(Permanent, permanent::ATTACHED_TO_OPPONENT),
-        ],
-        name => [Fact(FactKind::SetName)],
-        creature_types => [Fact(FactKind::SetCreatureType)],
-        is_granted_land => [column(Permanent, permanent::GRANTED_LAND)],
-        attacked_permanent => [Join(Permanent, permanent::ATTACKED_PERMANENT)],
-        blocking => [Join(Permanent, permanent::BLOCKING)],
-        hexproof_from => [FactOccurrence(FactKind::EffectProgram)],
-        protection_from => [FactOccurrence(FactKind::EffectProgram)],
-        landwalk => [FactOccurrence(FactKind::EffectProgram)],
-        abilities_lost => [column(Permanent, permanent::ABILITIES_LOST)],
-        remaining_activated_abilities => [Encoded::Excluded("v11 policy inputs are frozen")],
-        granted_mana_abilities => [Encoded::Excluded("v11 policy inputs are frozen")],
-        remaining_activations => [Encoded::Excluded("typed source of remaining_activated_abilities for the built-in heuristic")],
-        granted_mana_activations => [Encoded::Excluded("typed source of granted_mana_abilities for the built-in heuristic")],
-        face_down => [column(Permanent, permanent::FACE_DOWN)],
-        attacked_this_turn => [column(Permanent, permanent::ATTACKED_THIS_TURN)],
-        kicked => [column(Permanent, permanent::KICKED)],
-        cast_with => [Excluded("v11 policy inputs are frozen")],
-        entered_this_turn => [column(Permanent, permanent::ENTERED_THIS_TURN)],
-        dealt_damage_this_turn => [column(Permanent, permanent::DEALT_DAMAGE_THIS_TURN)],
-        has_dealt_damage => [Excluded("v11 policy inputs are frozen")],
-        has_dealt_damage_this_turn => [Excluded("v11 policy inputs are frozen")],
-        tapped_this_turn => [Excluded("v11 policy inputs are frozen")],
-        combat_damage_to_players => [column(Permanent, permanent::COMBAT_DAMAGE_TO_ME), column(Permanent, permanent::COMBAT_DAMAGE_TO_OPPONENT)],
-        damaged_permanents => [Rows("Damage source and recipient relation")],
-        crewed_vehicles => [Rows("Crewer and crewed Vehicle relation")],
-        chosen_permanents => [Rows("Chooser and chosen permanent relation")],
-        ability_resolutions => [Fact(FactKind::AbilityResolution)],
-        activation_resolutions => [Encoded::Excluded("v11 policy inputs are frozen")],
-        used_abilities => [Fact(FactKind::UsedAbility)],
-        effects => [Rows("shared-effect rows, ContinuousEffectData below")],
-        timestamp => [column(Permanent, permanent::TIMESTAMP)],
-        copy => [Fact(FactKind::Copy)],
-        object_id => [Identity],
-        owner_id => [Side],
-        is_token => [column(Permanent, permanent::IS_TOKEN)],
-        characteristics => [Rows("CharacteristicsData below")],
-    }));
-    fields.extend(encoding!(CopyData {
-        registry_key => [Join(Facts, fact::SOURCE_DEFINITION)],
-        name => [Definition],
-        exceptions => [Fact(FactKind::CopyException)],
-    }));
-    fields.extend(encoding!(ContinuousEffectData {
-        program => [Fact(FactKind::EffectProgram)],
-        description => [Definition],
-        modification => [
-            Rows("effects columns 0-1; a copy exception's fact id"),
-            Columns(Facts, fact::ID_HIGH, 2),
-        ],
-        power => [column(Facts, fact::VALUE)],
-        toughness => [column(Facts, fact::VALUE + 1)],
-        amount => [column(Facts, fact::VALUE)],
-        keywords => [Columns(Facts, fact::DETAIL_HIGH, 2)],
-        subtypes => [Columns(Facts, fact::DETAIL_HIGH, 2)],
-        color => [Columns(Facts, fact::DETAIL_HIGH, 2)],
-        duration => [column(Facts, fact::DURATION)],
-        source_registry_key => [Join(Facts, fact::SOURCE_DEFINITION)],
-        source_name => [Definition],
-        timestamp => [column(Facts, fact::TIMESTAMP)],
-    }));
-    fields.extend(encoding!(StackObjectData {
-        combat_damage_to_players => [column(Stack, stack::COMBAT_DAMAGE_TO_ME), column(Stack, stack::COMBAT_DAMAGE_TO_OPPONENT)],
-        mana_spent => [column(Stack, stack::MANA_SPENT)],
-        source_power => [column(Stack, stack::SOURCE_POWER)],
-        paid_amount => [column(Stack, stack::PAID_AMOUNT)],
-        ability_resolutions => [column(Stack, stack::ABILITY_RESOLUTIONS)],
-        description => [Definition],
-        stack_object_id => [Identity, Rows("relations")],
-        kind => [Columns(Stack, stack::SPELL, 3), column(Relation, relation::FRAME_KIND)],
-        controller_id => [column(Stack, stack::IS_MINE), column(Relation, relation::CONTROLLER)],
-        source_card_registry_key => [
-            Join(Stack, stack::DEFINITION),
-            Join(Relation, relation::SOURCE_DEFINITION),
-        ],
-        source_permanent_id => [Join(Stack, stack::SOURCE), Join(Relation, relation::SOURCE)],
-        chosen_mode => [column(Stack, stack::MODE), column(Relation, relation::MODE)],
-        ability_index => [column(Stack, stack::ABILITY), column(Relation, relation::ABILITY)],
-        targets => [Rows("relations")],
-        x => [Columns(Stack, stack::HAS_X, 2), column(Relation, relation::X)],
-        granted_keywords => [
-            Columns(Stack, stack::FLYING, KEYWORD_COUNT),
-            Columns(Relation, relation::FLYING, KEYWORD_COUNT),
-        ],
-        kicked => [column(Stack, stack::KICKED), column(Relation, relation::KICKED)],
-        cast_with => [Excluded("v11 policy inputs are frozen")],
-        sneak_defender => [Join(Stack, stack::SNEAK_DEFENDER)],
-        from_prepared => [column(Stack, stack::FROM_PREPARED)],
-        flash_cleanup_sacrifice => [Excluded("the Scene spell program carries the cleanup consequence")],
-        flashback => [column(Stack, stack::FLASHBACK)],
-        chosen_creature_type => [FactOccurrence(FactKind::ChosenSubtype)],
-        colors => [FactOccurrence(FactKind::EffectiveColor)],
-        color_sources => [Excluded("Inspect labels for the effective colors already encoded")],
-        spell => [Identity, Rows("SpellData below")],
-    }));
-    fields.extend(encoding!(SpellData {
-        object_id => [Identity],
-        owner_id => [Side],
-        registry_key => [Join(Stack, stack::DEFINITION)],
-        is_copy => [column(Stack, stack::IS_COPY)],
-        cast_from_graveyard => [column(Stack, stack::CAST_FROM_GRAVEYARD)],
-        has_announced_x => [column(Stack, stack::HAS_X)],
-        effective_mana_value => [column(Stack, stack::EFFECTIVE_MANA_VALUE)],
-        characteristics => [Rows("CharacteristicsData below")],
-    }));
-    fields.extend(encoding!(StackTargetData {
-        kind => [column(Relation, relation::REFERENCE_PLAYER), Join(Relation, relation::REFERENCE)],
-        player_id => [column(Relation, relation::REFERENCE_PLAYER)],
-        permanent_id => [Join(Relation, relation::REFERENCE)],
-        stack_object_id => [Join(Relation, relation::REFERENCE)],
-        card_id => [Join(Relation, relation::REFERENCE)],
-    }));
-    fields.extend(encoding!(ContinuationFrame {
-        effect_execution => [FactOccurrence(FactKind::ContinuationProgram)],
-        effect_execution_references => [Rows("v8 effect execution reference slots, relation kind 10")],
-        effect_execution_description => [Definition],
-        effect_execution_summary => [Definition],
-        program => [Fact(FactKind::ContinuationProgram)],
-        program_description => [Definition],
-        remembered => [Rows("v5 captured object reference relations, kind 8")],
-        inherited_from => [Rows("v5 inherited-ability definition relation, kind 7")],
-        attackers => [Fact(FactKind::CombatRestriction)],
-        trigger_damage => [Rows("ContinuationProgram effect execution, trigger damage")],
-        source_transforms => [Rows("Transforms fact rows, id = frame index + 1")],
-        kind => [column(Relation, relation::FRAME_KIND)],
-        decision => [column(Relation, relation::DECISION)],
-        parent => [column(Relation, relation::PARENT)],
-        controller => [column(Relation, relation::CONTROLLER)],
-        source => [Join(Relation, relation::SOURCE_DEFINITION), Join(Relation, relation::SOURCE)],
-        mode => [column(Relation, relation::MODE)],
-        ability => [column(Relation, relation::ABILITY)],
-        kicked => [column(Relation, relation::KICKED)],
-        spell_profile => [column(Relation, relation::SPELL_PROFILE)],
-        active_clause => [column(Relation, relation::ACTIVE_CLAUSE)],
-        targets => [column(Relation, relation::KIND), column(Relation, relation::ORDINAL)],
-        context => [column(Relation, relation::KIND)],
-        sacrifice => [column(Relation, relation::KIND)],
-        cost => [column(Relation, relation::HAS_COST), Columns(Relation, relation::MANA_WHITE, 7)],
-        hybrid => [Columns(Relation, relation::HYBRID_FIRST, 2)],
-        phyrexian => [Rows("kind 5 payment pip with its color and a zero second option")],
-        phyrexian_any => [Rows("kind 5 payment pip with both options encoded as zero")],
-        any_mana => [Excluded("Scene and typed continuation carry the relaxed pip subset")],
-        mana_remaining => [column(Relation, relation::MANA_REMAINING)],
-        lesson => [column(Relation, relation::RESTRICTED)],
-        waterbend => [column(Relation, relation::WATERBEND)],
-        can_decline => [column(Relation, relation::CAN_DECLINE)],
-        mana_outputs => [column(Relation, relation::MODE), Columns(Relation, relation::MANA_WHITE, 6), column(Relation, relation::RESTRICTED)],
-        triggering_amount => [Fact(FactKind::TriggeringAmount)],
-        resolutions_this_turn => [column(Relation, relation::RESOLUTIONS_THIS_TURN)],
-        x => [column(Relation, relation::X)],
-        division_remaining => [column(Relation, relation::DIVISION)],
-        granted_keywords => [Columns(Relation, relation::FLYING, KEYWORD_COUNT)],
-        this_turn => [column(Relation, relation::THIS_TURN)],
-        until_next_turn => [column(Relation, relation::UNTIL_NEXT_TURN)],
-        delayed_frequency => [Rows("v5/v6 delayed frequency relation kind 9, code in column 28")],
-    }));
-    fields.extend(encoding!(ClauseTarget {
-        reference => [Rows("VisibleReference below")],
-        clause => [column(Relation, relation::CLAUSE)],
-        legal_at_resolution_start => [column(Relation, relation::LEGAL_AT_RESOLUTION_START)],
-        division => [column(Relation, relation::DIVISION)],
-    }));
-    fields.extend(encoding!(VisibleReference {
-        object => [Join(Relation, relation::REFERENCE)],
-        definition => [Join(Relation, relation::REFERENCE_DEFINITION)],
-        player => [column(Relation, relation::REFERENCE_PLAYER)],
-    }));
-    fields.extend(encoding!(ManaOutput {
-        mode => [column(Relation, relation::MODE)],
-        mana => [Columns(Relation, relation::MANA_WHITE, 6)],
-        lesson => [Columns(Relation, relation::MANA_WHITE, 6), column(Relation, relation::RESTRICTED)],
-    }));
-    fields.extend(encoding!(ActionSpaceData {
-        action_space_type => [Excluded("implied by the offered action types")],
-        actions => [Rows("actions")],
-        focus => [Rows("action_focus")],
-    }));
-    fields.extend(encoding!(ActionOption {
-        description => [Excluded("text for the selectors encoded beside it")],
-        action_type => [Columns(Action, action::PLAY_LAND, 17)],
-        focus => [Rows("action_focus")],
-        declared => [column(Action, action::DECLARED)],
-        mode_index => [column(Action, action::MODE), column(Action, action::X)],
-        name_definition => [Rows("name_candidates columns 0-1")],
-        name_index => [Rows("name_candidates columns 0-1")],
-        name_group => [Rows("name_candidates columns 2-3")],
-        name_group_artifact_only => [Rows("name_candidates column 4")],
-        ability_index => [column(Action, action::ABILITY)],
-        continuation_index => [column(Action, action::CONTINUATION)],
-        pays_directly => [column(Action, action::PAYS_DIRECTLY)],
-        is_mana_ability => [Excluded("implied by action_type/pays_directly and the permanent's activated ability definition")],
-        spell_profile => [column(Action, action::SPELL_PROFILE)],
-        route_mana_value => [column(Action, action::HAS_ROUTE_COST), column(Action, action::ROUTE_MANA_VALUE)],
-        quota_type => [column(Action, action::QUOTA_TYPE)],
-        play_route => [column(Action, action::PLAY_ROUTE)],
-        announces_x => [column(Action, action::HAS_X)],
-        division_amount => [column(Action, action::DIVISION)],
-    }));
-    fields.extend(encoding!(EventData {
-        event_type => [Rows("events")],
-        source_kind => [Rows("events")],
-        source_id => [Rows("events")],
-        target_kind => [Rows("events")],
-        target_id => [Rows("events")],
-        amount => [Rows("events")],
-        controller_id => [Rows("events")],
-        from_zone => [Excluded(HISTORY)],
-        to_zone => [Excluded(HISTORY)],
-        source_incarnation => [Excluded(HISTORY)],
-        target_incarnation => [Excluded(HISTORY)],
-    }));
-    fields
-}
-
-/// Structural fact columns: the object join and the row kind.
-const FACT_STRUCTURE: [usize; 2] = [fact::OBJECT, fact::KIND];
-
-/// Structural relation columns: row kind, frame index and reference ordinal.
-const RELATION_STRUCTURE: [usize; 3] = [relation::KIND, relation::FRAME, relation::ORDINAL];
-
-#[test]
-fn every_observed_field_names_its_encoding_and_every_column_is_claimed() {
-    let mut claimed: BTreeSet<(Buffer, usize)> = BTreeSet::new();
-    let mut fact_kinds: BTreeSet<u8> = BTreeSet::new();
-    for (field, encodings) in guard() {
-        for encoded in encodings {
-            let (buffer, start, len) = match encoded {
-                Encoded::Fact(kind) => {
-                    assert_eq!(fact_field(kind), field, "{kind:?} states another field");
-                    fact_kinds.insert(kind as u8);
-                    continue;
-                }
-                Encoded::FactOccurrence(kind) => {
-                    assert_ne!(fact_field(kind), field, "{kind:?} is this field's own");
-                    continue;
-                }
-                Encoded::Columns(buffer, start, len) => (buffer, start, len),
-                Encoded::Join(buffer, index) => (buffer, index, 1),
-                Encoded::Rows(reason) | Encoded::Excluded(reason) => {
-                    assert!(!reason.is_empty(), "{field}: name its rows or reason");
-                    continue;
-                }
-                Encoded::Definition | Encoded::Side | Encoded::Identity => continue,
-            };
-            assert!(len > 0, "{field}: empty column run");
-            for index in start..start + len {
-                assert!(
-                    index < buffer.width() && Some(index) != buffer.validity(),
-                    "{field}: {buffer:?} column {index} is not a feature column"
-                );
-                claimed.insert((buffer, index));
-            }
-        }
-    }
-    for keyword in Keyword::ALL {
-        let Some((object, permanent)) = keyword_columns(keyword) else {
-            continue;
-        };
-        for (buffer, index) in [(Buffer::Card, object), (Buffer::Permanent, permanent)] {
-            assert!(
-                index < buffer.width() && Some(index) != buffer.validity(),
-                "{keyword:?}: {buffer:?} {index}"
-            );
-            claimed.insert((buffer, index));
-        }
-    }
-    for offset in 0..KEYWORD_COUNT {
-        claimed.insert((Buffer::Relation, relation::FLYING + offset));
-    }
-    assert_eq!(
-        fact_kinds,
-        FactKind::ALL.iter().map(|kind| *kind as u8).collect(),
-        "every fact kind is claimed by the field it states"
-    );
-    for index in FACT_STRUCTURE {
-        claimed.insert((Buffer::Facts, index));
-    }
-    for index in RELATION_STRUCTURE {
-        claimed.insert((Buffer::Relation, index));
-    }
-    for buffer in [
-        Buffer::Player,
-        Buffer::Card,
-        Buffer::Permanent,
-        Buffer::Relation,
-        Buffer::Action,
-        Buffer::Facts,
-        Buffer::PlayerTurnState,
-        Buffer::CardTurnState,
-        Buffer::Stack,
-    ] {
-        for index in (0..buffer.width()).filter(|i| Some(*i) != buffer.validity()) {
-            assert!(
-                claimed.contains(&(buffer, index)),
-                "{buffer:?} column {index} encodes no listed field"
-            );
-        }
     }
 }
 
@@ -5482,17 +4523,17 @@ fn card_rows_off_the_battlefield_read_the_printed_card() {
 fn a_nonlegendary_record_clears_the_legend_rule_and_legendary_flag_together() {
     let mut s = ur_lessons_setup();
     let first = put_onto_battlefield(&mut s, 0, "Gran-Gran");
-    let (observation, encoded) = observe(s.game(), 0);
-    assert_eq!(
-        battlefield_row(s.game(), &observation, &encoded, first)[permanent::IS_LEGENDARY],
-        1.0
+    assert!(
+        visible_permanent(s.game(), &observe(&s, 0), first)
+            .characteristics
+            .is_legendary
     );
     until_end_of_turn(&mut s, first, Modification::Nonlegendary);
     assert!(!s.game().characteristics(first).is_legendary);
-    let (observation, encoded) = observe(s.game(), 0);
-    assert_eq!(
-        battlefield_row(s.game(), &observation, &encoded, first)[permanent::IS_LEGENDARY],
-        0.0
+    assert!(
+        !visible_permanent(s.game(), &observe(&s, 0), first)
+            .characteristics
+            .is_legendary
     );
     let second = put_onto_battlefield(&mut s, 0, "Gran-Gran");
     s.pass_priority();
@@ -5505,133 +4546,6 @@ fn a_nonlegendary_record_clears_the_legend_rule_and_legendary_flag_together() {
 // ---------------------------------------------------------------------------
 // Directed states
 // ---------------------------------------------------------------------------
-
-fn encoded(s: &Scenario, viewer: usize) -> InputRows {
-    let observation = Observation::for_player(s.game(), PlayerId(viewer));
-    InputRows::read(&observation, &ObservationEncoderConfig::default()).expect("encodes")
-}
-
-/// `viewer`'s encoding and its shared-effect header row for the modification
-/// `name`.
-fn effect_row(s: &Scenario, viewer: usize, name: &str) -> (InputRows, Vec<f32>) {
-    let encoded = encoded(s, viewer);
-    let id = id_columns(name_value(name));
-    let row = encoded
-        .rows("effects")
-        .into_iter()
-        .find(|row| row[17] == 1.0 && row[..2] == id)
-        .unwrap_or_else(|| panic!("no shared effect {name}"))
-        .to_vec();
-    (encoded, row)
-}
-
-/// The object, relation, action and event cells by table and seat; fact and
-/// shared-effect rows are compared separately.
-fn flat(encoded: &InputRows) -> Vec<Vec<f32>> {
-    [
-        "relations",
-        "semantic_cards",
-        "known_hand",
-        "known_library",
-        "agent_player",
-        "opponent_player",
-        "agent_cards",
-        "opponent_cards",
-        "agent_permanents",
-        "opponent_permanents",
-        "actions",
-        "events",
-        "action_focus",
-    ]
-    .into_iter()
-    .flat_map(|table| (0..2).map(move |seat| encoded.seat(table, seat).concat()))
-    .collect()
-}
-
-/// Cells that differ between two [`flat`] encodings, reading a row one
-/// encoding lacks as zeros.
-fn differing_cells(before: &[Vec<f32>], after: &[Vec<f32>]) -> usize {
-    before
-        .iter()
-        .zip(after)
-        .map(|(before, after)| {
-            (0..before.len().max(after.len()))
-                .filter(|&i| before.get(i).unwrap_or(&0.0) != after.get(i).unwrap_or(&0.0))
-                .count()
-        })
-        .sum()
-}
-
-/// `(side, row)` of a permanent in `viewer`'s observation; side 0 is the agent.
-fn permanent_row_of(s: &Scenario, viewer: usize, id: PermanentId) -> (usize, usize) {
-    let observed = s.game().state.permanents[id].as_ref().unwrap().id.0 as i32;
-    let observation = Observation::for_player(s.game(), PlayerId(viewer));
-    let found = [
-        &observation.agent_permanents,
-        &observation.opponent_permanents,
-    ]
-    .into_iter()
-    .enumerate()
-    .find_map(|(side, rows)| {
-        rows.iter()
-            .position(|p| p.id == observed)
-            .map(|row| (side, row))
-    })
-    .expect("permanent observed");
-    found
-}
-
-fn permanent_value(s: &Scenario, viewer: usize, id: PermanentId, column: usize) -> f32 {
-    let (side, row) = permanent_row_of(s, viewer, id);
-    let encoded = encoded(s, viewer);
-    let table = if side == 0 {
-        "agent_permanents"
-    } else {
-        "opponent_permanents"
-    };
-    encoded.row(table, row)[column]
-}
-
-/// Object index of a permanent row, as action focus and joins use it.
-fn object_index(s: &Scenario, viewer: usize, id: PermanentId) -> usize {
-    let defaults = ObservationEncoderConfig::default();
-    let (side, row) = permanent_row_of(s, viewer, id);
-    2 + 2 * defaults.layout.limits.cards_per_player
-        + side * defaults.layout.limits.permanents_per_player
-        + row
-}
-
-/// Two states that differ exactly at `column` of `id`.
-fn assert_column_alone_sees(
-    baseline: &Scenario,
-    changed: &Scenario,
-    viewer: usize,
-    id: PermanentId,
-    column: usize,
-) {
-    assert_column_sees(baseline, changed, viewer, id, column, 1);
-}
-
-/// As [`assert_column_alone_sees`], when the change also shows in other columns.
-fn assert_column_sees(
-    baseline: &Scenario,
-    changed: &Scenario,
-    viewer: usize,
-    id: PermanentId,
-    column: usize,
-    differences: usize,
-) {
-    let (before, after) = (
-        permanent_value(baseline, viewer, id, column),
-        permanent_value(changed, viewer, id, column),
-    );
-    assert_ne!(before, after, "column {column} misses the change");
-    let differing = differing_cells(
-        &flat(&encoded(baseline, viewer)),
-        &flat(&encoded(changed, viewer)),
-    );
-    assert_eq!(differing, differences, "columns that differ");
-}
 
 /// Record a continuous effect on `affected`, as a resolving spell would.
 fn apply(s: &mut Scenario, affected: Affected, modification: Modification) {
@@ -5648,35 +4562,8 @@ fn on_permanent(s: &Scenario, id: PermanentId) -> Affected {
     s.game().affected_permanent(id).expect("on the battlefield")
 }
 
-/// `viewer`'s fact rows about the object at `object_index`.
-fn facts_about(s: &Scenario, viewer: usize, object_index: usize) -> Vec<Vec<f32>> {
-    encoded(s, viewer)
-        .seat("facts", 0)
-        .iter()
-        .filter(|row| row[fact::VALID] == 1.0 && row[fact::OBJECT] == (object_index + 1) as f32)
-        .cloned()
-        .collect()
-}
-
-/// A vocabulary id in fact-row form (16-bit halves).
-fn id_columns(id: i32) -> [f32; 2] {
-    let id = id as u32;
-    [(id >> 16) as f32, (id & 0xffff) as f32]
-}
-
-/// The fact row of `kind` naming `id` among `rows`.
-fn fact_row(rows: &[Vec<f32>], kind: FactKind, id: i32) -> Vec<f32> {
-    rows.iter()
-        .find(|row| {
-            row[fact::KIND] == kind as u8 as f32
-                && row[fact::ID_HIGH..fact::ID_HIGH + 2] == id_columns(id)
-        })
-        .unwrap_or_else(|| panic!("no {kind:?} fact {id}: {rows:?}"))
-        .clone()
-}
-
 #[test]
-fn qualified_abilities_and_player_hexproof_reach_policy_rows() {
+fn qualified_abilities_and_player_hexproof_reach_both_viewers() {
     let mut s = five_color_setup(&[
         "Knight of Grace",
         "Progenitus",
@@ -5688,60 +4575,22 @@ fn qualified_abilities_and_player_hexproof_reach_policy_rows() {
     let katilda = s.force_permanent_on_battlefield(0, "Katilda, Dawnhart Martyr");
     s.force_permanent_on_battlefield(1, "Crystal Barricade");
     for viewer in 0..2 {
-        let observation = encoded(&s, viewer);
+        let view = observe(&s, viewer);
+        assert_eq!(view.agent.hexproof, viewer == 1);
+        assert_eq!(view.opponent.hexproof, viewer == 0);
         assert_eq!(
-            observation.row("agent_player", 0)[player::HEXPROOF],
-            viewer as f32
+            visible_permanent(s.game(), &view, knight).hexproof_from,
+            ["black"]
         );
         assert_eq!(
-            observation.row("opponent_player", 0)[player::HEXPROOF],
-            (1 - viewer) as f32
+            visible_permanent(s.game(), &view, hydra).protection_from,
+            ["everything"]
         );
-        // A subtype quality is a catalog string token; the others are variants.
-        for (permanent, ability, quality, kind) in [
-            (
-                knight,
-                "StaticAbility::HexproofFrom",
-                "Color::Black",
-                TokenKind::Variant,
-            ),
-            (
-                hydra,
-                "StaticAbility::Protection",
-                "SourceQuality::Everything",
-                TokenKind::Variant,
-            ),
-            (
-                katilda,
-                "StaticAbility::Protection",
-                "Vampire",
-                TokenKind::Text,
-            ),
-        ] {
-            let rows = facts_about(&s, viewer, object_index(&s, viewer, permanent));
-            let row = fact_row(&rows, FactKind::EffectProgram, name_value(ability));
-            assert_eq!(
-                row[fact::DETAIL_HIGH..fact::DETAIL_HIGH + 2],
-                id_columns(name_value(quality))
-            );
-            assert_eq!(row[fact::VALUE], kind as u16 as f32);
-        }
+        assert_eq!(
+            visible_permanent(s.game(), &view, katilda).protection_from,
+            ["Vampire"]
+        );
     }
-}
-
-/// Two states only the fact rows tell apart: every object, relation, action
-/// and event buffer is equal.
-fn assert_facts_alone_see(baseline: &Scenario, changed: &Scenario, viewer: usize) {
-    assert_eq!(
-        flat(&encoded(baseline, viewer)),
-        flat(&encoded(changed, viewer)),
-        "a column tells the states apart"
-    );
-    assert_ne!(
-        encoded(baseline, viewer).seat("facts", 0),
-        encoded(changed, viewer).seat("facts", 0),
-        "the fact rows miss the change"
-    );
 }
 
 /// Gray Ogres for both players, tapped, in player 0's main phase.
@@ -5758,85 +4607,57 @@ fn poison_counters_join_the_affected_player_for_both_viewers() {
     s.game_mut().state.players[1]
         .counters
         .change(CounterKind::Poison, 8);
-    let token = name_value("CounterKind::poison");
     for viewer in [0, 1] {
-        let owner = 1 - viewer;
-        let row = fact_row(&facts_about(&s, viewer, owner), FactKind::Counter, token);
-        assert_eq!(row[fact::VALUE], 0.8);
-        assert!(facts_about(&s, viewer, 1 - owner)
-            .iter()
-            .all(|row| row[fact::ID_HIGH..fact::ID_HIGH + 2] != id_columns(token)));
+        let view = observe(&s, viewer);
+        for player in [&view.agent, &view.opponent] {
+            assert_eq!(
+                player.counters.get("poison").copied(),
+                (player.player_index == 1).then_some(8)
+            );
+        }
     }
 }
 
 #[test]
-fn each_counter_kind_reaches_a_fact_row() {
+fn every_counter_kind_is_visible_on_the_affected_permanent() {
     for kind in CounterKind::ALL {
-        let (mut baseline, ogre) = ogre_state();
-        let (mut changed, _) = ogre_state();
-        if let Some(keyword) = kind.keyword() {
-            // CR 122.1b: the counter grants its keyword, which the keyword
-            // columns see; grant it in both states so only the counter differs.
-            let grant = Modification::AddKeywords(Keywords::of(&[keyword]));
-            for s in [&mut baseline, &mut changed] {
-                let affected = on_permanent(s, ogre);
-                apply(s, affected, grant.clone());
-            }
-        }
-        changed.game_mut().state.permanents[ogre]
+        let (mut s, ogre) = ogre_state();
+        s.game_mut().state.permanents[ogre]
             .as_mut()
             .unwrap()
             .change_counters(kind, 1);
-        let index = object_index(&changed, 0, ogre);
-        let id = name_value(&format!("CounterKind::{}", kind.name()));
-        let row = fact_row(&facts_about(&changed, 0, index), FactKind::Counter, id);
-        assert_eq!(row[fact::VALUE], 0.1, "{kind:?}");
-        if matches!(
-            kind,
-            CounterKind::PlusOnePlusOne | CounterKind::MinusOneMinusOne
-        ) {
-            continue; // Columns see these counters and the power and toughness they change.
+        for viewer in [0, 1] {
+            let view = observe(&s, viewer);
+            let p = visible_permanent(s.game(), &view, ogre);
+            if kind == CounterKind::PlusOnePlusOne {
+                assert_eq!(p.plus1_counters, 1);
+            } else {
+                assert_eq!(p.counters.get(kind.name()), Some(&1), "{kind:?}");
+            }
+            if let Some(keyword) = kind.keyword() {
+                assert!(p.characteristics.keywords.has(keyword), "{kind:?}");
+            }
         }
-        assert_facts_alone_see(&baseline, &changed, 0);
     }
 }
 
 #[test]
-fn a_counter_put_this_turn_reaches_a_fact_row_the_prior_turn_does_not() {
-    let (baseline, ogre) = ogre_state();
-    let (mut changed, _) = ogre_state();
-    let object = changed.game().permanent_object(ogre).unwrap();
-    changed
-        .game_mut()
+fn a_counter_put_this_turn_records_which_player_put_it() {
+    let (mut s, ogre) = ogre_state();
+    let object = s.game().permanent_object(ogre).unwrap();
+    assert!(visible_permanent(s.game(), &observe(&s, 0), ogre)
+        .counters_put_this_turn
+        .is_empty());
+    s.game_mut()
         .state
         .turn
         .record_counter_put(object, PlayerId(1), CounterKind::Lore);
-    let index = object_index(&changed, 0, ogre);
-    let id = name_value(&format!("CounterKind::{}", CounterKind::Lore.name()));
-    let row = fact_row(
-        &facts_about(&changed, 0, index),
-        FactKind::CounterPutThisTurn,
-        id,
-    );
-    assert_eq!(row[fact::VALUE], 1.0);
-    assert!(
-        facts_about(&baseline, 0, object_index(&baseline, 0, ogre))
-            .iter()
-            .all(|row| row[fact::KIND] != FactKind::CounterPutThisTurn as u8 as f32),
-        "a counter from a prior turn leaves no row"
-    );
-    assert_facts_alone_see(&baseline, &changed, 0);
-}
-
-#[test]
-fn a_stunned_tapped_creature_differs_from_an_unstunned_one() {
-    let (baseline, ogre) = ogre_state();
-    let (mut stunned, _) = ogre_state();
-    stunned.game_mut().state.permanents[ogre]
-        .as_mut()
-        .unwrap()
-        .change_counters(CounterKind::Stun, 1);
-    assert_facts_alone_see(&baseline, &stunned, 0);
+    for viewer in [0, 1] {
+        let view = observe(&s, viewer);
+        let p = visible_permanent(s.game(), &view, ogre);
+        assert_eq!(p.counters_put_this_turn, ["lore"]);
+        assert!(p.opponent_counters_put_this_turn.is_empty());
+    }
 }
 
 fn equipped(on_first: bool) -> (Scenario, PermanentId, [PermanentId; 2]) {
@@ -5869,35 +4690,34 @@ fn cursed(seat: usize) -> (Scenario, PermanentId) {
 
 #[test]
 fn a_curse_on_the_viewer_differs_from_a_curse_on_the_opponent() {
-    let (on_me, curse) = cursed(0);
-    let (on_opponent, _) = cursed(1);
-    for (s, me, opponent) in [(&on_me, 1.0, 0.0), (&on_opponent, 0.0, 1.0)] {
-        assert_eq!(permanent_value(s, 0, curse, permanent::ATTACHED_TO_ME), me);
-        assert_eq!(
-            permanent_value(s, 0, curse, permanent::ATTACHED_TO_OPPONENT),
-            opponent
-        );
-        // The opponent's view mirrors it.
-        assert_eq!(
-            permanent_value(s, 1, curse, permanent::ATTACHED_TO_ME),
-            opponent
-        );
+    for seat in [0, 1] {
+        let (s, curse) = cursed(seat);
+        for viewer in [0, 1] {
+            let view = observe(&s, viewer);
+            let target = if seat == viewer {
+                &view.agent
+            } else {
+                &view.opponent
+            };
+            assert_eq!(
+                visible_permanent(s.game(), &view, curse).attached_to,
+                Some(target.id)
+            );
+        }
     }
 }
 
 #[test]
 fn equipment_on_one_creature_differs_from_equipment_on_another() {
-    let (on_first, boomerang, [first, second]) = equipped(true);
-    let (on_second, ..) = equipped(false);
-    assert_eq!(
-        permanent_value(&on_first, 0, boomerang, permanent::ATTACHED_TO),
-        (object_index(&on_first, 0, first) + 1) as f32
-    );
-    assert_eq!(
-        permanent_value(&on_second, 0, boomerang, permanent::ATTACHED_TO),
-        (object_index(&on_second, 0, second) + 1) as f32
-    );
-    assert_column_alone_sees(&on_first, &on_second, 0, boomerang, permanent::ATTACHED_TO);
+    for first in [true, false] {
+        let (s, boomerang, creatures) = equipped(first);
+        let view = observe(&s, 0);
+        let target = creatures[usize::from(!first)];
+        assert_eq!(
+            visible_permanent(s.game(), &view, boomerang).attached_to,
+            Some(visible_permanent(s.game(), &view, target).id)
+        );
+    }
 }
 
 fn united_front_with_x(x: usize) -> Scenario {
@@ -5913,37 +4733,28 @@ fn united_front_with_x(x: usize) -> Scenario {
 fn stack_x_one_and_three_differ() {
     let one = united_front_with_x(1);
     let three = united_front_with_x(3);
-    let x = |s: &Scenario| encoded(s, 0).row("relations", 0)[relation::X];
-    assert_eq!((x(&one), x(&three)), (1.0, 3.0), "the stack frame is row 0");
-    // The opponent sees the announced X of a spell on the stack too.
-    let opponent_x = |s: &Scenario| encoded(s, 1).row("relations", 0)[relation::X];
-    assert_eq!((opponent_x(&one), opponent_x(&three)), (1.0, 3.0));
+    for viewer in [0, 1] {
+        let x = |s: &Scenario| observe(s, viewer).stack_objects[0].x;
+        assert_eq!((x(&one), x(&three)), (1, 3));
+    }
 }
 
-/// Announcing X offers numbers, not options: each offer names its value in
-/// the action row's `has_x`/`x`, as the stack row does once it is cast.
 #[test]
 fn announced_x_offers_carry_their_value() {
     let mut s = five_color_setup(&["United Front", "Gray Ogre"]);
     s.set_player_mana_pool(0, "3WW");
-    let priority = encoded(&s, 0);
-    assert!(priority
-        .rows("actions")
-        .into_iter()
-        .all(|row| row[action::HAS_X] == 0.0 && row[action::X] == 0.0));
+    assert!(observe(&s, 0)
+        .action_space
+        .actions
+        .iter()
+        .all(|offer| !offer.announces_x));
     cast(&mut s, "United Front");
     let observation = Observation::for_player(s.game(), PlayerId(0));
     let offers = &observation.action_space.actions;
     assert!(offers.len() > 1 && offers.iter().all(|offer| offer.announces_x));
-    let rows = encoded(&s, 0);
-    assert_eq!(rows.count("actions"), offers.len());
-    for (offer, row) in offers.iter().zip(rows.rows("actions")) {
-        let mode = offer.mode_index.expect("an X offer has its value") as f32;
+    for offer in offers {
+        let mode = offer.mode_index.expect("an X offer has its value");
         assert_eq!(offer.description, Some(format!("X = {mode}")));
-        assert_eq!(
-            (row[action::HAS_X], row[action::X], row[action::MODE]),
-            (1.0, mode / 10.0, mode + 1.0)
-        );
     }
 }
 
@@ -5974,73 +4785,59 @@ fn a_toph_granted_land_sets_the_permanents_land_and_granted_flags() {
     let (plain, tile) = tile_beside(TophState::Absent);
     let (granted, _) = tile_beside(TophState::Present);
     let (abilityless, _) = tile_beside(TophState::Abilityless);
-    let land = |s: &Scenario| permanent_value(s, 0, tile, permanent::IS_LAND);
-    let granted_land = |s: &Scenario| permanent_value(s, 0, tile, permanent::GRANTED_LAND);
-    assert_eq!(
-        (land(&plain), land(&granted), land(&abilityless)),
-        (0.0, 1.0, 1.0)
-    );
-    assert_eq!(
-        (
-            granted_land(&plain),
-            granted_land(&granted),
-            granted_land(&abilityless),
-        ),
-        (0.0, 1.0, 1.0)
-    );
+    for (s, expected) in [(&plain, false), (&granted, true), (&abilityless, true)] {
+        let view = observe(s, 0);
+        let p = visible_permanent(s.game(), &view, tile);
+        assert_eq!(p.characteristics.card_types.is_land, expected);
+        assert_eq!(p.is_granted_land, expected);
+    }
 }
 
 #[test]
-fn granted_firebending_reaches_its_permanent_column_and_an_effect_row() {
-    let (baseline, ogre) = ogre_state();
-    let (mut changed, _) = ogre_state();
-    let affected = on_permanent(&changed, ogre);
-    apply(&mut changed, affected, Modification::Firebending(4));
+fn granted_firebending_reaches_the_permanent_and_shared_effect() {
+    let (mut s, ogre) = ogre_state();
+    let affected = on_permanent(&s, ogre);
+    apply(&mut s, affected, Modification::Firebending(4));
+    let view = observe(&s, 0);
     assert_eq!(
-        permanent_value(&changed, 0, ogre, permanent::GRANTED_FIREBENDING),
-        0.4
+        visible_permanent(s.game(), &view, ogre).granted_firebending,
+        4
     );
-    let (_, row) = effect_row(&changed, 0, "Modification::Firebending");
-    assert!(row[2..5].contains(&0.4));
-    assert_column_alone_sees(&baseline, &changed, 0, ogre, permanent::GRANTED_FIREBENDING);
+    assert_eq!(effect(&view, "Firebending").amount, Some(4));
 }
 
 #[test]
 fn entry_choice_is_public_in_permanent_facts_and_printed_rules() {
-    for (card, choice, kind, id, rule) in [
+    use managym::state::permanent::{Parity, ValueChoice};
+    for (card, choice, expected, rule) in [
         (
             "Heraldic Banner",
             "Green",
-            FactKind::ChosenColor,
-            ["Color::Green"; 2],
+            ValueChoice::Color(Color::Green),
             "EntryChoiceKind::Color",
         ),
         (
             "Adaptive Automaton",
             "Atog",
-            FactKind::ChosenSubtype,
-            ["Atog"; 2],
+            ValueChoice::CreatureType("Atog".into()),
             "EntryChoiceKind::CreatureType",
         ),
         (
             "Sorcerous Spyglass",
             "Forest",
-            FactKind::ChosenName,
-            ["Forest"; 2],
+            ValueChoice::CardName("Forest".into()),
             "Restriction::CantActivateNonmanaAbilities",
         ),
         (
             "Lost Order of Jarkeld",
             "opponent",
-            FactKind::ChosenOpponent,
-            ["ChosenOpponent::OtherPlayer", "ChosenOpponent::Viewer"],
+            ValueChoice::Opponent(PlayerId(1)),
             "EntryChoiceKind::Opponent",
         ),
         (
             "Gollum, Riddle Master",
             "even",
-            FactKind::ChosenParity,
-            ["Parity::Even"; 2],
+            ValueChoice::Parity(Parity::Even),
             "EntryChoiceKind::Parity",
         ),
     ] {
@@ -6052,10 +4849,14 @@ fn entry_choice_is_public_in_permanent_facts_and_printed_rules() {
             assert_execution_tokens_registered(frame);
         }
         crate::support::play::choose_entry_value(&mut s, choice);
-        let permanent = s.battlefield_permanents_named(0, card)[0];
-        for (viewer, id) in id.into_iter().enumerate() {
-            let facts = facts_about(&s, viewer, object_index(&s, viewer, permanent));
-            fact_row(&facts, kind, name_value(id));
+        let id = s.battlefield_permanents_named(0, card)[0];
+        for viewer in [0, 1] {
+            assert_eq!(
+                visible_permanent(s.game(), &observe(&s, viewer), id)
+                    .chosen
+                    .as_ref(),
+                Some(&expected)
+            );
         }
         let tokens = tokens_of(&card_definition(card));
         for name in ["ReplacementEffect::AsEntersChoose", rule] {
@@ -6068,24 +4869,21 @@ fn entry_choice_is_public_in_permanent_facts_and_printed_rules() {
 }
 
 #[test]
-fn each_added_subtype_reaches_a_fact_row() {
+fn each_added_subtype_reaches_the_permanent() {
     for subtype in ["Plains", "Construct", "Citizen"] {
-        let (baseline, ogre) = ogre_state();
-        let (mut changed, _) = ogre_state();
+        let (mut changed, ogre) = ogre_state();
         let affected = on_permanent(&changed, ogre);
         apply(
             &mut changed,
             affected,
             Modification::AddSubtypes(vec![subtype.into()]),
         );
-        let rows = facts_about(&changed, 0, object_index(&changed, 0, ogre));
-        fact_row(&rows, FactKind::AddedSubtype, name_value(subtype));
-        let (encoded, header) = effect_row(&changed, 0, "Modification::AddSubtypes");
-        assert_eq!(header[14], 1.0, "one detail: the subtype");
-        let detail = encoded.row("effect_details", header[13] as usize);
-        assert_eq!(detail[0], 2.0);
-        assert_eq!(detail[1..3], id_columns(name_value(subtype)));
-        assert_facts_alone_see(&baseline, &changed, 0);
+        let view = observe(&changed, 0);
+        assert_eq!(
+            visible_permanent(changed.game(), &view, ogre).temp_subtypes,
+            [subtype]
+        );
+        assert_eq!(effect(&view, "AddSubtypes").subtypes, [subtype]);
     }
 }
 
@@ -6093,37 +4891,30 @@ fn each_added_subtype_reaches_a_fact_row() {
 fn honest_work_marks_set_characteristics_and_joins_the_aura_to_its_host() {
     let mut s = five_color_setup(&["Honest Work", "Wind Drake"]);
     let drake = s.force_permanent_on_battlefield(1, "Wind Drake");
-    let set_facts = |s: &Scenario| {
-        facts_about(s, 0, object_index(s, 0, drake))
-            .into_iter()
-            .filter(|row| {
-                [FactKind::SetName, FactKind::SetCreatureType]
-                    .map(|kind| kind as u8 as f32)
-                    .contains(&row[fact::KIND])
-            })
-            .count()
-    };
-    assert_eq!(set_facts(&s), 0);
+    let before = observe(&s, 0);
+    assert_eq!(visible_permanent(s.game(), &before, drake).name, None);
+    assert_eq!(
+        visible_permanent(s.game(), &before, drake).creature_types,
+        None
+    );
     s.set_player_mana_pool(0, "U");
     cast(&mut s, "Honest Work");
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
     assert!(s.choose_target(managym::state::game_object::Target::Permanent(drake)));
     settle(&mut s);
     let work = s.battlefield_permanents_named(0, "Honest Work")[0];
-    let rows = facts_about(&s, 0, object_index(&s, 0, drake));
-    fact_row(&rows, FactKind::SetName, name_value("Humble Merchant"));
-    fact_row(&rows, FactKind::SetCreatureType, name_value("Citizen"));
-    assert_eq!(set_facts(&s), 2, "the name and its creature type");
+    let view = observe(&s, 0);
+    let host = visible_permanent(s.game(), &view, drake);
+    assert_eq!(host.name.as_deref(), Some("Humble Merchant"));
+    assert_eq!(host.creature_types.as_ref().unwrap(), &["Citizen"]);
     assert_eq!(
-        permanent_value(&s, 0, work, permanent::ATTACHED_TO),
-        (object_index(&s, 0, drake) + 1) as f32
+        visible_permanent(s.game(), &view, work).attached_to,
+        Some(host.id)
     );
 }
 
-/// A layer 1 name and a layer 4 creature type reach their own fact rows:
-/// Witness Protection sets both, Eaten by Piranhas only the creature type.
 #[test]
-fn set_name_and_set_creature_types_reach_independent_fact_rows() {
+fn set_name_and_set_creature_types_reach_the_viewer_independently() {
     for (aura, name, subtype) in [
         (
             "Witness Protection",
@@ -6138,52 +4929,15 @@ fn set_name_and_set_creature_types_reach_independent_fact_rows() {
         pass_until(&mut s, ActionSpaceKind::ChooseTarget);
         assert!(s.choose_target(managym::state::game_object::Target::Permanent(juggernaut)));
         settle(&mut s);
-        let rows = facts_about(&s, 0, object_index(&s, 0, juggernaut));
-        let of_kind = |kind: FactKind| {
-            rows.iter()
-                .filter(|row| row[fact::KIND] == kind as u8 as f32)
-                .count()
-        };
-        fact_row(&rows, FactKind::SetCreatureType, name_value(subtype));
-        assert_eq!(of_kind(FactKind::SetCreatureType), 1, "{aura}");
-        match name {
-            Some(name) => {
-                fact_row(&rows, FactKind::SetName, name_value(name));
-            }
-            None => assert_eq!(of_kind(FactKind::SetName), 0, "{aura} keeps its name"),
-        }
-    }
-}
-
-/// Card and permanent keyword columns are checked by
-/// `printed_and_granted_keywords_set_their_permanent_columns_and_tokens`;
-/// this checks the v5 relation block for keywords granted to a stack object.
-#[test]
-fn every_keyword_reaches_its_relation_column() {
-    let mut s = five_color_unfunded_setup(&["Gray Ogre"]);
-    s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let observation = Observation::for_player(s.game(), PlayerId(0));
-    for position in 0..KEYWORD_COUNT {
-        let mut flags = [false; KEYWORD_COUNT];
-        flags[position] = true;
-        let mut changed = observation.clone();
-        let mut frame = ContinuationFrame {
-            kind: 1,
-            granted_keywords: flags,
-            ..ContinuationFrame::default()
-        };
-        frame.controller = 0;
-        changed.continuation = vec![frame];
-        let encoded = InputRows::read(&changed, &ObservationEncoderConfig::default()).unwrap();
-        let relation = &encoded.row("relations", 0)[relation::FLYING..][..KEYWORD_COUNT];
-        assert_eq!(relation.iter().position(|v| *v == 1.0), Some(position));
-        assert_eq!(relation.iter().sum::<f32>(), 1.0, "{position}");
+        let view = observe(&s, 0);
+        let creature = visible_permanent(s.game(), &view, juggernaut);
+        assert_eq!(creature.name.as_deref(), name);
+        assert_eq!(creature.creature_types.as_ref().unwrap(), &[subtype]);
     }
 }
 
 #[test]
 fn lo_and_li_grant_lifelink_to_a_lesson_on_the_stack() {
-    let lifelink = relation::FLYING + 9;
     let lesson = |with_lo_and_li: bool| {
         let mut s = five_color_unfunded_setup(&[
             "Lo and Li, Twin Tutors",
@@ -6198,15 +4952,16 @@ fn lo_and_li_grant_lifelink_to_a_lesson_on_the_stack() {
         cast(&mut s, "Firebending Lesson");
         pass_until(&mut s, ActionSpaceKind::ChooseTarget);
         assert!(s.choose_target(managym::state::game_object::Target::Permanent(ogre)));
-        encoded(&s, 1).row("relations", 0).to_vec()
+        observe(&s, 1).stack_objects[0]
+            .granted_keywords
+            .is_some_and(|keys| keys.has(Keyword::Lifelink))
     };
-    let (granted, plain) = (lesson(true), lesson(false));
-    assert_eq!(granted[3], 1.0, "the top frame is the spell");
-    assert_eq!((granted[lifelink], plain[lifelink]), (1.0, 0.0));
+    assert!(lesson(true));
+    assert!(!lesson(false));
 }
 
 #[test]
-fn every_delayed_trigger_event_has_its_own_relation_code() {
+fn every_delayed_trigger_event_has_its_own_viewer_code() {
     let watched = managym::state::zone::ZoneManager::default().allocate();
     let events =
         [
@@ -6255,28 +5010,21 @@ fn every_delayed_trigger_event_has_its_own_relation_code() {
                 condition: Box::new(TriggerCondition::beginning_of(TurnStep::End, Actor::You)),
             },
         ];
-    // Frozen v11 relation codes, in the order the events are listed.
+    // Frozen viewer event codes, in the order the events are listed.
     let codes: Vec<u8> = events.iter().map(delayed_event_code).collect();
     assert_eq!(codes, [1, 2, 3, 4, 7, 5, 6, 9, 8, MAX_DELAYED_EVENT_CODE]);
 }
 
-/// Fatal Fissure's waiting trigger is a public relation row for both
+/// Fatal Fissure's waiting trigger is a public continuation frame for both
 /// viewers — its source, controller, event, watched creature and "this turn"
 /// — until it fires or ends at cleanup.
 #[test]
 fn a_waiting_delayed_trigger_is_observed_until_it_fires_or_expires() {
-    let waiting = |s: &Scenario, viewer: usize| -> Option<(f32, f32, f32, f32)> {
-        let encoded = encoded(s, viewer);
-        let rows = encoded.rows("relations");
-        let header = rows
-            .iter()
-            .position(|row| row[0] == 1.0 && row[3] == 10.0)?;
-        let context = rows
-            .iter()
-            .find(|row| row[0] == 3.0 && row[3] == 10.0)
-            .map_or(0.0, |row| row[24]);
-        let row = rows[header];
-        Some((row[4], row[28], row[relation::THIS_TURN], context))
+    let waiting = |s: &Scenario, viewer: usize| {
+        observe(s, viewer)
+            .continuation
+            .into_iter()
+            .find(|frame| frame.kind == 10)
     };
     let setup = || {
         let mut s = five_color_setup(&["Fatal Fissure", "Lightning Strike", "Gray Ogre"]);
@@ -6291,36 +5039,18 @@ fn a_waiting_delayed_trigger_is_observed_until_it_fires_or_expires() {
     let (mut s, ogre) = setup();
     let fissure = s.game().state.delayed_triggers[0].source_object();
     for viewer in [0, 1] {
-        let (controller, event, this_turn, watched) = waiting(&s, viewer).expect("visible");
-        assert_eq!(
-            (controller, event, this_turn),
-            (if viewer == 0 { 1.0 } else { 2.0 }, 1.0, 1.0)
-        );
-        assert!(watched > 0.0, "the watched creature is joined");
-        let observation = encoded(&s, viewer);
-        let remembered = observation
-            .rows("relations")
-            .into_iter()
-            .find(|row| row[0] == 8.0 && row[3] == 10.0)
-            .expect("captured subject row");
-        assert_eq!(
-            remembered[24], watched,
-            "capture and event watch are distinct relations"
-        );
+        let frame = waiting(&s, viewer).expect("visible");
+        assert_eq!((frame.controller, frame.decision), (0, 1));
+        assert!(frame.this_turn);
+        assert!(!frame.until_next_turn);
+        let watched = s.game().state.permanents[ogre].as_ref().unwrap().id.0 as i32;
+        assert_eq!(frame.context.unwrap().object, Some(watched));
+        assert!(frame
+            .remembered
+            .iter()
+            .any(|reference| reference.object == Some(watched)));
         assert!(definitions_seen(&s, viewer).contains(&current_object(&s, fissure).definition_id.0));
     }
-    let frame = Observation::for_player(s.game(), PlayerId(1))
-        .continuation
-        .into_iter()
-        .find(|frame| frame.kind == 10)
-        .unwrap();
-    assert_eq!(
-        frame.context.and_then(|c| c.object),
-        s.game().state.permanents[ogre]
-            .as_ref()
-            .map(|permanent| permanent.id.0 as i32),
-        "the watched permanent"
-    );
     s.advance_to_active_step(1, StepKind::Main);
     assert_eq!(waiting(&s, 0), None, "ended at cleanup");
 
@@ -6339,15 +5069,13 @@ fn creature_death_counts_for_the_departing_controller_in_either_view() {
     let controller = permanent.controller.0;
     game.move_object(permanent.object, ZoneType::Graveyard);
     for viewer in 0..2 {
-        let (_, encoded) = observe(&game, viewer);
-        let counts: Vec<_> = encoded
-            .rows("player_turn_state")
-            .into_iter()
-            .map(|row| row[turn_state::CREATURES_DIED])
-            .collect();
-        let seat = usize::from(controller != viewer);
-        assert_eq!(counts[seat], 1.0);
-        assert_eq!(counts[1 - seat], 0.0);
+        let view = Observation::for_player(&game, PlayerId(viewer));
+        for player in [&view.agent, &view.opponent] {
+            assert_eq!(
+                player.turn_history.creatures_died,
+                u16::from(player.player_index == controller as i32)
+            );
+        }
     }
 }
 
@@ -6355,53 +5083,60 @@ fn creature_death_counts_for_the_departing_controller_in_either_view() {
 fn turn_number_and_seat_reach_the_player_rows() {
     let mut s = five_color_unfunded_setup(&[]);
     let turn = |s: &Scenario, viewer: usize| {
-        let encoded = encoded(s, viewer);
+        let view = observe(s, viewer);
         (
-            encoded.row("agent_player", 0)[player::TURN],
-            encoded.row("agent_player", 0)[player::SEAT],
-            encoded.row("opponent_player", 0)[player::SEAT],
+            view.turn.turn_number,
+            view.agent.player_index,
+            view.opponent.player_index,
         )
     };
     let first = s.game().state.turn.turn_number;
-    assert_eq!(turn(&s, 0), (first as f32 / 20.0, 0.0, 1.0));
-    assert_eq!(turn(&s, 1).1, 1.0, "seat 1 is on the draw");
+    assert_eq!(turn(&s, 0), (first, 0, 1));
+    assert_eq!(turn(&s, 1).1, 1, "seat 1 is on the draw");
     s.advance_to_active_step(1, StepKind::Main);
-    assert_ne!(turn(&s, 0).0, first as f32 / 20.0, "a new turn");
+    assert_ne!(turn(&s, 0).0, first, "a new turn");
 }
 
 // ---------------------------------------------------------------------------
 // Viewer safety
 // ---------------------------------------------------------------------------
 
-/// Every definition reference anywhere in `viewer`'s v5 encoding.
 fn definitions_seen(s: &Scenario, viewer: usize) -> BTreeSet<u32> {
-    let encoded = encoded(s, viewer);
-    let mut seen = BTreeSet::new();
-    let mut add = |value: f32| {
-        if value > 0.0 {
-            seen.insert(value as u32 - 1);
-        }
-    };
-    encoded
-        .cells("semantic_cards")
-        .into_iter()
-        .for_each(&mut add);
-    encoded
-        .rows("known_hand")
-        .into_iter()
-        .for_each(|row| add(row[0]));
-    for table in ["agent_permanents", "opponent_permanents"] {
-        encoded.rows(table).into_iter().for_each(|row| add(row[24]));
+    let view = observe(s, viewer);
+    let mut seen: BTreeSet<_> = view
+        .object_records()
+        .filter_map(|object| u32::try_from(object.registry_key).ok())
+        .collect();
+    for player in [&view.agent, &view.opponent] {
+        seen.extend(player.known_hand.keys().copied());
+        seen.extend(player.known_library.values().copied());
     }
-    encoded.rows("relations").into_iter().for_each(|row| {
-        add(row[5]);
-        add(row[23]);
-    });
+    for frame in &view.continuation {
+        for reference in std::iter::once(&frame.source)
+            .chain(&frame.context)
+            .chain(&frame.sacrifice)
+            .chain(&frame.inherited_from)
+            .chain(&frame.remembered)
+            .chain(&frame.effect_execution_references)
+            .chain(frame.targets.iter().map(|target| &target.reference))
+        {
+            seen.extend(reference.definition);
+        }
+        seen.extend(
+            frame
+                .program
+                .iter()
+                .chain(&frame.effect_execution)
+                .filter_map(|&(kind, value)| {
+                    (kind == TokenKind::DefinitionRef as u16).then_some(value as u32)
+                }),
+        );
+    }
     seen
 }
 
 #[test]
-fn foretold_and_hand_cards_never_reach_the_opponents_encoding() {
+fn foretold_and_hand_cards_never_reach_the_opponent() {
     let mut s = five_color_setup(&["Sozin's Comet", "United Front"]);
     let comet = library_card(&s, 0, "Sozin's Comet");
     let comet = move_card(&mut s, comet, ZoneType::Hand);
@@ -6415,11 +5150,11 @@ fn foretold_and_hand_cards_never_reach_the_opponents_encoding() {
     assert_eq!(zone_of(&s, comet), Some(ZoneType::Exile));
     let hidden = [comet, front].map(|object| current_object(&s, object).definition_id.0);
 
-    let owner = encoded(&s, 0);
-    let face_down = owner
-        .rows("agent_cards")
-        .into_iter()
-        .filter(|row| row[card::PERMISSION_FORETOLD] == 1.0)
+    let face_down = observe(&s, 0)
+        .agent_cards
+        .iter()
+        .flat_map(|card| &card.cast_permissions)
+        .filter(|p| p.foretold)
         .count();
     assert_eq!(face_down, 1, "its owner sees the foretold card");
     for definition in hidden {
@@ -6429,11 +5164,11 @@ fn foretold_and_hand_cards_never_reach_the_opponents_encoding() {
             "definition {definition} leaks to the opponent"
         );
     }
-    let opponent = encoded(&s, 1);
-    assert!(opponent
-        .rows("opponent_cards")
-        .into_iter()
-        .all(|row| row[card::PERMISSION_FORETOLD] == 0.0));
+    assert!(!observe(&s, 1)
+        .opponent_cards
+        .iter()
+        .flat_map(|card| &card.cast_permissions)
+        .any(|p| p.foretold));
 }
 
 // ---------------------------------------------------------------------------
@@ -6479,14 +5214,13 @@ fn declare(
     }));
 }
 
-/// Attacking has been a permanent column since v4 (column 27).
 #[test]
-fn attacking_creatures_differ_from_idle_ones_at_column_27() {
+fn attacking_creatures_differ_from_idle_ones() {
     let (idle, _, [first, _]) = combat_state();
     let (mut attacking, ..) = combat_state();
     declare(&mut attacking, &[first], None);
-    assert_eq!(permanent_value(&idle, 0, first, 27), 0.0);
-    assert_eq!(permanent_value(&attacking, 0, first, 27), 1.0);
+    assert!(!observed(&idle, first).attacking);
+    assert!(observed(&attacking, first).attacking);
 }
 
 #[test]
@@ -6495,20 +5229,16 @@ fn blocking_one_attacker_differs_from_blocking_another() {
     let (mut on_second, ..) = combat_state();
     declare(&mut on_first, &[first, second], Some((first, blocker)));
     declare(&mut on_second, &[first, second], Some((second, blocker)));
-    assert_eq!(
-        permanent_value(&on_first, 0, blocker, permanent::BLOCKING),
-        (object_index(&on_first, 0, first) + 1) as f32
-    );
-    assert_eq!(
-        permanent_value(&on_first, 0, first, permanent::BLOCKED),
-        1.0
-    );
-    assert_eq!(
-        permanent_value(&on_first, 0, second, permanent::BLOCKED),
-        0.0
-    );
-    // Switching the block moves `blocker.blocking` plus each attacker's `blocked` bit.
-    assert_column_sees(&on_first, &on_second, 0, blocker, permanent::BLOCKING, 3);
+    for (s, blocked, free) in [(&on_first, first, second), (&on_second, second, first)] {
+        let view = observe(s, 0);
+        let attacker = visible_permanent(s.game(), &view, blocked);
+        assert!(attacker.blocked);
+        assert!(!visible_permanent(s.game(), &view, free).blocked);
+        assert_eq!(
+            visible_permanent(s.game(), &view, blocker).blocking,
+            Some(attacker.id)
+        );
+    }
 }
 
 #[test]
@@ -6517,7 +5247,8 @@ fn a_creature_that_lost_its_abilities_differs() {
     let (mut changed, _) = ogre_state();
     let affected = on_permanent(&changed, ogre);
     apply(&mut changed, affected, Modification::LoseAllAbilities);
-    assert_column_alone_sees(&baseline, &changed, 0, ogre, permanent::ABILITIES_LOST);
+    assert!(!observed(&baseline, ogre).abilities_lost);
+    assert!(observed(&changed, ogre).abilities_lost);
 }
 
 fn mai(exhausted: bool) -> (Scenario, PermanentId) {
@@ -6542,91 +5273,43 @@ fn mai(exhausted: bool) -> (Scenario, PermanentId) {
 fn a_spent_exhaust_ability_differs_from_an_unused_one() {
     let (unused, mai_id) = mai(false);
     let (spent, _) = mai(true);
-    let rows = facts_about(&spent, 0, object_index(&spent, 0, mai_id));
-    // Mai's only activated ability is exhaust: index 0.
-    fact_row(&rows, FactKind::UsedAbility, 0);
-    assert_eq!(
-        permanent_value(&spent, 0, mai_id, permanent::EXHAUSTED_ABILITIES),
-        1.0,
-        "the exhausted count moves with it"
-    );
-    assert_column_alone_sees(&unused, &spent, 0, mai_id, permanent::EXHAUSTED_ABILITIES);
+    let before = observed(&unused, mai_id);
+    let after = observed(&spent, mai_id);
+    assert!(before.used_abilities.is_empty());
+    assert_eq!(before.exhausted_abilities, 0);
+    assert_eq!(after.used_abilities, [0]);
+    assert_eq!(after.exhausted_abilities, 1);
 }
 
 #[test]
-fn kept_red_mana_and_no_hand_size_reach_the_player_rows() {
-    for column in [player::KEEPS_RED_MANA, player::NO_MAXIMUM_HAND_SIZE] {
-        let (baseline, _) = ogre_state();
-        let (mut changed, _) = ogre_state();
-        let modification = if column == player::KEEPS_RED_MANA {
+fn kept_red_mana_and_no_hand_size_apply_only_to_the_affected_player() {
+    for keep_mana in [true, false] {
+        let (mut s, _) = ogre_state();
+        let before = observe(&s, 0);
+        let modification = if keep_mana {
             Modification::KeepUnspentMana(Color::Red)
         } else {
             Modification::MaxHandSize(MaxHandSize::Unlimited)
         };
-        apply(&mut changed, Affected::Player(PlayerId(1)), modification);
-        let (before, after) = (encoded(&baseline, 0), encoded(&changed, 0));
-        assert_eq!(before.rows("agent_player"), after.rows("agent_player"));
-        assert_eq!(
-            (
-                before.row("opponent_player", 0)[column],
-                after.row("opponent_player", 0)[column]
-            ),
-            (0.0, 1.0)
-        );
+        apply(&mut s, Affected::Player(PlayerId(1)), modification);
+        let after = observe(&s, 0);
+        assert_eq!(before.agent, after.agent);
+        assert_eq!(after.opponent.keeps_red_mana, keep_mana);
+        assert_eq!(after.opponent.no_maximum_hand_size, !keep_mana);
     }
-}
-
-#[test]
-fn sacrifices_this_turn_reach_the_player_row() {
-    let (baseline, _) = ogre_state();
-    let (mut changed, _) = ogre_state();
-    // Sacrifice-count bookkeeping itself is covered by Phoenix Fleet
-    // Airship's tests; this checks only the encoding.
-    changed.game_mut().state.turn.history[1].permanents_sacrificed = 1;
-    let (before, after) = (encoded(&baseline, 0), encoded(&changed, 0));
-    assert_eq!(
-        (
-            before.row("opponent_player", 0)[player::PERMANENTS_SACRIFICED],
-            after.row("opponent_player", 0)[player::PERMANENTS_SACRIFICED]
-        ),
-        (0.0, 0.1)
-    );
 }
 
 // ---------------------------------------------------------------------------
 // Cast permissions, restricted mana and announced X
 // ---------------------------------------------------------------------------
 
-fn encoded_default(observation: &Observation) -> InputRows {
-    InputRows::read(observation, &ObservationEncoderConfig::default()).expect("v5 encodes")
-}
-
 fn object_id(s: &Scenario, object: ObjectId) -> i32 {
     current_object(s, object).id.0 as i32
 }
 
-/// The encoded row of `card` on either side of `observation`, if listed.
-fn listed_card_row(observation: &Observation, object: i32) -> Option<Vec<f32>> {
-    let encoded = encoded_default(observation);
-    for (objects, table) in [
-        (&observation.agent_cards, "agent_cards"),
-        (&observation.opponent_cards, "opponent_cards"),
-    ] {
-        if let Some(slot) = objects.iter().position(|c| c.id == object) {
-            return Some(encoded.row(table, slot).to_vec());
-        }
-    }
-    None
-}
-
-fn permission_columns(row: &[f32]) -> &[f32] {
-    &row[card::PERMISSION..card::PERMISSION_THROUGH_NEXT_TURN]
-}
-
-/// Airbend's permission is public: both players see who may cast the exiled
-/// card and for how much, with "viewer may cast" set only for its owner.
+/// Airbend's permission names the same owner and cost for both viewers.
 #[test]
-fn airbend_permission_reaches_both_viewers_tensors() {
+fn airbend_permission_reaches_both_viewers() {
     let mut s = five_color_setup(&["Airbending Lesson", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let ogre_card = card_of(&s, ogre);
@@ -6646,52 +5329,36 @@ fn airbend_permission_reaches_both_viewers_tensors() {
     assert_eq!(permission.cost.as_ref().map(|c| c.mana_value), Some(2));
     assert!(airbender.to_json().contains("\"cast_permission\""));
 
-    let row = listed_card_row(&airbender, id).unwrap();
+    let owner = observe(&s, 1);
+    assert_eq!(permission.player_id, owner.agent.id);
     assert_eq!(
-        permission_columns(&row),
-        &[1.0, 0.0, 1.0, 0.2, 0., 0., 0., 0., 0., 0., 0., 0.]
-    );
-    let owner = listed_card_row(&Observation::for_player(s.game(), PlayerId(1)), id).unwrap();
-    assert_eq!(
-        owner[card::PERMISSION_IS_MINE],
-        1.0,
-        "the owner may cast it"
+        listed_card(&owner, id).unwrap().cast_permissions,
+        listed.cast_permissions
     );
 }
 
 /// Avatar's Wrath's lock is on the restricted player's row for both viewers,
 /// and the permissions it overrides stay visible.
 #[test]
-fn hand_only_lock_reaches_both_viewers_tensors() {
+fn hand_only_lock_reaches_both_viewers() {
     let mut s = five_color_setup(&["Avatar's Wrath", "Gray Ogre", "Craw Wurm"]);
     let spared = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
     let wurm_id = object_id(&s, card_of(&s, wurm));
-    let baseline = encoded_default(&Observation::for_player(s.game(), PlayerId(0)));
-    assert_eq!(baseline.row("opponent_player", 0)[player::HAND_ONLY], 0.0);
+    assert!(observe(&s, 0).opponent.hand_only_until.is_none());
     cast(&mut s, "Avatar's Wrath");
     assert!(s.choose_target(Target::Permanent(spared)));
     settle(&mut s);
 
     let caster = Observation::for_player(s.game(), PlayerId(0));
     assert_eq!(caster.opponent.hand_only_until, Some(caster.agent.id));
-    assert_eq!(
-        encoded_default(&caster).row("opponent_player", 0)[player::HAND_ONLY],
-        1.0
-    );
-    assert_eq!(
-        encoded_default(&caster).row("agent_player", 0)[player::HAND_ONLY],
-        0.0
-    );
-    let locked = Observation::for_player(s.game(), PlayerId(1));
-    assert_eq!(
-        encoded_default(&locked).row("agent_player", 0)[player::HAND_ONLY],
-        1.0
-    );
-    assert_eq!(
-        listed_card_row(&locked, wurm_id).unwrap()[card::PERMISSION],
-        1.0
-    );
+    assert_eq!(caster.agent.hand_only_until, None);
+    let locked = observe(&s, 1);
+    assert_eq!(locked.agent.hand_only_until, Some(locked.opponent.id));
+    assert!(!listed_card(&locked, wurm_id)
+        .unwrap()
+        .cast_permissions
+        .is_empty());
 }
 
 /// Restricted mana is split by what it may pay for: Jasmine Dragon Tea
@@ -6711,13 +5378,6 @@ fn restricted_mana_is_encoded_by_spending_subtype() {
     assert_eq!(classes[0].spells, ["Ally"]);
     assert_eq!(classes[0].abilities, ["Ally"]);
     assert_eq!(classes[0].mana, [0, 0, 0, 0, 1, 0]);
-    let player = encoded_default(&observation)
-        .row("agent_player", 0)
-        .to_vec();
-    let by_subtype = &player[player::RESTRICTED_LESSON_WHITE..player::HAND_ONLY];
-    let mut expected = [0.0; 18];
-    expected[12 + 4] = 0.1; // Ally, green
-    assert_eq!(by_subtype, expected);
 }
 
 /// Animal Attendant's mana counts as ordinary green and states its spend
@@ -6748,32 +5408,7 @@ fn pooled_mana_classes_are_programs_on_their_player() {
             .effect
             .as_ref()
             .is_some_and(|effect| effect.contains("non-Human creature spell")));
-        assert_eq!(
-            managym::agent::observation_encoder::unrepresentable_state(&observation),
-            None
-        );
-
-        let encoded = encoded_default(&observation);
-        let pooled = id_columns(name_value(managym::agent::observation_encoder::POOLED_MANA));
-        let rows: Vec<&[f32]> = encoded
-            .rows("facts")
-            .into_iter()
-            .filter(|row| {
-                row[fact::KIND] == FactKind::EffectProgram as u8 as f32
-                    && row[fact::ID_HIGH..fact::ID_HIGH + 2] == pooled
-            })
-            .collect();
-        assert_eq!(rows.len(), classes[0].program.len());
-        let owner_row = if viewer == 0 { 1.0 } else { 2.0 };
-        for (ordinal, (row, &(kind, value))) in rows.iter().zip(&classes[0].program).enumerate() {
-            assert_eq!(row[fact::OBJECT], owner_row);
-            assert_eq!(row[fact::VALUE], f32::from(kind));
-            assert_eq!(row[fact::VALUE + 1], ordinal as f32);
-            assert_eq!(
-                row[fact::DETAIL_HIGH..fact::DETAIL_HIGH + 2],
-                id_columns(value)
-            );
-        }
+        assert!(!classes[0].program.is_empty());
         // Every program token is one the Attendant's own definition spells.
         let definition = managym_cards::catalog()
             .iter()
@@ -6790,9 +5425,7 @@ fn pooled_mana_classes_are_programs_on_their_player() {
     }
 }
 
-/// Sire of Seven Deaths' "Ward—Pay 7 life." is no mana value: the ward
-/// columns say it has ward at no mana, and the price is a program on the
-/// permanent in the tokens its definition spells, for both viewers.
+/// A life ward carries the price in the tokens its definition spells.
 #[test]
 fn a_ward_paid_in_life_is_a_program_on_its_permanent() {
     let mut s = five_color_setup(&["Sire of Seven Deaths", "Tolarian Terror"]);
@@ -6823,45 +5456,11 @@ fn a_ward_paid_in_life_is_a_program_on_its_permanent() {
                 (TokenKind::Integer as u16, 7)
             ]
         );
-        // A mana ward stays in its column and states no program.
+        // A mana ward stays in its field and states no program.
         let terror = &permanents[named("Tolarian Terror")].characteristics;
         assert_eq!((terror.ward_cost, terror.ward_life), (2, 0));
         assert!(terror.ward_program.is_empty());
 
-        let encoded = encoded_default(&observation);
-        let rows: Vec<&[f32]> = encoded
-            .rows("agent_permanents")
-            .into_iter()
-            .chain(encoded.rows("opponent_permanents"))
-            .filter(|row| row[permanent::HAS_WARD] == 1.0)
-            .collect();
-        let mut costs: Vec<f32> = rows.iter().map(|row| row[permanent::WARD_COST]).collect();
-        costs.sort_by(f32::total_cmp);
-        assert_eq!(
-            costs,
-            [0.0, 0.2],
-            "both have ward; only the Terror's is mana"
-        );
-
-        let ward = id_columns(name_value(managym::agent::observation_encoder::WARD));
-        let rows: Vec<&[f32]> = encoded
-            .rows("facts")
-            .into_iter()
-            .filter(|row| {
-                row[fact::KIND] == FactKind::EffectProgram as u8 as f32
-                    && row[fact::ID_HIGH..fact::ID_HIGH + 2] == ward
-            })
-            .collect();
-        assert_eq!(rows.len(), sire.ward_program.len());
-        for (ordinal, (row, &(kind, value))) in rows.iter().zip(&sire.ward_program).enumerate() {
-            assert_eq!(row[fact::OBJECT], rows[0][fact::OBJECT]);
-            assert_eq!(row[fact::VALUE], f32::from(kind));
-            assert_eq!(row[fact::VALUE + 1], ordinal as f32);
-            assert_eq!(
-                row[fact::DETAIL_HIGH..fact::DETAIL_HIGH + 2],
-                id_columns(value)
-            );
-        }
         let definition = managym_cards::catalog()
             .iter()
             .find(|definition| definition.name == "Sire of Seven Deaths")
@@ -6895,12 +5494,6 @@ fn cast_receipt_reaches_the_stack_frame_only_when_a_rule_reads_it() {
         assert_eq!(frame.kind, 1);
         assert!(frame.effect_execution.contains(&marker));
         assert_execution_tokens_registered(frame);
-        let rows = encoded_default(&observation).cells("facts");
-        let programs = rows
-            .chunks(FACT_DIM)
-            .filter(|row| row[fact::KIND] == FactKind::ContinuationProgram as u8 as f32)
-            .count();
-        assert_eq!(programs, frame.effect_execution.len());
     }
 
     let mut s = five_color_setup(&["Kyoshi Warrior Guard"]);
@@ -6986,19 +5579,6 @@ fn life_lost_this_way_survives_a_private_choice_and_its_child_scope() {
         })
         .expect("the acting viewer can read the pending gain");
     assert_execution_tokens_registered(frame);
-    let facts = encoded_default(&actor).cells("facts");
-    let tokens: Vec<_> = facts
-        .chunks_exact(FACT_DIM)
-        .filter(|row| row[fact::KIND] == FactKind::ContinuationProgram as u8 as f32)
-        .map(|row| {
-            (
-                row[fact::VALUE],
-                [row[fact::DETAIL_HIGH], row[fact::DETAIL_HIGH + 1]],
-            )
-        })
-        .collect();
-    let encoded = retained.map(|(kind, value)| (f32::from(kind), id_columns(value)));
-    assert!(tokens.windows(2).any(|pair| pair == encoded));
 
     let root = s.game().state.deterministic_hash();
     assert_eq!(s.action_space().actions.len(), 2);
@@ -7044,12 +5624,6 @@ fn payment_contributions_reach_the_stack_frame_as_references() {
             .effect_execution_references
             .iter()
             .any(|reference| reference.definition == Some(ogre_definition)));
-        let rows = encoded_default(&observation).cells("facts");
-        let programs = rows
-            .chunks(FACT_DIM)
-            .filter(|row| row[fact::KIND] == FactKind::ContinuationProgram as u8 as f32)
-            .count();
-        assert_eq!(programs, frame.effect_execution.len());
     }
 }
 
@@ -7303,9 +5877,9 @@ fn spend_riders_reach_the_pool_program_and_the_cast_receipt() {
             };
             spend_effect = class.effect.clone();
             assert!(class.program.contains(&(variant.0 as u16, variant.1)));
-            assert_eq!(
-                managym::agent::observation_encoder::unrepresentable_state(&observation),
-                None
+            assert!(
+                missing_program_tokens(&class.program).is_empty(),
+                "{source}"
             );
         }
 
@@ -7378,11 +5952,10 @@ fn announced_x_reaches_the_stack_row() {
     let id = object_id(&s, front);
     for viewer in [PlayerId(0), PlayerId(1)] {
         let observation = Observation::for_player(s.game(), viewer);
-        let (slot, spell) = observation
+        let spell = observation
             .stack_objects
             .iter()
-            .enumerate()
-            .find(|(_, object)| {
+            .find(|object| {
                 object
                     .spell
                     .as_ref()
@@ -7391,29 +5964,22 @@ fn announced_x_reaches_the_stack_row() {
             .unwrap();
         assert!(spell.spell.as_ref().unwrap().has_announced_x);
         assert_eq!(spell.x, 3);
-        assert!(listed_card_row(&observation, id).is_none());
-        let encoded = encoded_default(&observation);
-        let row = encoded.row("stack", slot);
-        assert_eq!(&row[stack::HAS_X..stack::HAS_X + 2], &[1.0, 0.3]);
-        assert_eq!(row[stack::SPELL], 1.0);
+        assert!(listed_card(&observation, id).is_none());
         assert_eq!(spell.effective_mana_value(), Some(5));
-        assert_eq!(row[stack::MANA_VALUE], 0.2);
-        assert_eq!(row[stack::EFFECTIVE_MANA_VALUE], 0.5);
+        assert_eq!(spell.spell.as_ref().unwrap().mana_cost.mana_value, 2);
     }
 }
 
 // --- Viewer safety -------------------------------------------------------
 
-/// A foretold card and its permission reach only its owner: the owner's
-/// tensor marks it foretold and not yet castable; the opponent's tensor and
-/// JSON hold no trace of it beyond the exile count.
+/// A foretold card and its permission reach only its owner.
 #[test]
 fn foretold_card_and_permission_reach_only_the_owner() {
     let mut s = five_color_setup(&["Sozin's Comet"]);
     let comet = library_card(&s, 0, "Sozin's Comet");
     let comet = move_card(&mut s, comet, ZoneType::Hand);
     s.set_player_mana_pool(0, "2");
-    let opponent_before = encoded_default(&Observation::for_player(s.game(), PlayerId(1)));
+    let opponent_before = observe(&s, 1);
     s.game_mut().scenario_refresh_priority().unwrap();
     choose(
         &mut s,
@@ -7422,36 +5988,29 @@ fn foretold_card_and_permission_reach_only_the_owner() {
     let id = object_id(&s, comet);
 
     let owner = Observation::for_player(s.game(), PlayerId(0));
-    let row = listed_card_row(&owner, id).expect("the owner sees it");
-    assert_eq!(row[card::PERMISSION], 1.0);
-    assert_eq!(
-        row[card::PERMISSION_NOT_YET],
-        1.0,
-        "castable only on a later turn"
-    );
-    assert_eq!(row[card::PERMISSION_FORETOLD], 1.0, "foretold");
-
+    let permission = &listed_card(&owner, id)
+        .expect("the owner sees it")
+        .cast_permissions[0];
+    assert!(permission.foretold);
+    assert_eq!(permission.after_turn, Some(owner.turn.turn_number));
     let opponent = Observation::for_player(s.game(), PlayerId(1));
-    assert!(listed_card_row(&opponent, id).is_none());
+    assert!(listed_card(&opponent, id).is_none());
     let json = opponent.to_json();
     assert!(!json.contains("Sozin") && !json.contains("foretold") && !json.contains("face_down"));
-    let after = encoded_default(&opponent);
-    for table in ["agent_cards", "opponent_cards"] {
-        assert!(after
-            .rows(table)
-            .into_iter()
-            .all(|row| row[card::PERMISSION_FORETOLD] == 0.0 && row[card::PERMISSION] == 0.0));
-    }
-    assert_eq!(
-        after.rows("opponent_cards"),
-        opponent_before.rows("opponent_cards")
-    );
+    assert!(opponent
+        .agent_cards
+        .iter()
+        .chain(&opponent.opponent_cards)
+        .all(|card| card.cast_permissions.is_empty()));
+    assert_eq!(opponent.opponent_cards, opponent_before.opponent_cards);
 
-    // On its owner's next turn the later-turn term clears.
+    // The grant retains its threshold when the owner reaches a later turn.
     s.advance_to_active_step(1, StepKind::Main);
     s.advance_to_active_step(0, StepKind::Main);
-    let row = listed_card_row(&Observation::for_player(s.game(), PlayerId(0)), id).unwrap();
-    assert_eq!(row[card::PERMISSION_NOT_YET], 0.0);
+    let owner = observe(&s, 0);
+    let now = &listed_card(&owner, id).unwrap().cast_permissions[0];
+    assert_eq!(now.after_turn, permission.after_turn);
+    assert!(owner.turn.turn_number > now.after_turn.unwrap());
 }
 
 // ---------------------------------------------------------------------------
@@ -7506,17 +6065,17 @@ fn each_modification_reaches_a_shared_effect_row_with_its_duration_and_order() {
             record.clone(),
             EffectDuration::Indefinite,
         );
-        let name = format!("Modification::{}", modification.record_name());
-        // The opponent sees every record too.
         for viewer in [0, 1] {
-            let (_, header) = effect_row(&s, viewer, &name);
-            assert_eq!(
-                header[8],
-                duration_code(EffectDuration::Indefinite),
-                "{name}"
-            );
-            assert!(header[9] > 0.0, "{name}: the record is ordered");
-            assert_eq!(header[16], 1.0, "{name}: one affected object");
+            let view = observe(&s, viewer);
+            let records = view.shared_effects.as_ref().unwrap();
+            let shared = records
+                .iter()
+                .find(|record| record.effect.modification == modification.record_name())
+                .unwrap();
+            assert_eq!(shared.effect.duration, "Indefinite");
+            assert!(shared.effect.timestamp > 0);
+            assert_eq!(shared.members.len(), 1);
+            assert_eq!(shared.members[0].order, 0);
         }
     }
 }
@@ -7549,7 +6108,7 @@ fn maximum_hand_size_effect_program_distinguishes_setting_and_adjustment() {
             Affected::Player(PlayerId(1)),
             Modification::MaxHandSize(change),
         );
-        let (observation, _) = observe(s.game(), 0);
+        let observation = observe(&s, 0);
         let records = observation.shared_effects.unwrap();
         let effect = &records[0].effect;
         assert_eq!(effect.modification, "MaxHandSize");
@@ -7568,7 +6127,7 @@ fn maximum_hand_size_effect_program_distinguishes_setting_and_adjustment() {
 }
 
 #[test]
-fn a_token_copy_reaches_copy_and_exception_fact_rows_for_both_viewers() {
+fn a_token_copy_reaches_copy_and_exceptions_for_both_viewers() {
     let mut s = five_color_setup(&["Ran and Shaw", "Waterbending Lesson"]);
     for _ in 0..3 {
         let lesson = library_card(&s, 0, "Waterbending Lesson");
@@ -7580,32 +6139,20 @@ fn a_token_copy_reaches_copy_and_exception_fact_rows_for_both_viewers() {
     let is_tok = |id: PermanentId| s.game().state[card_of(&s, id)].kind() == ObjectKind::Token;
     let token = *dragons.iter().find(|id| is_tok(**id)).unwrap();
     let source = *dragons.iter().find(|id| !is_tok(**id)).unwrap();
-    let key = s.game().state[card_of(&s, source)].registry_key.0 as f32;
+    let key = s.game().state[card_of(&s, source)].registry_key.0 as i32;
     for viewer in [0, 1] {
-        let rows = facts_about(&s, viewer, object_index(&s, viewer, token));
-        let copy = fact_row(&rows, FactKind::Copy, name_value("CopyEffect"));
-        assert_eq!(
-            copy[fact::SOURCE_DEFINITION],
-            key + 1.0,
-            "joined to the copied definition"
-        );
-        assert!(
-            copy[fact::TIMESTAMP] > 0.0,
-            "ordered by the copy's timestamp"
-        );
-        let exception = fact_row(
-            &rows,
-            FactKind::CopyException,
-            name_value("Modification::Nonlegendary"),
-        );
-        assert_eq!(exception[fact::SOURCE_DEFINITION], key + 1.0);
-        let original = facts_about(&s, viewer, object_index(&s, viewer, source));
-        assert!(
-            original
-                .iter()
-                .all(|row| row[fact::KIND] != FactKind::Copy as u8 as f32),
-            "the original is not a copy"
-        );
+        let view = observe(&s, viewer);
+        let dragon = visible_permanent(s.game(), &view, token);
+        let copy = dragon.copy.as_ref().unwrap();
+        assert_eq!(copy.registry_key, key);
+        let exception = copy
+            .exceptions
+            .iter()
+            .find(|e| e.modification == "Nonlegendary")
+            .unwrap();
+        assert_eq!(exception.timestamp, dragon.timestamp());
+        assert_eq!(exception.source_registry_key, Some(key));
+        assert!(visible_permanent(s.game(), &view, source).copy.is_none());
     }
 }
 
@@ -7619,12 +6166,10 @@ fn a_later_record_has_a_later_order_than_an_earlier_one() {
         affected,
         Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
     );
-    let order = |name: &str| effect_row(&s, 0, name).1[9];
-    assert!(order("Modification::AddKeywords") > order("Modification::LoseAllAbilities"));
-    assert!(
-        permanent_value(&s, 0, ogre, permanent::TIMESTAMP)
-            < order("Modification::LoseAllAbilities")
-    );
+    let view = observe(&s, 0);
+    let loss = effect(&view, "LoseAllAbilities").timestamp;
+    assert!(effect(&view, "AddKeywords").timestamp > loss);
+    assert!(visible_permanent(s.game(), &view, ogre).timestamp() < loss);
     // CR 613.7: the later grant survives the earlier loss.
     assert!(
         managym::agent::observation::Observation::for_player(s.game(), PlayerId(0))
@@ -7635,20 +6180,15 @@ fn a_later_record_has_a_later_order_than_an_earlier_one() {
 }
 
 #[test]
-fn transforms_and_scheduled_combat_restrictions_reach_policy_facts() {
+fn transforms_and_scheduled_combat_restrictions_reach_the_viewer() {
     let mut s = five_color_setup(&["Aang, Swift Savior"]);
     let aang = s.force_permanent_on_battlefield(0, "Aang, Swift Savior");
-    let baseline = encoded(&s, 0);
+    assert_eq!(observed(&s, aang).transforms, 0);
     s.game_mut()
         .transform_permanent(aang, TransformCause::Instruction);
     s.game_mut()
         .transform_permanent(aang, TransformCause::Instruction);
-    let flipped = encoded(&s, 0);
-    assert_ne!(
-        baseline.rows("facts"),
-        flipped.rows("facts"),
-        "a round trip is visible"
-    );
+    assert_eq!(observed(&s, aang).transforms, 2, "a round trip is visible");
     s.game_mut()
         .state
         .turn
@@ -7658,20 +6198,17 @@ fn transforms_and_scheduled_combat_restrictions_reach_policy_facts() {
             followed_by_main: false,
             after_main: false,
         });
-    let scheduled = encoded(&s, 0);
-    assert_ne!(flipped.rows("facts"), scheduled.rows("facts"));
-    assert_ne!(flipped.rows("relations"), scheduled.rows("relations"));
     let before = Observation::for_player(s.game(), PlayerId(0));
     s.game_mut().state.turn.extra_turns = vec![
         managym::flow::turn::ExtraTurn::plain(PlayerId(0)),
         managym::flow::turn::ExtraTurn::plain(PlayerId(1)),
     ]
     .into();
-    let order = encoded(&s, 0).cells("relations");
+    let order = observe(&s, 0).continuation;
     s.game_mut().state.turn.extra_turns.make_mut().reverse();
     assert_ne!(
         order,
-        encoded(&s, 0).cells("relations"),
+        observe(&s, 0).continuation,
         "same turn counts, different order"
     );
     assert!(before
@@ -7681,7 +6218,7 @@ fn transforms_and_scheduled_combat_restrictions_reach_policy_facts() {
 }
 
 #[test]
-fn off_battlefield_cda_power_reaches_card_tensor_and_learning_tokens() {
+fn off_battlefield_cda_power_reaches_the_card_and_learning_tokens() {
     let mut s = five_color_setup(&["Suki, Kyoshi Warrior", "Gray Ogre"]);
     s.force_card_in_hand(0, "Suki, Kyoshi Warrior");
     s.force_permanent_on_battlefield(0, "Gray Ogre");
@@ -7692,8 +6229,7 @@ fn off_battlefield_cda_power_reaches_card_tensor_and_learning_tokens() {
         .iter()
         .find(|c| c.name == "Suki, Kyoshi Warrior" && c.zone == ZoneType::Hand)
         .unwrap();
-    let row = listed_card_row(&observation, suki.id).unwrap();
-    assert_eq!(row[8], 0.2);
+    assert_eq!(suki.power, 2);
     let tokens = tokens_of(&card_definition("Suki, Kyoshi Warrior"));
     assert!(tokens.contains(&(TokenKind::Variant, name_value("EffectValue::Objects"))));
 }
@@ -7818,42 +6354,36 @@ fn random_selection_and_random_bottom_order_are_distinct_learning_rules() {
 }
 
 /// Secret of Bloodbending's scheduled/active authority is public state;
-/// the paid and unpaid durations have distinct rule tokens and tensor rows.
+/// the paid and unpaid durations have distinct rule tokens and frames.
 #[test]
-fn secret_of_bloodbending_control_reaches_tokens_and_native_policy_relations() {
+fn secret_of_bloodbending_control_reaches_tokens_and_continuation_frames() {
     use managym::flow::turn::PlayerControl;
     use managym::state::ability::PlayerControlDuration;
     let mut s = five_color_setup(&["Secret of Bloodbending"]);
-    let baseline = encoded(&s, 0);
+    let baseline = observe(&s, 0).continuation;
     s.game_mut().state.turn.player_controls.push(PlayerControl {
         player: PlayerId(1),
         controller: PlayerId(0),
         duration: PlayerControlDuration::NextCombat,
         active: false,
     });
-    let pending = encoded(&s, 0);
-    assert_ne!(pending.rows("relations"), baseline.rows("relations"));
+    let pending = observe(&s, 0).continuation;
+    assert_ne!(pending, baseline);
     s.game_mut().state.turn.player_controls.make_mut()[0].duration =
         PlayerControlDuration::NextTurn;
-    let whole_turn = encoded(&s, 0);
-    assert_ne!(pending.rows("relations"), whole_turn.rows("relations"));
+    let whole_turn = observe(&s, 0).continuation;
+    assert_ne!(pending, whole_turn);
     s.game_mut().state.turn.player_controls.make_mut()[0].active = true;
-    let active = encoded(&s, 0);
-    assert_ne!(active.rows("relations"), whole_turn.rows("relations"));
-    let headers: Vec<_> = active
-        .rows("relations")
-        .into_iter()
-        .filter(|r| r[0] == 1.0 && r[3] == 13.0)
-        .collect();
-    assert_eq!(headers.len(), 1);
+    let active = observe(&s, 0).continuation;
+    assert_ne!(active, whole_turn);
+    let mut controls = active.iter().filter(|f| f.kind == 13);
+    let control = controls.next().unwrap();
+    assert!(controls.next().is_none());
     assert_eq!(
-        (headers[0][4], headers[0][7], headers[0][28]),
-        (1.0, 2.0, 2.0)
+        (control.controller, control.mode, control.decision),
+        (0, Some(1), 2)
     );
-    assert!(active
-        .rows("relations")
-        .into_iter()
-        .any(|r| r[0] == 3.0 && r[3] == 13.0 && r[25] == 2.0));
+    assert_eq!(control.context.as_ref().unwrap().player, Some(1));
     let tokens = tokens_of(&card_definition("Secret of Bloodbending"));
     for variant in [
         "Effect::ControlPlayer",
@@ -7868,7 +6398,7 @@ fn secret_of_bloodbending_control_reaches_tokens_and_native_policy_relations() {
 }
 
 #[test]
-fn delayed_lifetime_reaches_tokens_and_relation_rows_independently() {
+fn delayed_lifetime_reaches_tokens_independently() {
     for frequency in [DelayedFrequency::Once, DelayedFrequency::EachMatch] {
         for expiry in [
             DelayedExpiry::ThisTurn,
@@ -7902,32 +6432,6 @@ fn delayed_lifetime_reaches_tokens_and_relation_rows_independently() {
                     DelayedExpiry::Never => "DelayedExpiry::Never",
                 })
             )));
-            let code = if frequency == DelayedFrequency::Once {
-                1
-            } else {
-                2
-            };
-            let frame = ContinuationFrame {
-                kind: 10,
-                decision: 6,
-                delayed_frequency: Some(code),
-                this_turn: expiry == DelayedExpiry::ThisTurn,
-                until_next_turn: expiry == DelayedExpiry::UntilYourNextTurn,
-                ..Default::default()
-            };
-            let rows = managym::agent::continuation::encode_rows(&[frame], 0, &Default::default())
-                .unwrap();
-            assert_eq!(rows[0][28], 6, "event code stays on header");
-            assert_eq!(rows[1][0], 9);
-            assert_eq!(rows[1][28], i64::from(code));
-            assert_eq!(
-                rows[1][relation::THIS_TURN],
-                i64::from(expiry == DelayedExpiry::ThisTurn)
-            );
-            assert_eq!(
-                rows[1][relation::UNTIL_NEXT_TURN],
-                i64::from(expiry == DelayedExpiry::UntilYourNextTurn)
-            );
         }
     }
 }
@@ -7993,25 +6497,21 @@ fn turn_state_records_life_spells_graveyard_entries_and_restricted_mana() {
         inspect::card_of,
         play::{cast, settle},
     };
-    let encoded = |s: &Scenario| {
-        InputRows::read(
-            &Observation::for_player(s.game(), PlayerId(0)),
-            &ObservationEncoderConfig::default(),
-        )
-        .unwrap()
-    };
-
     // Life and spells are counted per seat.
     let mut s = five_color_setup(&["Bloodchief Ascension", "Lightning Strike"]);
     cast(&mut s, "Lightning Strike");
     assert!(s.choose_target(Target::Player(PlayerId(1))));
     settle(&mut s);
     s.force_permanent_on_battlefield(0, "Bloodchief Ascension");
-    let row = encoded(&s).cells("player_turn_state");
-    assert_eq!(row[turn_state::LIFE_LOST], 0.0);
-    assert_eq!(row[TURN_STATE_DIM + turn_state::LIFE_LOST], 3.0 / 20.0);
-    assert_eq!(row[turn_state::SPELLS_CAST], 0.1);
-    assert_eq!(row[TURN_STATE_DIM + turn_state::SPELLS_CAST], 0.0);
+    let view = observe(&s, 0);
+    assert_eq!(
+        (
+            view.agent.turn_history.life_lost,
+            view.opponent.turn_history.life_lost
+        ),
+        (0, 3)
+    );
+    assert_eq!((view.agent.spells_cast, view.opponent.spells_cast), (1, 0));
 
     // A graveyard card put there from the battlefield, read by Brought Back
     // in the viewer's hand.
@@ -8028,9 +6528,15 @@ fn turn_state_records_life_spells_graveyard_entries_and_restricted_mana() {
         .iter()
         .position(|object| object.id == current_object(&s, ogre_card).id.0 as i32)
         .expect("graveyard row");
-    let objects = encoded(&s).cells("card_turn_state");
-    assert_eq!(objects[slot], 1.0);
-    assert_eq!(objects.iter().sum::<f32>(), 1.0);
+    assert!(observation.agent_cards[slot].from_battlefield_this_turn);
+    assert_eq!(
+        observation
+            .agent_cards
+            .iter()
+            .filter(|card| card.from_battlefield_this_turn)
+            .count(),
+        1
+    );
 
     // Powerstone mana in a pool (its production is exercised by the
     // castability test in `tests/cards/bro.rs`).
@@ -8040,8 +6546,10 @@ fn turn_state_records_life_spells_graveyard_entries_and_restricted_mana() {
         [0, 0, 0, 0, 0, 1],
     )
     .into();
-    let row = encoded(&s).cells("player_turn_state");
-    assert_eq!(row[turn_state::NONARTIFACT_MANA_COLORLESS], 0.1);
+    let view = observe(&s, 0);
+    let mana = &view.agent.restricted_mana[0];
+    assert!(mana.except_nonartifact_spells);
+    assert_eq!(mana.mana, [0, 0, 0, 0, 0, 1]);
 }
 
 #[test]
@@ -8085,23 +6593,17 @@ fn release_and_lita_tokens_preserve_identity_and_expose_their_rules() {
     let plain_id = game.create_token(plain.key, PlayerId(0)).unwrap();
     let tla_id = game.create_token(tla.key, PlayerId(0)).unwrap();
     let vehicle = game.create_token(zeppelin.key, PlayerId(0)).unwrap();
-    let (observation, encoded) = observe(&game, 0);
-    let plain_row = battlefield_row(&game, &observation, &encoded, plain_id);
-    let tla_row = battlefield_row(&game, &observation, &encoded, tla_id);
-    // Shared printed names still bind distinct catalog rows and programs.
-    let definition = |permanent| {
-        let slot = permanent_slot(&game, &observation, permanent);
-        encoded.row("agent_permanents", slot)[permanent::DEFINITION]
-    };
-    assert_ne!(definition(plain_id), definition(tla_id));
-    assert_eq!(plain_row[permanent::FLYING], 0.0);
-    assert_eq!(tla_row[permanent::FLYING], 0.0);
-    let vehicle_row = battlefield_row(&game, &observation, &encoded, vehicle);
-    assert_eq!(vehicle_row[permanent::FLYING], 1.0);
-    assert_eq!(vehicle_row[permanent::IS_CREATURE], 0.0);
-    assert_eq!(vehicle_row[permanent::IS_ARTIFACT], 1.0);
-    assert_eq!(vehicle_row[permanent::POWER], 0.5);
-    assert_eq!(vehicle_row[permanent::TOUGHNESS], 0.5);
+    let view = Observation::for_player(&game, PlayerId(0));
+    let plain = visible_permanent(&game, &view, plain_id);
+    let tla = visible_permanent(&game, &view, tla_id);
+    assert_ne!(plain.registry_key, tla.registry_key);
+    assert!(!plain.keywords.has(Keyword::Flying));
+    assert!(!tla.keywords.has(Keyword::Flying));
+    let vehicle = visible_permanent(&game, &view, vehicle);
+    assert!(vehicle.keywords.has(Keyword::Flying));
+    assert!(!vehicle.card_types.is_creature);
+    assert!(vehicle.card_types.is_artifact);
+    assert_eq!((vehicle.power, vehicle.toughness), (5, 5));
 }
 
 #[test]
@@ -8137,7 +6639,6 @@ fn pooled_mana_expiry_preserves_totals_beyond_one_class_capacity() {
                 .unwrap(),
             *class
         );
-        encoded_default(&observation);
     }
 }
 
@@ -8147,12 +6648,8 @@ fn library_knowledge_positions_reach_their_named_rows() {
     s.force_permanent_on_battlefield(0, "Hakoda, Selfless Commander");
     s.game_mut().scenario_refresh_priority().unwrap();
     let observation = Observation::for_player(s.game(), PlayerId(0));
-    let definition = observation.agent.known_library[&0];
-    let encoded = InputRows::read(&observation, &ObservationEncoderConfig::default()).unwrap();
-    assert_eq!(
-        encoded.rows("known_library"),
-        [&[(definition + 1) as f32, 1.0][..]]
-    );
+    assert_eq!(observation.agent.known_library.len(), 1);
+    assert!(observation.agent.known_library.contains_key(&0));
     let other = Observation::for_player(s.game(), PlayerId(1));
     assert!(other.opponent.known_library.is_empty());
 }
@@ -8425,11 +6922,8 @@ fn combat_damage_amounts_carry_their_value_and_focus_attacker_and_blocker() {
     let observation = Observation::for_player(s.game(), PlayerId(0));
     let offers = &observation.action_space.actions;
     assert_eq!(offers.len(), 17);
-    let rows = encoded(&s, 0);
     let combatants = [mammoth, elves];
-    let public_ids =
-        combatants.map(|id| s.game().state.permanents[id].as_ref().unwrap().id.0 as i32);
-    let focus_rows = combatants.map(|id| object_index(&s, 0, id) as f32);
+    let public_ids = combatants.map(|id| visible_permanent(s.game(), &observation, id).id);
     for (index, offer) in offers.iter().enumerate() {
         let amount = index + 1;
         assert!(offer.announces_x);
@@ -8441,11 +6935,7 @@ fn combat_damage_amounts_carry_their_value_and_focus_attacker_and_blocker() {
                 17 - amount
             ))
         );
-        let row = rows.row("actions", index);
-        assert_eq!(row[action::HAS_X], 1.0);
-        assert_eq!(row[action::X], amount as f32 / 10.0);
         assert_eq!(offer.focus, public_ids);
-        assert_eq!(rows.row("action_focus", index)[..2], focus_rows);
     }
 }
 
@@ -8495,21 +6985,17 @@ fn daybound_and_nightbound_are_keyword_facts_for_both_viewers() {
     let mut s = five_color_setup(&["Fearful Villager"]);
     let villager = s.force_permanent_on_battlefield(0, "Fearful Villager");
     for viewer in [0, 1] {
-        let rows = facts_about(&s, viewer, object_index(&s, viewer, villager));
-        fact_row(&rows, FactKind::Keyword, name_value("daybound"));
+        assert!(visible_permanent(s.game(), &observe(&s, viewer), villager)
+            .keywords
+            .has(Keyword::Daybound));
     }
     s.game_mut().scenario_set_day_night(DayNight::Night);
     for viewer in [0, 1] {
-        let rows = facts_about(&s, viewer, object_index(&s, viewer, villager));
-        fact_row(&rows, FactKind::Keyword, name_value("nightbound"));
-        let encoded = encoded(&s, viewer);
-        for row in ["agent_player", "opponent_player"] {
-            let player = encoded.row(row, 0);
-            assert_eq!(
-                (player[player::IS_DAY], player[player::IS_NIGHT]),
-                (0.0, 1.0)
-            );
-        }
+        let view = observe(&s, viewer);
+        assert!(visible_permanent(s.game(), &view, villager)
+            .keywords
+            .has(Keyword::Nightbound));
+        assert_eq!(view.turn.day_night, Some(DayNight::Night));
     }
 }
 
@@ -8518,8 +7004,9 @@ fn changeling_is_a_keyword_fact_for_both_viewers() {
     let mut s = five_color_setup(&["Taurean Mauler"]);
     let mauler = s.force_permanent_on_battlefield(0, "Taurean Mauler");
     for viewer in [0, 1] {
-        let rows = facts_about(&s, viewer, object_index(&s, viewer, mauler));
-        fact_row(&rows, FactKind::Keyword, name_value("changeling"));
+        assert!(visible_permanent(s.game(), &observe(&s, viewer), mauler)
+            .keywords
+            .has(Keyword::Changeling));
     }
 }
 
@@ -8533,10 +7020,11 @@ fn shroud_is_a_keyword_fact_and_learning_token_for_both_viewers() {
         Modification::AddKeywords(Keywords::of(&[Keyword::Shroud])),
     );
     for viewer in [0, 1] {
-        let rows = facts_about(&s, viewer, object_index(&s, viewer, ogre));
-        let row = fact_row(&rows, FactKind::Keyword, name_value("shroud"));
-        assert_eq!(row[fact::VALUE], 1.0);
-        effect_row(&s, viewer, "Modification::AddKeywords");
+        let view = observe(&s, viewer);
+        assert!(visible_permanent(s.game(), &view, ogre)
+            .keywords
+            .has(Keyword::Shroud));
+        assert_eq!(effect(&view, "AddKeywords").keywords, ["shroud"]);
     }
     let shrouded = ObjectDefinition::face(PrintedCharacteristics {
         name: "Gray Ogre".into(),
@@ -8570,14 +7058,9 @@ fn counted_bonuses_read_counters_on_the_source() {
     assert_eq!(s.game().characteristics(recipient).pt(), (2, 2));
     crate::support::game::set_counters(&mut s, source, CounterKind::Charge, 2);
     for viewer in [0, 1] {
-        assert_eq!(
-            permanent_value(&s, viewer, recipient, permanent::POWER),
-            0.4
-        );
-        assert_eq!(
-            permanent_value(&s, viewer, recipient, permanent::TOUGHNESS),
-            0.4
-        );
+        let view = observe(&s, viewer);
+        let p = visible_permanent(s.game(), &view, recipient);
+        assert_eq!((p.power, p.toughness), (4, 4));
     }
 }
 
@@ -8724,7 +7207,7 @@ fn foundations_replacement_programs_identify_their_subject_and_amount() {
 }
 
 /// A kicker paid by returning a land is part of the card's learning tokens
-/// (not only a mana kicker), and the PayOrNot offer reaches the action rows.
+/// (not only a mana kicker), and the action space includes the PayOrNot offer.
 #[test]
 fn a_return_to_hand_kicker_reaches_the_learning_tokens_and_the_offer() {
     let card = card_definition("Chocobo Kick");
@@ -8749,7 +7232,6 @@ fn a_return_to_hand_kicker_reaches_the_learning_tokens_and_the_offer() {
     cast_card(&mut s, kick);
     let observation = Observation::for_player(s.game(), PlayerId(0));
     assert_eq!(observation.action_space.actions.len(), 2);
-    assert_eq!(encoded(&s, 0).count("actions"), 2);
 }
 
 /// A Tiered spell's tier prices reach the learning tokens: removing them

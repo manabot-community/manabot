@@ -1,10 +1,14 @@
 //! Observation coverage for the policy input’s direct reads from Game. These typed
 //! declarations force a decision on schema changes without building an Observation.
 use super::{EdgeKind, TextTerm};
+use crate::agent::continuation::{ClauseTarget, ContinuationFrame, ManaOutput, VisibleReference};
 use crate::agent::observation::{
-    CardData, CharacteristicsData, Observation, PermanentData, PlayerData, SpellData,
-    StackObjectData, TurnData,
+    ActionOption, ActionSpaceData, CardData, CardTypeData, CastPermissionData, CharacteristicsData,
+    ContinuousEffectData, CopyData, EventData, Observation, PermanentData, PlayerData,
+    PooledManaClassData, RestrictedManaData, SideboardCardData, SpellData, StackObjectData,
+    StackTargetData, TurnData,
 };
+use crate::agent::shared_effects::{EffectMembership, EffectObject, SharedEffectData};
 
 #[derive(Clone, Copy)]
 #[cfg_attr(not(test), allow(dead_code))]
@@ -29,15 +33,234 @@ macro_rules! coverage {
     };
 }
 
-// The policy input omits these v11 buffers whole. Rules that read history reach it through
-// `HistoryReads`-gated programs and `Answers` edges, and inference about the
-// opponent belongs to the public fact log.
-const _: fn(Observation) = |Observation {
-                                recent_events: _,
-                                policy_history: _,
-                                decision_memory: _,
-                                ..
-                            }| {};
+// The records below support the viewer, including its public history and
+// continuation. Review new fields here even when the graph reads the same
+// facts directly from Game. The tables below classify the graph fields.
+macro_rules! viewer_fields {
+    ($ty:ident { $($field:ident),+ $(,)? }) => {
+        const _: fn(&$ty) = |$ty { $($field: _),+ }| {};
+    };
+}
+
+viewer_fields!(Observation {
+    shared_effects,
+    continuation,
+    decision,
+    decklists_closed,
+    game_over,
+    won,
+    turn,
+    action_space,
+    agent,
+    agent_cards,
+    agent_sideboard,
+    agent_permanents,
+    opponent,
+    opponent_cards,
+    opponent_permanents,
+    stack_objects,
+    recent_events,
+    policy_history,
+    decision_memory,
+});
+viewer_fields!(SharedEffectData {
+    effect,
+    controller_id,
+    source,
+    members,
+});
+viewer_fields!(EffectObject {
+    object_id,
+    incarnation,
+});
+viewer_fields!(EffectMembership { target, order });
+viewer_fields!(CastPermissionData {
+    player_id,
+    cost,
+    this_turn,
+    own_turn_only,
+    after_turn,
+    source_permanent_id,
+    flash,
+    any_mana,
+    any_color,
+    waterbend,
+    flashback,
+    follows_source_controller,
+    harmonize,
+    on_adventure,
+    prepared,
+    face_down,
+    play_lands,
+    pay_life,
+    put_lore_counter_on_source,
+    until_your_next_end_step,
+    one_of,
+    condition,
+    foretold,
+    plotted,
+    through_next_turn,
+    cost_increase,
+    lands_enter_tapped,
+    warped,
+});
+viewer_fields!(PooledManaClassData {
+    combat,
+    expiry,
+    restriction,
+    effect,
+    mana,
+    program,
+});
+viewer_fields!(RestrictedManaData {
+    spells,
+    abilities,
+    except_nonartifact_spells,
+    mana,
+});
+viewer_fields!(CardTypeData {
+    is_castable,
+    is_permanent,
+    is_non_land_permanent,
+    is_non_creature_permanent,
+    is_spell,
+    is_creature,
+    is_land,
+    is_planeswalker,
+    is_enchantment,
+    is_artifact,
+    is_kindred,
+    is_battle,
+});
+viewer_fields!(SideboardCardData {
+    candidate_id,
+    owner_id,
+    registry_key,
+    name,
+    text_box,
+});
+viewer_fields!(CopyData {
+    registry_key,
+    name,
+    exceptions,
+});
+viewer_fields!(ContinuousEffectData {
+    program,
+    description,
+    modification,
+    power,
+    toughness,
+    amount,
+    keywords,
+    subtypes,
+    color,
+    duration,
+    source_registry_key,
+    source_name,
+    timestamp,
+});
+viewer_fields!(StackTargetData {
+    kind,
+    player_id,
+    permanent_id,
+    stack_object_id,
+    card_id,
+});
+viewer_fields!(ContinuationFrame {
+    effect_execution,
+    effect_execution_references,
+    effect_execution_description,
+    effect_execution_summary,
+    program,
+    program_description,
+    remembered,
+    inherited_from,
+    attackers,
+    trigger_damage,
+    source_transforms,
+    kind,
+    decision,
+    parent,
+    controller,
+    source,
+    mode,
+    ability,
+    kicked,
+    spell_profile,
+    active_clause,
+    targets,
+    context,
+    sacrifice,
+    cost,
+    hybrid,
+    phyrexian,
+    phyrexian_any,
+    any_mana,
+    mana_remaining,
+    lesson,
+    waterbend,
+    can_decline,
+    mana_outputs,
+    triggering_amount,
+    resolutions_this_turn,
+    x,
+    division_remaining,
+    granted_keywords,
+    this_turn,
+    until_next_turn,
+    delayed_frequency,
+});
+viewer_fields!(ClauseTarget {
+    reference,
+    clause,
+    legal_at_resolution_start,
+    division,
+});
+viewer_fields!(VisibleReference {
+    object,
+    definition,
+    player,
+});
+viewer_fields!(ManaOutput { mode, mana, lesson });
+viewer_fields!(ActionSpaceData {
+    action_space_type,
+    actions,
+    focus,
+});
+viewer_fields!(ActionOption {
+    description,
+    action_type,
+    focus,
+    declared,
+    mode_index,
+    name_definition,
+    name_index,
+    name_group,
+    name_group_artifact_only,
+    ability_index,
+    continuation_index,
+    pays_directly,
+    is_mana_ability,
+    spell_profile,
+    route_mana_value,
+    quota_type,
+    play_route,
+    announces_x,
+    division_amount,
+});
+viewer_fields!(EventData {
+    event_type,
+    source_kind,
+    source_id,
+    target_kind,
+    target_id,
+    amount,
+    controller_id,
+    from_zone,
+    to_zone,
+    source_incarnation,
+    target_incarnation,
+});
 
 coverage!(TURN, TurnData {
     creature_died_this_turn => Derived("either player has a current CreaturesDied history fact"),

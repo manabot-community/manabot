@@ -582,6 +582,57 @@ fn input_distinguishes_equal_price_warp_and_normal_casts() {
 }
 
 #[test]
+fn foretold_card_and_grant_are_private_to_the_owner() {
+    use crate::agent::play_grant::PlayGrantTerms;
+
+    let mut game = priority_fixture(&["Sozin's Comet"]);
+    let player = PlayerId(0);
+    let comet = hand_card(&mut game, player, "Sozin's Comet");
+    let definition = game.state[comet].definition_id.catalog_id().unwrap().0;
+    game.state
+        .mana_pool_mut(player)
+        .add(&Mana::parse("2"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |action| matches!(action, Action::Foretell { object, .. } if *object == comet),
+    );
+
+    let view = Observation::for_player(&game, player);
+    let grant = view
+        .agent_cards
+        .iter()
+        .flat_map(|c| &c.cast_permissions)
+        .find(|p| p.foretold)
+        .unwrap();
+    let terms = program(&PlayGrantTerms::of(grant, view.agent.id, true)).unwrap();
+    for card_frames in [false, true] {
+        let input = |viewer| {
+            project_for_player(&game, viewer, 64, card_frames)
+                .unwrap()
+                .admit()
+                .unwrap()
+        };
+        let owner = input(player);
+        assert!(owner
+            .nodes
+            .iter()
+            .any(|node| node.definition == Some(definition) && node.programs.contains(&terms)));
+        let opponent = input(PlayerId(1));
+        // Both decks contain a Comet. The opponent knows their own pool.
+        for node in &opponent.nodes {
+            if node.definition == Some(definition) {
+                assert!(
+                    matches!(&node.data, NodeData::Object(data) if data.zone == nodes::POOL_ZONE)
+                );
+            }
+            assert!(!node.programs.contains(&terms));
+        }
+        assert_eq!(answers(&opponent, "grantee").count(), 0);
+    }
+}
+
+#[test]
 fn input_offers_warp_exile_recast_only_on_a_later_turn() {
     use crate::{agent::play_grant::PlayGrantTerms, state::permission::PlayKeyword};
 

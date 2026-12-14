@@ -1087,26 +1087,11 @@ pub fn cast_prepared_insets(cards: &[(&str, &str)]) {
     }
 }
 
-/// Check raid in both viewers' observations and encoded rows.
+/// Check raid in both viewers' observations.
 pub fn assert_raid(s: &Scenario, attacker: Option<usize>) {
-    use managym::{
-        agent::{
-            observation::Observation, observation_encoder::ObservationEncoderConfig,
-            observation_layout::player::ATTACKED, observation_rows::InputRows,
-        },
-        state::game_object::PlayerId,
-    };
+    use managym::{agent::observation::Observation, state::game_object::PlayerId};
     for viewer in 0..2 {
         let obs = Observation::for_player(s.game(), PlayerId(viewer));
-        let encoded = InputRows::read(&obs, &ObservationEncoderConfig::default()).unwrap();
-        assert_eq!(
-            encoded.row("agent_player", 0)[ATTACKED],
-            f32::from(attacker == Some(viewer))
-        );
-        assert_eq!(
-            encoded.row("opponent_player", 0)[ATTACKED],
-            f32::from(attacker == Some(1 - viewer))
-        );
         assert_eq!(obs.agent.turn_history.attacked, attacker == Some(viewer));
         assert_eq!(
             obs.opponent.turn_history.attacked,

@@ -297,15 +297,10 @@ pub fn tapped(s: &Scenario, id: PermanentId) -> bool {
     permanent(s, id).tapped
 }
 
-/// Check that policy input can encode the suspended frame containing these tokens.
+/// Check the suspended frame and its registered execution tokens.
 pub fn assert_execution_tokens(s: &Scenario, expected: &[(TokenKind, &str)]) {
-    use managym::agent::{
-        observation_encoder::ObservationEncoderConfig, observation_rows::InputRows,
-        record_vocabulary::missing_program_tokens,
-    };
-
+    use managym::agent::record_vocabulary::missing_program_tokens;
     let observation = Observation::new(s.game(), []);
-    InputRows::read(&observation, &ObservationEncoderConfig::default()).unwrap();
     let frame = observation
         .continuation
         .iter()
@@ -323,14 +318,21 @@ pub fn assert_execution_tokens(s: &Scenario, expected: &[(TokenKind, &str)]) {
 
 /// A battlefield permanent's row as player 0 observes it, on either side.
 pub fn observed(s: &Scenario, id: PermanentId) -> PermanentData {
-    let permanent = s.game().state.permanents[id].as_ref().unwrap();
     let observation = Observation::for_player(s.game(), PlayerId(0));
+    visible_permanent(s.game(), &observation, id).clone()
+}
+
+pub fn visible_permanent<'a>(
+    game: &managym::Game,
+    observation: &'a Observation,
+    id: PermanentId,
+) -> &'a PermanentData {
+    let permanent = game.state.permanents[id].as_ref().unwrap();
     observation
         .agent_permanents
         .iter()
         .chain(&observation.opponent_permanents)
         .find(|p| p.id == permanent.id.0 as i32)
-        .cloned()
         .unwrap()
 }
 
