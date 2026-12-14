@@ -211,4 +211,95 @@ mod wishes {
             .iter()
             .all(|&card| s.game().state[card].name != "Gray Ogre"));
     }
+
+    /// CR 103.2b + CR 400.11: a revealed companion is an outside-game card, so
+    /// Living Wish fetches it, and the fetch retires the {3} special action.
+    #[test]
+    fn living_wish_fetches_a_revealed_companion_and_retires_the_special_action() {
+        let mut s = Scenario::opening_with_sideboards(
+            deck(&[("Forest", 36), ("Living Wish", 4)]),
+            deck(&[("Island", 40)]),
+            deck(&[("Kaheera, the Orphanguard", 1), ("Gray Ogre", 1)]),
+            deck(&[]),
+            71,
+        );
+        s.game_mut().state.disclosure = DecklistDisclosure::Closed;
+        choose(&mut s, |action| matches!(action, Action::SelectCard { .. }));
+        s.keep_opening_hands();
+        let declared = s.game().state.players[0].companion.unwrap();
+        assert!(
+            Observation::for_player(s.game(), PlayerId(1))
+                .opponent
+                .companion
+                .unwrap()
+                .available
+        );
+
+        s.advance_to_active_step(0, StepKind::Main);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "1G");
+        let spell = force_new_card_in_hand(&mut s, 0, "Living Wish");
+        cast_card(&mut s, spell);
+        resolve_top(&mut s);
+        assert_eq!(offered_names(&s), ["Gray Ogre", "Kaheera, the Orphanguard"]);
+        let kaheera = offered_cards(&s)
+            .into_iter()
+            .find(|&card| s.game().state[card].name == "Kaheera, the Orphanguard")
+            .unwrap();
+        select_card(&mut s, kaheera);
+        settle(&mut s);
+
+        assert_eq!(zone_of(&s, kaheera), Some(ZoneType::Hand));
+        assert!(exiled(&s, "Living Wish"));
+        assert_eq!(s.game().state.players[0].companion, Some(declared));
+        s.set_player_mana_pool(0, "3");
+        let space = s.game().action_space().unwrap();
+        assert!(!space
+            .actions
+            .iter()
+            .any(|action| matches!(action, Action::TakeCompanion { .. })));
+        for viewer in [PlayerId(0), PlayerId(1)] {
+            let observation = Observation::for_player(s.game(), viewer);
+            assert!(observation.validate());
+            let public = if viewer == PlayerId(0) {
+                observation.agent.companion
+            } else {
+                observation.opponent.companion
+            }
+            .unwrap();
+            assert_eq!(public.definition_id, declared.definition.0);
+            assert!(!public.available);
+        }
+        assert!(Observation::for_player(s.game(), PlayerId(0))
+            .agent_sideboard
+            .iter()
+            .all(|card| card.name != "Kaheera, the Orphanguard"));
+        let known = s.game().known_decklist(PlayerId(1)).unwrap();
+        assert_eq!(known.known_main["Kaheera, the Orphanguard"], 1);
+        assert!(!known
+            .known_sideboard
+            .contains_key("Kaheera, the Orphanguard"));
+    }
+
+    /// A revealed companion creature is still not an instant for Cunning Wish.
+    #[test]
+    fn cunning_wish_does_not_offer_a_revealed_creature_companion() {
+        let mut s = Scenario::opening_with_sideboards(
+            deck(&[("Island", 36), ("Cunning Wish", 4)]),
+            deck(&[("Island", 40)]),
+            deck(&[("Kaheera, the Orphanguard", 1), ("Opt", 1)]),
+            deck(&[]),
+            71,
+        );
+        s.game_mut().state.disclosure = DecklistDisclosure::Closed;
+        choose(&mut s, |action| matches!(action, Action::SelectCard { .. }));
+        s.keep_opening_hands();
+        s.advance_to_active_step(0, StepKind::Main);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "2U");
+        let spell = force_new_card_in_hand(&mut s, 0, "Cunning Wish");
+        cast_card(&mut s, spell);
+        resolve_top(&mut s);
+        assert_eq!(offered_names(&s), ["Opt"]);
+    }
 }
