@@ -602,11 +602,8 @@ fn failed_spend_remembers_the_unspent_board_and_full_cost() {
     let owed = ["R", "U"].map(|cost| Obligation::mana(ManaCost::parse(cost)));
     assert!(search.visit(fork_for_payment(&game), &owed, None).is_none());
     assert_cached_failure(&mut search, &game, &owed, None);
-    assert!(
-        search
-            .visit(fork_for_payment(&game), &owed[..1], None)
-            .is_some()
-    );
+    let result = search.visit(fork_for_payment(&game), &owed[..1], None);
+    assert!(result.is_some());
 }
 
 fn assert_cached_failure(
@@ -620,11 +617,8 @@ fn assert_cached_failure(
     let before = counts();
     #[cfg(feature = "benchmark")]
     let forks = crate::benchmark_payments::snapshot().coupled_forks;
-    assert!(
-        search
-            .visit(game.fork_unobserved(), owed, producer)
-            .is_none()
-    );
+    let result = search.visit(game.fork_unobserved(), owed, producer);
+    assert!(result.is_none());
     let after = counts();
     #[cfg(feature = "benchmark")]
     assert_eq!(crate::benchmark_payments::snapshot().coupled_forks, forks);
