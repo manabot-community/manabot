@@ -1349,3 +1349,38 @@ fn crucible_soporific_springs_offers_to_pay_three_life_to_enter_untapped() {
         s.assert_life(0, if paid { 17 } else { 20 });
     }
 }
+
+/// Doorkeeper Thrull stops creature entry triggers, but Ajani still returns
+/// transformed as a planeswalker with its loyalty (CR 712.14a).
+#[test]
+fn doorkeeper_thrull_does_not_block_ajani_returning_transformed() {
+    use crate::support::play::enter_and_settle;
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_setup(&[
+        "Ajani, Nacatl Pariah",
+        "Lightning Bolt",
+        "Doorkeeper Thrull",
+    ]);
+    s.force_permanent_on_battlefield(0, "Doorkeeper Thrull");
+    enter_and_settle(&mut s, "Ajani, Nacatl Pariah");
+    // The Thrull suppresses Ajani's own entry trigger, so no Cat arrives.
+    assert!(s
+        .battlefield_permanents_named(0, "Cat Warrior Token")
+        .is_empty());
+    s.game_mut().create_token(
+        "token.cat_warrior_2_1_w",
+        managym::state::game_object::PlayerId(0),
+    );
+    settle(&mut s);
+    let ajani = permanent_named(&s, "Ajani, Nacatl Pariah");
+    let avenger = flip_ajani(&mut s, ajani);
+    assert!(s.game().characteristics(avenger).types.is_planeswalker());
+    assert_eq!(
+        s.game().state.permanents[avenger]
+            .as_ref()
+            .unwrap()
+            .counter_count(CounterKind::Loyalty),
+        3
+    );
+}
