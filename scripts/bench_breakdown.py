@@ -12,7 +12,7 @@ from bench_observation_support import identity, matched_breakdown
 import numpy as np
 import torch
 
-from manabot.backends.torch.scene_policy import SceneInference, ScenePolicy
+from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.env.failures import RecordedVectorEnv
 from manabot.env.match import Match
 from manabot.infra.profiler import Profiler
@@ -36,7 +36,7 @@ def run_breakdown(
                 num_envs=num_envs, seed=seed, player_policies=("agent", "random")
             )
         ) as env,
-        closing(SceneInference(ScenePolicy(16, 2, depth=1).eval()))
+        closing(ScenePolicy(16, 2, depth=1).eval().open_inference())
         if with_inference
         else nullcontext() as inference,
     ):

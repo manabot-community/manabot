@@ -20,7 +20,7 @@ from manabot.backends.inference import load_evaluator
 from manabot.backends.torch import compile_cache
 from manabot.backends.torch.checkpoint import save_checkpoint
 from manabot.backends.torch.policy import ActorCritic
-from manabot.backends.torch.scene_policy import SceneInference, ScenePolicy
+from manabot.backends.torch.scene_policy import Inference, ScenePolicy
 from manabot.env.match import Match
 from manabot.env.observation import ObservationSpace
 from manabot.eval.agent_loader import load_with_precision
@@ -457,7 +457,7 @@ def _scene_replay() -> None:
     with patch(
         "manabot.backends.torch.scene_policy.attend_jagged", _cpu_packed_attention
     ):
-        inference = SceneInference(model, compiled=True)
+        inference = Inference(model, compiled=True)
         for size in (1, 2):
             obs = on_device(model.prepare_admitted(rows.select(slice(0, size))), "cpu")
             assert isinstance(obs, Prepared)
@@ -523,7 +523,7 @@ def _scene_cuda_replay() -> None:
                 if path == "collection":
                     with session.scope(model) as collection:
                         inference = collection.inference
-                        assert isinstance(inference, SceneInference)
+                        assert isinstance(inference, Inference)
                         assert inference.compiled and not inference.card_vectors
                         for size in sizes:
                             collection.sample(

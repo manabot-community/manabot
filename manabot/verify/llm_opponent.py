@@ -49,7 +49,7 @@ class CheckpointOpponent:
         self.path = path
         self.sha256 = verified_sha256 or file_sha256(path)
         self.policy, self.space = backend.load_policy(path)
-        self.inference = self.policy.scene_inference()
+        self.inference = self.policy.open_inference()
 
     def identity(self, seed: int) -> CheckpointIdentity:
         return CheckpointIdentity(

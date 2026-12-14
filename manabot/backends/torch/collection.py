@@ -30,7 +30,7 @@ from manabot.backends.torch.rl import (
 )
 from manabot.backends.torch.rollout import check_packed, packing_mask
 from manabot.backends.torch.scene_policy import (
-    SceneInference,
+    Inference,
     ScenePolicy,
     fixed_inference,
 )
@@ -101,7 +101,7 @@ class ForwardRows:
 class CollectionScope:
     session: CollectionSession
     agent: ScenePolicy
-    inference: SceneInference
+    inference: Inference
 
     def opponent_actions(
         self,

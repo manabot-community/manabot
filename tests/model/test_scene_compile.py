@@ -12,7 +12,7 @@ from manabot.backends.torch.collection import CollectionSession
 from manabot.backends.torch.compile import eager_forward
 from manabot.backends.torch.compile_cache import scene_cache_key
 from manabot.backends.torch.learner import Learner
-from manabot.backends.torch.scene_policy import SceneInference, ScenePolicy
+from manabot.backends.torch.scene_policy import Inference, ScenePolicy
 from manabot.policy.config import Backbone
 from manabot.policy.input import JaggedPrograms
 from manabot.policy.prepare import Prepared
@@ -44,9 +44,9 @@ def test_scene_collection_stays_eager_on_cpu(
     rows = reordered_opt_rows().select(slice(0, 2))
     with (
         session.scope(model) as collection,
-        patch.object(SceneInference, "score_board") as compiled,
+        patch.object(Inference, "score_board") as compiled,
     ):
-        assert isinstance(collection.inference, SceneInference)
+        assert isinstance(collection.inference, Inference)
         assert not collection.inference.compiled
         obs = collection._prepare(rows)
         actual = collection.inference.forward_distribution(obs)
@@ -68,19 +68,19 @@ def test_scene_board_compile_default_respects_precision_and_overrides(
     session.device = device
     with patch("manabot.backends.torch.collection.device_of", return_value=device):
         with session.scope(model) as collection:
-            assert isinstance(collection.inference, SceneInference)
+            assert isinstance(collection.inference, Inference)
             assert collection.inference.compiled == (device_name == "cuda")
         with eager_forward(), session.scope(model) as collection:
-            assert isinstance(collection.inference, SceneInference)
+            assert isinstance(collection.inference, Inference)
             assert not collection.inference.compiled
         monkeypatch.setenv("MANABOT_TORCH_COMPILE", "0")
         with session.scope(model) as collection:
-            assert isinstance(collection.inference, SceneInference)
+            assert isinstance(collection.inference, Inference)
             assert not collection.inference.compiled
         monkeypatch.delenv("MANABOT_TORCH_COMPILE")
         session.precision = "float32"
         with session.scope(model) as collection:
-            assert isinstance(collection.inference, SceneInference)
+            assert isinstance(collection.inference, Inference)
             assert not collection.inference.compiled
 
 
@@ -163,7 +163,7 @@ def test_compiled_board_traces_without_owning_weights(
         for size in (1, 2, 3):
             obs = on_device(model.prepare_admitted(rows.select(slice(0, size))), "cpu")
             assert isinstance(obs, Prepared)
-            inference = SceneInference(model, compiled=True)
+            inference = Inference(model, compiled=True)
             programs = model.encode_programs(obs.programs, inference)
             max_nodes = max(obs.graph.node_lengths)
             # Reassign existing nodes to the otherwise absent kind, without

@@ -17,7 +17,7 @@ from manabot.backends.torch.checkpoint import (
     load_etude_checkpoint,
     save_policy,
 )
-from manabot.backends.torch.scene_policy import SceneInference, ScenePolicy
+from manabot.backends.torch.scene_policy import Inference, ScenePolicy
 from manabot.env.decision_settings import DecisionSettings
 from manabot.env.match import Match
 from manabot.infra import artifacts
@@ -141,8 +141,8 @@ def test_simulation_closes_each_catalog_when_workers_share_weights(
     def reject_step(*args: object) -> None:
         raise RuntimeError("environment failed")
 
-    assert isinstance(hero.inference, SceneInference)
-    assert isinstance(villain.inference, SceneInference)
+    assert isinstance(hero.inference, Inference)
+    assert isinstance(villain.inference, Inference)
     assert hero.inference is not villain.inference
 
     with (

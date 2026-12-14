@@ -220,7 +220,7 @@ def use_historical_scorer(directory: Path) -> Iterator[None]:
             patch.multiple(
                 collection,
                 ScenePolicy=PinnedScenePolicy,
-                SceneInference=legacy.SceneInference,
+                Inference=legacy.SceneInference,
             ),
         ):
             yield

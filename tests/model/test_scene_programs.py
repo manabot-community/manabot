@@ -346,7 +346,7 @@ def test_card_rules_encode_once_per_forward_and_cache_at_fixed_weights() -> None
     assert len(definitions) > 1
 
     with (
-        closing(model.scene_inference()) as inference,
+        closing(model.open_inference()) as inference,
         patch.object(
             model, "encode_card_rules", wraps=model.encode_card_rules
         ) as encode,
@@ -410,7 +410,7 @@ def test_card_rules_handle_empty_and_repeated_definitions() -> None:
     torch.testing.assert_close(expected[0], expected[2], atol=0, rtol=0)
 
     with (
-        closing(model.scene_inference()) as inference,
+        closing(model.open_inference()) as inference,
         patch.object(
             model, "encode_card_rules", wraps=model.encode_card_rules
         ) as encode,

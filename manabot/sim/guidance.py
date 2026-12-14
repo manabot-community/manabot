@@ -39,7 +39,7 @@ class PolicyPriorRandomLeafEvaluator:
     ) -> None:
         if agent.device_type != "cpu":
             raise ValueError("policy-prior evaluator requires a CPU model")
-        self._inference = agent.scene_inference()
+        self._inference = agent.open_inference()
         self.agent = agent.eval()
         self.observation_space = observation_space
         self.random_leaf = UniformRandomLeafEvaluator()

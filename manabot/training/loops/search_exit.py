@@ -21,7 +21,7 @@ from manabot.backends.torch import rl, runtime
 from manabot.backends.torch.arrays import on_device, to_numpy
 from manabot.backends.torch.learner import Learner, update_ema
 from manabot.backends.torch.scene_policy import (
-    SceneInference,
+    Inference,
     ScenePolicy,
     fixed_inference,
 )
@@ -292,7 +292,7 @@ class SearchSelection:
 
 def evaluate_search_batch(
     learner: Learner[ScenePolicy],
-    inference: SceneInference,
+    inference: Inference,
     profiler: Profiler,
     batch: PolicyRows,
     *,

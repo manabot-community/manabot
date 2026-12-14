@@ -300,7 +300,7 @@ def test_real_prepared_likelihood_matches_scalar_reference(monkeypatch) -> None:
     likelihood.obs_space = PolicySpace()
     torch.manual_seed(19)
     likelihood.agent = ScenePolicy(16, 2, depth=1, space=likelihood.obs_space).eval()
-    likelihood.inference = likelihood.agent.scene_inference()
+    likelihood.inference = likelihood.agent.open_inference()
     progress = []
     likelihood.batch_observer = progress.append
     commitment = {"kind": "pass_priority"}

@@ -54,7 +54,7 @@ class ProbeInference:
     def __init__(self, agent: ScenePolicy) -> None:
         self._agent = agent
         self.observation_space = agent.observation_space
-        self._inference = agent.scene_inference()
+        self._inference = agent.open_inference()
 
     def prepare(
         self, obs: PolicyRows, *, inference: bool = False

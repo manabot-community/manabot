@@ -186,7 +186,7 @@ class AgentLeafEvaluator:
             raise ValueError(
                 "agent leaf evaluator value_mode must be learned or neutral"
             )
-        self._inference = agent.scene_inference()
+        self._inference = agent.open_inference()
         if value_mode == "learned" and agent.value_semantic != "signed_outcome":
             raise ValueError("PUCT requires a signed-outcome critic")
         self.agent = agent.eval()

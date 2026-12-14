@@ -61,7 +61,7 @@ def test_metal_scene_matches_torch_on_native_rows(
     assert len(set(rows.action_counts)) == 2
     assert (prepared.graph.node_count > 1).any()
     assert prepared.programs.schedule is not None
-    expected_logits, expected_values = reference.scene_inference().forward_distribution(
+    expected_logits, expected_values = reference.open_inference().forward_distribution(
         on_device(prepared, "cpu")
     )
     path = tmp_path / "scene.safetensors"

@@ -69,7 +69,7 @@ class BatchedSampler:
         self.agent = agent
         agent.to(device)
         agent.eval()
-        self.inference = agent.scene_inference()
+        self.inference = agent.open_inference()
         self.deterministic = deterministic
         self.temperature = temperature
         self.epsilon = epsilon

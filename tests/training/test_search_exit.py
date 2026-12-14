@@ -16,7 +16,7 @@ import torch
 from manabot.backends.torch.arrays import on_device
 from manabot.backends.torch.checkpoint import load_policy
 from manabot.backends.torch.rl import NumericalError
-from manabot.backends.torch.scene_policy import SceneInference, ScenePolicy
+from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.env.decision_settings import DecisionSettings
 from manabot.env.match import Match
 from manabot.infra.profiler import Profiler
@@ -522,7 +522,7 @@ def test_real_closed_deck_rollouts_learn_and_reopen(
             agent.observation_space.settings.max_actions,
         )
         prepared = on_device(agent.prepare(batch), learner.device)
-        with torch.no_grad(), closing(SceneInference(agent)) as inference:
+        with torch.no_grad(), closing(agent.open_inference()) as inference:
             collected_logits, collected_value = inference.forward_distribution(
                 on_device(agent.prepare(batch, inference=True), learner.device)
             )

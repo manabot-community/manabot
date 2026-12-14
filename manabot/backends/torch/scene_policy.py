@@ -650,8 +650,9 @@ class ScenePolicy(BoardEncoder):
             encoder=self.config.encoder,
         )
 
-    def scene_inference(self) -> "SceneInference":
-        return SceneInference(self)
+    def open_inference(self) -> "Inference":
+        """Cache card rules for fixed weights. Close before changing the policy."""
+        return Inference(self)
 
     def prepare_many(
         self, scenes: Sequence[_PolicyInput | PolicyRow]
@@ -685,7 +686,7 @@ class ScenePolicy(BoardEncoder):
         )
 
     def forward_distribution(
-        self, obs: Prepared[Tensor], *, inference: "SceneInference | None" = None
+        self, obs: Prepared[Tensor], *, inference: "Inference | None" = None
     ) -> tuple[Tensor, Tensor]:
         logits, values = self.score_batch(obs.graph, obs.programs, inference)
         scores = logits.new_zeros(obs.legal.numel()).index_copy(
@@ -697,7 +698,7 @@ class ScenePolicy(BoardEncoder):
         self,
         scene: InputBatch[Tensor],
         table: ProgramTable[Tensor],
-        inference: "SceneInference | None" = None,
+        inference: "Inference | None" = None,
     ) -> tuple[Tensor, Tensor]:
         programs = self.encode_programs(table, inference)
         max_nodes = max(scene.node_lengths)
@@ -800,7 +801,7 @@ class CardRulesCache[P: BoardEncoder]:
         )
 
 
-class SceneInference(CardRulesCache[ScenePolicy]):
+class Inference(CardRulesCache[ScenePolicy]):
     def score_board(
         self, scene: InputBatch[Tensor], programs: Tensor, max_nodes: int
     ) -> tuple[Tensor, Tensor]:
@@ -871,7 +872,7 @@ class SceneInference(CardRulesCache[ScenePolicy]):
 
 def fixed_inference(
     policy: ScenePolicy, device: torch.device, precision: str
-) -> SceneInference:
+) -> Inference:
     """Open training inference, compiled where CUDA BF16 forwards allow it."""
     compiled = device.type == "cuda" and precision == "bf16" and compilation_allowed()
-    return SceneInference(policy, compiled=compiled)
+    return Inference(policy, compiled=compiled)

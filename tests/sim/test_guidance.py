@@ -20,7 +20,7 @@ class _PolicyOnlyAgent:
     def eval(self) -> "_PolicyOnlyAgent":
         return self
 
-    def scene_inference(self) -> "_PolicyOnlyAgent":
+    def open_inference(self) -> "_PolicyOnlyAgent":
         return self
 
     def evaluate_rows(self, rows: PolicyRows) -> tuple[np.ndarray, np.ndarray]:

@@ -58,7 +58,7 @@ class DecisionPolicy(Protocol):
 
     def to(self, device: str) -> Self: ...
 
-    def scene_inference(self) -> DecisionInference: ...
+    def open_inference(self) -> DecisionInference: ...
 
 
 def encode_decisions(space: PolicySpace, engines: Sequence[managym.Env]) -> PolicyRows:
@@ -83,7 +83,7 @@ class ModelPlayer:
         self.name = name
         self.agent = agent
         self.deterministic = deterministic
-        self.inference = agent.scene_inference()
+        self.inference = agent.open_inference()
         self._lock = Lock()
 
     def get_action(self, engine: managym.Env) -> int:

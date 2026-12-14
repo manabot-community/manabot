@@ -115,7 +115,7 @@ class FrozenPolicyLikelihood:
             raise ValueError("frozen likelihood requires a policy with row inference")
         self.agent.to(self.device)
         self.agent.eval()
-        self.inference = self.agent.scene_inference()
+        self.inference = self.agent.open_inference()
 
     def evaluate(
         self,

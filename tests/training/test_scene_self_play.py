@@ -31,7 +31,7 @@ from manabot.backends.torch.precision import forward_precision
 from manabot.backends.torch.rl import policy_logs
 from manabot.backends.torch.rollout import AdmittedRollout
 from manabot.backends.torch.runtime import create_scene_policy
-from manabot.backends.torch.scene_policy import SceneInference, ScenePolicy
+from manabot.backends.torch.scene_policy import Inference, ScenePolicy
 from manabot.env.decision_settings import DecisionSettings
 from manabot.env.failures import CaptureScope, RecordedVectorEnv, capture_scope
 from manabot.env.match import Match, Reward
@@ -480,7 +480,7 @@ def _assert_compiled_programs(
 ) -> None:
     """Compare collection tokens and learner gradients on the same program table."""
     inference = collection.inference
-    assert isinstance(inference, SceneInference)
+    assert isinstance(inference, Inference)
     model = inference.policy
     assert inference.compiled and model._compile_programs
     obs = collection._prepare(rows)
@@ -540,7 +540,7 @@ def _assert_compiled_board(
 ) -> None:
     """Compare both board scorers on identical collection programs and graph tensors."""
     inference = collection.inference
-    assert isinstance(inference, SceneInference)
+    assert isinstance(inference, Inference)
     if not inference.compiled:
         return
     obs = collection._prepare(rows)
@@ -655,7 +655,7 @@ def _assert_collection_learner_parity(
             assert missing and warm_definition not in missing
             encode.reset_mock()
             inference = collection.inference
-            assert isinstance(inference, SceneInference)
+            assert isinstance(inference, Inference)
             with patch.object(
                 inference, "score_board", wraps=inference.score_board
             ) as scorer:
@@ -859,7 +859,7 @@ def test_bf16_scene_gate_checks_regrouping_without_float32_reference(
         def without_reference(
             inputs: Prepared,
             *,
-            inference: SceneInference | None = None,
+            inference: Inference | None = None,
         ) -> tuple[torch.Tensor, torch.Tensor]:
             if not torch.is_autocast_enabled("cpu"):
                 raise RuntimeError("float32 math attention failed")

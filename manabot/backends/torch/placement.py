@@ -92,7 +92,7 @@ def load_forward(
     device = torch.device(device_name)
     _configure_inference(precision, device)
     model = restore_scene_policy(checkpoint).to(device)
-    distributions = model.scene_inference().forward_distribution
+    distributions = model.open_inference().forward_distribution
 
     def predictions(batch: Prepared[torch.Tensor]) -> tuple[torch.Tensor, torch.Tensor]:
         logits, critic = distributions(batch)

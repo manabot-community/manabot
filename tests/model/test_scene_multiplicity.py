@@ -9,7 +9,7 @@ from manabot.backends.torch.collection import CollectionSession
 from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.rl import policy_logs
 from manabot.backends.torch.scene_policy import (
-    SceneInference,
+    Inference,
     ScenePolicy,
     multiplicity_keys,
 )
@@ -259,7 +259,7 @@ def test_compiled_cuda_scene_multiplicity(monkeypatch: pytest.MonkeyPatch) -> No
     session = CollectionSession(device="cuda", precision="bf16", seed=609)
 
     with session.scope(policy) as collection:
-        assert isinstance(collection.inference, SceneInference)
+        assert isinstance(collection.inference, Inference)
         assert collection.inference.compiled
         # Keep the encoded card rules fixed while expanding the stack.
         first, second = (

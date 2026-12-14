@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 
 from manabot.backends.torch.checkpoint import BACKEND, load_policy
-from manabot.backends.torch.scene_policy import SceneInference, ScenePolicy
+from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.infra.identity import file_sha256
 from manabot.model.catalog import discover_checkpoints
 from manabot.policy.checkpoint import read_safetensors, write_safetensors
@@ -191,8 +191,8 @@ def test_shipped_scene_fork_restarts_schedule_and_recovers(
     )
     with BACKEND.runtime.scoped(1, "float32", "cpu"):
         for before, after in zip(
-            SceneInference(original).evaluate_rows(rows),
-            SceneInference(started).evaluate_rows(rows),
+            original.open_inference().evaluate_rows(rows),
+            started.open_inference().evaluate_rows(rows),
             strict=True,
         ):
             np.testing.assert_array_equal(after, before)

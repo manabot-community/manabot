@@ -35,7 +35,7 @@ class ValueScorer:
         self.agent = agent
         agent.to(device)
         agent.eval()
-        self.inference = agent.scene_inference()
+        self.inference = agent.open_inference()
         self.forward_calls = 0
         self.obs_scored = 0
 
