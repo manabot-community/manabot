@@ -790,3 +790,29 @@ fn regisaur_alpha_gives_other_dinosaurs_haste() {
     assert!(k.has(Keyword::Haste) && k.has(Keyword::Trample));
     assert!(!keywords(&s, permanent_named(&s, "Regisaur Alpha")).has(Keyword::Haste));
 }
+
+/// Raid: with an attack declared this turn, Heartless Pillage also makes a
+/// Treasure after the opponent discards two.
+#[test]
+fn heartless_pillage_makes_a_treasure_after_attacking() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, force_new_card_in_hand},
+        play::{attack_with, cast, resolve_everything, spend_colorless},
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+    let mut s = five_color_setup(&["Heartless Pillage", "Lightning Bolt", "Gray Ogre"]);
+    force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    cast(&mut s, "Heartless Pillage");
+    crate::support::play::target_opponent(&mut s);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    s.assert_zone_size(1, ZoneType::Graveyard, 2);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}

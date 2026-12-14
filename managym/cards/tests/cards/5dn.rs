@@ -42,3 +42,26 @@ fn eternal_witness_returns_a_graveyard_card() {
     resolve_everything(&mut s);
     assert_eq!(zone_of(&s, bolt), Some(ZoneType::Hand));
 }
+
+/// Declining Eternal Witness's "may" leaves the card in the graveyard.
+#[test]
+fn eternal_witness_may_be_declined() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{now, zone_of},
+        play::{command, enter_until_target, resolve_everything},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{game_object::Target, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Eternal Witness", "Lightning Bolt"]);
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    enter_until_target(&mut s, "Eternal Witness");
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, bolt))));
+    s.pass_priority();
+    s.pass_priority();
+    command(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+}

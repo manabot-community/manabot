@@ -876,3 +876,23 @@ fn hornswoggle_counters_a_creature_spell_and_creates_a_treasure() {
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
     let _ = cast_card;
 }
+
+/// Shifting Ceratops can't be countered, so Hornswoggle's counter does
+/// nothing to it and no Treasure arrives.
+#[test]
+fn hornswoggle_cannot_counter_shifting_ceratops() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{now, zone_of},
+        play::{cast, resolve_everything, spend_colorless},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Hornswoggle", "Shifting Ceratops"]);
+    let ceratops = cast(&mut s, "Shifting Ceratops");
+    spend_colorless(&mut s);
+    cast(&mut s, "Hornswoggle");
+    assert!(s.choose_target(Target::StackSpell(now(&s, ceratops))));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, ceratops), Some(ZoneType::Battlefield));
+}

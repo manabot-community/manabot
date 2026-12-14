@@ -432,3 +432,35 @@ fn tribal_flames_without_lands_deals_no_damage() {
     resolve_everything(&mut s);
     s.assert_life(1, 20);
 }
+
+/// Recoil on a permanent its controller doesn't own returns it to its
+/// owner's hand, and the owner (not the controller) discards.
+#[test]
+fn recoil_on_a_stolen_permanent_makes_its_owner_discard() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{card_of, zone_of},
+        play::{cast, resolve_everything, spend_colorless},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+    let mut s = five_color_setup(&["Recoil", "Gray Ogre", "Lightning Bolt"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().state.permanents[ogre]
+        .as_mut()
+        .unwrap()
+        .controller = PlayerId(0);
+    let card = card_of(&s, ogre);
+    force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    cast(&mut s, "Recoil");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    // Ogre returned to its owner's hand, and the owner discarded one of two cards.
+    assert_ne!(zone_of(&s, card), Some(ZoneType::Battlefield));
+    s.assert_zone_size(1, ZoneType::Hand, 1);
+    s.assert_zone_size(1, ZoneType::Graveyard, 1);
+    s.assert_zone_size(0, ZoneType::Hand, 0);
+}
