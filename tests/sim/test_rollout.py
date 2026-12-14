@@ -10,11 +10,12 @@ import pytest
 import torch
 
 from manabot.backends.torch.arrays import on_device
-from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.env.env import Env
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace
-from manabot.infra.config import MatchConfig, ModelConfig, RewardConfig
+from manabot.infra.config import MatchConfig, RewardConfig
+from manabot.policy.game_input import game_input
+from manabot.policy.rows import PolicyRows, PolicySpace
 from manabot.sim.rollout import (
     BatchedSampler,
     PolicyRolloutMCPlayer,
@@ -27,7 +28,6 @@ import managym
 
 
 def make_env(seed: int = 3) -> tuple[Env, managym.Observation]:
-    obs_space = ObservationSpace()
     match = Match(
         MatchConfig(
             hero="a",
@@ -36,7 +36,12 @@ def make_env(seed: int = 3) -> tuple[Env, managym.Observation]:
             villain_deck=dict(INTERACTIVE_DECK),
         )
     )
-    env = Env(match, obs_space, Reward(RewardConfig()), seed=seed)
+    env = Env(
+        match,
+        game_input(PolicySpace(), seat_mana=True),
+        Reward(RewardConfig()),
+        seed=seed,
+    )
     obs, _ = env.reset(seed=seed)
     return env, obs
 
@@ -49,21 +54,22 @@ class TestRolloutPool:
         assert pool.num_actions == num_actions
         assert pool.num_slots == 2 * 3 * num_actions
 
-        pool.set_observation_layout(ObservationSpace().layout)
-
         rng = np.random.default_rng(0)
-        active, batch = pool.encode_active_batch()
+        active, batch = PolicySpace().read_pool(pool)
         plies = 0
         while active:
             plies += 1
             assert plies < 5000, "rollouts failed to drain"
-            assert batch.batch_size == len(active)
+            assert len(batch) == len(active) == pool.active_count
+            actors = pool.acting_players()
+            assert batch.seats == tuple(actors[i] for i in active)
             counts = np.asarray(batch.action_counts)
             assert (counts > 0).all(), "active slot with no valid action"
             actions = np.zeros(pool.num_slots, dtype=np.int64)
             for slot, count in zip(active, counts, strict=True):
                 actions[slot] = rng.integers(count)
-            active, batch = pool.step_active_batch(actions.tolist())
+            pool._step(actions.tolist())
+            active, batch = PolicySpace().read_pool(pool)
 
         scores, simulations, cap_hits = pool.scores()
         assert len(scores) == num_actions
@@ -75,26 +81,26 @@ class TestRolloutPool:
         env, _ = make_env(seed=9)
         before = env._engine.action_count()
         pool = env._engine.rollout_pool(2, 2, 11, 2000)
-        pool.set_observation_layout(ObservationSpace().layout)
-        active, _ = pool.encode_active_batch()
+        active, batch = PolicySpace().read_pool(pool)
         guard = 0
         while active and guard < 3000:
             guard += 1
             actions = np.zeros(pool.num_slots, dtype=np.int64)
-            active, _ = pool.step_active_batch(actions.tolist())
+            pool._step(actions.tolist())
+            active, _ = PolicySpace().read_pool(pool)
         assert env._engine.action_count() == before
         assert not env._engine.is_game_over()
 
 
 class TestBatchedSampler:
-    def _obs_batch(self, batch: int = 8) -> managym.ObservationBatch:
-        return managym.encode_observation_batch(
-            [make_env(seed=20 + row)[1] for row in range(batch)],
-            ObservationSpace().layout,
+    def _obs_batch(self, batch: int = 8) -> PolicyRows:
+        space = PolicySpace()
+        return space.concatenate(
+            [space.encode(make_env(seed=20 + row)[0]._engine) for row in range(batch)]
         )
 
     def test_selects_valid_actions_only(self):
-        agent = ActorCritic(ObservationSpace(), ModelConfig())
+        agent = ScenePolicy(width=16, depth=1)
         buffers = self._obs_batch()
         rows = np.arange(8)
         for kwargs in (
@@ -116,9 +122,12 @@ class TestBatchedSampler:
     ) -> None:
         torch.set_num_threads(1)
         torch.manual_seed(17)
-        agent = ActorCritic(ObservationSpace(), ModelConfig(hidden_dim=8))
+        agent = ScenePolicy(width=16, depth=1)
         sampler = BatchedSampler(
-            agent, temperature=temperature, deterministic=deterministic
+            agent,
+            temperature=temperature,
+            deterministic=deterministic,
+            execution_rows=2,
         )
         buffers = self._obs_batch(3)
         rows = np.arange(3)
@@ -131,7 +140,8 @@ class TestBatchedSampler:
         )
         state = torch.random.get_rng_state()
         with torch.inference_mode():
-            logits, _ = agent(prepared)
+            logits, _ = agent.forward_distribution(prepared)
+            logits = logits.masked_fill(~prepared.legal, -torch.inf)
             expected = (
                 logits.argmax(-1)
                 if deterministic
@@ -144,6 +154,7 @@ class TestBatchedSampler:
         actual = sampler.select(buffers, rows)
         np.testing.assert_array_equal(actual, expected.numpy())
         assert torch.equal(torch.random.get_rng_state(), expected_state)
+        assert sampler.forward_calls == 2
 
     def test_random_controller_valid(self):
         buffers = self._obs_batch()
@@ -167,13 +178,25 @@ class TestVectorDriver:
         assert all(game.winner in (0, 1) for game in records)
         assert stats["total_env_steps"] == sum(game.steps for game in records)
 
+    def test_each_controller_reads_its_own_card_frames(self):
+        players = [
+            BatchedSampler(ScenePolicy(width=16, depth=1, card_frames=frames))
+            for frames in (True, False)
+        ]
+        games, _ = run_vector_games(
+            *players, num_games=2, num_streams=2, deck={"Forest": 9}
+        )
+        assert len(games) == 2
+        assert all(player.obs_selected for player in players)
+
     def test_seat_balanced_records(self):
         torch.manual_seed(0)
-        agent = ActorCritic(ObservationSpace(), ModelConfig())
+        agent = ScenePolicy(width=16, depth=1)
         sampler = BatchedSampler(agent, seed=1)
         records, stats = run_vector_games(
             sampler,
             RandomBatchController(seed=2),
+            deck={"Forest": 9},
             num_games=8,
             num_streams=4,
             seed=3,
@@ -189,12 +212,13 @@ class TestPolicyRolloutPlayer:
     def test_plays_and_scores(self):
         torch.manual_seed(0)
         env, obs = make_env(seed=13)
-        agent = ActorCritic(ObservationSpace(), ModelConfig())
+        agent = ScenePolicy(width=16, depth=1)
         sampler = BatchedSampler(agent, epsilon=0.2, seed=5)
-        player = PolicyRolloutMCPlayer(4, sampler, seed=17)
+        player = PolicyRolloutMCPlayer(4, sampler, seed=17, policy_plies=2)
         action = player.act(env, obs)
         assert 0 <= action < env._engine.action_count()
         assert player.stats.decisions == 1
+        assert player.stats.net_forwards == 2
         assert player.stats.simulations == player.sims * env._engine.action_count()
         assert player.last_scores is not None
         assert player.last_scores.min() >= 0.0

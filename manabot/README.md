@@ -510,6 +510,16 @@ meaning; a new registration states the mode, and one selecting compact evidence
 declares `search_semantics.branch_audit: false`. Changing the default never
 relabels an existing experiment's receipts or registrations.
 
+### Policy and value rollouts
+
+`make_player` accepts `policy_search`, `value_greedy`, and `value_search` with a
+policy checkpoint. Each reads the checkpoint’s card frames and offer limits
+for the acting player in every live simulation. `policy_search` samples a
+batch of actions per ply and can finish with random play after `policy_plies`.
+The value players clip the signed prediction to [-1, 1], reverse its sign
+when the opponent acts, and map it to the same scale as finished simulations
+(1 for a win, 0.5 for a draw, 0 for a loss).
+
 ### Native frontier encoding
 
 Compact-evidence search (`rollout_evidence="compact"`, the default) steps and

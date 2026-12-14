@@ -19,7 +19,7 @@ from manabot.env.failures import CaptureScope, RecordedVectorEnv, capture_scope
 from manabot.env.match import Match, Reward
 from manabot.env.observation import ObservationSpace
 from manabot.infra.config import MatchConfig, ModelConfig, RewardConfig
-from manabot.policy.rows import step_buffers
+from manabot.policy.rows import PolicyRows, PolicySpace, step_buffers
 from manabot.sim import rollout
 from manabot.training.rollout import selection_data
 from manabot.training.rollout.collection import (
@@ -89,10 +89,9 @@ def test_bounded_replay_separates_binding_and_error_agreement(
             env.reset()
             if mode == "search":
                 pool = env.rollout_pool(1, 1, 197, 100)
-                pool.set_observation_layout(ObservationSpace().layout)
-                pool.encode_active_batch()
+                PolicySpace().read_pool(pool)
                 with pytest.raises(managym.AgentError):
-                    pool.step_active_batch([-1] * pool.num_slots)
+                    pool._step([-1] * pool.num_slots)
             else:
                 with pytest.raises(managym.AgentError):
                     env.step(-1)
@@ -239,6 +238,22 @@ def test_semantic_training_retains_rejected_command_and_offer_frame(
     assert result["original_outcome"] == "execution_outcome_unknown"
 
 
+def test_search_read_failure_replays_with_offer_limit(tmp_path: Path) -> None:
+    from manabot.env.decision_settings import DecisionSettings
+
+    scope = CaptureScope(tmp_path)
+    with capture_scope(scope):
+        env = _env()
+        env.reset()
+        pool = env.rollout_pool(1, 1, 197, 100)
+        space = PolicySpace(DecisionSettings(max_actions=1), card_frames=True)
+        with pytest.raises(managym.ObservationCapacity):
+            space.read_pool(pool)
+
+    result = replay_receipt(scope.paths[0])["results"][0]
+    assert result["matches_error"] and result["at_retained_failure"]
+
+
 def test_search_slot_failures_replay(tmp_path: Path) -> None:
     scope = CaptureScope(tmp_path)
     with capture_scope(scope):
@@ -252,11 +267,10 @@ def test_search_slot_failures_replay(tmp_path: Path) -> None:
         env.failure_context.update(game_index=11)
         env.reset(seed=24)
         pool = env.rollout_pool(1, 1, 197, 100)
-        pool.set_observation_layout(ObservationSpace().layout)
-        active, _ = pool.encode_active_batch()
+        active, _ = PolicySpace().read_pool(pool)
         assert active
         with pytest.raises(managym.AgentError):
-            pool.step_active_batch([-1] * pool.num_slots)
+            pool._step([-1] * pool.num_slots)
         with pytest.raises(managym.AgentError):
             env.step(-1)
     assert read_record(scope.paths[0]).mode == "search"
@@ -305,12 +319,13 @@ def test_value_search_failure_keeps_sampled_pool_actions(
     from manabot.sim.search import value
 
     class Scorer:
-        agent = None
+        class Agent:
+            observation_space = PolicySpace()
 
-    def invalid_actions(
-        batch: managym.ObservationBatch, rng: np.random.Generator
-    ) -> np.ndarray:
-        return np.full(batch.batch_size, -1, dtype=np.int64)
+        agent = Agent()
+
+    def invalid_actions(batch: PolicyRows, rng: np.random.Generator) -> np.ndarray:
+        return np.full(len(batch), -1, dtype=np.int64)
 
     monkeypatch.setattr(value, "_random_valid_actions", invalid_actions)
     scope = CaptureScope(tmp_path)
@@ -329,10 +344,8 @@ def test_rollout_evaluation_propagates_without_completed_denominator(
     tmp_path: Path,
 ) -> None:
     class InvalidController:
-        def select(
-            self, batch: managym.ObservationBatch, rows: np.ndarray
-        ) -> np.ndarray:
-            return np.full(len(rows), -1, dtype=np.int64)
+        def select(self, batch: PolicyRows) -> np.ndarray:
+            return np.full(len(batch), -1, dtype=np.int64)
 
     scope = CaptureScope(tmp_path)
     with capture_scope(scope), pytest.raises(managym.AgentError):

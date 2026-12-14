@@ -1243,62 +1243,15 @@ impl PyVectorEnv {
     }
 }
 
-/// Batched policy-rollout pool for one flat-MC search decision.
-///
-/// Created via `Env.rollout_pool(...)`. All simulations of the decision run
-/// simultaneously: `encode_active_batch()` / `step_active_batch(actions)`
-/// return the active slot indices with one v11 batch of their observations,
-/// so a policy network can pick every rollout action with one batched
-/// forward pass per step.
+/// Simulations for one search decision, in (world, action, rollout) order.
 #[pyclass(name = "RolloutPool")]
 pub struct PyRolloutPool {
     inner: RolloutPool,
-    config: ObservationEncoderConfig,
-    packed_layout: Option<Py<ObservationLayout>>,
 }
 
 impl PyRolloutPool {
     pub fn from_inner(inner: RolloutPool) -> Self {
-        Self {
-            inner,
-            config: ObservationEncoderConfig::default(),
-            packed_layout: None,
-        }
-    }
-
-    fn run_active_batch(
-        &mut self,
-        py: Python<'_>,
-        run: impl FnOnce(
-                &mut RolloutPool,
-                &mut dyn FnMut(usize, &Observation) -> Result<(), AgentError>,
-            ) -> Result<Vec<usize>, AgentError>
-            + Send,
-    ) -> PyResult<(Vec<usize>, ObservationBatch)> {
-        let layout = self
-            .packed_layout
-            .as_ref()
-            .ok_or_else(|| PyValueError::new_err("no registered observation layout"))?
-            .clone_ref(py);
-        let mut rows = PackedRows::new(&layout.borrow(py).arrays);
-        let config = self.config;
-        let inner = &mut self.inner;
-        let mut encode_err = None;
-        let active = py
-            .allow_threads(|| {
-                run(inner, &mut |_, obs| {
-                    rows.append(obs, &config).map_err(|error| {
-                        encode_err = Some(error);
-                        AgentError(String::new())
-                    })
-                })
-            })
-            .map_err(|err| encode_err.map_or_else(|| map_agent_err(err), map_encode_err))?;
-        let count = active.len();
-        Ok((
-            active,
-            observation_batch::freeze(py, layout, rows, count, config.action_overflow),
-        ))
+        Self { inner }
     }
 }
 
@@ -1337,37 +1290,22 @@ impl PyRolloutPool {
         self.inner.root_actions()
     }
 
-    /// Register the v11 observation layout for typed CSR batch rollouts.
-    #[pyo3(signature = (layout, action_overflow="error"))]
-    fn set_observation_layout(
+    fn _policy_inputs(
         &mut self,
         py: Python<'_>,
-        layout: Py<ObservationLayout>,
+        capacity: usize,
         action_overflow: &str,
-    ) -> PyResult<()> {
-        // compatibility: remove in 0.4.0 (retire-v11-flat)
-        crate::agent::observation_limits::warn_retire_v11(
-            py,
-            "RolloutPool.set_observation_layout",
-        )?;
-        let config = observation_batch::config(&layout.borrow(py), action_overflow)?;
-        self.config = config;
-        self.packed_layout = Some(layout);
-        Ok(())
+        card_frames: bool,
+    ) -> PyResult<(Vec<usize>, crate::PackedInputsHandle)> {
+        let overflow = action_overflow.parse().map_err(PyValueError::new_err)?;
+        let (slots, inputs) = py
+            .allow_threads(move || self.inner.policy_inputs(capacity, overflow, card_frames))
+            .map_err(map_write_error)?;
+        Ok((slots, inputs.into()))
     }
 
-    /// Encode observations for every active slot into one immutable v11 batch.
-    fn encode_active_batch(&mut self, py: Python<'_>) -> PyResult<(Vec<usize>, ObservationBatch)> {
-        self.run_active_batch(py, |inner, write| inner.encode_active_into(write))
-    }
-
-    /// Step every active slot and return the still-active indices with one v11 batch.
-    fn step_active_batch(
-        &mut self,
-        py: Python<'_>,
-        actions: Vec<i64>,
-    ) -> PyResult<(Vec<usize>, ObservationBatch)> {
-        self.run_active_batch(py, |inner, write| inner.step_active_into(&actions, write))
+    fn _step(&mut self, py: Python<'_>, actions: Vec<i64>) -> PyResult<()> {
+        py.allow_threads(|| self.inner.step(&actions).map_err(map_agent_err))
     }
 
     /// Finish all still-active slots with engine-side random play to

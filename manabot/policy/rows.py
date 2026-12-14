@@ -12,7 +12,7 @@ import managym
 from managym._managym import _PackedInputs, _policy_input, _PolicyInput
 
 if TYPE_CHECKING:
-    from manabot.env.failures import RecordedVectorEnv
+    from manabot.env.failures import CapturedSearch, RecordedVectorEnv
 
 
 # Native action types distinguish offers within a single decision kind.
@@ -75,6 +75,25 @@ class PolicySpace:
             max(count, self.settings.max_actions),
         )
 
+    def read_pool(
+        self, pool: "managym.RolloutPool | CapturedSearch"
+    ) -> tuple[list[int], "PolicyRows"]:
+        """Read live simulations in native slot order without advancing the pool."""
+        slots, packed = pool._policy_inputs(
+            _ALL_OFFERS if self.complete_offers else self.settings.max_actions,
+            self.settings.action_overflow,
+            self.card_frames,
+        )
+        return slots, self._rows(packed)
+
+    def _rows(self, packed: _PackedInputs) -> "PolicyRows":
+        batch = PackedInputs(packed)
+        rows = tuple(batch.row(i) for i in range(len(batch.inputs)))
+        capacity = self.settings.max_actions
+        if self.complete_offers:
+            capacity = max((capacity, *(row.action_count for row in rows)))
+        return PolicyRows(rows, capacity)
+
     def register(
         self, vector: managym.VectorEnv, outcomes: dict[str, np.ndarray]
     ) -> None:
@@ -104,12 +123,7 @@ class PolicySpace:
             action_overflow,
             self.card_frames,
         )
-        batch = PackedInputs(packed)
-        rows = tuple(batch.row(i) for i in range(len(batch.inputs)))
-        capacity = self.settings.max_actions
-        if self.complete_offers:
-            capacity = max((capacity, *(row.action_count for row in rows)))
-        return PolicyRows(rows, capacity), {
+        return self._rows(packed), {
             slot: ReadFailure(site, message) for slot, site, message in errors
         }
 
@@ -165,10 +179,7 @@ class PolicySpace:
             self.card_frames,
         )
         failures = {slot: ReadFailure(site, message) for slot, site, message in errors}
-        batch = PackedInputs(packed)
-        surviving = sum(1 for read in reads if read.slot not in failures)
-        rows = tuple(batch.row(i) for i in range(surviving))
-        return reads, PolicyRows(rows, self.settings.max_actions), failures
+        return reads, self._rows(packed), failures
 
 
 def _table_dtype(fields: str, *, real: tuple[str, ...] = ()) -> np.dtype:

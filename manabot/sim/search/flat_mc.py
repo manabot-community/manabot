@@ -31,7 +31,7 @@ from manabot.infra.config import (
     MatchConfig,
     RewardConfig,
 )
-from manabot.policy.game_input import game_input, require_v11_space
+from manabot.policy.game_input import game_input
 from manabot.policy.protocol import BackendPolicy, PolicyLoader
 from manabot.policy.rows import PolicySpace
 from manabot.sim.anchors import RandomMatchupPlayer
@@ -187,7 +187,7 @@ def make_player(
         {"kind": "local_update", "checkpoint": "/abs/policy.pt",
          "checkpoint_sha256": "...", "config": {...}}
     Returns (player, observation_space_or_None). Checkpoint players carry the
-    ObservationSpace their encoder was trained with.
+    PolicySpace their encoder was trained with.
     """
 
     kind = spec["kind"]
@@ -290,7 +290,6 @@ def make_player(
         from manabot.sim.rollout import BatchedSampler, PolicyRolloutMCPlayer
 
         agent, obs_space = backend.load_policy(spec["checkpoint"])
-        require_v11_space(obs_space)
         sampler = BatchedSampler(
             agent,
             epsilon=float(spec.get("epsilon", 0.1)),
@@ -322,7 +321,7 @@ def make_player(
                 max_steps=int(spec.get("max_steps", DEFAULT_MAX_PLAYOUT_STEPS)),
                 seed=seed,
             ),
-            None,
+            scorer.agent.observation_space,
         )
     if kind == "value_search":
         from manabot.sim.search.value import ValueSearchPlayer, load_value_scorer
@@ -339,7 +338,7 @@ def make_player(
                 max_steps=int(spec.get("max_steps", DEFAULT_MAX_PLAYOUT_STEPS)),
                 seed=seed,
             ),
-            None,
+            scorer.agent.observation_space,
         )
     if kind in ("exact_range", "uniform_range"):
         from manabot.belief.likelihood import FrozenPolicyLikelihood

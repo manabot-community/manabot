@@ -817,27 +817,44 @@ class SceneInference:
     def forward_distribution(self, obs: Prepared[Tensor]) -> tuple[Tensor, Tensor]:
         return self.policy.forward_distribution(obs, inference=self)
 
-    @torch.inference_mode()
-    def evaluate_rows(self, rows: PolicyRows) -> tuple[np.ndarray, np.ndarray]:
+    def _predict(self, rows: PolicyRows) -> tuple[Tensor, Tensor]:
         inputs = on_device(
             self.policy.prepare(rows, inference=True), self.policy.words.weight.device
         )
         logits, values = self.forward_distribution(inputs)
         logits = logits.float().masked_fill(~inputs.legal, -torch.inf)
-        return to_numpy(logits), to_numpy(values[:, 0].float())
+        return logits, values[:, 0].float()
 
     @torch.inference_mode()
-    def sample_scene(self, rows: PolicyRows, *, deterministic: bool) -> int:
-        # Sample on the policy's device, so its generator drives the draw.
-        logits = torch.from_numpy(self.evaluate_rows(rows)[0]).to(
-            self.policy.words.weight.device
-        )
-        action = (
+    def evaluate_rows(self, rows: PolicyRows) -> tuple[np.ndarray, np.ndarray]:
+        logits, values = self._predict(rows)
+        return to_numpy(logits), to_numpy(values)
+
+    @torch.inference_mode()
+    def sample_rows(
+        self,
+        rows: PolicyRows,
+        *,
+        deterministic: bool,
+        temperature: float = 1.0,
+        execution_rows: int | None = None,
+    ) -> np.ndarray:
+        """Bound each forward, then draw once on the policy device for the whole batch."""
+        width = execution_rows or len(rows)
+        scores = []
+        for start in range(0, len(rows), width):
+            chunk = rows.select(slice(start, start + width))
+            logits, _ = self._predict(chunk)
+            scores.append(logits)
+        logits = torch.cat(scores) if len(scores) > 1 else scores[0]
+        actions = (
             logits.argmax(-1)
             if deterministic
-            else torch.distributions.Categorical(logits=logits).sample()
+            else torch.multinomial(
+                torch.softmax(logits / temperature, dim=-1), 1
+            ).squeeze(-1)
         )
-        return int(action.item())
+        return to_numpy(actions).astype(np.int64)
 
 
 def fixed_inference(

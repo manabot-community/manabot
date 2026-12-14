@@ -6,7 +6,7 @@ time in torch — experiments/reports/sps-closeout.md). This module makes batchi
 default for every policy-in-the-loop consumer:
 
 - ``BatchedSampler``: one masked forward pass for many observations at once,
-  directly from native `ObservationBatch` or `ObservationSelection` rows.
+  directly from the acting players’ packed policy inputs.
 - ``run_vector_games``: K parallel game streams on managym.VectorEnv
   (player_policies=("agent", "agent"), both seats surfaced) with per-seat controllers —
   seat-balanced policy-vs-random and policy-vs-policy evaluation without a
@@ -27,12 +27,10 @@ import numpy as np
 from manabot.env.env import Env
 from manabot.env.failures import RecordedVectorEnv
 from manabot.env.match import Match
-from manabot.env.observation import ObservationSpace
 from manabot.infra.config import MatchConfig
 from manabot.model.world import validate_agent_setup
-from manabot.policy.protocol import BackendPolicy
-from manabot.policy.rows import step_buffers
-from manabot.policy.spans import ObservationSelection
+from manabot.policy.rows import PolicyRows, PolicySpace, step_buffers
+from manabot.sim.player import SceneDecisionPolicy
 from manabot.sim.search.flat_mc import (
     DEFAULT_MAX_PLAYOUT_STEPS,
     GameRecord,
@@ -56,7 +54,7 @@ class BatchedSampler:
 
     def __init__(
         self,
-        agent: BackendPolicy,
+        agent: SceneDecisionPolicy,
         *,
         deterministic: bool = False,
         temperature: float = 1.0,
@@ -68,8 +66,10 @@ class BatchedSampler:
         if execution_rows is not None and execution_rows < 1:
             raise ValueError("execution_rows must be positive")
         self.execution_rows = execution_rows
-        self.agent = agent.to(device)
-        self.agent.eval()
+        self.agent = agent
+        agent.to(device)
+        agent.eval()
+        self.inference = agent.scene_inference()
         self.deterministic = deterministic
         self.temperature = temperature
         self.epsilon = epsilon
@@ -80,51 +80,26 @@ class BatchedSampler:
 
     def select(
         self,
-        buffers: managym.ObservationBatch | ObservationSelection,
+        buffers: PolicyRows,
         rows: np.ndarray | None = None,
     ) -> np.ndarray:
-        """Actions for the selected rows of a native batch or selection."""
-        is_batch = isinstance(buffers, managym.ObservationBatch)
-        total = buffers.batch_size if is_batch else len(buffers.coordinates)
-        count = total if rows is None else len(rows)
-        width = self.execution_rows or max(1, count)
-        logits: list[np.ndarray] = []
-        with self.agent.inference_scope() as scope:
-            for start in range(0, count, width):
-                if is_batch:
-                    if rows is None and start == 0 and width >= count:
-                        chunk: managym.ObservationBatch | ObservationSelection = buffers
-                    else:
-                        idx = (
-                            range(start, min(count, start + width))
-                            if rows is None
-                            else rows[start : start + width]
-                        )
-                        chunk = buffers.gather([(buffers, int(i)) for i in idx])
-                else:
-                    chunk = (
-                        buffers.select(slice(start, min(count, start + width)))
-                        if rows is None
-                        else buffers.select(rows[start : start + width])
-                    )
-                logits.append(scope.infer(chunk).logits)
-                del chunk
-        actions = self.agent.sample_logits(
-            np.concatenate(logits),
+        """Draw one action per requested decision, preserving the requested order."""
+        selected = buffers if rows is None else buffers.select(rows)
+        count = len(selected)
+        actions = self.inference.sample_rows(
+            selected,
             deterministic=self.deterministic,
             temperature=self.temperature,
-            sampling="multinomial",
+            execution_rows=self.execution_rows,
         )
-
         if self.epsilon > 0.0:
             explore = self._rng.random(count) < self.epsilon
             if explore.any():
-                counts = np.asarray(buffers.action_counts, dtype=np.int64)
-                if rows is not None:
-                    counts = counts[rows]
+                counts = selected.action_counts
                 actions[explore] = _uniform_from_counts(counts[explore], self._rng)
 
-        self.forward_calls += 1
+        width = self.execution_rows or count
+        self.forward_calls += (count + width - 1) // width
         self.obs_selected += count
         return actions
 
@@ -148,7 +123,7 @@ class RandomBatchController:
 
     def select(
         self,
-        buffers: managym.ObservationBatch | ObservationSelection,
+        buffers: PolicyRows,
         rows: np.ndarray | None = None,
     ) -> np.ndarray:
         counts = np.asarray(buffers.action_counts, dtype=np.int64)
@@ -188,9 +163,20 @@ def run_vector_games(
     from manabot.verify.games import INTERACTIVE_DECK
 
     deck = dict(deck or INTERACTIVE_DECK)
-    obs_space = ObservationSpace()
+    hero_space = getattr(getattr(hero, "agent", None), "observation_space", None)
+    villain_space = getattr(getattr(villain, "agent", None), "observation_space", None)
+    obs_space = hero_space or villain_space or PolicySpace()
+    if hero_space and villain_space and hero_space.settings != villain_space.settings:
+        raise ValueError("batched players must share decision settings")
     match = Match(
-        MatchConfig(hero="hero", villain="villain", hero_deck=deck, villain_deck=deck)
+        MatchConfig(
+            hero="hero",
+            villain="villain",
+            hero_deck=deck,
+            villain_deck=deck,
+            mana_payment=(obs_space.settings.mana_payment,) * 2,
+            mana_floats=(obs_space.settings.mana_floats,) * 2,
+        )
     )
     for controller in (hero, villain):
         validate_agent_setup(getattr(controller, "agent", None), match.to_rust())
@@ -202,7 +188,7 @@ def run_vector_games(
         player_policies=("agent", "agent"),
     )
     outcomes = step_buffers(num_streams)
-    env.set_observation_layout(outcomes, layout=obs_space.layout)
+    obs_space.configure(env, outcomes)
     env.reset_all_into_buffers(match.to_rust())
 
     hero_seat = np.arange(num_streams, dtype=np.int64) % 2
@@ -218,13 +204,15 @@ def run_vector_games(
     while active.any() and total_steps < max_env_steps:
         acting = np.asarray(env.current_agent_indices(), dtype=np.int64)
         actions = np.zeros(num_streams, dtype=np.int64)
-        selection = ObservationSelection(obs_space, tuple(env.observation_rows()))
-        hero_rows = np.flatnonzero(active & (acting == hero_seat))
-        villain_rows = np.flatnonzero(active & (acting != hero_seat))
-        if len(hero_rows):
-            actions[hero_rows] = hero.select(selection, hero_rows)
-        if len(villain_rows):
-            actions[villain_rows] = villain.select(selection, villain_rows)
+        slots = np.flatnonzero(active)
+        hero_acts = acting[slots] == hero_seat[slots]
+        for controller, space, mask in (
+            (hero, hero_space or obs_space, hero_acts),
+            (villain, villain_space or obs_space, ~hero_acts),
+        ):
+            selected = slots[mask]
+            if len(selected):
+                actions[selected] = controller.select(space.vector_rows(env, selected))
 
         env.context.update(
             requested_games=num_games,
@@ -333,7 +321,6 @@ class PolicyRolloutMCPlayer:
         self._calls = 0
         self.stats = PolicySearchStats()
         self.last_scores: np.ndarray | None = None
-        self._obs_space = ObservationSpace()
 
     def act(self, env: Env, obs: managym.Observation) -> int:
         validate_agent_setup(getattr(self.sampler, "agent", None), env.match.to_rust())
@@ -343,18 +330,17 @@ class PolicyRolloutMCPlayer:
         start = time.perf_counter()
 
         pool = env.rollout_pool(self.worlds, self.rollouts, call_seed, self.max_steps)
-        pool.set_observation_layout(self._obs_space.layout)
         num_slots = pool.num_slots
         actions_full = np.zeros(num_slots, dtype=np.int64)
 
-        active, batch = pool.encode_active_batch()
         plies = 0
-        while active:
+        while pool.active_count:
             plies += 1
             if self.policy_plies is not None and plies > self.policy_plies:
                 # Hybrid: hand the tails to the engine's random playout.
                 pool.finish_random()
                 break
+            active, batch = self.sampler.agent.observation_space.read_pool(pool)
             rows = np.asarray(active, dtype=np.int64)
             if plies > self.max_rollout_plies:
                 # Safety valve: finish stragglers with random actions so a
@@ -362,7 +348,7 @@ class PolicyRolloutMCPlayer:
                 actions_full[rows] = _straggler_random(batch)
             else:
                 actions_full[rows] = self.sampler.select(batch)
-            active, batch = pool.step_active_batch(actions_full.tolist())
+            pool._step(actions_full.tolist())
             self.stats.rollout_steps += len(rows)
 
         scores, simulations, cap_hits = pool.scores()
@@ -381,6 +367,6 @@ class PolicyRolloutMCPlayer:
 _straggler_rng = np.random.default_rng(0xC7)
 
 
-def _straggler_random(batch: managym.ObservationBatch) -> np.ndarray:
+def _straggler_random(batch: PolicyRows) -> np.ndarray:
     counts = np.asarray(batch.action_counts, dtype=np.int64)
     return _uniform_from_counts(counts, _straggler_rng)

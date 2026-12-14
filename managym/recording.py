@@ -347,17 +347,16 @@ class GameInputs(BaseModel):
         self.frame = None
 
 
-class BufferSpec(BaseModel):
-    shape: list[int]
-    dtype: str
+class PoolRead(BaseModel):
+    capacity: int
+    action_overflow: str
+    card_frames: bool
 
 
 class SearchInputs(BaseModel):
     method: Literal["rollout_pool", "flat_mc_scores"]
     arguments: list[int]
-    operations: list[list[int] | Literal["finish_random"]] = []
-    buffers: dict[str, BufferSpec] = {}
-    capacity: int = 0
+    operations: list[list[int] | Literal["finish_random"] | PoolRead] = []
 
 
 class NativeBoundary(BaseModel):
@@ -2339,37 +2338,25 @@ class CapturedSearch(_Capture):
         # Native pool counters and observations are read-only PyO3 APIs.
         return getattr(self.native, name)
 
-    def set_observation_layout(
-        self,
-        layout: managym.ObservationLayout,
-        action_overflow: str = "error",
-    ) -> None:
-        self.native.set_observation_layout(layout, action_overflow)
-        dtypes = layout.dtypes
-        slots = self.native.num_slots
-        self.search.buffers = {
-            key: BufferSpec(shape=[slots, *shape], dtype=dtypes[key])
-            for key, shape in layout.shapes.items()
-        }
-        self.search.buffers.update(
-            {
-                "rewards": BufferSpec(shape=[slots], dtype="float64"),
-                "terminated": BufferSpec(shape=[slots], dtype="uint8"),
-                "truncated": BufferSpec(shape=[slots], dtype="uint8"),
-            }
-        )
-        self.search.capacity = slots
+    def _policy_inputs(self, capacity: int, action_overflow: str, card_frames: bool):
+        # Reads are pure. Only a failing read needs to be replayed.
+        def failed_read() -> GameRecord:
+            self.search.operations.append(
+                PoolRead(
+                    capacity=capacity,
+                    action_overflow=action_overflow,
+                    card_frames=card_frames,
+                )
+            )
+            return self._snapshot()
 
-    def encode_active_batch(self) -> tuple[list[int], managym.ObservationBatch]:
-        with self._guard(self._snapshot):
-            return self.native.encode_active_batch()
+        with self._guard(failed_read):
+            return self.native._policy_inputs(capacity, action_overflow, card_frames)
 
-    def step_active_batch(
-        self, actions: list[int]
-    ) -> tuple[list[int], managym.ObservationBatch]:
+    def _step(self, actions: list[int]) -> None:
         self.search.operations.append(list(actions))
         with self._guard(self._snapshot):
-            return self.native.step_active_batch(actions)
+            self.native._step(actions)
 
     def finish_random(self) -> None:
         self.search.operations.append("finish_random")

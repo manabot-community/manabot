@@ -31,7 +31,14 @@ class SceneDecisionInference(Protocol):
         """Offer logits (-inf past each row's offers) and signed values, float32."""
         ...
 
-    def sample_scene(self, rows: PolicyRows, *, deterministic: bool) -> int: ...
+    def sample_rows(
+        self,
+        rows: PolicyRows,
+        *,
+        deterministic: bool,
+        temperature: float = 1.0,
+        execution_rows: int | None = None,
+    ) -> np.ndarray: ...
     def close(self) -> None: ...
 
 
@@ -127,7 +134,9 @@ class ModelPlayer:
         ) -> int:
             rows = scene_space.decision_rows(engine, obs, blank_decision_memory=blank)
             with lock:
-                return inference.sample_scene(rows, deterministic=self.deterministic)
+                return int(
+                    inference.sample_rows(rows, deterministic=self.deterministic)[0]
+                )
 
         return choose
 
