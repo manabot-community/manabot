@@ -1520,6 +1520,41 @@ fn unsettled_mariner_counters_an_opponents_spell_aimed_at_you_or_your_permanents
     }
 }
 
+/// Unsettled Mariner [2019-06-14]: a spell that targets both you and a
+/// permanent you control triggers it once per target, so the opponent is asked
+/// to pay twice.
+#[test]
+fn unsettled_mariner_triggers_twice_for_a_spell_targeting_you_and_your_permanent() {
+    use crate::support::{
+        game::{clear_hand, five_color_unfunded_setup, force_lands},
+        play::cast_only,
+    };
+    use managym::agent::action::ActionType;
+    let mut s = five_color_unfunded_setup(&["Unsettled Mariner", "Gray Ogre", "Arc Trail"]);
+    s.force_permanent_on_battlefield(0, "Unsettled Mariner");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    force_lands(&mut s, 1, "Mountain", 4);
+    clear_hand(&mut s, 0);
+    clear_hand(&mut s, 1);
+    s.force_card_in_hand(1, "Arc Trail");
+    s.advance_to_active_step(1, StepKind::Main);
+    cast_only(&mut s);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    let mut prompts = 0;
+    for _ in 0..8 {
+        if s.action_space().kind == ActionSpaceKind::OrderTriggers {
+            s.step_action(0);
+        } else if s.action_space().kind == ActionSpaceKind::PayOrNot {
+            prompts += 1;
+            assert!(s.take_action_by_type(ActionType::PayCost));
+        } else {
+            s.pass_priority();
+        }
+    }
+    assert_eq!(prompts, 2);
+}
+
 /// An opponent's own targets and the Mariner's controller's own spells never
 /// trigger it.
 #[test]
