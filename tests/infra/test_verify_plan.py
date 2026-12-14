@@ -1458,7 +1458,7 @@ def test_whole_observability_binary_keeps_card_module_requirement() -> None:
     plan = verify_plan.build_plan(
         ROOT,
         (
-            "managym/src/agent/observation_rows.rs",
+            "managym/src/agent/observation_json.rs",
             "managym/cards/tests/cards/observability.rs",
         ),
     )
@@ -1472,7 +1472,7 @@ def test_whole_observability_binary_keeps_card_module_requirement() -> None:
     (
         ("managym/src/agent/decision_memory.rs", False),
         ("managym/src/agent/observation.rs", False),
-        ("managym/src/agent/observation_rows.rs", False),
+        ("managym/src/agent/observation_json.rs", False),
         ("managym/src/agent/policy_history.rs", False),
         (CONTINUATION_SOURCE, True),
         ("managym/src/agent/shared_effects.rs", True),

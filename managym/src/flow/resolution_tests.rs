@@ -1048,14 +1048,10 @@ fn resolution_positional_power_damage_never_substitutes_an_illegal_victim() {
 }
 
 /// Identical present characteristics cannot reconstruct an earlier eligibility check.
-/// Exported captures are portable evidence for the Python text/reference encoder proof.
 #[test]
 fn resolution_eligibility_distinguishes_identical_present_observations() {
-    use crate::agent::{
-        observation::Observation, observation_encoder::ObservationEncoderConfig,
-        observation_rows::InputRows,
-    };
-    let mut evidence = Vec::new();
+    use crate::agent::observation::Observation;
+    use crate::policy_input::{project, tests::answers};
     for controller in [PlayerId(0), PlayerId(1)] {
         let mut observations = Vec::new();
         for legal in [true, false] {
@@ -1113,26 +1109,20 @@ fn resolution_eligibility_distinguishes_identical_present_observations() {
                     .collect::<Vec<_>>(),
                 vec![(0, Some(legal)), (1, Some(true))]
             );
-            let capture = game.capture_decision(controller, 0).unwrap();
+            game.capture_decision(controller, 0).unwrap();
             let other = game.continuation_frames(PlayerId(1 - controller.0));
             assert!(other.iter().all(|f| f.kind <= 3));
-            let native = InputRows::read(&obs, &ObservationEncoderConfig::default()).unwrap();
-            let target_rows = native
-                .rows("relations")
-                .into_iter()
-                .filter(|r| r[0] == 2.0 && r[3] == 5.0)
-                .collect::<Vec<_>>();
-            assert_eq!(target_rows.len(), 2);
-            assert_eq!(target_rows[0][32], if legal { 1.0 } else { 2.0 });
-            assert_eq!(target_rows[1][32], 1.0);
-            evidence
-                .push(serde_json::json!({"legal": legal, "capture": capture, "relations": native.cells("relations")}));
+            // Only the second clause still has work. Its target is legal in both histories.
+            let input = project(&game).unwrap().admit().unwrap();
+            let (pending, stacked): (Vec<_>, Vec<_>) =
+                answers(&input, "target").partition(|edge| edge.source == input.ask.holder);
+            assert_eq!(stacked.len(), 2);
+            assert_ne!(stacked[0].target, stacked[1].target);
+            assert_eq!(pending.len(), 1);
+            assert_eq!(pending[0].target, stacked[1].target);
             observations.push(obs.to_json());
         }
         assert_eq!(observations[0], observations[1]);
-    }
-    if let Ok(path) = std::env::var("RESOLUTION_ELIGIBILITY_EVIDENCE") {
-        std::fs::write(path, serde_json::to_string_pretty(&evidence).unwrap()).unwrap();
     }
 }
 
@@ -2896,71 +2886,46 @@ fn assert_replacement_observation(
     view: &crate::agent::observation::Observation,
 ) {
     use crate::{
-        agent::{
-            observation_encoder::{FactKind, ObservationEncoderConfig},
-            observation_layout::{action, fact, relation},
-            observation_rows::InputRows,
-        },
         cards::tokens::{name_value, TokenKind},
+        policy_input::{project, tests::offers},
     };
 
     let context = game.decision_context(player).unwrap();
     assert_eq!(context.stage, "order_replacement");
-    let (index, frame) = view.continuation.iter().enumerate().last().unwrap();
+    let frame = view.continuation.last().unwrap();
     assert_eq!(frame.decision, 29);
     let option = (TokenKind::Text as u16, name_value("replacement option"));
     let mut options = frame
         .effect_execution
         .split(|token| *token == option)
         .skip(1);
-    for (index, transform) in ["DamageTransform::Double", "DamageTransform::Add"]
-        .into_iter()
-        .enumerate()
-    {
-        let tokens = options.next().unwrap();
-        assert_eq!(tokens[0], (TokenKind::Integer as u16, index as i32));
-        assert!(tokens.contains(&(TokenKind::Variant as u16, name_value(transform))));
-    }
-    assert!(options.next().is_none());
-
-    let config = ObservationEncoderConfig::default();
-    let rows = InputRows::read(view, &config).unwrap();
-    let relations = rows.rows("relations");
-    let decision: Vec<_> = relations
-        .into_iter()
-        .filter(|row| row[relation::FRAME] == (index + 1) as f32)
-        .collect();
-    assert_eq!(decision[0][relation::DECISION], 29.0);
+    let input = project(game).unwrap().admit().unwrap();
+    let [double, add] = offers(&input).collect::<Vec<_>>()[..] else {
+        panic!("expected two replacement offers");
+    };
+    assert_ne!(double.target, add.target);
     let [permanent, emblem, holder] = frame.effect_execution_references.as_slice() else {
         panic!("expected both sources and the player who holds the execution facts");
     };
     assert_eq!(holder.player, Some(player.0));
-    for (i, reference) in [permanent, emblem].into_iter().enumerate() {
-        let offer = &view.action_space.actions[i];
+    for (index, (reference, edge, transform)) in [
+        (permanent, double, "DamageTransform::Double"),
+        (emblem, add, "DamageTransform::Add"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let offer = &view.action_space.actions[index];
         assert_eq!(reference.object, offer.focus.first().copied());
-        assert_eq!(rows.row("actions", i)[action::MODE], (i + 1) as f32);
-        let source = rows.row("action_focus", i)[0];
-        assert!(source >= 2.0);
-        assert!(decision.iter().any(|row| row[relation::KIND] == 10.0
-            && row[relation::ORDINAL] == (i + 1) as f32
-            && row[relation::REFERENCE] == source + 1.0));
+        assert_eq!(offer.mode_index, Some(index));
+        assert_eq!(edge.offered, Some(index));
+        let tokens = options.next().unwrap();
+        assert_eq!(tokens[0], (TokenKind::Integer as u16, index as i32));
+        let word = (TokenKind::Variant as u16, name_value(transform));
+        assert!(tokens.contains(&word));
+        assert!(edge.literal.contains(&word));
     }
-    assert_ne!(rows.row("action_focus", 0), rows.row("action_focus", 1));
-
-    let execution: Vec<_> = rows
-        .rows("facts")
-        .into_iter()
-        .filter(|row| {
-            row[fact::KIND] == FactKind::ContinuationProgram as u8 as f32
-                && row[fact::ID_HIGH] == 0.0
-                && row[fact::ID_HIGH + 1] == (index + 1) as f32
-        })
-        .map(|row| {
-            let value = (row[fact::DETAIL_HIGH] as u32) << 16 | row[fact::DETAIL_HIGH + 1] as u32;
-            (row[fact::VALUE] as u16, value as i32)
-        })
-        .collect();
-    assert_eq!(execution, frame.effect_execution);
+    assert!(options.next().is_none());
 }
 
 #[test]
@@ -6729,34 +6694,20 @@ fn retained_creation_precedes_allocation_and_preserves_copy_entry_terms() {
         cards_before,
         "no allocation before creation choice"
     );
-    let measure = |game: &Game| {
-        use crate::agent::observation::Observation;
-        use crate::agent::{
-            observation_encoder::ObservationEncoderConfig, observation_limits::ObservationLimits,
-            observation_rows::InputRows,
-        };
-        let obs = Observation::for_player(game, player);
-        let mut config = ObservationEncoderConfig::default();
-        config.layout.limits.facts = 4096;
-        let encoded = InputRows::read(&obs, &config).unwrap();
-        let facts = encoded.count("facts");
-        let relations = encoded.count("relations");
-        serde_json::json!({
-            "facts": facts,
-            "relations": relations,
-            "default_overflow": facts > ObservationLimits::default().facts,
-        })
-    };
-    let mut occupancy = vec![measure(&game)];
+    crate::policy_input::project(&game)
+        .unwrap()
+        .admit()
+        .unwrap();
     let root = crate::search_state::witness(&game);
     let mut replay = game.clone();
-    for (branch_index, branch) in [&mut game, &mut replay].into_iter().enumerate() {
+    for branch in [&mut game, &mut replay] {
         checked_command(branch, Action::ChooseMode { player, mode: 0 });
         assert_eq!(branch.state.objects.len(), cards_before + 6);
         for _ in 0..6 {
-            if branch_index == 0 {
-                occupancy.push(measure(branch));
-            }
+            crate::policy_input::project(branch)
+                .unwrap()
+                .admit()
+                .unwrap();
             assert_eq!(branch.state.players[0].life, 20, "suffix waits for entries");
             assert!(branch
                 .state
@@ -6786,9 +6737,6 @@ fn retained_creation_precedes_allocation_and_preserves_copy_entry_terms() {
         crate::search_state::witness(&replay)
     );
     assert_ne!(crate::search_state::witness(&game), root);
-    if let Ok(path) = std::env::var("TOKEN_CREATION_OCCUPANCY") {
-        std::fs::write(path, serde_json::to_string_pretty(&occupancy).unwrap()).unwrap();
-    }
 }
 
 #[test]
@@ -7140,14 +7088,10 @@ fn determinize_keeps_a_pending_library_top_cast_for_its_chooser() {
     }
 }
 
-/// Equal current choices can retain different work. These are constructed
-/// positions, serialized for the Python model witness below.
+/// Equal current choices can retain different work.
 #[test]
 fn effect_execution_inputs_separate_results_iteration_and_completion() {
     use crate::agent::observation::Observation;
-    use crate::agent::observation_encoder::{ObservationEncodeError, ObservationEncoderConfig};
-    use crate::agent::observation_layout::relation;
-    use crate::agent::observation_rows::InputRows;
     use crate::flow::decision::{
         Decision, EffectFrame, FrameCompletion, ResolutionTarget, SuspendedResolution,
         TargetIteration,
@@ -7157,11 +7101,6 @@ fn effect_execution_inputs_separate_results_iteration_and_completion() {
     };
     let player = PlayerId(0);
     let (base, first, second) = fixture(player);
-    // Match the object coordinates in the Python execution evidence fixture.
-    let mut config = ObservationEncoderConfig::default();
-    config.layout.limits.permanents_per_player = 40;
-    config.layout.limits.relations = 64;
-    let mut evidence = Vec::new();
     for case in [
         "selected",
         "iteration",
@@ -7269,25 +7208,11 @@ fn effect_execution_inputs_separate_results_iteration_and_completion() {
                 },
             });
             game.publish_action_space(game.suspended_decision_action_space().unwrap());
-            crate::policy_input::tests::check_execution_choice(&game, case, choice, first, second);
-            let obs = Observation::for_player(&game, player);
-            let input = InputRows::read(&obs, &config).unwrap();
-            let relations: Vec<_> = input
-                .rows("relations")
-                .into_iter()
-                .flat_map(|row| row[..relation::SPELL_PROFILE].iter().copied())
-                .collect();
-            let mut small = config;
-            small.layout.limits.facts = 1;
-            assert!(matches!(
-                InputRows::read(&obs, &small),
-                Err(ObservationEncodeError::Capacity { field: "facts", .. })
-            ));
-            let capture = game.capture_decision(player, 0).unwrap();
-            evidence.push(
-                serde_json::json!({"case":case,"choice":choice,"capture":capture,
-                "facts": input.cells("facts"), "relations": relations}),
+            let input = crate::policy_input::tests::check_execution_choice(
+                &game, case, choice, first, second,
             );
+            let obs = Observation::for_player(&game, player);
+            let capture = game.capture_decision(player, 0).unwrap();
             assert_eq!(
                 game.clone().capture_decision(player, 0).unwrap().digest,
                 capture.digest
@@ -7304,14 +7229,7 @@ fn effect_execution_inputs_separate_results_iteration_and_completion() {
             private[0], private[1],
             "opponent cannot inspect private execution: {case}"
         );
-        assert!(
-            inputs[0].rows("facts") != inputs[1].rows("facts")
-                || inputs[0].rows("relations") != inputs[1].rows("relations"),
-            "retained distinction: {case}"
-        );
-    }
-    if let Ok(path) = std::env::var("EFFECT_EXECUTION_EVIDENCE") {
-        std::fs::write(path, serde_json::to_string(&evidence).unwrap()).unwrap();
+        assert_ne!(inputs[0], inputs[1], "retained distinction: {case}");
     }
 }
 
@@ -9115,10 +9033,6 @@ fn a_departed_manifests_token_copy_captures_through_replacement_pauses() {
     );
     game.run_frame(frame);
     let check = |game: &Game| {
-        use crate::agent::observation::Observation;
-        use crate::agent::{
-            observation_encoder::ObservationEncoderConfig, observation_rows::InputRows,
-        };
         let space = game.action_space().unwrap();
         assert!(
             space.focus.is_empty(),
@@ -9126,11 +9040,10 @@ fn a_departed_manifests_token_copy_captures_through_replacement_pauses() {
         );
         game.capture_decision(player, 8).expect("captures");
         for viewer in [player, PlayerId(1)] {
-            InputRows::read(
-                &Observation::for_player(game, viewer),
-                &ObservationEncoderConfig::default(),
-            )
-            .expect("encodes");
+            crate::policy_input::project_for_player(game, viewer, usize::MAX, false)
+                .unwrap()
+                .admit()
+                .unwrap();
         }
     };
     let mut pauses = 0;
@@ -9775,8 +9688,10 @@ fn prepared_seed_sutures_survive_priority_and_counter_independently() {
     let (game, sources, copies) = prepared_seed_sutures();
     let player = game.active_player();
     let observation = crate::agent::observation::Observation::for_player(&game, player);
-    let config = crate::agent::observation_encoder::ObservationEncoderConfig::default();
-    let encoded = crate::agent::observation_rows::InputRows::read(&observation, &config).unwrap();
+    let input = crate::policy_input::project(&game)
+        .unwrap()
+        .admit()
+        .unwrap();
     let joins = [0, 1].map(|i| {
         let copy = copies[i];
         let source = sources[i];
@@ -9799,12 +9714,12 @@ fn prepared_seed_sutures_survive_priority_and_counter_independently() {
             .as_ref()
             .unwrap()
             .contains(&game.state[source].name));
-        let focus = encoded.row("action_focus", index);
-        [focus[0], focus[1]]
+        crate::policy_input::tests::offers(&input)
+            .find(|edge| edge.offered == Some(index))
+            .unwrap()
+            .target
     });
-    assert!(joins.iter().flatten().all(|row| *row >= 0.0));
-    assert_ne!(joins[0][0], joins[1][0]);
-    assert_ne!(joins[0][1], joins[1][1]);
+    assert_ne!(joins[0], joins[1]);
     for (chosen, other) in [(copies[0], copies[1]), (copies[1], copies[0])] {
         let mut fork = game.clone();
         checked_command(&mut fork, cast_offer(&game, chosen).unwrap());

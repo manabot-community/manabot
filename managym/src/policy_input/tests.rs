@@ -26,11 +26,11 @@ use crate::{
 };
 use std::collections::BTreeMap;
 
-fn offers(input: &PolicyInput) -> impl Iterator<Item = &Edge> {
+pub(crate) fn offers(input: &PolicyInput) -> impl Iterator<Item = &Edge> {
     input.edges.iter().filter(|edge| edge.offered.is_some())
 }
 
-fn answers<'a>(input: &'a PolicyInput, label: &str) -> impl Iterator<Item = &'a Edge> {
+pub(crate) fn answers<'a>(input: &'a PolicyInput, label: &str) -> impl Iterator<Item = &'a Edge> {
     let label = field(label);
     input.edges.iter().filter(move |edge| {
         edge.offered.is_none()
@@ -600,7 +600,7 @@ fn foretold_card_and_grant_are_private_to_the_owner() {
         .flat_map(|c| &c.cast_permissions)
         .find(|p| p.foretold)
         .unwrap();
-    let terms = program(&PlayGrantTerms::of(grant, view.agent.id, true)).unwrap();
+    let terms = program(&PlayGrantTerms::of(grant, view.agent.id)).unwrap();
     for card_frames in [false, true] {
         let input = |viewer| {
             project_for_player(&game, viewer, 64, card_frames)
@@ -721,7 +721,7 @@ fn input_offers_warp_exile_recast_only_on_a_later_turn() {
         .find_map(|row| row.cast_permissions.first())
         .unwrap();
     assert_eq!(grant.after_turn, Some(first_turn));
-    let terms = program(&PlayGrantTerms::of(grant, obs.agent.id, true)).unwrap();
+    let terms = program(&PlayGrantTerms::of(grant, obs.agent.id)).unwrap();
     assert!(input
         .nodes
         .iter()
@@ -2275,6 +2275,38 @@ fn input_shows_intervening_flying_grant_when_the_later_removal_expires() {
     check(&game, flying, 2);
 }
 
+pub(crate) fn check_stack_combat_hit(input: &PolicyInput, victim: Option<PlayerId>) {
+    let hits = answers(input, "dealt_combat_damage_to")
+        .filter(|edge| matches!(&input.nodes[edge.source].data, NodeData::Effect(data) if data.stack_depth == 1))
+        .map(|edge| {
+            let NodeData::Player(player) = &input.nodes[edge.target].data else {
+                panic!("expected a player as combat damage recipient");
+            };
+            player.is_viewer == 1
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(hits, victim.map(|seat| seat == input.viewer).as_slice());
+}
+
+pub(crate) fn check_division(game: &Game, x: i32, remaining: i32) -> usize {
+    let input = admitted_input(game, false);
+    assert!(matches!(&input.nodes[input.ask.holder].data, NodeData::Effect(data) if data.x == x));
+    assert_eq!(ask_text(&input)[0], AskTerm::Division.word());
+    assert_eq!(input.ask.remaining, Some(remaining));
+    let [recipient] = answers(&input, "recipient").collect::<Vec<_>>()[..] else {
+        panic!("one recipient per division");
+    };
+    let actions = &game.action_space().unwrap().actions;
+    assert_eq!(offers(&input).count(), actions.len());
+    for offer in offers(&input) {
+        let Action::ChooseMode { mode, .. } = actions[offer.offered.unwrap()] else {
+            panic!("expected division amount")
+        };
+        assert_eq!(offer.literal, number(mode as i32));
+    }
+    recipient.target
+}
+
 pub(crate) fn check_trigger_causes(input: &PolicyInput, event_depths: &[i32]) {
     let ordering = ask_text(input) == [variant("Rule::Triggers")];
     let occurrences: Vec<_> = if ordering {
@@ -2816,8 +2848,8 @@ pub(crate) fn check_execution_choice(
     choice: i32,
     first: PermanentId,
     second: PermanentId,
-) {
-    let input = project(game).unwrap();
+) -> PolicyInput {
+    let input = project(game).unwrap().admit().unwrap();
     let holder = input.ask.holder;
     let viewer = game.action_space().unwrap().player.unwrap();
     let words = vocabulary_words();
@@ -2969,6 +3001,7 @@ pub(crate) fn check_execution_choice(
         }
         _ => panic!("unknown execution witness {case}"),
     }
+    input
 }
 
 /// A selection from cards already looked at or revealed in the same
@@ -4500,7 +4533,6 @@ fn input_binds_each_graveyard_grant_to_its_own_program() {
             program(&PlayGrantTerms::of(
                 &data,
                 game.state.players[player.0].id.0 as i32,
-                true,
             ))
             .unwrap(),
         );

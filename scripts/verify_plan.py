@@ -266,11 +266,7 @@ EFFECT_PROJECTION_MODULES = (
 OBSERVATION_MODULES = (
     "decision_memory",
     "observation",
-    "observation_encoder",
     "observation_json",
-    "observation_layout",
-    "observation_limits",
-    "observation_rows",
     "policy_history",
     *EFFECT_PROJECTION_MODULES,
 )

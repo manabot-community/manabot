@@ -2,10 +2,7 @@
 //! Observation reads share the immutable suffix: no ledger replay, no permanent
 //! slot reconstruction. Native zone moves expire links before recording arrivals.
 
-use super::observation_layout::history;
-
 use crate::{
-    agent::observation::Observation,
     flow::{
         event::{DamageTarget, GameEvent},
         game::Game,
@@ -15,12 +12,8 @@ use crate::{
         zone::ZoneType,
     },
 };
-use std::{
-    collections::{HashMap, VecDeque},
-    sync::Arc,
-};
+use std::{collections::VecDeque, sync::Arc};
 
-pub const HISTORY_DIM: usize = history::WIDTH;
 pub const HISTORY_LIMIT: usize = 32;
 pub type HistoryWindow = Arc<VecDeque<HistoryEvent>>;
 
@@ -260,86 +253,10 @@ pub(crate) fn record(game: &mut Game, event: &GameEvent) {
     }
 }
 
-/// v1 rows: kind, signed amount; two references each containing definition+1,
-/// owner role (0 unknown, 1 viewer, 2 opponent), zone+1, context index (-1 absent),
-/// availability (0 unknown, 1 exact current object/player, 2 definition without a current link).
-/// A context is the zero-based object-table index of the object's one row
-/// (`object_to_index`): a card, a permanent or a stack row.
-pub fn encode(
-    obs: &Observation,
-    capacity: usize,
-    object_to_index: &HashMap<i32, i32>,
-) -> Vec<[i64; HISTORY_DIM]> {
-    encode_rows(obs, capacity, |id| {
-        object_to_index.get(&id).map(|index| *index as usize)
-    })
-}
-
-/// Rows whose object contexts `context` resolves from an object id.
-pub(crate) fn encode_rows(
-    obs: &Observation,
-    capacity: usize,
-    context: impl Fn(i32) -> Option<usize>,
-) -> Vec<[i64; HISTORY_DIM]> {
-    let reference = |value: &HistoryReference| -> [i64; 5] {
-        let role = |owner: PlayerId| {
-            if owner.0 as i32 == obs.turn.agent_player_id {
-                1
-            } else {
-                2
-            }
-        };
-        match value {
-            HistoryReference::Unavailable => [0, 0, 0, -1, 0],
-            HistoryReference::Player(player) => [0, role(*player), 0, role(*player) - 1, 1],
-            HistoryReference::Card {
-                definition,
-                owner,
-                zone,
-                context_id,
-            } => {
-                let context = context_id.and_then(&context);
-                [
-                    definition.map_or(0, |id| (u64::from(id) + 1) as i64),
-                    role(*owner),
-                    zone.map(|zone| (zone as usize + 1) as i64).unwrap_or(0),
-                    context.map(|v| v as i64).unwrap_or(-1),
-                    if context.is_some() { 1 } else { 2 },
-                ]
-            }
-        }
-    };
-    obs.policy_history
-        .iter()
-        .skip(obs.policy_history.len().saturating_sub(capacity))
-        .map(|event| {
-            let mut row = [0; HISTORY_DIM];
-            row[history::KIND] = event.kind as u8 as i64;
-            row[history::AMOUNT] = event.amount as i64;
-            row[history::SOURCE_DEFINITION..history::TARGET_DEFINITION]
-                .copy_from_slice(&reference(&event.source));
-            row[history::TARGET_DEFINITION..history::WIDTH]
-                .copy_from_slice(&reference(&event.target));
-            row
-        })
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::state::{game_object::PublicId, player::PlayerConfig};
-
-    /// The v11 encoder's valid history rows, at `capacity` rows.
-    fn rows(obs: &Observation, capacity: usize) -> Vec<Vec<f32>> {
-        let mut config = crate::agent::observation_encoder::ObservationEncoderConfig::default();
-        config.layout.limits.events = capacity;
-        config.layout.policy_history = true;
-        crate::agent::observation_rows::InputRows::read(obs, &config)
-            .unwrap()
-            .seat("events", 0)
-            .to_vec()
-    }
+    use crate::{agent::observation::Observation, state::player::PlayerConfig};
 
     fn game() -> Game {
         Game::new(
@@ -389,30 +306,10 @@ mod tests {
                 ..
             }
         ));
-        let expected = rows(&initial, 32);
         game.take_observation_events();
         assert_eq!(
-            expected,
-            rows(&Observation::for_player(&game, PlayerId(0)), 32)
-        );
-        // Consistent presentation-ID renaming cannot alter learned rows.
-        for object in game.state.objects.iter_mut() {
-            object.id = PublicId(object.id.0 + 1000);
-        }
-        for row in Arc::make_mut(&mut game.policy_history) {
-            for reference in [&mut row.source, &mut row.target] {
-                if let HistoryReference::Card {
-                    context_id: Some(id),
-                    ..
-                } = reference
-                {
-                    *id += 1000;
-                }
-            }
-        }
-        assert_eq!(
-            expected,
-            rows(&Observation::for_player(&game, PlayerId(0)), 32)
+            initial.policy_history,
+            Observation::for_player(&game, PlayerId(0)).policy_history
         );
         let object = game.move_object(object, ZoneType::Hand);
         let other = game.move_object(other, ZoneType::Graveyard);
@@ -437,19 +334,18 @@ mod tests {
                 ..
             }
         ));
-        let before = rows(&projected, 32);
         // Future hidden placement cannot rewrite a previously public identity.
         game.state
             .place_object(object, PlayerId(0), ZoneType::Library);
         assert_eq!(
-            before,
-            rows(&Observation::for_player(&game, PlayerId(0)), 32)
+            projected.policy_history,
+            Observation::for_player(&game, PlayerId(0)).policy_history
         );
         assert!(self::game().policy_history.is_empty());
     }
 
     #[test]
-    fn history_is_bounded_public_and_viewer_relative() {
+    fn both_viewers_share_bounded_public_history() {
         let mut game = game();
         // Private hand movements must not consume the public history budget.
         for index in 0..40 {
@@ -465,19 +361,15 @@ mod tests {
         let first = Observation::for_player(&game, PlayerId(0));
         let second = Observation::for_player(&game, PlayerId(1));
         assert_eq!(first.policy_history.len(), HISTORY_LIMIT);
-        let a = rows(&first, 3);
-        let b = rows(&second, 3);
-        assert_eq!(
-            a.iter().map(|row| row[1]).collect::<Vec<_>>(),
-            vec![-37.0, -38.0, -39.0]
-        );
-        assert_eq!(a[0][8], 2.0);
-        assert_eq!(b[0][8], 1.0);
-        assert_eq!(a[0][10], 1.0);
-        assert_eq!(b[0][10], 0.0);
+        assert_eq!(first.policy_history, second.policy_history);
+        for (index, event) in first.policy_history.iter().enumerate() {
+            assert_eq!(event.kind, HistoryKind::Life);
+            assert_eq!(event.amount, -((40 - HISTORY_LIMIT + index) as i32));
+            assert_eq!(event.source, HistoryReference::Unavailable);
+            assert_eq!(event.target, HistoryReference::Player(PlayerId(1)));
+        }
         game.scenario_set_life(PlayerId(0), 12);
         assert!(game.policy_history.is_empty());
-        assert_eq!(a[0][6], 0.0); // unavailable source
     }
     #[test]
     fn observations_share_bounded_suffix_and_forks_isolate_it() {
@@ -501,10 +393,8 @@ mod tests {
         assert!(game.state.events.len() > 2048);
         for _ in 0..8 {
             let obs = Observation::for_player(&game, PlayerId(0));
-            // An observation is an O(1) shared-suffix read, regardless of ledger
-            // length. No history-off encoding walks these rows.
             assert!(Arc::ptr_eq(&root, &obs.policy_history));
-            assert_eq!(rows(&obs, 32).len(), 2);
+            assert_eq!(obs.policy_history.len(), 2);
         }
         assert!(matches!(
             root.back().unwrap().source,
@@ -548,13 +438,21 @@ mod tests {
                 spend_before: 0,
                 spend_after: 0,
             });
-            Observation::for_player(&game, PlayerId(0))
+            let obs = Observation::for_player(&game, PlayerId(0));
+            let input =
+                crate::policy_input::project_for_player(&game, PlayerId(0), usize::MAX, false)
+                    .unwrap()
+                    .admit()
+                    .unwrap();
+            (
+                obs.stack_objects[0].spell.as_ref().unwrap().object_id,
+                input,
+            )
         };
         // Identical public definitions instantiated in different physical slots.
         let first = root(0, 40);
         let second = root(1, 41);
-        let spell = |obs: &Observation| obs.stack_objects[0].spell.as_ref().unwrap().object_id;
-        assert_ne!(spell(&first), spell(&second));
-        assert_eq!(rows(&first, 32), rows(&second, 32));
+        assert_ne!(first.0, second.0);
+        assert_eq!(first.1, second.1);
     }
 }

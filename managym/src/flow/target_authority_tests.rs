@@ -1481,10 +1481,7 @@ fn trigger_order_two_passes_precede_controller_and_defer_new_arrivals() {
 
 #[test]
 fn trigger_order_large_menu_is_complete_and_empty_singleton_are_forced() {
-    use crate::agent::{
-        observation_encoder::{ObservationEncodeError, ObservationEncoderConfig},
-        observation_rows::InputRows,
-    };
+    use crate::policy_input::{project, tests::offers};
 
     let (mut game, source, ..) = fixture();
     assert!(game.flush_triggers().is_none());
@@ -1500,18 +1497,11 @@ fn trigger_order_large_menu_is_complete_and_empty_singleton_are_forced() {
     game.set_unfolded_action_space(Some(space));
     let observation = crate::agent::observation::Observation::new(&game, std::iter::empty());
     assert_eq!(observation.action_space.actions.len(), 65);
-    let rows = InputRows::read(&observation, &Default::default()).unwrap();
-    assert_eq!(rows.count("actions"), 65);
-    let mut tight = ObservationEncoderConfig::default();
-    tight.layout.limits.relations = 64;
-    assert!(matches!(
-        InputRows::read(&observation, &tight),
-        Err(ObservationEncodeError::Capacity {
-            field: "continuation relations",
-            capacity: 64,
-            ..
-        })
-    ));
+    let input = project(&game).unwrap().admit().unwrap();
+    let targets = offers(&input)
+        .map(|edge| edge.target)
+        .collect::<std::collections::HashSet<_>>();
+    assert_eq!(targets.len(), 65, "each trigger has its own occurrence");
     assert!(
         crate::agent::observation::Observation::for_player(&game, PlayerId(1))
             .action_space
@@ -1521,69 +1511,8 @@ fn trigger_order_large_menu_is_complete_and_empty_singleton_are_forced() {
 }
 
 #[test]
-fn trigger_order_beyond_256_relations_encodes_under_default_limits() {
-    use crate::agent::{
-        observation::Observation,
-        observation_encoder::{relation_count, ObservationEncodeError, ObservationEncoderConfig},
-        observation_limits::ObservationLimits,
-        observation_rows::InputRows,
-    };
-
-    // Every default-admissible trigger ordering also fits the relations table.
-    let defaults = ObservationLimits::default();
-    assert!(defaults.relations > defaults.actions);
-
-    let (mut game, source, ..) = fixture();
-    assert!(game.flush_triggers().is_none());
-    game.state.pending_triggers = (0..512)
-        .map(|id| trigger(source, vec![Effect::gain_life(1)], id))
-        .collect();
-    let space = game.flush_triggers().unwrap();
-    game.set_unfolded_action_space(Some(space));
-    let mut observation = Observation::new(&game, std::iter::empty());
-    assert_eq!(observation.action_space.actions.len(), 512);
-    // 512 triggers, their placement frame and the fixture's two stack spells.
-    let count = |obs: &Observation| {
-        let permanents = obs.agent_permanents.iter().chain(&obs.opponent_permanents);
-        relation_count(&obs.continuation, permanents)
-    };
-    assert_eq!(count(&observation), 515);
-    let rows = InputRows::read(&observation, &Default::default()).unwrap();
-    assert_eq!(rows.count("relations"), 515);
-
-    let mut tight = ObservationEncoderConfig::default();
-    tight.layout.limits.relations = 256;
-    assert!(matches!(
-        InputRows::read(&observation, &tight),
-        Err(ObservationEncodeError::Capacity {
-            field: "continuation relations",
-            capacity: 256,
-            actual: 515,
-        })
-    ));
-
-    // Turn-history pairs share the table with pending work and are counted with it.
-    let permanent = &mut observation.agent_permanents[0];
-    permanent.damaged_permanents = vec![permanent.id];
-    permanent.crewed_vehicles = vec![permanent.id];
-    permanent.chosen_permanents = vec![permanent.id];
-    assert_eq!(count(&observation), 518);
-    let rows = InputRows::read(&observation, &Default::default()).unwrap();
-    assert_eq!(rows.count("relations"), 518);
-    tight.layout.limits.relations = 517;
-    assert!(matches!(
-        InputRows::read(&observation, &tight),
-        Err(ObservationEncodeError::Capacity {
-            field: "turn history relations",
-            capacity: 517,
-            actual: 518,
-        })
-    ));
-}
-
-#[test]
 fn trigger_order_same_source_joins_preserve_ability_and_causal_context() {
-    use crate::agent::{observation::Observation, observation_rows::InputRows};
+    use crate::agent::observation::Observation;
     use crate::policy_input::{project, tests::check_trigger_causes};
     let (mut game, source, other, ..) = fixture();
     let mut first = trigger(source, vec![Effect::gain_life(1)], 900);
@@ -1613,7 +1542,6 @@ fn trigger_order_same_source_joins_preserve_ability_and_causal_context() {
     assert_ne!(frames[0].ability, frames[1].ability);
     assert_eq!(frames[0].ability, frames[2].ability);
     assert_ne!(frames[0].context, frames[2].context);
-    let encoded = InputRows::read(&observation, &Default::default()).unwrap();
     let input = project(&game).unwrap();
     check_trigger_causes(&input, &[2, 2, 1]);
     // Occurrence counters bind Commands but are not policy features.
@@ -1622,11 +1550,6 @@ fn trigger_order_same_source_joins_preserve_ability_and_causal_context() {
     }
     let space = game.flush_triggers();
     game.set_unfolded_action_space(space);
-    let renumbered = Observation::for_player(&game, PlayerId(0));
-    assert_eq!(
-        encoded,
-        InputRows::read(&renumbered, &Default::default()).unwrap()
-    );
     assert_eq!(input, project(&game).unwrap());
     let other_view = Observation::for_player(&game, PlayerId(1));
     assert!(other_view.continuation.iter().all(|frame| frame.kind <= 3));
@@ -3440,11 +3363,9 @@ fn activation_x_offer_requires_enough_removable_counters() {
 fn minus_x_divided_ability_filters_uncompletable_x_and_separates_division_from_x() {
     use crate::{
         agent::{
+            action::{policy_action_count, ActionOverflow, PolicyReadError},
             action::{Action, ActionSpaceKind},
             observation::Observation,
-            observation_encoder::{ObservationEncodeError, ObservationEncoderConfig},
-            observation_layout::{action, relation},
-            observation_rows::InputRows,
         },
         state::card::{ActivatedAbilityDefinition, LoyaltyCost},
     };
@@ -3513,17 +3434,13 @@ fn minus_x_divided_ability_filters_uncompletable_x_and_separates_division_from_x
         })
         .is_err());
 
-    // Encoder raises a typed Capacity error when X offers exceed max_actions.
-    let mut tight = ObservationEncoderConfig::default();
-    tight.layout.limits.actions = 4;
-    assert_eq!(
-        InputRows::read(&x_obs, &tight).unwrap_err(),
-        ObservationEncodeError::Capacity {
-            field: "actions",
-            capacity: 4,
-            actual: 5,
-        }
-    );
+    assert!(matches!(
+        policy_action_count(x_modes.len(), 4, ActionOverflow::Error),
+        Err(PolicyReadError::Capacity {
+            count: 5,
+            capacity: 4
+        })
+    ));
 
     // Announce X = 5 and target all three Beasts -> enters DivideAmount (remaining = 5).
     step_action(
@@ -3550,10 +3467,7 @@ fn minus_x_divided_ability_filters_uncompletable_x_and_separates_division_from_x
     assert_eq!(ann1.x, 5, "DivideAmount preserves real announced X");
     assert_eq!(ann1.division_remaining, 5);
     assert_eq!(div1.action_space.actions.len(), 3);
-    let enc1 = InputRows::read(&div1, &ObservationEncoderConfig::default()).unwrap();
-    let header1 = enc1.row("relations", 0);
-    assert_eq!(header1[relation::X], 5.0);
-    assert_eq!(header1[relation::DIVISION], 5.0);
+    let recipient = crate::policy_input::tests::check_division(&game, 5, 5);
     for (idx, offer) in div1.action_space.actions.iter().enumerate() {
         let amt = (idx + 1) as i32;
         assert!(
@@ -3561,10 +3475,6 @@ fn minus_x_divided_ability_filters_uncompletable_x_and_separates_division_from_x
             "division action must not alias announces_x"
         );
         assert_eq!(offer.division_amount, Some(amt));
-        let row = enc1.row("actions", idx);
-        assert_eq!(row[action::HAS_X], 0.0);
-        assert_eq!(row[action::X], 0.0);
-        assert_eq!(row[action::DIVISION], amt as f32);
     }
 
     // Assign 2 to b1 -> second division decision has remaining = 3 while frame.x stays 5!
@@ -3580,10 +3490,10 @@ fn minus_x_divided_ability_filters_uncompletable_x_and_separates_division_from_x
     assert_eq!(ann2.x, 5, "frame.x stays 5 after remaining drops to 3");
     assert_eq!(ann2.division_remaining, 3);
     assert_eq!(ann2.targets[0].division, 2);
-    let enc2 = InputRows::read(&div2, &ObservationEncoderConfig::default()).unwrap();
-    let header2 = enc2.row("relations", 0);
-    assert_eq!(header2[relation::X], 5.0);
-    assert_eq!(header2[relation::DIVISION], 3.0);
+    assert_ne!(
+        recipient,
+        crate::policy_input::tests::check_division(&game, 5, 3)
+    );
 
     // Assign 1 to b2 -> b3 automatically receives 2; resolve stack.
     step_action(

@@ -525,16 +525,6 @@ impl KeywordData {
     pub fn flags(&self) -> [bool; KEYWORD_COUNT] {
         std::array::from_fn(|column| self.0.has(Keyword::ALL[column]))
     }
-
-    /// The keywords without a fixed column, which the policy reads as
-    /// `FactKind::Keyword` rows.
-    pub fn open_keywords(&self) -> impl Iterator<Item = &'static str> {
-        let keywords = self.0;
-        Keyword::ALL[KEYWORD_COUNT..]
-            .iter()
-            .filter(move |keyword| keywords.has(**keyword))
-            .map(|keyword| keyword.name())
-    }
 }
 
 impl serde::Serialize for KeywordData {
@@ -673,16 +663,6 @@ pub struct StackObjectData {
     /// A spell owns identity and characteristics; abilities do not.
     #[serde(default)]
     pub spell: Option<SpellData>,
-}
-
-/// Keep newer profiles outside the frozen v11 policy category. The live
-/// observation and policy input retain the full profile.
-pub(super) fn legacy_spell_profile_code(code: u8) -> i64 {
-    if code < 6 {
-        i64::from(code)
-    } else {
-        0
-    }
 }
 
 /// The live code of a printed spell profile. Offers and announcement frames
@@ -3706,6 +3686,254 @@ impl std::ops::Deref for ObjectData<'_> {
 }
 
 #[cfg(test)]
+mod focus_tests {
+    use super::Observation;
+    use crate::{
+        state::{mana::ManaCost, zone::ZoneType},
+        Game,
+    };
+
+    fn focus_game() -> Game {
+        use crate::state::player::PlayerConfig;
+        let deck =
+            std::collections::BTreeMap::from([("Mountain".into(), 20), ("Gray Ogre".into(), 20)]);
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("first", deck.clone()),
+                PlayerConfig::new("second", deck),
+            ],
+            31,
+            false,
+        );
+        game.keep_opening_hands();
+        game
+    }
+
+    fn step_focus_action(game: &mut Game, matches: impl Fn(&crate::agent::action::Action) -> bool) {
+        let space = game.action_space().unwrap();
+        let index = space
+            .actions
+            .iter()
+            .position(matches)
+            .unwrap_or_else(|| panic!("expected action in {space:?}"));
+        game.step(index).unwrap();
+    }
+
+    #[test]
+    fn pending_ability_focus_after_sacrificing_food() {
+        use crate::{
+            agent::action::Action,
+            flow::decision::Decision,
+            state::{
+                ability::{Actor, Effect},
+                card::ReplacementEffect,
+                mana::Mana,
+                player::ManaFloats,
+            },
+        };
+
+        for (modal, mana) in [(false, false), (true, false), (false, true)] {
+            let mut game = focus_game();
+            let player = game.state.priority.holder;
+            let food = game.create_token("token.food", player).unwrap();
+            let source = game.permanent_object(food).unwrap();
+            let source_id = game.state[source].id.0 as i32;
+            let mut replacements = Vec::new();
+            if mana {
+                let activation = &mut game.state[source].activated_abilities[0];
+                activation.mana_cost = ManaCost::default();
+                activation.effects =
+                    vec![Effect::add_mana(Mana::parse("R")), Effect::gain_life(3)].into();
+                game.mana_floats[player.0] = ManaFloats::All;
+            }
+            if modal {
+                game.state[source].activated_abilities[0].effects = vec![Effect::ChooseOne {
+                    options: vec![vec![Effect::gain_life(1)], vec![Effect::gain_life(2)]],
+                }]
+                .into();
+            } else {
+                for (name, additional) in [("Gray Ogre", 1), ("Mountain", 2)] {
+                    let permanent = game.scenario_force_battlefield(player, name, true).unwrap();
+                    let object = game.permanent_object(permanent).unwrap();
+                    game.state[object].replacement_effects =
+                        vec![ReplacementEffect::ModifyLifeGain {
+                            who: Actor::You,
+                            multiplier: 1,
+                            additional,
+                        }];
+                    replacements
+                        .push(game.state.permanents[permanent].as_ref().unwrap().id.0 as i32);
+                }
+            }
+            game.state
+                .mana_pool_mut(player)
+                .add(&Mana::parse("RR"), None);
+            game.refresh_priority_actions(player);
+            step_focus_action(&mut game, |action| {
+                matches!(action,
+                Action::ActivateAbility { permanent, ability_index: 0, .. } if *permanent == food)
+            });
+            if game.pending_choice.is_some() {
+                step_focus_action(&mut game, |action| matches!(action, Action::PayCost { .. }));
+            }
+            assert!(
+                game.state.live(source).is_none(),
+                "Food was sacrificed as a cost"
+            );
+            let ability = game
+                .state
+                .stack_objects
+                .last()
+                .map(|entry| entry.id().0 as i32);
+            assert_eq!(ability.is_none(), mana);
+            if !mana {
+                for _ in 0..2 {
+                    step_focus_action(&mut game, |action| {
+                        matches!(action, Action::PassPriority { .. })
+                    });
+                }
+            }
+            let decision = &game.state.suspended_decision.as_ref().unwrap().decision;
+            assert!(if modal {
+                matches!(decision, Decision::ChooseOption { .. })
+            } else {
+                matches!(decision, Decision::OrderReplacement { .. })
+            });
+            let obs = Observation::for_player(&game, player);
+            assert_eq!(obs.action_space.focus, ability.as_slice());
+            if !mana {
+                assert!(
+                    obs.object_records().all(|object| object.id != source_id),
+                    "SBA retired Food's graveyard appearance before priority"
+                );
+            }
+            assert_eq!(obs.action_space.actions.len(), 2);
+            let mut focused = Vec::new();
+            for option in &obs.action_space.actions {
+                let [target] = option.focus[..] else {
+                    panic!("expected a single focus row, got {option:?}");
+                };
+                focused.push(target);
+            }
+            if modal {
+                let ability = ability.unwrap();
+                assert_eq!(focused, [ability, ability]);
+            } else {
+                focused.sort_unstable();
+                assert_eq!(focused, replacements);
+            }
+            crate::policy_input::project(&game).unwrap();
+            game.step(0).unwrap();
+            assert!(game.state.stack_objects.is_empty());
+        }
+    }
+
+    #[test]
+    fn pending_ability_focus_respects_the_chooser_and_has_no_off_stack_fallback() {
+        use crate::{
+            flow::{decision::EffectFrame, turn::PlayerControl},
+            state::{
+                ability::{Effect, PlayerControlDuration},
+                game_object::PlayerId,
+            },
+        };
+        let (player, owner) = (PlayerId(0), PlayerId(1));
+        let mut game = focus_game();
+        let source = game.state.zones.zone_objects(ZoneType::Hand, owner)[0];
+        let id = game.state[source].id.0 as i32;
+        let mut frame = EffectFrame::new(
+            player,
+            vec![Effect::ChooseOne {
+                options: vec![vec![Effect::gain_life(1)], vec![Effect::gain_life(2)]],
+            }],
+        );
+        frame.bind_source(Some(source), Some(source));
+        game.run_frame(frame);
+
+        game.publish_action_space(game.suspended_decision_action_space().unwrap());
+        let hidden = Observation::for_player(&game, player);
+        assert!(hidden.action_space.focus.is_empty());
+        assert!(hidden
+            .action_space
+            .actions
+            .iter()
+            .all(|action| action.focus.is_empty()));
+        assert!(hidden.object_records().all(|object| object.id != id));
+
+        game.state.turn.player_controls.push(PlayerControl {
+            player,
+            controller: owner,
+            duration: PlayerControlDuration::NextTurn,
+            active: true,
+        });
+        game.publish_action_space(game.suspended_decision_action_space().unwrap());
+        assert_eq!(game.action_space().unwrap().player, Some(owner));
+        let visible = Observation::for_player(&game, owner);
+        assert_eq!(visible.action_space.focus, [id]);
+        assert_eq!(visible.action_space.actions.len(), 2);
+        assert!(visible
+            .action_space
+            .actions
+            .iter()
+            .all(|action| action.focus == [id]));
+        assert!(Observation::for_player(&game, player)
+            .action_space
+            .actions
+            .is_empty());
+    }
+
+    #[test]
+    fn pending_ability_focus_does_not_name_an_unplaced_token_entrant() {
+        use crate::{
+            agent::action::Action,
+            flow::{
+                decision::{Decision, EffectFrame},
+                proposed_event::{EventBinding, ZoneEntry},
+            },
+            state::{
+                ability::ObjectClause,
+                card::{EntryCopyScope, ReplacementEffect},
+            },
+        };
+        let mut game = focus_game();
+        let player = game.active_player();
+        game.scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        let token = game.prepare_token("token.food", player, None).unwrap();
+        game.state.entry_object_mut(token).replacement_effects =
+            vec![ReplacementEffect::EntersAsCopy {
+                tapped: false,
+                on: EntryCopyScope::This(ObjectClause::creature()),
+                exceptions: Vec::new(),
+                additional_counters: None,
+                copied_counters: false,
+                then: Vec::new(),
+            }];
+        let entry = game.zone_move_proposal(token, ZoneType::Battlefield, ZoneEntry::default());
+        let mut frame = EffectFrame::new(player, Vec::new());
+        frame.batch = Some(game.event_batch(EventBinding::None, [entry]));
+        game.run_frame(frame);
+        assert!(matches!(
+            game.state.suspended_decision.as_ref().unwrap().decision,
+            Decision::EnterAsCopy { object_id, .. } if object_id == token
+        ));
+        game.publish_action_space(game.suspended_decision_action_space().unwrap());
+        let obs = Observation::for_player(&game, player);
+        assert!(obs.action_space.focus.is_empty());
+        let decline = game
+            .action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .position(|action| matches!(action, Action::Decline { .. }))
+            .unwrap();
+        assert!(obs.action_space.actions[decline].focus.is_empty());
+        game.step(decline).unwrap();
+        assert!(game.state.permanent_of(game.state.now(token)).is_some());
+    }
+}
+
+#[cfg(test)]
 mod characteristics_tests {
     use super::*;
     use crate::state::player::PlayerConfig;
@@ -4599,11 +4827,6 @@ mod tests {
         assert_eq!(map["daybound"], json!(true));
         assert!(!map.contains_key("nightbound"));
         assert_eq!(serde_json::from_value::<KeywordData>(value).unwrap(), data);
-        assert_eq!(
-            data.open_keywords().collect::<Vec<_>>(),
-            ["daybound"],
-            "open keywords are the ones past the fixed columns"
-        );
         assert!(data.flags()[0] && !data.flags()[1..].contains(&true));
     }
 

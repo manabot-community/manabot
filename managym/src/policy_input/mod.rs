@@ -119,14 +119,14 @@ fn admit_words(words: impl IntoIterator<Item = Word>) -> Result<(), PolicyInputE
     use crate::agent::record_vocabulary::PROGRAM_VOCABULARY;
     use std::sync::LazyLock;
 
-    static SCENE_WORDS: LazyLock<HashSet<Word>> = LazyLock::new(|| {
+    static POLICY_WORDS: LazyLock<HashSet<Word>> = LazyLock::new(|| {
         let mut words = PROGRAM_VOCABULARY.clone();
         words.extend(vocabulary_words());
         words
     });
     for word in words {
         let kind = TokenKind::of(word.0);
-        if !kind.is_numeric() && kind != TokenKind::DefinitionRef && !SCENE_WORDS.contains(&word) {
+        if !kind.is_numeric() && kind != TokenKind::DefinitionRef && !POLICY_WORDS.contains(&word) {
             return Err(PolicyInputError::Word(word));
         }
     }
@@ -490,7 +490,6 @@ impl Projection<'_> {
         program(&PlayGrantTerms::of(
             &terms,
             self.game.state.players[self.viewer.0].id.0 as i32,
-            true,
         ))
     }
 

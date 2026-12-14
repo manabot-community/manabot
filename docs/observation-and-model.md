@@ -1630,11 +1630,9 @@ this proof first.
 
 | Part | Code |
 | --- | --- |
-| Network | `ActorCritic` in [`manabot/backends/torch/policy.py`](../manabot/backends/torch/policy.py) |
-| Observation admission and host preparation | [`manabot/policy/admission.py`](../manabot/policy/admission.py), [`prepare.py`](../manabot/policy/prepare.py) |
-| Observation space and layout | [`manabot/env/observation.py`](../manabot/env/observation.py) |
-| Native encoder and continuation | [`managym/src/agent/observation_encoder.rs`](../managym/src/agent/observation_encoder.rs), [`continuation.rs`](../managym/src/agent/continuation.rs) |
-| Shared effects | [`manabot/env/shared_effects.py`](../manabot/env/shared_effects.py), [`managym/src/agent/shared_effects.rs`](../managym/src/agent/shared_effects.rs) |
-| Recent events | [`manabot/backends/torch/recent_events.py`](../manabot/backends/torch/recent_events.py) |
-| Card rules tokens | [`managym/src/cards/tokens.rs`](../managym/src/cards/tokens.rs), [`manabot/backends/torch/semantic_cards.py`](../manabot/backends/torch/semantic_cards.py) |
-| Capacity and architecture receipts | [`manabot/model/agent.md`](../manabot/model/agent.md#capacity-identity-and-accounting) |
+| Network | `Policy` in [Torch](../manabot/backends/torch/policy.py) and `MLXPolicy` in [MLX](../manabot/backends/mlx/policy.py) |
+| Policy input and preparation | [Native graph projection](../managym/src/policy_input/mod.rs), [retained rows](../manabot/policy/rows.py), [host preparation](../manabot/policy/prepare.py) |
+| Viewer state | [Observation](../managym/src/agent/observation.rs), [continuation](../managym/src/agent/continuation.rs), [shared effects](../managym/src/agent/shared_effects.rs) |
+| Viewer history | [Public events](../managym/src/agent/policy_history.rs), [decision memory](../managym/src/agent/decision_memory.rs) |
+| Card rules tokens | [Cards](../managym/src/cards/tokens.rs), [runtime vocabulary](../managym/src/agent/record_vocabulary.rs) |
+| Policy configuration and checkpoint metadata | [Configuration](../manabot/policy/config.py), [checkpoint](../manabot/policy/checkpoint.py) |

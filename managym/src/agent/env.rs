@@ -391,11 +391,7 @@ impl Env {
         Ok(PossibleWorldSpace::for_viewer(game, viewer))
     }
 
-    fn branch_from_game(&self, mut game: Game) -> Env {
-        game.decision_memory = game
-            .decision_memory
-            .each_ref()
-            .map(|log| log.fork_lineage());
+    fn branch_from_game(&self, game: Game) -> Env {
         // Materialized worlds have no replay prefix. Exact forks restore theirs.
         Env {
             game: Some(game),

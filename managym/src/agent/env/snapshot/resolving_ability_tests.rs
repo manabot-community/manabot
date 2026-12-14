@@ -64,13 +64,7 @@ fn assert_resolving_ability_projection(
     stack_slot: usize,
 ) {
     use crate::{
-        agent::{
-            continuation::kind,
-            observation::StackObjectKindData,
-            observation_encoder::{object_coordinates, FactKind, ObservationEncoderConfig},
-            observation_layout::{fact, relation, stack},
-            observation_rows::InputRows,
-        },
+        agent::{continuation::kind, observation::StackObjectKindData},
         cards::tokens::{name_value, TokenKind},
         state::stack_object::StackObject,
     };
@@ -83,16 +77,14 @@ fn assert_resolving_ability_projection(
         .nth(stack_slot)
         .unwrap();
     assert_eq!(entry.id(), id);
-    let (stack_kind, frame_kind, stack_flag) = match entry {
+    let (stack_kind, frame_kind) = match entry {
         StackObject::ActivatedAbility(_) => (
             StackObjectKindData::ActivatedAbility,
             kind::ACTIVATED_ABILITY,
-            stack::ACTIVATED_ABILITY,
         ),
         StackObject::TriggeredAbility(_) => (
             StackObjectKindData::TriggeredAbility,
             kind::TRIGGERED_ABILITY,
-            stack::TRIGGERED_ABILITY,
         ),
         entry => panic!("expected an ability, got {entry:?}"),
     };
@@ -107,46 +99,19 @@ fn assert_resolving_ability_projection(
         assert_eq!(obs.continuation[stack_slot].kind, frame_kind);
     }
     let marker = (TokenKind::Text as u16, name_value("finish ability"));
-    let (index, resolution, ordinal) = obs
+    let resolution = obs
         .continuation
         .iter()
-        .enumerate()
-        .find_map(|(i, frame)| {
-            let ordinal = frame
-                .effect_execution
-                .iter()
-                .position(|token| *token == marker)?;
-            Some((i, frame, ordinal))
-        })
+        .find(|frame| frame.effect_execution.contains(&marker))
         .expect("the resolution frame names its final step");
     assert_eq!(resolution.kind, kind::RESOLUTION);
-    let reference = resolution
-        .effect_execution_references
-        .iter()
-        .position(|reference| reference.object == Some(id.0 as i32))
-        .expect("the final step references the resolving stack entry");
-
-    let config = ObservationEncoderConfig::default();
-    let rows = InputRows::read(&obs, &config).unwrap();
-    assert_eq!(rows.row("stack", stack_slot)[stack_flag], 1.0);
-    let objects = object_coordinates(&obs, config.layout.limits).unwrap();
-    let frame = (index + 1) as f32;
-    assert!(rows.rows("relations").iter().any(|row| {
-        row[relation::FRAME] == frame
-            && row[relation::KIND] == 10.0
-            && row[relation::ORDINAL] == (reference + 1) as f32
-            && row[relation::REFERENCE] == (objects[&(id.0 as i32)] + 1) as f32
-    }));
-    let detail = marker.1 as u32;
-    assert!(rows.rows("facts").iter().any(|row| {
-        row[fact::KIND] == FactKind::ContinuationProgram as u8 as f32
-            && row[fact::ID_HIGH] == 0.0
-            && row[fact::ID_HIGH + 1] == frame
-            && row[fact::DETAIL_HIGH] == (detail >> 16) as f32
-            && row[fact::DETAIL_HIGH + 1] == (detail & 65535) as f32
-            && row[fact::VALUE] == f32::from(marker.0)
-            && row[fact::VALUE + 1] == ordinal as f32
-    }));
+    assert!(
+        resolution
+            .effect_execution_references
+            .iter()
+            .any(|reference| reference.object == Some(id.0 as i32)),
+        "the final step references the resolving stack entry"
+    );
     crate::policy_input::tests::check_resolving_ability(
         game,
         stack_slot,

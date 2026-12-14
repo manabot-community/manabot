@@ -1,4 +1,4 @@
-//! Fact and shared-effect encoders hash names in three namespaces: rules
+//! Retained record names are hashed in three namespaces: rules
 //! tokens, card names and combat restrictions. [`record_names`] lists each
 //! name and the program token whose embedding it shares, if any (for example,
 //! granted `flying` and printed `Keyword::flying`).
@@ -18,7 +18,6 @@ use crate::{
         ability_description::{condition_text, predicate_description},
         effect_execution::EXECUTION_TEXT,
         observation::MODIFICATION_NAMES,
-        observation_encoder::{PLAY_GRANT, PLAY_GRANT_SOURCE, POOLED_MANA, SPENT_TYPE, WARD},
     },
     cards::{
         content_pack::default_content_pack,
@@ -33,7 +32,13 @@ use crate::{
     },
 };
 
-/// Which id column family a name belongs to.
+const POOLED_MANA: &str = "PooledMana";
+const WARD: &str = "Ward";
+const PLAY_GRANT: &str = "CastPermission::Grant";
+const PLAY_GRANT_SOURCE: &str = "CastPermission::GrantSource";
+const SPENT_TYPE: &str = "CastPermission::SpentType";
+
+/// Namespace for a retained record name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum RecordNamespace {
     Token,
@@ -1362,10 +1367,7 @@ mod tests {
     #[test]
     fn seeded_tla_game_encodes_hybrid_payments() {
         use crate::{
-            agent::{
-                action::Action, observation::Observation,
-                observation_encoder::ObservationEncoderConfig, observation_rows::InputRows,
-            },
+            agent::{action::Action, observation::Observation},
             state::player::{GameSetup, ManaFloats, PlayerConfig},
             Game,
         };
@@ -1389,7 +1391,10 @@ mod tests {
                 break;
             }
             let obs = Observation::new(&game, []);
-            InputRows::read(&obs, &ObservationEncoderConfig::default()).unwrap();
+            crate::policy_input::project(&game)
+                .unwrap()
+                .admit()
+                .unwrap();
             saw_hybrid_payment |= obs
                 .continuation
                 .iter()
@@ -1424,7 +1429,7 @@ mod tests {
         assert!(game.is_game_over(), "the seeded game must finish");
         assert!(
             saw_hybrid_payment,
-            "v11 must encode the hybrid pip in a payment frame"
+            "the game must reach a hybrid payment frame"
         );
     }
 

@@ -1,6 +1,5 @@
 //! Current stack and unfinished decisions, projected once from rules authority.
-//! References link only to exact, visible incarnations. Tensor rows and portable
-//! text evidence consume these same facts; no strings or JSON enter encoding.
+//! References link only to exact, visible incarnations.
 
 #[cfg(test)]
 use crate::state::permission::{PlayDuration, PlayTerms};
@@ -8,12 +7,6 @@ use crate::state::permission::{PlayDuration, PlayTerms};
 pub use crate::decision_view::{ClauseTarget, ManaOutput, VisibleReference};
 use crate::decision_view::{
     DecisionProgram, DelayedProgram, OpeningSeat, OpeningStatus, WaitingEvent,
-};
-
-use super::observation_layout::relation;
-use super::{
-    observation_encoder::{check_capacity, ObservationEncodeError},
-    observation_rows::{Cell, RowWriter, Table},
 };
 
 use crate::flow::decision::DecisionKind;
@@ -44,12 +37,6 @@ use crate::{
         zone::ZoneType,
     },
 };
-
-/// Relation row width, with columns named by `observation_layout::relation`.
-/// Overflow is an admission error, never truncation. Zero is padding/absence
-/// for selectors. Granted keywords follow `Keyword::ALL` order.
-pub const RELATION_DIM: usize = relation::WIDTH;
-const _: () = assert!(relation::THIS_TURN == relation::FLYING + KEYWORD_COUNT);
 
 /// Stable continuation frame kinds used by the viewer projection.
 pub(crate) mod kind {
@@ -150,7 +137,7 @@ pub struct ContinuationFrame {
     /// Effect execution tokens, a separate ordered occurrence from the source program.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub effect_execution: Vec<(u16, i32)>,
-    /// Kind-10 relation rows link the one-based slots in effect execution tokens.
+    /// References in the order of their one-based slots in effect execution tokens.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub effect_execution_references: Vec<VisibleReference>,
     /// Every retained fact as `name: value` text. Filled only by
@@ -236,7 +223,6 @@ pub struct ContinuationFrame {
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub granted_keywords: [bool; KEYWORD_COUNT],
     /// Waiting frequency: 1 once, 2 each match. Missing historical data is unknown.
-    /// Encoded as a kind-9 relation row with the code in `relation::DECISION`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delayed_frequency: Option<u8>,
     /// A waiting delayed trigger that ends in this turn's cleanup step.
@@ -842,7 +828,7 @@ impl Game {
                             if matches!(parent.as_ref(), DivisionParent::Trigger { .. })
                     )
                 {
-                    // The placement frame keeps its v11 end-of-clauses marker
+                    // The placement frame keeps its end-of-clauses marker
                     // during division. The announcement frame carries each target's clause.
                     if let Some(rule) = self.pending_trigger_rule(trigger) {
                         frame.active_clause =
@@ -894,8 +880,6 @@ impl Game {
         match object {
             StackObject::Spell(spell) => {
                 frame.kind = kind::SPELL;
-                // v11 can join one printed mode by index. Several modes need
-                // their selected program.
                 if !chosen_modes.is_empty() {
                     frame.program(&self.state[spell.object].spell_effects_for_modes(&chosen_modes));
                 }
@@ -918,8 +902,6 @@ impl Game {
         frame
     }
 
-    /// One typed holder program in the v11 row shape. The caller adds the
-    /// codes and the program text that only frames carry.
     fn program_frame(&self, program: DecisionProgram) -> ContinuationFrame {
         let mut frame = ContinuationFrame {
             controller: program.controller.0,
@@ -1125,212 +1107,6 @@ fn obligation_code(kind: DecisionKind, each_player: bool, ordered_end: Option<Or
     }
 }
 
-pub fn encode_rows(
-    frames: &[ContinuationFrame],
-    viewer: usize,
-    objects: &std::collections::HashMap<i32, i32>,
-) -> Result<Vec<[i64; RELATION_DIM]>, ObservationEncodeError> {
-    let mut rows = Vec::new();
-    relation_rows(frames, viewer, objects, |row| {
-        rows.push(*row);
-        Ok(())
-    })?;
-    Ok(rows)
-}
-
-pub(super) fn write_rows(
-    frames: &[ContinuationFrame],
-    viewer: usize,
-    objects: &std::collections::HashMap<i32, i32>,
-    capacity: usize,
-    out: &mut impl RowWriter,
-) -> Result<usize, ObservationEncodeError> {
-    check_capacity("continuation relations", relation_count(frames), capacity)?;
-    let mut slot = 0;
-    relation_rows(frames, viewer, objects, |row| {
-        out.write(Table::Relations, 0, slot, &row.map(Cell::Integer))?;
-        slot += 1;
-        Ok(())
-    })?;
-    Ok(slot)
-}
-
-pub(super) fn relation_count(frames: &[ContinuationFrame]) -> usize {
-    frames
-        .iter()
-        .map(|f| {
-            1 + f.effect_execution_references.len()
-                + f.targets.len()
-                + usize::from(f.context.is_some())
-                + usize::from(f.sacrifice.is_some())
-                + usize::from(f.inherited_from.is_some())
-                + f.remembered.len()
-                + usize::from(f.delayed_frequency.is_some())
-                + f.hybrid.len()
-                + f.phyrexian
-                    .iter()
-                    .map(|&count| usize::from(count))
-                    .sum::<usize>()
-                + usize::from(f.phyrexian_any)
-                + 2 * f.mana_outputs.len()
-        })
-        .sum()
-}
-
-fn relation_rows(
-    frames: &[ContinuationFrame],
-    viewer: usize,
-    objects: &std::collections::HashMap<i32, i32>,
-    mut emit: impl FnMut(&[i64; RELATION_DIM]) -> Result<(), ObservationEncodeError>,
-) -> Result<(), ObservationEncodeError> {
-    let link = |reference: VisibleReference| {
-        reference
-            .object
-            .and_then(|id| objects.get(&id))
-            .map_or(0, |index| i64::from(*index) + 1)
-    };
-    let definition =
-        |reference: VisibleReference| reference.definition.map_or(0, |id| id as i64 + 1);
-    for (index, frame) in frames.iter().enumerate() {
-        let mut header = [0; RELATION_DIM];
-        header[relation::KIND] = 1;
-        header[relation::FRAME] = index as i64 + 1;
-        header[relation::PARENT] = frame.parent.map_or(0, |p| p as i64 + 1);
-        header[relation::FRAME_KIND] = frame.kind as i64;
-        header[relation::CONTROLLER] = if frame.controller == viewer { 1 } else { 2 };
-        header[relation::SOURCE_DEFINITION] = definition(frame.source);
-        header[relation::SOURCE] = link(frame.source);
-        header[relation::MODE] = frame.mode.map_or(0, |v| v as i64 + 1);
-        header[relation::ABILITY] = frame.ability.map_or(0, |v| v as i64 + 1);
-        header[relation::KICKED] = i64::from(frame.kicked);
-        header[relation::ACTIVE_CLAUSE] = frame.active_clause.map_or(0, |v| v as i64 + 1);
-        header[relation::HAS_COST] = i64::from(frame.cost.is_some());
-        if let Some(cost) = frame.cost {
-            for (i, amount) in cost.iter().enumerate() {
-                header[relation::MANA_WHITE + i] = *amount as i64;
-            }
-        }
-        header[relation::RESTRICTED] = i64::from(frame.lesson);
-        header[relation::WATERBEND] = i64::from(frame.waterbend);
-        header[relation::CAN_DECLINE] = i64::from(frame.can_decline);
-        header[relation::DECISION] = frame.decision as i64;
-        header[relation::RESOLUTIONS_THIS_TURN] = frame.resolutions_this_turn as i64;
-        header[relation::VALID] = 1;
-        header[relation::X] = i64::from(frame.x);
-        for (index, granted) in frame.granted_keywords.iter().enumerate() {
-            header[relation::FLYING + index] = i64::from(*granted);
-        }
-        header[relation::THIS_TURN] = i64::from(frame.this_turn);
-        header[relation::SPELL_PROFILE] =
-            super::observation::legacy_spell_profile_code(frame.spell_profile);
-        header[relation::UNTIL_NEXT_TURN] = i64::from(frame.until_next_turn);
-        header[relation::DIVISION] = i64::from(frame.division_remaining);
-        if let Some(cost) = &frame.mana_remaining {
-            header[relation::MANA_REMAINING] =
-                cost.cost.iter().map(|&pips| i64::from(pips)).sum::<i64>()
-                    + cost.hybrid.len() as i64
-                    + cost
-                        .phyrexian
-                        .iter()
-                        .map(|&count| i64::from(count))
-                        .sum::<i64>()
-                    + i64::from(cost.phyrexian_any);
-        }
-        emit(&header)?;
-        let mut reference_row = |kind: i64,
-                                 reference: VisibleReference,
-                                 clause: usize,
-                                 ordinal: usize,
-                                 legal: Option<bool>,
-                                 division: i32| {
-            let mut row = header;
-            row[relation::KIND] = kind;
-            row[relation::LEGAL_AT_RESOLUTION_START] =
-                legal.map_or(0, |value| if value { 1 } else { 2 });
-            row[relation::CLAUSE] = clause as i64 + 1;
-            row[relation::ORDINAL] = ordinal as i64 + 1;
-            row[relation::REFERENCE_DEFINITION] = definition(reference);
-            row[relation::REFERENCE] = link(reference);
-            row[relation::REFERENCE_PLAYER] =
-                reference
-                    .player
-                    .map_or(0, |p| if p == viewer { 1 } else { 2 });
-            row[relation::DIVISION] = i64::from(division);
-            if let Some(player) = reference.player {
-                row[relation::REFERENCE] = if player == viewer { 1 } else { 2 };
-            }
-            emit(&row)
-        };
-        for (ordinal, target) in frame.targets.iter().enumerate() {
-            reference_row(
-                2,
-                target.reference,
-                target.clause,
-                ordinal,
-                target.legal_at_resolution_start,
-                target.division,
-            )?;
-        }
-        if let Some(target) = frame.context {
-            reference_row(3, target, 0, 0, None, 0)?;
-        }
-        if let Some(target) = frame.sacrifice {
-            reference_row(4, target, 0, 0, None, 0)?;
-        }
-        for (ordinal, reference) in frame.effect_execution_references.iter().enumerate() {
-            reference_row(10, *reference, 0, ordinal, None, 0)?;
-        }
-        if let Some(definition) = frame.inherited_from {
-            reference_row(7, definition, 0, 0, None, 0)?;
-        }
-        for (ordinal, reference) in frame.remembered.iter().enumerate() {
-            reference_row(8, *reference, 0, ordinal, None, 0)?;
-        }
-        if let Some(frequency) = frame.delayed_frequency {
-            let mut row = header;
-            row[relation::KIND] = 9;
-            row[relation::DECISION] = i64::from(frequency);
-            emit(&row)?;
-        }
-        for pair in &frame.hybrid {
-            let mut row = header;
-            row[relation::KIND] = 5;
-            row[relation::HYBRID_FIRST] = (pair[0] + 1) as i64;
-            row[relation::HYBRID_SECOND] = (pair[1] + 1) as i64;
-            emit(&row)?;
-        }
-        // A zero second color denotes paying with life. A zero first color
-        // denotes any mana after a spending permission.
-        for (color, count) in frame
-            .phyrexian
-            .iter()
-            .enumerate()
-            .map(|(index, &count)| (index as i64 + 1, count))
-            .chain([(0, frame.phyrexian_any)])
-        {
-            for _ in 0..count {
-                let mut row = header;
-                row[relation::KIND] = 5;
-                row[relation::HYBRID_FIRST] = color;
-                emit(&row)?;
-            }
-        }
-        for output in &frame.mana_outputs {
-            for (restricted, amounts) in [(false, output.mana), (true, output.lesson)] {
-                let mut row = header;
-                row[relation::KIND] = 6;
-                row[relation::MODE] = output.mode as i64 + 1;
-                for (index, amount) in amounts.iter().enumerate() {
-                    row[relation::MANA_WHITE + index] = *amount as i64;
-                }
-                row[relation::RESTRICTED] = i64::from(restricted);
-                emit(&row)?;
-            }
-        }
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1340,7 +1116,6 @@ mod tests {
         state::payment::How,
         state::permission::PlayCost,
     };
-    use std::collections::HashMap;
 
     #[test]
     fn nested_resolution_rows_keep_their_own_program_and_context() {
@@ -1788,61 +1563,5 @@ mod tests {
             .all(|code| (1..=MAX_DECISION_CODE).contains(code)));
         assert_eq!(codes.iter().max(), Some(&MAX_DECISION_CODE));
         assert!(!codes.contains(&26), "26 keeps its retained exile meaning");
-    }
-
-    #[test]
-    fn relation_capacity_rejects_instead_of_truncating() {
-        let frames = vec![ContinuationFrame::default(); 66];
-        let mut out = super::super::observation_rows::InputRows::default();
-        assert!(matches!(
-            write_rows(&frames, 0, &HashMap::new(), 64, &mut out),
-            Err(super::super::observation_encoder::ObservationEncodeError::Capacity { .. })
-        ));
-    }
-
-    #[test]
-    fn target_order_clauses_and_payment_are_preserved() {
-        let mut frames = vec![ContinuationFrame {
-            kind: kind::ANNOUNCEMENT,
-            cost: Some([0, 1, 0, 0, 0, 0, 3]),
-            hybrid: vec![[0, 2]],
-            lesson: true,
-            targets: vec![
-                ClauseTarget {
-                    reference: VisibleReference {
-                        player: Some(0),
-                        ..VisibleReference::default()
-                    },
-                    clause: 0,
-                    legal_at_resolution_start: None,
-                    division: 0,
-                },
-                ClauseTarget {
-                    reference: VisibleReference {
-                        player: Some(1),
-                        ..VisibleReference::default()
-                    },
-                    clause: 1,
-                    legal_at_resolution_start: None,
-                    division: 0,
-                },
-            ],
-            ..ContinuationFrame::default()
-        }];
-        let mut left = super::super::observation_rows::InputRows::default();
-        write_rows(&frames, 0, &HashMap::new(), 64, &mut left).unwrap();
-        frames[0].targets.reverse();
-        let mut right = super::super::observation_rows::InputRows::default();
-        write_rows(&frames, 0, &HashMap::new(), 64, &mut right).unwrap();
-        assert_ne!(left.rows("relations"), right.rows("relations"));
-        assert_eq!(
-            &left.row("relations", 0)[12..19],
-            &[0., 1., 0., 0., 0., 0., 3.]
-        );
-        assert_eq!(left.row("relations", 0)[19], 1.);
-        assert_eq!(&left.row("relations", 3)[26..28], &[1., 3.]);
-        let mut empty = super::super::observation_rows::InputRows::default();
-        write_rows(&[], 0, &HashMap::new(), 64, &mut empty).unwrap();
-        assert_eq!(empty.count("relations"), 0);
     }
 }
