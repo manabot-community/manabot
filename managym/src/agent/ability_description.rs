@@ -1943,6 +1943,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
                 SourceRelation::ManaValueEqualsChosenNumber => {
                     "with mana value equal to the chosen number"
                 }
+                SourceRelation::ManaValueAtMostManaSpentToCast => {
+                    "with mana value less than or equal to the mana spent to cast this permanent"
+                }
                 SourceRelation::ManaValueAtMostSourcePower => {
                     "with mana value less than or equal to this permanent's power"
                 }

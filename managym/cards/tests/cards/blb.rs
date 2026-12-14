@@ -897,3 +897,40 @@ fn stargaze_takes_x_of_the_top_two_x_and_mills_the_rest_for_x_life() {
     );
     assert_eq!(s.life(0), 19);
 }
+
+/// CR 601.2h, 614.12: Mockingbird may copy a creature whose mana value is at
+/// most the mana spent to cast it ({X} included), and keeps flying and Bird.
+#[test]
+fn mockingbird_copies_only_creatures_within_the_mana_spent() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::permanent_of,
+        play::{cast_card, choose_mode, resolve_top},
+    };
+    use managym::state::card::Keyword;
+    let mut s = five_color_unfunded_setup(&["Mockingbird", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    let bird = force_new_card_in_hand(&mut s, 0, "Mockingbird");
+    s.set_player_mana_pool(0, "2U");
+    cast_card(&mut s, bird);
+    choose_mode(&mut s, 2); // X = 2: three mana spent in all
+    resolve_top(&mut s);
+    let offered: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::ChooseTarget { target, .. } => Some(*target),
+            _ => None,
+        })
+        .collect();
+    // Mana value 3 fits; Hill Giant's 4 does not.
+    assert_eq!(offered, vec![Target::Permanent(ogre)]);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let copy = s.game().characteristics(permanent_of(&s, bird).expect("entered"));
+    assert_eq!(copy.name, "Gray Ogre");
+    assert!(copy.subtypes.iter().any(|t| t == "Bird"));
+    assert!(copy.keywords.has(Keyword::Flying));
+}

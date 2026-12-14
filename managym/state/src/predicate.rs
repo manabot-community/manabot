@@ -56,6 +56,10 @@ pub enum SourceRelation {
     /// Laufeyson's "mana value less than or equal to Loki's power"). Read
     /// from the source's battlefield power; a source that left reads nothing.
     ManaValueAtMostSourcePower,
+    /// Mana value at most the total mana spent to cast the asking source's
+    /// spell, including {X} and cost increases (CR 601.2h, 202.3e); a source
+    /// that was not cast spent none (Mockingbird).
+    ManaValueAtMostManaSpentToCast,
     /// Power greater than the asking source's current power (Skulk, CR
     /// 702.118a: "can't be blocked by creatures with greater power"). Read
     /// from the source's battlefield power; a source that left reads nothing.
@@ -89,6 +93,8 @@ pub struct PredicateSource<'a> {
     pub controller: Option<PlayerId>,
     /// The asking source's exact appearance, when it has one.
     pub object: Option<ObjectId>,
+    /// Mana spent to cast the asking source's spell (CR 601.2h), when read.
+    pub mana_spent: Option<i32>,
 }
 
 impl SourceRelation {
@@ -138,6 +144,9 @@ impl SourceRelation {
                 Some(ValueChoice::Parity(parity)) if Parity::of(u32::from(mana_value())) == *parity),
             Self::ManaValueEqualsChosenNumber => matches!(source.chosen,
                 Some(ValueChoice::Number(number)) if u32::from(mana_value()) == *number),
+            Self::ManaValueAtMostManaSpentToCast => source
+                .mana_spent
+                .is_some_and(|spent| i32::from(mana_value()) <= spent),
             Self::ManaValueAtMostSourcePower => source
                 .power
                 .is_some_and(|source_power| i32::from(mana_value()) <= source_power),
@@ -838,6 +847,7 @@ impl CardPredicate {
                     SourceRelation::ChosenParity
                         | SourceRelation::ManaValueEqualsChosenNumber
                         | SourceRelation::ManaValueAtMostSourcePower
+                        | SourceRelation::ManaValueAtMostManaSpentToCast
                         | SourceRelation::ManaValueEqualsSourcePower
                 )
             )
@@ -992,6 +1002,7 @@ mod tests {
             power: None,
             controller: None,
             object: None,
+            mana_spent: None,
         };
         let predicate = CardPredicate {
             colors_any: vec![Color::Red],
@@ -1072,6 +1083,7 @@ mod tests {
             power: None,
             controller: None,
             object: None,
+            mana_spent: None,
         });
         let printing = PrintedCharacteristics::default();
         let matches = |p: CardPredicate| {
@@ -1199,6 +1211,7 @@ mod tests {
             power: None,
             controller: None,
             object: None,
+            mana_spent: None,
         };
         CardPredicate::default()
             .with_source(SourceRelation::SharesNoLandTypeWithYourLands)
@@ -1219,6 +1232,7 @@ mod tests {
             power: None,
             controller: None,
             object: None,
+            mana_spent: None,
         })));
         if !cfg!(debug_assertions) {
             assert!(!matches(&predicate, ObjectKind::Card, false));

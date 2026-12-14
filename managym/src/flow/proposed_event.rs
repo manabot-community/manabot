@@ -3352,7 +3352,7 @@ impl Game {
                 .max(0) as usize
         });
         let candidates: Vec<_> = self
-            .entry_clause_objects(what, player, object)
+            .entry_clause_objects(what, player, object, entry)
             .into_iter()
             .filter_map(|target| self.target_object(target))
             .filter(|candidate| !taken.contains(candidate))
@@ -3679,7 +3679,7 @@ impl Game {
                     ..
                 } => {
                     let player = self.entry_controller(*object_id, entry);
-                    let models = self.entry_clause_objects(clause, player, *object_id);
+                    let models = self.entry_clause_objects(clause, player, *object_id, entry);
                     (!models.is_empty()).then_some((candidate, Some(models)))
                 }
                 ReplacementEffect::EntersAsCopy {
@@ -3754,9 +3754,12 @@ impl Game {
         clause: &crate::state::ability::ObjectClause,
         player: PlayerId,
         entering: ObjectId,
+        entry: &ZoneEntry,
     ) -> Vec<Target> {
+        // The entry's frame carries what was spent to cast it (CR 601.2h).
+        let frame = entry.replacement_frame(player, entering);
         let mut models: Vec<Target> = self
-            .clause_permanents(clause, player, Asker::Source(entering))
+            .clause_permanents(clause, player, Asker::Frame(&frame))
             .into_iter()
             .map(Target::Permanent)
             .collect();
@@ -3774,7 +3777,7 @@ impl Game {
                                 && self.object_matches_predicate(
                                     card,
                                     &branch.predicate,
-                                    Asker::Source(entering),
+                                    Asker::Frame(&frame),
                                 )
                         })
                     {

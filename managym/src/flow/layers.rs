@@ -987,6 +987,7 @@ impl ReadSet {
                 SourceRelation::ChosenParity
                 | SourceRelation::ManaValueEqualsChosenNumber
                 | SourceRelation::ManaValueAtMostSourcePower
+                | SourceRelation::ManaValueAtMostManaSpentToCast
                 | SourceRelation::ManaValueEqualsSourcePower,
             )
             | None => 0,
@@ -4232,6 +4233,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 power: None,
                 controller: Some(self.controller(id)),
                 object: source.map(|source| source.object),
+                mana_spent: None,
             });
         }
         let asker = Asker::if_present(source.map(|source| source.object));

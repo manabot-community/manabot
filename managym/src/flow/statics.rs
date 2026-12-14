@@ -1927,6 +1927,7 @@ impl Game {
                 power: None,
                 controller: None,
                 object: None,
+                mana_spent: None,
             });
         }
         let object = asker.object()?;
@@ -1983,6 +1984,16 @@ impl Game {
                     .or_else(|| self.object_lki(object).map(|lki| lki.controller)),
             },
             object: Some(object),
+            mana_spent: (predicate.source_relation
+                == Some(crate::state::predicate::SourceRelation::ManaValueAtMostManaSpentToCast))
+            .then(|| match asker {
+                // An entering spell's payment rides its frame (CR 601.2h).
+                Asker::Frame(frame) => i32::from(frame.spent.total()),
+                _ => self.source_spent_to_cast(
+                    object,
+                    &crate::state::ability::EffectValue::ManaSpentToCast { color: None },
+                ),
+            }),
         })
     }
 
