@@ -72,12 +72,7 @@ impl Game {
             } => {
                 let card = self.state.card_of(*object)?;
                 let ability = self.card_ability_in_zone(*player, card, *ability_index)?;
-                if ability.scavenge {
-                    let effects = self.card_activation_effects(*object, &ability);
-                    let selected = effects.selected(&[]);
-                    let [Effect::PutCounters { amount: EffectValue::Fixed(amount), .. }] = selected.as_ref() else {
-                        return None;
-                    };
+                if let Some(amount) = self.scavenge_amount(*object, &ability) {
                     return Some(format!(
                         "Scavenge {} ({}, Exile: Put {} +1/+1 counters on target creature)",
                         self.observed_object_name(*object),

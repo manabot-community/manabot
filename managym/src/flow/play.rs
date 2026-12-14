@@ -4905,20 +4905,21 @@ impl Game {
         object: ObjectId,
         ability: &'a ActivatedAbilityDefinition,
     ) -> Cow<'a, Program> {
-        if ability.scavenge {
-            Cow::Owned(
-                ActivatedAbilityDefinition::scavenge_effects(self.scavenge_amount(object).into())
-                    .into(),
-            )
-        } else {
-            Cow::Borrowed(&ability.effects)
+        match self.scavenge_amount(object, ability) {
+            Some(amount) => {
+                Cow::Owned(ActivatedAbilityDefinition::scavenge_effects(amount.into()).into())
+            }
+            None => Cow::Borrowed(&ability.effects),
         }
     }
 
-    /// The counter amount Scavenge will use if this graveyard appearance
-    /// pays now (CR 702.97a, 107.1b).
-    fn scavenge_amount(&self, object: ObjectId) -> i32 {
-        self.object_pt(object).0.max(0)
+    /// The count both display and execution use if this card pays now (CR 702.97a, 107.1b).
+    pub(super) fn scavenge_amount(
+        &self,
+        object: ObjectId,
+        ability: &ActivatedAbilityDefinition,
+    ) -> Option<i32> {
+        ability.scavenge.then(|| self.object_pt(object).0.max(0))
     }
 
     pub(crate) fn card_activation_cost(

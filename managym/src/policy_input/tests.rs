@@ -5873,11 +5873,43 @@ fn modal_activation_projects_picks_targets_and_payment() {
     }
 }
 
+fn check_card_activation_offer(
+    game: &Game,
+    source: ObjectId,
+    index: usize,
+    expected: &crate::state::card::ActivatedAbilityDefinition,
+) -> usize {
+    let slot = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .position(|action| {
+            matches!(action, Action::ActivateCardAbility { object, ability_index, .. }
+            if *object == source && *ability_index == index)
+        })
+        .unwrap();
+    let literal = program(&crate::cards::tokens::public_activation(expected)).unwrap();
+    for card_frames in [false, true] {
+        let input = admitted_input(game, card_frames);
+        let offer = offers(&input)
+            .find(|edge| edge.offered == Some(slot))
+            .unwrap();
+        assert_eq!(
+            input.nodes[offer.target].definition,
+            Some(game.state[source].definition_id.0)
+        );
+        assert!(offer.literal.ends_with(&literal));
+    }
+    slot
+}
+
 #[test]
 fn varolz_scavenge_projects_the_graveyard_card_and_effective_activation() {
-    use crate::{cards::tokens::public_activation, state::card::ActivatedAbilityDefinition};
-
-    use crate::flow::decision::{Decision, SpendCompletion};
+    use crate::{
+        flow::decision::{Decision, SpendCompletion},
+        state::card::ActivatedAbilityDefinition,
+    };
 
     let player = PlayerId(0);
     let varolz = "Varolz, the Scar-Striped";
@@ -5914,13 +5946,14 @@ fn varolz_scavenge_projects_the_graveyard_card_and_effective_activation() {
     game.mana_payment[0] = ManaPayment::Manual;
     game.scenario_refresh_priority().unwrap();
 
-    let slot = game
-        .action_space()
-        .unwrap()
-        .actions
-        .iter()
-        .position(|action| matches!(action, Action::ActivateCardAbility { object, .. } if *object == goyf))
-        .unwrap();
+    let mut activation = ActivatedAbilityDefinition::scavenge(ManaCost::parse("{1}{G}"));
+    activation.effects = vec![Effect::PutCounters {
+        on: ObjectSelector::target(TargetSpec::creature()),
+        kind: CounterKind::PlusOnePlusOne,
+        amount: 1.into(),
+    }]
+    .into();
+    let slot = check_card_activation_offer(&game, goyf, 0, &activation);
     let observation = Observation::for_player(&game, player);
     let action = &observation.action_space.actions[slot];
     assert!(action
@@ -5929,26 +5962,6 @@ fn varolz_scavenge_projects_the_graveyard_card_and_effective_activation() {
         .unwrap()
         .contains("Scavenge Tarmogoyf ({1}{G}, Exile: Put 1 +1/+1 counters"));
     assert_eq!(action.focus.as_slice(), &[game.state[goyf].id.0 as i32]);
-
-    let mut activation = ActivatedAbilityDefinition::scavenge(ManaCost::parse("{1}{G}"));
-    activation.effects = vec![Effect::PutCounters {
-        on: ObjectSelector::target(TargetSpec::creature()),
-        kind: CounterKind::PlusOnePlusOne,
-        amount: 1.into(),
-    }]
-    .into();
-    let expected = program(&public_activation(&activation)).unwrap();
-    for card_frames in [false, true] {
-        let input = admitted_input(&game, card_frames);
-        let offer = offers(&input)
-            .find(|edge| edge.offered == Some(slot))
-            .unwrap();
-        assert_eq!(
-            input.nodes[offer.target].definition,
-            Some(game.state[goyf].definition_id.0),
-        );
-        assert!(offer.literal.ends_with(&expected));
-    }
 
     let check_prompt = |game: &Game, amount: i32| {
         let counters =
@@ -6068,15 +6081,7 @@ fn varolz_scavenge_leaves_printed_card_activations_in_the_catalog() {
             game.card_activation_effects(source, printed),
             std::borrow::Cow::Borrowed(_)
         ));
-        let expected = program(&crate::cards::tokens::public_activation(printed)).unwrap();
-        let slot = game.action_space().unwrap().actions.iter().position(|a| matches!(a,
-            Action::ActivateCardAbility { object, ability_index: 0, .. } if *object == source
-        )).unwrap();
-        for card_frames in [false, true] {
-            let input = admitted_input(&game, card_frames);
-            assert!(offers(&input)
-                .any(|edge| edge.offered == Some(slot) && edge.literal.ends_with(&expected)));
-        }
+        let slot = check_card_activation_offer(&game, source, 0, printed);
         game.step(slot).unwrap();
         let Some(StackObject::ActivatedAbility(stacked)) = game.state.stack_objects.last() else {
             panic!("expected {name} on the stack");
@@ -6087,13 +6092,10 @@ fn varolz_scavenge_leaves_printed_card_activations_in_the_catalog() {
 
 #[test]
 fn varolz_scavenge_projects_independently_reduced_printed_and_granted_costs() {
-    use crate::{
-        cards::tokens::public_activation,
-        state::{
-            card::ActivatedAbilityDefinition,
-            cost_modification::{CostModification, CostSubject},
-            predicate::CardPredicate,
-        },
+    use crate::state::{
+        card::ActivatedAbilityDefinition,
+        cost_modification::{CostModification, CostSubject},
+        predicate::CardPredicate,
     };
 
     let player = PlayerId(0);
@@ -6122,17 +6124,9 @@ fn varolz_scavenge_projects_independently_reduced_printed_and_granted_costs() {
 
     // CR 702.97b. Both abilities exile the same card, but pay different costs.
     for (index, cost) in ["{1}{G}", "{G}"].into_iter().enumerate() {
-        let slot = game.action_space().unwrap().actions.iter().position(|a| matches!(a,
-            Action::ActivateCardAbility { object, ability_index, .. } if *object == goyf && *ability_index == index
-        )).unwrap();
         let mut expected = ActivatedAbilityDefinition::scavenge(ManaCost::parse(cost));
         expected.effects = ActivatedAbilityDefinition::scavenge_effects(1.into()).into();
-        let literal = program(&public_activation(&expected)).unwrap();
-        for card_frames in [false, true] {
-            let input = admitted_input(&game, card_frames);
-            assert!(offers(&input)
-                .any(|edge| edge.offered == Some(slot) && edge.literal.ends_with(&literal)));
-        }
+        let slot = check_card_activation_offer(&game, goyf, index, &expected);
         let mut branch = game.fork_observed();
         branch.step(slot).unwrap();
         step_offer(
