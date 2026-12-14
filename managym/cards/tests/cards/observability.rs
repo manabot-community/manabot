@@ -1514,7 +1514,7 @@ fn effect_witnesses() -> Vec<Effect> {
             min: 0.into(),
             max: Some(1.into()),
             max_total_power: Some(4),
-            extremum: None,
+            greatest_power: false,
             card_types: Vec::new(),
             effects: vec![Effect::Sacrifice {
                 who: PlayerSelector::EachPlayer,

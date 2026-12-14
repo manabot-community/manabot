@@ -1079,11 +1079,7 @@ fn split_up_destroys_only_the_chosen_tapped_or_untapped_cohort() {
         spend_colorless(&mut s);
         resolve_everything(&mut s);
         let died = |c| zone_of(&s, c) == Some(ZoneType::Graveyard);
-        assert_eq!(died(tapped_card), tapped_die_expected(tapped_dies, true));
-        assert_eq!(died(untapped_card), tapped_die_expected(tapped_dies, false));
+        assert_eq!(died(tapped_card), tapped_dies);
+        assert_eq!(died(untapped_card), !tapped_dies);
     }
-}
-
-fn tapped_die_expected(tapped_mode: bool, is_tapped: bool) -> bool {
-    tapped_mode == is_tapped
 }

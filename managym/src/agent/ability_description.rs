@@ -4450,7 +4450,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             max.map(|max| format!(" and at most {max}")).unwrap_or_default(),
             effects_description_in(triggering, if_paid)
         ),
-        EachPlayerChooses { from, own, starting_with_you, chooser, per_chooser, by_you, min, max, max_total_power, extremum, card_types, effects } => format!(
+        EachPlayerChooses { from, own, starting_with_you, chooser, per_chooser, by_you, min, max, max_total_power, greatest_power, card_types, effects } => format!(
             "{}{} chooses {}{}{} from among {}{}{}{}. Then: {}",
             if *by_you { "You choose for: " } else { "" },
             match (chooser, *starting_with_you) {
@@ -4472,11 +4472,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             selector_description(triggering, from),
             if *own { " they control" } else { "" },
             max_total_power.map_or_else(String::new, |power| format!(" with total power {power} or less")),
-            extremum.as_deref().map_or_else(String::new, |crate::state::ability::PropertyExtremum { property, kind }| format!(
-                " with the {} {}",
-                match kind { crate::state::ability::Extremum::Max => "greatest", crate::state::ability::Extremum::Min => "least" },
-                match property { ObjectProperty::Power => "power", ObjectProperty::Toughness => "toughness", _ => "mana value" }
-            )),
+            if *greatest_power { " with the greatest power" } else { "" },
             effects_description_in(triggering, effects)
         ),
         GainControl { player, what, duration } => format!("{} control of {}{}", if *player == PlayerSelector::You { "You gain".into() } else { format!("{} gains", player_description(triggering, player)) }, selector_description(triggering, what), match duration { EffectDuration::EndOfTurn => " until end of turn", _ => "" }),

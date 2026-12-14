@@ -2672,43 +2672,6 @@ impl PlayerSelector {
     }
 }
 
-/// Which end of an ordering [`PropertyExtremum`] keeps.
-#[derive(
-    managym_state_derive::Authoring,
-    managym_state_derive::CatalogBin,
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    serde::Serialize,
-    serde::Deserialize,
-    crate::walk::Walk,
-)]
-pub enum Extremum {
-    Max,
-    Min,
-}
-
-/// "The greatest power" or "the least mana value" among a chooser's own
-/// objects: ties all stay eligible (CR 101.4, 608.2d).
-#[derive(
-    managym_state_derive::Authoring,
-    managym_state_derive::CatalogBin,
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    serde::Serialize,
-    serde::Deserialize,
-    crate::walk::Walk,
-)]
-pub struct PropertyExtremum {
-    pub property: ObjectProperty,
-    pub kind: Extremum,
-}
-
 /// A permanent characteristic, read live or at its last battlefield appearance.
 #[derive(
     managym_state_derive::Authoring,
@@ -5048,12 +5011,10 @@ pub enum Effect {
         #[serde(skip_serializing_if = "Option::is_none")]
         max: Option<EffectValue>,
         #[serde(skip_serializing_if = "Option::is_none")]
-        max_total_power: Option<u8>,
-        /// Each chooser may choose only among their own objects tied for the
-        /// greatest or least value of a property (CR 101.4, 608.2d): Crackling
-        /// Doom's "greatest power among creatures they control".
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        extremum: Option<Box<PropertyExtremum>>,
+        max_total_power: Option<i32>,
+        /// Keep all ties for greatest power in each chooser's pool (CR 101.4, 608.2d).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        greatest_power: bool,
         /// CR 101.4: each chooser makes a separate choice for each listed type.
         /// The same object may satisfy multiple choices.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -8466,7 +8427,7 @@ impl Effect {
             min: count.clone(),
             max: Some(count),
             max_total_power: None,
-            extremum: None,
+            greatest_power: false,
             card_types: Vec::new(),
             effects,
         }
@@ -9885,7 +9846,7 @@ mod tests {
                 min: x(),
                 max: None,
                 max_total_power: None,
-                extremum: None,
+                greatest_power: false,
                 card_types: Vec::new(),
                 effects: vec![],
             },
@@ -9899,7 +9860,7 @@ mod tests {
                 min: 0.into(),
                 max: Some(x()),
                 max_total_power: None,
-                extremum: None,
+                greatest_power: false,
                 card_types: Vec::new(),
                 effects: vec![],
             },
@@ -10061,7 +10022,7 @@ mod tests {
                 min: 0.into(),
                 max: None,
                 max_total_power: None,
-                extremum: None,
+                greatest_power: false,
                 card_types: Vec::new(),
                 effects: vec![],
             },

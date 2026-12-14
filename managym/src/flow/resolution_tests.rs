@@ -11940,7 +11940,7 @@ fn choose_one_per_card_type_keeps_overlap_and_sacrifices_the_rest_together() {
             min: 1.into(),
             max: Some(1.into()),
             max_total_power: None,
-            extremum: None,
+            greatest_power: false,
             card_types: vec![
                 CardType::Artifact,
                 CardType::Creature,

@@ -40,7 +40,7 @@ use crate::{
     state::{
         ability::{
             Actor, Condition, Effect, LibraryEnd, LinkedAbilitySource, ObjectClause,
-            ObjectProperty, ObjectSelector, PlayerSelector, PropertyExtremum, PropertyValue,
+            ObjectProperty, ObjectSelector, PlayerSelector, PropertyValue,
         },
         card::{ActivatedAbilityDefinition, SacrificeCost, TapCost},
         effect::{Affected, CopyException},
@@ -1219,8 +1219,8 @@ pub struct SelectionWalk {
     pub min: crate::state::ability::EffectValue,
     pub max: Option<crate::state::ability::EffectValue>,
     pub max_total_power: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub extremum: Option<Box<crate::state::ability::PropertyExtremum>>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub greatest_power: bool,
     /// CR 101.4: one choice for each card type, with overlapping eligibility.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub card_types: Vec<crate::state::card::CardType>,
@@ -2145,7 +2145,7 @@ impl Game {
                     })
                     .collect()
             };
-            let pool = if let Some(card_type) = walk.card_type {
+            let mut pool = if let Some(card_type) = walk.card_type {
                 if first_choice {
                     walk.unchosen.extend(&pool);
                 }
@@ -2158,31 +2158,23 @@ impl Game {
             } else {
                 pool
             };
-            let pool = match walk.extremum.as_deref() {
-                Some(&PropertyExtremum { property, kind }) => {
-                    let values: Vec<(ObjectId, i32)> = pool
-                        .iter()
-                        .filter_map(|&object| {
-                            let value = self.object_property_or_lki(object, property)?;
-                            Some((object, value.count()))
-                        })
-                        .collect();
-                    let best = match kind {
-                        crate::state::ability::Extremum::Max => {
-                            values.iter().map(|&(_, v)| v).max()
-                        }
-                        crate::state::ability::Extremum::Min => {
-                            values.iter().map(|&(_, v)| v).min()
-                        }
-                    };
-                    values
-                        .into_iter()
-                        .filter(|&(_, v)| Some(v) == best)
-                        .map(|(object, _)| object)
-                        .collect()
+            if walk.greatest_power {
+                // Compact ties in offer order, reading each creature's power once.
+                let mut greatest = i32::MIN;
+                let mut ties = 0;
+                for index in 0..pool.len() {
+                    let power = self.selection_power(pool[index]);
+                    if power > greatest {
+                        greatest = power;
+                        ties = 0;
+                    }
+                    if power == greatest {
+                        pool[ties] = pool[index];
+                        ties += 1;
+                    }
                 }
-                None => pool,
-            };
+                pool.truncate(ties);
+            }
             let mut bound = |value: &crate::state::ability::EffectValue| {
                 self.effect_value_for(value, frame, player).max(0) as usize
             };

@@ -1129,7 +1129,7 @@ impl Game {
             .map(PropertyValue::count)
     }
 
-    pub(super) fn object_property_or_lki(
+    fn object_property_or_lki(
         &self,
         object: ObjectId,
         property: ObjectProperty,
@@ -2395,12 +2395,12 @@ impl Game {
         self.enchanted_player(frame.source_ref()?)
     }
 
-    /// The opponent `source`'s as-enters choice named (CR 607.2d), while it is
-    /// on the battlefield.
+    /// The opponent `source`'s as-enters choice named (CR 607.2d), including its last
+    /// battlefield appearance.
     pub(crate) fn source_chosen_player(&self, source: ObjectId) -> Option<PlayerId> {
         let chosen = match self.state.permanent_of(source) {
-            Some(id) => self.live_permanent(id).chosen.clone(),
-            None => self.object_lki(source)?.battlefield.chosen.clone(),
+            Some(id) => &self.live_permanent(id).chosen,
+            None => &self.object_lki(source)?.battlefield.chosen,
         };
         match chosen.as_deref() {
             Some(ValueChoice::Opponent(player)) => Some(*player),
@@ -4341,7 +4341,7 @@ impl Game {
                             min: count.into(),
                             max: Some(count.into()),
                             max_total_power: None,
-                            extremum: None,
+                            greatest_power: false,
                             card_types: Vec::new(),
                             card_type: None,
                             next_type: 0,
@@ -6036,7 +6036,7 @@ impl Game {
                 min,
                 max,
                 max_total_power,
-                extremum,
+                greatest_power,
                 card_types,
                 effects,
             } => {
@@ -6063,8 +6063,8 @@ impl Game {
                         by_you: *by_you,
                         min: bound(min),
                         max: max.as_ref().map(bound),
-                        max_total_power: max_total_power.map(i32::from),
-                        extremum: extremum.clone(),
+                        max_total_power: *max_total_power,
+                        greatest_power: *greatest_power,
                         card_types: card_types.clone(),
                         card_type: None,
                         next_type: 0,
