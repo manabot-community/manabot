@@ -38,13 +38,13 @@ from manabot.env.observation import (
     column,
 )
 from manabot.infra.config import UnsupportedPolicyInput
-from manabot.managym.enums import ActionEnum
 
 # Local imports
 from manabot.policy.rows import step_buffers
 from manabot.semantic.text_observation import capture_text_decision, submit_response
 from manabot.verify.text_observation import priority_root
 import managym
+from managym.enums import ActionEnum
 from tests.fixtures.observation_rows import observation_arrays, vector_arrays
 
 

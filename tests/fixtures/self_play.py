@@ -13,11 +13,11 @@ import torch
 
 from manabot.backends.torch.checkpoint import policy_arrays, policy_record
 from manabot.backends.torch.collection import CollectionSession
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.env.match import Match, Reward
 from manabot.infra.config import RewardConfig
+from manabot.policy.checkpoint import PolicyCheckpoint, policy_from_arrays
 from manabot.recipes import baseline
-from manabot.scene.checkpoint import SceneCheckpoint, scene_from_arrays
 from manabot.training.loops import self_play as loop
 from manabot.training.loops.self_play import SelfPlay
 from manabot.training.rollout.collection import (
@@ -100,12 +100,12 @@ def stop_after(root: Path, settings: SelfPlay, update: int) -> None:
     assert latest(root).record.at["updates"] == update
 
 
-def captured_rollout() -> tuple[SceneCheckpoint, RolloutBatch]:
+def captured_rollout() -> tuple[PolicyCheckpoint, RolloutBatch]:
     """Starting weights and six decisions per stream from one CPU collection."""
     torch.manual_seed(7)
-    agent = ScenePolicy(16, 2, depth=1)
+    agent = Policy(16, 2, depth=1)
     space = agent.observation_space
-    weights = scene_from_arrays(policy_arrays(agent), policy_record(agent))
+    weights = policy_from_arrays(policy_arrays(agent), policy_record(agent))
     collector = open_collector(
         space,
         Match(),

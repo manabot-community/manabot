@@ -11,8 +11,8 @@ import torch
 
 from manabot.backends.torch.checkpoint import load_policy, save_policy
 from manabot.backends.torch.collection import CollectionSession
+from manabot.backends.torch.policy import Policy
 from manabot.backends.torch.rollout import AdmittedRollout
-from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.env.match import Match, Reward
 from manabot.infra.config import MatchConfig, RewardConfig
 from manabot.policy.config import PolicyConfig
@@ -26,7 +26,7 @@ def test_external_policy_gradient_update(tmp_path: Path) -> None:
     space = PolicySpace()
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(17)
-        policy = ScenePolicy.from_config(
+        policy = Policy.from_config(
             PolicyConfig(width=16, heads=2, depth=2), space=space
         )
     match = Match(MatchConfig())

@@ -35,8 +35,8 @@ if TYPE_CHECKING:
     import torch
 
     from manabot.backends.torch.learner import Learner
+    from manabot.backends.torch.policy import Policy
     from manabot.backends.torch.rollout import AdmittedRollout
-    from manabot.backends.torch.scene_policy import ScenePolicy
     from manabot.policy.config import Encoder
     from manabot.policy.prepare import Prepared
     from manabot.policy.rows import PolicySpace
@@ -211,18 +211,18 @@ def use_historical_scorer(directory: Path) -> Iterator[None]:
                 )
 
         with (
-            patch.object(runtime, "ScenePolicy", PinnedScenePolicy),
-            patch.object(checkpoint, "ScenePolicy", PinnedScenePolicy),
+            patch.object(runtime, "Policy", PinnedScenePolicy),
+            patch.object(checkpoint, "Policy", PinnedScenePolicy),
             patch.multiple(
                 collection,
-                ScenePolicy=PinnedScenePolicy,
+                Policy=PinnedScenePolicy,
                 Inference=legacy.SceneInference,
             ),
         ):
             yield
 
 
-def weight_digest(agent: "ScenePolicy") -> str:
+def weight_digest(agent: "Policy") -> str:
     digest = sha256()
     for name, parameter in sorted(agent.state_dict().items()):
         digest.update(name.encode() + b"\0")
@@ -232,7 +232,7 @@ def weight_digest(agent: "ScenePolicy") -> str:
 
 def trace_minibatch(
     out: Path,
-    agent: "ScenePolicy",
+    agent: "Policy",
     admitted: "AdmittedRollout",
     indexes: np.ndarray,
     device: "torch.device",
@@ -334,8 +334,8 @@ def trace_learner(config: Reading) -> Iterator[None]:
     """Profile the first learner execution chunk of the separate diagnostic update."""
     import torch
 
+    from manabot.backends.torch.policy import Policy
     from manabot.backends.torch.rollout import AdmittedRollout
-    from manabot.backends.torch.scene_policy import ScenePolicy
 
     out = config.trace_out
     assert out is not None
@@ -349,7 +349,7 @@ def trace_learner(config: Reading) -> Iterator[None]:
         if not traced:
             traced = True
             agent = self.agent
-            assert isinstance(agent, ScenePolicy)
+            assert isinstance(agent, Policy)
             # Keep the diagnostic out of the learner's execution caches.
             current = deepcopy(agent)
             weights = weight_digest(current)
@@ -363,7 +363,7 @@ def trace_learner(config: Reading) -> Iterator[None]:
                 config.settings.precision,
                 weights,
             )
-            if isinstance(current, ScenePolicy) and config.historical is not None:
+            if isinstance(current, Policy) and config.historical is not None:
                 with historical_scorer(config.historical) as legacy:
                     with torch.random.fork_rng(devices=[]):
                         old = legacy.ScenePolicy(
@@ -407,8 +407,8 @@ def run_reading(config: Reading) -> None:
 
     def record_step(
         settings: execution.SelfPlay,
-        learner: Learner[ScenePolicy],
-        ema: ScenePolicy | None,
+        learner: Learner[Policy],
+        ema: Policy | None,
         collector: execution.Collector,
         counts: execution.Counts,
         rng: np.random.Generator,

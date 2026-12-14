@@ -36,6 +36,7 @@ DYNAMIC_EDGES = {
 # Library modules with no production caller, each with the reason it stays.
 # A module otherwise belongs to a caller or to git history.
 TEST_ONLY: dict[str, str] = {
+    "manabot.training.rollout.selection_data": "documented selection journal collection and replay (docs/training.md)",
     "manabot.reports.update_metrics": "documented report reader API "
     "(docs/experiment-metrics.md)",
     "manabot.sim.guidance": "checkpoint-guided search seats for PUCT and "

@@ -21,9 +21,7 @@ from manabot.backends.torch.checkpoint import (
 )
 from manabot.backends.torch.collection import CollectionError
 from manabot.backends.torch.learner import Learner
-from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.rl import NumericalError
-from manabot.policy.checkpoint import canonical_name
 from manabot.training.rollout.collection import trajectory_boundaries
 from manabot.training.state.optimizer import AdamState, admit_adam, admit_policy_arrays
 
@@ -43,9 +41,7 @@ class IncidentCapture:
 
 
 def parameter_shapes(agent: torch.nn.Module) -> dict[str, tuple[int, ...]]:
-    return {
-        canonical_name(name): tuple(p.shape) for name, p in agent.named_parameters()
-    }
+    return {name: tuple(p.shape) for name, p in agent.named_parameters()}
 
 
 def load_policy_arrays(
@@ -55,15 +51,11 @@ def load_policy_arrays(
     admit_policy_arrays(arrays, parameter_shapes(agent))
     with torch.no_grad():
         for name, parameter in agent.named_parameters():
-            parameter.copy_(torch.from_numpy(arrays[canonical_name(name)]))
-    if isinstance(agent, ActorCritic):
-        agent.clear_cache()
+            parameter.copy_(torch.from_numpy(arrays[name]))
 
 
 def adam_state(learner: Learner, *, step: int) -> AdamState:
-    parameters = {
-        canonical_name(name): p for name, p in learner.agent.named_parameters()
-    }
+    parameters = dict(learner.agent.named_parameters())
     return capture_adam(learner.optimizer, parameters, step=step)
 
 
@@ -91,9 +83,7 @@ def capture_adam(
 
 def load_adam(learner: Learner, adam: AdamState) -> None:
     """Replace live Adam history while preserving optimizer groups and rate."""
-    parameters = {
-        canonical_name(name): p for name, p in learner.agent.named_parameters()
-    }
+    parameters = dict(learner.agent.named_parameters())
     restore_adam(learner.optimizer, parameters, adam)
 
 

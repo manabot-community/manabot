@@ -10,10 +10,10 @@ from collections import Counter
 from pathlib import Path
 
 from experiments.tla_corpus import Corpus
-from manabot import managym
 from manabot.infra.files import atomic_json
 from manabot.infra.identity import file_sha256
 from manabot.pools import Pool, PoolCorpus, PoolProvenance, held_out_ids
+import managym
 
 
 def _entries(event_id: str, decklist: managym.Decklist) -> list[managym.DeckEntry]:

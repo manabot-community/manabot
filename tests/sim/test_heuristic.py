@@ -9,7 +9,6 @@ from typing import cast
 
 import pytest
 
-from manabot import managym
 from manabot.env.failures import RecordedVectorEnv
 from manabot.env.match import Match
 from manabot.eval.admission import register_anchor
@@ -24,6 +23,7 @@ from manabot.sim.heuristic import (
 )
 from manabot.sim.players import build_code_player
 from manabot.sim.registration import PlayerRegistration
+import managym
 
 ANCHORS = Path(__file__).parents[1] / "fixtures/int-6-skill-arena-v1.json"
 

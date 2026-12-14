@@ -2,7 +2,7 @@
 
 import torch
 
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.verify.scene_modes import choose
 from manabot.verify.text_observation import priority_root
 import managym
@@ -44,7 +44,7 @@ def test_azula_links_both_exiles_and_casts_the_opponents_creature() -> None:
     choose(env, "Target Opponent")
     resolve(env)
 
-    policy = ScenePolicy(32, 4).eval()
+    policy = Policy(32, 4).eval()
     names = definition_names(env)
     for candidates, take, kind in [
         ({"Callous Inspector", "Fire Sages"}, "Fire Sages", "Permanent"),

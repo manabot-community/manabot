@@ -7,7 +7,6 @@ from pathlib import Path
 import re
 import subprocess
 import sys
-import warnings
 
 import pytest
 
@@ -353,33 +352,3 @@ def test_importing_published_modules_raises_no_deprecation() -> None:
         cwd=ROOT,
         check=True,
     )
-
-
-# compatibility: remove in 0.4.0 (retire-v11-flat)
-def test_v11_entry_points_warn() -> None:
-    from manabot.backends.torch.policy import ActorCritic
-    from manabot.env import memory_store, observation
-    from manabot.infra import config
-
-    with pytest.warns(DeprecationWarning, match="v11 flat policy input"):
-        config.ObservationConfig()
-    with pytest.warns(DeprecationWarning, match="v11 flat policy input"):
-        observation.column("actions", "valid")
-    for module, name in (
-        (config, "POLICY_INPUT_VERSION"),
-        (config, "PolicyInputVersion"),
-        (memory_store, "MemoryCapacities"),
-    ):
-        with pytest.warns(DeprecationWarning, match=name):
-            getattr(module, name)
-    assert python_class(memory_store.Prefix).deprecated
-    assert python_class(ActorCritic).deprecated
-
-
-def test_default_action_capacity_is_the_native_one() -> None:
-    from manabot.env.decision_settings import DecisionSettings
-    from managym import ObservationLimits
-
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", DeprecationWarning)
-        assert DecisionSettings().max_actions == ObservationLimits().actions

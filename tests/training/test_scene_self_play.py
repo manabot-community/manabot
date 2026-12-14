@@ -27,11 +27,11 @@ from manabot.backends.torch.checkpoint import TorchBackend
 from manabot.backends.torch.collection import CollectionScope, CollectionSession
 from manabot.backends.torch.compile import eager_forward
 from manabot.backends.torch.learner import Learner
+from manabot.backends.torch.policy import Inference, Policy
 from manabot.backends.torch.precision import forward_precision
 from manabot.backends.torch.rl import policy_logs
 from manabot.backends.torch.rollout import AdmittedRollout
-from manabot.backends.torch.runtime import create_scene_policy
-from manabot.backends.torch.scene_policy import Inference, ScenePolicy
+from manabot.backends.torch.runtime import create_policy
 from manabot.env.failures import CaptureScope, RecordedVectorEnv, capture_scope
 from manabot.env.match import Match, Reward
 from manabot.infra.config import RewardConfig
@@ -148,7 +148,7 @@ def test_scene_publishes_and_forks_from_learner_milestones(
         assert policy.name == f"{update:08d}-ema.safetensors" and policy.is_file()
         raw = policy.with_name(f"{update:08d}-raw.safetensors")
         restored, space = TorchBackend().load_policy(raw)
-        assert isinstance(restored, ScenePolicy)
+        assert isinstance(restored, Policy)
         assert restored.config == settings.policy
         assert isinstance(space, PolicySpace) and space.card_frames is card_frames
         milestone = policy.with_name(f"{update:08d}-learner.safetensors")
@@ -187,10 +187,10 @@ def _parity_rows(*, card_frames: bool = False) -> tuple[PolicyRows, PolicyRows]:
 
 def _parity_policy(
     size: tla_frontier.SizeLabel, *, card_frames: bool = False
-) -> ScenePolicy:
+) -> Policy:
     torch.manual_seed(609)
     network = tla_frontier.model(size)
-    return ScenePolicy(
+    return Policy(
         network.width,
         network.heads,
         depth=network.depth,
@@ -231,7 +231,7 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
         if device == "cuda":
             assert not torch.backends.cudnn.allow_tf32
         torch.manual_seed(609)
-        model = ScenePolicy(
+        model = Policy(
             160 if device == "cuda" else 30,
             5,
             depth=2,
@@ -266,7 +266,7 @@ def test_blackwell_scene_study_parity(
     ):
         assert not torch.backends.cudnn.allow_tf32
         torch.manual_seed(609)
-        model = ScenePolicy(160, 5, depth=8, encoder=encoder, card_frames=card_frames)
+        model = Policy(160, 5, depth=8, encoder=encoder, card_frames=card_frames)
         _assert_collection_learner_parity(
             backend,
             model,
@@ -316,7 +316,7 @@ def test_scene_collection_and_learner_agree_at_training_sizes(
     backend = TorchBackend()
     with backend.runtime.scoped(1, precision, device):
         torch.manual_seed(609)
-        model = create_scene_policy(PolicySpace(card_frames=scene.card_frames), scene)
+        model = create_policy(PolicySpace(card_frames=scene.card_frames), scene)
         _assert_collection_learner_parity(
             backend, model, device, precision, atol, monkeypatch, tmp_path
         )
@@ -364,7 +364,7 @@ def test_stabilized_scene_collection_learner_parity(
     backend = TorchBackend()
     with backend.runtime.scoped(1, precision, device):
         torch.manual_seed(609)
-        model = create_scene_policy(PolicySpace(), scene)
+        model = create_policy(PolicySpace(), scene)
         _assert_collection_learner_parity(
             backend,
             model,
@@ -592,7 +592,7 @@ def _assert_compiled_board(
 
 def _assert_collection_learner_parity(
     backend: TorchBackend,
-    model: ScenePolicy,
+    model: Policy,
     device: str,
     precision: Precision,
     atol: float,
@@ -756,7 +756,7 @@ def _assert_collection_learner_parity(
     path = tmp_path / "updated.safetensors"
     backend.save_policy(model, model.observation_space, path, player_configs=None)
     restored, _ = backend.load_policy(path)
-    assert isinstance(restored, ScenePolicy)
+    assert isinstance(restored, Policy)
     restored.to(device).train()
     with torch.no_grad(), learner.forward_precision():
         reopened_logits, reopened_values = restored.forward_distribution(admitted)
@@ -819,7 +819,7 @@ def test_critic_roundoff_logs_float32_distances_on_real_scene_rows(
 ) -> None:
     with TorchBackend().runtime.scoped(1, "float32", "cpu"), torch.no_grad():
         torch.manual_seed(609)
-        model = ScenePolicy(64, 4, depth=2).train()
+        model = Policy(64, 4, depth=2).train()
         _, rows = _parity_rows()
         full = on_device(model.prepare_admitted(rows), "cpu")
         subset = on_device(
@@ -850,7 +850,7 @@ def test_bf16_scene_gate_checks_regrouping_without_float32_reference(
         patch("manabot.backends.torch.precision.validate_precision"),
     ):
         torch.manual_seed(609)
-        model = ScenePolicy(64, 4, depth=2)
+        model = Policy(64, 4, depth=2)
         forward = model.forward_distribution
 
         def without_reference(
@@ -881,7 +881,7 @@ def test_bf16_scene_gate_checks_regrouping_without_float32_reference(
 
 
 def check_card_rules_gradients(
-    model: ScenePolicy,
+    model: Policy,
     definitions: tuple[int, ...],
     step: int,
 ) -> None:
@@ -963,7 +963,7 @@ def test_scene_printing_layout_cost(device: str, encoder: str) -> None:
     precision = "bf16" if device == "cuda" else "float32"
     with runtime.scoped(1, precision, device), torch.no_grad():
         torch.manual_seed(609)
-        model = ScenePolicy(160, 5, depth=8, encoder=encoder).to(device)
+        model = Policy(160, 5, depth=8, encoder=encoder).to(device)
         batch = prepare_card_batch(
             definitions,
             model.vocabulary.catalog,
@@ -1176,7 +1176,7 @@ def test_tla_scene_scale_cpu_smoke(
     loaded, _ = TorchBackend().load_policy(policy)
     (record,) = (tmp_path / "out").glob("runs/**/_training/config.json")
     recorded = json.loads(record.read_bytes())["settings"]
-    assert isinstance(loaded, ScenePolicy)
+    assert isinstance(loaded, Policy)
     assert loaded.config == job.config.scene
     assert (
         loaded.blocks[0].mlp[0].out_features
@@ -1210,7 +1210,7 @@ def _deterministic_algorithms(enabled: bool) -> Iterator[None]:
 
 @contextmanager
 def _scene_block_trace(
-    model: ScenePolicy,
+    model: Policy,
 ) -> Iterator[dict[str, torch.Tensor]]:
     trace: dict[str, torch.Tensor] = {}
 
@@ -1224,7 +1224,7 @@ def _scene_block_trace(
         trace[f"{name}:output"] = output.detach()
 
     def pool(table: ProgramTable[torch.Tensor], states: torch.Tensor) -> torch.Tensor:
-        pooled = ScenePolicy.pool_programs(table, states)
+        pooled = Policy.pool_programs(table, states)
         trace["program_pool:input"] = states.detach()
         trace["program_pool:output"] = pooled.detach()
         return pooled
@@ -1288,7 +1288,7 @@ def test_scene_block_attribution(
 
 
 def _compare_block_forwards(
-    model: ScenePolicy,
+    model: Policy,
     learner: Learner,
     admitted: Prepared[torch.Tensor],
     atol: float,
@@ -1385,7 +1385,7 @@ def test_learner_trace_uses_first_execution_chunk_after_filtering(
         gradient="damped_policy", filter_scope="actor_critic"
     )
     with TorchBackend().runtime.scoped(1, "float32", "cpu"):
-        agent = ScenePolicy(16, 2, depth=1)
+        agent = Policy(16, 2, depth=1)
         collector = open_collector(
             agent.observation_space,
             Match(),
@@ -1437,7 +1437,7 @@ def test_scene_trains_on_complete_tla_games(
     scene = settings.policy
     with TorchBackend().runtime.scoped(1, settings.precision, "cpu"):
         torch.manual_seed(40902)
-        agent = ScenePolicy(
+        agent = Policy(
             scene.width,
             scene.heads,
             depth=scene.depth,
@@ -1559,7 +1559,7 @@ def test_scene_replays_unreadable_decision_with_captured_layout(
     ledger, _ = open_ledger(tmp_path / "attempts.jsonl", errors)
     record = Mock(wraps=partial(append_attempt, ledger, context={}))
     with TorchBackend().runtime.scoped(1, "float32", "cpu"):
-        agent = ScenePolicy(16, 2, depth=1, space=space, card_frames=True)
+        agent = Policy(16, 2, depth=1, space=space, card_frames=True)
         collector = open_collector(
             space,
             Match(),
@@ -1628,7 +1628,7 @@ def test_scene_stops_past_unreadable_bound_and_reopens_receipts(
     threshold: float, failures: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     space = PolicySpace()
-    agent = ScenePolicy(16, 2, depth=1, space=space)
+    agent = Policy(16, 2, depth=1, space=space)
     errors = GameErrorPolicy(unreadable_threshold=threshold)
     ledger, _ = open_ledger(tmp_path / "first.jsonl", errors)
     collector = open_collector(
@@ -1666,7 +1666,7 @@ def test_scene_projection_error_aborts_update_with_current_decision(
 ) -> None:
     scope = CaptureScope(tmp_path)
     space = PolicySpace()
-    agent = ScenePolicy(16, 2, depth=1, space=space)
+    agent = Policy(16, 2, depth=1, space=space)
     numerics = CollectionSession(device="cpu", seed=609)
     with capture_scope(scope):
         collector = open_collector(
@@ -1747,5 +1747,5 @@ def test_scene_exact_quota_bootstraps_resumes_and_probes_combat(
     restored, space = TorchBackend().load_policy(
         tmp_path / "out/policies/00000003-ema.safetensors"
     )
-    assert isinstance(restored, ScenePolicy)
+    assert isinstance(restored, Policy)
     assert isinstance(space, PolicySpace)

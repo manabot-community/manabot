@@ -396,7 +396,7 @@ class LearnedDeckBelief:
 
 
 def hypothesis_catalog() -> CatalogTables:
-    return catalog_tables(managym.WORLD_SETUP, records=False, decision_memory=False)
+    return catalog_tables()
 
 
 def token_joins(catalog: CatalogTables) -> dict[str, np.ndarray]:
@@ -426,7 +426,7 @@ def bind_hypothesis_catalog(
     )
     token_param = "card_encoder.token_embedding.weight"
     weights = arrays[token_param]
-    rows, _ = rebind_program_tokens(
+    rows = rebind_program_tokens(
         len(weights), old, buffers, catalog.embedding_rows, programs
     )
     arrays[token_param] = rows.weights(weights)

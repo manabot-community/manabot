@@ -8,7 +8,7 @@ import pytest
 import torch
 
 from manabot.backends.torch.checkpoint import BACKEND as TORCH_BACKEND, save_policy
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.model.catalog import (
     NotAPolicyCheckpoint,
     discover_checkpoints,
@@ -25,7 +25,7 @@ PACK = "ur-lessons-vs-gw-allies"
 
 
 def _write_checkpoint(path: Path) -> None:
-    agent = ScenePolicy(8, 2, depth=1)
+    agent = Policy(8, 2, depth=1)
     save_policy(
         agent,
         agent.observation_space,

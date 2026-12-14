@@ -104,7 +104,7 @@ def make_teacher(
         "managym/search.py",
         "manabot/belief/likelihood.py",
         "manabot/policy/input.py",
-        "manabot/backends/torch/scene_policy.py",
+        "manabot/backends/torch/policy.py",
         "manabot/sim/search/rollout.py",
         "manabot/sim/search/rollout_receipt.py",
         "manabot/sim/search/local_update_receipt.py",

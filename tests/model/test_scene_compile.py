@@ -10,9 +10,9 @@ import torch
 from manabot.backends.torch.arrays import on_device
 from manabot.backends.torch.collection import CollectionSession
 from manabot.backends.torch.compile import eager_forward
-from manabot.backends.torch.compile_cache import scene_cache_key
+from manabot.backends.torch.compile_cache import cache_key
 from manabot.backends.torch.learner import Learner
-from manabot.backends.torch.scene_policy import Inference, ScenePolicy
+from manabot.backends.torch.policy import Inference, Policy
 from manabot.policy.config import Backbone
 from manabot.policy.input import JaggedPrograms
 from manabot.policy.prepare import Prepared
@@ -38,7 +38,7 @@ def _cpu_packed_attention(q, k, v, offsets, _max_length):
 def test_scene_collection_stays_eager_on_cpu(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    model = ScenePolicy(16, 2, depth=1)
+    model = Policy(16, 2, depth=1)
     session = CollectionSession(device="cpu", seed=609, precision="bf16")
     monkeypatch.setenv("MANABOT_TORCH_COMPILE", "1")
     rows = reordered_opt_rows().select(slice(0, 2))
@@ -61,7 +61,7 @@ def test_scene_board_compile_default_respects_precision_and_overrides(
     monkeypatch: pytest.MonkeyPatch, device_name: str
 ) -> None:
     monkeypatch.delenv("MANABOT_TORCH_COMPILE", raising=False)
-    model = ScenePolicy(16, 2, depth=1)
+    model = Policy(16, 2, depth=1)
     device = torch.device(device_name)
     session = CollectionSession(device="cpu", seed=609, precision="bf16")
     # Exercise dispatch without allocating CUDA or MPS buffers.
@@ -97,7 +97,7 @@ def test_scene_board_compile_default_respects_precision_and_overrides(
 def test_scene_learner_compile_default(
     device: str, precision: Precision, compile_forward: bool, expected: bool
 ) -> None:
-    model = ScenePolicy(16, 2, depth=1)
+    model = Policy(16, 2, depth=1)
     with (
         patch.object(model, "to", return_value=model),
         patch("torch.cuda.is_bf16_supported", return_value=True),
@@ -113,7 +113,7 @@ def test_scene_learner_compile_default(
 
 
 def test_scene_learner_opt_in_still_runs_eager_on_cpu() -> None:
-    model = ScenePolicy(16, 2, depth=1)
+    model = Policy(16, 2, depth=1)
     obs = on_device(model.prepare_admitted(reordered_opt_rows()), "cpu")
     assert isinstance(obs, Prepared)
     assert isinstance(obs.programs.schedule, JaggedPrograms)
@@ -135,7 +135,7 @@ def test_compiled_board_traces_without_owning_weights(
     backbone: Backbone,
 ) -> None:
     monkeypatch.setenv("MANABOT_COMPILE_CACHE", "1")
-    model = ScenePolicy(16, 2, depth=1, backbone=backbone)
+    model = Policy(16, 2, depth=1, backbone=backbone)
     rows = reordered_opt_rows()
     original = deepcopy(model.state_dict())
     parameters = tuple(model.parameters())
@@ -156,9 +156,7 @@ def test_compiled_board_traces_without_owning_weights(
         patch("torch.compile", side_effect=trace) as compiled,
         patch("manabot.backends.torch.compile.load_cache", return_value=0) as load,
         patch.object(torch.compiler, "save_cache_artifacts") as save,
-        patch(
-            "manabot.backends.torch.scene_policy.attend_jagged", _cpu_packed_attention
-        ),
+        patch("manabot.backends.torch.policy.attend_jagged", _cpu_packed_attention),
     ):
         for size in (1, 2, 3):
             obs = on_device(model.prepare_admitted(rows.select(slice(0, size))), "cpu")
@@ -211,13 +209,13 @@ def test_compiled_board_traces_without_owning_weights(
 
 
 def test_scene_megacache_keys_bind_architecture_and_mode() -> None:
-    shallow = ScenePolicy(16, 2, depth=1)
-    deep = ScenePolicy(16, 2, depth=2)
-    framed = ScenePolicy(16, 2, depth=1, card_frames=True)
+    shallow = Policy(16, 2, depth=1)
+    deep = Policy(16, 2, depth=2)
+    framed = Policy(16, 2, depth=1, card_frames=True)
     device = torch.device("cpu")
 
-    def key(policy: ScenePolicy):
-        return scene_cache_key(policy, device)
+    def key(policy: Policy):
+        return cache_key(policy, device)
 
     original = key(shallow)
     with torch.inference_mode():
@@ -232,8 +230,8 @@ def test_scene_megacache_keys_bind_architecture_and_mode() -> None:
                 inference.digest,
                 key(deep).digest,
                 key(framed).digest,
-                key(ScenePolicy(16, 2, depth=1, program_depth=1)).digest,
-                key(ScenePolicy(16, 2, depth=1, backbone="rmsnorm_swiglu")).digest,
+                key(Policy(16, 2, depth=1, program_depth=1)).digest,
+                key(Policy(16, 2, depth=1, backbone="rmsnorm_swiglu")).digest,
             }
         )
         == 6
@@ -246,7 +244,7 @@ def test_compiled_programs_trace_two_graphs_across_lengths(
 ) -> None:
     """Program encoding captures dense and jagged graphs, whatever `max_length` is."""
     torch._dynamo.reset()
-    model = ScenePolicy(16, 2, depth=1, backbone=backbone)
+    model = Policy(16, 2, depth=1, backbone=backbone)
     graphs = []
 
     def record_graph(graph: torch.fx.GraphModule, _inputs: list[object]):
@@ -268,15 +266,13 @@ def test_compiled_programs_trace_two_graphs_across_lengths(
         )
 
     body = torch.compile(
-        ScenePolicy._encode_jagged_program_tokens,
+        Policy._encode_jagged_program_tokens,
         backend=record_graph,
         fullgraph=True,
         dynamic=True,
     )
     with (
-        patch(
-            "manabot.backends.torch.scene_policy.attend_jagged", _cpu_packed_attention
-        ),
+        patch("manabot.backends.torch.policy.attend_jagged", _cpu_packed_attention),
         torch._dynamo.config.patch(recompile_limit=2, fail_on_recompile_limit_hit=True),
         torch.fx.experimental._config.patch(use_duck_shape=False),
     ):

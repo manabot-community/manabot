@@ -43,7 +43,7 @@ import torch
 from manabot.backends.inference import load_evaluator, select_device
 from manabot.backends.torch import runtime
 from manabot.backends.torch.learner import Learner
-from manabot.backends.torch.scene_policy import ScenePolicy, fixed_inference
+from manabot.backends.torch.policy import Policy, fixed_inference
 from manabot.eval import search_benchmark, tla_trophy_deals
 from manabot.eval.agents import checkpoint_digest
 from manabot.eval.card_metrics import CARD_ROLLUPS
@@ -285,7 +285,7 @@ def probe_root_chunks(
 def probe_quality_roots(
     window: SearchExit,
     incumbent: SearchTeacher,
-    learner: Learner[ScenePolicy],
+    learner: Learner[Policy],
     *,
     seed: int,
     worlds: int,
@@ -517,8 +517,8 @@ def phase_metrics(metrics: dict[str, float | int]) -> dict[str, float]:
 def time_probe_cell(
     run: TrainingRun,
     window: SearchExit,
-    learner: Learner[ScenePolicy],
-    ema: ScenePolicy | None,
+    learner: Learner[Policy],
+    ema: Policy | None,
     *,
     check: Callable[[], None],
 ) -> dict[str, float | int]:
@@ -557,7 +557,7 @@ def time_probe_cell(
 def fixture_probe_quality(
     run: TrainingRun,
     fixed: SearchExit,
-    learner: Learner[ScenePolicy],
+    learner: Learner[Policy],
     check: Callable[[], None],
 ) -> ProbeQuality:
     """Score a small shared-root cohort for the offline timing fixture."""
@@ -655,8 +655,8 @@ def probe(config: Config) -> None:
 
         with device_settings(base), admit_policies(base, out=run.out) as policies:
             learner, ema = create(policies.loading_settings(base), seed=run.seed)
-            assert isinstance(learner.agent, ScenePolicy)
-            assert ema is None or isinstance(ema, ScenePolicy)
+            assert isinstance(learner.agent, Policy)
+            assert ema is None or isinstance(ema, Policy)
             initial = {
                 name: tensor.detach().to("cpu", copy=True)
                 for name, tensor in learner.agent.state_dict().items()

@@ -9,8 +9,8 @@ import torch
 
 from manabot.backends.torch import learner, rl
 from manabot.backends.torch.collection import CollectionSession
+from manabot.backends.torch.policy import Policy
 from manabot.backends.torch.rollout import AdmittedRollout
-from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.env.match import Match, Reward
 from manabot.infra.config import RewardConfig
 from manabot.policy.config import PolicyConfig
@@ -37,7 +37,7 @@ def train(config: MinimalConfig) -> None:
     """Train `config.updates` collect/update rounds and publish the EMA policy."""
     with track(clocks=["updates"], config=config) as run:
         torch.manual_seed(run.seed)
-        agent = ScenePolicy.from_config(config.policy)
+        agent = Policy.from_config(config.policy)
         averaged = deepcopy(agent)
         optimizer = torch.optim.Adam(agent.parameters(), lr=2.5e-4, eps=1e-5)
         # Loads the last save into all three; a fresh run starts at update 0.

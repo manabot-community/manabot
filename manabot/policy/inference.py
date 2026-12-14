@@ -3,12 +3,12 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 from time import perf_counter
-from typing import ClassVar, Literal, Protocol
+from typing import Literal, Protocol
 
 import numpy as np
 
 from manabot.infra.profiler import ForwardMetrics, Profiler
-from manabot.policy.prepare import AttentionLayout, FactLayout, Prepared
+from manabot.policy.prepare import Prepared
 from manabot.policy.protocol import BackendName
 from manabot.policy.rows import PolicyRows, PolicySpace
 from manabot.sim.registration import EvalPrecision
@@ -17,47 +17,6 @@ EvalTarget = Literal["cuda", "mlx", "mps", "cpu"]
 type HostForward = Callable[
     [Prepared[np.ndarray], bool], tuple[np.ndarray, np.ndarray | None]
 ]
-
-
-@dataclass(frozen=True)
-class InferenceLayout:
-    """The host row extents and device routes used by a v11 forward."""
-
-    bucketed_shapes: bool
-    attention: AttentionLayout
-    facts: FactLayout
-    PADDED: ClassVar["InferenceLayout"]
-
-    @classmethod
-    def fastest(
-        cls, device: EvalTarget, attention_on: bool, *, rows: int
-    ) -> "InferenceLayout":
-        """The measured fastest layout for `rows` expected rows per forward.
-
-        `device` names the MLX backend as "mlx" and a Torch device otherwise.
-        CUDA buckets batches and attends live tokens through the jagged kernel
-        at every size (MTG-677 search, MTG-693 L4 evaluation). Elsewhere,
-        batched forwards (collection, learning, search, vector evaluation) pad
-        to bucketed extents, as self-play has collected since before this
-        table, while one-row interactive play prepares faster unbucketed.
-        """
-        if device == "cuda":
-            return cls(True, "live_tokens" if attention_on else "padded", "padded")
-        bucketed = rows > 1
-        if device == "mps":
-            attention: AttentionLayout = (
-                "bucketed_columns" if attention_on else "padded"
-            )
-            return cls(bucketed, attention, "bucketed_live_rows")
-        facts: FactLayout = "padded" if bucketed else "used_columns"
-        if device == "mlx":
-            # MLX live-token attention measured within noise of trimmed
-            # columns on captured self-play rows (MTG-693).
-            return cls(bucketed, "used_columns", facts)
-        return cls(bucketed, "used_columns" if attention_on else "padded", facts)
-
-
-InferenceLayout.PADDED = InferenceLayout(False, "padded", "padded")
 
 
 @dataclass(frozen=True)

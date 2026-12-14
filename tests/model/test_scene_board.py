@@ -3,7 +3,7 @@ from dataclasses import fields, replace
 import pytest
 import torch
 
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.policy.input import PolicyInput
 from manabot.verify.scene_modes import choices, choose
 from manabot.verify.text_observation import priority_root
@@ -33,7 +33,7 @@ def test_hand_nodes_include_unplayable_cards_and_conceal_opponent_printings() ->
     env = priority_root(("Gray Ogre", "Island"), ("Forest",))
     viewer = env.current_agent_index()
     assert viewer is not None
-    policy = ScenePolicy(32, 4).eval()
+    policy = Policy(32, 4).eval()
     positions = []
     for hidden in ("Forest", "Gray Ogre"):
         branch = env.clone_env()
@@ -86,7 +86,7 @@ def test_empty_combat_passes_predict_end_of_combat() -> None:
 
 def test_pass_and_declarations_describe_the_combat_that_follows() -> None:
     env = priority_root((), ("Armasaur Guide",), opponent=("Youthful Knight",))
-    policy = ScenePolicy(32, 4).eval()
+    policy = Policy(32, 4).eval()
     scene = observe(env)
     prompt = columns(scene, scene.turn)
     assert prompt["phase"] == int(managym.PhaseEnum.PRECOMBAT_MAIN) + 1
@@ -166,7 +166,7 @@ def test_suspend_is_offered_and_leaves_a_public_card_with_time_counters() -> Non
     ]
     labels = choices(env)
     assert labels[offer.offered].endswith("Suspend Living End")
-    env.step(ScenePolicy(32, 4).eval().prepare(scene).actions[offer.offered])
+    env.step(Policy(32, 4).eval().prepare(scene).actions[offer.offered])
     while not any(c.name == "Living End" for c in _exiled(env, chooser)):
         env.step(0)
     (card,) = _exiled(env, 1 - chooser, opponent=True)
@@ -197,7 +197,7 @@ def test_foretold_cards_keep_their_printing_only_for_the_owner() -> None:
     for land in lands:
         choose(env, f"({land})")
 
-    policy = ScenePolicy(32, 4).eval()
+    policy = Policy(32, 4).eval()
     scene = observe(env)
     foretell = {
         printing(names, scene, focused_target(offer)): offer
@@ -331,18 +331,18 @@ def test_foretold_cards_keep_their_printing_only_for_the_owner() -> None:
 
 
 @pytest.fixture(scope="module")
-def local_policy() -> ScenePolicy:
+def local_policy() -> Policy:
     # Isolate a single message step: global attention could also carry identity.
     with torch.random.fork_rng(devices=[]), torch.no_grad():
         torch.manual_seed(609)
-        policy = ScenePolicy(32, 4, depth=1).eval()
+        policy = Policy(32, 4, depth=1).eval()
         enable_messages(policy)
         policy.blocks[0].output.weight.zero_()
         return policy
 
 
 @torch.no_grad()
-def test_entering_attacker_chooses_its_own_defender(local_policy: ScenePolicy) -> None:
+def test_entering_attacker_chooses_its_own_defender(local_policy: Policy) -> None:
     kaito = "Kaito, Cunning Infiltrator"
     suki = "Suki, Kyoshi Warrior"
     ally = "Ally Token"
@@ -423,7 +423,7 @@ def test_entering_attacker_chooses_its_own_defender(local_policy: ScenePolicy) -
     assert outcomes == {True: (17, 3), False: (18, 2)}
 
 
-def test_pacifism_attaches_to_the_selected_creature(local_policy: ScenePolicy) -> None:
+def test_pacifism_attaches_to_the_selected_creature(local_policy: Policy) -> None:
     creatures = ("Gray Ogre", "Hill Giant")
     env = priority_root(("Pacifism",), ("Plains",) * 2, opponent=creatures)
     names = definition_names(env)
@@ -446,13 +446,13 @@ def test_pacifism_attaches_to_the_selected_creature(local_policy: ScenePolicy) -
     pair = local_policy.prepare_many(positions)
     programs = local_policy.encode_programs(pair[0].programs)
     torch.testing.assert_close(*(local_policy.encode_nodes(s, programs) for s in pair))
-    left, right = local_policy.encode_scenes(pair, programs)
+    left, right = local_policy.encode_boards(pair, programs)
     for node in (aura, first, second):
         assert not torch.allclose(left.nodes[node], right.nodes[node])
 
 
 def test_banishing_light_holds_the_exiled_card_until_it_leaves(
-    local_policy: ScenePolicy,
+    local_policy: Policy,
 ) -> None:
     env = priority_root(
         ("Banishing Light", "Disenchant"), ("Plains",) * 5, opponent=("Gray Ogre",)
@@ -471,7 +471,7 @@ def test_banishing_light_holds_the_exiled_card_until_it_leaves(
     card_rows = position.node_card.clone()
     card_rows[link.target] = 0
     programs = local_policy.encode_programs(position.programs)
-    intact, blank = local_policy.encode_scenes(
+    intact, blank = local_policy.encode_boards(
         [position, replace(position, node_card=card_rows)], programs
     )
     assert not torch.allclose(intact.nodes[link.source], blank.nodes[link.source])

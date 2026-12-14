@@ -9,9 +9,9 @@ import torch
 
 from manabot.backends.torch.collection import CollectionError, CollectionSession
 from manabot.backends.torch.learner import Learner
+from manabot.backends.torch.policy import Policy
 from manabot.backends.torch.rl import NumericalError
 from manabot.backends.torch.rollout import check_packed
-from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.backends.torch.state import IncidentCapture, capture_incident
 from manabot.env.match import Match, Reward
 from manabot.infra.config import RewardConfig
@@ -30,7 +30,7 @@ from managym._managym import _policy_input
 
 @pytest.fixture
 def capture() -> Iterator[partial[IncidentCapture]]:
-    agent = ScenePolicy(16, 2, depth=1)
+    agent = Policy(16, 2, depth=1)
     collector: Collector = open_collector(
         agent.observation_space,
         Match(),

@@ -11,7 +11,7 @@ import torch
 from manabot.backends import resolve
 from manabot.backends.torch.belief import PhysicalDistribution
 from manabot.backends.torch.checkpoint import save_policy
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.belief.sampling_data import (
     SamplerDataset,
     SamplerExample,
@@ -90,7 +90,7 @@ def test_real_frozen_collection_keeps_both_viewers_and_three_game_splits(
         villain_deck={"Mountain": 4, "Raging Goblin": 4},
     )
     space = PolicySpace(DecisionSettings(max_actions=max_actions))
-    agent = ScenePolicy(16, 2, depth=1, space=space)
+    agent = Policy(16, 2, depth=1, space=space)
     checkpoint = tmp_path / "policy.safetensors"
     save_policy(agent, space, checkpoint, player_configs=Match(match_config).to_rust())
     if max_actions == 1:

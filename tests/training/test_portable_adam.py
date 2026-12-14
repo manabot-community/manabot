@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 import torch
 
-from manabot.backends.torch.checkpoint import restore_scene_policy
+from manabot.backends.torch.checkpoint import restore_policy
 from manabot.backends.torch.learner import Learner, update_ema
 from manabot.backends.torch.runtime import scoped
 import manabot.backends.torch.state as state
@@ -29,12 +29,12 @@ def test_restore_preserves_next_update() -> None:
     with scoped(1, "float32", "cpu"):
         weights, batch = captured_rollout()
         original = Learner(
-            restore_scene_policy(weights), "cpu", minibatch_rows=batch.actions.size
+            restore_policy(weights), "cpu", minibatch_rows=batch.actions.size
         )
         raw = original.agent
         ema = deepcopy(raw)
         resumed = Learner(
-            restore_scene_policy(weights), "cpu", minibatch_rows=batch.actions.size
+            restore_policy(weights), "cpu", minibatch_rows=batch.actions.size
         )
         restored = resumed.agent
         restored_ema = deepcopy(restored)

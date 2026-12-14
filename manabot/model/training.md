@@ -7,7 +7,7 @@ same collector (`open_collector`, `collect`) and update rules (`update_damped_it
 loop or optimizer implementation needs a concrete unsupported behavior and a
 current consumer; an old import or test is not a reason to retain one.
 
-`Learner` owns the admitted train-mode `ActorCritic`, Adam (epsilon 1e-5), device and
+`Learner` owns the admitted train-mode `Policy`, Adam (epsilon 1e-5), device and
 native-stream minibatch width. The loop owns collection, EMA and schedules;
 Etude owns tracking, checkpoints, saved state and resume. Belief stages
 retain their separate data/target contracts.
@@ -29,8 +29,7 @@ actual rows may exceed `transitions`), and also supports
 `batch_closure="exact-quota"`, which packs exactly `streams × transitions`
 surviving rows into `[rows, 1]` with explicit trajectory spans and bootstraps
 each open seat at a mid-game cut from its viewer-safe observation read (rejecting
-`games_per_stream`, snapshots, adaptive collection, `collect_pair` and
-`model.recent_events=True`). Explicit games-per-stream controls work in either
+`games_per_stream`, snapshots, adaptive collection and `collect_pair`). Explicit games-per-stream controls work in either
 arm under `complete-games`. Frozen/random opponents contribute no learner rows.
 Native winner identity sets terminal win/loss/draw labels; draws stay zero.
 Strict collection rejects truncation because continuing-task bootstrap from a

@@ -9,8 +9,8 @@ import torch
 
 from manabot.backends import resolve
 from manabot.backends.torch.checkpoint import save_policy
+from manabot.backends.torch.policy import Policy
 from manabot.backends.torch.runtime import scoped
-from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.policy.rows import PolicySpace
 from manabot.recipes.baseline import BaselineConfig, settings, train
 from manabot.verify.choice_corpus import choice_setup, collect_choices
@@ -141,7 +141,7 @@ def test_saved_policy_scores_the_combined_mass_of_equal_copies(tmp_path: Path) -
     backend = resolve("torch")
     with scoped(1, "float32", "cpu"), torch.random.fork_rng(devices=[]):
         torch.manual_seed(15)
-        agent = ScenePolicy(16, 2, depth=1, card_frames=True).eval()
+        agent = Policy(16, 2, depth=1, card_frames=True).eval()
         save_policy(agent, space, path, player_configs=choice_setup(space))
         snapshot = inspect_policy(
             path, [other, grouped], 0, space=space, backend=backend

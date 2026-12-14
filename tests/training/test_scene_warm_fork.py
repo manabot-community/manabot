@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 
 from manabot.backends.torch.checkpoint import BACKEND, load_policy
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.infra.identity import file_sha256
 from manabot.model.catalog import discover_checkpoints
 from manabot.policy.checkpoint import read_safetensors, write_safetensors
@@ -186,7 +186,7 @@ def test_shipped_scene_fork_restarts_schedule_and_recovers(
     assert header["param_steps"] == parent_header["param_steps"]
     original, space = load_policy(parent_out / "policies/00000001-raw.safetensors")
     started, _ = load_policy(initial.with_name("00000000-raw.safetensors"))
-    assert isinstance(original, ScenePolicy) and isinstance(started, ScenePolicy)
+    assert isinstance(original, Policy) and isinstance(started, Policy)
     rows = PolicyRows.from_input(
         _policy_input(
             priority_root(("Gray Ogre",), ("Mountain",)), card_frames=scene.card_frames

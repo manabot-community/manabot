@@ -23,9 +23,7 @@ from manabot.training.learning import completed_transitions
 class DeckStage(StrictModel):
     name: str = Field(min_length=1)
     weights: tuple[Annotated[float, Field(ge=0, allow_inf_nan=False)], ...]
-    transitions: int | None = Field(
-        default=None, ge=1, strict=True, exclude_if=lambda n: n is None
-    )
+    transitions: int | None = Field(default=None, ge=1, strict=True)
     blend_transitions: int = Field(default=0, ge=0, strict=True)
 
     @model_validator(mode="after")

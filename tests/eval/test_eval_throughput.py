@@ -137,9 +137,9 @@ def test_vector_cli_loads_policy(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from manabot.backends.torch.checkpoint import BACKEND
-    from manabot.backends.torch.scene_policy import ScenePolicy
+    from manabot.backends.torch.policy import Policy
 
-    policy = ScenePolicy(16, 2, depth=1)
+    policy = Policy(16, 2, depth=1)
     path = tmp_path / "scene.safetensors"
     BACKEND.save_policy(policy, policy.observation_space, path, player_configs=None)
     out = tmp_path / "arm"

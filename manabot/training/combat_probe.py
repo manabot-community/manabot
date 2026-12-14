@@ -10,11 +10,11 @@ from manabot.training.rollout.collection import RolloutBatch
 import managym
 
 if TYPE_CHECKING:
-    from manabot.backends.torch.scene_policy import ScenePolicy
+    from manabot.backends.torch.policy import Policy
 
 
 def combat_probe(
-    policy: ScenePolicy,
+    policy: Policy,
     batch: RolloutBatch,
     *,
     limit: int = 256,

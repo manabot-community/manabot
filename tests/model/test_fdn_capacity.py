@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.env.match import Match
 from manabot.infra.config import MatchConfig
 from manabot.verify.text_observation import keep_opening_hands
@@ -85,7 +85,7 @@ def stack_position() -> managym.Env:
 @pytest.mark.parametrize("position", [stack_position, fact_position])
 def test_fdn_position_scores_every_live_offer(position) -> None:
     engine = position()
-    agent = ScenePolicy(16, 2, depth=1).eval()
+    agent = Policy(16, 2, depth=1).eval()
     rows = agent.observation_space.encode(engine)
     count = engine.action_count()
     assert rows.action_counts.tolist() == [count]

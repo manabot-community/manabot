@@ -23,7 +23,7 @@ import torch
 from torch import Tensor
 from torch.nn import functional as F
 
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.policy.config import Encoder
 from manabot.policy.input import PolicyInput
 from manabot.verify.scene_modes import (
@@ -96,7 +96,7 @@ def shuffle_scene(scene: PolicyInput[Tensor], seed: int) -> PolicyInput[Tensor]:
 
 
 def examples(
-    policy: ScenePolicy, spell: ModalSpell, creatures: tuple[str, str], rng: Random
+    policy: Policy, spell: ModalSpell, creatures: tuple[str, str], rng: Random
 ) -> Iterator[list[Example]]:
     env = priority_root(
         (spell.name, "Counterspell", "Unsummon"),
@@ -140,7 +140,7 @@ def examples(
 
 
 def boards(
-    policy: ScenePolicy, identities: tuple[str, ...], rng: Random
+    policy: Policy, identities: tuple[str, ...], rng: Random
 ) -> list[list[Example]]:
     return [
         pair
@@ -166,7 +166,7 @@ SEEDS = (609, 612, 614)
 
 
 @torch.no_grad()
-def score(policy: ScenePolicy, pairs: list[list[Example]]) -> dict[str, dict[str, int]]:
+def score(policy: Policy, pairs: list[list[Example]]) -> dict[str, dict[str, int]]:
     results: dict[str, Counter[str]] = {}
     for pair in pairs:
         scenes = [e.scene for e in pair]
@@ -198,7 +198,7 @@ def run_seed(name: str, seed: int, device: str, fixture: bool) -> None:
     started = perf_counter()
     torch.manual_seed(seed)
     arm = ARMS[name]
-    policy = ScenePolicy(depth=arm.depth, encoder=arm.encoder).to(device)
+    policy = Policy(depth=arm.depth, encoder=arm.encoder).to(device)
     rng = Random(seed)
     train = (
         list(examples(policy, EPIPHANY, TRAIN[:2], rng))

@@ -17,9 +17,8 @@ Lookup order on a compiled CUDA forward:
 
 Cache invalidation is automatic: every key hashes the schema version, Python /
 Torch / CUDA / Triton versions, GPU capability and SKU name, precision and TF32
-state, autograd/inference mode, model & observation configs, prepared row and
-kernel layouts, catalog/reading dimensions, and the SHA-256
-of all Torch forward source files on disk. Any mismatch produces a new key;
+state, inference mode, the training input digest and the SHA-256 of the
+compiled forward sources. Any mismatch produces a new key;
 corrupt artifacts fail SHA-256 verification and fall back cleanly to fresh
 compilation.
 """
@@ -44,9 +43,7 @@ import torch
 from manabot.infra.identity import canonical_sha256
 
 if TYPE_CHECKING:
-    from manabot.backends.torch.policy import ActorCritic
-    from manabot.backends.torch.scene_policy import BoardEncoder
-    from manabot.policy.prepare import V11Prepared
+    from manabot.backends.torch.policy import BoardEncoder
 
 logger = logging.getLogger(__name__)
 
@@ -56,26 +53,8 @@ _HEADER_LEN = struct.Struct(">I")
 DEFAULT_REMOTE_URI = "r2://manabot/cache/torch-compile"
 _R2_ENV_VARS = ("R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY")
 
-# Every Torch module that participates in ActorCritic._forward_distribution_body.
-# Hashing their source bytes invalidates cached artifacts automatically on any
-# forward code edit without manual version bumps.
-FORWARD_SOURCE_FILES: tuple[str, ...] = (
-    "compile.py",
-    "compile_cache.py",
-    "continuation.py",
-    "decision_memory.py",
-    "facts.py",
-    "live_tokens.py",
-    "name_candidates.py",
-    "numerics.py",
-    "object_attention.py",
-    "packed_gru.py",
-    "policy.py",
-    "recent_events.py",
-    "records.py",
-    "semantic_cards.py",
-    "shared_effects.py",
-)
+# Hash every module used by the compiled program encoder and board scorer.
+FORWARD_SOURCE_FILES = ("compile.py", "compile_cache.py", "packed_gru.py", "policy.py")
 
 _ACTIVE_KEYS: dict[str, tuple[CacheKey, int]] = {}
 
@@ -143,8 +122,8 @@ def forward_source_sha256(
 
 
 @cache
-def _installed_source_sha256(*extra: str) -> str:
-    return forward_source_sha256(files=FORWARD_SOURCE_FILES + extra)
+def _installed_source_sha256() -> str:
+    return forward_source_sha256()
 
 
 def _triton_version() -> str:
@@ -179,28 +158,8 @@ def _active_precision(device: torch.device) -> dict[str, Any]:
     }
 
 
-def _catalog_identity(agent: ActorCritic) -> dict[str, Any]:
-    if agent.semantic_cards is not None:
-        return {
-            "kind": "semantic_cards",
-            "token_rows": int(agent.semantic_cards.token_embedding.num_embeddings),
-            "program_shape": [int(x) for x in agent.semantic_cards.tokens.shape],
-            "records": bool(agent.semantic_cards.records),
-        }
-    if agent.card_definitions is not None:
-        return {
-            "kind": "card_definitions",
-            "rows": int(agent.card_definitions.num_embeddings),
-        }
-    return {"kind": "none"}
-
-
-def _runtime_metadata(
-    device: torch.device, gpu_identity: tuple[list[int], str] | None = None
-) -> dict[str, Any]:
-    capability, gpu_name = (
-        _gpu_identity(device) if gpu_identity is None else gpu_identity
-    )
+def _runtime_metadata(device: torch.device) -> dict[str, Any]:
+    capability, gpu_name = _gpu_identity(device)
     return {
         "schema": CACHE_SCHEMA,
         "python": f"{sys.version_info.major}.{sys.version_info.minor}",
@@ -213,54 +172,16 @@ def _runtime_metadata(
     }
 
 
-def scene_cache_key(policy: BoardEncoder, device: torch.device) -> CacheKey:
-    """Share one snapshot across Scene bodies and grad modes."""
-    from manabot.scene.checkpoint import training_input
+def cache_key(policy: BoardEncoder, device: torch.device) -> CacheKey:
+    """Share one snapshot across compiled functions and grad modes."""
+    from manabot.policy.checkpoint import training_input
 
     meta = {
         **_runtime_metadata(device),
         "inference_mode": torch.is_inference_mode_enabled(),
-        "forward_source_sha256": _installed_source_sha256("scene_policy.py"),
+        "forward_source_sha256": _installed_source_sha256(),
         "training_input": training_input(policy.config, policy.vocabulary),
         "param_dtype": str(policy.words.weight.dtype),
-    }
-    return CacheKey(canonical_sha256(meta), meta)
-
-
-def cache_key(
-    agent: ActorCritic,
-    device: torch.device,
-    *,
-    grad_enabled: bool,
-    obs: V11Prepared[torch.Tensor] | None = None,
-    inference_mode: bool | None = None,
-    source_digest: str | None = None,
-    gpu_identity: tuple[list[int], str] | None = None,
-) -> CacheKey:
-    """Compute the content-addressed invalidation key for one compiled forward."""
-    in_inference = (
-        torch.is_inference_mode_enabled() if inference_mode is None else inference_mode
-    )
-    mode = "train" if grad_enabled else ("inference" if in_inference else "eval")
-    first_param = next(agent.parameters(), None)
-    meta = {
-        **_runtime_metadata(device, gpu_identity),
-        "mode": mode,
-        "forward_source_sha256": (
-            _installed_source_sha256() if source_digest is None else source_digest
-        ),
-        "model": agent.config.model_dump(mode="json"),
-        "observation": agent.observation_space.config.model_dump(mode="json"),
-        "bucketed_shapes": obs is not None and obs.bucketed,
-        "live_tokens": obs is not None and obs.live_index is not None,
-        "attention_columns": obs is not None and obs.attention_columns is not None,
-        "compact_facts": obs is not None and obs.facts.compact,
-        "catalog": _catalog_identity(agent),
-        "fact_kinds": int(agent.facts.kind.num_embeddings),
-        "readings": {
-            k: [str(item) for item in v] for k, v in sorted(agent.readings.items())
-        },
-        "param_dtype": str(first_param.dtype) if first_param is not None else "none",
     }
     return CacheKey(canonical_sha256(meta), meta)
 

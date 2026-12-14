@@ -52,9 +52,9 @@ from manabot.eval.workers import (
 from manabot.infra.files import atomic_json
 from manabot.infra.identity import file_sha256
 from manabot.infra.provenance import source_bundle_sha256
+from manabot.policy.checkpoint import read_policy_checkpoint
 from manabot.policy.config import PolicyConfig
 from manabot.recipes.tla_trophy_pools import corpus_input, corpus_path, read_pools
-from manabot.scene.checkpoint import read_policy_checkpoint
 from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.sim.registration import EvalPrecision
 import managym
@@ -70,10 +70,10 @@ def random_checkpoint(path: Path, width: int) -> None:
     import torch
 
     from manabot.backends.torch.checkpoint import save_policy
-    from manabot.backends.torch.scene_policy import ScenePolicy
+    from manabot.backends.torch.policy import Policy
 
     torch.manual_seed(RANDOM_SEED)
-    policy = ScenePolicy.from_config(PolicyConfig(width, heads=8, depth=8))
+    policy = Policy.from_config(PolicyConfig(width, heads=8, depth=8))
     save_policy(policy, policy.observation_space, path, player_configs=None)
 
 

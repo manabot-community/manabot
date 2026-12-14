@@ -20,9 +20,9 @@ import torch
 from manabot.backends.torch import rl, runtime
 from manabot.backends.torch.arrays import on_device, to_numpy
 from manabot.backends.torch.learner import Learner, update_ema
-from manabot.backends.torch.scene_policy import (
+from manabot.backends.torch.policy import (
     Inference,
-    ScenePolicy,
+    Policy,
     fixed_inference,
 )
 from manabot.env.match import Match
@@ -288,7 +288,7 @@ class SearchSelection:
 
 
 def evaluate_search_batch(
-    learner: Learner[ScenePolicy],
+    learner: Learner[Policy],
     inference: Inference,
     profiler: Profiler,
     batch: PolicyRows,
@@ -607,7 +607,7 @@ def search_game_outcome(
 @torch.no_grad()
 def collect_search_targets(
     settings: SearchExit,
-    learner: Learner[ScenePolicy],
+    learner: Learner[Policy],
     rng: np.random.Generator,
     *,
     seed: int,
@@ -829,8 +829,8 @@ def collect_search_targets(
 
 def search_exit_step(
     settings: SearchExit,
-    learner: Learner[ScenePolicy],
-    ema: ScenePolicy | None,
+    learner: Learner[Policy],
+    ema: Policy | None,
     counts: Counts,
     rng: np.random.Generator,
     *,

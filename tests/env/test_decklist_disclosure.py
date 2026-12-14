@@ -17,7 +17,6 @@ from manabot.env.observation import (
     encode_policy_batch,
 )
 from manabot.infra.config import MatchConfig, ModelConfig, ObservationConfig
-from manabot.managym.experience_projection import serialize_observation
 from manabot.policy.prepare import Prepared
 from manabot.semantic.text_observation import capture_text_decision
 from manabot.sim.registration import (
@@ -27,6 +26,7 @@ from manabot.sim.registration import (
 from manabot.verify.text_observation import keep_opening_hands
 import managym
 from managym.disclosure import DecklistDisclosure, DecklistSampling
+from managym.experience_projection import serialize_observation
 from tests.fixtures.observation_rows import observation_arrays
 
 

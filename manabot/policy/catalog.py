@@ -1,21 +1,9 @@
 """Host lookup tables for encoding the running catalog and binding stored policies."""
 
-from collections.abc import Sequence
 from dataclasses import dataclass
-from itertools import count
 
 import numpy as np
 
-from manabot.env.observation import ObservationSpace
-from manabot.env.shared_effects import NUMBER_TOKEN_KINDS
-from manabot.infra.config import ModelConfig
-from manabot.policy.prepare import (
-    Layout,
-    RecordNamespace,
-    Tables,
-    object_ownership,
-    record_key,
-)
 from manabot.semantic.learning import (
     FROZEN_VOCABULARY_LABELS,
     BoundSemanticPack,
@@ -27,10 +15,8 @@ import managym
 def bind_policy_catalog(pack_key: str) -> BoundSemanticPack:
     """Bind the engine's catalog to the world pool's native descriptor.
 
-    A policy names its vocabulary (``ModelConfig.world``) with an accepted
-    label; every label binds the world's one catalog, whose pool descriptor
-    supplies the transport IDs and content digest the engine's catalog must
-    match before any IDs reach the encoder.
+    The pool supplies transport IDs and the digest the catalog must match
+    before any IDs reach the encoder.
     """
     if pack_key not in FROZEN_VOCABULARY_LABELS:
         raise ValueError(f"unsupported policy semantic pack: {pack_key}")
@@ -56,71 +42,14 @@ def bind_policy_catalog(pack_key: str) -> BoundSemanticPack:
 
 
 @dataclass(frozen=True)
-class _RecordTables:
-    """Token-embedding rows of record ids: `names` by (namespace, value),
-    `tokens` by (kind, value) over card tokens and appended ones, `numbers` by
-    numeric token kind. `size` is the embedding's row count."""
-
-    names: dict[tuple[int, int], int]
-    tokens: dict[tuple[int, int], int]
-    numbers: dict[int, int]
-    size: int
-
-
-def _record_tables(
-    vocabulary: dict[tuple[int, int], int], *, decision_memory: bool
-) -> _RecordTables:
-    """Append runtime tokens and independent name rows after the card tokens.
-
-    Record aliases share their program token's row, including granted and
-    printed keywords.
-    """
-    tokens = dict(vocabulary)
-    names: dict[tuple[int, int], int] = {}
-    rows = count(len(vocabulary) + 1)  # Row zero is padding.
-
-    def add_name(namespace: RecordNamespace, name: str, value: int, row: int) -> None:
-        key = (int(namespace), value)
-        if key in names:
-            raise ValueError(f"record name {name!r} shares an id with another")
-        names[key] = row
-
-    for kind, _, value in managym.runtime_tokens():
-        if (kind, value) not in tokens:
-            tokens[kind, value] = next(rows)
-    for space, name, value, kind, token in managym.record_vocabulary():
-        if kind is None or token is None:
-            row = next(rows)
-        else:
-            row = tokens[kind, token]
-        add_name(RecordNamespace[space.upper()], name, value, row)
-    if decision_memory:
-        for name, value in managym.decision_memory_names():
-            add_name(RecordNamespace.TOKEN, name, value, next(rows))
-    numbers = {kind: next(rows) for kind in NUMBER_TOKEN_KINDS}
-    return _RecordTables(names, tokens, numbers, next(rows))
-
-
-def _sorted_keys(
-    table: dict[tuple[int, int], int],
-) -> tuple[np.ndarray, np.ndarray]:
-    pairs = np.array(list(table), dtype=np.int64)
-    keys = record_key(pairs[:, 0], pairs[:, 1])
-    order = keys.argsort()
-    return keys[order], np.asarray(list(table.values()))[order]
-
-
-@dataclass(frozen=True)
 class CatalogTables:
     buffers: dict[str, np.ndarray]
     vocabulary: tuple[tuple[int, int], ...]
     embedding_rows: int
 
 
-def catalog_tables(
-    pack_key: str, *, records: bool, decision_memory: bool
-) -> CatalogTables:
-    pack = bind_policy_catalog(pack_key)
+def catalog_tables() -> CatalogTables:
+    pack = bind_policy_catalog(managym.WORLD_SETUP)
     catalog = pack.catalog
     pairs = list(
         zip(map(int, catalog.token_kind), map(int, catalog.token_value), strict=True)
@@ -157,10 +86,6 @@ def catalog_tables(
     rows = [definition_tokens(row) for row in range(pack.definition_count)]
     width = max(map(len, rows))
 
-    tables = (
-        _record_tables(vocabulary, decision_memory=decision_memory) if records else None
-    )
-    # Appended record rows follow the card tokens, whose rows are unchanged.
     buffers = {
         "tokens": np.asarray(
             [row + [0] * (width - len(row)) for row in rows], dtype=np.int64
@@ -172,95 +97,8 @@ def catalog_tables(
     for definition, row in pack.definition_row_by_card_def_id.items():
         lookup[definition + 1] = row + 1
     buffers["definition_rows"] = lookup
-    if tables is not None:
-        for prefix, table in (
-            ("record_name", tables.names),
-            ("record_token", tables.tokens),
-        ):
-            buffers[f"{prefix}_keys"], buffers[f"{prefix}_rows"] = _sorted_keys(table)
-        buffers["record_number_rows"] = np.asarray(
-            [tables.numbers.get(kind, 0) for kind in range(max(tables.numbers) + 1)]
-        )
     return CatalogTables(
         buffers,
         tuple(sorted(vocabulary)),
-        tables.size if tables else len(vocabulary) + 1,
-    )
-
-
-def name_definitions(candidates: Sequence[managym.NameCandidate]) -> np.ndarray:
-    """One-based definition joins for the unique public names. Zero denotes absence."""
-    if not candidates or len({candidate.name for candidate in candidates}) != len(
-        candidates
-    ):
-        raise ValueError("naming vocabulary must be nonempty and unique")
-    return np.asarray(
-        [0]
-        + [
-            candidate.definition + 1 if candidate.definition is not None else 0
-            for candidate in candidates
-        ],
-        dtype=np.int64,
-    )
-
-
-def name_buffers(definitions: np.ndarray | None) -> dict[str, np.ndarray]:
-    """Current naming joins for admission when the encoder learns no name rows."""
-    names = name_definitions(managym.naming_catalog())
-    buffers = {"name_candidates.definitions": names}
-    if definitions is not None:
-        buffers["name_candidates.program_rows"] = definitions[names]
-    return buffers
-
-
-@dataclass(frozen=True)
-class PolicyBuffers:
-    """Fresh lookup arrays before a backend registers them as model buffers."""
-
-    catalog: CatalogTables | None
-    definitions: np.ndarray
-    program_rows: np.ndarray | None
-    ownership: np.ndarray
-
-    @property
-    def token_rows(self) -> int:
-        return self.catalog.embedding_rows if self.catalog is not None else 0
-
-    def preparation_tables(self, layout: Layout) -> Tables:
-        buffers = {
-            "_is_agent_template": self.ownership,
-            "name_candidates.definitions": self.definitions,
-        }
-        if self.catalog is not None:
-            buffers.update(
-                {
-                    f"semantic_cards.{name}": value
-                    for name, value in self.catalog.buffers.items()
-                }
-            )
-        if self.program_rows is not None:
-            buffers["name_candidates.program_rows"] = self.program_rows
-        return Tables.from_buffers(buffers, layout)
-
-
-def fresh_policy_tables(space: ObservationSpace, model: ModelConfig) -> PolicyBuffers:
-    catalog = (
-        catalog_tables(
-            model.world,
-            records=model.catalog_records(),
-            decision_memory=bool(space.config.max_decision_records),
-        )
-        if model.world is not None
-        else None
-    )
-    definitions = name_definitions(managym.naming_catalog())
-    return PolicyBuffers(
-        catalog,
-        definitions,
-        catalog.buffers["definition_rows"][definitions]
-        if catalog is not None
-        else None,
-        object_ownership(
-            space.config.max_cards_per_player, space.config.max_permanents_per_player
-        )[None],
+        len(vocabulary) + 1,
     )

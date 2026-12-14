@@ -5,7 +5,7 @@ import json
 
 import torch
 
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choose, pay
 from manabot.verify.text_observation import priority_root
@@ -98,7 +98,7 @@ def test_biogenic_upgrade_keeps_unequal_shares_by_slot_when_copy_retargets() -> 
     }
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(609)
-        policy = ScenePolicy(32, 4, depth=1).eval()
+        policy = Policy(32, 4, depth=1).eval()
         enable_messages(policy)
     prepared = policy.prepare(first)
     logits, value = policy(prepared)
@@ -169,9 +169,9 @@ def test_biogenic_upgrade_keeps_unequal_shares_by_slot_when_copy_retargets() -> 
         replace(p, edge_literal=torch.zeros_like(p.edge_literal)) for p in (left, right)
     ]
     programs = policy.encode_programs(left.programs)
-    a, b = policy.encode_scenes([left, right], programs)
+    a, b = policy.encode_boards([left, right], programs)
     assert not torch.allclose(a.nodes, b.nodes)
-    a_blank, b_blank = policy.encode_scenes(amounts_blank, programs)
+    a_blank, b_blank = policy.encode_boards(amounts_blank, programs)
     torch.testing.assert_close(a_blank.nodes, b_blank.nodes)
 
 

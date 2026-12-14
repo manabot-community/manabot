@@ -5,8 +5,8 @@ import pytest
 import torch
 
 from manabot.backends.torch.arrays import on_device
+from manabot.backends.torch.policy import Policy
 from manabot.backends.torch.runtime import scoped
-from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.policy.prepare import reference_distribution
 from manabot.policy.rows import PolicyRows, PolicySpace
 from manabot.verify.choice_corpus import action_inputs, reverse_offers
@@ -39,7 +39,7 @@ def test_native_attack_choice_can_learn_either_preference(
 ) -> None:
     with scoped(1, "float32", "cpu"), torch.random.fork_rng(devices=[]):
         torch.manual_seed(0)
-        agent = ScenePolicy(16, 2, depth=1)
+        agent = Policy(16, 2, depth=1)
         # Copy the entire answer (target and literal) while keeping distinct
         # declaration metadata. Only the graph can distinguish the logits.
         packed = attack_rows.inputs[0].batch

@@ -21,6 +21,7 @@ from manabot.backends.torch.collection import (
     CollectionSession as TorchCollectionSession,
 )
 from manabot.backends.torch.learner import Learner, gradient_step, set_learning_rate
+from manabot.backends.torch.policy import Inference, Policy
 from manabot.backends.torch.rl import (
     NumericalError,
     check_behavior,
@@ -30,7 +31,6 @@ from manabot.backends.torch.rl import (
     selected_moves,
 )
 import manabot.backends.torch.rollout as torch_rollout
-from manabot.backends.torch.scene_policy import Inference, ScenePolicy
 from manabot.env.decision_settings import DecisionSettings
 from manabot.env.match import Match, Reward
 from manabot.infra.config import (
@@ -422,7 +422,7 @@ def test_max_module_relative_delta_flags_a_single_module_jump() -> None:
 
 def test_critic_readout_norm_excludes_the_shared_board() -> None:
     torch.manual_seed(252)
-    agent = ScenePolicy(16, 2, depth=1).to(DEVICE)
+    agent = Policy(16, 2, depth=1).to(DEVICE)
     env = priority_root(("Lightning Bolt",), ("Mountain",))
     obs = on_device(
         agent.prepare(agent.observation_space.encode(env)), torch.device(DEVICE)
@@ -455,7 +455,7 @@ def test_critic_readout_norm_excludes_the_shared_board() -> None:
     assert value["gradient_norm_critic_readout"] > 0
 
 
-class ExtremeAgent(ScenePolicy):
+class ExtremeAgent(Policy):
     def forward_distribution(
         self, obs: Prepared[Tensor], *, inference: Inference | None = None
     ) -> tuple[Tensor, Tensor]:
@@ -764,10 +764,10 @@ def _small_rollout(
     opponent_mode: Literal["self", "random"] = "self",
     num_envs: int = 2,
     transitions: int = 6,
-) -> tuple[ScenePolicy, object]:
+) -> tuple[Policy, object]:
     torch.manual_seed(seed)
     space = PolicySpace()
-    agent = ScenePolicy(16, 2, depth=1, space=space).to(DEVICE)
+    agent = Policy(16, 2, depth=1, space=space).to(DEVICE)
     collector = open_collector(
         space,
         Match(MatchConfig()),
@@ -826,7 +826,7 @@ def test_behavior_log_ratio_tracks_clean_perturbed_gated_and_two_epoch(
 
     def _run(
         *,
-        bootstrap: ScenePolicy | None,
+        bootstrap: Policy | None,
         epochs: int = 2,
         execution_rows: int | None = None,
         empty: bool = False,
@@ -894,7 +894,7 @@ def test_behavior_log_ratio_tracks_clean_perturbed_gated_and_two_epoch(
 
     # 5. Suppress the least likely legal offer in each row before step 1.
     # This changes the distribution on any row with multiple choices.
-    class PerturbedPolicy(ScenePolicy):
+    class PerturbedPolicy(Policy):
         def forward_distribution(self, obs: Prepared[Tensor]) -> tuple[Tensor, Tensor]:
             logits, values = super().forward_distribution(obs)
             least_likely = logits.masked_fill(~obs.legal, torch.inf).argmin(

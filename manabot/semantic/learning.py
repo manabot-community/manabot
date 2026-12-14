@@ -24,9 +24,7 @@ ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_SCHEMA_PATH = ROOT / "content/semantic/current/learning_schema.json"
 SCHEMA_VERSION = 10
 
-# Labels accepted on read for a policy's semantic vocabulary
-# (``ModelConfig.world``). There is one vocabulary, the world's catalog, and
-# every label binds it; fresh recipes write ``"world"``. The authored setup
+# Every accepted label binds the world's catalog. The authored setup
 # names are kept byte-for-byte because frozen recipes, regimes, checkpoints and
 # architecture receipts record them. The set never grows.
 FROZEN_VOCABULARY_LABELS = frozenset(

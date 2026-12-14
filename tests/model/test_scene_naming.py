@@ -2,7 +2,7 @@
 
 import torch
 
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choose
 from manabot.verify.text_observation import priority_root
@@ -30,7 +30,7 @@ def name_token(candidate: managym.NameCandidate) -> tuple[int, int]:
 
 
 @torch.no_grad()
-def score(policy: ScenePolicy, scene: _PolicyInput, count: int) -> torch.Tensor:
+def score(policy: Policy, scene: _PolicyInput, count: int) -> torch.Tensor:
     position = policy.prepare(scene)
     assert tuple(position.actions) == tuple(range(count))
     logits, value = policy(position)
@@ -40,7 +40,7 @@ def score(policy: ScenePolicy, scene: _PolicyInput, count: int) -> torch.Tensor:
 
 def name_card(
     env: managym.Env,
-    policy: ScenePolicy,
+    policy: Policy,
     catalog: list[managym.NameCandidate],
     name: str,
     *,
@@ -117,7 +117,7 @@ def test_spyglass_inspects_only_on_its_question_and_keeps_its_name() -> None:
     names = definition_names(env)
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(609)
-        policy = ScenePolicy(32, 4, depth=1).eval()
+        policy = Policy(32, 4, depth=1).eval()
 
     def knows_forest(scene: _PolicyInput) -> bool:
         return hand_counts(env, scene) == {"Forest": 1}
@@ -218,7 +218,7 @@ def test_dispossess_names_an_artifact_before_searching_the_opponent() -> None:
 
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(609)
-        policy = ScenePolicy(32, 4, depth=1).eval()
+        policy = Policy(32, 4, depth=1).eval()
     name_card(env, policy, catalog, "Sol Ring", artifact_only=True)
     search = observe(env)
     assert ask_text(search)[0] == word("variant", "ZoneType::Library")
@@ -251,7 +251,7 @@ def test_equal_rule_printings_keep_distinct_public_names() -> None:
     choose(env, "Sorcerous Spyglass")
     resolve(env)
     catalog = managym.naming_catalog()
-    policy = ScenePolicy(32, 4, depth=1).eval()
+    policy = Policy(32, 4, depth=1).eval()
     candidates = [next(card for card in catalog if card.name == name) for name in names]
     definitions = [card.definition for card in candidates]
     bear, runeclaw = definitions

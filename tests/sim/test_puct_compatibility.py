@@ -10,7 +10,7 @@ import torch
 from manabot.backends.torch.checkpoint import (
     BACKEND as TORCH_BACKEND,
 )
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.env.decision_settings import DecisionSettings
 from manabot.env.match import Match
 from manabot.infra.identity import file_sha256
@@ -30,10 +30,10 @@ from tests.sim.test_local_update import small_match
 from tests.sim.test_mcts import _fresh_engine_and_observation
 
 
-def _constant_agent() -> tuple[ScenePolicy, PolicySpace]:
+def _constant_agent() -> tuple[Policy, PolicySpace]:
     torch.set_num_threads(1)
     space = PolicySpace()
-    agent = ScenePolicy(16, 2, depth=1, space=space)
+    agent = Policy(16, 2, depth=1, space=space)
     with torch.no_grad():
         for parameter in agent.parameters():
             parameter.zero_()

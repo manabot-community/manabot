@@ -7,18 +7,16 @@ import torch
 from manabot.backends.torch.arrays import on_device
 from manabot.backends.torch.collection import CollectionSession
 from manabot.backends.torch.learner import Learner
-from manabot.backends.torch.rl import policy_logs
-from manabot.backends.torch.scene_policy import (
+from manabot.backends.torch.policy import (
     Inference,
-    ScenePolicy,
+    Policy,
     multiplicity_keys,
 )
-from manabot.env.observation import ObservationSpace, column
+from manabot.backends.torch.rl import policy_logs
 from manabot.infra.profiler import Profiler
 from manabot.policy.config import Backbone, Encoder
 from manabot.policy.input import prepare
 from manabot.policy.rows import PackedInputs, PolicyRows
-from manabot.policy.spans import ObservationSelection
 from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choose
 from manabot.verify.text_observation import priority_root, reset_to_first_main
@@ -65,13 +63,10 @@ def test_disclosed_pool_counts_uncertain_locations_once(disclosure: str) -> None
     assert hand_counts(env, scene) == {None: 7}
 
 
-def test_telepathy_reduces_scene_pool_and_preserves_v11_unseen_counts() -> None:
+def test_telepathy_removes_revealed_cards_from_pool() -> None:
     env = priority_root(("Telepathy",), ("Island",))
     viewer = env.current_agent_index()
     names = definition_names(env)
-    space = ObservationSpace()
-    definition = column("decklists", "definition")
-    unseen = column("decklists", "unseen")
 
     def assert_counts(
         expected_hand: dict[str | None, float], expected_pool: dict[str, float]
@@ -84,17 +79,6 @@ def test_telepathy_reduces_scene_pool_and_preserves_v11_unseen_counts() -> None:
             for i, node in enumerate(scene.nodes)
             if object_in(node, "pool") and not columns(scene, i)["viewer_owns"]
         } == expected_pool
-
-        batch = managym.encode_observation_batch([env], space.layout)
-        selection = ObservationSelection.from_batch(space, batch)
-        opponent = selection.project("decklists")[0, 1]
-        # V11 discounts remembered hand minima. Telepathy reveals exact cards
-        # without adding those minima, so the published count stays the same.
-        assert {
-            names[int(row[definition]) - 1]: int(row[unseen])
-            for row in opponent
-            if row[definition]
-        } == {"Island": 20, "Telepathy": 20}
 
     assert_counts({None: 7}, {"Island": 20, "Telepathy": 20})
     choose(env, "(Telepathy)")
@@ -192,7 +176,7 @@ def test_native_stacks_expand_to_same_logits_value_and_gradients(
     # float64: a ReLU input within float32 rounding of its kink would split the
     # two gradients however the catalog's size shifts the initial weights.
     policy = (
-        ScenePolicy(
+        Policy(
             32, 4, depth=2, encoder=encoder, card_frames=card_frames, backbone=backbone
         )
         .eval()
@@ -251,7 +235,7 @@ def test_compiled_cuda_scene_multiplicity(monkeypatch: pytest.MonkeyPatch) -> No
     rows = [PolicyRows((tables.row(0),), 64) for tables in (packed, expanded)]
 
     torch.manual_seed(609)
-    policy = ScenePolicy(
+    policy = Policy(
         64, 4, depth=1, program_depth=1, card_frames=True, backbone="rmsnorm_swiglu"
     )
     enable_messages(policy)

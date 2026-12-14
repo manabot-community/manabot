@@ -15,7 +15,7 @@ from pydantic_core import to_jsonable_python
 
 from manabot.backends.torch import state
 from manabot.infra.config import MatchConfig
-from manabot.scene.checkpoint import training_input
+from manabot.policy.checkpoint import training_input
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import BatchClosure
 from manabot.training.rollout.matchups import Curriculum
@@ -23,7 +23,7 @@ from manabot.training.state.policy_sources import PolicyReferences
 from managym.disclosure import DecklistSampling
 
 if TYPE_CHECKING:
-    from manabot.backends.torch.scene_policy import ScenePolicy
+    from manabot.backends.torch.policy import Policy
     from manabot.training.loops.self_play import SelfPlay
 
 
@@ -102,7 +102,7 @@ def collection_settings(settings: SelfPlay) -> CollectionSettings:
 
 def admitted_setup(
     settings: SelfPlay,
-    agent: ScenePolicy,
+    agent: Policy,
     references: PolicyReferences | None,
 ) -> AdmittedSetup:
     decks = (

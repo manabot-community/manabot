@@ -10,7 +10,7 @@ import pytest
 import torch
 
 from manabot.backends.torch.arrays import on_device
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.env.env import Env
 from manabot.env.match import Match, Reward
 from manabot.infra.config import MatchConfig, RewardConfig
@@ -99,7 +99,7 @@ class TestBatchedSampler:
         )
 
     def test_selects_valid_actions_only(self):
-        agent = ScenePolicy(width=16, depth=1)
+        agent = Policy(width=16, depth=1)
         buffers = self._obs_batch()
         rows = np.arange(8)
         for kwargs in (
@@ -121,7 +121,7 @@ class TestBatchedSampler:
     ) -> None:
         torch.set_num_threads(1)
         torch.manual_seed(17)
-        agent = ScenePolicy(width=16, depth=1)
+        agent = Policy(width=16, depth=1)
         sampler = BatchedSampler(
             agent,
             temperature=temperature,
@@ -179,7 +179,7 @@ class TestVectorDriver:
 
     def test_each_controller_reads_its_own_card_frames(self):
         players = [
-            BatchedSampler(ScenePolicy(width=16, depth=1, card_frames=frames))
+            BatchedSampler(Policy(width=16, depth=1, card_frames=frames))
             for frames in (True, False)
         ]
         games, _ = run_vector_games(
@@ -190,7 +190,7 @@ class TestVectorDriver:
 
     def test_seat_balanced_records(self):
         torch.manual_seed(0)
-        agent = ScenePolicy(width=16, depth=1)
+        agent = Policy(width=16, depth=1)
         sampler = BatchedSampler(agent, seed=1)
         records, stats = run_vector_games(
             sampler,
@@ -211,7 +211,7 @@ class TestPolicyRolloutPlayer:
     def test_plays_and_scores(self):
         torch.manual_seed(0)
         env, obs = make_env(seed=13)
-        agent = ScenePolicy(width=16, depth=1)
+        agent = Policy(width=16, depth=1)
         sampler = BatchedSampler(agent, epsilon=0.2, seed=5)
         player = PolicyRolloutMCPlayer(4, sampler, seed=17, policy_plies=2)
         action = player.act(env, obs)

@@ -2,7 +2,7 @@
 
 import torch
 
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.verify.scene_modes import choose, pay
 from manabot.verify.text_observation import priority_root
 from managym import StackObjectKindEnum
@@ -72,7 +72,7 @@ def test_bolt_bend_retargets_only_the_offered_invoker_activation() -> None:
     assert [target.permanent_id for target in bottom.targets] == [ogre]
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(609)
-        policy = ScenePolicy(32, 4).eval()
+        policy = Policy(32, 4).eval()
         enable_messages(policy)
     prepared = policy.prepare(aimed)
     logits, value = policy(prepared)

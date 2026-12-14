@@ -7,7 +7,7 @@ import pytest
 import torch
 
 from manabot.backends.torch.collection import CollectionSession
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.env.match import Match, Reward
 from manabot.infra.config import RewardConfig
 from manabot.recipes.builders import gray_ogre_match
@@ -21,10 +21,10 @@ from manabot.training.rollout.collection import (
 
 
 @pytest.fixture(scope="module")
-def rollout() -> tuple[RolloutBatch, ScenePolicy]:
+def rollout() -> tuple[RolloutBatch, Policy]:
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(1)
-        policy = ScenePolicy(16, 2, depth=1)
+        policy = Policy(16, 2, depth=1)
         collector = open_collector(
             policy.observation_space,
             Match(gray_ogre_match()),

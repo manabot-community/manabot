@@ -2,7 +2,7 @@
 
 import torch
 
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choose
 from manabot.verify.text_observation import priority_root
@@ -62,7 +62,7 @@ def test_uncharted_voyage_owner_scores_and_places_the_target() -> None:
 
     with torch.random.fork_rng(devices=[]), torch.no_grad():
         torch.manual_seed(609)
-        policy = ScenePolicy(32, 4).eval()
+        policy = Policy(32, 4).eval()
         position = policy.prepare(scene)
         logits, value = policy(position)
     assert logits.shape == (2,) and logits[0] != logits[1] and value.isfinite().all()

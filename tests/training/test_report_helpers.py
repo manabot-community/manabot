@@ -12,7 +12,7 @@ from etude.train.read import read
 import pytest
 
 from experiments.tla_frontier import report
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.policy.config import PolicyConfig
 from manabot.recipes.builders import gray_ogre_self_play
 from manabot.training.loops.self_play import CLOCKS, self_play
@@ -136,7 +136,7 @@ def test_frontier_opens_ml_with_logged_learning_rates() -> None:
 def test_ml_report_plots_every_standing_module_on_log_scale(
     config: PolicyConfig,
 ) -> None:
-    policy = ScenePolicy.from_config(config)
+    policy = Policy.from_config(config)
     modules = {health_module_of(name) for name, _ in policy.named_parameters()}
     log_keys = {
         key

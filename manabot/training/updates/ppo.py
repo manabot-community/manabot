@@ -17,8 +17,8 @@ import torch
 from manabot.backends.torch import rl, rollout
 from manabot.backends.torch.arrays import from_numpy, to_numpy
 from manabot.backends.torch.learner import Learner
+from manabot.backends.torch.policy import Policy
 from manabot.backends.torch.rollout import AdmittedRollout
-from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.policy.prepare import reference_distribution
 from manabot.policy.rows import ACTION_TYPE_DIM
 from manabot.training.learning import Learning
@@ -50,14 +50,14 @@ from manabot.training.updates.targets import BatchTargets, compute_batch_targets
 
 
 def update_iteration(
-    learner: Learner[ScenePolicy],
+    learner: Learner[Policy],
     batch: RolloutBatch,
     learning: Learning,
     progress: float,
     rng: np.random.Generator,
     *,
     iteration: int = 1,
-    bootstrap_agent: ScenePolicy | None = None,
+    bootstrap_agent: Policy | None = None,
     targets: BatchTargets | None = None,
     row_cohorts: np.ndarray | None = None,
 ) -> UpdateDiagnostics:

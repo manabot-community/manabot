@@ -6,12 +6,12 @@ import numpy as np
 import pytest
 
 from manabot.env.observation import ObservationSpace
-from manabot.managym.decision import SemanticContractError
-from manabot.managym.experience import LegacyHeroObservation
-from manabot.managym.experience_projection import decision_surface_view
 from manabot.semantic.text_observation import capture_text_decision, submit_response
 from manabot.verify.text_observation import priority_root
 import managym
+from managym.decision import SemanticContractError
+from managym.experience import LegacyHeroObservation
+from managym.experience_projection import decision_surface_view
 from tests.fixtures.observation_rows import observation_arrays
 
 

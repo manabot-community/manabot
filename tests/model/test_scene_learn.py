@@ -6,7 +6,7 @@ from functools import partial
 import pytest
 import torch
 
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.policy.input import PolicyInput
 from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choose
@@ -136,7 +136,7 @@ def test_pop_quiz_scores_and_executes_discard_retrieval_and_decline(
 
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(609)
-        policy = ScenePolicy(32, 4, depth=1, card_frames=card_frames).eval()
+        policy = Policy(32, 4, depth=1, card_frames=card_frames).eval()
     position = policy.prepare(scene)
     logits, value = policy(position)
     assert logits.shape == (len(raw.action_space.actions),)
@@ -238,7 +238,7 @@ def test_pop_quiz_scores_and_executes_discard_retrieval_and_decline(
 def test_bloodbending_learn_can_read_the_hand_but_neither_sideboard(
     card_frames: bool,
 ) -> None:
-    policy = ScenePolicy(32, 4, depth=1, card_frames=card_frames).eval()
+    policy = Policy(32, 4, depth=1, card_frames=card_frames).eval()
     inputs = []
     for hidden in ("Accumulate Wisdom", "Firebending Lesson"):
         env, caster = first_main(({"It'll Quench Ya!": 1}, {hidden: 1}))

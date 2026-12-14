@@ -3,7 +3,7 @@
 import pytest
 import torch
 
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choices, choose
 from manabot.verify.text_observation import priority_root
@@ -32,7 +32,7 @@ activation_policy = pytest.fixture(scope="module")(seeded_policy)
 
 @torch.no_grad()
 def tap_offers(
-    policy: ScenePolicy,
+    policy: Policy,
     scene: _PolicyInput,
     names: dict[int, str],
     remaining: int,
@@ -67,7 +67,7 @@ def cost_taps(names: dict[int, str], scene: _PolicyInput) -> set[str]:
 
 @torch.no_grad()
 def test_katara_announces_each_payable_x_and_resolves_at_that_size(
-    activation_policy: ScenePolicy,
+    activation_policy: Policy,
 ) -> None:
     katara = "Katara, Water Tribe's Hope"
     payers = ("Gray Ogre", "Hill Giant", katara)
@@ -131,7 +131,7 @@ def test_katara_announces_each_payable_x_and_resolves_at_that_size(
 
 
 def test_rioter_taps_an_ally_and_exiles_the_announced_target(
-    activation_policy: ScenePolicy,
+    activation_policy: Policy,
 ) -> None:
     rioter, ally, ogre = "Boiling Rock Rioter", "Suki, Courageous Rescuer", "Gray Ogre"
     env = priority_root((), (rioter, ally, ogre))
@@ -183,7 +183,7 @@ def test_rioter_taps_an_ally_and_exiles_the_announced_target(
 
 
 def test_harmonized_trio_keeps_paid_taps_and_prepares_brainstorm(
-    activation_policy: ScenePolicy,
+    activation_policy: Policy,
 ) -> None:
     trio = "Harmonized Trio"
     creatures = {"Gray Ogre", "Hill Giant", "Llanowar Elves"}
@@ -251,7 +251,7 @@ def check_discard_receipt(
 )
 @torch.no_grad()
 def test_discard_activation_pays_before_drawing(
-    activation_policy: ScenePolicy, name: str, legendary_only: bool
+    activation_policy: Policy, name: str, legendary_only: bool
 ) -> None:
     legends = {"Mabel, Valley Hero", "Aang, Swift Savior"}
     hand = (*sorted(legends), "Gray Ogre")
@@ -331,7 +331,7 @@ def test_discard_activation_pays_before_drawing(
 
 @torch.no_grad()
 def test_discarded_card_stays_linked_to_thrill_of_possibility(
-    activation_policy: ScenePolicy,
+    activation_policy: Policy,
 ) -> None:
     spell, card = "Thrill of Possibility", "Gray Ogre"
     env = priority_root((spell, card, "Island"), ("Mountain", "Plains"))
@@ -378,7 +378,7 @@ def test_clue_uses_its_card_rules_program_and_pays_before_drawing() -> None:
     source = focused_target(activate)
     clue = scene.nodes[source].definition
     assert clue is not None and definition_names(env)[clue] == "Clue Token"
-    policy = ScenePolicy(32, 4).eval()
+    policy = Policy(32, 4).eval()
     _, rules = policy.vocabulary.catalog.card_rules[clue]
     assert tuple(literal_parts(activate)[0].text) == rules
     position = policy.prepare(scene)
@@ -459,7 +459,7 @@ def test_canyon_crawler_swampcycling_pays_and_offers_its_search() -> None:
     assert columns(scene, source)["zone"] == int(managym.ZoneEnum.HAND) + 1
     definition = scene.nodes[source].definition
     assert definition is not None
-    policy = ScenePolicy(32, 4).eval()
+    policy = Policy(32, 4).eval()
     assert (
         tuple(literal_parts(activate)[0].text)
         in policy.vocabulary.catalog.card_rules[definition]
@@ -531,7 +531,7 @@ def test_kaito_binds_the_optional_target_then_draws_and_discards() -> None:
     assert printing(names, scene, source) == kaito
     body = scene.nodes[about(scene)].programs[0]
     assert ask_text(scene) == body
-    policy = ScenePolicy(32, 4).eval()
+    policy = Policy(32, 4).eval()
     position = policy.prepare(scene)
     logits, value = policy(position)
     assert logits.shape == (3,) and logits.isfinite().all() and value.isfinite()

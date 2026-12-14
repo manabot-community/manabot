@@ -891,11 +891,11 @@ def smoke_checkpoint(path: Path) -> CheckpointRef:
 
     from experiments.eval_throughput import checkpoint_ref
     from manabot.backends.torch.checkpoint import save_policy
-    from manabot.backends.torch.scene_policy import ScenePolicy
+    from manabot.backends.torch.policy import Policy
 
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(738)
-        policy = ScenePolicy(width=16, heads=2, depth=1)
+        policy = Policy(width=16, heads=2, depth=1)
     save_policy(policy, policy.observation_space, path, player_configs=None)
     return checkpoint_ref(path, EXPERIMENT)
 

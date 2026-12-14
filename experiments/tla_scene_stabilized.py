@@ -441,7 +441,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
 
 def report() -> Report:
     return Report(
-        title="Stabilized ScenePolicy on TLA and FDN",
+        title="Stabilized Policy on TLA and FDN",
         summary=(
             "W384l8-p4 led direct TLA play against v11 at 53.32% across both panels. "
             "W256l8-p4 led direct u500 play on FDN at 53.91%. "

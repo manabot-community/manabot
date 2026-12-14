@@ -356,6 +356,7 @@ def decisions() -> DeckSchedule:
 def test_completed_decisions_blend_from_the_exact_stage_boundary(
     decisions: DeckSchedule,
 ) -> None:
+    assert decisions.model_dump()["stages"][-1]["transitions"] is None
     assert DeckSchedule.model_validate_json(decisions.model_dump_json()) == decisions
     for completed, index, ogres in [
         (4, 0, 0),

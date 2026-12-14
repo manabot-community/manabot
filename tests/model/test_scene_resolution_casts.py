@@ -3,7 +3,7 @@
 import pytest
 import torch
 
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choose
 from manabot.verify.text_observation import priority_root, reset_to_first_main
@@ -30,7 +30,7 @@ policy = pytest.fixture(scope="module")(seeded_policy)
 
 
 @torch.no_grad()
-def score(policy: ScenePolicy, scene: _PolicyInput) -> tuple[int, ...]:
+def score(policy: Policy, scene: _PolicyInput) -> tuple[int, ...]:
     prepared = policy.prepare(scene)
     logits, value = policy(prepared)
     assert prepared.actions == tuple(range(len(offer_edges(scene))))
@@ -42,7 +42,7 @@ def score(policy: ScenePolicy, scene: _PolicyInput) -> tuple[int, ...]:
 
 def pay_and_stack(
     env: managym.Env,
-    policy: ScenePolicy,
+    policy: Policy,
     price: list[tuple[int, int]],
     name: str,
     paid: int,
@@ -69,7 +69,7 @@ def enter_combat(env: managym.Env) -> None:
         choose(env, "Pass priority")
 
 
-def test_chandra_scores_paid_exile_cast_or_damage(policy: ScenePolicy) -> None:
+def test_chandra_scores_paid_exile_cast_or_damage(policy: Policy) -> None:
     chandra, ogre = "Chandra, Torch of Defiance", "Gray Ogre"
     env = managym.Env(seed=23, skip_trivial=False)
     deck = {chandra: 1, ogre: 40, "Mountain": 3}
@@ -126,7 +126,7 @@ def test_chandra_scores_paid_exile_cast_or_damage(policy: ScenePolicy) -> None:
 
 
 def test_bilbo_scores_reduced_adventure_and_retains_exile_replacement(
-    policy: ScenePolicy,
+    policy: Policy,
 ) -> None:
     bilbo, smaug, ogre = (
         "Bilbo, Thief in the Night",
@@ -196,7 +196,7 @@ def test_bilbo_scores_reduced_adventure_and_retains_exile_replacement(
 
 
 def test_rioter_scores_only_the_ally_linked_to_the_attacker(
-    policy: ScenePolicy,
+    policy: Policy,
 ) -> None:
     rioter, ty_lee, suki = (
         "Boiling Rock Rioter",

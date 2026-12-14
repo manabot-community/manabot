@@ -283,7 +283,7 @@ def test_batch_observer_aborts_before_the_next_provider_call(
 
 
 def test_real_prepared_likelihood_matches_scalar_reference(monkeypatch) -> None:
-    from manabot.backends.torch.scene_policy import ScenePolicy
+    from manabot.backends.torch.policy import Policy
     from manabot.policy.rows import PolicySpace
 
     root = managym.Env(seed=157)
@@ -299,7 +299,7 @@ def test_real_prepared_likelihood_matches_scalar_reference(monkeypatch) -> None:
     likelihood.counterfactual_seed = 907
     likelihood.obs_space = PolicySpace()
     torch.manual_seed(19)
-    likelihood.agent = ScenePolicy(16, 2, depth=1, space=likelihood.obs_space).eval()
+    likelihood.agent = Policy(16, 2, depth=1, space=likelihood.obs_space).eval()
     likelihood.inference = likelihood.agent.open_inference()
     progress = []
     likelihood.batch_observer = progress.append

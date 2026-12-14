@@ -7,7 +7,7 @@ import torch
 from torch import Tensor
 
 from experiments.scene_mode_binding import examples, shuffle_scene
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.policy.config import Encoder
 from manabot.policy.input import PolicyInput
 from manabot.policy.readings import input_width
@@ -39,18 +39,18 @@ from tests.fixtures.scene_nodes import (
 
 
 @pytest.fixture(scope="module", params=["gru", "transformer"])
-def policy(request: pytest.FixtureRequest) -> ScenePolicy:
+def policy(request: pytest.FixtureRequest) -> Policy:
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(609)
         encoder: Encoder = request.param
-        model = ScenePolicy(32, 4, encoder=encoder).eval()
+        model = Policy(32, 4, encoder=encoder).eval()
         enable_messages(model)
         return model
 
 
 @pytest.mark.parametrize("spell", [AZULA, EPIPHANY], ids=lambda spell: spell.name)
 def test_swapping_targets_exchanges_their_printed_instructions(
-    policy: ScenePolicy, spell: ModalSpell
+    policy: Policy, spell: ModalSpell
 ) -> None:
     creatures = ("Gray Ogre", "Hill Giant")
     env = priority_root(
@@ -104,7 +104,7 @@ def test_swapping_targets_exchanges_their_printed_instructions(
     first, second = left.edge_source[bindings[0]]
     assert first == second
     nodes = [
-        policy.encode_scenes([p], policy.encode_programs(p.programs))[0].nodes
+        policy.encode_boards([p], policy.encode_programs(p.programs))[0].nodes
         for p in ends
     ]
     for node in [first, *targets]:
@@ -121,12 +121,12 @@ def test_swapping_targets_exchanges_their_printed_instructions(
     for p in ends:
         programs = policy.encode_programs(p.programs)
         blank = replace(p, edge_span=torch.full_like(p.edge_span, 0))
-        controls.append(policy.encode_scenes([blank], programs)[0].nodes)
+        controls.append(policy.encode_boards([blank], programs)[0].nodes)
     torch.testing.assert_close(*controls)
 
 
 def test_probe_labels_follow_the_first_mode_after_permutation(
-    policy: ScenePolicy,
+    policy: Policy,
 ) -> None:
     target_role = policy.vocabulary.catalog.words[word("variant", "Edge::Answers")]
 
@@ -199,7 +199,7 @@ def test_priority_prompt_names_the_spell_that_would_resolve() -> None:
 
 
 def test_non_asking_bumi_trigger_reaches_counter_or_pass_under_a_second_spell(
-    policy: ScenePolicy,
+    policy: Policy,
 ) -> None:
     # Two resolved Lessons make all three branches legal on the same board.
     bumi = "Bumi, King of Three Trials"
@@ -342,7 +342,7 @@ def test_fact_or_fiction_shows_both_piles_to_the_splitter_and_chooser() -> None:
     assert env.observation_for_player(caster).agent.zone_counts[hand] == before + 3
 
 
-def test_chooser_reads_pile_members_only_when_revealed(policy: ScenePolicy) -> None:
+def test_chooser_reads_pile_members_only_when_revealed(policy: Policy) -> None:
     env = priority_root(
         ("Curator of Destinies", "Gray Ogre", "Lightning Bolt"), ("Island",) * 6
     )

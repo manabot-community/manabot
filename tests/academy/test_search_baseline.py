@@ -12,7 +12,7 @@ import pytest
 from manabot.backends import inference
 from manabot.backends.inference import mlx_available
 from manabot.backends.torch import policy as torch_policy
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.sim.policy_provider import (
     BaselineFactory,
     BaselineSession,
@@ -126,7 +126,7 @@ def test_baseline_session_reuses_card_rules_across_decisions(
     assert session.runner_identity.endswith(":cpu:float32")
     assert session.evaluator is not None
     agent = session.evaluator.policy
-    assert isinstance(agent, ScenePolicy)
+    assert isinstance(agent, Policy)
     env = managym.Env(seed=3, skip_trivial=True)
     env.reset(
         [

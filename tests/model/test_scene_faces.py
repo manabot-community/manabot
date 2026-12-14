@@ -6,8 +6,7 @@ import json
 import pytest
 import torch
 
-from manabot.backends.torch.scene_policy import ScenePolicy
-from manabot.env.observation import ObservationSpace, column
+from manabot.backends.torch.policy import Policy
 from manabot.policy.input import PolicyInput
 from manabot.semantic.learning import TOKEN_KINDS
 from manabot.semantic.text_observation import capture_text_decision
@@ -16,7 +15,6 @@ from manabot.verify.text_observation import priority_root, reset_to_first_main
 import managym
 from managym._managym import _policy_input as observe, _PolicyInput
 from managym.experience_projection import definition_names
-from tests.fixtures.observation_rows import observation_arrays
 from tests.fixtures.scene_nodes import (
     about,
     answer,
@@ -77,7 +75,6 @@ def test_disturb_mana_value_at_target_payment_and_stack() -> None:
         assert frame["stack_depth"] == depth
         assert frame["is_enchantment"] == 1
 
-    space = ObservationSpace()
     for viewer in (0, 1):
         observation = env.observation_for_player(viewer)
         [spell] = observation.stack_objects
@@ -85,10 +82,6 @@ def test_disturb_mana_value_at_target_payment_and_stack() -> None:
         assert spell.characteristics.name == "Drogskol Armaments"
         assert spell.characteristics.mana_cost.mana_value == 0
         assert spell.effective_mana_value == 2
-        row = observation_arrays(space, observation)["stack"][0]
-        assert row[column("stack", "mana_value")] == 0.0
-        assert row[column("stack", "effective_mana_value")] == pytest.approx(0.2)
-
         wire = observation.toJSON()
         data = json.loads(wire)
         [entry] = data["stack_objects"]
@@ -116,7 +109,7 @@ def test_disturb_mana_value_at_target_payment_and_stack() -> None:
             choose(env, "Pass priority")
 
 
-def test_cascade_offers_both_faces_of_regent_and_declining(policy: ScenePolicy) -> None:
+def test_cascade_offers_both_faces_of_regent_and_declining(policy: Policy) -> None:
     # Regent is the only nonland in the library cheaper than Torrent.
     env = priority_root(("Volcanic Torrent", "Scavenger Regent"), ("Mountain",) * 5)
     actor = env.current_agent_index()
@@ -198,7 +191,7 @@ def test_cascade_offers_both_faces_of_regent_and_declining(policy: ScenePolicy) 
 
 
 @torch.no_grad()
-def test_yue_scores_private_hand_casts_and_decline(policy: ScenePolicy) -> None:
+def test_yue_scores_private_hand_casts_and_decline(policy: Policy) -> None:
     yue = "Yue, the Moon Spirit"
     hand = {"Lightning Strike", "Opt", "Gray Ogre"}
     env = priority_root(
@@ -276,7 +269,7 @@ def test_yue_scores_private_hand_casts_and_decline(policy: ScenePolicy) -> None:
 
 
 @torch.no_grad()
-def test_solstice_scores_public_omen_and_return_to_hand(policy: ScenePolicy) -> None:
+def test_solstice_scores_public_omen_and_return_to_hand(policy: Policy) -> None:
     solstice, dragon, ogre = "Solstice Revelations", "Twinmaw Stormbrood", "Gray Ogre"
     env = managym.Env(seed=23, skip_trivial=False)
     deck = {solstice: 1, dragon: 20, "Mountain": 20, ogre: 1}
@@ -354,7 +347,7 @@ def test_solstice_scores_public_omen_and_return_to_hand(policy: ScenePolicy) -> 
 
 @torch.no_grad()
 def test_etali_scores_remaining_exile_casts_after_charring_bite(
-    policy: ScenePolicy,
+    policy: Policy,
 ) -> None:
     etali, dragon, ogre = "Etali, Primal Storm", "Twinmaw Stormbrood", "Gray Ogre"
     env = managym.Env(seed=23, skip_trivial=False)
@@ -452,7 +445,7 @@ def test_etali_scores_remaining_exile_casts_after_charring_bite(
 
 @torch.no_grad()
 def test_planetarium_scores_private_top_and_uses_cast_once_per_turn(
-    policy: ScenePolicy,
+    policy: Policy,
 ) -> None:
     planetarium = "Planetarium of Wan Shi Tong"
     env = managym.Env(seed=23, skip_trivial=False)
@@ -563,7 +556,7 @@ def test_planetarium_scores_private_top_and_uses_cast_once_per_turn(
 
 
 def test_paid_omen_announces_x_and_applies_it_on_resolution(
-    policy: ScenePolicy,
+    policy: Policy,
 ) -> None:
     env = priority_root(
         ("Scavenger Regent",),
@@ -611,7 +604,7 @@ def test_paid_omen_announces_x_and_applies_it_on_resolution(
 
 
 def test_spew_flame_binds_its_target_and_returns_smaug_as_a_cast_offer(
-    policy: ScenePolicy,
+    policy: Policy,
 ) -> None:
     env = priority_root(
         ("Smaug, the Great Calamity",),
@@ -682,7 +675,7 @@ def test_spew_flame_binds_its_target_and_returns_smaug_as_a_cast_offer(
 
 
 def test_modal_creature_faces_with_empty_spell_text_score_differently(
-    policy: ScenePolicy,
+    policy: Policy,
 ) -> None:
     env = priority_root(
         ("Monica Rambeau",), ("Plains",) * 4 + ("Mountain",), mana_floats="all"

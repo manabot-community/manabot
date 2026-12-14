@@ -29,11 +29,14 @@ from manabot.infra.config import MatchConfig
 from manabot.infra.identity import file_sha256
 from manabot.infra.profiler import ForwardMetrics, Profiler
 from manabot.model.world import validate_setup_binding
-from manabot.policy.checkpoint import UnsupportedPolicy, read_metadata
+from manabot.policy.checkpoint import (
+    UnsupportedPolicy,
+    read_metadata,
+    read_policy_checkpoint,
+)
 from manabot.policy.inference import Evaluator, InferenceExecution
 from manabot.policy.prepare import Prepared
 from manabot.policy.rows import PolicyRows, PolicySpace
-from manabot.scene.checkpoint import read_policy_checkpoint
 from manabot.sim.agent import GameChoice
 from manabot.sim.anchors import RandomMatchupPlayer, ScriptedGreedyPlayer
 from manabot.sim.heuristic import HeuristicPlayer, require_heuristic_version

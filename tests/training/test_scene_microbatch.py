@@ -13,13 +13,13 @@ import torch
 from manabot.backends.torch.checkpoint import TorchBackend
 from manabot.backends.torch.collection import CollectionSession
 from manabot.backends.torch.learner import Learner, execution_spans
-from manabot.backends.torch.rollout import AdmittedRollout
-from manabot.backends.torch.scene_policy import (
+from manabot.backends.torch.policy import (
+    BoardBlock,
     Edges,
-    SceneBlock,
-    ScenePolicy,
+    Policy,
     _index_add,
 )
+from manabot.backends.torch.rollout import AdmittedRollout
 from manabot.env.match import Match, Reward
 from manabot.infra.config import RewardConfig
 from manabot.policy.config import PolicyConfig
@@ -43,10 +43,10 @@ def float32_cpu() -> Iterator[None]:
         yield
 
 
-def scene_batch(streams: int, horizon: int) -> tuple[ScenePolicy, RolloutBatch]:
+def scene_batch(streams: int, horizon: int) -> tuple[Policy, RolloutBatch]:
     torch.manual_seed(609)
     space = PolicySpace()
-    agent = ScenePolicy(16, 2, depth=2, space=space)
+    agent = Policy(16, 2, depth=2, space=space)
     collector = open_collector(
         space,
         Match(),
@@ -91,7 +91,7 @@ def test_rows_without_graphs_keep_fixed_row_chunks(count: int) -> None:
 @pytest.mark.parametrize("limit", ["execution_nodes", "execution_edges"])
 def test_learner_rejects_empty_graph_limits(limit: str) -> None:
     with pytest.raises(ValueError, match="graph limits"):
-        Learner(ScenePolicy(16, 2, depth=1), "cpu", minibatch_rows=1, **{limit: 0})
+        Learner(Policy(16, 2, depth=1), "cpu", minibatch_rows=1, **{limit: 0})
 
 
 @pytest.mark.parametrize("limit", ["execution_nodes", "execution_edges"])
@@ -163,7 +163,7 @@ def test_split_update_matches_unsplit_update(
 
 
 @contextmanager
-def saved_activations(learner: Learner[ScenePolicy]) -> Iterator[list[int]]:
+def saved_activations(learner: Learner[Policy]) -> Iterator[list[int]]:
     """Bytes autograd saves for each backward pass, excluding parameters."""
     parameters = {p.untyped_storage().data_ptr() for p in learner.agent.parameters()}
     passes: list[int] = []
@@ -243,7 +243,7 @@ def test_index_add_matches_native() -> None:
 def test_scene_block_retains_only_compact_edge_activations() -> None:
     torch.manual_seed(1)
     width, nodes, edges = 16, 7, 23
-    block = SceneBlock(PolicyConfig(width, 2, depth=1))
+    block = BoardBlock(PolicyConfig(width, 2, depth=1))
     inputs = Edges(
         torch.randint(nodes, (edges,)),
         torch.randint(nodes, (edges,)),

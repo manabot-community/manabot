@@ -13,7 +13,7 @@ import numpy as np
 from manabot.backends.torch.arrays import on_device, to_numpy
 from manabot.backends.torch.checkpoint import BACKEND
 from manabot.backends.torch.placement import torch_forward_context
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.env.match import Match, Reward
 from manabot.eval.agent_loader import validate_eval_precision
 from manabot.eval.credit_assignment_probe import (
@@ -51,7 +51,7 @@ import managym
 class ProbeInference:
     """Reuse fixed card-rule vectors across probe decisions."""
 
-    def __init__(self, agent: ScenePolicy) -> None:
+    def __init__(self, agent: Policy) -> None:
         self._agent = agent
         self.observation_space = agent.observation_space
         self._inference = agent.open_inference()
@@ -155,7 +155,7 @@ def probe_games(
 
 
 def replay_batch(
-    agent: ScenePolicy,
+    agent: Policy,
     probe: ProbePolicy,
     source: UniformDecks,
     numerics: CollectionSession,

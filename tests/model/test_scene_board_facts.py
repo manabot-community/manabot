@@ -4,7 +4,7 @@ import torch
 
 from manabot.backends.torch.arrays import on_device
 from manabot.backends.torch.checkpoint import BACKEND
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.policy.prepare import Prepared
 from manabot.policy.rows import PolicyRows
 from manabot.verify.scene_modes import choices, choose
@@ -373,7 +373,7 @@ def test_scene_scores_mayhem_for_the_discarded_copy() -> None:
                 if [fact] in scene.nodes[i].programs
             } == history
 
-        policy = ScenePolicy(16, 2, depth=1, card_frames=card_frames).eval()
+        policy = Policy(16, 2, depth=1, card_frames=card_frames).eval()
         rows = PolicyRows.from_input(
             scene, policy.observation_space.settings.max_actions
         )
@@ -423,7 +423,7 @@ def test_scene_binds_entry_controller_after_control_changes() -> None:
         assert entry.source == ogre
         assert not columns(scene, entry.target)["is_viewer"]
 
-        policy = ScenePolicy(16, 2, depth=1, card_frames=card_frames).eval()
+        policy = Policy(16, 2, depth=1, card_frames=card_frames).eval()
         rows = PolicyRows.from_input(
             scene, policy.observation_space.settings.max_actions
         )
@@ -488,7 +488,7 @@ def test_scene_policy_reads_drawn_this_turn_in_both_card_layouts() -> None:
             sum(node.count for index, node in cards.items() if index not in marked) == 1
         )
 
-        policy = ScenePolicy(16, 2, depth=1, card_frames=card_frames).eval()
+        policy = Policy(16, 2, depth=1, card_frames=card_frames).eval()
         rows = PolicyRows.from_input(
             scene, policy.observation_space.settings.max_actions
         )

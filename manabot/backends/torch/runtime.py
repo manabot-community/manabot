@@ -12,15 +12,13 @@ from contextlib import contextmanager
 import torch
 
 from manabot.backends.torch import state
-from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.policy import Policy
 from manabot.backends.torch.precision import apply_matmul_precision
-from manabot.backends.torch.scene_policy import ScenePolicy
-from manabot.env.observation import FACT_KINDS, ObservationSpace
-from manabot.infra.config import ModelConfig
-from manabot.policy.checkpoint import memory_parameter, pretrained_memory_branch
+from manabot.policy.checkpoint import (
+    PolicyCheckpoint,
+)
 from manabot.policy.config import PolicyConfig
 from manabot.policy.rows import PolicySpace
-from manabot.scene.checkpoint import SceneCheckpoint
 from manabot.training.learning import Precision
 from manabot.training.mps import mps_torch_error
 
@@ -50,62 +48,20 @@ def threads() -> int:
 
 
 def create_policy(
-    space: ObservationSpace,
-    config: ModelConfig,
-    *,
-    pretrained: ActorCritic | None = None,
-) -> ActorCritic:
-    """Construct float32 master weights. Collection and learning scope autocast."""
-    model = ActorCritic(
-        space,
-        config,
-        readings=pretrained.readings if pretrained is not None else None,
-        fact_kinds=(
-            FACT_KINDS
-            if pretrained is None
-            else pretrained.facts.kind.num_embeddings - 1
-        ),
-    )
-    if pretrained is not None:
-        weights = pretrained.state_dict()
-        if any(not torch.isfinite(v).all() for v in weights.values()):
-            raise ValueError("pretrained policy contains nonfinite tensors")
-        cards = pretrained.semantic_cards
-        if cards is not None and model.semantic_cards is not None:
-            model.semantic_cards.resize_token_table(
-                cards.token_embedding.num_embeddings, cards.tokens.shape
-            )
-        load_pretrained(model, weights, pretrained.config)
-    return model
-
-
-def create_scene_policy(
     space: PolicySpace,
     config: PolicyConfig,
     *,
-    pretrained: SceneCheckpoint | None = None,
-) -> ScenePolicy:
+    pretrained: PolicyCheckpoint | None = None,
+) -> Policy:
     if pretrained is not None:
         pretrained.require_model(config)
         if pretrained.space != space:
-            raise ValueError("pretrained Scene policy has another observation config")
-    agent = ScenePolicy.from_config(config, space=space)
+            raise ValueError("pretrained policy has another observation config")
+    agent = Policy.from_config(config, space=space)
     if pretrained is not None:
         state.load_policy_arrays(agent, pretrained.bound_parameters(agent.vocabulary))
         agent.world_binding = pretrained.world_binding
     return agent
-
-
-def prepare_teacher(
-    agent: ActorCritic,
-    device: str,
-    *,
-    compile_forward: bool = True,
-) -> ActorCritic:
-    """Place a frozen kickstarting teacher on `device` and opt into CUDA compilation."""
-    teacher = agent.to(device).eval()
-    teacher._compile_forward = compile_forward and torch.device(device).type == "cuda"
-    return teacher
 
 
 @contextmanager
@@ -131,29 +87,6 @@ def preserve_rng(device: str) -> Iterator[None]:
         device_type="mps" if device == "mps" else "cuda",
     ):
         yield
-
-
-def load_pretrained(
-    agent: ActorCritic, weights: dict[str, torch.Tensor], source: ModelConfig
-) -> None:
-    """Copy published weights into `agent` in place; strict unless a memory branch.
-
-    A memory encoder started from a same-layout control keeps its newly
-    initialized encoder, gates and projections. Every other tensor must come
-    from the published policy, with its exact shape.
-    """
-    if not pretrained_memory_branch(
-        source, agent.config, agent.observation_space.config
-    ):
-        agent.load_state_dict(weights, strict=True)
-        return
-    fresh = agent.state_dict()
-    memory = {name for name in fresh if memory_parameter(name)}
-    if set(fresh) - set(weights) != memory or set(weights) - set(fresh):
-        raise ValueError(
-            "pretrained copy would leave non-memory parameters unused or uninitialized"
-        )
-    agent.load_state_dict({**fresh, **weights}, strict=True)
 
 
 def memory_metrics(device: str) -> dict[str, int]:

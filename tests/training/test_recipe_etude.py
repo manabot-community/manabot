@@ -14,7 +14,7 @@ import pytest
 import torch
 
 from experiments import belief
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.belief.sampling_data import read_dataset
 from manabot.env.decision_settings import DecisionSettings
 from manabot.env.failures import CaptureScope, capture_scope
@@ -236,7 +236,7 @@ def test_selection_statistics_follow_the_draw_and_legal_offer_types(
 
 
 def check_opening_draws(
-    agent: ScenePolicy, match: Match, game: SelectionGame, journal: Path
+    agent: Policy, match: Match, game: SelectionGame, journal: Path
 ) -> None:
     """Reproduce the start of each stream with the uncached policy."""
     if game.spec.assignment:
@@ -285,7 +285,7 @@ def test_selection_step_keeps_replayed_population_and_refuses_stale_output(
     )
     learner, ema = create(settings, seed=197)
     agent = learner.agent if weights == "raw" else ema
-    assert isinstance(agent, ScenePolicy)
+    assert isinstance(agent, Policy)
     policy = write_policy(
         agent, settings, Counts(), tmp_path / "policy.safetensors", weights, seed=197
     )
@@ -350,7 +350,7 @@ def test_selection_retains_partial_journal_on_offer_or_step_cap(
         if prefix
         else DecisionSettings()
     )
-    agent = ScenePolicy(width=16, heads=2, depth=1, space=space)
+    agent = Policy(width=16, heads=2, depth=1, space=space)
     journal = tmp_path / "prefix.jsonl"
     with (
         closing(agent.open_inference()) as inference,

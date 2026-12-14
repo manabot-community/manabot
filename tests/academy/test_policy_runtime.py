@@ -139,7 +139,7 @@ def test_scene_checkpoint_watch_scores_the_complete_native_offer_set(
 ) -> None:
     from manabot.backends import inference
     from manabot.backends.torch.checkpoint import BACKEND
-    from manabot.backends.torch.scene_policy import ScenePolicy
+    from manabot.backends.torch.policy import Policy
     from manabot.env.decision_settings import DecisionSettings
     from manabot.policy.rows import PolicySpace
     from manabot.sim.policy_provider import BaselineFactory
@@ -151,7 +151,7 @@ def test_scene_checkpoint_watch_scores_the_complete_native_offer_set(
         DecisionSettings(max_actions=1, action_overflow="first-legal"), card_frames
     )
     BACKEND.save_policy(
-        ScenePolicy(
+        Policy(
             160 if card_frames else 16, 2, depth=1, space=space, card_frames=card_frames
         ),
         space,
@@ -193,7 +193,7 @@ def test_scene_checkpoint_searches_and_analyses_past_its_training_offer_limit(
 ) -> None:
     from manabot.backends import inference
     from manabot.backends.torch.checkpoint import BACKEND
-    from manabot.backends.torch.scene_policy import ScenePolicy
+    from manabot.backends.torch.policy import Policy
     from manabot.env.decision_settings import DecisionSettings
     from manabot.policy.rows import PolicySpace
     from manabot.sim.policy_provider import BaselineFactory
@@ -204,7 +204,7 @@ def test_scene_checkpoint_searches_and_analyses_past_its_training_offer_limit(
     # One trained slot and strict overflow: any capped read would raise.
     space = PolicySpace(DecisionSettings(max_actions=1), card_frames)
     BACKEND.save_policy(
-        ScenePolicy(
+        Policy(
             160 if card_frames else 16, 2, depth=1, space=space, card_frames=card_frames
         ),
         space,

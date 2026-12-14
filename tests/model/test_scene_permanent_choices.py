@@ -5,7 +5,7 @@ from unittest.mock import patch
 import pytest
 import torch
 
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choices, choose
 from manabot.verify.text_observation import priority_root
@@ -80,7 +80,7 @@ def test_perforating_artist_scores_both_sacrifices_and_decline() -> None:
 
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(609)
-        policy = ScenePolicy(32, 4, depth=1).eval()
+        policy = Policy(32, 4, depth=1).eval()
     position = policy.prepare(scene)
     logits, value = policy(position)
     assert logits.shape == (3,) and logits.isfinite().all() and value.isfinite()
@@ -158,7 +158,7 @@ def test_legend_rule_keeps_exact_permanents_after_both_players_choose() -> None:
     assert not any(answer(edge, "selected") for edge in scene.edges)
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(609)
-        policy = ScenePolicy(32, 4, depth=1).eval()
+        policy = Policy(32, 4, depth=1).eval()
     position = policy.prepare(scene)
     logits, value = policy(position)
     assert logits.shape == (2,) and logits.isfinite().all() and value.isfinite()
@@ -270,7 +270,7 @@ def test_enter_as_copy_scores_and_executes_each_offer(
     assert columns(scene, entering)["x"] == x
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(609)
-        policy = ScenePolicy(32, 4, depth=1).eval()
+        policy = Policy(32, 4, depth=1).eval()
     position = policy.prepare(scene)
     logits, value = policy(position)
     assert logits.shape == (3,) and logits.isfinite().all() and value.isfinite()
@@ -334,7 +334,7 @@ def score_entry(env: managym.Env, entrant: str, kind: str) -> _PolicyInput:
     assert word("variant", f"EntryChoiceKind::{kind}") in prompt
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(609)
-        policy = ScenePolicy(32, 4, depth=1).eval()
+        policy = Policy(32, 4, depth=1).eval()
     position = policy.prepare(scene)
     with patch.object(policy.score, "forward", wraps=policy.score.forward) as score:
         logits, value = policy(position)
@@ -514,7 +514,7 @@ def test_entry_order_bindings_commit_both_copies_together() -> None:
 
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(609)
-        policy = ScenePolicy(32, 4, depth=1).eval()
+        policy = Policy(32, 4, depth=1).eval()
     position = policy.prepare(scene)
     logits, value = policy(position)
     assert tuple(position.actions) == (0, 1)

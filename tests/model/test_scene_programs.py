@@ -9,7 +9,7 @@ import pytest
 import torch
 
 from manabot.backends.torch.arrays import on_device
-from manabot.backends.torch.scene_policy import ScenePolicy, message_weights
+from manabot.backends.torch.policy import Policy, message_weights
 from manabot.policy.config import Encoder
 from manabot.policy.input import (
     JaggedPrograms,
@@ -40,7 +40,7 @@ def test_span_reads_the_preceding_context_only_in_contextual_encoders(
     encoder: Encoder,
 ) -> None:
     torch.manual_seed(609)
-    model = ScenePolicy(32, 4, depth=3, encoder=encoder).eval()
+    model = Policy(32, 4, depth=3, encoder=encoder).eval()
     kind = TOKEN_KINDS["integer"]
     tail = ((kind, 2), (kind, 3), (kind, 4))
     left, right = ((kind, 1), *tail), ((kind, -1), *tail)
@@ -73,7 +73,7 @@ def test_span_reads_the_preceding_context_only_in_contextual_encoders(
 
 def test_transformer_packs_long_programs_with_independent_rotary_positions() -> None:
     torch.manual_seed(609)
-    model = ScenePolicy(30, 5, depth=0, encoder="transformer")
+    model = Policy(30, 5, depth=0, encoder="transformer")
     kind = TOKEN_KINDS["integer"]
     program = tuple((kind, n) for n in (1, -2, 3, 4))
     neighbor = tuple((kind, n) for n in (5, 6, 7))
@@ -131,7 +131,7 @@ def test_live_target_offers_read_context_from_the_holders_program(
     native = observe(env)
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(609)
-        model = ScenePolicy(32, 4, depth=1, encoder=encoder).eval()
+        model = Policy(32, 4, depth=1, encoder=encoder).eval()
     scene = model.prepare(native)
     assert len(scene.actions) == 2
     assert scene.edge_source[scene.offer_edges].tolist() == [native.ask.holder] * 2
@@ -145,7 +145,7 @@ def test_live_target_offers_read_context_from_the_holders_program(
         before_span in tokens_in_program(table, row) for row in holder_rows.tolist()
     )
     table = table._replace(numbers=table.numbers.detach().requires_grad_())
-    states = model.encode_scenes([scene], model.encode_programs(table))[0]
+    states = model.encode_boards([scene], model.encode_programs(table))[0]
     (grad,) = torch.autograd.grad(
         states.bindings[scene.offer_edges, 0].sum(), table.numbers
     )
@@ -153,7 +153,7 @@ def test_live_target_offers_read_context_from_the_holders_program(
 
 
 def test_program_pooling_preserves_empty_and_overlapping_rows() -> None:
-    model = ScenePolicy(16, 2, depth=1)
+    model = Policy(16, 2, depth=1)
     text = ProgramRanges("gru", model.vocabulary.catalog)
     kind = TOKEN_KINDS["integer"]
     program = tuple((kind, number) for number in (1, 2, 3, 4))
@@ -177,7 +177,7 @@ def test_program_pooling_preserves_empty_and_overlapping_rows() -> None:
 
 
 def test_program_pooling_preserves_cpu_scores_and_gradients() -> None:
-    model = ScenePolicy(16, 2, depth=1)
+    model = Policy(16, 2, depth=1)
     text = ProgramRanges("gru", model.vocabulary.catalog)
     kind = TOKEN_KINDS["integer"]
     program = tuple((kind, number) for number in range(20))
@@ -209,7 +209,7 @@ def test_program_pooling_preserves_cpu_scores_and_gradients() -> None:
 def test_definition_references_use_card_rules_in_contextual_spans(
     encoder: Encoder,
 ) -> None:
-    model = ScenePolicy(32, 4, depth=1, encoder=encoder)
+    model = Policy(32, 4, depth=1, encoder=encoder)
     catalog = reference_catalog(model.vocabulary.catalog)
     hare = managym.catalog_tokens()["registry_names"].index("Hare Apparent")
     hare_reference = (TOKEN_KINDS["definition_ref"], hare)
@@ -244,7 +244,7 @@ def test_definition_references_use_card_rules_in_contextual_spans(
 
 def test_node_normalization_keeps_card_rules_live_text_and_columns_separate() -> None:
     env = priority_root(("Opt",), ("Island", "Hill Giant"))
-    policy = ScenePolicy(32, 4, depth=1)
+    policy = Policy(32, 4, depth=1)
     scene = policy.prepare(observe(env))
     programs = policy.encode_programs(scene.programs)
     empty = replace(scene, node_text=scene.node_text[:0], text_node=scene.text_node[:0])
@@ -299,7 +299,7 @@ def test_owner_and_controller_columns_reach_the_scorer() -> None:
     target = focused_target(offer)
     packed = PackedInputs.from_inputs([native])
     node = packed.nodes[target]
-    model = ScenePolicy(16, 2, depth=0, encoder="gru").eval()
+    model = Policy(16, 2, depth=0, encoder="gru").eval()
     kind = native.nodes[target].kind
     readings = model.vocabulary.columns[kind]
     projection = model.columns[list(model.vocabulary.columns).index(kind)].projection
@@ -338,7 +338,7 @@ def test_card_rules_encode_once_per_forward_and_cache_at_fixed_weights() -> None
     env = priority_root(("Unsummon", "Opt"), ("Island", "Hill Giant"))
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(609)
-        model = ScenePolicy(32, 4, depth=1, encoder="transformer").eval()
+        model = Policy(32, 4, depth=1, encoder="transformer").eval()
     rows = PolicyRows.from_input(observe(env), 64)
     inputs = on_device(model.prepare(rows, inference=True), "cpu")
     assert inputs.programs.card_batch is None
@@ -382,7 +382,7 @@ def test_card_rules_encode_once_per_forward_and_cache_at_fixed_weights() -> None
         patch.object(
             model, "encode_program_tokens", wraps=model.encode_program_tokens
         ) as encode_tokens,
-        patch("manabot.backends.torch.scene_policy.prepare_card_batch") as repack,
+        patch("manabot.backends.torch.policy.prepare_card_batch") as repack,
     ):
         differentiated = model.forward_distribution(admitted)
         assert encode_tokens.call_count == 2
@@ -399,7 +399,7 @@ def test_card_rules_encode_once_per_forward_and_cache_at_fixed_weights() -> None
 
 
 def test_card_rules_handle_empty_and_repeated_definitions() -> None:
-    model = ScenePolicy(16, 2, depth=1)
+    model = Policy(16, 2, depth=1)
     first, second = (
         managym.catalog_tokens()["registry_names"].index(name)
         for name in ("Opt", "Unsummon")
@@ -430,7 +430,7 @@ def test_batch_shares_card_rules_and_preserves_logits_and_gradients(
     # to keep float32 roundoff from overwhelming the gradient comparison.
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(609)
-        model = ScenePolicy(32, 4, depth=3, encoder=encoder).eval()
+        model = Policy(32, 4, depth=3, encoder=encoder).eval()
         for block in model.blocks:
             assert not block.forward_message.weight.count_nonzero()
             assert not block.reverse_message.weight.count_nonzero()
@@ -510,7 +510,7 @@ def test_messages_scale_with_the_sending_endpoints_count() -> None:
     env = priority_root(("Opt",), ("Island",))
     choose(env, "(Opt)")
     pay(env)
-    policy = ScenePolicy(32, 4, depth=1).eval()
+    policy = Policy(32, 4, depth=1).eval()
     enable_messages(policy)
     with torch.no_grad():
         policy.blocks[0].output.weight.zero_()
@@ -538,7 +538,7 @@ def test_messages_scale_with_the_sending_endpoints_count() -> None:
             actions=(),
         )
 
-    weighted, twice, thrice = policy.encode_scenes(
+    weighted, twice, thrice = policy.encode_boards(
         [replace(copies(1), node_count=counts), copies(2), copies(3)], programs
     )
     torch.testing.assert_close(weighted.nodes[source], twice.nodes[source])
@@ -565,7 +565,7 @@ def test_priority_pass_self_edge_reaches_the_critic_in_each_block() -> None:
     env = priority_root(("Opt", "Unsummon"), ("Island", "Hill Giant"))
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(609)
-        model = ScenePolicy(32, 4, depth=3).eval()
+        model = Policy(32, 4, depth=3).eval()
         enable_messages(model)
     # Isolate the message path from the global attention path.
     with torch.no_grad():
@@ -593,7 +593,7 @@ def test_priority_pass_self_edge_reaches_the_critic_in_each_block() -> None:
 
 @pytest.mark.parametrize(("width", "heads"), [(160, 5), (384, 6)])
 def test_scene_trunk_uses_aligned_heads(width: int, heads: int) -> None:
-    policy = ScenePolicy(width, depth=1)
+    policy = Policy(width, depth=1)
     assert policy.blocks[0].heads == heads
 
 
@@ -602,7 +602,7 @@ def test_mixed_precision_accumulates_projected_features_at_live_nodes() -> None:
     before = observe(env)
     choose(env, "(Opt)")
     pay(env)
-    model = ScenePolicy(32, 4, depth=1)
+    model = Policy(32, 4, depth=1)
     batch = model.prepare_many([before, observe(env)])
     with torch.autocast("cpu", dtype=torch.bfloat16):
         scores = model.forward_many(batch)

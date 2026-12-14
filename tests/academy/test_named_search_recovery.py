@@ -14,7 +14,7 @@ import numpy as np
 import pytest
 import torch
 
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.policy.rows import PolicySpace, step_buffers
 import managym
 from managym.academy import server, trace as trace_store
@@ -135,7 +135,7 @@ def test_sozin_search_reconnect_retains_selection_visibility_and_stale_rejection
                         vector.step([event.action])
                     vector.set_step_outcomes(step_buffers(1))
                     vector.scenario_naming_vocabulary_into_buffers()
-                    model = ScenePolicy(16, 2, depth=1).eval()
+                    model = Policy(16, 2, depth=1).eval()
                     replay = game.env.clone_env()
                     trace_length = len(game.trace.events)
                     target = catalog[512].name

@@ -2,7 +2,7 @@
 
 import torch
 
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choose, pay
 from manabot.verify.text_observation import priority_root, reset_to_first_main
@@ -50,7 +50,7 @@ def test_yuyan_archers_selects_a_card_to_discard_or_declines() -> None:
     )
     assert not env.observation_for_player(1 - seat).opponent.known_hand
 
-    policy = ScenePolicy(32, 4).eval()
+    policy = Policy(32, 4).eval()
     position = policy.prepare(scene)
     logits, value = policy(position)
     assert logits.shape == (3,) and logits.isfinite().all() and value.isfinite()
@@ -138,7 +138,7 @@ def test_dai_li_indoctrination_discards_from_the_revealed_hand() -> None:
         assert (TOKEN_KINDS["variant"], managym.catalog_token_value(token)) in prompt
     assert hand_counts(env, scene) == dict.fromkeys(hand, 1)
 
-    policy = ScenePolicy(32, 4).eval()
+    policy = Policy(32, 4).eval()
     position = policy.prepare(scene)
     logits, value = policy(position)
     assert logits.shape == (2,) and logits.isfinite().all() and value.isfinite()

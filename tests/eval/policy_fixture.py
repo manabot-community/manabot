@@ -11,11 +11,11 @@ import torch
 
 from manabot.env.decision_settings import DecisionSettings
 from manabot.infra.identity import file_sha256
+from manabot.policy.checkpoint import read_policy_checkpoint
 from manabot.policy.inference import Evaluator, InferenceExecution
 from manabot.policy.input import prepare_rows, program_vocabulary
 from manabot.policy.prepare import Prepared
 from manabot.policy.rows import PolicyRows
-from manabot.scene.checkpoint import read_policy_checkpoint
 from manabot.sim.registration import EvalPrecision
 import managym
 from tests.fixtures.scene_checkpoint import save_scene_checkpoint

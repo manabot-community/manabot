@@ -32,7 +32,7 @@ from manabot.experiment.setup import machine_setup
 from scripts.bench_training_update import BenchmarkConfig, UpdateRow, measure_run
 
 if TYPE_CHECKING:
-    from manabot.backends.torch.scene_policy import ScenePolicy
+    from manabot.backends.torch.policy import Policy
 
 SEEDS = (61001, 61002)
 type ProgramArm = Literal["board-only", "collection", "collection+learner"]
@@ -114,15 +114,15 @@ def run_reading(config: Reading) -> None:
     from torch._dynamo.utils import counters
 
     from manabot.backends.torch.compile import eager_forward
-    from manabot.backends.torch.scene_policy import ScenePolicy
+    from manabot.backends.torch.policy import Policy
     from manabot.training.loops import self_play as execution
 
-    encode_tokens = ScenePolicy.encode_program_tokens
+    encode_tokens = Policy.encode_program_tokens
     original_collect = execution.collect
     original_step = execution.step
     u1_collection: dict[str, int] = {}
 
-    def gated(self: ScenePolicy, table, *, compiled=False):  # type: ignore[no-untyped-def]
+    def gated(self: Policy, table, *, compiled=False):  # type: ignore[no-untyped-def]
         eager = config.arm == "board-only" or torch.is_grad_enabled()
         with eager_forward() if eager else nullcontext():
             return encode_tokens(self, table, compiled=compiled)
@@ -150,7 +150,7 @@ def run_reading(config: Reading) -> None:
             stack.enter_context(patch.object(execution, "step", step))
             if config.arm in ("board-only", "collection"):
                 stack.enter_context(
-                    patch.object(ScenePolicy, "encode_program_tokens", gated)
+                    patch.object(Policy, "encode_program_tokens", gated)
                 )
         with track(clocks=execution.CLOCKS, config=config) as run:
             execution.self_play(config.settings, run, updates=config.updates)

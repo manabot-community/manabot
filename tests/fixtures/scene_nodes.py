@@ -7,7 +7,7 @@ import numpy as np
 import torch
 from torch import Tensor, nn
 
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.policy.input import PolicyInput, ProgramTable
 from manabot.policy.rows import PackedInputs, PolicyRows
 from manabot.semantic.learning import TOKEN_KINDS
@@ -248,13 +248,13 @@ def resolve(env: managym.Env) -> None:
         choose(env, "Pass priority")
 
 
-def seeded_policy() -> ScenePolicy:
+def seeded_policy() -> Policy:
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(609)
-        return ScenePolicy(32, 4).eval()
+        return Policy(32, 4).eval()
 
 
-def enable_messages(policy: ScenePolicy) -> None:
+def enable_messages(policy: Policy) -> None:
     """Exercise learned edge paths with nonzero weights, without fitting the policy."""
     for block in policy.blocks:
         nn.init.xavier_uniform_(block.forward_message.weight)
@@ -262,7 +262,7 @@ def enable_messages(policy: ScenePolicy) -> None:
 
 
 def read_priority(
-    policy: ScenePolicy, position: PolicyInput[Tensor], pending: int
+    policy: Policy, position: PolicyInput[Tensor], pending: int
 ) -> tuple[Tensor, Tensor, Tensor]:
     """Return turn, actor-diff, and critic features; verify head gradients at pending."""
     inputs: list[Tensor] = []

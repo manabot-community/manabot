@@ -4,7 +4,7 @@ from collections import Counter
 
 import torch
 
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choices, choose
 from manabot.verify.text_observation import priority_root
@@ -58,7 +58,7 @@ def test_manifest_dread_scores_both_inspected_cards() -> None:
         "Runeclaw Bear",
     }
 
-    policy = ScenePolicy(32, 4).eval()
+    policy = Policy(32, 4).eval()
     prepared = policy.prepare(scene)
     logits, value = policy(prepared)
     assert logits.shape == (2,)
@@ -140,7 +140,7 @@ def test_turn_face_up_reveals_before_spending_and_keeps_the_permanent() -> None:
         [managym.GameStateEdit.set_counters(hidden.id, "plus_one_plus_one", 1)]
     )
 
-    policy = ScenePolicy(32, 4).eval()
+    policy = Policy(32, 4).eval()
     scene = observe(env)
     names = definition_names(env)
     (turn,) = [

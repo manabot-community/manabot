@@ -15,9 +15,9 @@ import torch
 
 from manabot.backends.torch.arrays import array_fields
 from manabot.backends.torch.collection import CollectionSession
+from manabot.backends.torch.policy import Policy
 from manabot.backends.torch.rl import NumericalError
 import manabot.backends.torch.rollout as torch_rollout
-from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.env.decision_settings import DecisionSettings
 from manabot.env.match import Match, Reward
 from manabot.infra.config import MatchConfig, RewardConfig
@@ -37,11 +37,11 @@ from manabot.training.rollout.collection import (
 from manabot.training.updates.targets import grouped_roots
 
 
-def collected_game(paired: bool, seed: int = 17) -> tuple[ScenePolicy, RolloutBatch]:
+def collected_game(paired: bool, seed: int = 17) -> tuple[Policy, RolloutBatch]:
     torch.set_num_threads(1)
     torch.manual_seed(71)
     space = PolicySpace(DecisionSettings(max_actions=64))
-    agent = ScenePolicy(16, 2, depth=1, space=space)
+    agent = Policy(16, 2, depth=1, space=space)
     deck = {"Mountain": 8, "Raging Goblin": 8}
     collector = open_collector(
         space,
@@ -51,7 +51,7 @@ def collected_game(paired: bool, seed: int = 17) -> tuple[ScenePolicy, RolloutBa
         seed=seed,
         games_per_stream=1,
         opponent_mode="learning" if paired else "self",
-        opponent_agent=ScenePolicy(16, 2, depth=1, space=space) if paired else None,
+        opponent_agent=Policy(16, 2, depth=1, space=space) if paired else None,
         numerics=CollectionSession(device="cpu", seed=seed, precision="float32"),
     )
     try:
@@ -88,9 +88,7 @@ def receive_worker_game(connection: Connection, paired: bool) -> None:
         queue.join_thread()
 
 
-def assert_same_inputs(
-    agent: ScenePolicy, first: PolicyRows, second: PolicyRows
-) -> None:
+def assert_same_inputs(agent: Policy, first: PolicyRows, second: PolicyRows) -> None:
     a = array_fields(agent.prepare(first), np.ndarray)
     b = array_fields(agent.prepare(second), np.ndarray)
     assert a.keys() == b.keys()
@@ -170,14 +168,14 @@ def test_transport_shares_native_tables_and_drops_cached_views() -> None:
 
 
 @pytest.fixture(scope="module")
-def workers() -> tuple[ScenePolicy, RolloutBatch, RolloutBatch]:
+def workers() -> tuple[Policy, RolloutBatch, RolloutBatch]:
     agent, first = collected_game(True)
     _, second = collected_game(True, seed=19)
     return agent, first, pickle.loads(pickle.dumps(second))
 
 
 def assert_worker_rows(
-    agent: ScenePolicy, merged: RolloutBatch, workers: tuple[RolloutBatch, ...]
+    agent: Policy, merged: RolloutBatch, workers: tuple[RolloutBatch, ...]
 ) -> None:
     offset = 0
     for worker in workers:
@@ -208,7 +206,7 @@ def assert_worker_rows(
 
 
 def test_concatenate_complete_games(
-    workers: tuple[ScenePolicy, RolloutBatch, RolloutBatch],
+    workers: tuple[Policy, RolloutBatch, RolloutBatch],
 ) -> None:
     agent, first, second = workers
     # A paired batch retains only this learner's decisions, in trajectory order.
@@ -231,7 +229,7 @@ def test_concatenate_complete_games(
 def test_rectangular_batch_view_preserves_seats_and_bootstrap_credit() -> None:
     torch.set_num_threads(1)
     space = PolicySpace(DecisionSettings(max_actions=64))
-    agent = ScenePolicy(16, 2, depth=1, space=space)
+    agent = Policy(16, 2, depth=1, space=space)
     deck = {"Mountain": 8, "Raging Goblin": 8}
     collector = open_collector(
         space,
@@ -361,7 +359,7 @@ def snapshot_part(batch: RolloutBatch, snapshot: int, cut: bool) -> RolloutBatch
 
 
 def test_concatenate_snapshot_trajectories(
-    workers: tuple[ScenePolicy, RolloutBatch, RolloutBatch],
+    workers: tuple[Policy, RolloutBatch, RolloutBatch],
 ) -> None:
     agent, first, second = workers
     a, ended, b = (
@@ -401,7 +399,7 @@ def test_concatenate_snapshot_trajectories(
 
 
 def test_incompatible_worker_batches(
-    workers: tuple[ScenePolicy, RolloutBatch, RolloutBatch],
+    workers: tuple[Policy, RolloutBatch, RolloutBatch],
 ) -> None:
     _, a, b = workers
     for concatenate in (

@@ -3,7 +3,7 @@
 import pytest
 import torch
 
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choose, pay as pay_mana
 from manabot.verify.text_observation import priority_root
@@ -127,7 +127,7 @@ def test_hopeful_initiate_tracks_counter_cost_across_two_creatures() -> None:
 
 @torch.no_grad()
 def test_burst_prices_both_casts_and_keeps_kicker_through_resolution(
-    policy: ScenePolicy,
+    policy: Policy,
 ) -> None:
     env = priority_root(("Burst Lightning",), ("Mountain",) * 5)
     choose(env, "(Burst Lightning)")
@@ -171,7 +171,7 @@ def test_burst_prices_both_casts_and_keeps_kicker_through_resolution(
 
 @torch.no_grad()
 def test_drill_offers_the_reflexive_trigger_only_on_the_tap_branch(
-    policy: ScenePolicy,
+    policy: Policy,
 ) -> None:
     drill = "The Fire Nation Drill"
     env = priority_root((drill,), ("Swamp",) * 4, opponent=("Gray Ogre", "Craw Wurm"))
@@ -243,7 +243,7 @@ def test_thirst_for_discovery_offers_only_basic_lands_and_decline() -> None:
     } == {"Island"}
 
 
-def test_ward_decline_names_the_spell_it_counters(policy: ScenePolicy) -> None:
+def test_ward_decline_names_the_spell_it_counters(policy: Policy) -> None:
     env = priority_root(
         ("Lightning Bolt",), ("Mountain",), opponent=("Sire of Seven Deaths",)
     )
@@ -318,7 +318,7 @@ def test_crew_shows_selected_creatures_until_the_finish_offer_commits() -> None:
     assert columns(scene, paid)["tapped"] == 1
 
 
-def test_waterbend_taps_pay_down_the_remaining_cost(policy: ScenePolicy) -> None:
+def test_waterbend_taps_pay_down_the_remaining_cost(policy: Policy) -> None:
     env = priority_root(
         ("Waterbending Lesson",), ("Island",) * 4 + ("Gray Ogre", "Prophetic Prism")
     )
@@ -358,7 +358,7 @@ def mana_value(program: list[tuple[int, int]]) -> int:
 
 
 @torch.no_grad()
-def test_wildborn_preserver_offers_payable_x_and_decline(policy: ScenePolicy) -> None:
+def test_wildborn_preserver_offers_payable_x_and_decline(policy: Policy) -> None:
     preserver = "Wildborn Preserver"
     env = priority_root(
         ("Gray Ogre",), (preserver, "Mountain", "Forest", "Forest", "Forest", "Forest")
@@ -426,7 +426,7 @@ def test_wildborn_preserver_offers_payable_x_and_decline(policy: ScenePolicy) ->
 
 @torch.no_grad()
 def test_deadly_precision_prices_sacrifice_or_mana_and_keeps_the_reserved_card(
-    policy: ScenePolicy,
+    policy: Policy,
 ) -> None:
     spell, victim = "Deadly Precision", "Craw Wurm"
     candidates = {"Gray Ogre", "Prophetic Prism"}
@@ -511,7 +511,7 @@ def test_deadly_precision_prices_sacrifice_or_mana_and_keeps_the_reserved_card(
 
 @torch.no_grad()
 def test_countersculpt_scores_both_behold_offers_and_the_mana_alternative(
-    policy: ScenePolicy,
+    policy: Policy,
 ) -> None:
     spell, victim = "Countersculpt", "Gray Ogre"
     hand_jace, board_jace = "The Theorist, Jace Beleren", "Jace, Reality Sculptor"
@@ -660,7 +660,7 @@ def test_countersculpt_scores_both_behold_offers_and_the_mana_alternative(
     ],
 )
 def test_announced_waterbend_taps_pay_for_activation_and_exile_cast(
-    policy: ScenePolicy, subject: str, helpers: tuple[str, ...]
+    policy: Policy, subject: str, helpers: tuple[str, ...]
 ) -> None:
     if subject == "Invasion Submersible":
         env = priority_root((), (subject, *helpers))
@@ -739,7 +739,7 @@ def test_announced_waterbend_taps_pay_for_activation_and_exile_cast(
 
 @torch.no_grad()
 def test_convoke_tap_offers_each_pip_and_steps_both_payments(
-    policy: ScenePolicy,
+    policy: Policy,
 ) -> None:
     spell, creature = "Appeal to Eirdu", "Healer's Hawk"
     env = priority_root((spell,), (creature, "Gray Ogre") + ("Plains",) * 4)

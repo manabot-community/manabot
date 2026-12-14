@@ -18,8 +18,8 @@ from pydantic import ConfigDict, Field, model_validator
 import torch
 
 from manabot.backends.torch.checkpoint import load_metadata, load_policy
+from manabot.backends.torch.policy import Inference
 from manabot.backends.torch.runtime import preserve_rng
-from manabot.backends.torch.scene_policy import Inference
 from manabot.env.failures import ScalarCapture
 from manabot.env.match import Match
 from manabot.infra.config import MatchConfig
@@ -27,9 +27,9 @@ from manabot.infra.files import atomic_json
 from manabot.infra.identity import canonical_sha256, file_sha256
 from manabot.infra.schema import Strict
 from manabot.model.world import validate_agent_setup
+from manabot.policy.checkpoint import read_policy_checkpoint
 from manabot.policy.prepare import reference_distribution
 from manabot.policy.rows import PolicyRows
-from manabot.scene.checkpoint import read_policy_checkpoint
 from manabot.sim.player import encode_decisions
 import managym
 from managym.decision import Command, Observation

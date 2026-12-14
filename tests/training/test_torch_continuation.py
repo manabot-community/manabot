@@ -15,7 +15,7 @@ import pytest
 from manabot.backends.torch import state
 from manabot.backends.torch.collection import CollectionSession
 from manabot.backends.torch.learner import Learner
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.infra.identity import canonical_sha256, file_sha256
 from manabot.policy.checkpoint import read_safetensors, write_safetensors
 from manabot.policy.config import PolicyConfig
@@ -50,8 +50,8 @@ def settings() -> loop.SelfPlay:
 def inspect_first_update(
     inspect: Callable[
         [
-            Learner[ScenePolicy],
-            ScenePolicy | None,
+            Learner[Policy],
+            Policy | None,
             Collector,
             loop.Counts,
             np.random.Generator,
@@ -65,8 +65,8 @@ def inspect_first_update(
 
     def observed(
         settings: loop.SelfPlay,
-        learner: Learner[ScenePolicy],
-        ema: ScenePolicy | None,
+        learner: Learner[Policy],
+        ema: Policy | None,
         collector: Collector,
         counts: loop.Counts,
         rng: np.random.Generator,
@@ -142,8 +142,8 @@ def test_torch_cuda_sampling_on_cpu(tmp_path: Path, settings: loop.SelfPlay) -> 
     sampling.write_bytes(intact)
 
     def inspect(
-        learner: Learner[ScenePolicy],
-        ema: ScenePolicy | None,
+        learner: Learner[Policy],
+        ema: Policy | None,
         collector: Collector,
         counts: loop.Counts,
         rng: np.random.Generator,

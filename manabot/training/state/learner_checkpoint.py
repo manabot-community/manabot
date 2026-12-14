@@ -21,19 +21,17 @@ from manabot.infra.files import atomic_output
 from manabot.infra.identity import canonical_json
 from manabot.policy.checkpoint import (
     LEARNER_KIND,
+    PolicyCheckpoint,
     checkpoint_buffer_arrays,
     decode_policy_record,
+    policy_from_arrays,
     read_safetensor_metadata,
     read_safetensors,
+    require_policy_input,
     safetensor_parts,
     take_checkpoint_buffers,
 )
 from manabot.policy.input import program_vocabulary
-from manabot.scene.checkpoint import (
-    SceneCheckpoint,
-    require_policy_input,
-    scene_from_arrays,
-)
 from manabot.training.state.optimizer import AdamState, admit_adam, admit_policy_arrays
 from manabot.training.state.training_setup import (
     AdmittedSetup,
@@ -45,7 +43,7 @@ from manabot.training.state.training_setup import (
 
 if TYPE_CHECKING:
     from manabot.backends.torch.learner import Learner
-    from manabot.backends.torch.scene_policy import ScenePolicy
+    from manabot.backends.torch.policy import Policy
     from manabot.training.loops.self_play import Counts, SelfPlay
     from manabot.training.state.policy_sources import AdmittedPolicy
 
@@ -66,8 +64,8 @@ def learner_header(
 def write_learner(
     path: Path,
     *,
-    learner: Learner[ScenePolicy],
-    ema: ScenePolicy | None,
+    learner: Learner[Policy],
+    ema: Policy | None,
     step: int,
     header: dict[str, str],
     buffers: Mapping[str, np.ndarray] | None = None,
@@ -92,8 +90,8 @@ def export_learner_milestone(
     path: Path,
     *,
     raw_policy: Path,
-    learner: Learner[ScenePolicy],
-    ema: ScenePolicy | None,
+    learner: Learner[Policy],
+    ema: Policy | None,
     settings: SelfPlay,
     counts: Counts,
     setup: AdmittedSetup,
@@ -171,7 +169,7 @@ class LearningFork(TypedDict):
 @dataclass(frozen=True)
 class AdmittedLearner:
     source: AdmittedPolicy
-    checkpoint: SceneCheckpoint
+    checkpoint: PolicyCheckpoint
     ema: dict[str, np.ndarray]
     adam: AdamState
     learning: LearningFork
@@ -240,7 +238,7 @@ def read_pretrained_learner(
         # Only this fork owns the decoded EMA and moments. Move them through
         # the raw policy's catalog joins before restoring them.
         adam = tensors.adam
-        checkpoint = scene_from_arrays(tensors.raw, policy_record)
+        checkpoint = policy_from_arrays(tensors.raw, policy_record)
         checkpoint.require_model(settings.policy)
         if checkpoint.space != settings.policy_space:
             raise ValueError("policy record differs from the learner settings")
@@ -268,8 +266,8 @@ def read_pretrained_learner(
 def restore_pretrained_learner(
     fork: AdmittedLearner | None,
     *,
-    learner: Learner[ScenePolicy],
-    ema: ScenePolicy | None,
+    learner: Learner[Policy],
+    ema: Policy | None,
     counts: Counts,
 ) -> LearningFork | None:
     """Install the admitted parent state, carrying the optimizer and EMA clocks."""

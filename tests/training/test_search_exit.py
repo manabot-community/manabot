@@ -15,8 +15,8 @@ import torch
 
 from manabot.backends.torch.arrays import on_device
 from manabot.backends.torch.checkpoint import load_policy
+from manabot.backends.torch.policy import Policy
 from manabot.backends.torch.rl import NumericalError
-from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.env.decision_settings import DecisionSettings
 from manabot.env.match import Match
 from manabot.infra.profiler import Profiler
@@ -459,7 +459,7 @@ def test_real_closed_deck_rollouts_learn_and_reopen(
     monkeypatch.setattr(exit_loop, "rollout_values", inspect_rollouts)
     with device_settings(base):
         learner, ema = create(base, seed=17)
-        assert isinstance(learner.agent, ScenePolicy)
+        assert isinstance(learner.agent, Policy)
         collection = exit_loop.collect_search_targets(
             ex,
             learner,
@@ -588,7 +588,7 @@ def test_rollouts_distill_under_graph_budgets(
     base = ex.self_play
     with device_settings(base):
         learner, ema = create(base, seed=17)
-        assert isinstance(learner.agent, ScenePolicy)
+        assert isinstance(learner.agent, Policy)
         collection = exit_loop.collect_search_targets(
             ex, learner, np.random.default_rng(79101), seed=4, check=lambda: None
         )
@@ -1261,7 +1261,7 @@ def test_anchors_match_chunk_accumulation_and_subsample_in_step(
     base = ex.self_play
     with device_settings(base):
         learner, _ = create(base, seed=17)
-        assert isinstance(learner.agent, ScenePolicy)
+        assert isinstance(learner.agent, Policy)
         collection = exit_loop.collect_search_targets(
             ex, learner, np.random.default_rng(79101), seed=4, check=lambda: None
         )

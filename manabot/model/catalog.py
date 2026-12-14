@@ -21,9 +21,9 @@ from pathlib import Path
 from typing import Any, Literal
 
 from manabot.infra.identity import file_sha256
+from manabot.policy.checkpoint import read_policy_checkpoint
 from manabot.policy.config import PolicyConfig
 from manabot.policy.protocol import CheckpointReader
-from manabot.scene.checkpoint import read_policy_checkpoint
 import managym
 
 CheckpointSource = Literal["path", "runs", "tournament"]

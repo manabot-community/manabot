@@ -6,14 +6,14 @@ import torch
 
 import manabot.backends.torch.collection as collection
 from manabot.backends.torch.collection import CollectionError, CollectionSession
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.infra.profiler import Profiler
 from manabot.policy.prepare import Prepared
 from manabot.policy.rows import PolicyRows
 from manabot.verify.text_observation import priority_root
 
 
-def decisions(agent: ScenePolicy) -> PolicyRows:
+def decisions(agent: Policy) -> PolicyRows:
     env = priority_root(("Plains", "Island", "Swamp", "Mountain"), ())
     rows = agent.observation_space.encode(env)
     return PolicyRows.concatenate([rows] * 3)
@@ -43,7 +43,7 @@ def decisions(agent: ScenePolicy) -> PolicyRows:
 def test_rejected_chunk_keeps_diagnostics_and_rng(
     device: str, failure: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    agent = ScenePolicy(16, 2, depth=1).to(device)
+    agent = Policy(16, 2, depth=1).to(device)
     rows = decisions(agent)
     widths: list[int] = []
     forward = agent.forward_distribution
@@ -88,7 +88,7 @@ def test_rejected_chunk_keeps_diagnostics_and_rng(
 def test_cuda_collection_defers_sync_until_readback(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    agent = ScenePolicy(16, 2, depth=1).to("cuda")
+    agent = Policy(16, 2, depth=1).to("cuda")
     rows = decisions(agent)
     session = CollectionSession(device="cuda", seed=17)
     readback = collection.readback

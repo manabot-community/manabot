@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from manabot.backends.torch.checkpoint import BACKEND as TORCH_BACKEND
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.policy.rows import PolicySpace
 from manabot.sim.anchors import RandomMatchupPlayer
 from manabot.sim.search.flat_mc import (
@@ -118,7 +118,7 @@ def test_checkpoint_player_samples_the_live_offer_prefix(
     from manabot.env.decision_settings import DecisionSettings
 
     space = PolicySpace(DecisionSettings(max_actions=1, action_overflow="first-legal"))
-    agent = ScenePolicy(16, 2, depth=1, space=space).eval()
+    agent = Policy(16, 2, depth=1, space=space).eval()
     monkeypatch.setattr(TORCH_BACKEND, "load_policy", lambda path: (agent, space))
     player, loaded = make_player(
         {"kind": "checkpoint", "path": "policy.safetensors"},

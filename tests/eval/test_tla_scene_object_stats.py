@@ -16,7 +16,7 @@ import torch
 
 from experiments import tla_scene_object_stats as scorer
 from manabot.backends.torch.checkpoint import BACKEND
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.env.decision_settings import DecisionSettings
 from manabot.eval.agents import UnadmittedPolicyRows, read_checkpoint_inputs
 from manabot.eval.pairing import PairingSpec
@@ -115,7 +115,7 @@ def v1_checkpoint(path: Path) -> CheckpointRef:
     space = PolicySpace(DecisionSettings(max_actions=64, action_overflow="first-legal"))
     with torch.random.fork_rng():
         torch.manual_seed(609)
-        policy = ScenePolicy(16, 2, depth=1, space=space)
+        policy = Policy(16, 2, depth=1, space=space)
     BACKEND.save_policy(policy, space, path, player_configs=None)
     arrays, metadata = read_safetensors(path)
     source = json.loads(metadata["source"])

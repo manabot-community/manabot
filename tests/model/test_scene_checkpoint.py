@@ -9,20 +9,21 @@ import torch
 
 from manabot.backends.torch.arrays import on_device
 from manabot.backends.torch.checkpoint import BACKEND
-from manabot.backends.torch.runtime import create_scene_policy
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
+from manabot.backends.torch.runtime import create_policy
 from manabot.env.decision_settings import DecisionSettings
 from manabot.infra.identity import canonical_sha256
 from manabot.policy.checkpoint import (
+    PolicyVocabulary,
     UnsupportedPolicy,
     read_metadata,
     read_safetensors,
+    training_input,
     write_safetensors,
 )
 from manabot.policy.config import Backbone, PolicyConfig
 from manabot.policy.prepare import Prepared
 from manabot.policy.rows import PolicyRows, PolicySpace
-from manabot.scene.checkpoint import PolicyVocabulary, training_input
 from manabot.verify.scene_modes import choose
 from manabot.verify.text_observation import priority_root
 import managym
@@ -33,8 +34,8 @@ from tests.model.scene_reference import reference_catalog
 
 
 def test_scene_layouts_share_card_rules() -> None:
-    base = ScenePolicy(16, 2, depth=1, card_frames=False)
-    frames = ScenePolicy(16, 2, depth=1, card_frames=True)
+    base = Policy(16, 2, depth=1, card_frames=False)
+    frames = Policy(16, 2, depth=1, card_frames=True)
     assert base.vocabulary.columns != frames.vocabulary.columns
     assert base.vocabulary.catalog is frames.vocabulary.catalog
     assert base.vocabulary.catalog.binding is frames.vocabulary.catalog.binding
@@ -55,7 +56,7 @@ def test_scene_checkpoint_reopens_and_rebinds_learned_rows(
     space = PolicySpace(
         DecisionSettings(max_actions=64, action_overflow="first-legal"), card_frames
     )
-    policy = ScenePolicy(
+    policy = Policy(
         16, 2, depth=1, encoder="gru", space=space, card_frames=card_frames
     ).eval()
     rows = PolicyRows.from_input(
@@ -64,7 +65,7 @@ def test_scene_checkpoint_reopens_and_rebinds_learned_rows(
     )
     assert (rows.inputs[0].nodes["count"] > 1).any()
 
-    def scores(agent: ScenePolicy) -> tuple[torch.Tensor, torch.Tensor]:
+    def scores(agent: Policy) -> tuple[torch.Tensor, torch.Tensor]:
         return agent.forward_distribution(on_device(agent.prepare(rows), "cpu"))
 
     expected = scores(policy)
@@ -82,7 +83,7 @@ def test_scene_checkpoint_reopens_and_rebinds_learned_rows(
     assert "printed_norm.weight" in arrays
     assert "policy_input_version" not in meta["hypers"]["observation_hypers"]
     restored, restored_space = BACKEND.load_policy(path)
-    assert isinstance(restored, ScenePolicy)
+    assert isinstance(restored, Policy)
     assert restored_space == space
     assert not restored.training
     assert restored.world_binding == meta["world_binding"]
@@ -118,7 +119,7 @@ def test_scene_checkpoint_reopens_and_rebinds_learned_rows(
     metadata["writer_catalog"] = json.dumps(catalog)
     write_safetensors(path, arrays, metadata)
     rebound, rebound_space = BACKEND.load_policy(path)
-    assert isinstance(rebound, ScenePolicy)
+    assert isinstance(rebound, Policy)
     assert rebound_space == space
     assert (
         torch.count_nonzero(
@@ -178,7 +179,7 @@ def test_rebound_scene_scores_flag_and_count_history(
 ) -> None:
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(609)
-        policy = ScenePolicy(16, 2, depth=1, card_frames=card_frames).eval()
+        policy = Policy(16, 2, depth=1, card_frames=card_frames).eval()
     space = policy.observation_space
     path = tmp_path / "before-history.safetensors"
     BACKEND.save_policy(policy, space, path, player_configs=None)
@@ -194,7 +195,7 @@ def test_rebound_scene_scores_flag_and_count_history(
     metadata["writer_catalog"] = json.dumps(catalog)
     write_safetensors(path, arrays, metadata)
     rebound, _ = BACKEND.load_policy(path)
-    assert isinstance(rebound, ScenePolicy)
+    assert isinstance(rebound, Policy)
     flag_row = rebound.vocabulary.catalog.words[flag_word]
     assert torch.count_nonzero(rebound.words.weight[flag_row]) == 0
 
@@ -257,17 +258,17 @@ def test_scene_transformer_checkpoint_requires_rotary_architecture(
             managym.PlayerConfig("p1", {"Mountain": 12, "Firebending Lesson": 12}),
         ]
     )
-    policy = ScenePolicy.from_config(PolicyConfig(30, 5, depth=1)).eval()
+    policy = Policy.from_config(PolicyConfig(30, 5, depth=1)).eval()
     space = policy.observation_space
     config = PolicyConfig(30, 5, depth=1)
-    assert create_scene_policy(space, config).config == policy.config == config
+    assert create_policy(space, config).config == policy.config == config
     assert config.encoder == "transformer" and not config.card_frames
     rows = PolicyRows.from_input(_policy_input(env), space.settings.max_actions)
     expected = policy.forward_distribution(on_device(policy.prepare(rows), "cpu"))
     path = tmp_path / "transformer.safetensors"
     BACKEND.save_policy(policy, space, path, player_configs=None)
     restored, _ = BACKEND.load_policy(path)
-    assert isinstance(restored, ScenePolicy)
+    assert isinstance(restored, Policy)
     assert restored.config == config
     torch.testing.assert_close(
         restored.forward_distribution(on_device(restored.prepare(rows), "cpu")),
@@ -295,7 +296,7 @@ def test_scene_transformer_checkpoint_requires_rotary_architecture(
         BACKEND.load_policy(path)
 
     with pytest.raises(ValueError, match="even head width"):
-        ScenePolicy(12, 4, encoder="transformer")
+        Policy(12, 4, encoder="transformer")
 
 
 @torch.no_grad()
@@ -304,7 +305,7 @@ def test_scene_custom_transformer_checkpoint(
     tmp_path: Path, backbone: Backbone
 ) -> None:
     config = PolicyConfig(32, 4, 2, program_depth=4, mlp_mult=3, backbone=backbone)
-    policy = create_scene_policy(PolicySpace(), config).eval()
+    policy = create_policy(PolicySpace(), config).eval()
     assert policy.config == config
     assert len(policy.transformer) == 4
     assert len(policy.blocks) == 2
@@ -358,8 +359,11 @@ def test_implicit_architecture_requires_previous_reader(
 ) -> None:
     from dataclasses import asdict
 
-    from manabot.policy.checkpoint import checkpoint_metadata
-    from manabot.scene.checkpoint import policy_architecture, read_policy_checkpoint
+    from manabot.policy.checkpoint import (
+        checkpoint_metadata,
+        policy_architecture,
+        read_policy_checkpoint,
+    )
 
     model = PolicyConfig(16, 2, 1)
     architecture = policy_architecture(model)

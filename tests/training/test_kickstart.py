@@ -8,7 +8,7 @@ import torch
 
 from manabot.backends.torch import rl
 from manabot.backends.torch.checkpoint import load_policy
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.env.decision_settings import DecisionSettings
 from manabot.infra.identity import file_sha256
 from manabot.policy.config import PolicyConfig
@@ -338,7 +338,7 @@ def test_cross_architecture_kickstart_fades_to_zero_and_skips_teacher_forwards(
     def instrumented_teacher_policy(
         settings: SelfPlay,
         space: PolicySpace,
-    ) -> ScenePolicy:
+    ) -> Policy:
         teacher = original_teacher_policy(settings, space)
         original_forward = teacher.forward_distribution
 

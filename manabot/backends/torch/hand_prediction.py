@@ -14,7 +14,7 @@ from manabot.backends.torch.checkpoint import (
     policy_record,
     restore_encoder,
 )
-from manabot.backends.torch.scene_policy import BoardEncoder, CardRulesCache
+from manabot.backends.torch.policy import BoardEncoder, CardRulesCache
 from manabot.belief.hand_checkpoint import (
     HandCheckpoint,
     read_hand_checkpoint,

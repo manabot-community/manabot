@@ -102,7 +102,7 @@ def bonus_sheet(inventory: list[InventoryCard]) -> list[InventoryCard]:
 
 def catalog_issues(inventory: list[InventoryCard]) -> list[str]:
     """Check actual definitions, first-printing identities and token row presence."""
-    from manabot import managym
+    import managym
 
     pool = managym.content_pool("world")["definitions"]
     by_name = {row["registry_name"]: row for row in pool}

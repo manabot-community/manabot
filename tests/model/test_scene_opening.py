@@ -5,7 +5,7 @@ from dataclasses import fields
 
 import torch
 
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.policy.input import PolicyInput
 from manabot.semantic.learning import TOKEN_KINDS
 import managym
@@ -50,7 +50,7 @@ def known_library(scene: _PolicyInput, seat_row: int) -> dict[int, int]:
 @torch.no_grad()
 def test_private_bottom_order_and_pregame_entries_reach_first_priority() -> None:
     root = opening_game()
-    policy = ScenePolicy(32, 4).eval()
+    policy = Policy(32, 4).eval()
     names = definition_names(root)
     axe, quicksilver = "Leyline Axe", "Quicksilver, Brash Blur"
 

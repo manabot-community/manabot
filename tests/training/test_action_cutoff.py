@@ -11,7 +11,7 @@ import torch
 from manabot.backends.torch.collection import (
     CollectionSession as TorchCollectionSession,
 )
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.env.decision_settings import DecisionSettings
 from manabot.env.env import Env
 from manabot.env.failures import CaptureScope, RecordedVectorEnv, capture_scope
@@ -137,7 +137,7 @@ def test_collector_uses_configured_prefix_and_one_masked_distribution(
 ) -> None:
     torch.set_num_threads(1)
     space = PolicySpace(DecisionSettings(max_actions=2, action_overflow="first-legal"))
-    agent = ScenePolicy(16, 2, depth=1, space=space)
+    agent = Policy(16, 2, depth=1, space=space)
     distinct_lands = {
         "Mountain": 6,
         "Forest": 6,

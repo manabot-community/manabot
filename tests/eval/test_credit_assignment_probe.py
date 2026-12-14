@@ -12,7 +12,7 @@ import pytest
 import torch
 
 from manabot.backends.torch.checkpoint import save_policy
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.env.match import Match as EnvMatch
 from manabot.eval.agents import PolicyCache
 from manabot.eval.credit_assignment_probe import (
@@ -94,7 +94,7 @@ def test_branch_credit_drops_both_members_of_a_failed_pair(
         "manabot.eval.credit_assignment_probe.play_policy_games", play_branches
     )
     paired, failures = branch_credit(
-        ScenePolicy(16, 2, depth=1),
+        Policy(16, 2, depth=1),
         root,
         [18, 21, 52],
         [3, 5, 8],
@@ -202,7 +202,7 @@ def test_directional_kl_and_cast_probability_use_only_legal_offers() -> None:
 def save_test_policy(path: Path, seed: int) -> Path:
     torch.manual_seed(seed)
     space = PolicySpace()
-    agent = ScenePolicy(
+    agent = Policy(
         width=16,
         heads=2,
         depth=2,

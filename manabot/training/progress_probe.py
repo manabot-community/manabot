@@ -35,7 +35,7 @@ import managym
 
 if TYPE_CHECKING:
     from manabot.backends.torch.collection import CollectionSession
-    from manabot.backends.torch.scene_policy import ScenePolicy
+    from manabot.backends.torch.policy import Policy
 
 PROBE_MAX_STEPS = 4_000
 
@@ -354,8 +354,8 @@ def deal_statistics(scores: Sequence[float | None]) -> dict[str, int | float]:
 
 
 def run_progress_probe(
-    candidate: "ScenePolicy",
-    baseline: "ScenePolicy",
+    candidate: "Policy",
+    baseline: "Policy",
     numerics: "CollectionSession",
     *,
     cohorts: StageCohorts,

@@ -345,11 +345,11 @@ def test_portable_container_is_registered_and_plays(
     monkeypatch.setattr("managym.academy.opponent._registry", None)
     monkeypatch.setenv("MANABOT_RUNS_DIR", str(tmp_path))
     from manabot.backends.torch.checkpoint import save_policy
-    from manabot.backends.torch.scene_policy import ScenePolicy
+    from manabot.backends.torch.policy import Policy
     import managym
 
     config = server._parse_game_config({"villain_type": "random"})
-    model = ScenePolicy(8, 2, depth=1)
+    model = Policy(8, 2, depth=1)
     path = tmp_path / "portable.safetensors"
     save_policy(model, model.observation_space, path, player_configs=config.to_rust())
     key = _id(path)

@@ -48,7 +48,6 @@ def puct_source_sha256() -> str:
         "manabot/sim/search/flat_mc.py",
         "manabot/sim/search/branch.py",
         "manabot/backends/torch/policy.py",
-        "manabot/backends/torch/scene_policy.py",
         "manabot/model/world.py",
         "manabot/policy/rows.py",
         "manabot/sim/player.py",

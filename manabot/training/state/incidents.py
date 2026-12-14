@@ -20,8 +20,8 @@ from manabot.model.world import checkpoint_source
 
 if TYPE_CHECKING:
     from manabot.backends.torch.learner import Learner
+    from manabot.backends.torch.policy import Policy
     from manabot.backends.torch.rl import NumericalError
-    from manabot.backends.torch.scene_policy import ScenePolicy
     from manabot.training.loops.self_play import Counts
     from manabot.training.rollout.collection import Collector, RolloutBatch
 
@@ -33,8 +33,8 @@ MAX_ROWS = 16
 def save_incident(
     directory: Path,
     error: NumericalError,
-    learner: Learner[ScenePolicy],
-    ema: ScenePolicy | None,
+    learner: Learner[Policy],
+    ema: Policy | None,
     counts: "Counts",
     collector: "Collector",
     batch: "RolloutBatch | None",

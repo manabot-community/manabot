@@ -5,7 +5,7 @@ from dataclasses import replace
 import pytest
 import torch
 
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.semantic.learning import TOKEN_KINDS
 from manabot.semantic.text_observation import capture_text_decision
 from manabot.verify.scene_modes import choose
@@ -71,7 +71,7 @@ def bolt_replacements() -> managym.Env:
 
 
 def test_bolt_replacement_offers_bind_source_recipient_and_effect(
-    policy: ScenePolicy,
+    policy: Policy,
 ) -> None:
     env = bolt_replacements()
     names = definition_names(env)
@@ -121,7 +121,7 @@ def test_bolt_replacement_offers_bind_source_recipient_and_effect(
     assert dealt == {"Fated Firepower": 8, "Twinflame Tyrant": 7}
 
 
-def test_counter_order_retains_cause_and_current_amount(policy: ScenePolicy) -> None:
+def test_counter_order_retains_cause_and_current_amount(policy: Policy) -> None:
     env = priority_root(
         ("Snakeskin Veil",),
         (
@@ -168,7 +168,7 @@ def test_counter_order_retains_cause_and_current_amount(policy: ScenePolicy) -> 
 
 
 def test_resolved_shield_and_printed_prevention_on_the_same_blocker(
-    policy: ScenePolicy,
+    policy: Policy,
 ) -> None:
     blocker_name = "Anti-Venom, Horrifying Healer"
     env = priority_root(
@@ -232,7 +232,7 @@ def test_resolved_shield_and_printed_prevention_on_the_same_blocker(
         assert blocker.plus1_counters == expected_counters
 
 
-def test_sacrificed_damage_source_keeps_its_last_printing(policy: ScenePolicy) -> None:
+def test_sacrificed_damage_source_keeps_its_last_printing(policy: Policy) -> None:
     env = priority_root(
         (), ("Fanatical Firebrand", "Twinflame Tyrant", "Tomik, Izzet Sparkmage")
     )
@@ -292,7 +292,7 @@ def test_simultaneous_damage_names_each_pending_recipient() -> None:
     assert all(p.damage == 0 for p in survivors)
 
 
-def test_discard_order_names_the_cost_and_both_militants(policy: ScenePolicy) -> None:
+def test_discard_order_names_the_cost_and_both_militants(policy: Policy) -> None:
     env = priority_root(
         ("Seize the Spoils", "Lightning Bolt"),
         ("Mountain",) * 3 + ("Dryad Militant",),
@@ -343,7 +343,7 @@ def test_discard_order_names_the_cost_and_both_militants(policy: ScenePolicy) ->
 
 @pytest.mark.parametrize("creatures", [1, 2])
 def test_pending_rat_count_and_entry_match_the_created_tokens(
-    policy: ScenePolicy, creatures: int
+    policy: Policy, creatures: int
 ) -> None:
     env = priority_root(
         ("Revenge of the Rats",),
@@ -392,7 +392,7 @@ def test_pending_rat_count_and_entry_match_the_created_tokens(
     assert frogs_seen == {1, 2}
 
 
-def test_each_lifelink_gain_names_its_own_damage_source(policy: ScenePolicy) -> None:
+def test_each_lifelink_gain_names_its_own_damage_source(policy: Policy) -> None:
     env = priority_root(
         (),
         ("Healer's Hawk", "Vampire Nighthawk")
@@ -454,7 +454,7 @@ def test_each_lifelink_gain_names_its_own_damage_source(policy: ScenePolicy) -> 
 
 
 def test_creation_of_copies_keeps_the_creature_and_copy_exceptions(
-    policy: ScenePolicy,
+    policy: Policy,
 ) -> None:
     env = priority_root(
         ("Electroduplicate",),
@@ -484,7 +484,7 @@ def test_creation_of_copies_keeps_the_creature_and_copy_exceptions(
 
 
 def test_direct_life_gain_keeps_the_resolving_ability_as_source(
-    policy: ScenePolicy,
+    policy: Policy,
 ) -> None:
     env = priority_root(
         (),

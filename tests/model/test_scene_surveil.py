@@ -2,7 +2,7 @@
 
 import torch
 
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choose
 from manabot.verify.text_observation import priority_root
@@ -55,7 +55,7 @@ def test_wary_thespian_scores_and_executes_both_surveil_offers() -> None:
     assert not other.opponent.known_library
     assert all(card.zone != managym.ZoneEnum.LIBRARY for card in other.opponent_cards)
 
-    policy = ScenePolicy(32, 4).eval()
+    policy = Policy(32, 4).eval()
     prepared = policy.prepare(scene)
     logits, value = policy(prepared)
     assert logits.shape == (2,) and logits.isfinite().all() and value.isfinite()

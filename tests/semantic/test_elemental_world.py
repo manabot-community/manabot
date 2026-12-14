@@ -16,7 +16,7 @@ from manabot.backends.torch.checkpoint import (
     load_policy,
     save_policy,
 )
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.env.env import Env
 from manabot.env.match import Match, Reward
 from manabot.env.observation import ObservationSpace
@@ -132,7 +132,7 @@ def test_ordinary_policy_has_complete_programs_and_trains_on_a_real_offer(
         seed=164,
     )
     observation, _ = env.reset(seed=164)
-    agent = ScenePolicy(16, 2, depth=1, space=space)
+    agent = Policy(16, 2, depth=1, space=space)
     native = managym.Env(seed=164)
     native.reset(
         Match(MatchConfig.authored(PACK, "elemental_ug", "elemental_bg")).to_rust()

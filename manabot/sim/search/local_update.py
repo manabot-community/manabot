@@ -84,7 +84,6 @@ def local_search_source_sha256() -> str:
         "manabot/sim/search/rollout_receipt.py",
         "manabot/sim/search/sampling.py",
         "manabot/backends/torch/policy.py",
-        "manabot/backends/torch/scene_policy.py",
         "manabot/policy/rows.py",
         "manabot/sim/player.py",
         "manabot/belief/likelihood.py",

@@ -17,10 +17,10 @@ import torch
 from manabot.backends.torch.policy import ActorCritic
 from manabot.env.observation import ObservationSpace, encode_policy_batch
 from manabot.infra.config import ModelConfig, ObservationConfig
-from manabot.managym.decision_capture import DecisionInput
 from manabot.semantic.text_observation import render_decision
 from manabot.verify.text_observation import priority_root
 import managym
+from managym.decision_capture import DecisionInput
 from tests.fixtures.observation_rows import observation_arrays
 from tests.model.prepared_routes import device_input
 

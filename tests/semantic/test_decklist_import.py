@@ -17,7 +17,7 @@ from manabot.backends.torch.checkpoint import (
     load_policy,
     save_policy,
 )
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.env.match import Match
 from manabot.infra.config import (
     MatchConfig,
@@ -159,7 +159,7 @@ def test_retained_sources_reject_tampering_and_follow_seat_swaps() -> None:
 def _untrained(path: Path, **binding: object) -> None:
     torch.set_num_threads(1)
     space = PolicySpace()
-    agent = ScenePolicy(16, 2, depth=1, space=space)
+    agent = Policy(16, 2, depth=1, space=space)
     save_policy(agent, space, path, **binding)
 
 

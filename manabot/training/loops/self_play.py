@@ -59,8 +59,8 @@ from manabot.backends.torch.checkpoint import (
 )
 from manabot.backends.torch.collection import CollectionSession
 from manabot.backends.torch.learner import Learner, update_ema
+from manabot.backends.torch.policy import Policy
 from manabot.backends.torch.rollout import AdmittedRollout
-from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.belief.deck_hypothesis import DeckBeliefTraining
 from manabot.belief.hand_prediction import HandBeliefTraining
 from manabot.env.decision_settings import DecisionSettings
@@ -76,11 +76,11 @@ from manabot.model.world import (
     validate_agent_decks,
     validate_agent_setup,
 )
-from manabot.policy.config import PolicyConfig
-from manabot.policy.rows import PolicySpace
-from manabot.scene.checkpoint import (
+from manabot.policy.checkpoint import (
     read_policy_checkpoint,
 )
+from manabot.policy.config import PolicyConfig
+from manabot.policy.rows import PolicySpace
 from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.training.combat_probe import combat_probe
 from manabot.training.corpus import (
@@ -544,9 +544,9 @@ def clocks(counts: Counts) -> dict[str, float]:
 
 def behavior(
     settings: SelfPlay,
-    learner: Learner[ScenePolicy],
-    ema: ScenePolicy | None,
-) -> ScenePolicy:
+    learner: Learner[Policy],
+    ema: Policy | None,
+) -> Policy:
     """The EMA plays for ema-self; otherwise the raw learner plays."""
     if settings.behavior == "ema-self":
         assert ema is not None
@@ -554,14 +554,14 @@ def behavior(
     return learner.agent
 
 
-def validate_policy_decks(settings: SelfPlay, policy: ScenePolicy) -> None:
+def validate_policy_decks(settings: SelfPlay, policy: Policy) -> None:
     if settings.deck_source is not None:
         validate_agent_decks(policy, settings.deck_source.players())
     else:
         validate_agent_setup(policy, Match(root_match(settings)).to_rust())
 
 
-def teacher_policy(settings: SelfPlay, space: PolicySpace) -> ScenePolicy:
+def teacher_policy(settings: SelfPlay, space: PolicySpace) -> Policy:
     """A frozen teacher may differ in architecture but must read the same rows."""
     assert settings.teacher is not None
     with runtime.preserve_rng(settings.device):
@@ -611,14 +611,14 @@ def create(
     *,
     seed: int,
     fork: AdmittedLearner | None = None,
-) -> tuple[Learner[ScenePolicy], ScenePolicy | None]:
+) -> tuple[Learner[Policy], Policy | None]:
     """Fresh weights from `seed` (or the pretrained policy), EMA a copy, fresh Adam."""
     source = fork.checkpoint if fork is not None else settings.pretrained
     seed_torch(seed)
     try:
         if isinstance(source, Path):
             source = read_policy_checkpoint(source)
-        agent = runtime.create_scene_policy(
+        agent = runtime.create_policy(
             settings.policy_space, settings.policy, pretrained=source
         )
         if source is not None:
@@ -648,7 +648,7 @@ def resume_learning(saved: dict[str, object], current: dict[str, object]) -> Non
 
 
 def write_policy(
-    model: ScenePolicy,
+    model: Policy,
     settings: SelfPlay,
     counts: Counts,
     path: Path,
@@ -694,8 +694,8 @@ def write_policy(
 def write_milestone(
     settings: SelfPlay,
     run: RunLocation,
-    learner: Learner[ScenePolicy],
-    ema: ScenePolicy | None,
+    learner: Learner[Policy],
+    ema: Policy | None,
     counts: Counts,
     *,
     setup: AdmittedSetup,
@@ -747,8 +747,8 @@ def write_milestone(
 def publish(
     settings: SelfPlay,
     run: TrainingRun,
-    learner: Learner[ScenePolicy],
-    ema: ScenePolicy | None,
+    learner: Learner[Policy],
+    ema: Policy | None,
     counts: Counts,
     *,
     setup: AdmittedSetup,
@@ -775,9 +775,9 @@ def publish(
 
 def probe_weights(
     settings: SelfPlay,
-    learner: Learner[ScenePolicy],
-    ema: ScenePolicy | None,
-) -> tuple[Literal["raw", "ema"], ScenePolicy]:
+    learner: Learner[Policy],
+    ema: Policy | None,
+) -> tuple[Literal["raw", "ema"], Policy]:
     """The checkpoint weights the probe scores, raw until an EMA exists."""
     if settings.checkpoint_weights == "ema" and ema is not None:
         return "ema", ema
@@ -790,14 +790,14 @@ class ProbeBaseline:
 
     cohorts: StageCohorts
     update: int | None = None
-    policy: ScenePolicy | None = None
+    policy: Policy | None = None
 
 
 def probe_milestone(
     settings: SelfPlay,
     run: RunLocation,
-    learner: Learner[ScenePolicy],
-    ema: ScenePolicy | None,
+    learner: Learner[Policy],
+    ema: Policy | None,
     counts: Counts,
     cohorts: StageCohorts,
 ) -> int:
@@ -815,8 +815,8 @@ def probe_milestone(
 def probe_progress(
     settings: SelfPlay,
     run: RunLocation,
-    learner: Learner[ScenePolicy],
-    ema: ScenePolicy | None,
+    learner: Learner[Policy],
+    ema: Policy | None,
     counts: Counts,
     baseline: ProbeBaseline,
 ) -> tuple[MetricRow, list[dict[str, str | int | float]]]:
@@ -874,14 +874,14 @@ def probe_progress(
 
 def learn(
     settings: SelfPlay,
-    learner: Learner[ScenePolicy],
-    ema: ScenePolicy | None,
+    learner: Learner[Policy],
+    ema: Policy | None,
     counts: Counts,
     batch: RolloutBatch,
     rng: np.random.Generator,
     *,
     targets: BatchTargets | None = None,
-    teacher: ScenePolicy | None = None,
+    teacher: Policy | None = None,
     row_cohorts: np.ndarray | None = None,
 ) -> UpdateDiagnostics:
     """Learn from one batch in place: the update its learning record selects, then EMA.
@@ -924,15 +924,15 @@ def learn(
 
 def step(
     settings: SelfPlay,
-    learner: Learner[ScenePolicy],
-    ema: ScenePolicy | None,
+    learner: Learner[Policy],
+    ema: Policy | None,
     collector: Collector,
     counts: Counts,
     rng: np.random.Generator,
     *,
     out: Path,
     settings_digest: str | None = None,
-    teacher: ScenePolicy | None = None,
+    teacher: Policy | None = None,
     deck_belief: deck_hypothesis_fit.DeckHypothesisTrainer | None = None,
     hand_belief: hand_prediction_fit.HandPredictionTrainer | None = None,
 ) -> dict[str, object]:
@@ -1310,8 +1310,8 @@ def self_play_games(
 def resume_training(
     settings: SelfPlay,
     run: TrainingRun,
-    learner: Learner[ScenePolicy],
-    ema: ScenePolicy | None,
+    learner: Learner[Policy],
+    ema: Policy | None,
     *,
     teacher_sha256: str | None = None,
     setup: AdmittedSetup | None = None,
@@ -1816,8 +1816,8 @@ def run_training(
 class FreshIteration:
     """Live policies and measurements at the first portable milestone."""
 
-    raw: ScenePolicy
-    ema: ScenePolicy | None
+    raw: Policy
+    ema: Policy | None
     counts: Counts
     metrics: dict[str, object]
     checkpoint: Path

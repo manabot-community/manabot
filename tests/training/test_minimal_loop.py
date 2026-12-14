@@ -7,7 +7,7 @@ from etude.train.read import read
 import pytest
 import torch
 
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.policy.config import PolicyConfig
 from manabot.training.loops.minimal import MinimalConfig, train
 
@@ -41,7 +41,7 @@ def test_minimal_loop_publishes_moved_finite_weights(
     folder = Path(urlparse(checkpoint.artifact.uri).path)
     weights = torch.load(folder / "policy.pt", weights_only=True)
     torch.manual_seed(3)
-    initial = ScenePolicy.from_config(tiny)
+    initial = Policy.from_config(tiny)
     assert all(torch.isfinite(value).all() for value in weights.values())
     assert any(
         not torch.equal(value, initial.state_dict()[name])

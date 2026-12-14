@@ -2,7 +2,7 @@
 
 import torch
 
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choose
 from manabot.verify.text_observation import priority_root
@@ -75,7 +75,7 @@ def test_bushwhack_offers_only_basic_lands_and_shuffles_on_every_branch() -> Non
             managym.catalog_token_value("Effect::ShuffleLibrary"),
         ) in operand.text
     assert set(selected) == {"Forest", "Mountain", None}
-    policy = ScenePolicy(32, 4).eval()
+    policy = Policy(32, 4).eval()
     position = policy.prepare(scene)
     logits, value = policy(position)
     assert (
@@ -150,7 +150,7 @@ def test_elemental_teachings_search_and_revealed_split() -> None:
     names = definition_names(env)
     choose(env, "(Elemental Teachings)")
     resolve(env)
-    policy = ScenePolicy(32, 4).eval()
+    policy = Policy(32, 4).eval()
     selected: set[str] = set()
     for land in lands[:4]:
         scene = observe(env)
@@ -332,7 +332,7 @@ def test_squad_rallier_projects_private_inspection_and_public_pick() -> None:
     assert 0 < len(picks) < len(inspected)
     (decline,) = [offer for offer in offer_edges(scene) if offer.target == offer.source]
 
-    policy = ScenePolicy(32, 4).eval()
+    policy = Policy(32, 4).eval()
     prepared = policy.prepare(scene)
     logits, value = policy(prepared)
     assert logits.shape == (env.action_count(),)

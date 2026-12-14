@@ -24,7 +24,7 @@ import torch
 
 from manabot.backends.torch.checkpoint import load_policy
 from manabot.backends.torch.learner import Learner
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.belief.deck_hypothesis import (
     DeckBeliefTraining,
     read_deck_hypothesizer_metadata,
@@ -777,9 +777,9 @@ def test_retry_uses_the_first_committed_warm_start(
         *,
         seed: int,
         fork: AdmittedLearner | None = None,
-    ) -> tuple[Learner[ScenePolicy], ScenePolicy | None]:
+    ) -> tuple[Learner[Policy], Policy | None]:
         learner, ema = create(settings, seed=seed, fork=fork)
-        assert isinstance(learner.agent, ScenePolicy)
+        assert isinstance(learner.agent, Policy)
         torch.testing.assert_close(
             learner.agent.state_dict(), published, rtol=0, atol=0
         )

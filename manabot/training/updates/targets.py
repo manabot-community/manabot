@@ -19,8 +19,8 @@ from torch import Tensor
 from manabot.backends.torch import rl
 from manabot.backends.torch.arrays import from_numpy, host_tensor, readback, to_numpy
 from manabot.backends.torch.learner import Learner
+from manabot.backends.torch.policy import Policy
 from manabot.backends.torch.rollout import AdmittedRollout
-from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.policy.credit_clock import clock_counter
 from manabot.policy.returns import (
     TrajectoryBoundaries,
@@ -175,10 +175,10 @@ def batch_signals(
 
 
 def compute_batch_targets(
-    learner: Learner[ScenePolicy],
+    learner: Learner[Policy],
     admitted: AdmittedRollout,
     learning: DampedPolicyLearning | Learning,
-    bootstrap_agent: ScenePolicy | None = None,
+    bootstrap_agent: Policy | None = None,
     *,
     action_values: np.ndarray | None = None,
 ) -> BatchTargets:

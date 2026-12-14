@@ -17,6 +17,11 @@ from manabot.backends.torch.arrays import (
     on_device,
     readback,
 )
+from manabot.backends.torch.policy import (
+    Inference,
+    Policy,
+    fixed_inference,
+)
 from manabot.backends.torch.rl import (
     NumericalError,
     action_logs,
@@ -26,11 +31,6 @@ from manabot.backends.torch.rl import (
     require,
 )
 from manabot.backends.torch.rollout import check_packed, packing_mask
-from manabot.backends.torch.scene_policy import (
-    Inference,
-    ScenePolicy,
-    fixed_inference,
-)
 from manabot.infra.profiler import Profiler
 from manabot.policy.prepare import Prepared
 from manabot.policy.rows import PolicyRows
@@ -82,7 +82,7 @@ class CollectionSession:
         self.rng.set_state(state)
 
     @contextmanager
-    def scope(self, agent: ScenePolicy) -> Iterator["CollectionScope"]:
+    def scope(self, agent: Policy) -> Iterator["CollectionScope"]:
         policy = agent
         device = device_of(policy)
         if device.type != self.device.type or (
@@ -104,7 +104,7 @@ class ForwardRows:
 @dataclass
 class CollectionScope:
     session: CollectionSession
-    agent: ScenePolicy
+    agent: Policy
     inference: Inference
 
     def opponent_actions(

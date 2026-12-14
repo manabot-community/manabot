@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from manabot.backends.torch.checkpoint import BACKEND as TORCH_BACKEND, save_policy
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.env.env import Env
 from manabot.env.match import Match, Reward
 from manabot.infra.config import MatchConfig, RewardConfig
@@ -43,7 +43,7 @@ def make_env(seed: int = 3) -> tuple[Env, managym.Observation]:
 class TestValueScorer:
     def test_scores_are_probs(self):
         env, _ = make_env()
-        scorer = ValueScorer(ScenePolicy(width=16, depth=1))
+        scorer = ValueScorer(Policy(width=16, depth=1))
         batch = scorer.agent.observation_space.encode(env._engine)
         probs = scorer.score(batch)
         assert probs.shape == (1,)
@@ -52,7 +52,7 @@ class TestValueScorer:
 
     def test_signed_values_use_pool_scoring(self, monkeypatch):
         env, _ = make_env()
-        scorer = ValueScorer(ScenePolicy(width=16, depth=1))
+        scorer = ValueScorer(Policy(width=16, depth=1))
         batch = scorer.agent.observation_space.encode(env._engine)
         rows = PolicyRows.concatenate([batch] * 5)
         values = np.array([-1.2, -0.5, 0, 0.5, 1.2])
@@ -87,7 +87,7 @@ class TestPlayers:
         self, tmp_path: Path, interactive_player_configs: list[managym.PlayerConfig]
     ) -> str:
         obs_space = PolicySpace(card_frames=True)
-        agent = ScenePolicy(width=16, depth=1, card_frames=True, space=obs_space)
+        agent = Policy(width=16, depth=1, card_frames=True, space=obs_space)
         path = tmp_path / "value.safetensors"
         save_policy(
             agent,

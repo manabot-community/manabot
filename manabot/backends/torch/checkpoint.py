@@ -12,49 +12,29 @@ from typing import Any
 from etude.train.records import CheckpointRecord
 import numpy as np
 import torch
-from typing_extensions import deprecated
 
-from manabot.backends.torch.policy import (
-    ActorCritic,
-    warn_execution_shapes,
-)
-from manabot.backends.torch.scene_policy import BoardEncoder, ScenePolicy
-from manabot.env.observation import ObservationSpace
-from manabot.infra.artifacts import (
-    StoredArtifact,
-    fetch_etude_checkpoint,
-    materialize_artifact,
-)
-from manabot.infra.config import V11_REMOVAL
+from manabot.backends.torch.policy import BoardEncoder, Policy
+from manabot.infra.artifacts import fetch_etude_checkpoint
 from manabot.model.world import (
     checkpoint_setups,
     checkpoint_source,
-    validate_policy_input,
 )
 from manabot.policy.checkpoint import (
     PolicyCheckpoint,
-    canonical_name,
+    PolicyVocabulary,
     checkpoint_metadata,
-    read_container,
+    policy_architecture,
     read_metadata as load_metadata,
-    restore_value_semantic,
-    save_policy_checkpoint,
-    torch_name,
+    read_policy_checkpoint,
     write_safetensors,
 )
 from manabot.policy.rows import PolicySpace
-from manabot.scene.checkpoint import (
-    PolicyVocabulary,
-    SceneCheckpoint,
-    policy_architecture,
-    read_policy_checkpoint,
-)
 import managym
 
 __all__ = ["load_policy", "save_policy"]
 
 
-def load_etude_checkpoint(record_path: Path) -> tuple[ScenePolicy, PolicySpace]:
+def load_etude_checkpoint(record_path: Path) -> tuple[Policy, PolicySpace]:
     """Admit the exact policy named by an Etude checkpoint record.
 
     Require digest and size before loading weights. Local SDK snapshots and S3/R2
@@ -69,67 +49,6 @@ def load_etude_checkpoint(record_path: Path) -> tuple[ScenePolicy, PolicySpace]:
         )
 
 
-# compatibility: remove in 0.4.0 (retire-v11-flat)
-@deprecated(V11_REMOVAL, stacklevel=1)
-def load_checkpoint(
-    path: str | StoredArtifact,
-    *,
-    bucketed_shapes: bool | None = None,
-    live_tokens: bool | None = None,
-) -> tuple[ActorCritic, ObservationSpace]:
-    """Read a flat policy with the legacy world binding."""
-    # compatibility: remove in 0.4.0 (model execution shapes)
-    warn_execution_shapes(bucketed_shapes, live_tokens)
-    if isinstance(path, StoredArtifact):
-        path = str(materialize_artifact(path))
-    checkpoint = read_container(path)
-    agent = restore_policy(checkpoint)
-    return agent, checkpoint.space
-
-
-def restore_policy(checkpoint: PolicyCheckpoint) -> ActorCritic:
-    """Assemble an admitted checkpoint with its saved decision and value semantics."""
-    agent = assemble(checkpoint)
-    record = checkpoint.record()
-    restore_value_semantic(agent, record.get("bc", {}).get("value_semantic"))
-    world_binding = record["world_binding"]
-    validate_policy_input(agent, world_binding)
-    agent.world_binding = world_binding
-    agent.eval()
-    return agent
-
-
-def assemble(
-    checkpoint: PolicyCheckpoint,
-) -> ActorCritic:
-    """An `ActorCritic` holding a container's parameters and buffers; binds
-    no world (`load_checkpoint` validates the binding)."""
-    agent = ActorCritic(
-        checkpoint.space,
-        checkpoint.model,
-        readings=checkpoint.readings,
-        fact_kinds=checkpoint.fact_kinds,
-    )
-    cards = agent.semantic_cards
-    if cards is not None and checkpoint.report is not None:
-        weight = checkpoint.parameters["semantic_cards.token_embedding.weight"]
-        cards.resize_token_table(
-            weight.shape[0], checkpoint.buffers["semantic_cards.tokens"].shape
-        )
-    torch_names = {canonical_name(name): name for name in agent.state_dict()}
-    arrays = {**checkpoint.parameters, **checkpoint.buffers}
-    unknown = sorted(set(arrays) - set(torch_names))
-    if unknown:
-        raise ValueError(f"container tensors with no policy parameter: {unknown}")
-    agent.load_state_dict(
-        {
-            torch_names[name]: torch.from_numpy(np.array(value))
-            for name, value in arrays.items()
-        }
-    )
-    return agent
-
-
 def policy_arrays(agent: torch.nn.Module) -> dict[str, np.ndarray]:
     """Live master parameters in the portable layout."""
     parameters = {}
@@ -138,7 +57,7 @@ def policy_arrays(agent: torch.nn.Module) -> dict[str, np.ndarray]:
             raise TypeError(
                 f"parameter {name}: expected float32, got {parameter.dtype}"
             )
-        parameters[canonical_name(name)] = parameter.detach().cpu().numpy()
+        parameters[name] = parameter.detach().cpu().numpy()
     return parameters
 
 
@@ -152,36 +71,8 @@ def policy_buffers(agent: torch.nn.Module) -> dict[str, np.ndarray]:
     }
 
 
-# compatibility: remove in 0.4.0 (retire-v11-flat)
-@deprecated(V11_REMOVAL, stacklevel=1)
-def save_checkpoint(
-    agent: ActorCritic,
-    obs_space: ObservationSpace,
-    path: str | Path,
-    *,
-    player_configs: Sequence[managym.PlayerConfig] | None,
-    extra: dict[str, Any] | None = None,
-) -> None:
-    """Save a portable policy with its explicit world, input and value semantics.
-
-    Pass `player_configs` to record the exact setups in the binding. Passing
-    `None` allows the policy to play any admitted deck.
-    """
-    save_policy_checkpoint(
-        agent,
-        obs_space,
-        path,
-        parameters=policy_arrays(agent),
-        buffers=policy_buffers(agent),
-        readings=agent.readings,
-        architecture=agent.architecture_receipt(),
-        player_configs=player_configs,
-        extra=extra,
-    )
-
-
 def save_policy(
-    agent: ScenePolicy,
+    agent: Policy,
     obs_space: PolicySpace,
     path: str | Path,
     *,
@@ -212,7 +103,7 @@ def policy_record(
         "world_binding": (
             {"world_digest": managym.world_identity()["card_digest"]}
             if player_configs is None
-            else {"setups": checkpoint_setups(player_configs)[0]}
+            else {"setups": checkpoint_setups(player_configs)}
         ),
         "hypers": {
             "agent_hypers": model,
@@ -232,19 +123,16 @@ def policy_record(
     }
 
 
-def restore_encoder(agent: BoardEncoder, checkpoint: SceneCheckpoint) -> None:
+def restore_encoder(agent: BoardEncoder, checkpoint: PolicyCheckpoint) -> None:
     """Bind saved words to the installed vocabulary before restoring weights."""
     parameters = checkpoint.bound_parameters(agent.vocabulary)
     agent.load_state_dict(
-        {
-            torch_name(name): torch.from_numpy(value.copy())
-            for name, value in parameters.items()
-        }
+        {name: torch.from_numpy(value.copy()) for name, value in parameters.items()}
     )
 
 
-def restore_scene_policy(checkpoint: SceneCheckpoint) -> ScenePolicy:
-    agent = ScenePolicy.from_config(checkpoint.model, space=checkpoint.space)
+def restore_policy(checkpoint: PolicyCheckpoint) -> Policy:
+    agent = Policy.from_config(checkpoint.model, space=checkpoint.space)
     restore_encoder(agent, checkpoint)
     agent.world_binding = checkpoint.world_binding
     agent.eval()
@@ -252,13 +140,13 @@ def restore_scene_policy(checkpoint: SceneCheckpoint) -> ScenePolicy:
 
 
 def load_policy(
-    path: str | Path | SceneCheckpoint,
-) -> tuple[ScenePolicy, PolicySpace]:
+    path: str | Path | PolicyCheckpoint,
+) -> tuple[Policy, PolicySpace]:
     """Load an explicit portable policy and its saved decision settings."""
     checkpoint = (
-        path if isinstance(path, SceneCheckpoint) else read_policy_checkpoint(path)
+        path if isinstance(path, PolicyCheckpoint) else read_policy_checkpoint(path)
     )
-    return restore_scene_policy(checkpoint), checkpoint.space
+    return restore_policy(checkpoint), checkpoint.space
 
 
 def seed(seed: int, *, deterministic: bool | None = None) -> None:

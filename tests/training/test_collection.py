@@ -11,8 +11,8 @@ from manabot.backends.torch import policy as torch_policy
 from manabot.backends.torch.collection import (
     CollectionSession as TorchCollectionSession,
 )
+from manabot.backends.torch.policy import Policy
 from manabot.backends.torch.rollout import AdmittedRollout
-from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.env import target_practice
 from manabot.env.env import Env
 from manabot.env.match import Match, Reward
@@ -42,7 +42,7 @@ def live_observations(collector: Collector) -> PolicyRows:
 
 def _make_collector(
     opponent_mode: str,
-    opponent_agent: ScenePolicy | None = None,
+    opponent_agent: Policy | None = None,
     num_envs: int = 4,
     seed: int = 7,
 ) -> Collector:
@@ -71,7 +71,7 @@ def _make_collector(
 
 
 def _make_agent():
-    return ScenePolicy(16, 2, depth=1)
+    return Policy(16, 2, depth=1)
 
 
 def test_collection_borrows_whole_groups_and_chunk_views(
@@ -136,7 +136,7 @@ def test_collector_batch_shapes_and_reward_semantics(mode):
 
 
 def test_collector_frozen_opponent_and_streaming_continuity():
-    opponent = ScenePolicy(16, 2, depth=1, card_frames=True)
+    opponent = Policy(16, 2, depth=1, card_frames=True)
     collector = _make_collector("frozen", opponent_agent=opponent)
     agent = _make_agent()
     first = collect(collector, agent, num_steps=16)
@@ -153,7 +153,7 @@ def test_collector_frozen_opponent_and_streaming_continuity():
 
 def test_paired_learners_retain_their_own_frames_and_seats() -> None:
     learner = _make_agent()
-    opponent = ScenePolicy(16, 2, depth=1, card_frames=True)
+    opponent = Policy(16, 2, depth=1, card_frames=True)
     collector = open_collector(
         learner.observation_space,
         Match(),

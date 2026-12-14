@@ -23,8 +23,8 @@ from torch import Tensor
 from manabot.backends.torch import rl, rollout
 from manabot.backends.torch.arrays import from_numpy, to_numpy
 from manabot.backends.torch.learner import Learner, execution_spans
+from manabot.backends.torch.policy import Policy
 from manabot.backends.torch.rollout import AdmittedRollout
-from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.policy.prepare import reference_distribution
 from manabot.policy.rows import ACTION_TYPE_DIM, PolicyRows
 from manabot.training.learning import DampedPolicyLearning
@@ -62,8 +62,8 @@ from manabot.training.updates.targets import BatchTargets, compute_batch_targets
 
 
 def _teacher_targets(
-    learner: Learner[ScenePolicy],
-    teacher: ScenePolicy,
+    learner: Learner[Policy],
+    teacher: Policy,
     teacher_admitted: AdmittedRollout,
     rows_host: np.ndarray,
     valid: Tensor,
@@ -149,13 +149,13 @@ def _teacher_targets(
 
 
 def update_damped_iteration(
-    learner: Learner[ScenePolicy],
+    learner: Learner[Policy],
     batch: RolloutBatch,
     learning: DampedPolicyLearning,
     iteration: int,
     *,
-    bootstrap_agent: ScenePolicy | None = None,
-    teacher: ScenePolicy | None = None,
+    bootstrap_agent: Policy | None = None,
+    teacher: Policy | None = None,
     learner_transitions: int | None = None,
     targets: BatchTargets | None = None,
     row_cohorts: np.ndarray | None = None,

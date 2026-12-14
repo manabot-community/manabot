@@ -11,7 +11,7 @@ import pytest
 import torch
 
 from manabot.backends.torch.arrays import array_fields, on_device
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.env.decision_settings import DecisionSettings
 from manabot.env.failures import CaptureScope, RecordedVectorEnv, capture_scope
 from manabot.policy import input as scene_input
@@ -38,7 +38,7 @@ def test_scene_execution_chunk_batches_projections_and_heads(card_frames: bool) 
     assert len({len(row.nodes) for row in rows.inputs}) == 2
     assert len(set(rows.action_counts)) == 2
     torch.manual_seed(609)
-    policy = ScenePolicy(64, 4, depth=2, card_frames=card_frames)
+    policy = Policy(64, 4, depth=2, card_frames=card_frames)
     enable_messages(policy)
 
     prepared = policy.prepare_admitted(rows)
@@ -130,7 +130,7 @@ def test_scene_execution_chunk_scatters_reordered_and_repeated_offers() -> None:
     rows = PolicyRows(
         (reordered.row(2), reordered.row(0), packed.row(2), reordered.row(2)), 64
     )
-    policy = ScenePolicy(32, 4, depth=1)
+    policy = Policy(32, 4, depth=1)
     enable_messages(policy)
     prepared = on_device(policy.prepare(rows), "cpu")
     logits, values = policy.forward_distribution(prepared)
@@ -158,7 +158,7 @@ def test_scene_vector_scores_masked_slots_and_replays_native_actions(
     space = PolicySpace(
         DecisionSettings(max_actions=64, action_overflow="first-legal"), card_frames
     )
-    policy = ScenePolicy(32, 4, depth=1, card_frames=card_frames).eval()
+    policy = Policy(32, 4, depth=1, card_frames=card_frames).eval()
     with closing(RecordedVectorEnv(num_envs=2, seed=609, threads=2)) as env:
         env.set_step_outcomes(buffers, space.settings)
         env.reset_all_into_buffers(setup)

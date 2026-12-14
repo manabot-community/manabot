@@ -3,7 +3,7 @@
 import pytest
 import torch
 
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choices
 from manabot.verify.text_observation import priority_root
@@ -128,11 +128,11 @@ def test_regrower_preserves_each_blockers_assigned_damage(
     # the source-to-recipient amounts distinguish their boards in the trunk.
     with torch.random.fork_rng(devices=[]), torch.no_grad():
         torch.manual_seed(609)
-        policy = ScenePolicy(32, 4).eval()
+        policy = Policy(32, 4).eval()
         enable_messages(policy)
         left, right = policy.prepare_many(scenes)
         programs = policy.encode_programs(left.programs)
-        left_states, right_states = policy.encode_scenes([left, right], programs)
+        left_states, right_states = policy.encode_boards([left, right], programs)
         for name in order:
             assert not torch.equal(
                 left_states.nodes[blockers[name]], right_states.nodes[blockers[name]]

@@ -13,8 +13,8 @@ from manabot.backends.torch.collection import (
     CollectionSession as TorchCollectionSession,
 )
 from manabot.backends.torch.learner import Learner
+from manabot.backends.torch.policy import Policy
 from manabot.backends.torch.rl import transition_gae
-from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.env.decision_settings import DecisionSettings
 from manabot.env.match import Match, Reward
 from manabot.infra.config import (
@@ -139,9 +139,9 @@ class ScriptedFailures:
         return self.infos
 
 
-def agent() -> ScenePolicy:
+def agent() -> Policy:
     torch.set_num_threads(1)
-    return ScenePolicy(16, 2, depth=1)
+    return Policy(16, 2, depth=1)
 
 
 def attempt(failed: bool, seed: int = 0) -> GameAttempt:
@@ -213,7 +213,7 @@ def test_replay_retains_the_03_viewer_and_decision_settings(
 
 
 def _tolerant_collector(
-    model: ScenePolicy,
+    model: Policy,
     ledger: GameErrorLedger,
     *,
     seats: Literal["one", "both"] = "both",

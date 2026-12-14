@@ -270,12 +270,12 @@ def tactics_suite() -> Suite:
 def tactics_policy():
     import torch
 
-    from manabot.backends.torch.scene_policy import ScenePolicy
+    from manabot.backends.torch.policy import Policy
     from manabot.policy.config import PolicyConfig
 
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(15)
-        return ScenePolicy.from_config(
+        return Policy.from_config(
             PolicyConfig(width=16, heads=2, depth=1, card_frames=True)
         )
 
@@ -335,15 +335,13 @@ def test_shell_calibration_excludes_truncated_decisions(
 ) -> None:
     from experiments.tactics_recalibration import run_shell_ablation
     from manabot.backends.torch.checkpoint import save_policy
-    from manabot.backends.torch.scene_policy import ScenePolicy
+    from manabot.backends.torch.policy import Policy
     from manabot.env.decision_settings import DecisionSettings
     from manabot.policy.config import PolicyConfig
     from manabot.policy.rows import PolicySpace
 
     space = PolicySpace(DecisionSettings(max_actions=1, action_overflow="first-legal"))
-    agent = ScenePolicy.from_config(
-        PolicyConfig(width=16, heads=2, depth=1), space=space
-    )
+    agent = Policy.from_config(PolicyConfig(width=16, heads=2, depth=1), space=space)
     path = tmp_path / "prefix.safetensors"
     save_policy(agent, space, path, player_configs=None)
     cohort = tmp_path / "cohort.json"

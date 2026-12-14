@@ -28,7 +28,6 @@ from manabot.belief.hand_training import (
     step_from_games as step_from_games,
 )
 from manabot.belief.hand_trajectories import HandTrajectoryRoot
-from manabot.policy.checkpoint import canonical_name
 from manabot.policy.rows import PolicySpace
 
 
@@ -134,7 +133,7 @@ def create_hand_prediction_trainer(
 
 def optimized_parameters(model: OpponentHandPredictor) -> dict[str, torch.Tensor]:
     return {
-        canonical_name(name.removeprefix("encoder.")): param
+        name.removeprefix("encoder."): param
         for name, param in model.named_parameters()
         if param.requires_grad
     }

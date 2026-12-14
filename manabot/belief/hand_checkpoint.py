@@ -10,17 +10,15 @@ import numpy as np
 from manabot.env.decision_settings import DecisionSettings
 from manabot.infra.files import atomic_output
 from manabot.policy.checkpoint import (
+    PolicyCheckpoint,
     decode_policy_record,
     decode_safetensors,
+    policy_from_arrays,
     read_safetensor_metadata,
+    require_policy_input,
     safetensor_parts,
 )
 from manabot.policy.config import PolicyConfig
-from manabot.scene.checkpoint import (
-    SceneCheckpoint,
-    require_policy_input,
-    scene_from_arrays,
-)
 
 FORMAT = "opponent-hand-predictor/v1"
 
@@ -34,19 +32,19 @@ class HandPredictorMetadata:
 @dataclass(frozen=True)
 class HandCheckpoint:
     identity: str
-    encoder: SceneCheckpoint
+    encoder: PolicyCheckpoint
     head: dict[str, np.ndarray]
 
 
 def _encoder(
     header: Mapping[str, str], parameters: dict[str, np.ndarray]
-) -> SceneCheckpoint:
+) -> PolicyCheckpoint:
     metadata = dict(header)
     if metadata.pop("format", None) != FORMAT:
         raise ValueError(f"expected an {FORMAT} checkpoint")
     record = decode_policy_record(metadata)
     require_policy_input(record)
-    return scene_from_arrays(parameters, record)
+    return policy_from_arrays(parameters, record)
 
 
 def read_hand_predictor_metadata(path: Path) -> HandPredictorMetadata:

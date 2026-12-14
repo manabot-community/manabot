@@ -2,7 +2,7 @@
 
 import torch
 
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choices, choose
 from manabot.verify.text_observation import priority_root
@@ -66,7 +66,7 @@ def test_ordering_two_ashroot_animists_binds_both_sources_and_targets() -> None:
     assert ask_text(order)[0] == word("variant", "Rule::Triggers")
     assert all(not answer(edge, "subject") for edge in order.edges)
     names = definition_names(env)
-    policy = ScenePolicy(32, 4).eval()
+    policy = Policy(32, 4).eval()
     position = policy.prepare(order)
     scores, value = policy(position)
     assert scores.shape == (2,) and scores.isfinite().all() and value.isfinite()

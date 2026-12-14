@@ -10,15 +10,15 @@ import torch
 
 from manabot.backends.torch.arrays import on_device
 from manabot.backends.torch.checkpoint import save_policy
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.eval.agent_loader import mlx_available
 from manabot.infra.profiler import Profiler
 from manabot.policy.checkpoint import (
     read_metadata,
+    read_policy_checkpoint,
 )
 from manabot.policy.config import PolicyConfig
 from manabot.policy.rows import PolicyRows
-from manabot.scene.checkpoint import read_policy_checkpoint
 from manabot.verify.text_observation import priority_root
 from managym._managym import _policy_input
 from tests.fixtures.scene_nodes import enable_messages, reordered_opt_rows
@@ -50,10 +50,10 @@ def test_metal_scene_matches_torch_on_native_rows(
     config: PolicyConfig,
 ) -> None:
     from manabot.backends.mlx.checkpoint import MLXBackend
-    from manabot.backends.mlx.scene_policy import MLXScenePolicy
+    from manabot.backends.mlx.policy import MLXPolicy
 
     torch.manual_seed(609)
-    reference = ScenePolicy.from_config(config).eval()
+    reference = Policy.from_config(config).eval()
     enable_messages(reference)
     rows = reordered_opt_rows(card_frames=config.card_frames).select(slice(0, 3))
     prepared = reference.prepare(rows, inference=True)
@@ -70,7 +70,7 @@ def test_metal_scene_matches_torch_on_native_rows(
     )
     for precision, atol, rtol in (("float32", 1e-4, 1e-4), ("bfloat16", 3e-3, 3e-2)):
         policy, space = MLXBackend(precision).load_policy(path)
-        assert isinstance(policy, MLXScenePolicy)
+        assert isinstance(policy, MLXPolicy)
         assert policy.config == config
         assert space == reference.observation_space
         assert policy.world_binding == read_metadata(path)["world_binding"]
@@ -101,16 +101,16 @@ def test_metal_scene_matches_torch_on_native_rows(
 def test_metal_scene_caches_card_rules_across_games_and_skips_critic(
     tmp_path: Path,
 ) -> None:
-    from manabot.backends.mlx import scene_policy
+    from manabot.backends.mlx import policy as mlx_policy
     from manabot.backends.mlx.checkpoint import MLXBackend
 
-    reference = ScenePolicy(16, 2, depth=1)
+    reference = Policy(16, 2, depth=1)
     path = tmp_path / "scene.safetensors"
     save_policy(
         reference, reference.observation_space, path, player_configs=None, extra=None
     )
     policy, _ = MLXBackend().load_policy(path)
-    assert isinstance(policy, scene_policy.MLXScenePolicy)
+    assert isinstance(policy, mlx_policy.MLXPolicy)
     run = policy.host_forward(Profiler(enabled=False))
     batches = [
         policy.prepare(
@@ -127,10 +127,10 @@ def test_metal_scene_caches_card_rules_across_games_and_skips_critic(
 
     with (
         patch.object(
-            scene_policy, "prepare_card_batch", wraps=scene_policy.prepare_card_batch
+            mlx_policy, "prepare_card_batch", wraps=mlx_policy.prepare_card_batch
         ) as prepare_cards,
         patch.object(
-            scene_policy.MLXScenePolicy,
+            mlx_policy.MLXPolicy,
             "_values",
             side_effect=AssertionError("actor invoked critic"),
         ),
@@ -153,10 +153,10 @@ def test_metal_scene_reuses_board_traces_across_graph_shapes(tmp_path: Path) -> 
     import mlx.core as mx
 
     from manabot.backends.inference import load_evaluator
-    from manabot.backends.mlx.scene_policy import Board, MLXScenePolicy
+    from manabot.backends.mlx.policy import Board, MLXPolicy
 
     torch.manual_seed(609)
-    reference = ScenePolicy(30, 5, depth=2)
+    reference = Policy(30, 5, depth=2)
     enable_messages(reference)
     path = tmp_path / "scene.safetensors"
     save_policy(
@@ -186,7 +186,7 @@ def test_metal_scene_reuses_board_traces_across_graph_shapes(tmp_path: Path) -> 
     with patch.object(mx, "compile", side_effect=count_traces):
         evaluator = load_evaluator(path, "float32", device="mlx")
     assert evaluator.execution.compiled
-    assert isinstance(evaluator.policy, MLXScenePolicy)
+    assert isinstance(evaluator.policy, MLXPolicy)
     with patch.object(mx, "compile", side_effect=lambda score: score):
         eager = evaluator.policy.host_forward(Profiler(enabled=False))
 
@@ -219,7 +219,7 @@ def test_metal_scene_rebinds_words_and_rejects_invalid_weights(tmp_path: Path) -
     from manabot.backends.mlx.arrays import to_numpy
     from manabot.backends.mlx.checkpoint import assemble
 
-    reference = ScenePolicy(16, 2, depth=1, encoder="gru")
+    reference = Policy(16, 2, depth=1, encoder="gru")
     path = tmp_path / "scene.safetensors"
     save_policy(
         reference, reference.observation_space, path, player_configs=None, extra=None
@@ -252,10 +252,10 @@ def test_metal_scene_rebinds_words_and_rejects_invalid_weights(tmp_path: Path) -
 
 
 def test_metal_scene_scores_without_runtime_text_or_printed_rules() -> None:
-    from manabot.backends.mlx.scene_policy import MLXScenePolicy
+    from manabot.backends.mlx.policy import MLXPolicy
 
-    reference = ScenePolicy(16, 2, depth=1)
-    policy = MLXScenePolicy(reference.config, reference.observation_space)
+    reference = Policy(16, 2, depth=1)
+    policy = MLXPolicy(reference.config, reference.observation_space)
     policy.prepare_inference()
     rows = PolicyRows.from_input(
         _policy_input(priority_root(("Opt",), ("Island",))), 64

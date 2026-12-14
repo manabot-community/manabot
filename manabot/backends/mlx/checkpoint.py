@@ -13,14 +13,14 @@ from mlx.utils import tree_flatten, tree_unflatten
 import numpy as np
 
 from manabot.backends.mlx.arrays import precision_dtype
-from manabot.backends.mlx.scene_policy import MLXScenePolicy
-from manabot.policy.checkpoint import ParameterArrays
-from manabot.policy.protocol import Precision
-from manabot.policy.rows import PolicySpace
-from manabot.scene.checkpoint import (
-    SceneCheckpoint,
+from manabot.backends.mlx.policy import MLXPolicy
+from manabot.policy.checkpoint import (
+    ParameterArrays,
+    PolicyCheckpoint,
     read_policy_checkpoint,
 )
+from manabot.policy.protocol import Precision
+from manabot.policy.rows import PolicySpace
 
 _SEQUENTIAL = re.compile(r"(^|\.)(projection|mlp|score|value)\.(\d+)\.")
 _GRU = {
@@ -59,9 +59,9 @@ def _install(policy: nn.Module, parameters: ParameterArrays) -> None:
 
 
 def assemble(
-    checkpoint: SceneCheckpoint, *, precision: Precision | None = None
-) -> MLXScenePolicy:
-    policy = MLXScenePolicy(checkpoint.model, checkpoint.space, precision=precision)
+    checkpoint: PolicyCheckpoint, *, precision: Precision | None = None
+) -> MLXPolicy:
+    policy = MLXPolicy(checkpoint.model, checkpoint.space, precision=precision)
     _install(policy, mlx_parameters(checkpoint.bound_parameters(policy.vocabulary)))
     policy.world_binding = checkpoint.world_binding
     return policy
@@ -87,10 +87,10 @@ class MLXBackend:
         mx.clear_cache()
 
     def load_policy(
-        self, path: str | Path | SceneCheckpoint
-    ) -> tuple[MLXScenePolicy, PolicySpace]:
+        self, path: str | Path | PolicyCheckpoint
+    ) -> tuple[MLXPolicy, PolicySpace]:
         checkpoint = (
-            path if isinstance(path, SceneCheckpoint) else read_policy_checkpoint(path)
+            path if isinstance(path, PolicyCheckpoint) else read_policy_checkpoint(path)
         )
         policy = assemble(checkpoint, precision=self.precision)
         policy.prepare_inference()

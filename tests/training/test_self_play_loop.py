@@ -20,8 +20,8 @@ from manabot.backends.torch import (
 )
 from manabot.backends.torch.checkpoint import load_metadata, load_policy
 from manabot.backends.torch.learner import Learner
+from manabot.backends.torch.policy import Policy
 from manabot.backends.torch.rl import NumericalError
-from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.infra.run_settings import RunSettings
 from manabot.policy.config import PolicyConfig
 from manabot.recipes.builders import (
@@ -323,7 +323,7 @@ def test_stop_keeps_registered_counts_at_the_completed_boundary(
     def stop_after_step(
         settings: SelfPlay,
         learner: Learner,
-        ema: ScenePolicy | None,
+        ema: Policy | None,
         collector: Collector,
         counts: Counts,
         rng: np.random.Generator,

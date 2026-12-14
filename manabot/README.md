@@ -1006,9 +1006,8 @@ from the deck and rejects a card that breaks the win while a trap can beat it.
 Use `--subset tla` for the 91 TLA-legal positions, including all
 ten `playing_around` puzzles. Use `--subset tla-launch` to reproduce the frozen
 40-position calibration roster. [Tactics suite](../docs/evaluation.md#tactics-suite)
-For capacity configuration, component counts, versioned architecture receipts and
-bounded CPU calibration, see [capacity accounting](model/agent.md#capacity-identity-and-accounting)
-and [the calibration command](../docs/experiments.md#freeze-step-targets).
+See [policy architecture](model/agent.md) for input preparation, scoring and
+checkpoint identity.
 
 ## Policy action capacity
 
@@ -1364,7 +1363,7 @@ GRU encoding and pooling stay eager. Use `Learner(..., compile_forward=False)`
 for an eager learner, `eager_forward()` for a scoped comparison, or
 `MANABOT_TORCH_COMPILE=0` to disable compilation across the process.
 The policy owns its parameters and keeps compiled callables outside the module
-tree. [Torch backend and cache settings](backends/README.md#scene-compile-cache)
+tree. [Torch backend and cache settings](backends/README.md#policy-compile-cache)
 
 Batch shape affects floating-point rounding. The collection-to-learner
 log-probability tolerance is `1e-6` on CPU fp32 and `2e-3` on CUDA BF16 for

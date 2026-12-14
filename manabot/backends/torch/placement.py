@@ -16,13 +16,13 @@ from manabot.backends.torch.precision import (
     validate_precision,
 )
 from manabot.infra.profiler import ForwardMetrics, Profiler
+from manabot.policy.checkpoint import PolicyCheckpoint
 from manabot.policy.inference import HostForward
 from manabot.policy.prepare import Prepared
-from manabot.scene.checkpoint import SceneCheckpoint
 from manabot.sim.registration import EvalPrecision
 
 if TYPE_CHECKING:
-    from manabot.backends.torch.scene_policy import ScenePolicy
+    from manabot.backends.torch.policy import Policy
 
 
 def device_available(device: Literal["cuda", "mps"]) -> bool:
@@ -77,21 +77,21 @@ def _configure_inference(precision: EvalPrecision, device: torch.device) -> None
 
 
 def load_forward(
-    checkpoint: SceneCheckpoint,
+    checkpoint: PolicyCheckpoint,
     precision: EvalPrecision,
     device_name: Literal["cpu", "cuda", "mps"],
     *,
     profiler: Profiler,
     metrics: ForwardMetrics | None,
-) -> tuple[ScenePolicy, HostForward]:
+) -> tuple[Policy, HostForward]:
     """Place a frozen policy and return its host forward."""
     from manabot.backends.torch import policy
     from manabot.backends.torch.arrays import to_numpy, transfer
-    from manabot.backends.torch.checkpoint import restore_scene_policy
+    from manabot.backends.torch.checkpoint import restore_policy
 
     device = torch.device(device_name)
     _configure_inference(precision, device)
-    model = restore_scene_policy(checkpoint).to(device)
+    model = restore_policy(checkpoint).to(device)
     distributions = model.open_inference().forward_distribution
 
     def predictions(batch: Prepared[torch.Tensor]) -> tuple[torch.Tensor, torch.Tensor]:

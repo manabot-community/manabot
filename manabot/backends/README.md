@@ -48,7 +48,6 @@ backend:
 | `learner.py` | `Learner`: Adam optimizer, gradient clipping, guarded step, EMA, precision contexts |
 | `rollout.py` | `AdmittedRollout`: admitted `Prepared` learner batches and one-ahead prefetch |
 | `state.py` | portable continuation tensors (`learner.safetensors`, `sampling.safetensors`) and `IncidentCapture` |
-| `capture.py` | record and read the inputs to a Torch update for compiled-vs-eager checks |
 | `checkpoint.py` | portable `.safetensors` loading and saving, `TorchBackend` / `BACKEND` |
 | `belief.py`, `belief_fit.py` | open-decklist belief sampling (`SamplerCodec` / `BeliefSampling`) and fitting (`BeliefTrainer`) |
 | `deck_hypothesis.py`, `deck_hypothesis_fit.py` | closed-decklist `OpponentDeckHypothesizer` inference/checkpointing and `DeckHypothesisTrainer` co-training |
@@ -70,7 +69,7 @@ directly (`torch.Tensor`, `torch.device`, `Learner`, `AdmittedRollout`, and
 or recipes.
 
 Outside training, library modules in simulation, evaluation, belief, and
-verification stay independent of framework imports (receiving a `BackendPolicy`,
+verification stay independent of framework imports (receiving a `DecisionPolicy`,
 `PolicyLoader`, or `CheckpointReader`). Only composition roots choose a backend:
 
 - `experiments/` and `scripts/`;
@@ -180,10 +179,8 @@ evidence writes `.pt` files under `numerical-incident/`, and
 
 ### Inspection and belief
 
-Frozen-choice inspection accepts a `PolicyLoader`. It permutes native
-`managym.Observation` offers and objects, encodes them via
-`managym.encode_observation_batch`, and evaluates them through
-`policy.prepare(..., inference=True)`.
+Frozen-choice inspection accepts a `PolicyLoader`. It permutes the graph's
+nodes and legal offers, then evaluates the same policy on each permutation.
 
 Belief, deck-hypothesis, and hand-prediction models run on PyTorch while their
 wrapper and protocol modules (`manabot/belief/`, `manabot/sim/search/`) remain
@@ -210,8 +207,8 @@ gradient sample if Adam produces a nonfinite parameter.
 ## The torch backend
 
 `load_policy` returns the Torch policy and its input space. `evaluate` takes the NumPy batch,
-moves it to the model's device and runs without gradients. Training calls the
-module itself, which reads a `Prepared` batch whose arrays are already tensors
+moves it to the model's device and runs without gradients. Training calls
+`forward_distribution`, which reads a `Prepared` batch whose arrays are already tensors
 on the model's device:
 
 ```python
@@ -223,16 +220,8 @@ agent, obs_space = load_policy(".runs/example/self-play-raw.safetensors")
 learner = Learner(agent, "cuda", minibatch_rows=64)
 
 batch = on_device(agent.prepare(obs_space.encode(env)), "cuda")  # one pinned copy per dtype
-logits, value = agent(batch)                   # tensors: logits [B,A], value [B]
+logits, critic = agent.forward_distribution(batch)
 ```
-
-`agent(batch)` and `forward_distribution(batch)` do no raw-observation
-validation or index discovery; `prepare` did both. They raise `TypeError` for
-anything but a `Prepared` batch of tensors (an observation dictionary, or the
-NumPy batch before `on_device`) and `ValueError` for a batch prepared by a
-policy with another model or observation configuration. A batch belongs to a
-configuration, not to one instance: a restored, target, or averaged copy of the
-model reads it.
 
 Use `prepare(rows, inference=True)` when weights are fixed so the policy can
 reuse encoded card rules across decisions.
@@ -256,12 +245,12 @@ their float32 weights instead of letting CUDA's fused GRU return `float16` or
 `bfloat16` into float32 join tables. CPU and CUDA call `nn.GRU`; MPS projects
 all packed rows once and runs a hand-written backward that carries only the
 state gradient through the reverse step loop, avoiding MPS `nn.GRU`'s roughly
-twenty dispatched ops per step over a `PackedSequence`. The v11 catalog
+twenty dispatched ops per step over a `PackedSequence`. The deck hypothesizer’s catalog
 encoder splits long programs into 64-step chunks (`semantic_cards.py`) to
-avoid cuDNN's per-step packed-backward slice copy. Scene calls `packed_gru`
+avoid cuDNN's per-step packed-backward slice copy. The policy calls `packed_gru`
 once per program table.
 
-Scene pools each program span in token order. The final critic MLP runs in
+The policy pools each program span in token order. The final critic MLP runs in
 float32 under autocast. On CUDA the node column projections also use float32
 so the learner can regroup the same decisions into batches with different
 numbers of rows per node kind.
@@ -270,23 +259,13 @@ numbers of rows per node kind.
 refusing unknown precision names and `"bf16"` on CPU with `ValueError` rather
 than silently falling back to float32.
 
-Read v11 card-program rows through `SemanticCardEncoder.lookup`
-(`manabot/backends/torch/semantic_cards.py`), never `table[rows]`. Card and fact
-IDs repeat heavily in a batch; under CUDA autograd `lookup` uses embedding
-backward, which groups repeated rows, where advanced indexing accumulates each
-row separately and made PPO updates 2.17× slower on an L4
-(`experiments/reports/ppo_cuda.md`). CPU results are identical either way.
-Scene indexes its program, node and edge tables directly. In the matched L4
-timing, eager w64l2 Scene used 0.837× the active time per collected row of eager
-w64l2 v11. [Scene throughput report](../../experiments/reports/tla_scene_throughput.md#timing)
-
 The reusable pieces in `rl.py`, `learner.py`, and `arrays.py` depend only on
 PyTorch, the shared host returns, and the profiler at runtime; they load neither
 the policy network nor the training configuration.
 
-### Scene compile cache
+### Policy compile cache
 
-Scene's board scorer and Transformer program encoder share a MegaCache key for
+The board scorer and Transformer program encoder share a MegaCache key for
 the same architecture, runtime and inference mode. On first use Manabot checks
 local disk (`~/.cache/manabot/torch-compile/` or `MANABOT_COMPILE_CACHE_DIR`),
 then R2 (`MANABOT_COMPILE_CACHE_URI`). Normal process exit takes one snapshot

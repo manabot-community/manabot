@@ -2,7 +2,7 @@ from dataclasses import replace
 
 import torch
 
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.semantic.learning import TOKEN_KINDS
 from manabot.semantic.text_observation import capture_text_decision, submit_response
 from manabot.verify.scene_modes import choices, choose
@@ -54,7 +54,7 @@ def test_scene_scores_live_spends_and_preserves_the_native_choice() -> None:
 
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(609)
-        model = ScenePolicy(32, 4).eval()
+        model = Policy(32, 4).eval()
         enable_messages(model)
         # Keep mana-color pip differences well above float32 ULP when
         # record_vocabulary growth shifts the seeded weight draw.
@@ -99,7 +99,7 @@ def test_scene_preserves_a_restriction_from_production_through_spending() -> Non
     assert columns(output, 0)["payer"] == 0
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(609)
-        model = ScenePolicy(32, 4).eval()
+        model = Policy(32, 4).eval()
         enable_messages(model)
         # Keep mana-color pip differences well above float32 ULP when
         # record_vocabulary growth shifts the seeded weight draw.
@@ -226,7 +226,7 @@ def test_scene_mana_activation_fee_can_pay_or_float_before_spending() -> None:
     assert printing(names, fee, island) == "Island"
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(609)
-        model = ScenePolicy(32, 4).eval()
+        model = Policy(32, 4).eval()
     logits, value = model(model.prepare(fee))
     assert logits.shape == (2,) and logits.unique().numel() == 2 and value.isfinite()
 
@@ -284,7 +284,7 @@ def test_scene_mana_activation_taps_the_selected_creatures() -> None:
     names = definition_names(env)
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(609)
-        model = ScenePolicy(32, 4).eval()
+        model = Policy(32, 4).eval()
     remaining = {"Supportive Parents", "Gray Ogre", "Llanowar Elves"}
     for amount, selected in ((2, "Gray Ogre"), (1, "Llanowar Elves")):
         scene = observe(env)

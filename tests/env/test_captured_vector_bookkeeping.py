@@ -3,9 +3,9 @@
 import numpy as np
 import pytest
 
-from manabot import managym
 from manabot.env.failures import RecordedVectorEnv
 from manabot.policy.rows import step_buffers
+import managym
 from managym.recording import GameRecord
 from managym.replay import replay_failure_inputs
 
@@ -101,11 +101,7 @@ def test_recorded_player_policies_round_trip(policy: str) -> None:
         vector.close()
 
 
-# compatibility: remove in 0.4.0 (retire-v11-flat)
-@pytest.mark.filterwarnings(
-    "error::DeprecationWarning",
-    "ignore:.*the v11 flat policy input is removed:DeprecationWarning",
-)
+@pytest.mark.filterwarnings("error::DeprecationWarning")
 @pytest.mark.parametrize(
     ("policy", "player_policies"),
     [

@@ -12,7 +12,7 @@ import torch
 from manabot.backends.torch.collection import (
     CollectionSession as TorchCollectionSession,
 )
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.env.decision_settings import DecisionSettings
 from manabot.env.env import Env
 from manabot.env.failures import CaptureScope, RecordedVectorEnv, capture_scope
@@ -193,7 +193,7 @@ def test_semantic_training_retains_rejected_command_and_offer_frame(
 
     monkeypatch.setattr(selection_data, "Command", invalid_command)
     torch.set_num_threads(1)
-    agent = ScenePolicy(width=16, heads=2, depth=1)
+    agent = Policy(width=16, heads=2, depth=1)
     with (
         closing(agent.open_inference()) as inference,
         capture_scope(scope),

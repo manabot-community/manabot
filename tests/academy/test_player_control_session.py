@@ -9,9 +9,9 @@ from manabot.env.decision_settings import DecisionSettings
 from manabot.env.env import Env
 from manabot.env.match import Match, Reward
 from manabot.infra.config import MatchConfig, RewardConfig
-from manabot.managym.experience import ExperienceFrame, InteractionOffer
 import managym
 from managym.academy import server, trace as trace_store
+from managym.experience import ExperienceFrame, InteractionOffer
 from tests.academy.socket_messages import settled_message
 from tests.fixtures.recorded_commands import preferred_action
 

@@ -17,7 +17,7 @@ from manabot.backends.torch.checkpoint import (
     load_etude_checkpoint,
     save_policy,
 )
-from manabot.backends.torch.scene_policy import Inference, ScenePolicy
+from manabot.backends.torch.policy import Inference, Policy
 from manabot.env.decision_settings import DecisionSettings
 from manabot.env.match import Match
 from manabot.infra import artifacts
@@ -36,7 +36,7 @@ def test_simulation_admits_exact_etude_checkpoint(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, remote: bool
 ) -> None:
     space = PolicySpace()
-    original = ScenePolicy(16, 2, depth=1, space=space)
+    original = Policy(16, 2, depth=1, space=space)
     policy = tmp_path / "policy.safetensors"
     save_policy(original, space, policy, player_configs=Match().to_rust())
     directory = tmp_path / "etude"
@@ -106,7 +106,7 @@ def test_simulation_records_game_results_in_etude(
 def test_simulation_encodes_with_the_models_policy_input() -> None:
     def model(settings: DecisionSettings, *, card_frames: bool = False) -> ModelPlayer:
         space = PolicySpace(settings, card_frames)
-        agent = ScenePolicy(16, 2, depth=1, space=space, card_frames=card_frames)
+        agent = Policy(16, 2, depth=1, space=space, card_frames=card_frames)
         return ModelPlayer("model", agent)
 
     settings = DecisionSettings(max_actions=64)
@@ -133,7 +133,7 @@ def test_simulation_closes_each_catalog_when_workers_share_weights(
     monkeypatch: pytest.MonkeyPatch,
     fail_game: bool,
 ) -> None:
-    agent = ScenePolicy(16, 2, depth=1).eval()
+    agent = Policy(16, 2, depth=1).eval()
     hero = ModelPlayer("hero", agent)
     villain = ModelPlayer("villain", agent)
     config = SimulationConfig(num_games=4, num_threads=2, max_steps=4)

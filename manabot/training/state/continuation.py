@@ -48,7 +48,7 @@ from manabot.training.state.training_setup import (
 if TYPE_CHECKING:
     from manabot.backends.torch.collection import CollectionSession
     from manabot.backends.torch.learner import Learner
-    from manabot.backends.torch.scene_policy import ScenePolicy
+    from manabot.backends.torch.policy import Policy
     from manabot.training.loops.self_play import Counts, SelfPlay
 
 LEARNER_FILE = "learner.safetensors"
@@ -165,8 +165,8 @@ def continuation_header(
 def export_continuation(
     folder: Path,
     *,
-    learner: Learner[ScenePolicy],
-    ema: ScenePolicy | None,
+    learner: Learner[Policy],
+    ema: Policy | None,
     counts: Counts,
     settings: SelfPlay,
     collector: Collector | None,
@@ -249,8 +249,8 @@ def admit_sampling_domain(header: Mapping[str, str]) -> str:
 def restore_continuation(
     saved: RestoredState,
     *,
-    learner: Learner[ScenePolicy],
-    ema: ScenePolicy | None,
+    learner: Learner[Policy],
+    ema: Policy | None,
     counts: Counts,
     settings: SelfPlay,
     setup: AdmittedSetup | None = None,

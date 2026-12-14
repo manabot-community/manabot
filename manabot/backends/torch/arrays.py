@@ -12,7 +12,7 @@ from collections.abc import Callable
 from dataclasses import fields, is_dataclass, replace
 from functools import lru_cache
 from itertools import accumulate
-from typing import TYPE_CHECKING, Any, cast, overload
+from typing import TYPE_CHECKING, Any, overload
 
 import numpy as np
 import torch
@@ -181,7 +181,7 @@ def transfer(
     batch: Prepared[np.ndarray] | CatalogPrograms[np.ndarray],
     device: torch.device | str,
 ) -> tuple[Prepared[Tensor] | CatalogPrograms[Tensor], int, int]:
-    """Copy each occupied slab once, plus one grouped copy per dtype of Python extras.
+    """Group graph and program arrays into one accelerator copy per dtype.
 
     The counts cover accelerator transfers. CUDA copies use pinned memory.
     CPU tensors share writable NumPy storage when its floats are aligned.
@@ -191,83 +191,8 @@ def transfer(
     if device.type == "cpu":
         return _replace_arrays(batch, cpu_input), 0, 0
 
-    # Native leaves already share a backing buffer by dtype. Python-owned
-    # catalog and memory arrays still need grouping.
-    if getattr(batch, "slab_type", None) is None:
-        extras = batch
-    else:
-        prepared = cast("Prepared[np.ndarray]", batch)
-        extras = (prepared.programs, prepared.memory)
-    moved, transferred, copies = _transfer_fields(extras, device)
-
-    def copy_block(array: np.ndarray) -> Tensor:
-        nonlocal transferred, copies
-        host = host_tensor(array)
-        if not array.size:
-            return torch.empty_like(host, device=device)
-        if device.type == "cuda":
-            host = host.pin_memory()
-        copied = host.to(device, non_blocking=device.type == "cuda")
-        copies += 1
-        transferred += array.nbytes
-        return copied
-
-    moved_batch = copy_slab_views(batch, copy_block, moved)
-    return moved_batch, transferred, copies
-
-
-@overload
-def copy_slab_views(
-    batch: Prepared[np.ndarray],
-    copy: Callable[[np.ndarray], Tensor],
-    moved: dict[int, Tensor] | None = None,
-) -> Prepared[Tensor]: ...
-
-
-@overload
-def copy_slab_views(
-    batch: CatalogPrograms[np.ndarray],
-    copy: Callable[[np.ndarray], Tensor],
-    moved: dict[int, Tensor] | None = None,
-) -> CatalogPrograms[Tensor]: ...
-
-
-def copy_slab_views(
-    batch: Prepared[np.ndarray] | CatalogPrograms[np.ndarray],
-    copy: Callable[[np.ndarray], Tensor],
-    moved: dict[int, Tensor] | None = None,
-) -> Prepared[Tensor] | CatalogPrograms[Tensor]:
-    """Copy each native slab once and rebuild its views on the destination.
-
-    When supplied, `moved` caches copies of non-slab arrays by identity.
-    """
-    slab_type = getattr(batch, "slab_type", None)
-    slabs: dict[int, tuple[int, Tensor]] = {}
-
-    def move(array: np.ndarray) -> Tensor:
-        key = id(array)
-        if moved is not None and key in moved:
-            return moved[key]
-        owner = array.base
-        if (
-            slab_type is None
-            or not isinstance(owner, slab_type)
-            or not array.flags.c_contiguous
-        ):
-            copied = copy(array)
-            if moved is not None:
-                moved[key] = copied
-            return copied
-        block = slabs.get(id(owner))
-        if block is None:
-            values = np.frombuffer(owner, array.dtype)
-            block = (values.ctypes.data, copy(values))
-            slabs[id(owner)] = block
-        address, values = block
-        start = (array.ctypes.data - address) // array.itemsize
-        return values.narrow(0, start, array.size).view(array.shape)
-
-    return _replace_arrays(batch, move)
+    moved, transferred, copies = _transfer_fields(batch, device)
+    return _replace_arrays(batch, lambda array: moved[id(array)]), transferred, copies
 
 
 def _transfer_fields(

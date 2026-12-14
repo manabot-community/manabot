@@ -3,66 +3,29 @@
 The container holds float32 parameters and JSON metadata. Policy loading
 never deserializes Python objects. Read legacy PyTorch archives on v0.3.4.
 
-Canonical names are the PyTorch state-dict names with the framework's own
-idioms renamed (`canonical_name`): a GRU holds `input_weight` [3H,I],
-`hidden_weight` [3H,H], `input_bias` [3H] and `hidden_bias` [3H], gates reset,
-update, new; attention keeps its packed in-projection as `qkv_weight` [3D,D]
-and `qkv_bias` [3D], query then key then value. A backend maps these to its own
-layout (`manabot.backends.<name>.checkpoint`).
-
-This module reads and writes the file format with NumPy; it imports no array
-framework.
+Tensor names match the Torch state dict. Each backend maps them to its own
+layout. Metadata admission and word binding use only host arrays.
 """
 
-from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from collections.abc import Iterable, Mapping
+from dataclasses import asdict, dataclass, fields
 import json
-import logging
 from pathlib import Path
 import struct
-from typing import TYPE_CHECKING, Any, Literal, Protocol
+from typing import Any
 
 import numpy as np
+from pydantic import BaseModel, ConfigDict, TypeAdapter
 
-from manabot.env.observation import FACT_KINDS, ObservationSpace
-from manabot.infra.config import ModelConfig, ObservationConfig
-from manabot.model.architecture import (
-    ArchitectureReceipt,
-    architecture_receipt,
-    validate_architecture_receipt,
-)
-from manabot.model.interface import model_interface, saved_readings, world_fields
-from manabot.model.world import checkpoint_source, validate_policy_input, written_at
-from manabot.policy.binding import BindingReport, RowBinding, bind_catalog, bind_records
-from manabot.policy.catalog import name_buffers
-from manabot.policy.prepare import Layout, Tables
-from manabot.policy.readings import Readings
-
-if TYPE_CHECKING:
-    from manabot.policy.protocol import BackendPolicy
-    import managym
+from manabot.env.decision_settings import DecisionSettings
+from manabot.infra.identity import canonical_sha256
+from manabot.model.world import written_at
+from manabot.policy.config import PolicyConfig
+from manabot.policy.input import InputColumns, Vocabulary, Word, input_columns
+from manabot.policy.rows import PolicySpace
 
 type ParameterArrays = Mapping[str, np.ndarray]
 
-# GRUs of the policy (PyTorch `nn.GRU` modules) by parameter prefix.
-GRUS = (
-    "semantic_cards.encoder",
-    "facts.program_sequence",
-    "shared_effects.reducer.gru",
-    "decision_memory.gru",
-)
-_GRU_LEAVES = {
-    "weight_ih_l0": "input_weight",
-    "weight_hh_l0": "hidden_weight",
-    "bias_ih_l0": "input_bias",
-    "bias_hh_l0": "hidden_bias",
-}
-_ATTENTION_LEAVES = {
-    ".mha.in_proj_weight": ".mha.qkv_weight",
-    ".mha.in_proj_bias": ".mha.qkv_bias",
-    ".self_attn.in_proj_weight": ".self_attn.qkv_weight",
-    ".self_attn.in_proj_bias": ".self_attn.qkv_bias",
-}
 # Checkpoint fields carried, JSON-encoded, in the container metadata.
 _METADATA_KEYS = ("hypers", "world_binding", "architecture", "source")
 _OPTIONAL_METADATA_KEYS = (
@@ -88,279 +51,8 @@ class UnsupportedPolicy(ValueError):
     """The checkpoint enables something the framework backends do not implement."""
 
 
-def memory_parameter(name: str) -> bool:
-    """The new weights in a memory branch, in either backend's parameter layout."""
-    return name.startswith("decision_memory.") or name.endswith(
-        (".memory_gate", ".memory_projection.weight")
-    )
-
-
-def pretrained_memory_branch(
-    source: ModelConfig, target: ModelConfig, observation: ObservationConfig
-) -> bool:
-    """Admit identical models or a memory encoder over a same-layout control.
-
-    Observation and deck compatibility are checked by published-policy admission.
-    Only the three memory settings may differ; disabled history cannot supply
-    the reserved vocabulary required by a branch.
-    """
-    if source == target:
-        return False
-    excluded = {
-        "decision_memory",
-        "decision_memory_summaries",
-        "decision_memory_gate_scale",
-    }
-    branch = source.decision_memory == "none" and target.decision_memory != "none"
-    differ = [
-        f"{key}: {getattr(source, key)!r} -> {getattr(target, key)!r}"
-        for key in type(source).model_fields
-        if not (branch and key in excluded)
-        and getattr(source, key) != getattr(target, key)
-    ]
-    if differ or not branch:
-        raise ValueError(
-            "pretrained model settings differ from requested arm"
-            + (
-                f" ({', '.join(differ)}); set the requested model to the "
-                "pretrained policy's values"
-                if differ
-                else ""
-            )
-        )
-    if not all(
-        (
-            observation.max_decision_records,
-            observation.max_decision_reference_details,
-            observation.max_decision_references,
-            observation.max_decision_members,
-        )
-    ):
-        raise ValueError(
-            "pretrained memory branch requires positive decision capacities"
-        )
-    return True
-
-
-# -- architecture --------------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class Dimensions:
-    """Architecture and projection widths for a policy with the given input readings."""
-
-    hidden: int
-    heads: int
-    layers: int
-    feedforward: int
-    player: int
-    card: int
-    permanent: int
-    action: int
-    focus: int
-    relation: int
-    effect: int
-    fact: int
-    fact_kinds: int
-    token_rows: int
-    name_rows: int
-    links: int
-    stack: int
-
-    @classmethod
-    def from_layout(
-        cls,
-        model: ModelConfig,
-        space: ObservationSpace,
-        columns: Layout,
-        *,
-        token_rows: int,
-        name_rows: int,
-        fact_kinds: int = FACT_KINDS,
-    ) -> "Dimensions":
-        """Use the policy's input readings and its actual embedding sizes."""
-        return cls(
-            hidden=model.hidden_dim,
-            heads=model.num_attention_heads,
-            layers=model.attention_layers,
-            feedforward=model.attention_feedforward_dim
-            or model.num_attention_heads * model.hidden_dim,
-            player=columns.numeric_width("agent_player")
-            + columns.numeric_width("player_turn_state"),
-            card=columns.numeric_width("agent_cards") + 1,
-            permanent=columns.numeric_width("agent_permanents"),
-            action=columns.numeric_width("actions"),
-            focus=space.config.max_focus_objects,
-            relation=columns.numeric_width("relations"),
-            effect=columns.numeric_width("effects"),
-            fact=columns.fact_width(catalog_ids=model.catalog_records()),
-            fact_kinds=fact_kinds,
-            token_rows=token_rows,
-            name_rows=name_rows,
-            links=len(columns.link_columns),
-            stack=columns.numeric_width("stack"),
-        )
-
-
-# -- canonical names -----------------------------------------------------------------
-
-
-def canonical_name(torch_name: str) -> str:
-    """The canonical name of one PyTorch parameter (or of its gradient)."""
-    for prefix in GRUS:
-        if torch_name.startswith(prefix + "."):
-            leaf = torch_name[len(prefix) + 1 :]
-            if leaf not in _GRU_LEAVES:
-                raise KeyError(f"unmapped GRU tensor {torch_name}")
-            return f"{prefix}.{_GRU_LEAVES[leaf]}"
-    for packed, canonical in _ATTENTION_LEAVES.items():
-        if torch_name.endswith(packed):
-            return torch_name[: -len(packed)] + canonical
-    return torch_name
-
-
-def torch_name(canonical: str) -> str:
-    """The PyTorch name of one canonical parameter: `canonical_name`'s inverse."""
-    for prefix in GRUS:
-        if canonical.startswith(prefix + "."):
-            leaf = canonical[len(prefix) + 1 :]
-            for torch_leaf, canonical_leaf in _GRU_LEAVES.items():
-                if leaf == canonical_leaf:
-                    return f"{prefix}.{torch_leaf}"
-            raise KeyError(f"unmapped GRU tensor {canonical}")
-    for packed, renamed in _ATTENTION_LEAVES.items():
-        if canonical.endswith(renamed):
-            return canonical[: -len(renamed)] + packed
-    return canonical
-
-
-@dataclass(frozen=True)
-class PolicyCheckpoint:
-    """A policy's configuration, canonical float32 parameters and lookup
-    buffers, as every backend loads them."""
-
-    model: ModelConfig
-    space: ObservationSpace
-    parameters: ParameterArrays
-    buffers: Mapping[str, np.ndarray]
-    metadata: Mapping[str, str]
-    # The readings the checkpoint was written with (`saved_readings`), one per
-    # column of each buffer's saved prefix.
-    readings: Readings
-    report: BindingReport | None = None
-    # Admission records how to move other arrays stored in the same row order.
-    row_bindings: Mapping[str, RowBinding] = field(default_factory=dict)
-
-    def receipt(self) -> ArchitectureReceipt:
-        return architecture_receipt(
-            self.model,
-            self.space,
-            {k: (int(v.size), True) for k, v in self.parameters.items()},
-        )
-
-    def record(self) -> dict[str, Any]:
-        return decode_policy_record(self.metadata)
-
-    @property
-    def writer_revision(self) -> str | None:
-        source = json.loads(self.metadata.get("source", "null"))
-        return source.get("commit") if isinstance(source, dict) else None
-
-    @property
-    def stored_programs(self) -> int:
-        """Count writer programs in use, excluding new runtime definitions."""
-        if self.report is not None:
-            return self.report.stored_programs
-        # With no catalog rebind the backend uses the saved buffers directly.
-        programs = self.buffers.get("semantic_cards.tokens")
-        return len(programs) if programs is not None else 0
-
-    @property
-    def fact_kinds(self) -> int:
-        """The last fact kind with a learned embedding in this policy."""
-        return self.parameters["facts.kind.weight"].shape[0] - 1
-
-    def tables(self) -> Tables:
-        buffers = self.buffers
-        if "name_candidates.embedding.weight" not in self.parameters:
-            buffers = {
-                **buffers,
-                **name_buffers(buffers.get("semantic_cards.definition_rows")),
-            }
-        return Tables.from_buffers(
-            buffers, Layout(self.readings), fact_kinds=self.fact_kinds
-        )
-
-    def dimensions(self) -> Dimensions:
-        token_rows = (
-            self.parameters["semantic_cards.token_embedding.weight"].shape[0]
-            if self.model.world is not None
-            else 0
-        )
-        names = self.parameters.get("name_candidates.embedding.weight")
-        return Dimensions.from_layout(
-            self.model,
-            self.space,
-            Layout(self.readings),
-            token_rows=token_rows,
-            name_rows=names.shape[0] if names is not None else 0,
-            fact_kinds=self.fact_kinds,
-        )
-
-
-def from_torch_state(
-    model: ModelConfig,
-    observation: ObservationConfig,
-    state: Mapping[str, np.ndarray],
-    metadata: Mapping[str, str] | None = None,
-    *,
-    parameter_names: Iterable[str],
-    readings: Readings,
-) -> PolicyCheckpoint:
-    """The container contents of a PyTorch state dict (as NumPy arrays).
-    Every tensor becomes one canonical parameter or one lookup buffer;
-    `readings` are the policy's input readings."""
-    names = tuple(parameter_names)
-    missing = sorted(set(names) - set(state))
-    if missing:
-        raise KeyError(f"checkpoint lacks parameters {missing}")
-    parameters: dict[str, np.ndarray] = {}
-    for name in names:
-        value = np.asarray(state[name])
-        if value.dtype != np.float32:
-            raise TypeError(f"parameter {name}: expected float32, got {value.dtype}")
-        key = canonical_name(name)
-        if key in parameters:
-            raise KeyError(f"two torch parameters share canonical name {key}")
-        parameters[key] = (
-            value if value.flags.c_contiguous else np.ascontiguousarray(value)
-        )
-    parameter_set = set(names)
-    meta = dict(metadata or {})
-    # Adam snapshots address parameters positionally. A safetensors header sorts
-    # tensor names, so preserve the writer's order explicitly for warm starts.
-    meta["parameter_names"] = json.dumps(names)
-    return PolicyCheckpoint(
-        model=model,
-        space=ObservationSpace(observation),
-        parameters=parameters,
-        buffers={
-            name: np.asarray(value)
-            for name, value in state.items()
-            if name not in parameter_set
-        },
-        metadata=meta,
-        readings=readings,
-    )
-
-
-# -- files ---------------------------------------------------------------------------
-
-
-def checkpoint_metadata(
-    record: Mapping[str, Any], converted_from: Path | None = None
-) -> dict[str, str]:
-    """Container metadata of a PyTorch checkpoint record (`torch.load` output)."""
+def checkpoint_metadata(record: Mapping[str, Any]) -> dict[str, str]:
+    """Encode the policy receipt in the safetensors header."""
     metadata = {key: json.dumps(record.get(key), default=str) for key in _METADATA_KEYS}
     metadata.update(
         {
@@ -369,91 +61,7 @@ def checkpoint_metadata(
             if key in record
         }
     )
-    if converted_from is not None:
-        metadata["converted_from"] = str(converted_from)
     return metadata
-
-
-class _PolicyWithCritic(Protocol):
-    value_semantic: Literal["signed_outcome", "win_logit"] | None
-
-
-def restore_value_semantic(policy: _PolicyWithCritic, semantic: object) -> None:
-    """Apply the saved critic units in place. Older files can omit the declaration."""
-    if semantic is None:
-        return
-    if semantic not in ("signed_outcome", "win_logit"):
-        raise ValueError("unsupported checkpoint value semantic")
-    if policy.value_semantic is not None and policy.value_semantic != semantic:
-        raise ValueError("checkpoint value semantic conflicts with its critic")
-    policy.value_semantic = semantic
-
-
-def save_policy_checkpoint(
-    agent: "BackendPolicy",
-    obs_space: ObservationSpace,
-    path: str | Path,
-    *,
-    parameters: Mapping[str, np.ndarray],
-    buffers: Mapping[str, np.ndarray],
-    readings: Readings,
-    architecture: ArchitectureReceipt,
-    player_configs: "Sequence[managym.PlayerConfig] | None",
-    extra: dict[str, Any] | None = None,
-) -> None:
-    """Save a portable policy container from canonical float32 parameters and buffers."""
-    target = Path(path)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    record: dict[str, Any] = {
-        **world_fields(obs_space, readings, player_configs),
-        "source": checkpoint_source(),
-        "architecture": architecture.model_dump(mode="json"),
-        "global_step": 0,
-        "hypers": {
-            "agent_hypers": agent.config.checkpoint_payload(),
-            "observation_hypers": obs_space.config.model_dump(),
-            "train_hypers": {},
-            # The collector applies the policy's decision settings to both seats.
-            # Training provenance is independent of strict world/ABI admission.
-            "training_setup": {
-                "mana_payment": [obs_space.config.mana_payment] * 2,
-                "mana_floats": [obs_space.config.mana_floats] * 2,
-                "skip_trivial": True,
-            },
-        },
-        "bc": extra or {},
-    }
-    validate_policy_input(agent, record["world_binding"])
-    for name, value in parameters.items():
-        if value.dtype != np.float32:
-            raise TypeError(f"parameter {name}: expected float32, got {value.dtype}")
-    meta = checkpoint_metadata(record)
-    # Keep the writer's parameter order for positional Adam snapshots.
-    meta["parameter_names"] = json.dumps([torch_name(name) for name in parameters])
-    container = PolicyCheckpoint(
-        model=agent.config,
-        space=obs_space,
-        parameters=parameters,
-        buffers=buffers,
-        metadata=meta,
-        readings=readings,
-    )
-    write_container(target, container)
-
-
-def write_container(path: Path, checkpoint: PolicyCheckpoint) -> None:
-    arrays = {**checkpoint.parameters, **checkpoint_buffer_arrays(checkpoint.buffers)}
-    metadata = dict(checkpoint.metadata)
-    if checkpoint.report is not None:
-        # read_container returns runtime-bound arrays. Serializing those arrays
-        # makes this runtime their writer, while conversion uses the originals.
-        record = {
-            **world_fields(checkpoint.space, checkpoint.readings),
-            "architecture": checkpoint.receipt().model_dump(mode="json"),
-            "source": checkpoint_source(),
-        }
-        metadata.update({key: json.dumps(value) for key, value in record.items()})
-    write_safetensors(path, arrays, metadata)
 
 
 def checkpoint_buffer_arrays(
@@ -521,33 +129,6 @@ def require_policy_kind(path: Path, metadata: Mapping[str, str]) -> None:
         )
 
 
-def read_container(path: str | Path) -> PolicyCheckpoint:
-    """Read a container, validating its world binding. Backend support is separate.
-
-    Raises `NotAContainer` for a file that is not safetensors or lacks the
-    container metadata.
-    """
-    return admit_checkpoint(read_saved_container(path))
-
-
-def read_saved_container(path: str | Path) -> PolicyCheckpoint:
-    """A container's tensors and metadata as written, before admission."""
-    path = Path(path)
-    try:
-        arrays, metadata = read_safetensors(path)
-    except ValueError as error:
-        raise NotAContainer(f"{path} is not a safetensors file") from error
-    require_policy_kind(path, metadata)
-    missing = [key for key in _METADATA_KEYS if key not in metadata]
-    if missing:
-        raise NotAContainer(
-            f"{path} has no {', '.join(missing)} metadata, so it is not a policy "
-            f"checkpoint container"
-        )
-    buffers = take_checkpoint_buffers(arrays)
-    return policy_from_arrays(arrays, buffers, metadata)
-
-
 def decode_policy_record(metadata: Mapping[str, str]) -> dict[str, Any]:
     """Decode the writer's JSON fields, excluding the converter's filename."""
     return {
@@ -557,71 +138,191 @@ def decode_policy_record(metadata: Mapping[str, str]) -> dict[str, Any]:
     }
 
 
-def policy_from_arrays(
-    parameters: ParameterArrays,
-    buffers: Mapping[str, np.ndarray],
-    metadata: Mapping[str, str],
-) -> PolicyCheckpoint:
-    """Recover the writer's model from the policy record and decoded tensors."""
-    meta = decode_policy_record(metadata)
-    if "policy_input" in meta:
-        raise UnsupportedPolicy(
-            f"this reader requires v11, got {meta['policy_input']!r}"
+PROGRAM_TRANSFORMER_ARCHITECTURE = "rope_qk_norm"
+# These omissions are part of the serialized training input digest.
+_HASH_DEFAULTS = {
+    "program_depth": 2,
+    "mlp_mult": None,
+    "backbone": "layernorm_relu",
+}
+
+
+class PolicyVocabulary(BaseModel):
+    """Learned row keys and the ordered columns of each visible node kind."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    words: tuple[Word, ...]
+    columns: InputColumns
+
+    @classmethod
+    def from_vocabulary(cls, vocabulary: Vocabulary) -> "PolicyVocabulary":
+        return cls(
+            words=vocabulary.catalog.ordered_words,
+            columns=input_columns(vocabulary.card_frames),
         )
-    hypers = meta["hypers"]
-    space = ObservationSpace(
-        ObservationConfig.from_checkpoint(hypers["observation_hypers"])
-    )
-    model = ModelConfig.from_checkpoint(hypers["agent_hypers"])
-    for name, value in parameters.items():
-        if value.dtype != np.float32:
-            raise TypeError(f"parameter {name}: expected float32, got {value.dtype}")
-    return PolicyCheckpoint(
-        model=model,
-        space=space,
-        parameters=parameters,
-        buffers=buffers,
-        metadata=metadata,
-        readings=saved_readings(meta, space),
+
+
+def policy_architecture(model: PolicyConfig) -> dict[str, object]:
+    """Record the policy computation as well as its configurable dimensions."""
+    architecture: dict[str, object] = {
+        **asdict(model),
+        "edge_messages": "committed_and_offered",
+        "node_attention": "log_count",
+        "edge_labels": "separate",
+        "card_content": "expanded_programs",
+        "node_projection": "normalized_streams",
+        "actor": "silu" if model.uses_swiglu else "relu",
+        "critic": "count_weighted_silu" if model.uses_swiglu else "count_weighted_relu",
+    }
+    if model.encoder == "transformer":
+        architecture["program_encoder"] = PROGRAM_TRANSFORMER_ARCHITECTURE
+    return architecture
+
+
+def training_input(model: PolicyConfig, vocabulary: Vocabulary) -> str:
+    """Bind the architecture, lookup indices and printed text used in training."""
+    architecture = policy_architecture(model)
+    # Preserve saved input hashes when the effective computation has not changed.
+    for key, historical in _HASH_DEFAULTS.items():
+        if architecture[key] == historical:
+            del architecture[key]
+    if model.mlp_mult == model.heads:
+        del architecture["mlp_mult"]
+    return canonical_sha256(
+        {
+            "architecture": architecture,
+            "vocabulary": PolicyVocabulary.from_vocabulary(vocabulary).model_dump(),
+            "printed": vocabulary.catalog.card_bank,
+        }
     )
 
 
-def admit_checkpoint(checkpoint: PolicyCheckpoint) -> PolicyCheckpoint:
-    """Verify the receipt against the tensors that were written, before adding rows."""
-    record = checkpoint.record()
-    interface = model_interface(record, checkpoint.space)
-    if record.get("architecture") is not None:
-        validate_architecture_receipt(checkpoint.receipt(), record["architecture"])
-    width = len(checkpoint.readings["agent_player"])
-    projection = checkpoint.parameters.get("player_embedding.projection.0.weight")
-    if projection is None:
-        raise ValueError(
-            f"checkpoint has no player projection weights; {written_at(record)}"
-        )
-    if projection.shape[1] != checkpoint.dimensions().player:
-        raise ValueError("checkpoint player columns differ from its projection")
-    if not checkpoint.model.catalog_records() and (
-        interface is None or interface.writer == interface.current
-    ):
-        return checkpoint
-    try:
-        if interface is None:
-            bound, report = bind_records(checkpoint)
-        else:
-            bound, report = bind_catalog(
-                checkpoint, interface.writer, interface.current
+@dataclass(frozen=True)
+class PolicyCheckpoint:
+    model: PolicyConfig
+    space: PolicySpace
+    vocabulary: PolicyVocabulary
+    parameters: ParameterArrays
+    world_binding: dict[str, Any]
+
+    def bound_parameters(self, vocabulary: Vocabulary) -> dict[str, np.ndarray]:
+        parameters = dict(self.parameters)
+        self.bind_rows(vocabulary, parameters)
+        return parameters
+
+    def bind_rows(self, vocabulary: Vocabulary, *tables: dict[str, np.ndarray]) -> None:
+        """Rebind the word table in each owned parameter or moment map in place."""
+        saved = self.vocabulary.words
+        current = vocabulary.catalog.ordered_words
+        word_tables = [table for table in tables if "words.weight" in table]
+        for table in word_tables:
+            value = table["words.weight"]
+            if value.ndim != 2 or value.shape[0] != len(saved):
+                raise ValueError("Policy embedding rows differ from their key table")
+        if saved == current:
+            return
+        rows = {word: row for row, word in enumerate(saved)}
+        sources = np.array([rows.get(word, -1) for word in current], dtype=np.intp)
+        matched = sources >= 0
+        for table in word_tables:
+            value = table["words.weight"]
+            bound = np.zeros((len(current), value.shape[1]), dtype=value.dtype)
+            bound[matched] = value[sources[matched]]
+            table["words.weight"] = bound
+
+    def require_model(self, model: PolicyConfig) -> None:
+        if self.model != model:
+            saved, requested = asdict(self.model), asdict(model)
+            fields = sorted(key for key in saved if saved[key] != requested[key])
+            raise ValueError(
+                f"Policy settings differ from the requested fork ({', '.join(fields)})"
             )
-    except ValueError as error:
-        raise ValueError(f"{error}; {written_at(record)}") from error
-    logging.getLogger(__name__).info(
-        "Policy input v%s (%s). Player columns %d/%d. %s.",
-        checkpoint.space.config.policy_input_version,
-        written_at(record),
-        width,
-        checkpoint.space.shapes["agent_player"][-1],
-        report.summary(),
+
+
+def require_policy_input(record: Mapping[str, Any]) -> None:
+    """Reject retired input formats before allocating the parameter arrays."""
+    if "policy_input" not in record:
+        raise UnsupportedPolicy(
+            "v11 checkpoints require v0.3.4, the last compatible reader"
+        )
+    if record["policy_input"] != "scene":
+        raise UnsupportedPolicy(
+            f"unknown checkpoint policy input {record['policy_input']!r}"
+        )
+    if "policy_input_version" in record["hypers"]["observation_hypers"]:
+        raise UnsupportedPolicy("checkpoint names both a graph and a v11 input version")
+    if record.keys() & {"belief_schema_identity", "belief_content_manifest_identity"}:
+        raise UnsupportedPolicy("this checkpoint requires belief input")
+
+
+def read_policy_checkpoint(
+    path: str | Path, record: Mapping[str, Any] | None = None
+) -> PolicyCheckpoint:
+    if record is None:
+        record = read_metadata(path)
+    require_policy_input(record)
+    parameters, _ = read_safetensors(Path(path))
+    return policy_from_arrays(parameters, record)
+
+
+def policy_from_arrays(
+    parameters: ParameterArrays, record: Mapping[str, Any]
+) -> PolicyCheckpoint:
+    """Bind parameters after checking the policy input header."""
+    architecture = record["architecture"]
+    if isinstance(architecture, Mapping) and "card_content" not in architecture:
+        raise UnsupportedPolicy(
+            f"Policy checkpoint predates the printed-program architecture; {written_at(record)}"
+        )
+    hypers = record["hypers"]
+    model_hypers = hypers["agent_hypers"]
+    if not isinstance(architecture, Mapping) or not isinstance(model_hypers, Mapping):
+        raise ValueError("checkpoint requires explicit architecture and model settings")
+    missing = [
+        field.name
+        for field in fields(PolicyConfig)
+        if field.name not in model_hypers or field.name not in architecture
+    ]
+    if missing:
+        raise UnsupportedPolicy(
+            f"checkpoint lacks explicit {', '.join(missing)} settings ({written_at(record)}). "
+            "Use v0.3.4, the last compatible reader"
+        )
+    if model_hypers.get("encoder") == "transformer" and (
+        architecture.get("program_encoder") != PROGRAM_TRANSFORMER_ARCHITECTURE
+    ):
+        raise UnsupportedPolicy(
+            f"unsupported policy program Transformer ({written_at(record)})"
+        )
+    vocabulary = PolicyVocabulary.model_validate(record["writer_catalog"])
+    model = TypeAdapter(PolicyConfig).validate_python(model_hypers, extra="forbid")
+    if architecture != policy_architecture(model):
+        raise ValueError(
+            "Policy architecture receipt differs from its model configuration"
+        )
+    if vocabulary.columns != input_columns(model.card_frames):
+        raise UnsupportedPolicy(
+            f"Policy checkpoint uses a different node layout; {written_at(record)}"
+        )
+    if len(set(vocabulary.words)) != len(vocabulary.words):
+        raise ValueError("duplicate learned row key in policy checkpoint")
+    if record.get("bc", {}).get("value_semantic", "signed_outcome") != "signed_outcome":
+        raise UnsupportedPolicy("Policy checkpoints require a signed-outcome critic")
+    binding = record["world_binding"]
+    if not isinstance(binding, dict) or ("setups" in binding) == (
+        "world_digest" in binding
+    ):
+        raise ValueError("Policy checkpoint requires a world or an exact setup binding")
+    for name, parameter in parameters.items():
+        if parameter.dtype != np.float32:
+            raise TypeError(
+                f"parameter {name}: expected float32, got {parameter.dtype}"
+            )
+    settings = DecisionSettings.model_validate(hypers["observation_hypers"])
+    return PolicyCheckpoint(
+        model, PolicySpace(settings, model.card_frames), vocabulary, parameters, binding
     )
-    return replace(bound, report=report)
 
 
 # safetensors: an 8-byte little-endian header length, a JSON header naming each

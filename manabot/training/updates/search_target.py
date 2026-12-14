@@ -16,7 +16,7 @@ from manabot.backends.torch import rl
 from manabot.backends.torch.arrays import on_device
 from manabot.backends.torch.compile import eager_forward
 from manabot.backends.torch.learner import Learner, execution_spans
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.policy.prepare import reference_distribution
 from manabot.policy.rows import PolicyRow, PolicyRows
 from managym.search import FloatArray, regularized_update
@@ -267,7 +267,7 @@ def search_target_loss(
 
 
 def _graph_spans(
-    learner: Learner[ScenePolicy],
+    learner: Learner[Policy],
     observations: Sequence[PolicyRow],
 ) -> list[tuple[int, int]]:
     """Split a minibatch that exceeds the learner's forward budgets."""
@@ -287,7 +287,7 @@ def _graph_spans(
 
 
 def update_search_target_iteration(
-    learner: Learner[ScenePolicy],
+    learner: Learner[Policy],
     targets: Sequence[SearchTarget],
     learning: SearchTargetLearning,
     rng: np.random.Generator,

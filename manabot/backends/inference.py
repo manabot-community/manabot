@@ -8,12 +8,9 @@ import platform
 from typing import TYPE_CHECKING, cast
 
 from manabot.backends import resolve
-from manabot.infra.config import (
-    BF16_MIN_HIDDEN_DIM,
-    ModelConfig,
-    cuda_bf16_model_supported,
-)
+from manabot.infra.config import BF16_MIN_HIDDEN_DIM
 from manabot.infra.profiler import ForwardMetrics, Profiler
+from manabot.policy.checkpoint import read_policy_checkpoint
 from manabot.policy.config import PolicyConfig
 from manabot.policy.inference import (
     EvalTarget as EvalTarget,
@@ -21,7 +18,6 @@ from manabot.policy.inference import (
     PolicyEvaluator,
 )
 from manabot.policy.rows import PolicyRows
-from manabot.scene.checkpoint import read_policy_checkpoint
 from manabot.sim.registration import EvalPrecision, etude_compute_class
 
 if TYPE_CHECKING:
@@ -106,19 +102,11 @@ def select_device(
 
 
 def recommended_eval_precision(
-    device: EvalTarget, model: ModelConfig | PolicyConfig
+    device: EvalTarget, model: PolicyConfig
 ) -> EvalPrecision:
     """Choose precision from device family and model shape, independent of this host."""
     if device == "mlx":
-        width = model.width if isinstance(model, PolicyConfig) else model.hidden_dim
-        return "bf16" if width >= BF16_MIN_HIDDEN_DIM else "float32"
-    # The measured L4 padded SDPA kernel needs 8-aligned head widths.
-    if (
-        device == "cuda"
-        and isinstance(model, ModelConfig)
-        and cuda_bf16_model_supported(model)
-    ):
-        return "bf16"
+        return "bf16" if model.width >= BF16_MIN_HIDDEN_DIM else "float32"
     return "float32"
 
 
@@ -143,9 +131,7 @@ def bf16_supported(device: EvalTarget) -> bool:
     return bf16_unavailable_reason(device) is None
 
 
-def resolve_eval_precision(
-    device: EvalTarget, model: ModelConfig | PolicyConfig
-) -> EvalPrecision:
+def resolve_eval_precision(device: EvalTarget, model: PolicyConfig) -> EvalPrecision:
     """Select the recommended precision if available on this host."""
     precision = recommended_eval_precision(device, model)
     if precision == "bf16" and not bf16_supported(device):

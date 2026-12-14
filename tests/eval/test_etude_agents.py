@@ -10,7 +10,7 @@ import torch
 
 from manabot.backends import inference
 from manabot.backends.torch.checkpoint import save_policy
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.policy import Policy
 from manabot.eval import agent_loader
 from manabot.eval.agent_loader import EvalTarget, load_with_precision, select_device
 from manabot.infra.config import ModelConfig
@@ -25,7 +25,7 @@ from manabot.verify.text_observation import priority_root
 
 
 def policy_ref(tmp_path: Path) -> CheckpointRef:
-    model = ScenePolicy(16, 2, depth=1)
+    model = Policy(16, 2, depth=1)
     with torch.no_grad():
         model.value[-1].weight.zero_()
         model.value[-1].bias.fill_(2.0)
