@@ -2,12 +2,13 @@
 
 import pytest
 
-from manabot.env.observation import ObservationSpace, column
+from manabot.semantic.learning import TOKEN_KINDS
 from manabot.semantic.text_observation import capture_text_decision, submit_response
 from manabot.verify.text_observation import priority_root
 import managym
+from managym._managym import _policy_input
 from managym.experience_projection import decision_surface_view
-from tests.fixtures.observation_rows import observation_arrays
+from tests.fixtures.scene_nodes import columns, word
 
 
 def choose(env: managym.Env, description: str) -> None:
@@ -23,8 +24,17 @@ def assert_public_pending_power(env: managym.Env, power: int) -> None:
         assert ability.source_power == power
         restored = managym.Observation.from_json(obs.toJSON())
         assert restored.stack_objects[0].source_power == power
-        stack = observation_arrays(ObservationSpace(), obs)["stack"]
-        assert stack[0, column("stack", "source_power")] == pytest.approx(power / 10)
+        graph = _policy_input(env, viewer=viewer)
+        [stack] = [
+            node
+            for i, node in enumerate(graph.nodes)
+            if columns(graph, i).get("stack_depth") == 1
+        ]
+        assert any(
+            word("variant", "ObjectProperty::Power") in program
+            and program[-2] == (TOKEN_KINDS["integer"], power)
+            for program in stack.programs
+        )
         (entry,) = decision_surface_view(env, viewer)["stack_objects"]
         assert f"source power {power}" in entry["label"]
     assert (
