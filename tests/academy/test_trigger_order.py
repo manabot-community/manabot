@@ -4,17 +4,16 @@ import json
 from pathlib import Path
 
 from fastapi.testclient import TestClient
-import numpy as np
 import pytest
 
-from manabot.env.observation import ObservationSpace
 from manabot.semantic.decision_contract import SemanticDecisionContract
 from manabot.semantic.text_observation import capture_text_decision
 import managym
+from managym._managym import _policy_input
 from managym.academy import server, trace as trace_store
 from managym.academy.server import GameSession
 from tests.academy.socket_messages import settled_message
-from tests.fixtures.observation_rows import observation_arrays
+from tests.fixtures.scene_nodes import ask_text, focused_target, offer_edges, word
 from tests.fixtures.trigger_order import DECK, SEED, configure_root, prefix_index, root
 
 
@@ -193,11 +192,11 @@ def test_survival_orders_cross_consumers(
         == managym.ActionSpaceEnum.ORDER_TRIGGERS
     )
     session.auto_pass = False
-    encoded = observation_arrays(ObservationSpace(), obs)
-    np.testing.assert_array_equal(
-        encoded["actions_valid"][:3],
-        np.array([1, 1, 0], dtype=encoded["actions_valid"].dtype),
-    )
+    graph = _policy_input(env)
+    assert ask_text(graph)[0] == word("variant", "Rule::Triggers")
+    first_trigger, second_trigger = offer_edges(graph)
+    assert focused_target(first_trigger) != focused_target(second_trigger)
+    assert not offer_edges(_policy_input(env, viewer=1))
     assert (
         obs.action_space.actions[0].continuation_index
         != obs.action_space.actions[1].continuation_index
