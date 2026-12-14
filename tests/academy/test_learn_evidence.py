@@ -99,5 +99,8 @@ def test_source_identity_includes_relocated_evidence_producer() -> None:
     )
     assert "conformance/authority_probe.py" in paths
     assert "conformance/learn_lesson_evidence.py" in paths
+    assert "tests/model/test_policy_learn.py" in paths
+    assert "manabot/backends/torch/policy.py" in paths
+    assert "manabot/policy/input.py" in paths
     assert "managym/academy/server.py" in paths
     assert "managym/src/decision.rs" in paths
