@@ -4740,18 +4740,18 @@ impl Game {
         }
     }
 
-    /// Index off-battlefield activations in order of printed abilities,
+    /// Index off-battlefield activations in order of the current face's abilities,
     /// continuous grants on this appearance, then static scavenge grants.
     pub(super) fn card_abilities(
         &self,
         object: ObjectId,
         scavenge_grants: usize,
     ) -> impl Iterator<Item = Cow<'_, ActivatedAbilityDefinition>> {
-        let card = &self.state[object];
-        let scavenge_cost = (scavenge_grants > 0 && card.types.is_creature())
-            .then_some(card.mana_cost.as_ref())
+        let face = self.state[object].copiable_face();
+        let scavenge_cost = (scavenge_grants > 0 && face.types.is_creature())
+            .then_some(face.mana_cost.as_ref())
             .flatten();
-        card.activated_abilities
+        face.activated_abilities
             .iter()
             .chain(self.state.effects.card_abilities_on(object))
             .map(Cow::Borrowed)
