@@ -183,13 +183,8 @@
     "scryfall_id": "22579ac0-ad3f-4000-a65a-46a17a7f1aa5",
     "name": "Harmonic Prodigy",
     "mana_cost": "{1}{R}",
-    "types": [
-      "Creature"
-    ],
-    "subtypes": [
-      "Human",
-      "Wizard"
-    ],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
     "power": 1,
     "toughness": 3,
     "abilities": [
@@ -198,24 +193,13 @@
           "condition": {
             "when": "Casts",
             "who": "You",
-            "predicate": {
-              "none_of": [
-                {
-                  "card_type": "Creature"
-                }
-              ]
-            }
+            "predicate": {"none_of": [{"card_type": "Creature"}]}
           },
           "program": [
             {
               "effect": "ApplyContinuous",
               "affected": "This",
-              "modification": {
-                "ModifyPt": {
-                  "power": 1,
-                  "toughness": 1
-                }
-              },
+              "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
               "duration": "EndOfTurn"
             }
           ]
@@ -227,19 +211,9 @@
         "static": "TriggersAdditionalTime",
         "scope": {
           "Matching": {
-            "whose": {
-              "controlled_by": "You"
-            },
+            "whose": {"controlled_by": "You"},
             "predicate": {
-              "any_of": [
-                {
-                  "subtype": "Shaman"
-                },
-                {
-                  "subtype": "Wizard",
-                  "source_relation": "Other"
-                }
-              ]
+              "any_of": [{"subtype": "Shaman"}, {"source_relation": "Other", "subtype": "Wizard"}]
             }
           }
         }

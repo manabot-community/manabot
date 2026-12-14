@@ -4,39 +4,17 @@
     "scryfall_id": "fa7349d9-c82f-4cf8-a852-92168d1f4966",
     "name": "Ghyrson Starn, Kelermorph",
     "mana_cost": "{1}{U}{R}",
-    "supertypes": [
-      "Legendary"
-    ],
-    "types": [
-      "Creature"
-    ],
-    "subtypes": [
-      "Tyranid",
-      "Human"
-    ],
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Tyranid", "Human"],
     "power": 3,
     "toughness": 2,
-    "statics": [
-      {
-        "Ward": {
-          "Mana": "{2}"
-        }
-      }
-    ],
     "abilities": [
       {
         "Triggered": {
           "condition": {
             "when": "DealsDamage",
-            "kind": "Any",
-            "source": {
-              "Matching": {
-                "whose": {
-                  "controlled_by": "You"
-                },
-                "another": true
-              }
-            },
+            "source": {"Matching": {"whose": {"controlled_by": "You"}, "another": true}},
             "to": "Any",
             "min_amount": 1,
             "max_amount": 1
@@ -45,19 +23,13 @@
             {
               "effect": "DealDamage",
               "amount": 2,
-              "what": {
-                "Union": [
-                  "TriggeringDamageRecipient",
-                  {
-                    "Players": "TriggeringPlayer"
-                  }
-                ]
-              }
+              "what": {"Union": ["TriggeringDamageRecipient", {"Players": "TriggeringPlayer"}]}
             }
           ]
         }
       }
     ],
-    "text_box": "Ward {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)\nThree Autostubs \u2014 Whenever another source you control deals exactly 1 damage to a permanent or player, Ghyrson Starn deals 2 damage to that permanent or player."
+    "statics": [{"Ward": {"Mana": "{2}"}}],
+    "text_box": "Ward {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)\nThree Autostubs — Whenever another source you control deals exactly 1 damage to a permanent or player, Ghyrson Starn deals 2 damage to that permanent or player."
   }
 ]

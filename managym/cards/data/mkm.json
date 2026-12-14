@@ -16,55 +16,22 @@
     "scryfall_id": "be219928-3d0e-4d00-b124-152ce8a8c13b",
     "name": "Delney, Streetwise Lookout",
     "mana_cost": "{2}{W}",
-    "supertypes": [
-      "Legendary"
-    ],
-    "types": [
-      "Creature"
-    ],
-    "subtypes": [
-      "Human",
-      "Scout"
-    ],
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Scout"],
     "power": 2,
     "toughness": 2,
     "statics": [
       {
         "static": "Continuous",
-        "scope": {
-          "Matching": {
-            "whose": {
-              "controlled_by": "You"
-            },
-            "predicate": {
-              "max_power": 2
-            }
-          }
-        },
+        "scope": {"Matching": {"whose": {"controlled_by": "You"}, "predicate": {"max_power": 2}}},
         "modifications": [
-          {
-            "GrantStatic": {
-              "BlockRestriction": {
-                "CantBeBlockedBy": {
-                  "min_power": 3
-                }
-              }
-            }
-          }
+          {"GrantStatic": {"BlockRestriction": {"CantBeBlockedBy": {"min_power": 3}}}}
         ]
       },
       {
         "static": "TriggersAdditionalTime",
-        "scope": {
-          "Matching": {
-            "whose": {
-              "controlled_by": "You"
-            },
-            "predicate": {
-              "max_power": 2
-            }
-          }
-        }
+        "scope": {"Matching": {"whose": {"controlled_by": "You"}, "predicate": {"max_power": 2}}}
       }
     ],
     "text_box": "Creatures you control with power 2 or less can't be blocked by creatures with power 3 or greater.\nIf a triggered ability of a creature you control with power 2 or less triggers, that ability triggers an additional time."
@@ -74,27 +41,12 @@
     "scryfall_id": "80a1cd28-d2a5-4d1a-aa03-a6a5958ae432",
     "name": "Doorkeeper Thrull",
     "mana_cost": "{1}{W}",
-    "types": [
-      "Creature"
-    ],
-    "subtypes": [
-      "Thrull"
-    ],
+    "types": ["Creature"],
+    "subtypes": ["Thrull"],
     "power": 1,
     "toughness": 2,
-    "keywords": [
-      "flash",
-      "flying"
-    ],
-    "statics": [
-      {
-        "static": "SuppressEntersTriggers",
-        "card_types_any": [
-          "Artifact",
-          "Creature"
-        ]
-      }
-    ],
+    "keywords": ["flying", "flash"],
+    "statics": [{"static": "SuppressEntersTriggers", "card_types_any": ["Artifact", "Creature"]}],
     "text_box": "Flash\nFlying\nArtifacts and creatures entering don't cause abilities to trigger."
   },
   {

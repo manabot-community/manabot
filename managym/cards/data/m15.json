@@ -4,26 +4,12 @@
     "scryfall_id": "7b44eb0d-5a3a-4624-aee4-11d6978fb4b0",
     "name": "Hushwing Gryff",
     "mana_cost": "{2}{W}",
-    "types": [
-      "Creature"
-    ],
-    "subtypes": [
-      "Hippogriff"
-    ],
+    "types": ["Creature"],
+    "subtypes": ["Hippogriff"],
     "power": 2,
     "toughness": 1,
-    "keywords": [
-      "flash",
-      "flying"
-    ],
-    "statics": [
-      {
-        "static": "SuppressEntersTriggers",
-        "card_types_any": [
-          "Creature"
-        ]
-      }
-    ],
+    "keywords": ["flying", "flash"],
+    "statics": [{"static": "SuppressEntersTriggers", "card_types_any": ["Creature"]}],
     "text_box": "Flash\nFlying\nCreatures entering don't cause abilities to trigger."
   },
   {

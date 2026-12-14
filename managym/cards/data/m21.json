@@ -20,19 +20,29 @@
     "scryfall_id": "44b83bb7-00c8-4078-b27f-42a830a544b5",
     "name": "Gadrak, the Crown-Scourge",
     "mana_cost": "{2}{R}",
-    "supertypes": [
-      "Legendary"
-    ],
-    "types": [
-      "Creature"
-    ],
-    "subtypes": [
-      "Dragon"
-    ],
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Dragon"],
     "power": 5,
     "toughness": 4,
-    "keywords": [
-      "flying"
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.treasure",
+              "count": {
+                "value": "TurnHistory",
+                "who": "EachPlayer",
+                "count": "NontokenCreaturesDied"
+              }
+            }
+          ]
+        }
+      }
     ],
     "statics": [
       {
@@ -46,40 +56,14 @@
             "of": {
               "select": "Each",
               "clause": {
-                "zones": [
-                  "Battlefield"
-                ],
-                "whose": {
-                  "controlled_by": "You"
-                },
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
                 "card_type": "Artifact"
               }
             }
           },
           "op": "Ge",
           "right": 4
-        }
-      }
-    ],
-    "abilities": [
-      {
-        "Triggered": {
-          "condition": {
-            "when": "BeginningOf",
-            "step": "End",
-            "whose": "You"
-          },
-          "program": [
-            {
-              "effect": "CreateToken",
-              "token": "token.treasure",
-              "count": {
-                "value": "TurnHistory",
-                "who": "EachPlayer",
-                "count": "NontokenCreaturesDied"
-              }
-            }
-          ]
         }
       }
     ],

@@ -1351,7 +1351,7 @@ fn crucible_soporific_springs_offers_to_pay_three_life_to_enter_untapped() {
 }
 
 /// Doorkeeper Thrull stops creature entry triggers, but Ajani still returns
-/// transformed as a planeswalker with its loyalty (CR 712.14a).
+/// transformed as a planeswalker with its loyalty (CR 712.14).
 #[test]
 fn doorkeeper_thrull_does_not_block_ajani_returning_transformed() {
     use crate::support::play::enter_and_settle;

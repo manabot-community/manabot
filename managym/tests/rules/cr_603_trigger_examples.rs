@@ -54,6 +54,7 @@ fn source_deals_damage(kind: DamageKind) -> TriggerCondition {
         to: DamageRecipientFilter::Any,
         per: Per::Batch,
         min_amount: None,
+        max_amount: None,
     }
 }
 
