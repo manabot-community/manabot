@@ -1,23 +1,16 @@
 """Open and closed decklists through the match, encoders, text and Academy wire."""
 
 from dataclasses import asdict
-from functools import cache
 import random
 
 import numpy as np
 import pytest
-import torch
 
-from manabot.backends.torch.policy import ActorCritic
 from manabot.env.match import Match
-from manabot.env.observation import (
-    DECKLIST_DIM,
-    ObservationSpace,
-    column,
-    encode_policy_batch,
-)
-from manabot.infra.config import MatchConfig, ModelConfig, ObservationConfig
+from manabot.infra.config import MatchConfig
+from manabot.policy.input import prepare_rows, program_vocabulary
 from manabot.policy.prepare import Prepared
+from manabot.policy.rows import PolicyRows
 from manabot.semantic.text_observation import capture_text_decision
 from manabot.sim.registration import (
     OBSERVATION_ONLY_KINDS,
@@ -25,9 +18,10 @@ from manabot.sim.registration import (
 )
 from manabot.verify.text_observation import keep_opening_hands
 import managym
+from managym._managym import _policy_input
 from managym.disclosure import DecklistDisclosure, DecklistSampling
-from managym.experience_projection import serialize_observation
-from tests.fixtures.observation_rows import observation_arrays
+from managym.experience_projection import definition_names, serialize_observation
+from tests.fixtures.scene_nodes import columns, hand_counts, object_in
 
 
 def _match(decklists: DecklistDisclosure) -> MatchConfig:
@@ -42,28 +36,24 @@ def _env(decklists: DecklistDisclosure) -> tuple[managym.Env, managym.Observatio
     return env, obs
 
 
-@cache
-def _policy() -> ActorCritic:
-    torch.set_num_threads(1)
-    return ActorCritic(
-        ObservationSpace(), ModelConfig(hidden_dim=8, num_attention_heads=2)
+def _rows(env: managym.Env, viewer: int) -> PolicyRows:
+    return PolicyRows.from_input(_policy_input(env, viewer=viewer), env.action_count())
+
+
+def _prepared(rows: PolicyRows) -> Prepared[np.ndarray]:
+    return prepare_rows(
+        rows, program_vocabulary(), encoder="transformer", allow_empty_actions=True
     )
 
 
-def _prepared(
-    space: ObservationSpace, obs: managym.Observation
-) -> Prepared[np.ndarray]:
-    return _policy().prepare(encode_policy_batch(space, [obs]))
-
-
-def _assert_same_view(a: managym.Observation, b: managym.Observation) -> None:
-    """Viewer JSON, every encoded buffer and the Prepared input all agree."""
-    space = ObservationSpace()
-    assert a.toJSON() == b.toJSON()
-    left, right = observation_arrays(space, a), observation_arrays(space, b)
-    for key, value in left.items():
-        np.testing.assert_array_equal(value, right[key], err_msg=key)
-    np.testing.assert_equal(asdict(_prepared(space, a)), asdict(_prepared(space, b)))
+def _assert_same_view(a: managym.Env, b: managym.Env, viewer: int) -> None:
+    assert (
+        a.observation_for_player(viewer).toJSON()
+        == b.observation_for_player(viewer).toJSON()
+    )
+    left, right = _rows(a, viewer), _rows(b, viewer)
+    assert left.tables() == right.tables()
+    np.testing.assert_equal(asdict(_prepared(left)), asdict(_prepared(right)))
 
 
 @pytest.mark.parametrize("decklists", ["open", "closed"])
@@ -91,20 +81,18 @@ def test_opponent_lists_appear_exactly_when_open(decklists: DecklistDisclosure) 
     else:
         assert fields == (None, None, None, None)
 
-    # The policy input flags disclosure for both viewers and encodes open lists.
-    space = ObservationSpace(ObservationConfig())
     assert obs.decklists_closed == (decklists == "closed")
     for viewer in (0, 1):
-        encoded = observation_arrays(space, env.observation_for_player(viewer))
-        for key in ("agent_player", "opponent_player"):
-            assert encoded[key][0, column(key, "decklists_open")] == float(
-                decklists == "open"
-            )
-    lists = observation_arrays(space, obs)["decklists"]
-    assert lists.shape == (2, 60, DECKLIST_DIM)
-    assert lists[0, :, 1].sum() == 41
-    assert lists[1, :, 1].sum() == (40 if decklists == "open" else 0)
-    assert not lists[1].any() if decklists == "closed" else lists[1].any()
+        graph = _policy_input(env, viewer=viewer)
+        view = env.observation_for_player(viewer)
+        for own, player in ((True, view.agent), (False, view.opponent)):
+            pool = {
+                node.definition: node.count
+                for i, node in enumerate(graph.nodes)
+                if object_in(node, "pool")
+                and bool(columns(graph, i)["viewer_owns"]) == own
+            }
+            assert pool == (player.unseen_counts or {})
 
     # LLM text and the Academy projection carry the same disclosure.
     text = capture_text_decision(env).text
@@ -170,7 +158,6 @@ def test_match_from_players_retains_setup_and_rejects_different_worlds() -> None
 def test_unseen_opponent_list_does_not_change_observation_or_prepared(
     viewer: int,
 ) -> None:
-    space = ObservationSpace()
 
     def game(land: str, disclosure: DecklistDisclosure) -> managym.Env:
         decks = [{"Forest": 40}, {land: 40}]
@@ -188,30 +175,26 @@ def test_unseen_opponent_list_does_not_change_observation_or_prepared(
         return env
 
     # Open control: the substitution is visible everywhere it could leak.
-    opened = [
-        game(land, "open").observation_for_player(viewer)
-        for land in ("Island", "Mountain")
-    ]
-    assert opened[0].toJSON() != opened[1].toJSON()
-    assert not np.array_equal(
-        observation_arrays(space, opened[0])["decklists"],
-        observation_arrays(space, opened[1])["decklists"],
-    )
-    assert not np.array_equal(
-        _prepared(space, opened[0]).deck_rows, _prepared(space, opened[1]).deck_rows
+    opened = [game(land, "open") for land in ("Island", "Mountain")]
+    a, b = (env.observation_for_player(viewer) for env in opened)
+    assert a.toJSON() != b.toJSON()
+    left_rows, right_rows = (_rows(env, viewer) for env in opened)
+    assert left_rows.tables() != right_rows.tables()
+    assert (
+        _prepared(left_rows).programs.card_definitions
+        != _prepared(right_rows).programs.card_definitions
     )
 
     left, right = game("Island", "closed"), game("Mountain", "closed")
-    _assert_same_view(*(env.observation_for_player(viewer) for env in (left, right)))
+    _assert_same_view(left, right, viewer)
     decisions = 0
     # All-land decks have identical action ordering until the opponent plays a
     # land. Equal sizes preserve shuffle RNG and the viewer's private cards.
     for _ in range(100):
-        a, b = (env.observation_for_player(viewer) for env in (left, right))
-        if a.opponent_permanents:
+        if left.observation_for_player(viewer).opponent_permanents:
             break
         if left.current_agent_index() == viewer:
-            _assert_same_view(a, b)
+            _assert_same_view(left, right, viewer)
             decisions += 1
         index = 0
         if left.current_agent_index() != viewer and decisions == 0:
@@ -231,38 +214,27 @@ def test_unseen_opponent_list_does_not_change_observation_or_prepared(
 
 
 def test_public_reveal_then_departure_updates_closed_known_hand() -> None:
-    space = ObservationSpace()
     env = managym.Env(seed=0)
     obs, _ = env.reset(Match(_match("closed")).to_rust())
     rng = random.Random(0)
     owner: int | None = None
     revealed: int | None = None
-    prepared_row: int | None = None
+    names = definition_names(env)
     for _ in range(3000):
         if owner is not None:
             view = env.observation_for_player(1 - owner)
-            encoded = observation_arrays(space, view)
-            assert not encoded["decklists"][1].any()
-            prepared = _policy().prepare(encode_policy_batch(space, [view]))
-            assert revealed is not None
-            selected = encoded["known_hand"][1, :, 0] == revealed + 1
-            if prepared_row is None:
-                prepared_row = int(prepared.known_rows[0, 1, selected][0])
-                assert prepared_row > 0
-            if revealed not in view.opponent.known_hand:
-                assert not selected.any()
-                assert not prepared.known_counts[0, 1][
-                    prepared.known_rows[0, 1] == prepared_row
-                ].any()
-                return
-            count = view.opponent.known_hand[revealed]
-            assert encoded["known_hand"][1, selected, 1].sum() == count
-            assert (
-                prepared.known_counts[0, 1][
-                    prepared.known_rows[0, 1] == prepared_row
-                ].sum()
-                == count
+            graph = _policy_input(env, viewer=1 - owner)
+            assert not any(
+                object_in(node, "pool") and not columns(graph, i)["viewer_owns"]
+                for i, node in enumerate(graph.nodes)
             )
+            assert revealed is not None
+            known = hand_counts(env, graph)
+            assert known.get(names[revealed], 0) == view.opponent.known_hand.get(
+                revealed, 0
+            )
+            if revealed not in view.opponent.known_hand:
+                return
         actions = obs.action_space.actions
         retrievals = [
             i
@@ -318,7 +290,7 @@ def test_closed_draw_in_mixed_run_matches_closed_game(viewer: int) -> None:
         view = mixed.observation_for_player(viewer)
         modes.add(view.decklists_closed)
         if view.decklists_closed:
-            _assert_same_view(view, closed.observation_for_player(viewer))
+            _assert_same_view(mixed, closed, viewer)
     assert modes == {False, True}
 
 

@@ -9,13 +9,14 @@ from manabot.backends.torch.policy import Policy
 from manabot.policy.input import PolicyInput
 from manabot.semantic.learning import TOKEN_KINDS
 import managym
-from managym._managym import _policy_input as observe, _PolicyInput
+from managym._managym import _policy_input as observe
 from managym.experience_projection import definition_names
 from tests.fixtures.scene_nodes import (
     ask_terms,
     ask_text,
     columns,
     focused_target,
+    known_library,
     literal_parts,
     object_in,
     offer_edges,
@@ -28,23 +29,6 @@ def opening_game() -> managym.Env:
     deck = {"Leyline Axe": 12, "Quicksilver, Brash Blur": 12}
     env.reset([managym.PlayerConfig(seat, deck) for seat in ("p0", "p1")])
     return env
-
-
-def known_library(scene: _PolicyInput, seat_row: int) -> dict[int, int]:
-    facts = {}
-    for row, node in enumerate(scene.nodes):
-        if not object_in(node, "card"):
-            continue
-        data = columns(scene, row)
-        if (
-            data["zone"] == int(managym.ZoneEnum.LIBRARY) + 1
-            and data["viewer_owns"] == (seat_row == 0)
-            and data["rank"]
-        ):
-            assert node.definition is not None and node.count == 1
-            assert data["rank"] - 1 not in facts
-            facts[data["rank"] - 1] = node.definition
-    return facts
 
 
 @torch.no_grad()

@@ -1,4 +1,4 @@
-"""Read the scalar Scene's declared columns in directed game positions."""
+"""Read the native policy input columns in directed game positions."""
 
 from dataclasses import dataclass
 from typing import Protocol, cast
@@ -198,6 +198,23 @@ def object_in(node: Node, location: str) -> bool:
         int(managym.ZoneEnum.BATTLEFIELD) + 1,
         int(managym.ZoneEnum.STACK) + 1,
     )
+
+
+def known_library(graph: _PolicyInput, seat_row: int) -> dict[int, int]:
+    facts = {}
+    for row, node in enumerate(graph.nodes):
+        if not object_in(node, "card"):
+            continue
+        data = columns(graph, row)
+        if (
+            data["zone"] == int(managym.ZoneEnum.LIBRARY) + 1
+            and data["viewer_owns"] == (seat_row == 0)
+            and data["rank"]
+        ):
+            assert node.definition is not None and node.count == 1
+            assert data["rank"] - 1 not in facts
+            facts[data["rank"] - 1] = node.definition
+    return facts
 
 
 def hand_counts(env: managym.Env, scene: _PolicyInput) -> dict[str | None, float]:

@@ -2,18 +2,17 @@
 
 from pathlib import Path
 
-import numpy as np
 import pytest
 
+from manabot.env.decision_settings import DecisionSettings
 from manabot.env.match import Match
-from manabot.env.observation import ObservationSpace
-from manabot.infra.config import MatchConfig, ObservationConfig
+from manabot.infra.config import MatchConfig
 from manabot.infra.identity import canonical_sha256
+from manabot.policy.rows import PolicySpace
 from manabot.verify.text_observation import keep_opening_hands, keep_opening_index
 import managym
 from managym.recording import GameRecord, ScalarCapture
 from managym.replay import walk
-from tests.fixtures.observation_rows import observation_arrays
 
 
 def forests() -> list[managym.PlayerConfig]:
@@ -51,10 +50,9 @@ def test_priority_tap_encodes_and_replays(tmp_path: Path) -> None:
         if a.action_type == managym.ActionEnum.TAP_FOR_COST
     ]
     assert len(taps) == 1 and obs.action_space.actions[taps[0]].focus
-    space = ObservationSpace(ObservationConfig())
-    valid = observation_arrays(space, obs)["actions_valid"]
-    assert valid[taps[0]]
-    assert int(np.count_nonzero(valid)) == len(obs.action_space.actions)
+    rows = PolicySpace().encode(env)
+    assert rows.action_counts.tolist() == [len(obs.action_space.actions)]
+    assert rows.action_metadata[0][taps[0], 0] == int(managym.ActionEnum.TAP_FOR_COST)
     after, *_ = capture.step(env, taps[0])
     capture.close()
     (record,) = GameRecord.model_validate_json(
@@ -139,8 +137,8 @@ def test_skip_count_includes_priority_passes_after_playing_a_land() -> None:
 
 
 def test_priority_taps_preserve_default_config_identity_and_follow_seats() -> None:
-    observation = ObservationConfig(mana_floats="off")
-    assert observation.model_dump(mode="json")["mana_floats"] == "off"
+    settings = DecisionSettings()
+    assert settings.model_dump(mode="json")["mana_floats"] == "off"
     config = MatchConfig(mana_floats=("off", "off"))
     stored = config.model_dump(mode="json")
     assert "mana_floats" not in stored
