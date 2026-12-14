@@ -4198,8 +4198,7 @@ impl Game {
                 exiled: origin.object,
             });
         }
-        self.emit_targeted(&targets, Target::StackSpell(object), player);
-        self.emit_crime_if_committed(&targets, player);
+        self.emit_announcement_targets(&targets, Target::StackSpell(object), player);
         self.complete_announcement(Announcement::Spell);
         Ok(())
     }
@@ -4236,36 +4235,6 @@ impl Game {
                 }),
                 _ => {}
             }
-        }
-    }
-
-    /// CR 700.13: `controller` commits a crime when the spell or ability they
-    /// just put on the stack targets an opponent, a permanent, spell, or
-    /// ability an opponent controls, or a card in an opponent's graveyard.
-    /// One crime per stack object however many targets qualify (CR 700.13);
-    /// retargeting and uncast copies never reach this call.
-    pub(crate) fn emit_crime_if_committed(&mut self, targets: &[Target], controller: PlayerId) {
-        if targets.is_empty() {
-            return;
-        }
-        let against_opponent = |game: &Self, target: &Target| match *target {
-            Target::Player(player) => player != controller,
-            Target::Permanent(id) => game
-                .last_known_controller(id)
-                .is_some_and(|c| c != controller),
-            Target::StackSpell(object) => game
-                .spell_controller(object)
-                .is_some_and(|c| c != controller),
-            Target::StackAbility(_) => game
-                .stack_index_of(*target)
-                .is_some_and(|index| game.state.stack_objects[index].controller() != controller),
-            Target::GraveyardCard(object) => game
-                .object_owner(object)
-                .is_some_and(|owner| owner != controller),
-            Target::ExiledCard(_) => false,
-        };
-        if targets.iter().any(|target| against_opponent(self, target)) {
-            self.emit_trigger_event(GameEvent::CrimeCommitted { player: controller });
         }
     }
 

@@ -984,6 +984,8 @@ impl Game {
         let source_object = trigger.source_object();
         let answers = trigger.targets.answers;
         self.emit_targeted(&answers.chosen, Target::StackAbility(id), controller);
+        // Trigger ordering can suspend before dispatch. Pending events are
+        // part of the saved state even without listeners (CR 603.3b).
         self.emit_crime_if_committed(&answers.chosen, controller);
         self.push_to_stack(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
             source_face,
@@ -1116,6 +1118,53 @@ impl Game {
             self.process_game_events();
         }
         self.check_state_triggers();
+    }
+
+    /// Casts and activations commit crimes at announcement (CR 700.13).
+    /// A cast inside a resolving effect can suspend again before dispatch.
+    pub(super) fn emit_announcement_targets(
+        &mut self,
+        targets: &[Target],
+        by: Target,
+        controller: PlayerId,
+    ) {
+        if targets.is_empty() {
+            return;
+        }
+        self.emit_targeted(targets, by, controller);
+        if self.state.cast_caller.is_some()
+            || self.watches(EventKinds::of(EventKind::CrimeCommitted))
+            || self.delayed_watches(EventKind::CrimeCommitted)
+        {
+            self.emit_crime_if_committed(targets, controller);
+        }
+    }
+
+    /// CR 700.13: `controller` commits a crime when the spell or ability they
+    /// just put on the stack targets an opponent, a permanent, spell, or
+    /// ability an opponent controls, or a card in an opponent's graveyard.
+    /// One crime per stack object however many targets qualify (CR 700.13);
+    /// retargeting and uncast copies never reach this call.
+    fn emit_crime_if_committed(&mut self, targets: &[Target], controller: PlayerId) {
+        let against_opponent = |game: &Self, target: &Target| match *target {
+            Target::Player(player) => player != controller,
+            Target::Permanent(id) => game
+                .last_known_controller(id)
+                .is_some_and(|c| c != controller),
+            Target::StackSpell(object) => game
+                .spell_controller(object)
+                .is_some_and(|c| c != controller),
+            Target::StackAbility(_) => game
+                .stack_index_of(*target)
+                .is_some_and(|index| game.state.stack_objects[index].controller() != controller),
+            Target::GraveyardCard(object) => game
+                .object_owner(object)
+                .is_some_and(|owner| owner != controller),
+            Target::ExiledCard(_) => false,
+        };
+        if targets.iter().any(|target| against_opponent(self, target)) {
+            self.emit_trigger_event(GameEvent::CrimeCommitted { player: controller });
+        }
     }
 
     /// Offer an activation (CR 602.2b, 605.3b) to the abilities watching
@@ -1334,15 +1383,7 @@ impl Game {
             }
             // CR 603.2c: "one or more" triggers see each commit at once.
             let sources = self.indexed_sources(EventKinds::of(EventKind::Simultaneous));
-            let has_delayed = self.state.delayed_triggers.iter().any(|t| {
-                matches!(
-                    &t.event,
-                    DelayedTriggerEvent::Whenever(condition)
-                    | DelayedTriggerEvent::OnTurn { condition, .. }
-                        if condition_event_kinds(condition).contains(EventKind::Simultaneous)
-                )
-            });
-            if sources.is_empty() && !has_delayed {
+            if sources.is_empty() && !self.delayed_watches(EventKind::Simultaneous) {
                 continue;
             }
             for commit in events.split(|event| matches!(event, GameEvent::BatchBreak)) {
@@ -3583,6 +3624,17 @@ impl Game {
             .sources(kinds)
             .map(|entry| entry.live(self))
             .collect()
+    }
+
+    fn delayed_watches(&self, kind: EventKind) -> bool {
+        self.state.delayed_triggers.iter().any(|trigger| {
+            matches!(
+                &trigger.event,
+                DelayedTriggerEvent::Whenever(condition)
+                | DelayedTriggerEvent::OnTurn { condition, .. }
+                    if condition_event_kinds(condition).contains(kind)
+            )
+        })
     }
 
     /// Whether any trigger watches any of `kinds`, without sharing the index.

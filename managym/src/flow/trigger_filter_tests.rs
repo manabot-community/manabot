@@ -20,6 +20,63 @@ use crate::{
 use GameEvent as E;
 
 #[test]
+fn trigger_placement_keeps_pending_crime_until_dispatch() {
+    let (mut game, source, ..) = target_authority_tests::fixture();
+    let mut trigger =
+        PendingTrigger::new(TriggerId(1), PlayerId(0), AbilitySource::exact(source), 0);
+    trigger
+        .targets
+        .answers
+        .chosen
+        .push(Target::Player(PlayerId(1)));
+    game.place_triggered_ability_on_stack(trigger);
+    assert!(game.state.pending_events.iter().any(|event| matches!(
+        event,
+        E::CrimeCommitted {
+            player: PlayerId(0)
+        }
+    )));
+}
+
+#[test]
+fn ordinary_casts_check_for_crime_listeners_including_delayed_triggers() {
+    let (mut game, source, ..) = target_authority_tests::fixture();
+    let player = PlayerId(0);
+    let targets = [Target::Player(PlayerId(1)); 2];
+    let before = game.state.pending_events.len();
+    game.emit_announcement_targets(&targets, Target::StackSpell(source), player);
+    assert!(matches!(
+        &game.state.pending_events[before..],
+        [E::PlayerTargeted { .. }]
+    ));
+    let before = game.state.pending_events.len();
+
+    game.add_delayed_trigger(DelayedTrigger {
+        event: DelayedTriggerEvent::Whenever(Box::new(C::CommitsCrime { who: Actor::You })),
+        controller: player,
+        source_identity: AbilitySource::exact(source),
+        effects: DelayedEffects::new(vec![]),
+        frequency: DelayedFrequency::Once,
+        expiry: DelayedExpiry::Never,
+        remembered: vec![],
+        departed: None,
+        x: 0,
+    });
+    game.emit_announcement_targets(&targets, Target::StackSpell(source), player);
+    assert!(matches!(
+        &game.state.pending_events[before..],
+        [
+            E::PlayerTargeted { .. },
+            E::CrimeCommitted {
+                player: PlayerId(0)
+            }
+        ]
+    ));
+    game.process_game_events();
+    assert!(game.state.delayed_triggers.is_empty());
+}
+
+#[test]
 fn coarse_filter_admits_trigger_occurrences() {
     let (mut game, bolt, spell, Target::Permanent(permanent), Target::Permanent(land)) =
         target_authority_tests::fixture()
