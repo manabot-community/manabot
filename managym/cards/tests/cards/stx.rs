@@ -1693,3 +1693,30 @@ fn magma_opus_discards_from_hand_for_a_treasure() {
     assert_eq!(zone_of(&s, now(&s, opus)), Some(ZoneType::Graveyard));
     permanent_named(&s, "Treasure Token");
 }
+
+/// Magma Opus ruling: if every target is illegal on resolution it fizzles, so
+/// no Elemental token is made and no card is drawn.
+#[test]
+fn magma_opus_fizzles_when_every_target_is_illegal() {
+    use crate::support::{game::{force_new_card_in_hand, move_card}, play::{cast_card, choose}};
+    let mut s = five_color_setup(&["Magma Opus", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let opus = force_new_card_in_hand(&mut s, 0, "Magma Opus");
+    cast_card(&mut s, opus);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 3, .. }));
+    assert!(s.choose_target(Target::Permanent(giant)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    crate::support::play::pay_rest(&mut s);
+    let hand_before = hand(&s, 0).len();
+    for p in [ogre, giant] {
+        let object = s.game().permanent_object(p).unwrap();
+        move_card(&mut s, object, ZoneType::Graveyard);
+    }
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), hand_before, "no draw");
+    assert!(s.battlefield_permanents_named(0, "Elemental Token").is_empty());
+}

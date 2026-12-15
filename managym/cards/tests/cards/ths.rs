@@ -688,3 +688,24 @@ fn dragon_mantle_draws_on_entry_and_gives_the_wearer_a_firebreathing_ability() {
     settle(&mut s);
     assert_eq!(s.game().characteristics(ogre).pt(), (3, 2));
 }
+
+/// Dragon Mantle ruling: if its target is illegal on resolution it fizzles, so
+/// it does not enter and its "draw a card" never happens.
+#[test]
+fn dragon_mantle_fizzles_without_drawing_when_its_target_leaves() {
+    use crate::support::{
+        game::move_card,
+        play::spend_colorless,
+    };
+    let mut s = five_color_setup(&["Dragon Mantle", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Dragon Mantle");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    let hand = crate::support::inspect::hand(&s, 0).len();
+    let object = s.game().permanent_object(ogre).unwrap();
+    move_card(&mut s, object, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand, "no card drawn");
+    assert!(s.battlefield_permanents_named(0, "Dragon Mantle").is_empty());
+}
