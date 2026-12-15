@@ -11,7 +11,7 @@ use managym::{
     state::{
         card::{CardType, CardTypes, PrintedCharacteristics, StaticAbility, StaticScope},
         effect::Modification,
-        game_object::{PlayerId, Target},
+        game_object::{ObjectId, PlayerId, Target},
         predicate::CardPredicate,
         zone::ZoneType,
     },
@@ -355,6 +355,30 @@ fn comeuppance_leaves_own_damage_and_damage_to_own_creatures_alone() {
     assert_eq!(zone_of(&s, creature), Some(ZoneType::Graveyard));
 }
 
+const PURPHOROS: &str = "Purphoros, God of the Forge";
+
+fn priest_with_tremors(cards: &[&str]) -> Scenario {
+    let mut deck = vec!["Containment Priest", "Impact Tremors"];
+    deck.extend_from_slice(cards);
+    let mut s = five_color_setup(&deck);
+    s.force_permanent_on_battlefield(0, "Containment Priest");
+    s.force_permanent_on_battlefield(0, "Impact Tremors");
+    s
+}
+
+fn assert_visible_enchantment(s: &Scenario, card: ObjectId, is_creature: bool) {
+    let id = permanent_of(s, card).unwrap();
+    assert_eq!(s.game().characteristics(id).is_creature(), is_creature);
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        let view = Observation::for_player(s.game(), viewer);
+        let types = &visible_permanent(s.game(), &view, id)
+            .characteristics
+            .card_types;
+        assert!(types.is_enchantment);
+        assert_eq!(types.is_creature, is_creature);
+    }
+}
+
 fn animate_artifacts(s: &mut Scenario) {
     // March of the Machines' type change, with fixed P/T so a Clue survives.
     layer_fixture(
@@ -424,15 +448,7 @@ fn priest_exiles_from_hand(s: &mut Scenario, name: &str) {
 /// CR 614.12: check the entrant as it would exist on the battlefield.
 #[test]
 fn containment_priest_judges_an_uncast_entrant_by_its_prospective_creature_type() {
-    let mut s = five_color_setup(&[
-        "Containment Priest",
-        "Impact Tremors",
-        "Gray Ogre",
-        "Sol Ring",
-        "Purphoros, God of the Forge",
-    ]);
-    s.force_permanent_on_battlefield(0, "Containment Priest");
-    s.force_permanent_on_battlefield(0, "Impact Tremors");
+    let mut s = priest_with_tremors(&["Gray Ogre", "Sol Ring", PURPHOROS]);
     animate_artifacts(&mut s);
     let hidden = force_new_card_in_hand(&mut s, 0, "Forest");
     priest_exiles_from_hand(&mut s, "Sol Ring");
@@ -443,23 +459,14 @@ fn containment_priest_judges_an_uncast_entrant_by_its_prospective_creature_type(
         .iter()
         .any(|c| c.zone == ZoneType::Hand));
 
-    let god = enter_and_settle(&mut s, "Purphoros, God of the Forge");
-    let permanent = permanent_of(&s, god).unwrap();
-    assert!(!s.game().characteristics(permanent).is_creature());
+    let god = enter_and_settle(&mut s, PURPHOROS);
+    assert_visible_enchantment(&s, god, false);
     s.assert_life(1, 20);
 }
 
 #[test]
 fn containment_priest_spares_unanimated_artifacts_cast_artifacts_and_tokens() {
-    let mut s = five_color_setup(&[
-        "Containment Priest",
-        "Impact Tremors",
-        "Gray Ogre",
-        "Sol Ring",
-        "Deduce",
-    ]);
-    s.force_permanent_on_battlefield(0, "Containment Priest");
-    s.force_permanent_on_battlefield(0, "Impact Tremors");
+    let mut s = priest_with_tremors(&["Gray Ogre", "Sol Ring", "Deduce"]);
     let mut plain = s.clone();
     let ring = enter_and_settle(&mut plain, "Sol Ring");
     let ring = permanent_of(&plain, ring).unwrap();
@@ -501,45 +508,27 @@ fn containment_priest_checks_midnight_manglers_own_type_grant_off_turn() {
 
 #[test]
 fn containment_priest_checks_devotion_before_purphoros_counts_itself() {
-    const GOD: &str = "Purphoros, God of the Forge";
-    let mut s = five_color_setup(&[
-        "Containment Priest",
-        "Impact Tremors",
-        "Wall of Stone",
-        "Monastery Swiftspear",
-        GOD,
-    ]);
-    s.force_permanent_on_battlefield(0, "Containment Priest");
+    let mut s = priest_with_tremors(&["Wall of Stone", "Monastery Swiftspear", PURPHOROS]);
     // Four red symbols before entry, including one from Impact Tremors.
-    s.force_permanent_on_battlefield(0, "Impact Tremors");
     s.force_permanent_on_battlefield(0, "Wall of Stone");
     s.force_permanent_on_battlefield(0, "Monastery Swiftspear");
     let mut four = s.clone();
     s.force_permanent_on_battlefield(0, "Monastery Swiftspear");
     let mut five = s.clone();
-    priest_exiles_from_hand(&mut five, GOD);
+    priest_exiles_from_hand(&mut five, PURPHOROS);
 
     // CR 614.12, 603.6a (ruling 9f3879e10ba1): only arrival includes the God.
-    let uncast = enter_and_settle(&mut four, GOD);
-    let cast = play_and_settle(&mut s, GOD);
+    let uncast = enter_and_settle(&mut four, PURPHOROS);
+    let cast = play_and_settle(&mut s, PURPHOROS);
     for (scenario, god) in [(&four, uncast), (&s, cast)] {
         scenario.assert_life(1, 19);
-        let id = permanent_of(scenario, god).unwrap();
-        for viewer in [PlayerId(0), PlayerId(1)] {
-            let view = Observation::for_player(scenario.game(), viewer);
-            let types = &visible_permanent(scenario.game(), &view, id)
-                .characteristics
-                .card_types;
-            assert!(types.is_enchantment && types.is_creature);
-        }
+        assert_visible_enchantment(scenario, god, true);
     }
 }
 
 #[test]
 fn containment_priest_spares_a_creature_entering_as_an_enchantment() {
-    let mut s = five_color_setup(&["Containment Priest", "Impact Tremors", "Gray Ogre"]);
-    s.force_permanent_on_battlefield(0, "Containment Priest");
-    s.force_permanent_on_battlefield(0, "Impact Tremors");
+    let mut s = priest_with_tremors(&["Gray Ogre"]);
     layer_fixture(
         &mut s,
         "Gray Ogre",
@@ -558,15 +547,8 @@ fn containment_priest_spares_a_creature_entering_as_an_enchantment() {
         },
     );
     let ogre = enter_and_settle(&mut s, "Gray Ogre");
-    let id = permanent_of(&s, ogre).unwrap();
+    assert_visible_enchantment(&s, ogre, false);
     s.assert_life(1, 20);
-    for viewer in [PlayerId(0), PlayerId(1)] {
-        let view = Observation::for_player(s.game(), viewer);
-        let types = &visible_permanent(s.game(), &view, id)
-            .characteristics
-            .card_types;
-        assert!(types.is_enchantment && !types.is_creature);
-    }
 }
 
 /// CR 616.1c, 616.1f: apply the copy first, then evaluate the resulting types.
