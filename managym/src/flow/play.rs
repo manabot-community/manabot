@@ -647,6 +647,7 @@ impl Game {
                         object,
                         &cast,
                         permission.is_some_and(|p| p.terms().flash),
+                        None,
                     )
             })
         {
@@ -660,6 +661,7 @@ impl Game {
                 object,
                 &cast,
                 permission.is_some_and(|p| p.terms().flash),
+                None,
             )
         {
             if let Some(sneak) = self
@@ -678,7 +680,7 @@ impl Game {
 
     /// CR 702.190a: during the caster's own declare blockers step they control
     /// an unblocked attacking creature to return.
-    fn can_sneak(&self, player: PlayerId) -> bool {
+    pub(super) fn can_sneak(&self, player: PlayerId) -> bool {
         self.is_active_player(player)
             && self.state.turn.current_step_kind() == StepKind::DeclareBlockers
             && self
@@ -784,6 +786,22 @@ impl Game {
         self.player_has(player, &Modification::CastOnlyAsSorcery)
     }
 
+    pub(super) fn hand_route_only(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        rules: &PlayerPlayRules,
+    ) -> bool {
+        let card = &self.state[object];
+        card.owner == player
+            && rules.play_permissions.is_empty()
+            && !card.play_permissions().any(|play| {
+                play.from
+                    .places()
+                    .contains(&PlayScope::ThisCard(ZoneType::Hand))
+            })
+    }
+
     /// Routes opened by the object's zone, in offer order, before testing faces.
     fn play_routes(
         &self,
@@ -813,7 +831,7 @@ impl Game {
             zone.is_some_and(|zone| play.from.places().contains(&PlayScope::ThisCard(zone)))
         };
         let hand = zone == Some(ZoneType::Hand) && card.owner == player;
-        if hand && rules.play_permissions.is_empty() && !card.play_permissions().any(this_card) {
+        if zone == Some(ZoneType::Hand) && self.hand_route_only(player, object, rules) {
             return Cow::Borrowed(&[PlayRoute::Hand]);
         }
         let mut routes = Vec::new();
@@ -1116,6 +1134,7 @@ impl Game {
                         object,
                         &cast,
                         terms.flash,
+                        None,
                     ),
                     alternative_cost: self.alternative_cost_available(player, object, &cast),
                     flash_surcharge: cast.announced_costs.has_flash_surcharge(),
