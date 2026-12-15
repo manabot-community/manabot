@@ -934,7 +934,8 @@ fn cruelclaws_heist_gift_draws_first_then_exiles_a_castable_card() {
     use managym::state::zone::ZoneType;
 
     let mut s = five_color_setup(&["Cruelclaw's Heist", "Gray Ogre"]);
-    s.game_mut().scenario_clear_hand(managym::state::game_object::PlayerId(1));
+    s.game_mut()
+        .scenario_clear_hand(managym::state::game_object::PlayerId(1));
     let ogre = pin_library_top(&mut s, 1, &["Gray Ogre"])[0];
     cast_cruelclaws_heist(&mut s, true);
     crate::support::play::resolve_top(&mut s);

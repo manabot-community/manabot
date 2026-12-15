@@ -360,3 +360,34 @@ fn mirrorshell_crabs_ward_independently_when_targeted_together() {
         assert_eq!(crate::support::inspect::observed(&s, crab).damage, 0);
     }
 }
+
+#[test]
+fn atsushi_dies_into_three_treasures_or_a_two_card_play_window() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::zone_of,
+        play::{cast, pass_until, pay_rest, settle},
+    };
+    use managym::state::game_object::Target;
+
+    for (mode, treasures) in [(1, 3usize), (0, 0)] {
+        let mut s = five_color_setup(&["Atsushi, the Blazing Sky", "Bake into a Pie"]);
+        let atsushi = s.force_permanent_on_battlefield(0, "Atsushi, the Blazing Sky");
+        let card = card_of(&s, atsushi);
+        let exiled_before = s.zone_size(0, ZoneType::Exile);
+        cast(&mut s, "Bake into a Pie");
+        assert!(s.choose_target(Target::Permanent(atsushi)));
+        pay_rest(&mut s);
+        pass_until(&mut s, managym::agent::action::ActionSpaceKind::Modal);
+        choose_mode(&mut s, mode);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Treasure Token").len(),
+            treasures
+        );
+        if mode == 0 {
+            assert_eq!(s.zone_size(0, ZoneType::Exile), exiled_before + 2);
+        }
+    }
+}

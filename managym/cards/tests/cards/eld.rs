@@ -1781,7 +1781,11 @@ fn faerie_guidemother_gift_exiles_on_an_adventure_and_the_creature_casts_from_ex
     pay_rest(&mut s);
     settle(&mut s);
     assert_eq!(s.game().characteristics(ogre).pt(), (4, 3));
-    assert!(s.game().characteristics(ogre).keywords.has(managym::state::card::Keyword::Flying));
+    assert!(s
+        .game()
+        .characteristics(ogre)
+        .keywords
+        .has(managym::state::card::Keyword::Flying));
     assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
     assert!(castable(&mut s, card));
     cast_card(&mut s, card);
@@ -1962,7 +1966,9 @@ fn fae_of_wishes_granted_cannot_fetch_a_revealed_companion_creature() {
         .map(|c| s.game().state[c].name.clone())
         .collect();
     assert_eq!(names, ["Opt"]);
-    choose(&mut s, |action| !matches!(action, Action::SelectCard { .. }));
+    choose(&mut s, |action| {
+        !matches!(action, Action::SelectCard { .. })
+    });
     settle(&mut s);
     assert_eq!(s.game().state.players[0].companion, Some(declared));
     let outside: Vec<_> =
@@ -1995,4 +2001,215 @@ fn fae_of_wishes_returns_to_hand_by_discarding_two_cards() {
     assert_eq!(zone_of(&s, fae_card), Some(ZoneType::Hand));
     assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
     assert_eq!(hand(&s, 0).len(), hand_before - 2 + 1);
+}
+
+#[test]
+fn cauldron_familiar_drains_on_entering_and_returns_by_sacrificing_a_food() {
+    use crate::support::game::{five_color_setup, plant_in_graveyard};
+    use crate::support::play::{activate_card, cast, pay_rest, settle};
+
+    let mut s = five_color_setup(&["Cauldron Familiar", "Unlucky Cabbage Merchant"]);
+    let card = plant_in_graveyard(&mut s, 0, "Cauldron Familiar");
+    // Without a Food the graveyard ability is not offered.
+    assert!(!castable(&mut s, card));
+    cast(&mut s, "Unlucky Cabbage Merchant");
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+    let life = (s.life(0), s.life(1));
+    activate_card(&mut s, card, 0);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(permanent_of(&s, card).is_some());
+    assert!(s.battlefield_permanents_named(0, "Food Token").is_empty());
+    assert_eq!((s.life(0), s.life(1)), (life.0 + 1, life.1 - 1));
+}
+
+#[test]
+fn feasting_troll_king_makes_foods_only_when_cast_from_hand_and_recurs_with_three() {
+    use crate::support::game::five_color_setup;
+    use crate::support::play::{activate_card, cast, pay_rest, settle};
+
+    let mut s = five_color_setup(&["Feasting Troll King", "Bake into a Pie"]);
+    let king = cast(&mut s, "Feasting Troll King");
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 3);
+    // Bake into a Pie kills our own king and adds a fourth Food.
+    cast(&mut s, "Bake into a Pie");
+    let target = permanent_of(&s, king).unwrap();
+    assert!(s.choose_target(Target::Permanent(target)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, king), Some(ZoneType::Graveyard));
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 4);
+    activate_card(&mut s, king, 0);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(permanent_of(&s, king).is_some());
+    // Three Foods paid; the recurred king was not cast, so no new Foods.
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+}
+
+#[test]
+fn feasting_troll_king_does_not_recur_with_only_two_foods() {
+    use crate::support::game::{five_color_setup, plant_in_graveyard};
+    use crate::support::play::{cast, pay_rest, settle};
+
+    let mut s = five_color_setup(&[
+        "Feasting Troll King",
+        "Unlucky Cabbage Merchant",
+        "Bake into a Pie",
+    ]);
+    let king = plant_in_graveyard(&mut s, 0, "Feasting Troll King");
+    cast(&mut s, "Unlucky Cabbage Merchant");
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(!castable(&mut s, king));
+}
+
+#[test]
+fn murderous_rider_goes_to_the_library_bottom_and_swift_end_costs_two_life() {
+    use crate::support::game::five_color_setup;
+    use crate::support::play::{cast_profile, pay_rest};
+    use managym::state::card::SpellProfile;
+
+    let mut s = five_color_setup(&["Murderous Rider", "Lightning Bolt", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let rider = move_to_hand(&mut s, "Murderous Rider");
+    cast_profile(&mut s, rider, SpellProfile::Adventure);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(0), 18);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    assert_eq!(zone_of(&s, rider), Some(ZoneType::Exile));
+    cast_card(&mut s, rider);
+    pay_rest(&mut s);
+    settle(&mut s);
+    let body = permanent_of(&s, rider).expect("creature cast from exile");
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(body)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, rider), Some(ZoneType::Library));
+}
+
+#[test]
+fn order_of_midnight_alter_fate_returns_only_a_creature_from_your_graveyard() {
+    use crate::support::game::{five_color_setup, plant_in_graveyard};
+    use crate::support::play::{cast_profile, pay_rest};
+    use managym::state::card::SpellProfile;
+
+    let mut s = five_color_setup(&["Order of Midnight", "Gray Ogre", "Lightning Bolt"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    let card = move_to_hand(&mut s, "Order of Midnight");
+    cast_profile(&mut s, card, SpellProfile::Adventure);
+    assert_eq!(
+        crate::support::inspect::offered_targets(&s),
+        vec![Target::GraveyardCard(ogre)]
+    );
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+}
+
+#[test]
+fn realm_cloaked_giant_cast_off_spares_giants() {
+    use crate::support::game::five_color_setup;
+    use crate::support::play::{cast_profile, pay_rest};
+    use managym::state::card::SpellProfile;
+
+    let mut s = five_color_setup(&["Realm-Cloaked Giant", "Gray Ogre", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    let card = move_to_hand(&mut s, "Realm-Cloaked Giant");
+    cast_profile(&mut s, card, SpellProfile::Adventure);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1);
+}
+
+#[test]
+fn rimrock_knight_boulder_rush_adds_power_only() {
+    use crate::support::game::five_color_setup;
+    use crate::support::play::{cast_profile, pay_rest};
+    use managym::state::card::SpellProfile;
+
+    let mut s = five_color_setup(&["Rimrock Knight", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let base = s.game().characteristics(ogre).pt();
+    let card = move_to_hand(&mut s, "Rimrock Knight");
+    cast_profile(&mut s, card, SpellProfile::Adventure);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (base.0 + 2, base.1));
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+}
+
+#[test]
+fn shepherd_of_the_flock_usher_to_safety_returns_a_permanent_you_control() {
+    use crate::support::game::five_color_setup;
+    use crate::support::play::{cast_profile, pay_rest};
+    use managym::state::card::SpellProfile;
+
+    let mut s = five_color_setup(&["Shepherd of the Flock", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre_card = crate::support::inspect::card_of(&s, ogre);
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = move_to_hand(&mut s, "Shepherd of the Flock");
+    cast_profile(&mut s, card, SpellProfile::Adventure);
+    let offered = crate::support::inspect::offered_targets(&s);
+    assert!(offered.contains(&Target::Permanent(ogre)));
+    assert!(!offered.contains(&Target::Permanent(theirs)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Hand));
+    assert!(castable(&mut s, card));
+}
+
+#[test]
+fn beanstalk_giant_counts_lands_and_fertile_footsteps_fetches_an_untapped_basic() {
+    use crate::support::game::five_color_setup;
+    use crate::support::play::{cast_profile, pay_rest};
+    use managym::state::card::SpellProfile;
+
+    let mut s = five_color_setup(&["Beanstalk Giant", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Forest");
+    let giant = s.force_permanent_on_battlefield(0, "Beanstalk Giant");
+    let lands = |s: &crate::support::game::Scenario| {
+        s.game()
+            .state
+            .permanents
+            .iter()
+            .flatten()
+            .filter(|p| p.controller == PlayerId(0) && s.game().state[p.object].types.is_land())
+            .count() as i32
+    };
+    let before = lands(&s);
+    assert_eq!(s.game().characteristics(giant).pt(), (before, before));
+    let card = move_to_hand(&mut s, "Beanstalk Giant");
+    cast_profile(&mut s, card, SpellProfile::Adventure);
+    pay_rest(&mut s);
+    pass_until(
+        &mut s,
+        managym::agent::action::ActionSpaceKind::LookAndSelect,
+    );
+    let forest = library_card(&s, 0, "Forest");
+    select_card(&mut s, forest);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert_eq!(lands(&s), before + 1);
+    assert_eq!(
+        s.game().characteristics(giant).pt(),
+        (before + 1, before + 1)
+    );
 }

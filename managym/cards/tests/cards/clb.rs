@@ -346,3 +346,24 @@ fn patron_of_the_arts_makes_a_treasure_on_entering_and_dying() {
     move_and_settle(&mut s, card, ZoneType::Graveyard);
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 2);
 }
+
+#[test]
+fn young_blue_dragon_sand_augury_scrys_then_draws() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        inspect::zone_of,
+        play::{cast_profile, castable, pay_rest, settle},
+    };
+    use managym::state::{card::SpellProfile, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Young Blue Dragon", "Island"]);
+    let card = move_to_hand(&mut s, "Young Blue Dragon");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    cast_profile(&mut s, card, SpellProfile::Adventure);
+    pay_rest(&mut s);
+    settle(&mut s);
+    // The Adventure left the hand and drew one card.
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert!(castable(&mut s, card));
+}
