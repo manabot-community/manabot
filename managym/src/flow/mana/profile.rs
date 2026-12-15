@@ -21,7 +21,7 @@ pub(in crate::flow) struct BoardArithmeticProfile {
     /// scope, ability inheritance, or mana-ability cost modifier).
     pub(super) dynamic_writes_non_pt: bool,
     stateful_abilities: bool,
-    /// A mana ability reads more of the board than its departure reads name.
+    /// We cannot tell which departures affect at least one mana ability.
     untracked_abilities: bool,
     damage_replacements: bool,
     life_replacements: bool,
@@ -80,13 +80,7 @@ impl BoardArithmeticProfile {
             profile.reads_keywords |= reads.reads_keywords();
         }
         for ability in &view.activated_abilities {
-            if let Some(reads) = mana_ability_read_set(ability) {
-                let reads_board = ability_reads_board(ability);
-                profile.stateful_abilities |= reads_board;
-                profile.untracked_abilities |= reads_board && departure_reads(ability).is_none();
-                profile.reads_keywords |= reads.reads_keywords();
-                profile.reads.merge(reads.state);
-            }
+            profile.add_activation(ability);
         }
         for ability in &view.static_abilities {
             profile.add_static(ability);
@@ -95,6 +89,18 @@ impl BoardArithmeticProfile {
             profile.add_replacement(replacement);
         }
         profile
+    }
+
+    fn add_activation(&mut self, ability: &ActivatedAbilityDefinition) {
+        let Some(reads) = mana_ability_read_set(ability) else {
+            return;
+        };
+        if ability_reads_board(ability) {
+            self.stateful_abilities = true;
+            self.untracked_abilities |= departure_reads(ability).is_none();
+        }
+        self.reads_keywords |= reads.reads_keywords();
+        self.reads.merge(reads.state);
     }
 
     pub(in crate::flow) fn add_static(&mut self, ability: &StaticAbility) {
@@ -608,10 +614,14 @@ impl ActivationFacts {
 }
 
 /// Read the original definition before dynamic output is priced on this board.
-pub(super) fn ability_reads_board(ability: &ActivatedAbilityDefinition) -> bool {
+fn ability_reads_board(ability: &ActivatedAbilityDefinition) -> bool {
     ability.has_dynamic_mana_output()
         || ability.restrictions.condition.is_some()
-        || ability.tap_cost().is_some()
+        || cost_reads_board(ability)
+}
+
+fn cost_reads_board(ability: &ActivatedAbilityDefinition) -> bool {
+    ability.tap_cost().is_some()
         || ability.sacrifice().is_some()
         || !ability.cost_modifications.is_empty()
 }
@@ -620,7 +630,7 @@ pub(super) fn ability_reads_board(ability: &ActivatedAbilityDefinition) -> bool 
 struct DepartureRead<'a> {
     predicate: &'a CardPredicate,
     /// Only its colors matter, so a colorless permanent doesn't count.
-    colors: bool,
+    colors_only: bool,
 }
 
 /// An empty set means no departure matters. None means we need exact search.
@@ -630,10 +640,7 @@ fn departure_reads(
     let (output, []) = ability.mana_parts()? else {
         return None;
     };
-    if ability.tap_cost().is_some()
-        || ability.sacrifice().is_some()
-        || !ability.cost_modifications.is_empty()
-    {
+    if cost_reads_board(ability) {
         return None;
     }
 
@@ -642,15 +649,15 @@ fn departure_reads(
         Effect::AddManaPerColor { predicate }
         | Effect::AddManaOfType {
             of: ManaTypeSource::ColorsAmong(predicate),
-        } if reads_only_types(predicate) => reads.push(DepartureRead {
+        } => reads.push(DepartureRead {
             predicate,
-            colors: true,
+            colors_only: true,
         }),
         Effect::AddManaOfType {
             of: ManaTypeSource::CouldProduce(predicate),
-        } if reads_only_types(predicate) => reads.push(DepartureRead {
+        } => reads.push(DepartureRead {
             predicate,
-            colors: false,
+            colors_only: false,
         }),
         // A fixed combination needs its choices expanded, but reads no permanents.
         Effect::AddManaCombination {
@@ -663,46 +670,40 @@ fn departure_reads(
         _ if ability.has_dynamic_mana_output() => return None,
         _ => {}
     }
-    if ability
-        .restrictions
-        .condition
-        .as_deref()
-        .is_some_and(|condition| !condition_departure_reads(condition, &mut reads))
-    {
-        return None;
+    if let Some(condition) = &ability.restrictions.condition {
+        add_condition_reads(condition, &mut reads)?;
     }
-    Some(reads)
+    reads
+        .iter()
+        .all(|read| reads_only_types(read.predicate))
+        .then_some(reads)
 }
 
 /// A count can change only if a match leaves, regardless of threshold or polarity.
-fn condition_departure_reads<'a>(
+fn add_condition_reads<'a>(
     condition: &'a Condition,
     reads: &mut SmallVec<[DepartureRead<'a>; 2]>,
-) -> bool {
-    if let Some((predicate, _)) = condition.control_count_threshold() {
-        if !reads_only_types(predicate) {
-            return false;
-        }
-        reads.push(DepartureRead {
-            predicate,
-            colors: false,
-        });
-        return true;
-    }
+) -> Option<()> {
     match condition {
         // Entry time cannot change during payment. The model tracks source presence.
-        Condition::SourceMatches(predicate) => {
-            *predicate
-                == CardPredicate {
-                    entered_this_turn: true,
-                    ..Default::default()
-                }
-        }
+        Condition::SourceMatches(predicate) => (*predicate
+            == CardPredicate {
+                entered_this_turn: true,
+                ..Default::default()
+            })
+        .then_some(()),
         Condition::AnyOf(children) | Condition::AllOf(children) => children
             .iter()
-            .all(|child| condition_departure_reads(child, reads)),
-        Condition::Not(child) => condition_departure_reads(child, reads),
-        _ => false,
+            .try_for_each(|child| add_condition_reads(child, reads)),
+        Condition::Not(child) => add_condition_reads(child, reads),
+        _ => {
+            let (predicate, _) = condition.control_count_threshold()?;
+            reads.push(DepartureRead {
+                predicate,
+                colors_only: false,
+            });
+            Some(())
+        }
     }
 }
 
@@ -766,9 +767,10 @@ impl Game {
                     .view(reader)
                     .activated_abilities
                     .iter()
-                    .flat_map(|ability| departure_reads(ability).into_iter().flatten())
+                    .filter_map(|ability| departure_reads(ability))
+                    .flatten()
                     .any(|read| {
-                        !(read.colors && board.view(permanent).colors.is_empty())
+                        !(read.colors_only && board.view(permanent).colors.is_empty())
                             && self.permanent_matches_predicate_on_board(
                                 permanent,
                                 read.predicate,
@@ -811,16 +813,10 @@ fn mana_departure_profile_distinguishes_stable_conditions_and_fixed_combinations
         ("Lys Alana Dignitary", true),
     ] {
         let card = pack.definition(pack.definition_id(name).unwrap()).unwrap();
-        let mut view = Characteristics::default();
-        view.details_mut().activated_abilities = card
-            .printed
-            .activated_abilities
-            .iter()
-            .cloned()
-            .enumerate()
-            .map(|(slot, ability)| EffectiveActivation::printed(slot, ability))
-            .collect();
-        let profile = BoardArithmeticProfile::of(&view, &[]);
+        let mut profile = BoardArithmeticProfile::default();
+        for ability in &card.printed.activated_abilities {
+            profile.add_activation(ability);
+        }
         assert!(profile.stateful_abilities, "{name}");
         assert_eq!(profile.untracked_abilities, untracked, "{name}");
     }
@@ -849,7 +845,7 @@ fn mana_departure_reads_include_both_output_and_condition() {
         for predicate in [&lands, &creatures] {
             assert!(reads
                 .iter()
-                .any(|read| !read.colors && read.predicate == predicate));
+                .any(|read| !read.colors_only && read.predicate == predicate));
         }
     }
 

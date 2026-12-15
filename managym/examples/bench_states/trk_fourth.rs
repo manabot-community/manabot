@@ -122,7 +122,7 @@ pub(super) fn seats(name: &str, n: usize, seats: &mut [Seat; 2]) {
         "trk-land-names" => {
             own.add("Pah-Wraith", n);
             own.add("Captain Pike, Fullness of Time", 1);
-            own.battlefield.extend(distinct_lands(2 * n));
+            add_distinct_lands(own, 2 * n);
         }
         "trk-crusher" => {
             own.add("Dr. Beverly Crusher", 1);
@@ -142,7 +142,7 @@ pub(super) fn seats(name: &str, n: usize, seats: &mut [Seat; 2]) {
         }
         "trk-genesis" => {
             own.add("Genesis Device", 1);
-            own.battlefield.extend(distinct_lands(n));
+            add_distinct_lands(own, n);
         }
         "trk-infiltration" => {
             own.hand.push(INFILTRATION.into());
@@ -150,6 +150,10 @@ pub(super) fn seats(name: &str, n: usize, seats: &mut [Seat; 2]) {
         }
         _ => unreachable!(),
     }
+    add_blockers_and_bolts(seats);
+}
+
+fn add_blockers_and_bolts([own, opponent]: &mut [Seat; 2]) {
     opponent.add("Gray Ogre", 2);
     for seat in [own, opponent] {
         seat.add("Mountain", 1);
@@ -157,71 +161,64 @@ pub(super) fn seats(name: &str, n: usize, seats: &mut [Seat; 2]) {
     }
 }
 
-fn distinct_lands(n: usize) -> Vec<String> {
-    let mut lands: Vec<_> = COUNTED_LANDS
-        .iter()
-        .take(n)
-        .map(|&name| name.into())
-        .collect();
-    if n > lands.len() {
+fn add_distinct_lands(own: &mut Seat, n: usize) {
+    own.battlefield
+        .extend(COUNTED_LANDS.into_iter().take(n).map(String::from));
+    if n > COUNTED_LANDS.len() {
         // Larger explicit --sizes can draw more names with the same tap behavior.
-        lands.extend(hob::distinct_cards(n - lands.len(), |card| {
-            is_simple_mana_land(card)
-                && card.name != "Mountain"
-                && !COUNTED_LANDS.contains(&card.name.as_str())
-        }));
+        own.battlefield
+            .extend(hob::distinct_cards(n - COUNTED_LANDS.len(), |card| {
+                card.name != "Mountain"
+                    && !COUNTED_LANDS.contains(&card.name.as_str())
+                    && is_simple_mana_land(card)
+            }));
     }
-    lands
 }
 
 fn is_simple_mana_land(card: &PrintedCharacteristics) -> bool {
-    // The fixture puts these lands directly onto the battlefield.
-    if !card.types.is_land()
-        || card.types.is_creature()
-        || card.inset.is_some()
-        || card.modal_back
-        || !card.statics.is_empty()
-        || !card.triggered_mana_abilities.is_empty()
-        || card.abilities.iter().any(|ability| {
-            !matches!(
-                ability,
-                Ability::Triggered {
-                    condition: TriggerCondition::EntersTheBattlefield {
-                        subject: TriggerSubject::This,
-                        ..
-                    },
-                    ..
-                }
-            )
-        })
-        || card.replacement_effects.iter().any(|effect| {
-            !matches!(
-                effect,
-                ReplacementEffect::EntersTapped {
-                    on: EntryScope::This
-                } | ReplacementEffect::EntersTappedUnless(_)
-            )
-        })
-    {
-        return false;
-    }
-    let single_unrestricted_mana = |mana: &Mana| mana.total() == 1 && mana.classes().is_empty();
-    match (
-        card.mana_abilities.as_slice(),
-        card.activated_abilities.as_slice(),
-    ) {
-        ([ability], []) => single_unrestricted_mana(&ability.mana),
-        ([], [ability]) => {
-            ability.is_simple_mana_tap()
-                && ability.costs.len() == 1
-                && ability.cost_modifications.is_empty()
-                && ability.restrictions.is_none()
-                && ability.mana_choices().is_some_and(|choices| {
-                    !choices.is_empty() && choices.iter().all(single_unrestricted_mana)
-                })
+    // These lands start in play, so their own entry effects never run.
+    let entry_trigger = |Ability::Triggered { condition, .. }: &Ability| {
+        matches!(
+            condition,
+            TriggerCondition::EntersTheBattlefield {
+                subject: TriggerSubject::This,
+                ..
+            }
+        )
+    };
+    let enters_tapped = |effect: &ReplacementEffect| {
+        matches!(
+            effect,
+            ReplacementEffect::EntersTapped {
+                on: EntryScope::This
+            } | ReplacementEffect::EntersTappedUnless(_)
+        )
+    };
+    let single_mana = |mana: &Mana| mana.total() == 1 && mana.classes().is_empty();
+    card.types.is_land()
+        && !card.types.is_creature()
+        && card.inset.is_none()
+        && !card.modal_back
+        && card.statics.is_empty()
+        && card.triggered_mana_abilities.is_empty()
+        && card.abilities.iter().all(entry_trigger)
+        && card.replacement_effects.iter().all(enters_tapped)
+        && match (
+            card.mana_abilities.as_slice(),
+            card.activated_abilities.as_slice(),
+        ) {
+            ([ability], []) => single_mana(&ability.mana),
+            ([], [ability]) => {
+                ability.is_simple_mana_tap()
+                    && ability.costs.len() == 1
+                    && ability.cost_modifications.is_empty()
+                    && ability.restrictions.is_none()
+                    && ability.mana_choices().is_some_and(|choices| {
+                        !choices.is_empty() && choices.iter().all(single_mana)
+                    })
+            }
+            _ => false,
         }
-        _ => false,
-    }
 }
 
 pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
@@ -464,7 +461,7 @@ fn land_names_priority_search_bounds_coupled_forks() {
         size: 10,
         seats: Default::default(),
     };
-    let [own, opponent] = &mut recipe.seats;
+    let own = &mut recipe.seats[0];
     own.add("Pah-Wraith", recipe.size);
     for name in [
         "Captain Pike, Fullness of Time",
@@ -491,11 +488,7 @@ fn land_names_priority_search_bounds_coupled_forks() {
     ] {
         own.add(name, 1);
     }
-    opponent.add("Gray Ogre", 2);
-    for seat in [own, opponent] {
-        seat.add("Mountain", 1);
-        seat.hand.push("Lightning Bolt".into());
-    }
+    add_blockers_and_bolts(&mut recipe.seats);
 
     let mut env = super::build(&recipe);
     assert_eq!(env.action_space_kind(), Some(ActionSpaceKind::Priority));

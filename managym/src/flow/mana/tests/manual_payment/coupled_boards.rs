@@ -1283,8 +1283,13 @@ fn coupled_resolution_payment_keeps_choice_taps_beside_pay() {
     assert!(game.state.permanents[choice].as_ref().unwrap().tapped);
 }
 
+fn activate_for(game: &mut Game, source: PermanentId, index: usize, mana: &str) {
+    step_action(game, activate(source, index)).unwrap();
+    choose_mana(game, mana);
+}
+
 #[test]
-fn mana_departure_unrelated_to_both_conditional_lands_stays_pure() {
+fn mana_departure_unrelated_to_conditional_lands_stays_pure() {
     let mut game = payment_game(
         370,
         [
@@ -1303,10 +1308,9 @@ fn mana_departure_unrelated_to_both_conditional_lands_stays_pure() {
 
     game.payment_cache.borrow_mut().coupled.searches = 0;
     pay_during_resolution(&mut game, "WRCC", 0);
-    for (source, index, mana) in [(vein, 1, "CC"), (verge, 1, "W"), (fortress, 0, "R")] {
-        step_action(&mut game, activate(source, index)).unwrap();
-        choose_mana(&mut game, mana);
-    }
+    activate_for(&mut game, vein, 1, "CC");
+    activate_for(&mut game, verge, 1, "W");
+    activate_for(&mut game, fortress, 0, "R");
     finish_payment(&mut game);
     assert_eq!(game.payment_cache.borrow().coupled.searches, 0);
 }
@@ -1327,7 +1331,7 @@ fn sacrifice_for_two(game: &mut Game, name: &str, fee: &str) -> PermanentId {
 }
 
 #[test]
-fn mana_departure_requires_the_conditional_tap_before_the_only_match_leaves() {
+fn mana_departure_requires_tapping_before_the_only_match_leaves() {
     use crate::flow::mana::PaymentQuery;
 
     for (reader, index, mana, source) in [
@@ -1387,16 +1391,14 @@ fn mana_departure_requires_the_conditional_tap_before_the_only_match_leaves() {
             "{source}"
         );
 
-        step_action(&mut game, activate(conditional, index)).unwrap();
-        choose_mana(&mut game, mana);
-        step_action(&mut game, activate(sacrifice, 0)).unwrap();
-        choose_mana(&mut game, "CC");
+        activate_for(&mut game, conditional, index, mana);
+        activate_for(&mut game, sacrifice, 0, "CC");
         finish_payment(&mut game);
     }
 }
 
 #[test]
-fn mana_departure_upfront_fee_preserves_the_verge_only_until_a_matching_sacrifice() {
+fn mana_departure_upfront_fee_checks_the_pending_sacrifice() {
     for (source, matching) in [("Plains", true), ("Crystal Vein", false)] {
         let mut game = payment_game(370, [("Bleachbone Verge", 1), (source, 1), ("Swamp", 38)]);
         game.keep_opening_hands();
@@ -1424,15 +1426,12 @@ fn mana_departure_upfront_fee_preserves_the_verge_only_until_a_matching_sacrific
         assert_eq!(offer(&game, &pay), !matching);
         if matching {
             // After the last tap, the pooled green pays the fee automatically.
-            step_action(&mut game, activate(verge, 1)).unwrap();
-            choose_mana(&mut game, "W");
+            activate_for(&mut game, verge, 1, "W");
+            choose_mana(&mut game, "CC");
         } else {
             step_action(&mut game, pay).unwrap();
-        }
-        choose_mana(&mut game, "CC");
-        if !matching {
-            step_action(&mut game, activate(verge, 1)).unwrap();
-            choose_mana(&mut game, "W");
+            choose_mana(&mut game, "CC");
+            activate_for(&mut game, verge, 1, "W");
         }
         finish_payment(&mut game);
     }
