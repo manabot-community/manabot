@@ -17,18 +17,21 @@
 <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=2">
 <link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32.png?v=2">
 <link rel="apple-touch-icon" sizes="180x180" href="/static/apple-touch-icon.png?v=2">
-<link rel="stylesheet" href="/static/site.css?v=5">
+<link rel="stylesheet" href="/static/site.css?v=7">
 <script src="/static/site.js?v=5" defer></script>
 </head>
 <body>
+<div class="hero-trim" aria-hidden="true"></div>
 <header class="site-header">
   <div class="header-inner">
     <a class="brand" href="/">
-      <img src="/static/manabot-mark.svg?v=2" width="28" height="28" alt="">
+      <span class="brand-badge" aria-hidden="true">
+        <img src="/static/manabot-mark.svg?v=2" width="22" height="22" alt="">
+      </span>
       <span>manabot</span>
     </a>
     <nav class="site-nav" aria-label="Site navigation">
-      <a href="#local">Academy</a>
+      <a href="#local">Manabot Academy</a>
       <a href="#writing">Writing</a>
       <a class="lab-link" href="https://lab.manabot.gg/">Lab</a>
       <a href="https://github.com/manabot-community/manabot">GitHub</a>
@@ -36,126 +39,135 @@
   </div>
 </header>
 
-<section class="hero-band">
-  <div class="wrap hero-grid">
-    <div>
+<div class="wrap">
+  <section class="hero-strip">
+    <div class="hero-copy">
       <h1>Free, open-source engine built for training superhuman Magic: The Gathering agents.</h1>
       <p class="hero-prose">
         A fast Rust rules engine covering the full post-rotation Standard pool, plus an open lab publishing every training run. Our agents play real draft games today, though they aren't superhuman yet. Come help us get there.
       </p>
-      <div class="hero-ctas">
-        <a class="btn btn-brass" href="/discord">Join the Discord</a>
-        <a class="btn btn-on-pine" href="https://lab.manabot.gg/">Explore the Lab</a>
-      </div>
     </div>
-
-    <figure class="video-card" style="margin:0">
-      <div class="video-chrome">
-        <span>Academy · Manabot vs. Manabot</span>
-        <div class="video-controls">
-          <button type="button" class="video-ctrl-btn" id="video-toggle" aria-pressed="true">Pause</button>
-          <button type="button" class="video-ctrl-btn" id="video-expand">Expand</button>
-        </div>
-      </div>
-      <div class="video-frame">
-        <video id="academy-video" autoplay loop muted playsinline preload="metadata" poster="/static/media/academy-selfplay-poster.jpg" aria-label="Recorded self-play game of two trained Manabot agents playing Magic in Academy">
-          <source src="/static/media/academy-selfplay.webm" type="video/webm">
-          <source src="/static/media/academy-selfplay.mp4" type="video/mp4">
-        </video>
-      </div>
-      <figcaption class="video-caption">
-        <span>Two Manabot agents playing a real draft match with live move probabilities and win estimates.</span>
-      </figcaption>
-    </figure>
-  </div>
-</section>
-<div class="hero-trim" aria-hidden="true"></div>
-
-<main class="wrap">
-  <section class="band" id="research">
-    <h2>Why we're building Manabot</h2>
-    <p class="lead">
-      Magic has hidden hands, unknown decks, drafting, and thousands of interacting card rules. Our agents play complete games today, still well short of strong human players. We're building the engine and the research out in the open so anyone can train, inspect, and push them further.
-    </p>
-    <div class="pillars-3">
-      <div class="pillar">
-        <h3>managym</h3>
-        <p>A fast Rust rules engine covering the full post-rotation Standard card pool, built to run millions of self-play games on ordinary hardware.</p>
-      </div>
-      <div class="pillar">
-        <h3>Open research lab</h3>
-        <p>Every training run, evaluation, and milestone report goes up at lab.manabot.gg, including the experiments that don't pan out, so anyone can reproduce results or build on them.</p>
-      </div>
-      <div class="pillar">
-        <h3>Academy &amp; Ask a Bot</h3>
-        <p>Play against an agent or watch animated self-play in a local browser table. Coming soon: <strong>Ask a Bot</strong>, where you paste a 17Lands game link and open that exact board in Academy to see what our strongest agent would play.</p>
-      </div>
+    <div class="hero-ctas">
+      <a class="btn btn-pine" href="/discord">Join the Discord</a>
+      <a class="btn btn-outline" href="https://lab.manabot.gg/">Explore the Lab</a>
     </div>
   </section>
 
-  <section class="band" id="local">
-    <h2>Play or watch locally in Academy</h2>
-    <p class="lead">
-      Run the local browser table on macOS (Apple Silicon) or Linux:
-    </p>
-    <div class="code-block">
-      <pre id="code-install"><code>uv venv --python 3.13
+  <figure class="theater">
+    <div class="video-chrome">
+      <span>Manabot Academy · Manabot vs. Manabot · Live move probabilities &amp; win graph</span>
+      <div class="video-controls">
+        <button type="button" class="video-ctrl-btn" id="video-toggle" aria-pressed="true">Pause</button>
+        <button type="button" class="video-ctrl-btn" id="video-expand">Expand</button>
+      </div>
+    </div>
+    <div class="video-frame">
+      <video id="academy-video" autoplay loop muted playsinline preload="metadata" poster="/static/media/academy-selfplay-poster.jpg?v=4" aria-label="Recorded self-play game of two trained Manabot agents playing Magic in Manabot Academy">
+        <source src="/static/media/academy-selfplay.webm?v=4" type="video/webm">
+        <source src="/static/media/academy-selfplay.mp4?v=4" type="video/mp4">
+      </video>
+    </div>
+    <div class="specimen-bar">
+      <div class="specimen-cell">
+        <span class="specimen-k">Rules engine</span>
+        <span class="specimen-v">managym · Rust + Python</span>
+      </div>
+      <div class="specimen-cell">
+        <span class="specimen-k">Card pool</span>
+        <span class="specimen-v">Full post-rotation Standard</span>
+      </div>
+      <div class="specimen-cell">
+        <span class="specimen-k">Open lab</span>
+        <span class="specimen-v">Every run at lab.manabot.gg</span>
+      </div>
+      <div class="specimen-cell">
+        <span class="specimen-k">Ask a Bot</span>
+        <span class="specimen-v">Paste any 17Lands game link</span>
+      </div>
+    </div>
+  </figure>
+
+  <main class="letter-col">
+    <section class="letter-section" id="research">
+      <h2>Why we're building Manabot</h2>
+      <p class="lead">
+        Magic has hidden hands, unknown decks, drafting, and thousands of interacting card rules. Our agents play complete draft games today, still well short of strong human players. Everything we build—the engine, training code, evaluations, and failed runs—stays in the open so anyone can train, inspect, and push them further.
+      </p>
+      <ul class="open-list">
+        <li>
+          <strong>managym:</strong> a fast Rust rules engine covering the full post-rotation Standard card pool, built to run millions of self-play games on ordinary hardware.
+        </li>
+        <li>
+          <strong>Open research lab:</strong> every training run, evaluation, and milestone report goes up at <a href="https://lab.manabot.gg/">lab.manabot.gg</a>—including the experiments that don't pan out—so anyone can reproduce results or build on them.
+        </li>
+        <li>
+          <strong>Manabot Academy &amp; Ask a Bot:</strong> play against an agent, step through animated self-play, or paste a 17Lands game or draft link into <strong>Ask a Bot</strong> to open that exact board in Manabot Academy with our strongest agent's move probabilities and win estimates.
+        </li>
+      </ul>
+    </section>
+
+    <section class="letter-section" id="local">
+      <h2>Play or watch locally in Manabot Academy</h2>
+      <p class="lead">Run the local browser table on macOS (Apple Silicon) or Linux:</p>
+      <div class="code-block">
+        <pre id="code-install"><code>uv venv --python 3.13
 uv pip install --python .venv/bin/python --only-binary :all: 'managym[academy]'
 uv run --no-project managym academy</code></pre>
-      <button type="button" class="copy-btn" data-copy-target="code-install">Copy</button>
-    </div>
-  </section>
+        <button type="button" class="copy-btn" data-copy-target="code-install">Copy</button>
+      </div>
+    </section>
 
-  <section class="band" id="writing">
-    <h2>Milestones &amp; writing</h2>
-    <ul class="row-list">
-      <li>
-        <div>
-          <a href="https://lab.manabot.gg/experiments/milestone_scene_and_search/report">Card Encoders &amp; Imperfect-Information Search</a>
-          <p>Generalizing across unseen Magic cards and improving play with search under hidden information.</p>
-        </div>
-        <span class="row-meta">Lab milestone</span>
-      </li>
-      <li>
-        <div>
-          <a href="https://lab.manabot.gg/experiments/milestone_elemental_to_tla/report">From Elemental to Full-Set Draft Magic</a>
-          <p>Scaling self-play from a ten-deck sandbox to full human-drafted Limited pools.</p>
-        </div>
-        <span class="row-meta">Lab milestone</span>
-      </li>
-      <li>
-        <div>
-          <a href="/blog/lol-cube-kickoff">Rotisserie Drafting the Lords of Limited Cube</a>
-          <p>Mapping three simultaneous rotisserie pods through shared card packages.</p>
-        </div>
-        <span class="row-meta">Blog · Sep 2026</span>
-      </li>
-    </ul>
-  </section>
+    <section class="letter-section" id="writing">
+      <h2>Milestones &amp; writing</h2>
+      <ul class="ledger">
+        <li>
+          <span class="row-meta">Lab milestone</span>
+          <div>
+            <a href="https://lab.manabot.gg/experiments/milestone_scene_and_search/report">Card Encoders &amp; Imperfect-Information Search</a>
+            <p>Generalizing across unseen Magic cards and improving play with search under hidden information.</p>
+          </div>
+        </li>
+        <li>
+          <span class="row-meta">Lab milestone</span>
+          <div>
+            <a href="https://lab.manabot.gg/experiments/milestone_elemental_to_tla/report">From Elemental to Full-Set Draft Magic</a>
+            <p>Scaling self-play from a ten-deck sandbox to full human-drafted Limited pools.</p>
+          </div>
+        </li>
+        <li>
+          <span class="row-meta">Blog · Sep 2026</span>
+          <div>
+            <a href="/blog/lol-cube-kickoff">Rotisserie Drafting the Lords of Limited Cube</a>
+            <p>Mapping three simultaneous rotisserie pods through shared card packages.</p>
+          </div>
+        </li>
+      </ul>
+    </section>
 
-  <footer class="colophon">
-    <div class="colophon-top">
-      <span>MIT open source</span>
-      <span class="colophon-links">
-        <a href="https://github.com/manabot-community/manabot">GitHub</a>
-        <a href="/discord">Discord</a>
-        <a href="https://pypi.org/project/managym/">PyPI</a>
-      </span>
-    </div>
-    <p>
-      Manabot is an independent research project and unofficial Fan Content permitted under the Wizards of the Coast <a href="https://company.wizards.com/en/legal/fancontentpolicy">Fan Content Policy</a>. Not approved or endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.
-    </p>
-  </footer>
-</main>
+    <footer class="colophon">
+      <div class="colophon-top">
+        <span>MIT open source</span>
+        <span class="colophon-links">
+          <a href="https://github.com/manabot-community/manabot">GitHub</a>
+          <a href="/discord">Discord</a>
+          <a href="https://pypi.org/project/managym/">PyPI</a>
+        </span>
+      </div>
+      <p>
+        Manabot is an independent research project and unofficial Fan Content permitted under the Wizards of the Coast <a href="https://company.wizards.com/en/legal/fancontentpolicy">Fan Content Policy</a>. Not approved or endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.
+      </p>
+    </footer>
+  </main>
+</div>
 
-<dialog class="video-modal" id="video-modal" aria-label="Academy self-play video">
+<dialog class="video-modal" id="video-modal" aria-label="Manabot Academy self-play video">
   <div class="modal-bar">
-    <span>Academy · Manabot vs. Manabot</span>
+    <span>Manabot Academy · Manabot vs. Manabot</span>
     <button type="button" id="modal-close">Close</button>
   </div>
-  <video id="modal-video" controls loop muted playsinline poster="/static/media/academy-selfplay-poster.jpg">
-    <source src="/static/media/academy-selfplay.webm" type="video/webm">
-    <source src="/static/media/academy-selfplay.mp4" type="video/mp4">
+  <video id="modal-video" controls loop muted playsinline poster="/static/media/academy-selfplay-poster.jpg?v=4">
+    <source src="/static/media/academy-selfplay.webm?v=4" type="video/webm">
+    <source src="/static/media/academy-selfplay.mp4?v=4" type="video/mp4">
   </video>
 </dialog>
 </body>
