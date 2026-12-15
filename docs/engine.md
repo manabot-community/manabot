@@ -3531,9 +3531,22 @@ order (CR 613.7a/e). A grant from a source older than its host likewise
 stays ahead of the host's printed abilities. If the host becomes a copy,
 the copy timestamp applies only to the abilities acquired by copying.
 
-`Game::attach` currently handles timestamp renewal. Face changes and
-transforms (CR 613.7f/g) still need equivalent support. After an
-attachment moves, an entry keyword counter still uses its entry timestamp.
+Attachment, turning face up and transforming all call
+`Game::renew_permanent_timestamp` (CR 613.7e–g). In observations,
+`Permanent.timestamp` is `None` (omitted in JSON) until the first renewal.
+Acquisition timestamps stay fixed across renewals:
+
+- A keyword counter missing from `Permanent.keyword_counter_timestamps`
+  entered at `Permanent.id`.
+- Exceptions in `Permanent.copy.exceptions` use the copy effect's timestamp.
+  For example, when Ember Island Production's token copy of Cecil, Dark
+  Knight transforms into Cecil, Redeemed Paladin, its timestamp advances
+  but its entry copy exceptions still report `Permanent.id`.
+
+Entering transformed and unsuccessful transform instructions leave the
+timestamp unchanged. Simultaneous day/night transforms receive sequential
+timestamps in transform order. Active-player ordering (CR 613.7m) and
+turning a permanent face down on the battlefield remain unimplemented.
 
 ### Activated abilities in the policy graph
 

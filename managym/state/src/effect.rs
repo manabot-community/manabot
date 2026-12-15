@@ -10,7 +10,7 @@
 //
 // Static abilities are not recorded: they stay derived from the permanents
 // that have them and join the same layer application with the permanent's
-// own timestamp (`Permanent::timestamp`, CR 613.7a/d/e). `flow/statics.rs`
+// own timestamp (`Permanent::timestamp`, CR 613.7a/d/e/f/g). `flow/statics.rs`
 // applies both by layer, then by timestamp. Expiry is one function per
 // boundary in `flow/effects.rs`.
 //
