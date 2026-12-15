@@ -1739,3 +1739,28 @@ fn sorin_imperious_bloodlord_minus_three_puts_a_vampire_from_hand_onto_the_battl
     );
     assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
 }
+
+/// Sorin's second +1 ruling 2025-01-24: if the reflexive trigger's target is
+/// illegal as it resolves, it does not resolve and no life is gained.
+#[test]
+fn sorin_imperious_bloodlord_reflexive_trigger_with_an_illegal_target_gains_no_life() {
+    use crate::support::play::{activate, resolve_everything, resolve_top, select_card};
+    let mut s = five_color_setup(&[
+        "Sorin, Imperious Bloodlord",
+        "Vampire Nighthawk",
+        "Gray Ogre",
+    ]);
+    let sorin = s.force_permanent_on_battlefield(0, "Sorin, Imperious Bloodlord");
+    let hawk = s.force_permanent_on_battlefield(0, "Vampire Nighthawk");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = crate::support::inspect::card_of(&s, ogre);
+    let hawk_object = crate::support::inspect::permanent(&s, hawk).object;
+    let mine = s.life(0);
+    activate(&mut s, sorin, 1);
+    resolve_top(&mut s);
+    select_card(&mut s, hawk_object);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    crate::support::game::move_card(&mut s, ogre_card, ZoneType::Graveyard);
+    resolve_everything(&mut s);
+    assert_eq!(s.life(0), mine);
+}

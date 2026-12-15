@@ -1498,3 +1498,44 @@ fn writhing_chrysalis_is_colorless_in_hand() {
     let id = pack.definition_id("Writhing Chrysalis").unwrap();
     assert!(pack.definition(id).unwrap().printed.colors().is_empty());
 }
+
+/// Disruptor Flute ruling 2024-06-07: any card name can be chosen, but a token
+/// name only if a card shares it.
+#[test]
+fn disruptor_flute_cannot_name_a_token_unless_a_card_shares_its_name() {
+    let names = managym::cards::content_pack::default_content_pack().name_candidates();
+    let has = |name: &str| names.iter().any(|row| row.name == name);
+    assert!(has("Lightning Bolt"));
+    assert!(!has("Treasure Token"));
+    assert!(!has("Eldrazi Spawn Token"));
+}
+
+/// Disruptor Flute ruling 2024-06-07: an adventure's other name is a separate
+/// choice; naming one leaves the other face unaffected.
+#[test]
+fn disruptor_flute_offers_each_printed_name_of_an_adventure_card() {
+    crate::support::cards::assert_nameable_inset("Diviner of Victory", "Unwind History");
+}
+
+/// Disruptor Flute ruling 2024-06-07: increases apply before reductions and
+/// the mana value never changes.
+#[test]
+fn disruptor_flute_tax_applies_before_reductions_and_keeps_mana_value() {
+    use crate::support::{
+        inspect::top_spell,
+        play::{castable_with_pool, choose_entry_value},
+    };
+    let mut s = five_color_setup(&["Disruptor Flute", "Lightning Bolt", "Archmage of Runes"]);
+    let bolt_card = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.force_permanent_on_battlefield(0, "Archmage of Runes");
+    cast(&mut s, "Disruptor Flute");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Lightning Bolt");
+    // {R} + {3} - {1} = {2}{R}: reducing first would leave {3}{R}.
+    assert!(!castable_with_pool(&mut s, "RR", bolt_card));
+    assert!(castable_with_pool(&mut s, "RRR", bolt_card));
+    cast_card(&mut s, bolt_card);
+    let spell = top_spell(&s);
+    assert_eq!(s.game().state[spell.object].mana_value_with_x(spell.x), 1);
+}
