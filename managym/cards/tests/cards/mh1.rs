@@ -1737,3 +1737,20 @@ fn scale_up_base_power_toughness_sits_under_counters() {
     settle(&mut s);
     assert_eq!(s.game().characteristics(ogre).pt(), (8, 6));
 }
+
+/// Scale Up's base-characteristic change (CR 613.4b) leaves the creature's
+/// abilities alone.
+#[test]
+fn scale_up_keeps_the_abilities_of_the_creature_it_resizes() {
+    let mut s = five_color_unfunded_setup(&["Scale Up", "Serra Angel"]);
+    let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
+    let card = force_new_card_in_hand(&mut s, 0, "Scale Up");
+    s.set_player_mana_pool(0, "G");
+    cast_profile(&mut s, card, SpellProfile::Front);
+    assert!(s.choose_target(Target::Permanent(angel)));
+    settle(&mut s);
+    let chars = s.game().characteristics(angel);
+    assert_eq!(chars.pt(), (6, 4));
+    assert!(chars.keywords.has(managym::state::card::Keyword::Flying));
+    assert!(chars.keywords.has(managym::state::card::Keyword::Vigilance));
+}

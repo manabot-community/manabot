@@ -2244,3 +2244,29 @@ fn beanstalk_giant_counts_lands_and_fertile_footsteps_fetches_an_untapped_basic(
         (before + 1, before + 1)
     );
 }
+
+/// A creature spell cast as a copy of Feasting Troll King was cast, so the
+/// copy's enters-the-battlefield ability triggers.
+#[test]
+fn a_cast_clone_of_feasting_troll_king_makes_its_foods() {
+    use crate::support::game::five_color_setup;
+    use crate::support::play::{cast_clone_as, enter_and_settle};
+
+    let mut s = five_color_setup(&["Feasting Troll King", "Clone"]);
+    let king = enter_and_settle(&mut s, "Feasting Troll King");
+    assert!(s.battlefield_permanents_named(0, "Food Token").is_empty());
+    let king = permanent_of(&s, king).unwrap();
+    cast_clone_as(&mut s, king);
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 3);
+}
+
+/// Fae of Wishes' return-to-hand ability works only from the battlefield.
+#[test]
+fn fae_of_wishes_cannot_return_itself_from_hand() {
+    use crate::support::game::{five_color_setup, move_to_hand};
+    use crate::support::inspect::can_activate_card;
+
+    let mut s = five_color_setup(&["Fae of Wishes", "Island", "Gray Ogre"]);
+    let card = move_to_hand(&mut s, "Fae of Wishes");
+    assert!(!can_activate_card(&s, card));
+}

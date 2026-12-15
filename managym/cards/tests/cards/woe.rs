@@ -1494,3 +1494,91 @@ fn woodland_acolyte_draws_on_entering_and_mend_the_wilds_tops_the_library() {
     assert!(permanent_of(&s, card).is_some());
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
 }
+
+/// Stolen Goodies may be cast with no targets: nothing is distributed, the
+/// card is still exiled as it resolves, and the creature is castable from
+/// exile afterward.
+#[test]
+fn stolen_goodies_with_no_targets_still_exiles_and_lets_picnic_ruiner_be_cast() {
+    let mut s = crate::support::game::five_color_setup(&["Picnic Ruiner"]);
+    let card = cast_adventure(&mut s, "Picnic Ruiner");
+    resolve_adventure(&mut s);
+    assert_eq!(zone_of_card(&s, card), Some(ZoneType::Exile));
+    assert!(castable(&mut s, card));
+}
+
+/// Gumdrop Poisoner counts life gained without netting life lost this turn.
+#[test]
+fn gumdrop_poisoner_ignores_life_lost_earlier_in_the_turn() {
+    use crate::support::game::five_color_setup;
+
+    let mut s = five_color_setup(&["Gumdrop Poisoner", "Gray Ogre", "Lightning Bolt"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    crate::support::play::cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    pay_rest(&mut s);
+    settle(&mut s);
+    s.assert_life(0, 17);
+    let card = cast_adventure(&mut s, "Gumdrop Poisoner");
+    resolve_adventure(&mut s);
+    let food = s.battlefield_permanents_named(0, "Food Token")[0];
+    crate::support::play::activate(&mut s, food, 0);
+    pay_rest(&mut s);
+    settle(&mut s);
+    s.assert_life(0, 20);
+    cast_card(&mut s, card);
+    pay_rest(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    // Net life change is zero, yet the 3 life gained shrinks the Ogre to dust.
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+}
+
+/// Train Troops affects only creatures controlled when it resolves.
+#[test]
+fn imodanes_recruiter_ignores_creatures_that_arrive_after_its_trigger_resolves() {
+    use crate::support::game::five_color_setup;
+
+    let mut s = five_color_setup(&["Imodane's Recruiter", "Gray Ogre", "Bear Cub"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = cast_adventure(&mut s, "Imodane's Recruiter");
+    resolve_adventure(&mut s);
+    cast_card(&mut s, card);
+    resolve_adventure(&mut s);
+    let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+    assert_eq!(s.game().characteristics(ogre).pt(), (3, 2));
+    assert_eq!(s.game().characteristics(cub).pt(), (2, 2));
+    assert!(!s.game().characteristics(cub).keywords.has(Keyword::Haste));
+}
+
+/// Hare Raising fixes X once, as it resolves.
+#[test]
+fn hare_raising_fixes_x_when_it_resolves() {
+    use crate::support::game::five_color_setup;
+
+    let mut s = five_color_setup(&["Pollen-Shield Hare", "Gray Ogre", "Bear Cub"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast_adventure(&mut s, "Pollen-Shield Hare");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_adventure(&mut s);
+    s.force_permanent_on_battlefield(0, "Bear Cub");
+    assert_eq!(s.game().characteristics(ogre).pt(), (3, 3));
+}
+
+/// Expensive Taste lets its caster play exiled land cards too.
+#[test]
+fn decadent_dragon_exiled_land_can_be_played() {
+    use crate::support::game::{five_color_setup, move_to_hand, pin_library_top};
+    use crate::support::inspect::{can_play_land, now};
+    use crate::support::play::cast_profile;
+    use managym::state::card::SpellProfile;
+
+    let mut s = five_color_setup(&["Decadent Dragon", "Gray Ogre", "Island"]);
+    let top = pin_library_top(&mut s, 1, &["Island", "Gray Ogre"]);
+    let card = move_to_hand(&mut s, "Decadent Dragon");
+    cast_profile(&mut s, card, SpellProfile::Adventure);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    resolve_adventure(&mut s);
+    assert!(can_play_land(&s, now(&s, top[0])));
+}

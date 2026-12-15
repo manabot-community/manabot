@@ -876,3 +876,28 @@ fn hostage_taker_exiles_a_creature_and_it_returns_when_the_taker_leaves() {
         "the exiled creature returns when the Taker leaves"
     );
 }
+
+/// Hostage Taker's exile is tied to the Taker: the exiled card comes back
+/// immediately when the Taker leaves, a token ceases to exist, and the
+/// Taker cannot target itself.
+#[test]
+fn hostage_taker_exiled_token_ceases_and_the_taker_cannot_target_itself() {
+    use crate::support::game::five_color_setup;
+    use crate::support::inspect::offered_targets;
+    use crate::support::play::{cast, pay_rest, resolve_top, settle};
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Hostage Taker", "Cat Collector"]);
+    crate::support::play::enter_and_settle(&mut s, "Cat Collector");
+    let token = s.battlefield_permanents_named(0, "Food Token")[0];
+    cast(&mut s, "Hostage Taker");
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    let taker = crate::support::inspect::permanent_named(&s, "Hostage Taker");
+    let targets = offered_targets(&s);
+    assert!(!targets.contains(&Target::Permanent(taker)));
+    assert!(s.choose_target(Target::Permanent(token)));
+    settle(&mut s);
+    assert!(s.game().state.permanents[token].is_none());
+    assert!(s.battlefield_permanents_named(0, "Food Token").is_empty());
+}
