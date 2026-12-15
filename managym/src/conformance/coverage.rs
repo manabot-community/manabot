@@ -71,7 +71,7 @@ struct Definition {
 }
 
 impl Definition {
-    fn lookup(id: CardDefId) -> Option<Self> {
+    fn lookup(id: CardDefId, target: Option<CardDefId>) -> Option<Self> {
         let pack = default_content_pack();
         let row = pack.row(id)?;
         if row.fixture {
@@ -84,6 +84,11 @@ impl Definition {
             _ => return None,
         };
         let front = pack.card_of_face(id);
+        // Support cards earn counts only in their own games. Meld results
+        // have no game of their own. Inventory and replay have no target.
+        if face != Face::Meld && target.is_some_and(|id| id != front) {
+            return None;
+        }
         let printing = pack.definition(front)?;
         Some(Self {
             id,
@@ -98,15 +103,10 @@ impl Definition {
         })
     }
 
-    // Support cards earn counts only in their own games. Meld results have
-    // no game of their own, and replay receipts have no target card.
-    fn for_count(key: CoverageKey, target: Option<CardDefId>) -> Option<Self> {
-        Self::lookup(key.0)
-            .filter(|row| row.face == Face::Meld || target.is_none_or(|id| row.front == id))
-    }
-
     fn check_count(&self, key: CoverageKey) -> Result<(), String> {
-        if has_rated_printed_row(key) {
+        if printed_abilities(self.id)
+            .any(|(printed, rating)| printed == key && rating != AbilityRating::Listed)
+        {
             return Ok(());
         }
         Err(format!(
@@ -118,7 +118,6 @@ impl Definition {
 
 fn inventory(scope: CoverageScope<'_>) -> Result<Vec<Definition>, String> {
     let pack = default_content_pack();
-    let mut definitions = Vec::new();
     let (all, input, label, example) = match scope {
         CoverageScope::Sets(input) => (
             input == "all",
@@ -147,15 +146,14 @@ fn inventory(scope: CoverageScope<'_>) -> Result<Vec<Definition>, String> {
         }
         CoverageScope::Sets(_) => BTreeSet::new(),
     };
-    for (id, _) in pack.rows() {
-        let Some(definition) = Definition::lookup(id) else {
-            continue;
-        };
-        let key = pack.definition(definition.front).unwrap().key;
-        if all || (!key.is_empty() && selected.contains(key)) {
-            definitions.push(definition);
-        }
-    }
+    let definitions: Vec<_> = pack
+        .rows()
+        .filter_map(|(id, _)| Definition::lookup(id, None))
+        .filter(|row| {
+            let key = pack.definition(row.front).unwrap().key;
+            all || (!key.is_empty() && selected.contains(key))
+        })
+        .collect();
     if let CoverageScope::Cards(_) = scope {
         let found: BTreeSet<_> = definitions.iter().map(|row| row.key).collect();
         if let Some(missing) = requested.difference(&found).next() {
@@ -2031,11 +2029,6 @@ fn printed_abilities(id: CardDefId) -> impl Iterator<Item = (CoverageKey, Abilit
         })
 }
 
-fn has_rated_printed_row(key: CoverageKey) -> bool {
-    printed_abilities(key.0)
-        .any(|(printed, rating)| printed == key && rating != AbilityRating::Listed)
-}
-
 pub(super) fn validate_counts(
     counts: &BTreeMap<CoverageKey, AbilityCounts>,
     seen: &mut BTreeSet<CoverageKey>,
@@ -2046,7 +2039,7 @@ pub(super) fn validate_counts(
         return Ok(());
     }
     for &key in counts.keys().filter(|&&key| seen.insert(key)) {
-        if let Some(definition) = Definition::for_count(key, target) {
+        if let Some(definition) = Definition::lookup(key.0, target) {
             definition.check_count(key)?;
         }
     }
@@ -2566,14 +2559,16 @@ fn coverage_with(
             );
             sweep.commands += outcome.commands;
             for (ability, count) in outcome.counts {
-                // A panic or step error can leave unvalidated counts in the sink.
-                if Definition::for_count(ability, Some(id)).is_some()
-                    && has_rated_printed_row(ability)
-                {
-                    sweep.counts.entry(ability).or_default().accumulate(count);
-                    if count.resolved > 0 {
-                        wanted.remove(&ability);
-                    }
+                let Some(row) = Definition::lookup(ability.0, Some(id)) else {
+                    continue;
+                };
+                // Only a failed step can leave unchecked counts in the sink.
+                if outcome.failure.is_some() && row.check_count(ability).is_err() {
+                    continue;
+                }
+                sweep.counts.entry(ability).or_default().accumulate(count);
+                if count.resolved > 0 {
+                    wanted.remove(&ability);
                 }
             }
             if let Some(receipt) = outcome.failure {
@@ -2590,7 +2585,7 @@ fn coverage_with(
 mod tests {
     use super::super::bounded::{replay_failure_with, DEFAULT_CASE_TIMEOUT_MS};
     use super::*;
-    use crate::agent::action::Action;
+    use crate::{agent::action::Action, flow::ability_coverage::AbilityCoverageSink};
     use std::{
         sync::atomic::{AtomicU64, Ordering},
         time::Duration,
@@ -3232,6 +3227,13 @@ mod tests {
         );
     }
 
+    fn coverage_sink(execution: &mut Execution) -> &mut AbilityCoverageSink {
+        let Execution::Native(game) = execution else {
+            unreachable!()
+        };
+        game.ability_coverage.as_deref_mut().unwrap()
+    }
+
     #[test]
     fn invalid_attribution_preserves_reports_and_replays_the_failing_step() {
         let root =
@@ -3244,16 +3246,8 @@ mod tests {
         let invalid = CoverageKey(front, AbilityKind::Replacement, 0);
         let error = "coverage count has no rated printed row: (mh3.sink_into_stupor, Front, Replacement, 0)";
         // Leave the same bad key in Zombify's game to check cross-card isolation.
-        let inject = |execution: &mut Execution| {
-            let Execution::Native(game) = execution else {
-                unreachable!()
-            };
-            game.ability_coverage
-                .as_mut()
-                .unwrap()
-                .count(invalid)
-                .applied += 1;
-        };
+        let inject =
+            |execution: &mut Execution| coverage_sink(execution).count(invalid).applied += 1;
         let summary = coverage_with(
             CoverageScope::Cards("mh3.sink_into_stupor,ody.zombify"),
             24301,
@@ -3280,19 +3274,17 @@ mod tests {
         assert_eq!(receipt.action_tape.len(), 1);
         assert!(receipt.last_matching_checkpoint.is_some());
         let cards = report["cards"].as_array().unwrap();
-        assert_eq!(cards[0]["definition"], "mh3.sink_into_stupor");
-        assert!(cards[0]["abilities"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .all(|row| row["kind"] != "replacement"));
         let healthy = cards.last().unwrap();
         assert_eq!(healthy["definition"], "ody.zombify");
         let spell = &healthy["abilities"][0];
         assert_eq!(spell["status"], "resolved");
         assert!(spell["counts"]["resolved"].as_u64().unwrap() > 0);
         assert_eq!(report["totals"]["spell"]["resolved"], 1);
-        assert!(report["totals"]["replacement"]["applied"].is_null());
+        // Only the back face has a printed replacement.
+        assert_eq!(
+            report["totals"]["replacement"],
+            serde_json::json!({"never_applied": 1})
+        );
         let markdown = std::fs::read_to_string(summary_path).unwrap();
         assert!(markdown.contains(error));
         assert!(markdown.contains(&format!(
@@ -3346,10 +3338,7 @@ mod tests {
             &root,
             case_clock,
             |execution| {
-                let Execution::Native(game) = execution else {
-                    unreachable!()
-                };
-                let sink = game.ability_coverage.as_mut().unwrap();
+                let sink = coverage_sink(execution);
                 if sink
                     .counts
                     .get(&spell)
