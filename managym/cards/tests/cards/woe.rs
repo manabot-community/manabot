@@ -1582,3 +1582,142 @@ fn decadent_dragon_exiled_land_can_be_played() {
     resolve_adventure(&mut s);
     assert!(can_play_land(&s, now(&s, top[0])));
 }
+
+// --- Combat rulings: block restrictions bind only as blockers are declared ---
+
+/// Attack with `attacker` and block it with `taker`; return which of `others`
+/// were offered a block on it. Every other blocker declines.
+fn attack_and_block(
+    s: &mut crate::support::game::Scenario,
+    attacker: managym::state::game_object::PermanentId,
+    taker: managym::state::game_object::PermanentId,
+    others: &[managym::state::game_object::PermanentId],
+) -> Vec<bool> {
+    use crate::support::play::attack_with;
+    pass_until(s, ActionSpaceKind::DeclareAttacker);
+    attack_with(s, attacker);
+    pass_until(s, ActionSpaceKind::DeclareBlocker);
+    let offers = |s: &crate::support::game::Scenario, who| {
+        has_action(s, |a| {
+            matches!(a, Action::DeclareBlocker { blocker: b, attacker: Some(at), .. }
+                if *b == who && *at == attacker)
+        })
+    };
+    let offered = others.iter().map(|&who| offers(s, who)).collect();
+    assert!(offers(s, taker), "the blocker under test is offered a block");
+    while s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+        let space = s.action_space();
+        let index = space
+            .actions
+            .iter()
+            .position(|a| {
+                matches!(a, Action::DeclareBlocker { blocker: b, attacker: Some(at), .. }
+                    if *b == taker && *at == attacker)
+            })
+            .or_else(|| {
+                space
+                    .actions
+                    .iter()
+                    .position(|a| matches!(a, Action::DeclareBlocker { attacker: None, .. }))
+            })
+            .expect("block or decline offer");
+        s.step_action(index);
+    }
+    offered
+}
+
+#[test]
+fn squeak_by_block_restriction_ignores_power_changes_after_the_block() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup, until_end_of_turn},
+        inspect::zone_of,
+    };
+    use managym::state::effect::Modification;
+
+    let mut s = combat_priority_setup(&["Cheeky House-Mouse", "Hill Giant", "Gray Ogre"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    clear_summoning_sickness(&mut s, giant);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let big = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let ogre_card = card_of(&s, ogre);
+    cast_adventure(&mut s, "Cheeky House-Mouse");
+    // Trivial skipping already chose the only legal target.
+    resolve_adventure(&mut s);
+    // Power 3 or greater cannot block the target; power 2 still can.
+    assert_eq!(attack_and_block(&mut s, giant, ogre, &[big]), [false]);
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    until_end_of_turn(&mut s, ogre, Modification::pump(1, 0));
+    s.advance_to_step(managym::flow::turn::StepKind::End);
+    assert_eq!(s.life(1), 20, "the block stands after the blocker's power rises");
+    assert_eq!(zone_of(&s, now(&s, ogre_card)), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn stormkeld_vanguard_stays_blocked_when_the_blocker_loses_power() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup, until_end_of_turn},
+        inspect::zone_of,
+    };
+    use managym::state::effect::Modification;
+
+    let mut s = combat_priority_setup(&["Stormkeld Vanguard", "Hill Giant", "Gray Ogre"]);
+    let vanguard = s.force_permanent_on_battlefield(0, "Stormkeld Vanguard");
+    clear_summoning_sickness(&mut s, vanguard);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let giant_card = card_of(&s, giant);
+    assert_eq!(attack_and_block(&mut s, vanguard, giant, &[ogre]), [false]);
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    until_end_of_turn(&mut s, giant, Modification::pump(-1, 0));
+    s.advance_to_step(managym::flow::turn::StepKind::End);
+    assert_eq!(s.life(1), 20, "it does not become unblocked");
+    assert_eq!(zone_of(&s, now(&s, giant_card)), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn elusive_otter_compares_power_only_as_blockers_are_declared() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup, until_end_of_turn},
+        inspect::zone_of,
+    };
+    use managym::state::effect::Modification;
+
+    let mut s = combat_priority_setup(&["Elusive Otter", "Hill Giant", "Gray Ogre"]);
+    let otter = s.force_permanent_on_battlefield(0, "Elusive Otter");
+    clear_summoning_sickness(&mut s, otter);
+    until_end_of_turn(&mut s, otter, Modification::pump(2, 2));
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let giant_card = card_of(&s, giant);
+    // A power-3 Otter cannot be blocked by the power-2 Ogre, only by the Giant.
+    assert_eq!(attack_and_block(&mut s, otter, giant, &[ogre]), [false]);
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    until_end_of_turn(&mut s, otter, Modification::pump(2, 2));
+    s.advance_to_step(managym::flow::turn::StepKind::End);
+    assert_eq!(s.life(1), 20, "raising the Otter's power does not unblock it");
+    assert_eq!(zone_of(&s, now(&s, giant_card)), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn picnic_ruiner_checks_for_power_four_only_as_it_attacks() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup, move_card, until_end_of_turn},
+        inspect::{keywords, permanent_of},
+        play::attack_with,
+    };
+    use managym::state::effect::Modification;
+
+    let mut s = combat_priority_setup(&["Picnic Ruiner", "Hill Giant"]);
+    let ruiner = s.force_permanent_on_battlefield(0, "Picnic Ruiner");
+    clear_summoning_sickness(&mut s, ruiner);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    until_end_of_turn(&mut s, giant, Modification::pump(1, 1));
+    let giant_card = card_of(&s, giant);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, ruiner);
+    // The big creature leaves while the trigger waits on the stack.
+    move_card(&mut s, giant_card, ZoneType::Graveyard);
+    assert!(permanent_of(&s, giant_card).is_none());
+    settle(&mut s);
+    assert!(keywords(&s, ruiner).has(Keyword::DoubleStrike));
+}
