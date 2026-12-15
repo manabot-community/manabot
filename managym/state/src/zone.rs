@@ -432,6 +432,7 @@ impl ZoneManager {
         slot
     }
 
+    #[inline]
     pub fn melded_card(&self, permanent: ObjectId) -> Option<CardId> {
         self.melded_cards
             .iter()
