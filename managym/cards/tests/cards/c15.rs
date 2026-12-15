@@ -86,37 +86,34 @@ fn command_beacon_sacrifice_ability_does_nothing_without_a_commander() {
     s.assert_zone_size(0, ZoneType::Battlefield, 0);
 }
 
-fn cast_bolt_with_mastery(prosper: bool) -> crate::support::game::Scenario {
+fn cast_bolt_with_mastery(s: &mut crate::support::game::Scenario) {
     use crate::support::game::{force_new_card_in_hand, plant_in_graveyard};
     use crate::support::inspect::{now, offered_cards, zone_of};
     use crate::support::play::{cast_card, select_card};
     use managym::state::game_object::Target;
 
-    let mut s = five_color_setup(&["Mizzix's Mastery", "Lightning Bolt", "Prosper, Tome-Bound"]);
-    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
-    let mastery = force_new_card_in_hand(&mut s, 0, "Mizzix's Mastery");
+    let bolt = plant_in_graveyard(s, 0, "Lightning Bolt");
+    let mastery = force_new_card_in_hand(s, 0, "Mizzix's Mastery");
     s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
-    if prosper {
-        s.force_permanent_on_battlefield(0, "Prosper, Tome-Bound");
-    }
     s.set_player_mana_pool(0, "3R");
-    cast_card(&mut s, mastery);
+    cast_card(s, mastery);
     assert!(s.choose_target(Target::GraveyardCard(bolt)));
     for _ in 0..4 {
-        if !offered_cards(&s).is_empty() {
+        if !offered_cards(s).is_empty() {
             break;
         }
         s.pass_priority();
     }
-    let offered = offered_cards(&s);
+    let offered = offered_cards(s);
     assert_eq!(offered.len(), 1, "one copy of Lightning Bolt is offered");
-    select_card(&mut s, offered[0]);
-    assert!(s.choose_target(Target::Player(PlayerId(1))));
-    settle(&mut s);
-    assert_eq!(s.life(1), 17, "the copy of Lightning Bolt dealt 3");
-    assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Exile));
-    assert_eq!(zone_of(&s, now(&s, mastery)), Some(ZoneType::Exile));
-    s
+    s.assert_exact_restore(|s| {
+        assert_eq!(offered_cards(s), offered);
+        select_card(s, offered[0]);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(s);
+    });
+    assert_eq!(zone_of(s, now(s, bolt)), Some(ZoneType::Exile));
+    assert_eq!(zone_of(s, now(s, mastery)), Some(ZoneType::Exile));
 }
 
 /// Mizzix's Mastery exiles an instant or sorcery from the graveyard, offers
@@ -124,13 +121,32 @@ fn cast_bolt_with_mastery(prosper: bool) -> crate::support::game::Scenario {
 /// graveyard.
 #[test]
 fn mizzixs_mastery_casts_a_copy_of_the_exiled_card_and_exiles_itself() {
-    cast_bolt_with_mastery(false);
+    let mut s = five_color_setup(&["Mizzix's Mastery", "Lightning Bolt"]);
+    cast_bolt_with_mastery(&mut s);
+    assert_eq!(s.life(1), 17);
 }
 
 #[test]
-#[ignore = "740313: Prosper creates Treasure for a spell copy cast from exile"]
 fn prosper_ignores_the_copy_cast_by_mizzixs_mastery() {
-    let s = cast_bolt_with_mastery(true);
+    let mut s = five_color_setup(&[
+        "Mizzix's Mastery",
+        "Lightning Bolt",
+        "Prosper, Tome-Bound",
+        "Gwen Stacy",
+        "Shadow of the Goblin",
+        "Appa, Steadfast Guardian",
+    ]);
+    s.force_permanent_on_battlefield(0, "Prosper, Tome-Bound");
+    s.force_permanent_on_battlefield(0, "Appa, Steadfast Guardian");
+    s.force_permanent_on_battlefield(0, "Shadow of the Goblin");
+    let ghost = s.force_permanent_on_battlefield(0, "Gwen Stacy");
+    s.game_mut()
+        .transform_permanent(ghost, managym::flow::zones::TransformCause::Instruction);
+
+    cast_bolt_with_mastery(&mut s);
+    assert_eq!(s.life(1), 16, "Lightning Bolt plus Shadow of the Goblin");
+    assert_eq!(s.battlefield_permanents_named(0, "Ally Token").len(), 1);
+    assert_eq!(crate::support::inspect::counters(&s, ghost), 1);
     assert!(s
         .battlefield_permanents_named(0, "Treasure Token")
         .is_empty());

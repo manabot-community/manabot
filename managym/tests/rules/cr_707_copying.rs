@@ -441,3 +441,65 @@ fn cr_107_3_quicksilver_gargantuan_does_not_copy_the_donors_x() {
     assert_eq!(s.game().characteristics(copy).pt(), (7, 7));
     assert_eq!(counters(&s, copy), 0);
 }
+
+/// CR 707.12 and 108.2. The prepared copy is the second spell, while
+/// the second card is the Ogre cast after it.
+#[test]
+fn cr_707_12_prosper_ignores_prepared_copies_in_card_counts() {
+    use crate::support::{
+        game::{five_color_setup, inject_ability},
+        inspect::card_of,
+        play::play_and_settle,
+    };
+    use managym::state::{
+        ability::{Ability, TriggerCondition},
+        game_object::PlayerId,
+        player::ManaPayment,
+    };
+
+    let mut s = five_color_setup(&[
+        "Prosper, Tome-Bound",
+        "Appa, Steadfast Guardian",
+        "Blazing Firesinger",
+        "Gray Ogre",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let prosper = s.force_permanent_on_battlefield(0, "Prosper, Tome-Bound");
+    let source = card_of(&s, prosper);
+    for (cards, life) in [(false, 1), (true, 2)] {
+        let mut condition = TriggerCondition::casts(Actor::You, CardPredicate::default());
+        if let TriggerCondition::Casts { card_only, nth, .. } = &mut condition {
+            *card_only = cards;
+            *nth = Some(2);
+        }
+        inject_ability(
+            &mut s,
+            source,
+            Ability::Triggered {
+                condition,
+                intervening_if: None,
+                program: vec![Effect::gain_life(life)].into(),
+            },
+        );
+    }
+    s.force_permanent_on_battlefield(0, "Appa, Steadfast Guardian");
+
+    play_and_settle(&mut s, "Blazing Firesinger");
+    s.assert_life(0, 20);
+    s.assert_zone_size(0, ZoneType::Exile, 1);
+    let copy = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(0))[0];
+    cast_card(&mut s, copy);
+    settle(&mut s);
+    s.assert_life(0, 21);
+    assert_eq!(s.battlefield_permanents_named(0, "Ally Token").len(), 1);
+    assert!(s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
+
+    play_and_settle(&mut s, "Gray Ogre");
+    s.assert_life(0, 23);
+}
