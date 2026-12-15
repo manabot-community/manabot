@@ -10,7 +10,7 @@ import pytest
 import yaml
 
 from scripts.select_changed_cards import DATA, select_changed_cards
-from scripts.verify_plan import git
+from scripts.verify_plan import git, resolve_revision
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -19,6 +19,9 @@ ROOT = Path(__file__).resolve().parents[2]
 def repo(tmp_path: Path) -> Path:
     git(tmp_path, "init", "-q")
     (tmp_path / DATA).mkdir(parents=True)
+    for directory in ("scripts", ".github"):
+        (tmp_path / directory).symlink_to(ROOT / directory, target_is_directory=True)
+    commit(tmp_path)
     return tmp_path
 
 
@@ -33,7 +36,6 @@ def commit(repo: Path) -> None:
         "-c",
         "core.hooksPath=/dev/null",
         "commit",
-        "--allow-empty",
         "-qm",
         "catalog",
     )
@@ -41,7 +43,7 @@ def commit(repo: Path) -> None:
 
 def run_selector(repo: Path, base: str = "HEAD^1") -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, ROOT / "scripts/select_changed_cards.py", base, "HEAD"],
+        [sys.executable, "scripts/select_changed_cards.py", base, "HEAD"],
         cwd=repo,
         text=True,
         capture_output=True,
@@ -104,7 +106,6 @@ def test_reformat_reorder_and_deletions_select_nothing(repo: Path) -> None:
 
 
 def test_non_play_inputs_are_ignored(repo: Path) -> None:
-    commit(repo)
     for name in (
         "tokens.json",
         "emblems.json",
@@ -136,7 +137,6 @@ def test_non_play_inputs_are_ignored(repo: Path) -> None:
 def test_invalid_catalog_fails_with_source_and_no_keys(
     repo: Path, contents: str, error: str
 ) -> None:
-    commit(repo)
     (repo / DATA / "abc.json").write_text(contents)
     commit(repo)
     result = run_selector(repo)
@@ -146,14 +146,12 @@ def test_invalid_catalog_fails_with_source_and_no_keys(
 
 
 def test_invalid_revision_fails_even_without_catalog_changes(repo: Path) -> None:
-    commit(repo)
     result = run_selector(repo, "missing")
     assert result.returncode != 0
     assert result.stdout == "" and "missing" in result.stderr
 
 
 def test_oversized_output_fails_without_truncating(repo: Path) -> None:
-    commit(repo)
     rows = [{"key": f"abc.long_card_name_{i}"} for i in range(6000)]
     (repo / DATA / "abc.json").write_text(json.dumps(rows))
     commit(repo)
@@ -165,24 +163,11 @@ def test_oversized_output_fails_without_truncating(repo: Path) -> None:
     )
 
 
-@pytest.fixture
-def workflow_repo(repo: Path) -> Path:
-    for directory in ("scripts", ".github"):
-        (repo / directory).symlink_to(ROOT / directory, target_is_directory=True)
-    commit(repo)
-    return repo
-
-
 def classify(
     repo: Path, event: str, before: str = "", measure: str = ""
 ) -> dict[str, str]:
     jobs = yaml.safe_load((repo / ".github/workflows/ci.yml").read_text())["jobs"]
-    changes = jobs["changes"]
-    assert (
-        changes["outputs"]["changed_cards"]
-        == "${{ steps.classify.outputs.changed_cards }}"
-    )
-    step = next(step for step in changes["steps"] if step.get("id") == "classify")
+    step = next(s for s in jobs["changes"]["steps"] if s.get("id") == "classify")
     output = repo / ".git/outputs"
     output.write_text("")
     subprocess.run(
@@ -200,9 +185,8 @@ def classify(
     return dict(line.split("=", 1) for line in output.read_text().splitlines())
 
 
-def test_classify_uses_same_range_for_jobs_and_cards(workflow_repo: Path) -> None:
-    repo = workflow_repo
-    before = git(repo, "rev-parse", "HEAD").decode().strip()
+def test_classify_uses_same_range_for_jobs_and_cards(repo: Path) -> None:
+    before = resolve_revision(repo, "HEAD")
     (repo / DATA / "abc.json").write_text('[{"key":"abc.added"}]')
     commit(repo)
     assert classify(repo, "pull_request")["changed_cards"] == "abc.added"
@@ -217,10 +201,7 @@ def test_classify_uses_same_range_for_jobs_and_cards(workflow_repo: Path) -> Non
     )
 
 
-def test_selector_error_fails_detection_only_when_comparing(
-    workflow_repo: Path,
-) -> None:
-    repo = workflow_repo
+def test_selector_error_fails_detection_only_when_comparing(repo: Path) -> None:
     (repo / DATA / "abc.json").write_text("[")
     commit(repo)
     with pytest.raises(subprocess.CalledProcessError):

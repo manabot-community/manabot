@@ -605,7 +605,7 @@ PR revision cancels its obsolete run; main and manual runs do not cancel.
 | Integration | `manabot-integration.yml` (one runner per matrix group; Perf report proof and training smoke in `evaluation`) |
 | Academy Integration | `academy-integration.yml` (two matrix groups: world bindings, Elemental admission, replay contracts, drift gates, play, recovery, game records and card art) |
 | Protocol v1 Conformance | Rust, Python and TypeScript experience protocol; Academy drift gates; launcher contracts |
-| Semantic Kernel Conformance | bounded valid-action fuzzing over `semantic-kernel-w17-v6`, plus ability coverage fuzzing over Journey into Nyx (`jou`, including reprints), a deterministic regression canary (`--cards`) that replays the cards the full sweep flagged, and bounded coverage (`--cards`) over any canonical play-card definitions added or edited under `managym/cards/data/`. The log prints each resolution rate, and every coverage gate fails on execution failures or step timeouts. |
+| Semantic Kernel Conformance | Valid-action fuzzing over `semantic-kernel-w17-v6` and ability coverage for Journey into Nyx (`jou`, including reprints), a fixed regression canary and changed play cards. Each coverage run logs its resolution rate and fails on execution errors or timeouts. |
 | Academy UI | `npm test`, `npm run check`, `npm run test:e2e:release`, Academy drift gates |
 | Clean-machine Play | `./scripts/verify-clean-machine` |
 | Engine Budget | `engine-budget.yml` (release `bench_search` and `bench_steps`, candidate against the reference commit of `managym/perf/baseline.json` on one runner) |
@@ -618,60 +618,45 @@ including when a test fails.
 Semantic-kernel conformance is recorded as manifest seeds plus a per-case
 `trace_sha256` in `evidence.json` ([conformance](../conformance/README.md)). A
 drifted case is written to `target/semantic-conformance/<corpus>/`, which Rust
-Tests uploads on failure; fuzz failures keep exact receipts under
-`target/semantic-conformance/failures/`, and
-[ability coverage fuzzing](../managym/README.md#ability-coverage-fuzzing) writes
-its `jou` report to `target/semantic-conformance/ability-coverage.json` (failure
-receipts under `target/semantic-conformance/coverage-failures/`), its
-regression canary report to `target/semantic-conformance/ability-coverage-canary.json`
-(receipts under `target/semantic-conformance/canary-failures/`), and its
-changed-card report to `target/semantic-conformance/ability-coverage-changed.json`
-(receipts under `target/semantic-conformance/changed-failures/`). The conformance
-job uploads all of them as `semantic-conformance-ability-coverage`, including the
-reports on a successful run. Rust Tests runs whenever the conformance job does.
+Tests uploads on failure. Rust Tests runs whenever the conformance job does.
+Fuzz failures keep exact receipts under `target/semantic-conformance/failures/`.
 
-**Changed-card coverage.** To run the same changed-card ability coverage pass
-locally before pushing a card PR, select the branch's added or modified
-play-card keys and pass them to `semantic_conformance coverage`:
+The `semantic-conformance-ability-coverage` artifact includes
+[ability coverage](../managym/README.md#ability-coverage-fuzzing) reports even
+on success. Paths are relative to `target/semantic-conformance/`. Use
+`semantic_conformance replay` on a failure receipt.
+
+| Coverage | Report | Failure receipts |
+| --- | --- | --- |
+| Journey into Nyx | `ability-coverage.json` | `coverage-failures/*.json` |
+| Regression canary | `ability-coverage-canary.json` | `canary-failures/*.json` |
+| Changed cards | `ability-coverage-changed.json` | `changed-failures/*.json` |
+
+**Changed-card coverage.** Detect Changes compares the same commits for jobs
+and cards (`HEAD^1..HEAD` on PRs, `$BEFORE..HEAD` on pushes to `main`). It
+selects added or edited rows in `managym/cards/data/*.json` by front-card
+`key`. Editing a second face selects that card once and exercises all faces.
+Formatting, row or field order, deletions, printings, dotfiles, tokens,
+emblems and meld results do not count. With no base or no selected keys,
+the conformance job skips only the changed-card step.
+
+To check committed changes locally with the same per-case limits (128 commands
+and 30 seconds), run this from the repository root.
 
 ```bash
-cards=$(uv run --no-project python scripts/select_changed_cards.py "$(git merge-base origin/main HEAD)" HEAD)
-printf '%s\n' "$cards"
-test -n "$cards" && cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- \
-  coverage --cards "$cards" --seed 24301 --max-commands 128 \
-  --report target/semantic-conformance/ability-coverage-changed.json \
-  --failure-dir target/semantic-conformance/changed-failures
+base=$(git merge-base origin/main HEAD)
+cards=$(uv run --no-project python scripts/select_changed_cards.py "$base" HEAD) &&
+if [ -n "$cards" ]; then
+  cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- \
+    coverage --cards "$cards" --seed 24301 --max-commands 128 \
+    --report target/semantic-conformance/ability-coverage-changed.json \
+    --failure-dir target/semantic-conformance/changed-failures
+fi
 ```
 
-```text
-dft.avishkar_raceway,mh3.sink_into_stupor
-coverage: 3 definitions, 6 abilities (resolved 3/4 rated, 0 stacked_never_resolved, 1 never_reached; 1 applied, 0 never_applied), 0 failures
-report: target/semantic-conformance/ability-coverage-changed.json
-played 2 cases / 451 commands
-```
-
-`Detect Changes` runs `scripts/select_changed_cards.py` (stdlib-only Python
-3.12+) over the same resolved commit range it passes to
-`.github/ci/select-tests.sh` (`HEAD^1..HEAD` on pull requests, `$BEFORE..HEAD`
-on pushes to `main`, and empty when there is no comparison base). It compares
-parsed canonical JSON rows under `managym/cards/data/*.json` by stable
-front-card `key` (excluding dotfiles, `tokens.json`, `emblems.json`, and
-`meld_results.json`), so formatting, key-order, or row-order churn,
-printings-only edits, deletions without a replacement key, and edits confined
-to tokens, emblems, or meld results select zero keys. Editing a second face
-(`back_face` or `inset`) selects its front-card key, and `coverage --cards`
-exercises all of that card's faces. When no play-card definitions changed, only
-the changed-card step is skipped while the fixed `jou` set, regression canary,
-and fuzzing still run.
-
-The changed-card step keeps the 128-command and 30-second per-case limits under
-an 8-minute step timeout; replay any failure receipt under
-`target/semantic-conformance/changed-failures/` with
-`semantic_conformance replay`. Selection never truncates: malformed JSON,
-invalid keys, or a comma-separated key list above `120,000` bytes (below
-Linux's `MAX_ARG_STRLEN` limit for one environment or argument string) fails
-`Detect Changes` loudly. For a catalog-wide edit that exceeds that ceiling, run
-the full sweep instead with
+CI limits the step to 8 minutes. Malformed JSON, invalid keys or a key list
+over 120,000 bytes fail Detect Changes. The list must fit in one Linux command
+argument and environment entry. For a larger batch, run the full sweep with
 `gh workflow run ability-coverage-nightly.yml --ref <branch>`.
 
 **Job time.** Pull-request jobs have an 8-minute budget on the ordinary

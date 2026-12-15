@@ -9,17 +9,19 @@ import subprocess
 
 if __package__:
     from . import card_tests
+    from .verify_plan import git, resolve_revision
 else:
     import card_tests
+    from verify_plan import git, resolve_revision
 
 DATA = card_tests.CARD_ROOT / "data"
 # The CSV travels as both one environment entry and one argument on Linux.
 MAX_CSV_BYTES = 120_000
 
 
-def definitions(source: str, contents: bytes) -> dict[str, str]:
+def read_definitions(repo: Path, source: str) -> dict[str, str]:
     try:
-        rows = json.loads(contents.decode("utf-8"))
+        rows = json.loads(git(repo, "show", source).decode("utf-8"))
     except ValueError as error:
         raise ValueError(f"{source}: invalid JSON: {error}") from error
     if not isinstance(rows, list):
@@ -34,33 +36,15 @@ def definitions(source: str, contents: bytes) -> dict[str, str]:
         if not isinstance(key, str) or not re.fullmatch(r"[a-z0-9]+\.[a-z0-9_]+", key):
             raise ValueError(f"{source}[{index}]: invalid card key {key!r}")
         # Python equality conflates false with 0 and true with 1.
-        cards[key] = json.dumps(
-            row,
-            sort_keys=True,
-            separators=(",", ":"),
-            ensure_ascii=False,
-            allow_nan=False,
-        )
+        cards[key] = json.dumps(row, sort_keys=True, allow_nan=False)
     return cards
 
 
 def select_changed_cards(repo: Path, base: str, head: str) -> list[str]:
-    def git(*args: str) -> bytes:
-        return subprocess.check_output(["git", *args], cwd=repo)
-
-    def commit(ref: str) -> str:
-        return (
-            git("rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}")
-            .decode()
-            .strip()
-        )
-
-    def read(source: str) -> dict[str, str]:
-        return definitions(source, git("show", source))
-
-    base, head = commit(base), commit(head)
+    base = resolve_revision(repo, base)
+    head = resolve_revision(repo, head)
     diff = git(
-        "diff", "--no-renames", "--name-status", "-z", base, head, "--", str(DATA)
+        repo, "diff", "--no-renames", "--name-status", "-z", base, head, "--", str(DATA)
     )
     before: dict[str, str] = {}
     after: dict[str, str] = {}
@@ -69,9 +53,9 @@ def select_changed_cards(repo: Path, base: str, head: str) -> list[str]:
         if path.parent != DATA or not card_tests.is_card_set_file(path.name):
             continue
         if status != "A":
-            before.update(read(f"{base}:{filename}"))
+            before.update(read_definitions(repo, f"{base}:{filename}"))
         if status != "D":
-            after.update(read(f"{head}:{filename}"))
+            after.update(read_definitions(repo, f"{head}:{filename}"))
 
     return sorted(key for key, row in after.items() if before.get(key) != row)
 

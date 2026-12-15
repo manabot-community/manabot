@@ -228,6 +228,11 @@ def test_measurement_dispatch_selects_only_the_engine_budget() -> None:
         selected([], only=["no_such_job"])
 
 
+@pytest.fixture(scope="module")
+def ci_jobs() -> dict:
+    return yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())["jobs"]
+
+
 @pytest.mark.parametrize(
     ("changes", "choice", "result", "passes"),
     [
@@ -242,16 +247,13 @@ def test_measurement_dispatch_selects_only_the_engine_budget() -> None:
     ],
 )
 def test_aggregate_rejects_unexpected_skips_and_missing_selection(
+    ci_jobs: dict,
     changes: str,
     choice: str,
     result: str,
     passes: bool,
 ) -> None:
-    workflow = (ROOT / ".github/workflows/ci.yml").read_text()
-    body = workflow.split("      - name: Check all jobs\n", 1)[1].split(
-        "        run: |\n", 1
-    )[1]
-    script = "\n".join(line[10:] for line in body.splitlines())
+    script = ci_jobs["result"]["steps"][0]["run"]
     completed = subprocess.run(
         ["bash", "-eo", "pipefail", "-c", script],
         env={
@@ -268,16 +270,24 @@ def test_aggregate_rejects_unexpected_skips_and_missing_selection(
     assert (completed.returncode == 0) == passes, completed.stdout + completed.stderr
 
 
-def test_changed_card_coverage_propagates_failure_and_preserves_receipts() -> None:
-    jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())["jobs"]
-    job = jobs["semantic-conformance"]
-    assert job["if"] == "needs.changes.outputs.semantic_conformance == 'true'"
-    steps = job["steps"]
+def test_fixed_canary_keeps_avishkar_raceway(ci_jobs: dict) -> None:
+    steps = ci_jobs["semantic-conformance"]["steps"]
     canary = next(step for step in steps if "regression canary" in step.get("name", ""))
     fixed_cards = canary["run"].split("--cards ")[1].split()[0].split(",")
     assert "dft.avishkar_raceway" in fixed_cards
     assert canary["if"] == "success() || failure()"
 
+
+def test_changed_card_coverage_propagates_failure_and_preserves_receipts(
+    ci_jobs: dict,
+) -> None:
+    assert (
+        ci_jobs["changes"]["outputs"]["changed_cards"]
+        == "${{ steps.classify.outputs.changed_cards }}"
+    )
+    job = ci_jobs["semantic-conformance"]
+    assert job["if"] == "needs.changes.outputs.semantic_conformance == 'true'"
+    steps = job["steps"]
     changed = next(step for step in steps if "CHANGED_CARDS" in step.get("env", {}))
     assert (
         changed["env"]["CHANGED_CARDS"] == "${{ needs.changes.outputs.changed_cards }}"
