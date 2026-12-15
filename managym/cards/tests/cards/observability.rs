@@ -1676,6 +1676,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::EnteredOrCastFrom { .. } => "TriggerCondition::EnteredOrCastFrom",
         TriggerCondition::Prepared { .. } => "TriggerCondition::Prepared",
         TriggerCondition::EntersTheBattlefield { .. } => "TriggerCondition::EntersTheBattlefield",
+        TriggerCondition::TurnedFaceUp { .. } => "TriggerCondition::TurnedFaceUp",
         TriggerCondition::Transforms { .. } => "TriggerCondition::Transforms",
         TriggerCondition::ControlChanged { .. } => "TriggerCondition::ControlChanged",
         TriggerCondition::Dies { .. } => "TriggerCondition::Dies",
@@ -1739,6 +1740,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             TriggerCondition::dies(this()),
         ]),
         TriggerCondition::YouCycleThis,
+        TriggerCondition::TurnedFaceUp { subject: this() },
         TriggerCondition::Transforms {
             subject: this(),
             into: Some(CardPredicate {

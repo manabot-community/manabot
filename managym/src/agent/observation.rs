@@ -3146,6 +3146,7 @@ impl Observation {
             | GameEvent::PermanentTapped { .. }
             | GameEvent::PermanentUntapped { .. }
             | GameEvent::PermanentTransformed { .. }
+            | GameEvent::PermanentTurnedFaceUp { .. }
             | GameEvent::ControlChanged { .. }
             | GameEvent::DayNightChanged { .. }
             | GameEvent::PermanentTargeted { .. }

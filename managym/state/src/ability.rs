@@ -1061,6 +1061,8 @@ pub enum TriggerCondition {
         holds: Condition,
         condition: Box<TriggerCondition>,
     },
+    /// Match the face now showing (CR 708.8, 603.2).
+    TurnedFaceUp { subject: TriggerSubject },
 }
 
 /// The one vocabulary for "if ..." and "as long as ...": a question asked
@@ -9733,6 +9735,7 @@ impl TriggerCondition {
             | Self::SpellTargetsOnlyThis { .. }
             | Self::EntersTheBattlefield { .. }
             | Self::Transforms { .. }
+            | Self::TurnedFaceUp { .. }
             | Self::ControlChanged { .. }
             | Self::Dies { .. }
             | Self::LeavesTheBattlefield { .. }

@@ -1383,6 +1383,15 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   `Game::untap_permanent`, and a stun counter removed instead is no untapping.
   The ability description and learning tokens use the same template for
   each event.
+- `{"when": "TurnedFaceUp", "subject": "This"}` fires on the revealed face
+  (CR 708.8). A `Matching` subject can watch other permanents.
+  `ObjectSelector::Triggering` refers to the revealed permanent and “that
+  player” to its controller. Delney, Streetwise Lookout checks the **source**
+  of each trigger at that moment (CR 603.2d). A manifested 1/1 with +1/+0
+  turns from a 3/2 into a 2/1, so its own ability triggers twice. A manifested
+  3/3 turns from a 2/2 into a 3/3 and triggers once. Later power changes
+  leave those counts intact. Both Delney scopes require `"card_type": "Creature"`
+  because noncreatures have no power (CR 208.3).
 - Delayed triggers (`Effect::CreateDelayedTrigger`) reuse `TriggerCondition`
   through `DelayedEvent::Whenever` for step, cast, death, mana-tap, and damage
   events. A damage condition with `source: Remembered` matches the exact
@@ -3949,8 +3958,12 @@ characteristics stay face down until payment completes. The graph's priority off
 names the permanent and its mana cost, and the payment prompt keeps the link
 to the permanent through mana spending. The permanent keeps its counters and
 public object reference. Spells already targeting it still target the same
-permanent. A subsequent token copy sees the revealed creature, including its
-back face when it can transform.
+permanent. After payment, `Game::turn_permanent_face_up` reveals the face,
+renews the timestamp and refreshes control before checking triggers (CR 708.8,
+603.2). The announcement and visible face already record the change, so
+`PermanentTurnedFaceUp` goes only to trigger processing. A
+subsequent token copy sees the revealed creature, including its back face when
+it can transform.
 
 When Unsummon returns a manifested Gray Ogre to hand, both players learn its
 printing. The owner's `known_hand` minimum for Gray Ogre increases by one.
