@@ -609,6 +609,110 @@
     "text_box": "This spell can't be countered.\nProtection from blue (This creature can't be blocked, targeted, dealt damage, enchanted, or equipped by anything blue.)\n{G}: This creature gains your choice of reach, trample, or haste until end of turn."
   },
   {
+    "key": "m20.sorin_imperious_bloodlord",
+    "scryfall_id": "9f764be3-dd3f-44b1-a4a6-807d1387590b",
+    "name": "Sorin, Imperious Bloodlord",
+    "mana_cost": "{2}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Sorin"],
+    "loyalty": 4,
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": {"ClauseTarget": 0},
+                "modification": {"AddKeywords": ["deathtouch", "lifelink"]},
+                "duration": "EndOfTurn"
+              },
+              {
+                "effect": "If",
+                "condition": {
+                  "if": "Compare",
+                  "left": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Matching",
+                      "of": {"ClauseTarget": 0},
+                      "predicate": {"subtype": "Vampire"}
+                    }
+                  },
+                  "op": "Ge",
+                  "right": 1
+                },
+                "then": [
+                  {
+                    "effect": "PutCounters",
+                    "on": {"ClauseTarget": 0},
+                    "kind": "plus_one_plus_one",
+                    "amount": 1
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "OptionalPayment",
+            "cost": {"cost": "Sacrifice", "predicate": {"subtype": "Vampire"}},
+            "if_paid": [
+              {
+                "effect": "WhenYouDo",
+                "program": [
+                  {
+                    "effect": "DealDamage",
+                    "amount": 3,
+                    "what": {
+                      "select": "Target",
+                      "players": "AnyPlayer",
+                      "zones": ["Battlefield"],
+                      "card_types_any": ["Creature", "Planeswalker", "Battle"]
+                    }
+                  },
+                  {"effect": "GainLife", "amount": 3}
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -3}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Hand"},
+            "predicate": {"card_type": "Creature", "subtype": "Vampire"},
+            "max": 1,
+            "effects": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "+1: Target creature you control gains deathtouch and lifelink until end of turn. If it's a Vampire, put a +1/+1 counter on it.\n+1: You may sacrifice a Vampire. When you do, Sorin deals 3 damage to any target and you gain 3 life.\n−3: You may put a Vampire creature card from your hand onto the battlefield."
+  },
+  {
     "key": "m20.spectral_sailor",
     "scryfall_id": "67483891-36d1-46f2-8b4f-b8b7bd54bdcc",
     "name": "Spectral Sailor",

@@ -201,5 +201,33 @@
       {"replace": "AsEntersChoose", "kind": "Color"}
     ],
     "text_box": "This land enters tapped. As it enters, choose a color.\n{T}: Add one mana of the chosen color.\n{T}: Add two mana of the chosen color. Spend this mana only to activate abilities of land sources."
+  },
+  {
+    "key": "lci.tishanas_tidebinder",
+    "scryfall_id": "604e2bfc-655d-4d3e-98aa-374780ca4016",
+    "name": "Tishana's Tidebinder",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Wizard"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "Counter", "what": {"select": "Target", "abilities": {}}},
+            {
+              "effect": "ApplyContinuous",
+              "affected": "CounteredAbilitySources",
+              "modification": "LoseAllAbilities",
+              "duration": "WhileSourceOnBattlefield"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flash\nWhen this creature enters, counter up to one target activated or triggered ability. If an ability of an artifact, creature, or planeswalker is countered this way, that permanent loses all abilities for as long as this creature remains on the battlefield. (Mana abilities can't be targeted.)"
   }
 ]

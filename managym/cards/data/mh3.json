@@ -175,6 +175,33 @@
     "text_box": "Replicate {1} (When you cast this spell, copy it for each time you paid its replicate cost. You may choose new targets for the copies.)\nCounter target triggered ability or colorless spell."
   },
   {
+    "key": "mh3.disruptor_flute",
+    "scryfall_id": "5cad8671-4761-4014-a8a3-af45627e6e79",
+    "name": "Disruptor Flute",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "keywords": ["flash"],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": {
+          "subject": "Spells",
+          "predicate": {"source_relation": "ChosenName"},
+          "origin": "Any"
+        },
+        "who": "AnyPlayer",
+        "change": {"Increase": {"Mana": "{3}"}}
+      },
+      {
+        "static": "Restriction",
+        "scope": {"Matching": {"predicate": {"source_relation": "ChosenName"}}},
+        "kind": "CantActivateNonmanaAbilities"
+      }
+    ],
+    "replacement_effects": [{"replace": "AsEntersChoose", "kind": {"CardName": {}}}],
+    "text_box": "Flash\nAs this artifact enters, choose a card name.\nSpells with the chosen name cost {3} more to cast.\nActivated abilities of sources with the chosen name can't be activated unless they're mana abilities."
+  },
+  {
     "key": "mh3.emperor_of_bones",
     "scryfall_id": "edfbba55-38b1-4994-ba6f-de09af4098dc",
     "name": "Emperor of Bones",
