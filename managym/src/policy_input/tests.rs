@@ -3217,6 +3217,39 @@ fn every_permanent_entry_choice_changes_input() {
     }
 }
 
+/// Nullhide Ferox's any-player activation (CR 602.2) is the opponent's own
+/// offer: in both card layouts the input is the opponent's and carries an
+/// activation action, and it does not appear when the opponent cannot pay.
+#[test]
+fn nullhide_ferox_activation_is_an_offer_in_the_opponents_input() {
+    use crate::agent::action::ActionType;
+    let mut game = priority_fixture(&["Nullhide Ferox"]);
+    game.scenario_force_battlefield(PlayerId(0), "Nullhide Ferox", true)
+        .unwrap();
+    game.scenario_refresh_priority().unwrap();
+    step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    assert_eq!(game.action_space().unwrap().player, Some(PlayerId(1)));
+    let activations = |game: &Game, card_frames: bool| {
+        let input = project_for_player(game, PlayerId(1), 64, card_frames).unwrap();
+        assert_eq!(input.viewer, PlayerId(1));
+        input
+            .action_metadata
+            .iter()
+            .filter(|(kind, _)| *kind == ActionType::PriorityActivateAbility as i32)
+            .count()
+    };
+    for card_frames in [false, true] {
+        assert_eq!(activations(&game, card_frames), 0, "opponent has no mana");
+    }
+    game.state.players[1]
+        .mana_pool
+        .add(&Mana::parse("2"), None);
+    game.scenario_refresh_priority().unwrap();
+    for card_frames in [false, true] {
+        assert_eq!(activations(&game, card_frames), 1, "frames={card_frames}");
+    }
+}
+
 /// True-Name Nemesis's chosen player (CR 702.16a) reaches the input as an
 /// Answers edge to that player's node, and choosing yourself differs from
 /// choosing the opponent.

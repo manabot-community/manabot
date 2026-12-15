@@ -559,21 +559,6 @@ fn nullhide_ferox_offers_its_ability_to_the_opponent_who_pays() {
     assert!(!offered(&s, ferox));
 }
 
-/// The opponent's policy-input capture at Ferox's offer is the opponent's own
-/// decision (CR 602.2), not the controller's.
-#[test]
-fn nullhide_ferox_offer_reaches_the_opponents_policy_capture() {
-    use crate::support::game::response_priority_setup;
-    let mut s = response_priority_setup(&["Nullhide Ferox"]);
-    s.force_permanent_on_battlefield(0, "Nullhide Ferox");
-    s.set_player_mana_pool(1, "2");
-    s.game_mut().scenario_refresh_priority().unwrap();
-    s.pass_priority();
-    assert_eq!(s.action_space().player, Some(PlayerId(1)));
-    let capture = s.game().capture_decision(PlayerId(1), 0).unwrap();
-    assert!(!capture.frames.is_empty() || s.action_space().actions.len() > 1);
-}
-
 /// Nullhide Ferox's "can't cast noncreature spells" is one of its abilities,
 /// so paying {2} for its loss lifts the ban until end of turn (CR 113.1,
 /// 613.1f); creature spells stay castable throughout.
