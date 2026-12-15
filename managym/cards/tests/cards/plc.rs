@@ -187,3 +187,51 @@ fn dawn_charm_counters_a_spell_with_you_among_several_targets() {
         assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
     }
 }
+
+/// Dawn Charm's first mode prevents all combat damage this turn (CR 615.1).
+#[test]
+fn dawn_charm_prevents_combat_damage() {
+    use managym::agent::action::ActionSpaceKind;
+    for charmed in [false, true] {
+        let mut s = five_color_setup(&["Dawn Charm", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        crate::support::game::clear_summoning_sickness(&mut s, ogre);
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        crate::support::play::attack_with(&mut s, ogre);
+        if charmed {
+            s.set_player_mana_pool(0, "1W");
+            cast(&mut s, "Dawn Charm");
+            dawn_charm_mode(&mut s, 0);
+            settle(&mut s);
+        }
+        s.advance_to_step(managym::flow::turn::StepKind::PostcombatMain);
+        assert_eq!(s.life(1), if charmed { 20 } else { 18 });
+    }
+}
+
+/// Dawn Charm's second mode regenerates a creature that would be destroyed
+/// by combat damage (CR 701.19a): it survives, tapped and removed from combat.
+#[test]
+fn dawn_charm_regenerates_a_creature_in_combat() {
+    use managym::agent::action::ActionSpaceKind;
+    for charmed in [false, true] {
+        let mut s = five_color_setup(&["Dawn Charm", "Gray Ogre", "Craw Wurm"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Craw Wurm");
+        crate::support::game::clear_summoning_sickness(&mut s, ogre);
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        crate::support::play::attack_with(&mut s, ogre);
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        s.declare_block();
+        if charmed {
+            s.set_player_mana_pool(0, "1W");
+            cast(&mut s, "Dawn Charm");
+            dawn_charm_mode(&mut s, 1);
+            assert!(s.choose_target(Target::Permanent(ogre)));
+            settle(&mut s);
+        }
+        s.advance_to_step(managym::flow::turn::StepKind::PostcombatMain);
+        assert_eq!(s.game().state.permanents[ogre].is_some(), charmed);
+        assert_eq!(s.life(1), 20, "the blocked Ogre deals no player damage");
+    }
+}
