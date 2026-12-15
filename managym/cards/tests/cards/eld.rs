@@ -1767,6 +1767,37 @@ fn edgewall_innkeeper_draws_for_creature_spells_that_have_an_adventure_only() {
     assert_eq!(hand_after("Gray Ogre", SpellProfile::Front), -1);
 }
 
+/// Ruling 2019-10-04: Edgewall Innkeeper's trigger resolves before the
+/// creature spell that caused it, which is still on the stack.
+#[test]
+fn edgewall_innkeeper_draws_before_the_spell_that_triggered_it_resolves() {
+    use crate::support::{
+        game::{move_to_hand, response_priority_setup},
+        play::{cast_profile, resolve_top},
+    };
+    use managym::state::card::SpellProfile;
+
+    let mut s =
+        response_priority_setup(&["Edgewall Innkeeper", "Most Decrepit Old Bird", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Edgewall Innkeeper");
+    s.set_player_mana_pool(0, "2UURR");
+    let bird = move_to_hand(&mut s, "Most Decrepit Old Bird");
+    let before = s.zone_size(0, ZoneType::Hand);
+    cast_profile(&mut s, bird, SpellProfile::Front);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), before - 1);
+    resolve_top(&mut s);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        before,
+        "the trigger drew first"
+    );
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "the spell is still on the stack"
+    );
+}
+
 #[test]
 fn faerie_guidemother_gift_exiles_on_an_adventure_and_the_creature_casts_from_exile() {
     use crate::support::game::{five_color_setup, move_to_hand};
