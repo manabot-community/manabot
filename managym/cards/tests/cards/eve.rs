@@ -561,10 +561,18 @@ fn figure_of_destiny_later_abilities_activate_without_the_earlier_type_and_do_no
     let pt = |s: &Scenario| s.game().characteristics(figure).pt();
     activate(&mut s, figure, 1);
     settle(&mut s);
-    assert_eq!(pt(&s), (1, 1), "not a Spirit: the second ability does nothing");
+    assert_eq!(
+        pt(&s),
+        (1, 1),
+        "not a Spirit: the second ability does nothing"
+    );
     activate(&mut s, figure, 2);
     settle(&mut s);
-    assert_eq!(pt(&s), (1, 1), "not a Warrior: the third ability does nothing");
+    assert_eq!(
+        pt(&s),
+        (1, 1),
+        "not a Warrior: the third ability does nothing"
+    );
     assert!(!s.game().characteristics(figure).has_subtype("Warrior"));
 }
 

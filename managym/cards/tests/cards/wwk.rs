@@ -1064,7 +1064,10 @@ mod jace_the_mind_sculptor {
             let mut game = s.game().clone();
             game.determinize(PlayerId(0), seed).unwrap();
             game.shuffle_unseen_libraries(seed + 100);
-            let library = game.state.zones.zone_objects(ZoneType::Library, PlayerId(1));
+            let library = game
+                .state
+                .zones
+                .zone_objects(ZoneType::Library, PlayerId(1));
             assert_eq!(
                 game.state[*library.last().unwrap()].definition_id,
                 definition,

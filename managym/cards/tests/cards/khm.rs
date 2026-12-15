@@ -1186,4 +1186,39 @@ mod showdown_of_the_skalds {
         assert!(!can_play_land(&s, mountain));
         assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
     }
+
+    /// Chapter II: "Whenever you cast a spell this turn" is a delayed trigger
+    /// that fires once per spell cast that turn and lapses at end of turn.
+    #[test]
+    fn chapter_two_counts_each_spell_cast_this_turn_only() {
+        use crate::support::{game::pin_top, inspect::counters_of, play::resolve_top};
+        use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+        let mut s = five_color_setup(&[
+            "Showdown of the Skalds",
+            "Gray Ogre",
+            "Llanowar Elves",
+            "Llanowar Elves",
+            "Llanowar Elves",
+        ]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast(&mut s, "Showdown of the Skalds");
+        pin_top(&mut s, &["Forest", "Forest", "Forest", "Forest"]);
+        resolve_top(&mut s);
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        s.advance_to_active_step(0, StepKind::Main);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 0);
+        for expected in 1..=2 {
+            s.set_player_mana_pool(0, "G");
+            cast(&mut s, "Llanowar Elves");
+            settle(&mut s);
+            assert_eq!(
+                counters_of(&s, ogre, CounterKind::PlusOnePlusOne),
+                expected,
+                "one counter per spell cast this turn"
+            );
+        }
+    }
 }

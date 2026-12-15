@@ -1228,7 +1228,9 @@ fn enduring_vitality_token_copy_does_not_return_when_it_dies() {
     settle(&mut s);
     let remaining = s.battlefield_permanents_named(0, "Enduring Vitality");
     assert_eq!(remaining, vec![vitality], "the token ceased to exist");
-    let c = s.game().characteristics(permanent_named(&s, "Enduring Vitality"));
+    let c = s
+        .game()
+        .characteristics(permanent_named(&s, "Enduring Vitality"));
     assert!(c.types.is_creature(), "the original is still a creature");
 }
 
