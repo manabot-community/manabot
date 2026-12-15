@@ -756,6 +756,16 @@ impl ContentPack {
         token_noun(name)
     }
 
+    pub(crate) fn back_face_up(&self, object: &Object) -> Option<bool> {
+        if object.is_face_down() {
+            return None;
+        }
+        match object.form {
+            Some(_) => object.form_faces().map(|faces| faces.back_up),
+            None => self.back_face_row(object.definition_id).map(|_| false),
+        }
+    }
+
     /// The raw faces `object` transforms between (CR 712.7): a
     /// double-faced card's (including modal) or a transforming token's (CR 707.8a).
     /// Single-faced copies, melded permanents and face-down permanents have

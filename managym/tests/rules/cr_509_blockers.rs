@@ -432,6 +432,11 @@ fn cr_509_both_viewers_see_only_current_block_assignments() {
             let links =
                 [blocker, extra].map(|id| visible_permanent(s.game(), &observation, id).blocking);
             assert_eq!(links, expected);
+            assert!(!visible_permanent(s.game(), &observation, first).blocked);
+            assert_eq!(
+                visible_permanent(s.game(), &observation, second).blocked,
+                s.game().state.combat.as_ref().unwrap().is_blocked(second)
+            );
         }
     };
 
