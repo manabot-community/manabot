@@ -1780,3 +1780,26 @@ fn scale_up_overwrites_earlier_base_power_toughness_and_is_overwritten_by_later(
     settle(&mut s);
     assert_eq!(s.game().characteristics(ogre).pt(), (1, 1));
 }
+
+/// Deep Forest Hermit enters with three time counters and four Squirrels
+/// that the anthem makes 2/2 at once.
+#[test]
+fn deep_forest_hermit_makes_four_buffed_squirrels_and_vanishes() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::counters_of,
+        play::{cast, settle},
+    };
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_setup(&["Deep Forest Hermit"]);
+    cast(&mut s, "Deep Forest Hermit");
+    settle(&mut s);
+    let hermit = s.battlefield_permanents_named(0, "Deep Forest Hermit")[0];
+    assert_eq!(counters_of(&s, hermit, CounterKind::Time), 3);
+    let squirrels = s.battlefield_permanents_named(0, "Squirrel Token");
+    assert_eq!(squirrels.len(), 4);
+    assert!(squirrels
+        .iter()
+        .all(|q| s.game().characteristics(*q).power == 2));
+}

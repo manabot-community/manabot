@@ -1705,6 +1705,7 @@ impl Game {
                     PlayerHistoryFact::PermanentsLeft,
                     PlayerHistoryFact::NonlandPermanentsLeft,
                     PlayerHistoryFact::CreaturesDied,
+                    PlayerHistoryFact::NontokenCreaturesDied,
                 ],
             );
             super::turn::saturating_bump(&mut history.permanents_left, 1);
@@ -1715,6 +1716,10 @@ impl Game {
             super::turn::saturating_bump(
                 &mut history.creatures_died,
                 u16::from(to_zone == ZoneType::Graveyard && lki.was_creature()),
+            );
+            super::turn::saturating_bump(
+                &mut history.nontoken_creatures_died,
+                u16::from(to_zone == ZoneType::Graveyard && lki.was_creature() && is_card),
             );
             if to_zone == ZoneType::Hand {
                 super::turn::saturating_bump(

@@ -445,6 +445,91 @@ fn crucible_void_rend_destroys_an_owned_nonland() {
     assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
 }
 
+/// Gala Greeters picks a bullet not yet chosen this turn for each creature
+/// that enters (CR 700.2): the counter, then a tapped Treasure.
+#[test]
+fn gala_greeters_chooses_distinct_modes_each_turn() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{choose_mode, pass_until, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::permanent::CounterKind,
+    };
+    let enter_to_modal = |s: &mut crate::support::game::Scenario| {
+        let id = crate::support::inspect::library_card(s, 0, "Gray Ogre");
+        crate::support::game::move_card(s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+    };
+    let mut s = five_color_setup(&["Gala Greeters", "Gray Ogre"]);
+    let greeters = s.force_permanent_on_battlefield(0, "Gala Greeters");
+    enter_to_modal(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.permanents[greeters]
+            .as_ref()
+            .unwrap()
+            .counter_count(CounterKind::PlusOnePlusOne),
+        1
+    );
+    enter_to_modal(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    assert!(
+        !s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::ChooseMode { mode: 0, .. })),
+        "the counter bullet was already chosen this turn"
+    );
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}
+
+/// Four creatures entering at once leave Gala Greeters one unchosen bullet
+/// fewer than triggers: the fourth trigger has no mode to choose and is
+/// removed from the stack (CR 700.2, CR 603.3c).
+#[test]
+fn gala_greeters_fourth_simultaneous_entry_has_no_mode_left() {
+    use crate::support::game::five_color_setup;
+    use managym::agent::action::{Action, ActionSpaceKind};
+    let mut s = five_color_setup(&["Gala Greeters", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Gala Greeters");
+    for _ in 0..4 {
+        let id = crate::support::inspect::library_card(&s, 0, "Gray Ogre");
+        crate::support::game::move_card(&mut s, id, ZoneType::Battlefield);
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let mut chosen = 0;
+    for _ in 0..40 {
+        match s.action_space().kind {
+            ActionSpaceKind::Modal => {
+                let index = s
+                    .action_space()
+                    .actions
+                    .iter()
+                    .position(|a| matches!(a, Action::ChooseMode { .. }))
+                    .unwrap();
+                s.step_action(index);
+                chosen += 1;
+            }
+            ActionSpaceKind::OrderTriggers => s.step_action(0),
+            ActionSpaceKind::Priority if chosen > 0 && s.game().state.stack_objects.is_empty() => {
+                break
+            }
+            _ => s.pass_priority(),
+        }
+    }
+    assert_eq!(
+        chosen, 3,
+        "three bullets, so only three triggers choose a mode"
+    );
+    assert!(s.game().state.stack_objects.is_empty());
+}
+
 #[test]
 fn jewel_thief_makes_a_treasure_and_has_vigilance_and_trample() {
     use crate::support::{game::five_color_setup, inspect::keywords, play::enter_and_settle};
@@ -455,6 +540,19 @@ fn jewel_thief_makes_a_treasure_and_has_vigilance_and_trample() {
     let id = crate::support::inspect::permanent_named(&s, "Jewel Thief");
     let k = keywords(&s, id);
     assert!(k.has(Keyword::Vigilance) && k.has(Keyword::Trample));
+}
+
+/// Disciplined Duelist enters with a shield counter.
+#[test]
+fn disciplined_duelist_enters_with_a_shield_counter() {
+    use crate::support::inspect::counters_of;
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_setup(&["Disciplined Duelist"]);
+    cast(&mut s, "Disciplined Duelist");
+    settle(&mut s);
+    let duelist = s.battlefield_permanents_named(0, "Disciplined Duelist")[0];
+    assert_eq!(counters_of(&s, duelist, CounterKind::Shield), 1);
 }
 
 mod triomes {
@@ -502,4 +600,27 @@ mod triomes {
     fn become_mountains_under_magus_of_the_moon() {
         shared::triomes_become_mountains_under_magus_of_the_moon(&LANDS);
     }
+}
+
+/// The shield counter absorbs the first damage (removed instead); the second
+/// Bolt kills the Duelist (CR 122.1c).
+#[test]
+fn disciplined_duelist_shield_absorbs_one_bolt_then_dies_to_the_next() {
+    use crate::support::{
+        inspect::{counters_of, permanent},
+        play::bolt,
+    };
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_setup(&["Disciplined Duelist", "Lightning Bolt"]);
+    cast(&mut s, "Disciplined Duelist");
+    settle(&mut s);
+    let duelist = s.battlefield_permanents_named(0, "Disciplined Duelist")[0];
+    bolt(&mut s, duelist);
+    assert_eq!(counters_of(&s, duelist, CounterKind::Shield), 0);
+    assert_eq!(permanent(&s, duelist).damage, 0);
+    bolt(&mut s, duelist);
+    assert!(s
+        .battlefield_permanents_named(0, "Disciplined Duelist")
+        .is_empty());
 }

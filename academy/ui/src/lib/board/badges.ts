@@ -134,7 +134,7 @@ function abilitiesOf(p: PermanentState, face: CardFace | null): Badge[] {
   return abilities;
 }
 
-export function badgesOf(p: PermanentState, face: CardFace | null = null, blocks?: string | null, enteredUnder?: string | null): Badge[] {
+export function badgesOf(p: PermanentState, face: CardFace | null = null, blocks?: string | null, enteredUnder?: string | null, playerName?: (id: number) => string): Badge[] {
   const badges: Badge[] = [];
   const abilities = abilitiesOf(p, face);
   if (p.damage) badges.push({ kind: 'damage', label: `${p.damage} damage`, detail: `${p.damage} damage marked` });
@@ -193,13 +193,16 @@ export function badgesOf(p: PermanentState, face: CardFace | null = null, blocks
     badges.push({ kind: 'status', label: name.charAt(0).toUpperCase() + name.slice(1) });
   }
   if (p.chosen) {
-    const value = p.chosen.replace(/^(color|creature type|card name|card type|basic land type|number|opponent) /, '');
+    const chosenSeat = /^player (\d+)$/.exec(p.chosen);
+    const value = chosenSeat && playerName
+      ? playerName(Number(chosenSeat[1]))
+      : p.chosen.replace(/^(color|creature type|card name|card type|basic land type|number|opponent|player) /, '');
     const anchor = value === p.chosen;
     badges.push({
       kind: 'status',
       label: anchor ? value : `Chosen: ${value}`,
       shortLabel: anchor || p.chosen.startsWith('color ') || p.colors?.includes(value) ? undefined : value,
-      detail: `chosen ${p.chosen}`,
+      detail: chosenSeat && playerName ? undefined : `chosen ${p.chosen}`,
     });
   }
   if (p.colors != null) {
@@ -227,8 +230,12 @@ export function badgesOf(p: PermanentState, face: CardFace | null = null, blocks
   badges.push(...abilities);
   const states = [
     p.tapped ? 'Tapped' : 'Untapped',
-    ...(p.hexproof_from ?? []).map(quality => `hexproof from ${sourceQuality(quality)}`),
-    ...(p.protection_from ?? []).map(quality => `protection from ${sourceQuality(quality)}`),
+    ...(p.hexproof_from ?? []).map(quality => `hexproof from ${sourceQuality(quality, playerName)}`),
+    ...(p.cant_be_targeted_by ?? []).map(label => {
+      const [quality, ...scope] = label.split(', ');
+      return `can't be targeted by ${sourceQuality(quality, playerName)}${scope.length ? ` (${scope.join(', ')})` : ''}`;
+    }),
+    ...(p.protection_from ?? []).map(quality => `protection from ${sourceQuality(quality, playerName)}`),
     ...(p.landwalk ?? []),
     p.blocked && 'blocked',
     p.entry_controller_id !== undefined && p.entry_controller_id !== p.controller_id

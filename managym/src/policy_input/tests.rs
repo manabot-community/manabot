@@ -3190,6 +3190,7 @@ fn every_permanent_entry_choice_changes_input() {
             | ValueChoice::CreatureType(_)
             | ValueChoice::CardName(_)
             | ValueChoice::Opponent(_)
+            | ValueChoice::Player(_)
             | ValueChoice::Parity(_)
             | ValueChoice::CardType(_)
             | ValueChoice::BasicLandType(_)
@@ -3212,6 +3213,72 @@ fn every_permanent_entry_choice_changes_input() {
             programs != base_programs || edges != base_edges,
             "EntryChoice::{choice:?} must reach the admitted PolicyInput"
         );
+    }
+}
+
+/// Nullhide Ferox's any-player activation (CR 602.2) is the opponent's own
+/// offer: in both card layouts the input is the opponent's and carries an
+/// activation action, and it does not appear when the opponent cannot pay.
+#[test]
+fn nullhide_ferox_activation_is_an_offer_in_the_opponents_input() {
+    use crate::agent::action::ActionType;
+    let mut game = priority_fixture(&["Nullhide Ferox"]);
+    game.scenario_force_battlefield(PlayerId(0), "Nullhide Ferox", true)
+        .unwrap();
+    game.scenario_refresh_priority().unwrap();
+    step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    assert_eq!(game.action_space().unwrap().player, Some(PlayerId(1)));
+    let activations = |game: &Game, card_frames: bool| {
+        let input = project_for_player(game, PlayerId(1), 64, card_frames).unwrap();
+        input.clone().admit().unwrap();
+        assert_eq!(input.viewer, PlayerId(1));
+        input
+            .action_metadata
+            .iter()
+            .filter(|(kind, _)| *kind == ActionType::PriorityActivateAbility as i32)
+            .count()
+    };
+    for card_frames in [false, true] {
+        assert_eq!(activations(&game, card_frames), 0, "opponent has no mana");
+    }
+    game.state.players[1].mana_pool.add(&Mana::parse("2"), None);
+    game.scenario_refresh_priority().unwrap();
+    for card_frames in [false, true] {
+        assert_eq!(activations(&game, card_frames), 1, "frames={card_frames}");
+    }
+}
+
+/// True-Name Nemesis's chosen player (CR 702.16a) reaches the input as an
+/// Answers edge to that player's node, and choosing yourself differs from
+/// choosing the opponent.
+#[test]
+fn true_name_nemesis_chosen_player_is_an_answer_edge_to_that_seat() {
+    use crate::state::permanent::ValueChoice;
+    use std::sync::Arc;
+
+    let mut game = priority_fixture(&["True-Name Nemesis"]);
+    let nemesis = game
+        .scenario_force_battlefield(PlayerId(0), "True-Name Nemesis", true)
+        .unwrap();
+    game.refresh_priority_actions(PlayerId(0));
+    let answered = |game: &mut Game, seat: usize, card_frames: bool| {
+        game.state.permanents[nemesis].as_mut().unwrap().chosen =
+            Some(Arc::new(ValueChoice::Player(PlayerId(seat))));
+        let input = project_with_offer_limit(game, usize::MAX, card_frames)
+            .unwrap()
+            .admit()
+            .unwrap();
+        let edges: Vec<_> = answers(&input, "opponent")
+            .map(|edge| (edge.source, edge.target))
+            .collect();
+        assert_eq!(edges.len(), 1, "one chosen-player edge for seat {seat}");
+        edges[0]
+    };
+    for card_frames in [false, true] {
+        let (own_source, own) = answered(&mut game, 0, card_frames);
+        let (opp_source, opp) = answered(&mut game, 1, card_frames);
+        assert_eq!(own_source, opp_source, "the edge leaves the Nemesis node");
+        assert_ne!(own, opp, "self and opponent are different player nodes");
     }
 }
 

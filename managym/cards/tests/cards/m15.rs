@@ -47,3 +47,84 @@ fn return_to_the_ranks_returns_x_cheap_creatures() {
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Llanowar Elves").len(), 1);
 }
+
+/// Hushwing Gryff stops creature entry triggers, its own included.
+#[test]
+fn hushwing_gryff_suppresses_creature_entry_triggers() {
+    use crate::support::{game::five_color_setup, play::enter_and_settle};
+    let mut s = five_color_setup(&["Hushwing Gryff", "Weftstalker Ardent", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Weftstalker Ardent");
+    enter_and_settle(&mut s, "Hushwing Gryff");
+    enter_and_settle(&mut s, "Gray Ogre");
+    s.assert_life(1, 20);
+}
+
+/// Ensoul Artifact makes an artifact a 5/5 creature in addition to its types.
+#[test]
+fn ensoul_artifact_makes_an_artifact_a_five_five_creature() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup, move_to_hand},
+        play::{cast_card, settle, spend_colorless},
+    };
+    use managym::state::target::Target;
+
+    let mut s = five_color_setup(&["Ensoul Artifact", "Sol Ring"]);
+    let ring = enter_battlefield(&mut s, "Sol Ring");
+    let spell = move_to_hand(&mut s, "Ensoul Artifact");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let view = s.game().characteristics(ring);
+    assert!(view.types.is_artifact() && view.types.is_creature());
+    assert_eq!(view.pt(), (5, 5));
+}
+
+/// Ensoul Artifact sets base 5/5 (overwriting an existing creature's base size),
+/// while counters apply on top no matter when they arrived (CR 613.4b-c).
+#[test]
+fn ensoul_artifact_overwrites_base_size_and_keeps_counters() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup, move_to_hand, set_counters},
+        play::{cast_card, settle, spend_colorless},
+    };
+    use managym::state::{permanent::CounterKind, target::Target};
+
+    let mut s = five_color_setup(&["Ensoul Artifact", "Walking Ballista"]);
+    let ballista = enter_battlefield(&mut s, "Walking Ballista");
+    set_counters(&mut s, ballista, CounterKind::PlusOnePlusOne, 1);
+    assert_eq!(s.game().characteristics(ballista).pt(), (1, 1));
+    let spell = move_to_hand(&mut s, "Ensoul Artifact");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(ballista)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ballista).pt(), (6, 6));
+    set_counters(&mut s, ballista, CounterKind::PlusOnePlusOne, 2);
+    assert_eq!(s.game().characteristics(ballista).pt(), (7, 7));
+}
+
+/// Ensoul Artifact ruling 2014-07-18: an Equipment that becomes an artifact
+/// creature becomes unattached (CR 301.5c).
+#[test]
+fn ensoul_artifact_unattaches_an_equipment_that_becomes_a_creature() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::permanent,
+        play::{cast_card, equip_hammer, settle, spend_colorless},
+    };
+    use managym::state::target::Target;
+
+    let mut s = five_color_unfunded_setup(&["Ensoul Artifact", "Colossus Hammer", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let hammer = s.force_permanent_on_battlefield(0, "Colossus Hammer");
+    equip_hammer(&mut s, hammer, ogre);
+    assert!(permanent(&s, hammer).attached_to.is_some());
+    s.set_player_mana_pool(0, "3UB");
+    let spell = move_to_hand(&mut s, "Ensoul Artifact");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(hammer)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(permanent(&s, hammer).attached_to.is_none());
+}

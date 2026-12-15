@@ -121,6 +121,22 @@
     "text_box": "Haste (This creature can attack and {T} as soon as it comes under your control.)\nOther Goblin creatures you control get +1/+1 and have haste."
   },
   {
+    "key": "m10.great_sable_stag",
+    "scryfall_id": "451c8a79-1e8a-437d-836f-31155914c551",
+    "name": "Great Sable Stag",
+    "mana_cost": "{1}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elk"],
+    "power": 3,
+    "toughness": 3,
+    "statics": [
+      "CantBeCountered",
+      {"Protection": {"Color": "Blue"}},
+      {"Protection": {"Color": "Black"}}
+    ],
+    "text_box": "This spell can't be countered.\nProtection from blue and from black (This creature can't be blocked, targeted, dealt damage, or enchanted by anything blue or black.)"
+  },
+  {
     "key": "m10.honor_of_the_pure",
     "scryfall_id": "35a40f09-d16a-43c7-b4fd-244f45883a47",
     "name": "Honor of the Pure",

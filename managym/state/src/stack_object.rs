@@ -497,6 +497,9 @@ pub struct TriggerOccurrence {
     pub departed: Option<std::sync::Arc<Departed>>,
     /// The trigger's player ("they": the caster of the triggering spell).
     pub player: Option<PlayerId>,
+    /// The player or planeswalker the triggering creature was attacking when
+    /// its attack was declared (CR 508.1, 608.2c).
+    pub attacked: Option<super::game_object::AttackTarget>,
     pub announced_costs: AnnouncedCosts,
     /// The ability's X (`PendingTrigger::x`).
     pub x: i32,
@@ -801,6 +804,7 @@ impl TriggerOccurrence {
             context: None,
             departed: None,
             player: None,
+            attacked: None,
             triggering_amount: 0,
             triggering_modes: 0,
             announced_costs: Default::default(),

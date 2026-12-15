@@ -977,6 +977,7 @@ class PlayerTurnHistory:
     mana_spent_casting: int
     life_gained: int
     creatures_died: int
+    nontoken_creatures_died: int
     permanents_left: int
     nonland_permanents_left: int
     warped_this_turn: bool
@@ -1233,6 +1234,7 @@ class Permanent:
     is_granted_land: bool
     blocking: int | None
     hexproof_from: list[str]
+    cant_be_targeted_by: list[str]
     landwalk: list[str]
     protection_from: list[str]
     abilities_lost: bool

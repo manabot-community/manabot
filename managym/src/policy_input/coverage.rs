@@ -369,6 +369,7 @@ coverage!(PERMANENT, PermanentData {
     remaining_activations => Derived("remaining_activated_abilities programs"),
     granted_mana_activations => Derived("granted_mana_abilities programs"),
     hexproof_from => Program,
+    cant_be_targeted_by => Program,
     protection_from => Program,
     landwalk => Program,
     face_down => Column("face_down"),

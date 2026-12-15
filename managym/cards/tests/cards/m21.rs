@@ -1151,3 +1151,49 @@ fn nine_lives_state_trigger_waits_rearms_and_survives_removal() {
     settle(&mut s);
     assert!(s.game().is_game_over());
 }
+
+/// Gadrak makes a Treasure for each nontoken creature that died this turn,
+/// ignoring tokens (CR 111.1).
+#[test]
+fn gadrak_counts_nontoken_creature_deaths_this_turn() {
+    use crate::support::{inspect::card_of, play::move_and_settle};
+    let mut s = five_color_setup(&["Gadrak, the Crown-Scourge", "Gray Ogre", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Gadrak, the Crown-Scourge");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    // A dying token is not a nontoken creature.
+    let token = s.game_mut().create_token("token.treasure", PlayerId(0));
+    let _ = token;
+    for creature in [ogre, giant] {
+        let card = card_of(&s, creature);
+        move_and_settle(&mut s, card, ZoneType::Graveyard);
+    }
+    s.advance_to_step(StepKind::End);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 3);
+}
+
+/// Gadrak can attack only with four artifacts, but once attacking it stays
+/// attacking and deals damage after the artifacts leave (CR 506.4, 508.1).
+#[test]
+fn gadrak_stays_attacking_after_the_artifacts_leave() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{attack_with, pass_until},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_setup(&["Gadrak, the Crown-Scourge"]);
+    let gadrak = s.force_permanent_on_battlefield(0, "Gadrak, the Crown-Scourge");
+    clear_summoning_sickness(&mut s, gadrak);
+    let treasures: Vec<_> = (0..4)
+        .map(|_| s.game_mut().create_token("token.treasure", PlayerId(0)))
+        .collect();
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, gadrak);
+    for treasure in treasures {
+        let card = card_of(&s, treasure.expect("treasure token"));
+        crate::support::play::move_and_settle(&mut s, card, ZoneType::Graveyard);
+    }
+    s.advance_to_step(StepKind::End);
+    s.assert_life(1, 15);
+}

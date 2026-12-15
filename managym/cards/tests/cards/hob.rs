@@ -12449,3 +12449,35 @@ fn down_down_to_goblin_town_discards_a_nonland_then_amasses_then_drains() {
         );
     }
 }
+
+/// Geist of Saint Traft's Angel enters attacking without paying an attack
+/// tax: Dáin's {1} applies only to the declaration (CR 508.1h), so Geist's
+/// declaration pays once and the token is never declared (CR 508.4).
+#[test]
+fn attack_tax_covers_the_declaration_not_geists_angel_entering_attacking() {
+    use crate::support::game::five_color_unfunded_setup;
+
+    let mut s = five_color_unfunded_setup(&[
+        "Dáin, Lord of the Iron Hills",
+        "Geist of Saint Traft",
+        "Plains",
+    ]);
+    s.force_permanent_on_battlefield(1, "Dáin, Lord of the Iron Hills");
+    s.game_mut().state.players[1].enduring_story = true;
+    let geist = attack_tax::attacker(&mut s, "Geist of Saint Traft");
+    let plains = s.force_permanent_on_battlefield(0, "Plains");
+    attack_tax::to_declaration(&mut s);
+    attack_tax::declare(&mut s, attack_tax::PLAYER);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    s.step_action(0);
+    assert!(
+        crate::support::inspect::tapped(&s, plains),
+        "the tax tapped the only Plains"
+    );
+    crate::support::play::settle(&mut s);
+    let angels = s.battlefield_permanents_named(0, "Angel Token");
+    assert_eq!(angels.len(), 1);
+    let attackers = attack_tax::attackers(&s);
+    assert!(attackers.contains(&geist) && attackers.contains(&angels[0]));
+    assert_eq!(attackers.len(), 2);
+}

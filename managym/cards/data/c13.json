@@ -46,5 +46,18 @@
       }
     ],
     "text_box": "If one or more tokens would be created, twice that many of those tokens are created instead.\nIf one or more +1/+1 counters would be put on a creature, twice that many +1/+1 counters are put on that creature instead."
+  },
+  {
+    "key": "c13.true_name_nemesis",
+    "scryfall_id": "e8c81cf6-e204-4fea-aaa1-4277366b31c7",
+    "name": "True-Name Nemesis",
+    "mana_cost": "{1}{U}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Rogue"],
+    "power": 3,
+    "toughness": 1,
+    "statics": [{"Protection": "ChosenPlayer"}],
+    "replacement_effects": [{"replace": "AsEntersChoose", "kind": "Player"}],
+    "text_box": "As this creature enters, choose a player.\nThis creature has protection from the chosen player."
   }
 ]

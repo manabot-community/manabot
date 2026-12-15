@@ -407,6 +407,50 @@
     "text_box": "Destroy target artifact, enchantment, or planeswalker."
   },
   {
+    "key": "stx.galazeth_prismari",
+    "scryfall_id": "06c9158c-064b-4d12-b860-d2c1450d1897",
+    "name": "Galazeth Prismari",
+    "mana_cost": "{2}{U}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elder", "Dragon"],
+    "power": 3,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Artifact"}}
+        },
+        "modifications": [
+          {
+            "GrantActivated": {
+              "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+              "mana_cost": "{0}",
+              "effects": [
+                {
+                  "effect": "AddOneColorManaValue",
+                  "amount": 1,
+                  "restriction": {"Only": [{"Spell": {"card_types_any": ["Instant", "Sorcery"]}}]}
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Flying\nWhen Galazeth Prismari enters, create a Treasure token.\nArtifacts you control have \"{T}: Add one mana of any color. Spend this mana only to cast an instant or sorcery spell.\""
+  },
+  {
     "key": "stx.gnarled_professor",
     "scryfall_id": "a32338e8-1f6a-49b9-bd93-26578adab6b3",
     "name": "Gnarled Professor",

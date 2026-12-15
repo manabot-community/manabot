@@ -21,6 +21,53 @@
     "text_box": "Whenever you gain life, put a +1/+1 counter on this creature."
   },
   {
+    "key": "m11.autumns_veil",
+    "scryfall_id": "7e354ce5-b4c1-4a9c-99d1-7624301b594b",
+    "name": "Autumn's Veil",
+    "mana_cost": "{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": {
+          "GrantStatic": {
+            "static": "SpellsCantBeCountered",
+            "by_spells": {"colors_any": ["Blue", "Black"]}
+          }
+        },
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": {
+          "GrantStatic": {
+            "static": "CantBeTargetedBy",
+            "quality": {"Color": "Blue"},
+            "spells_only": true,
+            "permanents": {"card_type": "Creature"}
+          }
+        },
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": {
+          "GrantStatic": {
+            "static": "CantBeTargetedBy",
+            "quality": {"Color": "Black"},
+            "spells_only": true,
+            "permanents": {"card_type": "Creature"}
+          }
+        },
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Spells you control can't be countered by blue or black spells this turn, and creatures you control can't be the targets of blue or black spells this turn."
+  },
+  {
     "key": "m11.diminish",
     "scryfall_id": "298a8e4c-2bcf-4302-bef8-f126fe865f08",
     "name": "Diminish",
@@ -135,6 +182,54 @@
     ],
     "mana_abilities": [{"mana": "{C}"}],
     "text_box": "{T}: Add {C}.\n{4}, {T}: Exile target attacking creature an opponent controls. At the beginning of the next end step, return it to the battlefield tapped under its owner's control."
+  },
+  {
+    "key": "m11.phylactery_lich",
+    "scryfall_id": "9d088983-92c1-4f4d-8abf-dd20347495b5",
+    "name": "Phylactery Lich",
+    "mana_cost": "{B}{B}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Zombie"],
+    "power": 5,
+    "toughness": 5,
+    "keywords": ["indestructible"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "State": {
+              "if": "Compare",
+              "left": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "with_counter": "phylactery"
+                  }
+                }
+              },
+              "op": "Eq",
+              "right": 0
+            }
+          },
+          "program": [{"effect": "Sacrifice", "what": "This"}]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "AsEntersPutCounter",
+        "on": {
+          "zones": ["Battlefield"],
+          "whose": {"controlled_by": "You"},
+          "card_type": "Artifact"
+        },
+        "kind": "phylactery"
+      }
+    ],
+    "text_box": "Indestructible\nAs this creature enters, put a phylactery counter on an artifact you control.\nWhen you control no permanents with phylactery counters on them, sacrifice this creature."
   },
   {
     "key": "m11.preordain",

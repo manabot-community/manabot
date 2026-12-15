@@ -151,6 +151,68 @@
     "text_box": "As this land enters, choose a creature type.\n{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a creature spell of the chosen type or activate an ability of a creature source of the chosen type."
   },
   {
+    "key": "neo.the_wandering_emperor",
+    "scryfall_id": "fab2d8a9-ab4c-4225-a570-22636293c17d",
+    "name": "The Wandering Emperor",
+    "mana_cost": "{2}{W}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "loyalty": 3,
+    "keywords": ["flash"],
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "max": 1},
+            "effects": [
+              {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1},
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"AddKeywords": ["first_strike"]},
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -1}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "CreateToken", "token": "token.samurai_2_2_w_vigilance", "count": 1}
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -2}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "tapped": true, "card_type": "Creature"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [{"effect": "Move", "what": "Target", "to": "Exile"}]
+          },
+          {"effect": "GainLife", "amount": 2}
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayerHas",
+        "modification": {"LoyaltyAtInstantSpeed": {"source_relation": "This"}},
+        "condition": {"if": "SourceMatches", "entered_this_turn": true}
+      }
+    ],
+    "text_box": "Flash\nAs long as The Wandering Emperor entered this turn, you may activate her loyalty abilities any time you could cast an instant.\n+1: Put a +1/+1 counter on up to one target creature. It gains first strike until end of turn.\n−1: Create a 2/2 white Samurai creature token with vigilance.\n−2: Exile target tapped creature. You gain 2 life."
+  },
+  {
     "key": "neo.uncharted_haven",
     "scryfall_id": "1d4ad89a-3a00-4bf4-a357-4a8a089d4a82",
     "name": "Uncharted Haven",

@@ -148,6 +148,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         StaticAbility::Continuous(_)
         | StaticAbility::HexproofFrom(_)
         | StaticAbility::AbilitiesCantTarget(_)
+        | StaticAbility::CantBeTargetedBy { .. }
         | StaticAbility::Protection(_)
         | StaticAbility::Landwalk(_)
         | StaticAbility::PlayerHas { .. }
@@ -280,6 +281,8 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
         ReplacementEffect::EntersPrepared
         | ReplacementEffect::AsEntersChoose { .. }
         | ReplacementEffect::AsEntersMove { .. }
+        | ReplacementEffect::AsEntersPutCounter { .. }
+        | ReplacementEffect::EnterOrZone { .. }
         | ReplacementEffect::EntersTapped {
             on: EntryScope::This,
         }
@@ -302,6 +305,7 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
             ..
         } => FunctionZones::EnteringBattlefield,
         ReplacementEffect::ExileIfWouldDie { .. }
+        | ReplacementEffect::EnterZoneInstead { .. }
         | ReplacementEffect::GraveyardInstead {
             what: GraveyardMover::ThisPermanent | GraveyardMover::Matching { .. },
             ..

@@ -126,7 +126,7 @@ pub(crate) struct TargetingSource {
     types: u16,
     subtypes: SubtypeSet,
     /// The source is an ability, not a spell (CR 115.9, 113.3).
-    from_ability: bool,
+    pub(super) from_ability: bool,
 }
 
 #[inline]
@@ -182,6 +182,8 @@ impl TargetingSource {
     pub(super) fn is_warded_off_by(&self, ability: &StaticAbility, protected: PlayerId) -> bool {
         ability.protects_from(|quality| match quality {
             SourceQuality::Opponents => self.controller != protected,
+            SourceQuality::Player(player) => self.controller == player,
+            SourceQuality::OpponentsOf(player) => self.controller != player,
             quality => self.matches(quality),
         })
     }
@@ -205,10 +207,13 @@ pub(crate) fn matches_source_quality(
 ) -> bool {
     match quality {
         SourceQuality::Everything => true,
-        SourceQuality::ChosenColor => false,
+        SourceQuality::ChosenColor | SourceQuality::ChosenPlayer => false,
         // A relation between controllers, never a characteristic.
-        SourceQuality::Opponents => false,
+        SourceQuality::Opponents | SourceQuality::Player(_) | SourceQuality::OpponentsOf(_) => {
+            false
+        }
         SourceQuality::Monocolored => colors.count_ones() == 1,
+        SourceQuality::NotColor(color) => colors & color.bit() == 0,
         SourceQuality::Color(Color::Colorless) => colors == 0,
         SourceQuality::Color(color) => colors & color.bit() != 0,
         SourceQuality::CardType(kind) => has_type(kind),
@@ -1772,7 +1777,7 @@ impl Game {
         let mut exiled = Vec::new();
         let events: Vec<_> = spells
             .into_iter()
-            .filter(|object| self.spell_can_be_countered(*object))
+            .filter(|object| self.spell_can_be_countered(*object, by))
             .map(|object| {
                 let to = if exile(object) {
                     exiled.push(object);
@@ -1786,7 +1791,7 @@ impl Game {
         self.event_batch(EventBinding::Countered { by, exiled }, events)
     }
 
-    fn spell_can_be_countered(&self, object: ObjectId) -> bool {
+    fn spell_can_be_countered(&self, object: ObjectId, by: Option<ObjectId>) -> bool {
         let Some(spell) = self.spell_on_stack(object) else {
             return false;
         };
@@ -1807,17 +1812,28 @@ impl Game {
         }
         // "Spells you control can't be countered this turn" is a player's
         // granted static, so it covers spells cast afterwards too.
+        // "Can't be countered by [spells]" only protects against a countering
+        // spell (CR 701.6a); an ability from the same source still counters.
+        let protects = |protection: &managym_state::card::UncounterableSpells, asker: Asker<'_>| {
+            self.object_matches_predicate(object, &protection.predicate, asker)
+                && protection.by_spells.as_ref().is_none_or(|by_spells| {
+                    by.is_some_and(|source| {
+                        self.spell_on_stack(source).is_some()
+                            && self.object_matches_predicate(source, by_spells, Asker::Rules)
+                    })
+                })
+        };
         let granted = self.player_effects(spell.controller).any(|effect| {
             matches!(&effect.modification, Modification::GrantStatic(ability)
                 if matches!(&**ability, StaticAbility::SpellsCantBeCountered(protection)
                     if protection.who.includes(spell.controller, spell.controller)
-                        && self.object_matches_predicate(object, &protection.predicate, Asker::Rules)))
+                        && protects(protection, Asker::Rules)))
         });
         !granted
             && !self.has_functioning_static(None, |source, ability| {
                 matches!(ability, StaticAbility::SpellsCantBeCountered(protection)
                     if protection.who.includes(source.controller, spell.controller)
-                        && self.object_matches_predicate(object, &protection.predicate, Asker::Source(source.object)))
+                        && protects(protection, Asker::Source(source.object)))
             })
     }
 
@@ -2065,6 +2081,7 @@ impl Game {
             spent: occurrence.spent,
             context: occurrence.context,
             triggering_player: occurrence.player,
+            attacked: occurrence.attacked,
             ability_key,
             ability_face: ability_key.and(triggered.source_definition_id),
             acquired: occurrence.acquired,
@@ -2854,6 +2871,29 @@ impl Game {
             ObjectSelector::Union(members) => {
                 return select_union(members, |member| self.resolve_affected(member, frame));
             }
+            // CR 120.3: the permanent or player the triggering damage hit.
+            ObjectSelector::TriggeringDamageRecipient => {
+                return self
+                    .select(what, frame)
+                    .into_iter()
+                    .filter(|&object| self.lookup_current_permanent(object).is_ok())
+                    .map(Affected::Object)
+                    .chain(frame.triggering_player.map(Affected::Player))
+                    .collect();
+            }
+            ObjectSelector::AttackedDefender => {
+                return match frame.attacked {
+                    Some(crate::state::game_object::AttackTarget::Player(player)) => {
+                        vec![Affected::Player(player)]
+                    }
+                    Some(crate::state::game_object::AttackTarget::Permanent(object))
+                        if self.lookup_current_permanent(object).is_ok() =>
+                    {
+                        vec![Affected::Object(object)]
+                    }
+                    _ => Vec::new(),
+                };
+            }
             _ => {}
         }
         if let Some(slots) = frame.slots(what) {
@@ -3042,7 +3082,7 @@ impl Game {
                 if affected.is_empty() {
                     return None;
                 }
-                let modification = match (modification, frame.chosen_value.as_deref()) {
+                let mut modification = match (modification, frame.chosen_value.as_deref()) {
                     (Modification::Replacement(effect), _)
                         if matches!(
                             **effect,
@@ -3128,6 +3168,22 @@ impl Game {
                         modification.resolve(|value| self.effect_value(value, frame))
                     }
                 };
+                if let Modification::GrantStatic(ability) = &mut modification {
+                    match ability.as_mut() {
+                        StaticAbility::Protection(quality @ SourceQuality::ChosenColor) => {
+                            let Some(ValueChoice::Color(color)) = frame.chosen_value.as_deref()
+                            else {
+                                return None;
+                            };
+                            *quality = SourceQuality::Color(*color);
+                        }
+                        StaticAbility::CantBeTargetedBy {
+                            quality: quality @ SourceQuality::Opponents,
+                            ..
+                        } => *quality = SourceQuality::OpponentsOf(frame.controller),
+                        _ => {}
+                    }
+                }
                 self.apply_continuous_in_frame(frame, affected, modification, *duration);
                 None
             }
@@ -5260,9 +5316,7 @@ impl Game {
                             }
                             if let Some(countered) = self.counter_ability(ability, by) {
                                 if let Some(source) = countered.source_object() {
-                                    if self.lookup_current_permanent(source).is_ok()
-                                        && !frame.countered_ability_sources.contains(&source)
-                                    {
+                                    if !frame.countered_ability_sources.contains(&source) {
                                         frame.countered_ability_sources.push(source);
                                     }
                                 }
@@ -6991,7 +7045,7 @@ impl Game {
                 .referred_as(*how)
                 .filter_map(|object| self.paid_appearance(object, *how))
                 .collect(),
-            ObjectSelector::Remembered => frame
+            ObjectSelector::Remembered | ObjectSelector::TriggeringDamageRecipient => frame
                 .remembered
                 .iter()
                 .map(|binding| binding.object)
@@ -7069,6 +7123,7 @@ impl Game {
                     .collect()
             }
             ObjectSelector::Players(_)
+            | ObjectSelector::AttackedDefender
             | ObjectSelector::NextSpellYouCast
             | ObjectSelector::NextSpellOfType(_)
             | ObjectSelector::Affected => Vec::new(),
@@ -7508,11 +7563,30 @@ impl Game {
                         let view = board.view(id);
                         let opposing = permanent.controller != controller;
                         let disallowed = view.keywords.has(Keyword::Shroud)
+                            || self.player_permanent_shielded_from_spell(
+                                permanent.controller,
+                                id,
+                                source,
+                                board,
+                            )
                             || (opposing && view.keywords.has(Keyword::Hexproof))
                             || view.static_abilities.iter().any(|ability| match ability {
                                 StaticAbility::HexproofFrom(q) => opposing && source.matches(*q),
                                 StaticAbility::AbilitiesCantTarget(q) => {
                                     opposing && source.from_ability && source.matches(*q)
+                                }
+                                StaticAbility::CantBeTargetedBy {
+                                    quality,
+                                    opponents_only,
+                                    spells_only,
+                                    permanents: None,
+                                } => {
+                                    (!*opponents_only || opposing)
+                                        && !(*spells_only && source.from_ability)
+                                        && source.is_warded_off_by(
+                                            &StaticAbility::Protection(*quality),
+                                            permanent.controller,
+                                        )
                                 }
                                 _ => source.is_warded_off_by(ability, permanent.controller),
                             });
@@ -7551,6 +7625,10 @@ impl Game {
                             }
                             _ => false,
                         })
+                    })
+                }) && spec.targets_player.is_none_or(|actor| {
+                    spell.answers.chosen.iter().any(|target| {
+                        matches!(*target, Target::Player(p) if actor.includes(controller, p))
                     })
                 }) && spec
                     .spell_predicates(

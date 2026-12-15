@@ -67,6 +67,44 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
                 quality.wire_name()
             )
         }
+        StaticAbility::CantBeTargetedBy {
+            quality,
+            opponents_only,
+            spells_only,
+            permanents,
+        } => {
+            let what = if *spells_only {
+                "spells"
+            } else {
+                "spells or abilities"
+            };
+            let subject = match permanents {
+                Some(scope) => {
+                    let text = format!(
+                        "{} you control",
+                        crate::agent::ability_description::predicate_description(
+                            scope,
+                            "permanents"
+                        )
+                    );
+                    let mut chars = text.chars();
+                    chars.next().map_or(text.clone(), |first| {
+                        first.to_uppercase().chain(chars).collect()
+                    })
+                }
+                None => "This permanent".to_string(),
+            };
+            let sources = match quality {
+                SourceQuality::Opponents | SourceQuality::OpponentsOf(_) => {
+                    "sources your opponents control".to_string()
+                }
+                quality if *opponents_only => {
+                    format!("{} sources your opponents control", quality.wire_name())
+                }
+                quality => format!("{} sources", quality.wire_name()),
+            };
+            format!("{subject} can't be the target of {what} from {sources}")
+        }
         StaticAbility::Protection(quality) => {
             format!("Protection from {}", protection_quality(*quality))
         }

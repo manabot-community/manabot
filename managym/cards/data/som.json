@@ -200,6 +200,72 @@
     "text_box": "Imprint — Whenever a nontoken creature dies, you may exile that card. If you do, return each other card exiled with this artifact to its owner's graveyard.\n{3}, {T}: Create a token that's a copy of a card exiled with this artifact. It gains haste. Exile it at the beginning of the next end step."
   },
   {
+    "key": "som.myr_battlesphere",
+    "scryfall_id": "b0ae94ed-7314-470b-baba-f2f58bbc894a",
+    "name": "Myr Battlesphere",
+    "mana_cost": "{7}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Myr", "Construct"],
+    "power": 4,
+    "toughness": 7,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.myr_1_1", "count": 4}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "untapped": true,
+                  "subtype": "Myr"
+                }
+              },
+              "max": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "untapped": true,
+                    "subtype": "Myr"
+                  }
+                }
+              },
+              "effects": [
+                {"effect": "Tap", "what": "Selected"},
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "This",
+                  "modification": {
+                    "ModifyPt": {"power": {"value": "Objects", "of": "Selected"}, "toughness": 0}
+                  },
+                  "duration": "EndOfTurn"
+                },
+                {
+                  "effect": "DealDamage",
+                  "amount": {"value": "Objects", "of": "Selected"},
+                  "what": "AttackedDefender"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, create four 1/1 colorless Myr artifact creature tokens.\nWhenever this creature attacks, you may tap X untapped Myr you control. If you do, this creature gets +X/+0 until end of turn and deals X damage to the player or planeswalker it's attacking."
+  },
+  {
     "key": "som.painful_quandary",
     "scryfall_id": "fecf3dae-1a0c-4cf3-b9bd-ec2ad6acaa1b",
     "notes": ["That player chooses: discard a card, or lose 5 life."],

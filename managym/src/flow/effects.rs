@@ -616,6 +616,35 @@ impl Game {
 
     /// Whether a granted "hexproof from [quality]" shields `player` from
     /// this source (CR 702.11d). The caller asks only for opponents' sources.
+    /// CR 115.9, 611.2c: whether a spell matching `source` can't target the
+    /// creatures `player` controls now. Held by the player, so a creature
+    /// that enters or changes hands after the effect began is judged by its
+    /// controller at casting.
+    pub(super) fn player_permanent_shielded_from_spell(
+        &self,
+        player: PlayerId,
+        permanent: PermanentId,
+        source: &TargetingSource,
+        board: &super::statics::LayerBoard,
+    ) -> bool {
+        !source.from_ability
+            && self.player_effects(player).any(|effect| {
+                matches!(&effect.modification, Modification::GrantStatic(ability)
+                if matches!(&**ability, StaticAbility::CantBeTargetedBy {
+                    quality,
+                    spells_only: true,
+                    permanents: Some(scope),
+                    ..
+                } if source.matches(*quality)
+                    && self.permanent_matches_predicate_on_board(
+                        permanent,
+                        scope,
+                        super::statics::Asker::SourceNotKept,
+                        board,
+                    )))
+            })
+    }
+
     pub(super) fn player_hexproof_from(&self, player: PlayerId, source: &TargetingSource) -> bool {
         self.player_effects(player).any(|effect| {
             matches!(&effect.modification, Modification::GrantStatic(ability)
@@ -685,6 +714,25 @@ impl Game {
             .iter()
             .filter(|rule| &rule.modification == modification && rule.applies(self))
             .count()
+    }
+
+    /// Whether a functioning static lets `player` activate `source`'s loyalty
+    /// abilities at instant speed, asked from that static's own source (The
+    /// Wandering Emperor's "her loyalty abilities").
+    pub(super) fn static_loyalty_at_instant_speed(
+        &self,
+        player: PlayerId,
+        source: PermanentId,
+    ) -> bool {
+        if self.with_layer_board(|board| board.player_modifications[player.0].is_empty()) {
+            return false;
+        }
+        let board = self.layer_board();
+        board.player_modifications[player.0].iter().any(|rule| {
+            matches!(&rule.modification, Modification::LoyaltyAtInstantSpeed(predicate)
+                if rule.applies(self)
+                    && self.permanent_matches_predicate(source, predicate, super::statics::Asker::Source(rule.source)))
+        })
     }
 
     pub(super) fn life_budget(&self, player: PlayerId) -> super::mana::CostBudget {

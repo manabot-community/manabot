@@ -1,0 +1,29 @@
+[
+  {
+    "key": "40k.ghyrson_starn_kelermorph",
+    "scryfall_id": "fa7349d9-c82f-4cf8-a852-92168d1f4966",
+    "name": "Ghyrson Starn, Kelermorph",
+    "mana_cost": "{1}{U}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Tyranid", "Human"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsDamage",
+            "source": {"Matching": {"whose": {"controlled_by": "You"}, "another": true}},
+            "to": "Any",
+            "min_amount": 1,
+            "max_amount": 1
+          },
+          "program": [{"effect": "DealDamage", "amount": 2, "what": "TriggeringDamageRecipient"}]
+        }
+      }
+    ],
+    "statics": [{"Ward": {"Mana": "{2}"}}],
+    "text_box": "Ward {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)\nThree Autostubs — Whenever another source you control deals exactly 1 damage to a permanent or player, Ghyrson Starn deals 2 damage to that permanent or player."
+  }
+]

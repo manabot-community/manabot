@@ -225,6 +225,10 @@ pub struct PlayerTurnHistory {
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     #[schemars(with = "u32")]
     pub creatures_died: u16,
+    /// The nontoken share of `creatures_died` (CR 111.1).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    #[schemars(with = "u32")]
+    pub nontoken_creatures_died: u16,
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     #[schemars(with = "u32")]
     pub permanents_left: u16,
@@ -335,6 +339,7 @@ impl PlayerTurnHistory {
                 u32::from(self.cards_from_library_to_graveyard)
             }
             TurnCount::CreaturesDied => u32::from(self.creatures_died),
+            TurnCount::NontokenCreaturesDied => u32::from(self.nontoken_creatures_died),
             TurnCount::CardsDrawn => self.cards_drawn,
             TurnCount::PermanentsSacrificed => u32::from(self.permanents_sacrificed),
             TurnCount::PlusOneCountersPutOnCreatures => self.plus_one_counters_put_on_creatures,

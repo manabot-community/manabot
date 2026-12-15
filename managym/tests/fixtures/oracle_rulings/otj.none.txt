@@ -1,1 +1,2 @@
+otj.stoic_sphinx
 otj.treasure_dredger

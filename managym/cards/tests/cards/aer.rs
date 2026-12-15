@@ -968,3 +968,146 @@ fn improvise_cannot_pay_a_colorless_symbol_after_paying_the_generic_cost() {
     assert!(tapped(&s, wastes));
     assert!(!tapped(&s, spare));
 }
+
+/// Tezzeret's Touch returns the enchanted artifact to its owner's hand when it
+/// is put into a graveyard.
+#[test]
+fn tezzerets_touch_returns_the_enchanted_artifact_to_its_owners_hand() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup, move_card, move_to_hand},
+        inspect::{card_of, zone_of},
+        play::{cast_card, resolve_everything, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&["Tezzeret's Touch", "Sol Ring"]);
+    let ring = enter_battlefield(&mut s, "Sol Ring");
+    let spell = move_to_hand(&mut s, "Tezzeret's Touch");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    let card = card_of(&s, ring);
+    assert_eq!(s.game().characteristics(ring).pt(), (5, 5));
+    move_card(&mut s, card, ZoneType::Graveyard);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
+}
+
+/// An artifact creature enchanted by Tezzeret's Touch becomes 5/5 instead of
+/// its normal size (CR 613.4b); counters still apply on top.
+#[test]
+fn tezzerets_touch_overwrites_an_artifact_creatures_base_size() {
+    use crate::support::{
+        game::{enter_battlefield, move_to_hand},
+        play::{cast_card, resolve_everything, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&["Tezzeret's Touch", "Walking Ballista"]);
+    let ballista = enter_battlefield(&mut s, "Walking Ballista");
+    set_counters(&mut s, ballista, CounterKind::PlusOnePlusOne, 1);
+    assert_eq!(s.game().characteristics(ballista).pt(), (1, 1));
+    let spell = move_to_hand(&mut s, "Tezzeret's Touch");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(ballista)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(s.game().characteristics(ballista).pt(), (6, 6));
+    set_counters(&mut s, ballista, CounterKind::PlusOnePlusOne, 3);
+    assert_eq!(s.game().characteristics(ballista).pt(), (8, 8));
+}
+
+/// Tezzeret's Touch ruling 2017-02-09: an Equipment it enchants becomes a
+/// creature, so it becomes unattached (CR 301.5c) and cannot be re-equipped.
+#[test]
+fn tezzerets_touch_unattaches_an_equipment_that_becomes_a_creature() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::permanent,
+        play::{cast_card, equip_hammer, resolve_everything, spend_colorless},
+    };
+
+    let mut s = crate::support::game::five_color_unfunded_setup(&[
+        "Tezzeret's Touch",
+        "Colossus Hammer",
+        "Gray Ogre",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let hammer = s.force_permanent_on_battlefield(0, "Colossus Hammer");
+    equip_hammer(&mut s, hammer, ogre);
+    assert!(permanent(&s, hammer).attached_to.is_some());
+    s.set_player_mana_pool(0, "3UB");
+    let spell = move_to_hand(&mut s, "Tezzeret's Touch");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(hammer)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert!(permanent(&s, hammer).attached_to.is_none());
+}
+
+/// Tezzeret's Touch ruling 2017-02-09: a Vehicle it enchants is already a 5/5
+/// creature, and crewing it does not change that size (CR 613.4b).
+#[test]
+fn tezzerets_touch_on_a_vehicle_keeps_five_by_five_through_crew() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::{card_of, tapped},
+        play::{activate, cast_card, resolve_everything, select_card, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&["Tezzeret's Touch", "Smuggler's Copter", "Gray Ogre"]);
+    let copter = s.force_permanent_on_battlefield(0, "Smuggler's Copter");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(!s.game().characteristics(copter).is_creature());
+    let spell = move_to_hand(&mut s, "Tezzeret's Touch");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(copter)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert!(s.game().characteristics(copter).is_creature());
+    assert_eq!(s.game().characteristics(copter).pt(), (5, 5));
+    activate(&mut s, copter, 0);
+    let ogre_card = card_of(&s, ogre);
+    select_card(&mut s, ogre_card);
+    resolve_everything(&mut s);
+    assert!(tapped(&s, ogre));
+    assert!(s.game().characteristics(copter).is_creature());
+    assert_eq!(s.game().characteristics(copter).pt(), (5, 5));
+}
+
+/// Tezzeret's Touch ruling 2017-02-09: when the Aura leaves, an artifact that
+/// is attacking and is not otherwise a creature is removed from combat
+/// (CR 506.4).
+#[test]
+fn tezzerets_touch_leaving_removes_its_artifact_from_combat() {
+    use crate::support::{
+        game::{clear_summoning_sickness, move_card, move_to_hand},
+        inspect::{card_of, permanent_named},
+        play::{attack_with, cast_card, resolve_everything, spend_colorless},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Tezzeret's Touch", "Sol Ring"]);
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    clear_summoning_sickness(&mut s, ring);
+    let spell = move_to_hand(&mut s, "Tezzeret's Touch");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ring);
+    assert!(s
+        .game()
+        .state
+        .combat
+        .as_ref()
+        .unwrap()
+        .attackers()
+        .any(|a| a == ring));
+    let touch = card_of(&s, permanent_named(&s, "Tezzeret's Touch"));
+    move_card(&mut s, touch, ZoneType::Graveyard);
+    s.pass_priority();
+    assert!(!s.game().characteristics(ring).is_creature());
+    let combat = s.game().state.combat.as_ref();
+    assert!(combat.is_none_or(|c| !c.attackers().any(|a| a == ring)));
+}

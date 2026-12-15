@@ -1,15 +1,19 @@
 //! Entry choices of the Kamigawa: Neon Dynasty lands.
 
 use crate::support::{
-    game::{five_color_setup, move_to_hand, set_counters, Scenario},
-    inspect::{card_of, permanent_named},
-    play::{activate, castable, choose, choose_entry_value, choose_mode},
+    game::{
+        enter_battlefield, five_color_setup, move_to_hand, put_onto_battlefield, set_counters,
+        Scenario,
+    },
+    inspect::{card_of, counters_of, permanent_named},
+    play::{activate, castable, choose, choose_entry_value, choose_mode, offers_ability, settle},
 };
 use managym::{
     agent::action::Action,
+    flow::turn::StepKind,
     state::{
         card::{CardType, CardTypes},
-        game_object::ObjectId,
+        game_object::{ObjectId, Target},
         mana::{Mana, SpendingContext, SpendingObject},
         permanent::CounterKind,
         zone::ZoneType,
@@ -390,4 +394,93 @@ fn atsushi_dies_into_three_treasures_or_a_two_card_play_window() {
             assert_eq!(s.zone_size(0, ZoneType::Exile), exiled_before + 2);
         }
     }
+}
+
+const EMPEROR: &str = "The Wandering Emperor";
+const JACE: &str = "The Theorist, Jace Beleren";
+
+// Ruling 2022-02-18: she may be activated at instant speed only the turn
+// she entered, and each planeswalker still activates once per turn
+// (CR 606.3). The grant is hers alone ("her loyalty abilities").
+#[test]
+fn wandering_emperor_instant_speed_loyalty_on_entry_turn_once_per_turn() {
+    let mut s = five_color_setup(&[EMPEROR, JACE]);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.pass_priority();
+    let emperor = enter_battlefield(&mut s, EMPEROR);
+    let jace = enter_battlefield(&mut s, JACE);
+    // The -2 needs a tapped creature to target.
+    for index in 0..2 {
+        assert!(offers_ability(&mut s, emperor, index), "ability {index}");
+    }
+    assert!(!offers_ability(&mut s, jace, 1));
+    activate(&mut s, emperor, 1);
+    assert_eq!(counters_of(&s, emperor, CounterKind::Loyalty), 2);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Samurai Token").len(), 1);
+    for index in 0..3 {
+        assert!(!offers_ability(&mut s, emperor, index));
+    }
+}
+
+// CR 606.3 plus the printed condition: after the entry turn she is
+// sorcery-speed again.
+#[test]
+fn wandering_emperor_sorcery_speed_on_later_turns() {
+    let mut s = five_color_setup(&[EMPEROR]);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.pass_priority();
+    let emperor = enter_battlefield(&mut s, EMPEROR);
+    assert!(offers_ability(&mut s, emperor, 0));
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(offers_ability(&mut s, emperor, 0));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.pass_priority();
+    for index in 0..3 {
+        assert!(!offers_ability(&mut s, emperor, index));
+    }
+}
+
+// She exiles only a tapped creature; you gain 2 life and its controller
+// gains none.
+#[test]
+fn wandering_emperor_minus_two_exiles_a_tapped_creature_and_gains_two_life() {
+    let mut s = five_color_setup(&[EMPEROR, "Gray Ogre"]);
+    let ogre = put_onto_battlefield(&mut s, 1, "Gray Ogre");
+    let emperor = enter_battlefield(&mut s, EMPEROR);
+    assert!(!offers_ability(&mut s, emperor, 2), "no tapped creature");
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+    let (mine, theirs) = (s.life(0), s.life(1));
+    activate(&mut s, emperor, 2);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none());
+    assert_eq!((s.life(0), s.life(1)), (mine + 2, theirs));
+}
+
+// "Up to one target creature": the +1 resolves with no target, and with
+// one it gets a +1/+1 counter and first strike until end of turn.
+#[test]
+fn wandering_emperor_plus_one_allows_zero_targets_or_buffs_one() {
+    let mut s = five_color_setup(&[EMPEROR, "Gray Ogre"]);
+    let ogre = put_onto_battlefield(&mut s, 1, "Gray Ogre");
+    let emperor = enter_battlefield(&mut s, EMPEROR);
+    activate(&mut s, emperor, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+    assert!(s
+        .game()
+        .characteristics(ogre)
+        .keywords
+        .has(managym::state::card::Keyword::FirstStrike));
+    assert_eq!(counters_of(&s, emperor, CounterKind::Loyalty), 4);
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    activate(&mut s, emperor, 0);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, emperor, CounterKind::Loyalty), 5);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
 }

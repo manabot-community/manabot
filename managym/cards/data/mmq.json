@@ -182,5 +182,49 @@
     ],
     "mana_abilities": [{"mana": "{C}"}],
     "text_box": "{T}: Add {C}.\n{1}, {T}: Tap target land."
+  },
+  {
+    "key": "mmq.snuff_out",
+    "scryfall_id": "18a3cca1-e50e-49b6-9e1a-f86640e3b177",
+    "name": "Snuff Out",
+    "mana_cost": "{3}{B}",
+    "types": ["Instant"],
+    "alternative_costs": [
+      {
+        "Pay": {
+          "cost": {"Life": 4},
+          "condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Land",
+                  "subtype": "Swamp"
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 1
+          }
+        }
+      }
+    ],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "none_of": [{"colors_any": ["Black"]}],
+          "card_type": "Creature"
+        },
+        "cant_regenerate": true
+      }
+    ],
+    "text_box": "If you control a Swamp, you may pay 4 life rather than pay this spell's mana cost.\nDestroy target nonblack creature. It can't be regenerated."
   }
 ]

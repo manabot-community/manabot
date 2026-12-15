@@ -932,7 +932,7 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
                 ),
             }
         }
-        TriggerCondition::DealsDamage { kind, source, to, per, min_amount } => {
+        TriggerCondition::DealsDamage { kind, source, to, per, min_amount, max_amount } => {
             let kind = match kind {
                 DamageKind::Any => "",
                 DamageKind::Combat => "combat ",
@@ -952,9 +952,10 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
                     subject_description(recipient, attached)
                 }
             };
-            let kind = match min_amount {
-                Some(n) => format!("{n} or more {kind}"),
-                None => kind.to_string(),
+            let kind = match (min_amount, max_amount) {
+                (Some(n), Some(m)) if n == m => format!("exactly {n} {kind}"),
+                (Some(n), _) => format!("{n} or more {kind}"),
+                _ => kind.to_string(),
             };
             match per {
                 Per::Batch if matches!(source, TriggerSubject::This) => format!(
@@ -1322,6 +1323,13 @@ fn turn_history_at_least_text(
                 "+1/+1 counters on creatures"
             )
         ),
+        TurnCount::NontokenCreaturesDied => {
+            let creatures = amount("a nontoken creature", "nontoken creatures");
+            match who {
+                PlayerSelector::EachPlayer => format!("{creatures} died"),
+                _ => format!("{creatures} {subject} controlled died"),
+            }
+        }
         TurnCount::CreaturesDied => {
             let creatures = amount("a creature", "creatures");
             match who {
@@ -1871,6 +1879,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         attacking,
         attacking_you,
         tapped,
+        untapped,
         entered_this_turn,
         from_battlefield_this_turn,
         put_into_graveyard_this_turn,
@@ -1911,6 +1920,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     let mut terms = Vec::new();
     if *tapped {
         terms.push("tapped".into());
+    }
+    if *untapped {
+        terms.push("untapped".into());
     }
     if *equipped {
         terms.push("equipped".into());
@@ -2003,6 +2015,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
                 SourceRelation::ManaValueEqualsChosenNumber => {
                     "with mana value equal to the chosen number"
                 }
+                SourceRelation::ManaValueAtMostManaSpentToCast => {
+                    "with mana value less than or equal to the mana spent to cast this permanent"
+                }
                 SourceRelation::ManaValueAtMostSourcePower => {
                     "with mana value less than or equal to this permanent's power"
                 }
@@ -2015,6 +2030,8 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
                 SourceRelation::PowerLessThanSource => {
                     "with power less than this permanent's power"
                 }
+                SourceRelation::Other => "other than this permanent",
+                SourceRelation::This => "that is this permanent",
                 SourceRelation::NamesakeOfLegendaryYouControl => {
                     "with the same name as a legendary permanent you control"
                 }
@@ -2394,6 +2411,12 @@ fn target_description(spec: &TargetSpec) -> String {
                         whose_description(clause.whose, false)
                     )
                 });
+            let aimed = match spec.targets_player {
+                Some(Actor::You) => format!("{aimed} that targets you"),
+                Some(Actor::Opponent) => format!("{aimed} that targets an opponent"),
+                Some(Actor::AnyPlayer) => format!("{aimed} that targets a player"),
+                None => aimed,
+            };
             choices.push(format!("{spell}{whose}{aimed}{count}{origin}"));
         }
         if permanents {
@@ -2564,6 +2587,8 @@ fn describe_selector(
         }
         ObjectSelector::Triggering => format!("that {}", triggering.noun),
         ObjectSelector::TriggeringSpellTargets => "the creatures it targeted".into(),
+        ObjectSelector::TriggeringDamageRecipient => "that permanent or player".into(),
+        ObjectSelector::AttackedDefender => "the player or planeswalker it's attacking".into(),
         ObjectSelector::Stack { controller } => match controller {
             Actor::You => "all spells and abilities you control".into(),
             Actor::Opponent => "all spells and abilities your opponents control".into(),
@@ -3237,6 +3262,12 @@ fn turn_history_description(
         }
         TurnCount::CreaturesDied => format!(
             "the number of creatures that died under the control of {prefix}{player} {when}"
+        ),
+        TurnCount::NontokenCreaturesDied if this_turn_sum && *who == PlayerSelector::EachPlayer => {
+            "the number of nontoken creatures that died this turn".into()
+        }
+        TurnCount::NontokenCreaturesDied => format!(
+            "the number of nontoken creatures that died under the control of {prefix}{player} {when}"
         ),
         TurnCount::CardsFromLibraryToGraveyard => format!(
             "the number of cards put into the graveyard from the library of {prefix}{player} {when}"
@@ -5069,6 +5100,7 @@ pub(crate) fn activated_ability_description(ability: &ActivatedAbilityDefinition
         condition,
         once_only,
         once_each_turn,
+        any_player_may_activate,
         exhaust,
         power_up,
     } = restrictions;
@@ -5143,6 +5175,9 @@ pub(crate) fn activated_ability_description(ability: &ActivatedAbilityDefinition
     }
     if *once_each_turn {
         riders.push("Activate only once each turn".into());
+    }
+    if *any_player_may_activate {
+        riders.push("Any player may activate this ability".into());
     }
     for rider in riders {
         text.push_str(". ");
@@ -5816,6 +5851,7 @@ pub(crate) fn value_choice_description(kind: &ValueChoiceKind) -> String {
         ValueChoiceKind::NoncreatureCardType => "Choose a noncreature card type".into(),
         ValueChoiceKind::BasicLandType => "Choose a basic land type".into(),
         ValueChoiceKind::Opponent => "Choose an opponent".into(),
+        ValueChoiceKind::Player => "Choose a player".into(),
         ValueChoiceKind::Number { min, max } => format!("Choose a number from {min} to {max}"),
         ValueChoiceKind::LifeToPay => "Choose an amount of life to pay".into(),
         ValueChoiceKind::Parity => "Choose odd or even".into(),
@@ -5983,6 +6019,21 @@ mod tests {
              Draw a card. This ability costs {1} less to activate. X can't be 0. \
              This ability can't be copied. Activate only once each turn"
         );
+    }
+
+    #[test]
+    fn shared_activation_reads_as_any_player_may_activate() {
+        let ability = ActivatedAbilityDefinition {
+            mana_cost: ManaCost::parse("{2}"),
+            restrictions: ActivationRestrictions {
+                any_player_may_activate: true,
+                ..Default::default()
+            },
+            effects: vec![Effect::draw_cards(1.into())].into(),
+            ..Default::default()
+        };
+        assert!(activated_ability_description(&ability)
+            .ends_with("Any player may activate this ability"));
     }
 
     #[test]

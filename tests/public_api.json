@@ -2792,6 +2792,9 @@
           "cant_be_blocked_this_turn": {
             "kind": "attribute"
           },
+          "cant_be_targeted_by": {
+            "kind": "attribute"
+          },
           "characteristics": {
             "kind": "attribute"
           },
@@ -3224,6 +3227,9 @@
             "kind": "attribute"
           },
           "nonland_permanents_left": {
+            "kind": "attribute"
+          },
+          "nontoken_creatures_died": {
             "kind": "attribute"
           },
           "permanents_left": {

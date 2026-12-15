@@ -1117,6 +1117,12 @@ impl Game {
                 };
                 Some(match (&question.kind, scope.option(mode)?) {
                     (ValueChoiceKind::Opponent, NameOption::Name(_)) => "Choose opponent".into(),
+                    (ValueChoiceKind::Player, NameOption::Name(row)) => if row == 0 {
+                        "Choose yourself"
+                    } else {
+                        "Choose opponent"
+                    }
+                    .into(),
                     (ValueChoiceKind::Color, NameOption::Name(row)) => {
                         format!("Choose {:?}", Color::COLORS[row])
                     }
@@ -1693,18 +1699,29 @@ impl Game {
         floats: &mut Vec<Action>,
     ) {
         let limits = std::cell::LazyCell::new(|| self.activation_limits(player));
-        for permanent_id in self.iter_battlefield_permanents(player) {
+        // CR 602.2: offer the player's permanents first, then only abilities
+        // on opposing permanents that any player may activate.
+        let shared = board.shared_activations().iter().copied().filter(|&id| {
+            lock != ActivationLock::All
+                && !self.is_phased_out(id)
+                && self.state.permanents[id]
+                    .as_ref()
+                    .is_some_and(|p| p.controller != player)
+        });
+        for permanent_id in self.iter_battlefield_permanents(player).chain(shared) {
             let Some(permanent) = self.state.permanents[permanent_id].as_ref() else {
                 continue;
             };
-            if self
-                .turn_up_mana_costs(permanent.object)
-                .into_iter()
-                .any(|cost| {
-                    self.can_pay_mana_cost(player, cost)
-                        || self.offers_life_for_mana(player, cost)
-                            && self.can_pay_with_mana_abilities(player, cost, None)
-                })
+            let controlled = permanent.controller == player;
+            if controlled
+                && self
+                    .turn_up_mana_costs(permanent.object)
+                    .into_iter()
+                    .any(|cost| {
+                        self.can_pay_mana_cost(player, cost)
+                            || self.offers_life_for_mana(player, cost)
+                                && self.can_pay_with_mana_abilities(player, cost, None)
+                    })
             {
                 actions.push(Action::TurnFaceUp {
                     player,
@@ -1720,8 +1737,11 @@ impl Game {
             {
                 continue;
             }
-            let view = self.finalized_view(board, player, permanent_id, raw);
+            let view = self.finalized_view(board, permanent.controller, permanent_id, raw);
             for (ability_index, ability) in view.activated_abilities.iter().enumerate() {
+                if !controlled && !ability.restrictions.any_player_may_activate {
+                    continue;
+                }
                 let source = ActivationSource::Permanent(permanent_id);
                 if ability.zone != ActivationZone::Battlefield
                     || ((lock != ActivationLock::None

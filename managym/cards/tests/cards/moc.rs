@@ -115,3 +115,53 @@ fn crucible_champion_copy_backs_up_another_creature_with_printed_double_strike()
     assert!(keywords(&s, copy).has(Keyword::DoubleStrike));
     assert!(!keywords(&s, ogre).has(Keyword::Lifelink));
 }
+
+/// Goro-Goro and Satoru: a creature that entered this turn connecting in
+/// combat makes a Dragon Spirit, and `{1}{R}` gives haste only to creatures on
+/// the battlefield when it resolves.
+#[test]
+fn goro_goro_and_satoru_dragon_and_haste() {
+    use crate::support::play::{activate, attack_with, settle};
+
+    let mut s = five_color_setup(&["Goro-Goro and Satoru", "Gray Ogre", "Gray Ogre"]);
+    let goro = crate::support::game::put_onto_battlefield(&mut s, 0, "Goro-Goro and Satoru");
+    let early = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    activate(&mut s, goro, 0);
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    let late = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(keywords(&s, early).has(Keyword::Haste));
+    assert!(keywords(&s, goro).has(Keyword::Haste));
+    assert!(!keywords(&s, late).has(Keyword::Haste));
+
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, goro);
+    s.advance_to_active_step(0, StepKind::Main);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Dragon Spirit Token")
+            .len(),
+        1
+    );
+}
+
+/// A creature that entered on an earlier turn connecting does not make a Dragon.
+#[test]
+fn goro_goro_and_satoru_ignores_creatures_that_entered_earlier() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{attack_with, settle},
+    };
+
+    let mut s = five_color_setup(&["Goro-Goro and Satoru", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Goro-Goro and Satoru");
+    let veteran = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, veteran);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, veteran);
+    s.advance_to_active_step(0, StepKind::Main);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Dragon Spirit Token")
+        .is_empty());
+}

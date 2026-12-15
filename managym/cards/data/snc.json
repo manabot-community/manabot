@@ -35,6 +35,21 @@
     "text_box": "As an additional cost to cast this spell, discard a card.\nDraw two cards and create two Treasure tokens. (They're artifacts with \"{T}, Sacrifice this token: Add one mana of any color.\")"
   },
   {
+    "key": "snc.disciplined_duelist",
+    "scryfall_id": "c55b348b-c147-4d02-b26c-d610f515bce0",
+    "name": "Disciplined Duelist",
+    "mana_cost": "{W}{U}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Citizen"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["double_strike"],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "shield", "count": 1}
+    ],
+    "text_box": "Double strike\nThis creature enters with a shield counter on it. (If it would be dealt damage or destroyed, remove a shield counter from it instead.)"
+  },
+  {
     "key": "snc.fake_your_own_death",
     "scryfall_id": "b4e117a8-3291-4f9a-ab00-c820c8e2aa00",
     "name": "Fake Your Own Death",
@@ -71,6 +86,43 @@
       }
     ],
     "text_box": "Until end of turn, target creature gets +2/+0 and gains \"When this creature dies, return it to the battlefield tapped under its owner's control and you create a Treasure token.\" (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
+  },
+  {
+    "key": "snc.gala_greeters",
+    "scryfall_id": "3c1baaa2-bd0b-4627-b93a-0753e0acd0f2",
+    "name": "Gala Greeters",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Druid"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"},
+                "another": true
+              }
+            }
+          },
+          "program": {
+            "Modes": {
+              "modes": [
+                [{"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}],
+                [{"effect": "CreateToken", "token": "token.treasure", "count": 1, "tapped": true}],
+                [{"effect": "GainLife", "amount": 2}]
+              ],
+              "unchosen_this_turn": true
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Alliance — Whenever another creature you control enters, choose one that hasn't been chosen this turn —\n• Put a +1/+1 counter on this creature.\n• Create a tapped Treasure token.\n• You gain 2 life."
   },
   {
     "key": "snc.inspiring_overseer",

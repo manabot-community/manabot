@@ -28,6 +28,98 @@
     "text_box": "Elspeth's Smite deals 3 damage to target attacking or blocking creature. If that creature would die this turn, exile it instead."
   },
   {
+    "key": "mom.ghalta_and_mavren",
+    "scryfall_id": "a9ec900f-1e31-4440-a75a-20b256734d5b",
+    "name": "Ghalta and Mavren",
+    "mana_cost": "{3}{W}{W}{G}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Dinosaur", "Vampire"],
+    "power": 12,
+    "toughness": 12,
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "per": "Batch",
+            "attackers": "Any"
+          },
+          "program": {
+            "Modes": {
+              "modes": [
+                [
+                  {
+                    "effect": "CreateToken",
+                    "token": "token.dinosaur_0_0_g_trample",
+                    "count": 1,
+                    "tapped_and_attacking": true,
+                    "base_pt": [
+                      {
+                        "value": "Property",
+                        "of": {
+                          "select": "Each",
+                          "clause": {
+                            "zones": ["Battlefield"],
+                            "attacking": true,
+                            "card_type": "Creature"
+                          },
+                          "except": "This"
+                        },
+                        "property": "Power",
+                        "aggregate": "Max"
+                      },
+                      {
+                        "value": "Property",
+                        "of": {
+                          "select": "Each",
+                          "clause": {
+                            "zones": ["Battlefield"],
+                            "attacking": true,
+                            "card_type": "Creature"
+                          },
+                          "except": "This"
+                        },
+                        "property": "Power",
+                        "aggregate": "Max"
+                      }
+                    ]
+                  }
+                ],
+                [
+                  {
+                    "effect": "CreateToken",
+                    "token": "token.vampire_1_1_w_lifelink",
+                    "count": {
+                      "value": "Objects",
+                      "of": {
+                        "select": "Each",
+                        "clause": {
+                          "zones": ["Battlefield"],
+                          "attacking": true,
+                          "card_type": "Creature"
+                        },
+                        "except": "This"
+                      }
+                    }
+                  }
+                ]
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Trample\nWhenever you attack, choose one —\n• Create a tapped and attacking X/X green Dinosaur creature token with trample, where X is the greatest power among other attacking creatures.\n• Create X 1/1 white Vampire creature tokens with lifelink, where X is the number of other attacking creatures."
+  },
+  {
     "key": "mom.temporal_cleansing",
     "scryfall_id": "6e67031a-8216-4c66-b6fb-6628bd02d279",
     "name": "Temporal Cleansing",

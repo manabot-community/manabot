@@ -531,3 +531,172 @@ fn roaming_throne_doubles_a_dies_trigger_when_both_die_together() {
         .is_empty());
     assert_eq!(hand(&s), before + 2);
 }
+
+fn tidebinder_target_choice(source: &str) -> (Scenario, Target) {
+    use crate::support::play::{resolve_top, spend_colorless};
+
+    let mut s = five_color_setup(&["Tishana's Tidebinder", source]);
+    cast(&mut s, source);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let trigger = Target::StackAbility(s.game().state.stack_objects.last().unwrap().id());
+    cast(&mut s, "Tishana's Tidebinder");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    (s, trigger)
+}
+
+#[test]
+fn tishanas_tidebinder_counters_a_trigger_and_strips_its_source() {
+    let (mut s, trigger) = tidebinder_target_choice("Galazeth Prismari");
+    assert!(s.choose_target(trigger));
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
+    let dragon = crate::support::inspect::permanent_named(&s, "Galazeth Prismari");
+    assert!(!s
+        .game()
+        .characteristics(dragon)
+        .keywords
+        .has(Keyword::Flying));
+}
+
+/// Tishana's Tidebinder strips abilities only from an artifact, creature, or
+/// planeswalker whose ability it countered; an enchantment keeps its abilities.
+#[test]
+fn tishanas_tidebinder_leaves_a_countered_enchantments_abilities_alone() {
+    let (mut s, trigger) = tidebinder_target_choice("Heroic Feast");
+    assert!(s.choose_target(trigger));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Food Token").is_empty());
+    let feast = crate::support::inspect::permanent_named(&s, "Heroic Feast");
+    assert!(!s.game().characteristics(feast).abilities_lost);
+}
+
+/// Tishana's Tidebinder ruling 2023-11-10: an ability the source gains after the
+/// loss-of-abilities effect begins to apply is kept (CR 613.1f, 611.3c).
+#[test]
+fn tishanas_tidebinder_source_keeps_an_ability_gained_afterwards() {
+    use crate::support::game::until_end_of_turn;
+    use managym::state::{card::Keywords, effect::Modification};
+    let (mut s, trigger) = tidebinder_target_choice("Galazeth Prismari");
+    assert!(s.choose_target(trigger));
+    settle(&mut s);
+    let dragon = crate::support::inspect::permanent_named(&s, "Galazeth Prismari");
+    assert!(!s
+        .game()
+        .characteristics(dragon)
+        .keywords
+        .has(Keyword::Flying));
+    until_end_of_turn(
+        &mut s,
+        dragon,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
+    );
+    let view = s.game().characteristics(dragon);
+    assert!(view.keywords.has(Keyword::Haste), "gained later: kept");
+    assert!(!view.keywords.has(Keyword::Flying), "printed ability: lost");
+}
+
+/// Tishana's Tidebinder ruling 2023-11-10: if the Tidebinder leaves before its
+/// trigger resolves, the ability is still countered but the source keeps its
+/// abilities (CR 608.2b, 400.7).
+#[test]
+fn tishanas_tidebinder_leaving_first_still_counters_but_strips_nothing() {
+    use crate::support::{
+        game::move_card,
+        inspect::{card_of, permanent_named},
+    };
+    use managym::state::zone::ZoneType;
+    let (mut s, trigger) = tidebinder_target_choice("Galazeth Prismari");
+    assert!(s.choose_target(trigger));
+    let tidebinder = card_of(&s, permanent_named(&s, "Tishana's Tidebinder"));
+    move_card(&mut s, tidebinder, ZoneType::Graveyard);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
+    let dragon = permanent_named(&s, "Galazeth Prismari");
+    assert!(s
+        .game()
+        .characteristics(dragon)
+        .keywords
+        .has(Keyword::Flying));
+}
+
+/// Tishana's Tidebinder targets "up to one" ability: declining the target
+/// counters nothing and the would-be source keeps its abilities and trigger.
+#[test]
+fn tishanas_tidebinder_declining_its_target_counters_nothing() {
+    use managym::agent::action::ActionType;
+    let (mut s, _) = tidebinder_target_choice("Galazeth Prismari");
+    assert!(s.take_action_by_type(ActionType::DeclineChoice));
+    settle(&mut s);
+    assert!(!s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
+    let dragon = crate::support::inspect::permanent_named(&s, "Galazeth Prismari");
+    assert!(s
+        .game()
+        .characteristics(dragon)
+        .keywords
+        .has(Keyword::Flying));
+}
+
+/// Sanguine Evangelist: battle cry pumps only the other attackers, and it
+/// leaves a Bat when it enters and when it dies.
+#[test]
+fn sanguine_evangelist_battle_cry_and_bats_on_enter_and_death() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::card_of,
+        play::{attack_with_group, cast, move_and_settle, settle},
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Sanguine Evangelist", "Gray Ogre"]);
+    cast(&mut s, "Sanguine Evangelist");
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Bat Token").len(), 1);
+    let evangelist = s.battlefield_permanents_named(0, "Sanguine Evangelist")[0];
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, evangelist);
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[evangelist, ogre]);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).power, 3);
+    assert_eq!(s.game().characteristics(evangelist).power, 2, "not itself");
+    let card = card_of(&s, evangelist);
+    move_and_settle(&mut s, card, ZoneType::Graveyard);
+    assert_eq!(s.battlefield_permanents_named(0, "Bat Token").len(), 2);
+}
+
+/// Pugnacious Hammerskull gets a stun counter only when it attacks without
+/// another Dinosaur on its side.
+#[test]
+fn pugnacious_hammerskull_stuns_itself_unless_another_dinosaur_is_present() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::counters_of,
+        play::{attack_with, settle},
+    };
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+
+    for partner in [false, true] {
+        let mut s = five_color_setup(&["Pugnacious Hammerskull", "Pugnacious Hammerskull"]);
+        let first = s.force_permanent_on_battlefield(0, "Pugnacious Hammerskull");
+        clear_summoning_sickness(&mut s, first);
+        if partner {
+            s.force_permanent_on_battlefield(0, "Pugnacious Hammerskull");
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, first);
+        settle(&mut s);
+        assert_eq!(
+            counters_of(&s, first, CounterKind::Stun),
+            i32::from(!partner)
+        );
+    }
+}

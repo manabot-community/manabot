@@ -1567,6 +1567,33 @@ fn trickbind_locks_the_exact_permanent_including_its_mana_ability_until_cleanup(
     assert!(has_mana_offer(&s));
 }
 
+/// Trickbind counters a land's non-mana activated ability and locks that land's
+/// abilities until cleanup (CR 701.5, 602.5): Mishra's Factory's pump fizzles.
+#[test]
+fn trickbind_counters_a_lands_non_mana_ability_and_locks_the_land() {
+    use crate::support::play::{activate, animate_land, cast, resolve_top};
+    use managym::state::{player::ManaPayment, target::Target};
+
+    let mut s = five_color_setup(&["Mishra's Factory", "Trickbind"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let factory = s.force_permanent_on_battlefield(0, "Mishra's Factory");
+    clear_summoning_sickness(&mut s, factory);
+    s.allow_priority_floats();
+    animate_land(&mut s, factory, 0, "1");
+    activate(&mut s, factory, 1);
+    assert!(s.choose_target(Target::Permanent(factory)));
+    let ability = top_ability(&s);
+    s.set_player_mana_pool(0, "1U");
+    cast(&mut s, "Trickbind");
+    assert!(s.choose_target(ability));
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.game().characteristics(factory).pt(), (2, 2));
+    assert!(!s.action_space().actions.iter().any(|a| {
+        matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == factory)
+    }));
+}
+
 #[test]
 fn trickbind_blocks_its_cascade_cast_window_but_cascade_still_returns_the_cards() {
     use crate::support::{game::pin_top, play::resolve_top};

@@ -245,6 +245,7 @@ export interface PermanentState {
   protection_from?: string[];
   landwalk?: string[];
   hexproof_from?: string[];
+  cant_be_targeted_by?: string[];
   /** Face down (CR 708.2). */
   face_down?: boolean;
   /** The orientation of a face-up double-faced permanent. */
@@ -296,6 +297,7 @@ export interface PlayerTurnHistory {
   life_gains?: number;
   life_gained?: number;
   creatures_died?: number;
+  nontoken_creatures_died?: number;
   permanents_left?: number;
   nonland_permanents_left?: number;
   warped_this_turn?: boolean;

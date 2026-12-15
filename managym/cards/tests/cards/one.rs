@@ -667,6 +667,61 @@ fn drivnod_doubles_a_batch_of_deaths_even_when_it_dies_too() {
     }
 }
 
+#[test]
+fn thrun_ignores_nongreen_opponent_spells_but_not_green_ones() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand};
+    use crate::support::play::{cast, cast_card, settle, spend_colorless};
+    use managym::state::{card::Keyword, game_object::Target};
+
+    let mut s = five_color_setup(&["Thrun, Breaker of Silence", "Lightning Bolt"]);
+    let thrun = s.force_permanent_on_battlefield(0, "Thrun, Breaker of Silence");
+    assert!(crate::support::inspect::keywords(&s, thrun).has(Keyword::Indestructible));
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.pass_priority();
+    cast_card(&mut s, bolt);
+    assert!(!s.choose_target(Target::Permanent(thrun)));
+}
+
+#[test]
+fn thrun_can_be_targeted_by_a_green_opponent_spell() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand};
+    use crate::support::inspect::offered_targets;
+    use crate::support::play::cast_card;
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Thrun, Breaker of Silence", "Giant Growth"]);
+    let thrun = s.force_permanent_on_battlefield(0, "Thrun, Breaker of Silence");
+    let growth = force_new_card_in_hand(&mut s, 1, "Giant Growth");
+    s.pass_priority();
+    cast_card(&mut s, growth);
+    assert!(offered_targets(&s).contains(&Target::Permanent(thrun)));
+}
+
+/// CR 115.9: Thrun's protection is a targeting prohibition, not hexproof, so
+/// an effect that removes hexproof leaves it intact.
+#[test]
+fn thrun_keeps_its_targeting_prohibition_when_hexproof_is_lost() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand, until_end_of_turn};
+    use crate::support::play::cast_card;
+    use managym::state::{
+        card::{Keyword, Keywords},
+        effect::Modification,
+        game_object::Target,
+    };
+
+    let mut s = five_color_setup(&["Thrun, Breaker of Silence", "Lightning Bolt"]);
+    let thrun = s.force_permanent_on_battlefield(0, "Thrun, Breaker of Silence");
+    until_end_of_turn(
+        &mut s,
+        thrun,
+        Modification::LoseKeywords(Keywords::of(&[Keyword::Hexproof])),
+    );
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.pass_priority();
+    cast_card(&mut s, bolt);
+    assert!(!s.choose_target(Target::Permanent(thrun)));
+}
+
 /// Anoint with Affliction: the target is legal at any mana value; it is
 /// exiled when its mana value is 3 or less, or when its controller has
 /// three or more poison counters (corrupted), and only poison counts.

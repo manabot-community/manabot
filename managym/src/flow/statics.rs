@@ -241,6 +241,12 @@ impl Characteristics {
         Arc::make_mut(&mut self.details)
     }
 
+    pub(super) fn has_shared_activations(&self) -> bool {
+        self.activated_abilities
+            .iter()
+            .any(|ability| ability.restrictions.any_player_may_activate)
+    }
+
     /// Dynamic outputs and reductions can change without changing source plans.
     pub(super) fn has_dynamic_activations(&self) -> bool {
         self.activated_abilities.iter().any(|ability| {
@@ -681,6 +687,9 @@ pub(super) struct LayerBoard {
     /// fixed activations retain their finalized entry across state writes
     /// that leave the board unchanged.
     dynamic_activations: bool,
+    /// Permanents with an ability "any player may activate" (CR 602.2), so an
+    /// opponent's activation offers visit only these, never the whole board.
+    shared_activations: Vec<PermanentId>,
     pub(super) arithmetic: BoardArithmeticProfile,
     /// Phased-in sources of effective triggered mana abilities, in battlefield order.
     pub(super) mana_trigger_sources: [Vec<PermanentId>; 2],
@@ -805,6 +814,11 @@ impl LayerBoard {
             .get(id.0)
             .and_then(Clone::clone)
             .unwrap_or_else(|| Arc::clone(default_characteristics_slot()))
+    }
+
+    /// Permanents carrying an ability any player may activate (CR 602.2).
+    pub(super) fn shared_activations(&self) -> &[PermanentId] {
+        &self.shared_activations
     }
 
     #[inline]
@@ -1145,6 +1159,7 @@ impl Game {
             let mut legends = 0usize;
             let mut has_auras = false;
             let mut final_chapters = Vec::new();
+            let mut shared_activations = Vec::new();
             for slot in 0..evaluated.len() {
                 let Some(entry) = evaluated.take_slot(slot) else {
                     objects.push(None);
@@ -1156,10 +1171,16 @@ impl Game {
                     control_changes.push((id, entry.controller));
                 }
                 if use_seed_summaries && entry.shares_seed_details {
+                    if entry.seed.has_shared_activations {
+                        shared_activations.push(id);
+                    }
                     has_auras |= entry.seed.is_aura;
                     dynamic_activations |= entry.seed.has_dynamic_activations;
                     arithmetic.merge(entry.seed.arithmetic);
                 } else {
+                    if entry.view.has_shared_activations() {
+                        shared_activations.push(id);
+                    }
                     has_auras = has_auras || entry.view.has_subtype("Aura");
                     dynamic_activations =
                         dynamic_activations || entry.view.has_dynamic_activations();
@@ -1275,6 +1296,7 @@ impl Game {
                 reads,
                 stack_revision: reads.stack.then_some(self.state.stack_revision),
                 dynamic_activations,
+                shared_activations,
                 arithmetic,
                 mana_trigger_sources,
                 restrictions,
@@ -1701,17 +1723,16 @@ impl Game {
         })
     }
     /// Borrow `raw` directly when `board` needs no activation finalization for
-    /// `player` (zero `Arc` refcount traffic); otherwise read or compute the
-    /// cached finalized view.
+    /// the permanent's controller, even when another player pays (CR 602.2).
     #[inline]
     pub(super) fn finalized_view<'a>(
         &self,
         board: &'a LayerBoard,
-        player: PlayerId,
+        controller: PlayerId,
         id: PermanentId,
         raw: &'a Characteristics,
     ) -> CharacteristicsRef<'a> {
-        if raw.has_activations() && board.needs_finalization_for(player) {
+        if raw.has_activations() && board.needs_finalization_for(controller) {
             CharacteristicsRef::Owned(self.characteristics_from(id, || board.view_arc(id)))
         } else {
             #[cfg(debug_assertions)]
@@ -1927,6 +1948,7 @@ impl Game {
                 power: None,
                 controller: None,
                 object: None,
+                mana_spent: None,
             });
         }
         let object = asker.object()?;
@@ -1983,6 +2005,16 @@ impl Game {
                     .or_else(|| self.object_lki(object).map(|lki| lki.controller)),
             },
             object: Some(object),
+            mana_spent: (predicate.source_relation
+                == Some(crate::state::predicate::SourceRelation::ManaValueAtMostManaSpentToCast))
+            .then(|| match asker {
+                // An entering spell's payment rides its frame (CR 601.2h).
+                Asker::Frame(frame) => i32::from(frame.spent.total()),
+                _ => self.source_spent_to_cast(
+                    object,
+                    &crate::state::ability::EffectValue::ManaSpentToCast { color: None },
+                ),
+            }),
         })
     }
 

@@ -1,0 +1,1 @@
+{"card":"40k.ghyrson_starn_kelermorph","published_at":"2022-10-07","ruling_hash":"e973e9277e2b","status":"tested","summary":"Each separate exactly-1-damage instance triggers Ghyrson Starn again.","test":"cards::40k::ghyrson_starn_triggers_for_every_one_damage_instance"}

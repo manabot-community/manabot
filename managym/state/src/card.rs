@@ -1652,6 +1652,8 @@ pub enum ValueChoiceKind {
     /// "Choose a basic land type" (CR 305.6).
     BasicLandType,
     Opponent,
+    /// "Choose a player" (CR 109.4): the chooser or an opponent.
+    Player,
     /// "Choose a number between `min` and `max`" (CR 608.2d), inclusive.
     Number {
         min: u8,
@@ -2047,6 +2049,33 @@ pub enum ReplacementEffect {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         another: bool,
         remove: CounterKind,
+    },
+    /// "If a [matching] permanent would enter the battlefield [and it wasn't
+    /// cast], put it into `to` instead" (CR 614.1a). A battlefield source
+    /// reads only entries after it is there; objects entering alongside it
+    /// are not affected (CR 614.12).
+    EnterZoneInstead {
+        on: EntryScope,
+        /// "and it wasn't cast": a permanent spell resolving is exempt
+        /// (CR 601.2a, 608.3).
+        unless_cast: bool,
+        to: ZoneType,
+    },
+    /// "As this enters, put a [kind] counter on a [on] you control" (CR
+    /// 614.1c, 614.12): its controller chooses one permanent already on the
+    /// battlefield; an object entering alongside is not yet a choice (CR
+    /// 614.12). With none to choose, nothing happens.
+    AsEntersPutCounter {
+        on: super::ability::ObjectClause,
+        kind: CounterKind,
+    },
+    /// "If this would enter, [pay `cost`] instead. If you do, put it onto the
+    /// battlefield. If you don't, put it into [`otherwise`]" (CR 614.1a,
+    /// 614.6; Lake of the Dead). Declining, or being unable to pay, never
+    /// enters the battlefield.
+    EnterOrZone {
+        cost: super::ability::PaymentCost,
+        otherwise: ZoneType,
     },
 }
 
@@ -3377,6 +3406,10 @@ pub struct ActivationRestrictions {
     /// "Activate only once each turn" (CR 602.5b); counted per object.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub once_each_turn: bool,
+    /// "Any player may activate this ability" (CR 602.2): a player who does
+    /// not control the source activates it and controls the ability.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub any_player_may_activate: bool,
     /// Exhaust: each object may activate this ability only once (CR 702.177a).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub exhaust: bool,
@@ -3467,6 +3500,19 @@ pub enum SourceQuality {
     Opponents,
     /// "Hexproof from monocolored": a source of exactly one color (CR 105.2a).
     Monocolored,
+    /// "Nongreen": a source that is not the color (CR 105.2); colorless
+    /// sources match.
+    NotColor(Color),
+    /// "Protection from the chosen player" (CR 702.16a): bound to `Player`
+    /// when the permanent's entry choice is read.
+    ChosenPlayer,
+    /// Sources a player controls (CR 702.16a).
+    #[author(runtime)]
+    Player(PlayerId),
+    /// Sources controlled by an opponent of a player (CR 102.2), bound from
+    /// `Opponents` when a resolving effect grants the ability (Vines of Vastwood).
+    #[author(runtime)]
+    OpponentsOf(PlayerId),
 }
 
 impl SourceQuality {
@@ -3488,6 +3534,11 @@ impl SourceQuality {
         Self::CardType(CardType::Land),
         Self::CardType(CardType::Planeswalker),
         Self::CardType(CardType::Sorcery),
+        Self::NotColor(Color::White),
+        Self::NotColor(Color::Blue),
+        Self::NotColor(Color::Black),
+        Self::NotColor(Color::Red),
+        Self::NotColor(Color::Green),
     ];
 
     /// Plain domain name exposed on wire, Python, and Academy surfaces.
@@ -3495,8 +3546,17 @@ impl SourceQuality {
         match self {
             Self::Everything => "everything",
             Self::ChosenColor => "chosen color",
+            Self::ChosenPlayer => "chosen player",
+            Self::Player(_) => "player",
+            Self::OpponentsOf(_) => "your opponents",
             Self::Opponents => "your opponents",
             Self::Monocolored => "monocolored",
+            Self::NotColor(Color::White) => "nonwhite",
+            Self::NotColor(Color::Blue) => "nonblue",
+            Self::NotColor(Color::Black) => "nonblack",
+            Self::NotColor(Color::Red) => "nonred",
+            Self::NotColor(Color::Green) => "nongreen",
+            Self::NotColor(_) => "noncolor",
             Self::Color(Color::White) => "white",
             Self::Color(Color::Blue) => "blue",
             Self::Color(Color::Black) => "black",
@@ -3525,7 +3585,25 @@ impl SourceQuality {
         )
     }
 
+    /// The wire name with a bound seat spelled out: `player 1` and
+    /// `opponents of player 1`, where the number is the public player id the
+    /// caller supplies for the seat (CR 102.2, 702.16a).
+    pub fn wire_label(self, public_id: impl Fn(PlayerId) -> usize) -> String {
+        match self {
+            Self::Player(seat) => format!("player {}", public_id(seat)),
+            Self::OpponentsOf(seat) => format!("opponents of player {}", public_id(seat)),
+            other => other.wire_name().to_owned(),
+        }
+    }
+
+    /// Inverse of [`Self::wire_label`]; the seat is the public player id.
     pub fn from_wire_name(name: &str) -> Option<Self> {
+        if let Some(id) = name.strip_prefix("opponents of player ") {
+            return id.parse().ok().map(|id| Self::OpponentsOf(PlayerId(id)));
+        }
+        if let Some(id) = name.strip_prefix("player ") {
+            return id.parse().ok().map(|id| Self::Player(PlayerId(id)));
+        }
         Self::ALL
             .iter()
             .copied()
@@ -3545,6 +3623,10 @@ impl SourceQuality {
             Self::ChosenColor => QualityLeaf::Variant("SourceQuality::ChosenColor".into()),
             Self::Opponents => QualityLeaf::Variant("SourceQuality::Opponents".into()),
             Self::Monocolored => QualityLeaf::Variant("SourceQuality::Monocolored".into()),
+            Self::NotColor(color) => QualityLeaf::Variant(format!("NotColor::{color:?}")),
+            Self::ChosenPlayer => QualityLeaf::Variant("SourceQuality::ChosenPlayer".into()),
+            Self::Player(_) => QualityLeaf::Variant("SourceQuality::Player".into()),
+            Self::OpponentsOf(_) => QualityLeaf::Variant("SourceQuality::OpponentsOf".into()),
             Self::Color(color) => QualityLeaf::Variant(format!("Color::{color:?}")),
             Self::CardType(kind) => QualityLeaf::Variant(format!("CardType::{kind:?}")),
             Self::Subtype(subtype) => QualityLeaf::Text(subtype),
@@ -3558,6 +3640,10 @@ impl SourceQuality {
                 Some(Self::Color(*color))
             }
             (Self::ChosenColor, _) => None,
+            (Self::ChosenPlayer, Some(crate::permanent::ValueChoice::Player(player))) => {
+                Some(Self::Player(*player))
+            }
+            (Self::ChosenPlayer, _) => None,
             (quality, _) => Some(quality),
         }
     }
@@ -3709,6 +3795,10 @@ pub struct UncounterableSpells {
     pub who: Actor,
     #[author(flatten)]
     pub predicate: CardPredicate,
+    /// "can't be countered by [spells]" (CR 701.6a): only spells matching this
+    /// predicate lose the ability to counter. `None` means nothing counters it.
+    #[author(default)]
+    pub by_spells: Option<CardPredicate>,
 }
 
 impl serde::Serialize for UncounterableSpells {
@@ -3716,12 +3806,15 @@ impl serde::Serialize for UncounterableSpells {
         use serde::ser::SerializeStruct;
 
         // Controller-only protection recorded the predicate directly.
-        if self.who.is_you() {
+        if self.who.is_you() && self.by_spells.is_none() {
             return self.predicate.serialize(serializer);
         }
-        let mut state = serializer.serialize_struct("UncounterableSpells", 2)?;
+        let mut state = serializer.serialize_struct("UncounterableSpells", 3)?;
         state.serialize_field("who", &self.who)?;
         state.serialize_field("predicate", &self.predicate)?;
+        if let Some(by) = &self.by_spells {
+            state.serialize_field("by_spells", by)?;
+        }
         state.end()
     }
 }
@@ -3772,6 +3865,26 @@ pub enum StaticAbility {
     /// "This creature can't be the target of abilities from [quality] sources
     /// your opponents control" (CR 115.9): hexproof from abilities only.
     AbilitiesCantTarget(SourceQuality),
+    /// "This creature can't be the target of [quality] spells or abilities"
+    /// (CR 115.9). Not hexproof, so losing hexproof leaves it intact.
+    /// `opponents_only` restricts the prohibition to sources the permanent's
+    /// controller's opponents control (Thrun); a quality of `Opponents` binds
+    /// to the granting effect's controller (Vines of Vastwood). `spells_only`
+    /// drops abilities from the prohibition ("[quality] spells"). Granted to a
+    /// player, it covers the creatures that player controls when a spell is
+    /// cast, not the set present on resolution (CR 611.2c, Autumn's Veil).
+    CantBeTargetedBy {
+        quality: SourceQuality,
+        #[serde(default)]
+        opponents_only: bool,
+        #[serde(default)]
+        spells_only: bool,
+        /// Granted to a player, the permanents of theirs it covers
+        /// (Autumn's Veil: creatures you control). Absent on a permanent's
+        /// own prohibition.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        permanents: Option<CardPredicate>,
+    },
     Protection(SourceQuality),
     /// CR 702.14 — Can't be blocked while the defending player controls a
     /// land matching the predicate (`[type]walk`).
@@ -4131,6 +4244,7 @@ impl StaticAbility {
             | Self::BeginOnBattlefieldWith { .. }
             | Self::AnyNumberInDeck
             | Self::HexproofFrom(_)
+            | Self::CantBeTargetedBy { .. }
             | Self::AbilitiesCantTarget(_)
             | Self::SpellsCantBeCountered(_)
             | Self::PlayPermission(_)
@@ -5937,5 +6051,28 @@ impl crate::walk::Walk for Keywords {
         for keyword in self.iter() {
             keyword.walk(v);
         }
+    }
+}
+
+#[cfg(test)]
+mod source_quality_seat_tests {
+    use super::SourceQuality;
+    use crate::game_object::PlayerId;
+
+    /// The wire label keeps the bound seat so consumers can tell who is
+    /// protected (CR 702.16a) or who the opponents are (CR 102.2).
+    #[test]
+    fn bound_seats_round_trip_through_the_wire_label() {
+        for quality in [
+            SourceQuality::Player(PlayerId(7)),
+            SourceQuality::OpponentsOf(PlayerId(7)),
+        ] {
+            let label = quality.wire_label(|seat| seat.0);
+            assert_eq!(SourceQuality::from_wire_name(&label), Some(quality));
+        }
+        assert_ne!(
+            SourceQuality::Player(PlayerId(1)).wire_label(|seat| seat.0),
+            SourceQuality::Player(PlayerId(2)).wire_label(|seat| seat.0)
+        );
     }
 }

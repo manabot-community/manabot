@@ -451,6 +451,8 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
         ObjectSelector::Targets => "ObjectSelector::Targets",
         ObjectSelector::TargetAndSameName(_) => "ObjectSelector::TargetAndSameName",
         ObjectSelector::Triggering => "ObjectSelector::Triggering",
+        ObjectSelector::AttackedDefender => "ObjectSelector::AttackedDefender",
+        ObjectSelector::TriggeringDamageRecipient => "ObjectSelector::TriggeringDamageRecipient",
         ObjectSelector::TriggeringSpellTargets => "ObjectSelector::TriggeringSpellTargets",
         ObjectSelector::Stack { .. } => "ObjectSelector::Stack",
         ObjectSelector::Attached => "ObjectSelector::Attached",
@@ -496,6 +498,8 @@ fn selector_witnesses() -> Vec<ObjectSelector> {
         ObjectSelector::AllTargets,
         ObjectSelector::TargetAndSameName(Some(Box::new(TargetSpec::creature()))),
         ObjectSelector::Triggering,
+        ObjectSelector::TriggeringDamageRecipient,
+        ObjectSelector::AttackedDefender,
         ObjectSelector::TriggeringSpellTargets,
         ObjectSelector::Stack {
             controller: Actor::Opponent,
@@ -680,6 +684,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         mana_spent_casting: _,
         life_gained: _,
         creatures_died: _,
+        nontoken_creatures_died: _,
         permanents_left: _,
         nonland_permanents_left: _,
         warped_this_turn: _,
@@ -788,6 +793,9 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         ),
         (
             "history.creatures_died", Seen::Via("player turn state"),
+        ),
+        (
+            "history.nontoken_creatures_died", Seen::Via("player turn state"),
         ),
         (
             "history.permanents_left", Seen::Via("player turn state"),
@@ -1872,6 +1880,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             to: DamageRecipientFilter::Player(Actor::Opponent),
             per: managym_state::ability::Per::Object,
             min_amount: None,
+            max_amount: None,
         },
         TriggerCondition::DealsDamage {
             kind: DamageKind::Combat,
@@ -1879,6 +1888,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             to: DamageRecipientFilter::Any,
             per: managym_state::ability::Per::Object,
             min_amount: None,
+            max_amount: None,
         },
         TriggerCondition::DealsDamage {
             kind: DamageKind::Combat,
@@ -1886,6 +1896,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             to: DamageRecipientFilter::EnchantedPlayer,
             per: managym_state::ability::Per::Object,
             min_amount: None,
+            max_amount: None,
         },
         TriggerCondition::DealsDamage {
             kind: DamageKind::Any,
@@ -1896,6 +1907,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             }))),
             per: managym_state::ability::Per::Object,
             min_amount: Some(4),
+            max_amount: None,
         },
         TriggerCondition::PlaysExiledWithThis { who: Actor::You },
         TriggerCondition::plays_land(
@@ -2349,6 +2361,7 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "gran_gran_reduction_threshold_noncreature_and_generic_floor",
         ),
         StaticAbility::HexproofFrom(_) => witnessed("StaticAbility::HexproofFrom", Seen::Via("its learning tokens and the legal actions"), "Knight of Grace", "dom", "knights_restrict_opposing_sources_and_count_either_battlefield"),
+        StaticAbility::CantBeTargetedBy { .. } => witnessed("StaticAbility::CantBeTargetedBy", Seen::Via("the legal targets of an opposing spell"), "Vines of Vastwood", "zen", "vines_of_vastwood_stops_only_the_casters_opponents_from_targeting_the_creature"),
         StaticAbility::AbilitiesCantTarget(_) => witnessed("StaticAbility::AbilitiesCantTarget", Seen::Via("its learning tokens and the legal actions"), "Species 8472", "trk", "species_8472_cannot_be_targeted_by_opponents_artifact_abilities"),
         StaticAbility::GraveyardCardsHaveScavenge => witnessed(
             "StaticAbility::GraveyardCardsHaveScavenge",
@@ -2782,7 +2795,14 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::SpellsCantBeCountered(managym::state::card::UncounterableSpells {
             who: Actor::You,
             predicate: CardPredicate::instant_or_sorcery(),
+            by_spells: None,
         }),
+        StaticAbility::CantBeTargetedBy {
+            quality: managym::state::card::SourceQuality::Everything,
+            opponents_only: false,
+            spells_only: false,
+            permanents: None,
+        },
         StaticAbility::CantBeCountered,
         StaticAbility::CantBeCopied,
         StaticAbility::FlashIf(Condition::YourTurn),
@@ -4030,6 +4050,12 @@ fn continuously_granted_statics(ability: &StaticAbility) -> impl Iterator<Item =
         })
 }
 
+/// Statics only a resolving spell grants (CR 611.2c); no card prints them, so
+/// only the bare-definition token check and the behavior test apply.
+fn granted_by_spell_only(token: &str) -> bool {
+    matches!(token, "StaticAbility::CantBeTargetedBy")
+}
+
 /// Every variant is witnessed by a real card that prints it, and that card's
 /// named directed test exists in its card test file and names the card.
 #[test]
@@ -4038,16 +4064,20 @@ fn every_static_and_cost_variant_names_a_real_card_and_its_behavior_test() {
         let row = static_seen(&ability);
         let card = card_definition(row.card);
         // A copy exception's grant (Flesh Duplicate's vanishing) prints it too.
-        let printed = card
-            .statics
-            .iter()
-            .chain(card.statics.iter().flat_map(continuously_granted_statics))
-            .chain(
-                card.replacement_effects
-                    .iter()
-                    .flat_map(copy_exception_statics),
-            )
-            .any(|candidate| std::mem::discriminant(candidate) == std::mem::discriminant(&ability));
+        let granted = granted_by_spell_only(row.token);
+        let printed = granted
+            || card
+                .statics
+                .iter()
+                .chain(card.statics.iter().flat_map(continuously_granted_statics))
+                .chain(
+                    card.replacement_effects
+                        .iter()
+                        .flat_map(copy_exception_statics),
+                )
+                .any(|candidate| {
+                    std::mem::discriminant(candidate) == std::mem::discriminant(&ability)
+                });
         (row, printed)
     });
     let costs = cost_witnesses().into_iter().map(|cost| {
@@ -4134,10 +4164,12 @@ fn every_static_and_cost_variant_reaches_the_learning_tokens() {
             }
         }
         let without = tokens_of(&stripped);
-        assert_ne!(tokens, without, "{}", row.card);
-        for name in names {
-            assert!(tokens.contains(&variant(name)), "{} lacks {name}", row.card);
-            assert!(!without.contains(&variant(name)), "{name}");
+        if !granted_by_spell_only(row.token) {
+            assert_ne!(tokens, without, "{}", row.card);
+            for name in names {
+                assert!(tokens.contains(&variant(name)), "{} lacks {name}", row.card);
+                assert!(!without.contains(&variant(name)), "{name}");
+            }
         }
         // The token also appears for a bare definition with only this ability.
         let bare = ObjectDefinition::face(PrintedCharacteristics {
@@ -4612,6 +4644,69 @@ fn qualified_abilities_and_player_hexproof_reach_both_viewers() {
         assert_eq!(
             visible_permanent(s.game(), &view, katilda).protection_from,
             ["Vampire"]
+        );
+    }
+}
+
+/// CR 115.9: a permanent's own "can't be the target of [quality] spells or
+/// abilities your opponents control" reaches both viewers' permanent data.
+#[test]
+fn thrun_cant_be_targeted_by_reaches_both_viewers() {
+    let mut s = five_color_setup(&["Thrun, Breaker of Silence"]);
+    let thrun = s.force_permanent_on_battlefield(0, "Thrun, Breaker of Silence");
+    for viewer in 0..2 {
+        let view = observe(&s, viewer);
+        assert_eq!(
+            visible_permanent(s.game(), &view, thrun).cant_be_targeted_by,
+            ["nongreen, opponents only"]
+        );
+    }
+}
+
+/// CR 702.16a, 102.2: a bound seat keeps its identity on the wire, so one
+/// board read by either viewer names the same public player id.
+#[test]
+fn true_name_nemesis_names_the_chosen_seat_for_both_viewers() {
+    use crate::support::play::{cast, choose_mode, resolve_top, spend_colorless};
+
+    for choice in 0..2usize {
+        let mut s = five_color_setup(&["True-Name Nemesis"]);
+        cast(&mut s, "True-Name Nemesis");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        choose_mode(&mut s, choice);
+        let nemesis = s.battlefield_permanents_named(0, "True-Name Nemesis")[0];
+        let chosen = s.game().state.players[choice].id.0;
+        for viewer in 0..2 {
+            let view = observe(&s, viewer);
+            assert_eq!(
+                visible_permanent(s.game(), &view, nemesis).protection_from,
+                [format!("player {chosen}")]
+            );
+        }
+    }
+}
+
+/// CR 115.9, 102.2: Vines of Vastwood's grant names the caster's opponents by
+/// the caster's public player id for both viewers.
+#[test]
+fn vines_of_vastwood_names_the_casters_opponents_for_both_viewers() {
+    use crate::support::play::{cast, settle, spend_colorless};
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Vines of Vastwood", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Vines of Vastwood");
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let caster = s.game().state.players[0].id.0;
+    for viewer in 0..2 {
+        let view = observe(&s, viewer);
+        assert_eq!(
+            visible_permanent(s.game(), &view, ogre).cant_be_targeted_by,
+            [format!("opponents of player {caster}")]
         );
     }
 }

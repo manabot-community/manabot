@@ -34,5 +34,30 @@
     ],
     "spell_effects": [{"effect": "Counter", "what": {"select": "Target", "zones": ["Stack"]}}],
     "text_box": "You may pay 1 life and exile a blue card from your hand rather than pay this spell's mana cost.\nCounter target spell."
+  },
+  {
+    "key": "all.lake_of_the_dead",
+    "scryfall_id": "aee806ce-effa-4244-9659-43246e944d80",
+    "name": "Lake of the Dead",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Sacrifice", "predicate": {"subtype": "Swamp"}}
+        ],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddMana", "mana": "{B}{B}{B}{B}"}]
+      }
+    ],
+    "mana_abilities": [{"mana": "{B}"}],
+    "replacement_effects": [
+      {
+        "replace": "EnterOrZone",
+        "cost": {"cost": "Sacrifice", "predicate": {"subtype": "Swamp"}},
+        "otherwise": "Graveyard"
+      }
+    ],
+    "text_box": "If this land would enter, sacrifice a Swamp instead. If you do, put this land onto the battlefield. If you don't, put it into its owner's graveyard.\n{T}: Add {B}.\n{T}, Sacrifice a Swamp: Add {B}{B}{B}{B}."
   }
 ]

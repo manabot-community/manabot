@@ -299,7 +299,7 @@ impl ExecutionNote for ValueChoice {
             | ValueChoice::BasicLandType(name)
             | ValueChoice::AnchorWord(name) => name.clone(),
             ValueChoice::CardType(card) => card.note(),
-            ValueChoice::Opponent(player) => player.note(),
+            ValueChoice::Opponent(player) | ValueChoice::Player(player) => player.note(),
             ValueChoice::Number(number) => number.to_string(),
             ValueChoice::Parity(Parity::Odd) => "odd".into(),
             ValueChoice::Parity(Parity::Even) => "even".into(),

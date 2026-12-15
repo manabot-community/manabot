@@ -344,6 +344,9 @@ impl serde::Serialize for PendingTrigger {
         if !self.spent.is_empty() {
             map.serialize_entry("spent", &self.spent)?;
         }
+        if self.attacked.is_some() {
+            map.serialize_entry("attacked", &self.attacked)?;
+        }
         if self.attacker.is_some() {
             map.serialize_entry("attacker", &self.attacker)?;
         }

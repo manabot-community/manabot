@@ -517,3 +517,170 @@ fn murmuring_mystic_makes_a_bird_illusion_for_each_instant_or_sorcery_cast() {
         1
     );
 }
+
+/// CR 602.2: "any player may activate this ability" lets the opponent of the
+/// source's controller activate it and pay for it. A permanent whose ability
+/// lacks the clause stays the controller's alone.
+#[test]
+fn nullhide_ferox_offers_its_ability_to_the_opponent_who_pays() {
+    use crate::support::{game::response_priority_setup, inspect::has_action, play::activate};
+    use managym::agent::action::Action;
+    let mut s = response_priority_setup(&["Nullhide Ferox", "Hedron Archive", "Training Grounds"]);
+    let ferox = s.force_permanent_on_battlefield(0, "Nullhide Ferox");
+    let archive = s.force_permanent_on_battlefield(0, "Hedron Archive");
+    // Only the controller has Training Grounds. The opponent can pay the reduced cost.
+    s.force_permanent_on_battlefield(0, "Training Grounds");
+    s.set_player_mana_pool(1, ""); // Only the setup Mountain can pay.
+    s.game_mut().scenario_refresh_priority().unwrap();
+    // The shared pass must not duplicate the controller's own activation.
+    assert_eq!(
+        s.action_space()
+            .actions
+            .iter()
+            .filter(
+                |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == ferox)
+            )
+            .count(),
+        1
+    );
+    s.pass_priority();
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    let offered = |s: &crate::support::game::Scenario, source| {
+        has_action(s, |a| {
+            matches!(a, Action::ActivateAbility { player, permanent, .. }
+                if *permanent == source && *player == PlayerId(1))
+        })
+    };
+    assert!(offered(&s, ferox));
+    // Negative control: the controller-only artifact is not offered.
+    assert!(!offered(&s, archive));
+
+    activate(&mut s, ferox, 0);
+    crate::support::play::pay_rest(&mut s);
+    // The opponent paid; the source's controller still controls it.
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    assert_eq!(s.game().state.stack_objects[0].controller(), PlayerId(1));
+    assert_eq!(
+        s.game().state.permanents[ferox]
+            .as_ref()
+            .unwrap()
+            .controller,
+        PlayerId(0)
+    );
+    settle(&mut s);
+    // Without abilities it has no activation left for anyone.
+    assert!(!offered(&s, ferox));
+}
+
+/// Nullhide Ferox's "can't cast noncreature spells" is one of its abilities,
+/// so paying {2} for its loss lifts the ban until end of turn (CR 113.1,
+/// 613.1f); creature spells stay castable throughout.
+#[test]
+fn nullhide_ferox_noncreature_ban_lifts_once_it_loses_abilities() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        inspect::has_action,
+        play::{activate, pay_rest},
+    };
+    use managym::agent::action::Action;
+    let mut s = five_color_setup(&["Nullhide Ferox", "Lightning Bolt", "Gray Ogre"]);
+    let ferox = s.force_permanent_on_battlefield(0, "Nullhide Ferox");
+    let bolt = move_to_hand(&mut s, "Lightning Bolt");
+    let ogre = move_to_hand(&mut s, "Gray Ogre");
+    let castable = |s: &crate::support::game::Scenario, card| {
+        has_action(
+            s,
+            |a| matches!(a, Action::CastSpell { object, .. } if *object == card),
+        )
+    };
+    assert!(!castable(&s, bolt), "noncreature spells are banned");
+    assert!(castable(&s, ogre), "creature spells are not");
+    activate(&mut s, ferox, 0);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(castable(&s, bolt), "the ban ends with the ability");
+    assert!(castable(&s, ogre));
+}
+
+/// Only a spell or ability an opponent controls puts a discarded Ferox onto
+/// the battlefield; a ward discard paid to an opponent's permanent does, a
+/// cleanup discard does not.
+#[test]
+fn nullhide_ferox_enters_only_when_an_opponent_causes_the_discard() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        inspect::{permanent, zone_of},
+        play::{cast, pass_until, select_card},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{game_object::Target, zone::ZoneType},
+    };
+    // Opponent-caused: the ward discard paid for a spell cast at an opponent's Regent.
+    let mut s = five_color_setup(&["Nullhide Ferox", "Scavenger Regent", "Lightning Bolt"]);
+    let dragon = s.force_permanent_on_battlefield(1, "Scavenger Regent");
+    let ferox = move_to_hand(&mut s, "Nullhide Ferox");
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(dragon)));
+    s.pass_priority();
+    s.pass_priority();
+    select_card(&mut s, ferox);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ferox), Some(ZoneType::Battlefield));
+    let _ = permanent;
+    // Self-caused: a cleanup discard from an overfull hand.
+    let mut s = five_color_setup(&["Nullhide Ferox"]);
+    let ferox = move_to_hand(&mut s, "Nullhide Ferox");
+    for _ in 0..7 {
+        move_to_hand(&mut s, "Forest");
+    }
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Cleanup);
+    pass_until(&mut s, ActionSpaceKind::Discard);
+    select_card(&mut s, ferox);
+    assert_eq!(zone_of(&s, ferox), Some(ZoneType::Graveyard));
+}
+
+/// Its activated ability exists only on the battlefield (ruling 2018-10-05):
+/// from hand nothing is offered to either player.
+#[test]
+fn nullhide_ferox_ability_is_not_offered_from_hand() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        inspect::has_action,
+    };
+    use managym::agent::action::Action;
+    let mut s = five_color_setup(&["Nullhide Ferox"]);
+    move_to_hand(&mut s, "Nullhide Ferox");
+    assert!(!has_action(&s, |a| matches!(
+        a,
+        Action::ActivateAbility { .. } | Action::ActivateCardAbility { .. }
+    )));
+}
+
+/// Losing all abilities affects only what existed earlier by timestamp: an
+/// ability or keyword granted afterwards stays (CR 613.7, ruling 2018-10-05),
+/// and the loss cannot be bought a second time while it applies.
+#[test]
+fn nullhide_ferox_keeps_abilities_gained_after_losing_them() {
+    use crate::support::game::until_end_of_turn;
+    use managym::state::{
+        card::{Keyword, Keywords},
+        effect::Modification,
+    };
+    let mut s = five_color_setup(&["Nullhide Ferox"]);
+    let ferox = s.force_permanent_on_battlefield(0, "Nullhide Ferox");
+    until_end_of_turn(&mut s, ferox, Modification::LoseAllAbilities);
+    assert!(!s
+        .game()
+        .characteristics(ferox)
+        .keywords
+        .has(Keyword::Hexproof));
+    until_end_of_turn(
+        &mut s,
+        ferox,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
+    );
+    let after = s.game().characteristics(ferox);
+    assert!(after.keywords.has(Keyword::Flying));
+    assert!(!after.keywords.has(Keyword::Hexproof));
+}

@@ -18,15 +18,16 @@
     blocks?: string | null;
     /** Possessive name of the player this permanent entered under when control changed (e.g. "your", "Opponent's"). */
     enteredUnder?: string | null;
+    playerName?: (id: number) => string;
     /** Art height in px; the docked pane uses a shorter strip. */
     art?: number;
   }
 
-  let { name, text, permanent, card, faceRef, artRef: subjectArtRef, castTerms = [], blocks = null, enteredUnder = null, art = 128, ability = false }: Props = $props();
+  let { name, text, permanent, card, faceRef, artRef: subjectArtRef, castTerms = [], blocks = null, enteredUnder = null, playerName, art = 128, ability = false }: Props = $props();
 
   const object = $derived(permanent ?? card);
   const face = $derived(ability ? null : cardFace(faceRef ?? cardRef(name, object, 'face')));
-  const badges: Badge[] = $derived(permanent ? badgesOf(permanent, face, blocks, enteredUnder) :
+  const badges: Badge[] = $derived(permanent ? badgesOf(permanent, face, blocks, enteredUnder, playerName) :
     (face?.keywords ?? []).map(keyword => ({ kind: 'ability', label: labelText(keyword), printed: true })));
   // Off the battlefield a card still carries public grants, such as a suspended creature's haste.
   const grants: Badge[] = $derived(permanent ? [] : (card?.effects ?? []).flatMap(effect =>

@@ -296,3 +296,45 @@ fn goblin_chieftain_pumps_and_hastes_only_your_other_goblins() {
     assert_eq!(chars(&s, ogre).pt(), (2, 2));
     assert!(!chars(&s, ogre).keywords.has(Keyword::Haste));
 }
+
+#[test]
+fn great_sable_stag_has_protection_from_blue_and_black_only() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand};
+    use crate::support::play::{cast, cast_card, settle, spend_colorless};
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Great Sable Stag", "Gray Ogre", "Fatal Push"]);
+    let stag = s.force_permanent_on_battlefield(0, "Great Sable Stag");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let push = force_new_card_in_hand(&mut s, 1, "Fatal Push");
+    s.pass_priority();
+    cast_card(&mut s, push);
+    assert!(!s.choose_target(Target::Permanent(stag)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    let _ = (cast, settle, spend_colorless);
+}
+
+/// Great Sable Stag can't be countered (CR 101.2): a Counterspell targeting it
+/// resolves without effect and the Stag enters.
+#[test]
+fn great_sable_stag_survives_a_counterspell() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand};
+    use crate::support::inspect::{now, zone_of};
+    use crate::support::play::{cast, cast_card, settle, spend_colorless};
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Great Sable Stag", "Counterspell"]);
+    let stag = cast(&mut s, "Great Sable Stag");
+    spend_colorless(&mut s);
+    let spell = match s.game().state.stack_objects.last().unwrap() {
+        managym::state::stack_object::StackObject::Spell(spell) => spell.object,
+        _ => panic!("a spell"),
+    };
+    s.pass_priority();
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, stag)), Some(ZoneType::Battlefield));
+}
