@@ -45,4 +45,5 @@ cohorts! {
     cube_lands => "cube_lands.rs",
     crucible_layers => "crucible_layers.rs",
     elemental => "elemental.rs",
+    elemental_permanents => "elemental_permanents.rs",
 }
