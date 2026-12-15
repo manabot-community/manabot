@@ -2848,6 +2848,16 @@ impl Game {
             ObjectSelector::Union(members) => {
                 return select_union(members, |member| self.resolve_affected(member, frame));
             }
+            // CR 120.3: the permanent or player the triggering damage hit.
+            ObjectSelector::TriggeringDamageRecipient => {
+                return self
+                    .select(what, frame)
+                    .into_iter()
+                    .filter(|&object| self.lookup_current_permanent(object).is_ok())
+                    .map(Affected::Object)
+                    .chain(frame.triggering_player.map(Affected::Player))
+                    .collect();
+            }
             ObjectSelector::AttackedDefender => {
                 return match frame.attacked {
                     Some(crate::state::game_object::AttackTarget::Player(player)) => {

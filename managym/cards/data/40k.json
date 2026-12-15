@@ -23,7 +23,7 @@
             {
               "effect": "DealDamage",
               "amount": 2,
-              "what": {"Union": ["TriggeringDamageRecipient", {"Players": "TriggeringPlayer"}]}
+              "what": "TriggeringDamageRecipient"
             }
           ]
         }
