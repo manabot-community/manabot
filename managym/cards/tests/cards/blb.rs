@@ -1742,6 +1742,57 @@ fn darkstar_augur_token_is_made_even_if_the_original_dies_first() {
     assert_eq!((c.power, c.toughness), (1, 1));
 }
 
+/// Offspring rulings: when the original creature is copying something else as
+/// the offspring ability resolves, the token enters as that copy except it is
+/// 1/1, and the copied creature's "enters" abilities trigger for the token.
+#[test]
+fn darkstar_augur_token_copies_what_the_original_is_copying_and_its_enters_trigger_fires() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, choose, settle},
+    };
+    use managym::state::{player::ManaPayment, zone::ZoneType};
+
+    let mut s = five_color_unfunded_setup(&["Darkstar Augur", "Mirrorform", "Mistmeadow Council"]);
+    let council = s.force_permanent_on_battlefield(1, "Mistmeadow Council");
+    let augur = force_new_card_in_hand(&mut s, 0, "Darkstar Augur");
+    let mirror = force_new_card_in_hand(&mut s, 0, "Mirrorform");
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    s.set_player_mana_pool(0, "2BB");
+    cast_card(&mut s, augur);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Darkstar Augur").len(),
+        1,
+        "the offspring trigger is on the stack above the entered original"
+    );
+    s.set_player_mana_pool(0, "4UU");
+    cast_card(&mut s, mirror);
+    assert!(s.choose_target(Target::Permanent(council)));
+    let hand = s.zone_size(0, ZoneType::Hand);
+    settle(&mut s);
+    let copies = s.battlefield_permanents_named(0, "Mistmeadow Council");
+    assert_eq!(copies.len(), 2, "the original and its token are both Councils");
+    let mut sizes: Vec<_> = copies
+        .iter()
+        .map(|&id| {
+            let c = s.game().characteristics(id);
+            (c.power, c.toughness)
+        })
+        .collect();
+    sizes.sort();
+    assert_eq!(sizes[0], (1, 1), "the token is 1/1");
+    assert_ne!(sizes[1], (1, 1));
+    assert!(s.battlefield_permanents_named(0, "Darkstar Augur").is_empty());
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        hand + 1,
+        "the token's copied \"enters\" draw triggered"
+    );
+}
+
 /// Pass priority until exactly one stack object has resolved.
 fn resolve_top_of_stack(s: &mut crate::support::game::Scenario) {
     let before = s.game().state.stack_objects.len();
