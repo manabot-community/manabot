@@ -221,3 +221,76 @@ fn fire_covenant_pays_x_life_and_divides_x_damage() {
     settle(&mut s);
     assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
 }
+
+/// Cast Fire Covenant for X = 4 at two Ogres, assigning `first` to the first.
+fn fire_covenant_dividing(
+    first: usize,
+) -> (
+    crate::support::game::Scenario,
+    [managym::state::game_object::PermanentId; 2],
+) {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{cast, choose_mode},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_unfunded_setup(&["Fire Covenant", "Gray Ogre"]);
+    let ogres = [
+        s.force_permanent_on_battlefield(1, "Gray Ogre"),
+        s.force_permanent_on_battlefield(1, "Gray Ogre"),
+    ];
+    s.set_player_mana_pool(0, "1BR");
+    cast(&mut s, "Fire Covenant");
+    choose_mode(&mut s, 4);
+    for ogre in ogres {
+        assert!(s.choose_target(Target::Permanent(ogre)));
+    }
+    let offered: Vec<usize> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            managym::agent::action::Action::ChooseMode { mode, .. } => Some(*mode),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(offered, [1, 2, 3], "each target takes at least 1 of the 4");
+    choose_mode(&mut s, first);
+    (s, ogres)
+}
+
+/// The division is fixed as the spell is cast: when one target goes illegal
+/// the other keeps its assigned share and nothing is redistributed.
+#[test]
+fn fire_covenant_does_not_redistribute_damage_when_a_target_becomes_illegal() {
+    use crate::support::{
+        game::move_card,
+        inspect::card_of,
+        play::settle,
+    };
+    use managym::state::zone::ZoneType;
+    let (mut s, ogres) = fire_covenant_dividing(1);
+    let gone = card_of(&s, ogres[1]);
+    move_card(&mut s, gone, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+}
+
+/// With X = 0 the spell has no targets and no life is paid.
+#[test]
+fn fire_covenant_with_x_zero_takes_no_targets() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{cast, choose_mode, settle},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_unfunded_setup(&["Fire Covenant", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "1BR");
+    cast(&mut s, "Fire Covenant");
+    choose_mode(&mut s, 0);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    settle(&mut s);
+    s.assert_life(0, 20);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+}

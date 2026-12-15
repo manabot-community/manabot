@@ -260,3 +260,100 @@ fn pyrokinesis_divides_four_damage_and_exiles_a_red_card_for_free() {
     assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
     assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
 }
+
+/// Cast Pyrokinesis free (exiling Lightning Bolt), assigning `first` of the 4
+/// damage to the first Ogre and the rest to the second.
+fn pyrokinesis_dividing(first: usize) -> (
+    crate::support::game::Scenario,
+    [managym::state::game_object::PermanentId; 2],
+) {
+    use crate::support::{game::five_color_unfunded_setup, play::cast};
+    use managym::state::game_object::Target;
+    let mut s = five_color_unfunded_setup(&["Pyrokinesis", "Lightning Bolt", "Gray Ogre"]);
+    let ogres = [
+        s.force_permanent_on_battlefield(1, "Gray Ogre"),
+        s.force_permanent_on_battlefield(1, "Gray Ogre"),
+    ];
+    s.force_card_in_hand(0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "");
+    cast(&mut s, "Pyrokinesis");
+    for ogre in ogres {
+        assert!(s.choose_target(Target::Permanent(ogre)));
+    }
+    crate::support::play::choose_mode(&mut s, first);
+    (s, ogres)
+}
+
+/// CR 601.2d: every target is assigned at least 1 damage, so with two targets
+/// the first may take 1 to 3 of the 4.
+#[test]
+fn pyrokinesis_assigns_at_least_one_damage_to_each_target() {
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = crate::support::game::five_color_unfunded_setup(&[
+        "Pyrokinesis",
+        "Lightning Bolt",
+        "Gray Ogre",
+    ]);
+    let ogres = [
+        s.force_permanent_on_battlefield(1, "Gray Ogre"),
+        s.force_permanent_on_battlefield(1, "Gray Ogre"),
+    ];
+    s.force_card_in_hand(0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "");
+    crate::support::play::cast(&mut s, "Pyrokinesis");
+    for ogre in ogres {
+        assert!(s.choose_target(managym::state::game_object::Target::Permanent(ogre)));
+    }
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    let modes: Vec<usize> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            managym::agent::action::Action::ChooseMode { mode, .. } => Some(*mode),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(modes, [1, 2, 3]);
+}
+
+/// CR 601.2d: the division is fixed at cast. When one target goes illegal the
+/// other still takes only its assigned damage; with every target illegal
+/// nothing happens.
+#[test]
+fn pyrokinesis_keeps_its_division_when_a_target_becomes_illegal() {
+    use crate::support::{game::move_card, inspect::card_of, play::settle};
+    use managym::state::zone::ZoneType;
+    let (mut s, ogres) = pyrokinesis_dividing(1);
+    let gone = card_of(&s, ogres[1]);
+    move_card(&mut s, gone, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+
+    let (mut s, ogres) = pyrokinesis_dividing(1);
+    for ogre in ogres {
+        let card = card_of(&s, ogre);
+        move_card(&mut s, card, ZoneType::Graveyard);
+    }
+    settle(&mut s);
+    assert!(s.game().state.stack_objects.is_empty());
+}
+
+/// CR 118.9d: the alternative cost leaves additional costs and cost increases
+/// in force: Thalia's tax still applies to a free-cast Pyrokinesis.
+#[test]
+fn pyrokinesis_alternative_cost_still_pays_cost_increases() {
+    use crate::support::{game::five_color_unfunded_setup, play::castable_with_pool};
+    let mut s = five_color_unfunded_setup(&[
+        "Pyrokinesis",
+        "Lightning Bolt",
+        "Gray Ogre",
+        "Thalia, Guardian of Thraben",
+    ]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    s.force_card_in_hand(0, "Lightning Bolt");
+    let pyro = crate::support::game::force_new_card_in_hand(&mut s, 0, "Pyrokinesis");
+    assert!(!castable_with_pool(&mut s, "", pyro));
+    assert!(castable_with_pool(&mut s, "1", pyro));
+}

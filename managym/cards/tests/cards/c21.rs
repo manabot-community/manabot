@@ -193,3 +193,25 @@ fn pest_infestation_creates_twice_x_pests_that_gain_life_when_they_die() {
     s.assert_life(0, 21);
     assert_eq!(s.battlefield_permanents_named(0, "Pest Token").len(), 3);
 }
+
+/// If every chosen artifact or enchantment is an illegal target, Pest
+/// Infestation does not resolve and makes no Pests.
+#[test]
+fn pest_infestation_with_every_target_illegal_makes_no_pests() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_card},
+        inspect::card_of,
+        play::{cast, choose_mode},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_unfunded_setup(&["Pest Infestation", "Sol Ring"]);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    s.set_player_mana_pool(0, "4G");
+    cast(&mut s, "Pest Infestation");
+    choose_mode(&mut s, 2);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    let card = card_of(&s, ring);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Pest Token").is_empty());
+}
