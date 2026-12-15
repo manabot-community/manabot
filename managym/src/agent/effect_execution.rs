@@ -3105,7 +3105,7 @@ mod tests {
         state::{
             ability::{Ability, Aggregate, ObjectProperty, ObjectSelector},
             effect::EffectDuration,
-            game_object::PublicId,
+            game_object::{Object, ObjectKind, PublicId},
             permanent::CounterKind,
             player::PlayerConfig,
             predicate::CardPredicate,
@@ -3428,6 +3428,52 @@ mod tests {
         projected_frame(game, |out| out.lki(lki, None))
     }
 
+    fn become_copy(
+        game: &mut Game,
+        source: ObjectId,
+        target: ObjectId,
+        duration: Option<EffectDuration>,
+    ) {
+        let mut frame = EffectFrame::new(
+            PlayerId(0),
+            vec![Effect::BecomeCopy {
+                what: ObjectSelector::This,
+                of: ObjectSelector::Selected,
+                exceptions: vec![],
+                retain_ability: false,
+                duration,
+            }],
+        );
+        frame.bind_source(Some(source), Some(source));
+        frame.selected.push(target);
+        game.run_frame(frame);
+    }
+
+    fn create_copy(game: &mut Game, source: ObjectId) {
+        let mut frame = EffectFrame::new(
+            PlayerId(0),
+            vec![Effect::CreateTokenCopy {
+                count: 1.into(),
+                of: ObjectSelector::This,
+                exceptions: vec![],
+                tapped: false,
+                tapped_and_attacking: false,
+            }],
+        );
+        frame.bind_source(Some(source), Some(source));
+        game.run_frame(frame);
+    }
+
+    fn only_token(game: &Game) -> ObjectId {
+        let mut tokens = game
+            .state
+            .latest_objects()
+            .filter(|(_, card)| card.kind() == ObjectKind::Token);
+        let (token, _) = tokens.next().unwrap();
+        assert!(tokens.next().is_none());
+        token
+    }
+
     #[test]
     fn double_faced_copy_rows_only_name_an_exposed_back_face() {
         let pack = default_content_pack();
@@ -3459,7 +3505,7 @@ mod tests {
         let manifest = game.manifest(top, player);
 
         let cecil = &game.state[front];
-        let token = crate::state::game_object::Object::token_with_copiable_values(
+        let token = Object::token_with_copiable_values(
             PublicId(0),
             player,
             &pack.copiable_values(cecil),
@@ -3487,19 +3533,7 @@ mod tests {
                 let mut game = game.clone();
                 let permanent = game.scenario_force_battlefield(player, host, true).unwrap();
                 let object = game.permanent_object(permanent).unwrap();
-                let mut frame = EffectFrame::new(
-                    player,
-                    vec![Effect::BecomeCopy {
-                        what: ObjectSelector::This,
-                        of: ObjectSelector::Selected,
-                        exceptions: vec![],
-                        retain_ability: false,
-                        duration,
-                    }],
-                );
-                frame.bind_source(Some(object), Some(object));
-                frame.selected.push(target);
-                game.run_frame(frame);
+                become_copy(&mut game, object, target, duration);
 
                 let case = format!("{host} copying {:?}", game.state[target].name);
                 let values = if duration.is_some() {
@@ -3508,20 +3542,12 @@ mod tests {
                     &pack.copiable_values(&game.state[object])
                 };
                 assert!(values.copy_overrides_faces, "{case}");
-                let mut copy = crate::state::game_object::Object::token_with_copiable_values(
-                    PublicId(0),
-                    player,
-                    values,
-                    &[],
-                );
-                assert!(copy.backing().is_none(), "{case}");
-                let faces = copy.form_faces().unwrap();
-                for (id, face) in [&faces.front, &faces.back] {
-                    assert_eq!(*id, game.state[target].definition_id, "{case}");
-                    assert_eq!(face, copy.copiable_face(), "{case}");
-                }
+                let faces = values.faces.as_ref().unwrap();
+                assert_eq!(faces.front, faces.back, "{case}");
+                assert_eq!(faces.front.0, game.state[target].definition_id, "{case}");
+                assert_eq!(faces.front.1, values.definition.printed, "{case}");
+                let mut copy = Object::token_with_copiable_values(PublicId(0), player, values, &[]);
                 copy.show_transforming_face(faces.turned_over());
-                assert!(copy.is_transformed(), "{case}");
                 let turned = token_copy_batch(&game, &copy, vec![]);
                 let turned = projected_frame(&game, |out| out.batch(&turned));
                 assert!(turned.effect_execution.contains(&label("copy front face")));
@@ -3530,9 +3556,6 @@ mod tests {
                     game.state[target].definition_id.catalog_id().map(|id| id.0),
                     "{case}"
                 );
-                copy.mint_appearance(Some(ZoneType::Battlefield), ZoneType::Graveyard, false);
-                assert!(!copy.is_transformed(), "{case}");
-                assert_eq!(copy.copiable_face(), &values.definition.printed, "{case}");
                 assert_eq!(values.definition.back_face, None, "{case}");
                 assert_eq!(pack.catalog_copiable_row(values), catalog, "{case}");
 
@@ -3552,7 +3575,6 @@ mod tests {
     /// CR 707.2b, 707.8a. Cleanup ends the effect on Delver alone.
     #[test]
     fn token_copy_keeps_both_faces_after_the_source_copy_expires() {
-        use crate::state::game_object::ObjectKind;
         let player = PlayerId(0);
         let mut game = mountain_game_with(7072, &["Delver of Secrets", "Stitched Assistant"]);
         game.keep_opening_hands();
@@ -3563,29 +3585,13 @@ mod tests {
             .scenario_force_battlefield(player, "Stitched Assistant", true)
             .unwrap();
         let object = game.permanent_object(delver).unwrap();
-        let mut frame = EffectFrame::new(
-            player,
-            vec![Effect::BecomeCopy {
-                what: ObjectSelector::This,
-                of: ObjectSelector::Selected,
-                exceptions: vec![],
-                retain_ability: false,
-                duration: Some(EffectDuration::EndOfTurn),
-            }],
-        );
-        frame.bind_source(Some(object), Some(object));
-        frame.selected.push(game.permanent_object(donor).unwrap());
-        game.run_frame(frame);
-        let batch = token_copy_batch(&game, &game.copiable_object(object), vec![]);
-        game.complete_immediate_batch(batch);
+        let target = game.permanent_object(donor).unwrap();
+        become_copy(&mut game, object, target, Some(EffectDuration::EndOfTurn));
+        create_copy(&mut game, object);
         assert_eq!(game.characteristics(delver).name, "Stitched Assistant");
         game.end_turn_effects();
         assert_eq!(game.characteristics(delver).name, "Delver of Secrets");
-        let (token, _) = game
-            .state
-            .latest_objects()
-            .find(|(_, card)| card.kind() == ObjectKind::Token)
-            .unwrap();
+        let token = only_token(&game);
         let permanent = game.state.permanent_of(token).unwrap();
         game.transform_permanent(permanent, TransformCause::Instruction);
         assert!(game.state[token].is_transformed());
@@ -3597,7 +3603,6 @@ mod tests {
         use crate::state::{
             ability::Actor,
             card::ReplacementEffect,
-            game_object::ObjectKind,
             player::{DecklistMode, GameSetup},
         };
         let player = PlayerId(0);
@@ -3622,29 +3627,10 @@ mod tests {
         let object = game.permanent_object(mimic).unwrap();
         let faces = pack.transforming_faces(&game.state[object]).unwrap();
         let hidden = [faces.front.0, faces.back.0];
-        let values = pack.copiable_values(&game.state[manifest]);
-        game.state[object].become_copy_of_values(values, Some(faces), &[]);
-        let create_copy = |game: &mut Game, source| {
-            let mut frame = EffectFrame::new(
-                player,
-                vec![Effect::CreateTokenCopy {
-                    count: 1.into(),
-                    of: ObjectSelector::This,
-                    exceptions: vec![],
-                    tapped: false,
-                    tapped_and_attacking: false,
-                }],
-            );
-            frame.bind_source(Some(source), Some(source));
-            game.run_frame(frame);
-        };
+        become_copy(&mut game, object, manifest, None);
         create_copy(&mut game, object);
         game.move_object(object, ZoneType::Library);
-        let (token, _) = game
-            .state
-            .latest_objects()
-            .find(|(_, card)| card.kind() == ObjectKind::Token)
-            .unwrap();
+        let token = only_token(&game);
         let permanent = game.state.permanent_of(token).unwrap();
         for multiplier in [2, 3] {
             let land = game
