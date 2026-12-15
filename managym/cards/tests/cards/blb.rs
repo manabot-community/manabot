@@ -1707,3 +1707,35 @@ fn darkstar_augur_offspring_token_enters_without_being_cast() {
         .sum();
     assert_eq!(casts, 1, "only the original spell was cast");
 }
+
+/// Offspring ruling: if the creature leaves the battlefield before the
+/// offspring ability resolves, the token copy is still created.
+#[test]
+fn darkstar_augur_token_is_made_even_if_the_original_dies_first() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, choose, settle},
+    };
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_unfunded_setup(&["Darkstar Augur", "Lightning Bolt"]);
+    let augur = force_new_card_in_hand(&mut s, 0, "Darkstar Augur");
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    s.set_player_mana_pool(0, "2BB");
+    cast_card(&mut s, augur);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    s.pass_priority();
+    s.pass_priority();
+    s.pass_priority();
+    let original = s.battlefield_permanents_named(0, "Darkstar Augur");
+    assert_eq!(original.len(), 1, "offspring trigger is still on the stack");
+    s.set_player_mana_pool(1, "R");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(original[0])));
+    settle(&mut s);
+    let bodies = s.battlefield_permanents_named(0, "Darkstar Augur");
+    assert_eq!(bodies.len(), 1);
+    let c = s.game().characteristics(bodies[0]);
+    assert_eq!((c.power, c.toughness), (1, 1));
+}
