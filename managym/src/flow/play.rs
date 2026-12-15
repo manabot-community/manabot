@@ -968,6 +968,7 @@ impl Game {
                     | SpellProfile::Prototype
             ),
             PlayFace::TransformedBack => transforming_back,
+            PlayFace::AdventureOnly => profile == SpellProfile::Adventure,
         };
         permitted_face
             && !self.aftermath_prohibits(object, face)
