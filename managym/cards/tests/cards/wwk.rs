@@ -1090,6 +1090,56 @@ mod jace_the_mind_sculptor {
         let _ = top;
     }
 
+    /// Ruling 2020-08-07: the draw and both put-backs happen inside the one
+    /// resolving ability; nobody receives priority between them.
+    #[test]
+    fn zero_draws_and_puts_back_without_priority_in_between() {
+        let mut s = five_color_setup(&[JACE, "Forest", "Swamp", "Gray Ogre"]);
+        let jace = enter_battlefield(&mut s, JACE);
+        let before = hand(&s, 0).len();
+        pin_library_top(&mut s, 0, &["Gray Ogre", "Forest", "Swamp"]);
+        activate(&mut s, jace, 1);
+        settle_to_choice(&mut s);
+        assert_eq!(hand(&s, 0).len(), before + 3, "three cards drawn first");
+        for _ in 0..2 {
+            assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+            assert!(
+                !s.game().state.stack_objects.is_empty(),
+                "the ability is still resolving"
+            );
+            let obj = s
+                .action_space()
+                .actions
+                .iter()
+                .find_map(|a| match a {
+                    Action::SelectCard { object, .. } => Some(*object),
+                    _ => None,
+                })
+                .unwrap();
+            select_card(&mut s, obj);
+        }
+        assert_eq!(hand(&s, 0).len(), before + 1);
+    }
+
+    /// Ruling 2020-08-07: a target with an empty hand shuffles nothing, so
+    /// their library stays empty.
+    #[test]
+    fn minus_twelve_on_an_empty_hand_leaves_the_library_empty() {
+        let mut s = five_color_setup(&[JACE, "Forest", "Gray Ogre"]);
+        let jace = enter_battlefield(&mut s, JACE);
+        s.game_mut()
+            .state
+            .change_counters(jace, CounterKind::Loyalty, 9);
+        crate::support::game::clear_hand(&mut s, 1);
+        let library_before = s.zone_size(1, ZoneType::Library);
+        activate(&mut s, jace, 3);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        assert_eq!(s.zone_size(1, ZoneType::Hand), 0);
+        assert_eq!(s.zone_size(1, ZoneType::Library), 0);
+        assert_eq!(s.zone_size(1, ZoneType::Exile), library_before);
+    }
+
     #[test]
     fn minus_twelve_exiles_the_library_and_shuffles_the_hand_in() {
         let mut s = five_color_setup(&[JACE, "Forest", "Gray Ogre"]);
