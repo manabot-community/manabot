@@ -7077,9 +7077,14 @@ fn glimpse_of_nature_keeps_its_source_through_ordering_and_stacking() {
     resolve(&mut game);
     resolve(&mut game); // Grappler sets up its copy.
 
-    let check = |game: &Game, expected: &[(i32, u32)]| {
+    let check = |game: &Game, expected: &[(i32, u32)], pending: &[u32]| {
         let space = game.action_space().unwrap();
         for viewer in [owner, PlayerId(1)] {
+            let mut wanted = expected.to_vec();
+            if viewer == owner {
+                wanted.extend(pending.iter().map(|&id| (0, id)));
+            }
+            wanted.sort_unstable();
             for frames in [false, true] {
                 let input = project_for_player(game, viewer, usize::MAX, frames)
                     .unwrap()
@@ -7101,63 +7106,53 @@ fn glimpse_of_nature_keeps_its_source_through_ordering_and_stacking() {
                 let hand = game.state.zones.zone_objects(ZoneType::Hand, viewer);
                 assert_eq!(visible_hand.count(), hand.len());
 
-                // Pending choices belong only to the chooser. Check both layouts
-                // bind each index to the same occurrence as the native action.
+                if viewer == owner && !pending.is_empty() {
+                    let choices =
+                        offers(&input).map(|edge| input.nodes[edge.target].definition.unwrap());
+                    assert!(choices.eq(pending.iter().copied()));
+                }
                 let mut effects = input
                     .nodes
                     .iter()
-                    .enumerate()
-                    .filter_map(|(i, node)| {
-                        let NodeData::Effect(row) = &node.data else {
-                            return None;
-                        };
-                        if space.kind == ActionSpaceKind::OrderTriggers
-                            && offers(&input).any(|e| e.target == i)
-                        {
-                            return None;
-                        }
-                        Some((row.stack_depth, node.definition?))
+                    .filter_map(|node| match &node.data {
+                        NodeData::Effect(row) => Some((row.stack_depth, node.definition?)),
+                        _ => None,
                     })
                     .collect::<Vec<_>>();
                 effects.sort_unstable();
-                let mut wanted = expected.to_vec();
-                wanted.sort_unstable();
                 assert_eq!(effects, wanted, "{viewer:?} frames={frames}");
-                if space.kind == ActionSpaceKind::OrderTriggers && viewer == owner {
-                    let placement = game.state.trigger_placement.as_ref().unwrap();
-                    for edge in offers(&input) {
-                        let Action::ChooseTrigger { trigger_id, .. } =
-                            space.actions[edge.offered.unwrap()]
-                        else {
-                            panic!("expected trigger")
-                        };
-                        let trigger = placement
-                            .remaining
-                            .iter()
-                            .find(|t| t.id == trigger_id)
-                            .unwrap();
-                        assert_eq!(
-                            input.nodes[edge.target].definition,
-                            Some(game.pending_trigger_definition(trigger).0)
-                        );
-                    }
-                }
             }
         }
     };
-    check(&game, &[(0, draw), (0, copy)]);
+    check(&game, &[(0, draw), (0, copy)], &[]);
     cast(&mut game, ogre);
-    assert_eq!(
-        game.action_space().unwrap().kind,
-        ActionSpaceKind::OrderTriggers
-    );
-    check(&game, &[(0, draw)]);
-    let input = admitted_input(&game, false);
-    for edge in offers(&input) {
-        let first = input.nodes[edge.target].definition.unwrap();
-        let second = if first == draw { copy } else { draw };
+    let space = game.action_space().unwrap();
+    assert_eq!(space.kind, ActionSpaceKind::OrderTriggers);
+    let placement = game.state.trigger_placement.as_ref().unwrap();
+    let pending = space
+        .actions
+        .iter()
+        .map(|action| {
+            let Action::ChooseTrigger { trigger_id, .. } = action else {
+                panic!("expected trigger")
+            };
+            let trigger = placement
+                .remaining
+                .iter()
+                .find(|t| t.id == *trigger_id)
+                .unwrap();
+            game.pending_trigger_definition(trigger).0
+        })
+        .collect::<Vec<_>>();
+    assert!(pending == [draw, copy] || pending == [copy, draw]);
+    check(&game, &[(0, draw)], &pending);
+    for first in 0..2 {
         let mut branch = game.clone();
-        branch.step(edge.offered.unwrap()).unwrap();
-        check(&branch, &[(0, draw), (1, second), (2, first)]);
+        branch.step(first).unwrap();
+        check(
+            &branch,
+            &[(0, draw), (1, pending[1 - first]), (2, pending[first])],
+            &[],
+        );
     }
 }

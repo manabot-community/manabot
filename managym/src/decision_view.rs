@@ -1222,8 +1222,10 @@ impl Game {
         };
         let mut reference = self.visible_reference(object, viewer);
         reference.definition = reference.definition.or_else(|| {
-            self.public_spell_lki(object)?;
-            self.observed_source_definition(object).map(|id| id.0)
+            self.public_spell_lki(object)?
+                .definition_id
+                .catalog_id()
+                .map(|id| id.0)
         });
         reference
     }

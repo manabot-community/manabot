@@ -811,46 +811,38 @@ fn glimpse_of_nature_names_the_same_trigger_on_placement_and_resolution() {
     s.assert_zone_size(0, ZoneType::Hand, 2);
     for viewer in [PlayerId(0), PlayerId(1)] {
         let facts = s.game().presentation_facts(viewer);
-        let causes: Vec<_> = facts
+        let lines = facts
             .iter()
-            .filter(|fact| {
-                fact.lines
-                    .iter()
-                    .any(|line| matches!(line.kind, Kind::Cast { .. }))
-            })
-            .map(|fact| fact.id)
-            .collect();
-        let [cause] = causes[..] else {
-            panic!("expected only the Ogre cast")
-        };
+            .flat_map(|fact| fact.lines.iter().map(move |line| (fact, line)));
+        let mut casts = lines
+            .clone()
+            .filter(|(_, line)| matches!(line.kind, Kind::Cast { .. }));
+        let (cause, _) = casts.next().expect("Ogre cast");
+        assert!(casts.next().is_none());
         for (original, key) in [
             (spell, "chk.glimpse_of_nature"),
             (creature, "tdm.flamehold_grappler"),
         ] {
-            let mut triggered = None;
-            let mut resolved = None;
-            for fact in &facts {
-                for line in &fact.lines {
-                    let stack = match line.kind {
-                        Kind::Triggered { source, stack, .. } if source == original => {
-                            assert_eq!(fact.cause, Some(cause));
-                            assert!(triggered.replace(stack).is_none());
-                            stack
-                        }
-                        Kind::AbilityResolved { source, stack } if source == original => {
-                            assert_eq!(triggered, Some(stack));
-                            assert!(resolved.replace(stack).is_none());
-                            stack
-                        }
-                        _ => continue,
-                    };
+            let mut events = lines.clone().filter(|(_, line)| matches!(line.kind,
+                Kind::Triggered { source, .. } | Kind::AbilityResolved { source, .. } if source == original
+            ));
+            let (fact, placed) = events.next().expect("trigger placement");
+            let Kind::Triggered { stack, .. } = placed.kind else {
+                panic!("{key} resolved before placement")
+            };
+            assert_eq!(fact.cause, Some(cause.id));
+            let (_, resolved) = events.next().expect("trigger resolution");
+            assert!(
+                matches!(resolved.kind, Kind::AbilityResolved { stack: id, .. } if id == stack)
+            );
+            assert!(events.next().is_none());
 
-                    let id = format!("{}:{}", original.entity, original.incarnation);
-                    assert_eq!(line.labels.object_keys[&id], key);
-                    assert_eq!(line.labels.stack_keys[&stack.0.to_string()], key);
-                }
+            let id = format!("{}:{}", original.entity, original.incarnation);
+            let stack_id = stack.0.to_string();
+            for line in [placed, resolved] {
+                assert_eq!(line.labels.object_keys[&id], key);
+                assert_eq!(line.labels.stack_keys[&stack_id], key);
             }
-            assert!(resolved.is_some(), "missing {key} trigger for {viewer:?}");
         }
     }
 }
