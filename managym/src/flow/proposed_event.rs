@@ -6033,7 +6033,18 @@ impl Game {
         by: PlayerId,
         training: bool,
     ) {
-        if self.layer_view(permanent).is_creature() {
+        let object = self.live_permanent(permanent).object;
+        let printed_creature = self.state[object].types.is_creature();
+        let is_creature = if self.creature_type_can_change(printed_creature) {
+            self.permanent_is_battlefield_creature(permanent)
+        } else {
+            debug_assert_eq!(
+                printed_creature,
+                self.permanent_is_battlefield_creature(permanent)
+            );
+            printed_creature
+        };
+        if is_creature {
             use PlayerHistoryFact::{CountersPutOnCreatures, PlusOneCountersPutOnCreatures};
             let plus_one = kind == CounterKind::PlusOnePlusOne;
             let facts = [CountersPutOnCreatures, PlusOneCountersPutOnCreatures];
@@ -6045,16 +6056,13 @@ impl Game {
                 history.plus_one_counters_put_on_creatures += count.unsigned_abs();
             }
         }
-        let mut first_this_turn = false;
-        if let Some(object) = self.permanent_object(permanent) {
-            first_this_turn = self
-                .state
-                .turn
-                .counters_put_entries(object)
-                .next()
-                .is_none();
-            self.state.record_counter_put(object, by, kind);
-        }
+        let first_this_turn = self
+            .state
+            .turn
+            .counters_put_entries(object)
+            .next()
+            .is_none();
+        self.state.record_counter_put(object, by, kind);
         self.emit(GameEvent::CountersPut {
             permanent,
             kind,
@@ -6353,6 +6361,172 @@ mod tests {
         assert!(!results[0].committed);
         assert!(results[0].transition.is_none());
         assert_eq!(game.state.zones.zone_of(token), Some(ZoneType::Hand));
+    }
+
+    #[test]
+    fn counter_history_counts_entry_and_effect_but_triggers_only_once() {
+        use crate::state::ability::{Ability, Effect, Per, TriggerCondition, TriggerSubject};
+
+        let (mut game, _) = game_with_ogre();
+        let player = PlayerId(0);
+        let ogre = game
+            .library_from_top(player)
+            .find(|&id| game.state[id].name == "Gray Ogre")
+            .unwrap();
+        game.state[ogre].abilities = vec![Ability::Triggered {
+            condition: TriggerCondition::PutsCountersOn {
+                who: Actor::AnyPlayer,
+                kind: None,
+                subject: TriggerSubject::This,
+                per: Per::Object,
+                players: false,
+                first_this_turn: true,
+            },
+            intervening_if: None,
+            program: vec![Effect::draw_cards(1.into())].into(),
+        }];
+        let mut entry = ZoneEntry::default();
+        entry.counters.change(CounterKind::PlusOnePlusOne, 2);
+        let target = game
+            .move_object_with_entry(
+                game.latest_appearance(ogre).unwrap(),
+                ZoneType::Battlefield,
+                entry,
+            )
+            .unwrap()
+            .arrival
+            .id();
+        game.collect_waiting_triggers();
+        assert_eq!(game.state.pending_triggers.len(), 1);
+        assert!(game.commit_counter_change(target, CounterKind::Shield, 1, Some(player), false));
+        game.collect_waiting_triggers();
+        assert_eq!(game.state.pending_triggers.len(), 1);
+        let history = &game.state.turn.history[0];
+        assert_eq!(history.counters_put_on_creatures, 3);
+        assert_eq!(history.plus_one_counters_put_on_creatures, 2);
+    }
+
+    #[test]
+    fn counter_history_on_an_anthem_board_only_needs_layers_for_the_animated_land() {
+        use crate::state::{
+            card::{StaticAbility, StaticContinuous, StaticScope},
+            effect::{EffectDuration, Modification},
+            predicate::CardPredicate,
+        };
+
+        let (mut game, ogre) = game_with_ogre();
+        let player = PlayerId(0);
+        let creature = game.permanent_object(ogre).unwrap();
+        game.state[creature]
+            .statics
+            .push(StaticAbility::Continuous(StaticContinuous {
+                scope: StaticScope::you_control(CardPredicate::creature()),
+                condition: None,
+                characteristic_defining: false,
+                modifications: vec![Modification::pump(1, 1)],
+            }));
+        let land = game
+            .scenario_force_battlefield(player, "Mountain", false)
+            .unwrap();
+        assert!(!game.creature_type_can_change(false));
+        game.apply_continuous(
+            None,
+            player,
+            [game.affected_permanent(land).unwrap()],
+            Modification::BecomeCreature,
+            EffectDuration::EndOfTurn,
+        );
+        assert!(!game.creature_type_can_change(true));
+        assert!(game.creature_type_can_change(false));
+        for target in [creature, game.permanent_object(land).unwrap()] {
+            assert!(game.commit_counter_change(
+                target,
+                CounterKind::Shield,
+                1,
+                Some(player),
+                false
+            ));
+        }
+        assert_eq!(game.state.turn.history[0].counters_put_on_creatures, 2);
+    }
+
+    #[test]
+    fn counter_history_excludes_creatures_that_lose_the_type_or_copy_a_land() {
+        use crate::state::{
+            card::CardType,
+            effect::{EffectDuration, Modification},
+        };
+
+        let (mut game, ogre) = game_with_ogre();
+        let player = PlayerId(0);
+        let target = game.permanent_object(ogre).unwrap();
+        let land = game
+            .scenario_force_battlefield(player, "Mountain", false)
+            .unwrap();
+        let mountain = game.copiable_values(game.permanent_object(land).unwrap());
+        for modification in [
+            Modification::RemoveTypes(vec![CardType::Creature]),
+            Modification::SetTypes {
+                types: vec![CardType::Artifact],
+                subtypes: vec![],
+            },
+            Modification::Copy(mountain.into()),
+        ] {
+            let mut case = game.fork_unobserved();
+            case.apply_continuous(
+                None,
+                player,
+                [case.affected_permanent(ogre).unwrap()],
+                modification,
+                EffectDuration::EndOfTurn,
+            );
+            assert!(case.commit_counter_change(
+                target,
+                CounterKind::Shield,
+                1,
+                Some(player),
+                false
+            ));
+            assert_eq!(case.state.turn.history[0].counters_put_on_creatures, 0);
+        }
+    }
+
+    #[test]
+    fn counter_history_uses_creature_type_after_placement() {
+        use crate::state::{
+            ability::{Aggregate, Condition, ObjectProperty, ObjectSelector},
+            card::{CardType, StaticAbility, StaticContinuous, StaticScope},
+            effect::Modification,
+        };
+
+        let (mut game, _) = game_with_ogre();
+        let player = PlayerId(1);
+        let land = game
+            .scenario_force_battlefield(player, "Mountain", false)
+            .unwrap();
+        let target = game.permanent_object(land).unwrap();
+        let kind = CounterKind::PlusOnePlusOne;
+        assert!(game.commit_counter_change(target, kind, 1, Some(player), false));
+        let history = &game.state.turn.history[1];
+        assert_eq!(history.counters_put_on_creatures, 0);
+        assert_eq!(history.plus_one_counters_put_on_creatures, 0);
+
+        game.state[target]
+            .statics
+            .push(StaticAbility::Continuous(StaticContinuous {
+                scope: StaticScope::This,
+                condition: Some(Condition::at_least(
+                    ObjectSelector::This.property(ObjectProperty::Counters(kind), Aggregate::Sum),
+                    2,
+                )),
+                characteristic_defining: false,
+                modifications: vec![Modification::AddTypes(vec![CardType::Creature])],
+            }));
+        assert!(!game.permanent_is_battlefield_creature(land));
+        assert!(game.commit_counter_change(target, kind, 1, Some(player), false));
+        let history = &game.state.turn.history[1];
+        assert_eq!(history.counters_put_on_creatures, 1);
+        assert_eq!(history.plus_one_counters_put_on_creatures, 1);
     }
 
     #[test]

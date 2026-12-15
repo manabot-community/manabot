@@ -12,7 +12,7 @@ use crate::{
     state::{
         ability::Ability,
         card::{
-            Keyword, Keywords, PrintedCharacteristics, ReplacementEffect, StaticAbility,
+            CardType, Keyword, Keywords, PrintedCharacteristics, ReplacementEffect, StaticAbility,
             StaticScope,
         },
         effect::Modification,
@@ -101,6 +101,11 @@ pub(in crate::flow) struct BoardFeatures {
 }
 
 impl BoardFeatures {
+    // Unlike BoardFeature::on_board, these describe possible changes across
+    // revisions, even when a conditional effect is currently inactive.
+    const ADDS_CREATURE_TYPE: u16 = 4096;
+    const REMOVES_CREATURE_TYPE: u16 = 8192;
+
     fn include(&mut self, other: Self) {
         self.mechanics |= other.mechanics;
         self.triggers = self.triggers | other.triggers;
@@ -108,6 +113,11 @@ impl BoardFeatures {
 
     fn include_modification<N>(&mut self, modification: &Modification<N>) {
         match modification {
+            m if m.grants_creature_type() => self.mechanics |= Self::ADDS_CREATURE_TYPE,
+            Modification::SetTypes { .. } => self.mechanics |= Self::REMOVES_CREATURE_TYPE,
+            Modification::RemoveTypes(types) if types.contains(&CardType::Creature) => {
+                self.mechanics |= Self::REMOVES_CREATURE_TYPE;
+            }
             Modification::Control => self.mechanics |= BoardFeature::Control as u16,
             Modification::SeesOpponentsHands | Modification::HandRevealed => {
                 self.mechanics |= BoardFeature::Visibility as u16
@@ -145,6 +155,9 @@ impl BoardFeatures {
         match ability {
             StaticAbility::LookAtLibraryTop | StaticAbility::RevealLibraryTop => {
                 self.mechanics |= BoardFeature::Visibility as u16
+            }
+            StaticAbility::TypeGrant(grant) if grant.types.contains(&CardType::Creature) => {
+                self.mechanics |= Self::ADDS_CREATURE_TYPE;
             }
             StaticAbility::KeywordGrant(grant) => {
                 if matches!(grant.scope, StaticScope::SpellsYouControl(_)) {
@@ -232,6 +245,17 @@ impl Game {
             "cold board feature filter missed a layered rule"
         );
         possible
+    }
+
+    // Copies (CR 613.1a) can change either way. Layer 4 (CR 613.1d)
+    // only matters if it can reverse the live object's creature status.
+    pub(in crate::flow) fn creature_type_can_change(&self, printed_creature: bool) -> bool {
+        let mask = if printed_creature {
+            BoardFeatures::REMOVES_CREATURE_TYPE
+        } else {
+            BoardFeatures::ADDS_CREATURE_TYPE
+        };
+        self.board_features().mechanics & mask != 0
     }
 
     pub(in crate::flow) fn possible_trigger_kinds(&self) -> EventKinds {
