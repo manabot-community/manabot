@@ -25,7 +25,7 @@ use crate::{
             ReplacementZone, Restriction, Skipped, StaticAbility,
         },
         effect::{Affected, ContinuousEffect, EffectDuration, MaxHandSize, Modification},
-        game_object::{ObjectId, PermanentId, PlayerId, Timestamp},
+        game_object::{ObjectId, PermanentId, PermanentVec, PlayerId, Timestamp},
         mana::Color,
         permanent::Permanent,
     },
@@ -719,7 +719,7 @@ impl Game {
     /// Phases `permanents` out until their controllers' next untap steps
     /// (CR 702.26a), taking attached permanents along (CR 702.26g).
     pub fn phase_out(&mut self, permanents: impl IntoIterator<Item = PermanentId>) {
-        let set = self.phase_out_set(permanents.into_iter().collect());
+        let set = self.phasing_set(permanents.into_iter().collect(), false);
         if set.is_empty() {
             return;
         }
@@ -754,33 +754,59 @@ impl Game {
         self.refresh_control();
     }
 
-    /// The permanents a phase-out of `permanents` covers: each live,
-    /// phased-in one and, phasing out indirectly, everything attached to one
-    /// (CR 702.26g).
-    pub(crate) fn phase_out_set(&self, permanents: Vec<PermanentId>) -> Vec<PermanentId> {
-        let mut set: Vec<PermanentId> = Vec::new();
-        for id in permanents {
-            if self.state.permanents[id]
-                .as_ref()
-                .is_some_and(|p| !p.phased_out)
-                && !set.contains(&id)
+    /// Expand direct roots in breadth-first order through attachments with
+    /// the same starting status (CR 702.26g).
+    fn phasing_set(&self, mut set: Vec<PermanentId>, phased_out: bool) -> Vec<PermanentId> {
+        #[derive(Clone, Default)]
+        struct Links {
+            selected: bool,
+            first_child: Option<PermanentId>,
+            next_sibling: Option<PermanentId>,
+        }
+
+        if set.is_empty() {
+            return set;
+        }
+        let permanents = &self.state.permanents;
+        let mut links = PermanentVec(vec![Links::default(); permanents.len()]);
+        set.retain(|&id| {
+            if links[id].selected
+                || permanents[id]
+                    .as_ref()
+                    .is_none_or(|p| p.phased_out != phased_out)
             {
-                set.push(id);
+                return false;
+            }
+            links[id].selected = true;
+            true
+        });
+        if set.is_empty() {
+            return set;
+        }
+
+        // Prepend in reverse slot order so siblings follow slot order.
+        // Each attachment has one host. Omitting seeds from the lists means
+        // every reachable child enters the queue once, even in a cycle.
+        for (slot, permanent) in permanents.iter().enumerate().rev() {
+            let Some(permanent) = permanent else { continue };
+            let id = PermanentId(slot);
+            if links[id].selected || permanent.phased_out != phased_out {
+                continue;
+            }
+            if let Some(host) = permanent
+                .attached_object()
+                .and_then(|o| self.state.permanent_of(o))
+            {
+                links[id].next_sibling = links[host].first_child.replace(id);
             }
         }
+
         let mut index = 0;
         while index < set.len() {
-            let host = self.state.permanents[set[index]].as_ref().map(|p| p.object);
-            if let Some(host) = host {
-                for (slot, permanent) in self.state.permanents.iter().enumerate() {
-                    let Some(permanent) = permanent else { continue };
-                    if permanent.attached_object() == Some(host)
-                        && !permanent.phased_out
-                        && !set.contains(&PermanentId(slot))
-                    {
-                        set.push(PermanentId(slot));
-                    }
-                }
+            let mut child = links[set[index]].first_child;
+            while let Some(id) = child {
+                set.push(id);
+                child = links[id].next_sibling;
             }
             index += 1;
         }
@@ -813,49 +839,33 @@ impl Game {
         if !self.state.any_phased_out() || self.phasing_in_is_prevented() {
             return;
         }
-        let phased: Vec<(PermanentId, ObjectId, PlayerId, Option<ObjectId>)> = self
+        let roots = self
             .state
             .permanents
             .iter()
             .enumerate()
             .filter_map(|(slot, permanent)| {
-                let permanent = permanent.as_ref().filter(|p| p.phased_out)?;
-                Some((
-                    PermanentId(slot),
-                    permanent.object,
-                    permanent.controller,
-                    permanent.attached_object(),
-                ))
-            })
-            .collect();
-        let is_phased = |object: ObjectId| phased.iter().any(|(_, other, ..)| *other == object);
-        let mut phasing_in: Vec<(PermanentId, ObjectId)> = Vec::new();
-        for &(id, object, controller, attached) in &phased {
-            if controller == player
-                && !attached.is_some_and(is_phased)
-                && !phasing_in.iter().any(|(other, _)| *other == id)
-            {
-                phasing_in.push((id, object));
-            }
-        }
-        let mut index = 0;
-        while index < phasing_in.len() {
-            let host = phasing_in[index].1;
-            for &(id, object, _, attached) in &phased {
-                if attached == Some(host) && !phasing_in.iter().any(|(other, _)| *other == id) {
-                    phasing_in.push((id, object));
+                let permanent = permanent.as_ref()?;
+                if !permanent.phased_out || permanent.controller != player {
+                    return None;
                 }
-            }
-            index += 1;
-        }
+                let host = permanent
+                    .attached_object()
+                    .and_then(|o| self.state.permanent_of(o));
+                (!host.is_some_and(|id| self.is_phased_out(id))).then_some(PermanentId(slot))
+            });
+        let phasing_in = self.phasing_set(roots.collect(), true);
         if phasing_in.is_empty() {
             return;
         }
-        for &(id, _) in &phasing_in {
+        for &id in &phasing_in {
             self.state.set_phased_out(id, false);
         }
         self.refresh_control();
-        for (_, object) in phasing_in {
+        for id in phasing_in {
+            let Some(object) = self.permanent_object(id) else {
+                continue;
+            };
             if self.is_prepared(object) {
                 self.create_prepared_copy(object);
             }
@@ -987,5 +997,160 @@ impl Game {
         }
         self.state.effects.retain(|effect| !ends(effect));
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::{game_object::AttachmentTarget, player::PlayerConfig, zone::ZoneType};
+
+    fn game() -> Game {
+        let players =
+            ["A", "B"].map(|name| PlayerConfig::new(name, [("Mountain".into(), 40)].into()));
+        let mut game = Game::new(Vec::from(players), 70226, false);
+        game.keep_opening_hands();
+        game
+    }
+
+    fn reenter_mountain(game: &mut Game, player: PlayerId) -> (PermanentId, ObjectId, ObjectId) {
+        let old = game
+            .scenario_force_battlefield(player, "Mountain", true)
+            .unwrap();
+        let previous = game.permanent_object(old).unwrap();
+        let graveyard = game.move_object(previous, ZoneType::Graveyard);
+        let current = game.move_object(graveyard, ZoneType::Battlefield);
+        assert!(game.state.permanents[old].is_none());
+        (old, previous, current)
+    }
+
+    // Synthetic attachment graphs isolate phasing from attachment legality checks.
+    fn attach(game: &mut Game, child: PermanentId, host: ObjectId) {
+        game.state.permanents[child].as_mut().unwrap().attached_to =
+            Some(AttachmentTarget::Permanent(host));
+    }
+
+    #[test]
+    fn cr_702_26b_g_phasing_keeps_seed_then_breadth_first_slot_order() {
+        let mut game = game();
+        let player = PlayerId(0);
+        let (old, previous, current) = reenter_mountain(&mut game, player);
+        let first = game.state.permanent_of(current).unwrap();
+        let [second, a, b, c, nested, stale, phased, _unrelated] =
+            std::array::from_fn(|_| game.create_token("token.ally", player).unwrap());
+        game.phase_out([phased]);
+        let host = game.permanent_object(second).unwrap();
+        let parent = game.permanent_object(b).unwrap();
+        attach(&mut game, a, current);
+        attach(&mut game, b, host);
+        attach(&mut game, c, host);
+        attach(&mut game, nested, parent);
+        attach(&mut game, stale, previous);
+        attach(&mut game, phased, current);
+
+        assert_eq!(
+            game.phasing_set(vec![old, second, phased, first, second], false),
+            [second, first, b, c, a, nested]
+        );
+        assert_eq!(
+            game.phasing_set(vec![b, second, b], false),
+            [b, second, nested, c]
+        );
+        game.phase_out([second, first]);
+        assert!(game.phasing_set(vec![old, first], false).is_empty());
+        assert_eq!(
+            game.phasing_set(vec![first, second], true),
+            [first, second, a, phased, b, c, nested]
+        );
+    }
+
+    #[test]
+    fn cr_702_26a_d_f_g_indirect_chain_returns_with_host_without_reviving_duration() {
+        let mut game = game();
+        let owner = PlayerId(0);
+        let other = PlayerId(1);
+        let host = game.create_token("token.ally", owner).unwrap();
+        let middle = game.create_token("token.ally", other).unwrap();
+        let end = game.create_token("token.ally", other).unwrap();
+        let [root, parent, source] =
+            [host, middle, end].map(|id| game.permanent_object(id).unwrap());
+        attach(&mut game, middle, root);
+        attach(&mut game, end, parent);
+        let timestamp = game.state.id_gen_mut().next_timestamp();
+        game.push_effects([ContinuousEffect {
+            timestamp,
+            source: None,
+            controller: other,
+            source_object: Some(source),
+            affected: Affected::Object(root),
+            modification: Modification::ModifyPt {
+                power: 1,
+                toughness: 1,
+            },
+            duration: EffectDuration::WhileSourceOnBattlefield,
+        }]);
+        assert_eq!(game.state.effects.on(root).count(), 1);
+        game.phase_out([host]);
+        assert_eq!(game.state.effects.on(root).count(), 0);
+        game.phase_in(other);
+        assert!([host, middle, end]
+            .into_iter()
+            .all(|id| game.is_phased_out(id)));
+        game.phase_in(owner);
+        assert!([host, middle, end]
+            .into_iter()
+            .all(|id| !game.is_phased_out(id)));
+        for (id, object) in [(middle, root), (end, parent)] {
+            assert_eq!(
+                game.state.permanents[id]
+                    .as_ref()
+                    .unwrap()
+                    .attached_object(),
+                Some(object)
+            );
+        }
+        assert_eq!(game.state.effects.on(root).count(), 0);
+    }
+
+    #[test]
+    fn cr_702_26a_g_only_a_phased_out_host_delays_an_attachment() {
+        let mut game = game();
+        let player = PlayerId(0);
+        let other = PlayerId(1);
+        let (_, previous, current) = reenter_mountain(&mut game, other);
+        let host = game.state.permanent_of(current).unwrap();
+        let [live, direct, stale, indirect, child] =
+            std::array::from_fn(|_| game.create_token("token.ally", player).unwrap());
+        let [live_object, parent] = [live, stale].map(|id| game.permanent_object(id).unwrap());
+        attach(&mut game, direct, live_object);
+        attach(&mut game, stale, previous);
+        attach(&mut game, indirect, current);
+        attach(&mut game, child, parent);
+        game.phase_out([direct, stale, host]);
+
+        game.phase_in(player);
+        for id in [direct, stale, child] {
+            assert!(!game.is_phased_out(id));
+        }
+        assert!(game.is_phased_out(host));
+        assert!(game.is_phased_out(indirect));
+        game.phase_in(other);
+        assert!(!game.state.any_phased_out());
+    }
+
+    #[test]
+    fn cr_702_26g_attachment_cycle_has_no_direct_phase_in_root() {
+        let mut game = game();
+        let player = PlayerId(0);
+        let [root, a, b] =
+            std::array::from_fn(|_| game.create_token("token.ally", player).unwrap());
+        let [first, second] = [a, b].map(|id| game.permanent_object(id).unwrap());
+        attach(&mut game, a, second);
+        attach(&mut game, b, first);
+        game.phase_out([a, root]);
+        game.phase_in(player);
+        assert!(!game.is_phased_out(root));
+        assert!(game.is_phased_out(a));
+        assert!(game.is_phased_out(b));
     }
 }
