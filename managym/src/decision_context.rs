@@ -778,7 +778,7 @@ impl Game {
                 Some(CastCostPrompt::Alternative(_, AlternativeCost::Dash(cost))) => format!("Choose whether to dash: pay {} rather than the mana cost; the creature has haste and returns to its owner's hand at the next end step.", cost_description(cost)),
                 Some(CastCostPrompt::Alternative(_, AlternativeCost::Sneak(cost))) => format!("Choose whether to cast with sneak, paying {} and returning an unblocked attacker you control to its owner's hand.", cost_description(cost)),
                 Some(CastCostPrompt::Alternative(_,
-                    AlternativeCost::Cleave(_) | AlternativeCost::Overload(_) | AlternativeCost::Bestow(_),
+                    AlternativeCost::Cleave(_) | AlternativeCost::Overload(_) | AlternativeCost::Bestow(_) | AlternativeCost::Impending(_),
                 ))
                 | None => String::new(),
                 Some(CastCostPrompt::Casualty(_, instance)) => format!("Choose whether to pay casualty {} from {} #{}: sacrifice a creature with power {} or greater to copy this spell.", instance.power, self.observed_object_name(instance.grant.source), self.observed_object_id(instance.grant.source).0, instance.power),

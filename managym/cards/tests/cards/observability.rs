@@ -2721,6 +2721,13 @@ fn alternative_cost_seen(cost: &AlternativeCost) -> Witnessed {
             "mh2",
             "dashed_ragavan_returns_to_hand_at_the_end_step",
         ),
+        AlternativeCost::Impending(_) => witnessed(
+            "AlternativeCost::Impending",
+            Seen::Actions("an impending cast is a yes-or-no cast choice; the permanent enters with time counters and is no creature while it has one"),
+            "Overlord of the Balemurk",
+            "dsk",
+            "overlord_cast_for_impending_is_a_noncreature_enchantment_with_five_time_counters",
+        ),
         AlternativeCost::Surge(_) => witnessed(
             "AlternativeCost::Surge",
             Seen::Actions("an earlier cast enables the surge choice; the selected keyword reaches the spell's receipt"),
@@ -2967,6 +2974,7 @@ fn alternative_cost_witnesses() -> Vec<AlternativeCost> {
         AlternativeCost::Overload(ManaCost::parse("{6}{U}")),
         AlternativeCost::Surge(ManaCost::parse("{1}{R}")),
         AlternativeCost::Bestow(ManaCost::parse("{1}{G}")),
+        AlternativeCost::Impending(ManaCost::parse("{1}{B}")),
         AlternativeCost::Pay {
             cost: PaymentCost::OpponentGainsLife(3),
             condition: None,

@@ -554,6 +554,9 @@ impl Game {
                             "Sneak {}: return an unblocked attacker you control",
                             cost_description(cost)
                         ),
+                        AlternativeCost::Impending(cost) => {
+                            format!("Impending {}", cost_description(cost))
+                        }
                         AlternativeCost::Cleave(_)
                         | AlternativeCost::Overload(_)
                         | AlternativeCost::Bestow(_) => return None,

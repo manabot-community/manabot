@@ -4565,6 +4565,11 @@ pub enum AlternativeCost {
     /// [`InsetSpell::Bestow`] Aura spell; the card is a creature again if it
     /// is never attached (CR 702.103e).
     Bestow(ManaCost),
+    /// Impending (CR 702.176a): "You may cast this card by paying [cost]
+    /// rather than its mana cost." The permanent enters with time counters
+    /// and is not a creature while it has one; both are statics and a
+    /// replacement conditioned on `Condition::CastWithKeyword`.
+    Impending(ManaCost),
 }
 
 /// A keyword whose alternative cost also changes the spell's text (CR 612.1).
@@ -4630,6 +4635,7 @@ impl AlternativeCost {
             | Self::Cleave(cost)
             | Self::Overload(cost)
             | Self::Bestow(cost)
+            | Self::Impending(cost)
             | Self::Surge(cost) => cost.clone(),
         }
     }
@@ -4731,6 +4737,7 @@ impl AlternativeCost {
             Self::Dash(_) => Some(PlayKeyword::Dash),
             Self::Surge(_) => Some(PlayKeyword::Surge),
             Self::Bestow(_) => Some(PlayKeyword::Bestow),
+            Self::Impending(_) => Some(PlayKeyword::Impending),
             Self::Pay { .. } | Self::WebSlinging(_) | Self::Cleave(_) | Self::Overload(_) => None,
         }
     }
@@ -4746,6 +4753,7 @@ impl AlternativeCost {
             | Self::Cleave(cost)
             | Self::Overload(cost)
             | Self::Bestow(cost)
+            | Self::Impending(cost)
             | Self::Surge(cost) => spends(cost),
         }
     }

@@ -1,8 +1,15 @@
 //! Manifest Dread's private library choice and viewer-specific battlefield projection.
-use crate::support::game::{five_color_setup, pin_top};
+use crate::support::{
+    game::{five_color_setup, move_to_hand, pin_top},
+    inspect::{counters_of, permanent_of},
+    play::{cast_card, choose, pay_rest, resolve_top, settle},
+};
 use managym::{
-    agent::observation::Observation,
-    state::{game_object::PlayerId, player::DecklistDisclosure, zone::ZoneType},
+    agent::{action::Action, observation::Observation},
+    flow::turn::StepKind,
+    state::{
+        game_object::PlayerId, permanent::CounterKind, player::DecklistDisclosure, zone::ZoneType,
+    },
 };
 
 fn assert_anonymous_manifest(view: &Observation) {
@@ -1082,4 +1089,68 @@ fn split_up_destroys_only_the_chosen_tapped_or_untapped_cohort() {
         assert_eq!(died(tapped_card), tapped_dies);
         assert_eq!(died(untapped_card), !tapped_dies);
     }
+}
+
+/// Cast Overlord of the Balemurk for `impending` ({1}{B}) or its mana cost,
+/// resolve it and its enters trigger (declining the graveyard return).
+fn cast_overlord(
+    impending: bool,
+) -> (
+    crate::support::game::Scenario,
+    managym::state::game_object::PermanentId,
+) {
+    let mut s = five_color_setup(&["Overlord of the Balemurk"]);
+    let card = move_to_hand(&mut s, "Overlord of the Balemurk");
+    cast_card(&mut s, card);
+    if impending {
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    } else {
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    }
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let overlord = permanent_of(&s, card).expect("overlord entered");
+    (s, overlord)
+}
+
+/// CR 702.176a: an impending permanent enters with five time counters and is
+/// an Enchantment, not a creature or Avatar Horror, while it has one.
+#[test]
+fn overlord_cast_for_impending_is_a_noncreature_enchantment_with_five_time_counters() {
+    let (s, overlord) = cast_overlord(true);
+    assert_eq!(counters_of(&s, overlord, CounterKind::Time), 5);
+    let view = s.game().characteristics(overlord);
+    assert!(!view.is_creature());
+    assert!(view.types.is_enchantment());
+}
+
+/// A regular cast has no time counters and is the 5/5 creature.
+#[test]
+fn overlord_cast_normally_is_a_five_five_creature() {
+    let (s, overlord) = cast_overlord(false);
+    assert_eq!(counters_of(&s, overlord, CounterKind::Time), 0);
+    let view = s.game().characteristics(overlord);
+    assert!(view.is_creature() && view.has_subtype("Avatar"));
+    assert_eq!((view.power, view.toughness), (5, 5));
+}
+
+/// The end-step trigger removes one counter per turn of its controller and
+/// the last removal makes it a creature.
+#[test]
+fn overlord_impending_counts_down_on_its_controllers_end_step() {
+    let (mut s, overlord) = cast_overlord(true);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, overlord, CounterKind::Time), 4);
+    assert!(!s.game().characteristics(overlord).is_creature());
+    for _ in 0..4 {
+        s.advance_to_active_step(1, StepKind::End);
+        assert!(counters_of(&s, overlord, CounterKind::Time) > 0);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+    }
+    assert_eq!(counters_of(&s, overlord, CounterKind::Time), 0);
+    let view = s.game().characteristics(overlord);
+    assert!(view.is_creature() && view.has_subtype("Avatar"));
 }
