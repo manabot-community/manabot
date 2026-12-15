@@ -2776,7 +2776,9 @@ impl Game {
         cast: &CastChoices,
     ) -> Option<ManaCost> {
         let spell = cast.spell(&self.state[object]);
-        if !self.spell_targets_available(player, object, cast, &spell.target_clauses()) {
+        if !spell.spell_effects.is_empty()
+            && !self.spell_targets_available(player, object, cast, &spell.target_clauses())
+        {
             return None;
         }
         if let Some(rule) = spell.spell_modes() {

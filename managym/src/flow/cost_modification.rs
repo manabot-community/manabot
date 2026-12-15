@@ -406,11 +406,28 @@ impl Game {
         cost: ManaCost,
     ) -> ManaCost {
         let card_ref = cast.spell(&self.state[object]);
+        let effects = &self.state.effects;
+        let own: smallvec::SmallVec<[_; 2]> =
+            self.own_spell_modifiers(player, object, cast).collect();
+        if own.is_empty()
+            && cast.route.is_none()
+            && cast.harmonize.creature().is_none()
+            && cast.spending.is_none()
+            && !effects.has_spell_costs(player)
+            && self.player_effects(player).next().is_none()
+            && self.with_layer_board(|board| {
+                board.play_rules[player.0].spell_cost_modifiers.is_empty()
+                    && board.player_modifications[player.0].is_empty()
+            })
+        {
+            return cost;
+        }
         let board = self.layer_board();
         let battlefield = &board.play_rules[player.0].spell_cost_modifiers;
-        let effects = &self.state.effects;
+        let permission = self.cast_play_permission(object, cast);
         let untargeted = || {
-            self.own_spell_modifiers(player, object, cast)
+            own.iter()
+                .copied()
                 .filter(|modifier| modifier.target.is_none())
         };
         let bound =
@@ -443,7 +460,7 @@ impl Game {
         }
 
         // "Costs {N} more to cast if it targets ..." (CR 601.2f).
-        for modifier in self.own_spell_modifiers(player, object, cast) {
+        for &modifier in &own {
             let Some(test) = &modifier.target else {
                 continue;
             };
@@ -476,8 +493,8 @@ impl Game {
         }
 
         // A play permission's own surcharge is an increase (CR 601.2f).
-        if let Some(extra) = self
-            .cast_play_permission(object, cast)
+        if let Some(extra) = permission
+            .as_ref()
             .and_then(|permission| permission.terms().cost_increase.clone())
         {
             cost = cost.plus(&extra);
@@ -526,7 +543,7 @@ impl Game {
             *generic -= reduction;
             cost.mana_value -= reduction;
         }
-        for modifier in self.own_spell_modifiers(player, object, cast) {
+        for &modifier in &own {
             let Some(test) = &modifier.target else {
                 continue;
             };
@@ -554,8 +571,8 @@ impl Game {
         }
 
         // CR 601.2h applies spending permissions after settling the total.
-        let route_spending = self
-            .cast_play_permission(object, cast)
+        let route_spending = permission
+            .as_ref()
             .and_then(|permission| permission.terms().spending)
             .or(cast.spending);
         let spends_any_type = board.player_modifications[player.0].iter().any(|rule| {
