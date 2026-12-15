@@ -34,6 +34,7 @@ pub fn managym_card_sets() -> CardSets {
         tokens: token_catalog,
         emblems: emblem_catalog,
         meld_results: || Reader::new(blob!("meld_results")).rows(),
+        key_by_oracle_id: |id| printings::keys_by_oracle_id().get(id).copied(),
         cards_printed_in,
         cards_in_booster,
         collations,

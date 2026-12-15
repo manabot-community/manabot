@@ -136,11 +136,20 @@ impl Game {
     }
 
     pub(crate) fn tick(&mut self) -> Result<bool, AgentError> {
+        // Without CR 704.5b, even empty boards can advance forever. After
+        // four turn changes without input, expose the next legal priority pass so
+        // the host can stop or resume. Elapsed turns never prove a draw.
+        let yield_turn = match &self.state.format {
+            Some(format) if !format.empty_library_loss => {
+                self.state.turn.turn_number.saturating_add(4)
+            }
+            _ => u32::MAX,
+        };
         let mut completion = AttackCompletion::new();
         loop {
             let action_space = self
                 .opening_actions()
-                .or_else(|| self.turn_tick(&mut completion));
+                .or_else(|| self.turn_tick(&mut completion, yield_turn));
             if self.is_game_over() {
                 self.finish_combat_capture();
                 self.publish_folded_action_space(ActionSpace::game_over(), None);
@@ -165,7 +174,10 @@ impl Game {
                     self.skip_trivial_count += 1;
                     continue;
                 }
-                if !self.skip_trivial || space.actions.len() > 1 {
+                if !self.skip_trivial
+                    || space.actions.len() > 1
+                    || space.kind == ActionSpaceKind::Priority
+                {
                     if space.kind != ActionSpaceKind::Priority && space.actions.len() > 1 {
                         // A player chooses: the chain is no longer mandatory.
                         self.state.clear_loop_watch();
@@ -228,7 +240,11 @@ impl Game {
         }
     }
 
-    fn turn_tick(&mut self, completion: &mut AttackCompletion) -> Option<ActionSpace> {
+    fn turn_tick(
+        &mut self,
+        completion: &mut AttackCompletion,
+        yield_turn: u32,
+    ) -> Option<ActionSpace> {
         let step = self.state.turn.current_step_kind();
 
         if !self.state.turn.step_initialized {
@@ -253,7 +269,8 @@ impl Game {
         }
 
         if step != StepKind::Untap {
-            if let Some(space) = self.tick_priority(step) {
+            let skip_pass = self.skip_trivial && self.state.turn.turn_number < yield_turn;
+            if let Some(space) = self.tick_priority(step, skip_pass) {
                 return Some(space);
             }
             if !self.state.turn.step_initialized || self.is_game_over() {
@@ -807,7 +824,7 @@ impl Game {
         }
     }
 
-    fn tick_priority(&mut self, step: StepKind) -> Option<ActionSpace> {
+    fn tick_priority(&mut self, step: StepKind, skip_pass: bool) -> Option<ActionSpace> {
         // An automatic pass changes only the priority holder. Reuse this
         // invocation's fixed-point proof until a stack object resolves.
         let mut stabilized = false;
@@ -864,7 +881,7 @@ impl Game {
 
             let player = self.state.priority.holder;
             self.capture_priority_mana(player);
-            let actions = self.priority_actions(player, self.skip_trivial);
+            let actions = self.priority_actions(player, skip_pass);
             if !actions.is_empty() {
                 return Some(ActionSpace::priority(player, actions));
             }

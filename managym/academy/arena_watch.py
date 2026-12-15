@@ -514,13 +514,33 @@ def recorded_time(timestamp: str | None) -> str | None:
     return None
 
 
+def _compact_gre_message(message: dict[str, Any]) -> dict[str, Any]:
+    """Keep only the GRE fields needed to reconstruct an ExternalPosition."""
+    return {
+        key: message[key]
+        for key in (
+            "gameStateId",
+            "turnInfo",
+            "players",
+            "zones",
+            "gameObjects",
+            "persistentAnnotations",
+        )
+        if key in message
+    }
+
+
 def persist_game(
     store: AttemptStore,
     game: ArenaLogGame,
     *,
     cards: ArenaCardCatalog | None = None,
+    viewer_deck: tuple[str, ...] = (),
+    source_meta: dict[str, Any] | None = None,
 ) -> str:
     """Save a finished or interrupted recording with no legal decisions."""
+    from .arena_external import compute_turn_facts, decision_hint
+
     cards = cards or ArenaCardCatalog()
     digest = game_digest(game)
     used_cards = cards.imported_for(game)
@@ -540,20 +560,36 @@ def persist_game(
         with store.connect() as db:
             save_imported_faces(db, faces)
     if store.has_attempt(attempt):
-        return attempt
+        existing = store.load_attempt(attempt)
+        if existing is not None and isinstance(existing.trace.get("arena_ask"), dict):
+            return attempt
     seat = game.viewer
     viewer = seat - 1
     winner = None if game.winner is None else game.winner - 1
+    all_facts = compute_turn_facts(game)
     events: list[dict[str, Any]] = []
+    ask_states: dict[str, dict[str, Any]] = {}
+    decision_keys: list[str] = []
     sequence = 0
     state = game.states[0]
+    first_facts = all_facts[0]
+    first_hint = decision_hint(state.message, seat)
+    ask_states["start"] = {
+        "message": _compact_gre_message(state.message),
+        "facts": first_facts.to_dict(),
+        "event_index": 0,
+        "hint": first_hint,
+    }
+    if first_hint is not None:
+        decision_keys.append("start")
     before, analysis = project_state(state, seat, cards)
-    for next_state in game.states[1:]:
+    for next_state, next_facts in zip(game.states[1:], all_facts[1:], strict=True):
         after, next_analysis = project_state(next_state, seat, cards)
         if before == after and analysis == next_analysis:
             continue
+        event_idx = len(events)
         description, history = presentation(
-            before, after, len(events), sequence, game.players
+            before, after, event_idx, sequence, game.players
         )
         events.append(
             {
@@ -565,6 +601,16 @@ def persist_game(
         )
         if analysis is not None:
             events[-1]["analysis_observation"] = analysis.model_dump(mode="json")
+        pos_key = f"after:{event_idx}"
+        hint = decision_hint(next_state.message, seat)
+        ask_states[pos_key] = {
+            "message": _compact_gre_message(next_state.message),
+            "facts": next_facts.to_dict(),
+            "event_index": event_idx,
+            "hint": hint,
+        }
+        if hint is not None:
+            decision_keys.append(pos_key)
         sequence += len(history)
         before, analysis = after, next_analysis
     before.game_over = game.complete
@@ -582,6 +628,19 @@ def persist_game(
         "final_observation": before.model_dump(mode="json"),
         "winner": winner,
         "end_reason": "game_over" if game.complete else "record_interrupted",
+        "arena_ask": {
+            "viewer_seat": seat,
+            "viewer_deck": list(viewer_deck),
+            "source": source_meta,
+            "decision_keys": decision_keys,
+            "cards": {
+                str(cid): card.model_dump(
+                    mode="json", exclude_none=True, exclude_defaults=True
+                )
+                for cid, card in used_cards.items()
+            },
+            "states": ask_states,
+        },
     }
     if analysis is not None:
         trace["final_opponent_hand"] = [

@@ -10,7 +10,7 @@ use serde::Serialize;
 
 use super::{
     atomic_write, atomic_write_json,
-    bounded::{case_clock, run_case, Actions, Case, PermanentCounters},
+    bounded::{case_clock, run_case, Actions, Case, Execution, PermanentCounters},
     FailureReceipt, Start,
 };
 use crate::{
@@ -70,9 +70,54 @@ struct Definition {
     front: CardDefId,
 }
 
+impl Definition {
+    fn lookup(id: CardDefId, target: Option<CardDefId>) -> Option<Self> {
+        let pack = default_content_pack();
+        let row = pack.row(id)?;
+        if row.fixture {
+            return None;
+        }
+        let face = match row.kind {
+            DefinitionKind::Card => Face::Front,
+            DefinitionKind::BackFace => Face::Back,
+            DefinitionKind::MeldResult => Face::Meld,
+            _ => return None,
+        };
+        let front = pack.card_of_face(id);
+        // Support cards earn counts only in their own games. Meld results
+        // have no game of their own. Inventory and replay have no target.
+        if face != Face::Meld && target.is_some_and(|id| id != front) {
+            return None;
+        }
+        let printing = pack.definition(front)?;
+        Some(Self {
+            id,
+            key: if printing.key.is_empty() {
+                printing.registry_name()
+            } else {
+                printing.key
+            },
+            face,
+            front,
+            name: row.definition.registry_name(),
+        })
+    }
+
+    fn check_count(&self, key: CoverageKey) -> Result<(), String> {
+        if printed_abilities(self.id)
+            .any(|(printed, rating)| printed == key && rating != AbilityRating::Listed)
+        {
+            return Ok(());
+        }
+        Err(format!(
+            "coverage count has no rated printed row: ({}, {:?}, {:?}, {})",
+            self.key, self.face, key.1, key.2
+        ))
+    }
+}
+
 fn inventory(scope: CoverageScope<'_>) -> Result<Vec<Definition>, String> {
     let pack = default_content_pack();
-    let mut definitions = Vec::new();
     let (all, input, label, example) = match scope {
         CoverageScope::Sets(input) => (
             input == "all",
@@ -101,33 +146,14 @@ fn inventory(scope: CoverageScope<'_>) -> Result<Vec<Definition>, String> {
         }
         CoverageScope::Sets(_) => BTreeSet::new(),
     };
-    for (id, row) in pack.rows() {
-        let face = match row.kind {
-            DefinitionKind::Card => Face::Front,
-            DefinitionKind::BackFace => Face::Back,
-            DefinitionKind::MeldResult => Face::Meld,
-            _ => continue,
-        };
-        if row.fixture {
-            continue;
-        }
-        let front = pack.card_of_face(id);
-        let printing = pack.definition(front).unwrap();
-        let key = printing.key;
-        if all || (!key.is_empty() && selected.contains(key)) {
-            definitions.push(Definition {
-                id,
-                key: if key.is_empty() {
-                    printing.registry_name()
-                } else {
-                    key
-                },
-                face,
-                front,
-                name: row.definition.registry_name(),
-            });
-        }
-    }
+    let definitions: Vec<_> = pack
+        .rows()
+        .filter_map(|(id, _)| Definition::lookup(id, None))
+        .filter(|row| {
+            let key = pack.definition(row.front).unwrap().key;
+            all || (!key.is_empty() && selected.contains(key))
+        })
+        .collect();
     if let CoverageScope::Cards(_) = scope {
         let found: BTreeSet<_> = definitions.iter().map(|row| row.key).collect();
         if let Some(missing) = requested.difference(&found).next() {
@@ -2003,6 +2029,23 @@ fn printed_abilities(id: CardDefId) -> impl Iterator<Item = (CoverageKey, Abilit
         })
 }
 
+pub(super) fn validate_counts(
+    counts: &BTreeMap<CoverageKey, AbilityCounts>,
+    seen: &mut BTreeSet<CoverageKey>,
+    target: Option<CardDefId>,
+) -> Result<(), String> {
+    // The sink only adds keys and increments counters.
+    if seen.len() == counts.len() {
+        return Ok(());
+    }
+    for &key in counts.keys().filter(|&&key| seen.insert(key)) {
+        if let Some(definition) = Definition::lookup(key.0, target) {
+            definition.check_count(key)?;
+        }
+    }
+    Ok(())
+}
+
 fn card_row<'a>(
     definition: &'a Definition,
     counts: &BTreeMap<CoverageKey, AbilityCounts>,
@@ -2026,17 +2069,8 @@ fn card_row<'a>(
             }
         })
         .collect();
-    if let Some((CoverageKey(_, kind, index), _)) =
-        definition_counts(counts, definition.id).find(|(CoverageKey(_, kind, index), _)| {
-            !abilities
-                .iter()
-                .any(|row| row.kind == *kind && row.printed_index == *index && row.counts.is_some())
-        })
-    {
-        return Err(format!(
-            "coverage count has no rated printed row: ({}, {:?}, {kind:?}, {index})",
-            definition.key, definition.face
-        ));
+    for (&key, _) in definition_counts(counts, definition.id) {
+        definition.check_count(key)?;
     }
     Ok(CardRow {
         definition: definition.key,
@@ -2372,7 +2406,7 @@ pub fn coverage(
         summary_md_path,
         failure_directory,
         case_clock,
-        || {},
+        |_| {},
     )
 }
 
@@ -2385,7 +2419,7 @@ fn coverage_with(
     summary_md_path: Option<&Path>,
     failure_directory: &Path,
     clock: impl Fn() -> std::time::Duration + Sync,
-    mut after_step: impl FnMut(),
+    mut after_step: impl FnMut(&mut Execution),
 ) -> Result<CoverageSummary, String> {
     if !(1..=2_000).contains(&max_commands) || case_timeout_ms == 0 {
         return Err(
@@ -2511,6 +2545,7 @@ fn coverage_with(
             );
             let outcome = run_case(
                 case,
+                Some(id),
                 Actions::Choose(&mut |game, space, rng| {
                     choose(game, space, rng, id, targets, origin)
                 }),
@@ -2520,21 +2555,20 @@ fn coverage_with(
                         .write_report(Some((key, receipt)))
                         .map(|_| String::new())
                 },
-                |_| after_step(),
+                &mut after_step,
             );
             sweep.commands += outcome.commands;
             for (ability, count) in outcome.counts {
-                // A fixture card can act in other cards' games. Its own row must
-                // read the same in every scope. Meld results have no game of their own.
-                if pack.card_of_face(ability.0) == id
-                    || pack
-                        .row(ability.0)
-                        .is_some_and(|row| row.kind == DefinitionKind::MeldResult)
-                {
-                    sweep.counts.entry(ability).or_default().accumulate(count);
-                    if count.resolved > 0 {
-                        wanted.remove(&ability);
-                    }
+                let Some(row) = Definition::lookup(ability.0, Some(id)) else {
+                    continue;
+                };
+                // Only a failed step can leave unchecked counts in the sink.
+                if outcome.failure.is_some() && row.check_count(ability).is_err() {
+                    continue;
+                }
+                sweep.counts.entry(ability).or_default().accumulate(count);
+                if count.resolved > 0 {
+                    wanted.remove(&ability);
                 }
             }
             if let Some(receipt) = outcome.failure {
@@ -2549,9 +2583,9 @@ fn coverage_with(
 
 #[cfg(test)]
 mod tests {
-    use super::super::bounded::{replay_failure_with, Execution, DEFAULT_CASE_TIMEOUT_MS};
+    use super::super::bounded::{replay_failure_with, DEFAULT_CASE_TIMEOUT_MS};
     use super::*;
-    use crate::agent::action::Action;
+    use crate::{agent::action::Action, flow::ability_coverage::AbilityCoverageSink};
     use std::{
         sync::atomic::{AtomicU64, Ordering},
         time::Duration,
@@ -2689,6 +2723,7 @@ mod tests {
                     DEFAULT_CASE_TIMEOUT_MS,
                     false,
                 ),
+                Some(id),
                 Actions::Choose(&mut |game, space, rng| {
                     choose(game, space, rng, id, &wanted, Some(origin))
                 }),
@@ -2747,6 +2782,7 @@ mod tests {
                     DEFAULT_CASE_TIMEOUT_MS,
                     false,
                 ),
+                Some(front),
                 Actions::Choose(&mut |game, space, rng| {
                     choose(game, space, rng, front, &wanted, Some(origin))
                 }),
@@ -2830,6 +2866,7 @@ mod tests {
                 DEFAULT_CASE_TIMEOUT_MS,
                 false,
             ),
+            Some(front),
             Actions::Choose(&mut |game, space, rng| {
                 choose(game, space, rng, front, &wanted, Some(origin))
             }),
@@ -3031,6 +3068,7 @@ mod tests {
                 DEFAULT_CASE_TIMEOUT_MS,
                 false,
             ),
+            Some(id),
             Actions::Choose(&mut |game, space, rng| {
                 let index = choose(game, space, rng, id, &wanted, None)?;
                 let is_wanted =
@@ -3071,6 +3109,7 @@ mod tests {
                 DEFAULT_CASE_TIMEOUT_MS,
                 false,
             ),
+            Some(id),
             Actions::Choose(&mut |game, space, rng| choose(game, space, rng, id, &wanted, None)),
             case_clock,
             |_, _| Err("unexpected timeout".into()),
@@ -3104,6 +3143,7 @@ mod tests {
         let fail = |_: &FailureReceipt, _: Duration| Err("unexpected timeout".into());
         let recorded = run_case(
             case.clone(),
+            Some(id),
             Actions::Choose(&mut |game, space, rng| choose(game, space, rng, id, &wanted, None)),
             case_clock,
             fail,
@@ -3113,6 +3153,7 @@ mod tests {
         .unwrap();
         let other = run_case(
             case,
+            Some(id),
             Actions::Choose(&mut |_, space, _| {
                 space
                     .actions
@@ -3186,6 +3227,137 @@ mod tests {
         );
     }
 
+    fn coverage_sink(execution: &mut Execution) -> &mut AbilityCoverageSink {
+        let Execution::Native(game) = execution else {
+            unreachable!()
+        };
+        game.ability_coverage.as_deref_mut().unwrap()
+    }
+
+    #[test]
+    fn invalid_attribution_preserves_reports_and_replays_the_failing_step() {
+        let root =
+            std::env::temp_dir().join(format!("coverage-attribution-{}", std::process::id()));
+        let report_path = root.join("coverage.json");
+        let summary_path = root.join("summary.md");
+        let front = default_content_pack()
+            .definition_id("Sink into Stupor")
+            .unwrap();
+        let invalid = CoverageKey(front, AbilityKind::Replacement, 0);
+        let error = "coverage count has no rated printed row: (mh3.sink_into_stupor, Front, Replacement, 0)";
+        // Leave the same bad key in Zombify's game to check cross-card isolation.
+        let inject =
+            |execution: &mut Execution| coverage_sink(execution).count(invalid).applied += 1;
+        let summary = coverage_with(
+            CoverageScope::Cards("mh3.sink_into_stupor,ody.zombify"),
+            24301,
+            128,
+            DEFAULT_CASE_TIMEOUT_MS,
+            &report_path,
+            Some(&summary_path),
+            &root.join("failures"),
+            case_clock,
+            inject,
+        )
+        .unwrap();
+        assert_eq!(summary.cases, 2);
+        assert_eq!(summary.failures, 1);
+        assert_eq!(summary.applied, 0);
+        let report: serde_json::Value = super::super::load_json(&report_path).unwrap();
+        assert_eq!(report["failures"].as_array().unwrap().len(), 1);
+        let failure = &report["failures"][0];
+        assert_eq!(failure["error"], error);
+        let path = Path::new(failure["receipt"].as_str().unwrap());
+        let receipt: FailureReceipt = super::super::load_json(path).unwrap();
+        assert_eq!(receipt.error, error);
+        assert_eq!(receipt.failing_step, 0);
+        assert_eq!(receipt.action_tape.len(), 1);
+        assert!(receipt.last_matching_checkpoint.is_some());
+        let cards = report["cards"].as_array().unwrap();
+        let healthy = cards.last().unwrap();
+        assert_eq!(healthy["definition"], "ody.zombify");
+        let spell = &healthy["abilities"][0];
+        assert_eq!(spell["status"], "resolved");
+        assert!(spell["counts"]["resolved"].as_u64().unwrap() > 0);
+        assert_eq!(report["totals"]["spell"]["resolved"], 1);
+        // Only the back face has a printed replacement.
+        assert_eq!(
+            report["totals"]["replacement"],
+            serde_json::json!({"never_applied": 1})
+        );
+        let markdown = std::fs::read_to_string(summary_path).unwrap();
+        assert!(markdown.contains(error));
+        assert!(markdown.contains(&format!(
+            "{REPLAY_COMMAND} {}",
+            shell_quote(path.to_str().unwrap())
+        )));
+        assert_eq!(
+            replay_failure_with(path, &receipt, case_clock, inject).unwrap(),
+            format!("reproduced failure at step 0: {error}")
+        );
+        assert!(
+            super::super::bounded::replay_failure_receipt(path, &receipt)
+                .unwrap_err()
+                .contains("no longer reproduces")
+        );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn invalid_attribution_on_a_meld_result_fails_in_another_cards_game() {
+        let target = default_content_pack().definition_id("Zombify").unwrap();
+        let meld = inventory(CoverageScope::Sets("all"))
+            .unwrap()
+            .into_iter()
+            .find(|row| row.face == Face::Meld)
+            .unwrap();
+        let invalid = CoverageKey(meld.id, AbilityKind::Triggered, 100);
+        let counts = BTreeMap::from([(invalid, AbilityCounts::default())]);
+        assert_eq!(
+            validate_counts(&counts, &mut BTreeSet::new(), Some(target)).unwrap_err(),
+            format!(
+                "coverage count has no rated printed row: ({}, Meld, Triggered, 100)",
+                meld.key
+            )
+        );
+    }
+
+    #[test]
+    fn coverage_keeps_rated_counts_when_a_step_panics() {
+        let root = std::env::temp_dir().join(format!("coverage-panic-{}", std::process::id()));
+        let id = default_content_pack().definition_id("Zombify").unwrap();
+        let spell = CoverageKey(id, AbilityKind::Spell, 0);
+        let report_path = root.join("coverage.json");
+        let summary = coverage_with(
+            CoverageScope::Cards("ody.zombify"),
+            24301,
+            128,
+            DEFAULT_CASE_TIMEOUT_MS,
+            &report_path,
+            None,
+            &root,
+            case_clock,
+            |execution| {
+                let sink = coverage_sink(execution);
+                if sink
+                    .counts
+                    .get(&spell)
+                    .is_some_and(|count| count.resolved > 0)
+                {
+                    sink.count(CoverageKey(id, AbilityKind::Replacement, 0))
+                        .applied += 1;
+                    panic!("after resolution");
+                }
+            },
+        )
+        .unwrap();
+        assert_eq!(summary.resolved, 1);
+        assert_eq!(summary.failures, 1);
+        let report: serde_json::Value = super::super::load_json(&report_path).unwrap();
+        assert_eq!(report["failures"][0]["error"], "panic: after resolution");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn coverage_writes_a_summary_with_a_quoted_replay_for_a_failed_case() {
         let root = std::env::temp_dir().join(format!("coverage-failure-{}", std::process::id()));
@@ -3201,7 +3373,7 @@ mod tests {
             Some(&summary_path),
             &failure_dir,
             || Duration::ZERO,
-            || panic!("failed with ``code``\r\n@someone <img>"),
+            |_| panic!("failed with ``code``\r\n@someone <img>"),
         )
         .unwrap();
         assert_eq!(summary.failures, 1);
@@ -3232,7 +3404,7 @@ mod tests {
             Some(&root.join("summary.md")),
             &root.join("failures"),
             || Duration::from_millis(cpu_ms.load(Ordering::Relaxed)),
-            || {
+            |_| {
                 steps += 1;
                 if steps == 2 {
                     cpu_ms.store(1_500, Ordering::Relaxed);

@@ -480,6 +480,18 @@ fn cost_announces_x(cost: &PaymentCost) -> bool {
     }
 }
 
+impl PlayerPlayRules {
+    pub(super) fn hand_route_only(&self, player: PlayerId, card: &Object) -> bool {
+        card.owner == player
+            && self.play_permissions.is_empty()
+            && !card.play_permissions().any(|play| {
+                play.from
+                    .places()
+                    .contains(&PlayScope::ThisCard(ZoneType::Hand))
+            })
+    }
+}
+
 impl Game {
     pub(crate) fn route_mana_value(
         &self,
@@ -612,7 +624,9 @@ impl Game {
         permission: Option<&PlayPermission<'_>>,
         flash_cleanup_sacrifice: bool,
     ) -> Option<CastChoices> {
-        let base = if permission.and_then(PlayPermission::keyword) == Some(PlayKeyword::Warp) {
+        let base = if permission.is_none() && profile == SpellProfile::Front {
+            CastChoices::default()
+        } else if permission.and_then(PlayPermission::keyword) == Some(PlayKeyword::Warp) {
             CastChoices::default()
                 .with_profile(profile)?
                 .choose_alternative(CastAlternative::Warp)?
@@ -646,6 +660,7 @@ impl Game {
                         object,
                         &cast,
                         permission.is_some_and(|p| p.terms().flash),
+                        None,
                     )
             })
         {
@@ -659,6 +674,7 @@ impl Game {
                 object,
                 &cast,
                 permission.is_some_and(|p| p.terms().flash),
+                None,
             )
         {
             if let Some(sneak) = self
@@ -677,7 +693,7 @@ impl Game {
 
     /// CR 702.190a: during the caster's own declare blockers step they control
     /// an unblocked attacking creature to return.
-    fn can_sneak(&self, player: PlayerId) -> bool {
+    pub(super) fn can_sneak(&self, player: PlayerId) -> bool {
         self.is_active_player(player)
             && self.state.turn.current_step_kind() == StepKind::DeclareBlockers
             && self
@@ -812,7 +828,7 @@ impl Game {
             zone.is_some_and(|zone| play.from.places().contains(&PlayScope::ThisCard(zone)))
         };
         let hand = zone == Some(ZoneType::Hand) && card.owner == player;
-        if hand && rules.play_permissions.is_empty() && !card.play_permissions().any(this_card) {
+        if zone == Some(ZoneType::Hand) && rules.hand_route_only(player, card) {
             return Cow::Borrowed(&[PlayRoute::Hand]);
         }
         let mut routes = Vec::new();
@@ -1115,6 +1131,7 @@ impl Game {
                         object,
                         &cast,
                         terms.flash,
+                        None,
                     ),
                     alternative_cost: self.alternative_cost_available(player, object, &cast),
                     flash_surcharge: cast.announced_costs.has_flash_surcharge(),
@@ -1132,8 +1149,7 @@ impl Game {
             !self.can_cast_sorceries(player)
                 && face
                     .statics
-                    .iter()
-                    .any(|ability| matches!(ability, StaticAbility::FlashWithCleanupSacrifice))
+                    .contains(&StaticAbility::FlashWithCleanupSacrifice)
                 && self.object_ability_functions(
                     object,
                     crate::flow::functioning_abilities::FunctionZones::Casting,
@@ -2764,7 +2780,9 @@ impl Game {
         cast: &CastChoices,
     ) -> Option<ManaCost> {
         let spell = cast.spell(&self.state[object]);
-        if !self.spell_targets_available(player, object, cast, &spell.target_clauses()) {
+        if !spell.spell_effects.is_empty()
+            && !self.spell_targets_available(player, object, cast, &spell.target_clauses())
+        {
             return None;
         }
         if let Some(rule) = spell.spell_modes() {

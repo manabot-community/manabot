@@ -1283,6 +1283,160 @@ fn coupled_resolution_payment_keeps_choice_taps_beside_pay() {
     assert!(game.state.permanents[choice].as_ref().unwrap().tapped);
 }
 
+fn activate_for(game: &mut Game, source: PermanentId, index: usize, mana: &str) {
+    step_action(game, activate(source, index)).unwrap();
+    choose_mana(game, mana);
+}
+
+#[test]
+fn mana_departure_unrelated_to_conditional_lands_stays_pure() {
+    let mut game = payment_game(
+        370,
+        [
+            ("Bleachbone Verge", 1),
+            ("Dark Fortress", 1),
+            ("Crystal Vein", 1),
+            ("Swamp", 37),
+        ],
+    );
+    game.keep_opening_hands();
+    let verge = put(&mut game, "Bleachbone Verge");
+    let fortress = put(&mut game, "Dark Fortress");
+    game.state.permanents[fortress].as_mut().unwrap().entry_turn = 0;
+    put(&mut game, "Swamp");
+    let vein = put(&mut game, "Crystal Vein");
+
+    game.payment_cache.borrow_mut().coupled.searches = 0;
+    pay_during_resolution(&mut game, "WRCC", 0);
+    activate_for(&mut game, vein, 1, "CC");
+    activate_for(&mut game, verge, 1, "W");
+    activate_for(&mut game, fortress, 0, "R");
+    finish_payment(&mut game);
+    assert_eq!(game.payment_cache.borrow().coupled.searches, 0);
+}
+
+fn sacrifice_for_two(game: &mut Game, name: &str, fee: &str) -> PermanentId {
+    let source = put(game, name);
+    let object = game.permanent_object(source).unwrap();
+    game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse(fee),
+        costs: vec![
+            PaymentCost::source(How::Tapped),
+            PaymentCost::source(How::Sacrificed),
+        ],
+        effects: vec![Effect::add_mana(Mana::parse("CC"))].into(),
+        ..Default::default()
+    }];
+    source
+}
+
+#[test]
+fn mana_departure_requires_tapping_before_the_only_match_leaves() {
+    use crate::flow::mana::PaymentQuery;
+
+    for (reader, index, mana, source) in [
+        ("Bleachbone Verge", 1, "W", "Plains"),
+        ("Bleachbone Verge", 1, "W", "Crystal Vein"),
+        ("Dark Fortress", 0, "B", "Mountain"),
+        ("Fanatic of Rhonas", 1, "GGGG", "Serra Angel"),
+    ] {
+        let mut game = payment_game(370, [(reader, 1), (source, 1), ("Forest", 38)]);
+        game.keep_opening_hands();
+        let conditional = put(&mut game, reader);
+        game.state.permanents[conditional]
+            .as_mut()
+            .unwrap()
+            .entry_turn = 0;
+        let sacrifice = sacrifice_for_two(&mut game, source, "0");
+        if source == "Crystal Vein" {
+            game.apply_continuous(
+                None,
+                PAYER,
+                [game.affected_permanent(sacrifice).unwrap()],
+                Modification::AddSubtypes(vec!["Plains".into()]),
+                EffectDuration::Indefinite,
+            );
+        }
+        let cost = format!("{mana}CC");
+
+        // Commit the sacrifice without a caller to see what that order leaves.
+        let mut reversed = game.clone();
+        reversed.mana_floats[PAYER.0] = ManaFloats::All;
+        reversed.activate_mana_ability(PAYER, sacrifice, 0).unwrap();
+        reversed.tick().unwrap();
+        choose_mana(&mut reversed, "CC");
+        assert!(
+            !reversed.can_pay_with_mana_abilities(PAYER, &ManaCost::parse(&cost), None),
+            "{source}"
+        );
+
+        game.payment_cache.borrow_mut().coupled.searches = 0;
+        pay_during_resolution(&mut game, &cost, 0);
+        assert!(game.payment_cache.borrow().coupled.searches > 0, "{source}");
+        assert!(!offer(&game, &activate(sacrifice, 0)), "{source}");
+
+        // A frozen model would still count the conditional output after the sacrifice.
+        let mut model = game.payment_model(PAYER, None);
+        let pos = model
+            .sources
+            .iter()
+            .position(|s| s.permanent == sacrifice)
+            .unwrap();
+        model.coupled = None;
+        let obligations = game.payment_obligations_for(PAYER, &model);
+        assert!(
+            model.payable(
+                PaymentQuery::new(&game.pooled_mana(PAYER), &obligations).activating(pos, 0)
+            ),
+            "{source}"
+        );
+
+        activate_for(&mut game, conditional, index, mana);
+        activate_for(&mut game, sacrifice, 0, "CC");
+        finish_payment(&mut game);
+    }
+}
+
+#[test]
+fn mana_departure_upfront_fee_checks_the_pending_sacrifice() {
+    for (source, matching) in [("Plains", true), ("Crystal Vein", false)] {
+        let mut game = payment_game(370, [("Bleachbone Verge", 1), (source, 1), ("Swamp", 38)]);
+        game.keep_opening_hands();
+        let verge = put(&mut game, "Bleachbone Verge");
+        let sacrifice = sacrifice_for_two(&mut game, source, "G");
+        if !matching {
+            put(&mut game, "Swamp");
+        }
+        game.state.mana_pool_mut(PAYER).add(&Mana::parse("G"), None);
+        pay_during_resolution(&mut game, "WCC", 0);
+        step_action(&mut game, activate(sacrifice, 0)).unwrap();
+        assert!(matches!(
+            game.state.suspended_decision.as_ref().unwrap().decision,
+            Decision::ManaUpfront { .. }
+        ));
+
+        // Only the saved activation can now report the pending departure.
+        let object = game.permanent_object(sacrifice).unwrap();
+        game.state[object].activated_abilities.clear();
+        assert_eq!(game.payment_model(PAYER, None).coupled.is_some(), matching);
+        game.payment_cache.borrow_mut().coupled.searches = 0;
+        assert_eq!(game.can_pay_mana_upfront(PAYER), !matching);
+        assert_eq!(game.payment_cache.borrow().coupled.searches > 0, matching);
+        let pay = Action::PayCost { player: PAYER };
+        assert_eq!(offer(&game, &pay), !matching);
+        if matching {
+            // After the last tap, the pooled green pays the fee automatically.
+            activate_for(&mut game, verge, 1, "W");
+            choose_mana(&mut game, "CC");
+        } else {
+            step_action(&mut game, pay).unwrap();
+            choose_mana(&mut game, "CC");
+            activate_for(&mut game, verge, 1, "W");
+        }
+        finish_payment(&mut game);
+    }
+}
+
 #[test]
 fn coupled_upfront_fee_can_use_another_source_to_save_pooled_green() {
     let mut game = payment_game(364, [("Mountain", 39), ("Gray Ogre", 1)]);

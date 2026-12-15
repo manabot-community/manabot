@@ -33,6 +33,7 @@ jobs:
       academy_integration: ${{ steps.classify.outputs.academy_integration }}
       protocol_v1: ${{ steps.classify.outputs.protocol_v1 }}
       semantic_conformance: ${{ steps.classify.outputs.semantic_conformance }}
+      changed_cards: ${{ steps.classify.outputs.changed_cards }}
       frontend: ${{ steps.classify.outputs.frontend }}
       clean_machine_play: ${{ steps.classify.outputs.clean_machine_play }}
       engine_budget: ${{ steps.classify.outputs.engine_budget }}
@@ -48,18 +49,24 @@ jobs:
           BEFORE: ${{ github.event.before }}
           MEASURE: ${{ inputs.measure || '' }}
         run: |
+          base=
+          if [ "$EVENT" = pull_request ]; then
+            base=HEAD^1
+          elif [ "$EVENT" = push ] && [ -n "$BEFORE" ] && ! [[ "$BEFORE" =~ ^0+$ ]]; then
+            git cat-file -e "$BEFORE^{commit}" || git fetch --no-tags --depth=1 origin "$BEFORE"
+            base=$BEFORE
+          fi
+
+          cards=
           if [ -n "$MEASURE" ]; then
             bash .github/ci/select-tests.sh --only engine_budget | tee -a "$GITHUB_OUTPUT"
-          elif [ "$EVENT" = workflow_dispatch ]; then
-            bash .github/ci/select-tests.sh --all | tee -a "$GITHUB_OUTPUT"
-          elif [ "$EVENT" = pull_request ]; then
-            git diff --no-renames --name-only -z HEAD^1 HEAD | bash .github/ci/select-tests.sh | tee -a "$GITHUB_OUTPUT"
-          elif [ -z "$BEFORE" ] || [[ "$BEFORE" =~ ^0+$ ]]; then
+          elif [ -z "$base" ]; then
             bash .github/ci/select-tests.sh --all | tee -a "$GITHUB_OUTPUT"
           else
-            git cat-file -e "$BEFORE^{commit}" || git fetch --no-tags --depth=1 origin "$BEFORE"
-            git diff --no-renames --name-only -z "$BEFORE" HEAD | bash .github/ci/select-tests.sh | tee -a "$GITHUB_OUTPUT"
+            git diff --no-renames --name-only -z "$base" HEAD | bash .github/ci/select-tests.sh | tee -a "$GITHUB_OUTPUT"
+            cards=$(python3 scripts/select_changed_cards.py "$base" HEAD)
           fi
+          echo "changed_cards=$cards" >> "$GITHUB_OUTPUT"
   rust:
     name: Rust Tests
     needs: [changes]
@@ -287,6 +294,17 @@ jobs:
             --report target/semantic-conformance/ability-coverage-canary.json \
             --failure-dir target/semantic-conformance/canary-failures
 
+      - name: Run bounded ability coverage on changed cards
+        if: (success() || failure()) && needs.changes.outputs.changed_cards != ''
+        timeout-minutes: 8
+        env:
+          CHANGED_CARDS: ${{ needs.changes.outputs.changed_cards }}
+        run: |
+          cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- \
+            coverage --cards "$CHANGED_CARDS" --seed 24301 --max-commands 128 \
+            --report target/semantic-conformance/ability-coverage-changed.json \
+            --failure-dir target/semantic-conformance/changed-failures
+
       - name: Preserve ability coverage report and replay seeds
         if: always()
         uses: actions/upload-artifact@v4
@@ -297,6 +315,8 @@ jobs:
             target/semantic-conformance/coverage-failures/*.json
             target/semantic-conformance/ability-coverage-canary.json
             target/semantic-conformance/canary-failures/*.json
+            target/semantic-conformance/ability-coverage-changed.json
+            target/semantic-conformance/changed-failures/*.json
           if-no-files-found: ignore
 
   frontend:

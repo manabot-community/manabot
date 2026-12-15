@@ -7616,6 +7616,91 @@ impl Game {
         )
     }
 
+    /// The caller has established battlefield presence and phasing.
+    fn permanent_target_is_legal(
+        &self,
+        id: PermanentId,
+        clause: &ObjectClause,
+        source: &TargetingSource,
+        asker: Asker<'_>,
+        board: &LayerBoard,
+    ) -> bool {
+        let controller = source.controller;
+        let Some(permanent) = self.state.permanents[id].as_ref() else {
+            return false;
+        };
+        // CR 702.11b applies regardless of target wording, including
+        // when rechecking already selected targets (CR 608.2b).
+        let view = board.view(id);
+        let opposing = permanent.controller != controller;
+        let disallowed = view.keywords.has(Keyword::Shroud)
+            || self.player_permanent_shielded_from_spell(permanent.controller, id, source, board)
+            || (opposing && view.keywords.has(Keyword::Hexproof))
+            || view.static_abilities.iter().any(|ability| match ability {
+                StaticAbility::HexproofFrom(q) => opposing && source.matches(*q),
+                StaticAbility::AbilitiesCantTarget(q) => {
+                    opposing && source.from_ability && source.matches(*q)
+                }
+                StaticAbility::CantBeTargetedBy {
+                    quality,
+                    opponents_only,
+                    spells_only,
+                    permanents: None,
+                } => {
+                    (!*opponents_only || opposing)
+                        && !(*spells_only && source.from_ability)
+                        && source.is_warded_off_by(
+                            &StaticAbility::Protection(*quality),
+                            permanent.controller,
+                        )
+                }
+                _ => source.is_warded_off_by(ability, permanent.controller),
+            });
+        !disallowed && self.permanent_matches_clause_on_board(id, clause, controller, asker, board)
+    }
+
+    /// A single unrestricted spell clause can stop at the first legal target.
+    /// Leave card identity exclusions and live stack objects to announcement.
+    pub(super) fn simple_spell_target_available(
+        &self,
+        controller: PlayerId,
+        object: ObjectId,
+        face: &PrintedCharacteristics,
+        spec: &TargetSpec,
+    ) -> Option<bool> {
+        if spec.exiled_with_source
+            || spec.accepts_zone(ZoneType::Graveyard)
+            || spec.accepts_zone(ZoneType::Exile)
+            || (!self.state.stack_objects.is_empty()
+                && (spec.accepts_zone(ZoneType::Stack) || spec.accepts_abilities()))
+        {
+            return None;
+        }
+        let battlefield = spec.accepts_zone(ZoneType::Battlefield);
+        if !battlefield && !spec.accepts_players() {
+            return Some(false);
+        }
+        let source = self.face_targeting_source(controller, face);
+        let asker = Asker::Linked(self.linked_with(object, None));
+        if spec.accepts_players()
+            && [PlayerId(0), PlayerId(1)]
+                .into_iter()
+                .any(|player| self.target_is_legal(Target::Player(player), spec, &source, asker))
+        {
+            return Some(true);
+        }
+        Some(
+            battlefield
+                && self.with_layer_board(|board| {
+                    spec.objects.battlefield_seats(controller).any(|seat| {
+                        self.iter_battlefield_permanents(seat).any(|id| {
+                            self.permanent_target_is_legal(id, &spec.objects, &source, asker, board)
+                        })
+                    })
+                }),
+        )
+    }
+
     /// Check whether a target is (still) legal for a given TargetSpec, from
     /// the perspective of `controller` ("you").
     pub(crate) fn target_is_legal(
@@ -7638,42 +7723,7 @@ impl Game {
                 self.state.zones.zone_of(permanent.object) == Some(ZoneType::Battlefield)
                     && !self.is_phased_out(id)
                     && self.with_layer_board(|board| {
-                        // CR 702.11b applies regardless of target wording, including
-                        // when rechecking already selected targets (CR 608.2b).
-                        let view = board.view(id);
-                        let opposing = permanent.controller != controller;
-                        let disallowed = view.keywords.has(Keyword::Shroud)
-                            || self.player_permanent_shielded_from_spell(
-                                permanent.controller,
-                                id,
-                                source,
-                                board,
-                            )
-                            || (opposing && view.keywords.has(Keyword::Hexproof))
-                            || view.static_abilities.iter().any(|ability| match ability {
-                                StaticAbility::HexproofFrom(q) => opposing && source.matches(*q),
-                                StaticAbility::AbilitiesCantTarget(q) => {
-                                    opposing && source.from_ability && source.matches(*q)
-                                }
-                                StaticAbility::CantBeTargetedBy {
-                                    quality,
-                                    opponents_only,
-                                    spells_only,
-                                    permanents: None,
-                                } => {
-                                    (!*opponents_only || opposing)
-                                        && !(*spells_only && source.from_ability)
-                                        && source.is_warded_off_by(
-                                            &StaticAbility::Protection(*quality),
-                                            permanent.controller,
-                                        )
-                                }
-                                _ => source.is_warded_off_by(ability, permanent.controller),
-                            });
-                        !disallowed
-                            && self.permanent_matches_clause_on_board(
-                                id, clause, controller, asker, board,
-                            )
+                        self.permanent_target_is_legal(id, clause, source, asker, board)
                     })
             }
             // A protected player can't be targeted by a matching source,

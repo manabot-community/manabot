@@ -23,7 +23,11 @@ jobs:
       matrix:
         seed: [197, 281, 419]
     runs-on: ubuntu-latest
-    timeout-minutes: 65
+    timeout-minutes: 145
+    env:
+      BASELINE_STEPS: ${{ inputs.steps || '' }}
+      BASELINE_SEED: ${{ matrix.seed }}
+      ETUDE_HOME: ${{ github.workspace }}/.runs/baseline
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -41,24 +45,23 @@ jobs:
       - name: Recipe and evidence contracts
         timeout-minutes: 10
         run: uv run --no-sync pytest tests/training/test_recipe_etude.py tests/verify/test_learning_regression.py -q
-      - name: Ordinary baseline training and frozen evaluation
-        timeout-minutes: 32
+      - name: Ordinary baseline training
+        # The three CPU seeds reached only about half of 128 updates in 28 min.
+        # Leave time for Etude's graceful stop before the Actions step times out.
+        timeout-minutes: 80
         env:
-          BASELINE_STEPS: ${{ inputs.steps || '' }}
-          BASELINE_SEED: ${{ matrix.seed }}
+          BASELINE_TRAIN_SECONDS: '4500'
         run: |
-          timeout --signal=TERM 1800s uv run --no-sync python - <<'PY'
+          uv run --no-sync python - <<'PY'
           import os
           from pathlib import Path
-          import subprocess
-          from manabot.recipes.baseline import BASELINE_STEPS, BaselineConfig, evaluate
+          from manabot.recipes.baseline import BASELINE_STEPS, BaselineConfig
 
           config = BaselineConfig(
               updates=int(os.environ["BASELINE_STEPS"] or BASELINE_STEPS),
               device="cpu",
           )
           seed = int(os.environ["BASELINE_SEED"])
-          os.environ["ETUDE_HOME"] = str(Path(".runs/baseline").resolve())
           recipe = Path(".runs/baseline_recipe.py")
           recipe.parent.mkdir(parents=True, exist_ok=True)
           recipe.write_text(
@@ -68,11 +71,35 @@ jobs:
               "    return [TrainingJob(name='baseline', train=train, config=BaselineConfig.model_validate_json("
               f"{config.model_dump_json()!r}), seeds=({seed},))]\n"
           )
-          subprocess.run([
-              "uv", "run", "--no-sync", "etude", "train", str(recipe),
-              "--experiment", "baseline", "--seconds", "1680",
-          ], check=True)
-          destination = Path(f".runs/baseline/track/baseline/baseline@{seed}/out")
+          PY
+          SECONDS=0
+          status=0
+          uv run --no-sync etude train .runs/baseline_recipe.py \
+            --experiment baseline --seconds "$BASELINE_TRAIN_SECONDS" || status=$?
+          elapsed=$SECONDS
+          if (( status != 0 )); then
+            echo "CPU training ended after ${elapsed}s with exit code $status." >> "$GITHUB_STEP_SUMMARY"
+            exit "$status"
+          fi
+          remaining=$((BASELINE_TRAIN_SECONDS - elapsed))
+          echo "CPU training took ${elapsed}s of ${BASELINE_TRAIN_SECONDS}s (${remaining}s remaining)." >> "$GITHUB_STEP_SUMMARY"
+          if (( remaining <= 600 )); then
+            echo "::warning::CPU training has ${remaining}s of its Etude budget remaining."
+          fi
+      - name: Frozen paired-deal evaluation
+        timeout-minutes: 25
+        run: |
+          uv run --no-sync python - <<'PY'
+          import os
+          from pathlib import Path
+          from manabot.recipes.baseline import BASELINE_STEPS, BaselineConfig, evaluate
+
+          config = BaselineConfig(
+              updates=int(os.environ["BASELINE_STEPS"] or BASELINE_STEPS),
+              device="cpu",
+          )
+          seed = int(os.environ["BASELINE_SEED"])
+          destination = Path(os.environ["ETUDE_HOME"]) / f"track/baseline/baseline@{seed}/out"
           result = evaluate(config, destination, seed=seed)
           raise SystemExit(result.software != "passed")
           PY
@@ -88,6 +115,7 @@ jobs:
           fi
       - uses: actions/upload-artifact@v4
         if: always()
+        timeout-minutes: 5
         with:
           name: baseline-${{ matrix.seed }}
           path: .runs/baseline
@@ -118,7 +146,10 @@ jobs:
           uv run --no-sync maturin develop --release --manifest-path managym/Cargo.toml --features python
       - name: Paired learning evidence
         timeout-minutes: 5
-        run: uv run --no-sync python -m manabot.verify.learning_regression .runs/cohort/baseline-*/learning.json --seeds 197 281 419 --out .runs/result
+        run: |
+          uv run --no-sync python -m manabot.verify.learning_regression \
+            .runs/cohort/baseline-*/track/baseline/baseline@*/out/learning.json \
+            --seeds 197 281 419 --out .runs/result
       - uses: actions/upload-artifact@v4
         if: always()
         with:

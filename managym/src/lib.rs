@@ -10,6 +10,8 @@ pub mod benchmark_payments;
 pub mod benchmark_search;
 pub mod cards;
 pub mod conformance;
+#[doc(hidden)]
+pub mod crucible;
 pub mod decision;
 pub mod decision_capture;
 mod decision_context;
