@@ -1,9 +1,9 @@
 import { readable, type Readable } from 'svelte/store';
-import type { CardState, PermanentState } from '$lib/types';
+import type { CardState, PermanentState, SideboardCard } from '$lib/types';
 
 export type ArtCredit = { artist: string; source: string; copyright: string };
 export type CardRequest = 'card' | 'object' | 'key';
-export type CardObject = CardState | PermanentState | { definition_key?: string | null; face_down?: boolean };
+export type CardObject = CardState | PermanentState | SideboardCard | { definition_key?: string | null; face_down?: boolean };
 export type CardRef = { of: CardRequest; target: string };
 export type ArtCreditRow = { id: string; name: string; credit: ArtCredit };
 
@@ -20,6 +20,8 @@ export function cardRef(
   kind: 'art' | 'face' = 'art',
 ): CardRef | null {
   if (!name) return null;
+  // A card outside the game is a printed card; no token shares its name there.
+  if (object && 'candidate_id' in object) return { of: 'card', target: name };
   const permanent = object && 'tapped' in object ? object : null;
   if (permanent?.face_down) return null;
   const copyName = permanent?.copy_of?.name;
