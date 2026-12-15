@@ -1525,6 +1525,15 @@ fn count_definitions(definitions: impl IntoIterator<Item = u32>, mut visit: impl
     }
 }
 
+fn sorted_public_ids(game: &Game, ids: impl Iterator<Item = PermanentId>) -> Vec<i32> {
+    let mut public: Vec<_> = ids
+        .filter_map(|id| game.state.permanents[id].as_ref())
+        .map(|permanent| permanent.id.0 as i32)
+        .collect();
+    public.sort_unstable();
+    public
+}
+
 #[derive(Default, Clone, Copy)]
 struct CombatRow {
     attacked_permanent: Option<i32>,
@@ -2257,15 +2266,14 @@ impl Observation {
                 .map(activated_ability_description)
                 .collect()
         };
+        let projected = (activations, descriptions);
         let (
-            remaining_activations,
-            remaining_activated_abilities,
-            granted_mana_activations,
-            granted_mana_abilities,
+            (remaining_activations, remaining_activated_abilities),
+            (granted_mana_activations, granted_mana_abilities),
         ) = if characteristics.abilities_lost {
-            (activations, descriptions, Vec::new(), Vec::new())
+            (projected, Default::default())
         } else {
-            (Vec::new(), Vec::new(), activations, descriptions)
+            (Default::default(), projected)
         };
         let changed_colors = Color::bits(&characteristics.colors) != object.color_bits();
         let show_colors = changed_colors
@@ -2515,39 +2523,27 @@ impl Observation {
             damaged_permanents: if turn.damage_pairs.is_empty() {
                 Vec::new()
             } else {
-                let mut targets: Vec<_> = turn
+                let ids = turn
                     .damage_pairs
                     .recipients(permanent.object)
-                    .filter_map(|target| game.lookup_current_permanent(target).ok())
-                    .filter_map(|id| game.state.permanents[id].as_ref())
-                    .map(|target| target.id.0 as i32)
-                    .collect();
-                targets.sort_unstable();
-                targets
+                    .filter_map(|target| game.lookup_current_permanent(target).ok());
+                sorted_public_ids(game, ids)
             },
             crewed_vehicles: if turn.crewed_this_turn.is_empty() {
                 Vec::new()
             } else {
-                let mut vehicles: Vec<_> = turn
+                let ids = turn
                     .crewed_vehicles(permanent.object)
-                    .filter_map(|vehicle| game.state.permanent_of(vehicle))
-                    .filter_map(|id| game.state.permanents[id].as_ref())
-                    .map(|vehicle| vehicle.id.0 as i32)
-                    .collect();
-                vehicles.sort_unstable();
-                vehicles
+                    .filter_map(|vehicle| game.state.permanent_of(vehicle));
+                sorted_public_ids(game, ids)
             },
             chosen_permanents: if let Some(ValueChoice::Objects(objects)) =
                 permanent.chosen.as_deref()
             {
-                let mut chosen: Vec<_> = objects
+                let ids = objects
                     .iter()
-                    .filter_map(|&object| game.state.permanent_of(object))
-                    .filter_map(|id| game.state.permanents[id].as_ref())
-                    .map(|chosen| chosen.id.0 as i32)
-                    .collect();
-                chosen.sort_unstable();
-                chosen
+                    .filter_map(|&object| game.state.permanent_of(object));
+                sorted_public_ids(game, ids)
             } else {
                 Vec::new()
             },
