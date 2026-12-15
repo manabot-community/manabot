@@ -284,6 +284,7 @@ def test_current_experiment_files_match_inventory() -> None:
         "jace_vs_manabot_search",
         "mana_taps",
         "native_heuristic_v5",
+        "post_plateau_exit",
         "search_auto_mana",
         "search_beta_and_heuristic",
         "search_exit",
