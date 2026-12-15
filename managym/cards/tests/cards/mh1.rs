@@ -1818,7 +1818,10 @@ fn giver_of_runes_offers_colorless_and_each_color_for_another_creature() {
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     clear_summoning_sickness(&mut s, giver);
     activate_first(&mut s, giver);
-    assert!(!s.choose_target(Target::Permanent(giver)), "another creature");
+    assert!(
+        !s.choose_target(Target::Permanent(giver)),
+        "another creature"
+    );
     assert!(s.choose_target(Target::Permanent(ogre)));
     s.pass_priority();
     s.pass_priority();
@@ -1831,4 +1834,38 @@ fn giver_of_runes_offers_colorless_and_each_color_for_another_creature() {
     s.pass_priority();
     cast_card(&mut s, bolt);
     assert!(!s.choose_target(Target::Permanent(ogre)));
+}
+
+/// Echo of Eons: each player shuffles hand and graveyard into the library and
+/// draws seven; flashback {2}{U} casts it again and exiles it.
+#[test]
+fn echo_of_eons_resets_both_players_and_flashes_back() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::now,
+        play::{cast_card, resolve_top},
+    };
+    let mut s = five_color_unfunded_setup(&["Echo of Eons", "Gray Ogre", "Hill Giant"]);
+    s.force_card_in_hand(1, "Gray Ogre");
+    s.force_card_in_hand(1, "Gray Ogre");
+    plant_in_graveyard(&mut s, 1, "Hill Giant");
+    plant_in_graveyard(&mut s, 0, "Hill Giant");
+    s.set_player_mana_pool(0, "4UU");
+    let echo = cast(&mut s, "Echo of Eons");
+    resolve_top(&mut s);
+    settle(&mut s);
+    for player in [0, 1] {
+        s.assert_zone_size(player, ZoneType::Hand, 7);
+    }
+    s.assert_zone_size(1, ZoneType::Graveyard, 0);
+    s.assert_zone_size(0, ZoneType::Graveyard, 1);
+    assert_eq!(zone_of(&s, echo), Some(ZoneType::Graveyard));
+    s.set_player_mana_pool(0, "2U");
+    let echo_now = now(&s, echo);
+    cast_card(&mut s, echo_now);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, echo), Some(ZoneType::Exile));
+    for player in [0, 1] {
+        s.assert_zone_size(player, ZoneType::Hand, 7);
+    }
 }

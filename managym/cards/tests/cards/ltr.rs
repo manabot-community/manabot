@@ -44,3 +44,31 @@ fn lotho_pays_off_on_the_second_spell_of_the_turn() {
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
     s.assert_life(0, life - 1);
 }
+
+/// Stern Scolding counters a creature spell with power or toughness 2 or
+/// less: a 0/8 qualifies by power, a 3/3 by neither.
+#[test]
+fn stern_scolding_checks_power_or_toughness_of_creature_spells() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{can_cast, offered_targets, zone_of},
+        play::{cast, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_unfunded_setup(&["Stern Scolding", "Hill Giant"]);
+    s.set_player_mana_pool(0, "3R");
+    cast(&mut s, "Hill Giant");
+    s.set_player_mana_pool(0, "U");
+    let scolding = force_new_card_in_hand(&mut s, 0, "Stern Scolding");
+    assert!(!can_cast(&s, scolding));
+
+    let mut s = five_color_unfunded_setup(&["Stern Scolding", "Wall of Stone"]);
+    s.set_player_mana_pool(0, "1RR");
+    let wall = cast(&mut s, "Wall of Stone");
+    s.set_player_mana_pool(0, "U");
+    cast(&mut s, "Stern Scolding");
+    assert_eq!(offered_targets(&s), vec![Target::StackSpell(wall)]);
+    assert!(s.choose_target(Target::StackSpell(wall)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, wall), Some(ZoneType::Graveyard));
+}

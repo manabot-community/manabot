@@ -4435,12 +4435,14 @@ impl Game {
                                     return Err(AgentError("unpayable counters".into()));
                                 }
                                 if count > 0 {
-                                    self.apply_immediate_event(ProposedEvent::PlayerCounterChange {
-                                        player: *player,
-                                        kind,
-                                        delta: -(count as i32),
-                                        by: None,
-                                    });
+                                    self.apply_immediate_event(
+                                        ProposedEvent::PlayerCounterChange {
+                                            player: *player,
+                                            kind,
+                                            delta: -(count as i32),
+                                            by: None,
+                                        },
+                                    );
                                 }
                                 ValueChoice::Number(count)
                             }

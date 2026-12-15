@@ -1,6 +1,7 @@
 use super::history_reads::PlayerHistoryFact;
 use crate::state::ability::{
-    AbilitySet, CounterDestination, EntersUnder, InlineTrigger, ObjectClause, Program, TriggerCarrier,
+    AbilitySet, CounterDestination, EntersUnder, InlineTrigger, ObjectClause, Program,
+    TriggerCarrier,
 };
 use crate::state::permanent::ValueChoice;
 use crate::state::permission::{PlayDuration, PlayTerms};
@@ -5068,7 +5069,11 @@ impl Game {
                 // Looking at your own hand teaches the opponent nothing; the
                 // opponent's hand teaches the controller one definition.
                 if owner != frame.controller {
-                    let hand = self.state.zones.zone_objects(ZoneType::Hand, owner).to_vec();
+                    let hand = self
+                        .state
+                        .zones
+                        .zone_objects(ZoneType::Hand, owner)
+                        .to_vec();
                     if let Some(&object) = hand.choose(self.state.rng_mut()) {
                         self.remember_hand_minima(owner, &[object]);
                     }

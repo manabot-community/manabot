@@ -135,6 +135,30 @@
     "text_box": "This artifact doesn't untap during your untap step.\n{T}: Add {C}{C}{C}.\n{4}: Untap this artifact."
   },
   {
+    "key": "ulg.miscalculation",
+    "scryfall_id": "4b4956a2-9a39-4152-9c98-70e4b2acfa26",
+    "name": "Miscalculation",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "CounterUnlessPays",
+        "what": {"select": "Target", "zones": ["Stack"]},
+        "cost": {"Mana": "{2}"}
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "cycling": true,
+        "mana_cost": "{2}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "Counter target spell unless its controller pays {2}.\nCycling {2} ({2}, Discard this card: Draw a card.)"
+  },
+  {
     "key": "ulg.mother_of_runes",
     "scryfall_id": "0b1a46ab-95cb-4c24-924f-fc2afd4fcac7",
     "name": "Mother of Runes",

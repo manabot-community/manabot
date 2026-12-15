@@ -198,3 +198,26 @@ fn urzas_bauble_looks_at_one_random_card_and_draws_at_the_next_upkeep() {
     settle(&mut s);
     assert_eq!(hand(&s, 0).len(), before + 1, "drawn at the next upkeep");
 }
+
+/// Fire Covenant: pay X life as an additional cost, then deal X damage
+/// divided among any number of target creatures.
+#[test]
+fn fire_covenant_pays_x_life_and_divides_x_damage() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{cast, choose_mode, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_unfunded_setup(&["Fire Covenant", "Gray Ogre"]);
+    let first = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let second = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "1BR");
+    cast(&mut s, "Fire Covenant");
+    choose_mode(&mut s, 4);
+    assert!(s.choose_target(Target::Permanent(first)));
+    assert!(s.choose_target(Target::Permanent(second)));
+    choose_mode(&mut s, 2);
+    s.assert_life(0, 16);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+}

@@ -235,3 +235,52 @@ fn dawn_charm_regenerates_a_creature_in_combat() {
         assert_eq!(s.life(1), 20, "the blocked Ogre deals no player damage");
     }
 }
+
+/// Mana Tithe counters a spell unless its controller pays {1} (CR 118.12a):
+/// declining counters it; paying lets it resolve; one short leaves only declining.
+#[test]
+fn mana_tithe_counters_unless_one_is_paid() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, Scenario},
+        inspect::{stack_spell_card, zone_of},
+        play::{cast, settle, spend_colorless, target_opponent},
+    };
+    use managym::{
+        agent::action::{ActionSpaceKind, ActionType},
+        state::{game_object::Target, zone::ZoneType},
+    };
+    let against = |spare: usize| -> (Scenario, managym::state::game_object::ObjectId) {
+        let mut s = five_color_unfunded_setup(&["Mana Tithe", "Lightning Bolt"]);
+        s.set_player_mana_pool(0, "R");
+        cast(&mut s, "Lightning Bolt");
+        target_opponent(&mut s);
+        let bolt = stack_spell_card(&s, "Lightning Bolt");
+        s.set_player_mana_pool(0, "W");
+        cast(&mut s, "Mana Tithe");
+        assert!(s.choose_target(Target::StackSpell(bolt)));
+        s.set_player_mana_pool(0, &spare.to_string());
+        s.pass_priority();
+        s.pass_priority();
+        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        (s, bolt)
+    };
+    let (mut s, bolt) = against(1);
+    assert!(s.take_action_by_type(ActionType::DeclineChoice));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    s.assert_life(1, 20);
+
+    let (mut s, bolt) = against(1);
+    assert!(s.take_action_by_type(ActionType::PayCost));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    s.assert_life(1, 17);
+
+    let (s, _) = against(0);
+    assert_eq!(s.action_space().actions.len(), 1);
+    assert_eq!(
+        s.action_space().actions[0].action_type(),
+        ActionType::DeclineChoice
+    );
+}

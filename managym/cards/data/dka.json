@@ -122,6 +122,24 @@
     "text_box": "Flying\nDouble strike (This creature deals both first-strike and regular combat damage.)\nLifelink (Damage dealt by this creature also causes you to gain that much life.)\nWhenever you gain life, draw a card."
   },
   {
+    "key": "dka.faithless_looting",
+    "scryfall_id": "a1b0da17-d595-441d-811c-a2d28d2bb232",
+    "name": "Faithless Looting",
+    "mana_cost": "{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [{"effect": "DrawCards", "count": 2}, {"effect": "Discard", "count": 2}],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Flashback",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{2}{R}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Draw two cards, then discard two cards.\nFlashback {2}{R} (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
+  },
+  {
     "key": "dka.gravecrawler",
     "scryfall_id": "48d73cb5-22ac-43df-9c4b-0c860bb80b3e",
     "name": "Gravecrawler",

@@ -723,6 +723,50 @@
     }
   },
   {
+    "key": "mh3.six",
+    "scryfall_id": "f9246b68-580f-4f53-883d-7900880e4b0d",
+    "name": "Six",
+    "mana_cost": "{2}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Treefolk"],
+    "power": 2,
+    "toughness": 4,
+    "keywords": ["reach"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {"effect": "MillCards", "count": 3},
+            {
+              "effect": "SelectCards",
+              "from": "CardsThisWay",
+              "predicate": {"card_type": "Land"},
+              "max": 1,
+              "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"scope": "Zone", "zone": "Graveyard", "owner": "You"},
+        "who": "You",
+        "terms": {
+          "predicate": {
+            "card_types_any": ["Artifact", "Battle", "Creature", "Enchantment", "Planeswalker"]
+          },
+          "own_turn_only": true,
+          "additional_costs": [{"cost": "DiscardMatching", "card_type": "Land"}]
+        }
+      }
+    ],
+    "text_box": "Reach\nWhenever Six attacks, mill three cards. You may put a land card from among them into your hand.\nDuring your turn, nonland permanent cards in your graveyard have retrace. (You may cast permanent cards from your graveyard by discarding a land card in addition to paying their other costs.)"
+  },
+  {
     "key": "mh3.springheart_nantuko",
     "scryfall_id": "54a3ea87-005e-4985-b2a5-21711d0b71c0",
     "name": "Springheart Nantuko",

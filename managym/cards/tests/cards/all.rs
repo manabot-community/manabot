@@ -235,3 +235,28 @@ fn lake_of_the_dead_taps_and_sacrifices_a_swamp_for_four_black() {
     assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
     assert_eq!(zone_of(&s, now(&s, swamp_card)), Some(ZoneType::Graveyard));
 }
+
+/// Pyrokinesis divides 4 damage among any number of target creatures at cast
+/// time and may be cast by exiling a red card from hand.
+#[test]
+fn pyrokinesis_divides_four_damage_and_exiles_a_red_card_for_free() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::zone_of,
+        play::{cast, choose_mode, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_unfunded_setup(&["Pyrokinesis", "Lightning Bolt", "Gray Ogre"]);
+    let first = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let second = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_card_in_hand(0, "Lightning Bolt");
+    let bolt = crate::support::inspect::find_owned_card(&s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "");
+    cast(&mut s, "Pyrokinesis");
+    assert!(s.choose_target(Target::Permanent(first)));
+    assert!(s.choose_target(Target::Permanent(second)));
+    choose_mode(&mut s, 2);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
+}

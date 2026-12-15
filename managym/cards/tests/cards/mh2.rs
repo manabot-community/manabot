@@ -1689,3 +1689,95 @@ fn general_ferrous_rokiric_is_hexproof_from_monocolored_sources_only() {
         );
     }
 }
+
+/// Damn destroys one target creature and it can't be regenerated; overloaded
+/// ({2}{W}{W}) it destroys each creature without targeting (CR 702.96a).
+#[test]
+fn damn_destroys_one_creature_or_each_when_overloaded() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast, cast_profile, settle},
+    };
+    use managym::state::{
+        card::{SpellProfile, TextSwap},
+        game_object::Target,
+    };
+    let mut s = five_color_unfunded_setup(&["Damn", "Gray Ogre"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "BB");
+    cast(&mut s, "Damn");
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre"), vec![mine]);
+
+    let mut s = five_color_unfunded_setup(&["Damn", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let damn = force_new_card_in_hand(&mut s, 0, "Damn");
+    s.set_player_mana_pool(0, "2WW");
+    cast_profile(&mut s, damn, SpellProfile::Swapped(TextSwap::Overload));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+}
+
+/// Mine Collapse deals 5 damage, and on its caster's turn may be cast by
+/// sacrificing a Mountain rather than paying {3}{R}.
+#[test]
+fn mine_collapse_sacrifices_a_mountain_on_your_turn_instead_of_paying() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::zone_of,
+        play::{cast, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_unfunded_setup(&["Mine Collapse", "Hill Giant"]);
+    let mountain = s.force_permanent_on_battlefield(0, "Mountain");
+    let mountain_card = s.game().state.permanents[mountain].as_ref().unwrap().object;
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.set_player_mana_pool(0, "");
+    cast(&mut s, "Mine Collapse");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+    assert_eq!(zone_of(&s, mountain_card), Some(ZoneType::Graveyard));
+}
+
+/// Lose Focus replicates once per {U} paid; each copy is a new spell-less
+/// copy that takes its own target.
+#[test]
+fn lose_focus_replicates_and_each_copy_counters_unless_paid() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{stack_spell_card, zone_of},
+        play::{cast, choose_mode, pass_until, settle, target_opponent},
+    };
+    use managym::{
+        agent::action::{ActionSpaceKind, ActionType},
+        state::{game_object::Target, player::ManaPayment, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Lose Focus", "Lightning Bolt"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    let bolt = stack_spell_card(&s, "Lightning Bolt");
+    cast(&mut s, "Lose Focus");
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::StackSpell(bolt)));
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    // The copy may take a new target; keeping the old one is declining.
+    assert!(s.take_action_by_type(ActionType::DeclineChoice));
+    for _ in 0..8 {
+        if s.action_space().kind == ActionSpaceKind::PayOrNot {
+            assert!(s.take_action_by_type(ActionType::DeclineChoice));
+        } else {
+            settle(&mut s);
+            break;
+        }
+    }
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    s.assert_life(1, 20);
+    assert_eq!(s.game().state.turn.casts.this_turn[0].len(), 2);
+}

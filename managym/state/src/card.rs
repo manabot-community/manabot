@@ -4125,7 +4125,9 @@ impl CompanionCondition {
                     }
                     !shared.is_empty()
                 }
-                Self::UniqueNonlandNames => card.types.is_land() || names.insert(card.name.as_str()),
+                Self::UniqueNonlandNames => {
+                    card.types.is_land() || names.insert(card.name.as_str())
+                }
                 Self::PermanentsHaveActivatedAbility => {
                     !card.types.is_permanent()
                         || !card.activated_abilities.is_empty()
@@ -5590,10 +5592,9 @@ impl AdditionalCost {
             | Self::Optional(_)
             | Self::Bargain
             | Self::Gift(_) => true,
-            Self::FlashSurcharge(_)
-            | Self::Pay(_)
-            | Self::Replicate(_)
-            | Self::Offspring(_) => false,
+            Self::FlashSurcharge(_) | Self::Pay(_) | Self::Replicate(_) | Self::Offspring(_) => {
+                false
+            }
         }
     }
 
@@ -5611,10 +5612,9 @@ impl AdditionalCost {
             Self::Optional(_) => ("cast with its optional cost paid", "optional cost"),
             Self::Bargain => ("bargained", "bargain"),
             Self::Gift(_) => ("cast with its gift promised", "gift"),
-            Self::FlashSurcharge(_)
-            | Self::Pay(_)
-            | Self::Replicate(_)
-            | Self::Offspring(_) => return None,
+            Self::FlashSurcharge(_) | Self::Pay(_) | Self::Replicate(_) | Self::Offspring(_) => {
+                return None
+            }
         })
     }
 

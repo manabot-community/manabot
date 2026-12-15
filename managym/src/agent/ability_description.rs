@@ -2287,6 +2287,7 @@ fn bounded_return_description(
         max_x: false,
         max_value: None,
         up_to_if_kicked: None,
+        when_kicked: None,
         total_mana_value_at_most: None,
         opponent_chooses: false,
         division: None,
@@ -4334,6 +4335,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 max_x,
                 max_value,
                 up_to_if_kicked: _,
+                when_kicked,
                 total_mana_value_at_most: _,
                 opponent_chooses: _,
                 division,
@@ -4358,6 +4360,11 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 together.map_or("", together_description),
                 relation_description(*relation),
             );
+            match when_kicked {
+                Some(true) => text.push_str(" if this spell was kicked"),
+                Some(false) => text.push_str(" if this spell wasn't kicked"),
+                None => {}
+            }
             if let Some(bound) = max_mana_value {
                 text.push_str(" with mana value at most ");
                 text.push_str(&value_description(triggering, bound));

@@ -1381,7 +1381,9 @@ impl EntryQuestion {
                 };
             }
             ValueChoiceKind::Color => crate::state::mana::Color::COLORS.len(),
-            ValueChoiceKind::ColorOrColorless => crate::state::mana::Color::COLORS_OR_COLORLESS.len(),
+            ValueChoiceKind::ColorOrColorless => {
+                crate::state::mana::Color::COLORS_OR_COLORLESS.len()
+            }
             &ValueChoiceKind::PlayerCountersToPay(kind) => {
                 game.state.players[player.0].counters.get(kind).max(0) as usize + 1
             }

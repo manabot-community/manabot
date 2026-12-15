@@ -959,7 +959,11 @@ fn remand_returns_the_spell_to_its_owners_hand_and_draws() {
     let s = counter_with_remand("Gray Ogre");
     assert_eq!(s.zone_size(0, ZoneType::Hand), 1);
     assert_eq!(s.zone_size(0, ZoneType::Graveyard), 0);
-    assert_eq!(s.zone_size(1, ZoneType::Hand), 1, "Remand cast, one card drawn");
+    assert_eq!(
+        s.zone_size(1, ZoneType::Hand),
+        1,
+        "Remand cast, one card drawn"
+    );
 }
 
 /// An uncounterable spell is not returned, but Remand still draws.

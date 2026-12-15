@@ -1652,3 +1652,37 @@ fn galazeth_prismari_artifacts_tap_for_mana_only_for_instants_and_sorceries() {
     assert!(castable_with_pool(&mut s, "", bolt));
     assert!(!castable_with_pool(&mut s, "", elves));
 }
+
+/// Elite Spellbinder exiles a nonland card from the opponent's hand; its owner
+/// may cast it, paying {2} more, and only that exiled card carries the tax.
+#[test]
+fn elite_spellbinder_taxes_the_exiled_card_by_two() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{castable, enter_until_target, select_card},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_unfunded_setup(&["Elite Spellbinder", "Hill Giant", "Forest"]);
+    s.force_card_in_hand(1, "Forest");
+    let giant = force_new_card_in_hand(&mut s, 1, "Hill Giant");
+    enter_until_target(&mut s, "Elite Spellbinder");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    for _ in 0..20 {
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            break;
+        }
+        s.pass_priority();
+    }
+    select_card(&mut s, giant);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Exile));
+    s.advance_to_active_step(1, StepKind::Main);
+    let exiled = now(&s, giant);
+    s.set_player_mana_pool(1, "RRRRR");
+    assert!(!castable(&mut s, exiled), "{{3}}{{R}} plus {{2}}");
+    s.set_player_mana_pool(1, "RRRRRR");
+    assert!(castable(&mut s, exiled));
+    let fresh = force_new_card_in_hand(&mut s, 1, "Hill Giant");
+    s.set_player_mana_pool(1, "RRRR");
+    assert!(castable(&mut s, fresh), "only this cast costs more");
+}

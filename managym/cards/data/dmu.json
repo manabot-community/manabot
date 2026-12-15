@@ -92,6 +92,25 @@
     "text_box": "Target creature you control deals damage equal to its power to target creature or planeswalker you don't control."
   },
   {
+    "key": "dmu.cut_down",
+    "scryfall_id": "753db072-5d6a-4f37-8f7d-255572ecd3bd",
+    "name": "Cut Down",
+    "mana_cost": "{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "max_power_plus_toughness": 5,
+          "card_type": "Creature"
+        }
+      }
+    ],
+    "text_box": "Destroy target creature with total power and toughness 5 or less."
+  },
+  {
     "key": "dmu.ertai_resurrected",
     "scryfall_id": "7f7e780e-fbc5-4dc0-b5c7-efcb8645c7c6",
     "name": "Ertai Resurrected",
@@ -659,6 +678,37 @@
       }
     ],
     "text_box": "Put a +1/+1 counter on target creature. It gains lifelink and indestructible until end of turn. (Damage and effects that say \"destroy\" don't destroy it.)"
+  },
+  {
+    "key": "dmu.tear_asunder",
+    "scryfall_id": "629aa907-9533-4681-9bf2-9e56450a4cc2",
+    "name": "Tear Asunder",
+    "mana_cost": "{1}{G}",
+    "types": ["Instant"],
+    "additional_costs": [{"Kicker": {"Mana": "{1}{B}"}}],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_types_any": ["Artifact", "Enchantment"]},
+          "min": 1,
+          "max": 1,
+          "when_kicked": false
+        },
+        "effects": [{"effect": "Move", "what": "Targets", "to": "Exile"}]
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+          "min": 1,
+          "max": 1,
+          "when_kicked": true
+        },
+        "effects": [{"effect": "Move", "what": "Targets", "to": "Exile"}]
+      }
+    ],
+    "text_box": "Kicker {1}{B} (You may pay an additional {1}{B} as you cast this spell.)\nExile target artifact or enchantment. If this spell was kicked, exile target nonland permanent instead."
   },
   {
     "key": "dmu.tolarian_terror",

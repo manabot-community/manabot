@@ -1802,7 +1802,9 @@ impl Condition {
             Self::TriggeringHadCounters
             | Self::TriggeringMatches(_)
             | Self::TriggeringSpellMatches(_) => read == ContextRead::TriggeringObject,
-            Self::Kicked | Self::GiftPromised | Self::OffspringPaid => read == ContextRead::SourceCastPayment,
+            Self::Kicked | Self::GiftPromised | Self::OffspringPaid => {
+                read == ContextRead::SourceCastPayment
+            }
             Self::SpellManaFrom(_) => matches!(
                 read,
                 ContextRead::SourceCastPayment | ContextRead::SpellManaSources
@@ -6653,6 +6655,11 @@ pub struct TargetRequirement {
     /// Kicker replaces the ordinary bound with “up to N”, including zero.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub up_to_if_kicked: Option<usize>,
+    /// "If this spell was kicked, [target something else] instead" (CR
+    /// 702.33a, 601.2c): the clause exists only for a cast whose kicked state
+    /// is this one; otherwise it has no targets.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub when_kicked: Option<bool>,
     /// "With total mana value N or less": bounds the combined mana value of
     /// this clause's targets (CR 601.2c, 608.2b). Read from the controller
     /// and the announced X alone.
@@ -7042,6 +7049,7 @@ impl TargetRequirement {
             max_x,
             max_value,
             up_to_if_kicked,
+            when_kicked,
             total_mana_value_at_most,
             opponent_chooses: _,
             division,
@@ -7052,7 +7060,8 @@ impl TargetRequirement {
         (read == ContextRead::SourceRecordedState && spec.exiled_with_source)
             || (read == ContextRead::AnnouncedX && *max_x)
             || (read == ContextRead::SourceObject && *another)
-            || (read == ContextRead::SourceCastPayment && up_to_if_kicked.is_some())
+            || (read == ContextRead::SourceCastPayment
+                && (up_to_if_kicked.is_some() || when_kicked.is_some()))
             || relation.as_ref().is_some_and(|r| r.reads(read))
             || division.as_ref().is_some_and(|v| v.reads(read))
             || total_mana_value_at_most
@@ -7082,6 +7091,7 @@ impl TargetRequirement {
             max_x: false,
             max_value: None,
             up_to_if_kicked: None,
+            when_kicked: None,
             total_mana_value_at_most: None,
             opponent_chooses: false,
             division: None,
@@ -7112,7 +7122,9 @@ impl TargetRequirement {
 
     /// The fewest targets this requirement allows with X announced as `x`.
     pub fn min_for(&self, x: i32, kicked: bool) -> usize {
-        if kicked && self.up_to_if_kicked.is_some() {
+        if self.when_kicked.is_some_and(|when| when != kicked) {
+            0
+        } else if kicked && self.up_to_if_kicked.is_some() {
             0
         } else if self.exact_x() {
             usize::try_from(x).unwrap_or(0)
@@ -7123,6 +7135,9 @@ impl TargetRequirement {
 
     /// The most targets this requirement allows with X announced as `x`.
     pub fn max_for(&self, x: i32, kicked: bool) -> usize {
+        if self.when_kicked.is_some_and(|when| when != kicked) {
+            return 0;
+        }
         let max = if let Some(max) = self.up_to_if_kicked.filter(|_| kicked) {
             max
         } else if self.max_x {

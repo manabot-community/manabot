@@ -411,7 +411,11 @@ mod chain_lightning {
         s.pass_priority();
         s.pass_priority();
         s.assert_life(0, 17);
-        assert_eq!(s.action_space().player, Some(PlayerId(0)), "the chain flips");
+        assert_eq!(
+            s.action_space().player,
+            Some(PlayerId(0)),
+            "the chain flips"
+        );
         decline(&mut s);
         assert!(s.game().state.stack_objects.is_empty());
     }

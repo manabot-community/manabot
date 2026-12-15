@@ -10,8 +10,9 @@ use crate::support::{
         offered_targets, permanent_named, permanent_of, tapped, zone_of,
     },
     play::{
-        activate, activate_first, cast, choose, choose_mode, command, enter_and_settle, offers_ability, pass_until,
-        play_and_settle, resolve_top, select_card, settle, spend_colorless, target_opponent,
+        activate, activate_first, cast, choose, choose_mode, command, enter_and_settle,
+        offers_ability, pass_until, play_and_settle, resolve_top, select_card, settle,
+        spend_colorless, target_opponent,
     },
 };
 use managym::{
@@ -2213,7 +2214,8 @@ fn lutri_companion_deck(duplicate_nonland: bool, sideboard_duplicate: bool) -> b
     }
     let game = managym::Game::new(
         vec![
-            PlayerConfig::new("companion", main.into_iter().collect()).with_sideboard(side.into_iter().collect()),
+            PlayerConfig::new("companion", main.into_iter().collect())
+                .with_sideboard(side.into_iter().collect()),
             PlayerConfig::new("opponent", [("Mountain".into(), 12)].into()),
         ],
         7,
@@ -2226,7 +2228,10 @@ fn lutri_companion_deck(duplicate_nonland: bool, sideboard_duplicate: bool) -> b
 
 #[test]
 fn lutri_companion_requires_unique_nonland_names_in_the_main_deck() {
-    assert!(lutri_companion_deck(false, false), "repeated lands are fine");
+    assert!(
+        lutri_companion_deck(false, false),
+        "repeated lands are fine"
+    );
     assert!(!lutri_companion_deck(true, false));
     assert!(lutri_companion_deck(false, true), "sideboard is ignored");
 }

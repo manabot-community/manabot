@@ -9,6 +9,104 @@
     "text_box": "Manifest dread. (Look at the top two cards of your library. Put one onto the battlefield face down as a 2/2 creature and the other into your graveyard. Turn it face up any time for its mana cost if it's a creature card.)"
   },
   {
+    "key": "dsk.overlord_of_the_balemurk",
+    "scryfall_id": "49993a18-f733-4d1f-b629-12fc45cbb327",
+    "name": "Overlord of the Balemurk",
+    "mana_cost": "{3}{B}{B}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Avatar", "Horror"],
+    "power": 5,
+    "toughness": 5,
+    "alternative_costs": [{"Impending": "{1}{B}"}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "MillCards", "count": 4},
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Graveyard"},
+              "predicate": {
+                "any_of": [
+                  {"none_of": [{"subtype": "Avatar"}], "card_type": "Creature"},
+                  {"card_type": "Planeswalker"}
+                ]
+              },
+              "max": 1,
+              "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {"effect": "MillCards", "count": 4},
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Graveyard"},
+              "predicate": {
+                "any_of": [
+                  {"none_of": [{"subtype": "Avatar"}], "card_type": "Creature"},
+                  {"card_type": "Planeswalker"}
+                ]
+              },
+              "max": 1,
+              "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "AllOf": [
+              {"CastWithKeyword": "Impending"},
+              {
+                "if": "Compare",
+                "left": {"value": "Property", "of": "This", "property": {"Counters": "time"}},
+                "op": "Ge",
+                "right": 1
+              }
+            ]
+          },
+          "program": [{"effect": "RemoveCounters", "from": "This", "count": 1, "chosen": "time"}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "AllOf": [
+            {"CastWithKeyword": "Impending"},
+            {
+              "if": "Compare",
+              "left": {"value": "Property", "of": "This", "property": {"Counters": "time"}},
+              "op": "Ge",
+              "right": 1
+            }
+          ]
+        },
+        "modifications": [{"RemoveTypes": ["Creature"]}]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "EntersWithCounters",
+        "on": "This",
+        "kind": "time",
+        "count": 5,
+        "condition": {"CastWithKeyword": "Impending"}
+      }
+    ],
+    "text_box": "Impending 5—{1}{B} (If you cast this spell for its impending cost, it enters with five time counters and isn't a creature until the last is removed. At the beginning of your end step, remove a time counter from it.)\nWhenever this permanent enters or attacks, mill four cards, then you may return a non-Avatar creature card or a planeswalker card from your graveyard to your hand."
+  },
+  {
     "key": "dsk.split_up",
     "scryfall_id": "1bb9a5b1-48d2-453e-8991-c788bc63e482",
     "name": "Split Up",
@@ -43,196 +141,5 @@
       }
     },
     "text_box": "Choose one —\n• Destroy all tapped creatures.\n• Destroy all untapped creatures."
-  },
-  {
-    "key": "dsk.overlord_of_the_balemurk",
-    "scryfall_id": "49993a18-f733-4d1f-b629-12fc45cbb327",
-    "name": "Overlord of the Balemurk",
-    "mana_cost": "{3}{B}{B}",
-    "types": [
-      "Enchantment",
-      "Creature"
-    ],
-    "subtypes": [
-      "Avatar",
-      "Horror"
-    ],
-    "power": 5,
-    "toughness": 5,
-    "alternative_costs": [
-      {
-        "Impending": "{1}{B}"
-      }
-    ],
-    "abilities": [
-      {
-        "Triggered": {
-          "condition": {
-            "when": "EntersTheBattlefield",
-            "subject": "This"
-          },
-          "program": [
-            {
-              "effect": "MillCards",
-              "count": 4
-            },
-            {
-              "effect": "SelectCards",
-              "from": {
-                "Zone": "Graveyard"
-              },
-              "predicate": {
-                "any_of": [
-                  {
-                    "card_type": "Creature",
-                    "none_of": [
-                      {
-                        "subtype": "Avatar"
-                      }
-                    ]
-                  },
-                  {
-                    "card_type": "Planeswalker"
-                  }
-                ]
-              },
-              "max": 1,
-              "effects": [
-                {
-                  "effect": "Move",
-                  "what": "Selected",
-                  "to": "Hand"
-                }
-              ]
-            }
-          ]
-        }
-      },
-      {
-        "Triggered": {
-          "condition": {
-            "when": "Attacks",
-            "subject": "This",
-            "per": "Object",
-            "attackers": "Any"
-          },
-          "program": [
-            {
-              "effect": "MillCards",
-              "count": 4
-            },
-            {
-              "effect": "SelectCards",
-              "from": {
-                "Zone": "Graveyard"
-              },
-              "predicate": {
-                "any_of": [
-                  {
-                    "card_type": "Creature",
-                    "none_of": [
-                      {
-                        "subtype": "Avatar"
-                      }
-                    ]
-                  },
-                  {
-                    "card_type": "Planeswalker"
-                  }
-                ]
-              },
-              "max": 1,
-              "effects": [
-                {
-                  "effect": "Move",
-                  "what": "Selected",
-                  "to": "Hand"
-                }
-              ]
-            }
-          ]
-        }
-      },
-      {
-        "Triggered": {
-          "condition": {
-            "when": "BeginningOf",
-            "step": "End",
-            "whose": "You"
-          },
-          "intervening_if": {
-            "AllOf": [
-              {
-                "CastWithKeyword": "Impending"
-              },
-              {
-                "if": "Compare",
-                "left": {
-                  "value": "Property",
-                  "of": "This",
-                  "property": {
-                    "Counters": "time"
-                  }
-                },
-                "op": "Ge",
-                "right": 1
-              }
-            ]
-          },
-          "program": [
-            {
-              "effect": "RemoveCounters",
-              "from": "This",
-              "count": 1,
-              "chosen": "time"
-            }
-          ]
-        }
-      }
-    ],
-    "statics": [
-      {
-        "static": "Continuous",
-        "scope": "This",
-        "condition": {
-          "AllOf": [
-            {
-              "CastWithKeyword": "Impending"
-            },
-            {
-              "if": "Compare",
-              "left": {
-                "value": "Property",
-                "of": "This",
-                "property": {
-                  "Counters": "time"
-                }
-              },
-              "op": "Ge",
-              "right": 1
-            }
-          ]
-        },
-        "modifications": [
-          {
-            "RemoveTypes": [
-              "Creature"
-            ]
-          }
-        ]
-      }
-    ],
-    "replacement_effects": [
-      {
-        "replace": "EntersWithCounters",
-        "on": "This",
-        "kind": "time",
-        "count": 5,
-        "condition": {
-          "CastWithKeyword": "Impending"
-        }
-      }
-    ],
-    "text_box": "Impending 5—{1}{B} (If you cast this spell for its impending cost, it enters with five time counters and isn't a creature until the last is removed. At the beginning of your end step, remove a time counter from it.)\nWhenever this permanent enters or attacks, mill four cards, then you may return a non-Avatar creature card or a planeswalker card from your graveyard to your hand."
   }
 ]

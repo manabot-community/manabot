@@ -58,6 +58,43 @@
     "text_box": "Flying\nOther artifact creatures you control have flying.\nWhen this creature enters, each noncreature artifact you control becomes a 4/4 artifact creature until end of turn."
   },
   {
+    "key": "nec.kappa_cannoneer",
+    "scryfall_id": "85a89077-b384-4fca-9d26-7297962c1541",
+    "name": "Kappa Cannoneer",
+    "mana_cost": "{5}{U}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Turtle", "Warrior"],
+    "power": 4,
+    "toughness": 4,
+    "mana_assists": ["Improvise"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Artifact"}
+              }
+            }
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1},
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"Restriction": "CantBeBlocked"},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"Ward": {"Mana": "{4}"}}],
+    "text_box": "Improvise (Your artifacts can help cast this spell. Each artifact you tap after you're done activating mana abilities pays for {1}.)\nWard {4}\nWhenever this creature or another artifact you control enters, put a +1/+1 counter on this creature. It can't be blocked this turn."
+  },
+  {
     "key": "nec.release_to_memory",
     "scryfall_id": "b45c4bbf-2c61-4d49-96c8-34a0fb0d6d02",
     "name": "Release to Memory",

@@ -1764,8 +1764,12 @@ fn crabomination_emerge_does_not_reduce_below_the_sacrificed_mana_value() {
     let mut s = five_color_unfunded_setup(&["Crabomination", "Disruptor Flute", "Forest"]);
     s.force_permanent_on_battlefield(0, "Disruptor Flute");
     let card = force_new_card_in_hand(&mut s, 0, "Crabomination");
-    assert!(!crate::support::play::castable_with_pool(&mut s, "2BB", card));
-    assert!(crate::support::play::castable_with_pool(&mut s, "3BB", card));
+    assert!(!crate::support::play::castable_with_pool(
+        &mut s, "2BB", card
+    ));
+    assert!(crate::support::play::castable_with_pool(
+        &mut s, "3BB", card
+    ));
 }
 
 /// Without an artifact to sacrifice, emerge is not offered.
@@ -1802,7 +1806,10 @@ fn crabomination_enters_exiles_three_cards_from_the_target_opponent() {
         s.pass_priority();
     }
     for _ in 0..6 {
-        if matches!(s.action_space().kind, managym::agent::action::ActionSpaceKind::LookAndSelect) {
+        if matches!(
+            s.action_space().kind,
+            managym::agent::action::ActionSpaceKind::LookAndSelect
+        ) {
             break;
         }
         s.pass_priority();
@@ -1832,7 +1839,9 @@ fn galvanic_discharge_at(s: &mut Scenario, target: PermanentId) {
 
 fn energy_of(s: &Scenario, player: usize) -> i32 {
     use managym::state::permanent::CounterKind;
-    s.game().state.players[player].counters.get(CounterKind::Energy)
+    s.game().state.players[player]
+        .counters
+        .get(CounterKind::Energy)
 }
 
 #[test]
@@ -1865,7 +1874,11 @@ fn galvanic_discharge_offers_every_counter_it_can_pay() {
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     galvanic_discharge_at(&mut s, ogre);
     assert_eq!(energy_of(&s, 0), 12);
-    assert_eq!(offer_labels(&s).len(), 13, "zero through twelve, never capped");
+    assert_eq!(
+        offer_labels(&s).len(),
+        13,
+        "zero through twelve, never capped"
+    );
 }
 
 /// An illegal target means the spell does not resolve: no {E} is gained.
@@ -1885,4 +1898,40 @@ fn galvanic_discharge_gains_no_energy_when_its_target_is_gone() {
     settle(&mut s);
     assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
     assert_eq!(energy_of(&s, 0), 0);
+}
+
+/// Six gives nonland permanent cards in your graveyard retrace during your
+/// turn: cast one by discarding a land card.
+#[test]
+fn six_grants_retrace_to_permanent_cards_only_during_your_turn() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, plant_in_graveyard},
+        inspect::{find_owned_card, has_action, now, zone_of},
+        play::{cast_card, select_card, settle},
+    };
+    use managym::{agent::action::Action, state::zone::ZoneType};
+    let mut s = five_color_unfunded_setup(&["Six", "Gray Ogre", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Six");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    s.force_card_in_hand(0, "Forest");
+    let forest = find_owned_card(&s, 0, "Forest");
+    s.set_player_mana_pool(0, "1RR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let ogre = now(&s, ogre);
+    cast_card(&mut s, ogre);
+    select_card(&mut s, forest);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    assert_eq!(zone_of(&s, forest), Some(ZoneType::Graveyard));
+
+    let mut s = five_color_unfunded_setup(&["Six", "Gray Ogre", "Forest"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    s.force_card_in_hand(0, "Forest");
+    s.set_player_mana_pool(0, "1RR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let ogre = now(&s, ogre);
+    assert!(!has_action(
+        &s,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == ogre)
+    ));
 }

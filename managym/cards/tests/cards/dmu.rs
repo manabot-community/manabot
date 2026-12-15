@@ -1162,3 +1162,64 @@ fn crucible_twinferno_copies_only_the_next_instant_or_sorcery() {
         s.assert_life(1, life);
     }
 }
+
+/// Cut Down's total power and toughness test (2/2 is 4, 3/3 is 6) is part of
+/// its target restriction, so the larger creature is never offered.
+#[test]
+fn cut_down_offers_only_creatures_with_total_power_and_toughness_five_or_less() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::offered_targets,
+        play::{cast, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Cut Down", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    cast(&mut s, "Cut Down");
+    assert_eq!(offered_targets(&s), vec![Target::Permanent(ogre)]);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    assert_eq!(s.battlefield_permanents_named(1, "Hill Giant"), vec![giant]);
+}
+
+/// Tear Asunder exiles an artifact or enchantment; kicked, any nonland
+/// permanent instead (CR 702.33a): the kicked state picks the target clause.
+#[test]
+fn tear_asunder_targets_nonland_permanents_only_when_kicked() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{offered_targets, zone_of},
+        play::{cast, settle},
+    };
+    use managym::{
+        agent::action::ActionType,
+        state::{game_object::Target, zone::ZoneType},
+    };
+    for kicked in [false, true] {
+        let mut s = five_color_setup(&["Tear Asunder", "Sol Ring", "Hill Giant", "Forest"]);
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        s.force_permanent_on_battlefield(1, "Forest");
+        cast(&mut s, "Tear Asunder");
+        assert!(s.take_action_by_type(if kicked {
+            ActionType::PayCost
+        } else {
+            ActionType::DeclineChoice
+        }));
+        let mut offered = offered_targets(&s);
+        offered.sort();
+        let mut expected = vec![Target::Permanent(ring)];
+        if kicked {
+            expected.push(Target::Permanent(giant));
+        }
+        expected.sort();
+        assert_eq!(offered, expected, "kicked: {kicked}");
+        let victim = if kicked { giant } else { ring };
+        let object = s.game().state.permanents[victim].as_ref().unwrap().object;
+        assert!(s.choose_target(Target::Permanent(victim)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, object), Some(ZoneType::Exile));
+    }
+}
