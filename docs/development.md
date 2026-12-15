@@ -466,10 +466,11 @@ engine and a warm launch cannot expose serialized startup.
 ### Card-batch handoff checks
 
 Run these checks on the final card slice. Together they cover registered cards
-against the Scryfall fixture, printings and set tables, admitted-card test
-coverage, card-attached Oracle rulings, release-note mechanic rulings, Cranial
-Insertion judge Q&A closure, Comprehensive Rules citations, native state edits,
-decision and field labels in LLM text, and policy input readings.
+against the Scryfall fixture, printings and set tables, assigned batch
+completeness, admitted-card test coverage, card-attached Oracle rulings,
+release-note mechanic rulings, Cranial Insertion judge Q&A closure,
+Comprehensive Rules citations, native state edits, decision and field labels in
+LLM text, and policy input readings.
 Add new checks here when they enumerate a whole vocabulary.
 
 Rebuild and atomically install the native extension for the current catalog
@@ -556,11 +557,18 @@ Then run the Python checks from the repository root:
 
 ```bash
 uv run --extra dev pytest tests/infra/test_check_scryfall.py tests/infra/test_card_coverage_audit.py -q
+uv run python scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv
 uv run --no-project python scripts/rulings_census.py --set <set>
 uv run --no-project python scripts/judge_qa_census.py check
 uv run --extra dev pytest tests/semantic/test_text_observation.py -k "label or every_observed_field" -q
 uv run --extra dev pytest tests/model/test_input_readings.py -q
 ```
+
+Run `coverage.py report --batch .lf/scratch/batch.tsv` before
+`rulings_census.py`: the rulings census only sees cards already admitted into
+`printings/*.tsv`, so the batch check catches missing assigned Oracle IDs first
+([Batch handoff check](../managym/cards/tests/cards/README.md#batch-handoff-check)).
+Work with no planned batch omits `--batch`.
 
 For a cross-set change, omit `--set` to audit the whole catalog. Report the
 snapshot, status counts, ignored witnesses, and divergences fixed or filed in

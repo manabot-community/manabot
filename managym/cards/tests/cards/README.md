@@ -235,6 +235,81 @@ None
   to flag any defect in `review.jsonl` whose linked Task is no longer open as
   `stale_defect`.
 
+### Batch handoff check
+
+Open set and cube targets allow unrelated cards to stay missing, so `report` on
+an open target exits 0 even if a planned card batch dropped an entire slice. To
+gate a batch's exact assignment, record its assigned Oracle IDs (from
+`--missing`) in a four-column TSV — during a card-batch Task,
+`.lf/scratch/batch.tsv` (gitignored) — and pass `--batch <path>`:
+
+```tsv
+oracle_id	slice	blocked_on	name
+d6d72f5f-8f5d-4180-b514-f22ff5482902	slice-1	-	Bonecrusher Giant // Stomp
+e3c85068-b4b6-40b9-a16c-5c3b2d059ec4	slice-2	-	Academy Rector
+5f15125e-ae89-471e-b055-226a783bc7c1	slice-2	abc123	Aetherflux Reservoir
+```
+
+```sh
+uv run python scripts/cards/coverage.py report --set cube-staples \
+  --batch .lf/scratch/batch.tsv
+```
+
+```text
+## Batch (.lf/scratch/batch.tsv)
+
+| Slice | Assigned | Printed | Eligible | Tested | Ready | Blocked |
+|---|---|---|---|---|---|---|
+| slice-1 | 1 | 1 | 1 | 1 | 1 | 0 |
+| slice-2 | 2 | 0 | 0 | 0 | 0 | 1 |
+
+Blocked:
+- Aetherflux Reservoir — abc123
+
+## Problems
+
+- batch_incomplete: slice-2 — 0/1 ready
+- batch_unprinted: slice-2 — e3c85068-b4b6-40b9-a16c-5c3b2d059ec4 (Academy Rector) — not in printings/*.tsv (unbuilt, or run refresh_printings.py)
+```
+
+When every unblocked card reaches `ready`, the same command prints `None` under
+`## Problems` and exits 0 even while unrelated target cards remain missing.
+Omit `--set` to audit the whole catalog alongside the batch.
+
+- **Columns:** `oracle_id` (canonical lowercase UUID; duplicates and empty
+  batches fail with an error), `slice` (non-empty label; file order is
+  preserved), `blocked_on` (`-` for cards this batch will deliver, otherwise
+  the Task ID or named dependency it waits on), and `name` (non-empty display
+  name for diagnostics only; joins use `oracle_id`, so front-face and `A // B`
+  names match identically). Descoping a card fills `blocked_on` rather than
+  deleting its row; blocked rows never fail the gate, are excluded from the
+  slice denominator (`assigned − blocked`), and are always listed beneath the
+  table for review.
+- **Four-rung readiness ladder:** Every unblocked row joins by Oracle ID
+  through committed printings only (`oracle_id → src/printings/*.tsv → key →
+  eligible catalog definition → tested in tests/cards/<set>.rs`) and fails in
+  `## Problems` and stderr (exit 1) at its first missing rung:
+  - `batch_unknown_id` — Oracle ID is not in any target list, collation,
+    committed printing shard, or `--bulk` inventory (typo, token/back-face ID,
+    or unprinted off-target card).
+  - `batch_unprinted` — known Oracle ID, but absent from
+    `managym/cards/src/printings/*.tsv` (card not built yet, or
+    `refresh_printings.py` has not run).
+  - `batch_not_eligible` — printed under a definition key that is not an
+    eligible catalog definition (stale printing row, or native extension /
+    `--catalog-json` snapshot needs rebuilding).
+  - `batch_untested` — printed and eligible, with no string literal for its
+    registry name in its authored set's `managym/cards/tests/cards/<set>.rs`
+    (reuses the `admitted_untested` message and any `also named in` hint).
+  Each slice with `ready < assigned − blocked` also reports
+  `batch_incomplete: <slice> — <ready>/<assigned − blocked> ready` (an omitted
+  slice reports `0/N ready`).
+- **Scope and unscoped behavior:** `--batch <path>` evaluates every row in the
+  file regardless of `--set`, exits non-zero if `<path>` is missing, and is
+  rejected with `--missing` or `--members` so it always carries the exit-code
+  gate. Omitting `--batch` leaves `report` unchanged; `coverage.py` never
+  reads `.lf/scratch/` implicitly.
+
 ### Coverage records and refresh
 
 The records under `.lf/wave/coverage/` hold target ordering, membership and
