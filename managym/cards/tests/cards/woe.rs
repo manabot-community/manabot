@@ -828,8 +828,14 @@ fn beluna_discounts_only_permanent_spells_that_have_an_adventure() {
     assert!(!offered(false, "Bonecrusher Giant").contains(&SpellProfile::Front));
     let discounted = offered(true, "Bonecrusher Giant");
     assert!(discounted.contains(&SpellProfile::Front));
-    assert!(discounted.contains(&SpellProfile::Adventure), "Stomp costs {{1}}{{R}} regardless");
-    assert!(!offered(true, "Gray Ogre").contains(&SpellProfile::Front), "no Adventure, no discount");
+    assert!(
+        discounted.contains(&SpellProfile::Adventure),
+        "Stomp costs {{1}}{{R}} regardless"
+    );
+    assert!(
+        !offered(true, "Gray Ogre").contains(&SpellProfile::Front),
+        "no Adventure, no discount"
+    );
 }
 
 #[test]
@@ -841,12 +847,19 @@ fn seek_thrills_returns_only_adventurer_cards_from_the_milled_seven() {
     };
     use managym::state::card::SpellProfile;
 
-    let mut s =
-        response_priority_setup(&["Beluna Grandsquall", "Bonecrusher Giant", "Gray Ogre"]);
+    let mut s = response_priority_setup(&["Beluna Grandsquall", "Bonecrusher Giant", "Gray Ogre"]);
     s.set_player_mana_pool(0, "2GURR");
     let milled = pin_top(
         &mut s,
-        &["Bonecrusher Giant", "Gray Ogre", "Island", "Island", "Island", "Island", "Island"],
+        &[
+            "Bonecrusher Giant",
+            "Gray Ogre",
+            "Island",
+            "Island",
+            "Island",
+            "Island",
+            "Island",
+        ],
     );
     let beluna = move_to_hand(&mut s, "Beluna Grandsquall");
     cast_profile(&mut s, beluna, SpellProfile::Adventure);
@@ -880,7 +893,9 @@ fn edgewall_inn_returns_an_adventurer_card_but_not_other_cards() {
 
 /// Put Mosswood Dreadknight into its owner's graveyard through a real death,
 /// so its dies trigger grants the Adventure-only cast permission.
-fn dreadknight_dies(s: &mut crate::support::game::Scenario) -> managym::state::game_object::ObjectId {
+fn dreadknight_dies(
+    s: &mut crate::support::game::Scenario,
+) -> managym::state::game_object::ObjectId {
     use crate::support::game::move_card;
     let knight = s.force_permanent_on_battlefield(0, "Mosswood Dreadknight");
     let card = move_card(s, card_of(s, knight), ZoneType::Graveyard);
@@ -911,7 +926,11 @@ fn mosswood_dreadknight_death_offers_only_the_adventure_then_the_creature_from_e
     let (hand, life) = (crate::support::inspect::hand(&s, 0).len(), s.life(0));
     cast_profile(&mut s, card, SpellProfile::Adventure);
     settle(&mut s);
-    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile), "an Adventure exiles on resolving");
+    assert_eq!(
+        zone_of(&s, card),
+        Some(ZoneType::Exile),
+        "an Adventure exiles on resolving"
+    );
     assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand + 1);
     assert_eq!(s.life(0), life - 1);
     s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
@@ -927,10 +946,7 @@ fn mosswood_dreadknight_death_offers_only_the_adventure_then_the_creature_from_e
 /// turn's end step; gone once that turn ends.
 #[test]
 fn mosswood_dreadknight_permission_ends_after_your_next_turn() {
-    use crate::support::{
-        game::five_color_setup,
-        play::cast_profiles,
-    };
+    use crate::support::{game::five_color_setup, play::cast_profiles};
     use managym::flow::turn::StepKind;
     use managym::state::card::SpellProfile;
 
@@ -938,12 +954,78 @@ fn mosswood_dreadknight_permission_ends_after_your_next_turn() {
     let card = dreadknight_dies(&mut s);
     s.advance_to_active_step(1, StepKind::Upkeep);
     s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
-    assert!(cast_profiles(&mut s, card).is_empty(), "sorcery timing on their turn");
+    assert!(
+        cast_profiles(&mut s, card).is_empty(),
+        "sorcery timing on their turn"
+    );
     s.advance_to_active_step(0, StepKind::Main);
     s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
     assert_eq!(cast_profiles(&mut s, card), vec![SpellProfile::Adventure]);
     s.advance_to_active_step(1, StepKind::Main);
     s.advance_to_active_step(0, StepKind::Main);
     s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
-    assert!(cast_profiles(&mut s, card).is_empty(), "expired after your next turn");
+    assert!(
+        cast_profiles(&mut s, card).is_empty(),
+        "expired after your next turn"
+    );
+}
+
+/// CR 400.7, 603.10a: the dies trigger belongs to the stealer and grants its
+/// permission to the stealer, but the card is in its owner's graveyard, which
+/// is not "your graveyard" for the stealer.
+#[test]
+fn mosswood_dreadknight_stolen_then_dying_is_castable_by_neither_player() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::zone_of,
+        play::cast_profiles,
+    };
+    use managym::{flow::turn::StepKind, state::game_object::PlayerId};
+
+    let mut s = five_color_setup(&["Mosswood Dreadknight"]);
+    s.advance_to_active_step(0, StepKind::Main);
+    let knight = s.force_permanent_on_battlefield(0, "Mosswood Dreadknight");
+    s.game_mut().state.permanents[knight]
+        .as_mut()
+        .unwrap()
+        .controller = PlayerId(1);
+    let id = card_of(&s, knight);
+    let card = move_card(&mut s, id, ZoneType::Graveyard);
+    crate::support::play::stack_departures(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    for player in 0..2 {
+        s.set_player_mana_pool(player, "20WWWWUUUUBBBBRRRRGGGG");
+    }
+    assert!(cast_profiles(&mut s, card).is_empty(), "owner has no grant");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "20WWWWUUUUBBBBRRRRGGGG");
+    assert!(
+        cast_profiles(&mut s, card).is_empty(),
+        "stealer cannot cast it from the owner's graveyard"
+    );
+}
+
+/// CR 400.7: if the card leaves the graveyard before the dies trigger
+/// resolves, the trigger finds a new object and grants nothing.
+#[test]
+fn mosswood_dreadknight_exiled_before_its_trigger_resolves_grants_nothing() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::zone_of,
+        play::cast_profiles,
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Mosswood Dreadknight"]);
+    s.advance_to_active_step(0, StepKind::Main);
+    let knight = s.force_permanent_on_battlefield(0, "Mosswood Dreadknight");
+    let id = card_of(&s, knight);
+    let card = move_card(&mut s, id, ZoneType::Graveyard);
+    crate::support::play::stack_departures(&mut s);
+    let card = move_card(&mut s, card, ZoneType::Exile);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    assert!(cast_profiles(&mut s, card).is_empty());
 }

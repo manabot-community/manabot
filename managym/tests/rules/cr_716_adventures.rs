@@ -73,3 +73,58 @@ fn cr_716_3a_adventure_offers_respect_timing_and_sacrifice_cost() {
         }
     }
 }
+
+/// CR 715.3a — a graveyard cast permission limited to the Adventure face offers
+/// only the Adventure, and only at the Adventure's own timing.
+#[test]
+fn adventure_only_permission_offers_the_adventure_from_the_graveyard() {
+    use managym::state::{
+        card::{SpellProfile, StaticAbility},
+        permission::{PlayFace, PlayScope, PlayTerms, StaticPlay},
+    };
+    for (step, expected) in [
+        (StepKind::Main, &[SpellProfile::Adventure][..]),
+        (StepKind::Upkeep, &[][..]),
+    ] {
+        let mut s = five_color_unfunded_setup(&["Mosswood Dreadknight", "Sol Ring"]);
+        s.game_mut().skip_trivial = true;
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.allow_priority_floats();
+        let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+        let source = s.game().permanent_object(ring).unwrap();
+        s.game_mut().state[source]
+            .statics
+            .push(StaticAbility::PlayPermission(
+                StaticPlay::new(
+                    PlayScope::Zone {
+                        zone: ZoneType::Graveyard,
+                        owner: managym::state::ability::Actor::You,
+                    },
+                    PlayTerms {
+                        face: PlayFace::AdventureOnly,
+                        ..PlayTerms::default()
+                    },
+                )
+                .into(),
+            ));
+        // Keep the permission source from paying for the test cast.
+        s.game_mut().state.permanents[ring].as_mut().unwrap().tapped = true;
+        s.advance_to_active_step(0, step);
+        let knight = move_to_hand(&mut s, "Mosswood Dreadknight");
+        let knight = s.game_mut().move_object(knight, ZoneType::Graveyard);
+        s.set_player_mana_pool(0, "BB");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let profiles: Vec<_> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|action| match action {
+                Action::CastSpell {
+                    object, profile, ..
+                } if *object == knight => Some(*profile),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(profiles, expected, "{step:?}");
+    }
+}

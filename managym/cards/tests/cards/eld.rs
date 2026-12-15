@@ -1760,6 +1760,9 @@ fn edgewall_innkeeper_draws_for_creature_spells_that_have_an_adventure_only() {
     };
     // The cast card leaves the hand; only the creature spell draws.
     assert_eq!(hand_after("Most Decrepit Old Bird", SpellProfile::Front), 0);
-    assert_eq!(hand_after("Most Decrepit Old Bird", SpellProfile::Adventure), -1);
+    assert_eq!(
+        hand_after("Most Decrepit Old Bird", SpellProfile::Adventure),
+        -1
+    );
     assert_eq!(hand_after("Gray Ogre", SpellProfile::Front), -1);
 }
