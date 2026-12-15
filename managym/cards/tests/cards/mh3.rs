@@ -1443,6 +1443,34 @@ fn writhing_chrysalis_stays_colorless_without_abilities_and_takes_a_granted_colo
     assert!(!colors.contains(&Color::Green));
 }
 
+/// Writhing Chrysalis's cast trigger is independent of the spell (CR 603.2):
+/// countering the spell leaves the trigger on the stack and it still resolves.
+#[test]
+fn writhing_chrysalis_cast_trigger_resolves_after_the_spell_is_countered() {
+    use crate::support::{
+        inspect::{now, top_spell},
+        play::pay_rest,
+    };
+    let mut s = five_color_setup(&["Writhing Chrysalis", "Counterspell"]);
+    let card = crate::support::game::move_to_hand(&mut s, "Writhing Chrysalis");
+    cast_card(&mut s, card);
+    spend_colorless(&mut s);
+    let spell = Target::StackSpell(now(&s, card));
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    s.pass_priority();
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(spell));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Writhing Chrysalis")
+        .is_empty());
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Eldrazi Spawn Token").len(),
+        2
+    );
+}
+
 #[test]
 fn disruptor_flute_taxes_and_locks_the_chosen_name_for_both_players() {
     use crate::support::play::{castable_with_pool, choose_entry_value, offers_ability};
