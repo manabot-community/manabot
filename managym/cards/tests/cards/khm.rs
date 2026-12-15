@@ -1116,4 +1116,67 @@ mod showdown_of_the_skalds {
         settle(&mut s);
         assert_eq!(library(&s, 0).len(), library_before - 4);
     }
+
+    /// Showdown rulings: the four cards are exiled face up, may be played
+    /// by the normal rules (full cost, one land drop), and stay exiled once
+    /// the controller's next turn ends.
+    #[test]
+    fn exiled_cards_are_face_up_and_played_by_the_normal_rules_until_your_next_turn_ends() {
+        use crate::support::{
+            game::pin_top,
+            inspect::{can_cast, can_play_land, current_object, zone_of},
+            play::choose,
+        };
+        use managym::{
+            flow::turn::StepKind,
+            agent::action::Action,
+            state::zone::ZoneType,
+        };
+        let mut s = five_color_setup(&[
+            "Showdown of the Skalds",
+            "Forest",
+            "Mountain",
+            "Gray Ogre",
+            "Llanowar Elves",
+        ]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        cast(&mut s, "Showdown of the Skalds");
+        let exiled = pin_top(&mut s, &["Forest", "Mountain", "Gray Ogre", "Llanowar Elves"]);
+        resolve_top(&mut s);
+        settle(&mut s);
+        let [forest, mountain, ogre, elves] = exiled[..] else { unreachable!() };
+        for card in &exiled {
+            assert_eq!(zone_of(&s, *card), Some(ZoneType::Exile));
+            assert!(!current_object(&s, *card).is_face_down(), "exiled face up");
+        }
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_play_land(&s, forest) && can_play_land(&s, mountain));
+        // Casting costs the card's full mana cost.
+        s.set_player_mana_pool(0, "1R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_cast(&s, ogre), "{{2}}{{R}} is not paid by two mana");
+        s.set_player_mana_pool(0, "G");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, elves));
+        // Playing a land spends the one land drop.
+        let forest_now = crate::support::inspect::now(&s, forest);
+        choose(&mut s, |a| matches!(a, Action::PlayLand { object, .. } if *object == forest_now));
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_play_land(&s, mountain), "land drop already used");
+        // Through the end of your next turn the cards stay playable,
+        // afterward they remain exiled and unplayable.
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.advance_to_active_step(0, StepKind::Main);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        // Chapter II waits on the stack above the main phase.
+        settle(&mut s);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_play_land(&s, mountain), "still playable on the next turn");
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(zone_of(&s, mountain), Some(ZoneType::Exile));
+        assert!(!can_play_land(&s, mountain));
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+    }
 }
