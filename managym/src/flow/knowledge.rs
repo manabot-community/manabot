@@ -183,8 +183,13 @@ impl Game {
             }
             LibraryKnowledge::bound(&mut private);
             facts.extend(private);
-        } else if let Some(definition) = visible_top {
-            facts.insert(0, definition);
+        } else {
+            if let Some(opponent) = &knowledge.opponent {
+                facts.extend(opponent.iter().map(|(&position, &definition)| (position, definition)));
+            }
+            if let Some(definition) = visible_top {
+                facts.insert(0, definition);
+            }
         }
         facts
     }
@@ -197,6 +202,20 @@ impl Game {
         let knowledge = self.state.known_library_mut(owner);
         knowledge.own.extend(facts);
         LibraryKnowledge::bound(&mut knowledge.own);
+    }
+
+    /// The resolving player looked at these cards of `owner`'s library (CR 401.2):
+    /// the decklist keeps them and their positions stay the looker's alone.
+    pub(crate) fn remember_opponent_library_objects(
+        &mut self,
+        owner: PlayerId,
+        objects: &[ObjectId],
+    ) {
+        self.remember_decklist(owner, objects);
+        self.state.library_order_pins_mut(owner).extend(objects);
+        let facts = self.library_positions_of(owner, objects);
+        self.state.known_library_mut(owner).remember_opponent(facts);
+        self.assert_library_knowledge();
     }
 
     /// Cards put into one library position together: their owner arranges
@@ -633,7 +652,10 @@ impl Game {
             );
             let player = &self.state.players[owner.0];
             let knowledge = &player.known_library;
-            for facts in [&knowledge.public, &knowledge.own] {
+            for facts in [&knowledge.public, &knowledge.own]
+                .into_iter()
+                .chain(knowledge.opponent.as_deref())
+            {
                 for (position, definition) in facts {
                     assert_eq!(
                         self.library_definition_at(owner, *position),

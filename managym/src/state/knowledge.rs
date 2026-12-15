@@ -45,22 +45,40 @@ const TOP_CAPACITY: usize = 8;
 pub struct LibraryKnowledge {
     pub public: BTreeMap<usize, CardDefId>,
     pub own: BTreeMap<usize, CardDefId>,
+    /// What the owner's opponent privately saw by looking at this library
+    /// (CR 401.2); the owner never sees it. Boxed: almost always absent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub opponent: Option<Box<BTreeMap<usize, CardDefId>>>,
 }
 
 impl LibraryKnowledge {
     pub fn is_empty(&self) -> bool {
-        self.public.is_empty() && self.own.is_empty()
+        self.public.is_empty() && self.own.is_empty() && self.opponent.is_none()
+    }
+
+    fn views_mut(&mut self) -> impl Iterator<Item = &mut BTreeMap<usize, CardDefId>> {
+        [&mut self.public, &mut self.own]
+            .into_iter()
+            .chain(self.opponent.as_deref_mut())
+    }
+
+    /// The owner's opponent saw these positions privately.
+    pub fn remember_opponent(&mut self, facts: impl IntoIterator<Item = (usize, CardDefId)>) {
+        let view = self.opponent.get_or_insert_with(Default::default);
+        view.extend(facts);
+        Self::bound(view);
     }
 
     pub fn forget_order(&mut self) {
         self.public.clear();
         self.own.clear();
+        self.opponent = None;
     }
 
     /// Public departure at an identified position shifts only the facts below it.
     pub fn remove_position(&mut self, removed: usize) -> Option<CardDefId> {
         let known = self.public.get(&removed).copied();
-        for view in [&mut self.public, &mut self.own] {
+        for view in self.views_mut() {
             *view = std::mem::take(view)
                 .into_iter()
                 .filter_map(|(position, definition)| {
@@ -78,7 +96,11 @@ impl LibraryKnowledge {
     /// Insertion at the top shifts all older facts. The caller supplies only
     /// definitions seen by the respective viewer, never the hidden entrant.
     pub fn insert_top(&mut self, public: Option<CardDefId>, own: Option<CardDefId>) {
-        for (view, seen) in [(&mut self.public, public), (&mut self.own, own)] {
+        // The owner's opponent never sees an entrant it did not look at.
+        for (view, seen) in [(&mut self.public, public), (&mut self.own, own)]
+            .into_iter()
+            .chain(self.opponent.as_deref_mut().map(|view| (view, None)))
+        {
             if !view.is_empty() {
                 *view = std::mem::take(view)
                     .into_iter()
@@ -100,7 +122,7 @@ impl LibraryKnowledge {
     }
 
     pub fn move_position(&mut self, from: usize, to: usize) {
-        for view in [&mut self.public, &mut self.own] {
+        for view in self.views_mut() {
             let moved = view.remove(&from);
             *view = std::mem::take(view)
                 .into_iter()

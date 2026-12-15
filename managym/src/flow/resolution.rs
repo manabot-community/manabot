@@ -4174,6 +4174,8 @@ impl Game {
                     .unwrap_or(frame.controller);
                 if library_top && library_owner == frame.controller {
                     self.remember_library_objects(frame.controller, &pool);
+                } else if library_top && !*random {
+                    self.remember_opponent_library_objects(library_owner, &pool);
                 }
                 // Outside-game candidates already match the predicate's
                 // printing.

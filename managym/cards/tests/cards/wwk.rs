@@ -919,3 +919,148 @@ fn deaths_shadow_is_thirteen_thirteen_in_hand() {
     let printed = &pack.definition(id).unwrap().printed;
     assert_eq!((printed.power, printed.toughness), (Some(13), Some(13)));
 }
+
+/// Jace, the Mind Sculptor `+2` (Forge `Dig`, XMage `LookLibraryTopCardTargetPlayerEffect`):
+/// the looker alone learns the top card of the target library (CR 401.2).
+mod jace_the_mind_sculptor {
+    use super::*;
+    use crate::support::{
+        game::{enter_battlefield, pin_library_top},
+        inspect::{counters_of, library, library_top},
+    };
+    use managym::agent::observation::Observation;
+    use managym::state::permanent::CounterKind;
+
+    const JACE: &str = "Jace, the Mind Sculptor";
+
+    fn known(s: &Scenario, viewer: usize, of_agent: bool) -> Vec<u32> {
+        let obs = Observation::for_player(s.game(), PlayerId(viewer));
+        let data = if of_agent { &obs.agent } else { &obs.opponent };
+        data.known_library.keys().copied().collect()
+    }
+
+    fn look_at_opponent(s: &mut Scenario, jace: managym::state::game_object::PermanentId) {
+        activate(s, jace, 0);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle_to_choice(s);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    }
+
+    fn settle_to_choice(s: &mut Scenario) {
+        for _ in 0..8 {
+            if s.action_space().kind != ActionSpaceKind::Priority {
+                return;
+            }
+            s.step_action(0);
+        }
+    }
+
+    #[test]
+    fn plus_two_bottoms_the_opponents_top_card_for_the_looker_alone() {
+        let mut s = five_color_setup(&[JACE, "Forest", "Swamp", "Gray Ogre"]);
+        let jace = enter_battlefield(&mut s, JACE);
+        let top = pin_library_top(&mut s, 1, &["Gray Ogre", "Forest", "Swamp"]);
+        let size = library(&s, 1).len() as u32;
+        let definition = s.game().state[top[0]].definition_id;
+        look_at_opponent(&mut s, jace);
+        assert!(known(&s, 1, true).is_empty(), "the owner never sees the look");
+        select_card(&mut s, top[0]);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, jace, CounterKind::Loyalty), 5);
+        assert_eq!(
+            s.game().state[library(&s, 1)[0]].definition_id,
+            definition,
+            "the looked-at card is now the bottom"
+        );
+        assert_eq!(known(&s, 0, false), vec![size - 1]);
+        assert!(known(&s, 1, true).is_empty());
+        assert!(known(&s, 1, false).is_empty());
+    }
+
+    #[test]
+    fn plus_two_leaving_it_on_top_keeps_the_looker_informed_only() {
+        let mut s = five_color_setup(&[JACE, "Forest", "Swamp", "Gray Ogre"]);
+        let jace = enter_battlefield(&mut s, JACE);
+        let top = pin_library_top(&mut s, 1, &["Gray Ogre", "Forest", "Swamp"]);
+        look_at_opponent(&mut s, jace);
+        let decline = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::Decline { .. }))
+            .expect("may decline");
+        s.step_action(decline);
+        settle(&mut s);
+        assert_eq!(library_top(&s, 1), top[0]);
+        assert_eq!(known(&s, 0, false), vec![0]);
+        assert!(known(&s, 1, true).is_empty());
+    }
+
+    #[test]
+    fn plus_two_on_yourself_is_an_ordinary_own_look() {
+        let mut s = five_color_setup(&[JACE, "Forest", "Gray Ogre"]);
+        let jace = enter_battlefield(&mut s, JACE);
+        pin_library_top(&mut s, 0, &["Gray Ogre", "Forest"]);
+        activate(&mut s, jace, 0);
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        settle_to_choice(&mut s);
+        let decline = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::Decline { .. }))
+            .unwrap();
+        s.step_action(decline);
+        settle(&mut s);
+        assert_eq!(known(&s, 0, true), vec![0]);
+        assert!(known(&s, 1, false).is_empty());
+    }
+
+    #[test]
+    fn zero_draws_three_then_puts_two_back() {
+        let mut s = five_color_setup(&[JACE, "Forest", "Swamp", "Gray Ogre"]);
+        let jace = enter_battlefield(&mut s, JACE);
+        let before = hand(&s, 0).len();
+        let top = pin_library_top(&mut s, 0, &["Gray Ogre", "Forest", "Swamp"]);
+        activate(&mut s, jace, 1);
+        settle_to_choice(&mut s);
+        for _ in 0..2 {
+            assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+            let obj = s
+                .action_space()
+                .actions
+                .iter()
+                .find_map(|a| match a {
+                    Action::SelectCard { object, .. } => Some(*object),
+                    _ => None,
+                })
+                .unwrap();
+            select_card(&mut s, obj);
+        }
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), before + 1);
+        assert_eq!(counters_of(&s, jace, CounterKind::Loyalty), 3);
+        let _ = top;
+    }
+
+    #[test]
+    fn minus_twelve_exiles_the_library_and_shuffles_the_hand_in() {
+        let mut s = five_color_setup(&[JACE, "Forest", "Gray Ogre"]);
+        let jace = enter_battlefield(&mut s, JACE);
+        s.game_mut()
+            .state
+            .change_counters(jace, CounterKind::Loyalty, 9);
+        force_new_card_in_hand(&mut s, 1, "Forest");
+        let hand_before = hand(&s, 1).len();
+        assert!(hand_before > 0);
+        let library_before = s.zone_size(1, ZoneType::Library);
+        activate(&mut s, jace, 3);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        assert_eq!(s.zone_size(1, ZoneType::Hand), 0);
+        assert_eq!(s.zone_size(1, ZoneType::Hand), 0);
+        assert_eq!(s.zone_size(1, ZoneType::Library), hand_before);
+        assert_eq!(s.zone_size(1, ZoneType::Exile), library_before);
+    }
+}

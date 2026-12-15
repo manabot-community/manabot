@@ -101,11 +101,7 @@
                   "except": "This"
                 }
               },
-              {
-                "effect": "DealDamage",
-                "amount": 3,
-                "what": {"Players": "EachOpponent"}
-              }
+              {"effect": "DealDamage", "amount": 3, "what": {"Players": "EachOpponent"}}
             ]
           }
         }

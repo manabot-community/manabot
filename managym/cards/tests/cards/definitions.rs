@@ -2937,6 +2937,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "The Clone Saga",
             "The Mirari Conjecture",
             "Twinferno",
+            "Vivien, Monsters' Advocate",
             "Way of the Cryomancer",
         ],
     ),
