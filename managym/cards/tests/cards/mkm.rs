@@ -525,7 +525,7 @@ fn vein_ripper_triggers_for_each_creature_in_a_wrath_including_itself() {
 }
 
 mod surveil_lands {
-    //! The nine allied surveil lands enter tapped, tap for either printed color, and surveil 1
+    //! The nine remaining surveil lands (Undercity Sewers is admitted elsewhere) enter tapped, tap for either printed color, and surveil 1
     //! as they enter (CR 614.1c, 603.6a, 701.25).
     use crate::support::{
         game::five_color_setup,
@@ -598,5 +598,101 @@ mod surveil_lands {
         let characteristics = s.game().characteristics(land);
         assert!(characteristics.has_subtype("Mountain"));
         assert!(!characteristics.has_subtype("Island"));
+    }
+
+    /// CR 701.25d: surveilling with an empty library still counts as having surveilled, so
+    /// "whenever you surveil" abilities trigger (Phase `scry_surveil_empty_library`).
+    #[test]
+    fn surveil_with_an_empty_library_still_triggers_whenever_you_surveil() {
+        use crate::support::{
+            game::{force_new_card_in_hand, move_card},
+            inspect::{counters, library_top},
+        };
+        use managym::{agent::action::Action, state::zone::ZoneType};
+        let mut s = five_color_setup(&["Hedge Maze", "Denzilore Fatehold"]);
+        let denzilore = s.force_permanent_on_battlefield(0, "Denzilore Fatehold");
+        let maze = force_new_card_in_hand(&mut s, 0, "Hedge Maze");
+        while s.zone_size(0, ZoneType::Library) > 0 {
+            let top = library_top(&s, 0);
+            move_card(&mut s, top, ZoneType::Graveyard);
+        }
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::choose(
+            &mut s,
+            |a| matches!(a, Action::PlayLand { object, .. } if *object == maze),
+        );
+        crate::support::play::settle(&mut s);
+        assert_eq!(counters(&s, denzilore), 1);
+    }
+
+    /// The land is already on the battlefield, tapped, when the surveil trigger goes on the
+    /// stack; both players get priority before the controller looks at the top card
+    /// (CR 603.6a, 117.4).
+    #[test]
+    fn the_surveil_trigger_waits_on_the_stack_after_the_land_enters_tapped() {
+        use managym::state::game_object::PlayerId;
+        let mut s = five_color_setup(&["Hedge Maze"]);
+        let land = play_land(&mut s, "Hedge Maze");
+        assert!(tapped(&s, land), "the land is already tapped");
+        assert_eq!(
+            s.game().state.stack_objects.len(),
+            1,
+            "the trigger is stacked"
+        );
+        assert_ne!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+        s.pass_priority();
+        assert_eq!(
+            s.action_space().player,
+            Some(PlayerId(1)),
+            "the opponent gets priority"
+        );
+        assert_ne!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        s.pass_priority();
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    }
+
+    /// Keeping the top card teaches only its controller where it is; binning it makes it public
+    /// in the graveyard and leaves nothing known about the library.
+    #[test]
+    fn the_kept_top_card_is_known_to_its_controller_only() {
+        use crate::support::{
+            inspect::{library_top, zone_of},
+            play::{choose, pass_until, select_card, settle},
+        };
+        use managym::{
+            agent::{action::Action, observation::Observation},
+            state::{game_object::PlayerId, zone::ZoneType},
+        };
+        let mut s = five_color_setup(&["Hedge Maze"]);
+        play_and_settle(&mut s, "Hedge Maze");
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let top = library_top(&s, 0);
+        let mut binned = s.clone();
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(library_top(&s, 0), top);
+        let mine = Observation::for_player(s.game(), PlayerId(0));
+        assert!(
+            mine.agent.known_library.contains_key(&0),
+            "the controller knows the top card"
+        );
+        let theirs = Observation::for_player(s.game(), PlayerId(1));
+        assert!(
+            theirs.opponent.known_library.is_empty(),
+            "the opponent learns nothing"
+        );
+
+        select_card(&mut binned, top);
+        settle(&mut binned);
+        assert_eq!(zone_of(&binned, top), Some(ZoneType::Graveyard));
+        let theirs = Observation::for_player(binned.game(), PlayerId(1));
+        assert!(theirs.opponent.known_library.is_empty());
+        let mine = Observation::for_player(binned.game(), PlayerId(0));
+        assert!(
+            !mine.agent.known_library.contains_key(&0),
+            "the binned card left the library"
+        );
     }
 }
