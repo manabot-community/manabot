@@ -919,8 +919,8 @@ capture omits the card entry, the plate keeps that text line on its own.
 When the engine offers the special action to put your companion into your hand
 (sorcery timing in your main phase with an empty stack), the plate card becomes
 the numbered legal target labelled with the bound action (`Put Kaheera, the
-Orphanguard into your hand for {3}`, rendered with mana pips) and previews the
-lands the automatic payer would tap when you hover or focus it. Clicking the
+Orphanguard into your hand for {3}`, rendered with mana pips); unlike casting a
+spell, hovering it does not preview which lands would pay. Clicking the
 plate card, its label, its **Choices** row or its number key commits that
 action and enters the normal payment flow — never casting the card and never
 duplicating the choice in a tray. Other outside-game effects that can choose
