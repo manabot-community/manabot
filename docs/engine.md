@@ -1333,7 +1333,13 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
 
   Changing `"who"` to `"Opponent"` or `"AnyPlayer"` gives "whenever an opponent
   casts" or "whenever a player casts"; `"nth": 2` gives "your second spell each
-  turn". `SpellTargetFilter::TargetsMatching` reads every announced target on
+  turn". A copy cast by Mizzix's Mastery counts as a spell (CR 707.12,
+  112.1b). Set `"card_only": true` to count only Magic cards for both the
+  current cast and `"nth"` (CR 108.2, 601.1a). [Prosper, Tome-Bound](../managym/cards/data/afc.json)
+  combines this restriction with `PlaysLand` in `AnyOf` so either kind of card
+  played from exile creates a Treasure and a cast copy creates none.
+
+  `SpellTargetFilter::TargetsMatching` reads every announced target on
   the cast event and accepts a matching player or permanent. Danitha, Sword
   of Hope uses `AnyOf` for its Equipment and creature-targeting conditions.
   One cast can satisfy both alternatives and still count as one occurrence.
@@ -1714,6 +1720,14 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
     strictly for CR 107.3 X and explicit `CreateDelayedTrigger::x` captures.
     Morbid checks whether `TurnCount::CreaturesDied` summed over
     `EachPlayer` this turn is at least 1.
+  - **Devotion.** `{"value": "Devotion", "who": "You", "colors": ["Red"]}`
+    counts matching symbols in the copiable mana costs of phased-in permanents you
+    control (CR 700.5, 707.2). Each symbol counts once, even when a hybrid
+    symbol matches both colors in `["Black", "Red"]`. Face-down permanents
+    have no mana cost (CR 708.2). The layer pass uses current controllers
+    (CR 613.1b, 613.8). Entry replacement checks exclude the entrant
+    (CR 614.12). Defender selection counts the entrant on arrival
+    (CR 508.4).
   - **Arithmetic and clamping.** `{"value": "Arithmetic", "op": ..., "left": ..., "right": ...}`
     (`EffectValue::Arithmetic` with
     `ArithmeticOp::{Add, Sub, Mul, DivDown, DivUp, Min, Max, Pow}`) composes values
@@ -3958,7 +3972,7 @@ it:
 | Object | CR 109 | `Object` (`state::game_object`) in `GameState::objects`, named by `ObjectId` | one appearance in one zone: its characteristics as printed or copied, its copy effect and its `ObjectKind` |
 | Token | CR 111 | `Object` with `ObjectKind::Token`, from a `TokenDefinition` or a copy effect | no card |
 | Copy of a spell or card | CR 707.10, 723.3c | `Object` with `ObjectKind::Copy`, made on the stack | no card |
-| Copy of a card | CR 707.12 | none yet; no defined card casts a copy of a card | no card |
+| Copy of a card | CR 707.12 | `Object` with `ObjectKind::Copy`, created in exile and cast onto the stack | no card |
 | Permanent | CR 110 | `Permanent`, named by `PermanentId`, beside the object it is | battlefield state: tapped, damage, attachment |
 | Spell | CR 112 | `StackObject::Spell`, beside the object it is | cast choices: targets, X, modes, kicker |
 | Ability on the stack | CR 113, 602, 603 | `StackObject::ActivatedAbility`, `StackObject::TriggeredAbility` | source, effects and choices; not an `Object` |

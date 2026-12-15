@@ -827,6 +827,10 @@ pub enum TriggerCondition {
         /// spell from anywhere other than your hand").
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         cast_outside_hand: bool,
+        /// Require a Magic card for this cast and earlier casts counted by
+        /// `nth`. A cast copy is a spell but never a card (CR 108.2, 707.12).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        card_only: bool,
         /// "a spell they don't own": relative to the caster, where `owner`
         /// is relative to the trigger's controller.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -1364,6 +1368,7 @@ impl TriggerCondition {
             owner: Actor::AnyPlayer,
             cast_from: None,
             cast_outside_hand: false,
+            card_only: false,
             not_owned_by_caster: false,
             modal: false,
         }

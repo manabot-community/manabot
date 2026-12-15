@@ -680,19 +680,16 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
             targets,
             cast_from,
             cast_outside_hand,
+            card_only,
             not_owned_by_caster,
             modal,
         } => {
-            let spell = describe_play_origin(
-                if *modal {
-                    format!("modal {}", predicate_description(predicate, "spell"))
-                } else {
-                    predicate_description(predicate, "spell")
-                },
-                *who,
-                *cast_from,
-                *cast_outside_hand,
-            );
+            let noun = if *card_only { "card" } else { "spell" };
+            let mut spell = predicate_description(predicate, noun);
+            if *modal {
+                spell.insert_str(0, "modal ");
+            }
+            let spell = describe_play_origin(spell, *who, *cast_from, *cast_outside_hand);
             let spell = match owner {
                 Actor::AnyPlayer => spell,
                 Actor::You => format!("{spell} you own"),
@@ -6684,7 +6681,13 @@ mod tests {
 
     #[test]
     fn trigger_descriptions_fill_one_template_per_event() {
+        let mut exile_card = TriggerCondition::casts(Actor::You, CardPredicate::default())
+            .from_zone(ZoneType::Exile);
+        if let TriggerCondition::Casts { card_only, .. } = &mut exile_card {
+            *card_only = true;
+        }
         let cases = [
+            (exile_card, "Whenever you cast a card from exile"),
             (
                 TriggerCondition::Blocks {
                     subject: TriggerSubject::This,
@@ -6725,6 +6728,7 @@ mod tests {
                     nth: Some(2),
                     cast_from: None,
                     cast_outside_hand: false,
+                    card_only: false,
                     not_owned_by_caster: false,
                     modal: false,
                 },
@@ -7111,6 +7115,7 @@ mod tests {
                     targets: SpellTargetFilter::Any,
                     cast_from: None,
                     cast_outside_hand: false,
+                    card_only: false,
                     not_owned_by_caster: false,
                     modal: false,
                 },
