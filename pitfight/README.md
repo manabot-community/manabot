@@ -126,11 +126,11 @@ try {
 Representative initial output:
 
 ```text
-pool=250 printings=2600+
+pool=250 printings=6170
 seat 0: life=10 hand=3 opp_hand=3 (hidden)
-first hand instance: { instanceId: 's0-h0', scryfallId: '09fd2d9c-1793-4beb-a3fb-7a869f660cd4', seat: 0, section: 'hand', index: 0 }
+first hand instance: { instanceId: 's0-h1', scryfallId: 'd573ef03-4730-45aa-93dd-e45ac1dbaf4a', seat: 0, section: 'hand', index: 1 }
 seat 1: life=10 chooser=0 hasDecision=false
-applied offer 0 (Cast Bonecrusher Giant): rev 0 -> 1
+applied offer 0 (PriorityCastSpell): rev 1 -> 2
 ```
 
 When the Round 1 builds above are played to completion under the reference policy (`seed: 7n`), `match.result()` returns:

@@ -212,6 +212,7 @@ version = "0.0.0"
 dependencies = [
  "getrandom",
  "managym",
+ "serde",
  "serde_json",
  "wasm-bindgen",
 ]

@@ -1,4 +1,9 @@
 //! Browser binding for the same closed-decklist Pitfight played natively.
+mod builds;
+mod matches;
+mod printings;
+pub use matches::Battle;
+
 use managym::pitfight;
 use serde_json::json;
 use wasm_bindgen::prelude::*;
