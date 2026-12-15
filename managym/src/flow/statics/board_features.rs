@@ -105,6 +105,7 @@ impl BoardFeatures {
     // revisions, even when a conditional effect is currently inactive.
     const ADDS_CREATURE_TYPE: u16 = 4096;
     const REMOVES_CREATURE_TYPE: u16 = 8192;
+    const PRINTED_REPLACEMENTS: u16 = 16384;
 
     fn include(&mut self, other: Self) {
         self.mechanics |= other.mechanics;
@@ -205,7 +206,7 @@ fn printed_features(face: &PrintedCharacteristics) -> BoardFeatures {
         features.include_static(ability);
     }
     for effect in &face.replacement_effects {
-        features.mechanics |= replacement_features(effect);
+        features.mechanics |= BoardFeatures::PRINTED_REPLACEMENTS | replacement_features(effect);
     }
     features
 }
@@ -256,6 +257,12 @@ impl Game {
             BoardFeatures::ADDS_CREATURE_TYPE
         };
         self.board_features().mechanics & mask != 0
+    }
+
+    // Layer 1 copies (CR 613.1a) set every bit. Layer 6 ability loss
+    // (CR 613.1f) is checked only when visiting candidate sources.
+    pub(in crate::flow) fn may_have_printed_replacements(&self) -> bool {
+        self.board_features().mechanics & BoardFeatures::PRINTED_REPLACEMENTS != 0
     }
 
     pub(in crate::flow) fn possible_trigger_kinds(&self) -> EventKinds {

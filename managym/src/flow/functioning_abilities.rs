@@ -544,7 +544,12 @@ impl Game {
     ) -> impl Iterator<Item = (ObjectId, PlayerId, usize, &ReplacementEffect)> {
         // A battlefield with no replacement sources needs no layer-board read.
         let board = LazyCell::new(|| self.layer_board());
-        let battlefield = seats(controller)
+        let battlefield_seats = if self.may_have_printed_replacements() {
+            seats(controller)
+        } else {
+            &[]
+        };
+        let battlefield = battlefield_seats
             .iter()
             .flat_map(|&seat| self.state.zones.battlefield_objects(seat))
             .filter_map(move |&object| {
@@ -685,6 +690,54 @@ mod tests {
             kind: DamageKind::Any,
             transform: DamageTransform::Double,
         }];
+    }
+
+    #[test]
+    fn replacements_follow_edited_faces_and_layer_one_copies() {
+        let mut game = test_game();
+        let player = PlayerId(0);
+        let ogre = game
+            .scenario_force_battlefield(player, "Gray Ogre", false)
+            .unwrap();
+        let target = game.permanent_object(ogre).unwrap();
+        let peer = game
+            .scenario_force_battlefield(player, "Gray Ogre", false)
+            .unwrap();
+        let source = game.permanent_object(peer).unwrap();
+        let sources = |game: &Game| {
+            game.functioning_replacements(None)
+                .map(|(object, seat, index, _)| (object, seat, index))
+                .collect::<Vec<_>>()
+        };
+
+        assert!(sources(&game).is_empty());
+        install_test_abilities(&mut game, source, 0, false);
+        assert_eq!(sources(&game), [(source, player, 0)]);
+        let copy = game.copiable_values(source);
+        game.move_object(source, ZoneType::Graveyard);
+        assert!(sources(&game).is_empty());
+
+        game.apply_continuous(
+            None,
+            player,
+            [game.affected_permanent(ogre).unwrap()],
+            Modification::Copy(copy.into()),
+            EffectDuration::EndOfTurn,
+        );
+        assert_eq!(sources(&game), [(target, player, 0)]);
+        assert!(game
+            .functioning_replacements(Some(PlayerId(1)))
+            .next()
+            .is_none());
+
+        game.apply_continuous(
+            None,
+            player,
+            [game.affected_permanent(ogre).unwrap()],
+            Modification::LoseAllAbilities,
+            EffectDuration::EndOfTurn,
+        );
+        assert!(sources(&game).is_empty());
     }
 
     #[test]
