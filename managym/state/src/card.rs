@@ -4570,6 +4570,15 @@ pub enum AlternativeCost {
     /// and is not a creature while it has one; both are statics and a
     /// replacement conditioned on `Condition::CastWithKeyword`.
     Impending(ManaCost),
+    /// Emerge (CR 702.119a): "You may cast this spell by paying [cost] and
+    /// sacrificing a [`from`] permanent rather than paying its mana cost." The
+    /// generic part of the total cost is reduced by the sacrificed permanent's
+    /// mana value (CR 702.119b); the caster picks it at CR 601.2b and it is
+    /// sacrificed at CR 601.2h.
+    Emerge {
+        cost: ManaCost,
+        from: Box<crate::predicate::CardPredicate>,
+    },
 }
 
 /// A keyword whose alternative cost also changes the spell's text (CR 612.1).
@@ -4629,6 +4638,7 @@ impl AlternativeCost {
     pub fn mana(&self) -> ManaCost {
         match self {
             Self::Pay { cost, .. } | Self::Evoke(cost) => cost.mana().unwrap_or_default(),
+            Self::Emerge { cost, .. } => cost.clone(),
             Self::Dash(cost)
             | Self::Sneak(cost)
             | Self::WebSlinging(cost)
@@ -4738,6 +4748,7 @@ impl AlternativeCost {
             Self::Surge(_) => Some(PlayKeyword::Surge),
             Self::Bestow(_) => Some(PlayKeyword::Bestow),
             Self::Impending(_) => Some(PlayKeyword::Impending),
+            Self::Emerge { .. } => Some(PlayKeyword::Emerge),
             Self::Pay { .. } | Self::WebSlinging(_) | Self::Cleave(_) | Self::Overload(_) => None,
         }
     }
@@ -4747,6 +4758,7 @@ impl AlternativeCost {
         let spends = |cost: &ManaCost| cost.mana_value > 0 || cost.x > 0;
         match self {
             Self::Pay { cost, .. } | Self::Evoke(cost) => cost.may_spend_mana(),
+            Self::Emerge { cost, .. } => spends(cost),
             Self::Dash(cost)
             | Self::Sneak(cost)
             | Self::WebSlinging(cost)

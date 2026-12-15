@@ -175,6 +175,66 @@
     "text_box": "Replicate {1} (When you cast this spell, copy it for each time you paid its replicate cost. You may choose new targets for the copies.)\nCounter target triggered ability or colorless spell."
   },
   {
+    "key": "mh3.crabomination",
+    "scryfall_id": "b6ac511f-6c28-45f9-968b-9ac72872641b",
+    "name": "Crabomination",
+    "mana_cost": "{4}{B}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Crab", "Demon"],
+    "power": 5,
+    "toughness": 5,
+    "alternative_costs": [
+      {"Emerge": {"cost": "{5}{B}{B}", "from": {"card_type": "Artifact"}}}
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "ForPlayer",
+                  "player": "Target",
+                  "effects": [{"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"}]
+                },
+                {"effect": "Remember", "what": "Moved"},
+                {
+                  "effect": "SelectCards",
+                  "from": {"select": "ZoneOf", "player": "Target", "zone": "Graveyard"},
+                  "predicate": {},
+                  "min": 1,
+                  "max": 1,
+                  "random": true,
+                  "effects": [
+                    {"effect": "Move", "what": "Selected", "to": "Exile"},
+                    {"effect": "Remember", "what": "Moved"}
+                  ]
+                },
+                {
+                  "effect": "SelectCards",
+                  "from": {"select": "ZoneOf", "player": "Target", "zone": "Hand"},
+                  "predicate": {},
+                  "min": 1,
+                  "max": 1,
+                  "random": true,
+                  "effects": [
+                    {"effect": "Move", "what": "Selected", "to": "Exile"},
+                    {"effect": "Remember", "what": "Moved"}
+                  ]
+                },
+                {"effect": "MayCast", "from": {"Objects": "Remembered"}, "cost": "WithoutPayingManaCost", "max_casts": 1}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Emerge from artifact {5}{B}{B} (You may cast this spell by sacrificing an artifact and paying the emerge cost reduced by that artifact's mana value.)\nWhen this creature enters, target opponent exiles the top card of their library, a card at random from their graveyard, and a card at random from their hand. You may cast a spell from among cards exiled this way without paying its mana cost."
+  },
+  {
     "key": "mh3.disruptor_flute",
     "scryfall_id": "5cad8671-4761-4014-a8a3-af45627e6e79",
     "name": "Disruptor Flute",

@@ -1119,7 +1119,7 @@ fn ajani_single_faced_clone_stays_exiled() {
     settle(&mut s);
 
     let cat = s.battlefield_permanents_named(1, "Cat Warrior Token")[0];
-    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    let bolt = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
     cast_card(&mut s, bolt);
     assert!(s.choose_target(Target::Permanent(cat)));
     resolve_top(&mut s);
@@ -1724,4 +1724,73 @@ fn springheart_nantuko_landfall_on_an_opponents_creature_creates_an_insect() {
     settle(&mut s);
     assert_eq!(count_named(&s, "Bear Cub"), 1);
     assert_eq!(count_named(&s, "Insect Token"), 1);
+}
+
+/// Cast Crabomination from hand with `pool` mana and an artifact of mana
+/// value 2 (Disruptor Flute) in play; only emerge is payable from `pool`.
+fn emerge_crabomination(pool: &str) -> (Scenario, ObjectId, ObjectId) {
+    let mut s = five_color_unfunded_setup(&["Crabomination", "Disruptor Flute", "Forest"]);
+    let flute = s.force_permanent_on_battlefield(0, "Disruptor Flute");
+    let flute = card_of(&s, flute);
+    let card = force_new_card_in_hand(&mut s, 0, "Crabomination");
+    s.set_player_mana_pool(0, pool);
+    cast_card(&mut s, card);
+    (s, card, flute)
+}
+
+/// CR 702.119b: the sacrificed artifact's mana value (2) reduces only the
+/// generic part of {5}{B}{B}; the rest is paid with {3}{B}{B} and the spell's
+/// mana value stays 6.
+#[test]
+fn crabomination_emerge_sacrifices_an_artifact_and_pays_the_reduced_cost() {
+    let (mut s, card, flute) = emerge_crabomination("3BB");
+    crate::support::play::pay_rest(&mut s);
+    assert_eq!(zone_of(&s, flute), Some(ZoneType::Graveyard));
+    let spell = stack_spell_card(&s, "Crabomination");
+    assert_eq!(
+        s.game().state[spell]
+            .mana_value_cost()
+            .map(|cost| cost.mana_value),
+        Some(6)
+    );
+    let _ = card;
+}
+
+/// Without an artifact to sacrifice, emerge is not offered.
+#[test]
+fn crabomination_without_an_artifact_has_no_emerge_prompt() {
+    let mut s = five_color_unfunded_setup(&["Crabomination"]);
+    let card = force_new_card_in_hand(&mut s, 0, "Crabomination");
+    s.set_player_mana_pool(0, "20BB");
+    cast_card(&mut s, card);
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::PayCost { .. } | Action::Decline { .. })));
+}
+
+/// Crabomination's enters trigger exiles the top card of the target
+/// opponent's library, a random card of their graveyard and a random card of
+/// their hand.
+#[test]
+fn crabomination_enters_exiles_three_cards_from_the_target_opponent() {
+    let mut s = five_color_setup(&["Crabomination", "Gray Ogre", "Forest"]);
+    let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    let forest = force_new_card_in_hand(&mut s, 1, "Forest");
+    let forest = move_card(&mut s, forest, ZoneType::Graveyard);
+    let library_before = library(&s, 1).len();
+    let crab = force_new_card_in_hand(&mut s, 0, "Crabomination");
+    cast_card(&mut s, crab);
+    crate::support::play::pay_rest(&mut s);
+    for _ in 0..12 {
+        if s.choose_target(Target::Player(PlayerId(1))) {
+            break;
+        }
+        s.pass_priority();
+    }
+    settle(&mut s);
+    assert_eq!(library(&s, 1).len(), library_before - 1);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, forest), Some(ZoneType::Exile));
 }

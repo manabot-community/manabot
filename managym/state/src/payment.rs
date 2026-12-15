@@ -129,6 +129,8 @@ pub enum Toward {
     BeamMeUp,
     /// The unblocked attacker returned to hand to activate ninjutsu (CR 702.49a).
     Ninjutsu,
+    /// The permanent sacrificed to emerge (CR 702.119a).
+    Emerge,
 }
 
 impl Toward {

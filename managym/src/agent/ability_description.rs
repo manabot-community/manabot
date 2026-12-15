@@ -5890,6 +5890,7 @@ pub(crate) fn toward_words(toward: Toward) -> &'static str {
         Toward::Harmonize => "harmonize",
         Toward::BeamMeUp => "beam me up",
         Toward::Ninjutsu => "ninjutsu",
+        Toward::Emerge => "emerge",
     }
 }
 
@@ -5908,6 +5909,7 @@ pub(crate) fn play_keyword_words(keyword: PlayKeyword) -> &'static str {
         PlayKeyword::Dash => "dash",
         PlayKeyword::Bestow => "bestow",
         PlayKeyword::Impending => "impending",
+        PlayKeyword::Emerge => "emerge",
         PlayKeyword::Suspend => "suspend",
         PlayKeyword::Surge => "surge",
         PlayKeyword::Aftermath => "aftermath",

@@ -554,6 +554,9 @@ impl Game {
                             "Sneak {}: return an unblocked attacker you control",
                             cost_description(cost)
                         ),
+                        AlternativeCost::Emerge { cost, .. } => {
+                            format!("Emerge {}: sacrifice a permanent", cost_description(cost))
+                        }
                         AlternativeCost::Impending(cost) => {
                             format!("Impending {}", cost_description(cost))
                         }
@@ -621,10 +624,16 @@ impl Game {
                     self.pending_choice,
                     Some(PendingChoice::HarmonizeTap { .. })
                 ) {
-                    return Some(format!(
-                        "Tap {name} for harmonize (reduce by {{{}}})",
-                        self.harmonize_reduction(*object_id)
-                    ));
+                    let Some(PendingChoice::HarmonizeTap { object, cast, .. }) = &self.pending_choice
+                    else {
+                        return None;
+                    };
+                    let reduction = self.harmonize_reduction(*object, cast, *object_id);
+                    return Some(if self.cast_emerge_from(*object, cast).is_some() {
+                        format!("Sacrifice {name} to emerge (reduce by {{{reduction}}})")
+                    } else {
+                        format!("Tap {name} for harmonize (reduce by {{{reduction}}})")
+                    });
                 }
                 if matches!(
                     self.pending_choice,

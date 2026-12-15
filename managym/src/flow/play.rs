@@ -1959,7 +1959,12 @@ impl Game {
             }
             creatures.iter().find_map(first)
         };
-        let cost = tapping(HarmonizeTap::Declined).or_else(with_tap);
+        // Emerge always sacrifices: there is no declined choice.
+        let cost = if self.cast_emerge_from(object, cast).is_some() {
+            with_tap()
+        } else {
+            tapping(HarmonizeTap::Declined).or_else(with_tap)
+        };
         debug_assert!(
             cast.origin.is_some()
                 || cost == self.payable_announced_cost(player, object, cast, targets),
@@ -3408,8 +3413,28 @@ impl Game {
     }
 
     /// Whether this cast uses a harmonize permission, printed or granted.
-    pub(crate) fn cast_harmonizes(&self, object: ObjectId, cast: &CastChoices) -> bool {
+    fn cast_harmonizes_by_permission(&self, object: ObjectId, cast: &CastChoices) -> bool {
         cast.route.is_some() && self.cast_keyword(object, cast) == Some(PlayKeyword::Harmonize)
+    }
+
+    /// The permanents the cast may sacrifice to emerge (CR 702.119a).
+    pub(crate) fn cast_emerge_from(
+        &self,
+        object: ObjectId,
+        cast: &CastChoices,
+    ) -> Option<Box<CardPredicate>> {
+        match self.chosen_alternative(object, cast)? {
+            AlternativeCost::Emerge { from, .. } => Some(from),
+            _ => None,
+        }
+    }
+
+    /// Whether the cast announces a permanent that helps pay its cost: a
+    /// creature tapped to harmonize (CR 702.180b) or a permanent sacrificed to
+    /// emerge (CR 702.119a), both chosen at CR 601.2b.
+    pub(crate) fn cast_harmonizes(&self, object: ObjectId, cast: &CastChoices) -> bool {
+        self.cast_harmonizes_by_permission(object, cast)
+            || self.cast_emerge_from(object, cast).is_some()
     }
 
     /// Each creature `player` may tap to harmonize `object`. Tapping is not a
@@ -3421,6 +3446,22 @@ impl Game {
         object: ObjectId,
         cast: &CastChoices,
     ) -> Vec<HarmonizeCreature> {
+        if let Some(from) = self.cast_emerge_from(object, cast) {
+            // CR 702.119a: any permanent that may be sacrificed; its mana value
+            // is the generic mana it pays (CR 702.119b).
+            return self
+                .cost_candidates(player, How::Sacrificed, &from, Asker::Source(object))
+                .map(|id| {
+                    let permanent = self.live_permanent(id).object;
+                    HarmonizeCreature {
+                        object: permanent,
+                        reduction: i64::from(self.object_mana_value(permanent)),
+                        like: None,
+                        free: false,
+                    }
+                })
+                .collect();
+        }
         let creatures: Vec<_> = self
             .iter_battlefield_permanents(player)
             .filter(|&id| !self.live_permanent(id).tapped)
@@ -3462,7 +3503,7 @@ impl Game {
             )
         };
         let mut options = Vec::new();
-        if payable(HarmonizeTap::Declined) {
+        if self.cast_emerge_from(object, cast).is_none() && payable(HarmonizeTap::Declined) {
             options.push(HarmonizeTap::Declined);
         }
         let creatures = self.harmonize_creatures(player, object, cast);
@@ -3481,8 +3522,18 @@ impl Game {
         options
     }
 
-    /// The generic mana tapping `creature` takes off a harmonize cost.
-    pub(crate) fn harmonize_reduction(&self, creature: ObjectId) -> u8 {
+    /// The generic mana the announced `creature` takes off the cost: its mana
+    /// value when sacrificed to emerge (CR 702.119b), or its power when tapped
+    /// to harmonize (CR 702.180a).
+    pub(crate) fn harmonize_reduction(
+        &self,
+        object: ObjectId,
+        cast: &CastChoices,
+        creature: ObjectId,
+    ) -> u8 {
+        if self.cast_emerge_from(object, cast).is_some() {
+            return self.object_mana_value(creature);
+        }
         self.state
             .permanent_of(creature)
             .map_or(0, |id| harmonize_power(&self.characteristics(id)))
@@ -3503,7 +3554,14 @@ impl Game {
             return Err(AgentError("no harmonize choice is pending".into()));
         };
         let harmonize = creature.map_or(HarmonizeTap::Declined, HarmonizeTap::Creature);
-        let tappable = creature.is_none_or(|creature| {
+        let emerging = self.cast_emerge_from(object, cast).is_some();
+        let tappable = creature.map_or(!emerging, |creature| {
+            if emerging {
+                return self
+                    .harmonize_creatures(player, object, cast)
+                    .iter()
+                    .any(|candidate| candidate.object == creature);
+            }
             self.state.permanent_of(creature).is_some_and(|id| {
                 self.live_permanent(id).controller == player
                     && !self.is_phased_out(id)

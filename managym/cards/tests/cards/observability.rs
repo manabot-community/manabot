@@ -2728,6 +2728,13 @@ fn alternative_cost_seen(cost: &AlternativeCost) -> Witnessed {
             "dsk",
             "overlord_cast_for_impending_is_a_noncreature_enchantment_with_five_time_counters",
         ),
+        AlternativeCost::Emerge { .. } => witnessed(
+            "AlternativeCost::Emerge",
+            Seen::Actions("an emerge cast is a yes-or-no cast choice; the sacrificed permanent is a SelectCard choice that reduces the generic cost by its mana value"),
+            "Crabomination",
+            "mh3",
+            "crabomination_emerge_sacrifices_an_artifact_and_pays_the_reduced_cost",
+        ),
         AlternativeCost::Surge(_) => witnessed(
             "AlternativeCost::Surge",
             Seen::Actions("an earlier cast enables the surge choice; the selected keyword reaches the spell's receipt"),
@@ -2975,6 +2982,10 @@ fn alternative_cost_witnesses() -> Vec<AlternativeCost> {
         AlternativeCost::Surge(ManaCost::parse("{1}{R}")),
         AlternativeCost::Bestow(ManaCost::parse("{1}{G}")),
         AlternativeCost::Impending(ManaCost::parse("{1}{B}")),
+        AlternativeCost::Emerge {
+            cost: ManaCost::parse("{5}{B}{B}"),
+            from: Box::new(CardPredicate::default()),
+        },
         AlternativeCost::Pay {
             cost: PaymentCost::OpponentGainsLife(3),
             condition: None,

@@ -775,6 +775,7 @@ impl Game {
                 Some(CastCostPrompt::Alternative(_, AlternativeCost::WebSlinging(cost))) => format!("Choose whether to web-sling: pay {} and return a tapped creature you control to its owner's hand rather than pay the mana cost.", cost_description(cost)),
                 Some(CastCostPrompt::Alternative(_, AlternativeCost::Evoke(crate::state::ability::PaymentCost::Mana(cost)))) => format!("Choose whether to evoke: pay {} rather than the mana cost; the permanent is sacrificed when it enters.", cost_description(cost)),
                 Some(CastCostPrompt::Alternative(_, AlternativeCost::Evoke(cost))) => format!("Choose whether to evoke. Evoke cost: {}. If evoked, the permanent is sacrificed when it enters.", payment_description(cost)),
+                Some(CastCostPrompt::Alternative(_, AlternativeCost::Emerge { cost, .. })) => format!("Choose whether to emerge: pay {} and sacrifice a permanent rather than pay the mana cost; its mana value reduces the generic cost.", cost_description(cost)),
                 Some(CastCostPrompt::Alternative(_, AlternativeCost::Dash(cost))) => format!("Choose whether to dash: pay {} rather than the mana cost; the creature has haste and returns to its owner's hand at the next end step.", cost_description(cost)),
                 Some(CastCostPrompt::Alternative(_, AlternativeCost::Sneak(cost))) => format!("Choose whether to cast with sneak, paying {} and returning an unblocked attacker you control to its owner's hand.", cost_description(cost)),
                 Some(CastCostPrompt::Alternative(_,
@@ -988,6 +989,14 @@ impl Game {
             Some(PendingChoice::CastCostChoice { .. }) => ("additional_cost", cast_option.as_str()),
             Some(PendingChoice::AdditionalCost { .. }) => {
                 ("additional_cost", "Choose how to pay the additional cost.")
+            }
+            Some(PendingChoice::HarmonizeTap { object, cast, .. })
+                if self.cast_emerge_from(*object, cast).is_some() =>
+            {
+                (
+                    "additional_cost",
+                    "Choose a permanent to sacrifice to emerge. The cost is reduced by generic mana equal to its mana value.",
+                )
             }
             Some(PendingChoice::HarmonizeTap { .. }) => (
                 "additional_cost",
