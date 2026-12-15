@@ -1517,6 +1517,24 @@ fn disruptor_flute_offers_each_printed_name_of_an_adventure_card() {
     crate::support::cards::assert_nameable_inset("Diviner of Victory", "Unwind History");
 }
 
+/// Disruptor Flute ruling 2024-06-07: a named permanent's mana abilities still
+/// work; its other activated abilities do not (CR 605.1a).
+#[test]
+fn disruptor_flute_leaves_the_named_cards_mana_ability_unlocked() {
+    use crate::support::play::{castable, choose_entry_value, offers_ability};
+    let mut s = five_color_setup(&["Disruptor Flute", "Fields of Strife", "Lightning Bolt"]);
+    let fields = s.force_permanent_on_battlefield(0, "Fields of Strife");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    assert!(offers_ability(&mut s, fields, 1));
+    cast(&mut s, "Disruptor Flute");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Fields of Strife");
+    assert!(!offers_ability(&mut s, fields, 1));
+    s.set_player_mana_pool(0, "");
+    assert!(castable(&mut s, bolt), "Fields still taps for {{R}}");
+}
+
 /// Disruptor Flute ruling 2024-06-07: increases apply before reductions and
 /// the mana value never changes.
 #[test]
