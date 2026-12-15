@@ -7232,16 +7232,19 @@ fn crucible_eternal_witness_entry_targeting_suppression_and_policy_input() {
             let permanent = game.state.permanent_of(source).unwrap();
             *game.state.mana_pool_mut(owner) = Mana::parse("R").into();
             game.scenario_refresh_priority().unwrap();
-            step_offer(
+            let mut replay = game.clone();
+            replay_choice(
                 &mut game,
+                &mut replay,
                 |a| matches!(a, Action::CastSpell { object, .. } if *object == bolt),
             );
-            step_offer(
+            replay_choice(
                 &mut game,
+                &mut replay,
                 |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == permanent),
             );
             for _ in 0..4 {
-                step_offer(&mut game, pass_priority);
+                replay_choice(&mut game, &mut replay, pass_priority);
             }
             assert_eq!(
                 trigger_sources(&game),
