@@ -2915,11 +2915,22 @@ fn divided_spell_finishes_shares_then_skips_an_empty_optional_clause() {
         (vec![a, c], false)
     );
     assert_eq!(game.retarget_offer(&object, &[a], true), (vec![c], true));
-    assert!(!game.retarget_accepts(&object, &[], a, true));
-    assert!(!game.retarget_accepts(&object, &[a], a, true));
-    assert!(game.retarget_accepts(&object, &[b], a, true));
+    assert_eq!(game.advance_retarget(&object, &[], Some(a), true), None);
+    assert_eq!(game.advance_retarget(&object, &[a], Some(a), true), None);
+    assert_eq!(game.advance_retarget(&object, &[], None, false), None);
+    assert_eq!(game.advance_retarget(&object, &[], Some(b), false), None);
+    assert_eq!(
+        game.advance_retarget(&object, &[], Some(c), false),
+        Some(vec![c, b])
+    );
+    let chosen = game.advance_retarget(&object, &[], Some(b), true).unwrap();
+    assert_eq!(chosen, [b]);
+    assert_eq!(game.advance_retarget(&object, &chosen, None, true), None);
+    let swapped = game
+        .advance_retarget(&object, &chosen, Some(a), true)
+        .unwrap();
     assert!(game
-        .next_retarget(player, object, vec![b, a], true)
+        .finish_retarget(player, object, swapped, true)
         .is_none());
     let copy = game.state.stack_objects.last().unwrap();
     assert_eq!(copy.targets(), [b, a]);
@@ -2938,7 +2949,8 @@ fn divided_spell_finishes_shares_then_skips_an_empty_optional_clause() {
 
     grant_keyword(&mut game, first, Keyword::Shroud);
     let live = Retargeted::Stack(original);
-    assert_eq!(game.retarget_keep(&live, &[]), Some(a));
+    assert_eq!(game.advance_retarget(&live, &[], None, true), Some(vec![a]));
+    assert_eq!(game.advance_retarget(&live, &[b], Some(a), true), None);
     assert_eq!(game.retarget_offer(&live, &[b], true), (vec![c], false));
 }
 

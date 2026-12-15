@@ -110,7 +110,12 @@ impl Game {
             .copied()
     }
 
-    fn target_change<'a>(&'a self, object: &'a Retargeted) -> Option<TargetChange<'a>> {
+    fn target_change<'a>(
+        &'a self,
+        object: &'a Retargeted,
+        first_open: usize,
+        replacement: Option<(usize, Target)>,
+    ) -> Option<TargetChange<'a>> {
         let stacked = self.retargeted_stack_object(object)?;
         let (face, live) = match object {
             Retargeted::Stack(target) => (None, Some(*target)),
@@ -144,8 +149,23 @@ impl Game {
             ),
         };
         let original = stacked.targets();
-        let mut candidates = vec![None; requirements.len()];
-        for slot in 0..original.len() {
+        // A submitted change needs only its own legality check. Enumerate
+        // alternatives for the still undecided suffix only.
+        if let Some((slot, target)) = replacement {
+            let requirement = requirements.get(stacked.target_clause(slot))?;
+            if target == original[slot]
+                || Some(target) == live
+                || matches!(target, Target::Player(PlayerId(id)) if id >= self.state.players.len())
+                || !fits(target, requirement)
+            {
+                return None;
+            }
+        }
+        let mut candidates = Vec::new();
+        if first_open < original.len() {
+            candidates.resize_with(requirements.len(), || None);
+        }
+        for slot in first_open..original.len() {
             let clause = stacked.target_clause(slot);
             let Some(requirement) = requirements.get(clause) else {
                 continue;
@@ -236,7 +256,8 @@ impl Game {
     fn completes(&self, change: &TargetChange<'_>, assignment: &mut Vec<Target>) -> bool {
         let slot = assignment.len();
         if slot == change.stacked.targets().len() {
-            return self.assignment_acceptable(change, assignment);
+            // The caller checked the last slot against this full assignment.
+            return (0..slot - 1).all(|i| self.slot_acceptable(change, assignment, i));
         }
         for option in std::iter::once(change.stacked.targets()[slot]).chain(change.changes(slot)) {
             assignment.push(option);
@@ -253,83 +274,97 @@ impl Game {
     fn candidate_admits_completion(
         &self,
         change: &TargetChange<'_>,
-        chosen: &[Target],
+        assignment: &mut Vec<Target>,
         candidate: Target,
         may_keep: bool,
     ) -> bool {
-        let slot = chosen.len();
-        let mut assignment: Vec<Target> = chosen.iter().copied().chain([candidate]).collect();
-        if may_keep {
-            self.slot_acceptable(change, &assignment, slot)
-                && self.completes(change, &mut assignment)
+        let slot = assignment.len();
+        assignment.push(candidate);
+        let valid = if may_keep {
+            self.slot_acceptable(change, assignment, slot) && self.completes(change, assignment)
         } else {
             assignment.extend_from_slice(&change.stacked.targets()[slot + 1..]);
-            self.assignment_acceptable(change, &assignment)
-        }
+            self.assignment_acceptable(change, assignment)
+        };
+        assignment.truncate(slot);
+        valid
     }
 
-    /// The changes slot `chosen.len()` admits after `chosen`. With
-    /// `may_keep` ("choose new targets") the later slots may change too;
-    /// otherwise ("change the target") they keep their targets.
-    fn retarget_changes<'a>(
-        &'a self,
-        change: &'a TargetChange<'a>,
-        chosen: &'a [Target],
-        may_keep: bool,
-    ) -> impl Iterator<Item = Target> + 'a {
-        change.changes(chosen.len()).filter(move |&candidate| {
-            self.candidate_admits_completion(change, chosen, candidate, may_keep)
-        })
-    }
-
-    /// The actions of `Decision::Retarget` after `chosen`: the changes the
-    /// next slot admits, and whether it may keep its target.
     pub(crate) fn retarget_offer(
         &self,
         object: &Retargeted,
         chosen: &[Target],
         may_keep: bool,
     ) -> (Vec<Target>, bool) {
-        let Some(change) = self.target_change(object) else {
+        let Some(change) = self.target_change(object, chosen.len(), None) else {
             return (Vec::new(), false);
         };
         let Some(&inherited) = change.stacked.targets().get(chosen.len()) else {
             return (Vec::new(), false);
         };
-        let keep = may_keep && self.candidate_admits_completion(&change, chosen, inherited, true);
-        (
-            self.retarget_changes(&change, chosen, may_keep).collect(),
-            keep,
-        )
+        let mut assignment = Vec::with_capacity(change.stacked.targets().len());
+        assignment.extend_from_slice(chosen);
+        let mut admits =
+            |target| self.candidate_admits_completion(&change, &mut assignment, target, may_keep);
+        let keep = may_keep && admits(inherited);
+        let changes = change
+            .changes(chosen.len())
+            .filter(|&target| admits(target))
+            .collect();
+        (changes, keep)
     }
 
-    /// Whether `target` is a legal change for slot `chosen.len()`.
-    pub(crate) fn retarget_accepts(
+    fn skip_forced_targets(
+        &self,
+        change: &TargetChange<'_>,
+        chosen: &mut Vec<Target>,
+        may_keep: bool,
+    ) {
+        while let Some(&inherited) = change.stacked.targets().get(chosen.len()) {
+            if change
+                .changes(chosen.len())
+                .any(|target| self.candidate_admits_completion(change, chosen, target, may_keep))
+            {
+                break;
+            }
+            chosen.push(inherited);
+        }
+    }
+
+    /// Validate a change (or a decline) and advance past forced slots while
+    /// the same board and clause candidates are still available.
+    pub(super) fn advance_retarget(
         &self,
         object: &Retargeted,
         chosen: &[Target],
-        target: Target,
+        replacement: Option<Target>,
         may_keep: bool,
-    ) -> bool {
-        let Some(change) = self.target_change(object) else {
-            return false;
+    ) -> Option<Vec<Target>> {
+        let slot = chosen.len();
+        let original = self.retargeted_stack_object(object)?.targets();
+        let inherited = *original.get(slot)?;
+        let candidate = match replacement {
+            Some(target) => target,
+            None if may_keep => inherited,
+            None => return None,
         };
-        chosen.len() < change.stacked.targets().len()
-            && change
-                .changes(chosen.len())
-                .any(|candidate| candidate == target)
-            && self.candidate_admits_completion(&change, chosen, target, may_keep)
+        let first_open = if may_keep { slot + 1 } else { original.len() };
+        let change =
+            self.target_change(object, first_open, replacement.map(|target| (slot, target)))?;
+        let mut assignment = Vec::with_capacity(original.len());
+        assignment.extend_from_slice(chosen);
+        if !self.candidate_admits_completion(&change, &mut assignment, candidate, may_keep) {
+            return None;
+        }
+        assignment.push(candidate);
+        if may_keep {
+            self.skip_forced_targets(&change, &mut assignment, true);
+        } else {
+            assignment.extend_from_slice(&original[slot + 1..]);
+        }
+        Some(assignment)
     }
 
-    /// The inherited target at the next slot, if keeping it admits a legal completion.
-    pub(super) fn retarget_keep(&self, object: &Retargeted, chosen: &[Target]) -> Option<Target> {
-        let change = self.target_change(object)?;
-        let &target = change.stacked.targets().get(chosen.len())?;
-        self.candidate_admits_completion(&change, chosen, target, true)
-            .then_some(target)
-    }
-
-    /// Skip forced slots and publish only when the entire assignment is ready.
     pub(super) fn next_retarget(
         &mut self,
         player: PlayerId,
@@ -337,32 +372,41 @@ impl Game {
         mut chosen: Vec<Target>,
         may_keep: bool,
     ) -> Option<Decision> {
-        let change = self.target_change(&object)?;
-        // "Change the target" ends after the first change. Every other
-        // slot keeps its target, which was checked when this change was offered.
-        let finishing_single_change = !may_keep && !chosen.is_empty();
-        while chosen.len() < change.stacked.targets().len() {
-            if !finishing_single_change
-                && self
-                    .retarget_changes(&change, &chosen, may_keep)
-                    .next()
-                    .is_some()
+        let original = self.retargeted_stack_object(&object)?.targets();
+        if !may_keep && !chosen.is_empty() {
+            chosen.extend_from_slice(original.get(chosen.len()..)?);
+        } else if chosen.len() < original.len() {
+            let change = self.target_change(&object, chosen.len(), None)?;
+            self.skip_forced_targets(&change, &mut chosen, may_keep);
+            if !may_keep && chosen.len() == original.len() && matches!(object, Retargeted::Stack(_))
             {
-                return Some(Decision::Retarget {
-                    player,
-                    object,
-                    chosen,
-                    may_keep,
-                });
+                return None;
             }
-            chosen.push(change.stacked.targets()[chosen.len()]);
+        }
+        self.finish_retarget(player, object, chosen, may_keep)
+    }
+
+    pub(super) fn finish_retarget(
+        &mut self,
+        player: PlayerId,
+        object: Retargeted,
+        chosen: Vec<Target>,
+        may_keep: bool,
+    ) -> Option<Decision> {
+        if chosen.len() < self.retargeted_stack_object(&object)?.targets().len() {
+            return Some(Decision::Retarget {
+                player,
+                object,
+                chosen,
+                may_keep,
+            });
         }
         match object {
             Retargeted::Copy(copy) => {
                 self.publish_copy(*copy, chosen);
             }
-            Retargeted::Stack(target) if may_keep || finishing_single_change => {
-                self.publish_targets(target, chosen);
+            Retargeted::Stack(target) if may_keep || !chosen.is_empty() => {
+                self.publish_targets(target, chosen)
             }
             Retargeted::Stack(_) => {}
         }
