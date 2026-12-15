@@ -123,7 +123,7 @@
     definitionNames?.[id] && count > 0 ? [`${count} × ${definitionNames[id]}`] : []));
   const declared = $derived(companion && (companion.available ? `Companion · ${companion.name}` : `Declared companion: ${companion.name}`));
   const taking = $derived(companion?.offers[0] ?? null);
-  let companionRow = $state<HTMLElement | null>(null);
+  const companionId = $props.id();
   const total = $derived(floatingTotal(player));
   const pool = $derived(total.some(Boolean) ? manaText(total) : null);
   // Mana that is not plain (restricted, with an effect when spent, or lasting
@@ -165,18 +165,17 @@
     {#each statuses as status (status)}<span class="type-caption effect-status">{status}</span>{/each}
   </button>
   {#if companion}
-    <div class="companion" bind:this={companionRow} data-testid="plate-companion">
+    <div class="companion" data-testid="plate-companion">
       {#if companion.candidate}
-        <BoardCard name={companion.name} width={compact ? 28 : 44} shape="field" bar="none" offered={companion.candidate} offers={companion.offers} {live} travel={false}
+        <BoardCard id={companionId} name={companion.name} width={compact ? 28 : 44} shape="field" bar="none" offered={companion.candidate} offers={companion.offers} {live} travel={false}
           onactivate={oncompanion} onpreview={oncompanionpreview} />
+        <label for={companionId} class="type-caption companion-line">
+          {#if taking}{#if live}<kbd>{taking.number}</kbd>{/if}<ManaText text={offerText(taking.offer)} size={12} />{:else}{declared}{/if}
+        </label>
+      {:else}
+        <span class="type-caption companion-line" class:history={!companion.available}
+          data-testid={companion.available ? undefined : 'plate-companion-history'}>{declared}</span>
       {/if}
-      <!-- The card is the one focus stop; a click on its line acts on the card. -->
-      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <span class="type-caption companion-line" class:history={!companion.available} class:acts={companion.candidate !== null}
-        data-testid={companion.available ? undefined : 'plate-companion-history'}
-        onclick={() => companionRow?.querySelector<HTMLElement>('[data-testid=board-card]')?.click()}>
-        {#if taking}{#if live}<kbd>{taking.number}</kbd>{/if}<ManaText text={offerText(taking.offer)} size={12} />{:else}{declared}{/if}
-      </span>
     </div>
   {/if}
   <ul class="zones">
@@ -271,6 +270,6 @@
   .pool-class.own-line { display: block; }
   .companion { display: flex; align-items: center; gap: 6px; min-width: 0; }
   .companion-line { min-width: 0; overflow-wrap: anywhere; }
-  .companion-line.acts { cursor: pointer; }
+  label.companion-line { cursor: pointer; }
   .companion-line.history { color: var(--text-secondary); }
 </style>

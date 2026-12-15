@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { ExperienceFrame } from '../src/lib/types';
 
 /** Setup with the matchup named, so first-visit defaults do not choose one. */
@@ -39,15 +39,30 @@ test('correct a file, start a novel deck and reconnect to its pending decision',
 });
 
 const KAHEERA = 'Kaheera, the Orphanguard';
-const TAKE = `Put ${KAHEERA} into your hand for {3}`;
 
-async function importDecks(page: Page, hero: string, opponent: string): Promise<void> {
+async function startGame(page: Page, hero: string, opponent: string): Promise<void> {
+  test.setTimeout(180_000);
+  await page.addInitScript(() => localStorage.setItem('academy.auto-tap', 'off'));
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto(SETUP);
+  await expect(page.getByTestId('connection-badge')).toHaveText('connected');
   await page.getByText('Import decklist files', { exact: true }).click();
   await page.getByLabel('Use imported decks for the next game').check();
   await page.getByLabel('Your deck file', { exact: true }).setInputFiles({ name: 'hero.txt', mimeType: 'text/plain', buffer: Buffer.from(hero) });
   await page.getByLabel('Opponent deck file', { exact: true }).setInputFiles({ name: 'opponent.txt', mimeType: 'text/plain', buffer: Buffer.from(opponent) });
   await page.getByRole('button', { name: 'Check decklists', exact: true }).click();
   await expect(page.getByText(/Ready — development-v1/)).toBeVisible();
+  await page.getByTestId('opponent-select').selectOption('passive');
+  await page.getByTestId('decklists-choice').locator('select').selectOption('closed');
+  await page.getByRole('button', { name: 'Start game', exact: true }).first().click();
+}
+
+async function choose(target: Locator): Promise<void> {
+  const revision = () => target.page().locator('main').getAttribute('data-frame-revision').then(Number);
+  const before = await revision();
+  await target.click();
+  await expect.poll(revision, { timeout: 30_000 }).toBeGreaterThan(before);
 }
 
 /** Plays lands and passes until a choice matching `until` is offered. */
@@ -63,49 +78,19 @@ async function playUntil(page: Page, until: RegExp): Promise<void> {
     if (labels.some(label => until.test(label))) return;
     let pick = labels.findIndex(label => /Reveal Kaheera|Keep hand|Play (Forest|Mountain|Plains)/.test(label));
     if (pick < 0) pick = labels.findIndex(label => /Pass priority|Decline|do not/.test(label));
-    const revision = Number(await page.locator('main').getAttribute('data-frame-revision'));
-    await rows.nth(Math.max(0, pick)).click();
-    await expect.poll(async () => Number(await page.locator('main').getAttribute('data-frame-revision')), { timeout: 30_000 }).toBeGreaterThan(revision);
+    await choose(rows.nth(Math.max(0, pick)));
   }
   throw new Error(`never offered ${until}`);
 }
 
-declare global {
-  interface Window { __companion: { frame: ExperienceFrame | null } }
-}
-
-/** Keeps the latest frame the page receives, to read what the engine sent. */
-async function track(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    localStorage.setItem('academy.auto-tap', 'off');
-    window.__companion = { frame: null };
-    const Native = window.WebSocket;
-    class Tracked extends Native {
-      constructor(url: string | URL, protocols?: string | string[]) {
-        super(url, protocols);
-        this.addEventListener('message', event => {
-          const payload = JSON.parse(String(event.data));
-          const frame = payload.recovery?.frame ?? payload.update?.frame;
-          if (frame) window.__companion.frame = frame;
-        });
-      }
-    }
-    window.WebSocket = Tracked;
-  });
-}
-
-test('a declared companion is a plate card both seats inspect, and taking it is the plate card', async ({ page }, testInfo) => {
-  test.setTimeout(180_000);
-  await track(page);
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto(SETUP);
-  await expect(page.getByTestId('connection-badge')).toHaveText('connected');
+test('both plates show public companions and only your card offers the take action', async ({ page }, testInfo) => {
+  let frame: ExperienceFrame;
+  page.on('websocket', socket => socket.on('framereceived', event => {
+    const message = JSON.parse(String(event.payload));
+    frame = message.recovery?.frame ?? message.update?.frame ?? frame;
+  }));
   const list = `10 Forest\n10 Mountain\nSideboard\n1 ${KAHEERA}\n1 Plains`;
-  await importDecks(page, list, list);
-  await page.getByTestId('opponent-select').selectOption('passive');
-  await page.getByTestId('decklists-choice').locator('select').selectOption('closed');
-  await page.getByRole('button', { name: 'Start game', exact: true }).first().click();
+  await startGame(page, list, list);
   const you = page.locator('[data-plate-side=you]');
   const opponent = page.locator('[data-plate-side=opponent]');
   const yourCompanion = you.getByTestId('plate-companion');
@@ -121,7 +106,7 @@ test('a declared companion is a plate card both seats inspect, and taking it is 
   await page.screenshot({ path: testInfo.outputPath('declared.png') });
 
   await playUntil(page, /Put Kaheera/);
-  const offer = await page.evaluate(() => window.__companion.frame!.offers.find(o => o.label.startsWith('Put Kaheera'))!);
+  const offer = frame!.offers.find(o => o.label.startsWith('Put Kaheera'))!;
   expect(offer.action_type).toBe('PRIORITY_ACTIVATE_ABILITY');
   // Taking it is the plate card: numbered, its {3} drawn as a pip, never in the tray.
   await expect(yourCard).toHaveAttribute('data-offer-count', '1');
@@ -132,9 +117,8 @@ test('a declared companion is a plate card both seats inspect, and taking it is 
   await expect(page.getByTestId('decision-prompt')).not.toContainText('Nothing to play');
   // The opponent's declared companion is public and inspect-only; their unrevealed sideboard never arrives.
   await expect(opponent.getByTestId('plate-companion').getByTestId('board-card')).toHaveAttribute('data-offer-count', '0');
-  const sideboard = await page.evaluate(() => window.__companion.frame!.projection.agent.sideboard ?? []);
-  const opponentId = await page.evaluate(() => window.__companion.frame!.projection.opponent.id);
-  expect(sideboard.filter(card => card.owner_id === opponentId).map(card => card.name)).toEqual([KAHEERA]);
+  const { agent, opponent: other } = frame!.projection;
+  expect(agent.sideboard?.filter(card => card.owner_id === other.id).map(card => card.name)).toEqual([KAHEERA]);
   await expect(page.locator('[data-card-name="Plains"]')).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath('take-offer.png') });
   await page.setViewportSize({ width: 1280, height: 600 });
@@ -144,15 +128,12 @@ test('a declared companion is a plate card both seats inspect, and taking it is 
   await page.setViewportSize({ width: 1280, height: 800 });
 
   // Click the card, pay {3}: the card leaves the plate in that frame and the declaration stays.
-  let revision = Number(await page.locator('main').getAttribute('data-frame-revision'));
-  await yourCard.click();
-  await expect.poll(async () => Number(await page.locator('main').getAttribute('data-frame-revision'))).toBeGreaterThan(revision);
+  await expect(yourCompanion.locator('label')).toHaveAttribute('for', (await yourCard.getAttribute('id'))!);
+  await choose(yourCard);
   // With exactly three untapped lands the engine folds the forced {3}; otherwise it asks to pay.
   if (await page.getByTestId('game').getAttribute('data-action-space') === 'PAY_OR_NOT') {
     await expect(page.getByTestId('primary-action')).toHaveText(/^Auto pay \{3\}/);
-    revision = Number(await page.locator('main').getAttribute('data-frame-revision'));
-    await page.getByTestId('primary-action').click();
-    await expect.poll(async () => Number(await page.locator('main').getAttribute('data-frame-revision'))).toBeGreaterThan(revision);
+    await choose(page.getByTestId('primary-action'));
   }
   await expect(yourCard).toHaveCount(0);
   await expect(you.getByTestId('plate-companion-history')).toHaveText(`Declared companion: ${KAHEERA}`);
@@ -179,25 +160,15 @@ test('a declared companion is a plate card both seats inspect, and taking it is 
   await page.screenshot({ path: testInfo.outputPath('replay.png') });
 });
 
-test('Living Wish offers the declared companion in the tray, not on the plate, and taking it clears the plate card', async ({ page }, testInfo) => {
-  test.setTimeout(180_000);
-  await track(page);
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto(SETUP);
-  await expect(page.getByTestId('connection-badge')).toHaveText('connected');
+test('Living Wish selects the companion in the tray and clears its plate card', async ({ page }, testInfo) => {
   const list = `10 Forest\n10 Living Wish\nSideboard\n1 ${KAHEERA}\n1 Plains`;
-  await importDecks(page, list, '20 Island');
-  await page.getByTestId('opponent-select').selectOption('passive');
-  await page.getByRole('button', { name: 'Start game', exact: true }).first().click();
+  await startGame(page, list, '20 Island');
   const yourCompanion = page.locator('[data-plate-side=you]').getByTestId('plate-companion');
   const yourCard = yourCompanion.getByTestId('board-card');
 
   await playUntil(page, /Cast Living Wish/);
-  let revision = Number(await page.locator('main').getAttribute('data-frame-revision'));
-  await page.getByTestId('action-option').filter({ hasText: /Cast Living Wish/ }).first().click();
-  await expect.poll(async () => Number(await page.locator('main').getAttribute('data-frame-revision'))).toBeGreaterThan(revision);
-  await playUntil(page, /^(?!.*Put Kaheera).*Kaheera/);
+  await choose(page.getByTestId('action-option').filter({ hasText: /Cast Living Wish/ }).first());
+  await playUntil(page, /Select Kaheera/);
   // The Wish's choice sits in the tray beside Plains; the plate card stays inspect-only.
   const tray = page.getByTestId('tray');
   await expect(tray.locator(`[data-card-name="${KAHEERA}"]`)).toHaveCount(1);
@@ -206,9 +177,7 @@ test('Living Wish offers the declared companion in the tray, not on the plate, a
   await expect(yourCompanion.locator('kbd')).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath('living-wish.png') });
 
-  revision = Number(await page.locator('main').getAttribute('data-frame-revision'));
-  await tray.locator(`[data-card-name="${KAHEERA}"]`).click();
-  await expect.poll(async () => Number(await page.locator('main').getAttribute('data-frame-revision'))).toBeGreaterThan(revision);
+  await choose(tray.locator(`[data-card-name="${KAHEERA}"]`));
   await expect(yourCard).toHaveCount(0);
   await expect(yourCompanion.getByTestId('plate-companion-history')).toHaveText(`Declared companion: ${KAHEERA}`);
 });

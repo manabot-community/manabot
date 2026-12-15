@@ -1181,7 +1181,6 @@
   const trayShown = $derived(view.tray.length > 0 && !finished && !arrangeGroup && !partitionGroup && activeCursor === null);
   const partitionShown = $derived(partitionGroup !== null && !finished && activeCursor === null);
   const arrangeShown = $derived(arrangeGroup !== null && activeArrangeDraft !== null && !finished && activeCursor === null);
-  // What the tray or grouped panel on screen offers beyond the drawn board; a board with no panel offers nothing.
   const offered = $derived(offeredCards(
     outsideCards(board, trayShown),
     arrangeShown && arrangeGroup ? arrangeGroup.items : partitionShown && partitionGroup ? partitionGroup.items : [],

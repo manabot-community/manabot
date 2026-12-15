@@ -41,6 +41,7 @@
   import { footprint, type PlacedOffer } from './view';
 
   interface Props {
+    id?: string;
     name: string;
     /** Upright width, px; a tapped permanent's footprint is this card on its side. */
     width: number;
@@ -105,7 +106,7 @@
   }
 
   let {
-    connectSource = false, connectTarget = false, drop = false, name, width, shape = 'portrait', bar = 'foot', permanent = null, card = null, offered = null, offers = [], live = false, asked = false,
+    connectSource = false, connectTarget = false, drop = false, id, name, width, shape = 'portrait', bar = 'foot', permanent = null, card = null, offered = null, offers = [], live = false, asked = false,
     toward = null, blocks = null, side = 'you', touched = false, beat = false, dealt = 0, stopDeltas = [], planned = null, paid = null, enchanting = null,
     count = null, piled = false, slice = null, dim = null, targeted = false, draft = null, note = null, travel = true, onactivate, onpreview,
   }: Props = $props();
@@ -210,6 +211,7 @@
   style:height={`${boxHeight}px`}
 >
   <button
+    {id}
     type="button"
     class="tcard"
     class:field

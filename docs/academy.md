@@ -905,35 +905,22 @@ card from their plate) instead of appearing, and a triggered ability's stack
 entry leaves from the card it came from; with reduced motion they appear
 in place and every fact above stays.
 
-When either player declares a companion before the game (for example, revealing
-**Kaheera, the Orphanguard** from the sideboard), a compact card for it appears
-beside that player's plate — separate from the player-target button — for as
-long as it remains outside the game. Both viewers can hover or focus the card
-to read its printed cost, type line, rules text, power/toughness and art (even
-with closed decklists, while the rest of the opponent's sideboard stays
-private), and plates without a companion show no empty slot. Before the
-companion can be taken, the card is inspect-only and shows `Companion · Kaheera,
-the Orphanguard`; in compact layouts it shrinks to an art chip, and if an older
-capture omits the card entry, the plate keeps that text line on its own.
+A declared companion appears beside its player's plate while it remains
+outside the game. Hover or focus the card to inspect its art and printed
+details. Both players can do this even with closed decklists. The rest of a
+closed sideboard stays private. Older recordings without a card entry still
+show the declaration by name.
 
-When the engine offers the special action to put your companion into your hand
-(sorcery timing in your main phase with an empty stack), the plate card becomes
-the numbered legal target labelled with the bound action (`Put Kaheera, the
-Orphanguard into your hand for {3}`, rendered with mana pips); unlike casting a
-spell, hovering it does not preview which lands would pay. Clicking the
-plate card, its label, its **Choices** row or its number key commits that
-action and enters the normal payment flow — never casting the card and never
-duplicating the choice in a tray. Other outside-game effects that can choose
-the companion, such as **Living Wish**, still present eligible sideboard cards
-in the board-level tray without adding a duplicate action to the plate. The
-moment the companion leaves outside the game — whether by paying `{3}` or via
-another effect — the card disappears from the plate in that frame (clearing any
-pinned inspection of it) and appears ordinarily in whatever visible zone it
-enters. The plate keeps only a muted historical note (`Declared companion:
-Kaheera, the Orphanguard`, also in the plate's accessible label) and never uses
-the declaration to track or reveal where the card went. Stepping back in Replay
-to turns before it moved restores the inspectable plate card and any offered
-take action.
+When you can take your companion, the card shows a numbered choice such as
+`Put Kaheera, the Orphanguard into your hand for {3}`. Click the card, its
+label or its **Choices** row, or press its number key to pay and put it into
+your hand. Taking a companion does not cast it or preview which lands will
+pay. **Living Wish** offers the card in the tray instead.
+
+Once the card moves, its pinned inspection clears and the plate keeps only
+`Declared companion: Kaheera, the Orphanguard`. This public note never
+reveals where the card went. Step back in Replay to inspect the outside card
+and see the choices available at that point.
 
 Choices with no card on the board, such as Lessons outside the game or
 sideboard picks for **Living Wish**, appear in a tray over the board. Trays,

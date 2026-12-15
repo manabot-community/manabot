@@ -165,19 +165,7 @@ function visibleHand(player: PlayerState, players: PlayerState[]): CardState[] {
   return [...hand.values()];
 }
 
-/** The outside cards that are declared companions still outside the game, by owner. */
-function outsideCompanions(seats: readonly PlayerState[]): Map<number, SideboardCard[]> {
-  const outside = new Map<number, SideboardCard>();
-  for (const entry of seats.flatMap(player => player.sideboard ?? [])) outside.set(entry.candidate_id, entry);
-  return new Map(seats.map(player => {
-    const declared = player.companion;
-    return [player.id, declared?.available
-      ? [...outside.values()].filter(entry => entry.owner_id === player.id && entry.registry_key === declared.definition_id)
-      : []];
-  }));
-}
-
-function anchorOf(offer: InteractionOffer, frame: ExperienceFrame, drawn: Set<number>, companions: ReadonlySet<number>): Anchor {
+function anchorOf(offer: InteractionOffer, frame: ExperienceFrame, drawn: Set<number>, companions: readonly SideboardCard[]): Anchor {
   // A damage amount applies to both combatants, so it belongs beside the prompt.
   if (frame.projection.decision_context?.stage === 'assign_combat_damage'
     || PRIMARY_VERBS.has(offer.verb) || DECLINE_TYPES.has(offer.action_type)) return { kind: 'button' };
@@ -187,7 +175,7 @@ function anchorOf(offer: InteractionOffer, frame: ExperienceFrame, drawn: Set<nu
   }
   // Putting a companion into hand is a special action at priority (CR 116.2g); other choices of it stay in the tray.
   if (offer.action_type === 'PRIORITY_ACTIVATE_ABILITY') {
-    const id = [...(offer.subjects ?? []).map(subject => subject.object.display_id), ...offer.focus].find(id => companions.has(id));
+    const id = [...(offer.subjects ?? []).map(subject => subject.object.display_id), ...offer.focus].find(id => companions.some(card => card.candidate_id === id));
     if (id !== undefined) return { kind: 'companion', id };
   }
   const players = [frame.projection.agent, frame.projection.opponent];
@@ -366,21 +354,6 @@ function side(
     hiddenHand: Math.max(0, (player.zone_counts.HAND ?? player.hand.length + (player.hand_hidden_count ?? 0)) - hand.length),
     companion,
   };
-}
-
-/** A declared companion, named from the frame, with the copy an offer takes when one does. */
-function companionItem(
-  player: PlayerState, outside: readonly SideboardCard[], names: Record<string, string> | undefined,
-  offersAt: (anchor: Anchor) => PlacedOffer[],
-): CompanionItem | null {
-  const declared = player.companion;
-  if (!declared) return null;
-  // Copies of one definition print identically; an offer binds the copy it names.
-  let offers: PlacedOffer[] = [];
-  const candidate = outside.find(entry => (offers = offersAt({ kind: 'companion', id: entry.candidate_id })).length)
-    ?? outside[0] ?? null;
-  const name = names?.[declared.definition_id] ?? candidate?.name;
-  return name ? { name, available: declared.available, candidate, offers } : null;
 }
 
 /**
@@ -618,8 +591,10 @@ export function boardView(frame: ExperienceFrame, players: PlayerNames): BoardVi
   const { agent, opponent } = frame.projection;
   const seats = [agent, opponent];
   const [yourHand, theirHand] = seats.map(player => visibleHand(player, seats));
-  const outside = outsideCompanions(seats);
-  const companions = new Set([...outside.values()].flat().map(entry => entry.candidate_id));
+  const companions = seats.flatMap(player => player.sideboard ?? []).filter(card => {
+    const declared = seats.find(player => player.id === card.owner_id)?.companion;
+    return declared?.available && declared.definition_id === card.registry_key;
+  });
   const drawn = new Set([
     ...yourHand, ...theirHand, ...agent.stack, ...opponent.stack, ...agent.battlefield, ...opponent.battlefield,
   ].map(card => card.id));
@@ -667,11 +642,21 @@ export function boardView(frame: ExperienceFrame, players: PlayerNames): BoardVi
   const stack = stackItems(frame, players, offersAt);
   const onStack = new Set(stack.map(item => item.card?.id));
   const playerIds = new Set([agent.id, opponent.id]);
-  const names = frame.projection.definition_names;
-  const you = side(agent, yourHand, onStack, items, playerIds, offersAt,
-    companionItem(agent, outside.get(agent.id)!, names, offersAt));
-  const them = side(opponent, theirHand, onStack, items, playerIds, offersAt,
-    companionItem(opponent, outside.get(opponent.id)!, names, offersAt));
+  function companion(player: PlayerState): CompanionItem | null {
+    const declared = player.companion;
+    if (!declared) return null;
+    const copies = companions.filter(card => card.owner_id === player.id);
+    const name = frame.projection.definition_names?.[declared.definition_id] ?? copies[0]?.name;
+    if (!name) return null;
+    // Copies print identically, but the offer binds one specific card.
+    for (const candidate of copies) {
+      const offers = offersAt({ kind: 'companion', id: candidate.candidate_id });
+      if (offers.length) return { name, available: true, candidate, offers };
+    }
+    return { name, available: declared.available, candidate: copies[0] ?? null, offers: [] };
+  }
+  const you = side(agent, yourHand, onStack, items, playerIds, offersAt, companion(agent));
+  const them = side(opponent, theirHand, onStack, items, playerIds, offersAt, companion(opponent));
   alignCombatRows(you, them);
 
   const buttons = offersAt({ kind: 'button' });

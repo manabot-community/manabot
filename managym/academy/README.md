@@ -169,14 +169,9 @@ keeps it out all the time, in depth the battlefield reserves under your rows,
 and takes drags from it; `"tucked"` (Watch, Review and **See its line**) tucks
 both hands over a fixed two-half battlefield, and the active seat's glides in
 with its offers and recorded probabilities on those cards. `boardView` places
-each offer exactly once in that list and, where it acts on one, on its card,
-player, or declared companion plate card (joining `player.companion` with
-`agent.sideboard` only while `available` is true, and anchoring only
-`PRIORITY_ACTIVATE_ABILITY` take-companion offers to the plate so other
-outside-game choices such as Living Wish stay in the tray; once `available`
-becomes false the plate drops the card and retains only the historical
-declaration line), or in the tray for subjects the board does not draw; pass and pay are
-the primary button, and the rail's other prompt buttons (declines, combat
+each offer once in that list and anchors it to its card or player when
+drawn. Other subjects appear in the tray. Pass and pay use the primary
+button, and the rail's other prompt buttons (declines, combat
 answers without another creature) show only while the list is folded. A card with one offer commits it on click; several
 open at the card. Pointer drag routes through the same offer and combat-draft
 paths: drag playable cards from hand onto the battlefield, pull lines from
@@ -185,6 +180,13 @@ battlefield rows to add drafted attackers. Number keys, Space (primary) and F6
 act from the keyboard. Rows size
 their cards with `fitRow`, piling identical permanents, keeping a tapped card's
 sideways width and wrapping before scrolling. See [playing on the board](../../docs/academy.md#playing-on-the-board).
+
+While `player.companion.available` is true, the plate matches the declaration
+to `agent.sideboard` by owner and definition. Only the take action
+(`PRIORITY_ACTIVATE_ABILITY`) binds to that card, using the offered candidate
+id. Living Wish choices stay in the tray. Once the card moves, the plate
+keeps only the public declaration.
+
 Priority stops are set on the bottom step bar (off, every time or once)
 and in the top bar's Menu; default stops include active combat (**Declare
 attackers** and **Declare blockers** while creatures are attacking) and
