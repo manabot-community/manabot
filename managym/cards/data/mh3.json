@@ -183,9 +183,7 @@
     "subtypes": ["Crab", "Demon"],
     "power": 5,
     "toughness": 5,
-    "alternative_costs": [
-      {"Emerge": {"cost": "{5}{B}{B}", "from": {"card_type": "Artifact"}}}
-    ],
+    "alternative_costs": [{"Emerge": {"cost": "{5}{B}{B}", "from": {"card_type": "Artifact"}}}],
     "abilities": [
       {
         "Triggered": {
@@ -204,7 +202,6 @@
                 {
                   "effect": "SelectCards",
                   "from": {"select": "ZoneOf", "player": "Target", "zone": "Graveyard"},
-                  "predicate": {},
                   "min": 1,
                   "max": 1,
                   "random": true,
@@ -216,7 +213,6 @@
                 {
                   "effect": "SelectCards",
                   "from": {"select": "ZoneOf", "player": "Target", "zone": "Hand"},
-                  "predicate": {},
                   "min": 1,
                   "max": 1,
                   "random": true,
@@ -225,7 +221,12 @@
                     {"effect": "Remember", "what": "Moved"}
                   ]
                 },
-                {"effect": "MayCast", "from": {"Objects": "Remembered"}, "cost": "WithoutPayingManaCost", "max_casts": 1}
+                {
+                  "effect": "MayCast",
+                  "from": {"Objects": "Remembered"},
+                  "cost": "WithoutPayingManaCost",
+                  "max_casts": 1
+                }
               ]
             }
           ]
@@ -517,7 +518,9 @@
       {
         "effect": "ChooseValue",
         "kind": {"PlayerCountersToPay": "energy"},
-        "effects": [{"effect": "DealDamage", "amount": "ChosenNumber", "what": {"ClauseTarget": 0}}]
+        "effects": [
+          {"effect": "DealDamage", "amount": "ChosenNumber", "what": {"ClauseTarget": 0}}
+        ]
       }
     ],
     "text_box": "Choose target creature or planeswalker. You get {E}{E}{E} (three energy counters), then you may pay any amount of {E}. Galvanic Discharge deals that much damage to that permanent."

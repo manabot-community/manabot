@@ -1231,6 +1231,7 @@ impl TargetAudit {
                 | Effect::Paradigm
                 | Effect::ChangeTarget { .. }
                 | Effect::Learn
+                | Effect::LookAtRandomCardInHand { .. }
                 | Effect::CounterUnlessPays { .. }
                 | Effect::Earthbend { .. }
                 | Effect::AddMana { .. }
@@ -2943,6 +2944,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Aang, at the Crossroads",
             "Firion, Wild Rose Warrior",
             "The Eagles Are Coming!",
+            "Urza's Bauble",
         ],
     ),
     (
