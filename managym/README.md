@@ -1522,8 +1522,13 @@ ability goes on the stack even if paying mana ends the effect that granted
 it or shifts its index on the permanent. Card activations also check that
 the card remains in its activation zone.
 
-For Boolean affordability on independent boards, the engine builds an
-index of equivalent single-unit taps. One permanent has one unit of capacity,
+For a single mana cost without reservations, help taps or life substitution
+on an independent board, the engine first checks the pool and the scanned
+total from untapped fixed sources (CR 601.2g–h). If they fall short, only
+an allowed mana ability can make up the difference.
+
+For other independent affordability checks, the engine builds an index
+of equivalent single-unit taps. One permanent has one unit of capacity,
 whether it can make several colors or can tap for convoke, improvise or
 waterbend instead. Pooled units and tap classes are matched to the owed pips,
 including hybrid colors and restrictions on what each unit can pay. When

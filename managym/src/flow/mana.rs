@@ -2078,6 +2078,8 @@ pub(super) struct ScannedSources {
     pub(super) reads: Option<StateReads>,
     sources: Arc<Vec<ManaSource>>,
     tap_ceiling: Option<u64>,
+    fixed_total: Mana,
+    has_abilities: bool,
     /// Every activation's facts, for asking whether any of them can mutate
     /// the board.
     activation_facts: ActivationFacts,
@@ -2102,13 +2104,21 @@ impl ScannedSources {
             }
             Some(total + units)
         });
-        let activation_facts = sources
-            .iter()
-            .flat_map(|source| &source.abilities)
-            .fold(ActivationFacts::default(), |all, ability| {
-                all.union(ability.facts)
-            });
+        let mut fixed_total = Mana::default();
+        let mut has_abilities = false;
+        let mut activation_facts = ActivationFacts::default();
+        for source in &sources {
+            if let Some(output) = source.fixed.as_ref().filter(|_| source.untapped) {
+                fixed_total.add(output);
+            }
+            has_abilities |= !source.abilities.is_empty();
+            for ability in &source.abilities {
+                activation_facts = activation_facts.union(ability.facts);
+            }
+        }
         Self {
+            fixed_total,
+            has_abilities,
             activation_facts,
             reads,
             sources: Arc::new(sources),
@@ -3369,6 +3379,10 @@ impl PaymentModel<'_> {
     /// `pool` plus every untapped fixed source's output.
     fn fixed_total(&self, pool: &Mana) -> Mana {
         let mut total = pool.clone();
+        if let Some(scan) = self.unmodified_scan() {
+            total.add(&scan.fixed_total);
+            return total;
+        }
         for source in self.sources.iter().filter(|s| s.untapped) {
             if let Some(output) = &source.fixed {
                 total.add(output);
@@ -3377,9 +3391,40 @@ impl PaymentModel<'_> {
         total
     }
 
+    // CR 601.2g–h: for one spend, independent fixed taps only add mana.
+    // A shortfall is conclusive only if no other activation can contribute.
+    fn fixed_payable(&self, query: &PaymentQuery<'_>) -> Option<bool> {
+        if self.coupled.is_some()
+            || query.pin.is_some()
+            || query.counted.is_some()
+            || query.reservations.iter().any(Option::is_some)
+            || query.obligations.len() != 1
+        {
+            return None;
+        }
+        let scan = self.unmodified_scan()?;
+        let payment = self.direct_shape(query.obligations, query.policy)?;
+        if query.pool.can_pay(payment.cost) {
+            return Some(true);
+        }
+        let mut total = query.pool.clone();
+        total.add(&scan.fixed_total);
+        if total.can_pay(payment.cost) {
+            Some(true)
+        } else if !scan.has_abilities || !query.policy.allows_activations() {
+            Some(false)
+        } else {
+            None
+        }
+    }
+
     /// Whether the proposed first step and all remaining costs are payable.
     /// The matcher answers independent queries without a concrete sequence.
     fn payable(&self, query: PaymentQuery<'_>) -> bool {
+        if let Some(answer) = self.fixed_payable(&query) {
+            let obligations = query.obligations;
+            return self.resolve_payability(query, obligations, None, Some(answer));
+        }
         let mut activated = None;
         let mut obligations = Cow::Borrowed(query.obligations);
         if let Some(PaymentCandidate::Produce(pin)) = query.pin {
