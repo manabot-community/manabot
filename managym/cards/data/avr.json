@@ -12,7 +12,9 @@
           {
             "effect": "AddOneColorManaValue",
             "amount": 1,
-            "creature_purposes": ["Cast"],
+            "restriction": {
+              "Only": [{"Spell": {"source_relation": "ChosenSubtype", "card_type": "Creature"}}]
+            },
             "spend_effect": "SpellCantBeCountered"
           }
         ]
