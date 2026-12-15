@@ -18,7 +18,7 @@
   import { recordedDeckLabel } from '$lib/decks';
   import { goto, replaceState } from '$app/navigation';
   import { page } from '$app/state';
-  import { tick, untrack } from 'svelte';
+  import { tick, untrack, type Snippet } from 'svelte';
   import WorkStatus from '$lib/components/WorkStatus.svelte';
   import Board from '$lib/board/Board.svelte';
   import Transport from '$lib/board/Transport.svelte';
@@ -1056,11 +1056,11 @@
   {/if}
 {/snippet}
 
-{#snippet bottomEdge()}
+{#snippet bottomEdge(walkInline?: Snippet)}
   {#if index}
     <Transport selected={replayStore.selected} total={positions.length} {marks} playing={replayStore.playing} speed={replayStore.speed} mode={replayMode}
       disabled={locked} producing={replayStore.producing} busy={replayStore.busy} canProduce={index.can_produce && !replayStore.headUncertain} {retrySearch}
-      retryBot={!!index.mirror_retry && !retrySearch} line={!stripOpen} onPrevious={() => seek(replayStore.selected - 1)} onNext={next} onDecision={decision}
+      retryBot={!!index.mirror_retry && !retrySearch} line={!stripOpen} center={walkInline} onPrevious={() => seek(replayStore.selected - 1)} onNext={next} onDecision={decision}
       onTogglePlaying={togglePlaying} onScrub={seek} onSpeedChange={speed => (replayStore.speed = speed)} onModeChange={setReplayMode}
       onKeyMoment={!moments.length ? undefined : nextMoment === null ? null : () => seek(nextMoment!)} />
   {/if}

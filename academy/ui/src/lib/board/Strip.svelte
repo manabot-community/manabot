@@ -33,7 +33,7 @@
 
   const decisions = $derived(marks.filter(mark => mark.decision));
   const values = $derived(decisions.map(mark => mark.value).filter((value): value is number => value !== null));
-  const HEIGHT = $derived(scale !== null ? (compact ? 64 : 88) : values.length ? (compact ? 56 : 74) : 44);
+  const HEIGHT = $derived(scale !== null ? (compact ? 54 : 74) : values.length ? (compact ? 48 : 58) : 36);
   // An analysis's scores sit on a fixed 0–100 axis. Recorded values keep their
   // own scale: probabilities on [0, 1], signed values on [-1, 1], else their range.
   const range = $derived.by(() => {
@@ -206,8 +206,8 @@
 </section>
 
 <style>
-  .strip { padding: 8px 12px 6px; }
-  .header { display: flex; align-items: baseline; gap: 10px; margin: 0 0 4px; }
+  .strip { padding: 4px 12px 2px; }
+  .header { display: flex; align-items: baseline; gap: 10px; margin: 0 0 2px; }
   .caption { display: flex; flex: 1 1 auto; min-width: 0; gap: 12px; margin: 0; white-space: nowrap; overflow: hidden; }
   .current-score { flex: none; font-variant-numeric: tabular-nums; font-weight: 600; color: var(--info-text, var(--accent)); background: var(--info-wash); padding: 1px 7px; border-radius: var(--radius-sm); }
   .close { flex: none; margin-left: auto; padding: 0 5px; border-radius: var(--radius-sm); color: var(--text-tertiary); font-size: 14px; line-height: 20px; }
@@ -250,6 +250,6 @@
   /* Where you and the policy chose differently: a neutral fact, not a fault. */
   .differs { fill: var(--text-secondary); vector-effect: non-scaling-stroke; }
   .here { stroke: var(--info-text, var(--accent)); stroke-width: 2; vector-effect: non-scaling-stroke; }
-  .turns { position: relative; height: 16px; }
+  .turns { position: relative; height: 14px; }
   .turns span { position: absolute; transform: translateX(2px); font: 400 12px/16px var(--font-sans); color: var(--text-tertiary); }
 </style>
