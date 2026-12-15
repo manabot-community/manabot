@@ -983,6 +983,84 @@ fn cruelclaws_heist_without_the_gift_exiles_with_no_permission() {
     assert!(!can_cast(&s, ogre));
 }
 
+/// The exiled card keeps its own timing: an Adventurer's creature face is
+/// sorcery-speed only, while its instant Adventure is castable at instant
+/// speed; both are payable with mana of any type (CR 716.2a).
+#[test]
+fn cruelclaws_heist_exiled_adventurer_keeps_its_timing_and_casts_either_face() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{now, zone_of},
+        play::{cast_profiles, resolve_top, select_card, settle},
+    };
+    use managym::state::{card::SpellProfile, game_object::PlayerId, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Cruelclaw's Heist", "Murderous Rider", "Gray Ogre"]);
+    // Swift End needs a legal target to be offered.
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().scenario_clear_hand(PlayerId(1));
+    let adventurer = force_new_card_in_hand(&mut s, 1, "Murderous Rider");
+    cast_cruelclaws_heist(&mut s, true);
+    resolve_top(&mut s);
+    select_card(&mut s, adventurer);
+    settle(&mut s);
+    let card = now(&s, adventurer);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    s.set_player_mana_pool(0, "WWW");
+    let main = cast_profiles(&mut s, card);
+    assert!(main.contains(&SpellProfile::Front) && main.contains(&SpellProfile::Adventure));
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::BeginningOfCombat);
+    s.set_player_mana_pool(0, "WWW");
+    let combat = cast_profiles(&mut s, card);
+    assert_eq!(
+        combat,
+        vec![SpellProfile::Adventure],
+        "only the instant Adventure is castable outside a sorcery window"
+    );
+}
+
+/// CR 707.10 + 702.174b: Forking a gifted Heist copies the gift promise, so
+/// the copy draws for the player the original promised (the Fork's caster),
+/// and the copy's controller exiles from the new target's hand.
+#[test]
+fn cruelclaws_heist_forked_by_the_gift_recipient_draws_for_the_promised_player() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, pin_library_top},
+        inspect::{hand, top_spell, zone_of},
+        play::{cast_card, resolve_top, select_card, settle},
+    };
+    use managym::state::{game_object::PlayerId, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Cruelclaw's Heist", "Gray Ogre", "Fork", "Forest"]);
+    s.game_mut().scenario_clear_hand(PlayerId(1));
+    s.game_mut().scenario_clear_hand(PlayerId(0));
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    pin_library_top(&mut s, 1, &["Forest"]);
+    cast_cruelclaws_heist(&mut s, true);
+    let heist = top_spell(&s).object;
+    let fork = force_new_card_in_hand(&mut s, 1, "Fork");
+    s.pass_priority();
+    cast_card(&mut s, fork);
+    assert!(s.choose_target(Target::StackSpell(heist)));
+    crate::support::play::pay_rest(&mut s);
+    resolve_top(&mut s);
+    assert!(
+        s.choose_target(Target::Player(PlayerId(0))),
+        "the copy may choose a new target opponent"
+    );
+    resolve_top(&mut s);
+    select_card(&mut s, ogre);
+    assert_eq!(
+        hand(&s, 1).len(),
+        1,
+        "the copy's gift draws for the promised player before the original resolves"
+    );
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), 2, "the original's gift draws again");
+}
+
 /// A gifted hand of lands (after the draw) leaves nothing to exile or cast.
 #[test]
 fn cruelclaws_heist_with_only_lands_exiles_nothing() {

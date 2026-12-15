@@ -877,6 +877,39 @@ fn hostage_taker_exiles_a_creature_and_it_returns_when_the_taker_leaves() {
     );
 }
 
+/// XMage `test_HostageTaker_CastFromExileAllParts`: an exiled Adventurer
+/// may be cast as the Adventure or as the creature, with mana of any type
+/// (CR 716.2a).
+#[test]
+fn hostage_taker_exiled_adventurer_casts_either_face_with_any_mana() {
+    use crate::support::game::five_color_setup;
+    use crate::support::inspect::{can_cast, card_of, now, zone_of};
+    use crate::support::play::{cast, cast_profile, pay_rest, resolve_top, settle};
+    use managym::state::{card::SpellProfile, game_object::Target, zone::ZoneType};
+
+    for profile in [SpellProfile::Front, SpellProfile::Adventure] {
+        let mut s = five_color_setup(&["Hostage Taker", "Faerie Guidemother", "Gray Ogre"]);
+        let adventurer = s.force_permanent_on_battlefield(1, "Faerie Guidemother");
+        let own_ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let card = card_of(&s, adventurer);
+        cast(&mut s, "Hostage Taker");
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(adventurer)));
+        settle(&mut s);
+        let exiled = now(&s, card);
+        assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+        s.set_player_mana_pool(0, "RRR");
+        assert!(can_cast(&s, exiled), "off-color mana pays for either face");
+        cast_profile(&mut s, exiled, profile);
+        if profile == SpellProfile::Adventure {
+            assert!(s.choose_target(Target::Permanent(own_ogre)));
+        }
+        pay_rest(&mut s);
+        assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Stack));
+    }
+}
+
 /// Hostage Taker's exile is tied to the Taker: the exiled card comes back
 /// immediately when the Taker leaves, a token ceases to exist, and the
 /// Taker cannot target itself.

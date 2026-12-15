@@ -1896,6 +1896,70 @@ fn lucky_clover_copies_an_adventure_without_a_cast_grant_for_the_creature() {
     );
 }
 
+/// CR 707.10c: Lucky Clover's copy may choose a new target; the original
+/// keeps its own.
+#[test]
+fn lucky_clover_copy_may_be_retargeted_onto_another_creature() {
+    use crate::support::game::{five_color_setup, move_to_hand};
+    use crate::support::play::{cast_profile, pay_rest, resolve_top};
+    use managym::state::card::SpellProfile;
+
+    let mut s = five_color_setup(&["Faerie Guidemother", "Lucky Clover", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Lucky Clover");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let other = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    assert_ne!(ogre, other);
+    let card = move_to_hand(&mut s, "Faerie Guidemother");
+    cast_profile(&mut s, card, SpellProfile::Adventure);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    assert!(
+        s.choose_target(Target::Permanent(other)),
+        "the copy is offered new targets"
+    );
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (4, 3));
+    assert_eq!(s.game().characteristics(other).pt(), (4, 3));
+}
+
+/// An untargeted Adventure is copied with no target choice, so the copy
+/// resolves as a second instance.
+#[test]
+fn lucky_clover_copies_an_untargeted_adventure() {
+    use crate::support::game::{five_color_setup, move_to_hand};
+    use crate::support::play::{cast_profile, pay_rest};
+    use managym::state::card::SpellProfile;
+
+    let mut s = five_color_setup(&["Beanstalk Giant", "Lucky Clover", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Lucky Clover");
+    let lands = s.battlefield_permanents_named(0, "Forest").len();
+    let card = move_to_hand(&mut s, "Beanstalk Giant");
+    cast_profile(&mut s, card, SpellProfile::Adventure);
+    pay_rest(&mut s);
+    // Take the first offered land for each search (never decline or pass).
+    for _ in 0..40 {
+        let space = s.action_space();
+        if space.kind == managym::agent::action::ActionSpaceKind::Priority
+            && s.game().state.stack_objects.is_empty()
+        {
+            break;
+        }
+        let pick = space
+            .actions
+            .iter()
+            .position(|a| !matches!(a, Action::PassPriority { .. } | Action::Decline { .. }))
+            .or_else(|| space.actions.iter().position(|_| true))
+            .unwrap();
+        s.step_action(pick);
+    }
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Forest").len(),
+        lands + 2,
+        "original and copy each fetched a basic land"
+    );
+}
+
 /// Lucky Clover's copy is created and resolves even when the original
 /// Adventure spell is countered while the trigger is still on the stack.
 #[test]
