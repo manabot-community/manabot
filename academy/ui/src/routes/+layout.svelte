@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, type Snippet } from 'svelte';
 
+  import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import ThemeSwitch from '$lib/components/ThemeSwitch.svelte';
   import { followTheme } from '$lib/theme.svelte';
@@ -8,13 +9,37 @@
   import '../app.css';
 
   let { children }: { children?: Snippet } = $props();
+  let mode = $state<'full' | 'ask'>('full');
 
-  onMount(followTheme);
+  onMount(() => {
+    followTheme();
+    void (async () => {
+      try {
+        const res = await fetch('/api/mode');
+        if (res.ok) {
+          const data = (await res.json()) as { mode?: string };
+          if (data.mode === 'ask') {
+            mode = 'ask';
+            if (page.url.pathname === '/') {
+              void goto('/ask', { replaceState: true });
+            }
+          }
+        }
+      } catch {
+        /* Default to full local mode if unavailable. */
+      }
+    })();
+  });
 
-  const NAV = [
-    { href: '/', label: 'Play' },
-    { href: '/games', label: 'History' },
-  ];
+  const NAV = $derived(
+    mode === 'ask'
+      ? [{ href: '/ask', label: 'Ask' }]
+      : [
+          { href: '/', label: 'Play' },
+          { href: '/ask', label: 'Ask' },
+          { href: '/games', label: 'History' },
+        ],
+  );
   const isActive = (href: string): boolean => (href === '/' ? page.url.pathname === '/' : page.url.pathname.startsWith(href));
 </script>
 

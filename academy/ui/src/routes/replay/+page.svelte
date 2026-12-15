@@ -107,14 +107,98 @@
       ? reviewTransitionBoards(current, bottom, index.winner)
       : { boards: [], error: null as string | null },
   );
+  interface AskPolicyChoice {
+    id: string;
+    name: string;
+    provider: string;
+    recommended: boolean;
+    summary: string;
+    supports_search?: boolean;
+  }
+  interface AskOption {
+    index: number;
+    offer_id: number;
+    label: string;
+    verb: string;
+    probability: number | null;
+    prior_probability?: number | null;
+    after_score: number | null;
+    is_top: boolean;
+  }
+  interface AskSearchSummary {
+    rollouts: number;
+    worlds: number;
+    depth: number;
+    seconds: number;
+    budget_seconds: number;
+    searched_actions: number[];
+    note: string;
+  }
+  type AskReading =
+    | {
+        status: 'ok';
+        position: string;
+        method: string;
+        trivial: boolean;
+        policy: { id: string; name: string; provider: string; supports_search?: boolean };
+        win_chance: number | null;
+        value: number | null;
+        semantic: string | null;
+        decision: import('$lib/analysis').AnalysedDecision;
+        frame: ExperienceFrame;
+        options: AskOption[];
+        search?: AskSearchSummary | null;
+        opaque_stack_count: number;
+      }
+    | {
+        status: 'unsupported_cards';
+        reason: string;
+        unsupported_cards: string[];
+        policy: { id: string; name: string; provider: string; supports_search?: boolean };
+      }
+    | {
+        status: 'not_reconstructible' | 'policy_error' | 'unavailable';
+        reason: string;
+        policy: { id: string; name: string; provider: string; supports_search?: boolean };
+      };
+
+  const hasArenaAsk = $derived(!!index?.arena_ask);
+  let askPolicies = $state<AskPolicyChoice[]>([]);
+  let askPolicy = $state('');
+  let askSearch = $state(false);
+  let askReading = $state.raw<AskReading | null>(null);
+  let askBusy = $state(false);
+  let askError = $state('');
+  let askOverlay = $state(true);
+  let askRequestSeq = 0;
+  const selectedAskPolicy = $derived(askPolicies.find(p => p.id === askPolicy) ?? askPolicies[0] ?? null);
+
+  const askDecisionIndices = $derived.by(() => {
+    const keys = index?.arena_ask?.decision_keys;
+    if (!keys?.length) return [];
+    const wanted = new Set(keys);
+    const out: number[] = [];
+    positions.forEach((position, i) => {
+      if (wanted.has(position.key)) out.push(i);
+    });
+    return out;
+  });
+  const prevAskDecision = $derived(askDecisionIndices.findLast(i => i < replayStore.selected) ?? null);
+  const nextAskDecision = $derived(askDecisionIndices.find(i => i > replayStore.selected) ?? null);
+
   const recorded = $derived(current && index ? recordedFrame(current, index, bottom) : null);
   const lineFrame = $derived.by<ExperienceFrame | null>(() => {
     const step = line?.line.steps[lineAt];
     return line && step ? { ...line.base, projection: step.projection, offers: [], prompt: null } : null;
   });
-  const frame = $derived(lineFrame ?? recorded);
   let linesRead = $state(0);
   const branched = $derived(lineFrame !== null);
+  const askFrame = $derived(
+    !branched && askOverlay && bottom === heroSeat && askReading?.status === 'ok' && askReading.position === current?.key
+      ? askReading.frame
+      : null,
+  );
+  const frame = $derived(lineFrame ?? askFrame ?? recorded);
   const branch = $derived(branched ? `line:${linesRead}` : 'recorded');
   const viewerSeat = $derived<0 | 1>(branched ? (frame!.projection.agent.player_index === 1 ? 1 : 0) : bottom);
   // Who is marked as choosing, and whose hand is out, at the recorded position.
@@ -141,9 +225,16 @@
     ? `${analysisName}'s ${analysisScoreName} (%) from your seat · ${agreed.of} of ${analysis.total} decisions`
     : null);
   const analysedHere = $derived(current?.kind === 'choice' && current.event !== undefined ? analysed.get(current.event) ?? null : null);
-  const evidence = $derived(!branched && current?.decision && recorded
-    ? analysedHere ? analysedEvidence(recorded, analysedHere, current.decision.offer_id, analysisName) : offerEvidence(recorded, current.outputs, current.decision.offer_id)
-    : null);
+  const evidence = $derived(
+    !branched && askFrame && askReading?.status === 'ok'
+      ? analysedEvidence(askFrame, askReading.decision, null, shortName(askReading.policy.name))
+      : !branched && current?.decision && recorded
+        ? analysedHere ? analysedEvidence(recorded, analysedHere, current.decision.offer_id, analysisName) : offerEvidence(recorded, current.outputs, current.decision.offer_id)
+        : null,
+  );
+  const activeLinePolicyName = $derived(
+    analysis ? analysisName : askReading?.status === 'ok' ? shortName(askReading.policy.name) : 'Manabot',
+  );
 
   // ———————————————— The game in numbers
 
@@ -276,6 +367,22 @@
     } catch (reason) { analysisError = reason instanceof Error ? reason.message : String(reason); }
     finally { lineBusy = false; }
   }
+  async function seeAskLine(): Promise<void> {
+    const id = index?.id;
+    const base = askFrame ?? recorded;
+    if (!id || !current || !base || askReading?.status !== 'ok') return;
+    const from = replayStore.selected;
+    replayStore.pause(); lineBusy = true; askError = '';
+    try {
+      const read = await replayStore.api<AgentLine>(`/api/traces/${encodeURIComponent(id)}/ask/line`, {
+        position: current.key,
+        policy: askPolicy || null,
+      });
+      if (replayStore.index?.id !== id || replayStore.selected !== from) return;
+      line = { line: read, base, from }; lineAt = 0; linesRead += 1;
+    } catch (reason) { askError = reason instanceof Error ? reason.message : String(reason); }
+    finally { lineBusy = false; }
+  }
   async function returnFromLine(): Promise<void> {
     line = null; lineAt = 0;
     await tick();
@@ -292,8 +399,12 @@
         : index.status === 'completed' ? `Finished · ${index.winner === null ? 'Draw' : saidOf(index.winner) === 'You' ? 'You win' : `${saidOf(index.winner)} wins`}`
           : index.status === 'active' ? index.watch ? atLiveEdge ? 'Waiting at the live edge' : 'Live Watch · reading saved recording' : 'In progress · the moves so far'
             : 'Stopped · saved recording only');
-  const sourceLabel = $derived(index?.source_kind === 'mtg_arena_log' ? 'MTG Arena log' : index?.source_kind === 'play' ? 'Recorded Play game' : index?.source_kind === 'training' ? 'Training game'
-    : index?.source_kind ? 'Evaluation game' : index?.watch && !index.record_stop ? 'Watch' : 'Recorded game');
+  const sourceLabel = $derived(
+    index?.arena_ask?.source?.kind === '17lands'
+      ? `17Lands${index.arena_ask.source.expansion ? ` · ${index.arena_ask.source.expansion}` : ''}`
+      : index?.source_kind === 'mtg_arena_log' ? 'MTG Arena log' : index?.source_kind === 'play' ? 'Recorded Play game' : index?.source_kind === 'training' ? 'Training game'
+        : index?.source_kind ? 'Evaluation game' : index?.watch && !index.record_stop ? 'Watch' : 'Recorded game',
+  );
   const perspectiveText = $derived(!current ? ''
     : current.kind === 'choice' && current.decision
       ? `${current.revealed ? 'Both hands · spectator view' : `Acting view · seat ${current.viewer + 1}`} · chooser seat ${current.decision.viewer + 1}`
@@ -315,6 +426,7 @@
     clearTimeout(analysisPoll);
     line = null; lineAt = 0; lineBusy = false;
     analyses = null; analysisChoices = null; analysisChoice = null; analyseWith = ''; analysisError = '';
+    askReading = null; askError = ''; askBusy = false;
     let saved: { key?: string; near?: number | 'chooser'; reveal?: boolean; mode?: ReplayMode } = {};
     try { saved = JSON.parse(sessionStorage.getItem(`etude.replay.${id}`) ?? '{}'); } catch { /* Invalid preferences select no private data. */ }
     const params = page.url.searchParams;
@@ -339,8 +451,57 @@
     if (review && replayStore.index) await replayStore.seek(0);
     const near = params.get('near') ?? (saved.near === undefined ? null : String(saved.near));
     perspective = perspectiveOf(near, replayStore.index ?? { players: [] });
-    await Promise.all([loadAnalyses(id, true), loadNumbers(id)]);
+    if (replayStore.index?.arena_ask) {
+      await loadAskPolicies();
+    } else {
+      await Promise.all([loadAnalyses(id, true), loadNumbers(id)]);
+    }
   }
+
+  async function loadAskPolicies(): Promise<void> {
+    if (askPolicies.length) return;
+    try {
+      const data = await replayStore.api<{ policies: AskPolicyChoice[]; default: string | null }>('/api/ask/policies');
+      askPolicies = data.policies;
+      if (!askPolicy && data.default) askPolicy = data.default;
+    } catch (reason) {
+      askError = reason instanceof Error ? reason.message : String(reason);
+    }
+  }
+
+  async function fetchAsk(id: string, positionKey: string, policy: string | null, useSearch = false): Promise<void> {
+    const seq = ++askRequestSeq;
+    askBusy = true;
+    askError = '';
+    try {
+      const result = await replayStore.api<AskReading>(`/api/traces/${encodeURIComponent(id)}/ask`, {
+        position: positionKey,
+        policy,
+        search: useSearch,
+        budget_seconds: 10.0,
+      });
+      if (seq !== askRequestSeq || replayStore.index?.id !== id || replayStore.current?.key !== positionKey) return;
+      askReading = result;
+    } catch (reason) {
+      if (seq === askRequestSeq) {
+        askError = reason instanceof Error ? reason.message : String(reason);
+        askReading = null;
+      }
+    } finally {
+      if (seq === askRequestSeq) askBusy = false;
+    }
+  }
+
+  $effect(() => {
+    const id = index?.id;
+    const key = current?.key;
+    const policy = askPolicy || null;
+    const useSearch = askSearch;
+    if (!hasArenaAsk || !id || !key || branched) return;
+    untrack(() => {
+      void fetchAsk(id, key, policy, useSearch);
+    });
+  });
 
   /**
    * Reads this game's analyses, following one that is running. Opening reads
@@ -542,6 +703,11 @@
     else void replayStore.next();
   }
   function decision(direction: -1 | 1): void {
+    if (hasArenaAsk) {
+      const target = direction < 0 ? prevAskDecision : nextAskDecision;
+      if (target !== null) seek(target);
+      return;
+    }
     const at = replayStore.selected;
     const target = direction < 0
       ? positions.findLastIndex((position, i) => i < at && position.kind === 'choice')
@@ -635,12 +801,12 @@
   {/if}
   {#if line}
     <section class="line" aria-label="Its line" data-testid="agent-line">
-      <p class="type-label text-ink-2">{analysisName}'s line from here</p>
-      <p class="type-caption text-ink-2">One play-out, {lineEnd}: {analysisName}'s first choice in your seat, {saidOf(1 - heroSeat)} in theirs. The game as played is unchanged.</p>
+      <p class="type-label text-ink-2">{activeLinePolicyName}'s line from here</p>
+      <p class="type-caption text-ink-2">One play-out, {lineEnd}: {activeLinePolicyName}'s first choice in your seat, {saidOf(1 - heroSeat)} in theirs. The game as played is unchanged.</p>
       <ol class="line-moves type-caption">
         {#each line.line.steps as step, at (at)}
           <li><button class:current={at === lineAt} aria-current={at === lineAt ? 'step' : undefined} data-testid="line-move" onclick={() => (lineAt = at)}>
-            <span class="text-ink-3">{step.actor === 'agent' ? analysisName : saidOf(1 - heroSeat)}</span> {step.description}</button></li>
+            <span class="text-ink-3">{step.actor === 'agent' ? activeLinePolicyName : saidOf(1 - heroSeat)}</span> {step.description}</button></li>
         {/each}
       </ol>
       <p class="line-controls">
@@ -650,6 +816,128 @@
       </p>
     </section>
   {:else if current}
+    {#if hasArenaAsk}
+      <section class="ask-panel" aria-label="Ask Manabot" data-testid="ask-panel">
+        <div class="ask-panel-head">
+          <span class="type-label text-ink-2">
+            Ask Manabot{#if askReading?.policy} · {shortName(askReading.policy.name)}{/if}
+          </span>
+          {#if askReading?.status === 'ok' && askReading.win_chance !== null}
+            <span class="ask-win" data-testid="ask-win-chance">
+              {Math.round(askReading.win_chance * 100)}% {scoreName(askReading.semantic)?.toLowerCase() ?? 'score'}
+            </span>
+          {/if}
+        </div>
+
+        {#if askError}
+          <p role="alert" class="type-caption text-error">{askError}</p>
+        {:else if askBusy && (!askReading || (askReading.status === 'ok' && askReading.position !== current.key) || (askSearch && askReading.status === 'ok' && !askReading.search))}
+          <p role="status" class="type-caption text-ink-2">
+            {askSearch ? 'Running search (up to 10s budget)…' : 'Evaluating this board state…'}
+          </p>
+        {:else if askReading?.status === 'ok'}
+          {#if askReading.search}
+            <p class="type-caption text-ink-2" data-testid="ask-search-summary">
+              Search · {askReading.search.rollouts} rollouts ({askReading.search.worlds} worlds × depth {askReading.search.depth}) in {askReading.search.seconds.toFixed(2)}s
+            </p>
+          {/if}
+          {#if askReading.trivial}
+            <p class="type-caption text-ink-2">
+              Only one legal action here ({askReading.options[0]?.label ?? 'Pass priority'}).
+            </p>
+          {:else}
+            <ol class="ask-options" data-testid="ask-options">
+              {#each askReading.options.slice(0, 6) as option (option.offer_id)}
+                {@const pct = option.probability !== null ? Math.round(option.probability * 1000) / 10 : null}
+                {@const priorPct = option.prior_probability != null ? Math.round(option.prior_probability * 100) : null}
+                <li class:top={option.is_top} data-testid="ask-option">
+                  <div class="ask-option-row">
+                    <span class="ask-option-label">{option.label}</span>
+                    <span class="ask-option-nums">
+                      {#if pct !== null}<span class="ask-prob">{pct >= 99.5 || pct < 0.1 ? `${Math.round(pct)}%` : `${pct.toFixed(1)}%`}</span>{/if}
+                      {#if priorPct !== null}<span class="text-ink-3">(prior {priorPct}%)</span>{/if}
+                      {#if option.after_score !== null}<span class="text-ink-3">→ {Math.round(option.after_score * 100)}%</span>{/if}
+                    </span>
+                  </div>
+                  {#if option.probability !== null}
+                    <div class="ask-bar-track" aria-hidden="true">
+                      <div class="ask-bar-fill" style:width={`${Math.max(1, Math.min(100, option.probability * 100))}%`}></div>
+                    </div>
+                  {/if}
+                </li>
+              {/each}
+            </ol>
+          {/if}
+          {#if askReading.search}
+            <p class="type-caption text-ink-3">{askReading.search.note}</p>
+          {/if}
+        {:else if askReading?.status === 'unsupported_cards'}
+          <p class="type-caption text-ink-2" data-testid="ask-unsupported">
+            Unsupported cards here: {askReading.unsupported_cards.join(', ')}. You can still watch the full replay.
+          </p>
+        {:else if askReading}
+          <p class="type-caption text-ink-3" data-testid="ask-note">{askReading.reason}</p>
+        {/if}
+
+        <div class="ask-controls">
+          <button
+            type="button"
+            class="btn btn-ghost btn-sm"
+            data-testid="ask-prev-decision"
+            disabled={prevAskDecision === null || replayStore.busy}
+            onclick={() => { if (prevAskDecision !== null) seek(prevAskDecision); }}
+          >← Prev decision</button>
+          <button
+            type="button"
+            class="btn btn-secondary btn-sm"
+            data-testid="ask-next-decision"
+            disabled={nextAskDecision === null || replayStore.busy}
+            onclick={() => { if (nextAskDecision !== null) seek(nextAskDecision); }}
+          >Next decision →</button>
+          {#if askReading?.status === 'ok' && !askReading.trivial}
+            {#if (askReading.policy.supports_search ?? selectedAskPolicy?.supports_search) && !askReading.search}
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm"
+                data-testid="ask-run-search"
+                disabled={askBusy || replayStore.busy}
+                onclick={() => { if (index && current) void fetchAsk(index.id, current.key, askPolicy || null, true); }}
+              >{askBusy ? 'Searching…' : 'Search (10s)'}</button>
+            {/if}
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm"
+              data-testid="ask-see-line"
+              disabled={lineBusy || replayStore.busy}
+              onclick={() => void seeAskLine()}
+            >{lineBusy ? 'Playing its line…' : 'See its line'}</button>
+          {/if}
+          {#if selectedAskPolicy?.supports_search}
+            <label class="type-caption ask-toggle">
+              <input type="checkbox" bind:checked={askSearch} /> Auto-search (10s)
+            </label>
+          {/if}
+          {#if askPolicies.length > 1}
+            <select aria-label="Ask policy" class="ask-policy-select type-caption" bind:value={askPolicy}>
+              {#each askPolicies as policy (policy.id)}
+                <option value={policy.id}>{shortName(policy.name)}</option>
+              {/each}
+            </select>
+          {/if}
+          {#if askReading?.status === 'ok'}
+            <label class="type-caption ask-toggle">
+              <input type="checkbox" bind:checked={askOverlay} /> Card badges
+            </label>
+          {/if}
+          <span class="ask-links type-caption">
+            {#if index?.arena_ask?.source?.url}
+              <a class="underline text-ink-2" href={index.arena_ask.source.url} target="_blank" rel="noopener noreferrer">17Lands</a> ·
+            {/if}
+            <a class="underline text-ink-2" href="/ask">Ask another</a>
+          </span>
+        </div>
+      </section>
+    {/if}
     {#if current.description}<p class="type-caption text-ink-2" data-testid="position-description">After · {current.description}</p>{/if}
     {#if momentHere}<p class="type-caption text-ink-2" data-testid="key-moment">Key moment · {momentHere.reason}</p>{/if}
     {@const canSeeLine = analysedHere !== null && firstChoice(analysedHere) !== null}
@@ -863,4 +1151,103 @@
   .numbers th[scope='row'] { text-align: left; color: var(--text-secondary); }
   .player-status summary { cursor: pointer; }
   .identity { padding: 4px 0 0 12px; overflow-wrap: anywhere; color: var(--text-secondary); }
+  .ask-panel {
+    display: grid;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-surface);
+  }
+  .ask-panel-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .ask-win {
+    font-variant-numeric: tabular-nums;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--text);
+  }
+  .ask-options {
+    display: grid;
+    gap: 5px;
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+  .ask-options li {
+    display: grid;
+    gap: 3px;
+    padding: 4px 6px;
+    border-radius: 5px;
+    background: var(--bg-field);
+    border: 1px solid var(--border);
+  }
+  .ask-options li.top {
+    border-color: var(--accent);
+  }
+  .ask-option-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+    font-size: 13px;
+  }
+  .ask-option-label {
+    font-family: 'Spectral', serif;
+    font-weight: 600;
+    color: var(--text);
+  }
+  .ask-option-nums {
+    display: inline-flex;
+    gap: 6px;
+    font-variant-numeric: tabular-nums;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .ask-prob {
+    font-weight: 600;
+    color: var(--text);
+  }
+  .ask-bar-track {
+    height: 3px;
+    border-radius: 2px;
+    background: var(--bg-muted);
+    overflow: hidden;
+  }
+  .ask-bar-fill {
+    height: 100%;
+    background: var(--accent);
+    border-radius: 2px;
+  }
+  .ask-controls {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .ask-policy-select {
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: var(--bg-field);
+    padding: 2px 6px;
+    color: var(--text);
+    max-width: 180px;
+  }
+  .ask-toggle {
+    display: inline-flex;
+    gap: 4px;
+    align-items: center;
+    color: var(--text-secondary);
+  }
+  .ask-links {
+    margin-left: auto;
+  }
 </style>
