@@ -191,7 +191,7 @@ describe('a declared companion', () => {
   it('captions the offer to take it with its number and a mana pip', () => {
     const row = plate({ name: KAHEERA, available: true, candidate, offers: [take] });
     const line = row.slice(row.indexOf('companion-line'));
-    expect(line).toContain('<kbd>2</kbd>');
+    expect(line).toContain('<kbd>2</kbd> ');
     expect(line).toContain(`Put ${KAHEERA} into your hand for`);
     expect(line).toContain('data-glyph="3"');
     expect(line).not.toMatch(/for \{3\}/);

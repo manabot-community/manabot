@@ -170,7 +170,7 @@
         <BoardCard id={companionId} name={companion.name} width={compact ? 28 : 44} shape="field" bar="none" offered={companion.candidate} offers={companion.offers} {live} travel={false}
           onactivate={oncompanion} onpreview={oncompanionpreview} />
         <label for={companionId} class="type-caption companion-line">
-          {#if taking}{#if live}<kbd>{taking.number}</kbd>{/if}<ManaText text={offerText(taking.offer)} size={12} />{:else}{declared}{/if}
+          {#if taking}{#if live}<kbd>{taking.number}</kbd>{' '}{/if}<ManaText text={offerText(taking.offer)} size={12} />{:else}{declared}{/if}
         </label>
       {:else}
         <span class="type-caption companion-line" class:history={!companion.available}
