@@ -7043,3 +7043,116 @@ fn turned_face_up_trigger_is_admitted_in_both_layouts() {
         );
     }
 }
+
+#[test]
+fn glimpse_of_nature_keeps_its_source_through_ordering_and_stacking() {
+    use crate::agent::action::ActionSpaceKind;
+
+    let owner = PlayerId(0);
+    let mut game = priority_fixture(&["Glimpse of Nature", "Flamehold Grappler", "Gray Ogre"]);
+    let glimpse = hand_card(&mut game, owner, "Glimpse of Nature");
+    let grappler = hand_card(&mut game, owner, "Flamehold Grappler");
+    let ogre = hand_card(&mut game, owner, "Gray Ogre");
+    let draw = game.state[glimpse].definition_id.0;
+    let copy = game.state[grappler].definition_id.0;
+    game.state
+        .mana_pool_mut(owner)
+        .add(&Mana::parse("2GWURR"), None);
+    game.scenario_refresh_priority().unwrap();
+    let cast = |game: &mut Game, card| {
+        step_offer(
+            game,
+            |a| matches!(a, Action::CastSpell { object, .. } if *object == card),
+        );
+    };
+    let resolve = |game: &mut Game| {
+        for _ in 0..2 {
+            step_offer(game, |a| matches!(a, Action::PassPriority { .. }));
+        }
+    };
+    cast(&mut game, glimpse);
+    resolve(&mut game);
+    cast(&mut game, grappler);
+    resolve(&mut game); // Glimpse draws before Grappler enters.
+    resolve(&mut game);
+    resolve(&mut game); // Grappler sets up its copy.
+
+    let check = |game: &Game, expected: &[(i32, u32)], pending: &[u32]| {
+        let space = game.action_space().unwrap();
+        for viewer in [owner, PlayerId(1)] {
+            let mut wanted = expected.to_vec();
+            if viewer == owner {
+                wanted.extend(pending.iter().map(|&id| (0, id)));
+            }
+            wanted.sort_unstable();
+            for frames in [false, true] {
+                let input = project_for_player(game, viewer, usize::MAX, frames)
+                    .unwrap()
+                    .admit()
+                    .unwrap();
+                let count = if space.player == Some(viewer) {
+                    space.actions.len()
+                } else {
+                    0
+                };
+                assert!(offers(&input).filter_map(|e| e.offered).eq(0..count));
+
+                let visible_hand = input.nodes.iter().filter_map(|node| match &node.data {
+                    NodeData::Object(row) if row.zone == ZoneType::Hand as i32 + 1 => {
+                        node.definition
+                    }
+                    _ => None,
+                });
+                let hand = game.state.zones.zone_objects(ZoneType::Hand, viewer);
+                assert_eq!(visible_hand.count(), hand.len());
+
+                if viewer == owner && !pending.is_empty() {
+                    let choices =
+                        offers(&input).map(|edge| input.nodes[edge.target].definition.unwrap());
+                    assert!(choices.eq(pending.iter().copied()));
+                }
+                let mut effects = input
+                    .nodes
+                    .iter()
+                    .filter_map(|node| match &node.data {
+                        NodeData::Effect(row) => Some((row.stack_depth, node.definition?)),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>();
+                effects.sort_unstable();
+                assert_eq!(effects, wanted, "{viewer:?} frames={frames}");
+            }
+        }
+    };
+    check(&game, &[(0, draw), (0, copy)], &[]);
+    cast(&mut game, ogre);
+    let space = game.action_space().unwrap();
+    assert_eq!(space.kind, ActionSpaceKind::OrderTriggers);
+    let placement = game.state.trigger_placement.as_ref().unwrap();
+    let pending = space
+        .actions
+        .iter()
+        .map(|action| {
+            let Action::ChooseTrigger { trigger_id, .. } = action else {
+                panic!("expected trigger")
+            };
+            let trigger = placement
+                .remaining
+                .iter()
+                .find(|t| t.id == *trigger_id)
+                .unwrap();
+            game.pending_trigger_definition(trigger).0
+        })
+        .collect::<Vec<_>>();
+    assert!(pending == [draw, copy] || pending == [copy, draw]);
+    check(&game, &[(0, draw)], &pending);
+    for first in 0..2 {
+        let mut branch = game.clone();
+        branch.step(first).unwrap();
+        check(
+            &branch,
+            &[(0, draw), (1, pending[1 - first]), (2, pending[first])],
+            &[],
+        );
+    }
+}
