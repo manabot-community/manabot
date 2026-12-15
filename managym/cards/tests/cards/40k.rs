@@ -117,3 +117,29 @@ fn ghyrson_starn_ignores_two_damage() {
     resolve_everything(&mut s);
     assert_eq!(s.game().state.permanents[wurm].as_ref().unwrap().damage, 2);
 }
+
+/// Negative control: Ghyrson is "another source" only for other permanents,
+/// so its own 1 combat damage (shrunk to 1 power) is not answered with 2 more.
+#[test]
+fn ghyrson_starn_ignores_its_own_one_damage() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, until_end_of_turn},
+        play::attack_with,
+    };
+    use managym::{flow::turn::StepKind, state::effect::Modification};
+    let mut s = five_color_setup(&["Ghyrson Starn, Kelermorph"]);
+    let ghyrson = s.force_permanent_on_battlefield(0, "Ghyrson Starn, Kelermorph");
+    until_end_of_turn(
+        &mut s,
+        ghyrson,
+        Modification::SetBasePt {
+            power: Some(1),
+            toughness: Some(1),
+        },
+    );
+    clear_summoning_sickness(&mut s, ghyrson);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ghyrson);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    s.assert_life(1, 19);
+}
