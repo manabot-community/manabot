@@ -1085,7 +1085,10 @@ fn phylactery_lich_state_trigger_retriggers_when_countered() {
     assert!(s.choose_target(trigger));
     s.pass_priority();
     s.pass_priority();
-    assert!(permanent_of(&s, lich).is_some(), "countered trigger spares the Lich for now");
+    assert!(
+        permanent_of(&s, lich).is_some(),
+        "countered trigger spares the Lich for now"
+    );
     settle(&mut s);
     assert!(permanent_of(&s, lich).is_none());
 }

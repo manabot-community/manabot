@@ -868,8 +868,8 @@ mod tests {
     fn heuristic_protection_from_a_player_bars_only_that_players_blockers() {
         use crate::state::game_object::PlayerId;
         let mut nemesis = creature(1, 10, 3, 1);
-        nemesis.protection_from = vec![SourceQuality::Player(PlayerId(20))
-            .wire_label(|seat| seat.0)];
+        nemesis.protection_from =
+            vec![SourceQuality::Player(PlayerId(20)).wire_label(|seat| seat.0)];
         let nemesis = Fighter::new(&nemesis);
         let chosen = creature(2, 20, 2, 2);
         let other = creature(3, 30, 2, 2);

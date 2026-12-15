@@ -623,11 +623,7 @@ fn snuff_out_destroys_a_creature_that_has_a_regeneration_shield() {
     };
     use managym::{
         agent::action::Action,
-        state::{
-            card::ReplacementEffect,
-            effect::Modification,
-            game_object::Target,
-        },
+        state::{card::ReplacementEffect, effect::Modification, game_object::Target},
     };
 
     let mut s = five_color_unfunded_setup(&["Snuff Out", "Gray Ogre"]);

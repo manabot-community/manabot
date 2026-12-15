@@ -540,7 +540,9 @@ fn delney_doubles_triggers_for_a_manifest_by_its_face_down_power() {
     s.force_permanent_on_battlefield(0, "Delney, Streetwise Lookout");
     s.force_permanent_on_battlefield(0, "Weftstalker Ardent");
     cast(&mut s, "Manifest Dread");
-    let [giant, _] = pin_top(&mut s, &["Hill Giant", "Forest"]).try_into().unwrap();
+    let [giant, _] = pin_top(&mut s, &["Hill Giant", "Forest"])
+        .try_into()
+        .unwrap();
     resolve_top(&mut s);
     select_card(&mut s, giant);
     settle(&mut s);

@@ -36,7 +36,9 @@ fn lotho_pays_off_on_the_second_spell_of_the_turn() {
     let life = s.life(0);
     cast_owned(&mut s, "Gray Ogre");
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(0, "Treasure Token").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
     cast_owned(&mut s, "Gray Ogre");
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);

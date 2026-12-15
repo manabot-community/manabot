@@ -620,5 +620,7 @@ fn disciplined_duelist_shield_absorbs_one_bolt_then_dies_to_the_next() {
     assert_eq!(counters_of(&s, duelist, CounterKind::Shield), 0);
     assert_eq!(permanent(&s, duelist).damage, 0);
     bolt(&mut s, duelist);
-    assert!(s.battlefield_permanents_named(0, "Disciplined Duelist").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Disciplined Duelist")
+        .is_empty());
 }

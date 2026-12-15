@@ -3241,9 +3241,7 @@ fn nullhide_ferox_activation_is_an_offer_in_the_opponents_input() {
     for card_frames in [false, true] {
         assert_eq!(activations(&game, card_frames), 0, "opponent has no mana");
     }
-    game.state.players[1]
-        .mana_pool
-        .add(&Mana::parse("2"), None);
+    game.state.players[1].mana_pool.add(&Mana::parse("2"), None);
     game.scenario_refresh_priority().unwrap();
     for card_frames in [false, true] {
         assert_eq!(activations(&game, card_frames), 1, "frames={card_frames}");

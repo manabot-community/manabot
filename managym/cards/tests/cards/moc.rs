@@ -138,7 +138,11 @@ fn goro_goro_and_satoru_dragon_and_haste() {
     attack_with(&mut s, goro);
     s.advance_to_active_step(0, StepKind::Main);
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Dragon Spirit Token").len(), 1);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Dragon Spirit Token")
+            .len(),
+        1
+    );
 }
 
 /// A creature that entered on an earlier turn connecting does not make a Dragon.
@@ -157,5 +161,7 @@ fn goro_goro_and_satoru_ignores_creatures_that_entered_earlier() {
     attack_with(&mut s, veteran);
     s.advance_to_active_step(0, StepKind::Main);
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(0, "Dragon Spirit Token").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Dragon Spirit Token")
+        .is_empty());
 }

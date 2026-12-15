@@ -1003,7 +1003,8 @@ fn goldspan_dragon_attack_treasure_is_sacrificed_to_pay_for_a_resolving_spell() 
     assert!(s.choose_target(Target::StackSpell(bolt_spell)));
     pay_rest(&mut s);
     assert!(
-        s.battlefield_permanents_named(0, "Treasure Token").is_empty(),
+        s.battlefield_permanents_named(0, "Treasure Token")
+            .is_empty(),
         "the Treasure was sacrificed for the {{U}}{{U}}"
     );
     resolve_top(&mut s);

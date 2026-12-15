@@ -630,18 +630,18 @@ impl Game {
         !source.from_ability
             && self.player_effects(player).any(|effect| {
                 matches!(&effect.modification, Modification::GrantStatic(ability)
-                    if matches!(&**ability, StaticAbility::CantBeTargetedBy {
-                        quality,
-                        spells_only: true,
-                        permanents: Some(scope),
-                        ..
-                    } if source.matches(*quality)
-                        && self.permanent_matches_predicate_on_board(
-                            permanent,
-                            scope,
-                            super::statics::Asker::SourceNotKept,
-                            board,
-                        )))
+                if matches!(&**ability, StaticAbility::CantBeTargetedBy {
+                    quality,
+                    spells_only: true,
+                    permanents: Some(scope),
+                    ..
+                } if source.matches(*quality)
+                    && self.permanent_matches_predicate_on_board(
+                        permanent,
+                        scope,
+                        super::statics::Asker::SourceNotKept,
+                        board,
+                    )))
             })
     }
 
