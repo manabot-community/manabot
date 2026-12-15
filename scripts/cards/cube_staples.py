@@ -5,8 +5,10 @@ from collections import Counter
 from datetime import UTC, date, datetime
 import gzip
 import hashlib
+import html
 import json
 from pathlib import Path
+import re
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
@@ -31,22 +33,18 @@ def download(url, receipts):
     with urlopen(request, timeout=60) as response:
         data = response.read()
         receipts.append({"url": url, "sha256": hashlib.sha256(data).hexdigest()})
-        return (
-            gzip.decompress(data)
-            if response.headers.get("Content-Encoding") == "gzip"
-            else data
-        )
+        return gzip.decompress(data) if data.startswith(b"\x1f\x8b") else data
 
 
 def timestamp(ms):
     return datetime.fromtimestamp(ms / 1000, UTC).isoformat(timespec="milliseconds")
 
 
-def cube_history(slug, start):
-    cube_id, _, _ = CUBES[slug]
+def cube_history(identity, start):
+    cube_id, slug, _ = identity
     receipts = []
     cube = json.loads(download(f"{API}/cubeJSON/{cube_id}", receipts))
-    if (cube["id"], cube["shortId"], cube["owner"]["username"]) != CUBES[slug]:
+    if (cube["id"], cube["shortId"], cube["owner"]["username"]) != identity:
         raise ValueError(f"Unexpected cube identity for {slug}")
     logs = []
     query = {"limit": 100, "includeChanges": "true"}
@@ -152,9 +150,199 @@ def replay(snapshot, end):
         yield None, +board
 
 
+MTGO = "https://www.mtgo.com/vintage-cube-cardlist"
+ARENA = "https://magic.wizards.com/en/news/mtg-arena/arena-powered-cube-draft"
+MIRROR = ("4d7736b4-3394-4868-9ad1-92f91a3f75c6", "mtgapc", "lrg123")
+# Effective dates and the captures that document them. The rolling MTGO
+# page sometimes stayed on an older update even after a league opened.
+VINTAGE = [
+    ("2025-04-23", "20250514025533"),
+    ("2025-06-30", "fin"),
+    ("2025-08-20", "20250822005048"),
+    ("2025-10-01", "20251012114635"),
+    ("2025-12-15", "tla"),
+    ("2026-01-28", "20260215023848"),
+    ("2026-03-11", "20260324222839"),
+    ("2026-05-06", "20260506190812"),
+    ("2026-07-01", "20260701231227"),
+    ("2026-08-19", "hob"),
+    ("2026-10-07", "20261008221402"),
+    ("2026-12-09", None),
+]
+POWERED = [
+    ("2025-10-28", "20251023182234"),
+    ("2026-01-06", "20260105195256"),
+    ("2026-02-10", "20260212200137"),
+    ("2026-03-31", "20260402211010"),
+    ("2026-06-02", "20260601214857"),
+    ("2026-09-08", "20260908203656"),
+    ("2026-10-20", "20261021022546"),
+    ("2026-12-08", None),
+]
+
+
+def page(url, stamp, receipts):
+    if stamp:
+        url = f"https://web.archive.org/web/{stamp}id_/{url}"
+    return download(url, receipts).decode().split("__NUXT__")[0]
+
+
+def plain(fragment):
+    return " ".join(html.unescape(re.sub("<[^>]*>", "", fragment)).split())
+
+
+def vintage_tables(source):
+    boards = []
+    changes = {}
+    for table in re.findall(r"<table\b.*?</table>", source, re.S):
+        rows = [
+            [
+                plain(cell)
+                for cell in re.findall(r"<t[hd]\b[^>]*>(.*?)</t[hd]>", row, re.S)
+            ]
+            for row in re.findall(r"<tr\b.*?</tr>", table, re.S)
+        ]
+        header = [cell.lower() for cell in rows[0]]
+        if header in (
+            ["color", "card"],
+            ["color", "card name"],
+            ["cube color id", "card"],
+        ):
+            boards.append([row[1] for row in rows[1:]])
+        elif "in" in header and "out" in header:
+            changes = {
+                key: [row[header.index(key)] for row in rows[1:]]
+                for key in ("in", "out")
+            }
+    return boards, changes
+
+
+def vintage_lists(receipts, gaps):
+    lists = []
+    for at, stamp in VINTAGE:
+        if stamp and stamp.isalpha():
+            source = page(
+                f"https://www.mtgo.com/news/{stamp}-vintage-cube-update", None, receipts
+            )
+        else:
+            source = page(MTGO, stamp, receipts)
+            heading = (
+                date.fromisoformat(at).strftime("Starting %B %d").replace(" 0", " ")
+            )
+            if heading not in plain(source):
+                raise ValueError(f"Expected MTGO {heading}")
+        boards, changes = vintage_tables(source)
+        if not changes or any(len(board) != 540 for board in boards):
+            raise ValueError(f"Incomplete MTGO tables for {at}")
+        if stamp == "hob":
+            # October's Through October 6 table supplies the August list.
+            board = []
+        else:
+            if not boards:
+                raise ValueError(at)
+            board = boards[0]
+        if len(boards) == 2 and lists:
+            prior = lists[-1]
+            if not prior["board"]:
+                prior["board"] = boards[1]
+                prior["list_url"] = receipts[-1]["url"]
+            elif Counter(prior["board"]) != Counter(boards[1]):
+                if at != "2025-10-01" or Counter(boards[1]) != Counter(
+                    lists[-2]["board"]
+                ):
+                    raise ValueError(f"Unexpected preceding list for {at}")
+                gaps.append(
+                    "October 2025 repeats July as its outgoing list. Its swaps match August."
+                )
+        lists.append(
+            dict(
+                at=at,
+                url=receipts[-1]["url"],
+                board=board,
+                changes=changes if lists else {},
+            )
+        )
+    return lists
+
+
+def powered_list(source):
+    # The first three updates put OUT first. Prize packs have a separate table.
+    changes = {}
+    if "Changelog</h" in source:
+        table = source.split("Changelog</h", 1)[1].split("</table>", 1)[0]
+        headers = [plain(h).lower() for h in re.findall("<th>(.*?)</th>", table, re.S)]
+        cells = re.findall(r"<td\b[^>]*>(.*?)</td>", table, re.S)
+        changes = {
+            key: [plain(line) for line in cell.splitlines() if plain(line)]
+            for key, cell in zip(headers, cells, strict=True)
+        }
+        if changes.keys() != {"in", "out"}:
+            raise ValueError("Unexpected Arena changelog")
+    # Some rows lack a link or a trailing break. Retain plain text too.
+    blocks = re.findall(
+        r"<div [^>]*background-image: linear-gradient[^>]*>(.*?)</div>",
+        source.split("</article>", 1)[0],
+        re.S,
+    )
+    board = [
+        name
+        for block in blocks
+        for line in re.split(r"<br\s*/?>|\n", block)
+        if (name := plain(line))
+    ]
+    return board, changes
+
+
+def powered_lists(receipts):
+    lists = []
+    for version, (at, stamp) in enumerate(POWERED, 1):
+        source = page(ARENA, stamp, receipts)
+        board, changes = powered_list(source)
+        expected = {3: 539, 6: 533, 7: 534}.get(version, 540)
+        if (
+            len(board) != expected
+            or (version >= 3 and not changes)
+            or (version >= 6 and f'id="V{version}"' not in source)
+        ):
+            raise ValueError(f"Unexpected Arena {version}.0 list")
+        lists.append(dict(at=at, url=receipts[-1]["url"], board=board, changes=changes))
+    return lists
+
+
+def official_history(name, url, lists, receipts, gaps, start):
+    """Encode successive observed lists as the same reverse deltas as CubeCobra."""
+    events = []
+    board = Counter()
+    for version, row in enumerate(lists, 1):
+        current = Counter(row["board"] + row.get("supplement", []))
+        if not current or "" in current:
+            raise ValueError(f"Missing board or name for {row['at']}")
+        if row["at"] >= start:
+            events.append(
+                dict(
+                    at=row["at"],
+                    version=version,
+                    id=row["url"],
+                    added=sorted((current - board).elements()),
+                    removed=sorted((board - current).elements()),
+                )
+            )
+        board = current
+    return dict(
+        name=name,
+        id=url,
+        receipts=receipts,
+        gaps=gaps,
+        editions=lists,
+        board=sorted(board.elements()),
+        events=events[::-1],
+    )
+
+
 def resolve(entries, cards, end):
     """Resolve printing IDs and list names while scanning the bulk file once."""
     ids, facts, paper = {}, {}, {}
+    aliases = {}
     for card in cards:
         oid = card.get("oracle_id")
         if card["layout"] == "reversible_card":
@@ -163,6 +351,14 @@ def resolve(entries, cards, end):
                 oid = face_ids.pop()
         if not oid:
             continue
+        # The Arena 1.0 mirror names the MKM printing, not the Mystery
+        # Booster playtest card with the same name.
+        if card.get("name") == "Pick Your Poison" and card["set"] == "mkm":
+            ids[card["name"]] = oid
+        if card.get("lang") == "en":
+            for part in [card, *card.get("card_faces", [])]:
+                if part.get("printed_name") in entries:
+                    aliases.setdefault(part["printed_name"], set()).add(oid)
         if card["id"] in entries:
             ids[card["id"]] = oid
         if oid not in facts and card["layout"] != "reversible_card":
@@ -176,12 +372,26 @@ def resolve(entries, cards, end):
             printing = (card["released_at"], card["set"], card["id"])
             if oid not in paper or printing < paper[oid]:
                 paper[oid] = printing
+    deck = {oid: row for oid, row in facts.items() if row["layout"] not in NONDECK}
     names = OracleNames(
-        {oid: row["name"] for oid, row in facts.items()},
-        {oid: row["faces"] for oid, row in facts.items()},
+        {oid: row["name"] for oid, row in deck.items()},
+        {oid: row["faces"] for oid, row in deck.items()},
     )
     for entry in sorted(entries):
-        oid = ids.get(entry) or names.resolve(entry)
+        name = (
+            entry.replace("Ã³", "ó")
+            .replace("Ã»", "û")
+            .replace("Ã\xad", "í")
+            .replace("i\xad", "í")
+        )
+        name = re.sub(r"\s*/+\s*", " // ", name)
+        name = {
+            "Dr. Leonard Bones McCoy": 'Dr. Leonard "Bones" McCoy',
+            "Intrepid Advesary": "Intrepid Adversary",
+        }.get(name, name)
+        oid = ids.get(entry) or names.resolve(name)
+        if not oid and len(aliases.get(entry, [])) == 1:
+            oid = next(iter(aliases[entry]))
         if oid not in facts:
             yield dict(entry=entry, oracle_id=None, reason="unknown_or_ambiguous")
             continue
@@ -208,16 +418,119 @@ def json_lines(rows):
     )
 
 
+def reconcile(lists, ids, gaps):
+    """Retain disputed appearances without treating aliases as extra slots."""
+
+    def index(names):
+        return {ids[n]: n for n in names}
+
+    previous = {}
+    for i, row in enumerate(lists):
+        at = row["at"]
+        board = index(row["board"])
+        changes = row["changes"]
+        adds = index(changes.get("in", []))
+        cuts = index(changes.get("out", []))
+        supplement = {k: n for k, n in adds.items() if k not in board}
+        if "mirror" in row:
+            check = index(row["mirror"])
+            # A mirror alone cannot introduce a card. It can corroborate
+            # retention of an earlier official slot omitted from a short list.
+            for k in check.keys() & previous.keys() - board.keys() - cuts.keys():
+                supplement.setdefault(k, previous[k])
+            disputed = sorted(board[k] for k in board.keys() - check.keys())
+            if disputed:
+                gaps.append(f"{at} listed by Wizards only: {disputed}")
+            if check.keys() - board.keys() - supplement.keys():
+                raise ValueError(f"Unexplained Arena mirror difference at {at}")
+        if supplement:
+            row["supplement"] = sorted(supplement.values())
+            gaps.append(
+                f"{at} {len(row['board'])} listed slots, plus changelog or corroborated carryovers: {row['supplement']}"
+            )
+        board.update(supplement)
+        if changes:
+            absent = sorted(cuts[k] for k in cuts.keys() - previous.keys())
+            if absent:
+                # OUT establishes prior presence, even when the prior list disagrees.
+                prior = lists[i - 1]
+                prior["supplement"] = sorted(prior.get("supplement", []) + absent)
+                gaps.append(
+                    f"{at} outgoing only, included with prior edition: {absent}"
+                )
+            retained = sorted(cuts[k] for k in cuts.keys() & board.keys() - adds.keys())
+            if retained:
+                gaps.append(f"{at} listed despite OUT: {retained}")
+            unlogged = sorted(
+                board[k] for k in board.keys() - previous.keys() - adds.keys()
+            )
+            if unlogged:
+                gaps.append(f"{at} list additions outside changelog: {unlogged}")
+        previous = board
+
+
 def fetch(archive, bulk, start, end):
+    if start < VINTAGE[0][0] or end > "2026-12-14" or start > end:
+        raise ValueError(
+            "Update the dated official captures before extending the window"
+        )
     snapshots = {}
     entries = set()
     for slug in CUBES:
-        snapshot = normalize(*cube_history(slug, start), start)
+        snapshot = normalize(*cube_history(CUBES[slug], start), start)
         for _, board in replay(snapshot, end):
             entries.update(board)
         snapshots[slug] = snapshot
         print(slug, len(snapshot["events"]), "events,", len(snapshot["gaps"]), "gaps")
+    vintage_receipts, arena_receipts, vintage_gaps = [], [], []
+    vintage = vintage_lists(vintage_receipts, vintage_gaps)
+    powered = powered_lists(arena_receipts)
+    mirror = normalize(*cube_history(MIRROR, start), start)
+    for row, cutoff in zip(
+        powered,
+        [
+            "2025-11-15",
+            "2026-01-18",
+            "2026-02-28",
+            "2026-04-15",
+            "2026-06-20",
+            "2026-09-22",
+            "2026-11-05",
+            "2026-12-14",
+        ],
+        strict=True,
+    ):
+        board = next(replay(mirror, cutoff))[1]
+        row["mirror_at"] = cutoff
+        row["mirror"] = sorted(board.elements())
+        entries.update(board)
+    for row in vintage + powered:
+        entries.update(row["board"])
+        for names in row["changes"].values():
+            entries.update(names)
     identities = list(resolve(entries, printings(bulk), end))
+    ids = {r["entry"]: r["oracle_id"] or r["entry"] for r in identities}
+    arena_gaps = [
+        "March 31 update still labels the revised list 3.0. Editions follow event dates."
+    ]
+    reconcile(vintage, ids, vintage_gaps)
+    reconcile(powered, ids, arena_gaps)
+    vintage_gaps.append(
+        "League lists and update articles cannot rule out unannounced edits between captures. June 30 and December 15 use 2025 preview dates."
+    )
+    snapshots["mtgo-vintage"] = official_history(
+        "MTGO Vintage Cube", MTGO, vintage, vintage_receipts, vintage_gaps, start
+    )
+    arena = official_history(
+        "Arena Powered Cube", ARENA, powered, arena_receipts, arena_gaps, start
+    )
+    arena["launch"] = (
+        "https://magic.wizards.com/en/news/mtg-arena/announcing-the-arena-powered-cube"
+    )
+    arena["mirror"] = {
+        k: mirror[k] for k in ("id", "short_id", "owner", "version", "receipts", "gaps")
+    }
+    snapshots["arena-powered"] = arena
     with bulk.open("rb") as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
     sources = dict(
@@ -228,15 +541,30 @@ def fetch(archive, bulk, start, end):
             slug: dict(name=s["name"], id=s["id"], gaps=s["gaps"])
             for slug, s in snapshots.items()
         },
+        excluded_mtgo_variants={
+            "No Holds Barred (510-card event)": {
+                "2025-12": "https://www.mtgo.com/news/no-holds-barred-vintage-cube-2025",
+                "2026-11": "https://www.mtgo.com/news/nhb-vc-26",
+            }
+        },
         excluded_lsv_variants=["PowerLSV", "LSVCubeInit", "LSVRetro"],
     )
     (archive / "snapshots").mkdir(parents=True, exist_ok=True)
     for slug, snapshot in snapshots.items():
-        events = snapshot.pop("events")
-        header = json.dumps(snapshot, ensure_ascii=False, indent=2)
-        lines = ",\n".join(json.dumps(event, separators=(",", ":")) for event in events)
+        # One line per event or edition keeps the large histories diffable.
+        header = {k: v for k, v in snapshot.items() if k not in ("editions", "events")}
+        chunks = [json.dumps(header, ensure_ascii=False, indent=2)[:-2]]
+        for field in ("editions", "events"):
+            if field in snapshot:
+                rows = ",\n".join(
+                    json.dumps(
+                        row, ensure_ascii=field == "events", separators=(",", ":")
+                    )
+                    for row in snapshot[field]
+                )
+                chunks.append(f'  "{field}": [\n{rows}\n  ]')
         (archive / "snapshots" / f"{slug}.json").write_text(
-            header[:-2] + ',\n  "events": [\n' + lines + "\n  ]\n}\n"
+            ",\n".join(chunks) + "\n}\n"
         )
     (archive / "sources.json").write_text(
         json.dumps(sources, ensure_ascii=False, indent=2) + "\n"

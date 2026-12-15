@@ -23,6 +23,41 @@
       "name": "LSVCube",
       "id": "a525ebe1-c9c0-471c-aca3-772f91bf4145",
       "gaps": []
+    },
+    "mtgo-vintage": {
+      "name": "MTGO Vintage Cube",
+      "id": "https://www.mtgo.com/vintage-cube-cardlist",
+      "gaps": [
+        "October 2025 repeats July as its outgoing list. Its swaps match August.",
+        "2025-12-15 list additions outside changelog: [\"Aang's Iceberg\"]",
+        "2026-03-11 list additions outside changelog: ['Dyadrine, Synthesis Amalgam']",
+        "2026-08-19 540 listed slots, plus changelog or corroborated carryovers: ['Knight of the Reliquary']",
+        "2026-08-19 listed despite OUT: ['Brightglass Gearhulk']",
+        "2026-08-19 list additions outside changelog: ['Talon Gates of Madara', \"Thespian's Stage\"]",
+        "League lists and update articles cannot rule out unannounced edits between captures. June 30 and December 15 use 2025 preview dates."
+      ]
+    },
+    "arena-powered": {
+      "name": "Arena Powered Cube",
+      "id": "https://magic.wizards.com/en/news/mtg-arena/arena-powered-cube-draft",
+      "gaps": [
+        "March 31 update still labels the revised list 3.0. Editions follow event dates.",
+        "2026-02-10 listed by Wizards only: ['Rampaging Raptor', 'Seismic Sense']",
+        "2026-02-10 539 listed slots, plus changelog or corroborated carryovers: ['Heartless Act', 'Tragic Trajectory', 'Ulamog, the Ceaseless Hunger']",
+        "2026-02-10 listed despite OUT: ['Rampaging Raptor', 'Seismic Sense']",
+        "2026-03-31 list additions outside changelog: ['Agent Bishop, Man in Black', 'Chatterfang, Squirrel General', 'Clarion Conqueror', 'Cryptbreaker', 'Enduring Curiosity', 'Evolved Sleeper', 'Flitterwing Nuisance', 'Floodpits Drowner', 'Forsaken Miner', 'Glimmer Lens', 'Kitesail Larcenist', 'Kytheon, Hero of Akros', 'Leonardo, Leader in Blue', 'Leonardo, Sewer Samurai', 'Loch Mare', 'Nurturing Pixie', \"Proft's Eidetic Memory\", 'Spyglass Siren', \"Stormchaser's Talent\", 'Sun-Blessed Healer', 'The Legend of Yangchen', 'Thieving Skydiver']",
+        "2026-06-02 outgoing only, included with prior edition: ['Amped Raptor', 'Sundering Titan']",
+        "2026-09-08 533 listed slots, plus changelog or corroborated carryovers: ['Aether Spellbomb', 'Echo of Eons', 'Fall from Favor', 'Recurring Nightmare', 'Time Spiral', 'Treasure Cruise', 'Upheaval']",
+        "2026-10-20 listed by Wizards only: ['Lotus Cobra', 'Molten-Core Maestro']",
+        "2026-10-20 534 listed slots, plus changelog or corroborated carryovers: ['Crucible of Worlds', 'Echo of Eons', 'Flametongue Kavu', \"Lich's Relic\", 'Multiversal Passage', 'Occult Epiphany', 'Sanguine Evangelist', 'Ursine Monstrosity']",
+        "2026-10-20 listed despite OUT: ['Lotus Cobra', 'Molten-Core Maestro']"
+      ]
+    }
+  },
+  "excluded_mtgo_variants": {
+    "No Holds Barred (510-card event)": {
+      "2025-12": "https://www.mtgo.com/news/no-holds-barred-vintage-cube-2025",
+      "2026-11": "https://www.mtgo.com/news/nhb-vc-26"
     }
   },
   "excluded_lsv_variants": [

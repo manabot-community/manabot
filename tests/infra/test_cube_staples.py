@@ -142,3 +142,90 @@ def test_captured_cubes_replay():
     assert {key for key in entries if not identities[key]["oracle_id"]} == {
         "4a8bdef0-c50c-4a30-81bc-507a8289a81b2"
     }
+
+
+def test_official_lists_keep_plain_names_and_exclude_prizes():
+    from scripts.cards.cube_staples import powered_list, vintage_tables
+
+    assert powered_list("""
+    <h3>Changelog</h3><table><th>OUT</th><th>IN</th>
+    <td>Before</td><td>After</td></table>
+    <h3>Prize Pack Changelog</h3><table><td>Prize</td></table>
+    <div style="background-image: linear-gradient(red, white)">
+    <auto-card>One &amp; Two</auto-card>
+    <auto-card>After</auto-card><br>Plain Text<br>
+    </div></article><auto-card>Outside</auto-card>
+    """) == (["One & Two", "After", "Plain Text"], {"out": ["Before"], "in": ["After"]})
+    assert vintage_tables("""
+    <table><tr><th>Color</th><th>Card Name</th></tr>
+    <tr><td>Red</td><td><a>Fire/Ice</a></td></tr></table>
+    <table><tr><td>Color</td><td>In</td><td>Color</td><td>Out</td></tr>
+    <tr><td>Red</td><td>Fire/Ice</td><td>Blue</td><td>Cut</td></tr></table>
+    """) == ([["Fire/Ice"]], {"in": ["Fire/Ice"], "out": ["Cut"]})
+
+
+def test_official_editions_replay_and_cover_logged_changes():
+    identities = {
+        r["entry"]: r["oracle_id"]
+        for r in map(
+            json.loads, (ARCHIVE / "identities.jsonl").read_text().splitlines()
+        )
+    }
+
+    def ids(names):
+        return {identities[n] for n in names}
+
+    assert (
+        identities["Makdee and Itla, Skysnarers"]
+        == identities["Spider-Woman, Stunning Savior"]
+    )
+    assert identities["Life/Death"] == identities["Life // Death"]
+    for slug, count in [("mtgo-vintage", 12), ("arena-powered", 8)]:
+        snapshot = json.loads((ARCHIVE / "snapshots" / f"{slug}.json").read_text())
+        editions = snapshot["editions"]
+        assert len(editions) == count
+        assert [row["at"] for row in editions] == sorted(
+            {row["at"] for row in editions}
+        )
+        boards = [b for _, b in replay(snapshot, "2026-12-14")][::-1]
+        if slug == "arena-powered":
+            assert not boards.pop(0)
+            assert ids(editions[-1]["mirror"]) == ids(editions[-1]["board"])
+        else:
+            assert boards[0].total() == 540
+            assert "Cloud, Midgar Mercenary" not in boards[0]
+            assert "Cloud, Midgar Mercenary" in boards[1]
+        previous = set()
+        for row, board in zip(editions, boards, strict=True):
+            assert board == Counter(row["board"] + row.get("supplement", []))
+            current = ids(board)
+            assert None not in current and len(current) == board.total()
+            assert ids(row["changes"].get("in", [])) <= current
+            assert ids(row["changes"].get("out", [])) <= previous
+            if "mirror" in row:
+                assert len(ids(row["mirror"])) == 540
+                assert ids(row["mirror"]) <= current
+            previous = current
+        assert boards[-1].total() == 540
+
+
+def test_reconcile_supplements_only_corroborated_slots():
+    from scripts.cards.cube_staples import reconcile
+
+    ids = dict(a=1, alias=1, b=2, c=3, d=4, e=5)
+    lists = [
+        dict(at="first", board=["a", "b"], changes={}),
+        dict(
+            at="next",
+            board=["alias"],
+            mirror=["a", "b", "c"],
+            changes={"in": ["a", "c"], "out": ["d"]},
+        ),
+    ]
+    gaps = []
+    reconcile(lists, ids, gaps)
+    assert lists[0]["supplement"] == ["d"]
+    assert lists[1]["supplement"] == ["b", "c"]
+    lists[1]["mirror"].append("e")
+    with pytest.raises(ValueError, match="mirror difference"):
+        reconcile(lists, ids, [])
