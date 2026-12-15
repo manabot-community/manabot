@@ -1607,6 +1607,7 @@ impl Game {
             frequency: DelayedFrequency::Once,
             expiry: DelayedExpiry::Never,
             x: 0,
+            source_transforms: None,
         });
     }
 
@@ -1632,6 +1633,7 @@ impl Game {
             frequency: DelayedFrequency::Once,
             expiry: DelayedExpiry::Never,
             x: 0,
+            source_transforms: None,
         });
     }
 
@@ -1657,6 +1659,7 @@ impl Game {
             frequency: DelayedFrequency::Once,
             expiry: DelayedExpiry::Never,
             x: 0,
+            source_transforms: None,
         });
     }
 
@@ -1681,6 +1684,7 @@ impl Game {
             frequency: DelayedFrequency::Once,
             expiry: DelayedExpiry::Never,
             x: 0,
+            source_transforms: None,
         });
     }
 
@@ -6205,6 +6209,11 @@ impl Game {
                     program,
                     intervening_if.as_deref().cloned(),
                 );
+                // CR 701.28f: count the source's transforms as this is created.
+                let source_transforms = self
+                    .source_permanent_id(frame)
+                    .and_then(|id| self.state.permanents[id].as_ref())
+                    .map(|permanent| permanent.transforms);
                 for event in events {
                     self.add_delayed_trigger(DelayedTrigger {
                         departed: None,
@@ -6216,6 +6225,7 @@ impl Game {
                         frequency: *frequency,
                         expiry: *expiry,
                         x,
+                        source_transforms,
                     });
                 }
                 None
@@ -6507,6 +6517,7 @@ impl Game {
                         frequency: DelayedFrequency::Once,
                         expiry: DelayedExpiry::Never,
                         x: 0,
+                        source_transforms: None,
                     });
                 }
                 let binding = if bent {
@@ -6805,6 +6816,7 @@ impl Game {
             frequency: DelayedFrequency::EachMatch,
             expiry: DelayedExpiry::Never,
             x: 0,
+            source_transforms: None,
         });
     }
 

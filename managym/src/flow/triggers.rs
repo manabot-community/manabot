@@ -3049,6 +3049,10 @@ impl Game {
             spell.or(context),
         );
         pending.departed = trigger.departed.clone();
+        if let (Some(transforms), Some(lki)) = (trigger.source_transforms, &mut pending.source_lki)
+        {
+            Arc::make_mut(lki).transforms = transforms;
+        }
         pending.player = player;
         pending.remembered = trigger.remembered.clone();
         pending.x = trigger.x;

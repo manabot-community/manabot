@@ -148,6 +148,8 @@ pub enum CounterKind {
     Coin,
     /// No rules meaning of its own; Phylactery Lich watches for it.
     Phylactery,
+    /// No rules meaning of its own; Treasure Map counts it.
+    Landmark,
 }
 
 impl CounterKind {
@@ -217,6 +219,7 @@ impl CounterKind {
             CounterKind::Incarnation => "incarnation",
             CounterKind::Coin => "coin",
             CounterKind::Phylactery => "phylactery",
+            CounterKind::Landmark => "landmark",
         }
     }
 
@@ -255,7 +258,7 @@ impl CounterKind {
             .find(|kind| kind.keyword() == Some(keyword))
     }
 
-    pub const ALL: [CounterKind; 63] = [
+    pub const ALL: [CounterKind; 64] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -319,6 +322,7 @@ impl CounterKind {
         CounterKind::Incarnation,
         CounterKind::Coin,
         CounterKind::Phylactery,
+        CounterKind::Landmark,
     ];
 }
 

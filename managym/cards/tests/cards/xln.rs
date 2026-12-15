@@ -846,3 +846,33 @@ fn heartless_pillage_raid_makes_a_treasure_when_the_opponent_discards_fewer_than
         assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
     }
 }
+
+/// Treasure Map: each activation scries 1 and adds a landmark counter; the
+/// third removes them, transforms it and makes three Treasures (XMage
+/// `TreasureCoveTest`).
+#[test]
+fn treasure_map_transforms_on_the_third_landmark_into_treasure_cove() {
+    use crate::support::{
+        inspect::{card_of, counters_of},
+        game::five_color_setup,
+        play::{activate, resolve_top, settle},
+    };
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+    let mut s = five_color_setup(&["Treasure Map", "Forest"]);
+    let map = s.force_permanent_on_battlefield(0, "Treasure Map");
+    let card = card_of(&s, map);
+    for round in 1..=3 {
+        s.set_player_mana_pool(0, "1");
+        activate(&mut s, map, 0);
+        resolve_top(&mut s);
+        settle(&mut s);
+        if round < 3 {
+            assert_eq!(counters_of(&s, map, CounterKind::Landmark), round);
+            s.advance_to_active_step(1, StepKind::Main);
+            s.advance_to_active_step(0, StepKind::Main);
+        }
+    }
+    assert_eq!(s.game().state[card].name, "Treasure Cove");
+    assert_eq!(counters_of(&s, map, CounterKind::Landmark), 0);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 3);
+}

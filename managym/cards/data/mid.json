@@ -284,6 +284,33 @@
     "text_box": "As an additional cost to cast this spell, sacrifice a creature or pay {3}{B}.\nExile target creature or planeswalker."
   },
   {
+    "key": "mid.ecstatic_awakener",
+    "scryfall_id": "abd587d8-2f71-4b3c-960a-d362133e967b",
+    "name": "Ecstatic Awakener",
+    "mana_cost": "{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Sacrifice", "predicate": {"card_type": "Creature"}, "another": true}],
+        "mana_cost": "{2}{B}",
+        "restrictions": {"once_each_turn": true},
+        "effects": [{"effect": "DrawCards", "count": 1}, {"effect": "Transform", "what": "This"}]
+      }
+    ],
+    "text_box": "{2}{B}, Sacrifice another creature: Draw a card, then transform this creature. Activate only once each turn.",
+    "back_face": {
+      "name": "Awoken Demon",
+      "color_override": ["Black"],
+      "types": ["Creature"],
+      "subtypes": ["Demon"],
+      "power": 4,
+      "toughness": 4
+    }
+  },
+  {
     "key": "mid.haunted_ridge",
     "scryfall_id": "b200e822-be36-4e59-bd0e-9d0188a68df8",
     "name": "Haunted Ridge",

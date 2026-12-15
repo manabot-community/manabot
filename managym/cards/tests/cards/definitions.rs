@@ -2944,6 +2944,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
         6,
         &[
             "Aang, at the Crossroads",
+            "Archangel Avacyn",
             "Firion, Wild Rose Warrior",
             "The Eagles Are Coming!",
         ],
