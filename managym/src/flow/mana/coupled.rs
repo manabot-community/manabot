@@ -237,17 +237,12 @@ impl<'a> CoupledPayment<'a> {
                             .decisions()
                             .any(|decision| upfront_mutates(game, profile, help, decision))
                 });
-        let activation_mutates = profile.activation_mutates(scan.activation_facts, help);
-        debug_assert_eq!(
-            activation_mutates,
-            any_activation_mutates(&scan.sources, profile, help)
-        );
+        let coupled = Self::activations_coupled(game, player, profile, help, scan);
         if !(ordered_taps
             || graveyard.is_some()
             || tapped_return.is_some()
             || help.delve.is_some() && profile.stateful_delve()
-            || activation_mutates
-            || game.life_to_mana_permission(player).is_some())
+            || coupled)
         {
             return None;
         }
@@ -261,6 +256,21 @@ impl<'a> CoupledPayment<'a> {
             graveyard,
             tapped_return,
         }))
+    }
+
+    pub(super) fn activations_coupled(
+        game: &Game,
+        player: PlayerId,
+        profile: BoardArithmeticProfile,
+        help: Help,
+        scan: &ScannedSources,
+    ) -> bool {
+        let activation_mutates = profile.activation_mutates(scan.activation_facts, help);
+        debug_assert_eq!(
+            activation_mutates,
+            any_activation_mutates(&scan.sources, profile, help)
+        );
+        activation_mutates || game.life_to_mana_permission(player).is_some()
     }
 
     pub(super) fn can_pay_life_to_add_mana(&self, obligations: &[Obligation]) -> bool {
@@ -522,7 +532,7 @@ fn upfront_mutates(
             || activation.source_departure.is_some()
                 && game.supplies_payment_rules(source.object, &game.layer_view(*permanent)),
         read_source: activation.source_departure.is_some()
-            && game.with_layer_board(|board| game.mana_output_reads(board, *player, *permanent)),
+            && game.with_layer_board(|board| game.mana_departure_reads(board, *player, *permanent)),
         ..Default::default()
     };
     profile.activation_mutates(facts, help)

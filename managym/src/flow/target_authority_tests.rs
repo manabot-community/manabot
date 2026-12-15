@@ -801,6 +801,42 @@ fn simultaneous_trigger_orders_have_distinct_rules_outcomes() {
 }
 
 #[test]
+fn spell_availability_tracks_protection_and_remaining_target_domains() {
+    use crate::state::ability::TargetClauseRef;
+    let mut game = main_phase_game(&[("Gray Ogre", 40)], 715);
+    let player = PlayerId(1);
+    let spell = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
+    let ogre = game
+        .scenario_force_battlefield(PlayerId(0), "Gray Ogre", true)
+        .unwrap();
+    let available = |game: &Game, spec: TargetSpec| {
+        game.spell_targets_available(
+            player,
+            spell,
+            &Default::default(),
+            &[TargetClauseRef::inferred(&spec)],
+        )
+    };
+    assert!(available(&game, TargetSpec::creature()));
+    grant_hexproof(&mut game, ogre);
+    assert!(!available(&game, TargetSpec::creature()));
+    assert!(available(&game, TargetSpec::any_target()));
+    assert!(!available(&game, TargetSpec::spell()));
+    assert!(!available(&game, TargetSpec::creature_or_spell()));
+    let own = game
+        .scenario_force_battlefield(PlayerId(1), "Gray Ogre", true)
+        .unwrap();
+    grant_hexproof(&mut game, own);
+    assert!(available(&game, TargetSpec::creature_you_control()));
+    grant_keyword(&mut game, own, Keyword::Shroud);
+    assert!(!available(&game, TargetSpec::creature()));
+    let other = game.state.zones.zone_objects(ZoneType::Hand, PlayerId(0))[0];
+    game.announce_spell_on_stack(PlayerId(0), other, Default::default())
+        .unwrap();
+    assert!(available(&game, TargetSpec::creature_or_spell()));
+}
+
+#[test]
 fn audit_spell_or_permanent_must_respect_opponents_hexproof() {
     let (mut game, _, _, permanent, _) = fixture();
     let Target::Permanent(id) = permanent else {

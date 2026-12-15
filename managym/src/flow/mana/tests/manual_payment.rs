@@ -2735,6 +2735,48 @@ fn mana_activation_use_step_and_stack_invalidate_sources_at_equal_revisions() {
 }
 
 #[test]
+fn priority_spends_only_unreserved_fixed_mana_and_keeps_life_options() {
+    let player = PlayerId(0);
+    let mut game = payment_game(490, [("Mountain", 40)]);
+    game.keep_opening_hands();
+    let land = game
+        .scenario_force_battlefield(player, "Mountain", true)
+        .unwrap();
+    let pool = Mana::parse("U");
+    let payable = |cost, reserved_tap| {
+        game.payable_with_help(
+            player,
+            &pool,
+            &ManaCost::parse(cost),
+            crate::flow::payment::CostPermissionContext::default().with_reserved_tap(reserved_tap),
+        )
+    };
+    assert!(payable("UR", None));
+    assert!(!payable("UR", Some(land)));
+    assert!(!payable("UB", None));
+    assert!(payable("{U}{B/P}", None));
+
+    for (costs, expected) in [
+        (vec![], true),
+        (vec![PaymentCost::source(How::Tapped)], false),
+    ] {
+        let ability = EffectiveActivation::printed(
+            0,
+            ActivatedAbilityDefinition {
+                costs,
+                mana_cost: ManaCost::parse("R"),
+                ..Default::default()
+            },
+        );
+        let operation = Operation::activation(ActivationSource::Permanent(land), 0, &ability, 0);
+        assert_eq!(
+            game.can_pay_announced_activation(player, &ability.mana_cost, &operation),
+            expected
+        );
+    }
+}
+
+#[test]
 fn tap_ceiling_rejects_a_shortfall_before_indexing_and_keeps_the_boundary_payable() {
     let player = PlayerId(0);
     let mut game = payment_game(490, [("Mountain", 39), ("Gray Ogre", 1)]);

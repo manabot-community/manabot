@@ -235,10 +235,10 @@ are in the [README](../README.md#contracts-the-code-enforces).
    collation; `mod.rs` owns the card axis and shared rule, `limited.rs`
    provides `CardPool`, `Limited` and `LimitedBuild`, `constructed.rs` provides
    `Constructed`, and `collation.rs` provides `BoosterCollation`
-6. **`src/crucible/`**: Isolated internal (`#[doc(hidden)]`) headless 1v1
-   Crucible Fight setup and result reader over `Env`, backed by the pinned
-   250-card pool (`examples/crucible_fight.rs`; see
-   [the Crucible guide](src/crucible/README.md))
+6. **`src/pitfight/`**: Isolated internal (`#[doc(hidden)]`) headless 1v1
+   Pitfight setup and result reader over `Env`, backed by the pinned
+   250-card Crucible pool (`examples/pitfight.rs`; see
+   [the Pitfight guide](src/pitfight/README.md))
 7. **`src/infra/`**: Logging and profiler infrastructure
 8. **`src/extension.rs`** (root `Cargo.toml`): the `managym` crate (`cdylib` +
    `rlib`), binaries, examples and integration tests that re-export `managym-engine`
@@ -1539,8 +1539,13 @@ ability goes on the stack even if paying mana ends the effect that granted
 it or shifts its index on the permanent. Card activations also check that
 the card remains in its activation zone.
 
-For Boolean affordability on independent boards, the engine builds an
-index of equivalent single-unit taps. One permanent has one unit of capacity,
+For a single mana cost without reservations, help taps or life substitution
+on an independent board, the engine first checks the pool and the scanned
+total from untapped fixed sources (CR 601.2g–h). If they fall short, only
+an allowed mana ability can make up the difference.
+
+For other independent affordability checks, the engine builds an index
+of equivalent single-unit taps. One permanent has one unit of capacity,
 whether it can make several colors or can tap for convoke, improvise or
 waterbend instead. Pooled units and tap classes are matched to the owed pips,
 including hybrid colors and restrictions on what each unit can pay. When
@@ -1657,12 +1662,12 @@ immutable entries, source lists, output alternatives and tap-candidate lists.
 Reservations detach source lists on writes. Debug builds recompute every hit.
 The cache stays outside hashes and observations.
 
-A cached board profile identifies payments where one step can change a later
-cost or mana output. For those payments, `PaymentModel` tries activations,
-taps, Delve exiles and choices on game forks. Once the player has chosen
-the objects for an activation, the fork tries to pay its fee from its own
-mana pool before scanning sources. The fork can finish with the pure solver
-once its remaining sources suffice.
+A cached board profile identifies when a payment step can change a later
+cost, what mana an ability produces, or whether it can activate. In those
+cases, `PaymentModel` tries activations, taps, Delve exiles and choices on
+game forks. Once the player has chosen the objects for an activation, the
+fork tries to pay its fee from its own mana pool before scanning sources.
+The fork can finish with the pure solver once its remaining sources suffice.
 The search remembers failed payment states within the query. Its key includes the
 remaining obligations, board resources and continuation. Each branch tests
 one representative of interchangeable sources or graveyard cards. The
@@ -1705,6 +1710,23 @@ the remaining tap classes against the spell’s cost. Interchangeable Druids
 share the answer. If another mana ability needs a creature with hexproof,
 tapping the last untapped Druid can disable it. The engine then checks each
 activation on its own game fork.
+
+Bleachbone Verge can tap for white if you control a Plains or Swamp. With
+a Swamp in play, you can pay `{W}{C}{C}` by sacrificing Crystal Vein for
+`{C}{C}` and tapping the Verge in either order. The pure solver handles this.
+Without the Swamp, suppose a continuous effect makes Crystal Vein your only
+Plains. The engine now checks both orders on game forks and offers only the
+Verge first.
+
+The engine checks which departures can change what a mana ability produces
+or whether it can be activated, both initially and when resuming
+`Decision::ManaUpfront`. Cascading Cataracts still offers the same color
+combinations when a land leaves. For conditions that count permanents you
+control, the engine checks types, subtypes, supertypes and colors after
+applying layers, and can combine these counts with a check for whether the
+source entered this turn. A sacrifice requires exact search if the permanent
+matches a count or supplies payment rules, or if the engine cannot narrow down
+a condition such as Fanatic of Rhonas's power check.
 
 For example, at 4 life with Tarnished Citadel, The Great Henge and a damage
 replacement that adds life gained this turn, only Citadel first lets the payer

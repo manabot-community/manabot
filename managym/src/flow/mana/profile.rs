@@ -5,6 +5,7 @@ use crate::flow::history_reads::HistoryReads;
 use crate::flow::layers::{mana_ability_read_set, ReadSet, StateReads};
 use crate::state::card::{DamageTransform, Keyword, Keywords, StaticAbility};
 use crate::state::{
+    ability::Condition,
     cost_modification::{ActivatedKind, CostChange, CostSubject},
     effect::Modification,
     predicate::CardPredicate,
@@ -20,7 +21,7 @@ pub(in crate::flow) struct BoardArithmeticProfile {
     /// scope, ability inheritance, or mana-ability cost modifier).
     pub(super) dynamic_writes_non_pt: bool,
     stateful_abilities: bool,
-    /// A mana ability reads more of the board than [`OutputRead`] names.
+    /// We cannot tell which departures affect at least one mana ability.
     untracked_abilities: bool,
     damage_replacements: bool,
     life_replacements: bool,
@@ -79,15 +80,7 @@ impl BoardArithmeticProfile {
             profile.reads_keywords |= reads.reads_keywords();
         }
         for ability in &view.activated_abilities {
-            if let Some(reads) = mana_ability_read_set(ability) {
-                let reads_board = ability_reads_board(ability);
-                profile.stateful_abilities |= reads_board;
-                profile.untracked_abilities |= reads_board
-                    && output_read(ability).is_none()
-                    && !output_reads_only_paid_cost(ability);
-                profile.reads_keywords |= reads.reads_keywords();
-                profile.reads.merge(reads.state);
-            }
+            profile.add_activation(ability);
         }
         for ability in &view.static_abilities {
             profile.add_static(ability);
@@ -96,6 +89,18 @@ impl BoardArithmeticProfile {
             profile.add_replacement(replacement);
         }
         profile
+    }
+
+    fn add_activation(&mut self, ability: &ActivatedAbilityDefinition) {
+        let Some(reads) = mana_ability_read_set(ability) else {
+            return;
+        };
+        if ability_reads_board(ability) {
+            self.stateful_abilities = true;
+            self.untracked_abilities |= departure_reads(ability).is_none();
+        }
+        self.reads_keywords |= reads.reads_keywords();
+        self.reads.merge(reads.state);
     }
 
     pub(in crate::flow) fn add_static(&mut self, ability: &StaticAbility) {
@@ -585,7 +590,7 @@ pub(super) struct ActivationFacts {
     pub(super) sacrifices: bool,
     pub(super) chosen_exile: bool,
     pub(super) rule_source: bool,
-    /// Another mana ability's output may read the departing source.
+    /// Another mana ability's output or activation condition may read the departing source.
     pub(super) read_source: bool,
     pub(super) unverified_suffix: bool,
     pub(super) reads: bool,
@@ -613,42 +618,97 @@ impl ActivationFacts {
 }
 
 /// Read the original definition before dynamic output is priced on this board.
-pub(super) fn ability_reads_board(ability: &ActivatedAbilityDefinition) -> bool {
+fn ability_reads_board(ability: &ActivatedAbilityDefinition) -> bool {
     ability.has_dynamic_mana_output()
         || ability.restrictions.condition.is_some()
-        || ability.tap_cost().is_some()
+        || cost_reads_board(ability)
+}
+
+fn cost_reads_board(ability: &ActivatedAbilityDefinition) -> bool {
+    ability.tap_cost().is_some()
         || ability.sacrifice().is_some()
         || !ability.cost_modifications.is_empty()
 }
 
-/// The permanents whose types or colors set a mana ability's output.
-struct OutputRead<'a> {
+/// A controlled permanent whose departure may change output or availability.
+struct DepartureRead<'a> {
     predicate: &'a CardPredicate,
-    /// Only their colors matter, so a colorless one doesn't.
-    colors: bool,
+    /// Only its colors matter, so a colorless permanent doesn't count.
+    colors_only: bool,
 }
 
-/// What sets the output of `ability`, when it reads nothing else: "any type that
-/// a land you control could produce", "any color among permanents you control".
-fn output_read(ability: &ActivatedAbilityDefinition) -> Option<OutputRead<'_>> {
+/// An empty set means no departure matters. None means we need exact search.
+fn departure_reads(
+    ability: &ActivatedAbilityDefinition,
+) -> Option<SmallVec<[DepartureRead<'_>; 2]>> {
     let (output, []) = ability.mana_parts()? else {
         return None;
     };
-    let (predicate, colors) = match output {
+    if cost_reads_board(ability) {
+        return None;
+    }
+
+    let mut reads = SmallVec::new();
+    match output {
         Effect::AddManaPerColor { predicate }
         | Effect::AddManaOfType {
             of: ManaTypeSource::ColorsAmong(predicate),
-        } => (predicate, true),
+        } => reads.push(DepartureRead {
+            predicate,
+            colors_only: true,
+        }),
         Effect::AddManaOfType {
             of: ManaTypeSource::CouldProduce(predicate),
-        } => (predicate, false),
-        _ => return None,
-    };
-    let output_alone = ability.restrictions.condition.is_none()
-        && ability.tap_cost().is_none()
-        && ability.sacrifice().is_none()
-        && ability.cost_modifications.is_empty();
-    (output_alone && reads_only_types(predicate)).then_some(OutputRead { predicate, colors })
+        } => reads.push(DepartureRead {
+            predicate,
+            colors_only: false,
+        }),
+        // A fixed combination needs its choices expanded, but reads no permanents.
+        Effect::AddManaCombination {
+            amount: EffectValue::Fixed(_),
+            ..
+        } => {}
+        // Food Chain reads only the mana value of its own paid cost.
+        Effect::AddOneColorManaValue { amount, .. } if value_reads_only_paid_mana_value(amount) => {
+        }
+        _ if ability.has_dynamic_mana_output() => return None,
+        _ => {}
+    }
+    if let Some(condition) = &ability.restrictions.condition {
+        add_condition_reads(condition, &mut reads)?;
+    }
+    reads
+        .iter()
+        .all(|read| reads_only_types(read.predicate))
+        .then_some(reads)
+}
+
+/// A count can change only if a match leaves, regardless of threshold or polarity.
+fn add_condition_reads<'a>(
+    condition: &'a Condition,
+    reads: &mut SmallVec<[DepartureRead<'a>; 2]>,
+) -> Option<()> {
+    match condition {
+        // Entry time cannot change during payment. The model tracks source presence.
+        Condition::SourceMatches(predicate) => (*predicate
+            == CardPredicate {
+                entered_this_turn: true,
+                ..Default::default()
+            })
+        .then_some(()),
+        Condition::AnyOf(children) | Condition::AllOf(children) => children
+            .iter()
+            .try_for_each(|child| add_condition_reads(child, reads)),
+        Condition::Not(child) => add_condition_reads(child, reads),
+        _ => {
+            let (predicate, _) = condition.control_count_threshold()?;
+            reads.push(DepartureRead {
+                predicate,
+                colors_only: false,
+            });
+            Some(())
+        }
+    }
 }
 
 fn value_reads_only_paid_mana_value(value: &EffectValue) -> bool {
@@ -666,19 +726,6 @@ fn value_reads_only_paid_mana_value(value: &EffectValue) -> bool {
     }
 }
 
-/// A mana output that reads only the mana value of its own paid cost (such as
-/// Food Chain) does not depend on unrelated permanents leaving the battlefield.
-fn output_reads_only_paid_cost(ability: &ActivatedAbilityDefinition) -> bool {
-    let Some((Effect::AddOneColorManaValue { amount, .. }, [])) = ability.mana_parts() else {
-        return false;
-    };
-    ability.restrictions.condition.is_none()
-        && ability.tap_cost().is_none()
-        && ability.sacrifice().is_none()
-        && ability.cost_modifications.is_empty()
-        && value_reads_only_paid_mana_value(amount)
-}
-
 /// No tap or sacrifice during payment changes which permanents these match.
 fn reads_only_types(predicate: &CardPredicate) -> bool {
     fn strip_supertype(predicate: &mut CardPredicate) {
@@ -686,6 +733,9 @@ fn reads_only_types(predicate: &CardPredicate) -> bool {
         for child in predicate.any_of.iter_mut().chain(&mut predicate.none_of) {
             strip_supertype(child);
         }
+    }
+    if predicate.only_types_subtypes_and_colors() {
+        return true;
     }
     let mut stripped = predicate.clone();
     strip_supertype(&mut stripped);
@@ -708,9 +758,8 @@ fn static_scope_reads_only_types(scope: &crate::state::card::StaticScope) -> boo
 }
 
 impl Game {
-    /// Whether the output of a mana ability `player` could activate reads
-    /// `permanent`, so its departure can change that output.
-    pub(super) fn mana_output_reads(
+    /// Could losing this permanent change a mana ability's output or availability?
+    pub(super) fn mana_departure_reads(
         &self,
         board: &LayerBoard,
         player: PlayerId,
@@ -722,9 +771,10 @@ impl Game {
                     .view(reader)
                     .activated_abilities
                     .iter()
-                    .filter_map(|ability| output_read(ability))
+                    .filter_map(|ability| departure_reads(ability))
+                    .flatten()
                     .any(|read| {
-                        !(read.colors && board.view(permanent).colors.is_empty())
+                        !(read.colors_only && board.view(permanent).colors.is_empty())
                             && self.permanent_matches_predicate_on_board(
                                 permanent,
                                 read.predicate,
@@ -751,6 +801,65 @@ impl Game {
                 .iter()
                 .any(|effect| effect.source_object == Some(object))
     }
+}
+
+#[cfg(test)]
+#[test]
+fn mana_departure_profile_distinguishes_stable_conditions_and_fixed_combinations() {
+    let pack = default_content_pack();
+    for (name, untracked) in [
+        ("Bleachbone Verge", false),
+        ("Dark Fortress", false),
+        ("Mox Jasper", false),
+        ("Baxter Building", false),
+        ("Cascading Cataracts", false),
+        ("Fanatic of Rhonas", true),
+        ("Lys Alana Dignitary", true),
+    ] {
+        let card = pack.definition(pack.definition_id(name).unwrap()).unwrap();
+        let mut profile = BoardArithmeticProfile::default();
+        for ability in &card.printed.activated_abilities {
+            profile.add_activation(ability);
+        }
+        assert!(profile.stateful_abilities, "{name}");
+        assert_eq!(profile.untracked_abilities, untracked, "{name}");
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn mana_departure_reads_include_both_output_and_condition() {
+    let lands = CardPredicate::land();
+    let creatures = CardPredicate::creature();
+    let count = ObjectSelector::each_you_control(creatures.clone()).count();
+    let mut ability = ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::source(How::Tapped)],
+        effects: vec![Effect::AddManaOfType {
+            of: ManaTypeSource::CouldProduce(Box::new(lands.clone())),
+        }]
+        .into(),
+        ..Default::default()
+    };
+    ability.restrictions.condition = Some(Box::new(Condition::AllOf(vec![Condition::Not(
+        Box::new(Condition::at_least(count.clone(), 2)),
+    )])));
+    {
+        let reads = departure_reads(&ability).unwrap();
+        assert_eq!(reads.len(), 2);
+        for predicate in [&lands, &creatures] {
+            assert!(reads
+                .iter()
+                .any(|read| !read.colors_only && read.predicate == predicate));
+        }
+    }
+
+    ability.effects = vec![Effect::AddManaCombination {
+        amount: count,
+        colors: [Color::Green, Color::White].into(),
+        restriction: None,
+    }]
+    .into();
+    assert!(departure_reads(&ability).is_none());
 }
 
 /// A life-cost mana ability is only worth probing when a static reads life.
@@ -889,7 +998,6 @@ fn catalog_payment_rules_report_graveyard_and_exile_reads() {
 #[cfg(test)]
 #[test]
 fn unconditional_type_and_color_statics_do_not_couple_unrelated_sacrifices() {
-    use crate::state::ability::Condition;
     use crate::state::card::{StaticContinuous, StaticScope};
     use crate::state::cost_modification::CostModification;
     use crate::state::predicate::CardPredicate;

@@ -515,18 +515,44 @@ impl Game {
     ) -> bool {
         let clause = requirements[index];
         let min = context.minimum(clause);
-        min == 0
-            || (self.target_limit(context, clause).0 >= min
-                && self.clause_candidates(
-                    context,
-                    requirements,
-                    &TargetAnnouncement {
-                        clause: index,
-                        ..TargetAnnouncement::default()
-                    },
-                    true,
-                    |targets| targets.nth(min - 1).is_some(),
-                ))
+        if min == 0 {
+            return true;
+        }
+        if self.target_limit(context, clause).0 < min {
+            return false;
+        }
+        // With one required target and no other clauses there is no partner,
+        // later relation or previous selection to check (CR 601.2c).
+        if requirements.len() == 1
+            && min == 1
+            && !clause.another()
+            && clause.relation().is_none()
+            && clause.together().is_none()
+            && clause.total_mana_value_at_most().is_none()
+            && clause.max_mana_value().is_none()
+            && clause.exact_mana_value().is_none()
+        {
+            if let TargetProducer::Spell { object, cast } = context.producer {
+                if let Some(available) = self.simple_spell_target_available(
+                    context.controller,
+                    object,
+                    cast.spell(&self.state[object]),
+                    clause.spec,
+                ) {
+                    return available;
+                }
+            }
+        }
+        self.clause_candidates(
+            context,
+            requirements,
+            &TargetAnnouncement {
+                clause: index,
+                ..TargetAnnouncement::default()
+            },
+            true,
+            |targets| targets.nth(min - 1).is_some(),
+        )
     }
 
     pub(super) fn spell_targets_available(

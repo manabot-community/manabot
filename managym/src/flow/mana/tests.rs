@@ -1104,6 +1104,32 @@ fn fixed_bundles_pay_in_source_order_and_modal_bundles_keep_one_tap() {
 }
 
 #[test]
+fn payment_query_combines_fixed_mana_and_only_searches_for_missing_colors() {
+    let mut tapped = source(1, Some("U"), vec![]);
+    tapped.untapped = false;
+    let scan = super::ScannedSources::new(
+        vec![
+            source(0, Some("GG"), vec![]),
+            tapped,
+            source(2, None, vec![tapping_ability(vec![Mana::parse("U")])]),
+        ],
+        None,
+    );
+    let model = PaymentModel {
+        scan: Some(&scan),
+        sources: scan.sources.clone(),
+        ..forests(0)
+    };
+    let pool = Mana::parse("R");
+    assert!(model.payable(PaymentQuery::new(&pool, &[pay("RGG")])));
+    assert!(scan.supply.get().is_none());
+    let owed = [pay("RU")];
+    assert!(!model.payable(PaymentQuery::new(&pool, &owed).with_policy(SourcePolicy::FixedOnly)));
+    assert!(scan.fixed_supply.get().is_none());
+    assert!(model.payable(PaymentQuery::new(&pool, &owed)));
+}
+
+#[test]
 fn payment_query_prices_pending_output_after_its_fee() {
     let cache = std::cell::RefCell::new(super::PaymentCache::default());
     let scan = super::ScannedSources::new(Vec::new(), None);
@@ -1223,7 +1249,8 @@ fn priority_pass_and_exact_fork_reuse_unreserved_supply() {
     );
     game.keep_opening_hands();
     let player = game.state.priority.holder;
-    game.scenario_force_battlefield(player, "Mountain", true)
+    let mountain = game
+        .scenario_force_battlefield(player, "Mountain", true)
         .unwrap();
     game.scenario_refresh_priority().unwrap();
     let sources = game.payment_model(player, None).sources;
@@ -1231,7 +1258,12 @@ fn priority_pass_and_exact_fork_reuse_unreserved_supply() {
         game.payment_model(player, None)
             .payable(PaymentQuery::new(&Mana::default(), &[pay(cost)]))
     };
+    assert!(query(&game, "R"));
     assert!(!query(&game, "U"));
+    assert!(game.shared_payment_sources(player).supply.get().is_none());
+    assert!(!game
+        .payment_model(player, None)
+        .payable(PaymentQuery::new(&Mana::default(), &[pay("R")]).reserving_tap(mountain)));
     let supply = game.shared_payment_sources(player).supply.get().unwrap() as *const _;
     let pass = game
         .action_space()

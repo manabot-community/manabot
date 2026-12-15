@@ -93,8 +93,9 @@ impl Game {
     }
 
     fn can_name_object(&self, object: ObjectId, viewer: PlayerId) -> bool {
-        // A departed battlefield object keeps its exact public appearance in LKI.
-        self.object_lki(object).is_some() || self.visible_reference(object, viewer).object.is_some()
+        self.object_lki(object).is_some()
+            || self.visible_reference(object, viewer).object.is_some()
+            || self.public_spell_lki(object).is_some()
     }
 
     fn named_object(
@@ -148,12 +149,7 @@ impl Game {
         labels: &mut PresentationLabels,
     ) -> Option<StackRenderId> {
         if self.spell_on_stack(object).is_none() {
-            self.state.spell_lki.get(&object)?;
-            // Spell LKI has no stack alias. A departed face-down spell's
-            // fallback identity would expose the card's own public ID.
-            if self.observed_face_down(object) {
-                return None;
-            }
+            self.public_spell_lki(object)?;
         }
         let stack = StackRenderId(self.object_event_ref(object)?.entity.0.into());
         let (name, key) = self.object_label(object);

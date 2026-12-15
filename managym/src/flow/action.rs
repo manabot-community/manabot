@@ -33,7 +33,7 @@ use crate::{
         ability::{Effect, EffectValue, PaymentCost},
         card::{
             ActivationZone, AdditionalCost, AlternativeCost, EffectiveActivation,
-            PrintedCharacteristics, SpellProfile,
+            PrintedCharacteristics, SpellProfile, StaticAbility,
         },
         game_object::{CardId, ObjectId, PermanentId, PlayerId, PublicId, Target},
         mana::ManaCost,
@@ -42,6 +42,17 @@ use crate::{
         zone::ZoneType,
     },
 };
+
+struct PriorityWindow<'a> {
+    player: PlayerId,
+    rules: &'a PlayerPlayRules,
+    // Nonmana locks prohibit casts but leave land plays available.
+    locked: bool,
+    sorcery_timing: bool,
+    can_sneak: bool,
+    land_available: std::cell::OnceCell<bool>,
+    hand_cast: CastChoices,
+}
 
 impl Game {
     /// Whether a ChooseMode index at this decision is an announced X quantity
@@ -1428,12 +1439,12 @@ impl Game {
         let rules = &board.play_rules[player.0];
         let mut spell_spends = false;
         let mut actions = Vec::new();
-        let mut offer = |action, mana_value, cast: CastChoices| {
+        let mut offer = |action, mana_value, cast: &CastChoices| {
             if mode == ManaFloats::Usable && !spell_spends {
                 if let Action::CastSpell { object, .. } = action {
                     let spell = cast.spell(&self.state[object]);
                     spell_spends = mana_value > 0
-                        || self.cast_needs_x_announcement(object, &cast)
+                        || self.cast_needs_x_announcement(object, cast)
                         || spell
                             .additional_costs
                             .iter()
@@ -1454,6 +1465,15 @@ impl Game {
         let mut card_activations = Vec::new();
         let mut plots = Vec::new();
         let sorcery_timing = self.can_cast_sorceries(player);
+        let window = PriorityWindow {
+            player,
+            rules,
+            locked,
+            sorcery_timing,
+            can_sneak: self.can_sneak(player),
+            land_available: Default::default(),
+            hand_cast: CastChoices::default(),
+        };
         for zone in [ZoneType::Hand, ZoneType::Graveyard] {
             let scavenge_grants = if zone == ZoneType::Graveyard
                 && rules.scavenge_grants > 0
@@ -1474,10 +1494,9 @@ impl Game {
                 if holder != player && !zone_permission {
                     continue;
                 }
-                let plot_window = zone == ZoneType::Hand
-                    && holder == player
-                    && sorcery_timing
-                    && self.state.priority.holder == player;
+                let own_hand = zone == ZoneType::Hand && holder == player;
+                let plot_window =
+                    own_hand && sorcery_timing && self.state.priority.holder == player;
                 for card in self.state.zone_cards(zone, holder) {
                     let object = self.state.object_of(card);
                     let definition = &self.state[object];
@@ -1488,7 +1507,7 @@ impl Game {
                             .play_permissions()
                             .any(|play| play.from.places().contains(&PlayScope::ThisCard(zone)))
                     {
-                        self.priority_actions_for_object(player, object, locked, rules, &mut offer);
+                        self.priority_actions_for_object(&window, object, own_hand, &mut offer);
                     }
                     if plot_window
                         && definition
@@ -1549,11 +1568,11 @@ impl Game {
                 &crate::state::predicate::CardPredicate::default(),
                 crate::flow::statics::Asker::Rules,
             ) {
-                self.priority_actions_for_object(player, object, locked, rules, &mut offer);
+                self.priority_actions_for_object(&window, object, false, &mut offer);
             }
         }
         for object in self.exile_and_library_plays(player, rules) {
-            self.priority_actions_for_object(player, object, locked, rules, &mut offer);
+            self.priority_actions_for_object(&window, object, false, &mut offer);
         }
         let mut floats = Vec::new();
         self.append_priority_activations(player, mode, lock, &board, &mut actions, &mut floats);
@@ -1572,15 +1591,17 @@ impl Game {
         if let Some(object) = self.take_companion_offer(player) {
             actions.push(Action::TakeCompanion { player, object });
         }
-        actions.extend(
-            self.state
-                .zone_cards(ZoneType::Hand, player)
-                .filter(|card| self.can_foretell(player, *card))
-                .map(|card| Action::Foretell {
-                    player,
-                    object: self.state.object_of(card),
-                }),
-        );
+        if self.is_active_player(player) {
+            actions.extend(
+                self.state
+                    .zone_cards(ZoneType::Hand, player)
+                    .filter(|card| self.can_foretell(player, *card))
+                    .map(|card| Action::Foretell {
+                        player,
+                        object: self.state.object_of(card),
+                    }),
+            );
+        }
         actions.extend(plots);
         debug_assert!(
             self.pool_morph_or_suspend
@@ -1730,6 +1751,7 @@ impl Game {
             };
             let controlled = permanent.controller == player;
             if controlled
+                && self.state[permanent.object].is_face_down()
                 && self
                     .turn_up_mana_costs(permanent.object)
                     .into_iter()
@@ -1891,65 +1913,89 @@ impl Game {
         }
     }
 
-    /// `locked` is `nonmana_priority_locked(player)` for this enumeration:
-    /// it removes casts but not land plays.
     fn priority_actions_for_object(
         &self,
-        player: PlayerId,
+        window: &PriorityWindow<'_>,
         object: ObjectId,
-        locked: bool,
-        rules: &PlayerPlayRules,
-        mut offer: impl FnMut(Action, u8, CastChoices),
+        own_hand: bool,
+        mut offer: impl FnMut(Action, u8, &CastChoices),
     ) {
-        // Preserve the original single-route Command. When routes overlap
-        // for one face, each of its offers names its route, even if only one
-        // survives the affordability check.
-        for profile in self.state[object].cast_profiles(self.pool_morph_or_suspend) {
+        let player = window.player;
+        let rules = window.rules;
+        let card = &self.state[object];
+        let mut consider = |cast: &CastChoices, route| {
+            let profile = cast.profile;
+            let types = &cast.spell(card).types;
+            let land = types.is_land();
+            if land {
+                if !*window.land_available.get_or_init(|| {
+                    self.is_active_player(player) && self.land_play_available(player)
+                }) {
+                    return;
+                }
+            } else if window.locked || !types.is_castable() {
+                return;
+            }
+            if !window.sorcery_timing
+                && !self.has_instant_timing_with_rules(player, object, cast, Some(rules))
+            {
+                return;
+            }
+            if land {
+                offer(
+                    Action::PlayLand {
+                        profile,
+                        player,
+                        object,
+                        route,
+                    },
+                    0,
+                    cast,
+                );
+            } else if let Some(value) =
+                self.castable_mana_value(player, object, cast, &rules.cast_prohibitions)
+            {
+                offer(
+                    Action::CastSpell {
+                        profile,
+                        player,
+                        object,
+                        route,
+                        flash_cleanup_sacrifice: cast.flash_cleanup_sacrifice,
+                    },
+                    value,
+                    cast,
+                );
+            }
+        };
+        for profile in card.cast_profiles(self.pool_morph_or_suspend) {
+            // Other faces can have their own permissions even on a plain hand cast.
+            if own_hand
+                && profile == SpellProfile::Front
+                && !window.can_sneak
+                && rules.hand_route_only(player, card)
+                && (window.sorcery_timing
+                    || (card.flash_surcharge().is_none()
+                        && !card
+                            .statics
+                            .contains(&StaticAbility::FlashWithCleanupSacrifice)))
+            {
+                if !self.aftermath_prohibits(object, card) {
+                    consider(&window.hand_cast, None);
+                }
+                continue;
+            }
+            // Name overlapping routes before testing affordability.
             let mut casts = self
                 .permitted_priority_casts(player, object, profile, rules)
                 .peekable();
-            let Some(first) = casts.next() else {
-                continue;
-            };
+            let Some(first) = casts.next() else { continue };
             let overlapping = casts.peek().is_some();
-            for cast in std::iter::once(first).chain(&mut casts) {
-                let route = overlapping.then_some(cast.route.unwrap_or(PlayRoute::Hand));
-                let spell = cast.spell(&self.state[object]);
-                let types = &spell.types;
-                if types.is_land() {
-                    if self.can_play_land(player, object, &cast) {
-                        offer(
-                            Action::PlayLand {
-                                profile,
-                                player,
-                                object,
-                                route,
-                            },
-                            0,
-                            cast,
-                        );
-                    }
-                } else if types.is_castable()
-                    && !locked
-                    && (self.can_cast_sorceries(player)
-                        || self.has_instant_timing(player, object, &cast))
-                {
-                    if let Some(value) =
-                        self.castable_mana_value(player, object, &cast, &rules.cast_prohibitions)
-                    {
-                        offer(
-                            Action::CastSpell {
-                                profile,
-                                player,
-                                object,
-                                route,
-                                flash_cleanup_sacrifice: cast.flash_cleanup_sacrifice,
-                            },
-                            value,
-                            cast,
-                        );
-                    }
-                }
+            for cast in std::iter::once(first).chain(casts) {
+                consider(
+                    &cast,
+                    overlapping.then_some(cast.route.unwrap_or(PlayRoute::Hand)),
+                );
             }
         }
     }
@@ -2835,7 +2881,7 @@ mod identity_tests {
     use std::collections::BTreeMap;
 
     use super::*;
-    use crate::{search_state::witness, state::player::PlayerConfig};
+    use crate::{flow::turn::PhaseKind, search_state::witness, state::player::PlayerConfig};
 
     #[test]
     fn priority_skips_only_a_forced_pass_after_float_filtering() {
@@ -2950,16 +2996,11 @@ mod identity_tests {
         );
     }
 
-    #[test]
-    fn priority_preserves_graveyard_routes_and_card_activation_order() {
-        use crate::{
-            flow::cast_permission::PlayGrant,
-            state::{
-                card::{ActivatedAbilityDefinition, StaticAbility},
-                permission::{PlayDuration, PlayTerms, StaticPlay},
-            },
-        };
-        let deck = BTreeMap::from([("Mountain".into(), 40)]);
+    fn priority_hand(
+        deck: BTreeMap<String, usize>,
+        card: &str,
+        phase: PhaseKind,
+    ) -> (Game, PlayerId, ObjectId) {
         let mut game = Game::new(
             vec![
                 PlayerConfig::new("a", deck.clone()),
@@ -2970,12 +3011,115 @@ mod identity_tests {
         );
         game.keep_opening_hands();
         let player = game.active_player();
-        game.state.turn.current_phase = 1;
+        game.state.turn.current_phase = phase as usize;
         game.state.turn.current_step = 0;
         game.scenario_clear_hand(player);
-        game.scenario_force_card_in_hand(player, "Mountain")
+        game.scenario_force_card_in_hand(player, card).unwrap();
+        let object = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
+        (game, player, object)
+    }
+
+    #[test]
+    fn priority_keeps_hand_timing_costs_and_cleanup_choices() {
+        use crate::state::{card::Keyword, mana::Mana};
+        let deck = BTreeMap::from([("Sol Ring".into(), 40)]);
+        let (mut game, player, object) = priority_hand(deck, "Sol Ring", PhaseKind::Ending);
+        let casts = |game: &Game| {
+            game.compute_player_actions(player)
+                .into_iter()
+                .filter_map(|action| match action {
+                    Action::CastSpell {
+                        flash_cleanup_sacrifice,
+                        ..
+                    } => Some(flash_cleanup_sacrifice),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        *game.state.mana_pool_mut(player) = Mana::parse("1").into();
+        assert!(casts(&game).is_empty());
+        let mut taxed = game.clone();
+        taxed.state[object]
+            .additional_costs
+            .push(AdditionalCost::FlashSurcharge(PaymentCost::Mana(
+                ManaCost::parse("1"),
+            )));
+        assert!(casts(&taxed).is_empty());
+        *taxed.state.mana_pool_mut(player) = Mana::parse("2").into();
+        assert_eq!(casts(&taxed), [false]);
+
+        game.state[object]
+            .statics
+            .push(StaticAbility::FlashWithCleanupSacrifice);
+        assert_eq!(casts(&game), [true]);
+        game.state[object].keywords.insert(Keyword::Flash);
+        assert_eq!(casts(&game), [false, true]);
+    }
+
+    #[test]
+    fn priority_names_overlapping_hand_routes_before_checking_payment() {
+        use crate::state::mana::Mana;
+
+        let deck = BTreeMap::from([
+            ("Island".into(), 30),
+            ("Tidal Errand".into(), 5),
+            ("Omniscience".into(), 5),
+        ]);
+        let (mut game, player, object) =
+            priority_hand(deck, "Tidal Errand", PhaseKind::PrecombatMain);
+        let cast = |route| Action::CastSpell {
+            player,
+            object,
+            profile: SpellProfile::Front,
+            route,
+            flash_cleanup_sacrifice: false,
+        };
+        // CR 712.8b, 712.9. Only the spell face gains a second route.
+        let land = Action::PlayLand {
+            player,
+            object,
+            profile: SpellProfile::BackFace,
+            route: None,
+        };
+        let actions = |game: &Game| game.compute_player_actions(player);
+        let pass = Action::PassPriority { player };
+        *game.state.mana_pool_mut(player) = Mana::parse("1U").into();
+        assert_eq!(actions(&game), [cast(None), land.clone(), pass.clone()]);
+
+        let source = game
+            .scenario_force_battlefield(player, "Omniscience", true)
             .unwrap();
-        let hand = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
+        let permanent = game.live_permanent(source);
+        let free = cast(Some(PlayRoute::Static {
+            source: permanent.object,
+            permanent_id: permanent.id,
+            slot: 0,
+            kind: None,
+        }));
+        assert_eq!(
+            actions(&game),
+            [
+                cast(Some(PlayRoute::Hand)),
+                free.clone(),
+                land.clone(),
+                pass.clone(),
+            ]
+        );
+        *game.state.mana_pool_mut(player) = Mana::default().into();
+        assert_eq!(actions(&game), [free, land, pass]);
+    }
+
+    #[test]
+    fn priority_preserves_graveyard_routes_and_card_activation_order() {
+        use crate::{
+            flow::cast_permission::PlayGrant,
+            state::{
+                card::{ActivatedAbilityDefinition, StaticAbility},
+                permission::{PlayDuration, PlayTerms, StaticPlay},
+            },
+        };
+        let deck = BTreeMap::from([("Mountain".into(), 40)]);
+        let (mut game, player, hand) = priority_hand(deck, "Mountain", PhaseKind::PrecombatMain);
         let [self_play, granted, dead] = [(); 3].map(|()| {
             let object = game.state.zones.zone_objects(ZoneType::Library, player)[0];
             game.move_object(object, ZoneType::Graveyard)
