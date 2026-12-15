@@ -825,7 +825,10 @@ fn restless_bivouac_animates_into_a_red_white_ox() {
     assert!(view.is_creature() && view.is_land());
     assert!(view.has_subtype("Ox"));
     assert_eq!(view.pt(), (2, 2));
-    assert_eq!(view.colors, [Color::Red, Color::White].into_iter().collect());
+    assert_eq!(
+        view.colors,
+        [Color::Red, Color::White].into_iter().collect()
+    );
 }
 
 #[test]

@@ -124,7 +124,11 @@ fn dawn_charm_counters_only_a_spell_that_targets_you() {
         let mut s = five_color_setup(&["Dawn Charm", "Lightning Bolt"]);
         s.set_player_mana_pool(0, "RWW");
         cast(&mut s, "Lightning Bolt");
-        assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(victim))));
+        assert!(
+            s.choose_target(Target::Player(managym::state::game_object::PlayerId(
+                victim
+            )))
+        );
         let bolt = crate::support::inspect::top_spell(&s).object;
         cast(&mut s, "Dawn Charm");
         let modes: Vec<usize> = s

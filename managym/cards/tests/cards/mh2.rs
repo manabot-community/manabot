@@ -1618,3 +1618,36 @@ fn verdant_command_resolves_the_legal_mode_when_the_other_target_is_gone() {
     assert_eq!(zone_of(&s, moved), Some(ZoneType::Hand));
     s.assert_life(0, 23);
 }
+
+/// Scion of Draco costs {2} less per distinct basic land type, and grants a
+/// keyword to each creature of the matching color.
+#[test]
+fn scion_of_draco_counts_basic_land_types_and_grants_color_keywords() {
+    use crate::support::{
+        game::{five_color_setup, five_color_unfunded_setup, move_to_hand},
+        inspect::keywords,
+        play::castable,
+    };
+    use managym::state::card::Keyword;
+
+    let mut s = five_color_unfunded_setup(&["Scion of Draco", "Island", "Swamp"]);
+    let scion = move_to_hand(&mut s, "Scion of Draco");
+    s.set_player_mana_pool(0, "8");
+    assert!(!castable(&mut s, scion));
+    for land in ["Island", "Swamp", "Island"] {
+        let land = s.force_permanent_on_battlefield(0, land);
+        s.game_mut().state.permanents[land].as_mut().unwrap().tapped = true;
+    }
+    assert!(castable(&mut s, scion));
+    s.set_player_mana_pool(0, "7");
+    assert!(!castable(&mut s, scion));
+
+    let mut s = five_color_setup(&["Scion of Draco", "Stoic Sphinx", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Scion of Draco");
+    let sphinx = s.force_permanent_on_battlefield(0, "Stoic Sphinx");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(keywords(&s, sphinx).has(Keyword::Hexproof));
+    assert!(!keywords(&s, sphinx).has(Keyword::Vigilance));
+    assert!(keywords(&s, ogre).has(Keyword::FirstStrike));
+    assert!(!keywords(&s, ogre).has(Keyword::Hexproof));
+}

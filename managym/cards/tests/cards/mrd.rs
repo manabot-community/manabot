@@ -435,7 +435,8 @@ fn platinum_angel_ignores_poison_and_empty_library_draws() {
     s.game_mut().state.players[0]
         .counters
         .change(CounterKind::Poison, 10);
-    s.game_mut().draw_cards(managym::state::game_object::PlayerId(0), 1);
+    s.game_mut()
+        .draw_cards(managym::state::game_object::PlayerId(0), 1);
     settle(&mut s);
     assert!(!s.game().is_game_over());
 }

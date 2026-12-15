@@ -968,3 +968,27 @@ fn improvise_cannot_pay_a_colorless_symbol_after_paying_the_generic_cost() {
     assert!(tapped(&s, wastes));
     assert!(!tapped(&s, spare));
 }
+
+/// Tezzeret's Touch returns the enchanted artifact to its owner's hand when it
+/// is put into a graveyard.
+#[test]
+fn tezzerets_touch_returns_the_enchanted_artifact_to_its_owners_hand() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup, move_card, move_to_hand},
+        inspect::{card_of, zone_of},
+        play::{cast_card, resolve_everything, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&["Tezzeret's Touch", "Sol Ring"]);
+    let ring = enter_battlefield(&mut s, "Sol Ring");
+    let spell = move_to_hand(&mut s, "Tezzeret's Touch");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    let card = card_of(&s, ring);
+    assert_eq!(s.game().characteristics(ring).pt(), (5, 5));
+    move_card(&mut s, card, ZoneType::Graveyard);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
+}

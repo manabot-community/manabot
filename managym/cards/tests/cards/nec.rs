@@ -195,7 +195,14 @@ fn swift_reconfiguration_makes_a_vehicle_and_removes_an_attacker_from_combat() {
     clear_summoning_sickness(&mut s, ogre);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, ogre);
-    assert!(s.game().state.combat.as_ref().unwrap().attackers().any(|a| a == ogre));
+    assert!(s
+        .game()
+        .state
+        .combat
+        .as_ref()
+        .unwrap()
+        .attackers()
+        .any(|a| a == ogre));
     let swift = move_to_hand(&mut s, "Swift Reconfiguration");
     assert!(crate::support::play::castable_with_pool(&mut s, "W", swift));
     cast_card(&mut s, swift);
@@ -205,6 +212,15 @@ fn swift_reconfiguration_makes_a_vehicle_and_removes_an_attacker_from_combat() {
     assert!(view.types.types.contains(&CardType::Artifact));
     assert!(!view.types.types.contains(&CardType::Creature));
     assert_eq!(view.subtypes, vec!["Vehicle".to_string()]);
-    assert!(view.activated_abilities.iter().any(|a| a.costs.contains(&managym::state::ability::PaymentCost::crew(5))));
-    assert!(!s.game().state.combat.as_ref().unwrap().attackers().any(|a| a == ogre));
+    assert!(view.activated_abilities.iter().any(|a| a
+        .costs
+        .contains(&managym::state::ability::PaymentCost::crew(5))));
+    assert!(!s
+        .game()
+        .state
+        .combat
+        .as_ref()
+        .unwrap()
+        .attackers()
+        .any(|a| a == ogre));
 }

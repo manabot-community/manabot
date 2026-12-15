@@ -269,6 +269,37 @@
     "text_box": "Whenever you cast an Aura, Equipment, or Vehicle spell, draw a card."
   },
   {
+    "key": "aer.tezzerets_touch",
+    "scryfall_id": "3c2e917f-734e-4b8b-abc6-ea33c0fc722e",
+    "name": "Tezzeret's Touch",
+    "mana_cost": "{1}{U}{B}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Artifact"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "Attached"},
+          "program": [{"effect": "Move", "what": "Triggering", "to": "Hand"}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": ["BecomeCreature", {"SetBasePt": {"power": 5, "toughness": 5}}]
+      }
+    ],
+    "text_box": "Enchant artifact\nEnchanted artifact is a creature with base power and toughness 5/5 in addition to its other types.\nWhen enchanted artifact is put into a graveyard, return that card to its owner's hand."
+  },
+  {
     "key": "aer.walking_ballista",
     "scryfall_id": "329a8738-3e17-403a-857a-0ba529ce8cd1",
     "name": "Walking Ballista",

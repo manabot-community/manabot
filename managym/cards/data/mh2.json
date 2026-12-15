@@ -483,6 +483,98 @@
     "text_box": "Whenever Ragavan deals combat damage to a player, create a Treasure token and exile the top card of that player's library. Until end of turn, you may cast that card.\nDash {1}{R} (You may cast this spell for its dash cost. If you do, it gains haste and returns to its owner's hand at the beginning of the next end step.)"
   },
   {
+    "key": "mh2.scion_of_draco",
+    "scryfall_id": "3e7da55c-7f05-46b2-aa3c-17f8d5df46bb",
+    "name": "Scion of Draco",
+    "mana_cost": "{12}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Dragon"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "change": {
+          "Reduce": {
+            "amount": {
+              "Generic": {
+                "value": "Arithmetic",
+                "op": "Mul",
+                "left": 2,
+                "right": {
+                  "value": "Property",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Land"
+                    }
+                  },
+                  "property": "BasicLandTypes",
+                  "aggregate": "Distinct"
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "static": "KeywordGrant",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"colors_any": ["White"], "card_type": "Creature"}
+          }
+        },
+        "keywords": ["vigilance"]
+      },
+      {
+        "static": "KeywordGrant",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"colors_any": ["Blue"], "card_type": "Creature"}
+          }
+        },
+        "keywords": ["hexproof"]
+      },
+      {
+        "static": "KeywordGrant",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"colors_any": ["Black"], "card_type": "Creature"}
+          }
+        },
+        "keywords": ["lifelink"]
+      },
+      {
+        "static": "KeywordGrant",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"colors_any": ["Red"], "card_type": "Creature"}
+          }
+        },
+        "keywords": ["first_strike"]
+      },
+      {
+        "static": "KeywordGrant",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"colors_any": ["Green"], "card_type": "Creature"}
+          }
+        },
+        "keywords": ["trample"]
+      }
+    ],
+    "text_box": "Domain — This spell costs {2} less to cast for each basic land type among lands you control.\nFlying\nEach creature you control has vigilance if it's white, hexproof if it's blue, lifelink if it's black, first strike if it's red, and trample if it's green."
+  },
+  {
     "key": "mh2.solitude",
     "scryfall_id": "47a6234f-309f-4e03-9263-66da48b57153",
     "name": "Solitude",

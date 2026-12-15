@@ -421,6 +421,26 @@
     "text_box": "Flying, haste\nWhenever you cast a noncreature spell, this creature gets +2/+0 until end of turn.\nPlot {1}{R} (You may pay {1}{R} and exile this card from your hand. Cast it as a sorcery on a later turn without paying its mana cost. Plot only as a sorcery.)"
   },
   {
+    "key": "otj.stoic_sphinx",
+    "scryfall_id": "e346fab1-48db-4cd2-836d-dad5e8437308",
+    "name": "Stoic Sphinx",
+    "mana_cost": "{2}{U}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Sphinx"],
+    "power": 5,
+    "toughness": 3,
+    "keywords": ["flying", "flash"],
+    "statics": [
+      {
+        "static": "KeywordGrant",
+        "scope": "This",
+        "condition": {"Not": {"if": "CastThisTurn"}},
+        "keywords": ["hexproof"]
+      }
+    ],
+    "text_box": "Flash\nFlying\nThis creature has hexproof as long as you haven't cast a spell this turn."
+  },
+  {
     "key": "otj.three_steps_ahead",
     "scryfall_id": "8fffd839-2337-4a14-9312-cee085a17f4b",
     "name": "Three Steps Ahead",

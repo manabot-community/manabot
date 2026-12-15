@@ -1378,3 +1378,21 @@ fn gold_rush_without_a_creature_still_creates_a_treasure() {
     resolve_everything(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
 }
+
+/// Stoic Sphinx has hexproof only until its controller casts a spell this turn.
+#[test]
+fn stoic_sphinx_loses_hexproof_after_its_controller_casts_a_spell() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::keywords,
+        play::{cast_owned, settle},
+    };
+    use managym::state::card::Keyword;
+
+    let mut s = five_color_setup(&["Stoic Sphinx", "Gray Ogre"]);
+    let sphinx = s.force_permanent_on_battlefield(0, "Stoic Sphinx");
+    assert!(keywords(&s, sphinx).has(Keyword::Hexproof));
+    cast_owned(&mut s, "Gray Ogre");
+    settle(&mut s);
+    assert!(!keywords(&s, sphinx).has(Keyword::Hexproof));
+}
