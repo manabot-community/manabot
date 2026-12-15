@@ -1719,25 +1719,16 @@ impl Game {
         })
     }
     /// Borrow `raw` directly when `board` needs no activation finalization for
-    /// `player` (zero `Arc` refcount traffic); otherwise read or compute the
-    /// cached finalized view.
+    /// the permanent's controller, even when another player pays (CR 602.2).
     #[inline]
     pub(super) fn finalized_view<'a>(
         &self,
         board: &'a LayerBoard,
-        player: PlayerId,
+        controller: PlayerId,
         id: PermanentId,
         raw: &'a Characteristics,
     ) -> CharacteristicsRef<'a> {
-        // Finalization prices from the permanent's controller (CR 602.2: an
-        // opponent may activate a shared ability), not the activating player.
-        let pricing_player = self
-            .state
-            .permanents
-            .get(id.0)
-            .and_then(Option::as_ref)
-            .map_or(player, |permanent| permanent.controller);
-        if raw.has_activations() && board.needs_finalization_for(pricing_player) {
+        if raw.has_activations() && board.needs_finalization_for(controller) {
             CharacteristicsRef::Owned(self.characteristics_from(id, || board.view_arc(id)))
         } else {
             #[cfg(debug_assertions)]

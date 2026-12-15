@@ -525,10 +525,12 @@ fn murmuring_mystic_makes_a_bird_illusion_for_each_instant_or_sorcery_cast() {
 fn nullhide_ferox_offers_its_ability_to_the_opponent_who_pays() {
     use crate::support::{game::response_priority_setup, inspect::has_action, play::activate};
     use managym::agent::action::Action;
-    let mut s = response_priority_setup(&["Nullhide Ferox", "Hedron Archive"]);
+    let mut s = response_priority_setup(&["Nullhide Ferox", "Hedron Archive", "Training Grounds"]);
     let ferox = s.force_permanent_on_battlefield(0, "Nullhide Ferox");
     let archive = s.force_permanent_on_battlefield(0, "Hedron Archive");
-    s.set_player_mana_pool(1, "2");
+    // Only the controller has Training Grounds. The opponent can pay the reduced cost.
+    s.force_permanent_on_battlefield(0, "Training Grounds");
+    s.set_player_mana_pool(1, ""); // Only the setup Mountain can pay.
     s.game_mut().scenario_refresh_priority().unwrap();
     s.pass_priority();
     assert_eq!(s.action_space().player, Some(PlayerId(1)));

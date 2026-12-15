@@ -5013,7 +5013,7 @@ impl Game {
             });
             let matched = LazyCell::new(|| self.tap_bonuses(&triggers, player, permanent, raw));
             let tap_bonuses = || if may_trigger { matched.as_slice() } else { &[] };
-            let characteristics = self.finalized_view(&board, player, permanent, raw);
+            let characteristics = self.finalized_view(&board, source.controller, permanent, raw);
             let tap = if source.tapped {
                 None
             } else {
@@ -9041,7 +9041,7 @@ impl Game {
             {
                 continue;
             }
-            let view = self.finalized_view(&board, player, source.permanent, raw);
+            let view = self.finalized_view(&board, permanent.controller, source.permanent, raw);
             let can_tap = !permanent.tapped
                 && (!permanent.without_continuous_control
                     || !self.summoning_sick_for_activation(&board, source.permanent, &view));

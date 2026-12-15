@@ -1717,7 +1717,7 @@ impl Game {
             {
                 continue;
             }
-            let view = self.finalized_view(board, player, permanent_id, raw);
+            let view = self.finalized_view(board, permanent.controller, permanent_id, raw);
             for (ability_index, ability) in view.activated_abilities.iter().enumerate() {
                 if !controlled && !ability.restrictions.any_player_may_activate {
                     continue;
