@@ -58,6 +58,9 @@ impl Color {
 
     #[inline]
     pub fn bits(colors: &Colors) -> u8 {
+        if colors.is_empty() {
+            return 0;
+        }
         colors.iter().fold(0u8, |mask, &color| mask | color.bit())
     }
 
@@ -1678,13 +1681,16 @@ impl ManaCost {
     /// Bitmask of `Color::bit` for every color in this mana cost (CR 202.2).
     #[inline]
     pub fn color_bits(&self) -> u8 {
-        let mut mask = self
-            .hybrid
-            .iter()
-            .flatten()
-            .chain(self.monocolored_hybrid())
-            .filter(|&&color| color != Color::Colorless)
-            .fold(0u8, |mask, &color| mask | color.bit());
+        let mut mask = if self.hybrid.is_empty() && self.monocolored_hybrid().is_empty() {
+            0
+        } else {
+            self.hybrid
+                .iter()
+                .flatten()
+                .chain(self.monocolored_hybrid())
+                .filter(|&&color| color != Color::Colorless)
+                .fold(0u8, |mask, &color| mask | color.bit())
+        };
         for color in Color::COLORS {
             if self.cost[color as usize] > 0 || self.phyrexian[color as usize] > 0 {
                 mask |= color.bit();

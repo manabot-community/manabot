@@ -1401,13 +1401,11 @@ impl EffectRecords {
     /// Records affecting `object`, in timestamp order.
     #[inline]
     pub fn on(&self, object: ObjectId) -> impl DoubleEndedIterator<Item = &ContinuousEffect> {
-        self.inner.as_deref().into_iter().flat_map(move |inner| {
-            inner
-                .by_object
-                .get(&object)
-                .into_iter()
-                .flat_map(|indices| indices.iter().map(|&index| &inner.records[index]))
-        })
+        self.inner
+            .as_deref()
+            .and_then(|inner| Some((inner, inner.by_object.get(&object)?)))
+            .into_iter()
+            .flat_map(|(inner, indices)| indices.iter().map(|&index| &inner.records[index]))
     }
 
     /// The latest layer-1 copy on this appearance (CR 613.2a, 613.7).

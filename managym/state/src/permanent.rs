@@ -1075,12 +1075,10 @@ impl Permanent {
 
     /// Viewer projections expose distinct indices across all abilities.
     pub fn chosen_mode_indices(&self) -> impl Iterator<Item = usize> {
-        let mut indices: Vec<_> = self
-            .ability_history
-            .iter()
-            .flat_map(|h| h.modes())
-            .map(|entry| entry.2)
-            .collect();
+        let Some(history) = &self.ability_history else {
+            return Vec::new().into_iter();
+        };
+        let mut indices: Vec<_> = history.modes().map(|entry| entry.2).collect();
         indices.sort_unstable();
         indices.dedup();
         indices.into_iter()

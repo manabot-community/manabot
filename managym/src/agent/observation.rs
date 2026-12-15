@@ -2,6 +2,7 @@ mod permanent;
 pub use permanent::{CharacteristicsData, PermanentData};
 
 use crate::cards::names::NameOption;
+use crate::fast_hash::FastHashMap;
 use crate::flow::decision::{SelectionDomain, SelectionOrigin};
 use crate::permanent_details::projected_activations;
 use crate::state::card::SpellProfile;
@@ -30,9 +31,11 @@ use crate::{
         effect::{
             Affected, ContinuousEffect, CopyEffect, CopyException, MaxHandSize, Modification,
         },
-        game_object::{AttachmentTarget, ObjectId, PlayerId, PublicId, Target, Timestamp},
+        game_object::{
+            AttachmentTarget, ObjectId, PermanentId, PlayerId, PublicId, Target, Timestamp,
+        },
         mana::{Color, Mana, ManaCost, ManaRestriction, SpendPredicates},
-        permanent::{CounterKind, Permanent},
+        permanent::{ActivationLimits, CounterKind, Permanent, ValueChoice},
         predicate::GraveyardArrival,
         stack_object::StackObject,
         zone::ZoneType,
@@ -1526,6 +1529,65 @@ fn count_definitions(definitions: impl IntoIterator<Item = u32>, mut visit: impl
     }
 }
 
+fn sorted_public_ids(game: &Game, ids: impl Iterator<Item = PermanentId>) -> Vec<i32> {
+    let mut public: Vec<_> = ids
+        .filter_map(|id| game.state.permanents[id].as_ref())
+        .map(|permanent| permanent.id.0 as i32)
+        .collect();
+    public.sort_unstable();
+    public
+}
+
+#[derive(Default, Clone, Copy)]
+struct CombatRow {
+    attacked_permanent: Option<i32>,
+    blocking: Option<i32>,
+    blocked: bool,
+    first_strike: bool,
+}
+
+impl CombatRow {
+    fn project(game: &Game) -> FastHashMap<PermanentId, Self> {
+        let Some(combat) = &game.state.combat else {
+            return FastHashMap::default();
+        };
+        // Typically one blocker per blocked attacker. Empty attacker lists
+        // need no space, even on a wide battlefield before declarations.
+        let mut rows = FastHashMap::<PermanentId, Self>::default();
+        rows.reserve(2 * combat.blocked.len() + combat.first_strikers.len());
+        // Blocked history survives the last blocker leaving combat (CR 509.1h).
+        for &id in &combat.blocked {
+            rows.entry(id).or_default().blocked = true;
+        }
+        for &id in &combat.first_strikers {
+            rows.entry(id).or_default().first_strike = true;
+        }
+        for &(id, target) in &combat.attack_targets {
+            if let Some(crate::flow::combat::AttackTarget::Permanent(object)) = target {
+                rows.entry(id).or_default().attacked_permanent = game
+                    .state
+                    .permanent_of(object)
+                    .and_then(|id| game.state.permanents[id].as_ref())
+                    .map(|p| p.id.0 as i32);
+            }
+        }
+        for (&attacker, blockers) in &combat.attacker_to_blockers {
+            if blockers.is_empty() || !game.still_in_combat(attacker) {
+                continue;
+            }
+            let public = game.state.permanents[attacker].as_ref().unwrap().id.0 as i32;
+            for &blocker in blockers {
+                // Match attacker_blocked_by's first live attacker in combat order.
+                rows.entry(blocker)
+                    .or_default()
+                    .blocking
+                    .get_or_insert(public);
+            }
+        }
+        rows
+    }
+}
+
 impl Observation {
     pub fn new<'a, I>(game: &Game, recent_events: I) -> Self
     where
@@ -2095,15 +2157,24 @@ impl Observation {
         let ids = sides
             .into_iter()
             .flat_map(|player| game.iter_battlefield_including_phased_out(player));
+        let combat = CombatRow::project(game);
+        let cant_be_blocked = game.blocking_restriction();
+        let mut limits = [None; 2];
         for (perm_id, characteristics) in game.characteristics_many(ids) {
             let permanent = game.state.permanents[perm_id].as_ref().unwrap();
             let side = usize::from(permanent.controller != agent_player);
             rows[side].push(Self::permanent_data(
                 game,
-                perm_id,
                 permanent,
                 &characteristics,
                 viewer,
+                if combat.is_empty() {
+                    CombatRow::default()
+                } else {
+                    combat.get(&perm_id).copied().unwrap_or_default()
+                },
+                cant_be_blocked(perm_id),
+                &mut limits[permanent.controller.0],
             ));
         }
         rows
@@ -2143,17 +2214,21 @@ impl Observation {
 
     fn permanent_data(
         game: &Game,
-        perm_id: crate::state::game_object::PermanentId,
         permanent: &Permanent,
         characteristics: &Characteristics,
         viewer: Option<PlayerId>,
+        combat: CombatRow,
+        cant_be_blocked_this_turn: bool,
+        limits: &mut Option<ActivationLimits>,
     ) -> PermanentData {
-        let face_down = game.state[permanent.object].is_face_down();
+        let live = &game.state[permanent.object];
+        let face_down = live.is_face_down();
+        let turn = &game.state.turn;
         let entry = Timestamp::entered_at(permanent.id);
         let (object, copy_timestamp) = game.copiable_object_with_timestamp(permanent.object);
         let face = object.definition_id;
         let resolution_counts = |abilities| {
-            let counts = &game.state.turn.ability_resolutions_this_turn;
+            let counts = &turn.ability_resolutions_this_turn;
             if counts.is_empty() {
                 Vec::new()
             } else {
@@ -2167,37 +2242,118 @@ impl Observation {
             ..=AbilityKey::printed(permanent.object, face, usize::MAX);
         let activated_abilities = AbilityKey::activated(permanent.object, face, 0)
             ..=AbilityKey::activated(permanent.object, face, usize::MAX);
-        let (exhausted_abilities, power_up_activations) =
-            characteristics.spent_activation_counts(permanent, face);
-        let activations = projected_activations(characteristics).collect();
-        let (remaining_activations, granted_mana_activations) = if characteristics.abilities_lost {
-            (activations, Vec::new())
+        let (exhausted_abilities, power_up_activations) = if permanent.spent_abilities().is_empty()
+        {
+            (0, 0)
         } else {
-            (Vec::new(), activations)
+            characteristics.spent_activation_counts(permanent, face)
+        };
+        let (activations, used_abilities) = if characteristics.activated_abilities.is_empty() {
+            (Vec::new(), Vec::new())
+        } else {
+            let limits =
+                *limits.get_or_insert_with(|| game.activation_limits(permanent.controller));
+            let used = characteristics
+                .activated_abilities
+                .iter()
+                .enumerate()
+                .filter(|(_, ability)| game.activation_used(permanent, ability, limits))
+                .map(|(index, _)| index)
+                .collect();
+            (projected_activations(characteristics).collect(), used)
+        };
+        let descriptions = if activations.is_empty() {
+            Vec::new()
+        } else {
+            activations
+                .iter()
+                .map(activated_ability_description)
+                .collect()
+        };
+        let projected = (activations, descriptions);
+        let (
+            (remaining_activations, remaining_activated_abilities),
+            (granted_mana_activations, granted_mana_abilities),
+        ) = if characteristics.abilities_lost {
+            (projected, Default::default())
+        } else {
+            (Default::default(), projected)
         };
         let changed_colors = Color::bits(&characteristics.colors) != object.color_bits();
-        let shows_prototype = crate::cards::content_pack::shows_prototype(
-            object.definition_id,
-            object.mana_cost.as_ref(),
-        );
+        let show_colors = changed_colors
+            || crate::cards::content_pack::shows_prototype(
+                object.definition_id,
+                object.mana_cost.as_ref(),
+            );
+        let mut exile_if_dies_this_turn = false;
+        let mut effects = Vec::new();
+        for effect in game.state.effects.on(permanent.object) {
+            exile_if_dies_this_turn |= Game::exiles_instead_of_dying(effect);
+            effects.push(ContinuousEffectData::observed(game, effect));
+        }
+        // Ally is a creature type, Lesson is a spell type.
+        let mut is_ally = characteristics.has_all_creature_types();
+        let mut is_lesson = false;
+        for subtype in &characteristics.subtypes {
+            match subtype.as_str() {
+                "Ally" => is_ally = true,
+                "Lesson" => is_lesson = true,
+                _ => {}
+            }
+        }
+        let mut hexproof_from = Vec::new();
+        let mut cant_be_targeted_by = Vec::new();
+        let mut protection_from = Vec::new();
+        let mut landwalk = Vec::new();
+        let player_id = |seat: PlayerId| game.state.players[seat.0].id.0 as usize;
+        for ability in &characteristics.static_abilities {
+            use crate::state::card::StaticAbility;
+            match ability {
+                StaticAbility::HexproofFrom(quality) => {
+                    hexproof_from.push(quality.wire_label(player_id))
+                }
+                StaticAbility::Protection(quality) => {
+                    protection_from.push(quality.wire_label(player_id))
+                }
+                StaticAbility::Landwalk(predicate) => landwalk.push(
+                    crate::agent::ability_description::landwalk_description(predicate),
+                ),
+                StaticAbility::CantBeTargetedBy {
+                    quality,
+                    opponents_only,
+                    spells_only,
+                    permanents: None,
+                } => {
+                    let mut label = quality.wire_label(player_id);
+                    if *opponents_only {
+                        label.push_str(", opponents only");
+                    }
+                    if *spells_only {
+                        label.push_str(", spells only");
+                    }
+                    cant_be_targeted_by.push(label);
+                }
+                _ => {}
+            }
+        }
         let mut counters_put_this_turn = Vec::new();
         let mut opponent_counters_put_this_turn = Vec::new();
-        for (by, kind) in game.state.turn.counters_put_entries(permanent.object) {
-            let kinds = if by == permanent.controller {
-                &mut counters_put_this_turn
-            } else {
-                &mut opponent_counters_put_this_turn
-            };
-            kinds.push(kind.name().to_string());
+        if !turn.counters_put_this_turn.is_empty() {
+            for (by, kind) in turn.counters_put_entries(permanent.object) {
+                let kinds = if by == permanent.controller {
+                    &mut counters_put_this_turn
+                } else {
+                    &mut opponent_counters_put_this_turn
+                };
+                kinds.push(kind.name().to_string());
+            }
         }
         permanent::PermanentData {
             chosen: match permanent.chosen.as_deref() {
                 Some(crate::state::permanent::ValueChoice::Objects(_)) => None,
                 choice => choice.cloned(),
             },
-            back_face_up: default_content_pack()
-                .transforming_faces(&object)
-                .map(|faces| faces.back_up),
+            back_face_up: default_content_pack().back_face_up(&object),
             front_mana_value: (object.front_face_mana_cost_applies()
                 || game.state.zones.melded_card(permanent.object).is_some())
             .then(|| game.object_mana_value(permanent.object)),
@@ -2209,23 +2365,30 @@ impl Observation {
             } else {
                 Vec::new()
             },
-            colors: (changed_colors || shows_prototype).then(|| {
+            colors: show_colors.then(|| {
                 characteristics
                     .colors
                     .iter()
                     .map(|c| format!("{c:?}"))
                     .collect()
             }),
-            keyword_counter_timestamps: permanent
-                .keyword_counter_timestamps
-                .iter()
-                .map(|(kind, timestamp)| (kind.name().to_string(), timestamp.0 as i32))
-                .collect(),
+            keyword_counter_timestamps: if permanent.keyword_counter_timestamps.is_empty() {
+                BTreeMap::new()
+            } else {
+                permanent
+                    .keyword_counter_timestamps
+                    .iter()
+                    .map(|(kind, timestamp)| (kind.name().to_string(), timestamp.0 as i32))
+                    .collect()
+            },
             transforms: permanent.transforms,
             id: permanent.id.0 as i32,
-            registry_key: match viewer {
-                Some(viewer) => game.observed_permanent_definition(viewer, permanent),
-                None => game.observed_source_definition(permanent.object),
+            registry_key: if !face_down && copy_timestamp.is_none() {
+                face.catalog_id()
+            } else if let Some(viewer) = viewer {
+                game.observed_permanent_definition(viewer, permanent)
+            } else {
+                game.observed_source_definition(permanent.object)
             }
             .map_or(-1, |id| id.0 as i32),
             controller_id: game.state.players[permanent.controller.0].id.0 as i32,
@@ -2234,51 +2397,44 @@ impl Observation {
             is_summoning_sick: permanent.without_continuous_control
                 && characteristics.restricted_by_summoning_sickness(),
             plus1_counters: permanent.counter_count(CounterKind::PlusOnePlusOne),
-            exile_if_dies_this_turn: game.exiled_if_it_would_die(perm_id),
-            blocked: game
-                .state
-                .combat
-                .as_ref()
-                .is_some_and(|combat| combat.is_blocked(perm_id)),
+            exile_if_dies_this_turn,
+            blocked: combat.blocked,
             entry_controller_id: permanent
                 .control_differs_from_entry
                 .then(|| game.state.players[permanent.entry_controller().0].id.0 as i32),
-            first_strike_participant: game
-                .state
-                .combat
-                .as_ref()
-                .is_some_and(|combat| combat.first_strikers.contains(&perm_id)),
+            first_strike_participant: combat.first_strike,
             dealt_combat_damage: permanent.history.dealt_combat(),
             attacking: permanent.attacking,
             exhausted_abilities,
             power_up_activations,
             phased_out: permanent.phased_out,
-            designations: permanent
-                .designations
-                .iter()
-                .map(|d| d.name().to_string())
-                .collect(),
+            designations: if permanent.designations.bits() == 0 {
+                Vec::new()
+            } else {
+                permanent
+                    .designations
+                    .iter()
+                    .map(|d| d.name().to_string())
+                    .collect()
+            },
             class_level: permanent.class_level,
             chosen_modes: permanent.chosen_mode_indices().collect(),
             loyalty_activated_this_turn: permanent.loyalty_activated_this_turn,
-            once_each_turn_used: game
-                .state
-                .turn
-                .ability_uses_this_turn
-                .range(AbilityKey::printed(permanent.object, CardDefId(0), 0)..)
-                .take_while(|(key, _)| key.source == permanent.object)
-                .filter(|(key, _)| match key.set {
-                    AbilitySet::Printed(printed) => printed == face,
-                    AbilitySet::Acquired(_) => true,
-                })
-                .count() as i32,
+            once_each_turn_used: if turn.ability_uses_this_turn.is_empty() {
+                0
+            } else {
+                turn.ability_uses_this_turn
+                    .range(AbilityKey::printed(permanent.object, CardDefId(0), 0)..)
+                    .take_while(|(key, _)| key.source == permanent.object)
+                    .filter(|(key, _)| match key.set {
+                        AbilitySet::Printed(printed) => printed == face,
+                        AbilitySet::Acquired(_) => true,
+                    })
+                    .count() as i32
+            },
             granted_firebending: i32::from(characteristics.firebending),
-            temp_subtypes: characteristics
-                .added_subtypes
-                .iter()
-                .map(|subtype| subtype.to_string())
-                .collect(),
-            cant_be_blocked_this_turn: game.cant_be_blocked(perm_id),
+            temp_subtypes: characteristics.added_subtypes.clone(),
+            cant_be_blocked_this_turn,
             is_animated: characteristics.is_animated,
             has_exile_link: game.state.exile_links.iter().any(|link| {
                 link.source == permanent.object
@@ -2326,93 +2482,28 @@ impl Observation {
                 .creature_types_set
                 .then(|| characteristics.creature_types.listed().to_vec()),
             is_granted_land: characteristics.is_land() && !object.types.is_land(),
-            attacked_permanent: game.state.combat.as_ref().and_then(|c| {
-                match c.defender(perm_id)? {
-                    crate::flow::combat::AttackTarget::Permanent(obj) => game
-                        .state
-                        .permanent_of(obj)
-                        .and_then(|id| game.state.permanents[id].as_ref())
-                        .map(|p| p.id.0 as i32),
-                    _ => None,
-                }
-            }),
+            attacked_permanent: combat.attacked_permanent,
             blocking: if permanent.attacking {
                 None
             } else {
-                game.attacker_blocked_by(perm_id)
-                    .and_then(|attacker| game.state.permanents[attacker].as_ref())
-                    .map(|attacker| attacker.id.0 as i32)
+                combat.blocking
             },
-            hexproof_from: characteristics
-                .static_abilities
-                .iter()
-                .filter_map(|ability| match ability {
-                    crate::state::card::StaticAbility::HexproofFrom(quality) => {
-                        Some(quality.wire_label(|seat| game.state.players[seat.0].id.0 as usize))
-                    }
-                    _ => None,
-                })
-                .collect(),
-            cant_be_targeted_by: characteristics
-                .static_abilities
-                .iter()
-                .filter_map(|ability| match ability {
-                    crate::state::card::StaticAbility::CantBeTargetedBy {
-                        quality,
-                        opponents_only,
-                        spells_only,
-                        permanents: None,
-                    } => {
-                        let mut label =
-                            quality.wire_label(|seat| game.state.players[seat.0].id.0 as usize);
-                        if *opponents_only {
-                            label.push_str(", opponents only");
-                        }
-                        if *spells_only {
-                            label.push_str(", spells only");
-                        }
-                        Some(label)
-                    }
-                    _ => None,
-                })
-                .collect(),
-            protection_from: characteristics
-                .static_abilities
-                .iter()
-                .filter_map(|ability| match ability {
-                    crate::state::card::StaticAbility::Protection(quality) => {
-                        Some(quality.wire_label(|seat| game.state.players[seat.0].id.0 as usize))
-                    }
-                    _ => None,
-                })
-                .collect(),
-            landwalk: characteristics
-                .static_abilities
-                .iter()
-                .filter_map(|ability| match ability {
-                    crate::state::card::StaticAbility::Landwalk(predicate) => Some(
-                        crate::agent::ability_description::landwalk_description(predicate),
-                    ),
-                    _ => None,
-                })
-                .collect(),
+            hexproof_from,
+            cant_be_targeted_by,
+            protection_from,
+            landwalk,
             abilities_lost: characteristics.abilities_lost,
-            remaining_activated_abilities: remaining_activations
-                .iter()
-                .map(activated_ability_description)
-                .collect(),
+            remaining_activated_abilities,
             remaining_activations,
-            granted_mana_abilities: granted_mana_activations
-                .iter()
-                .map(activated_ability_description)
-                .collect(),
+            granted_mana_abilities,
             granted_mana_activations,
             face_down,
             dealt_damage_this_turn: permanent.history.taken_this_turn(),
             has_dealt_damage: permanent.history.dealt_damage(),
             has_dealt_damage_this_turn: permanent.history.dealt_this_turn(),
             tapped_this_turn: permanent.history.tapped_this_turn(),
-            attacked_this_turn: game.state.turn.attack_count(permanent.object) > 0,
+            attacked_this_turn: !turn.attacks_this_turn.is_empty()
+                && turn.attack_count(permanent.object) > 0,
             cast_with: permanent
                 .spell_entry
                 .as_deref()
@@ -2424,84 +2515,62 @@ impl Observation {
                     .spell_entry
                     .as_deref()
                     .is_some_and(|entry| entry.announced_costs.has_optional_additional_cost()),
-            entered_this_turn: permanent.entered_this_turn(game.state.turn.turn_number),
-            combat_damage_to_players: game
-                .state
-                .turn
-                .combat_players(permanent.object)
-                .into_iter()
-                .map(|p| p.0)
-                .collect(),
-            damaged_permanents: if game.state.turn.damage_pairs.is_empty() {
+            entered_this_turn: permanent.entered_this_turn(turn.turn_number),
+            combat_damage_to_players: if turn.combat_hit_sources.is_empty() {
                 Vec::new()
             } else {
-                let mut targets: Vec<_> = game
-                    .state
-                    .turn
+                turn.combat_players(permanent.object)
+                    .into_iter()
+                    .map(|p| p.0)
+                    .collect()
+            },
+            damaged_permanents: if turn.damage_pairs.is_empty() {
+                Vec::new()
+            } else {
+                let ids = turn
                     .damage_pairs
                     .recipients(permanent.object)
-                    .filter_map(|target| game.lookup_current_permanent(target).ok())
-                    .filter_map(|id| game.state.permanents[id].as_ref())
-                    .map(|target| target.id.0 as i32)
-                    .collect();
-                targets.sort_unstable();
-                targets
+                    .filter_map(|target| game.lookup_current_permanent(target).ok());
+                sorted_public_ids(game, ids)
             },
-            crewed_vehicles: {
-                let mut vehicles: Vec<_> = game
-                    .state
-                    .turn
+            crewed_vehicles: if turn.crewed_this_turn.is_empty() {
+                Vec::new()
+            } else {
+                let ids = turn
                     .crewed_vehicles(permanent.object)
-                    .filter_map(|vehicle| game.state.permanent_of(vehicle))
-                    .filter_map(|id| game.state.permanents[id].as_ref())
-                    .map(|vehicle| vehicle.id.0 as i32)
-                    .collect();
-                vehicles.sort_unstable();
-                vehicles
+                    .filter_map(|vehicle| game.state.permanent_of(vehicle));
+                sorted_public_ids(game, ids)
             },
-            chosen_permanents: {
-                let mut chosen: Vec<_> = game
-                    .chosen_objects(permanent.object)
+            chosen_permanents: if let Some(ValueChoice::Objects(objects)) =
+                permanent.chosen.as_deref()
+            {
+                let ids = objects
                     .iter()
-                    .filter_map(|&object| game.state.permanent_of(object))
-                    .filter_map(|id| game.state.permanents[id].as_ref())
-                    .map(|chosen| chosen.id.0 as i32)
-                    .collect();
-                chosen.sort_unstable();
-                chosen
+                    .filter_map(|&object| game.state.permanent_of(object));
+                sorted_public_ids(game, ids)
+            } else {
+                Vec::new()
             },
             ability_resolutions: resolution_counts(printed_abilities),
             activation_resolutions: resolution_counts(activated_abilities),
-            used_abilities: characteristics
-                .activated_abilities
-                .iter()
-                .enumerate()
-                .filter(|(_, ability)| {
-                    game.activation_used(
-                        permanent,
-                        ability,
-                        game.activation_limits(permanent.controller),
-                    )
-                })
-                .map(|(index, _)| index)
-                .collect(),
-            effects: if game.state.effects.is_empty() {
-                Vec::new()
-            } else {
-                game.effects_on(perm_id)
-                    .map(|effect| ContinuousEffectData::observed(game, effect))
-                    .collect()
-            },
+            used_abilities,
+            effects,
             timestamp: (permanent.timestamp != entry).then_some(permanent.timestamp.0 as i32),
             copy: (viewer.is_some() || !face_down)
                 .then(|| object.copy())
                 .flatten()
                 .map(|copy| CopyData::new(copy, copy_timestamp.unwrap_or(entry).0 as i32)),
-            object_id: Some(game.observed_object_id(permanent.object).0 as i32),
-            owner_id: game.state.players[game.state[permanent.object].owner.0]
-                .id
+            // A manifest alias persists after turning face up (CR 708.2).
+            object_id: Some(
+                if permanent.entered_face_down || face_down {
+                    permanent.id
+                } else {
+                    live.id
+                }
                 .0 as i32,
-            is_token: !game.state[permanent.object].is_card(),
+            ),
+            owner_id: game.state.players[live.owner.0].id.0 as i32,
+            is_token: !live.is_card(),
             characteristics: permanent::CharacteristicsData {
                 name: characteristics.name.clone(),
                 text_box: Arc::clone(&object.text_box),
@@ -2509,8 +2578,8 @@ impl Observation {
                 toughness: characteristics.toughness,
                 printed_loyalty: object.loyalty,
                 is_legendary: characteristics.is_legendary,
-                is_ally: characteristics.has_subtype("Ally"),
-                is_lesson: characteristics.has_subtype("Lesson"),
+                is_ally,
+                is_lesson,
                 ward_cost: ward_value(characteristics.ward.as_ref()),
                 ward_life: ward_life(characteristics.ward.as_ref()),
                 ward_program: ward_program(characteristics.ward.as_ref()),
