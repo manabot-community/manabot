@@ -2255,3 +2255,31 @@ fn lutri_put_onto_the_battlefield_does_not_copy() {
     settle(&mut s);
     assert_eq!(s.life(1), 17);
 }
+
+/// CR 707.10: Lutri's copy is created on the stack, not cast, so "whenever
+/// you cast" triggers see only the original Bolt.
+#[test]
+fn lutri_copy_is_not_cast() {
+    let mut s = five_color_setup(&["Lutri, the Spellchaser", "Lightning Bolt", "Guttersnipe"]);
+    s.force_permanent_on_battlefield(0, "Guttersnipe");
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    cast(&mut s, "Lutri, the Spellchaser");
+    settle(&mut s);
+    // Two from Guttersnipe for the cast Bolt, three from each Bolt.
+    assert_eq!(s.life(1), 12);
+}
+
+/// Lutri copies any instant or sorcery you control, targeted or not: two
+/// Pyroclasms kill a 3/3 that one would not.
+#[test]
+fn lutri_copies_a_spell_without_targets() {
+    use crate::support::{game::five_color_setup, play::cast};
+    let mut s = five_color_setup(&["Lutri, the Spellchaser", "Pyroclasm", "Hill Giant"]);
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    cast(&mut s, "Pyroclasm");
+    crate::support::play::pay_rest(&mut s);
+    cast(&mut s, "Lutri, the Spellchaser");
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+}

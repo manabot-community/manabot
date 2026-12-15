@@ -1127,3 +1127,38 @@ fn esikas_chariot_makes_cats_and_copies_a_token_when_it_attacks() {
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Cat Token").len(), 3);
 }
+
+/// The token Esika's Chariot copies keeps neither the original's tapped
+/// status nor its attacking: the copy enters untapped and not attacking.
+#[test]
+fn esikas_chariot_copy_is_untapped_and_not_a_copy_of_the_original_state() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::{card_of, permanent_named, tapped},
+        play::{attack_with, cast, pay_rest, select_card},
+    };
+    let mut s = five_color_setup(&["Esika's Chariot"]);
+    cast(&mut s, "Esika's Chariot");
+    pay_rest(&mut s);
+    settle(&mut s);
+    let cats = s.battlefield_permanents_named(0, "Cat Token");
+    let chariot = permanent_named(&s, "Esika's Chariot");
+    clear_summoning_sickness(&mut s, chariot);
+    activate(&mut s, chariot, 0);
+    for cat in &cats {
+        let card = card_of(&s, *cat);
+        select_card(&mut s, card);
+    }
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, chariot);
+    assert!(tapped(&s, cats[0]), "crewing tapped the original token");
+    assert!(s.choose_target(Target::Permanent(cats[0])));
+    settle(&mut s);
+    let copy = s
+        .battlefield_permanents_named(0, "Cat Token")
+        .into_iter()
+        .find(|id| !cats.contains(id))
+        .expect("a third Cat");
+    assert!(!tapped(&s, copy));
+}
