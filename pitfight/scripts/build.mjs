@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
-  cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync,
+  cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { brotliCompressSync, constants, gzipSync } from "node:zlib";
@@ -46,7 +46,7 @@ export async function pack(metadata) {
   mkdirSync(staging, { recursive: true });
   writeJson(staging + "/package.json", { ...pkg, version });
   cpSync(dist, staging + "/dist", { recursive: true });
-  if (existsSync("example")) cpSync("example", staging + "/example", { recursive: true });
+  cpSync("example", staging + "/example", { recursive: true });
   cpSync("README.md", staging + "/README.md");
   cpSync("../LICENSE", staging + "/LICENSE");
   writeFileSync(staging + "/THIRD_PARTY_NOTICES.txt", notices(metadata.packages));
