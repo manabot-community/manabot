@@ -532,6 +532,17 @@ fn nullhide_ferox_offers_its_ability_to_the_opponent_who_pays() {
     s.force_permanent_on_battlefield(0, "Training Grounds");
     s.set_player_mana_pool(1, ""); // Only the setup Mountain can pay.
     s.game_mut().scenario_refresh_priority().unwrap();
+    // The shared pass must not duplicate the controller's own activation.
+    assert_eq!(
+        s.action_space()
+            .actions
+            .iter()
+            .filter(
+                |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == ferox)
+            )
+            .count(),
+        1
+    );
     s.pass_priority();
     assert_eq!(s.action_space().player, Some(PlayerId(1)));
     let offered = |s: &crate::support::game::Scenario, source| {

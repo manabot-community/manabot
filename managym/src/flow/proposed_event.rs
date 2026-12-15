@@ -2424,17 +2424,8 @@ impl Game {
                     continue;
                 }
                 if let Some(entering) = &entering {
-                    // CR 614.6: a replacement that sends the entrant elsewhere
-                    // settles first, so no "as it enters" choice is made for an
-                    // entry that never happens.
-                    let redirected = candidates.iter().any(|c| {
-                        matches!(
-                            c.effect,
-                            CandidateEffect::Declared(ReplacementEffect::EnterZoneInstead { .. })
-                        )
-                    });
                     if let Some(question) =
-                        self.entry_question(member, entering, pending, taken, redirected)
+                        self.entry_question(member, entering, pending, taken, &candidates)
                     {
                         return Some(question);
                     }
@@ -3297,7 +3288,7 @@ impl Game {
         entering: &ProspectiveEntry<'_>,
         pending: &PendingEvent,
         taken: &[ObjectId],
-        redirected: bool,
+        candidates: &[ReplacementCandidate],
     ) -> Option<MemberQuestion> {
         let (object, entry) = (entering.object, entering.entry);
         let player = self.entry_controller(object, entry);
@@ -3316,8 +3307,12 @@ impl Game {
                 look_at_opponent_hand: false,
             });
         }
+        let replacements = self.own_entry_replacements(entering);
+        if replacements.is_empty() {
+            return None;
+        }
         if pending.entry_moved.is_none() {
-            if let Some(decision) = self.entry_move_choice(entering, taken) {
+            if let Some(decision) = self.entry_move_choice(entering, taken, replacements) {
                 return Some(MemberQuestion {
                     member,
                     object: Some(object),
@@ -3326,8 +3321,8 @@ impl Game {
                 });
             }
         }
-        if !pending.entry_counter_placed && !redirected {
-            if let Some(decision) = self.entry_counter_choice(entering) {
+        if !pending.entry_counter_placed {
+            if let Some(decision) = self.entry_counter_choice(entering, replacements, candidates) {
                 return Some(MemberQuestion {
                     member,
                     object: Some(object),
@@ -3340,15 +3335,13 @@ impl Game {
             return None;
         }
         let (kind, look_at_opponent_hand) =
-            self.own_entry_replacements(entering)
-                .iter()
-                .find_map(|effect| match effect {
-                    ReplacementEffect::AsEntersChoose {
-                        kind,
-                        look_at_opponent_hand,
-                    } => Some((kind.clone(), *look_at_opponent_hand)),
-                    _ => None,
-                })?;
+            replacements.iter().find_map(|effect| match effect {
+                ReplacementEffect::AsEntersChoose {
+                    kind,
+                    look_at_opponent_hand,
+                } => Some((kind.clone(), *look_at_opponent_hand)),
+                _ => None,
+            })?;
         Some(MemberQuestion {
             member,
             object: Some(object),
@@ -3363,25 +3356,22 @@ impl Game {
 
     /// The entry's own `AsEntersMove`.
     fn entry_move_replacement(
-        &self,
-        entering: &ProspectiveEntry<'_>,
+        replacements: &[ReplacementEffect],
     ) -> Option<(
         &ObjectClause,
         How,
         Option<&EffectValue>,
         Option<(CounterKind, u8)>,
     )> {
-        self.own_entry_replacements(entering)
-            .iter()
-            .find_map(|effect| match effect {
-                ReplacementEffect::AsEntersMove {
-                    what,
-                    how,
-                    max,
-                    counters_per_object,
-                } => Some((what, *how, max.as_ref(), *counters_per_object)),
-                _ => None,
-            })
+        replacements.iter().find_map(|effect| match effect {
+            ReplacementEffect::AsEntersMove {
+                what,
+                how,
+                max,
+                counters_per_object,
+            } => Some((what, *how, max.as_ref(), *counters_per_object)),
+            _ => None,
+        })
     }
 
     /// `AsEntersMove`: pick any number of objects, up to `max`. X is the
@@ -3391,9 +3381,10 @@ impl Game {
         &self,
         entering: &ProspectiveEntry<'_>,
         taken: &[ObjectId],
+        replacements: &[ReplacementEffect],
     ) -> Option<Decision> {
         let (object, entry) = (entering.object, entering.entry);
-        let (what, how, max, _) = self.entry_move_replacement(entering)?;
+        let (what, how, max, _) = Self::entry_move_replacement(replacements)?;
         let player = self.entry_controller(object, entry);
         let frame = entry.replacement_frame(player, object);
         let max = max.map(|max| {
@@ -3418,9 +3409,25 @@ impl Game {
 
     /// `AsEntersPutCounter`: choose one permanent already on the battlefield.
     /// Nothing entering alongside is a candidate (CR 614.12).
-    fn entry_counter_choice(&self, entering: &ProspectiveEntry<'_>) -> Option<Decision> {
+    fn entry_counter_choice(
+        &self,
+        entering: &ProspectiveEntry<'_>,
+        replacements: &[ReplacementEffect],
+        candidates: &[ReplacementCandidate],
+    ) -> Option<Decision> {
         let (object, entry) = (entering.object, entering.entry);
-        let (clause, _) = self.entry_counter_replacement(entering)?;
+        let (clause, _) = Self::entry_counter_replacement(replacements)?;
+        // CR 614.6: a replacement that sends the entrant elsewhere
+        // settles first, so no "as it enters" choice is made for an
+        // entry that never happens.
+        if candidates.iter().any(|c| {
+            matches!(
+                c.effect,
+                CandidateEffect::Declared(ReplacementEffect::EnterZoneInstead { .. })
+            )
+        }) {
+            return None;
+        }
         let player = self.entry_controller(object, entry);
         let candidates: Vec<_> = self
             .entry_clause_objects(clause, player, object, entry)
@@ -3465,22 +3472,19 @@ impl Game {
     }
 
     fn entry_counter_replacement(
-        &self,
-        entering: &ProspectiveEntry<'_>,
+        replacements: &[ReplacementEffect],
     ) -> Option<(&ObjectClause, CounterKind)> {
-        self.own_entry_replacements(entering)
-            .iter()
-            .find_map(|effect| match effect {
-                ReplacementEffect::AsEntersPutCounter { on, kind } => Some((on, *kind)),
-                _ => None,
-            })
+        replacements.iter().find_map(|effect| match effect {
+            ReplacementEffect::AsEntersPutCounter { on, kind } => Some((on, *kind)),
+            _ => None,
+        })
     }
 
     /// The chosen permanent gets its counter in the same batch as the entry.
     pub(crate) fn choose_entry_counter(&mut self, batch: &mut EventBatch, chosen: Vec<ObjectId>) {
         let member = batch.cursor;
         let kind = ProspectiveEntry::of(self, &batch.events[member].event).and_then(|entering| {
-            self.entry_counter_replacement(&entering)
+            Self::entry_counter_replacement(self.own_entry_replacements(&entering))
                 .map(|(_, kind)| kind)
         });
         let pending = &mut batch.events[member];
@@ -3513,8 +3517,10 @@ impl Game {
         chosen: Vec<ObjectId>,
     ) {
         let member = batch.cursor;
-        let counters = ProspectiveEntry::of(self, &batch.events[member].event)
-            .and_then(|entering| self.entry_move_replacement(&entering)?.3);
+        let counters =
+            ProspectiveEntry::of(self, &batch.events[member].event).and_then(|entering| {
+                Self::entry_move_replacement(self.own_entry_replacements(&entering))?.3
+            });
         let pending = &mut batch.events[member];
         if let (Some((kind, each)), ProposedEvent::ZoneMove { entry, .. }) =
             (counters, &mut pending.event)

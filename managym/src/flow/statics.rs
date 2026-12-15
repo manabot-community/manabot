@@ -241,6 +241,12 @@ impl Characteristics {
         Arc::make_mut(&mut self.details)
     }
 
+    pub(super) fn has_shared_activations(&self) -> bool {
+        self.activated_abilities
+            .iter()
+            .any(|ability| ability.restrictions.any_player_may_activate)
+    }
+
     /// Dynamic outputs and reductions can change without changing source plans.
     pub(super) fn has_dynamic_activations(&self) -> bool {
         self.activated_abilities.iter().any(|ability| {
@@ -1165,10 +1171,16 @@ impl Game {
                     control_changes.push((id, entry.controller));
                 }
                 if use_seed_summaries && entry.shares_seed_details {
+                    if entry.seed.has_shared_activations {
+                        shared_activations.push(id);
+                    }
                     has_auras |= entry.seed.is_aura;
                     dynamic_activations |= entry.seed.has_dynamic_activations;
                     arithmetic.merge(entry.seed.arithmetic);
                 } else {
+                    if entry.view.has_shared_activations() {
+                        shared_activations.push(id);
+                    }
                     has_auras = has_auras || entry.view.has_subtype("Aura");
                     dynamic_activations =
                         dynamic_activations || entry.view.has_dynamic_activations();
@@ -1226,14 +1238,6 @@ impl Game {
                     if let Some(chapter) = entry.view.final_chapter() {
                         final_chapters.push((id, chapter));
                     }
-                }
-                if entry
-                    .view
-                    .activated_abilities
-                    .iter()
-                    .any(|ability| ability.restrictions.any_player_may_activate)
-                {
-                    shared_activations.push(id);
                 }
                 objects.push(Some(entry.view));
             }
