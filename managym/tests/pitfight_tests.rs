@@ -1,11 +1,14 @@
 use managym::{
     agent::{
+        action::ActionSpaceKind,
         decision_surface::{DecisionOption, DecisionVerb, PublicCommitment as Commit},
         heuristic::Heuristic,
-        GameSnapshot,
+        observation::PermanentData,
+        GameSnapshot, RestoreOptions,
     },
+    flow::turn::StepKind,
     pitfight::{self, BasicLand::*, UpgradeKind},
-    state::{game_object::PlayerId, zone::ZoneType},
+    state::{card::Keyword, game_object::PlayerId, zone::ZoneType},
     Env, Game, PlayerConfig,
 };
 
@@ -137,6 +140,13 @@ fn replay(env: &Env) -> GameSnapshot {
     let json = env.snapshot().unwrap().to_replay_json().unwrap();
     let snapshot = GameSnapshot::from_replay_json(&json).unwrap();
     assert_eq!(snapshot.state_digest(), env.state_digest().unwrap());
+    let restored = snapshot.restore(RestoreOptions::exact(None)).unwrap();
+    for seat in 0..2 {
+        assert_eq!(
+            restored.observation_for_player(seat).unwrap(),
+            env.observation_for_player(seat).unwrap()
+        );
+    }
     snapshot
 }
 
@@ -405,6 +415,215 @@ fn agenda_privacy_and_reveal_survive_semantic_replay() {
     replay(&env);
 }
 
+const GIANT: &str = "Bonecrusher Giant";
+
+fn cast_giant(kind: UpgradeKind) -> Env {
+    let mut f = fight();
+    let [caster, opponent] = &mut f.builds;
+    caster.hand = [GIANT, "Carnage Tyrant", "Wurmcoil Engine"]
+        .map(String::from)
+        .into();
+    caster.basics = [Mountain; 3];
+    caster.treasures = 0;
+    caster.upgrades = vec![agenda(kind, GIANT)];
+    opponent.hand = ["Carnage Tyrant", "Wurmcoil Engine", "Living Conundrum"]
+        .map(String::from)
+        .into();
+    opponent.basics = [Plains; 3];
+    let mut env = start(&f);
+    for _ in 0..2 {
+        if env.decision_view(0).unwrap().board.turn.step == StepKind::Main {
+            break;
+        }
+        pass(&mut env);
+    }
+    choose(&mut env, |o| {
+        o.public_commitment == Some(Commit::Cast { card: GIANT.into() })
+    });
+    let board = env.observation_for_player(0).unwrap();
+    assert_eq!(board.stack_objects.len(), 1);
+    env
+}
+
+fn check_agenda(env: &Env, name: &str, revealed: bool) {
+    let owner = env.observation_for_player(0).unwrap();
+    let other = env.observation_for_player(1).unwrap();
+    let card = owner
+        .agent_cards
+        .iter()
+        .find(|c| c.zone == ZoneType::Command)
+        .unwrap();
+    assert_eq!(card.characteristics.name, name);
+    assert_eq!(card.face_down, !revealed);
+    let public = other
+        .opponent_cards
+        .iter()
+        .find(|c| c.zone == ZoneType::Command);
+    if revealed {
+        let public = public.unwrap();
+        assert_eq!(public.characteristics.name, name);
+        assert!(!public.face_down);
+    } else {
+        assert!(public.is_none());
+    }
+}
+
+// CR 116.2j, 905.4a — the chooser can reveal at priority or leave the agenda hidden.
+fn agenda_priority(env: &Env, name: &str, step: StepKind) {
+    check_agenda(env, name, false);
+    let view = env.decision_view(0).unwrap();
+    assert_eq!(
+        (view.board.turn.turn_number, view.board.turn.step),
+        (1, step)
+    );
+    assert_eq!(view.space, ActionSpaceKind::Priority);
+    let label = format!("Turn {name} face up");
+    assert!(
+        view.offers
+            .iter()
+            .any(|o| o.description.as_ref() == Some(&label)),
+        "{:?}",
+        view.offers
+    );
+    let frame = env.semantic_decision_frame().unwrap();
+    assert_eq!(frame.actor, 0);
+    assert_eq!(frame.offers.len(), 2, "{:?}", frame.offers);
+    assert!(frame.offers.iter().any(|o| o.label == label));
+    assert!(frame
+        .offers
+        .iter()
+        .any(|o| o.public_commitment == Some(Commit::PassPriority)));
+}
+
+fn giant(env: &Env) -> PermanentData {
+    env.observation_for_player(1)
+        .unwrap()
+        .opponent_permanents
+        .into_iter()
+        .find(|p| p.characteristics.name == GIANT)
+        .unwrap()
+}
+
+#[test]
+fn muzzios_preparations_timing_requires_reveal_before_entry() {
+    // CR 614.1c, 614.12 — the replacement must apply as the Giant enters.
+    let name = "Muzzio's Preparations (Bonecrusher Giant)";
+    let mut early = cast_giant(UpgradeKind::MuzziosPreparations);
+    agenda_priority(&early, name, StepKind::Main);
+    choose(&mut early, |o| o.label == format!("Turn {name} face up"));
+    check_agenda(&early, name, true);
+    let p = giant(&early);
+    assert_eq!(
+        (
+            p.plus1_counters,
+            p.characteristics.power,
+            p.characteristics.toughness
+        ),
+        (1, 5, 4)
+    );
+    replay(&early);
+
+    for reveal in [true, false] {
+        let mut env = cast_giant(UpgradeKind::MuzziosPreparations);
+        pass(&mut env);
+        agenda_priority(&env, name, StepKind::Main);
+        assert_eq!(giant(&env).plus1_counters, 0);
+        if reveal {
+            choose(&mut env, |o| o.label == format!("Turn {name} face up"));
+            assert_ne!(env.state_digest().unwrap(), early.state_digest().unwrap());
+        } else {
+            pass(&mut env);
+        }
+        check_agenda(&env, name, reveal);
+        let p = giant(&env);
+        assert_eq!(
+            (
+                p.plus1_counters,
+                p.characteristics.power,
+                p.characteristics.toughness
+            ),
+            (0, 4, 3)
+        );
+        replay(&env);
+    }
+}
+
+#[test]
+fn immediate_action_reveal_after_entry_enables_same_turn_attack() {
+    // CR 302.6, 507.2, 508.1a, 508.2, 702.10b — haste must precede declaration.
+    let name = "Immediate Action (Bonecrusher Giant)";
+    let combat = || {
+        let mut env = cast_giant(UpgradeKind::ImmediateAction);
+        pass(&mut env);
+        agenda_priority(&env, name, StepKind::Main);
+        let p = giant(&env);
+        assert_eq!(p.plus1_counters, 0);
+        assert_eq!(
+            (p.characteristics.power, p.characteristics.toughness),
+            (4, 3)
+        );
+        assert!(p.is_summoning_sick);
+        assert!(!p.characteristics.keywords.has(Keyword::Haste));
+        pass(&mut env);
+        agenda_priority(&env, name, StepKind::BeginningOfCombat);
+        env
+    };
+    for (reveal_step, first_attack_turn) in [
+        (StepKind::BeginningOfCombat, 1),
+        (StepKind::DeclareAttackers, 3),
+    ] {
+        let mut env = combat();
+        if reveal_step == StepKind::DeclareAttackers {
+            pass(&mut env);
+            agenda_priority(&env, name, StepKind::DeclareAttackers);
+        }
+        choose(&mut env, |o| o.label == format!("Turn {name} face up"));
+        check_agenda(&env, name, true);
+        assert!(giant(&env).characteristics.keywords.has(Keyword::Haste));
+        let view = env.decision_view(0).unwrap();
+        assert_eq!(view.board.turn.turn_number, first_attack_turn);
+        assert_eq!(view.board.turn.step, StepKind::DeclareAttackers);
+        assert_eq!(view.board.opponent.life, 10);
+        assert_eq!(view.space, ActionSpaceKind::DeclareAttacker);
+        let frame = env.semantic_decision_frame().unwrap();
+        let id = giant(&env).id;
+        let attack = frame
+            .offers
+            .iter()
+            .zip(&view.offers)
+            .find(|(o, action)| {
+                o.verb == DecisionVerb::DeclareAttacker
+                    && action.focus.first() == Some(&id)
+                    && action.declared == Some(true)
+            })
+            .expect("Giant may attack")
+            .0
+            .id;
+        replay(&env);
+        if first_attack_turn == 1 {
+            choose(&mut env, |o| o.id == attack);
+            assert_eq!(env.observation_for_player(0).unwrap().opponent.life, 6);
+            replay(&env);
+        }
+    }
+
+    let mut hidden = combat();
+    for _ in 0..8 {
+        let view = hidden.decision_view(0).unwrap();
+        if view.board.turn.turn_number == 2 {
+            break;
+        }
+        assert_eq!(view.space, ActionSpaceKind::Priority);
+        pass(&mut hidden);
+    }
+    let board = hidden.observation_for_player(0).unwrap();
+    assert_eq!(board.turn.turn_number, 2);
+    assert_eq!(board.opponent.life, 10);
+    assert!(!giant(&hidden).characteristics.keywords.has(Keyword::Haste));
+    check_agenda(&hidden, name, false);
+    replay(&hidden);
+}
+
 #[test]
 fn agendas_enable_and_modify_only_the_named_creature() {
     use UpgradeKind::*;
@@ -487,7 +706,6 @@ fn agendas_enable_and_modify_only_the_named_creature() {
 
 #[test]
 fn carryover_reports_only_public_upgrades_after_replay() {
-    use managym::agent::RestoreOptions;
     use UpgradeKind::*;
     let mut f = fight();
     let carried = pitfight::Upgrade {
@@ -524,7 +742,6 @@ fn carryover_reports_only_public_upgrades_after_replay() {
 
 #[test]
 fn carryover_poison_controls_bring_the_ending_payment() {
-    use managym::agent::action::ActionSpaceKind;
     for poison in [2, 3] {
         let mut f = fight();
         // Leave exactly two lands to pay. Only the spell controller's poison counts.
