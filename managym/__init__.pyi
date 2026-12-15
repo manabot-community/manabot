@@ -1046,6 +1046,7 @@ class CastPermission:
     follows_source_controller: bool
     harmonize: bool
     on_adventure: bool
+    adventure_only: bool
     prepared: bool
     face_down: bool
     # "You may play": a land face may be played; otherwise only spells are cast.
@@ -1351,6 +1352,8 @@ class StackObject:
     # The player or permanent id a Sneak spell enters attacking.
     @property
     def sneak_defender(self) -> int | None: ...
+    @property
+    def gift_recipient(self) -> int | None: ...
     # A prepare spell, including copies of a prepare spell.
     @property
     def from_prepared(self) -> bool: ...

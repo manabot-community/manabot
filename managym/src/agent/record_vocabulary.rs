@@ -1035,6 +1035,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                     FlashSurcharge,
                     Replicate,
                     Entwine,
+                    Gift(crate::state::card::GiftKind::Card),
                 ]
                 .into_iter()
                 .enumerate()
@@ -1099,6 +1100,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             warped: true,
             plotted: true,
             harmonize: true,
+            adventure_only: true,
         },
     );
     register_rules(

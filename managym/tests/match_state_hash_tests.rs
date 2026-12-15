@@ -387,6 +387,7 @@ fn stack_identity_is_typed_while_legacy_serialization_is_preserved() {
         extra_entry_counters: None,
         chosen_modes: Vec::new(),
         sneak_defender: None,
+        gift_recipient: None,
     };
     let stack_object = StackObject::Spell(spell.clone());
 

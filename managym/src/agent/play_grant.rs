@@ -6,7 +6,7 @@ use crate::{
         card::PrintedCharacteristics,
         game_object::PlayerId,
         mana::{ManaCost, ManaSpending},
-        permission::{LeaveStack, PlayCost, PlayDuration, PlayKeyword},
+        permission::{LeaveStack, PlayCost, PlayDuration, PlayFace, PlayKeyword},
     },
     Game,
 };
@@ -42,6 +42,7 @@ impl CastPermissionData {
                 && !grant.is_keyword(PlayKeyword::Harmonize),
             harmonize: grant.is_keyword(PlayKeyword::Harmonize),
             on_adventure: grant.is_keyword(PlayKeyword::Adventure),
+            adventure_only: grant.terms.face == PlayFace::AdventureOnly,
             prepared: grant.is_keyword(PlayKeyword::Prepared),
             face_down: !grant.is_keyword(PlayKeyword::Foretold)
                 && game.is_face_down_in_exile(grant.object),
@@ -130,6 +131,8 @@ pub(crate) struct PlayGrantExtension<'a> {
     pub(crate) plotted: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) harmonize: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) adventure_only: bool,
 }
 
 impl<'a> PlayGrantTerms<'a> {
@@ -151,6 +154,7 @@ impl<'a> PlayGrantTerms<'a> {
             foretold,
             plotted,
             on_adventure,
+            adventure_only,
             prepared,
             face_down,
             play_lands,
@@ -179,6 +183,7 @@ impl<'a> PlayGrantTerms<'a> {
             warped: *warped,
             plotted: *plotted,
             harmonize: *harmonize,
+            adventure_only: *adventure_only,
         };
         Self {
             terms: (

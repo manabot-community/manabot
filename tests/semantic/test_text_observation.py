@@ -2116,6 +2116,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "harmonize": "with harmonize, optionally tapping a creature to reduce it, "
         "exiling the spell when it leaves the stack",
         "on_adventure": "permanent spell only",
+        "adventure_only": "as an Adventure",
         "prepared": "prepared copy, kept while linked to its source",
         "face_down": "face down in exile",
         "play_lands": "as a land play",
@@ -2176,6 +2177,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "kicked": "kicked",
         "prototype_mana_cost": "prototyped for <mana>",
         "sneak_defender": "enters attacking",
+        "gift_recipient": "gift promised to",
         "from_prepared": "prepare spell",
         "flash_cleanup_sacrifice": "sacrifice at the beginning of the next cleanup step",
         "flashback": "cast with flashback",

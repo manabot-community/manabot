@@ -904,7 +904,7 @@ fn dreadknight_dies(
     card
 }
 
-/// CR 715.3a, 400.7: after it dies the card is castable from the graveyard
+/// CR 716.3a, 400.7: after it dies the card is castable from the graveyard
 /// only as Dread Whispers; the Adventure then exiles it and the creature face
 /// is castable from exile. Recasting from a fresh graveyard object gets nothing.
 #[test]
@@ -922,6 +922,21 @@ fn mosswood_dreadknight_death_offers_only_the_adventure_then_the_creature_from_e
     assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
     s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
     assert_eq!(cast_profiles(&mut s, card), vec![SpellProfile::Adventure]);
+    let observation = managym::agent::observation::Observation::for_player(
+        s.game(),
+        managym::state::game_object::PlayerId(0),
+    );
+    let row = observation
+        .agent_cards
+        .iter()
+        .find(|row| row.id == s.game().state[card].id.0 as i32)
+        .expect("the graveyard card is visible");
+    assert!(
+        row.cast_permissions
+            .iter()
+            .any(|grant| grant.adventure_only),
+        "the grant is projected as Adventure-only"
+    );
 
     let (hand, life) = (crate::support::inspect::hand(&s, 0).len(), s.life(0));
     cast_profile(&mut s, card, SpellProfile::Adventure);

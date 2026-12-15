@@ -1027,6 +1027,10 @@ impl Projection<'_> {
                         }
                     }
                 }
+                if let Some(recipient) = s.gift_recipient {
+                    let target = self.target(Target::Player(recipient));
+                    self.edge(node, target, (EdgeKind::Affects, None));
+                }
                 if let Some(defender) = s
                     .sneak_defender
                     .and_then(|d| self.game.attack_target_subject(d))

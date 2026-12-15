@@ -938,6 +938,18 @@ fn cruelclaws_heist_gift_draws_first_then_exiles_a_castable_card() {
         .scenario_clear_hand(managym::state::game_object::PlayerId(1));
     let ogre = pin_library_top(&mut s, 1, &["Gray Ogre"])[0];
     cast_cruelclaws_heist(&mut s, true);
+    let observation = managym::agent::observation::Observation::for_player(
+        s.game(),
+        managym::state::game_object::PlayerId(1),
+    );
+    let spell = observation
+        .stack_objects
+        .last()
+        .expect("the spell is on the stack");
+    assert_eq!(
+        spell.gift_recipient,
+        Some(s.game().state.players[1].id.0 as i32)
+    );
     crate::support::play::resolve_top(&mut s);
     select_card(&mut s, ogre);
     settle(&mut s);

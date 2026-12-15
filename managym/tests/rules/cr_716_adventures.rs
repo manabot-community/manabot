@@ -74,7 +74,7 @@ fn cr_716_3a_adventure_offers_respect_timing_and_sacrifice_cost() {
     }
 }
 
-/// CR 715.3a — a graveyard cast permission limited to the Adventure face offers
+/// CR 716.3a — a graveyard cast permission limited to the Adventure face offers
 /// only the Adventure, and only at the Adventure's own timing.
 #[test]
 fn adventure_only_permission_offers_the_adventure_from_the_graveyard() {

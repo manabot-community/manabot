@@ -352,6 +352,9 @@ pub struct CastPermissionData {
     pub plotted: bool,
     #[serde(default)]
     pub on_adventure: bool,
+    /// CR 716.2a: it may be cast only as an Adventure.
+    #[serde(default)]
+    pub adventure_only: bool,
     /// This exact exiled copy stays prepared while linked to its source.
     #[serde(default)]
     pub prepared: bool,
@@ -644,6 +647,9 @@ pub struct StackObjectData {
     /// The player or permanent a Sneak spell will enter attacking (CR 702.190b),
     /// in the shared object-reference space; absent for every other spell.
     pub sneak_defender: Option<i32>,
+    /// The opponent promised the gift as this spell was cast (CR 702.174a);
+    /// kept on copies so they stay distinguishable from the original.
+    pub gift_recipient: Option<i32>,
     /// A prepare spell, including copies of a prepare spell.
     pub from_prepared: bool,
     /// This spell used its own flash permission (CR 603.7a).
@@ -2758,6 +2764,12 @@ impl Observation {
                 _ => None,
             },
             kicked: stack_object.kicked(),
+            gift_recipient: match stack_object {
+                StackObject::Spell(spell) => spell
+                    .gift_recipient
+                    .map(|player| game.state.players[player.0].id.0 as i32),
+                _ => None,
+            },
             sneak_defender: match stack_object {
                 StackObject::Spell(spell) => match spell.sneak_defender {
                     Some(crate::flow::combat::AttackTarget::Player(player)) => {

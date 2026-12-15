@@ -1094,7 +1094,8 @@ impl ReadSet {
             )
         );
         if changes_on_delve {
-            self.state.graveyard.any |= p.has_mana_symbol.is_some() || p.has_x_in_mana_cost;
+            self.state.graveyard.any |=
+                p.has_mana_symbol.is_some() || p.has_x_in_mana_cost || p.has_adventure;
             self.state.graveyard.fields |= fields;
             if p.token {
                 self.state.graveyard.fields |= OBJECT_KIND;
