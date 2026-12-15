@@ -83,6 +83,56 @@
     "text_box": "Trample\nPermanent spells you cast that have an Adventure cost {1} less to cast."
   },
   {
+    "key": "woe.decadent_dragon",
+    "scryfall_id": "315cbbf7-a2ad-4565-9877-1e903d7fd797",
+    "name": "Decadent Dragon",
+    "mana_cost": "{2}{R}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Dragon"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["flying", "trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
+        }
+      }
+    ],
+    "inset": {
+      "Adventure": {
+        "name": "Expensive Taste",
+        "mana_cost": "{2}{B}",
+        "types": ["Instant"],
+        "subtypes": ["Adventure"],
+        "spell_effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+            "effects": [
+              {
+                "effect": "Move",
+                "face_down": true,
+                "what": {"select": "LibraryTopOf", "player": {"TargetClause": 0}, "count": 2},
+                "to": "Exile"
+              },
+              {"effect": "MayLookAtWhileExiled", "what": "Moved"},
+              {
+                "effect": "GrantPlay",
+                "what": "Moved",
+                "until": "WhileInZone",
+                "terms": {"play_lands": true}
+              }
+            ]
+          }
+        ],
+        "text_box": "Exile the top two cards of target opponent's library face down. You may look at and play those cards for as long as they remain exiled."
+      }
+    },
+    "text_box": "Flying, trample\nWhenever this creature attacks, create a Treasure token."
+  },
+  {
     "key": "woe.edgewall_inn",
     "scryfall_id": "ec435e54-628a-43bd-8804-cbc37e375bce",
     "name": "Edgewall Inn",

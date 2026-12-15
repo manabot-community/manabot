@@ -165,6 +165,44 @@
     "text_box": "Target opponent discards two cards.\nRaid — If you attacked this turn, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
   },
   {
+    "key": "xln.hostage_taker",
+    "scryfall_id": "e8dc67a0-05d9-463e-9794-30a7e951c240",
+    "name": "Hostage Taker",
+    "mana_cost": "{2}{U}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Pirate"],
+    "power": 2,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_types_any": ["Creature", "Artifact"]},
+                "min": 1,
+                "max": 1,
+                "another": true
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile", "linked": "UntilSourceLeaves"},
+                {
+                  "effect": "GrantPlay",
+                  "what": "Moved",
+                  "until": "WhileInZone",
+                  "terms": {"spending": "AnyType"}
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, exile another target creature or artifact until this creature leaves the battlefield. You may cast that card for as long as it remains exiled, and mana of any type can be spent to cast that spell."
+  },
+  {
     "key": "xln.new_horizons",
     "scryfall_id": "15b12c75-1248-4c81-90cf-28e341a885cf",
     "name": "New Horizons",

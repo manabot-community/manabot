@@ -448,6 +448,99 @@
     "text_box": "At the beginning of your upkeep, this creature deals 1 damage to you."
   },
   {
+    "key": "mh1.scale_up",
+    "scryfall_id": "3f2d9bae-2753-486c-be79-2438208ac353",
+    "name": "Scale Up",
+    "mana_cost": "{G}",
+    "types": ["Sorcery"],
+    "alternative_costs": [{"Overload": "{4}{G}{G}"}],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"SetColors": ["Green"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"SetCreatureTypes": ["Wurm"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"SetBasePt": {"power": 6, "toughness": 4}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "inset": {
+      "Overload": {
+        "name": "Scale Up",
+        "mana_cost": "{G}",
+        "types": ["Sorcery"],
+        "alternative_costs": [{"Overload": "{4}{G}{G}"}],
+        "spell_effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              }
+            },
+            "modification": {"SetColors": ["Green"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              }
+            },
+            "modification": {"SetCreatureTypes": ["Wurm"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              }
+            },
+            "modification": {"SetBasePt": {"power": 6, "toughness": 4}},
+            "duration": "EndOfTurn"
+          }
+        ],
+        "text_box": "Until end of turn, target creature you control becomes a green Wurm with base power and toughness 6/4.\nOverload {4}{G}{G} (You may cast this spell for its overload cost. If you do, change \"target\" in its text to \"each.\")"
+      }
+    },
+    "text_box": "Until end of turn, target creature you control becomes a green Wurm with base power and toughness 6/4.\nOverload {4}{G}{G} (You may cast this spell for its overload cost. If you do, change \"target\" in its text to \"each.\")"
+  },
+  {
     "key": "mh1.sisay_weatherlight_captain",
     "scryfall_id": "5a293c45-1e73-4527-be2f-2dcd5c47b610",
     "name": "Sisay, Weatherlight Captain",

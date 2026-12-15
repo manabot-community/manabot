@@ -362,6 +362,93 @@
     "text_box": "{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle. Then if you control four or more lands, untap that land."
   },
   {
+    "key": "eld.fae_of_wishes",
+    "scryfall_id": "e3435fd6-8f51-4d99-a278-4ddb088acfe1",
+    "name": "Fae of Wishes",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Faerie", "Wizard"],
+    "power": 1,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "activated_abilities": [
+      {
+        "costs": ["Discard", "Discard"],
+        "mana_cost": "{1}{U}",
+        "effects": [{"effect": "Move", "what": "This", "to": "Hand"}]
+      }
+    ],
+    "inset": {
+      "Adventure": {
+        "name": "Granted",
+        "mana_cost": "{3}{U}",
+        "types": ["Sorcery"],
+        "subtypes": ["Adventure"],
+        "spell_effects": [
+          {
+            "effect": "SelectCards",
+            "from": "OutsideGame",
+            "predicate": {"none_of": [{"card_type": "Creature"}]},
+            "min": 1,
+            "max": 1,
+            "may": true,
+            "effects": [
+              {"effect": "Reveal", "what": "Selected"},
+              {"effect": "Move", "what": "Selected", "to": "Hand"}
+            ]
+          }
+        ],
+        "text_box": "You may reveal a noncreature card you own from outside the game and put it into your hand."
+      }
+    },
+    "text_box": "Flying\n{1}{U}, Discard two cards: Return this creature to its owner's hand."
+  },
+  {
+    "key": "eld.faerie_guidemother",
+    "scryfall_id": "e8bbece8-9620-44d9-b991-350fe952538a",
+    "name": "Faerie Guidemother",
+    "mana_cost": "{W}",
+    "types": ["Creature"],
+    "subtypes": ["Faerie"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["flying"],
+    "inset": {
+      "Adventure": {
+        "name": "Gift of the Fae",
+        "mana_cost": "{1}{W}",
+        "types": ["Sorcery"],
+        "subtypes": ["Adventure"],
+        "spell_effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"ModifyPt": {"power": 2, "toughness": 1}},
+                "duration": "EndOfTurn"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"AddKeywords": ["flying"]},
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ],
+        "text_box": "Target creature gets +2/+1 and gains flying until end of turn."
+      }
+    },
+    "text_box": "Flying"
+  },
+  {
     "key": "eld.giant_killer",
     "scryfall_id": "75754468-2850-42e6-ab22-61ff7b9d1214",
     "name": "Giant Killer",
@@ -544,6 +631,26 @@
       }
     ],
     "text_box": "{R}: All creatures gain trample and haste until end of turn.\n{1}{G}: Put a +1/+1 counter on target creature.\n{2}{W}: Target player gains 5 life.\n{3}{U}: Target player draws a card.\n{4}{B}: Put target creature card from a graveyard onto the battlefield under its owner's control."
+  },
+  {
+    "key": "eld.lucky_clover",
+    "scryfall_id": "4b5d23a6-3a23-4169-aea1-f10bf5153180",
+    "name": "Lucky Clover",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"card_types_any": ["Instant", "Sorcery"], "subtype": "Adventure"}
+          },
+          "program": [{"effect": "CopySpell", "what": "Triggering", "targets": "MayChooseNew"}]
+        }
+      }
+    ],
+    "text_box": "Whenever you cast an Adventure instant or sorcery spell, copy it. You may choose new targets for the copy."
   },
   {
     "key": "eld.raging_redcap",
