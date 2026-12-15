@@ -37,7 +37,7 @@ lea.channel	d1b815d1-2848-40d4-a555-66822d1becbc	2ed 30a 3ed 4bb 4ed ced cei fbb
 lea.mana_vault	736892cb-a34b-4bb9-b56c-e26e3db207a2	2ed 2x2 30a 3ed 4bb 4ed 5ed ced cei fbb leb me4 mps prm puma sld sum uma vma	2ed 2x2 3ed 4ed 5ed fbb lea leb me4 sum uma vma
 lea.animate_dead	c0d8fef4-65f4-4769-982d-b397d2b7e977	2ed 30a 3ed 4bb 4ed 5ed ced cei ema fbb leb me1 mkc p22 pd3 plst sld slz soc sum td0 vma	2ed 3ed 4ed 5ed ema fbb lea leb me1 sum vma
 lea.balance	17fa98cd-ed8f-483f-9525-7e989a82ebb2	2ed 30a 3ed 4bb 4ed ced cei ema fbb g04 leb me4 olep plst prm ptc sld sum v09 vma	2ed 3ed 4ed ema fbb lea leb me4 sum vma
-lea.red_elemental_blast	bb329a5c-b9f9-4973-a53f-090024146325	2ed 30a 3ed 4bb 4ed a25 ced cei fbb leb me4 prm ptc sum	2ed 3ed 4ed a25 fbb lea leb me4 sum
+lea.red_elemental_blast	bb329a5c-b9f9-4973-a53f-090024146325	2ed 30a 3ed 4bb 4ed a25 ced cei fbb leb me4 prm ptc sld sum	2ed 3ed 4ed a25 fbb lea leb me4 sum
 lea.taiga	22e3cf1d-3559-4ce1-954c-8dc815342979	2ed 30a 3ed ced cei fbb leb me2 me4 olgc prm sum vma	2ed 3ed fbb lea leb me2 me4 sum vma
 lea.tropical_island	74b7fe23-5d3a-4092-8d78-7c0eba8f6f73	2ed 30a 3ed ced cei fbb j21 leb me3 me4 olgc prm sum vma	2ed 3ed fbb lea leb me3 me4 sum vma
 lea.tundra	02418479-9455-417f-a6a1-004356faff37	2ed 30a 3ed ced cei fbb leb me2 me4 olgc prm sum vma	2ed 3ed fbb lea leb me2 me4 sum vma

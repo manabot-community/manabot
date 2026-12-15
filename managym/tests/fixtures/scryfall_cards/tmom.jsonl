@@ -1,2 +1,1 @@
 {"id":"03a2f3c3-fbcb-4b21-8f86-232c0db80c1f","set":"tmom","layout":"token","name":"Vampire","type_line":"Token Creature — Vampire","mana_cost":"","colors":["W"],"power":"1","toughness":"1","oracle_text":"Lifelink (Damage dealt by this creature also causes you to gain that much life.)","keywords":["Lifelink"]}
-{"id":"50b6ea55-c976-40e7-aa09-5ba77688bfe9","set":"tmom","layout":"token","name":"Dinosaur","type_line":"Token Creature — Dinosaur","mana_cost":"","colors":["G"],"power":"*","toughness":"*","oracle_text":"","keywords":[]}

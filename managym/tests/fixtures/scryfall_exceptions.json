@@ -46,26 +46,5 @@
       "scryfall": "*",
       "reason": "Creator-set X/X token (CR 111.3): Devastating Summons (roe #140) sets its base toughness over the unset 0/0 definition. troe #2 uses a star placeholder without characteristic-defining text."
     }
-  },
-  "50b6ea55-c976-40e7-aa09-5ba77688bfe9": {
-    "power": {
-      "engine": "0",
-      "scryfall": "*",
-      "reason": "Creator-set X/X token (CR 111.3): Ghalta and Mavren makes a Dinosaur whose base P/T is set over the unset 0/0 definition. tmom prints */* without characteristic-defining text."
-    },
-    "toughness": {
-      "engine": "0",
-      "scryfall": "*",
-      "reason": "Creator-set X/X token (CR 111.3): Ghalta and Mavren makes a Dinosaur whose base P/T is set over the unset 0/0 definition. tmom prints */* without characteristic-defining text."
-    }
-  },
-  "9ed2d2f3-e1b0-41e0-a29d-31624e5e9004": {
-    "colors": {
-      "engine": [
-        "W"
-      ],
-      "scryfall": [],
-      "reason": "Scryfall's thob Bird Soldier token lists no colors after the latest data refresh; the token is printed white (CR 111.4, white color indicator/frame) and the engine keeps color_override White."
-    }
   }
 }
