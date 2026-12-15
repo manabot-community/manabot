@@ -48,6 +48,20 @@ an unknown name fails before anything is written.
   set"; a non-target authored set (`lea`) prints Admitted/Tested only and
   refuses `--missing`.
 
+## Assigned batch
+
+Run the [batch handoff check](../../managym/cards/tests/cards/README.md#batch-handoff-check)
+against two offline catalog states with
+`uv run --no-sync python -m pytest tests/infra/test_card_coverage_audit.py::test_batch_omitted_slice_then_complete_open_target -q`.
+
+The fixture runs `coverage.py report --set example --batch .lf/scratch/batch.tsv --catalog-json catalog.json`
+in a temporary project. With only Hero printed, expect exit 1,
+`batch_incomplete: slice-2 — 0/2 ready` and a `batch_unprinted` line for
+both Relic and Cube Card on stderr. Once both have printings, eligible
+definitions and directed tests, expect exit 0 and empty stderr. Banned Hero
+remains outside the assignment. Without `--batch`, the open target passes
+even with slice-2 absent.
+
 ## Trophy corpora
 
 - **Offline playability gate (no R2 credentials, empty cache):**
