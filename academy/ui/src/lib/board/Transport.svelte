@@ -9,7 +9,7 @@
    * Home/End. With an analysis that has key moments, Next key moment jumps
    * to the next one.
    */
-  import { labelledTurns, type StripMark } from './replay';
+  import { labelledTurns, type ReplayMode, type StripMark } from './replay';
 
   interface Props {
     selected: number;
@@ -17,6 +17,7 @@
     marks: StripMark[];
     playing: boolean;
     speed: number;
+    mode?: ReplayMode;
     disabled?: boolean;
     busy?: boolean;
     producing?: boolean;
@@ -31,13 +32,14 @@
     onTogglePlaying: () => void;
     onScrub: (index: number) => void;
     onSpeedChange: (speed: number) => void;
+    onModeChange?: (mode: ReplayMode) => void;
     /** Jump to the analysis's next key moment: absent without key moments, null when none is ahead. */
     onKeyMoment?: (() => void) | null;
   }
 
   let {
-    selected, total, marks, playing, speed, disabled = false, busy = false, producing = false, canProduce = false,
-    retrySearch = false, retryBot = false, line = true, onPrevious, onNext, onDecision, onTogglePlaying, onScrub, onSpeedChange, onKeyMoment,
+    selected, total, marks, playing, speed, mode, disabled = false, busy = false, producing = false, canProduce = false,
+    retrySearch = false, retryBot = false, line = true, onPrevious, onNext, onDecision, onTogglePlaying, onScrub, onSpeedChange, onModeChange, onKeyMoment,
   }: Props = $props();
 
   const edge = $derived(selected + 1 === total);
@@ -77,6 +79,14 @@
     </div>
   </div>{:else}<span class="spacer"></span>{/if}
   <span class="type-caption counter" data-testid="position-counter">Position {selected + 1} / {total}</span>
+  {#if mode !== undefined && onModeChange}
+    <span class="mode-seg" role="group" aria-label="Replay mode" data-testid="replay-mode">
+      <button type="button" class="mode-btn" class:on={mode === 'step'} aria-pressed={mode === 'step'} data-mode="step" {disabled}
+        title="Step position by position" onclick={() => onModeChange('step')}>Step</button>
+      <button type="button" class="mode-btn" class:on={mode === 'animate'} aria-pressed={mode === 'animate'} data-mode="animate" {disabled}
+        title="Animate each move and consequence beat by beat" onclick={() => onModeChange('animate')}>Animate</button>
+    </span>
+  {/if}
   <label class="type-caption speed">Speed
     <select value={speed} onchange={event => onSpeedChange(Number(event.currentTarget.value))}>{#each [1, 2, 4, 16] as value (value)}<option {value}>{value}×</option>{/each}</select>
   </label>
@@ -98,4 +108,10 @@
   .counter { flex: none; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
   .speed { flex: none; display: flex; align-items: center; gap: 4px; color: var(--text-secondary); }
   .speed select { border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-field); padding: 1px 4px; color: var(--text); }
+  .mode-seg { flex: none; display: inline-flex; align-items: center; border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
+  .mode-btn { min-height: 0; padding: 1px 7px; font: 500 12px/16px var(--font-sans); color: var(--text-secondary); background: none; border: 0; cursor: pointer; }
+  .mode-btn + .mode-btn { border-left: 1px solid var(--border); }
+  .mode-btn:hover:not(:disabled), .mode-btn:focus-visible { color: var(--text); background: var(--bg-field); }
+  .mode-btn.on { background: var(--text); color: var(--bg-surface); }
+  .mode-btn:disabled { opacity: 0.45; cursor: default; }
 </style>

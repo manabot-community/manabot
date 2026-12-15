@@ -7,7 +7,7 @@ import { markText } from '$lib/analysis';
 import { findBoard } from './boards';
 import { buildHistory, legacyMoveHistory } from './history';
 import {
-  activeRibbonSeat, analysedEvidence, analysedMarks, analysisShownMoves, bottomSeat, choosingSeat, entryPosition, historyAnalysisShown, historyKeyAt, historyMoveMarks, humanSeatAt, moveAt, moveMarks, nameSeats, offerEvidence, perspectiveLabel, perspectiveOf, pilotSeatAt, planReviewJump, positionHeading, positionKeyForEvent, recordedFrame, replayLog, reviewTransitionBoards, seatIdentity, sinceRevision, stripMarks, swapHistoryNotes, withLiveAnalysisPoints, type StripMark,
+  activeRibbonSeat, analysedEvidence, analysedMarks, analysisShownMoves, bottomSeat, choosingSeat, entryPosition, historyAnalysisShown, historyKeyAt, historyMoveMarks, humanSeatAt, moveAt, moveMarks, nameSeats, offerEvidence, perspectiveLabel, perspectiveOf, pilotSeatAt, planReviewJump, positionHeading, positionKeyForEvent, recordedFrame, replayBeatDelayMs, replayLog, reviewTransitionBoards, seatIdentity, sinceRevision, stripMarks, swapHistoryNotes, transitionWalkStops, withLiveAnalysisPoints, type StripMark,
 } from './replay';
 import { boardView } from './view';
 
@@ -611,5 +611,77 @@ describe('mid-game seat swaps in Review', () => {
       ['opponent', 'Passive'],
       ['you', 'You'],
     ]);
+  });
+});
+
+describe('Replay Animate mode beats and pacing', () => {
+  it('groups multi-board consequences into ordered beats and skips prior revisions and passes', () => {
+    const events: PresentationEvent[] = [
+      {
+        seq: 0, from_revision: 1, to_revision: 2, caused_by: null, group: 0, importance: 'normal', suggested_ms: 0, sound: null,
+        kind: { kind: 'turn_started', turn_number: 3, player: 0 },
+      },
+      {
+        seq: 1, from_revision: 1, to_revision: 2, caused_by: 'cmd-1', group: 1, importance: 'normal', suggested_ms: 400, sound: null,
+        kind: { kind: 'land_played', player: 0, object: { entity: 1, incarnation: 1 } },
+        labels: { objects: { '1:1': 'Mountain' }, stacks: {} },
+      },
+      // Current transition (revision 4): cast -> damage -> died
+      {
+        seq: 2, from_revision: 4, to_revision: 5, caused_by: 'cmd-4', group: 2, importance: 'normal', suggested_ms: 400, sound: null,
+        kind: { kind: 'cast', controller: 0, object: { entity: 10, incarnation: 1 }, stack: 50 },
+        labels: { objects: { '10:1': 'Lightning Strike' }, stacks: { '50': 'Lightning Strike' } },
+      },
+      {
+        seq: 3, from_revision: 4, to_revision: 5, caused_by: 'cmd-4', cause: 2, group: 2, importance: 'normal', suggested_ms: 400, sound: null,
+        kind: { kind: 'damage', source: { kind: 'object', id: { entity: 10, incarnation: 1 } }, target: { kind: 'object', id: { entity: 20, incarnation: 1 } }, amount: 3 },
+        labels: { objects: { '10:1': 'Lightning Strike', '20:1': 'Gray Ogre' }, stacks: {} },
+      },
+      {
+        seq: 4, from_revision: 4, to_revision: 5, caused_by: 'cmd-4', cause: 2, group: 2, importance: 'normal', suggested_ms: 400, sound: null,
+        rule: 'lethal_damage',
+        kind: { kind: 'died', objects: [{ entity: 20, incarnation: 1 }] },
+        labels: { objects: { '20:1': 'Gray Ogre' }, stacks: {} },
+      },
+    ];
+    const turns = buildHistory(events, () => ({ objects: {}, players: {}, stacks: {} }), { youSeat: 0, you: 'Manabot', opponent: 'Opponent' });
+    const baseObs = structuredClone(frame.projection);
+    const boards = [
+      { first: 2, last: 2, projection: baseObs },
+      { first: 3, last: 3, projection: baseObs },
+      { first: 4, last: 4, projection: baseObs },
+    ];
+    const stops = transitionWalkStops(turns, boards, { kind: 'consequences', revision: 4, history: events });
+    expect(stops.map(s => s.seq)).toEqual([2, 3, 4]);
+    expect(stops[0].caption).toContain('Lightning Strike');
+    expect(stops[2].caption).toContain('Gray Ogre');
+    expect(transitionWalkStops(turns, boards, { kind: 'choice', revision: 4, history: events })).toEqual([]);
+  });
+
+  it('folds single-fallback-board transitions into one combined beat and scales beat delays cleanly', () => {
+    const events: PresentationEvent[] = [
+      {
+        seq: 0, from_revision: 2, to_revision: 3, caused_by: null, group: 0, importance: 'normal', suggested_ms: 0, sound: null,
+        kind: { kind: 'turn_started', turn_number: 2, player: 0 },
+      },
+      {
+        seq: 1, from_revision: 2, to_revision: 3, caused_by: 'cmd-2', group: 1, importance: 'normal', suggested_ms: 400, sound: null,
+        kind: { kind: 'cast', controller: 0, object: { entity: 10, incarnation: 1 }, stack: 50 },
+        labels: { objects: { '10:1': 'Shock' }, stacks: { '50': 'Shock' } },
+      },
+      {
+        seq: 2, from_revision: 2, to_revision: 3, caused_by: 'cmd-2', cause: 1, group: 1, importance: 'normal', suggested_ms: 400, sound: null,
+        kind: { kind: 'damage', source: { kind: 'object', id: { entity: 10, incarnation: 1 } }, target: { kind: 'player', id: 1 }, amount: 2 },
+        labels: { objects: { '10:1': 'Shock' }, stacks: {} },
+      },
+    ];
+    const turns = buildHistory(events, () => ({ objects: {}, players: {}, stacks: {} }), { youSeat: 0, you: 'Manabot', opponent: 'Opponent' });
+    const fallbackBoard = [{ first: 1, last: 2, projection: structuredClone(frame.projection), fallback: true }];
+    const stops = transitionWalkStops(turns, fallbackBoard, { kind: 'consequences', revision: 2, history: events });
+    expect(stops).toHaveLength(1);
+    expect(stops[0].seqs).toEqual([1, 2]);
+    expect(replayBeatDelayMs('beat', 2)).toBeLessThan(replayBeatDelayMs('beat', 1));
+    expect(replayBeatDelayMs('choice', 1, true)).toBeLessThan(replayBeatDelayMs('choice', 1, false));
+    expect(replayBeatDelayMs('empty', 1)).toBeLessThan(replayBeatDelayMs('choice', 1, true));
   });
 });

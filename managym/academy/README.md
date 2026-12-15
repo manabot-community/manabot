@@ -330,8 +330,8 @@ including simultaneous rules events or effects of one resolution, share a stop)
 with a caption, pace control and scrubber under the board (plus a breakdown
 table for combats with three or more creatures); clicking a tick or resting on
 the caption holds, and **Replay turn** replays the turn. Reloaded active games keep the lines with their card names intact
-and say **Board not kept for this step** for earlier ones; Play recordings retain
-per-line `boards` patches for Review (Watch stores none), and recordings made before moves were
+and say **Board not kept for this step** for earlier ones; Play and Watch recordings retain
+per-line `boards` patches for Review and Replay's **Animate** mode (rebasing hands when **Show both hands** is on), and recordings made before moves were
 recorded as events read as a flat list. See
 [reading the history](../../docs/academy.md#reading-the-history)
 for controls, exact-subject inspection and Replay behavior.

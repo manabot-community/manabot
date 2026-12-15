@@ -21,6 +21,12 @@ from typing import Any, Literal
 
 import managym
 from managym.academy.attempts import AttemptStore, RetainedAttempt
+from managym.academy.step_boards import (
+    StepBoard,
+    WireStepBoard,
+    rebuild_boards,
+    wire_boards,
+)
 from managym.academy.trace import (
     GameConfig,
     academy_actions,
@@ -578,6 +584,21 @@ class Recording:
         hand = self.payload.get("final_opponent_hand")
         return None if hand is None else {1 - self.human_seat: hand}
 
+    def _hands_before(
+        self, position: Position, viewer: int
+    ) -> dict[int, list[dict[str, Any]]]:
+        """Each seat's face-up hand right before `position.event_index`, when known."""
+        if self.watch:
+            return self._watch_hands(Position("", "choice", position.event_index)) or {}
+        if self.views is not None and self.views.complete:
+            hands: dict[int, list[dict[str, Any]]] = {}
+            for seat in (viewer, 1 - viewer):
+                board = self.views.board(position.event_index, viewer=seat)
+                if board is not None:
+                    hands[seat] = board["agent"]["hand"]
+            return hands
+        return {}
+
     def _board(self, position: Position, viewer: int | None = None) -> dict[str, Any]:
         """The recorded person's redacted board at `position`. Callers must not mutate it."""
         index = position.event_index + (position.kind == "consequences")
@@ -886,11 +907,26 @@ class Recording:
                 transition_start = bisect_right(
                     self.track_revisions.get(viewer, []), revision
                 )
-        boards = (
+        raw_boards: list[WireStepBoard] = (
             deepcopy(event.get("boards", []))
-            if position.kind == "consequences" and not self.watch
+            if position.kind == "consequences"
             else []
         )
+        if revealed_board is not None and raw_boards:
+            before_hands = self._hands_before(position, viewer)
+            after_hands = {
+                int(revealed_board[side]["player_index"]): revealed_board[side]["hand"]
+                for side in ("agent", "opponent")
+            }
+            boards = _reveal_step_boards(
+                observation,
+                revealed_board,
+                raw_boards,
+                before_hands=before_hands,
+                after_hands=after_hands,
+            )
+        else:
+            boards = raw_boards
         return {
             **self.metadata(position),
             "description": self._description(position),
@@ -974,6 +1010,77 @@ def with_both_hands(
                 "hand_hidden_count": max(0, count - len(hand)),
             }
     return revealed
+
+
+def _reveal_step_boards(
+    observation: dict[str, Any],
+    revealed_board: dict[str, Any],
+    patches: Sequence[WireStepBoard],
+    *,
+    before_hands: Mapping[int, list[dict[str, Any]]],
+    after_hands: Mapping[int, list[dict[str, Any]]],
+) -> list[WireStepBoard]:
+    """Rebase viewer-safe `patches` onto `revealed_board` with both hands face-up.
+
+    Rebuilds mid-step boards against the unrevealed `observation` first so every
+    patch stays valid, projects each redacted hand from `before_hands`/`after_hands`
+    against that beat's public zones and hand count, and re-chains patches back
+    from `revealed_board`. Corrupt patches fall through unchanged for explicit
+    client error handling.
+    """
+    try:
+        rebuilt = rebuild_boards(observation, patches)
+    except (KeyError, TypeError, ValueError):
+        return list(patches)
+    revealed_steps: list[StepBoard] = []
+    for step in rebuilt:
+        proj = deepcopy(step.projection)
+        public_ids: set[int] = set()
+        for side in ("agent", "opponent"):
+            player = proj[side]
+            for zone in ("battlefield", "graveyard", "exile", "command", "stack"):
+                for obj in player.get(zone, ()):
+                    if isinstance(obj.get("id"), int):
+                        public_ids.add(obj["id"])
+        for entry in proj.get("stack_objects", ()):
+            if isinstance(entry.get("id"), int):
+                public_ids.add(entry["id"])
+        for side in ("agent", "opponent"):
+            player = proj[side]
+            seat = int(player["player_index"])
+            expected = int(
+                (player.get("zone_counts") or {}).get(
+                    "HAND",
+                    len(player["hand"]) + int(player.get("hand_hidden_count", 0)),
+                )
+            )
+            if (
+                int(player.get("hand_hidden_count", 0)) == 0
+                and len(player["hand"]) == expected
+            ):
+                if "hand_hidden_count" in revealed_board[side]:
+                    player["hand_hidden_count"] = 0
+                continue
+            before_list = before_hands.get(seat, ())
+            after_list = after_hands.get(seat, ())
+            after_ids = {card["id"] for card in after_list}
+            cards = [card for card in before_list if card["id"] not in public_ids]
+            if len(cards) > expected:
+                kept = [card for card in cards if card["id"] in after_ids]
+                extra = [card for card in cards if card["id"] not in after_ids]
+                cards = (kept + extra)[:expected]
+            if len(cards) < expected:
+                seen = {card["id"] for card in cards}
+                for card in after_list:
+                    if card["id"] not in seen and card["id"] not in public_ids:
+                        cards.append(card)
+                        seen.add(card["id"])
+                        if len(cards) == expected:
+                            break
+            player["hand"] = deepcopy(cards)
+            player["hand_hidden_count"] = max(0, expected - len(cards))
+        revealed_steps.append(StepBoard(step.first, step.last, proj))
+    return wire_boards(revealed_steps, revealed_board)
 
 
 def person_board(
