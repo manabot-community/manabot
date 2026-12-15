@@ -9,7 +9,7 @@ use crate::support::{
 };
 use crate::support::{
     inspect::{library, tapped},
-    play::cast_profile,
+    play::{cast_card, cast_profile},
 };
 use managym::state::card::{SpellProfile, TextSwap};
 use managym::{
@@ -1753,4 +1753,30 @@ fn scale_up_keeps_the_abilities_of_the_creature_it_resizes() {
     assert_eq!(chars.pt(), (6, 4));
     assert!(chars.keywords.has(managym::state::card::Keyword::Flying));
     assert!(chars.keywords.has(managym::state::card::Keyword::Vigilance));
+}
+
+/// CR 613.7: effects that set base power and toughness apply in timestamp
+/// order, so Scale Up overwrites an earlier setter and a later one overwrites it.
+#[test]
+fn scale_up_overwrites_earlier_base_power_toughness_and_is_overwritten_by_later() {
+    let mut s = five_color_unfunded_setup(&["Scale Up", "Diminish", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let diminish = force_new_card_in_hand(&mut s, 0, "Diminish");
+    s.set_player_mana_pool(0, "U");
+    cast_card(&mut s, diminish);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (1, 1));
+    let scale = force_new_card_in_hand(&mut s, 0, "Scale Up");
+    s.set_player_mana_pool(0, "G");
+    cast_profile(&mut s, scale, SpellProfile::Front);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (6, 4));
+    let diminish = force_new_card_in_hand(&mut s, 0, "Diminish");
+    s.set_player_mana_pool(0, "U");
+    cast_card(&mut s, diminish);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (1, 1));
 }
