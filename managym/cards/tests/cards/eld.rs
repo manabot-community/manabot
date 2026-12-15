@@ -1793,3 +1793,62 @@ fn animating_faerie_bring_to_life_makes_a_noncreature_artifact_a_four_counter_cr
     assert_eq!(c.pt(), (4, 4));
     assert_eq!(counters_of(&s, ring, CounterKind::PlusOnePlusOne), 4);
 }
+
+/// Mystic Sanctuary ruling: its "when this land enters untapped" trigger still
+/// resolves if the land is tapped in response (it was already put on the stack).
+#[test]
+fn mystic_sanctuary_trigger_still_resolves_after_it_is_tapped_in_response() {
+    use crate::support::{
+        game::{force_lands, plant_in_graveyard},
+        inspect::{library_top, now},
+        play::play_land,
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Mystic Sanctuary", "Island", "Lightning Bolt"]);
+    force_lands(&mut s, 0, "Island", 3);
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    let sanctuary = play_land(&mut s, "Mystic Sanctuary");
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, bolt))));
+    s.game_mut().state.permanents[sanctuary].as_mut().unwrap().tapped = true;
+    settle(&mut s);
+    assert_eq!(library_top(&s, 0), now(&s, bolt));
+}
+
+/// Animating Faerie ruling: an Equipment turned into a creature stops being
+/// attached (CR 301.5c, 704.5n). A countered Adventure spell goes to the
+/// graveyard, not exile (CR 715.4).
+#[test]
+fn animating_faerie_unattaches_animated_equipment_and_countered_goes_to_the_graveyard() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::{now, zone_of},
+        play::{cast_card, cast_profile, settle},
+    };
+    use managym::state::{card::SpellProfile, game_object::AttachmentTarget};
+    let mut s = five_color_setup(&["Animating Faerie", "Swiftfoot Boots", "Gray Ogre", "Cancel"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let boots = s.force_permanent_on_battlefield(0, "Swiftfoot Boots");
+    let ogre_card = crate::support::inspect::card_of(&s, ogre);
+    s.game_mut().state.permanents[boots].as_mut().unwrap().attached_to =
+        Some(AttachmentTarget::Permanent(ogre_card));
+    let root = s.snapshot();
+    let faerie = move_to_hand(&mut s, "Animating Faerie");
+    cast_profile(&mut s, faerie, SpellProfile::Adventure);
+    assert!(s.choose_target(Target::Permanent(boots)));
+    settle(&mut s);
+    let c = s.game().characteristics(boots);
+    assert!(c.types.is_creature());
+    assert!(s.game().state.permanents[boots].as_ref().unwrap().attached_to.is_none());
+    // Countered: the card goes to the graveyard.
+    s.restore(&root);
+    let faerie = move_to_hand(&mut s, "Animating Faerie");
+    let cancel = put_in_hand(&mut s, 1, "Cancel");
+    cast_profile(&mut s, faerie, SpellProfile::Adventure);
+    assert!(s.choose_target(Target::Permanent(boots)));
+    crate::support::play::spend_colorless(&mut s);
+    s.pass_priority();
+    cast_card(&mut s, cancel);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, faerie)), Some(ZoneType::Graveyard));
+}

@@ -381,3 +381,50 @@ fn an_opponents_ozolith_does_not_add_to_your_counter_placements() {
     settle(&mut s);
     assert_eq!(counters(&s, ogre), 2, "only your own Ozolith applies (legendary, one per controller)");
 }
+
+/// Ozolith ruling: with Doubling Season the counters' controller orders the two
+/// replacements, giving (1 + 1) * 2 = 4 or 1 * 2 + 1 = 3 (CR 616.1).
+#[test]
+fn ozolith_and_doubling_season_apply_in_the_controllers_order() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::{counters, permanent_named},
+        play::{activate, enter_and_settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::decision::Decision,
+        state::game_object::Target,
+    };
+    let mut results = Vec::new();
+    for pick in [0, 1] {
+        let mut s =
+            five_color_setup(&["Ozolith, the Shattered Spire", "Doubling Season", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Doubling Season");
+        enter_and_settle(&mut s, "Ozolith, the Shattered Spire");
+        let ozolith = permanent_named(&s, "Ozolith, the Shattered Spire");
+        clear_summoning_sickness(&mut s, ozolith);
+        activate(&mut s, ozolith, 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        for _ in 0..20 {
+            let ordering = matches!(
+                s.game().state.suspended_decision.as_ref().map(|d| &d.decision),
+                Some(Decision::OrderReplacement { .. })
+            );
+            if ordering {
+                s.step_action(pick);
+            } else if s.action_space().kind == ActionSpaceKind::Priority
+                && s.game().state.stack_objects.is_empty()
+            {
+                break;
+            } else {
+                s.pass_priority();
+            }
+        }
+        results.push(counters(&s, ogre));
+    }
+    results.sort();
+    assert_eq!(results, [3, 4]);
+}
