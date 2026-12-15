@@ -1101,7 +1101,7 @@ that definition's rated printed rows. If a count maps to a listed or missing
 slot, that case fails at the offending step with an error naming
 `(definition, face, kind, printed_index)` and writes a `FailureReceipt` under
 `--failure-dir`. The unrated key stays out of card rows and `totals`, while
-rated counts earned earlier in the attempt still merge (matching panics,
+rated counts from the same attempt still merge (matching panics,
 invariant breaks and `AgentError`s). The sweep skips that card's remaining
 attempts, continues running later cards, writes both `--report` and
 `--summary-md` with the failure and replay command, and exits non-zero. The
