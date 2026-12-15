@@ -91,6 +91,50 @@
     "text_box": "Draw two cards."
   },
   {
+    "key": "woe.regal_bunnicorn",
+    "scryfall_id": "03c7d409-90e7-44d7-a8c6-4eda35fbcc83",
+    "name": "Regal Bunnicorn",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Rabbit", "Unicorn"],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "characteristic_defining": true,
+        "modifications": [
+          {
+            "SetBasePt": {
+              "power": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "none_of": [{"card_type": "Land"}]
+                  }
+                }
+              },
+              "toughness": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "none_of": [{"card_type": "Land"}]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Regal Bunnicorn's power and toughness are each equal to the number of nonland permanents you control."
+  },
+  {
     "key": "woe.restless_bivouac",
     "scryfall_id": "b85e0aed-bfb2-4aa8-a754-849c4d9a6a58",
     "name": "Restless Bivouac",

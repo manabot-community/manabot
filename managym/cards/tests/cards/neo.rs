@@ -453,3 +453,20 @@ fn wandering_emperor_plus_one_allows_zero_targets_or_buffs_one() {
     assert_eq!(counters_of(&s, emperor, CounterKind::Loyalty), 5);
     assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
 }
+
+#[test]
+fn kyodai_grants_indestructible_only_while_you_control_it() {
+    use crate::support::play::enter_until_target;
+    use managym::state::{card::Keyword, game_object::Target};
+    let mut s = five_color_setup(&["Kyodai, Soul of Kamigawa", "Gray Ogre", "Unsummon"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    enter_until_target(&mut s, "Kyodai, Soul of Kamigawa");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(s.game().characteristics(ogre).keywords.has(Keyword::Indestructible));
+    let kyodai = permanent_named(&s, "Kyodai, Soul of Kamigawa");
+    crate::support::play::cast(&mut s, "Unsummon");
+    assert!(s.choose_target(Target::Permanent(kyodai)));
+    settle(&mut s);
+    assert!(!s.game().characteristics(ogre).keywords.has(Keyword::Indestructible));
+}

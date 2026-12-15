@@ -439,6 +439,32 @@
     "text_box": "At the beginning of your end step, if you gained life this turn, each opponent loses 1 life.\nAt the beginning of your end step, if you gained and lost life this turn, create a 1/1 black Bat creature token with flying.\n{1}{B}, Pay 2 life: Draw a card."
   },
   {
+    "key": "blb.maha_its_feathers_night",
+    "scryfall_id": "cf3320ec-c4e8-405a-982d-e009c58c9e21",
+    "name": "Maha, Its Feathers Night",
+    "mana_cost": "{3}{B}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elemental", "Bird"],
+    "power": 6,
+    "toughness": 5,
+    "keywords": ["flying", "trample"],
+    "statics": [
+      {"Ward": "Discard"},
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "Opponent"},
+            "predicate": {"card_type": "Creature"}
+          }
+        },
+        "modifications": [{"SetBasePt": {"toughness": 1}}]
+      }
+    ],
+    "text_box": "Flying, trample\nWard—Discard a card.\nCreatures your opponents control have base toughness 1."
+  },
+  {
     "key": "blb.mockingbird",
     "scryfall_id": "5ed827d1-a374-48b4-8b65-abec9044de85",
     "name": "Mockingbird",

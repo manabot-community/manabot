@@ -892,3 +892,13 @@ fn restless_bivouac_attack_trigger_fires_when_another_effect_animates_it() {
     }
     assert_eq!(counters(&s, land), 2, "the attack trigger added a counter");
 }
+
+#[test]
+fn regal_bunnicorn_counts_nonland_permanents_you_control() {
+    let mut s = five_color_unfunded_setup(&["Regal Bunnicorn", "Gray Ogre", "Savannah Lions"]);
+    let bunny = s.force_permanent_on_battlefield(0, "Regal Bunnicorn");
+    assert_eq!(s.game().characteristics(bunny).pt(), (1, 1), "itself only");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Savannah Lions");
+    assert_eq!(s.game().characteristics(bunny).pt(), (2, 2));
+}

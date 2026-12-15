@@ -1357,3 +1357,18 @@ fn bandits_talent_level_three_draws_an_extra_card_when_the_opponent_has_one_or_f
         assert_eq!(hand_size(&s, 0), hand + 1 + extra, "{cards} cards");
     }
 }
+
+#[test]
+fn maha_sets_opponent_base_toughness_before_counters_and_spares_its_own_side() {
+    use crate::support::game::set_counters;
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Maha, Its Feathers Night", "Gray Ogre", "Savannah Lions"]);
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let mine = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    assert_eq!(s.game().characteristics(theirs).pt(), (2, 2));
+    s.force_permanent_on_battlefield(0, "Maha, Its Feathers Night");
+    assert_eq!(s.game().characteristics(theirs).pt(), (2, 1), "power is kept");
+    assert_eq!(s.game().characteristics(mine).pt(), (2, 1));
+    set_counters(&mut s, theirs, CounterKind::PlusOnePlusOne, 2);
+    assert_eq!(s.game().characteristics(theirs).pt(), (4, 3), "base 1 + counters");
+}
