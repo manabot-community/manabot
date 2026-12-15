@@ -924,6 +924,26 @@ fn autumns_veil_stops_blue_and_black_spells_from_targeting_your_creatures_only_t
     assert!(s.choose_target(Target::Permanent(theirs)));
 }
 
+/// Ruling 2010-08-15: Autumn's Veil has no effect on abilities, so a blue
+/// permanent's activated ability can still target the protected creature.
+#[test]
+fn autumns_veil_does_not_stop_a_blue_sources_activated_ability_from_targeting() {
+    use crate::support::game::five_color_setup;
+    use crate::support::inspect::offered_targets;
+    use crate::support::play::{activate, cast, settle, spend_colorless};
+
+    let mut s = five_color_setup(&["Autumn's Veil", "Hapatra, the Desert Frost", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let hapatra = s.force_permanent_on_battlefield(1, "Hapatra, the Desert Frost");
+    cast(&mut s, "Autumn's Veil");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.pass_priority();
+    activate(&mut s, hapatra, 0);
+    assert!(offered_targets(&s).contains(&Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+}
+
 /// Autumn's Veil is itself a spell and can be countered by a blue spell; it
 /// protects only after it resolves.
 #[test]
