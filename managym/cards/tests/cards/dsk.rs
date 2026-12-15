@@ -1146,6 +1146,23 @@ mod nowhere_to_run {
             .has(Keyword::Hexproof));
     }
 
+    /// The Run's own ETB trigger may target the hexproof creature it exposes
+    /// (CR 702.11b: the static applies once the Run is on the battlefield).
+    #[test]
+    fn its_enter_trigger_can_target_an_opposing_hexproof_creature() {
+        use crate::support::play::spend_colorless;
+        let mut s = five_color_setup(&["Nowhere to Run", "Slippery Bogle"]);
+        let foe = s.force_permanent_on_battlefield(1, "Slippery Bogle");
+        cast(&mut s, "Nowhere to Run");
+        spend_colorless(&mut s);
+        settle(&mut s);
+        if offered_targets(&s).contains(&Target::Permanent(foe)) {
+            assert!(s.choose_target(Target::Permanent(foe)));
+        }
+        settle(&mut s);
+        assert!(s.game().state.permanents[foe].is_none(), "1/1 got -3/-3");
+    }
+
     /// Shroud (CR 702.18) is not hexproof: the Run does not lift it.
     #[test]
     fn real_shroud_still_cannot_be_targeted() {
