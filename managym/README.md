@@ -1520,7 +1520,10 @@ waterbend instead. Pooled units and tap classes are matched to the owed pips,
 including hybrid colors and restrictions on what each unit can pay. When
 checking a particular tap, the index subtracts it from its class. For a
 counted tap cost, eligible members of the same class share one check, and
-each tap can pay the counted cost or produce mana. Priority windows and
+each tap can pay the counted cost or produce mana. Taps like Molt Tender's
+share the graveyard cards left after reserved exiles. If a permanent can
+also tap for free and the exile abilities pay different sets of pips, the
+engine checks the competing uses by exact search. Priority windows and
 exact search forks share each player's unreserved sources and their index.
 On a board where every mana ability requires tapping its source, the scan
 also counts the most each permanent can contribute in mana or a waterbend
@@ -1582,7 +1585,10 @@ until the chosen costs commit. Pending tap counts use the continuation mode
 field; source and ability retain their usual joins. Single-object costs keep
 their serialized definition shape.
 Every registered mana ability must consume a finite resource. Search bounds
-count repeatable outputs optimistically; every accepted payment still requires
+count repeatable outputs optimistically. For abilities that exile graveyard
+cards, the cheapest exile cost limits how many can activate. The bound takes
+the largest contributions first, without changing the order in which the
+engine tries sources and output modes. Every accepted payment still requires
 an identity-preserving witness with explicit tap choices. Every saved counted-tap
 cost must retain enough present, untapped candidates throughout the search;
 production and spending cannot restore a consumed resource. The whole-payment

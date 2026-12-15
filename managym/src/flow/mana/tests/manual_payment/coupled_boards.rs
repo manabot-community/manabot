@@ -1449,6 +1449,42 @@ fn exile_arrival_updates_a_static_that_counts_exiled_cards() {
     assert!(!game.characteristics(source).keywords.has(Keyword::Flying));
 }
 
+fn put_graveyard_reader(game: &mut Game) -> PermanentId {
+    let source = put(game, "Gray Ogre");
+    let object = game.permanent_object(source).unwrap();
+    game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::source(How::Tapped)],
+        effects: vec![Effect::If {
+            condition: Box::new(Condition::at_least(
+                ObjectSelector::graveyard(Actor::You, CardPredicate::default()).count(),
+                1,
+            )),
+            then: vec![Effect::add_mana(Mana::parse("GG"))],
+            otherwise: vec![Effect::add_mana(Mana::parse("G"))],
+        }]
+        .into(),
+        ..Default::default()
+    }];
+    source
+}
+
+#[test]
+fn molt_tender_can_pay_after_a_graveyard_reading_tap() {
+    let mut game = payment_game(365, [("Forest", 36), ("Molt Tender", 2), ("Gray Ogre", 2)]);
+    game.keep_opening_hands();
+    put(&mut game, "Molt Tender");
+    put_graveyard_reader(&mut game);
+    let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
+    game.state[spell].mana_cost = Some(ManaCost::parse("GGR"));
+    game.scenario_refresh_priority().unwrap();
+    assert!(cast_offer(&game, spell).is_none());
+
+    // The reader can make GG before the Tender exiles its only card for R.
+    put_in_graveyard(&mut game, "Forest");
+    game.scenario_refresh_priority().unwrap();
+    assert!(cast_offer(&game, spell).is_some());
+}
+
 #[test]
 fn coupled_delve_waits_for_graveyard_reading_mana() {
     for needs_exile in [false, true] {
@@ -1457,21 +1493,7 @@ fn coupled_delve_waits_for_graveyard_reading_mana() {
         game.mana_floats[PAYER.0] = ManaFloats::All;
         let forest = put(&mut game, "Forest");
         let mountain = (!needs_exile).then(|| put(&mut game, "Mountain"));
-        let source = put(&mut game, "Gray Ogre");
-        let object = game.permanent_object(source).unwrap();
-        game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
-            costs: vec![PaymentCost::source(How::Tapped)],
-            effects: vec![Effect::If {
-                condition: Box::new(Condition::at_least(
-                    ObjectSelector::graveyard(Actor::You, CardPredicate::default()).count(),
-                    1,
-                )),
-                then: vec![Effect::add_mana(Mana::parse("GG"))],
-                otherwise: vec![Effect::add_mana(Mana::parse("G"))],
-            }]
-            .into(),
-            ..Default::default()
-        }];
+        let source = put_graveyard_reader(&mut game);
         let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
         let graveyard = put_in_graveyard(&mut game, "Forest");
         game.state[spell].mana_cost = Some(ManaCost::parse("1GGG"));
