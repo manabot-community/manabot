@@ -22,11 +22,12 @@
   import WorkStatus from '$lib/components/WorkStatus.svelte';
   import Board from '$lib/board/Board.svelte';
   import Transport from '$lib/board/Transport.svelte';
-  import { buildHistory, hasTrackHistory, legacyMoveHistory, type HistoryTurn } from '$lib/board/history';
+  import { buildHistory, hasTrackHistory, legacyMoveHistory, type CursorScope, type HistoryTurn } from '$lib/board/history';
+  import { prefersReducedMotion } from '$lib/board/motion';
   import { gameResult } from '$lib/board/result';
   import { shortName } from '$lib/opponent-name';
   import {
-    activeRibbonSeat, analysedEvidence, analysedMarks, analysisShownMoves, bottomSeat, choosingSeat, entryPosition, historyAnalysisShown, historyKeyAt, historyMoveMarks, humanSeatAt, moveAt, moveMarks, offerEvidence, perspectiveLabel, perspectiveOf, pilotSeatAt, planReviewJump, positionHeading, positionKeyForEvent, recordedFrame, replayLog, reviewTransitionBoards, seatIdentity, sinceRevision, stripMarks, swapHistoryNotes, type Perspective,
+    activeRibbonSeat, analysedEvidence, analysedMarks, analysisShownMoves, bottomSeat, choosingSeat, entryPosition, historyAnalysisShown, historyKeyAt, historyMoveMarks, humanSeatAt, moveAt, moveMarks, offerEvidence, perspectiveLabel, perspectiveOf, pilotSeatAt, planReviewJump, positionHeading, positionKeyForEvent, recordedFrame, replayBeatDelayMs, replayLog, reviewTransitionBoards, seatIdentity, sinceRevision, stripMarks, swapHistoryNotes, transitionWalkStops, type Perspective, type ReplayMode,
   } from '$lib/board/replay';
   import { analysisStatus, byEvent, firstChoice, keyMoments, scoreName, type AgentLine, type Analysis, type AnalysisChoices } from '$lib/analysis';
   import { agreement, duration, estimateArc, numberRows, playOrDraw, seatColumnLabel, type GameNumbers } from '$lib/numbers';
@@ -38,12 +39,18 @@
   const replayStore = createReplayStore();
   const presentation = createPresentationPlayer();
   let perspective = $state<Perspective>(0);
+  let replayMode = $state<ReplayMode>('step');
   let stripOpen = $state(false);
   let loaded = '';
   let lastHistoryKey = '';
   /** Sub-step cursor (event seq) inside a recorded `consequences` transition's kept `boards`. */
   let subCursor = $state<number | null>(null);
+  let subScope = $state<CursorScope>('line');
+  let beatQueue = $state.raw<number[]>([]);
+  let walkingBeats = $state(false);
+  let walkHeld = $state(false);
   let pendingSubCursor: number | null = null;
+  let pendingAnimateForward = false;
 
   const current = $derived(replayStore.current);
   const index = $derived(replayStore.index);
@@ -224,6 +231,9 @@
     }
     return historyKeyAt(keys, positions, replayStore.selected);
   });
+  const transitionStops = $derived(
+    current ? transitionWalkStops(history.turns, transitionBoardsState.boards, current) : [],
+  );
   const baseMarks = $derived(stripMarks(positions, startingHeroSeat, seatSwaps));
   const marks = $derived(analysis ? analysedMarks(baseMarks, positions, analysed) : baseMarks);
   const marksByMove = $derived(useTrack ? historyMoveMarks(history.turns, positions, startingHeroSeat, analysed, seatSwaps) : moveMarks(entries, positions, analysed));
@@ -305,9 +315,21 @@
     clearTimeout(analysisPoll);
     line = null; lineAt = 0; lineBusy = false;
     analyses = null; analysisChoices = null; analysisChoice = null; analyseWith = ''; analysisError = '';
-    let saved: { key?: string; near?: number | 'chooser'; reveal?: boolean } = {};
+    let saved: { key?: string; near?: number | 'chooser'; reveal?: boolean; mode?: ReplayMode } = {};
     try { saved = JSON.parse(sessionStorage.getItem(`etude.replay.${id}`) ?? '{}'); } catch { /* Invalid preferences select no private data. */ }
     const params = page.url.searchParams;
+    const animateParam = params.get('animate');
+    replayMode = animateParam === '1' || animateParam === 'true'
+      ? 'animate'
+      : animateParam === '0' || animateParam === 'false'
+        ? 'step'
+        : saved.mode === 'animate'
+          ? 'animate'
+          : 'step';
+    walkingBeats = false;
+    beatQueue = [];
+    walkHeld = false;
+    pendingAnimateForward = false;
     // Review starts the game from its first position, whatever was read last.
     const review = params.has('review');
     // The address, then what was last chosen here, then the recording's default (both hands in a Watch).
@@ -356,33 +378,60 @@
   }
   $effect(() => () => clearTimeout(analysisPoll));
 
-  // The presentation track up to this position: the acting viewer's recorded history.
-  $effect(() => {
+  // The presentation track up to this position: load before DOM updates so
+  // Animate mode starts on the transition's first beat without flashing its end.
+  $effect.pre(() => {
     if (!current || !index) return;
+    const key = current.key;
+    const kind = current.kind;
     untrack(() => {
-      if (current.key === lastHistoryKey) return;
-      lastHistoryKey = current.key;
-      if (current.kind === 'consequences' && pendingSubCursor !== null) {
-        subCursor = pendingSubCursor;
-        pendingSubCursor = null;
-      } else {
-        subCursor = null;
-        pendingSubCursor = null;
-      }
+      if (key === lastHistoryKey) return;
+      lastHistoryKey = key;
       const batches = current.history.map((event, i) => ({ events: [event], labels: current.history_labels[i] }));
       presentation.loadPrefix(batches, `replay:${index.id}:viewer:${current.viewer}`);
+      const animateForward = pendingAnimateForward;
+      pendingAnimateForward = false;
+      walkHeld = false;
+      if (kind === 'consequences' && pendingSubCursor !== null) {
+        walkingBeats = false;
+        beatQueue = [];
+        subCursor = pendingSubCursor;
+        subScope = 'line';
+        pendingSubCursor = null;
+      } else if (kind === 'consequences' && replayMode === 'animate' && animateForward && !prefersReducedMotion()) {
+        const stops = transitionStops;
+        if (stops.length > 0) {
+          beatQueue = stops.map(stop => stop.seq);
+          subCursor = stops[0].seq;
+          subScope = 'stop';
+          walkingBeats = true;
+        } else {
+          walkingBeats = false;
+          beatQueue = [];
+          subCursor = null;
+          subScope = 'line';
+        }
+      } else {
+        walkingBeats = false;
+        beatQueue = [];
+        subCursor = null;
+        subScope = 'line';
+        pendingSubCursor = null;
+      }
     });
   });
 
-  // The address follows the position, the perspective and the view.
+  // The address follows the position, the perspective, the view and the mode.
   $effect(() => {
     if (!current || !index) return;
-    const saved = { key: selectedKey, near: perspective, reveal: replayStore.reveal };
+    const saved = { key: selectedKey, near: perspective, reveal: replayStore.reveal, mode: replayMode };
     untrack(() => {
       sessionStorage.setItem(`etude.replay.${index.id}`, JSON.stringify(saved));
       const url = new URL(location.href);
       url.searchParams.set('trace', index.id); url.searchParams.set('position', saved.key);
       url.searchParams.set('near', String(saved.near)); url.searchParams.set('view', saved.reveal ? 'spectator' : 'acting');
+      if (saved.mode === 'animate') url.searchParams.set('animate', '1');
+      else url.searchParams.delete('animate');
       url.searchParams.delete('review');
       replaceState(url, {});
     });
@@ -390,23 +439,105 @@
 
   // ———————————————— Transport
 
-  // Playback advances one position per beat; the board's motion draws each change.
+  function clearBeats(): void {
+    walkingBeats = false;
+    beatQueue = [];
+    walkHeld = false;
+    subCursor = null;
+    subScope = 'line';
+  }
+
+  function startTransitionWalk(): void {
+    const stops = transitionStops;
+    if (!stops.length) return;
+    beatQueue = stops.map(stop => stop.seq);
+    subCursor = stops[0].seq;
+    subScope = 'stop';
+    walkHeld = false;
+    walkingBeats = !prefersReducedMotion();
+  }
+
+  function setReplayMode(nextMode: ReplayMode): void {
+    if (nextMode === replayMode) return;
+    replayMode = nextMode;
+    if (nextMode === 'step') {
+      clearBeats();
+      pendingAnimateForward = false;
+    } else if (!replayStore.playing && current?.kind === 'consequences' && transitionStops.length > 0) {
+      startTransitionWalk();
+    }
+  }
+
+  // Beat walk timer in Animate mode: advances through each kept board stop of a
+  // `consequences` transition, pausing while the caption or combat table is held.
   $effect(() => {
-    if (!replayStore.playing || replayStore.busy || (replayStore.producing && atLiveEdge)) return;
-    const timer = setTimeout(() => { void replayStore.next(true); }, 1000 / replayStore.speed);
+    const seq = subCursor;
+    const speed = replayStore.speed;
+    if (replayMode !== 'animate' || !walkingBeats || seq === null || walkHeld) return;
+    const timer = setTimeout(() => {
+      untrack(() => {
+        if (!walkingBeats || subCursor !== seq) return;
+        const idx = beatQueue.indexOf(seq);
+        if (idx >= 0 && idx + 1 < beatQueue.length) {
+          subCursor = beatQueue[idx + 1];
+        } else {
+          walkingBeats = false;
+          beatQueue = [];
+          if (replayStore.playing) {
+            pendingAnimateForward = true;
+            void replayStore.next(true);
+          } else {
+            subCursor = null;
+            subScope = 'line';
+          }
+        }
+      });
+    }, replayBeatDelayMs('beat', speed));
+    return () => clearTimeout(timer);
+  });
+
+  // Playback advances one position per beat; in Animate mode consequences walk
+  // their kept board stops above before advancing to the next position.
+  $effect(() => {
+    if (!replayStore.playing || replayStore.busy || (replayStore.producing && atLiveEdge) || walkingBeats || walkHeld) return;
+    let delay = 1000 / replayStore.speed;
+    if (replayMode === 'animate') {
+      if (current?.kind === 'consequences' && transitionStops.length === 0) {
+        delay = replayBeatDelayMs('empty', replayStore.speed);
+      } else if (current?.kind === 'choice') {
+        const label = current.label ?? '';
+        const isPass = label === 'Pass priority' || label.startsWith('Pass ');
+        delay = replayBeatDelayMs('choice', replayStore.speed, isPass);
+      }
+    }
+    const timer = setTimeout(() => {
+      if (replayMode === 'animate') pendingAnimateForward = true;
+      void replayStore.next(true);
+    }, delay);
     return () => clearTimeout(timer);
   });
   $effect(() => () => replayStore.cancelReads());
 
   function seek(selected: number, keepPending = false): void {
     if (!positions.length) return;
-    if (!keepPending) { subCursor = null; pendingSubCursor = null; }
+    pendingAnimateForward = false;
+    if (!keepPending) { clearBeats(); pendingSubCursor = null; }
     void replayStore.seek(Math.max(0, Math.min(positions.length - 1, selected)));
   }
   function next(): void {
     replayStore.pause();
-    subCursor = null;
+    if (replayMode === 'animate' && walkingBeats && subCursor !== null) {
+      const idx = beatQueue.indexOf(subCursor);
+      if (idx >= 0 && idx + 1 < beatQueue.length) {
+        subCursor = beatQueue[idx + 1];
+        return;
+      }
+      clearBeats();
+      return;
+    }
+    clearBeats();
     pendingSubCursor = null;
+    pendingAnimateForward = replayMode === 'animate';
     if (atLiveEdge && index?.mirror_retry) void replayStore.produce(true);
     else void replayStore.next();
   }
@@ -418,15 +549,29 @@
     if (target >= 0) seek(target);
   }
   function togglePlaying(): void {
-    if (replayStore.playing) replayStore.pause();
-    else { subCursor = null; replayStore.playing = true; }
+    if (replayStore.playing) {
+      replayStore.pause();
+      walkingBeats = false;
+    } else {
+      if (replayMode === 'animate' && current?.kind === 'consequences' && transitionStops.length > 0 && subCursor === null) {
+        replayStore.playing = true;
+        startTransitionWalk();
+      } else {
+        clearBeats();
+        replayStore.playing = true;
+      }
+    }
   }
   function jump(id: string, boardSeq: number | null = null): void {
     const key = entryPosition(id);
     const plan = planReviewJump(positions, replayStore.selected, current?.key ?? null, key, boardSeq);
     if (!plan) return;
     if (plan.kind === 'subcursor') {
+      replayStore.pause();
+      walkingBeats = false;
+      beatQueue = [];
       subCursor = plan.seq;
+      subScope = 'line';
       return;
     }
     if (plan.pendingSubCursor !== null) {
@@ -625,10 +770,10 @@
 
 {#snippet bottomEdge()}
   {#if index}
-    <Transport selected={replayStore.selected} total={positions.length} {marks} playing={replayStore.playing} speed={replayStore.speed}
+    <Transport selected={replayStore.selected} total={positions.length} {marks} playing={replayStore.playing} speed={replayStore.speed} mode={replayMode}
       disabled={locked} producing={replayStore.producing} busy={replayStore.busy} canProduce={index.can_produce && !replayStore.headUncertain} {retrySearch}
       retryBot={!!index.mirror_retry && !retrySearch} line={!stripOpen} onPrevious={() => seek(replayStore.selected - 1)} onNext={next} onDecision={decision}
-      onTogglePlaying={togglePlaying} onScrub={seek} onSpeedChange={speed => (replayStore.speed = speed)}
+      onTogglePlaying={togglePlaying} onScrub={seek} onSpeedChange={speed => (replayStore.speed = speed)} onModeChange={setReplayMode}
       onKeyMoment={!moments.length ? undefined : nextMoment === null ? null : () => seek(nextMoment!)} />
   {/if}
 {/snippet}
@@ -656,9 +801,29 @@
     onjump={locked ? undefined : jump}
     {currentMove}
     cursorSeq={subCursor}
+    cursorScope={subScope}
+    replayWalk={replayMode === 'animate' && !branched ? {
+      walking: walkingBeats,
+      stops: transitionStops,
+      idleText: current
+        ? `Turn ${current.turn ?? frame.projection.turn.turn_number} · ${positionHeading(current, saidAt, frame.projection.game_over, index?.winner ?? null)}`
+        : undefined,
+      onselect: seq => {
+        replayStore.pause();
+        walkingBeats = false;
+        beatQueue = [];
+        subCursor = seq;
+        subScope = 'stop';
+      },
+      onhold: holding => { walkHeld = holding; },
+      onreplay: () => {
+        replayStore.pause();
+        startTransitionWalk();
+      },
+    } : null}
     stepBoards={transitionBoardsState.boards}
     stepBoardsError={transitionBoardsState.error}
-    onclearcursor={() => { subCursor = null; }}
+    onclearcursor={clearBeats}
     {evidence}
     moveMarks={marksByMove}
     {shownMoves}

@@ -2570,10 +2570,10 @@ position cut after it, so lines noted inside one boundary (including multiple
 effects of a single resolution) share a board. Python projects each position
 for the recorded person's seat through the same `decision_surface_view` used
 for frames and chains `boards` patches (`first`, `last`, `patch`) back from the
-final frame, deduplicating equal boards. Play traces retain each transition's
+final frame, deduplicating equal boards. Play and Watch traces retain each transition's
 mid-step `boards` patches beside `presentation` (outside replay identity) so
-Review draws per-line boards with the same patcher; Watch keeps its own
-acting-viewer transport and stores no person-seat `boards`.
+Review and Replay's **Animate** mode walk the same per-beat boards and animations
+as live play (rebasing hands cleanly when **Show both hands** is enabled).
 
 **Names and definition keys.** Live updates, reconnect `presentation_tail` and
 Review use the event’s `objects` and `stacks` names. Each named ID can appear
