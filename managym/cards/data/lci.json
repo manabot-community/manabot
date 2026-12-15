@@ -217,12 +217,22 @@
         "Triggered": {
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
           "program": [
-            {"effect": "Counter", "what": {"select": "Target", "abilities": {}}},
             {
-              "effect": "ApplyContinuous",
-              "affected": "CounteredAbilitySources",
-              "modification": "LoseAllAbilities",
-              "duration": "WhileSourceOnBattlefield"
+              "effect": "TargetClause",
+              "requirement": {"spec": {"abilities": {}}, "min": 0, "max": 1},
+              "effects": [
+                {"effect": "Counter", "what": {"select": "Target", "abilities": {}}},
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": {
+                    "select": "Matching",
+                    "of": "CounteredAbilitySources",
+                    "predicate": {"card_types_any": ["Artifact", "Creature", "Planeswalker"]}
+                  },
+                  "modification": "LoseAllAbilities",
+                  "duration": "WhileSourceOnBattlefield"
+                }
+              ]
             }
           ]
         }

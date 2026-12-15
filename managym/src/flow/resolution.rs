@@ -5321,19 +5321,7 @@ impl Game {
                             }
                             if let Some(countered) = self.counter_ability(ability, by) {
                                 if let Some(source) = countered.source_object() {
-                                    // Only abilities of an artifact, creature, or
-                                    // planeswalker lose their source's abilities.
-                                    let typed = self.lookup_current_permanent(source).is_ok_and(|id| {
-                                        self.characteristics(id).types.types.iter().any(|ty| {
-                                            matches!(
-                                                ty,
-                                                CardType::Artifact
-                                                    | CardType::Creature
-                                                    | CardType::Planeswalker
-                                            )
-                                        })
-                                    });
-                                    if typed && !frame.countered_ability_sources.contains(&source) {
+                                    if !frame.countered_ability_sources.contains(&source) {
                                         frame.countered_ability_sources.push(source);
                                     }
                                 }
