@@ -748,7 +748,8 @@ card backs; any card the rules revealed (such as from Learn or Duress) sits
 upright and face-up among those backs so you can hover or focus it to inspect
 it, and turning on [Open hands](#open-hands-while-you-play) glides their actual
 cards down face-up over their back row without shifting the battlefield. A
-plate at the left of each half shows the player, life, zone counts (**Hand** is
+plate at the left of each half shows the player, life, any publicly declared
+companion, zone counts (**Hand** is
 a count only, or **Show hand / Tuck hand** on the opponent's plate while Open
 hands is on), active player-level effects (flag statuses such as `Next creature
 has flash`, `Can't power up`, or `Can't gain life`; counts for stacked spell-cost
@@ -996,9 +997,27 @@ card from their plate) instead of appearing, and a triggered ability's stack
 entry leaves from the card it came from; with reduced motion they appear
 in place and every fact above stays.
 
-Choices with no card on the board, such as Lessons outside the game, appear in
-a tray over the board. Trays, the inspection, menus and the result card are
-opaque and sit above the lines between targets, so a line never crosses them.
+A declared companion appears beside its player's plate while it remains
+outside the game. Hover or focus the card to inspect its art and printed
+details. Both players can do this even with closed decklists. The rest of a
+closed sideboard stays private. Older recordings without a card entry still
+show the declaration by name.
+
+When you can take your companion, the card shows a numbered choice such as
+`Put Kaheera, the Orphanguard into your hand for {3}`. Click the card, its
+label or its **Choices** row, or press its number key to pay and put it into
+your hand. Taking a companion does not cast it or preview which lands will
+pay. **Living Wish** offers the card in the tray instead.
+
+Once the card moves, its pinned inspection clears and the plate keeps only
+`Declared companion: Kaheera, the Orphanguard`. This public note never
+reveals where the card went. Step back in Replay to inspect the outside card
+and see the choices available at that point.
+
+Choices with no card on the board, such as Lessons outside the game or
+sideboard picks for **Living Wish**, appear in a tray over the board. Trays,
+the inspection, menus and the result card are opaque and sit above the lines
+between targets, so a line never crosses them.
 
 Combat is drafted whole. At an attack, every creature that can attack is
 outlined; click one (or focus it and press Enter) to add it to the attack or
@@ -1683,8 +1702,9 @@ that share a name — such as a white prowess Monk Token and a red prowess Monk
 Token, the different Beast Tokens, or a card and token both named Ajani's
 Pridemate — each show their own Scryfall art and colored frame, including when
 you inspect a departed token in History or arrange an Ajani's Pridemate card
-while scrying. Revealed deck cards and offered sideboard cards (such as Lessons
-in a Learn tray) resolve among cards rather than tokens. On the board and in History (including after it leaves the board), a copy
+while scrying. Revealed deck cards, declared companions, and offered sideboard
+cards (such as Lessons in a Learn tray or sideboard picks for Living Wish)
+resolve among cards rather than tokens. On the board and in History (including after it leaves the board), a copy
 whose own name replaces the copied card's name — such as **Chameleon, Master of
 Disguise** copying **Gray Ogre** — keeps art for its own name while showing the
 copied definition's printed face (cost, type line, power and toughness).

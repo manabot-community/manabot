@@ -150,9 +150,9 @@ GET /api/card-art/credits?keys=token.monk_1_1_w_prowess&keys=token.monk
 Faces and credits are indexed by the requested string. A definition without a
 printing still returns its face and gives HTTP 204 for art. The battlefield
 supplies triggered abilities such as Prowess in `keyword_abilities`.
-Deck lists, `revealed` history cards and offered sideboard candidates in a
-decision tray use `of=card`, so a sideboard card sharing a name with a token
-resolves to the card printing. History uses `object_keys` and `stack_keys` for
+Deck lists, `revealed` history cards, declared companions on a player plate, and
+offered sideboard candidates in a decision tray use `of=card`, so an outside-game
+card sharing a name with a token resolves to the card printing. History uses `object_keys` and `stack_keys` for
 both art and face. A renamed copy uses `object_face_keys` or `stack_face_keys`
 for its copied face and its displayed name for art, matching the battlefield’s
 `definition_key` and `copy_of` even after departure. Objects without a key — including
@@ -183,9 +183,9 @@ keeps it out all the time, in depth the battlefield reserves under your rows,
 and takes drags from it; `"tucked"` (Watch, Review and **See its line**) tucks
 both hands over a fixed two-half battlefield, and the active seat's glides in
 with its offers and recorded probabilities on those cards. `boardView` places
-each offer exactly once in that list and, where it acts on one, on its card or
-player, or in the tray for subjects the board does not draw; pass and pay are
-the primary button, and the rail's other prompt buttons (declines, combat
+each offer once in that list and anchors it to its card or player when
+drawn. Other subjects appear in the tray. Pass and pay use the primary
+button, and the rail's other prompt buttons (declines, combat
 answers without another creature) show only while the list is folded. A card with one offer commits it on click; several
 open at the card. Pointer drag routes through the same offer and combat-draft
 paths: drag playable cards from hand onto the battlefield, pull lines from
@@ -194,6 +194,13 @@ battlefield rows to add drafted attackers. Number keys, Space (primary) and F6
 act from the keyboard. Rows size
 their cards with `fitRow`, piling identical permanents, keeping a tapped card's
 sideways width and wrapping before scrolling. See [playing on the board](../../docs/academy.md#playing-on-the-board).
+
+While `player.companion.available` is true, the plate matches the declaration
+to `agent.sideboard` by owner and definition. Only the take action
+(`PRIORITY_ACTIVATE_ABILITY`) binds to that card, using the offered candidate
+id. Living Wish choices stay in the tray. Once the card moves, the plate
+keeps only the public declaration.
+
 Priority stops are set on the bottom step bar (off, every time or once)
 and in the top bar's Menu; default stops include active combat (**Declare
 attackers** and **Declare blockers** while creatures are attacking) and
