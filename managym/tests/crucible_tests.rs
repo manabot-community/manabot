@@ -1,5 +1,9 @@
 use managym::{
-    agent::{heuristic::Heuristic, GameSnapshot},
+    agent::{
+        decision_surface::{DecisionOption, DecisionVerb, PublicCommitment as Commit},
+        heuristic::Heuristic,
+        GameSnapshot,
+    },
     crucible::{BasicLand::*, CrucibleFight, CrucibleFightResult, CrucibleSeatBuild},
     state::{game_object::PlayerId, zone::ZoneType},
     Env, Game, PlayerConfig,
@@ -179,4 +183,156 @@ fn companion_selection_precedes_fixed_deal_and_the_other_seats_leyline() {
         assert_eq!(board.agent_permanents.len(), 4);
         assert_eq!(board.turn.turn_number, 1);
     }
+}
+
+#[test]
+fn first_upkeep_reveals_apply_to_the_format_life_total() {
+    for seat in 0..2 {
+        for (name, life) in [
+            ("Chancellor of the Dross", [13, 7]),
+            ("Providence", [26, 10]),
+        ] {
+            let mut f = fight();
+            f.builds[seat].hand[0] = name.into();
+            let mut env = Env::new(7, true, false);
+            env.reset(f.setup().unwrap()).unwrap();
+            assert_eq!(env.current_agent_index(), Some(seat));
+            env.step(0).unwrap();
+            for _ in 0..4 {
+                let board = env.observation_for_player(seat).unwrap();
+                if board.stack_objects.is_empty() {
+                    break;
+                }
+                pass(&mut env);
+            }
+            let board = env.observation_for_player(seat).unwrap();
+            assert_eq!(board.turn.turn_number, 1);
+            assert_eq!([board.agent.life, board.opponent.life], life, "{name}");
+        }
+    }
+}
+
+fn pass(env: &mut Env) {
+    choose(env, |o| o.public_commitment == Some(Commit::PassPriority));
+}
+
+fn choose(env: &mut Env, matches: impl Fn(&DecisionOption) -> bool) {
+    let frame = env.semantic_decision_frame().unwrap();
+    let offer = frame
+        .offers
+        .iter()
+        .find(|o| matches(o))
+        .unwrap_or_else(|| panic!("no match in {:?}", frame.offers));
+    env.execute_semantic_command(&managym::decision::Command {
+        command_id: format!("fight-{}", frame.revision),
+        expected_revision: frame.revision,
+        offer_id: offer.id.0,
+        object_preconditions: vec![],
+    })
+    .unwrap();
+}
+
+#[test]
+fn wishes_take_only_eligible_sideboard_cards_and_replay() {
+    for (wish, target, other) in [
+        ("Living Wish", "Living Conundrum", "Counterspell"),
+        ("Cunning Wish", "Counterspell", "Living Conundrum"),
+    ] {
+        let mut f = fight();
+        f.builds[0].hand = [wish, "Carnage Tyrant", "Wurmcoil Engine"]
+            .map(String::from)
+            .into();
+        f.builds[0].sideboard = vec![target.into(), other.into()];
+        f.builds[0].basics = [Island, Forest, Forest];
+        f.builds[0].treasures = 0;
+        let mut env = Env::new(7, true, false);
+        env.reset(f.setup().unwrap()).unwrap();
+        choose(&mut env, |o| {
+            o.public_commitment == Some(Commit::Cast { card: wish.into() })
+        });
+        if env
+            .semantic_decision_frame()
+            .unwrap()
+            .offers
+            .iter()
+            .any(|o| o.verb == DecisionVerb::PayCost)
+        {
+            choose(&mut env, |o| o.verb == DecisionVerb::PayCost);
+        }
+        let frame = env.semantic_decision_frame().unwrap();
+        assert_eq!(frame.actor, 0);
+        assert_eq!(frame.offers.len(), 2, "{:?}", frame.offers);
+        assert!(
+            frame.offers.iter().any(|o| o.verb == DecisionVerb::Decline),
+            "{:?}",
+            frame.offers
+        );
+        choose(&mut env, |o| o.verb == DecisionVerb::SelectCard);
+        let board = env.observation_for_player(0).unwrap();
+        assert_eq!(board.agent_sideboard.len(), 1);
+        assert_eq!(board.agent_sideboard[0].name, other);
+        for (name, zone) in [(target, ZoneType::Hand), (wish, ZoneType::Exile)] {
+            assert!(
+                board
+                    .agent_cards
+                    .iter()
+                    .any(|c| c.zone == zone && c.characteristics.name == name),
+                "{name}"
+            );
+        }
+        let json = env.snapshot().unwrap().to_replay_json().unwrap();
+        assert_eq!(
+            GameSnapshot::from_replay_json(&json)
+                .unwrap()
+                .state_digest(),
+            env.state_digest().unwrap()
+        );
+    }
+}
+
+#[test]
+fn taking_a_companion_requires_discarding_back_to_stage_size() {
+    let mut f = fight();
+    f.builds[0].sideboard = vec!["Jegantha, the Wellspring".into()];
+    f.builds[0].treasures = 0;
+    let mut env = Env::new(7, true, false);
+    env.reset(f.setup().unwrap()).unwrap();
+    env.step(0).unwrap();
+    pass(&mut env);
+    choose(&mut env, |o| o.label.contains("Jegantha"));
+    let board = env.observation_for_player(0).unwrap();
+    assert_eq!(board.agent.zone_counts[ZoneType::Hand as usize], 4);
+    assert!(board.agent_sideboard.is_empty());
+    assert_eq!(env.action_count().unwrap(), 4);
+    choose(&mut env, |o| {
+        o.public_commitment
+            == Some(Commit::Discard {
+                card: "Boros Charm".into(),
+            })
+    });
+    let board = env.observation_for_player(0).unwrap();
+    assert_eq!(board.agent.zone_counts[ZoneType::Hand as usize], 3);
+    assert_eq!(board.agent.zone_counts[ZoneType::Graveyard as usize], 1);
+}
+
+#[test]
+fn draws_the_actual_card_returned_to_an_empty_library() {
+    let mut game = Game::new(fight().setup().unwrap(), 7, true);
+    let seat = PlayerId(0);
+    let hand = game.state.zones.zone_objects(ZoneType::Hand, seat);
+    let object = hand[0];
+    let before = game
+        .state
+        .zone_cards(ZoneType::Hand, seat)
+        .collect::<Vec<_>>();
+    game.move_object(object, ZoneType::Library);
+    assert_eq!(game.state.zone_cards(ZoneType::Library, seat).count(), 1);
+    game.draw_cards(seat, 2);
+    assert_eq!(game.state.zone_cards(ZoneType::Library, seat).count(), 0);
+    let after = game
+        .state
+        .zone_cards(ZoneType::Hand, seat)
+        .collect::<Vec<_>>();
+    assert_eq!(after.len(), 3);
+    assert!(before.iter().all(|card| after.contains(card)));
 }
