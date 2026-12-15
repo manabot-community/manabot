@@ -1817,3 +1817,72 @@ fn crabomination_enters_exiles_three_cards_from_the_target_opponent() {
     assert_ne!(zone_of(&s, ogre), Some(ZoneType::Exile));
     assert_eq!(zone_of(&s, forest), Some(ZoneType::Exile));
 }
+
+/// Galvanic Discharge (CR 107.14, 122.1): you get {E}{E}{E}, then may pay
+/// any amount of {E}; it deals that much damage. One offer per payable
+/// amount, counting energy the player already had.
+fn galvanic_discharge_at(s: &mut Scenario, target: PermanentId) {
+    s.set_player_mana_pool(0, "R");
+    let card = force_new_card_in_hand(s, 0, "Galvanic Discharge");
+    cast_card(s, card);
+    assert!(s.choose_target(Target::Permanent(target)));
+    s.pass_priority();
+    s.pass_priority();
+}
+
+fn energy_of(s: &Scenario, player: usize) -> i32 {
+    use managym::state::permanent::CounterKind;
+    s.game().state.players[player].counters.get(CounterKind::Energy)
+}
+
+#[test]
+fn galvanic_discharge_pays_any_amount_of_the_energy_it_just_gave() {
+    for (pay, dies, left) in [(0, false, 3), (1, false, 2), (2, true, 1), (3, true, 0)] {
+        let mut s = five_color_setup(&["Galvanic Discharge", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        galvanic_discharge_at(&mut s, ogre);
+        assert_eq!(energy_of(&s, 0), 3, "energy is gained before the payment");
+        let labels = offer_labels(&s);
+        assert_eq!(labels.len(), 4);
+        s.step_action(pay);
+        settle(&mut s);
+        assert_eq!(energy_of(&s, 0), left);
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Gray Ogre").is_empty(),
+            dies,
+            "paid {pay}"
+        );
+    }
+}
+
+#[test]
+fn galvanic_discharge_offers_every_counter_it_can_pay() {
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Galvanic Discharge", "Gray Ogre"]);
+    s.game_mut().state.players[0]
+        .counters
+        .change(CounterKind::Energy, 9);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    galvanic_discharge_at(&mut s, ogre);
+    assert_eq!(energy_of(&s, 0), 12);
+    assert_eq!(offer_labels(&s).len(), 13, "zero through twelve, never capped");
+}
+
+/// An illegal target means the spell does not resolve: no {E} is gained.
+#[test]
+fn galvanic_discharge_gains_no_energy_when_its_target_is_gone() {
+    let mut s = five_color_setup(&["Galvanic Discharge", "Gray Ogre", "Lightning Bolt"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "RR");
+    let spell = force_new_card_in_hand(&mut s, 0, "Galvanic Discharge");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    let bolt_card = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt_card);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    s.pass_priority();
+    s.pass_priority();
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    assert_eq!(energy_of(&s, 0), 0);
+}

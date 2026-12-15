@@ -4366,6 +4366,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             text
         }),
         ChooseValue { kind: crate::state::card::ValueChoiceKind::LifeToPay, effects } => format!("You may pay any amount of life. If you do, {}", effects_description_in(triggering, effects)),
+        ChooseValue { kind: crate::state::card::ValueChoiceKind::PlayerCountersToPay(counter), effects } => format!("You may pay any amount of {} counters. If you do, {}", counter.name(), effects_description_in(triggering, effects)),
         ChooseValue { kind, effects } => format!("{}. {}", value_choice_description(kind), effects_description_in(triggering, effects)),
         PayLifeBid { token } => format!("Starting with you, each player may pay any amount of life. Repeat until all players in a row pay 0. Each player creates a {token} token for each 1 life they paid"),
         OpponentChoosesRevealed { from, count, effects } => format!("Reveal {}. An opponent chooses {count} of them: {}", selector_description(triggering, from), effects_description_in(triggering, effects)),
@@ -4682,6 +4683,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             effects_description_in(triggering, effects)
         ),
         Paradigm => "Paradigm (if this is the first spell with this name you resolved, you may cast a copy of it at the beginning of each of your first main phases)".into(),
+        LookAtRandomCardInHand { player } => format!("Look at a card at random in {} hand", possessive(&player_description(triggering, player))),
         RevealHandDiscardChosen { player: PlayerSelector::You, predicate, optional } => format!("Reveal your hand. You {} {} from it and discard it", if *optional { "may choose" } else { "choose" }, with_indefinite_article(&predicate_description(predicate, "card"))),
         RevealHandDiscardChosen { player, predicate, optional } => format!("{} reveals their hand. You {} a {} from it; that player discards it", player_description(triggering, player), if *optional { "may choose" } else { "choose" }, predicate_description(predicate, "card")),
         OwnerPutsIntoLibrary { target, top: true, .. } => format!("The owner of {} puts it on their choice of the top or bottom of their library", triggering.chosen(target).unwrap_or_else(|| "that target".into())),
@@ -5855,6 +5857,10 @@ pub(crate) fn value_choice_description(kind: &ValueChoiceKind) -> String {
         ValueChoiceKind::Player => "Choose a player".into(),
         ValueChoiceKind::Number { min, max } => format!("Choose a number from {min} to {max}"),
         ValueChoiceKind::LifeToPay => "Choose an amount of life to pay".into(),
+        ValueChoiceKind::PlayerCountersToPay(kind) => {
+            format!("Choose an amount of {} counters to pay", kind.name())
+        }
+        ValueChoiceKind::ColorOrColorless => "Choose colorless or a color".into(),
         ValueChoiceKind::Parity => "Choose odd or even".into(),
         ValueChoiceKind::Riot => "Choose a +1/+1 counter or haste".into(),
         ValueChoiceKind::AnchorWord(words) => match words.as_slice() {

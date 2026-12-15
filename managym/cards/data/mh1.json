@@ -158,6 +158,52 @@
     "text_box": "If it's not your turn, you may exile a green card from your hand rather than pay this spell's mana cost.\nDestroy up to two target artifacts and/or enchantments."
   },
   {
+    "key": "mh1.giver_of_runes",
+    "scryfall_id": "4e117771-5a8b-4812-b487-32ba34b7f724",
+    "name": "Giver of Runes",
+    "mana_cost": "{W}",
+    "types": ["Creature"],
+    "subtypes": ["Kor", "Cleric"],
+    "power": 1,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1,
+              "another": true
+            },
+            "effects": [
+              {
+                "effect": "ChooseValue",
+                "kind": "ColorOrColorless",
+                "effects": [
+                  {
+                    "effect": "ApplyContinuous",
+                    "affected": "Target",
+                    "modification": {"GrantStatic": {"Protection": "ChosenColor"}},
+                    "duration": "EndOfTurn"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Another target creature you control gains protection from colorless or from the color of your choice until end of turn."
+  },
+  {
     "key": "mh1.goatnap",
     "scryfall_id": "709d4928-e976-4c7c-ba09-cce95d1797b2",
     "name": "Goatnap",

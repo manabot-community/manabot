@@ -5273,6 +5273,12 @@ pub enum Effect {
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         optional: bool,
     },
+    /// "Look at a card at random in target player's hand" (CR 402.3): one
+    /// uniformly chosen card; only its definition becomes known to the
+    /// effect's controller, and nothing is revealed.
+    LookAtRandomCardInHand {
+        player: PlayerSelector,
+    },
     /// "You may [effects]. Do this only once each turn." Offered only while
     /// the exact source has not taken this ability's option this turn; only
     /// accepting spends it. If it is the whole triggered program, accepting
@@ -7299,6 +7305,7 @@ impl Effect {
             | Self::Reveal { .. }
             | Self::RevealUntil { .. }
             | Self::RevealHandDiscardChosen { .. }
+            | Self::LookAtRandomCardInHand { .. }
             | Self::Counter { .. }
             | Self::DrawCards { .. }
             | Self::Connive { .. }
@@ -7482,6 +7489,7 @@ impl Effect {
             | Self::Reveal { .. }
             | Self::RevealUntil { .. }
             | Self::RevealHandDiscardChosen { .. }
+            | Self::LookAtRandomCardInHand { .. }
             | Self::MayOnceEachTurn { .. }
             | Self::If { .. }
             | Self::RepeatWhile { .. }
@@ -7660,6 +7668,7 @@ impl Effect {
             | Self::ShuffleGraveyardIntoLibrary
             | Self::Reveal { .. }
             | Self::RevealHandDiscardChosen { .. }
+            | Self::LookAtRandomCardInHand { .. }
             | Self::WhenYouDo { .. }
             | Self::DealDamage { .. }
             | Self::Counter { .. }
@@ -7837,6 +7846,7 @@ impl Effect {
             | Self::RevealUntil { .. }
             | Self::ExileUntil { .. }
             | Self::RevealHandDiscardChosen { .. }
+            | Self::LookAtRandomCardInHand { .. }
             | Self::MayOnceEachTurn { .. }
             | Self::WhenYouDo { .. }
             | Self::If { .. }
@@ -7907,6 +7917,7 @@ impl Effect {
             | Self::EachPlayerChooses { chooser: who, .. }
             | Self::ExileLinked { player: who, .. }
             | Self::RevealHandDiscardChosen { player: who, .. }
+            | Self::LookAtRandomCardInHand { player: who }
             | Self::NameAndExileFromTargetPlayer { player: who, .. }
             | Self::ExileNamed { player: who, .. } => f(who),
             Self::CreateToken {
@@ -8286,6 +8297,7 @@ impl Effect {
             | Self::RecordSourceChoice { .. }
             | Self::Reveal { .. }
             | Self::RevealHandDiscardChosen { .. }
+            | Self::LookAtRandomCardInHand { .. }
             | Self::MayOnceEachTurn { .. }
             | Self::WhenYouDo { .. }
             | Self::If { .. }
@@ -10032,6 +10044,9 @@ mod tests {
                 player: target.clone(),
                 predicate: Box::new(CardPredicate::nonland()),
                 optional: false,
+            },
+            Effect::LookAtRandomCardInHand {
+                player: target.clone(),
             },
             Effect::NameAndExileFromTargetPlayer {
                 player: target.clone(),

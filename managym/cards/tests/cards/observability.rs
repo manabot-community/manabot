@@ -1035,6 +1035,7 @@ effect_variants! {
     ShuffleGraveyardIntoLibrary,
     OwnerPutsIntoLibrary,
     RevealHandDiscardChosen,
+    LookAtRandomCardInHand,
     MayOnceEachTurn,
     WhenYouDo,
     Attach,
@@ -1465,6 +1466,9 @@ fn effect_witnesses() -> Vec<Effect> {
                 ..Default::default()
             }),
             optional: true,
+        },
+        Effect::LookAtRandomCardInHand {
+            player: PlayerSelector::target(TargetSpec::opponent()),
         },
         Effect::MayOnceEachTurn { effects: draw() },
         Effect::WhenYouDo {

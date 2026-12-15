@@ -141,5 +141,32 @@
       }
     ],
     "text_box": "Pyroclasm deals 2 damage to each creature."
+  },
+  {
+    "key": "ice.urzas_bauble",
+    "scryfall_id": "58c9e9a7-e170-4361-b7d5-22fc0771c489",
+    "name": "Urza's Bauble",
+    "mana_cost": "{0}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "LookAtRandomCardInHand", "player": {"Target": {"players": "AnyPlayer"}}},
+          {
+            "effect": "CreateDelayedTrigger",
+            "event": {"Whenever": {"when": "BeginningOf", "step": "Upkeep"}},
+            "frequency": "Once",
+            "expiry": "Never",
+            "program": [{"effect": "DrawCards", "count": 1}]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}, Sacrifice this artifact: Look at a card at random in target player's hand. You draw a card at the beginning of the next turn's upkeep."
   }
 ]

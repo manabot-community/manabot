@@ -1803,3 +1803,32 @@ fn deep_forest_hermit_makes_four_buffed_squirrels_and_vanishes() {
         .iter()
         .all(|q| s.game().characteristics(*q).power == 2));
 }
+
+/// Giver of Runes (CR 105.1, 702.16): colorless is offered beside the five
+/// colors, and protection from the chosen color keeps its target safe.
+#[test]
+fn giver_of_runes_offers_colorless_and_each_color_for_another_creature() {
+    use crate::support::game::{clear_summoning_sickness, five_color_setup};
+    use crate::support::inspect::offer_labels;
+    use crate::support::play::{activate_first, choose_entry_value};
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Giver of Runes", "Gray Ogre", "Lightning Bolt"]);
+    let giver = s.force_permanent_on_battlefield(0, "Giver of Runes");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, giver);
+    activate_first(&mut s, giver);
+    assert!(!s.choose_target(Target::Permanent(giver)), "another creature");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    s.pass_priority();
+    s.pass_priority();
+    let labels = offer_labels(&s);
+    assert_eq!(labels.len(), 6);
+    assert_eq!(labels[5], "Choose Colorless");
+    choose_entry_value(&mut s, "Red");
+    settle(&mut s);
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.pass_priority();
+    cast_card(&mut s, bolt);
+    assert!(!s.choose_target(Target::Permanent(ogre)));
+}

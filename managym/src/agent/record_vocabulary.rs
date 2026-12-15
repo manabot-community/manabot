@@ -456,6 +456,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Player,
         Number { min: 0, max: 13 },
         LifeToPay,
+        PlayerCountersToPay(CounterKind::Energy),
+        ColorOrColorless,
         Parity,
         Riot,
         AnchorWord(vec!["Abzan".into()]),

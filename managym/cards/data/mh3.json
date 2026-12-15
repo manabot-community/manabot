@@ -495,6 +495,34 @@
     "text_box": "Affinity for artifacts (This spell costs {1} less to cast for each artifact you control.)\nFlying\n{R}: This creature gets +1/+0 until end of turn."
   },
   {
+    "key": "mh3.galvanic_discharge",
+    "scryfall_id": "32aa6e33-221f-414c-9b51-850d97a7e051",
+    "name": "Galvanic Discharge",
+    "mana_cost": "{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "players": "AnyPlayer",
+            "zones": ["Battlefield"],
+            "card_types_any": ["Creature", "Planeswalker"]
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {"effect": "PutCounters", "on": {"Players": "You"}, "kind": "energy", "amount": 3},
+      {
+        "effect": "ChooseValue",
+        "kind": {"PlayerCountersToPay": "energy"},
+        "effects": [{"effect": "DealDamage", "amount": "ChosenNumber", "what": {"ClauseTarget": 0}}]
+      }
+    ],
+    "text_box": "Choose target creature or planeswalker. You get {E}{E}{E} (three energy counters), then you may pay any amount of {E}. Galvanic Discharge deals that much damage to that permanent."
+  },
+  {
     "key": "mh3.harbinger_of_the_seas",
     "scryfall_id": "00212714-a410-4cbc-bf1c-f90d7d77378c",
     "name": "Harbinger of the Seas",

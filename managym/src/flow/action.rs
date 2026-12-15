@@ -1141,6 +1141,12 @@ impl Game {
                     (ValueChoiceKind::Color, NameOption::Name(row)) => {
                         format!("Choose {:?}", Color::COLORS[row])
                     }
+                    (ValueChoiceKind::ColorOrColorless, NameOption::Name(row)) => {
+                        format!("Choose {:?}", Color::COLORS_OR_COLORLESS[row])
+                    }
+                    (ValueChoiceKind::PlayerCountersToPay(kind), NameOption::Name(row)) => {
+                        format!("Pay {row} {} counters", kind.name())
+                    }
                     (ValueChoiceKind::CreatureType, NameOption::Name(row)) => {
                         format!("Choose {}", creature_type_names()[row])
                     }
@@ -1179,6 +1185,14 @@ impl Game {
                     }
                     (ValueChoiceKind::AnchorWord(words), NameOption::Name(row)) => {
                         format!("Choose {}", words[row])
+                    }
+                    (ValueChoiceKind::PlayerCountersToPay(kind), NameOption::Group(group)) => {
+                        format!(
+                            "Pay {} through {} {} counters",
+                            group.start,
+                            group.end - 1,
+                            kind.name()
+                        )
                     }
                     (ValueChoiceKind::LifeToPay, NameOption::Group(group)) => {
                         format!("Pay {} through {} life", group.start, group.end - 1)

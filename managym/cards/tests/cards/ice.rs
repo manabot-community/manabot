@@ -169,3 +169,32 @@ fn brainstorm_draws_three_then_puts_two_back_in_chosen_order() {
         assert_eq!(hand(&branch, 0), [cards[2]]);
     }
 }
+
+/// Urza's Bauble (CR 402.3): looking at one random card of the opponent's
+/// hand teaches exactly that definition and nothing about the looker's own
+/// hand; the draw waits for the next upkeep.
+#[test]
+fn urzas_bauble_looks_at_one_random_card_and_draws_at_the_next_upkeep() {
+    use crate::support::game::force_new_card_in_hand;
+    use crate::support::play::activate_first;
+    use managym::state::game_object::{PlayerId, Target};
+
+    let mut s = five_color_setup(&["Urza's Bauble", "Gray Ogre", "Wall of Stone"]);
+    let bauble = s.force_permanent_on_battlefield(0, "Urza's Bauble");
+    s.advance_to_active_step(0, StepKind::Main);
+    let before = hand(&s, 0).len();
+    force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    force_new_card_in_hand(&mut s, 1, "Wall of Stone");
+    activate_first(&mut s, bauble);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    s.pass_priority();
+    s.pass_priority();
+    settle(&mut s);
+    let known: u32 = s.game().state.players[1].known_hand.values().sum();
+    assert_eq!(known, 1);
+    assert!(s.game().state.players[0].known_hand.is_empty());
+    assert_eq!(hand(&s, 0).len(), before, "no draw yet");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1, "drawn at the next upkeep");
+}

@@ -5017,6 +5017,18 @@ impl Game {
                 };
                 (!self.revealed_hand_candidates(&decision).is_empty()).then_some(decision)
             }
+            Effect::LookAtRandomCardInHand { player } => {
+                let owner = self.selected_player(player, frame)?;
+                // Looking at your own hand teaches the opponent nothing; the
+                // opponent's hand teaches the controller one definition.
+                if owner != frame.controller {
+                    let hand = self.state.zones.zone_objects(ZoneType::Hand, owner).to_vec();
+                    if let Some(&object) = hand.choose(self.state.rng_mut()) {
+                        self.remember_hand_minima(owner, &[object]);
+                    }
+                }
+                None
+            }
             Effect::OwnerPutsIntoLibrary {
                 target,
                 top,

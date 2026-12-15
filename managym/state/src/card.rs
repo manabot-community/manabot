@@ -1663,6 +1663,12 @@ pub enum ValueChoiceKind {
     /// the chooser can pay, paid as it is chosen. Positive amounts need a
     /// life total that can change (CR 119.8).
     LifeToPay,
+    /// "Pay any amount of {E}" (CR 107.14, 122.1): a number from zero to the
+    /// counters of this kind the chooser has, removed as it is chosen.
+    PlayerCountersToPay(crate::permanent::CounterKind),
+    /// "Protection from colorless or from the color of your choice"
+    /// (CR 105.1, 702.16a): a color or colorless (CR 105.2c).
+    ColorOrColorless,
     /// "Choose odd or even" (CR 107.1b).
     Parity,
     /// One instance of riot (CR 702.136a): a +1/+1 counter or haste. The
