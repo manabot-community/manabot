@@ -1166,6 +1166,9 @@ pub enum Condition {
     },
     /// The spell or the spell that became this permanent was kicked (CR 702.33).
     Kicked,
+    /// The gift was promised as the spell or the spell that became this
+    /// permanent was cast (CR 702.174a).
+    GiftPromised,
     /// The spell or the spell that became this permanent was cast and paid
     /// part of its cost toward `Toward` (web-slinging, CR 702.188a). A copy
     /// was never cast, so it paid nothing (CR 707.10).
@@ -1790,7 +1793,7 @@ impl Condition {
             Self::TriggeringHadCounters
             | Self::TriggeringMatches(_)
             | Self::TriggeringSpellMatches(_) => read == ContextRead::TriggeringObject,
-            Self::Kicked => read == ContextRead::SourceCastPayment,
+            Self::Kicked | Self::GiftPromised => read == ContextRead::SourceCastPayment,
             Self::SpellManaFrom(_) => matches!(
                 read,
                 ContextRead::SourceCastPayment | ContextRead::SpellManaSources
@@ -1873,6 +1876,7 @@ impl Condition {
             // The batch rides the trigger itself; declaration judged it first.
             Self::RememberedAttackersAtYou(_) => Needs::TRIGGERING,
             Self::Kicked
+            | Self::GiftPromised
             | Self::PaidToward(_)
             | Self::CastWithKeyword(_)
             | Self::OwnsMeldPair { .. }

@@ -2063,6 +2063,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::CastFrom { .. } => "Condition::CastFrom",
         Condition::Not(_) => "Condition::Not",
         Condition::Kicked => "Condition::Kicked",
+        Condition::GiftPromised => "Condition::GiftPromised",
         Condition::PaidToward(_) => "Condition::PaidToward",
         Condition::CastWithKeyword(_) => "Condition::CastWithKeyword",
         Condition::AllTargetsLegal => "Condition::AllTargetsLegal",
@@ -2167,6 +2168,7 @@ fn condition_witnesses() -> Vec<Condition> {
         },
         Condition::not(Condition::YourTurn),
         Condition::Kicked,
+        Condition::GiftPromised,
         Condition::PaidToward(managym::state::payment::Toward::Alternative),
         Condition::CastWithKeyword(managym::state::permission::PlayKeyword::Mayhem),
         Condition::AllTargetsLegal,
@@ -2911,6 +2913,7 @@ fn cost_witnesses() -> Vec<AdditionalCost> {
         ])),
         AdditionalCost::Bargain,
         AdditionalCost::Gift(GiftKind::Treasure),
+        AdditionalCost::Gift(GiftKind::Card),
         AdditionalCost::Pay(PaymentCost::AnyOf(vec![
             PaymentCost::Reveal(CardPredicate::subtype("Merfolk")),
             PaymentCost::Mana(ManaCost::parse("{3}")),

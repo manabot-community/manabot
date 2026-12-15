@@ -1399,6 +1399,7 @@ impl ReadSet {
             | Condition::Always { .. }
             | Condition::HasEnduringStory { .. }
             | Condition::Kicked { .. }
+            | Condition::GiftPromised
             | Condition::PaidToward { .. }
             | Condition::CastWithKeyword { .. }
             | Condition::CastFrom { .. }
@@ -4078,6 +4079,13 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         .as_ref()
                         .and_then(|spell| spell.payment.as_ref())
                         .is_some_and(|paid| paid.paid_toward(*toward))
+                }
+                Condition::GiftPromised => {
+                    return entry
+                        .permanent
+                        .spell_entry
+                        .as_ref()
+                        .is_some_and(|spell| spell.announced_costs.gift_promised().is_some())
                 }
                 Condition::CastWithKeyword(keyword) => {
                     return entry

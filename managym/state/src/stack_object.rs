@@ -325,6 +325,10 @@ pub struct SpellOnStack {
     /// permanent spell enters tapped and attacking it if still legal.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sneak_defender: Option<super::game_object::AttackTarget>,
+    /// The opponent promised the gift as this spell was cast (CR 702.174a);
+    /// a copy keeps the same recipient (CR 707.10).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gift_recipient: Option<PlayerId>,
 }
 
 /// Preserve the v16 scalar field for positions expressible by a single mode.

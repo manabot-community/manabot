@@ -3165,6 +3165,14 @@ impl Game {
                 },
                 |frame| frame.announced_costs.has_optional_additional_cost(),
             ),
+            Condition::GiftPromised => frame.map_or_else(
+                || {
+                    source
+                        .and_then(|object| self.state.spell_entry(object))
+                        .is_some_and(|entry| entry.announced_costs.gift_promised().is_some())
+                },
+                |frame| frame.announced_costs.gift_promised().is_some(),
+            ),
             Condition::PaidToward(toward) => frame.map_or_else(
                 || {
                     source

@@ -58,6 +58,50 @@
     "text_box": "Whenever you expend 4, this creature gains indestructible until end of turn. (You expend 4 as you spend your fourth total mana to cast spells during a turn.)"
   },
   {
+    "key": "blb.cruelclaws_heist",
+    "scryfall_id": "cab4539a-0157-4cbe-b50f-6e2575df74e9",
+    "name": "Cruelclaw's Heist",
+    "mana_cost": "{B}{B}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"Gift": "Card"}],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1}
+      },
+      {
+        "effect": "If",
+        "condition": "GiftPromised",
+        "then": [
+          {
+            "effect": "ExileLinked",
+            "chooser": "Controller",
+            "zone": "Hand",
+            "predicate": {"none_of": [{"card_type": "Land"}]},
+            "until": "WhileInZone",
+            "terms": {"spending": "AnyType"},
+            "player": {"Target": {"players": "Opponent"}}
+          }
+        ],
+        "otherwise": [
+          {
+            "effect": "Reveal",
+            "what": {"select": "ZoneOf", "player": {"TargetClause": 0}, "zone": "Hand"}
+          },
+          {
+            "effect": "SelectCards",
+            "from": {"select": "ZoneOf", "player": {"TargetClause": 0}, "zone": "Hand"},
+            "predicate": {"none_of": [{"card_type": "Land"}]},
+            "min": 1,
+            "max": 1,
+            "effects": [{"effect": "Move", "what": "Selected", "to": "Exile"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Gift a card (You may promise an opponent a gift as you cast this spell. If you do, they draw a card before its other effects.)\nTarget opponent reveals their hand. You choose a nonland card from it. Exile that card. If the gift was promised, you may cast that card for as long as it remains exiled, and mana of any type can be spent to cast it."
+  },
+  {
     "key": "blb.diresight",
     "scryfall_id": "fada29c0-5293-40a4-b36d-d073ee99e650",
     "name": "Diresight",

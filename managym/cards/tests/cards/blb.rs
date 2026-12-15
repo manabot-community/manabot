@@ -897,3 +897,119 @@ fn stargaze_takes_x_of_the_top_two_x_and_mills_the_rest_for_x_life() {
     );
     assert_eq!(s.life(0), 19);
 }
+
+/// Cast Cruelclaw's Heist at the opponent, promising the gift or not, and
+/// stop with it on the stack.
+fn cast_cruelclaws_heist(s: &mut crate::support::game::Scenario, promise: bool) {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, choose, spend_colorless},
+    };
+    use managym::state::game_object::PlayerId;
+
+    let heist = force_new_card_in_hand(s, 0, "Cruelclaw's Heist");
+    cast_card(s, heist);
+    choose(s, |a| {
+        if promise {
+            matches!(a, Action::PayCost { .. })
+        } else {
+            matches!(a, Action::Decline { .. })
+        }
+    });
+    if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+    }
+    spend_colorless(s);
+}
+
+/// CR 702.174b: the gift is drawn before the hand is revealed, so a card the
+/// opponent just drew can be taken; the exiled card is castable with any mana.
+#[test]
+fn cruelclaws_heist_gift_draws_first_then_exiles_a_castable_card() {
+    use crate::support::{
+        game::{five_color_setup, pin_library_top},
+        inspect::{can_cast, hand, zone_of},
+        play::{select_card, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Cruelclaw's Heist", "Gray Ogre"]);
+    s.game_mut().scenario_clear_hand(managym::state::game_object::PlayerId(1));
+    let ogre = pin_library_top(&mut s, 1, &["Gray Ogre"])[0];
+    cast_cruelclaws_heist(&mut s, true);
+    crate::support::play::resolve_top(&mut s);
+    select_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+    assert!(hand(&s, 1).is_empty());
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    s.set_player_mana_pool(0, "WWW");
+    assert!(can_cast(&s, ogre), "any mana type pays for the exiled card");
+}
+
+/// Declining the gift: no draw, and the exiled card cannot be cast.
+#[test]
+fn cruelclaws_heist_without_the_gift_exiles_with_no_permission() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{can_cast, hand, zone_of},
+        play::{resolve_top, select_card, settle},
+    };
+    use managym::state::{game_object::PlayerId, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Cruelclaw's Heist", "Gray Ogre"]);
+    s.game_mut().scenario_clear_hand(PlayerId(1));
+    let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    cast_cruelclaws_heist(&mut s, false);
+    resolve_top(&mut s);
+    select_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+    assert!(hand(&s, 1).is_empty(), "no gift, no draw");
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    assert!(!can_cast(&s, ogre));
+}
+
+/// A gifted hand of lands (after the draw) leaves nothing to exile or cast.
+#[test]
+fn cruelclaws_heist_with_only_lands_exiles_nothing() {
+    use crate::support::{
+        game::{five_color_setup, pin_library_top},
+        inspect::hand,
+        play::{resolve_top, settle},
+    };
+    use managym::state::game_object::PlayerId;
+
+    let mut s = five_color_setup(&["Cruelclaw's Heist", "Gray Ogre"]);
+    s.game_mut().scenario_clear_hand(PlayerId(1));
+    pin_library_top(&mut s, 1, &["Forest"]);
+    cast_cruelclaws_heist(&mut s, true);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), 1);
+    assert_eq!(s.zone_size(1, managym::state::zone::ZoneType::Exile), 0);
+}
+
+/// A countered Heist neither draws nor exiles (the gift is part of resolving).
+#[test]
+fn cruelclaws_heist_countered_gives_no_gift() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{hand, top_spell},
+        play::{cast_card, resolve_top},
+    };
+    use managym::state::{game_object::PlayerId, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Cruelclaw's Heist", "Gray Ogre", "Counterspell"]);
+    s.game_mut().scenario_clear_hand(PlayerId(1));
+    force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    cast_cruelclaws_heist(&mut s, true);
+    let heist = top_spell(&s).object;
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    s.pass_priority();
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(heist)));
+    resolve_top(&mut s);
+    assert_eq!(hand(&s, 1).len(), 1, "no card drawn");
+    assert_eq!(s.zone_size(1, ZoneType::Exile), 0);
+}
