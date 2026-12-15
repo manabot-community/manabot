@@ -22,8 +22,9 @@ use std::{collections::BTreeMap, sync::Arc};
 use super::{
     ability::{Ability, DamageKind, EffectValue},
     card::{
-        ActivatedAbilityDefinition, ActivationZone, CardDefId, CardType, DamageSource, Keywords,
-        PrintedCharacteristics, ReplacementEffect, Restriction, StaticAbility,
+        AbilityRating, ActivatedAbilityDefinition, ActivationZone, CardDefId, CardType,
+        DamageSource, Keywords, PrintedCharacteristics, ReplacementEffect, Restriction,
+        StaticAbility,
     },
     cost_modification::{CostChange, ManaAmount},
     game_object::{CopiableValues, ObjectId, PlayerId, Timestamp},
@@ -311,6 +312,96 @@ pub enum Modification<N = i32> {
 }
 
 impl<N> Modification<N> {
+    pub fn grants_mana_ability(&self) -> bool {
+        match self {
+            Self::GrantActivated(ability) => ability.is_mana_ability(),
+            Self::GrantStatic(ability) => ability.grants_mana_ability(),
+            Self::AddSubtypes(subtypes) => crate::subtype::has_basic_land_type(subtypes),
+            _ => false,
+        }
+    }
+
+    pub fn coverage_rating(&self) -> AbilityRating {
+        match self {
+            Self::GrantStatic(ability) => ability.coverage_rating(),
+            Self::GrantActivated(_) | Self::GrantTriggered(_) | Self::Firebending(_) => {
+                AbilityRating::Resolution
+            }
+            Self::AddSubtypes(_) if self.grants_mana_ability() => AbilityRating::Resolution,
+            Self::Copy(_)
+            | Self::StateBasedActionDoesntApply(_)
+            | Self::SetName(_)
+            | Self::SetCreatureTypes(_)
+            | Self::AddTypes(_)
+            | Self::RemoveTypes(_)
+            | Self::SetTypes { .. }
+            | Self::SetColors(_)
+            | Self::AddColors(_)
+            | Self::SetChosenColor
+            | Self::AddChosenColor
+            | Self::AddChosenCreatureType
+            | Self::GrantEmbalm
+            | Self::NoManaCost
+            | Self::TriggersAdditionalTime
+            | Self::SwitchPt
+            | Self::AddSubtypes(_)
+            | Self::LoseLandTypes
+            | Self::BecomeCreature
+            | Self::Nonlegendary
+            | Self::Legendary
+            | Self::AddKeywords(_)
+            | Self::LoseAllAbilities
+            | Self::LoseNonManaAbilities
+            | Self::SetBasePt { .. }
+            | Self::ModifyPt { .. }
+            | Self::Restriction(_)
+            | Self::Replacement(_)
+            | Self::Saddled
+            | Self::LoseKeywords(_)
+            | Self::KeepUnspentMana(_)
+            | Self::MaxHandSize(_)
+            | Self::DamageCantBePrevented(_)
+            | Self::NothingCanBeCountered
+            | Self::EachCreatureAttacksAndAvoidsController
+            | Self::AdditionalLandPlay
+            | Self::LoyaltyAtInstantSpeed(_)
+            | Self::NextCreatureCastFlash
+            | Self::NextSpellFree(_)
+            | Self::NextSpellHasStorm(_)
+            | Self::NextSpellCost(_)
+            | Self::CreatureRule(_)
+            | Self::BlockRestriction(_)
+            | Self::SpellCost(_)
+            | Self::LifeTotalCantChange
+            | Self::CantActivatePowerUp
+            | Self::CantCast(_)
+            | Self::CantCastMoreThan { .. }
+            | Self::Hexproof
+            | Self::Control
+            | Self::HasAbilitiesOfSource
+            | Self::AllCreatureTypes
+            | Self::CantGainLife
+            | Self::CastOnlyFromHand
+            | Self::CastOnlyAsSorcery
+            | Self::CantCastOrActivateNonmana
+            | Self::CantCastOrActivate
+            | Self::HandRevealed
+            | Self::CantLoseAndOpponentsCantWin
+            | Self::DamageLifeFloor
+            | Self::FirstCoinFlipWins
+            | Self::ReuseExhaustOnceEachTurn
+            | Self::ExtraPowerUpActivation
+            | Self::SeesOpponentsHands
+            | Self::ControlledWhileSearchingLibrary
+            | Self::SearchedCardsExiled
+            | Self::PayLifeForMana(_)
+            | Self::SpendAnyManaToCast(_)
+            | Self::CantDraw
+            | Self::PayLifeToAddMana
+            | Self::SetEnchant(_) => AbilityRating::Listed,
+        }
+    }
+
     /// For a cast prohibition (CR 601.3): the spells it names, and how many
     /// of them the player may still cast each turn. Zero is none.
     pub fn cast_prohibition(&self) -> Option<(&crate::predicate::CardPredicate, u8)> {

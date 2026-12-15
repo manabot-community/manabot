@@ -3265,3 +3265,112 @@ fn channel_shares_life_with_phyrexian_mana() {
     );
     assert!(!game.can_pay_with_mana_abilities(player, &ManaCost::parse("{C}"), None));
 }
+
+#[test]
+fn graveyard_fallback_preserves_modes_and_bounds_shared_exiles() {
+    let tender = ManaActivation {
+        graveyard_exile: 2,
+        ..tapping_ability(vec![Mana::parse("U"), Mana::parse("R")])
+    };
+    let mut model = forests(0);
+    model.sources = Arc::new(
+        (0..4)
+            .map(|i| source(i, None, vec![tender.clone()]))
+            .collect(),
+    );
+    #[cfg(feature = "benchmark")]
+    crate::benchmark_payments::reset();
+    model.life.graveyard = 5;
+    let state = search_state(&model, vec![pay("3")]);
+    let mut search = PaymentSearch::new(&state.obligations);
+    assert_eq!(model.witness(state, SourcePolicy::All, &mut search), None);
+    assert_eq!(search.visited_len(), 0);
+
+    #[cfg(feature = "benchmark")]
+    {
+        assert_eq!(crate::benchmark_payments::snapshot().calls, 1);
+        crate::benchmark_payments::reset();
+    }
+
+    model.life.graveyard = 2;
+    let state = search_state(&model, vec![pay("R")]);
+    let mut search = PaymentSearch::new(&state.obligations);
+    assert_eq!(
+        model
+            .witness(state, SourcePolicy::All, &mut search)
+            .unwrap(),
+        [
+            PaymentStep::Activate(PermanentId(0), 0),
+            PaymentStep::Spend,
+            PaymentStep::Output(1),
+            PaymentStep::Spend,
+        ]
+    );
+    // The first printed mode reaches the per-cost color check before red succeeds.
+    assert_eq!(search.visited_len(), 2);
+
+    #[cfg(feature = "benchmark")]
+    assert_eq!(crate::benchmark_payments::snapshot().calls, 3);
+
+    // Extra green supply covers the total but cannot pay either colored pip.
+    Arc::make_mut(&mut model.sources).push(source(4, Some("GG"), vec![]));
+    assert!(bounded_search(
+        &model,
+        search_state(&model, vec![pay("UR")]),
+        SourcePolicy::All,
+        0,
+        true
+    )
+    .is_none());
+    let cost = ManaCost::parse("UU");
+    assert!(!model.cost_coverable(
+        &search_state(&model, vec![pay("UU")]),
+        &cost,
+        Taps::None,
+        &mut super::PurposeSupply::build(&model, &cost.purpose),
+    ));
+}
+
+#[test]
+fn graveyard_fallback_keeps_the_best_bundle_and_life_payment() {
+    let mut model = forests(0);
+    let tender = ManaActivation {
+        graveyard_exile: 1,
+        ..tapping_ability(vec![Mana::parse("U"), Mana::parse("R")])
+    };
+    let bundle = ManaActivation {
+        life_cost: 1,
+        graveyard_exile: 1,
+        ..tapping_ability(vec![Mana::parse("UR")])
+    };
+    model.sources = Arc::new(vec![
+        source(0, None, vec![bundle]),
+        source(1, Some("G"), vec![tender.clone()]),
+        source(2, None, vec![tender]),
+    ]);
+    for life in [0, 1] {
+        model.life = life_budget(life);
+        for cards in 0..=3 {
+            model.life.graveyard = cards;
+            for (cost, expected) in [
+                ("GUR", cards >= 1 && life > 0),
+                ("UR", cards >= 2 || cards >= 1 && life > 0),
+                ("UUR", cards >= 2 && life > 0),
+                ("4", cards >= 2 && life > 0),
+            ] {
+                let path = bounded_search(
+                    &model,
+                    search_state(&model, vec![pay(cost)]),
+                    SourcePolicy::All,
+                    100,
+                    true,
+                );
+                assert_eq!(
+                    path.is_some(),
+                    expected,
+                    "{life} life, {cards} cards, {cost}"
+                );
+            }
+        }
+    }
+}

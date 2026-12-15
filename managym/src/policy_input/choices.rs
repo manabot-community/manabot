@@ -37,7 +37,9 @@ use crate::{
         trigger::{PendingTrigger, TriggerPlacement},
     },
     state::{
-        ability::{Effect, LibraryEnd, ObjectSelector, PaymentCost, TriggerRule},
+        ability::{
+            Effect, LibraryEnd, ObjectSelector, PaymentCost, Program as AbilityProgram, TriggerRule,
+        },
         card::{ActivatedAbilityDefinition, LoyaltyCost, SpellProfile},
         game_object::{ObjectId, PermanentId, PlayerId, Target},
         mana::{Color, ManaCost},
@@ -49,7 +51,7 @@ use crate::{
     },
 };
 use serde::Serialize;
-use std::collections::HashMap;
+use std::{borrow::Cow, collections::HashMap};
 
 fn pips(cost: &ManaCost) -> Result<Program, PolicyInputError> {
     #[derive(Serialize)]
@@ -77,24 +79,6 @@ fn pips(cost: &ManaCost) -> Result<Program, PolicyInputError> {
         phyrexian_any: cost.phyrexian_any,
         any_mana: cost.any_mana,
     })
-}
-
-fn activation_program(
-    ability: &ActivatedAbilityDefinition,
-    effective_cost: Option<ManaCost>,
-) -> Result<Program, PolicyInputError> {
-    let mut public = public_activation(ability);
-    if let Some(mut cost) = effective_cost {
-        cost.purpose = public.mana_cost.purpose;
-        public.mana_cost = cost;
-    }
-    // Match the complete catalog span so printed and live text intern together.
-    let mut body = program(&public)?;
-    body.insert(
-        0,
-        (TokenKind::ProgramKind as u16, ProgramKind::Activated as i32),
-    );
-    Ok(body)
 }
 
 fn life_payment(cost: &ManaCost, action: &Action) -> Result<Program, PolicyInputError> {
@@ -298,6 +282,42 @@ impl<'game> Projection<'game> {
         )
     }
 
+    fn activation_effects<'a>(
+        &self,
+        source: ActivationSource,
+        ability: &'a ActivatedAbilityDefinition,
+    ) -> Cow<'a, AbilityProgram> {
+        match source {
+            ActivationSource::Card(card) => self
+                .game
+                .card_activation_effects(self.game.state.object_of(card), ability),
+            ActivationSource::Permanent(_) => Cow::Borrowed(&ability.effects),
+        }
+    }
+
+    fn activation_program(
+        &self,
+        source: ActivationSource,
+        ability: &ActivatedAbilityDefinition,
+        effective_cost: Option<ManaCost>,
+    ) -> Result<Program, PolicyInputError> {
+        let mut public = public_activation(ability);
+        if let Cow::Owned(bound) = self.activation_effects(source, ability) {
+            public.effects = bound;
+        }
+        if let Some(mut cost) = effective_cost {
+            cost.purpose = public.mana_cost.purpose;
+            public.mana_cost = cost;
+        }
+        // Match the complete catalog span so printed and live text intern together.
+        let mut body = program(&public)?;
+        body.insert(
+            0,
+            (TokenKind::ProgramKind as u16, ProgramKind::Activated as i32),
+        );
+        Ok(body)
+    }
+
     fn announce_activation(
         &mut self,
         player: PlayerId,
@@ -343,12 +363,11 @@ impl<'game> Projection<'game> {
         Ok(Instructions::of(&face.spell_effects, &t.chosen_modes))
     }
 
-    fn activation_targeting(
+    fn activation_targeting<'a>(
         &mut self,
-        targeting: &'game ActivatedTargeting,
-    ) -> Result<Instructions<'game>, PolicyInputError> {
-        let t = targeting;
-        let effects = &t.ability.effects;
+        t: &ActivatedTargeting,
+        effects: &'a AbilityProgram,
+    ) -> Result<Instructions<'a>, PolicyInputError> {
         let node = self.announce_activation(
             t.player,
             t.source,
@@ -583,15 +602,16 @@ impl<'game> Projection<'game> {
                     clauses: target_req_indices,
                     divisions: target_divisions,
                 } = answers;
+                let effects = self.activation_effects(*source, ability);
                 let node = self.announce_activation(
                     player,
                     *source,
-                    program(&ability.effects.selected(chosen_modes))?,
+                    program(&effects.selected(chosen_modes))?,
                     *x,
                 );
                 self.bind(
                     node,
-                    &Instructions::of(&ability.effects, chosen_modes),
+                    &Instructions::of(&effects, chosen_modes),
                     targets,
                     target_req_indices,
                     target_divisions,
@@ -922,12 +942,9 @@ impl<'game> Projection<'game> {
                 .into(),
             ..Default::default()
         };
-        let node = self.announce_activation(
-            player,
-            ActivationSource::Permanent(permanent),
-            activation_program(&terms, None)?,
-            0,
-        );
+        let source = ActivationSource::Permanent(permanent);
+        let text = self.activation_program(source, &terms, None)?;
+        let node = self.announce_activation(player, source, text, 0);
         self.cost_objects(node, &activation.chosen)?;
         for object in activation.sacrificed() {
             self.object_edge(node, object, answer(AnswerLabel::Sacrificed));
@@ -1118,7 +1135,11 @@ impl<'game> Projection<'game> {
                 let chars = self.game.characteristics(*permanent);
                 let ability = &chars.activated_abilities[*ability_index];
                 let source = self.target(Target::Permanent(*permanent));
-                let body = activation_program(ability, None)?;
+                let body = self.activation_program(
+                    ActivationSource::Permanent(*permanent),
+                    ability,
+                    None,
+                )?;
                 let focus = if ability.has_grantor_cost() {
                     let grant = ability
                         .acquired
@@ -2103,7 +2124,8 @@ impl<'game> Projection<'game> {
                 }),
                 _,
             ) => {
-                self.announce_activation(*player, *source, activation_program(ability, None)?, 0);
+                let text = self.activation_program(*source, ability, None)?;
+                self.announce_activation(*player, *source, text, 0);
                 self.announce_x(actions)
             }
             (
@@ -2265,7 +2287,8 @@ impl<'game> Projection<'game> {
                 _,
             ) => {
                 self.ask_term = Some(AskTerm::Hybrid);
-                self.announce_activation(*player, *source, activation_program(ability, None)?, *x);
+                let text = self.activation_program(*source, ability, None)?;
+                self.announce_activation(*player, *source, text, *x);
                 let options = crate::flow::game::Game::activation_hybrid_options(ability, *hybrid)
                     .expect("hybrid announcement");
                 self.ask_text = program(&options)?;
@@ -2292,16 +2315,13 @@ impl<'game> Projection<'game> {
                 _,
             ) => {
                 self.ask_term = Some(AskTerm::Unattach);
-                self.announce_activation(
-                    *player,
-                    *source,
-                    if chosen_modes.is_empty() {
-                        activation_program(ability, None)?
-                    } else {
-                        program(&ability.effects.selected(chosen_modes))?
-                    },
-                    *x,
-                );
+                let text = if chosen_modes.is_empty() {
+                    self.activation_program(*source, ability, None)?
+                } else {
+                    let effects = self.activation_effects(*source, ability);
+                    program(&effects.selected(chosen_modes))?
+                };
+                self.announce_activation(*player, *source, text, *x);
                 self.offers(actions, |view, action| {
                     let Action::SelectCard { object, .. } = action else {
                         return Err(unsupported(action));
@@ -2444,8 +2464,9 @@ impl<'game> Projection<'game> {
                 })
             }
             (Some(PendingChoice::ActivationMode(t)), _) => {
+                let effects = self.activation_effects(t.source, &t.ability);
                 let node =
-                    self.announce_activation(t.player, t.source, program(&t.ability.effects)?, t.x);
+                    self.announce_activation(t.player, t.source, program(effects.as_ref())?, t.x);
                 for &mode in &t.chosen_modes {
                     self.nodes[node].programs.push(vec![
                         TextTerm::ChosenMode.word(),
@@ -2481,7 +2502,8 @@ impl<'game> Projection<'game> {
                 self.choose_target(actions, &text, t.targets.clause)
             }
             (Some(PendingChoice::ActivatedTarget(t)), _) => {
-                let text = self.activation_targeting(t)?;
+                let effects = self.activation_effects(t.source, &t.ability);
+                let text = self.activation_targeting(t, &effects)?;
                 self.choose_target(actions, &text, t.targets.clause)
             }
             (
@@ -2494,10 +2516,12 @@ impl<'game> Projection<'game> {
                 }),
                 _,
             ) => {
+                let effects;
                 let (text, requirement) = match parent.as_ref() {
                     DivisionParent::Spell(t) => (self.spell_targeting(t)?, t.targets.clause),
                     DivisionParent::Activation(t) => {
-                        (self.activation_targeting(t)?, t.targets.clause)
+                        effects = self.activation_effects(t.source, &t.ability);
+                        (self.activation_targeting(t, &effects)?, t.targets.clause)
                     }
                     DivisionParent::Trigger { targets, .. } => (
                         self.trigger_targeting(&targets.answers.divisions)?,
@@ -2611,19 +2635,14 @@ impl<'game> Projection<'game> {
                         player,
                     } => {
                         let card = game.state.card_of(*object).ok_or_else(|| unsupported(a))?;
-                        let mut ability = game
+                        let ability = game
                             .card_ability_in_zone(*player, card, *ability_index)
                             .ok_or_else(|| unsupported(a))?;
                         let cost = game.card_activation_cost(*player, card, &ability);
-                        if ability.scavenge {
-                            ability.to_mut().effects = ActivatedAbilityDefinition::scavenge_effects(
-                                game.scavenge_amount(*object).into(),
-                            ).into();
-                        }
                         Ok((
                             literal(
                                 Some(TextTerm::ActivateAbility.word()),
-                                activation_program(&ability, Some(cost))?,
+                                view.activation_program(ActivationSource::Card(card), &ability, Some(cost))?,
                             ),
                             Some(view.card(*object)?),
                         ))

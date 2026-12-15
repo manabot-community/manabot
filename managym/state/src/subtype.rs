@@ -550,6 +550,11 @@ pub fn is_basic_land_type(name: &str) -> bool {
         .any(|basic| basic.eq_ignore_ascii_case(name))
 }
 
+/// A land with any basic land type has an intrinsic mana ability (CR 305.6).
+pub(crate) fn has_basic_land_type(subtypes: &[String]) -> bool {
+    subtypes.iter().any(|name| is_basic_land_type(name))
+}
+
 /// CR 205.3m. An unlisted name is not a creature type; debug builds reject it,
 /// so a new subtype must be classified before any rule reads it.
 pub fn is_creature_type(subtype: &str) -> bool {

@@ -5452,6 +5452,100 @@ mod molt_tender {
     }
 
     #[test]
+    fn tender_and_rouser_share_one_exile_but_only_rouser_triggers() {
+        use crate::support::{
+            game::force_new_card_in_hand,
+            play::{cast_card, pay_rest},
+        };
+        use managym::{
+            agent::action::Action,
+            state::{player::ManaPayment, stack_object::StackObject},
+        };
+        for auto in [false, true] {
+            let mut s = five_color_unfunded_setup(&[
+                "Molt Tender",
+                "Rubble Rouser",
+                "Raging Goblin",
+                "Gray Ogre",
+            ]);
+            let tender = ready_tender(&mut s);
+            let rouser = s.force_permanent_on_battlefield(0, "Rubble Rouser");
+            clear_summoning_sickness(&mut s, rouser);
+            let fodder = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+            let spell = force_new_card_in_hand(&mut s, 0, "Raging Goblin");
+            if auto {
+                s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+            }
+            cast_card(&mut s, spell);
+            if !auto {
+                let choices: Vec<_> = s
+                    .action_space()
+                    .actions
+                    .iter()
+                    .filter_map(|a| match a {
+                        Action::ActivateAbility {
+                            permanent,
+                            ability_index,
+                            ..
+                        } => Some((*permanent, *ability_index)),
+                        _ => None,
+                    })
+                    .collect();
+                assert_eq!(choices, [(tender, MANA), (rouser, 0)]);
+                activate(&mut s, rouser, 0);
+            }
+            pay_rest(&mut s);
+            assert_eq!(zone_of(&s, fodder), Some(ZoneType::Exile));
+            let stack = &s.game().state.stack_objects;
+            assert_eq!(stack.len(), if auto { 1 } else { 2 });
+            let StackObject::Spell(spell) = &stack[0] else {
+                panic!("expected the Goblin")
+            };
+            let [red] = spell.spent.mana() else {
+                panic!("expected one mana")
+            };
+            assert_eq!(red.color, 3);
+            assert_eq!(
+                red.source.unwrap().object,
+                card_of(&s, if auto { tender } else { rouser })
+            );
+        }
+    }
+
+    #[test]
+    fn automatic_tender_payment_preserves_each_spent_mana_origin() {
+        use crate::support::{
+            game::{force_new_card_in_hand, move_card},
+            play::{cast_card, pay_rest},
+        };
+        use managym::state::{player::ManaPayment, stack_object::StackObject};
+
+        let mut s =
+            five_color_unfunded_setup(&["Molt Tender", "Runeclaw Bear", "Gray Ogre", "Hill Giant"]);
+        let first = ready_tender(&mut s);
+        let second = ready_tender(&mut s);
+        let origins = [card_of(&s, first), card_of(&s, second)];
+        plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        plant_in_graveyard(&mut s, 0, "Hill Giant");
+        let bear = force_new_card_in_hand(&mut s, 0, "Runeclaw Bear");
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        cast_card(&mut s, bear);
+        pay_rest(&mut s);
+        let departed = move_card(&mut s, origins[0], ZoneType::Graveyard);
+        assert_ne!(departed, origins[0]);
+        let StackObject::Spell(spell) = &s.game().state.stack_objects[0] else {
+            panic!("expected the Bear")
+        };
+        let spent: Vec<_> = spell
+            .spent
+            .mana()
+            .iter()
+            .map(|unit| (unit.color, unit.source.unwrap().object))
+            .collect();
+        assert_eq!(spent, [(4, origins[1]), (0, origins[0])]);
+    }
+
+    #[test]
     fn exiles_the_chosen_graveyard_card_for_one_mana_of_any_color() {
         let mut s = five_color_unfunded_setup(&["Molt Tender", "Gray Ogre", "Hill Giant"]);
         let tender = ready_tender(&mut s);
