@@ -651,6 +651,35 @@ fn tishanas_tidebinder_leaving_first_still_counters_but_strips_nothing() {
         .has(Keyword::Flying));
 }
 
+/// Tishana's Tidebinder targets "up to one" ability: declining the target
+/// counters nothing and the would-be source keeps its abilities and trigger.
+#[test]
+fn tishanas_tidebinder_declining_its_target_counters_nothing() {
+    use crate::support::play::{cast, resolve_top, spend_colorless};
+    use managym::{
+        agent::action::ActionType,
+        state::card::Keyword,
+    };
+    let mut s = five_color_setup(&["Tishana's Tidebinder", "Galazeth Prismari"]);
+    cast(&mut s, "Galazeth Prismari");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    cast(&mut s, "Tishana's Tidebinder");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.take_action_by_type(ActionType::DeclineChoice));
+    settle(&mut s);
+    assert!(!s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
+    let dragon = crate::support::inspect::permanent_named(&s, "Galazeth Prismari");
+    assert!(s
+        .game()
+        .characteristics(dragon)
+        .keywords
+        .has(Keyword::Flying));
+}
+
 /// Sanguine Evangelist: battle cry pumps only the other attackers, and it
 /// leaves a Bat when it enters and when it dies.
 #[test]
