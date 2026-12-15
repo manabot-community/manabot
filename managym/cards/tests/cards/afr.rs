@@ -721,7 +721,10 @@ fn ranger_class_level_three_top_cast_keeps_sorcery_timing_and_full_cost() {
     // Gray Ogre costs {2}{R}: two mana is not enough.
     s.set_player_mana_pool(0, "1R");
     s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(!can_cast(&mut s, top), "the top card still costs its full mana cost");
+    assert!(
+        !can_cast(&mut s, top),
+        "the top card still costs its full mana cost"
+    );
     s.set_player_mana_pool(0, "2R");
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(can_cast(&mut s, top));

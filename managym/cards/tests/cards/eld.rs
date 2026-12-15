@@ -1821,6 +1821,79 @@ fn mystic_sanctuary_trigger_still_resolves_after_it_is_tapped_in_response() {
     assert_eq!(library_top(&s, 0), now(&s, bolt));
 }
 
+/// Mystic Sanctuary ruling: a land another effect puts onto the battlefield
+/// tapped enters tapped even with three other Islands, so no trigger.
+#[test]
+fn mystic_sanctuary_put_onto_the_battlefield_tapped_stays_tapped_with_three_islands() {
+    use crate::support::{
+        game::{force_lands, pin_top},
+        inspect::tapped,
+    };
+    let mut s = five_color_setup(&[
+        "Lessons from Life",
+        "Mystic Sanctuary",
+        "Gray Ogre",
+        "Island",
+    ]);
+    force_lands(&mut s, 0, "Island", 3);
+    pin_top(&mut s, &["Gray Ogre", "Gray Ogre", "Gray Ogre"]);
+    force_new_card_in_hand(&mut s, 0, "Mystic Sanctuary");
+    let spell = force_new_card_in_hand(&mut s, 0, "Lessons from Life");
+    s.set_player_mana_pool(0, "2UG");
+    cast_card(&mut s, spell);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    assert_ne!(
+        s.action_space().kind,
+        ActionSpaceKind::ChooseTarget,
+        "tapped entry has no untapped trigger"
+    );
+    settle(&mut s);
+    let sanctuary = permanent_named(&s, "Mystic Sanctuary");
+    assert!(tapped(&s, sanctuary));
+}
+
+/// Bring to Life rulings: the artifact is summoning-sick until controlled
+/// since your turn began, the effect is indefinite, and a later base-P/T
+/// effect (Ensoul Artifact) applies beneath the four counters.
+#[test]
+fn bring_to_life_is_indefinite_summoning_sick_and_layered_by_timestamp() {
+    use crate::support::play::attack_with;
+    use managym::state::card::SpellProfile;
+    let mut s = five_color_setup(&["Animating Faerie", "Sol Ring", "Ensoul Artifact"]);
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let faerie = move_to_hand(&mut s, "Animating Faerie");
+    crate::support::play::cast_profile(&mut s, faerie, SpellProfile::Adventure);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ring).pt(), (4, 4));
+
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    assert!(
+        !s.action_space().actions.iter().any(|a| matches!(
+            a,
+            Action::DeclareAttacker { permanent: p, attack: Some(_), .. } if *p == ring
+        )),
+        "not controlled continuously since this turn began"
+    );
+
+    // Next own turn: still a creature (indefinite) and now able to attack.
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    assert!(s.game().characteristics(ring).types.is_creature());
+    assert_eq!(s.game().characteristics(ring).pt(), (4, 4));
+    attack_with(&mut s, ring);
+
+    // A later effect that sets base P/T applies beneath the four counters.
+    let ensoul = force_new_card_in_hand(&mut s, 0, "Ensoul Artifact");
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.set_player_mana_pool(0, "1U");
+    cast_card(&mut s, ensoul);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ring).pt(), (9, 9));
+}
+
 /// Animating Faerie ruling: an Equipment turned into a creature stops being
 /// attached (CR 301.5c, 704.5n). A countered Adventure spell goes to the
 /// graveyard, not exile (CR 715.4).

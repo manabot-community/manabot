@@ -1667,7 +1667,9 @@ fn darkstar_augur_countered_with_offspring_paid_makes_no_token() {
     s.set_player_mana_pool(1, "1U");
     cast_card(&mut s, scatter);
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(0, "Darkstar Augur").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Darkstar Augur")
+        .is_empty());
 }
 
 /// Offspring rulings: the token is a copy that enters (its "enters" abilities
@@ -1809,7 +1811,11 @@ fn stormchasers_talent_level_three_otter_arrives_before_the_spell_resolves() {
     assert!(s.battlefield_permanents_named(0, "Otter Token").is_empty());
     resolve_top_of_stack(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Otter Token").len(), 1);
-    assert_eq!(s.game().state.stack_objects.len(), 1, "Opt is still waiting");
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "Opt is still waiting"
+    );
     settle(&mut s);
 }
 

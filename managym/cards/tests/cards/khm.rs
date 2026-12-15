@@ -1127,11 +1127,7 @@ mod showdown_of_the_skalds {
             inspect::{can_cast, can_play_land, current_object, zone_of},
             play::choose,
         };
-        use managym::{
-            flow::turn::StepKind,
-            agent::action::Action,
-            state::zone::ZoneType,
-        };
+        use managym::{agent::action::Action, flow::turn::StepKind, state::zone::ZoneType};
         let mut s = five_color_setup(&[
             "Showdown of the Skalds",
             "Forest",
@@ -1141,10 +1137,15 @@ mod showdown_of_the_skalds {
         ]);
         s.game_mut().mana_payment[0] = ManaPayment::Auto;
         cast(&mut s, "Showdown of the Skalds");
-        let exiled = pin_top(&mut s, &["Forest", "Mountain", "Gray Ogre", "Llanowar Elves"]);
+        let exiled = pin_top(
+            &mut s,
+            &["Forest", "Mountain", "Gray Ogre", "Llanowar Elves"],
+        );
         resolve_top(&mut s);
         settle(&mut s);
-        let [forest, mountain, ogre, elves] = exiled[..] else { unreachable!() };
+        let [forest, mountain, ogre, elves] = exiled[..] else {
+            unreachable!()
+        };
         for card in &exiled {
             assert_eq!(zone_of(&s, *card), Some(ZoneType::Exile));
             assert!(!current_object(&s, *card).is_face_down(), "exiled face up");
@@ -1160,7 +1161,10 @@ mod showdown_of_the_skalds {
         assert!(can_cast(&s, elves));
         // Playing a land spends the one land drop.
         let forest_now = crate::support::inspect::now(&s, forest);
-        choose(&mut s, |a| matches!(a, Action::PlayLand { object, .. } if *object == forest_now));
+        choose(
+            &mut s,
+            |a| matches!(a, Action::PlayLand { object, .. } if *object == forest_now),
+        );
         s.game_mut().scenario_refresh_priority().unwrap();
         assert!(!can_play_land(&s, mountain), "land drop already used");
         // Through the end of your next turn the cards stay playable,
@@ -1172,7 +1176,10 @@ mod showdown_of_the_skalds {
         // Chapter II waits on the stack above the main phase.
         settle(&mut s);
         s.game_mut().scenario_refresh_priority().unwrap();
-        assert!(can_play_land(&s, mountain), "still playable on the next turn");
+        assert!(
+            can_play_land(&s, mountain),
+            "still playable on the next turn"
+        );
         s.advance_to_active_step(1, StepKind::Upkeep);
         s.game_mut().scenario_refresh_priority().unwrap();
         assert_eq!(zone_of(&s, mountain), Some(ZoneType::Exile));
