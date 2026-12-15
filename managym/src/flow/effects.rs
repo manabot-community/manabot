@@ -1013,6 +1013,17 @@ mod tests {
         game
     }
 
+    fn reenter_mountain(game: &mut Game, player: PlayerId) -> (PermanentId, ObjectId, ObjectId) {
+        let old = game
+            .scenario_force_battlefield(player, "Mountain", true)
+            .unwrap();
+        let previous = game.permanent_object(old).unwrap();
+        let graveyard = game.move_object(previous, ZoneType::Graveyard);
+        let current = game.move_object(graveyard, ZoneType::Battlefield);
+        assert!(game.state.permanents[old].is_none());
+        (old, previous, current)
+    }
+
     // Synthetic attachment graphs isolate phasing from attachment legality checks.
     fn attach(game: &mut Game, child: PermanentId, host: ObjectId) {
         game.state.permanents[child].as_mut().unwrap().attached_to =
@@ -1023,12 +1034,7 @@ mod tests {
     fn cr_702_26b_g_phasing_keeps_seed_then_breadth_first_slot_order() {
         let mut game = game();
         let player = PlayerId(0);
-        let old = game
-            .scenario_force_battlefield(player, "Mountain", true)
-            .unwrap();
-        let previous = game.permanent_object(old).unwrap();
-        let graveyard = game.move_object(previous, ZoneType::Graveyard);
-        let current = game.move_object(graveyard, ZoneType::Battlefield);
+        let (old, previous, current) = reenter_mountain(&mut game, player);
         let first = game.state.permanent_of(current).unwrap();
         let [second, a, b, c, nested, stale, phased, _unrelated] =
             std::array::from_fn(|_| game.create_token("token.ally", player).unwrap());
@@ -1042,7 +1048,6 @@ mod tests {
         attach(&mut game, stale, previous);
         attach(&mut game, phased, current);
 
-        assert!(game.state.permanents[old].is_none());
         assert_eq!(
             game.phasing_set(vec![old, second, phased, first, second], false),
             [second, first, b, c, a, nested]
@@ -1112,12 +1117,7 @@ mod tests {
         let mut game = game();
         let player = PlayerId(0);
         let other = PlayerId(1);
-        let old = game
-            .scenario_force_battlefield(other, "Mountain", true)
-            .unwrap();
-        let previous = game.permanent_object(old).unwrap();
-        let graveyard = game.move_object(previous, ZoneType::Graveyard);
-        let current = game.move_object(graveyard, ZoneType::Battlefield);
+        let (_, previous, current) = reenter_mountain(&mut game, other);
         let host = game.state.permanent_of(current).unwrap();
         let [live, direct, stale, indirect, child] =
             std::array::from_fn(|_| game.create_token("token.ally", player).unwrap());
