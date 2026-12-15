@@ -1442,6 +1442,31 @@ fn crucible_sudden_edict_leaves_the_sacrifice_to_the_targeted_player() {
     assert!(s.game().state.permanents[ogre].is_some());
 }
 
+/// Harmonic Prodigy doubles another Wizard's triggers but not its own
+/// (CR 603.2d): a lone Prodigy's prowess gives +1/+1, two give +2/+2 each.
+#[test]
+fn harmonic_prodigy_doubles_only_other_wizards() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, resolve_top, settle, spend_colorless},
+    };
+    for (prodigies, bonus) in [(1, 1), (2, 2)] {
+        let mut s = five_color_setup(&["Harmonic Prodigy", "Opt"]);
+        let first = s.force_permanent_on_battlefield(0, "Harmonic Prodigy");
+        if prodigies == 2 {
+            s.force_permanent_on_battlefield(0, "Harmonic Prodigy");
+        }
+        let spell = force_new_card_in_hand(&mut s, 0, "Opt");
+        s.set_player_mana_pool(0, "U");
+        cast_card(&mut s, spell);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(first).pt(), (1 + bonus, 3 + bonus));
+    }
+}
+
 /// Verdant Command's loyalty-ability bullet (CR 606.2) counters a planeswalker's
 /// loyalty ability, whose loyalty cost stays paid, and the other bullet still
 /// resolves (2021-06-18 ruling).
@@ -1592,4 +1617,75 @@ fn verdant_command_resolves_the_legal_mode_when_the_other_target_is_gone() {
     resolve_everything(&mut s);
     assert_eq!(zone_of(&s, moved), Some(ZoneType::Hand));
     s.assert_life(0, 23);
+}
+
+/// Scion of Draco costs {2} less per distinct basic land type, and grants a
+/// keyword to each creature of the matching color.
+#[test]
+fn scion_of_draco_counts_basic_land_types_and_grants_color_keywords() {
+    use crate::support::{
+        game::{five_color_setup, five_color_unfunded_setup, move_to_hand},
+        inspect::keywords,
+        play::castable,
+    };
+    use managym::state::card::Keyword;
+
+    let mut s = five_color_unfunded_setup(&["Scion of Draco", "Island", "Swamp"]);
+    let scion = move_to_hand(&mut s, "Scion of Draco");
+    s.set_player_mana_pool(0, "8");
+    assert!(!castable(&mut s, scion));
+    for land in ["Island", "Swamp", "Island"] {
+        let land = s.force_permanent_on_battlefield(0, land);
+        s.game_mut().state.permanents[land].as_mut().unwrap().tapped = true;
+    }
+    assert!(castable(&mut s, scion));
+    s.set_player_mana_pool(0, "7");
+    assert!(!castable(&mut s, scion));
+
+    let mut s = five_color_setup(&["Scion of Draco", "Stoic Sphinx", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Scion of Draco");
+    let sphinx = s.force_permanent_on_battlefield(0, "Stoic Sphinx");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(keywords(&s, sphinx).has(Keyword::Hexproof));
+    assert!(!keywords(&s, sphinx).has(Keyword::Vigilance));
+    assert!(keywords(&s, ogre).has(Keyword::FirstStrike));
+    assert!(!keywords(&s, ogre).has(Keyword::Hexproof));
+}
+
+/// General Ferrous Rokiric makes a 4/4 Golem for each multicolored spell
+/// its controller casts, and none for a monocolored one.
+#[test]
+fn general_ferrous_rokiric_makes_a_golem_per_multicolored_spell() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, settle},
+    };
+
+    let mut s = five_color_setup(&["General Ferrous Rokiric", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "General Ferrous Rokiric");
+    cast(&mut s, "Gray Ogre");
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Golem Token").is_empty());
+    cast(&mut s, "General Ferrous Rokiric");
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Golem Token").len(), 1);
+}
+
+/// Hexproof from monocolored: a monocolored spell cannot target General Ferrous
+/// Rokiric, a multicolored one can (CR 702.11d).
+#[test]
+fn general_ferrous_rokiric_is_hexproof_from_monocolored_sources_only() {
+    use crate::support::{game::five_color_setup, inspect::offered_targets, play::cast};
+    use managym::state::game_object::Target;
+
+    for (spell, targetable) in [("Lightning Bolt", false), ("Terminate", true)] {
+        let mut s = five_color_setup(&["General Ferrous Rokiric", spell]);
+        let general = s.force_permanent_on_battlefield(1, "General Ferrous Rokiric");
+        cast(&mut s, spell);
+        assert_eq!(
+            offered_targets(&s).contains(&Target::Permanent(general)),
+            targetable,
+            "{spell}"
+        );
+    }
 }

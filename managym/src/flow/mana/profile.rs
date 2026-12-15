@@ -221,6 +221,7 @@ impl BoardArithmeticProfile {
             | AnyNumberInDeck
             | HexproofFrom(_)
             | AbilitiesCantTarget(_)
+            | CantBeTargetedBy { .. }
             | Protection(_)
             | Landwalk(_)
             | SpellsCantBeCountered(_)
@@ -466,10 +467,13 @@ impl BoardArithmeticProfile {
             }
             ReplacementEffect::ModifyLifeGain { .. } => self.life_replacements = true,
             ReplacementEffect::ExileIfWouldDie { .. }
+            | ReplacementEffect::EnterZoneInstead { .. }
             | ReplacementEffect::GraveyardInstead { .. }
             | ReplacementEffect::ModifyCounters { .. } => self.counter_or_zone_replacements = true,
             ReplacementEffect::AsEntersChoose { .. }
             | ReplacementEffect::AsEntersMove { .. }
+            | ReplacementEffect::AsEntersPutCounter { .. }
+            | ReplacementEffect::EnterOrZone { .. }
             | ReplacementEffect::DiscardedInstead { .. }
             | ReplacementEffect::DrawInstead { .. }
             | ReplacementEffect::ModifyMill { .. }

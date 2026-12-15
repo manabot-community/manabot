@@ -1289,6 +1289,13 @@ impl Game {
                     "Choose permanents to sacrifice as this enters, then finish selection.",
                 ),
                 Decision::SelectObjects {
+                    origin: crate::flow::decision::SelectionOrigin::AsEntersCounter,
+                    ..
+                } => (
+                    "as_enters_counter",
+                    "Choose a permanent to put a counter on as this enters.",
+                ),
+                Decision::SelectObjects {
                     origin: crate::flow::decision::SelectionOrigin::AsEnters(_),
                     ..
                 } => (

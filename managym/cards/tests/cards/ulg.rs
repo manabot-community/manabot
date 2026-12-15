@@ -339,6 +339,59 @@ fn grim_monolith_stays_tapped_through_untap_but_can_be_untapped_by_its_ability()
     assert!(!tapped(&s, monolith));
 }
 
+#[test]
+fn mother_of_runes_grants_protection_from_the_color_chosen_on_resolution() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand};
+    use crate::support::play::{activate_first, choose_entry_value};
+    use crate::support::play::{cast, cast_card, settle, spend_colorless};
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Mother of Runes", "Gray Ogre", "Lightning Bolt"]);
+    let mother = s.force_permanent_on_battlefield(0, "Mother of Runes");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crate::support::game::clear_summoning_sickness(&mut s, mother);
+    activate_first(&mut s, mother);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    s.pass_priority();
+    s.pass_priority();
+    choose_entry_value(&mut s, "Red");
+    settle(&mut s);
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.pass_priority();
+    cast_card(&mut s, bolt);
+    assert!(!s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(mother)));
+    let _ = spend_colorless;
+    let _ = cast;
+}
+
+/// CR 702.16d, 704.5m: protection from green makes the green Aura on the
+/// creature illegal, so it goes to the graveyard (Rancor then returns to hand).
+#[test]
+fn mother_of_runes_protection_drops_an_aura_of_that_color() {
+    use crate::support::game::{clear_summoning_sickness, five_color_setup};
+    use crate::support::inspect::{now, zone_of};
+    use crate::support::play::{activate_first, cast, choose_entry_value, settle, spend_colorless};
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Mother of Runes", "Gray Ogre", "Rancor"]);
+    let mother = s.force_permanent_on_battlefield(0, "Mother of Runes");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, mother);
+    let rancor = cast(&mut s, "Rancor");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, rancor)), Some(ZoneType::Battlefield));
+    activate_first(&mut s, mother);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    s.pass_priority();
+    s.pass_priority();
+    choose_entry_value(&mut s, "Green");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, rancor)), Some(ZoneType::Hand));
+}
+
 /// Goblin Welder: the artifact card is read from the sacrificed artifact's
 /// controller's graveyard, and both leave and enter in one batch (2008-08-01).
 #[test]

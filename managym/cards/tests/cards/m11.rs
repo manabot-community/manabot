@@ -880,3 +880,247 @@ fn leyline_of_anticipation_changes_suspend_but_not_land_or_equip_timing() {
         );
     }
 }
+
+#[test]
+fn autumns_veil_stops_blue_spells_from_countering_but_not_red_ones() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand};
+    use crate::support::play::{cast, cast_card, settle, spend_colorless};
+
+    let mut s = five_color_setup(&["Autumn's Veil", "Lightning Bolt", "Counterspell"]);
+    cast(&mut s, "Autumn's Veil");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    cast(&mut s, "Lightning Bolt");
+    s.choose_target(Target::Player(PlayerId(1)));
+    spend_colorless(&mut s);
+    let bolt = match s.game().state.stack_objects.last().unwrap() {
+        managym::state::stack_object::StackObject::Spell(spell) => spell.object,
+        _ => panic!("a spell"),
+    };
+    s.pass_priority();
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    cast_card(&mut s, counter);
+    s.choose_target(Target::StackSpell(bolt));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[1].life, 17);
+}
+
+#[test]
+fn autumns_veil_stops_blue_and_black_spells_from_targeting_your_creatures_only_this_turn() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand};
+    use crate::support::play::{cast, cast_card, settle, spend_colorless};
+
+    let mut s = five_color_setup(&["Autumn's Veil", "Fatal Push", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Autumn's Veil");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let push = force_new_card_in_hand(&mut s, 1, "Fatal Push");
+    s.pass_priority();
+    cast_card(&mut s, push);
+    assert!(!s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(theirs)));
+}
+
+/// Ruling 2010-08-15: Autumn's Veil has no effect on abilities, so a blue
+/// permanent's activated ability can still target the protected creature.
+#[test]
+fn autumns_veil_does_not_stop_a_blue_sources_activated_ability_from_targeting() {
+    use crate::support::game::five_color_setup;
+    use crate::support::inspect::offered_targets;
+    use crate::support::play::{activate, cast, settle, spend_colorless};
+
+    let mut s = five_color_setup(&["Autumn's Veil", "Hapatra, the Desert Frost", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let hapatra = s.force_permanent_on_battlefield(1, "Hapatra, the Desert Frost");
+    cast(&mut s, "Autumn's Veil");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.pass_priority();
+    activate(&mut s, hapatra, 0);
+    assert!(offered_targets(&s).contains(&Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+}
+
+/// Autumn's Veil is itself a spell and can be countered by a blue spell; it
+/// protects only after it resolves.
+#[test]
+fn autumns_veil_itself_can_be_countered() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand};
+    use crate::support::inspect::{now, zone_of};
+    use crate::support::play::{cast, cast_card, settle, spend_colorless};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Autumn's Veil", "Counterspell"]);
+    let veil = cast(&mut s, "Autumn's Veil");
+    spend_colorless(&mut s);
+    let spell = match s.game().state.stack_objects.last().unwrap() {
+        managym::state::stack_object::StackObject::Spell(spell) => spell.object,
+        _ => panic!("a spell"),
+    };
+    s.pass_priority();
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, veil)), Some(ZoneType::Graveyard));
+}
+
+/// CR 611.2c: "creatures you control can't be the targets" changes the rules,
+/// not a characteristic, so it follows the creatures controlled now: ones
+/// that enter after Veil resolves are covered.
+#[test]
+fn autumns_veil_protects_a_creature_that_enters_afterwards() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand};
+    use crate::support::play::{cast, cast_card, settle, spend_colorless};
+
+    let mut s = five_color_setup(&["Autumn's Veil", "Fatal Push", "Gray Ogre"]);
+    cast(&mut s, "Autumn's Veil");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let late = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let their_late = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let push = force_new_card_in_hand(&mut s, 1, "Fatal Push");
+    s.pass_priority();
+    cast_card(&mut s, push);
+    assert!(!s.choose_target(Target::Permanent(late)));
+    assert!(s.choose_target(Target::Permanent(their_late)));
+}
+
+/// CR 611.2c: the shield is the caster's, applied to whatever they control
+/// when the spell is cast: a creature taken from them is exposed and one they
+/// take is covered.
+#[test]
+fn autumns_veil_follows_control_of_the_creature() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand};
+    use crate::support::play::{cast, cast_card, settle, spend_colorless};
+    use managym::state::effect::{Affected, EffectDuration, Modification};
+    use managym::state::game_object::PlayerId;
+
+    let mut s = five_color_setup(&["Autumn's Veil", "Fatal Push", "Gray Ogre"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Autumn's Veil");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    for (object, controller) in [(mine, PlayerId(1)), (theirs, PlayerId(0))] {
+        let card = crate::support::inspect::card_of(&s, object);
+        s.game_mut().apply_continuous(
+            None,
+            controller,
+            [Affected::Object(card)],
+            Modification::Control,
+            EffectDuration::EndOfTurn,
+        );
+    }
+    let push = force_new_card_in_hand(&mut s, 1, "Fatal Push");
+    s.pass_priority();
+    let mut other = s.clone();
+    cast_card(&mut s, push);
+    assert!(s.choose_target(Target::Permanent(mine)));
+    cast_card(&mut other, push);
+    assert!(!other.choose_target(Target::Permanent(theirs)));
+}
+
+fn cast_lich(s: &mut Scenario) -> managym::state::game_object::ObjectId {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, resolve_top},
+    };
+    let lich = force_new_card_in_hand(s, 0, "Phylactery Lich");
+    s.set_player_mana_pool(0, "BBB");
+    cast_card(s, lich);
+    resolve_top(s);
+    lich
+}
+
+/// CR 614.1c: the Lich puts a phylactery counter on an artifact already on
+/// the battlefield; losing that artifact sacrifices the Lich (CR 603.8).
+#[test]
+fn phylactery_lich_marks_an_artifact_and_dies_when_it_leaves() {
+    use crate::support::{game::five_color_unfunded_setup, inspect::counters_of};
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_unfunded_setup(&["Phylactery Lich", "Sol Ring", "Disenchant"]);
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let lich = cast_lich(&mut s);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, ring, CounterKind::Phylactery), 1);
+    assert!(permanent_of(&s, lich).is_some());
+    let disenchant = crate::support::game::force_new_card_in_hand(&mut s, 0, "Disenchant");
+    s.set_player_mana_pool(0, "1W");
+    crate::support::play::cast_card(&mut s, disenchant);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    crate::support::play::resolve_top(&mut s);
+    settle(&mut s);
+    assert!(permanent_of(&s, lich).is_none());
+}
+
+/// Ruling 2018-07-13: with no artifact, the Lich enters and is sacrificed.
+#[test]
+fn phylactery_lich_without_an_artifact_is_sacrificed() {
+    use crate::support::game::five_color_unfunded_setup;
+    let mut s = five_color_unfunded_setup(&["Phylactery Lich"]);
+    let lich = cast_lich(&mut s);
+    settle(&mut s);
+    assert!(permanent_of(&s, lich).is_none());
+}
+
+/// Ruling 2018-07-13: the sacrifice is a state trigger, so countering it while
+/// no artifact is controlled re-triggers it and the Lich is still sacrificed.
+#[test]
+fn phylactery_lich_state_trigger_retriggers_when_countered() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::cast_card,
+    };
+    let mut s = five_color_unfunded_setup(&["Phylactery Lich", "Stifle"]);
+    let lich = cast_lich(&mut s);
+    let trigger = Target::StackAbility(s.game().state.stack_objects.last().unwrap().id());
+    let stifle = force_new_card_in_hand(&mut s, 0, "Stifle");
+    s.set_player_mana_pool(0, "U");
+    cast_card(&mut s, stifle);
+    assert!(s.choose_target(trigger));
+    s.pass_priority();
+    s.pass_priority();
+    assert!(
+        permanent_of(&s, lich).is_some(),
+        "countered trigger spares the Lich for now"
+    );
+    settle(&mut s);
+    assert!(permanent_of(&s, lich).is_none());
+}
+
+/// An opponent's artifact is not a choice: the Lich marks nothing and is
+/// sacrificed.
+#[test]
+fn phylactery_lich_ignores_artifacts_it_does_not_control() {
+    use crate::support::{game::five_color_unfunded_setup, inspect::counters_of};
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_unfunded_setup(&["Phylactery Lich", "Sol Ring"]);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let lich = cast_lich(&mut s);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, ring, CounterKind::Phylactery), 0);
+    assert!(permanent_of(&s, lich).is_none());
+}
+
+/// CR 614.12: an artifact entering with the Lich is not on the battlefield
+/// yet, so it cannot be chosen and the Lich is sacrificed.
+#[test]
+fn phylactery_lich_ignores_an_artifact_entering_with_it() {
+    use crate::support::{
+        cards::resolve_genesis_wave_into,
+        game::five_color_unfunded_setup,
+        inspect::{counters_of, now},
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_unfunded_setup(&["Genesis Wave", "Phylactery Lich", "Sol Ring"]);
+    s.set_player_mana_pool(0, "4GGG");
+    let entering = resolve_genesis_wave_into(&mut s, &["Phylactery Lich", "Sol Ring"], 4);
+    let ring = permanent_of(&s, now(&s, entering[1])).expect("Sol Ring entered");
+    assert_eq!(counters_of(&s, ring, CounterKind::Phylactery), 0);
+    assert!(permanent_of(&s, now(&s, entering[0])).is_none());
+}

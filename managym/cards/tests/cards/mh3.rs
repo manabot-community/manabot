@@ -1349,3 +1349,211 @@ fn crucible_soporific_springs_offers_to_pay_three_life_to_enter_untapped() {
         s.assert_life(0, if paid { 17 } else { 20 });
     }
 }
+
+/// Doorkeeper Thrull stops creature entry triggers, but Ajani still returns
+/// transformed as a planeswalker with its loyalty (CR 712.14).
+#[test]
+fn doorkeeper_thrull_does_not_block_ajani_returning_transformed() {
+    use crate::support::play::enter_and_settle;
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_setup(&[
+        "Ajani, Nacatl Pariah",
+        "Lightning Bolt",
+        "Doorkeeper Thrull",
+    ]);
+    s.force_permanent_on_battlefield(0, "Doorkeeper Thrull");
+    enter_and_settle(&mut s, "Ajani, Nacatl Pariah");
+    // The Thrull suppresses Ajani's own entry trigger, so no Cat arrives.
+    assert!(s
+        .battlefield_permanents_named(0, "Cat Warrior Token")
+        .is_empty());
+    s.game_mut().create_token(
+        "token.cat_warrior_2_1_w",
+        managym::state::game_object::PlayerId(0),
+    );
+    settle(&mut s);
+    let ajani = permanent_named(&s, "Ajani, Nacatl Pariah");
+    let avenger = flip_ajani(&mut s, ajani);
+    assert!(s.game().characteristics(avenger).types.is_planeswalker());
+    assert_eq!(
+        s.game().state.permanents[avenger]
+            .as_ref()
+            .unwrap()
+            .counter_count(CounterKind::Loyalty),
+        3
+    );
+}
+
+/// Writhing Chrysalis's devoid (CR 702.114a) makes it colorless in every zone,
+/// its cast trigger creates two Spawn, and sacrificing a Spawn grows it.
+#[test]
+fn writhing_chrysalis_is_colorless_makes_spawn_and_grows_when_one_is_sacrificed() {
+    let mut s = five_color_setup(&["Writhing Chrysalis", "Hedron Archive"]);
+    let card = crate::support::game::move_to_hand(&mut s, "Writhing Chrysalis");
+    let hand_colors = |s: &Scenario| {
+        Observation::new(s.game(), [])
+            .agent_cards
+            .iter()
+            .find(|card| card.name == "Writhing Chrysalis")
+            .map(|card| (card.zone, card.colors.clone()))
+    };
+    let (zone, colors) = hand_colors(&s).expect("in hand");
+    assert_eq!(zone, ZoneType::Hand);
+    assert!(colors.map_or(true, |c| c.is_empty()), "colorless in hand");
+
+    cast_card(&mut s, card);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let chrysalis = permanent_named(&s, "Writhing Chrysalis");
+    assert!(s.game().characteristics(chrysalis).colors.is_empty());
+    let spawn = s.battlefield_permanents_named(0, "Eldrazi Spawn Token");
+    assert_eq!(spawn.len(), 2);
+
+    let before = s.game().characteristics(chrysalis).power;
+    // The Spawn pay the rest of a {4} artifact; sacrificing them grows it.
+    let archive = force_new_card_in_hand(&mut s, 0, "Hedron Archive");
+    s.set_player_mana_pool(0, "2");
+    cast_card(&mut s, archive);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Eldrazi Spawn Token")
+        .is_empty());
+    assert_eq!(s.game().characteristics(chrysalis).power, before + 2);
+}
+
+/// Devoid is a characteristic-defining ability (CR 604.3), but the colorless
+/// state is the card's own, so losing all abilities leaves it colorless; a
+/// granted color is added on top (CR 105.3).
+#[test]
+fn writhing_chrysalis_stays_colorless_without_abilities_and_takes_a_granted_color() {
+    use crate::support::game::until_end_of_turn;
+    use managym::state::mana::Color;
+    let mut s = five_color_setup(&["Writhing Chrysalis"]);
+    let chrysalis = s.force_permanent_on_battlefield(0, "Writhing Chrysalis");
+    until_end_of_turn(&mut s, chrysalis, Modification::LoseAllAbilities);
+    assert!(s.game().characteristics(chrysalis).colors.is_empty());
+    until_end_of_turn(
+        &mut s,
+        chrysalis,
+        Modification::AddColors([Color::Red].into()),
+    );
+    let colors = s.game().characteristics(chrysalis).colors.clone();
+    assert!(colors.contains(&Color::Red));
+    assert!(!colors.contains(&Color::Green));
+}
+
+/// Writhing Chrysalis's cast trigger is independent of the spell (CR 603.2):
+/// countering the spell leaves the trigger on the stack and it still resolves.
+#[test]
+fn writhing_chrysalis_cast_trigger_resolves_after_the_spell_is_countered() {
+    use crate::support::{
+        inspect::{now, top_spell},
+        play::pay_rest,
+    };
+    let mut s = five_color_setup(&["Writhing Chrysalis", "Counterspell"]);
+    let card = crate::support::game::move_to_hand(&mut s, "Writhing Chrysalis");
+    cast_card(&mut s, card);
+    spend_colorless(&mut s);
+    let spell = Target::StackSpell(now(&s, card));
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    s.pass_priority();
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(spell));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Writhing Chrysalis")
+        .is_empty());
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Eldrazi Spawn Token")
+            .len(),
+        2
+    );
+}
+
+#[test]
+fn disruptor_flute_taxes_and_locks_the_chosen_name_for_both_players() {
+    use crate::support::play::{castable_with_pool, choose_entry_value, offers_ability};
+    let mut s = five_color_setup(&["Disruptor Flute", "Lightning Bolt", "Giant Koi"]);
+    let koi = s.force_permanent_on_battlefield(0, "Giant Koi");
+    let bolt_card = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast(&mut s, "Disruptor Flute");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Lightning Bolt");
+    assert!(
+        !castable_with_pool(&mut s, "R", bolt_card),
+        "Bolt costs {{3}} more"
+    );
+    assert!(castable_with_pool(&mut s, "RRRR", bolt_card));
+    assert!(offers_ability(&mut s, koi, 1), "other names are unaffected");
+}
+
+/// Writhing Chrysalis ruling 2024-06-07: devoid works in every zone, so the
+/// card is colorless in hand (CR 702.114a).
+#[test]
+fn writhing_chrysalis_is_colorless_in_hand() {
+    let pack = managym::cards::content_pack::default_content_pack();
+    let id = pack.definition_id("Writhing Chrysalis").unwrap();
+    assert!(pack.definition(id).unwrap().printed.colors().is_empty());
+}
+
+/// Disruptor Flute ruling 2024-06-07: any card name can be chosen, but a token
+/// name only if a card shares it.
+#[test]
+fn disruptor_flute_cannot_name_a_token_unless_a_card_shares_its_name() {
+    let names = managym::cards::content_pack::default_content_pack().name_candidates();
+    let has = |name: &str| names.iter().any(|row| row.name == name);
+    assert!(has("Lightning Bolt"));
+    assert!(!has("Treasure Token"));
+    assert!(!has("Eldrazi Spawn Token"));
+}
+
+/// Disruptor Flute ruling 2024-06-07: an adventure's other name is a separate
+/// choice; naming one leaves the other face unaffected.
+#[test]
+fn disruptor_flute_offers_each_printed_name_of_an_adventure_card() {
+    crate::support::cards::assert_nameable_inset("Diviner of Victory", "Unwind History");
+}
+
+/// Disruptor Flute ruling 2024-06-07: a named permanent's mana abilities still
+/// work; its other activated abilities do not (CR 605.1a).
+#[test]
+fn disruptor_flute_leaves_the_named_cards_mana_ability_unlocked() {
+    use crate::support::play::{castable, choose_entry_value, offers_ability};
+    let mut s = five_color_setup(&["Disruptor Flute", "Fields of Strife", "Lightning Bolt"]);
+    let fields = s.force_permanent_on_battlefield(0, "Fields of Strife");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    assert!(offers_ability(&mut s, fields, 1));
+    cast(&mut s, "Disruptor Flute");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Fields of Strife");
+    assert!(!offers_ability(&mut s, fields, 1));
+    s.set_player_mana_pool(0, "");
+    assert!(castable(&mut s, bolt), "Fields still taps for {{R}}");
+}
+
+/// Disruptor Flute ruling 2024-06-07: increases apply before reductions and
+/// the mana value never changes.
+#[test]
+fn disruptor_flute_tax_applies_before_reductions_and_keeps_mana_value() {
+    use crate::support::{
+        inspect::top_spell,
+        play::{castable_with_pool, choose_entry_value},
+    };
+    let mut s = five_color_setup(&["Disruptor Flute", "Lightning Bolt", "Archmage of Runes"]);
+    let bolt_card = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.force_permanent_on_battlefield(0, "Archmage of Runes");
+    cast(&mut s, "Disruptor Flute");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Lightning Bolt");
+    // {R} + {3} - {1} = {2}{R}: reducing first would leave {3}{R}.
+    assert!(!castable_with_pool(&mut s, "RR", bolt_card));
+    assert!(castable_with_pool(&mut s, "RRR", bolt_card));
+    cast_card(&mut s, bolt_card);
+    let spell = top_spell(&s);
+    assert_eq!(s.game().state[spell.object].mana_value_with_x(spell.x), 1);
+}

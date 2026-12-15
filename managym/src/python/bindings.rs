@@ -2194,6 +2194,7 @@ impl PyPermanent {
             ValueChoice::CardType(t) => format!("card type {t:?}"),
             ValueChoice::BasicLandType(s) => format!("basic land type {s}"),
             ValueChoice::Opponent(player) => format!("opponent (seat {})", player.0 + 1),
+            ValueChoice::Player(player) => format!("player (seat {})", player.0 + 1),
             ValueChoice::Number(number) => format!("number {number}"),
             ValueChoice::AnchorWord(word) => word.clone(),
             // Never projected here: see `chosen_permanents`.
@@ -2271,6 +2272,10 @@ impl PyPermanent {
     #[getter]
     fn hexproof_from(&self) -> Vec<String> {
         self.data.hexproof_from.clone()
+    }
+    #[getter]
+    fn cant_be_targeted_by(&self) -> Vec<String> {
+        self.data.cant_be_targeted_by.clone()
     }
     #[getter]
     fn protection_from(&self) -> Vec<String> {

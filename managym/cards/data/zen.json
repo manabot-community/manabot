@@ -774,5 +774,34 @@
       }
     ],
     "text_box": "{T}, Pay 1 life, Sacrifice this land: Search your library for a Swamp or Forest card, put it onto the battlefield, then shuffle."
+  },
+  {
+    "key": "zen.vines_of_vastwood",
+    "scryfall_id": "e8bd8b10-de86-4bb6-b49f-6ccb5297c81c",
+    "name": "Vines of Vastwood",
+    "mana_cost": "{G}",
+    "types": ["Instant"],
+    "additional_costs": [{"Kicker": {"Mana": "{G}"}}],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"GrantStatic": {"static": "CantBeTargetedBy", "quality": "Opponents"}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "If",
+        "condition": "Kicked",
+        "then": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"ModifyPt": {"power": 4, "toughness": 4}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Kicker {G} (You may pay an additional {G} as you cast this spell.)\nTarget creature can't be the target of spells or abilities your opponents control this turn. If this spell was kicked, that creature gets +4/+4 until end of turn."
   }
 ]

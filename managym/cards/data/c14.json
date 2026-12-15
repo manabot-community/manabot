@@ -29,6 +29,26 @@
     "text_box": "Prevent all damage that would be dealt to you and planeswalkers you control this turn by sources you don't control. If damage from a creature source is prevented this way, Comeuppance deals that much damage to that creature. If damage from a noncreature source is prevented this way, Comeuppance deals that much damage to the source's controller."
   },
   {
+    "key": "c14.containment_priest",
+    "scryfall_id": "c2c794b9-09da-49be-b258-b0e21f1663e3",
+    "name": "Containment Priest",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Cleric"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flash"],
+    "replacement_effects": [
+      {
+        "replace": "EnterZoneInstead",
+        "on": {"Matching": {"predicate": {"none_of": [{"token": true}], "card_type": "Creature"}}},
+        "unless_cast": true,
+        "to": "Exile"
+      }
+    ],
+    "text_box": "Flash\nIf a nontoken creature would enter and it wasn't cast, exile it instead."
+  },
+  {
     "key": "c14.dualcaster_mage",
     "scryfall_id": "0b80c8a0-0870-4836-bee1-f4a805d119d6",
     "name": "Dualcaster Mage",

@@ -2034,6 +2034,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "registry_key": "[definition]",
         "controller_id": "controller",
         "hexproof_from": "hexproof from the observed source quality",
+        "cant_be_targeted_by": "can't be targeted by the observed source quality",
         "protection_from": "protection from the observed source quality",
         "landwalk": "landwalk quality",
         "entry_controller_id": "entered under the entry controller's control",
@@ -2205,6 +2206,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "bent": "bent",
         "life_gained": "gained N life",
         "creatures_died": "they controlled die",
+        "nontoken_creatures_died": "nontoken creature",
         "permanents_left": "leave the battlefield",
         "nonland_permanents_left": "nonland)",
         "warped_this_turn": "cast a spell for warp",
@@ -2500,6 +2502,7 @@ def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:
             "life_gains": 2,
             "life_gained": 5,
             "creatures_died": 1,
+            "nontoken_creatures_died": 1,
             "life_lost": 3,
         },
         "restricted_mana": [
@@ -6073,3 +6076,23 @@ def test_opposition_agent_search_and_exile_permission_reach_policy_and_text() ->
         word("field", "any_color") in program
         for program in graph.nodes[grant.source].programs
     )
+
+
+def test_bound_seats_read_as_viewer_roles_on_one_fixed_board() -> None:
+    """Vines of Vastwood's grant names the caster's opponents, never a raw id."""
+    env = priority_root(("Vines of Vastwood",), ("Forest", "Forest", "Gray Ogre"))
+    caster = env.current_agent_index()
+    _choose(env, "Cast")
+    _choose(env, "Decline")
+    _choose(env, "Gray Ogre")
+    texts = {}
+    for _ in range(8):  # pass until the spell resolves and each seat has acted
+        actor = env.current_agent_index()
+        text = capture_text_decision(env).text
+        if "can't be targeted by" in text:
+            texts.setdefault(actor, text)
+        if len(texts) == 2:
+            break
+        _choose(env, "Pass priority")
+    assert "can't be targeted by opponents of You" in texts[caster]
+    assert "can't be targeted by opponents of Opponent" in texts[1 - caster]

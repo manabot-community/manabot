@@ -118,6 +118,50 @@
     "text_box": "Flash (You may cast this spell any time you could cast an instant.)\nWhen this creature enters, return up to one other target permanent you control to its owner's hand."
   },
   {
+    "key": "lci.pugnacious_hammerskull",
+    "scryfall_id": "632e5635-a9bc-473a-a885-02e1fd258f7b",
+    "name": "Pugnacious Hammerskull",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Dinosaur"],
+    "power": 6,
+    "toughness": 6,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "While",
+            "holds": {
+              "if": "Compare",
+              "left": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "subtype": "Dinosaur"
+                  },
+                  "except": "This"
+                }
+              },
+              "op": "Eq",
+              "right": 0
+            },
+            "condition": {
+              "when": "Attacks",
+              "subject": "This",
+              "per": "Object",
+              "attackers": "Any"
+            }
+          },
+          "program": [{"effect": "PutCounters", "on": "This", "kind": "stun", "amount": 1}]
+        }
+      }
+    ],
+    "text_box": "Whenever this creature attacks while you don't control another Dinosaur, put a stun counter on it. (If a permanent with a stun counter would become untapped, remove one from it instead.)"
+  },
+  {
     "key": "lci.roaming_throne",
     "scryfall_id": "32fd8b7c-baf3-4d3d-be6f-044a917b11a0",
     "name": "Roaming Throne",
@@ -142,6 +186,48 @@
     ],
     "replacement_effects": [{"replace": "AsEntersChoose", "kind": "CreatureType"}],
     "text_box": "Ward {2}\nAs this creature enters, choose a creature type.\nThis creature is the chosen type in addition to its other types.\nIf a triggered ability of another creature you control of the chosen type triggers, it triggers an additional time."
+  },
+  {
+    "key": "lci.sanguine_evangelist",
+    "scryfall_id": "269ddd84-fdc4-4c94-b183-32ecec56967c",
+    "name": "Sanguine Evangelist",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Vampire", "Cleric"],
+    "power": 2,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "attacking": true, "card_type": "Creature"},
+                "except": "This"
+              },
+              "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.bat", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.bat", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Battle cry (Whenever this creature attacks, each other attacking creature gets +1/+0 until end of turn.)\nWhen this creature enters or dies, create a 1/1 black Bat creature token with flying."
   },
   {
     "key": "lci.self_reflection",
@@ -201,5 +287,43 @@
       {"replace": "AsEntersChoose", "kind": "Color"}
     ],
     "text_box": "This land enters tapped. As it enters, choose a color.\n{T}: Add one mana of the chosen color.\n{T}: Add two mana of the chosen color. Spend this mana only to activate abilities of land sources."
+  },
+  {
+    "key": "lci.tishanas_tidebinder",
+    "scryfall_id": "604e2bfc-655d-4d3e-98aa-374780ca4016",
+    "name": "Tishana's Tidebinder",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Wizard"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"abilities": {}}, "max": 1},
+              "effects": [
+                {"effect": "Counter", "what": "Target"},
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": {
+                    "select": "Matching",
+                    "of": "CounteredAbilitySources",
+                    "predicate": {"card_types_any": ["Artifact", "Creature", "Planeswalker"]}
+                  },
+                  "modification": "LoseAllAbilities",
+                  "duration": "WhileSourceOnBattlefield"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flash\nWhen this creature enters, counter up to one target activated or triggered ability. If an ability of an artifact, creature, or planeswalker is countered this way, that permanent loses all abilities for as long as this creature remains on the battlefield. (Mana abilities can't be targeted.)"
   }
 ]

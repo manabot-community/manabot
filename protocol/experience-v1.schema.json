@@ -1170,6 +1170,12 @@
           "format": "uint32",
           "minimum": 0
         },
+        "cant_be_targeted_by": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "cast_with": {
           "description": "The keyword whose alternative cost paid for the cast, such as `Sneak`.",
           "type": [
@@ -2310,6 +2316,12 @@
           "minimum": 0
         },
         "nonland_permanents_left": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "nontoken_creatures_died": {
+          "description": "The nontoken share of `creatures_died` (CR 111.1).",
           "type": "integer",
           "format": "uint32",
           "minimum": 0

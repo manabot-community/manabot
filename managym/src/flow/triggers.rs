@@ -1750,6 +1750,14 @@ impl Game {
             trigger.remembered = remembered;
             trigger.player = player;
             trigger.attacker = attacker;
+            // CR 508.1, 608.2c: "the player or planeswalker it's attacking"
+            // is fixed when the attack is declared.
+            trigger.attacked = attacker.and_then(|id| {
+                self.state
+                    .combat
+                    .as_ref()
+                    .and_then(|combat| combat.defender(id))
+            });
             // CR 400.7d, 702.190: a permanent's other triggers also remember
             // whether its spell was cast with an alternative or additional cost.
             if let Some(spell) = self.state.spell_entry(source_object) {
@@ -2212,6 +2220,7 @@ impl Game {
                 TriggerCondition::DealsDamage {
                     per: Per::Batch,
                     min_amount,
+                    max_amount,
                     ..
                 },
                 _,
@@ -2228,7 +2237,10 @@ impl Game {
                             _ => None,
                         })
                         .fold(0i32, i32::saturating_add);
-                    if total > 0 && min_amount.is_none_or(|min| total as u32 >= min) {
+                    if total > 0
+                        && min_amount.is_none_or(|min| total as u32 >= min)
+                        && max_amount.is_none_or(|max| total as u32 <= max)
+                    {
                         let cause = self.presentation_simultaneous_cause(matching);
                         emit(condition, TriggerMember::DamageTotal(total), cause);
                     }
@@ -2364,6 +2376,28 @@ impl Game {
                     .collect()
             }
             TriggerMember::Cards(cards) => cards.clone(),
+            // CR 120.3: the permanent a damage trigger's event damaged.
+            TriggerMember::Event
+                if matches!(
+                    event,
+                    GameEvent::DamageDealt {
+                        target: DamageTarget::Permanent(_),
+                        ..
+                    }
+                ) =>
+            {
+                let GameEvent::DamageDealt {
+                    target: DamageTarget::Permanent(id),
+                    ..
+                } = event
+                else {
+                    return Vec::new();
+                };
+                self.permanent_object(*id)
+                    .or_else(|| self.departed_permanent_lki(*id).map(|lki| lki.object))
+                    .into_iter()
+                    .collect()
+            }
             // CR 603.2, 707.10d: remember the cast occurrence, even if the
             // live spell is later redirected.
             TriggerMember::Event => {
@@ -4652,6 +4686,7 @@ impl Game {
                     to,
                     per,
                     min_amount,
+                    max_amount,
                 },
                 GameEvent::DamageDealt {
                     source: Some(damage_source),
@@ -4664,7 +4699,8 @@ impl Game {
                 kind.includes(*combat)
                     // A batch compares its summed total instead.
                     && (*per == Per::Batch
-                        || min_amount.is_none_or(|min| *amount as u32 >= min))
+                        || (min_amount.is_none_or(|min| *amount as u32 >= min)
+                            && max_amount.is_none_or(|max| *amount as u32 <= max)))
                     && match (to, target) {
                         (DamageRecipientFilter::Any, _) => true,
                         (

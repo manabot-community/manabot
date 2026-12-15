@@ -231,6 +231,11 @@ impl HistoryFold {
                     history.nonland_permanents_left += u16::from(!lki.was_land());
                     history.creatures_died +=
                         u16::from(lki.was_creature() && to == ZoneType::Graveyard);
+                    history.nontoken_creatures_died += u16::from(
+                        lki.was_creature()
+                            && game.state.objects[object_id.slot()].is_card()
+                            && to == ZoneType::Graveyard,
+                    );
                     partner = lki.meld_partner;
                 }
                 self.turn.entry_seen[controller.0] |= to == ZoneType::Battlefield;
@@ -512,6 +517,7 @@ impl TurnHistory {
                 mana_spent_casting: _,
                 life_gained: _,
                 creatures_died: _,
+                nontoken_creatures_died: _,
                 permanents_left: _,
                 nonland_permanents_left: _,
                 loyalty_abilities_activated: _,

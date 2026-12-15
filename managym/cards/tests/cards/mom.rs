@@ -224,3 +224,116 @@ fn temporal_cleansing_puts_both_halves_of_a_melded_permanent_together() {
         assert_eq!(names, ["Graf Rats", "Midnight Scavengers"]);
     }
 }
+
+/// Ghalta and Mavren: "whenever you attack" offers two modes. The Dinosaur
+/// enters tapped and attacking sized by the greatest power among the other
+/// attackers (0/0 and dead when it attacks alone); the Vampires number the
+/// other attackers.
+#[test]
+fn ghalta_and_mavren_modes_read_the_other_attackers() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::tapped,
+        play::{attack_with_group, choose_mode, settle},
+    };
+    use managym::flow::turn::StepKind;
+
+    let attack = |mode: usize, with_ogre: bool| {
+        let mut s = five_color_setup(&["Ghalta and Mavren", "Gray Ogre"]);
+        let ghalta = s.force_permanent_on_battlefield(0, "Ghalta and Mavren");
+        clear_summoning_sickness(&mut s, ghalta);
+        let mut attackers = vec![ghalta];
+        if with_ogre {
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            clear_summoning_sickness(&mut s, ogre);
+            attackers.push(ogre);
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &attackers);
+        choose_mode(&mut s, mode);
+        settle(&mut s);
+        s
+    };
+
+    let s = attack(0, true);
+    let dinosaurs = s.battlefield_permanents_named(0, "Dinosaur Token");
+    assert_eq!(dinosaurs.len(), 1);
+    assert!(tapped(&s, dinosaurs[0]));
+    assert_eq!(s.game().characteristics(dinosaurs[0]).pt(), (2, 2));
+
+    let s = attack(0, false);
+    assert!(s
+        .battlefield_permanents_named(0, "Dinosaur Token")
+        .is_empty());
+
+    let s = attack(1, true);
+    let vampires = s.battlefield_permanents_named(0, "Vampire Token");
+    assert_eq!(vampires.len(), 1);
+
+    let s = attack(1, false);
+    assert!(s
+        .battlefield_permanents_named(0, "Vampire Token")
+        .is_empty());
+}
+
+/// The Dinosaur token is never declared as an attacker, so "whenever a
+/// creature you control attacks" sees only Ghalta and the Ogre (CR 508.4,
+/// ruling 41bf02fd425d); and its attack target is its controller's choice,
+/// here a planeswalker while Ghalta attacks the player (ruling 255437abb44b).
+#[test]
+fn ghalta_and_mavren_dinosaur_attacks_a_chosen_planeswalker_without_being_declared() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, set_counters},
+        play::{attack_with_group, choose_mode},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::{combat::AttackTarget, turn::StepKind},
+        state::permanent::CounterKind,
+    };
+
+    let mut s = five_color_setup(&[
+        "Ghalta and Mavren",
+        "Gray Ogre",
+        "Ingris Stingerquill",
+        "Chandra, Chill of Compliance",
+    ]);
+    s.force_permanent_on_battlefield(0, "Ingris Stingerquill");
+    let ghalta = s.force_permanent_on_battlefield(0, "Ghalta and Mavren");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ghalta);
+    clear_summoning_sickness(&mut s, ogre);
+    let chandra = s.force_permanent_on_battlefield(1, "Chandra, Chill of Compliance");
+    set_counters(&mut s, chandra, CounterKind::Loyalty, 3);
+    let chandra_object = s.game().permanent_object(chandra).unwrap();
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[ghalta, ogre]);
+    loop {
+        match s.action_space().kind {
+            ActionSpaceKind::OrderTriggers => s.step_action(0),
+            ActionSpaceKind::Modal => choose_mode(&mut s, 0),
+            _ => break,
+        }
+    }
+    for _ in 0..6 {
+        if s.action_space().kind == ActionSpaceKind::Priority {
+            s.pass_priority();
+        }
+    }
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(chandra)));
+    crate::support::play::settle(&mut s);
+    let dinosaur = s.battlefield_permanents_named(0, "Dinosaur Token")[0];
+    let combat = s.game().state.combat.as_ref().unwrap();
+    assert!(combat
+        .attack_targets
+        .contains(&(dinosaur, Some(AttackTarget::Permanent(chandra_object)))));
+    assert!(combat.attack_targets.contains(&(
+        ghalta,
+        Some(AttackTarget::Player(managym::state::game_object::PlayerId(
+            1
+        )))
+    )));
+    // Only Ghalta and the Ogre were declared: two Ingris triggers.
+    s.assert_life(1, 18);
+}

@@ -189,7 +189,7 @@ fn brineborn_cutthroat_grows_only_from_spells_cast_on_an_opponents_turn() {
     let bolt = |s: &mut Scenario| {
         let card = force_new_card_in_hand(s, 0, "Lightning Bolt");
         cast_card(s, card);
-        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
         settle(s);
     };
     let mut s = five_color_setup(&["Brineborn Cutthroat", "Lightning Bolt", "Gray Ogre"]);
@@ -239,7 +239,7 @@ fn brineborn_cutthroat_cannot_see_its_own_cast_and_grows_if_the_next_is_countere
     s.set_player_mana_pool(0, "R");
     let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
     cast_card(&mut s, bolt);
-    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
     let mut countered = s.clone();
     countered.set_player_mana_pool(1, "UU");
     crate::counter_pending_spell(&mut countered, bolt, 1);
@@ -1069,7 +1069,7 @@ fn pridemate_paladin_and_angel_apply_once_to_a_life_gain_amount() {
     assert_eq!(counters(&s, paladin), 1);
 
     cast(&mut s, "Tribute to Hunger");
-    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
     spend_colorless(&mut s);
     settle(&mut s);
     s.assert_life(0, 26);
@@ -1639,4 +1639,214 @@ fn rotting_regisaur_with_an_empty_hand_discards_nothing() {
     s.advance_to_active_step(0, StepKind::Upkeep);
     resolve_everything(&mut s);
     s.assert_zone_size(0, ZoneType::Graveyard, 0);
+}
+
+#[test]
+fn sorin_imperious_bloodlord_first_plus_one_grants_lifelink_and_grows_vampires() {
+    use crate::support::play::activate;
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Sorin, Imperious Bloodlord", "Vampire Nighthawk"]);
+    let sorin = s.force_permanent_on_battlefield(0, "Sorin, Imperious Bloodlord");
+    let hawk = s.force_permanent_on_battlefield(0, "Vampire Nighthawk");
+    activate(&mut s, sorin, 0);
+    assert!(s.choose_target(Target::Permanent(hawk)));
+    settle(&mut s);
+    let view = s.game().characteristics(hawk);
+    assert!(view.keywords.has(Keyword::Lifelink) && view.keywords.has(Keyword::Deathtouch));
+    assert_eq!(view.pt(), (3, 4));
+}
+
+/// Sorin's second +1: sacrificing a Vampire (the "When you do" reflexive
+/// trigger, CR 603.12) deals 3 damage to any target and gains 3 life.
+#[test]
+fn sorin_imperious_bloodlord_second_plus_one_sacrifices_a_vampire_for_damage_and_life() {
+    use crate::support::play::{activate, resolve_everything, resolve_top, select_card};
+    let mut s = five_color_setup(&["Sorin, Imperious Bloodlord", "Vampire Nighthawk"]);
+    let sorin = s.force_permanent_on_battlefield(0, "Sorin, Imperious Bloodlord");
+    let hawk = s.force_permanent_on_battlefield(0, "Vampire Nighthawk");
+    let hawk_object = crate::support::inspect::permanent(&s, hawk).object;
+    let (mine, theirs) = (s.life(0), s.life(1));
+    activate(&mut s, sorin, 1);
+    resolve_top(&mut s);
+    select_card(&mut s, hawk_object);
+    assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+    resolve_everything(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Vampire Nighthawk")
+        .is_empty());
+    assert_eq!(s.life(1), theirs - 3);
+    assert_eq!(s.life(0), mine + 3);
+}
+
+/// Sorin's second +1 does nothing when the controller declines to sacrifice.
+#[test]
+fn sorin_imperious_bloodlord_second_plus_one_declined_does_nothing() {
+    use crate::support::play::{activate, choose, resolve_everything, resolve_top};
+    let mut s = five_color_setup(&["Sorin, Imperious Bloodlord", "Vampire Nighthawk"]);
+    let sorin = s.force_permanent_on_battlefield(0, "Sorin, Imperious Bloodlord");
+    s.force_permanent_on_battlefield(0, "Vampire Nighthawk");
+    let (mine, theirs) = (s.life(0), s.life(1));
+    activate(&mut s, sorin, 1);
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    resolve_everything(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Vampire Nighthawk").len(),
+        1
+    );
+    assert_eq!((s.life(0), s.life(1)), (mine, theirs));
+}
+
+/// Sorin's −3 puts a Vampire creature card from hand onto the battlefield
+/// without casting it, and only Vampire creature cards are offered.
+#[test]
+fn sorin_imperious_bloodlord_minus_three_puts_a_vampire_from_hand_onto_the_battlefield() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{activate, resolve_everything},
+    };
+    let mut s = five_color_setup(&[
+        "Sorin, Imperious Bloodlord",
+        "Vampire Nighthawk",
+        "Gray Ogre",
+    ]);
+    let sorin = s.force_permanent_on_battlefield(0, "Sorin, Imperious Bloodlord");
+    crate::support::game::set_counters(
+        &mut s,
+        sorin,
+        managym::state::permanent::CounterKind::Loyalty,
+        4,
+    );
+    force_new_card_in_hand(&mut s, 0, "Vampire Nighthawk");
+    force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    activate(&mut s, sorin, 2);
+    crate::support::play::resolve_top(&mut s);
+    // Only the Vampire creature card is offered, never the Ogre.
+    let offers = s
+        .action_space()
+        .actions
+        .iter()
+        .filter(|a| matches!(a, managym::agent::action::Action::SelectCard { .. }))
+        .count();
+    assert_eq!(offers, 1);
+    crate::support::play::choose(&mut s, |a| {
+        matches!(a, managym::agent::action::Action::SelectCard { .. })
+    });
+    resolve_everything(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Vampire Nighthawk").len(),
+        1
+    );
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+}
+
+/// Sorin's second +1 ruling 2025-01-24: if the reflexive trigger's target is
+/// illegal as it resolves, it does not resolve and no life is gained.
+#[test]
+fn sorin_imperious_bloodlord_reflexive_trigger_with_an_illegal_target_gains_no_life() {
+    use crate::support::play::{activate, resolve_everything, resolve_top, select_card};
+    let mut s = five_color_setup(&[
+        "Sorin, Imperious Bloodlord",
+        "Vampire Nighthawk",
+        "Gray Ogre",
+    ]);
+    let sorin = s.force_permanent_on_battlefield(0, "Sorin, Imperious Bloodlord");
+    let hawk = s.force_permanent_on_battlefield(0, "Vampire Nighthawk");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = crate::support::inspect::card_of(&s, ogre);
+    let hawk_object = crate::support::inspect::permanent(&s, hawk).object;
+    let mine = s.life(0);
+    activate(&mut s, sorin, 1);
+    resolve_top(&mut s);
+    select_card(&mut s, hawk_object);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    crate::support::game::move_card(&mut s, ogre_card, ZoneType::Graveyard);
+    resolve_everything(&mut s);
+    assert_eq!(s.life(0), mine);
+}
+
+/// Nightpack Ambusher pumps other Wolves, not itself, and makes a Wolf at the
+/// end step only if you cast no spell that turn.
+#[test]
+fn nightpack_ambusher_pumps_other_wolves_and_makes_a_wolf_on_a_quiet_turn() {
+    use managym::flow::turn::StepKind;
+
+    for cast_spell in [false, true] {
+        let mut s = five_color_setup(&["Nightpack Ambusher", "Lupine Prototype", "Gray Ogre"]);
+        let ambusher = s.force_permanent_on_battlefield(0, "Nightpack Ambusher");
+        let prototype = s.force_permanent_on_battlefield(0, "Lupine Prototype");
+        assert_eq!(s.game().characteristics(ambusher).power, 4);
+        assert_eq!(s.game().characteristics(prototype).power, 6);
+        if cast_spell {
+            s.force_card_in_hand(0, "Gray Ogre");
+            s.set_player_mana_pool(0, "2R");
+            s.advance_to_active_step(0, StepKind::Main);
+            cast(&mut s, "Gray Ogre");
+            settle(&mut s);
+        }
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        let wolves = s.battlefield_permanents_named(0, "Wolf Token");
+        assert_eq!(wolves.len(), usize::from(!cast_spell));
+        for wolf in wolves {
+            assert_eq!(s.game().characteristics(wolf).power, 3);
+        }
+    }
+}
+
+/// Marked damage stays until end of turn, so a Wolf that survived with the
+/// Ambusher's +1/+1 dies once the Ambusher leaves (ruling bbbbb4ea8ed3).
+#[test]
+fn nightpack_ambusher_leaving_makes_marked_damage_lethal() {
+    crate::support::cards::lord_departure_makes_marked_damage_lethal(
+        "Nightpack Ambusher",
+        "Desolation Prowler",
+    );
+}
+
+/// A Wolf Werewolf (a changeling) is one creature and gets +1/+1 once
+/// (CR 613.4c, ruling e2a35eb49a09).
+#[test]
+fn nightpack_ambusher_pumps_a_wolf_werewolf_once() {
+    let mut s = five_color_setup(&["Nightpack Ambusher", "Three Tree Mascot"]);
+    let mascot = s.force_permanent_on_battlefield(0, "Three Tree Mascot");
+    let (power, toughness) = s.game().characteristics(mascot).pt();
+    s.force_permanent_on_battlefield(0, "Nightpack Ambusher");
+    assert_eq!(
+        s.game().characteristics(mascot).pt(),
+        (power + 1, toughness + 1)
+    );
+}
+
+/// A countered spell was still cast, so the Ambusher's end-step trigger has
+/// no quiet turn to reward (CR 601.2i, ruling a96d532eb97e).
+#[test]
+fn nightpack_ambusher_counts_a_countered_spell_as_cast() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, pay_rest, resolve_top},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Nightpack Ambusher", "Gray Ogre", "Counterspell"]);
+    s.force_permanent_on_battlefield(0, "Nightpack Ambusher");
+    s.advance_to_active_step(0, StepKind::Main);
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    s.set_player_mana_pool(0, "2R");
+    s.set_player_mana_pool(1, "UU");
+    cast_card(&mut s, ogre);
+    pay_rest(&mut s);
+    let spell = crate::support::inspect::top_spell(&s).object;
+    s.pass_priority();
+    cast_card(&mut s, counter);
+    if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::StackSpell(spell)));
+    }
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Graveyard));
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Wolf Token").is_empty());
 }

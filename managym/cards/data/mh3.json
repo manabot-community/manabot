@@ -175,6 +175,33 @@
     "text_box": "Replicate {1} (When you cast this spell, copy it for each time you paid its replicate cost. You may choose new targets for the copies.)\nCounter target triggered ability or colorless spell."
   },
   {
+    "key": "mh3.disruptor_flute",
+    "scryfall_id": "5cad8671-4761-4014-a8a3-af45627e6e79",
+    "name": "Disruptor Flute",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "keywords": ["flash"],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": {
+          "subject": "Spells",
+          "predicate": {"source_relation": "ChosenName"},
+          "origin": "Any"
+        },
+        "who": "AnyPlayer",
+        "change": {"Increase": {"Mana": "{3}"}}
+      },
+      {
+        "static": "Restriction",
+        "scope": {"Matching": {"predicate": {"source_relation": "ChosenName"}}},
+        "kind": "CantActivateNonmanaAbilities"
+      }
+    ],
+    "replacement_effects": [{"replace": "AsEntersChoose", "kind": {"CardName": {}}}],
+    "text_box": "Flash\nAs this artifact enters, choose a card name.\nSpells with the chosen name cost {3} more to cast.\nActivated abilities of sources with the chosen name can't be activated unless they're mana abilities."
+  },
+  {
     "key": "mh3.emperor_of_bones",
     "scryfall_id": "edfbba55-38b1-4994-ba6f-de09af4098dc",
     "name": "Emperor of Bones",
@@ -624,5 +651,46 @@
       }
     ],
     "text_box": "Pay 1 life, Sacrifice another creature: Create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
+  },
+  {
+    "key": "mh3.writhing_chrysalis",
+    "scryfall_id": "f54dbeb1-51f8-40e2-912a-ec25457de5a2",
+    "notes": [
+      "Devoid (CR 702.114a): colorless in every zone. It is the card's own color override (layer 5 base), so it survives losing all abilities and is replaced by any color a later effect sets."
+    ],
+    "name": "Writhing Chrysalis",
+    "mana_cost": "{2}{R}{G}",
+    "color_override": [],
+    "types": ["Creature"],
+    "subtypes": ["Eldrazi", "Drone"],
+    "power": 2,
+    "toughness": 3,
+    "keywords": ["reach"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": "YouCastThis",
+          "program": [{"effect": "CreateToken", "token": "token.eldrazi_spawn", "count": 2}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Sacrificed",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"subtype": "Eldrazi"},
+                "another": true
+              }
+            }
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Devoid (This card has no color.)\nWhen you cast this spell, create two 0/1 colorless Eldrazi Spawn creature tokens with \"Sacrifice this token: Add {C}.\"\nReach\nWhenever you sacrifice another Eldrazi, put a +1/+1 counter on this creature."
   }
 ]

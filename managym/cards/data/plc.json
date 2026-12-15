@@ -1,5 +1,54 @@
 [
   {
+    "key": "plc.dawn_charm",
+    "scryfall_id": "a4c9667b-1d94-42eb-ae8e-1ae4755e200a",
+    "name": "Dawn Charm",
+    "mana_cost": "{1}{W}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {"Players": "EachPlayer"},
+              "modification": {
+                "Replacement": {
+                  "replace": "ModifyDamage",
+                  "source": {"Matching": {}},
+                  "recipient": {"Matching": {"players": "AnyPlayer", "permanents": {}}},
+                  "kind": "Combat",
+                  "transform": "PreventAll"
+                }
+              },
+              "duration": "EndOfTurn"
+            }
+          ],
+          [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+              "modification": {"Replacement": "Regenerate"},
+              "duration": "EndOfTurn"
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Stack"], "targets_player": "You"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Counter", "what": "Target"}]
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Prevent all combat damage that would be dealt this turn.\n• Regenerate target creature.\n• Counter target spell that targets you."
+  },
+  {
     "key": "plc.magus_of_the_library",
     "scryfall_id": "899db99b-df27-4848-a23d-5c645deae450",
     "name": "Magus of the Library",

@@ -355,6 +355,7 @@ pub(super) enum GraveyardCardKey<'a> {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct StateReads {
     pub mana: bool,
+    /// Hand and library sizes (`CardsInHand`, `CardsInLibrary`).
     pub hand: bool,
     pub tapped: bool,
     pub life: bool,
@@ -969,6 +970,7 @@ pub(super) struct SourceSeed {
     /// Reads of nodes that only add or remove payment-inert keywords.
     nodes_keyword_reads: StateReads,
     pub(super) is_aura: bool,
+    pub(super) has_shared_activations: bool,
     pub(super) has_dynamic_activations: bool,
     pub(super) arithmetic: BoardArithmeticProfile,
 }
@@ -1009,6 +1011,7 @@ impl ReadSet {
                 SourceRelation::ChosenParity
                 | SourceRelation::ManaValueEqualsChosenNumber
                 | SourceRelation::ManaValueAtMostSourcePower
+                | SourceRelation::ManaValueAtMostManaSpentToCast
                 | SourceRelation::ManaValueEqualsSourcePower,
             )
             | None => 0,
@@ -1017,6 +1020,7 @@ impl ReadSet {
                 POWER
             }
             Some(SourceRelation::NamesakeOfLegendaryYouControl) => NAME | SUPERTYPES,
+            Some(SourceRelation::Other | SourceRelation::This) => 0,
         };
         if p.named.is_some() {
             fields |= NAME;
@@ -1257,7 +1261,9 @@ impl ReadSet {
             }
             EffectValue::Devotion { .. } => self.fields |= CONTROL,
             EffectValue::Player { quantity, .. } => match quantity {
-                PlayerQuantity::CardsInHand => self.state.hand = true,
+                PlayerQuantity::CardsInHand | PlayerQuantity::CardsInLibrary => {
+                    self.state.hand = true
+                }
                 PlayerQuantity::LifeTotal => self.state.life = true,
                 PlayerQuantity::CardsInGraveyard => self.state.graveyard.any = true,
                 PlayerQuantity::TotalCounters | PlayerQuantity::Counters(_) => {
@@ -1270,7 +1276,7 @@ impl ReadSet {
                 PlayerQuantity::TurnsTaken | PlayerQuantity::ExtraTurnsBegun => {
                     self.state.history.include(HistoryReads::TURN)
                 }
-                PlayerQuantity::StartingLife | PlayerQuantity::CardsInLibrary => {}
+                PlayerQuantity::StartingLife => {}
             },
             EffectValue::TurnHistory { count, turn, .. } => self
                 .state
@@ -2825,6 +2831,7 @@ fn build_seed(
         chosen: permanent.chosen.clone(),
         controller,
         is_aura: view.has_subtype("Aura"),
+        has_shared_activations: view.has_shared_activations(),
         view: Arc::new(view),
         statics,
         nodes,
@@ -4259,6 +4266,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 power: None,
                 controller: Some(self.controller(id)),
                 object: source.map(|source| source.object),
+                mana_spent: None,
             });
         }
         let asker = Asker::if_present(source.map(|source| source.object));
@@ -5043,6 +5051,7 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::AnyNumberInDeck
         | StaticAbility::HexproofFrom(_)
         | StaticAbility::AbilitiesCantTarget(_)
+        | StaticAbility::CantBeTargetedBy { .. }
         | StaticAbility::Protection(_)
         | StaticAbility::Landwalk(_)
         | StaticAbility::PlayerHas { .. }
@@ -5378,6 +5387,7 @@ fn permanent_predicate_view<'a>(
         dealt_damage_this_turn: permanent.history.taken_this_turn(),
         derived,
         counters: &permanent.counters,
+        object: Some(permanent.object),
     }
 }
 
@@ -5405,6 +5415,8 @@ struct CharacteristicView<'a> {
     dealt_damage_this_turn: bool,
     derived: DerivedStatus<'a>,
     counters: &'a Counters,
+    /// The candidate's exact appearance, read by `SourceRelation::Other`.
+    object: Option<ObjectId>,
 }
 
 /// A live permanent supplies these facts on demand. A departure recorded them.
@@ -5591,6 +5603,7 @@ pub(super) fn matches_departure(
         dealt_damage_this_turn: lki.dealt_damage_this_turn,
         derived: DerivedStatus::Departed { facts, turn },
         counters: &lki.counters,
+        object: Some(lki.object),
     }
     .matches(p, source.as_ref())
 }
@@ -5636,6 +5649,7 @@ impl CharacteristicView<'_> {
                     || matches!(self.derived, DerivedStatus::Live { game, object, .. }
                     if game.state.turn.attack_count(object) > 0))
                 && (!p.tapped || self.tapped)
+                && (!p.untapped || !self.tapped)
                 && (!p.dealt_damage_this_turn || self.dealt_damage_this_turn)
                 && (!p.has_dealt_damage_this_turn || self.derived.has_dealt_damage_this_turn())
                 && p.counter_put_by_you_this_turn.is_none_or(|kind| {
@@ -5690,6 +5704,7 @@ impl CharacteristicView<'_> {
                     |t| self.types.types.contains(&t),
                     || self.derived.mana_value(),
                     || self.power,
+                    self.object,
                 )
         })
     }

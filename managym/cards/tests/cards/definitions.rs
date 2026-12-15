@@ -314,9 +314,9 @@ fn sourceless_predicate_slot(path: &[String], key: &str, parent: &Value, cda: bo
     let kind = path.last().map_or("", String::as_str);
     match (kind, key) {
         // Stored permissions and mana or activation costs can outlive the source.
-        (_, "triggered_mana_abilities" | "LoyaltyAtInstantSpeed" | "tap_cost" | "sacrifice") => {
-            true
-        }
+        (_, "triggered_mana_abilities" | "tap_cost" | "sacrifice") => true,
+        // A static asks from its own source; only a stored permission outlives it.
+        (_, "LoyaltyAtInstantSpeed") => !path.iter().any(|part| part == "statics"),
         // Pending choices read their own predicate when listing or submitting offers.
         ("MayCast" | "RevealHandDiscardChosen", "predicate") => true,
         ("AdditionalCombatPhase", "attackers") => true,
@@ -438,6 +438,7 @@ fn rejects_nested_source_relation_in_sourceless_choice() {
             managym::state::card::UncounterableSpells {
                 who: Actor::You,
                 predicate: CardPredicate::namesake(),
+                by_spells: None,
             },
         ));
     assert!(misplaced_source_relations(&definition).is_empty());
@@ -2972,6 +2973,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Flitterwing Nuisance",
             "Full Throttle",
             "Garruk, Curse Breaker",
+            "Geist of Saint Traft",
             "Hunter's Insight",
             "Jace, Reality Sculptor",
             "Kavaron Harrier",

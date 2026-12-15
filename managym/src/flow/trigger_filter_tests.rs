@@ -645,6 +645,7 @@ fn coarse_filter_admits_trigger_occurrences() {
                 to: DamageRecipientFilter::Any,
                 per,
                 min_amount: None,
+                max_amount: None,
             },
             event(E::DamageDealt {
                 source: Some(object),

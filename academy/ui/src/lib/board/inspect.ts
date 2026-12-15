@@ -102,7 +102,9 @@ const SOURCE_CARD_TYPES = new Set([
 ]);
 
 /** Readable source quality phrase for hexproof-from and protection. */
-export function sourceQuality(quality: string): string {
+export function sourceQuality(quality: string, playerName?: (id: number) => string): string {
+  const seat = /^(opponents of )?player (\d+)$/.exec(quality);
+  if (seat && playerName) return `${seat[1] ?? ''}${playerName(Number(seat[2]))}`;
   return SOURCE_CARD_TYPES.has(quality) ? `${quality} sources` : quality;
 }
 

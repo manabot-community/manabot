@@ -179,6 +179,70 @@
     "text_box": "Double strike\nWhen this creature enters, it deals 4 damage divided as you choose among any number of target creatures and/or planeswalkers.\nEvoke—Exile a red card from your hand."
   },
   {
+    "key": "mh2.general_ferrous_rokiric",
+    "scryfall_id": "600dca0f-5964-45e7-86df-f16a5b4a0106",
+    "name": "General Ferrous Rokiric",
+    "mana_cost": "{1}{W}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 3,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "predicate": {"min_colors": 2}},
+          "program": [{"effect": "CreateToken", "token": "token.golem_4_4_rw", "count": 1}]
+        }
+      }
+    ],
+    "statics": [{"HexproofFrom": "Monocolored"}],
+    "text_box": "Hexproof from monocolored\nWhenever you cast a multicolored spell, create a 4/4 red and white Golem artifact creature token."
+  },
+  {
+    "key": "mh2.harmonic_prodigy",
+    "scryfall_id": "22579ac0-ad3f-4000-a65a-46a17a7f1aa5",
+    "name": "Harmonic Prodigy",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 1,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"none_of": [{"card_type": "Creature"}]}
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "TriggersAdditionalTime",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {
+              "any_of": [{"subtype": "Shaman"}, {"source_relation": "Other", "subtype": "Wizard"}]
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)\nIf a triggered ability of a Shaman or another Wizard you control triggers, that ability triggers an additional time."
+  },
+  {
     "key": "mh2.power_depot",
     "scryfall_id": "032eba04-0a63-4823-85e1-64861330a8d7",
     "name": "Power Depot",
@@ -438,6 +502,98 @@
       }
     ],
     "text_box": "Whenever Ragavan deals combat damage to a player, create a Treasure token and exile the top card of that player's library. Until end of turn, you may cast that card.\nDash {1}{R} (You may cast this spell for its dash cost. If you do, it gains haste and returns to its owner's hand at the beginning of the next end step.)"
+  },
+  {
+    "key": "mh2.scion_of_draco",
+    "scryfall_id": "3e7da55c-7f05-46b2-aa3c-17f8d5df46bb",
+    "name": "Scion of Draco",
+    "mana_cost": "{12}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Dragon"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "change": {
+          "Reduce": {
+            "amount": {
+              "Generic": {
+                "value": "Arithmetic",
+                "op": "Mul",
+                "left": 2,
+                "right": {
+                  "value": "Property",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Land"
+                    }
+                  },
+                  "property": "BasicLandTypes",
+                  "aggregate": "Distinct"
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "static": "KeywordGrant",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"colors_any": ["White"], "card_type": "Creature"}
+          }
+        },
+        "keywords": ["vigilance"]
+      },
+      {
+        "static": "KeywordGrant",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"colors_any": ["Blue"], "card_type": "Creature"}
+          }
+        },
+        "keywords": ["hexproof"]
+      },
+      {
+        "static": "KeywordGrant",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"colors_any": ["Black"], "card_type": "Creature"}
+          }
+        },
+        "keywords": ["lifelink"]
+      },
+      {
+        "static": "KeywordGrant",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"colors_any": ["Red"], "card_type": "Creature"}
+          }
+        },
+        "keywords": ["first_strike"]
+      },
+      {
+        "static": "KeywordGrant",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"colors_any": ["Green"], "card_type": "Creature"}
+          }
+        },
+        "keywords": ["trample"]
+      }
+    ],
+    "text_box": "Domain — This spell costs {2} less to cast for each basic land type among lands you control.\nFlying\nEach creature you control has vigilance if it's white, hexproof if it's blue, lifelink if it's black, first strike if it's red, and trample if it's green."
   },
   {
     "key": "mh2.solitude",

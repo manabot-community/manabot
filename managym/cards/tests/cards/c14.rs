@@ -337,3 +337,133 @@ fn comeuppance_leaves_own_damage_and_damage_to_own_creatures_alone() {
     s.assert_life(1, 20);
     assert_eq!(zone_of(&s, creature), Some(ZoneType::Graveyard));
 }
+
+#[test]
+fn containment_priest_exiles_an_uncast_nontoken_creature_but_not_a_cast_one() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{now, zone_of},
+        play::{cast_card, enter_and_settle, resolve_top, settle, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Containment Priest", "Gray Ogre", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Containment Priest");
+    // CR 614.1a: put onto the battlefield by an effect, not cast.
+    let uncast = enter_and_settle(&mut s, "Gray Ogre");
+    assert_eq!(zone_of(&s, now(&s, uncast)), Some(ZoneType::Exile));
+
+    // CR 601.2a, 608.3: a cast creature spell resolves normally.
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "2R");
+    cast_card(&mut s, ogre);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Battlefield));
+}
+
+/// CR 601.2a, 614.12: a creature cast from the graveyard is a spell, so
+/// Containment Priest does not exile it as it enters.
+#[test]
+fn containment_priest_spares_a_creature_cast_from_the_graveyard() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{now, zone_of},
+        play::{cast_card, pay_rest, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Containment Priest", "Gravecrawler", "Rotting Rats"]);
+    s.force_permanent_on_battlefield(0, "Containment Priest");
+    s.force_permanent_on_battlefield(0, "Rotting Rats");
+    let card = plant_in_graveyard(&mut s, 0, "Gravecrawler");
+    s.set_player_mana_pool(0, "B");
+    cast_card(&mut s, card);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Battlefield));
+}
+
+#[test]
+fn containment_priest_lets_creature_tokens_enter() {
+    use crate::support::{game::five_color_setup, play::play_and_settle};
+
+    // CR 614.12, Oracle ruling: Containment Priest says "nontoken", so
+    // creature tokens created by an effect enter normally.
+    let mut s = five_color_setup(&["Containment Priest", "Heroic Reinforcements"]);
+    s.force_permanent_on_battlefield(0, "Containment Priest");
+    play_and_settle(&mut s, "Heroic Reinforcements");
+    assert_eq!(s.battlefield_permanents_named(0, "Soldier Token").len(), 2);
+}
+
+#[test]
+fn containment_priest_exiles_creatures_entering_together_but_spares_a_noncreature_god() {
+    use crate::support::{
+        cards::resolve_genesis_wave_into,
+        game::five_color_unfunded_setup,
+        inspect::{now, zone_of},
+        play::enter_and_settle,
+    };
+    use managym::state::zone::ZoneType;
+
+    // CR 614.1a, 614.12: each uncast creature in the same entry event is replaced.
+    let mut s = five_color_unfunded_setup(&[
+        "Containment Priest",
+        "Genesis Wave",
+        "Gray Ogre",
+        "Hill Giant",
+    ]);
+    s.force_permanent_on_battlefield(0, "Containment Priest");
+    s.set_player_mana_pool(0, "4GGG");
+    let entering = resolve_genesis_wave_into(&mut s, &["Gray Ogre", "Hill Giant"], 4);
+    for card in entering {
+        assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
+    }
+
+    // CR 614.12: a God that is not a creature as it would enter is not replaced.
+    let mut s = five_color_unfunded_setup(&["Containment Priest", "Purphoros, God of the Forge"]);
+    s.force_permanent_on_battlefield(0, "Containment Priest");
+    let god = enter_and_settle(&mut s, "Purphoros, God of the Forge");
+    assert_eq!(zone_of(&s, now(&s, god)), Some(ZoneType::Battlefield));
+}
+
+/// CR 614.12: Containment Priest entering with other creatures (here via
+/// Genesis Wave) is not yet on the battlefield, so it neither exiles them nor
+/// itself.
+#[test]
+fn containment_priest_entering_with_other_creatures_exiles_nothing() {
+    use crate::support::{
+        cards::resolve_genesis_wave_into,
+        game::five_color_unfunded_setup,
+        inspect::{now, zone_of},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_unfunded_setup(&["Genesis Wave", "Containment Priest", "Gray Ogre"]);
+    s.set_player_mana_pool(0, "4GGG");
+    let entering = resolve_genesis_wave_into(&mut s, &["Containment Priest", "Gray Ogre"], 4);
+    for card in entering {
+        assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Battlefield));
+    }
+}
+
+/// CR 614.6: an uncast Phylactery Lich sent to exile by Containment Priest
+/// never enters, so it puts no phylactery counter on an artifact.
+#[test]
+fn containment_priest_exiling_an_uncast_phylactery_lich_places_no_counter() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters_of, now, zone_of},
+        play::{enter_and_settle, settle},
+    };
+    use managym::state::{permanent::CounterKind, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Containment Priest", "Phylactery Lich", "Sol Ring"]);
+    s.force_permanent_on_battlefield(0, "Containment Priest");
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let lich = enter_and_settle(&mut s, "Phylactery Lich");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, lich)), Some(ZoneType::Exile));
+    assert_eq!(counters_of(&s, ring, CounterKind::Phylactery), 0);
+}

@@ -285,6 +285,7 @@ fn player_history(
     count!(ManaSpentCasting, mana_spent_casting);
     count!(LifeGained);
     count!(CreaturesDied);
+    count!(NontokenCreaturesDied);
     count!(PermanentsLeft, permanents_left);
     count!(NonlandPermanentsLeft, nonland_permanents_left);
     count!(LoyaltyActivations);

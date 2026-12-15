@@ -877,3 +877,45 @@ fn natures_claim_gains_life_even_when_indestructible_prevents_destruction() {
     s.assert_life(0, 24);
     s.assert_life(1, 20);
 }
+
+/// Death's Shadow is 13/13 less your life total, and negative life counts as 0
+/// (ruling 2010-06-22), so it never exceeds 13/13.
+#[test]
+fn deaths_shadow_tracks_life_and_clamps_negative_life() {
+    use crate::support::game::{enter_battlefield, five_color_setup};
+
+    let mut s = five_color_setup(&["Death's Shadow"]);
+    let shadow = enter_battlefield(&mut s, "Death's Shadow");
+    s.game_mut().state.players[0].life = 20;
+    assert_eq!(s.game().characteristics(shadow).pt(), (-7, -7));
+    s.game_mut().state.players[0].life = 13;
+    assert_eq!(s.game().characteristics(shadow).pt(), (0, 0));
+    s.game_mut().state.players[0].life = -5;
+    assert_eq!(s.game().characteristics(shadow).pt(), (13, 13));
+}
+
+/// Death's Shadow under Platinum Angel (CR 104.3b, ruling 2010-06-22): a player
+/// at negative life who cannot lose keeps a 13/13 Shadow, and it survives.
+#[test]
+fn deaths_shadow_survives_at_negative_life_under_platinum_angel() {
+    use crate::support::{game::five_color_setup, play::settle};
+
+    let mut s = five_color_setup(&["Death's Shadow", "Platinum Angel"]);
+    s.force_permanent_on_battlefield(0, "Platinum Angel");
+    let shadow = s.force_permanent_on_battlefield(0, "Death's Shadow");
+    s.game_mut().state.players[0].life = -10;
+    settle(&mut s);
+    assert!(!s.game().is_game_over());
+    assert!(s.game().state.permanents[shadow].is_some());
+    assert_eq!(s.game().characteristics(shadow).pt(), (13, 13));
+}
+
+/// Death's Shadow ruling 2020-08-07: its size-setting ability works only on the
+/// battlefield; elsewhere its power and toughness are 13.
+#[test]
+fn deaths_shadow_is_thirteen_thirteen_in_hand() {
+    let pack = managym::cards::content_pack::default_content_pack();
+    let id = pack.definition_id("Death's Shadow").unwrap();
+    let printed = &pack.definition(id).unwrap().printed;
+    assert_eq!((printed.power, printed.toughness), (Some(13), Some(13)));
+}

@@ -56,6 +56,10 @@ pub enum SourceRelation {
     /// Laufeyson's "mana value less than or equal to Loki's power"). Read
     /// from the source's battlefield power; a source that left reads nothing.
     ManaValueAtMostSourcePower,
+    /// Mana value at most the total mana spent to cast the asking source's
+    /// spell, including {X} and cost increases (CR 601.2h, 202.3e); a source
+    /// that was not cast spent none (Mockingbird).
+    ManaValueAtMostManaSpentToCast,
     /// Power greater than the asking source's current power (Skulk, CR
     /// 702.118a: "can't be blocked by creatures with greater power"). Read
     /// from the source's battlefield power; a source that left reads nothing.
@@ -70,6 +74,13 @@ pub enum SourceRelation {
     /// Mana value equal to the number the source chose (CR 607.2d, 202.3e: a
     /// spell's X counts on the stack, and cost changes never alter it).
     ManaValueEqualsChosenNumber,
+    /// Any object but the asking source itself ("another", CR 109.1).
+    /// Candidates without an object identity (printings) are never the
+    /// source.
+    Other,
+    /// The asking source itself ("her", "this permanent", CR 109.1): the
+    /// exact appearance that carries the ability.
+    This,
 }
 
 #[derive(Clone, Copy)]
@@ -89,6 +100,8 @@ pub struct PredicateSource<'a> {
     pub controller: Option<PlayerId>,
     /// The asking source's exact appearance, when it has one.
     pub object: Option<ObjectId>,
+    /// Mana spent to cast the asking source's spell (CR 601.2h), when read.
+    pub mana_spent: Option<i32>,
 }
 
 impl SourceRelation {
@@ -102,8 +115,11 @@ impl SourceRelation {
         has_type: impl Fn(CardType) -> bool,
         mana_value: impl FnOnce() -> u8,
         power: impl FnOnce() -> i32,
+        candidate: Option<ObjectId>,
     ) -> bool {
         match self {
+            Self::Other => source.object.is_none_or(|own| candidate != Some(own)),
+            Self::This => candidate.is_some() && candidate == source.object,
             Self::Namesake => !name.is_empty() && name == source.name,
             Self::ChosenColor => {
                 matches!(source.chosen, Some(ValueChoice::Color(c)) if has_color(*c))
@@ -138,6 +154,9 @@ impl SourceRelation {
                 Some(ValueChoice::Parity(parity)) if Parity::of(u32::from(mana_value())) == *parity),
             Self::ManaValueEqualsChosenNumber => matches!(source.chosen,
                 Some(ValueChoice::Number(number)) if u32::from(mana_value()) == *number),
+            Self::ManaValueAtMostManaSpentToCast => source
+                .mana_spent
+                .is_some_and(|spent| i32::from(mana_value()) <= spent),
             Self::ManaValueAtMostSourcePower => source
                 .power
                 .is_some_and(|source_power| i32::from(mana_value()) <= source_power),
@@ -306,6 +325,9 @@ pub struct CardPredicate {
     /// "tapped": only permanents are tapped.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub tapped: bool,
+    /// "untapped" (CR 701.26): only permanents that are not tapped.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub untapped: bool,
     /// "That entered this turn": the exact battlefield incarnation (CR 400.7).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub entered_this_turn: bool,
@@ -489,6 +511,7 @@ impl CardPredicate {
                 attacking: false,
                 attacking_you: false,
                 tapped: false,
+                untapped: false,
                 entered_this_turn: false,
                 from_battlefield_this_turn: false,
                 put_into_graveyard_this_turn: false,
@@ -827,6 +850,7 @@ impl CardPredicate {
         has_type: impl Fn(CardType) -> bool,
         mana_value: impl FnOnce() -> u8,
         power: impl FnOnce() -> i32,
+        candidate: Option<ObjectId>,
     ) -> bool {
         self.source_relation.is_none_or(|relation| {
             source.is_some_and(|source| {
@@ -838,6 +862,7 @@ impl CardPredicate {
                     has_type,
                     mana_value,
                     power,
+                    candidate,
                 )
             })
         })
@@ -853,6 +878,7 @@ impl CardPredicate {
                     SourceRelation::ChosenParity
                         | SourceRelation::ManaValueEqualsChosenNumber
                         | SourceRelation::ManaValueAtMostSourcePower
+                        | SourceRelation::ManaValueAtMostManaSpentToCast
                         | SourceRelation::ManaValueEqualsSourcePower
                 )
             )
@@ -927,6 +953,7 @@ impl CardPredicate {
                 && !p.equipped
                 && !p.modified
                 && !p.tapped
+                && !p.untapped
                 && !p.entered_this_turn
                 && (!p.from_battlefield_this_turn || arrival == Some(GraveyardArrival::Battlefield))
                 && (!p.put_into_graveyard_this_turn || arrival.is_some())
@@ -967,6 +994,7 @@ impl CardPredicate {
                     has_type,
                     || mana_value,
                     || power,
+                    None,
                 )
         })
     }
@@ -1007,6 +1035,7 @@ mod tests {
             power: None,
             controller: None,
             object: None,
+            mana_spent: None,
         };
         let predicate = CardPredicate {
             colors_any: vec![Color::Red],
@@ -1087,6 +1116,7 @@ mod tests {
             power: None,
             controller: None,
             object: None,
+            mana_spent: None,
         });
         let printing = PrintedCharacteristics::default();
         let matches = |p: CardPredicate| {
@@ -1214,6 +1244,7 @@ mod tests {
             power: None,
             controller: None,
             object: None,
+            mana_spent: None,
         };
         CardPredicate::default()
             .with_source(SourceRelation::SharesNoLandTypeWithYourLands)
@@ -1234,6 +1265,7 @@ mod tests {
             power: None,
             controller: None,
             object: None,
+            mana_spent: None,
         })));
         if !cfg!(debug_assertions) {
             assert!(!matches(&predicate, ObjectKind::Card, false));

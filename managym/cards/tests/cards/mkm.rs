@@ -446,6 +446,183 @@ fn crucible_long_goodbye_ignores_ward_but_cannot_target_a_large_creature() {
     assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
 }
 
+/// CR 614.1a, 121.4: with an empty library the draw is skipped, so nothing
+/// is lost; with cards left the draw happens, and the 10/10 turns off.
+#[test]
+fn living_conundrum_skips_draws_from_an_empty_library_and_grows() {
+    use crate::support::game::{five_color_setup, shorten_library};
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Living Conundrum"]);
+    let bird = crate::support::game::put_onto_battlefield(&mut s, 0, "Living Conundrum");
+    shorten_library(&mut s, 0, 1);
+    assert_eq!(s.game().characteristics(bird).pt(), (2, 5));
+    // Drawing two with one card left: the second draw is skipped (CR 121.4).
+    s.game_mut().draw_cards(PlayerId(0), 2);
+    settle(&mut s);
+    assert!(!s.game().is_game_over());
+    assert_eq!(s.zone_size(0, ZoneType::Library), 0);
+    let view = s.game().characteristics(bird);
+    assert_eq!(view.pt(), (10, 10));
+    assert!(view.keywords.has(Keyword::Flying));
+    assert!(view.keywords.has(Keyword::Vigilance));
+    // Further draws are skipped too.
+    s.game_mut().draw_cards(PlayerId(0), 1);
+    settle(&mut s);
+    assert!(!s.game().is_game_over());
+}
+
+/// Delney doubles the triggers of power-2-or-less creatures you control
+/// (CR 603.2d), yet a creature with power 3 or more gets none.
+#[test]
+fn delney_doubles_entry_triggers_of_small_creatures_only() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&[
+        "Delney, Streetwise Lookout",
+        "Weftstalker Ardent",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Delney, Streetwise Lookout");
+    let ardent = s.force_permanent_on_battlefield(0, "Weftstalker Ardent");
+    enter_and_settle(&mut s, "Gray Ogre");
+    s.assert_life(1, 18);
+    crate::support::game::until_end_of_turn(
+        &mut s,
+        ardent,
+        managym::state::effect::Modification::pump(1, 0),
+    );
+    enter_and_settle(&mut s, "Gray Ogre");
+    s.assert_life(1, 17);
+}
+
+/// Delney's extra instance is a separate triggered ability (CR 603.2d, 603.3c):
+/// a modal creature chooses its modes for each instance independently, so one
+/// can gain life while the other scries, or both can gain life.
+#[test]
+fn delney_lets_each_modal_instance_choose_its_own_mode() {
+    use crate::support::{
+        game::enters_battlefield_with_triggers,
+        play::{choose_mode, pass_until, settle},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    for (second, life) in [(0, 23), (1, 26)] {
+        let mut s = five_color_setup(&["Delney, Streetwise Lookout", "Charming Prince"]);
+        s.force_permanent_on_battlefield(0, "Delney, Streetwise Lookout");
+        enters_battlefield_with_triggers(&mut s, 0, "Charming Prince");
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 1);
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, second);
+        if second == 0 {
+            pass_until(&mut s, ActionSpaceKind::Scry);
+        }
+        settle(&mut s);
+        s.assert_life(0, life);
+    }
+}
+
+/// Delney reads a creature's power as the entry happens (CR 603.2d): a
+/// manifested 3-power card enters as a face-down 2/2, so Ardent triggers
+/// twice, where the same card entering face up triggers once.
+#[test]
+fn delney_doubles_triggers_for_a_manifest_by_its_face_down_power() {
+    use crate::support::{
+        game::pin_top,
+        play::{cast, select_card},
+    };
+    use managym::state::player::ManaPayment;
+    let mut s = five_color_setup(&[
+        "Delney, Streetwise Lookout",
+        "Weftstalker Ardent",
+        "Manifest Dread",
+        "Hill Giant",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Delney, Streetwise Lookout");
+    s.force_permanent_on_battlefield(0, "Weftstalker Ardent");
+    cast(&mut s, "Manifest Dread");
+    let [giant, _] = pin_top(&mut s, &["Hill Giant", "Forest"])
+        .try_into()
+        .unwrap();
+    resolve_top(&mut s);
+    select_card(&mut s, giant);
+    settle(&mut s);
+    s.assert_life(1, 18);
+}
+
+/// A second Delney adds one more instance to each trigger: a power-2
+/// creature entering under Ardent triggers three times (CR 603.2d).
+#[test]
+fn two_delneys_trigger_small_creature_abilities_three_times() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&[
+        "Delney, Streetwise Lookout",
+        "Delney, Streetwise Lookout",
+        "Weftstalker Ardent",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Delney, Streetwise Lookout");
+    s.force_permanent_on_battlefield(0, "Delney, Streetwise Lookout");
+    s.force_permanent_on_battlefield(0, "Weftstalker Ardent");
+    enter_and_settle(&mut s, "Gray Ogre");
+    s.assert_life(1, 17);
+}
+
+/// A board wipe kills Delney and a Summit Sentinel together; the Sentinel's
+/// dies trigger still triggers an additional time from its last known
+/// information (CR 603.10a).
+#[test]
+fn delney_doubles_dies_trigger_in_a_simultaneous_wipe() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::library,
+        play::{cast_card, settle, spend_colorless},
+    };
+    let mut s = five_color_setup(&[
+        "Delney, Streetwise Lookout",
+        "Summit Sentinel",
+        "Day of Judgment",
+    ]);
+    s.force_permanent_on_battlefield(0, "Delney, Streetwise Lookout");
+    s.force_permanent_on_battlefield(0, "Summit Sentinel");
+    let wipe = force_new_card_in_hand(&mut s, 0, "Day of Judgment");
+    s.set_player_mana_pool(0, "2WW");
+    let size = library(&s, 0).len();
+    cast_card(&mut s, wipe);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    settle(&mut s);
+    assert_eq!(library(&s, 0).len(), size - 2);
+}
+
+/// Doorkeeper Thrull stops creature and artifact entry triggers, including
+/// its own entry, while a noncreature permanent entering still triggers.
+#[test]
+fn doorkeeper_thrull_suppresses_creature_entry_triggers() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&["Doorkeeper Thrull", "Weftstalker Ardent", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Weftstalker Ardent");
+    enter_and_settle(&mut s, "Gray Ogre");
+    s.assert_life(1, 19);
+    enter_and_settle(&mut s, "Doorkeeper Thrull");
+    s.assert_life(1, 19);
+    enter_and_settle(&mut s, "Gray Ogre");
+    s.assert_life(1, 19);
+}
+
+/// Delney only adds trigger instances: a replacement effect such as an
+/// entering counter is not doubled (CR 603.2d, 614.1c).
+#[test]
+fn delney_does_not_double_enter_with_counter_replacements() {
+    use crate::support::{inspect::counters_of, play::enter_and_settle};
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Delney, Streetwise Lookout", "Mossborn Hydra"]);
+    s.force_permanent_on_battlefield(0, "Delney, Streetwise Lookout");
+    enter_and_settle(&mut s, "Mossborn Hydra");
+    let hydra = s.battlefield_permanents_named(0, "Mossborn Hydra")[0];
+    assert_eq!(counters_of(&s, hydra, CounterKind::PlusOnePlusOne), 1);
+}
+
 /// Ward—Sacrifice a creature (CR 702.21a): an opponent targeting Vein Ripper
 /// has its spell countered unless they sacrifice a creature as the ward
 /// trigger resolves.

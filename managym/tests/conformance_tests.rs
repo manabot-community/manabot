@@ -185,7 +185,7 @@ fn check_face(
     let kw = |k: &str| {
         keywords.contains(k)
             // Scryfall omits the Protection tag when the quality is chosen.
-            || (k == "Protection" && text.contains("protection from the chosen color"))
+            || (k == "Protection" && text.contains("protection from the chosen"))
     };
     let qualified_hexproof = def
         .statics

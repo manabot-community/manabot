@@ -4252,11 +4252,6 @@ impl Game {
         let Some(permanent) = self.state.permanents[permanent_id].as_ref() else {
             return Err(AgentError("source permanent does not exist".to_string()));
         };
-        if permanent.controller != player {
-            return Err(AgentError(
-                "source permanent is not controlled by player".to_string(),
-            ));
-        }
         if self.state.zones.zone_of(permanent.object) != Some(ZoneType::Battlefield) {
             return Err(AgentError(
                 "source permanent must be on battlefield".to_string(),
@@ -4267,6 +4262,13 @@ impl Game {
         let Some(ability) = view.activated_abilities.get(ability_index) else {
             return Err(AgentError("invalid ability index".to_string()));
         };
+        // CR 602.2: only "any player may activate" abilities leave the source's
+        // controller; the activator controls the ability and pays its costs.
+        if permanent.controller != player && !ability.restrictions.any_player_may_activate {
+            return Err(AgentError(
+                "source permanent is not controlled by player".to_string(),
+            ));
+        }
 
         if ability.zone != ActivationZone::Battlefield {
             return Err(AgentError(
@@ -4759,7 +4761,8 @@ impl Game {
                         Modification::LoyaltyAtInstantSpeed(predicate) => self
                             .permanent_matches_predicate(source, predicate, Asker::SourceNotKept),
                         _ => false,
-                    });
+                    })
+                    || self.static_loyalty_at_instant_speed(player, source);
             if !instant_timing {
                 return Err(AgentError(
                     "loyalty activation requires sorcery timing".into(),

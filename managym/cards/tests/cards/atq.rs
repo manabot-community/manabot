@@ -52,6 +52,36 @@ fn strip_mine_destroys_any_land() {
     assert!(s.battlefield_permanents_named(0, "Strip Mine").is_empty());
 }
 
+/// Mishra's Factory animates into a 2/2 Assembly-Worker artifact that is still
+/// a land, and its tap ability pumps any Assembly-Worker, itself included.
+#[test]
+fn mishras_factory_animates_and_pumps_itself_once_untapped() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{activate, animate_land, settle},
+    };
+    use managym::state::target::Target;
+
+    let mut s = five_color_setup(&["Mishra's Factory"]);
+    let factory = s.force_permanent_on_battlefield(0, "Mishra's Factory");
+    clear_summoning_sickness(&mut s, factory);
+    animate_land(&mut s, factory, 0, "1");
+    let view = s.game().characteristics(factory);
+    assert!(view.is_creature() && view.is_land() && view.types.is_artifact());
+    assert!(view.has_subtype("Assembly-Worker"));
+    assert_eq!(view.pt(), (2, 2));
+    drop(view);
+    activate(&mut s, factory, 1);
+    assert!(s.choose_target(Target::Permanent(factory)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(factory).pt(), (3, 3));
+}
+
+#[test]
+fn mishras_factory_summoning_sickness_binds_once_it_is_a_creature() {
+    crate::support::play::manland_summoning_sickness("Mishra's Factory", 0, "1");
+}
+
 /// The Rack's trigger belongs to the chosen player's upkeep (CR 607.2d, 503.1):
 /// X is 3 minus their hand, and nothing happens at three or more cards.
 #[test]

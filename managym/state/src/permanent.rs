@@ -146,6 +146,8 @@ pub enum CounterKind {
     Incarnation,
     /// CR 122.1: no rules meaning of its own.
     Coin,
+    /// No rules meaning of its own; Phylactery Lich watches for it.
+    Phylactery,
 }
 
 impl CounterKind {
@@ -214,6 +216,7 @@ impl CounterKind {
             CounterKind::Void => "void",
             CounterKind::Incarnation => "incarnation",
             CounterKind::Coin => "coin",
+            CounterKind::Phylactery => "phylactery",
         }
     }
 
@@ -252,7 +255,7 @@ impl CounterKind {
             .find(|kind| kind.keyword() == Some(keyword))
     }
 
-    pub const ALL: [CounterKind; 62] = [
+    pub const ALL: [CounterKind; 63] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -315,6 +318,7 @@ impl CounterKind {
         CounterKind::Void,
         CounterKind::Incarnation,
         CounterKind::Coin,
+        CounterKind::Phylactery,
     ];
 }
 
@@ -458,6 +462,8 @@ pub enum ValueChoice {
     /// "Choose a basic land type" (CR 305.6): the subtype name.
     BasicLandType(String),
     Opponent(PlayerId),
+    /// "Choose a player" (CR 109.4).
+    Player(PlayerId),
     Number(u32),
     /// "Choose odd or even" (CR 107.1b: zero is even).
     Parity(Parity),
@@ -879,6 +885,13 @@ impl Permanent {
     pub fn chosen_opponent(&self) -> Option<PlayerId> {
         match self.chosen.as_deref() {
             Some(ValueChoice::Opponent(player)) => Some(*player),
+            _ => None,
+        }
+    }
+
+    pub fn chosen_player(&self) -> Option<PlayerId> {
+        match self.chosen.as_deref() {
+            Some(ValueChoice::Player(player)) => Some(*player),
             _ => None,
         }
     }

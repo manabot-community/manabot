@@ -1575,6 +1575,31 @@ fn eldrazi_temple_pays_for_colorless_eldrazi_spells_only() {
     }
 }
 
+/// CR 106.6 with CR 702.114a: Writhing Chrysalis ({2}{R}{G}) is a colorless
+/// Eldrazi spell under devoid, so Eldrazi Temple's two {C} pay its generic part,
+/// while the {R}{G} it still costs need real colored mana.
+#[test]
+fn eldrazi_temple_pays_generic_of_a_devoid_eldrazi_spell() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::castable,
+    };
+
+    let cases: [(&[&str], bool); 3] = [
+        (&["Eldrazi Temple", "Mountain", "Forest"], true),
+        (&["Eldrazi Temple", "Mountain", "Mountain"], false),
+        (&["Mountain", "Forest"], false),
+    ];
+    for (lands, payable) in cases {
+        let mut s = five_color_unfunded_setup(&["Eldrazi Temple", "Writhing Chrysalis"]);
+        for land in lands {
+            s.force_permanent_on_battlefield(0, land);
+        }
+        let card = force_new_card_in_hand(&mut s, 0, "Writhing Chrysalis");
+        assert_eq!(castable(&mut s, card), payable, "{lands:?}");
+    }
+}
+
 /// CR 107.3a: X names the land payment and the tokens' base P/T.
 #[test]
 fn devastating_summons_pays_announced_x_in_lands() {

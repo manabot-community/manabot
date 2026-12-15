@@ -2260,7 +2260,7 @@
   <!-- svelte-ignore a11y_no_noninteractive_tabindex (a scrolling region must be reachable by keyboard) -->
   <section class="dock" aria-label="Inspect" data-testid="inspect-dock" tabindex="0">
     {#if shown}
-      <Inspect {...shown} {castTerms} {enteredUnder} {blocks} art={72} />
+      <Inspect {...shown} {castTerms} {enteredUnder} {blocks} {playerName} art={72} />
     {:else}
       <p class="type-body text-ink-3">Hover or focus a card to inspect it.</p>
     {/if}
@@ -2269,7 +2269,7 @@
 
 {#if inspectMode === 'float' && hovered && shown}
   <div class="preview" aria-hidden="true" style:left={`${hovered.x}px`} style:top={`${hovered.y}px`} data-testid="card-preview">
-    <Inspect {...shown} {castTerms} {enteredUnder} {blocks} />
+    <Inspect {...shown} {castTerms} {enteredUnder} {blocks} {playerName} />
   </div>
 {/if}
 

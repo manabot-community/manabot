@@ -391,3 +391,72 @@ fn thoughtcast_costs_one_less_per_artifact_but_never_less_than_blue() {
         );
     }
 }
+
+/// Platinum Angel (CR 104.3b/704.5a): a player at zero or less life
+/// does not lose while she is controlled, and loses once she is gone;
+/// her controller's opponents cannot win meanwhile.
+#[test]
+fn platinum_angel_prevents_the_life_loss_until_she_leaves() {
+    use crate::support::{game::five_color_setup, inspect::card_of, play::settle};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Platinum Angel"]);
+    let angel = s.force_permanent_on_battlefield(0, "Platinum Angel");
+    s.game_mut().state.players[0].life = -3;
+    settle(&mut s);
+    assert!(!s.game().is_game_over());
+    let card = card_of(&s, angel);
+    s.game_mut().move_object(card, ZoneType::Graveyard);
+    s.pass_priority();
+    s.assert_winner(1);
+}
+
+/// Platinum Angel (CR 704.5b/704.5c): ten poison counters and a draw from
+/// an empty library also fail to make her controller lose the game.
+#[test]
+fn platinum_angel_ignores_poison_and_empty_library_draws() {
+    use crate::support::{game::five_color_setup, play::settle};
+    use managym::state::permanent::CounterKind;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Platinum Angel"]);
+    s.force_permanent_on_battlefield(0, "Platinum Angel");
+    let library: Vec<_> = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Library, managym::state::game_object::PlayerId(0))
+        .iter()
+        .copied()
+        .collect();
+    for object in library {
+        s.game_mut().move_object(object, ZoneType::Graveyard);
+    }
+    s.game_mut().state.players[0]
+        .counters
+        .change(CounterKind::Poison, 10);
+    s.game_mut()
+        .draw_cards(managym::state::game_object::PlayerId(0), 1);
+    settle(&mut s);
+    assert!(!s.game().is_game_over());
+}
+
+/// Platinum Angel (CR 104.3e): "you lose the game" instructions and an
+/// opponent's "you win the game" both do nothing while she is controlled;
+/// the Angel's controller can still win.
+#[test]
+fn platinum_angel_blocks_instructed_loss_and_opposing_wins() {
+    use crate::support::{game::five_color_setup, play::settle};
+    use managym::state::game_object::PlayerId;
+
+    let mut s = five_color_setup(&["Platinum Angel"]);
+    s.force_permanent_on_battlefield(0, "Platinum Angel");
+    s.game_mut().lose_game(PlayerId(0));
+    settle(&mut s);
+    assert!(!s.game().is_game_over());
+    s.game_mut().win_game(PlayerId(1));
+    settle(&mut s);
+    assert!(!s.game().is_game_over());
+    s.game_mut().win_game(PlayerId(0));
+    s.assert_winner(0);
+}

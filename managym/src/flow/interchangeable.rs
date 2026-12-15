@@ -899,6 +899,7 @@ impl<'a> ReferenceCensus<'a> {
             context,
             departed,
             player: _,
+            attacked,
             announced_costs: _,
             x: _,
             spent,
@@ -920,6 +921,7 @@ impl<'a> ReferenceCensus<'a> {
             self.mark_target(target);
         }
         self.mark_opt_target(*context);
+        self.mark_opt_attack_target(*attacked);
         self.walk_departed(departed.as_deref());
         spent.visit_referenced_objects(|obj| self.mark_object(obj));
         self.mark_opt_grant_key(*acquired);
@@ -1546,6 +1548,7 @@ impl<'a> ReferenceCensus<'a> {
             attached,
             entered_attached_to,
             triggering_player: _,
+            attacked,
             grantor,
             ability_key,
             ability_face: _,
@@ -1554,6 +1557,7 @@ impl<'a> ReferenceCensus<'a> {
             completion,
         } = frame;
 
+        self.mark_opt_attack_target(*attacked);
         if let Some(key) = ability_key {
             self.mark_ability_key(*key);
         }

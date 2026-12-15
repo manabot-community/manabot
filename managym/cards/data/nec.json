@@ -125,5 +125,52 @@
       }
     ],
     "text_box": "Put a +1/+1 counter on each of up to X target creatures you control.\nAuras, Equipment, and modified creatures you control gain hexproof until end of turn. (Equipment, Auras you control, and counters are modifications.)"
+  },
+  {
+    "key": "nec.swift_reconfiguration",
+    "scryfall_id": "975dcfab-0281-4fee-92aa-021ea6c524c7",
+    "notes": [
+      "Layer 4 SetTypes replaces every card type and subtype (CR 205.1a); Equipment is shed by the SBA that unattaches non-Equipment, and an attacked ex-planeswalker leaves combat by CR 506.4."
+    ],
+    "name": "Swift Reconfiguration",
+    "mana_cost": "{W}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "keywords": ["flash"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "any_of": [{"card_type": "Creature"}, {"subtype": "Vehicle"}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {"SetTypes": {"types": ["Artifact"], "subtypes": ["Vehicle"]}},
+          {
+            "GrantActivated": {
+              "costs": [{"cost": "TapPower", "power": 5, "toward": "Crew"}],
+              "mana_cost": "{0}",
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "This",
+                  "modification": "BecomeCreature",
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Flash\nEnchant creature or Vehicle\nEnchanted permanent is a Vehicle artifact with crew 5 and it loses all other card types. (It's not a creature unless it's crewed.)"
   }
 ]

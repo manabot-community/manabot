@@ -945,3 +945,154 @@ fn sarulf_exiles_nothing_when_it_leaves_before_the_upkeep_trigger_resolves() {
     settle(&mut s);
     assert_eq!(zone_of(&s, mox_card), Some(ZoneType::Battlefield));
 }
+
+#[test]
+fn goldspan_dragon_makes_treasures_pay_two_mana_of_one_color() {
+    use crate::support::play::castable_with_pool;
+    let mut s = five_color_setup(&["Goldspan Dragon", "Hedron Archive"]);
+    s.game_mut()
+        .create_token("token.treasure", managym::state::game_object::PlayerId(0))
+        .unwrap();
+    let archive = crate::support::game::force_new_card_in_hand(&mut s, 0, "Hedron Archive");
+    assert!(
+        !castable_with_pool(&mut s, "2", archive),
+        "2 + one Treasure is only 3"
+    );
+    s.force_permanent_on_battlefield(0, "Goldspan Dragon");
+    assert!(
+        castable_with_pool(&mut s, "2", archive),
+        "2 + a two-mana Treasure is 4"
+    );
+}
+
+/// Goldspan Dragon: attacking makes a Treasure (CR 603.2), and with the Dragon
+/// out that Treasure is sacrificed for two mana of one color (CR 106.1), which
+/// pays Counterspell's {U}{U} so the spell resolves and counters Lightning Bolt.
+#[test]
+fn goldspan_dragon_attack_treasure_is_sacrificed_to_pay_for_a_resolving_spell() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{top_spell, zone_of},
+        play::{attack_with, cast_card, pay_rest, resolve_top},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::Target, zone::ZoneType},
+    };
+
+    let mut s = five_color_unfunded_setup(&["Goldspan Dragon", "Lightning Bolt", "Counterspell"]);
+    let dragon = s.force_permanent_on_battlefield(0, "Goldspan Dragon");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, dragon);
+    resolve_top(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Treasure Token").len(),
+        1,
+        "attacking made exactly one Treasure"
+    );
+
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+    pay_rest(&mut s);
+    let bolt_spell = top_spell(&s).object;
+
+    let counter = force_new_card_in_hand(&mut s, 0, "Counterspell");
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(bolt_spell)));
+    pay_rest(&mut s);
+    assert!(
+        s.battlefield_permanents_named(0, "Treasure Token")
+            .is_empty(),
+        "the Treasure was sacrificed for the {{U}}{{U}}"
+    );
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, bolt_spell), Some(ZoneType::Graveyard));
+}
+
+/// Goldspan Dragon ruling 2021-02-05: the becomes-the-target trigger resolves
+/// before the spell, even if that spell is then countered (CR 603.3b, 608.2b).
+#[test]
+fn goldspan_dragons_target_trigger_resolves_even_if_the_spell_is_countered() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{top_spell, zone_of},
+        play::{cast_card, pay_rest, resolve_top},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Goldspan Dragon", "Lightning Bolt", "Counterspell"]);
+    let dragon = s.force_permanent_on_battlefield(0, "Goldspan Dragon");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(dragon)));
+    pay_rest(&mut s);
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        2,
+        "Bolt and the trigger"
+    );
+    let bolt_spell = top_spell(&s).object;
+    assert!(s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
+    let counter = force_new_card_in_hand(&mut s, 0, "Counterspell");
+    cast_card(&mut s, counter);
+    if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::StackSpell(bolt_spell)));
+    }
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(
+        zone_of(&s, bolt_spell),
+        Some(ZoneType::Graveyard),
+        "Counterspell countered Lightning Bolt"
+    );
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Treasure Token").len(),
+        1,
+        "the trigger still made a Treasure"
+    );
+}
+
+/// Goldspan Dragon ruling 2021-02-05: a spell that targets the Dragon more than
+/// once triggers it only once (CR 603.2).
+#[test]
+fn goldspan_dragon_triggers_once_for_a_spell_targeting_it_twice() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, until_end_of_turn},
+        play::{cast_only, choose_mode, pay_rest},
+    };
+    use managym::state::{card::CardType, effect::Modification};
+
+    let mut s = five_color_setup(&["Goldspan Dragon", "Kolaghan's Command"]);
+    let dragon = s.force_permanent_on_battlefield(0, "Goldspan Dragon");
+    until_end_of_turn(
+        &mut s,
+        dragon,
+        Modification::AddTypes(vec![CardType::Artifact]),
+    );
+    force_new_card_in_hand(&mut s, 0, "Kolaghan's Command");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_only(&mut s);
+    // Modes are 0-indexed: 2 = destroy artifact, 3 = 2 damage to any target.
+    for mode in [2, 3] {
+        choose_mode(&mut s, mode);
+    }
+    let mut picks = 0;
+    while s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(dragon)));
+        picks += 1;
+    }
+    assert_eq!(picks, 2, "both modes target the Dragon");
+    pay_rest(&mut s);
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        2,
+        "Kolaghan's Command plus exactly one trigger"
+    );
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}

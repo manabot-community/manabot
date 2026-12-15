@@ -199,6 +199,7 @@ static VOCABULARY: LazyLock<Vocabulary> = LazyLock::new(|| {
     out.variant("StaticAbility::HexproofFrom");
     out.variant("StaticAbility::Landwalk");
     out.variant("StaticAbility::AbilitiesCantTarget");
+    out.variant("StaticAbility::CantBeTargetedBy");
     out.variant("StaticAbility::Protection");
     out.variant("ChosenOpponent::Viewer");
     out.variant("ChosenOpponent::OtherPlayer");
@@ -291,6 +292,7 @@ pub(crate) const PLAYER_HISTORY_WITNESS: PlayerTurnHistory = PlayerTurnHistory {
     mana_spent_casting: 1,
     life_gained: 1,
     creatures_died: 1,
+    nontoken_creatures_died: 1,
     permanents_left: 1,
     nonland_permanents_left: 1,
     warped_this_turn: true,
@@ -428,6 +430,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         CreatureType("Wizard".into()),
         CardName("Mountain".into()),
         Opponent(player),
+        Player(player),
         Number(1),
         Parity(Parity::Odd),
         CardType(CardType::Artifact),
@@ -450,6 +453,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         NoncreatureCardType,
         BasicLandType,
         Opponent,
+        Player,
         Number { min: 0, max: 13 },
         LifeToPay,
         Parity,
@@ -466,9 +470,13 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Color(Color::Blue),
         CardType(CardType::Creature),
         ChosenColor,
+        ChosenPlayer,
+        Player(PlayerId(0)),
+        OpponentsOf(PlayerId(0)),
         Subtype("Wizard"),
         Opponents,
         Monocolored,
+        NotColor(Color::Green),
     );
     for &quality in SourceQuality::ALL {
         register_rules(out, &quality);
@@ -477,6 +485,15 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(
         out,
         &StaticAbility::AbilitiesCantTarget(SourceQuality::Everything),
+    );
+    register_rules(
+        out,
+        &StaticAbility::CantBeTargetedBy {
+            quality: SourceQuality::Everything,
+            opponents_only: false,
+            spells_only: false,
+            permanents: None,
+        },
     );
     register_rules(out, &StaticAbility::Protection(SourceQuality::Everything));
     register_rules(out, &StaticAbility::Landwalk(CardPredicate::default()));
@@ -525,7 +542,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, Bending; Water, Earth, Fire, Air);
     witnesses!(out, TurnCount;
         LifeGained, LifeLost, LoyaltyActivations, EquipActivations, CardsDiscarded,
-        CardsFromLibraryToGraveyard, CreaturesDied, CardsDrawn, PermanentsSacrificed,
+        CardsFromLibraryToGraveyard, CreaturesDied, NontokenCreaturesDied, CardsDrawn, PermanentsSacrificed,
         SpellsCast, PlusOneCountersPutOnCreatures, CountersPutOnCreatures, DamageTaken, CombatDamageTaken,
         NoncombatDamageTaken, PlaysOutsideHand,
         CardsLeftGraveyard, CardsPutIntoExile, TokensCreated, DilemmasFaced,
@@ -920,6 +937,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             max: Some(EffectValue::X),
             counters_per_object: Some((CounterKind::PlusOnePlusOne, 3)),
         },
+        EnterOrZone { cost: PaymentCost::Life(1), otherwise: ZoneType::Graveyard },
+        AsEntersPutCounter { on: ObjectClause::default(), kind: CounterKind::Phylactery },
         ExileIfWouldDie {
             whose,
             predicate: creature(),
@@ -929,6 +948,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         },
         GraveyardInstead { what: GraveyardMover::This, to: ReplacementZone::Exile, counter: None },
         ExileInstead,
+        EnterZoneInstead { on: EntryScope::This, unless_cast: true, to: ZoneType::Exile },
         ExileOnResolve { counter: CounterKind::Dream },
         DiscardedInstead { by: Actor::You, to: ZoneType::Exile, yours: false, optional: false },
         EntersPrepared,
@@ -1122,6 +1142,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(out, &ObjectSelector::CounteredAbilitySources);
     register_rules(out, &Condition::SourceSuspended);
     register_rules(out, &ObjectSelector::TriggeringSpellTargets);
+    register_rules(out, &ObjectSelector::TriggeringDamageRecipient);
+    register_rules(out, &ObjectSelector::AttackedDefender);
     register_rules(
         out,
         &ObjectSelector::Stack {

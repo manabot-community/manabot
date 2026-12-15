@@ -545,6 +545,9 @@ pub struct EffectFrame {
     /// The trigger's player ("they": the caster of the triggering spell).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub triggering_player: Option<PlayerId>,
+    /// What the triggering attacker was attacking (CR 508.1, 608.2c).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub attacked: Option<crate::state::game_object::AttackTarget>,
     /// The exact object that granted the resolving ability (CR 400.7: once
     /// it leaves the battlefield, references to it find nothing).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -696,6 +699,7 @@ impl EffectFrame {
             attached: None,
             entered_attached_to: None,
             triggering_player: None,
+            attacked: None,
             grantor: None,
             ability_key: None,
             ability_face: None,
@@ -743,6 +747,7 @@ impl EffectFrame {
             attached: self.attached,
             entered_attached_to: self.entered_attached_to,
             triggering_player: self.triggering_player,
+            attacked: self.attacked,
             grantor: self.grantor,
             ability_key: self.ability_key,
             ability_face: self.ability_face,
@@ -1183,6 +1188,9 @@ pub enum SelectionOrigin {
     /// retained event batch. `How` says what happens to the chosen objects:
     /// exiled, or sacrificed (CR 702.82a, devour).
     AsEnters(crate::state::payment::How),
+    /// A choice made as a permanent enters of the permanent that receives
+    /// its counter (`AsEntersPutCounter`).
+    AsEntersCounter,
     Milled,
     Library,
     Hand,
@@ -4418,6 +4426,11 @@ impl Game {
                             ValueChoiceKind::Opponent => {
                                 ValueChoice::Opponent(self.next_player(*player))
                             }
+                            ValueChoiceKind::Player => ValueChoice::Player(if row == 0 {
+                                *player
+                            } else {
+                                self.next_player(*player)
+                            }),
                             ValueChoiceKind::CreatureType => {
                                 ValueChoice::CreatureType(creature_type_names()[row].into())
                             }
@@ -4873,8 +4886,7 @@ impl Game {
                         .batch
                         .as_mut()
                         .expect("retained entry")
-                        .cursor_entry_mut()
-                        .tapped = true;
+                        .decline_entry_payment();
                 }
                 match payment.counters_on_decline {
                     Some(Target::StackSpell(object_id)) => {
@@ -6237,6 +6249,14 @@ impl Game {
             let mut frame = suspended.frame;
             let mut batch = frame.batch.take().expect("retained entry");
             self.choose_entry_move(&mut batch, how, selected);
+            frame.batch = Some(batch);
+            self.run_frame(frame);
+            return;
+        }
+        if origin == SelectionOrigin::AsEntersCounter {
+            let mut frame = suspended.frame;
+            let mut batch = frame.batch.take().expect("retained entry");
+            self.choose_entry_counter(&mut batch, selected);
             frame.batch = Some(batch);
             self.run_frame(frame);
             return;

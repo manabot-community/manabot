@@ -176,6 +176,7 @@ fn combat_damage_to_a_creature_triggers_deals_damage() {
                 to: DamageRecipientFilter::Any,
                 per: managym::state::ability::Per::Object,
                 min_amount: None,
+                max_amount: None,
             },
             intervening_if: None,
             program: vec![Effect::gain_life(EffectValue::TriggeringAmount)].into(),
@@ -219,6 +220,7 @@ fn deals_damage_binds_source_as_triggering_object() {
                 to: DamageRecipientFilter::Any,
                 per: managym::state::ability::Per::Object,
                 min_amount: None,
+                max_amount: None,
             },
             intervening_if: None,
             program: vec![Effect::put_counters(

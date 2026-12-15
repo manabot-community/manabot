@@ -138,3 +138,100 @@ fn force_of_will_alternative_cost_takes_taxes_and_keeps_mana_value_five() {
         5
     );
 }
+
+/// Play Lake of the Dead from hand with the ordinary land action; returns
+/// its card.
+fn play_lake(s: &mut crate::support::game::Scenario) -> managym::state::game_object::ObjectId {
+    use managym::agent::action::Action;
+    let lake = crate::support::game::move_to_hand(s, "Lake of the Dead");
+    let i = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|a| matches!(a, Action::PlayLand { object, .. } if *object == lake))
+        .expect("land play offered");
+    s.step_action(i);
+    lake
+}
+
+/// CR 614.1a: Lake of the Dead enters only by sacrificing a Swamp; declining,
+/// or having no Swamp, puts it into its owner's graveyard (CR 614.6), so it
+/// never triggers as an entry.
+#[test]
+fn lake_of_the_dead_needs_a_sacrificed_swamp_or_goes_to_the_graveyard() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, now, zone_of},
+        play::{choose, settle},
+    };
+    use managym::{agent::action::Action, state::zone::ZoneType};
+
+    let at = |s: &crate::support::game::Scenario, object| zone_of(s, now(s, object));
+
+    // Paying: the Swamp is sacrificed and the Lake enters.
+    let mut s = five_color_setup(&["Lake of the Dead", "Swamp"]);
+    let swamp = s.force_permanent_on_battlefield(0, "Swamp");
+    let swamp_card = card_of(&s, swamp);
+    let lake = play_lake(&mut s);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == swamp_card),
+    );
+    settle(&mut s);
+    assert_eq!(at(&s, lake), Some(ZoneType::Battlefield));
+    assert_eq!(at(&s, swamp_card), Some(ZoneType::Graveyard));
+
+    // Declining: the Lake goes to the graveyard and the Swamp stays.
+    let mut s = five_color_setup(&["Lake of the Dead", "Swamp"]);
+    let swamp = s.force_permanent_on_battlefield(0, "Swamp");
+    let swamp_card = card_of(&s, swamp);
+    let lake = play_lake(&mut s);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(at(&s, lake), Some(ZoneType::Graveyard));
+    assert_eq!(at(&s, swamp_card), Some(ZoneType::Battlefield));
+
+    // No Swamp to sacrifice: straight to the graveyard.
+    let mut s = five_color_setup(&["Lake of the Dead"]);
+    let lake = play_lake(&mut s);
+    settle(&mut s);
+    assert_eq!(at(&s, lake), Some(ZoneType::Graveyard));
+}
+
+/// CR 605.1a, 118.12: `{T}, Sacrifice a Swamp: Add {B}{B}{B}{B}` is a mana
+/// ability whose cost sacrifices the chosen Swamp and adds four black mana.
+#[test]
+fn lake_of_the_dead_taps_and_sacrifices_a_swamp_for_four_black() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, now, permanent_of, zone_of},
+        play::{choose, settle, tap_for_mana},
+    };
+    use managym::{agent::action::Action, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Lake of the Dead", "Swamp", "Phylactery Lich"]);
+    let enter_swamp = s.force_permanent_on_battlefield(0, "Swamp");
+    let enter_card = card_of(&s, enter_swamp);
+    let lake = play_lake(&mut s);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == enter_card),
+    );
+    settle(&mut s);
+    let swamp = s.force_permanent_on_battlefield(0, "Swamp");
+    let swamp_card = card_of(&s, swamp);
+    s.set_player_mana_pool(0, "");
+    let lake_permanent = permanent_of(&s, lake).expect("Lake entered");
+    // Cast a {B}{B}{B} spell so the mana ability is offered while paying.
+    let lich = crate::support::game::force_new_card_in_hand(&mut s, 0, "Phylactery Lich");
+    s.set_player_mana_pool(0, "");
+    crate::support::play::cast_card(&mut s, lich);
+    tap_for_mana(&mut s, lake_permanent);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == swamp_card),
+    );
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
+    assert_eq!(zone_of(&s, now(&s, swamp_card)), Some(ZoneType::Graveyard));
+}
