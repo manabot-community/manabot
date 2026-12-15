@@ -47,7 +47,7 @@ name = "semantic_conformance"
 path = "src/bin/semantic_conformance.rs"
 
 [[example]]
-name = "crucible_fight"
+name = "pitfight"
 test = true
 
 [[example]]

@@ -1,4 +1,4 @@
-//! One closed-decklist Fight. The host supplies seats in play order.
+//! One closed-decklist Pitfight game. The host supplies seats in play order.
 mod pool;
 
 use std::collections::{BTreeMap, HashSet};
@@ -54,7 +54,7 @@ impl UpgradeKind {
 }
 
 #[derive(Clone, Debug)]
-pub struct CrucibleUpgrade {
+pub struct Upgrade {
     pub kind: UpgradeKind,
     pub chosen_name: String,
     pub revealed: bool,
@@ -67,21 +67,21 @@ pub struct RevealedUpgrade {
 }
 
 #[derive(Clone, Debug)]
-pub struct CrucibleSeatBuild {
+pub struct SeatBuild {
     pub hand: Vec<String>,
     pub basics: [BasicLand; 3],
     pub sideboard: Vec<String>,
     pub treasures: u8,
     pub poison: u8,
-    pub upgrades: Vec<CrucibleUpgrade>,
+    pub upgrades: Vec<Upgrade>,
 }
 
-pub struct CrucibleFight {
+pub struct Fight {
     pub stage: u8,
-    pub builds: [CrucibleSeatBuild; 2],
+    pub builds: [SeatBuild; 2],
 }
 
-impl CrucibleSeatBuild {
+impl SeatBuild {
     fn admit(&self, seat: usize, stage: u8) -> Result<(PlayerConfig, SeatStart), AgentError> {
         if self.hand.len() != usize::from(stage) {
             return Err(AgentError(format!(
@@ -97,7 +97,7 @@ impl CrucibleSeatBuild {
                 .iter()
                 .map(|entry| {
                     let name = pool::resolve(entry)
-                        .ok_or_else(|| AgentError(format!("unknown Crucible card: {entry}")))?;
+                        .ok_or_else(|| AgentError(format!("unknown Pitfight card: {entry}")))?;
                     if !seen.insert(name) {
                         return Err(AgentError(format!(
                             "duplicate card for seat {seat}: {name}"
@@ -145,10 +145,10 @@ impl CrucibleSeatBuild {
     }
 }
 
-impl CrucibleFight {
+impl Fight {
     pub fn setup(&self) -> Result<GameSetup, AgentError> {
         if !(3..=7).contains(&self.stage) {
-            return Err(AgentError("Crucible stage must be 3 through 7".into()));
+            return Err(AgentError("Pitfight stage must be 3 through 7".into()));
         }
         let (first, a) = self.builds[0].admit(0, self.stage)?;
         let (second, b) = self.builds[1].admit(1, self.stage)?;
@@ -169,31 +169,31 @@ impl CrucibleFight {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub enum CrucibleOutcome {
+pub enum Outcome {
     Winner(usize),
     Draw { mandatory_loop: bool },
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub struct CrucibleFightResult {
-    pub outcome: CrucibleOutcome,
+pub struct FightResult {
+    pub outcome: Outcome,
     pub loss_reasons: [Option<&'static str>; 2],
     pub surviving_treasures: [usize; 2],
     pub revealed_upgrades: [Vec<RevealedUpgrade>; 2],
     pub final_poison: [u32; 2],
 }
 
-impl CrucibleFightResult {
+impl FightResult {
     pub fn read(env: &Env) -> Option<Self> {
         let game = env.game.as_ref()?;
         if !game.is_game_over() || game.state.format.is_none() {
             return None;
         }
         let outcome = game.winner_index().map_or_else(
-            || CrucibleOutcome::Draw {
+            || Outcome::Draw {
                 mandatory_loop: game.state.mandatory_loop_draw(),
             },
-            CrucibleOutcome::Winner,
+            Outcome::Winner,
         );
         let surviving_treasures = [0, 1].map(|seat| {
             game.iter_battlefield_permanents(PlayerId(seat))
@@ -246,7 +246,7 @@ impl CrucibleFightResult {
 fn hidden_agenda_scene_stays_private_through_terminal() {
     use crate::{agent::heuristic::Heuristic, policy_input::project_for_player};
     let start = |change: Option<usize>| {
-        let build = CrucibleSeatBuild {
+        let build = SeatBuild {
             // The replacement sorts across both Lightning Bolt (later cast)
             // and Mountain (public at reset).
             hand: ["Bonecrusher Giant", "Lightning Bolt", "Carnage Tyrant"]
@@ -256,13 +256,13 @@ fn hidden_agenda_scene_stays_private_through_terminal() {
             sideboard: vec!["Living Wish".into()],
             treasures: 0,
             poison: 0,
-            upgrades: vec![CrucibleUpgrade {
+            upgrades: vec![Upgrade {
                 kind: UpgradeKind::ImmediateAction,
                 chosen_name: "Stomp".into(),
                 revealed: false,
             }],
         };
-        let mut fight = CrucibleFight {
+        let mut fight = Fight {
             stage: 3,
             builds: [build.clone(), build],
         };
@@ -310,10 +310,10 @@ fn hidden_agenda_scene_stays_private_through_terminal() {
             }
         }
         if first.is_game_over() {
-            let result = CrucibleFightResult::read(&first).unwrap();
+            let result = FightResult::read(&first).unwrap();
             assert!(result.revealed_upgrades.iter().all(Vec::is_empty));
             for other in &variants {
-                assert_eq!(CrucibleFightResult::read(other).as_ref(), Some(&result));
+                assert_eq!(FightResult::read(other).as_ref(), Some(&result));
             }
             return;
         }

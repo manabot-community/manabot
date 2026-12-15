@@ -10,8 +10,6 @@ pub mod benchmark_payments;
 pub mod benchmark_search;
 pub mod cards;
 pub mod conformance;
-#[doc(hidden)]
-pub mod crucible;
 pub mod decision;
 pub mod decision_capture;
 mod decision_context;
@@ -27,6 +25,8 @@ pub mod infra;
 pub mod known_decklist;
 pub mod match_fixtures;
 mod permanent_details;
+#[doc(hidden)]
+pub mod pitfight;
 #[cfg(any(feature = "python", test))]
 mod policy_input;
 pub mod possible_worlds;

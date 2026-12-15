@@ -1214,15 +1214,20 @@ impl Game {
         effect: &EffectFrame,
         viewer: PlayerId,
     ) -> VisibleReference {
-        effect
-            .source_ref()
-            .map(|r| self.visible_reference(r, viewer))
-            .unwrap_or_else(|| {
-                effect
-                    .source()
-                    .map(|object| self.object_reference(object, viewer))
-                    .unwrap_or_default()
-            })
+        let Some(object) = effect.source_ref() else {
+            return effect
+                .source()
+                .map(|object| self.object_reference(object, viewer))
+                .unwrap_or_default();
+        };
+        let mut reference = self.visible_reference(object, viewer);
+        reference.definition = reference.definition.or_else(|| {
+            self.public_spell_lki(object)?
+                .definition_id
+                .catalog_id()
+                .map(|id| id.0)
+        });
+        reference
     }
 
     fn read_spell(

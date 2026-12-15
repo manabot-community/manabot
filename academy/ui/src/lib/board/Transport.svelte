@@ -9,6 +9,7 @@
    * Home/End. With an analysis that has key moments, Next key moment jumps
    * to the next one.
    */
+  import type { Snippet } from 'svelte';
   import { labelledTurns, type ReplayMode, type StripMark } from './replay';
 
   interface Props {
@@ -26,6 +27,8 @@
     retryBot?: boolean;
     /** Draw the scrubber; false while the decision strip carries the line. */
     line?: boolean;
+    /** Optional inline readout/controls in the middle when the scrubber is folded into the strip. */
+    center?: Snippet;
     onPrevious: () => void;
     onNext: () => void;
     onDecision: (direction: -1 | 1) => void;
@@ -39,7 +42,7 @@
 
   let {
     selected, total, marks, playing, speed, mode, disabled = false, busy = false, producing = false, canProduce = false,
-    retrySearch = false, retryBot = false, line = true, onPrevious, onNext, onDecision, onTogglePlaying, onScrub, onSpeedChange, onModeChange, onKeyMoment,
+    retrySearch = false, retryBot = false, line = true, center, onPrevious, onNext, onDecision, onTogglePlaying, onScrub, onSpeedChange, onModeChange, onKeyMoment,
   }: Props = $props();
 
   const edge = $derived(selected + 1 === total);
@@ -77,7 +80,7 @@
         {#if mark.decision}<i class="decision" class:theirs={mark.side === 'opponent'} style:left={at(mark.at)}></i>{/if}
       {/each}
     </div>
-  </div>{:else}<span class="spacer"></span>{/if}
+  </div>{:else if center}<div class="center-slot">{@render center()}</div>{:else}<span class="spacer"></span>{/if}
   <span class="type-caption counter" data-testid="position-counter">Position {selected + 1} / {total}</span>
   {#if mode !== undefined && onModeChange}
     <span class="mode-seg" role="group" aria-label="Replay mode" data-testid="replay-mode">
@@ -93,7 +96,8 @@
 </section>
 
 <style>
-  .transport { display: flex; align-items: center; gap: 12px; padding: 6px 12px; min-width: 0; }
+  .transport { display: flex; align-items: center; gap: 10px; padding: 4px 12px; min-width: 0; }
+  .center-slot { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; }
   .buttons { display: flex; gap: 4px; flex: none; }
   .play { min-width: 56px; }
   .scrub { position: relative; flex: 1 1 auto; min-width: 120px; padding-bottom: 12px; }

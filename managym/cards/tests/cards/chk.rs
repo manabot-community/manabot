@@ -758,3 +758,192 @@ fn minamo_targets_only_legendary_permanents() {
     assert!(offered.contains(&Target::Permanent(minamo)));
     assert!(!offered.contains(&Target::Permanent(ogre)));
 }
+
+#[test]
+fn glimpse_of_nature_names_the_same_trigger_on_placement_and_resolution() {
+    use crate::support::inspect::observed;
+    use managym::experience::{ObjectRenderId, PresentationKind as Kind};
+
+    let mut s = five_color_setup(&["Glimpse of Nature", "Flamehold Grappler", "Gray Ogre"]);
+    let glimpse = cast(&mut s, "Glimpse of Nature");
+    let spell = ObjectRenderId {
+        entity: s.game().state[glimpse].id.0,
+        incarnation: glimpse.generation(),
+    };
+    settle(&mut s);
+    assert_eq!(zone_of(&s, glimpse), Some(ZoneType::Graveyard));
+    cast(&mut s, "Flamehold Grappler");
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, 1);
+    let grappler = permanent(&s, permanent_named(&s, "Flamehold Grappler"));
+    let creature = ObjectRenderId {
+        entity: grappler.id.0,
+        incarnation: grappler.object.generation(),
+    };
+
+    // CR 603.7c. Grappler fires once. Glimpse keeps watching.
+    s.game_mut().enable_presentation();
+    cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+    assert_eq!(s.action_space().actions.len(), 2);
+    let remaining = &s.game().state.delayed_triggers;
+    assert_eq!(remaining.len(), 1);
+    assert_eq!(remaining[0].source_object(), glimpse);
+    let mut fork = s.clone();
+    settle(&mut s);
+    settle(&mut fork);
+    assert_eq!(
+        s.game().state.deterministic_hash(),
+        fork.game().state.deterministic_hash()
+    );
+
+    // CR 707.10. The copy becomes a token without another cast or draw.
+    let ogres = s.battlefield_permanents_named(0, "Gray Ogre");
+    assert_eq!(ogres.len(), 2);
+    assert_eq!(
+        ogres
+            .iter()
+            .filter(|&&id| observed(&s, id).is_token)
+            .count(),
+        1
+    );
+    s.assert_zone_size(0, ZoneType::Hand, 2);
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        let facts = s.game().presentation_facts(viewer);
+        let lines = facts
+            .iter()
+            .flat_map(|fact| fact.lines.iter().map(move |line| (fact, line)));
+        let mut casts = lines
+            .clone()
+            .filter(|(_, line)| matches!(line.kind, Kind::Cast { .. }));
+        let (cause, _) = casts.next().expect("Ogre cast");
+        assert!(casts.next().is_none());
+        for (original, key) in [
+            (spell, "chk.glimpse_of_nature"),
+            (creature, "tdm.flamehold_grappler"),
+        ] {
+            let mut events = lines.clone().filter(|(_, line)| matches!(line.kind,
+                Kind::Triggered { source, .. } | Kind::AbilityResolved { source, .. } if source == original
+            ));
+            let (fact, placed) = events.next().expect("trigger placement");
+            let Kind::Triggered { stack, .. } = placed.kind else {
+                panic!("{key} resolved before placement")
+            };
+            assert_eq!(fact.cause, Some(cause.id));
+            let (_, resolved) = events.next().expect("trigger resolution");
+            assert!(
+                matches!(resolved.kind, Kind::AbilityResolved { stack: id, .. } if id == stack)
+            );
+            assert!(events.next().is_none());
+
+            let id = format!("{}:{}", original.entity, original.incarnation);
+            let stack_id = stack.0.to_string();
+            for line in [placed, resolved] {
+                assert_eq!(line.labels.object_keys[&id], key);
+                assert_eq!(line.labels.stack_keys[&stack_id], key);
+            }
+        }
+    }
+}
+
+/// CR 603.3, CR 603.7a, CR 113.7a. Neither the source card nor the
+/// triggering spell needs to remain where it was when the ability triggered.
+#[test]
+fn glimpse_of_nature_draws_before_the_creature_even_if_countered_or_returned() {
+    use crate::support::{game::move_card, inspect::now};
+
+    let mut root =
+        five_color_setup(&["Glimpse of Nature", "Gray Ogre", "Counterspell", "Reprieve"]);
+    let glimpse = cast(&mut root, "Glimpse of Nature");
+    settle(&mut root);
+    move_card(&mut root, glimpse, ZoneType::Exile);
+    let ogre = cast(&mut root, "Gray Ogre");
+    spend_colorless(&mut root);
+    let spell = now(&root, ogre);
+    assert_eq!(root.game().state.stack_objects.len(), 2);
+
+    for (response, zone) in [
+        (None, ZoneType::Stack),
+        (Some("Counterspell"), ZoneType::Graveyard),
+        (Some("Reprieve"), ZoneType::Hand),
+    ] {
+        let mut s = root.clone();
+        if let Some(name) = response {
+            let answer = force_new_card_in_hand(&mut s, 1, name);
+            s.pass_priority();
+            cast_card(&mut s, answer);
+            assert!(s.choose_target(Target::StackSpell(spell)));
+            spend_colorless(&mut s);
+            resolve_top(&mut s);
+            assert_eq!(s.game().state.stack_objects.len(), 1);
+        }
+        assert_eq!(zone_of(&s, spell), Some(zone));
+        let hand = usize::from(zone == ZoneType::Hand);
+        s.assert_zone_size(0, ZoneType::Hand, hand);
+        resolve_top(&mut s);
+        s.assert_zone_size(0, ZoneType::Hand, hand + 1);
+        assert_eq!(zone_of(&s, spell), Some(zone));
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Gray Ogre").len(),
+            usize::from(response.is_none())
+        );
+    }
+}
+
+/// CR 603.7a, CR 603.7b, CR 514.2. Only casts between resolution and cleanup count.
+#[test]
+fn glimpse_of_nature_only_watches_after_resolution_until_cleanup() {
+    let mut s = five_color_setup(&["Glimpse of Nature", "Spectral Sailor", "Counterspell"]);
+    let glimpse = cast(&mut s, "Glimpse of Nature");
+    let mut countered = s.clone();
+    cast(&mut countered, "Counterspell");
+    assert!(countered.choose_target(Target::StackSpell(glimpse)));
+    settle(&mut countered);
+    cast(&mut countered, "Spectral Sailor");
+    settle(&mut countered);
+    countered.assert_zone_size(0, ZoneType::Hand, 0);
+
+    cast(&mut s, "Spectral Sailor");
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, 0);
+    assert_eq!(s.game().state.delayed_triggers.len(), 1);
+    cast(&mut s, "Glimpse of Nature");
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, 0);
+    assert_eq!(s.game().state.delayed_triggers.len(), 2);
+
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(s.game().state.delayed_triggers.is_empty());
+    s.set_player_mana_pool(0, "U");
+    let sailor = force_new_card_in_hand(&mut s, 0, "Spectral Sailor");
+    s.pass_priority();
+    cast_card(&mut s, sailor);
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, 0);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "U");
+    let before = s.zone_size(0, ZoneType::Hand);
+    cast(&mut s, "Spectral Sailor");
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, before);
+}
+
+/// CR 603.7, CR 707.10. The copy ceases to exist but its watcher survives.
+#[test]
+fn glimpse_of_nature_and_its_spell_copy_each_draw() {
+    let mut s = five_color_setup(&["Teach by Example", "Glimpse of Nature", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    cast(&mut s, "Teach by Example");
+    settle(&mut s);
+    cast(&mut s, "Glimpse of Nature");
+    settle(&mut s);
+    let watchers = &s.game().state.delayed_triggers;
+    assert_eq!(watchers.len(), 2);
+    assert_ne!(watchers[0].source_object(), watchers[1].source_object());
+    cast(&mut s, "Gray Ogre");
+    assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, 2);
+}
