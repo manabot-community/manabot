@@ -3231,6 +3231,7 @@ fn nullhide_ferox_activation_is_an_offer_in_the_opponents_input() {
     assert_eq!(game.action_space().unwrap().player, Some(PlayerId(1)));
     let activations = |game: &Game, card_frames: bool| {
         let input = project_for_player(game, PlayerId(1), 64, card_frames).unwrap();
+        input.clone().admit().unwrap();
         assert_eq!(input.viewer, PlayerId(1));
         input
             .action_metadata
@@ -3263,21 +3264,25 @@ fn true_name_nemesis_chosen_player_is_an_answer_edge_to_that_seat() {
         .scenario_force_battlefield(PlayerId(0), "True-Name Nemesis", true)
         .unwrap();
     game.refresh_priority_actions(PlayerId(0));
-    let answered = |game: &mut Game, seat: usize| {
+    let answered = |game: &mut Game, seat: usize, card_frames: bool| {
         game.state.permanents[nemesis].as_mut().unwrap().chosen =
             Some(Arc::new(ValueChoice::Player(PlayerId(seat))));
-        let input = project(game).unwrap().admit().unwrap();
+        let input = project_with_offer_limit(game, usize::MAX, card_frames)
+            .unwrap()
+            .admit()
+            .unwrap();
         let edges: Vec<_> = answers(&input, "opponent")
             .map(|edge| (edge.source, edge.target))
             .collect();
         assert_eq!(edges.len(), 1, "one chosen-player edge for seat {seat}");
-        let (source, target) = edges[0];
-        (source, target)
+        edges[0]
     };
-    let (own_source, own) = answered(&mut game, 0);
-    let (opp_source, opp) = answered(&mut game, 1);
-    assert_eq!(own_source, opp_source, "the edge leaves the Nemesis node");
-    assert_ne!(own, opp, "self and opponent are different player nodes");
+    for card_frames in [false, true] {
+        let (own_source, own) = answered(&mut game, 0, card_frames);
+        let (opp_source, opp) = answered(&mut game, 1, card_frames);
+        assert_eq!(own_source, opp_source, "the edge leaves the Nemesis node");
+        assert_ne!(own, opp, "self and opponent are different player nodes");
+    }
 }
 
 #[test]
