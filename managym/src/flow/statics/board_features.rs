@@ -105,8 +105,13 @@ impl BoardFeatures {
     // revisions, even when a conditional effect is currently inactive.
     const ADDS_CREATURE_TYPE: u16 = 4096;
     const REMOVES_CREATURE_TYPE: u16 = 8192;
+    const PRINTED_REPLACEMENTS: u16 = 16384;
 
-    fn include(&mut self, other: Self) {
+    fn include_printing(&mut self, mut other: Self, on_battlefield: bool) {
+        // Command replacements are visited independently (CR 114.4).
+        if !on_battlefield {
+            other.mechanics &= !Self::PRINTED_REPLACEMENTS;
+        }
         self.mechanics |= other.mechanics;
         self.triggers = self.triggers | other.triggers;
     }
@@ -127,7 +132,15 @@ impl BoardFeatures {
             }
             Modification::AddKeywords(keys) => self.mechanics |= keyword_features(*keys),
             Modification::Replacement(effect) => self.mechanics |= replacement_features(effect),
-            Modification::Copy(_) | Modification::HasAbilitiesOfSource => {
+            Modification::Copy(values) => {
+                // Layer 1 uses the copied face for printed replacements (CR 613.1a).
+                self.mechanics |= !Self::PRINTED_REPLACEMENTS;
+                if !values.definition.printed.replacement_effects.is_empty() {
+                    self.mechanics |= Self::PRINTED_REPLACEMENTS;
+                }
+                self.triggers = EventKinds::ALL;
+            }
+            Modification::HasAbilitiesOfSource => {
                 self.mechanics = u16::MAX;
                 self.triggers = EventKinds::ALL;
             }
@@ -205,7 +218,7 @@ fn printed_features(face: &PrintedCharacteristics) -> BoardFeatures {
         features.include_static(ability);
     }
     for effect in &face.replacement_effects {
-        features.mechanics |= replacement_features(effect);
+        features.mechanics |= BoardFeatures::PRINTED_REPLACEMENTS | replacement_features(effect);
     }
     features
 }
@@ -258,6 +271,11 @@ impl Game {
         self.board_features().mechanics & mask != 0
     }
 
+    // The layer board filters battlefield sources for ability loss (CR 613.1f).
+    pub(in crate::flow) fn may_have_printed_replacements(&self) -> bool {
+        self.board_features().mechanics & BoardFeatures::PRINTED_REPLACEMENTS != 0
+    }
+
     pub(in crate::flow) fn possible_trigger_kinds(&self) -> EventKinds {
         self.board_features().triggers
     }
@@ -277,7 +295,10 @@ impl Game {
         };
         let mut board = BoardFeatures::default();
         for permanent in self.state.permanents.iter().flatten() {
-            board.include(features(&self.state[permanent.object]));
+            board.include_printing(
+                features(&self.state[permanent.object]),
+                !permanent.is_phased_out(),
+            );
             if permanent.control_differs_from_entry {
                 board.mechanics |= BoardFeature::Control as u16;
             }
@@ -289,7 +310,7 @@ impl Game {
                 .zone_objects(ZoneType::Command, player)
                 .iter()
             {
-                board.include(features(&self.state[object]));
+                board.include_printing(features(&self.state[object]), false);
             }
         }
         for effect in self.state.effects.iter() {
