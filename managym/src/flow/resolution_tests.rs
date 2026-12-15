@@ -11056,6 +11056,15 @@ fn effect_value_prices_own_and_granted_discounts_with_their_sources() {
         .unwrap();
     // The Bolt receives only its own discount.
     assert_eq!(cost.cost, ManaCost::parse("{R}").cost);
+    // CR 601.2f applies increases before reductions, even when the
+    // reduction appears first and would otherwise exhaust generic mana.
+    game.state[spell]
+        .statics
+        .push(CostModification::increase(CostSubject::This, 2).into());
+    let cost = game
+        .effective_spell_cost(player, spell, &CastChoices::default(), None)
+        .unwrap();
+    assert_eq!(cost.cost, ManaCost::parse("{1}{R}").cost);
     game.scenario_force_card_in_hand(player, "Gray Ogre")
         .unwrap();
     let other = game

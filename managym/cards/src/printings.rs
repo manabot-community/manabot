@@ -61,11 +61,14 @@ pub fn cards_in_booster(set: &str) -> Option<&'static BTreeSet<&'static str>> {
         .get(set)
 }
 
-pub(crate) fn keys_by_oracle_id() -> HashMap<&'static str, &'static str> {
-    records()
-        .iter()
-        .map(|row| (row.oracle_id, row.key))
-        .collect()
+pub(crate) fn keys_by_oracle_id() -> &'static HashMap<&'static str, &'static str> {
+    static KEYS: OnceLock<HashMap<&str, &str>> = OnceLock::new();
+    KEYS.get_or_init(|| {
+        records()
+            .iter()
+            .map(|row| (row.oracle_id, row.key))
+            .collect()
+    })
 }
 
 fn set_codes(text: &str) -> impl Iterator<Item = &str> {

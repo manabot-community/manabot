@@ -446,8 +446,9 @@ impl<'a> VisibleObjects<'a> {
         // otherwise hidden objects need the prospective-entry permission.
         let visible = matches!(
             zone,
-            Some(ZoneType::Battlefield | ZoneType::Graveyard | ZoneType::Stack | ZoneType::Command)
+            Some(ZoneType::Battlefield | ZoneType::Graveyard | ZoneType::Stack)
         ) || match zone {
+            Some(ZoneType::Command) => game.command_visible(object, viewer),
             Some(ZoneType::Exile) => !game.hides_face_down_exile(object, viewer),
             Some(ZoneType::Hand) => {
                 game.shares_information(viewer, record.owner)
@@ -481,6 +482,9 @@ impl<'a> VisibleObjects<'a> {
             definition: permanent
                 .map_or_else(
                     || match spell {
+                        _ if zone == Some(ZoneType::Command) => {
+                            record.retained_base().0.catalog_id()
+                        }
                         Some(spell) if game.shares_information(viewer, spell.controller) => {
                             record.retained_base().0.catalog_id()
                         }
@@ -604,6 +608,12 @@ impl Game {
         };
         definition.is_some_and(|definition| &definition.effects == effects)
     }
+
+    pub(crate) fn command_visible(&self, object: ObjectId, viewer: PlayerId) -> bool {
+        let record = &self.state[object];
+        !record.is_face_down() || record.owner == viewer
+    }
+
     pub(crate) fn visible_reference(&self, object: ObjectId, viewer: PlayerId) -> VisibleReference {
         self.visible_objects(viewer).reference(object)
     }

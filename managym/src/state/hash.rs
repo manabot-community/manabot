@@ -300,6 +300,8 @@ impl From<&CombatState> for CanonicalCombat {
 
 #[derive(Serialize)]
 struct CanonicalMatchState<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    format: Option<&'a crate::state::player::FormatRules>,
     procedure: &'a crate::flow::game::GameProcedure,
     #[serde(skip_serializing_if = "crate::state::player::DecklistDisclosure::is_open")]
     disclosure: crate::state::player::DecklistDisclosure,
@@ -360,6 +362,7 @@ impl<'a> CanonicalMatchState<'a> {
         // build until its canonical representation is deliberately chosen.
         let GameState {
             procedure,
+            format,
             disclosure,
             // Immutable roster facts already occur in the v16 object rows.
             cards: _,
@@ -431,6 +434,7 @@ impl<'a> CanonicalMatchState<'a> {
 
         Self {
             procedure,
+            format: format.as_deref(),
             disclosure: *disclosure,
             hash_contract_version: MATCH_STATE_HASH_VERSION,
             content_schema_version: content.schema_version,

@@ -340,6 +340,18 @@ impl Game {
         }
     }
 
+    /// For the owner’s reveal offer or a viewer already allowed to see this emblem.
+    pub(crate) fn agenda_label(&self, object: ObjectId) -> Option<String> {
+        let record = &self.state[object];
+        let crate::state::permanent::ValueChoice::CardName(name) = record.emblem_choice()? else {
+            return None;
+        };
+        let label = default_content_pack()
+            .definition(record.retained_base().0)?
+            .label?;
+        Some(format!("{label} ({name})"))
+    }
+
     /// How a label names an object that shows no name.
     pub(crate) fn unnamed_label(&self, object: ObjectId) -> &'static str {
         if self.observed_face_down(object) {

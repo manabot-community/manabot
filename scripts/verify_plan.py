@@ -334,7 +334,9 @@ ENGINE_DOC_SNIPPETS = RustCheck(
     f"test(={SNIPPET_TEST})",
     {"managym-cards::catalog": (SNIPPET_TEST,)},
 )
+CHANGED_CARD_SELECTION = "tests/infra/test_changed_card_selection.py"
 PYTHON_WITHOUT_EXTENSION = {
+    CHANGED_CARD_SELECTION,
     CONTEXT_DOCS,
     EXTERNAL_CENSUS,
     JUDGE_QA_CENSUS,
@@ -384,7 +386,12 @@ PYTHON_CHECKS = {
     ),
     "scripts/card_tests.py": (
         "tests/infra/test_bench_card_rebuild.py",
+        CHANGED_CARD_SELECTION,
         "tests/infra/test_verify_plan.py",
+    ),
+    "scripts/select_changed_cards.py": (
+        CHANGED_CARD_SELECTION,
+        "tests/infra/test_ci_selection.py",
     ),
     "scripts/build_managym_extension.py": ("tests/infra/test_verify_plan.py",),
     "scripts/bench_card_rebuild.py": ("tests/infra/test_bench_card_rebuild.py",),
