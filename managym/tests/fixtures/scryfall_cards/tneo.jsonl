@@ -1,1 +1,2 @@
 {"id":"f68e5337-6e44-4f8f-a102-2f97b433beea","set":"tneo","layout":"token","name":"Samurai","type_line":"Token Creature — Samurai","mana_cost":"","colors":["W"],"power":"2","toughness":"2","oracle_text":"Vigilance","keywords":["Vigilance"]}
+{"id":"a4c06e08-2026-471d-a6d0-bbb0f040420a","set":"tneo","layout":"token","name":"Dragon Spirit","type_line":"Token Creature — Dragon Spirit","mana_cost":"","colors":["R"],"power":"5","toughness":"5","oracle_text":"Flying","keywords":["Flying"]}
