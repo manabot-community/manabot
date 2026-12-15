@@ -1205,6 +1205,34 @@ fn enduring_vitality_returns_once_as_a_noncreature_enchantment() {
 }
 
 #[test]
+fn enduring_vitality_token_copy_does_not_return_when_it_dies() {
+    use crate::support::{
+        inspect::permanent_named,
+        play::{bolt, cast, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Enduring Vitality", "Electroduplicate", "Lightning Bolt"]);
+    let vitality = s.force_permanent_on_battlefield(0, "Enduring Vitality");
+    cast(&mut s, "Electroduplicate");
+    assert!(s.choose_target(Target::Permanent(vitality)));
+    // Vitality's granted mana ability pays for the spell, asking for a color.
+    crate::support::play::choose_mode(&mut s, 0);
+    settle(&mut s);
+    let copies: Vec<_> = s
+        .battlefield_permanents_named(0, "Enduring Vitality")
+        .into_iter()
+        .filter(|&p| p != vitality)
+        .collect();
+    assert_eq!(copies.len(), 1, "the token copy entered");
+    bolt(&mut s, copies[0]);
+    settle(&mut s);
+    let remaining = s.battlefield_permanents_named(0, "Enduring Vitality");
+    assert_eq!(remaining, vec![vitality], "the token ceased to exist");
+    let c = s.game().characteristics(permanent_named(&s, "Enduring Vitality"));
+    assert!(c.types.is_creature(), "the original is still a creature");
+}
+
+#[test]
 fn sheltered_by_ghosts_exiles_until_it_leaves_and_grants_pump_lifelink_ward() {
     use crate::support::play::{pass_until, settle};
     use crate::support::{
