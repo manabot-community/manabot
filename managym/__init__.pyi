@@ -1167,6 +1167,9 @@ class CopyEffect:
     registry_key: int
     name: str
     # Exceptions in its copiable values (CR 707.9b), in application order.
+    # Each exception's `timestamp` is the copy's acquisition timestamp
+    # (`Permanent.id` for an entry copy, or the layer-1 copy effect's
+    # timestamp), independent of later `Permanent.timestamp` renewals.
     exceptions: list[ContinuousEffect]
 
 class Permanent:
@@ -1182,6 +1185,9 @@ class Permanent:
     # Effective colors when a layer changes the copiable colors. An empty list means colorless.
     colors: list[str] | None
     color_sources: list[str]
+    # Most recent placement timestamp (CR 613.7c) for keyword counters placed
+    # after entry. A present keyword counter kind absent from this dict was
+    # acquired at `id`, even when `timestamp` was renewed.
     keyword_counter_timestamps: dict[str, int]
     back_face_up: bool | None
     transforms: int
@@ -1252,8 +1258,8 @@ class Permanent:
     tapped_this_turn: bool
     # Continuous effects on this permanent, in timestamp order.
     effects: list[ContinuousEffect]
-    # Its timestamp (CR 613.7d/e) when an attachment renewed it; None while
-    # it is `id`, its entering timestamp.
+    # Its timestamp (CR 613.7d/e/f/g) when attachment, turning face up, or
+    # transforming renewed it; None while it is `id`, its entering timestamp.
     timestamp: int | None
     # The copy effect that made it a copy; None for an original.
     copy: CopyEffect | None

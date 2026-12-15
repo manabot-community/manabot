@@ -526,11 +526,42 @@ fn drivnod_chooses_targets_separately_for_each_instance() {
     assert_eq!(s.game().characteristics(giant).pt(), (2, 2));
 }
 
-/// Drivnod, Carnage Dominus [2023-02-04]: another permanent leaving the
-/// battlefield at the same time as the dying creature triggers an extra time.
+/// A departing permanent still sees the creature death that triggers it.
 #[test]
-#[ignore = "7c32e6: the leave trigger sees only its own departure, not the batch with the dying creature"]
 fn drivnod_doubles_a_simultaneous_leave_trigger_of_another_permanent() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        play::{cast, choose_mode, play_and_settle, settle},
+    };
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_setup(&["Drivnod, Carnage Dominus", "The Ooze", "Vicious Rivalry"]);
+    let drivnod = s.force_permanent_on_battlefield(0, "Drivnod, Carnage Dominus");
+    let ooze = s.force_permanent_on_battlefield(0, "The Ooze");
+    set_counters(&mut s, drivnod, CounterKind::PlusOnePlusOne, 1);
+    cast(&mut s, "Vicious Rivalry");
+    choose_mode(&mut s, 5);
+    settle(&mut s);
+    assert!(s.game().state.permanents[ooze].is_none());
+    assert_eq!(s.battlefield_permanents_named(0, "Mutagen Token").len(), 2);
+
+    let cards = [
+        "Ruinous Ultimatum",
+        "Drivnod, Carnage Dominus",
+        "Ninja Teen",
+        "Bastion of Remembrance",
+    ];
+    let mut s = five_color_setup(&cards);
+    for name in &cards[1..] {
+        s.force_permanent_on_battlefield(1, name);
+    }
+    play_and_settle(&mut s, "Ruinous Ultimatum");
+    s.assert_life(1, 22); // Bastion gains twice.
+    s.assert_life(0, 16); // Both Bastion and Ninja Teen drain twice.
+}
+
+#[test]
+fn drivnod_does_not_double_a_leave_trigger_no_creature_death_caused() {
     use crate::support::{
         game::five_color_setup,
         inspect::hand,
@@ -553,11 +584,14 @@ fn drivnod_doubles_a_simultaneous_leave_trigger_of_another_permanent() {
     assert!(s
         .battlefield_permanents_named(0, "Cryogen Relic")
         .is_empty());
-    assert_eq!(
-        hand(&s, 0).len(),
-        before + 2,
-        "Cryogen Relic's leave trigger draws twice"
-    );
+    assert_eq!(hand(&s, 0).len(), before + 1);
+
+    let mut s = five_color_setup(&["Drivnod, Carnage Dominus", "Ninja Teen", "Unsummon"]);
+    let drivnod = s.force_permanent_on_battlefield(0, "Drivnod, Carnage Dominus");
+    s.force_permanent_on_battlefield(0, "Ninja Teen");
+    crate::support::play::flicker_permanent(&mut s, drivnod);
+    settle(&mut s);
+    s.assert_life(1, 19);
 }
 
 /// Drivnod, Carnage Dominus [2023-02-04]: "put into a graveyard from the

@@ -1,14 +1,14 @@
 //! CR 707: copy effects and copiable values.
 
 use crate::support::{
-    game::{move_to_hand, response_priority_setup},
+    game::{five_color_setup, move_to_hand, response_priority_setup},
     inspect::{permanent_of, zone_of},
     play::{cast_card, cast_clone_as, settle},
 };
 use managym::state::{
-    ability::{Actor, Effect, ObjectClause, ObjectSelector, TargetSpec, Whose},
-    effect::{EffectDuration, Modification},
-    game_object::Target,
+    ability::{Actor, Effect, EffectValue, ObjectClause, ObjectSelector, TargetSpec, Whose},
+    effect::{CopyException, EffectDuration, Modification},
+    game_object::{PermanentId, Target},
     predicate::CardPredicate,
     zone::{ZoneSet, ZoneType},
 };
@@ -502,4 +502,159 @@ fn cr_707_12_prosper_ignores_prepared_copies_in_card_counts() {
 
     play_and_settle(&mut s, "Gray Ogre");
     s.assert_life(0, 23);
+}
+
+/// Use the copy instruction of Quasiduplicate with optional CR 707.9b exceptions.
+fn copy_token(
+    s: &mut crate::support::game::Scenario,
+    source: PermanentId,
+    exceptions: Vec<CopyException<EffectValue>>,
+) -> PermanentId {
+    use managym::state::game_object::ObjectKind;
+    s.set_player_mana_pool(0, "3WW");
+    let spell = move_to_hand(s, "Fumigate");
+    s.game_mut().state[spell].spell_effects = vec![Effect::CreateTokenCopy {
+        count: 1.into(),
+        of: ObjectSelector::target(TargetSpec::creature()),
+        exceptions,
+        tapped: false,
+        tapped_and_attacking: false,
+    }]
+    .into();
+    cast_card(s, spell);
+    assert!(
+        s.choose_target(Target::Permanent(source)),
+        "{:?}",
+        s.action_space()
+    );
+    settle(s);
+    s.game()
+        .state
+        .latest_objects()
+        .filter(|(_, card)| card.kind() == ObjectKind::Token)
+        .filter_map(|(id, _)| permanent_of(s, id))
+        .find(|&id| id != source)
+        .expect("new token")
+}
+
+/// CR 707.8a, 707.2, 707.9b and 701.27f–g. Cranial Insertion 4052 q8
+/// with Cecil standing in for Lambholt Elder and a single-faced control.
+#[test]
+fn cr_707_8a_token_copy_of_overriding_double_faced_permanent() {
+    use crate::support::inspect::{card_of, permanent};
+    use managym::{
+        flow::zones::TransformCause,
+        state::ability::{Ability, TriggerCondition, TriggerSubject},
+    };
+    let mimic = "Mirrorhall Mimic";
+    let assistant = "Stitched Assistant";
+    let cecil = "Cecil, Dark Knight";
+    for (host, donor, turn_donor, turn_host, mv) in [
+        (mimic, assistant, false, false, 3),
+        (mimic, cecil, false, true, 1),
+        (mimic, cecil, true, false, 0),
+        ("Glasspool Mimic", assistant, false, false, 3),
+    ] {
+        let mut s = five_color_setup(&[host, donor, "Fumigate"]);
+        // Glasspool requires our own creature. Keep legendary Cecil across the table.
+        let controller = if donor == cecil { 1 } else { 0 };
+        let target = s.force_permanent_on_battlefield(controller, donor);
+        if turn_donor {
+            s.game_mut()
+                .transform_permanent(target, TransformCause::Instruction);
+        }
+        let expected = s.game().state[card_of(&s, target)].definition_id;
+        let spell = resolve_cube_copy(&mut s, host, target);
+        settle(&mut s);
+        let source = permanent_of(&s, spell).unwrap();
+        let original = card_of(&s, source);
+        assert!(s.game().state[original].backing().is_some());
+        if turn_host {
+            s.game_mut()
+                .transform_permanent(source, TransformCause::Instruction);
+        }
+        let trigger = CopyException::GrantTriggered(Box::new(Ability::Triggered {
+            condition: TriggerCondition::Transforms {
+                subject: TriggerSubject::This,
+                into: None,
+                or_enters: false,
+            },
+            intervening_if: None,
+            program: vec![Effect::gain_life(1)].into(),
+        }));
+        let first = copy_token(&mut s, source, vec![CopyException::Nonlegendary, trigger]);
+        let second = copy_token(&mut s, first, vec![]);
+        for id in [first, second] {
+            let object = card_of(&s, id);
+            let before = s.game().state[object].copiable_definition();
+            if host == mimic {
+                assert!(before.subtypes.iter().any(|t| t == "Spirit"));
+            }
+            for turns in 0..=2 {
+                let card = &s.game().state[object];
+                assert!(card.backing().is_none() && card.copy_overrides_faces());
+                assert_eq!(card.is_transformed(), turn_host ^ (turns == 1));
+                assert_eq!(permanent(&s, id).transforms, turns);
+                assert_eq!(card.mana_value_with_x(0), mv);
+                assert_eq!(card.copiable_face(), &before);
+                let faces = card.form_faces().unwrap();
+                for (face_id, face) in [&faces.front, &faces.back] {
+                    assert_eq!(*face_id, expected);
+                    assert_eq!(face, &before);
+                }
+                if turns < 2 {
+                    let pending = s.game().state.pending_triggers.len();
+                    s.game_mut()
+                        .transform_permanent(id, TransformCause::Instruction);
+                    assert_eq!(s.game().state.pending_triggers.len(), pending + 1);
+                }
+            }
+            let left = s.game_mut().move_object(object, ZoneType::Graveyard);
+            assert_eq!(s.game().state[left].definition_id, expected);
+        }
+        let left = s.game_mut().move_object(original, ZoneType::Graveyard);
+        assert_eq!(s.game().state[left].name, host);
+    }
+}
+
+/// CR 707.8a uses the source's own faces. CR 708.2 and 712.7 leave a
+/// manifest and a single-faced Clone with no second face to copy.
+#[test]
+fn cr_707_8a_only_a_double_faced_source_gives_a_token_two_faces() {
+    use crate::support::{game::pin_top, inspect::card_of};
+    use managym::{flow::zones::TransformCause, state::game_object::PlayerId};
+    let cecil = "Cecil, Dark Knight";
+    for name in [cecil, "Clone", "Mirrorhall Mimic"] {
+        let mut s = five_color_setup(&[cecil, "Clone", "Mirrorhall Mimic", "Fumigate"]);
+        let donor = s.force_permanent_on_battlefield(1, cecil);
+        let source = match name {
+            "Clone" => {
+                let clone = cast_clone_as(&mut s, donor);
+                permanent_of(&s, clone).unwrap()
+            }
+            "Mirrorhall Mimic" => {
+                let top = pin_top(&mut s, &[name])[0];
+                let manifest = s.game_mut().manifest(top, PlayerId(0));
+                permanent_of(&s, manifest).unwrap()
+            }
+            _ => donor,
+        };
+        let token = copy_token(&mut s, source, vec![CopyException::Nonlegendary]);
+        s.game_mut()
+            .transform_permanent(token, TransformCause::Instruction);
+        let card = &s.game().state[card_of(&s, token)];
+        assert_eq!(card.is_transformed(), name == cecil);
+        assert_eq!(card.form_faces().is_some(), name == cecil);
+        match name {
+            "Clone" => assert_eq!(card.name, cecil),
+            "Mirrorhall Mimic" => {
+                assert!(card.name.is_empty());
+                assert_eq!(s.game().characteristics(token).pt(), (2, 2));
+            }
+            _ => {
+                assert_eq!(card.name, "Cecil, Redeemed Paladin");
+                assert_eq!(card.mana_value_with_x(0), 1);
+            }
+        }
+    }
 }

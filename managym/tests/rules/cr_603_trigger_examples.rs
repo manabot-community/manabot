@@ -701,6 +701,43 @@ fn double_triggers_you_control(s: &mut Scenario, card: ObjectId, condition: Opti
         }));
 }
 
+// Ruinous Ultimatum leaves Drivnod in play for both the pre-death and
+// post-arrival snapshots. Only the artifact can cause either batch trigger.
+fn assert_artifact_batch_life(condition: TriggerCondition) {
+    for (artifact, expected) in [("Sol Ring", 21), ("Aetherjacket", 22)] {
+        let mut s = five_color_setup(&[
+            "Drivnod, Carnage Dominus",
+            "Ruinous Ultimatum",
+            "Gray Ogre",
+            artifact,
+        ]);
+        let watcher = s.force_permanent_on_battlefield(0, "Drivnod, Carnage Dominus");
+        watch(&mut s, watcher, condition.clone());
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, artifact);
+        crate::support::play::play_and_settle(&mut s, "Ruinous Ultimatum");
+        s.assert_life(0, expected);
+    }
+}
+
+#[test]
+fn cr_603_2d_only_a_matching_creature_doubles_a_death_batch() {
+    assert_artifact_batch_life(TriggerCondition::Dies {
+        subject: TriggerSubject::any(CardPredicate::card_type(CardType::Artifact)),
+        per: Per::Batch,
+    });
+}
+
+#[test]
+fn cr_603_2d_only_a_matching_creature_doubles_a_graveyard_batch() {
+    assert_artifact_batch_life(TriggerCondition::PutIntoGraveyard {
+        whose: Actor::Opponent,
+        predicate: CardPredicate::card_type(CardType::Artifact),
+        except_from: None,
+        per: Per::Batch,
+    });
+}
+
 #[test]
 fn cr_603_6c_death_and_graveyard_arrival_use_different_trigger_snapshots() {
     use managym::state::ability::Actor;

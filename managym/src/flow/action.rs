@@ -7,9 +7,8 @@ use crate::state::permission::{LeaveStack, PlayCost, PlayKeyword, PlayScope};
 use crate::agent::ability_description::{
     activated_ability_description, capitalized, cost_description, counter_description,
     effects_description, effects_description_for, flash_surcharge_description,
-    mana_choices_description, mana_description, payment_description, pending_trigger_description,
-    printed_cost_description, program_description, token_creation_description, zone_phrase,
-    zone_word,
+    mana_choices_description, mana_description, payment_description, printed_cost_description,
+    program_description, token_creation_description, zone_phrase, zone_word, TriggerDescriptions,
 };
 use crate::flow::decision_group::LibraryEnd as OrderedEnd;
 use crate::flow::play::CastCostPrompt;
@@ -28,6 +27,7 @@ use crate::{
         mana::scale_mana_choices,
         payment::{BeholdTypeOption, CostComponent, LifePayment, Operation, Payment, TapPayment},
         statics::{CastProhibition, LayerBoard, PlayerPlayRules},
+        trigger::PendingTrigger,
     },
     state::{
         ability::{Effect, EffectValue, PaymentCost},
@@ -61,6 +61,31 @@ impl Game {
     }
 
     pub(crate) fn action_description(&self, action: &Action) -> Option<String> {
+        self.action_description_with_trigger(
+            action,
+            self.action_trigger(action),
+            &mut TriggerDescriptions::default(),
+        )
+    }
+
+    pub(crate) fn action_trigger(&self, action: &Action) -> Option<&PendingTrigger> {
+        let Action::ChooseTrigger { trigger_id, .. } = action else {
+            return None;
+        };
+        self.state
+            .trigger_placement
+            .as_ref()?
+            .remaining
+            .iter()
+            .find(|t| t.id == *trigger_id)
+    }
+
+    pub(crate) fn action_description_with_trigger<'a>(
+        &'a self,
+        action: &Action,
+        trigger: Option<&'a PendingTrigger>,
+        descriptions: &mut TriggerDescriptions<'a>,
+    ) -> Option<String> {
         if let Some(opening) = self.state.opening() {
             return opening.action_description(self, action);
         }
@@ -418,18 +443,13 @@ impl Game {
                     program_description(&ability.effects)
                 ))
             }
-            Action::ChooseTrigger { trigger_id, player } => {
-                let trigger = self
-                    .state
-                    .trigger_placement
-                    .as_ref()?
-                    .remaining
-                    .iter()
-                    .find(|t| t.id == *trigger_id)?;
-                let mut label = format!(
-                    "Put on stack next — {}",
-                    pending_trigger_description(self, trigger)?
-                );
+            Action::ChooseTrigger { player, .. } => {
+                let trigger = trigger?;
+                let text = descriptions.pending(self, trigger)?;
+                const PREFIX: &str = "Put on stack next — ";
+                let mut label = String::with_capacity(PREFIX.len() + text.len());
+                label.push_str(PREFIX);
+                label.push_str(&text);
                 if let Some(event) = trigger
                     .context
                     .and_then(|context| self.trigger_event_label(context, *player))

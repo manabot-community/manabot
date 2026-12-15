@@ -3105,7 +3105,7 @@ mod tests {
         state::{
             ability::{Ability, Aggregate, ObjectProperty, ObjectSelector},
             effect::EffectDuration,
-            game_object::PublicId,
+            game_object::{Object, ObjectKind, PublicId},
             permanent::CounterKind,
             player::PlayerConfig,
             predicate::CardPredicate,
@@ -3428,6 +3428,52 @@ mod tests {
         projected_frame(game, |out| out.lki(lki, None))
     }
 
+    fn become_copy(
+        game: &mut Game,
+        source: ObjectId,
+        target: ObjectId,
+        duration: Option<EffectDuration>,
+    ) {
+        let mut frame = EffectFrame::new(
+            PlayerId(0),
+            vec![Effect::BecomeCopy {
+                what: ObjectSelector::This,
+                of: ObjectSelector::Selected,
+                exceptions: vec![],
+                retain_ability: false,
+                duration,
+            }],
+        );
+        frame.bind_source(Some(source), Some(source));
+        frame.selected.push(target);
+        game.run_frame(frame);
+    }
+
+    fn create_copy(game: &mut Game, source: ObjectId) {
+        let mut frame = EffectFrame::new(
+            PlayerId(0),
+            vec![Effect::CreateTokenCopy {
+                count: 1.into(),
+                of: ObjectSelector::This,
+                exceptions: vec![],
+                tapped: false,
+                tapped_and_attacking: false,
+            }],
+        );
+        frame.bind_source(Some(source), Some(source));
+        game.run_frame(frame);
+    }
+
+    fn only_token(game: &Game) -> ObjectId {
+        let mut tokens = game
+            .state
+            .latest_objects()
+            .filter(|(_, card)| card.kind() == ObjectKind::Token);
+        let (token, _) = tokens.next().unwrap();
+        assert!(tokens.next().is_none());
+        token
+    }
+
     #[test]
     fn double_faced_copy_rows_only_name_an_exposed_back_face() {
         let pack = default_content_pack();
@@ -3459,7 +3505,7 @@ mod tests {
         let manifest = game.manifest(top, player);
 
         let cecil = &game.state[front];
-        let token = crate::state::game_object::Object::token_with_copiable_values(
+        let token = Object::token_with_copiable_values(
             PublicId(0),
             player,
             &pack.copiable_values(cecil),
@@ -3487,19 +3533,7 @@ mod tests {
                 let mut game = game.clone();
                 let permanent = game.scenario_force_battlefield(player, host, true).unwrap();
                 let object = game.permanent_object(permanent).unwrap();
-                let mut frame = EffectFrame::new(
-                    player,
-                    vec![Effect::BecomeCopy {
-                        what: ObjectSelector::This,
-                        of: ObjectSelector::Selected,
-                        exceptions: vec![],
-                        retain_ability: false,
-                        duration,
-                    }],
-                );
-                frame.bind_source(Some(object), Some(object));
-                frame.selected.push(target);
-                game.run_frame(frame);
+                become_copy(&mut game, object, target, duration);
 
                 let case = format!("{host} copying {:?}", game.state[target].name);
                 let values = if duration.is_some() {
@@ -3508,17 +3542,123 @@ mod tests {
                     &pack.copiable_values(&game.state[object])
                 };
                 assert!(values.copy_overrides_faces, "{case}");
+                let faces = values.faces.as_ref().unwrap();
+                assert_eq!(faces.front, faces.back, "{case}");
+                assert_eq!(faces.front.0, game.state[target].definition_id, "{case}");
+                assert_eq!(faces.front.1, values.definition.printed, "{case}");
+                let mut copy = Object::token_with_copiable_values(PublicId(0), player, values, &[]);
+                copy.show_transforming_face(faces.turned_over());
+                let turned = token_copy_batch(&game, &copy, vec![]);
+                let turned = projected_frame(&game, |out| out.batch(&turned));
+                assert!(turned.effect_execution.contains(&label("copy front face")));
+                assert_eq!(
+                    referenced_definition(&turned, "copy front face"),
+                    game.state[target].definition_id.catalog_id().map(|id| id.0),
+                    "{case}"
+                );
                 assert_eq!(values.definition.back_face, None, "{case}");
                 assert_eq!(pack.catalog_copiable_row(values), catalog, "{case}");
 
                 let batch = token_copy_batch(&game, &game.copiable_object(object), vec![]);
                 let pending = projected_frame(&game, |out| out.batch(&batch));
                 let departed = departing_copy_frame(&mut game, object);
-                for frame in [pending, departed] {
+                assert!(!pending.effect_execution.contains(&label("copy front face")));
+                for frame in [pending, turned, departed] {
                     let tokens = &frame.effect_execution;
                     assert!(tokens.contains(&label("copy overrides faces")), "{case}");
                     assert_eq!(missing_program_tokens(tokens), Default::default(), "{case}");
                 }
+            }
+        }
+    }
+
+    /// CR 707.2b, 707.8a. Cleanup ends the effect on Delver alone.
+    #[test]
+    fn token_copy_keeps_both_faces_after_the_source_copy_expires() {
+        let player = PlayerId(0);
+        let mut game = mountain_game_with(7072, &["Delver of Secrets", "Stitched Assistant"]);
+        game.keep_opening_hands();
+        let delver = game
+            .scenario_force_battlefield(player, "Delver of Secrets", true)
+            .unwrap();
+        let donor = game
+            .scenario_force_battlefield(player, "Stitched Assistant", true)
+            .unwrap();
+        let object = game.permanent_object(delver).unwrap();
+        let target = game.permanent_object(donor).unwrap();
+        become_copy(&mut game, object, target, Some(EffectDuration::EndOfTurn));
+        create_copy(&mut game, object);
+        assert_eq!(game.characteristics(delver).name, "Stitched Assistant");
+        game.end_turn_effects();
+        assert_eq!(game.characteristics(delver).name, "Delver of Secrets");
+        let token = only_token(&game);
+        let permanent = game.state.permanent_of(token).unwrap();
+        game.transform_permanent(permanent, TransformCause::Instruction);
+        assert!(game.state[token].is_transformed());
+        assert_eq!(game.characteristics(permanent).name, "Stitched Assistant");
+    }
+
+    #[test]
+    fn pending_token_copy_of_an_overridden_manifest_admits_both_viewers() {
+        use crate::state::{
+            ability::Actor,
+            card::ReplacementEffect,
+            player::{DecklistMode, GameSetup},
+        };
+        let player = PlayerId(0);
+        let pack = default_content_pack();
+        // The viewer knows their own deck even with closed lists. Put the Mimic
+        // in the opponent's deck and return it there before capture.
+        let mut setup = GameSetup::from(vec![
+            PlayerConfig::new("p0", BTreeMap::from([("Mountain".into(), 40)])),
+            PlayerConfig::new(
+                "p1",
+                BTreeMap::from([("Mountain".into(), 39), ("Mirrorhall Mimic".into(), 1)]),
+            ),
+        ]);
+        setup.decklists = DecklistMode::Closed;
+        let mut game = Game::new(setup, 7078, false);
+        game.keep_opening_hands();
+        let mimic = game
+            .scenario_force_battlefield(PlayerId(1), "Mirrorhall Mimic", true)
+            .unwrap();
+        let top = game.state.zones.top(ZoneType::Library, player).unwrap();
+        let manifest = game.manifest(top, player);
+        let object = game.permanent_object(mimic).unwrap();
+        let faces = pack.transforming_faces(&game.state[object]).unwrap();
+        let hidden = [faces.front.0, faces.back.0];
+        become_copy(&mut game, object, manifest, None);
+        create_copy(&mut game, object);
+        game.move_object(object, ZoneType::Library);
+        let token = only_token(&game);
+        let permanent = game.state.permanent_of(token).unwrap();
+        for multiplier in [2, 3] {
+            let land = game
+                .scenario_force_battlefield(player, "Mountain", true)
+                .unwrap();
+            let id = game.permanent_object(land).unwrap();
+            game.state[id].replacement_effects = vec![ReplacementEffect::MultiplyTokens {
+                controlled_by: Actor::You,
+                multiplier,
+            }];
+        }
+        for back_up in [false, true] {
+            let mut branch = game.clone();
+            if back_up {
+                branch.transform_permanent(permanent, TransformCause::Instruction);
+            }
+            assert_eq!(branch.state[token].is_transformed(), back_up);
+            create_copy(&mut branch, token);
+            branch.publish_action_space(branch.suspended_decision_action_space().unwrap());
+            for viewer in [player, PlayerId(1)] {
+                crate::policy_input::project_for_player(&branch, viewer, usize::MAX, false)
+                    .unwrap()
+                    .admit()
+                    .unwrap();
+            }
+            let capture = branch.capture_decision(player, 0).unwrap();
+            for id in hidden {
+                assert!(!capture.definitions.contains_key(&id.0));
             }
         }
     }

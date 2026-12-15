@@ -782,9 +782,8 @@ pub struct Permanent {
     /// An unmapped counter entered with the permanent at timestamp `id`.
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub keyword_counter_timestamps: std::collections::BTreeMap<CounterKind, Timestamp>,
-    /// Its timestamp (CR 613.7d/e): when it entered, renewed when an Aura or
-    /// Equipment becomes attached. Static abilities apply in this order among
-    /// continuous-effect records.
+    /// Static ability order (CR 613.7d/e/f/g). Starts at entry and renews
+    /// on attachment, turning face up or transforming.
     pub timestamp: Timestamp,
     pub attacking: bool,
     /// Present only when a spell resolved into this permanent. Forks share it.

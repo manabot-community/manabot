@@ -46,6 +46,8 @@ pub struct PermanentData {
     /// Effective colors when a layer changes the copiable colors. An empty list means colorless.
     pub colors: Option<Vec<String>>,
     pub color_sources: Vec<String>,
+    /// Latest placements (CR 613.7c). An unlisted keyword counter uses
+    /// the entry timestamp (`id`), even after the permanent's timestamp changes.
     pub keyword_counter_timestamps: BTreeMap<String, i32>,
     /// Transformations of this exact permanent; repeated flips still count.
     pub transforms: u32,
@@ -174,9 +176,8 @@ pub struct PermanentData {
     /// Continuous effects on this permanent, in timestamp order; the
     /// effective values above already apply them.
     pub effects: Vec<ContinuousEffectData>,
-    /// Its timestamp (CR 613.7d/e), the order its static abilities apply in
-    /// among the records; absent while it is `id`, the timestamp it entered
-    /// with (an attachment renews it).
+    /// Static ability order (CR 613.7d/e/f/g). Absent until attachment,
+    /// turning face up or transforming renews the entry timestamp (`id`).
     pub timestamp: Option<i32>,
     /// The copy effect that made it a copy; absent for an original.
     pub copy: Option<CopyData>,
@@ -188,7 +189,7 @@ impl PermanentData {
             .unwrap_or(self.characteristics.mana_cost.mana_value)
     }
 
-    /// Its timestamp: renewed by an attachment, otherwise its id.
+    /// Effective timestamp, including the implicit entry value.
     pub fn timestamp(&self) -> i32 {
         self.timestamp.unwrap_or(self.id)
     }

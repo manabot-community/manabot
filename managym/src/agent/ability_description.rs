@@ -4,9 +4,13 @@
 use crate::state::ability::{Program, TriggerCarrier, TriggerRuleBody};
 use crate::state::permission::{LeaveStack, PlayCost, PlayDuration, PlayKeyword};
 
+use std::borrow::Cow;
+
 use crate::cards::content_pack::default_content_pack;
+use crate::flow::{game::Game, trigger::PendingTrigger};
 use crate::state::ability::{Modes, WhenKicked, SELECT_EXACTLY_MAX};
 use crate::state::payment::Toward;
+use crate::state::stack_object::{TriggerOccurrence, TriggeredAbilityOnStack};
 use crate::state::{
     ability::{
         Ability, Actor, Aggregate, ArithmeticOp, AttachHost, AttackSize, BoundController, CastFrom,
@@ -22,8 +26,9 @@ use crate::state::{
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, BlockRestriction,
         CardType, DamageRecipient, DamageSource, DamageTransform, Keyword, Keywords, NameFilter,
-        ReplacementEffect, ReplacementZone, Restriction, Skipped, SourceQuality, StateBasedAction,
-        StaticAbility, StaticRestriction, StaticScope, ValueChoiceKind,
+        PrintedCharacteristics, ReplacementEffect, ReplacementZone, Restriction, Skipped,
+        SourceQuality, StateBasedAction, StaticAbility, StaticRestriction, StaticScope,
+        ValueChoiceKind,
     },
     cost_modification::{
         CastOrigin, CostChange, CostModification, CostSubject, CostTarget, ManaAmount,
@@ -98,51 +103,92 @@ impl TriggerText<'_> {
     }
 }
 
-pub(crate) fn pending_trigger_description(
-    game: &crate::flow::game::Game,
-    trigger: &crate::flow::trigger::PendingTrigger,
-) -> Option<String> {
-    let chosen = trigger.modes_chosen || !trigger.chosen_modes.is_empty();
-    Some(trigger_description(
-        game.pending_trigger_face(trigger),
-        trigger
-            .source_object()
-            .map_or("Player", |source| game.unnamed_label(source)),
-        game.pending_trigger_rule(trigger)?,
-        chosen.then_some(trigger.chosen_modes.as_slice()),
-        trigger.x,
-        trigger.triggering_amount,
-    ))
+/// One entry per projection. CR 113.7a: two appearances of the same
+/// definition can have different faces. Borrow the exact face for this pass.
+#[derive(Default)]
+pub(crate) struct TriggerDescriptions<'a> {
+    previous: Option<(&'a PrintedCharacteristics, &'a TriggerOccurrence, String)>,
 }
 
-pub(super) fn stacked_trigger_description(
-    game: &crate::flow::game::Game,
-    trigger: &crate::state::stack_object::TriggeredAbilityOnStack,
-) -> String {
-    let rule = crate::flow::resolution::stacked_trigger_rule(trigger);
-    // A spell's cast trigger it acquired from a static names its grantor.
-    let grantor = matches!(
-        rule.event,
-        TriggerCarrier::Condition(condition) if *condition.leaf() == TriggerCondition::YouCastThis
-    )
-    .then(|| game.state.permanents[trigger.acquired?.grantor()?].as_ref())
-    .flatten();
-    let text = trigger_description(
-        crate::flow::resolution::stacked_trigger_face(trigger),
-        trigger
-            .source_object()
-            .map_or("Player", |source| game.unnamed_label(source)),
-        rule,
-        Some(&trigger.chosen_modes),
-        trigger.x,
-        trigger.triggering_amount,
-    );
-    match grantor {
-        Some(permanent) => format!(
-            "{text} (granted by {})",
-            game.observed_object_name(permanent.object)
-        ),
-        None => text,
+impl<'a> TriggerDescriptions<'a> {
+    fn describe(
+        &mut self,
+        game: &Game,
+        trigger: &'a TriggerOccurrence,
+        face: Option<&'a PrintedCharacteristics>,
+        rule: TriggerRule<'_>,
+        modes: Option<&[usize]>,
+    ) -> Cow<'_, str> {
+        let render = || {
+            trigger_description(
+                face,
+                trigger
+                    .source_object()
+                    .map_or("Player", |source| game.unnamed_label(source)),
+                rule,
+                modes,
+                trigger.x,
+                trigger.triggering_amount,
+            )
+        };
+        let Some(face) = face.filter(|face| {
+            !face.name.is_empty() && trigger.inline.is_none() && rule.modes().is_none()
+        }) else {
+            return Cow::Owned(render());
+        };
+        let hit = self.previous.as_ref().is_some_and(|(last_face, last, _)| {
+            std::ptr::eq(*last_face, face)
+                && last.ability_index == trigger.ability_index
+                && last.x == trigger.x
+                && last.triggering_amount == trigger.triggering_amount
+        });
+        if !hit {
+            self.previous = None;
+        }
+        let (_, _, text) = self
+            .previous
+            .get_or_insert_with(|| (face, trigger, render()));
+        Cow::Borrowed(text)
+    }
+
+    pub(crate) fn pending(
+        &mut self,
+        game: &'a Game,
+        trigger: &'a PendingTrigger,
+    ) -> Option<Cow<'_, str>> {
+        let chosen = trigger.modes_chosen || !trigger.chosen_modes.is_empty();
+        Some(self.describe(
+            game,
+            trigger,
+            game.pending_trigger_face(trigger),
+            game.pending_trigger_rule(trigger)?,
+            chosen.then_some(trigger.chosen_modes.as_slice()),
+        ))
+    }
+
+    pub(super) fn stacked(&mut self, game: &Game, trigger: &'a TriggeredAbilityOnStack) -> String {
+        let rule = crate::flow::resolution::stacked_trigger_rule(trigger);
+        // A spell's cast trigger it acquired from a static names its grantor.
+        let grantor = matches!(
+            rule.event,
+            TriggerCarrier::Condition(condition) if *condition.leaf() == TriggerCondition::YouCastThis
+        )
+        .then(|| game.state.permanents[trigger.acquired?.grantor()?].as_ref())
+        .flatten();
+        let text = self.describe(
+            game,
+            trigger,
+            crate::flow::resolution::stacked_trigger_face(trigger),
+            rule,
+            Some(&trigger.chosen_modes),
+        );
+        match grantor {
+            Some(permanent) => format!(
+                "{text} (granted by {})",
+                game.observed_object_name(permanent.object)
+            ),
+            None => text.into_owned(),
+        }
     }
 }
 
@@ -150,7 +196,7 @@ pub(super) fn stacked_trigger_description(
 /// one (`bound_x`). A trigger announces no X (CR 107.3); an entering
 /// permanent's own trigger reads its spell's X (CR 107.3m).
 fn trigger_description(
-    object: Option<&crate::state::card::PrintedCharacteristics>,
+    object: Option<&PrintedCharacteristics>,
     unnamed: &str,
     rule: TriggerRule<'_>,
     chosen_modes: Option<&[usize]>,
@@ -2220,7 +2266,7 @@ fn bounded_return_description(
         spec,
         min: 1,
         max: 1,
-        another,
+        another: _,
         max_mana_value: Some(max),
         exact_mana_value: None,
         together: None,
@@ -2263,13 +2309,23 @@ fn bounded_return_description(
     {
         return None;
     }
-    let another = if *another { "another " } else { "" };
     let tapped = if *tapped { " tapped" } else { "" };
-    let target = target_description(spec);
+    let target = requirement_target_description(requirement);
     let max = value_description(triggering, max);
     Some(format!(
-        "Put {another}{target} with mana value at most {max} onto the battlefield{tapped}"
+        "Put {target} with mana value at most {max} onto the battlefield{tapped}"
     ))
+}
+
+/// Describe source exclusion (CR 115, 602.2b) at the target choice.
+/// References to that choice in the effect body use the spec alone.
+fn requirement_target_description(requirement: &TargetRequirement) -> String {
+    let target = target_description(&requirement.spec);
+    if requirement.another {
+        format!("another {target}")
+    } else {
+        target
+    }
 }
 
 fn target_description(spec: &TargetSpec) -> String {
@@ -2798,8 +2854,7 @@ fn move_description(
     with_counters: &[EntryCounters],
     linked: Option<LinkedExile>,
 ) -> String {
-    // A card returning itself (Earthbend, flicker) reads as a return; its
-    // owner's control is the natural reading and goes unsaid.
+    // For self-returns such as flicker, leave the owner's control implicit.
     let returns_itself = matches!(what, ObjectSelector::This);
     // Moved unmarked, another player's card enters under your control
     // (CR 110.2a), which its owner's graveyard doesn't suggest.
@@ -4251,47 +4306,58 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             text
         }
         TargetClause { requirement, effects } => bounded_return_description(triggering, requirement, effects).unwrap_or_else(|| {
-            let count = if requirement.max_x {
-                format!("{}–X", requirement.min)
-            } else if let Some(bound) = &requirement.max_value {
-                format!("{}–{}", requirement.min, value_description(triggering, bound))
-            } else if requirement.max == TargetRequirement::ANY_NUMBER {
-                if requirement.min == 0 {
+            let TargetRequirement {
+                spec,
+                min,
+                max,
+                another: _,
+                max_mana_value,
+                exact_mana_value: _,
+                together,
+                max_x,
+                max_value,
+                up_to_if_kicked: _,
+                total_mana_value_at_most: _,
+                opponent_chooses: _,
+                division,
+                relation,
+            } = requirement.as_ref();
+            let count = if *max_x {
+                format!("{min}–X")
+            } else if let Some(bound) = max_value {
+                format!("{min}–{}", value_description(triggering, bound))
+            } else if *max == TargetRequirement::ANY_NUMBER {
+                if *min == 0 {
                     "any number of".to_string()
                 } else {
-                    format!("at least {}", requirement.min)
+                    format!("at least {min}")
                 }
             } else {
-                format!("{}–{}", requirement.min, requirement.max)
+                format!("{min}–{max}")
             };
-            format!(
-                "Choose {count} {}{}{}{}{}{}",
-                target_description(&requirement.spec),
-                requirement.together.map_or("", together_description),
-                relation_description(requirement.relation),
-                requirement
-                    .max_mana_value
-                    .as_ref()
-                    .map(|max| format!(" with mana value at most {}", value_description(triggering, max)))
-                    .unwrap_or_default(),
-                requirement
-                    .division
-                    .as_ref()
-                    .map(|total| format!(" dividing {}", value_description(triggering, total)))
-                    .unwrap_or_default(),
-                if effects.is_empty() {
-                    String::new()
-                } else {
-                    let triggering = TriggerText {
-                        active_target: Some(&requirement.spec),
-                        ..triggering
-                    };
-                    format!(
-                        " for this clause: {}",
-                        effects_description_in(triggering, effects)
-                    )
-                }
-            )
+            let mut text = format!(
+                "Choose {count} {}{}{}",
+                requirement_target_description(requirement),
+                together.map_or("", together_description),
+                relation_description(*relation),
+            );
+            if let Some(bound) = max_mana_value {
+                text.push_str(" with mana value at most ");
+                text.push_str(&value_description(triggering, bound));
+            }
+            if let Some(total) = division {
+                text.push_str(" dividing ");
+                text.push_str(&value_description(triggering, total));
+            }
+            if !effects.is_empty() {
+                let triggering = TriggerText {
+                    active_target: Some(spec),
+                    ..triggering
+                };
+                text.push_str(" for this clause: ");
+                text.push_str(&effects_description_in(triggering, effects));
+            }
+            text
         }),
         ChooseValue { kind: crate::state::card::ValueChoiceKind::LifeToPay, effects } => format!("You may pay any amount of life. If you do, {}", effects_description_in(triggering, effects)),
         ChooseValue { kind, effects } => format!("{}. {}", value_choice_description(kind), effects_description_in(triggering, effects)),
@@ -7104,7 +7170,7 @@ mod tests {
             intervening_if: None,
             program: vec![Effect::return_to_hand(ObjectSelector::Triggering)].into(),
         };
-        let object = crate::state::card::PrintedCharacteristics {
+        let object = PrintedCharacteristics {
             name: "Probe".into(),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::Casts {
@@ -7146,6 +7212,57 @@ mod tests {
             "{text}"
         );
         assert!(!text.contains("that spell to its owner's hand"), "{text}");
+    }
+
+    #[test]
+    fn another_qualifies_the_choice_but_not_its_back_reference() {
+        let describe = |requirement| {
+            effects_description(&[Effect::TargetClause {
+                requirement: Box::new(requirement),
+                effects: vec![Effect::untap(ObjectSelector::Target(None))],
+            }])
+        };
+        assert_eq!(
+            describe(TargetRequirement::one(TargetSpec::creature())),
+            "Choose 1–1 target creature for this clause: Untap target creature"
+        );
+        assert_eq!(
+            describe(TargetRequirement::another(TargetSpec::creature())),
+            "Choose 1–1 another target creature for this clause: Untap target creature"
+        );
+    }
+
+    #[test]
+    fn catalog_target_clauses_keep_source_exclusion_and_modifiers() {
+        let catalog = default_content_pack();
+        let face = |name: &str| {
+            &catalog
+                .definition(catalog.definition_id(name).unwrap())
+                .unwrap()
+                .printed
+        };
+        let tap = activated_ability_description(&face("North Pole Patrol").activated_abilities[0]);
+        assert!(tap.contains("Tap target creature"), "{tap}");
+
+        for (name, expected) in [
+            ("Deserter's Disciple", "Choose 1–1 another target creature with power at most 2 you control"),
+            ("Goblin Smuggler", "Choose 1–1 another target creature"),
+            ("Earth Kingdom Protectors", "Choose 1–1 another target Ally"),
+            ("North Pole Patrol", "Choose 1–1 another target permanent you control"),
+            ("Appa, Steadfast Guardian", "Choose any number of another target"),
+            ("Kitsune, Dragon's Daughter", "Choose 1–1 another target creature controlled by a different player than the target of clause 1"),
+            ("Cloudspire Skycycle", "Choose 1–2 another target (creature or Vehicle) permanent you control dividing 2"),
+        ] {
+            let card = face(name);
+            let text = card
+                .activated_abilities
+                .iter()
+                .map(activated_ability_description)
+                .chain(card.abilities.iter().map(|ability| triggered_ability_description(ability, "")))
+                .collect::<Vec<_>>()
+                .join("\n");
+            assert!(text.contains(expected), "{name}: {text}");
+        }
     }
 
     #[test]

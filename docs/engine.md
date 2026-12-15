@@ -2307,6 +2307,9 @@ An ability's target clause admits its own source whenever the source matches
 card—and, when a departure-following trigger's source left the battlefield
 (CR 400.7e, f), its immediate graveyard arrival—from priority availability,
 target offers, retargeting (CR 115.7), and resolution re-validation (CR 608.2b).
+Ability descriptions also prefix `"another "` before the clause's target phrase
+in both generic `TargetClause` prompts and graveyard-to-battlefield returns,
+while back-references inside the clause body stay `"target ..."`.
 
 ```jsonc
 // Deserter's Disciple: "Another target creature you control with power 2 or
@@ -2333,6 +2336,12 @@ target offers, retargeting (CR 115.7), and resolution re-validation (CR 608.2b).
     }
   ]
 }
+```
+
+Deserter's Disciple's activated ability renders as:
+
+```text
+{T}: Choose 1–1 another target creature with power at most 2 you control for this clause: Target creature with power at most 2 you control can't be blocked until end of turn
 ```
 
 Set `TargetRequirement.division` to the amount a player divides among the
@@ -3522,9 +3531,22 @@ order (CR 613.7a/e). A grant from a source older than its host likewise
 stays ahead of the host's printed abilities. If the host becomes a copy,
 the copy timestamp applies only to the abilities acquired by copying.
 
-`Game::attach` currently handles timestamp renewal. Face changes and
-transforms (CR 613.7f/g) still need equivalent support. After an
-attachment moves, an entry keyword counter still uses its entry timestamp.
+Attachment, turning face up and transforming all call
+`Game::renew_permanent_timestamp` (CR 613.7e–g). In observations,
+`Permanent.timestamp` is `None` (omitted in JSON) until the first renewal.
+Acquisition timestamps stay fixed across renewals:
+
+- A keyword counter missing from `Permanent.keyword_counter_timestamps`
+  entered at `Permanent.id`.
+- Exceptions in `Permanent.copy.exceptions` use the copy effect's timestamp.
+  For example, when Ember Island Production's token copy of Cecil, Dark
+  Knight transforms into Cecil, Redeemed Paladin, its timestamp advances
+  but its entry copy exceptions still report `Permanent.id`.
+
+Entering transformed and unsuccessful transform instructions leave the
+timestamp unchanged. Simultaneous day/night transforms receive sequential
+timestamps in transform order. Active-player ordering (CR 613.7m) and
+turning a permanent face down on the battlefield remain unimplemented.
 
 ### Activated abilities in the policy graph
 
@@ -4286,6 +4308,19 @@ effect. Insectile Aberration copying Ravager of the Fells has mana value
 zero (CR 202.3b) and keeps the copy effect if it transforms again. A token
 created as a copy of Afflicted Deserter inherits both faces and starts with
 the source's face up (CR 707.8a). Transform triggers see the resulting face.
+
+When a copy effect overrides a double-faced permanent, a token copy
+inherits the source’s orientation and the same copied characteristics on
+both faces (CR 707.8a, 707.2). For example, copying Mirrorhall Mimic as
+Stitched Assistant gives the token a Zombie Spirit Stitched Assistant on
+each face. Transforming it counts and fires triggers as usual, without
+applying copy exceptions twice (CR 701.27f–g, 707.9b). Copying the Mimic
+as Cecil, Redeemed Paladin gives both faces mana value zero (CR 202.3b).
+
+The token keeps those values even if the source’s copy effect ends. It has
+no underlying Mimic printing to restore on departure or expose to viewers.
+A single-faced Clone supplies only one face, even when copying a double-faced
+creature (CR 712.7). The match hash distinguishes these cases.
 
 When Zhao, the Moon Slayer has a conqueror counter, Dark Depths enters
 as a Mountain with zero ice counters. Zhao’s separate ability makes it

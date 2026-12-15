@@ -1221,9 +1221,8 @@ pub(super) struct WirePermanentData {
     /// effective values above already apply them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub effects: Vec<ContinuousEffectData>,
-    /// Its timestamp (CR 613.7d/e), the order its static abilities apply in
-    /// among the records; absent while it is `id`, the timestamp it entered
-    /// with (an attachment renews it).
+    /// Static ability order (CR 613.7d/e/f/g). Absent until attachment,
+    /// turning face up or transforming renews the entry timestamp (`id`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timestamp: Option<i32>,
     /// The copy effect that made it a copy; absent for an original.

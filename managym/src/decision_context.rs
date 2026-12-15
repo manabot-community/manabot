@@ -1446,9 +1446,9 @@ impl Game {
             }
             .into();
             view.instruction = if let Some(trigger) = &placement.placing {
-                let Some(description) =
-                    crate::agent::ability_description::pending_trigger_description(self, trigger)
-                else {
+                let mut descriptions =
+                    crate::agent::ability_description::TriggerDescriptions::default();
+                let Some(description) = descriptions.pending(self, trigger) else {
                     return Ok(None);
                 };
                 if choosing_mode {

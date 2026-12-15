@@ -1512,7 +1512,6 @@ impl Game {
                     continue;
                 }
                 let rule = ability.trigger_rule();
-                let mut copies = once.then_some(1);
                 let mut emitted = false;
                 let owner = TriggerOwner {
                     object: source.object,
@@ -1525,6 +1524,22 @@ impl Game {
                     }),
                     entry_filter,
                     remembered: &[],
+                };
+                // CR 603.2d: coverage is shared, but each occurrence has its own cause.
+                let mut counts = None;
+                let mut trigger_count = |member: &TriggerMember| {
+                    if once {
+                        return 1;
+                    }
+                    let counts =
+                        counts.get_or_insert_with(|| self.additional_trigger_counts(source));
+                    let creature_dies = counts.on_creature_dies > 0
+                        && self.creature_dying_causes_trigger(condition, owner, event, member);
+                    1 + counts.for_event(
+                        creature_dies,
+                        is_creature_attacking_event(event),
+                        is_life_gain_by(event, source.controller),
+                    ) + self.additional_enter_times(source, condition, owner, event)
                 };
                 self.collect_occurrences(
                     leaf,
@@ -1556,10 +1571,7 @@ impl Game {
                             event,
                             rule.reads(ContextRead::Remembered),
                         );
-                        // CR 603.2d doubles each occurrence; a once-per-turn limit caps it at one.
-                        let count = *copies.get_or_insert_with(|| {
-                            1 + self.additional_trigger_times(source, condition, owner, event)
-                        });
+                        let count = trigger_count(&member);
                         fired.extend(std::iter::repeat_n(
                             FiredTrigger {
                                 cause,
@@ -2318,9 +2330,9 @@ impl Game {
             && self.trigger_condition_fires(condition, owner, member)
     }
 
-    /// Whether the entry `member` of `event` is one the whole condition
+    /// Whether `member` of `event` is one the whole condition
     /// triggers on by itself.
-    fn entry_causes_trigger(
+    fn batch_member_causes_trigger(
         &self,
         condition: &TriggerCondition,
         owner: TriggerOwner<'_>,
@@ -2342,7 +2354,7 @@ impl Game {
         match leaf {
             TriggerCondition::AnyOf(alternatives) => alternatives
                 .iter()
-                .any(|inner| self.entry_causes_trigger(inner, owner, event, member)),
+                .any(|inner| self.batch_member_causes_trigger(inner, owner, event, member)),
             leaf => self.batch_member_fires(leaf, owner, member),
         }
     }
@@ -2601,21 +2613,6 @@ impl Game {
         }
     }
 
-    /// Extra occurrences of one of `source`'s triggers for `event` (CR 603.2d).
-    fn additional_trigger_times(
-        &self,
-        source: &TriggerSourceSnapshot,
-        condition: &TriggerCondition,
-        owner: TriggerOwner<'_>,
-        event: &GameEvent,
-    ) -> usize {
-        self.additional_trigger_counts(source).for_event(
-            self.is_creature_dying_event(event),
-            is_creature_attacking_event(event),
-            is_life_gain_by(event, source.controller),
-        ) + self.additional_enter_times(source, condition, owner, event)
-    }
-
     /// Extra occurrences for permanents entering the battlefield (CR 603.2d):
     /// one per covering static whose entering scope matches any entry that
     /// caused the trigger, so a "one or more" batch repeats once per static,
@@ -2645,7 +2642,7 @@ impl Game {
                     controller,
                     ..
                 } if *from != Some(ZoneType::Battlefield)
-                    && self.entry_causes_trigger(condition, owner, event, member) =>
+                    && self.batch_member_causes_trigger(condition, owner, event, member) =>
                 {
                     let permanent = self.lookup_current_permanent(*object_id).ok()?;
                     Some((*object_id, permanent, *controller))
@@ -2682,23 +2679,35 @@ impl Game {
         times
     }
 
-    /// Whether `event` is a creature going from the battlefield to a graveyard.
-    fn is_creature_dying_event(&self, event: &GameEvent) -> bool {
+    /// CR 603.2d: a death must cause this occurrence. Death batches already
+    /// bind the matching arrivals, while simultaneous events retain all moves.
+    fn creature_dying_causes_trigger(
+        &self,
+        condition: &TriggerCondition,
+        owner: TriggerOwner<'_>,
+        event: &GameEvent,
+        member: &TriggerMember,
+    ) -> bool {
         let creature = |object| {
             self.object_lki(object)
-                .is_some_and(|lki| lki.battlefield.types.is_creature())
+                .is_some_and(|lki| lki.was_creature())
         };
-        match event {
-            GameEvent::CardMoved {
+        let dies = |movement: &GameEvent| {
+            matches!(movement, GameEvent::CardMoved {
+                departed: Some(object),
                 from: Some(ZoneType::Battlefield),
                 to: ZoneType::Graveyard,
                 ..
-            } => event.departed_object().is_some_and(creature),
-            GameEvent::DeathBatch { deaths } => deaths.iter().any(|death| creature(death.departed)),
-            GameEvent::Simultaneous { events } => events
+            } if creature(*object))
+        };
+        match (event, member) {
+            (GameEvent::DeathBatch { deaths }, TriggerMember::Cards(arrivals)) => deaths
                 .iter()
-                .any(|inner| self.is_creature_dying_event(inner)),
-            _ => false,
+                .any(|death| arrivals.contains(&death.arrival) && creature(death.departed)),
+            (GameEvent::Simultaneous { events }, _) => events.iter().any(|inner| {
+                dies(inner) && self.batch_member_causes_trigger(condition, owner, event, inner)
+            }),
+            _ => dies(event),
         }
     }
 

@@ -17,10 +17,95 @@ use managym::{
 };
 
 use crate::support::game::*;
-use crate::support::inspect::{card_of, counters, now, owned_card, permanent_of, tapped, zone_of};
+use crate::support::inspect::{
+    card_of, counters, now, owned_card, permanent, permanent_of, tapped, zone_of,
+};
 use crate::support::play::{
     bolt, cast, cast_card, cast_clone_as, choose, earthbend_forest, pass_until, resolve_top, settle,
 };
+
+fn enter_targeting_forest(s: &mut Scenario, player: usize, name: &str, forest: PermanentId) {
+    enters_battlefield_with_triggers(s, player, name);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(forest)));
+    settle(s);
+}
+
+fn borrowed_earthbent_forest() -> (Scenario, PermanentId, ObjectId) {
+    let mut s = five_color_setup(&[
+        "Agent of Treachery",
+        "Badgermole Cub",
+        "Lightning Bolt",
+        "Swords to Plowshares",
+    ]);
+    let forest = s.force_permanent_on_battlefield(1, "Forest");
+    let original = card_of(&s, forest);
+    enter_targeting_forest(&mut s, 0, "Agent of Treachery", forest);
+    assert_eq!(permanent(&s, forest).controller, PlayerId(0));
+    enter_targeting_forest(&mut s, 0, "Badgermole Cub", forest);
+    assert_eq!(counters(&s, forest), 1);
+    (s, forest, original)
+}
+
+/// CR 701.66a, 603.7a: "your control" refers to the earthbending player.
+fn assert_borrowed_return(s: &Scenario, original: ObjectId) {
+    let returned = permanent_of(s, original).expect("Forest returned");
+    assert_eq!(s.game().state[card_of(s, returned)].owner, PlayerId(1));
+    assert_eq!(permanent(s, returned).controller, PlayerId(0));
+    assert!(tapped(s, returned));
+    assert!(!s.game().characteristics(returned).is_animated);
+    assert_eq!(counters(s, returned), 0);
+}
+
+#[test]
+fn cr_701_66a_earthbend_returns_borrowed_land_after_death() {
+    let (mut s, forest, original) = borrowed_earthbent_forest();
+    bolt(&mut s, forest);
+    assert_eq!(zone_of(&s, original), Some(ZoneType::Graveyard));
+    settle(&mut s);
+    assert_borrowed_return(&s, original);
+}
+
+#[test]
+fn cr_701_66a_earthbend_returns_borrowed_land_after_exile() {
+    let (mut s, forest, original) = borrowed_earthbent_forest();
+    cast(&mut s, "Swords to Plowshares");
+    assert!(s.choose_target(Target::Permanent(forest)));
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, original), Some(ZoneType::Exile));
+    settle(&mut s);
+    assert_borrowed_return(&s, original);
+}
+
+#[test]
+fn cr_701_66a_earthbend_returns_land_after_owner_retakes_it() {
+    let (mut s, forest, original) = borrowed_earthbent_forest();
+    enter_targeting_forest(&mut s, 1, "Agent of Treachery", forest);
+    assert_eq!(permanent(&s, forest).controller, PlayerId(1));
+    bolt(&mut s, forest);
+    settle(&mut s);
+    assert_borrowed_return(&s, original);
+}
+
+#[test]
+fn cr_701_66a_earthbend_returns_land_only_for_first_resolving_trigger() {
+    let (mut s, forest, original) = borrowed_earthbent_forest();
+    s.advance_to_active_step(1, StepKind::Main);
+    enter_targeting_forest(&mut s, 1, "Agent of Treachery", forest);
+    enter_targeting_forest(&mut s, 1, "Badgermole Cub", forest);
+    s.pass_priority();
+    bolt(&mut s, forest);
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+
+    // CR 603.3b: the nonactive borrower's trigger resolves first.
+    resolve_top(&mut s);
+    assert_borrowed_return(&s, original);
+    let returned = now(&s, original);
+    settle(&mut s);
+    assert_eq!(now(&s, original), returned);
+    assert_borrowed_return(&s, original);
+}
 
 /// CR 603.7c, 700.4: the watcher still fires if the same permanent becomes
 /// a noncreature before it goes from the battlefield to the graveyard.

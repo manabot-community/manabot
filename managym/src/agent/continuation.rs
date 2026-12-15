@@ -6,7 +6,7 @@ use crate::state::permission::{PlayDuration, PlayTerms};
 
 pub use crate::decision_view::{ClauseTarget, ManaOutput, VisibleReference};
 use crate::decision_view::{
-    DecisionProgram, DelayedProgram, OpeningSeat, OpeningStatus, WaitingEvent,
+    DecisionProgram, DelayedProgram, OpeningSeat, OpeningStatus, PendingPrograms, WaitingEvent,
 };
 
 use crate::flow::decision::DecisionKind;
@@ -16,13 +16,16 @@ use crate::state::ability::LibraryEnd;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    agent::{action::AgentError, observation::KEYWORD_COUNT},
+    agent::{
+        action::{Action, AgentError},
+        observation::KEYWORD_COUNT,
+    },
     flow::{
         decision::{Decision, ResolutionRef, SuspendedResolution},
         game::{DivisionParent, Game, PendingChoice},
         payment::{CostComponent, Operation},
         selection_sampling::VisibleObjects,
-        trigger::{DelayedTrigger, DelayedTriggerEvent},
+        trigger::{DelayedTrigger, DelayedTriggerEvent, PendingTrigger},
     },
     state::{
         ability::{
@@ -462,9 +465,11 @@ impl<'a> VisibleObjects<'a> {
             .and_then(|id| game.state.permanents[id].as_ref());
         // A face-down spell is named by its stack entry, and only its
         // controller may look at the card (CR 708.4, 708.5).
-        let spell = game
-            .spell_on_stack(object)
-            .filter(|_| record.is_face_down());
+        let spell = if record.is_face_down() {
+            game.spell_on_stack(object)
+        } else {
+            None
+        };
         VisibleReference {
             object: Some(
                 permanent
@@ -634,7 +639,7 @@ impl Game {
         viewer: PlayerId,
         text: bool,
     ) -> Vec<ContinuationFrame> {
-        self.try_build_continuation_frames(viewer, text)
+        self.try_build_continuation_frames(viewer, text, &self.pending_programs(viewer))
             .expect("valid continuation state")
     }
 
@@ -642,9 +647,14 @@ impl Game {
         &self,
         viewer: PlayerId,
         text: bool,
+        pending: &PendingPrograms,
     ) -> Result<Vec<ContinuationFrame>, AgentError> {
-        let pending = self.pending_programs(viewer);
-        let mut frames = Vec::new();
+        let mut frames = Vec::with_capacity(
+            pending.stack.len()
+                + pending.delayed.len()
+                + pending.offered_triggers.len()
+                + usize::from(!pending.offered_triggers.is_empty()),
+        );
         let mut programs = FramePrograms::default();
         if let Some(seats) = pending.opening {
             frames.extend(
@@ -653,7 +663,13 @@ impl Game {
                     .map(|(seat, facts)| opening_frame(seat, facts)),
             );
         }
-        for (object, program) in self.state.stack_objects.iter().rev().zip(pending.stack) {
+        for (object, program) in self
+            .state
+            .stack_objects
+            .iter()
+            .rev()
+            .zip(pending.stack.iter().cloned())
+        {
             frames.push(self.stack_frame(object, program, &frames, &mut programs));
         }
         if self.action_space().and_then(|s| s.player) == Some(viewer) && !self.is_game_over() {
@@ -663,7 +679,7 @@ impl Game {
             self.state
                 .delayed_triggers
                 .iter()
-                .zip(pending.delayed)
+                .zip(pending.delayed.iter().cloned())
                 .map(|(trigger, waiting)| self.delayed_trigger_frame(trigger, waiting)),
         );
         // Mode is the ordinal, not a raw object identity. An extra turn's
@@ -769,7 +785,7 @@ impl Game {
     pub(crate) fn viewer_pending_triggers(
         &self,
         viewer: PlayerId,
-    ) -> impl Iterator<Item = &crate::flow::trigger::PendingTrigger> {
+    ) -> impl Iterator<Item = &PendingTrigger> {
         self.state
             .trigger_placement
             .iter()
@@ -847,26 +863,24 @@ impl Game {
         Ok(())
     }
 
-    pub(crate) fn trigger_action_frame(
-        &self,
-        action: &super::action::Action,
+    /// CR 603.3b. flush_triggers offers a subsequence of the placement batch.
+    /// Every visible waiting trigger takes a frame, even in a later APNAP group.
+    pub(crate) fn actions_with_trigger_frames<'a>(
+        &'a self,
         viewer: PlayerId,
-    ) -> Option<usize> {
-        let super::action::Action::ChooseTrigger { trigger_id, player } = action else {
-            return None;
-        };
-        if *player != viewer {
-            return None;
-        }
-        let placement = self.state.trigger_placement.as_ref()?;
-        let index = placement
-            .remaining
-            .iter()
-            .filter(|t| self.decision_controller(t.controller) == viewer)
-            .position(|t| t.id == *trigger_id)?;
-        Some(
-            self.state.stack_objects.len() + usize::from(self.pending_choice.is_some()) + 1 + index,
-        )
+        actions: &'a [Action],
+    ) -> impl Iterator<Item = (&'a Action, Option<(&'a PendingTrigger, usize)>)> {
+        let base = self.state.stack_objects.len() + usize::from(self.pending_choice.is_some()) + 1;
+        let mut triggers = self.viewer_pending_triggers(viewer).enumerate();
+        actions.iter().map(move |action| {
+            let trigger = match action {
+                Action::ChooseTrigger { trigger_id, .. } => triggers
+                    .find(|(_, trigger)| trigger.id == *trigger_id)
+                    .map(|(index, trigger)| (trigger, base + index)),
+                _ => None,
+            };
+            (action, trigger)
+        })
     }
 
     fn stack_frame<'a>(
@@ -1158,6 +1172,54 @@ mod tests {
         }
         assert_eq!(frames.last().unwrap().parent, Some(frames.len() - 2));
         assert!(game.continuation_frames(game.next_player(actor)).is_empty());
+    }
+
+    #[test]
+    fn face_down_spell_reference_uses_stack_alias_for_both_viewers() {
+        use crate::{
+            flow::game::CastChoices,
+            state::{card::SpellProfile, player::PlayerConfig},
+        };
+
+        let players = ["a", "b"].map(|name| {
+            PlayerConfig::new(
+                name,
+                [("Grim Haruspex".into(), 20), ("Forest".into(), 20)].into(),
+            )
+        });
+        let mut game = Game::new(Vec::from(players), 23, false);
+        game.keep_opening_hands();
+        let controller = PlayerId(0);
+        let permanent = game
+            .scenario_force_battlefield(controller, "Forest", true)
+            .unwrap();
+        let forest = game.permanent_object(permanent).unwrap();
+        let before = game.visible_reference(forest, controller);
+        game.scenario_clear_hand(controller);
+        game.scenario_force_card_in_hand(controller, "Grim Haruspex")
+            .unwrap();
+        let card = game.state.zones.zone_objects(ZoneType::Hand, controller)[0];
+        let definition = game.state[card].definition_id.0;
+        let (spell, _) = game
+            .announce_spell_on_stack(
+                controller,
+                card,
+                CastChoices {
+                    profile: SpellProfile::FaceDown,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        let alias = game.spell_on_stack(spell).unwrap().id.0 as i32;
+        for viewer in [controller, game.next_player(controller)] {
+            assert_eq!(game.visible_reference(forest, viewer), before);
+            let reference = game.visible_reference(spell, viewer);
+            assert_eq!(reference.object, Some(alias));
+            assert_eq!(
+                reference.definition,
+                (viewer == controller).then_some(definition)
+            );
+        }
     }
 
     #[test]

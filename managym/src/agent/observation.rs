@@ -8,7 +8,7 @@ use crate::state::card::SpellProfile;
 use crate::state::card::{Keyword, Keywords};
 use crate::state::permission::{LeaveStack, PlayKeyword};
 use crate::{
-    agent::ability_description::activated_ability_description,
+    agent::ability_description::{activated_ability_description, TriggerDescriptions},
     agent::action::{Action, ActionSpaceKind, ActionType, AgentError},
     cards::content_pack::default_content_pack,
     flow::{
@@ -18,6 +18,7 @@ use crate::{
         game::Game,
         selection_sampling::VisibleObjects,
         statics::{Characteristics, LibraryTopAccess},
+        trigger::PendingTrigger,
         turn::{PhaseKind, PlayerTurnHistory, StepKind},
     },
     state::{
@@ -754,7 +755,7 @@ pub struct CopyData {
     pub name: String,
     /// Exceptions that are part of its copiable values (CR 707.9b), in the
     /// order they applied: modifications with the copied definition as
-    /// source, the permanent's own timestamp and an `Indefinite` duration.
+    /// source, the copy's acquisition timestamp and an `Indefinite` duration.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub exceptions: Vec<ContinuousEffectData>,
 }
@@ -1655,18 +1656,22 @@ impl Observation {
         }
     }
 
-    fn try_build<'a, I>(
+    fn try_build<'a>(
         game: &Game,
         agent_player: PlayerId,
-        recent_events: I,
+        recent_events: impl IntoIterator<Item = &'a GameEvent>,
         expose_actions: bool,
-    ) -> Result<Self, AgentError>
-    where
-        I: IntoIterator<Item = &'a GameEvent>,
-    {
+    ) -> Result<Self, AgentError> {
         let mut obs = Self::project_full_board(game, agent_player, expose_actions)?;
-        obs.attach_pending(game, agent_player, recent_events)?;
-        obs.decision = Some(Box::new(game.try_decision_holder(agent_player)?));
+        let decision = game.try_decision_holder(agent_player)?;
+        obs.continuation = game.try_build_continuation_frames(agent_player, false, &decision.1)?;
+        obs.decision = Some(Box::new(decision));
+        obs.policy_history = game.policy_history.clone();
+        obs.decision_memory = game.decision_memory[agent_player.0].clone();
+        obs.recent_events = recent_events
+            .into_iter()
+            .flat_map(|event| Self::event_data(game, event, agent_player))
+            .collect();
         Ok(obs)
     }
 
@@ -1743,10 +1748,11 @@ impl Observation {
             .map(|space| ActionSpaceData {
                 action_space_type: space.kind,
                 actions: if expose_actions {
-                    space
-                        .actions
-                        .iter()
-                        .map(|action| Self::action_option(visible, action))
+                    let mut descriptions = TriggerDescriptions::default();
+                    game.actions_with_trigger_frames(agent_player, &space.actions)
+                        .map(|(action, trigger)| {
+                            Self::action_option(visible, action, trigger, &mut descriptions)
+                        })
                         .collect()
                 } else {
                     Vec::new()
@@ -1789,23 +1795,6 @@ impl Observation {
 
         obs.populate_stack_objects(game, Some(agent_player));
         Ok(obs)
-    }
-
-    /// Attach continuation frames and retained viewer history.
-    fn attach_pending<'a>(
-        &mut self,
-        game: &Game,
-        viewer: PlayerId,
-        recent_events: impl IntoIterator<Item = &'a GameEvent>,
-    ) -> Result<(), AgentError> {
-        self.continuation = game.try_build_continuation_frames(viewer, false)?;
-        self.policy_history = game.policy_history.clone();
-        self.decision_memory = game.decision_memory[viewer.0].clone();
-        self.recent_events = recent_events
-            .into_iter()
-            .flat_map(|event| Self::event_data(game, event, viewer))
-            .collect();
-        Ok(())
     }
 
     fn player_data(
@@ -2111,9 +2100,15 @@ impl Observation {
     }
 
     fn populate_stack_objects(&mut self, game: &Game, viewer: Option<PlayerId>) {
+        let mut descriptions = TriggerDescriptions::default();
+        self.stack_objects.reserve(game.state.stack_objects.len());
         for object in game.state.stack_objects.iter().rev() {
-            self.stack_objects
-                .push(Self::stack_object_data(game, object, viewer));
+            self.stack_objects.push(Self::stack_object_data(
+                game,
+                object,
+                viewer,
+                &mut descriptions,
+            ));
         }
     }
 
@@ -2144,6 +2139,7 @@ impl Observation {
         viewer: Option<PlayerId>,
     ) -> PermanentData {
         let face_down = game.state[permanent.object].is_face_down();
+        let entry = Timestamp::entered_at(permanent.id);
         let (object, copy_timestamp) = game.copiable_object_with_timestamp(permanent.object);
         let face = object.definition_id;
         let resolution_counts = |abilities| {
@@ -2486,14 +2482,11 @@ impl Observation {
                     .map(|effect| ContinuousEffectData::observed(game, effect))
                     .collect()
             },
-            timestamp: (permanent.timestamp != Timestamp::entered_at(permanent.id))
-                .then_some(permanent.timestamp.0 as i32),
+            timestamp: (permanent.timestamp != entry).then_some(permanent.timestamp.0 as i32),
             copy: (viewer.is_some() || !face_down)
                 .then(|| object.copy())
                 .flatten()
-                .map(|copy| {
-                    CopyData::new(copy, copy_timestamp.unwrap_or(permanent.timestamp).0 as i32)
-                }),
+                .map(|copy| CopyData::new(copy, copy_timestamp.unwrap_or(entry).0 as i32)),
             object_id: Some(game.observed_object_id(permanent.object).0 as i32),
             owner_id: game.state.players[game.state[permanent.object].owner.0]
                 .id
@@ -2596,10 +2589,11 @@ impl Observation {
         }
     }
 
-    fn stack_object_data(
+    fn stack_object_data<'a>(
         game: &Game,
-        stack_object: &StackObject,
+        stack_object: &'a StackObject,
         viewer: Option<PlayerId>,
+        descriptions: &mut TriggerDescriptions<'a>,
     ) -> StackObjectData {
         let source = stack_object.source_object();
         let shown_source = source.is_some()
@@ -2688,8 +2682,7 @@ impl Observation {
                         Some(super::ability_description::effects_description(&a.effects))
                     }
                     StackObject::TriggeredAbility(a) => {
-                        let mut text =
-                            super::ability_description::stacked_trigger_description(game, a);
+                        let mut text = descriptions.stacked(game, a);
                         if let Some(event) = a
                             .context
                             .and_then(|target| game.trigger_event_label(target, viewer))
@@ -3159,7 +3152,13 @@ impl Observation {
         }
     }
 
-    fn action_option(visible: &VisibleObjects<'_>, action: &Action) -> ActionOption {
+    fn action_option<'a>(
+        visible: &VisibleObjects<'a>,
+        action: &Action,
+        trigger: Option<(&'a PendingTrigger, usize)>,
+        descriptions: &mut TriggerDescriptions<'a>,
+    ) -> ActionOption {
+        let (trigger, frame) = trigger.unzip();
         let game = visible.game;
         let (name_index, name_definition, name_group, name_group_artifact_only) = match (
             action,
@@ -3217,8 +3216,8 @@ impl Observation {
             route_mana_value,
             quota_type,
             play_route,
-            description: game.action_description(action),
-            continuation_index: game.trigger_action_frame(action, visible.viewer),
+            description: game.action_description_with_trigger(action, trigger, descriptions),
+            continuation_index: frame.filter(|_| action.player() == visible.viewer),
             action_type: action.action_type(),
             pays_directly: matches!(action, Action::WaterbendTap { .. }),
             is_mana_ability: match action {
@@ -3241,7 +3240,7 @@ impl Observation {
                 }
                 _ => None,
             },
-            focus: Self::routed_focus(visible, action, route)
+            focus: Self::routed_focus(visible, action, route, trigger)
                 .into_iter()
                 .map(|id| id.0 as i32)
                 .collect(),
@@ -3263,7 +3262,12 @@ impl Observation {
         visible: &VisibleObjects<'_>,
         action: &Action,
     ) -> SmallVec<[PublicId; 2]> {
-        Self::routed_focus(visible, action, visible.game.resolved_play_route(action))
+        Self::routed_focus(
+            visible,
+            action,
+            visible.game.resolved_play_route(action),
+            visible.game.action_trigger(action),
+        )
     }
 
     /// [`Self::action_focus`] with `route`, the action's resolved play route.
@@ -3271,15 +3275,12 @@ impl Observation {
         visible: &VisibleObjects<'_>,
         action: &Action,
         route: Option<PlayRoute>,
+        trigger: Option<&PendingTrigger>,
     ) -> SmallVec<[PublicId; 2]> {
         let game = visible.game;
         match action {
             Action::PayLifeToAddMana { .. } => SmallVec::new(),
-            Action::ChooseTrigger { trigger_id, .. } => game
-                .state
-                .trigger_placement
-                .as_ref()
-                .and_then(|p| p.remaining.iter().find(|t| t.id == *trigger_id))
+            Action::ChooseTrigger { .. } => trigger
                 .and_then(|t| t.source_ref())
                 .and_then(|object| visible.reference(object).object)
                 .map(|id| smallvec![PublicId(id as u32)])
