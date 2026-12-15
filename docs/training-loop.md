@@ -581,45 +581,70 @@ and `managym.replay` reproduce the failure cold after hot handles are closed.
 ## Search Expert Iteration (ExIt)
 
 `search_exit(settings, run, updates=..., max_training_seconds=...)` learns from
-closed-deck games played by the current policy. Its internal `SearchExit`
-settings wrap the base `SelfPlay` recipe, a `SearchTeacher`, a root sampling
-rate (`search_probability`), and `SearchTargetLearning`:
+closed-deck games played by the current policy. `SearchExit` wraps a base
+`SelfPlay` recipe, a `SearchTeacher`, a root sampling rate
+(`search_probability`), `SearchTargetLearning`, and an optional
+`AuxDistillation` buffer that folds retained search targets into interleaved RL
+steps:
 
 ```python
-from manabot.training.loops.search_exit import SearchExit, SearchTeacher, search_exit
+from manabot.training.loops.search_exit import (
+    AuxDistillation,
+    SearchExit,
+    SearchTeacher,
+    search_exit,
+)
 from manabot.training.updates.search_target import SearchTargetLearning
 
 settings = SearchExit(
     self_play=base,  # closed-deck SelfPlay with manual mana payment
     teacher=SearchTeacher(
         worlds=16,              # worlds per retained offer (or set rollouts=... instead)
-        depth=48,               # rollout ply cap
-        turn_horizon=1,         # cut each root's rollouts at root turn + 1 (end of turn)
+        depth=96,               # safety ply cap (default 96) so turn_horizon binds
+        turn_horizon=2,         # cut each root's rollouts at root turn + 2 (default 2)
         gate="no_mana_payment", # SEARCH_GATES key; skip mana-payment decisions pre-determinization
         prior_floor=0.01,
         alpha=0.02,
         beta=0.05,
     ),
     search_probability=0.5,
-    target_learning=SearchTargetLearning(target_beta=0.1),
+    target_learning=SearchTargetLearning(
+        target_beta=0.05,       # mirror-descent temperature (default 0.05)
+        target_shaping="mirror",# "mirror" (default) or "argmax" (beta -> 0 limit)
+        min_q_gain=0.02,        # reproducible-override gate threshold (None disables)
+        value_coef=0.5,         # critic weight in both pure and hybrid ExIt (default 0.5)
+        freeze_trunk=False,     # True freezes shared trunk during ExIt distillation
+    ),
     search_streams=64,
     batch_roots=2048,
-    hybrid_rl_steps=1,          # 0 for pure ExIt; k > 0 interleaves k self-play RL updates
+    hybrid_rl_steps=16,         # 0 for pure ExIt; k > 0 runs k RL updates per search generation
+    aux_distillation=AuxDistillation(
+        weight=0.25,            # scales grad L_ExIt inside each RL Adam step
+        capacity=4096,          # bounded FIFO of retained roots (default 4096)
+        max_age_updates=32,     # evict buffered roots older than this many updates
+    ),
 )
 final_checkpoint = search_exit(settings, run, updates=10_000, max_training_seconds=9000.0)
 ```
 
-Each generation collects completed-game search targets, updates the shared Adam
-and EMA state, logs `exit/*`, `labels/*`, `throughput/*`, and `time/*` metrics,
-and publishes checkpoints on the configured cadence. Pure and hybrid ExIt
-support both `card_frames` layouts and the `transformer`, `gru`, and
-`separate-gru` encoders. Collection caches printed card-rule embeddings
-while weights are fixed and closes that cache before the optimizer steps.
-Each target retains the chooser's policy row. The learner prepares these rows
-with gradients enabled and splits minibatches across its row, node, and edge
-budgets, accumulating gradients for a single optimizer step per minibatch.
-The [experiment fixture](../experiments/search_exit.py) runs the search probe
-on two small decks. Reproduce the original warm-start study with its writing revision.
+`search_exit` returns the path to the published final checkpoint, saves
+recovery state after each update, and logs `exit/*`, `labels/*`,
+`throughput/*`, and `time/*` metrics on search generations (plus `aux_buffer/*`
+on RL updates when `aux_distillation` is enabled). Without `aux_distillation`,
+each search generation updates the shared Adam and EMA state directly; with
+`aux_distillation`, search generations refill the target buffer without stepping
+Adam, and the following `hybrid_rl_steps` RL updates consume buffered targets in
+their own Adam steps.
+
+Pure, hybrid, and auxiliary ExIt support both `card_frames` layouts and the
+`transformer`, `gru`, and `separate-gru` encoders. Collection caches printed
+card-rule embeddings while weights are fixed and closes that cache before the
+optimizer steps. Each target retains the chooser's policy row. The learner
+prepares these rows with gradients enabled and splits minibatches across its
+row, node, and edge budgets, accumulating gradients for a single optimizer step
+per minibatch. The [experiment fixture](../experiments/search_exit.py) runs the
+search probe on two small decks. Reproduce earlier studies from their writing
+revisions.
 
 ### Closed-deck target generation
 
@@ -634,68 +659,160 @@ sampled roots.
 
 Set either `worlds` (per retained offer) or `rollouts` (a total divided across
 retained offers, rounded up). ExIt draws at least two worlds for split-half
-cross-fitting. The teacher receives the opponent's submitted decklist for
-determinization. Hands and library order remain hidden. Both student and
-rollout observations use closed decklists with `mana_payment="manual"`.
+cross-fitting. Live games use closed decklists with `mana_payment=("manual", "manual")`;
+rollouts default to `rollout_mana_payment="auto"` (override to `"manual"` or
+`None` to keep manual payment in rollouts).
+
+Closed-deck determinization never reads the opponent's true hidden decklist:
+
+- On a training deck roster (`deck_source` set), native determinization reads
+  only the viewer's own roster entry and the viewer's `known_decklist`
+  (publicly revealed opponent cards). It computes the Bayes posterior over the
+  vector environment's `RootRoster` using the roster's exact conditional
+  opponent prior (`distinct` pairs, groups, `group_weights`, `same_group_prob`)
+  and the hypergeometric draw likelihood
+  `Σ log C(d_c, k_c) − log C(N, K)` (normalizing for unequal deck sizes,
+  treating revealed cards as random draws).
+- Each world draws an opponent deck from that posterior and deals the hidden
+  opponent hand and library via `hypothesize_decklist`, grouping duplicate deck
+  draws, dropping infeasible hypotheses, and retrying exhausted deals up to
+  four times.
+- On a fixed match without a roster (`deck_source=None`), the matchup is public,
+  so the posterior is a point mass on the configured opponent deck while hands
+  and library order remain hidden.
 
 All selected roots in a wave are scored in one batched `rollout_values` call up
-to `teacher.depth` plies. When `teacher.turn_horizon` is set, each root carries
-its own absolute cutoff `bucket.turn_number + teacher.turn_horizon` so mixed-turn
-roots in the same wave stop at their own turn boundary, sign-flipping leaf critic
-estimates whenever the frontier actor differs from the root viewer and scoring
-terminal leaves directly in `{-1, 0, +1}`.
+to `teacher.depth` plies (default `96` as a safety cap). `teacher.turn_horizon`
+defaults to `2` so each root carries its own absolute cutoff
+`bucket.turn_number + teacher.turn_horizon`, letting rollouts see the
+opponent's reply and stopping mixed-turn roots in the same wave at their own
+turn boundary. Leaf critic estimates are sign-flipped whenever the frontier
+actor differs from the root viewer, and terminal leaves score directly in
+`{-1, 0, +1}`. `exit/depth_capped_fraction` reports the share of rollouts
+stopped by `teacher.depth` rather than the turn limit or a terminal state.
 
 The live game plays an action sampled from the regularized search policy at
-`teacher.beta`. Unselected, gate-skipped, and failed-determinization decisions
-play their raw-policy sample. Each successful search stores the observation,
-prior, retained offer indices, and per-world scores. Once retained and pending
-roots reach `batch_roots`, the collector stops starting games and finishes live
-games through their final decision. Before the quota, a stream starts another
-game only when its completed game contributed labels. With `batch_roots=None`,
-the collector runs just the initial cohort.
-`exit/search_fallbacks` counts unsuccessful determinizations, prefix-overflow
-counters track truncated root and rollout action offers, and the base recipe's
-`GameErrorPolicy` handles game failures.
+`teacher.alpha` and `teacher.beta`. Unselected, gate-skipped, and
+failed-determinization decisions (including roots where no roster deck matches
+the observed reveals or all sampled deals are infeasible) play their raw-policy
+sample. Each successful search stores the observation, prior, retained offer
+indices, and per-world scores. Once retained and pending roots reach
+`batch_roots`, the collector stops starting games and finishes live games
+through their final decision. Before the quota, a stream starts another game
+only when its completed game contributed labels. With `batch_roots=None`, the
+collector runs just the initial cohort. `exit/search_fallbacks` counts
+unsuccessful determinizations, prefix-overflow counters track truncated root and
+rollout action offers, and the base recipe's `GameErrorPolicy` handles game
+failures.
 
-### Loss, cross-fitting, unsearched anchors, and hybrid interleaving
+### Disagreement gating, loss, critic supervision, and anchors
 
-Before each generation's Adam steps, `update_search_target_iteration` derives
-the policy target at `target_beta` and `target_alpha` (default `0.0`, pure
-mirror descent without the acting policy's uniform magnet) from the stored
-scores. It redistributes the searched actions' prior mass and preserves the
-other legal actions' probabilities. The policy loss combines masked
-cross-entropy, a log-partition penalty, and an optional reverse KL toward the
-action-type-uniform distribution (`tau`) on searched rows.
+Before distillation or buffering, searched roots pass through a disagreement
+gate controlled by `SearchTargetLearning.min_q_gain` (default `0.02`; set `None`
+to disable):
 
-Uncontested (`prior.max() >= 0.98` or fewer than two retained offers) and
-gate-skipped multi-action live decisions skip search rollouts but are
-subsampled from completed games into each ExIt batch up to
-`round(unsearched_anchor_ratio * len(targets))` (default `1.0`) as
-`AnchorTarget` rows with `policy_target = prior` and zero `tau` pull, keeping
-unsearched decisions such as land drops from drifting.
+- A root is **retained** only when it is a reproducible override whose
+  cross-fitted top-action gain exceeds `min_q_gain`: both split world halves
+  pick the same non-prior top action, and the symmetrized cross-fitted gain
+  over the prior's top action exceeds `min_q_gain`. The gate and
+  `labels/held_out_top_q_gain` share this exact per-target calculation.
+- Agreed roots (where search picks the prior's top action) and non-reproducible
+  or low-gain overrides are **gated**. In synchronous ExIt, gated roots become
+  self-KL `AnchorTarget` rows (`policy_target = prior`, zero `tau` pull)
+  alongside subsampled unsearched anchors.
+- `exit/disagreement_retained`, `exit/disagreement_gated`, and
+  `exit/disagreement_rate` record the partition. If zero roots pass the gate,
+  synchronous `search_exit_step` skips optimizer and EMA steps cleanly and logs
+  counts and timings.
 
-For the critic, `outcome_blend` defaults to `1.0` (terminal completed-game
-outcomes on both searched and anchor rows) so shallow search estimates do not
-self-bootstrap critic drift; setting `outcome_blend < 1.0` blends in the
-split-half cross-fitted search value on searched rows. The outcome reflects the
-search-mixed acting policy.
+For retained roots, `target_shaping` controls how per-world scores map to a
+policy target while preserving unsearched legal actions' prior probabilities:
+
+- `"mirror"` (default): redistributes the searched actions' prior mass via
+  mirror descent at `target_beta` (default `0.05`) and `target_alpha` (default
+  `0.0`, pure mirror descent without the acting policy's uniform magnet).
+- `"argmax"`: places the searched actions' prior mass on the top-Q action (the
+  `target_beta -> 0` limit).
+
+The policy loss combines masked cross-entropy, a log-partition penalty
+(`logit_z_loss`), and an optional reverse KL toward the action-type-uniform
+distribution (`tau`) on retained searched rows. Uncontested
+(`prior.max() >= 0.98` or fewer than two retained offers) and gate-skipped
+multi-action live decisions are subsampled from completed games into synchronous
+ExIt batches via `unsearched_anchor_ratio` (default `1.0`) as `AnchorTarget`
+rows with `policy_target = prior` and zero `tau` pull, keeping unsearched
+decisions such as land drops from drifting.
+
+For the critic, `value_coef` defaults to `0.5` in both pure and hybrid ExIt.
+`outcome_blend` defaults to `1.0` (terminal completed-game outcomes on both
+searched and anchor rows) so shallow search estimates do not self-bootstrap
+critic drift; setting `outcome_blend < 1.0` blends in the split-half
+cross-fitted search value on retained rows. The outcome reflects the
+search-mixed acting policy. Set `freeze_trunk=True` to freeze the shared trunk
+during ExIt distillation; pairing `freeze_trunk=True` with `value_coef=0.0`
+updates only the actor head, leaving trunk weights, critic head weights, and
+`V(s)` bitwise unchanged while lowering policy cross-entropy.
 
 Label quality is evaluated by `held_out_q_gain` over disjoint `fit` and `judge`
 world blocks (`(search_policy(fit) - p_raw) @ judge.mean(0)`). Both policies
 are conditioned on the retained offers, and the fitted policy uses
-`target_beta`. During training, `search_target_quality`
-reports symmetrized split-half `labels/held_out_q_gain` and
-`labels/held_out_top_q_gain`, paired top-two gap standard error (median and
-mean), split-half agreement, reproducible overrides, and discarded prior mass
-(`1 - prior[actions].sum()`). If a generation retains zero targets,
-`search_exit_step` skips learning, EMA, and label-quality computation and logs
-counts and timings only.
+`target_beta`. During training, `search_target_quality` reports symmetrized
+split-half `labels/held_out_q_gain` and `labels/held_out_top_q_gain`, paired
+top-two gap standard error (median and mean), split-half agreement, reproducible
+overrides, and discarded prior mass (`1 - prior[actions].sum()`).
 
-With `hybrid_rl_steps=k > 0`, each search generation alternates with `k`
-canonical self-play updates on the same Adam. Only the RL updates train the
-critic head. If ExIt takes the first optimizer step, it ramps the learning rate
-over `ceil(warmup_transitions / minibatch_rows)` minibatches, bounded by the generation's minibatches.
-Subsequent hybrid steps share the warmed optimizer.
+### Hybrid interleaving and auxiliary distillation
+
+`hybrid_rl_steps` is the single cadence clock for mixing search and RL:
+
+- `hybrid_rl_steps=0` runs pure synchronous ExIt.
+- `hybrid_rl_steps=k > 0` runs one search generation every `k + 1` updates
+  (`(update - 1) % (1 + k) == 0`), alternating with `k` canonical self-play RL
+  updates on the same Adam optimizer.
+
+In **synchronous hybrid mode** (`aux_distillation=None`), the search generation
+takes its own Adam steps (supervising policy and, when `value_coef > 0`, the
+critic) and updates EMA. If ExIt takes the first optimizer step, it ramps the
+learning rate over `ceil(warmup_transitions / minibatch_rows)` minibatches,
+bounded by the generation's minibatches; subsequent RL steps share the warmed
+optimizer.
+
+In **auxiliary distillation mode** (`aux_distillation=AuxDistillation(...)`,
+which requires `hybrid_rl_steps > 0`), search generations do not step Adam or
+EMA. Instead, each search update collects targets, applies the disagreement
+gate, and pushes retained roots into a single-threaded bounded FIFO
+`SearchTargetBuffer` (`capacity` retained roots, default `4096`; entries older
+than `max_age_updates` updates are evicted). Adam warmup remains on the first RL
+optimizer step.
+
+On each subsequent RL update, every logical minibatch samples retained roots
+from the buffer, accumulates the RL chunks and then the auxiliary ExIt chunks
+into the same gradient buffer, and takes one Adam step on
+`∇L_RL + aux_distillation.weight * ∇L_ExIt`:
+
+- Auxiliary mirror targets are built from the **current detached policy**
+  (`π_now · exp(Q / target_beta)` on the scored actions, or `"argmax"`) rather
+  than the stale collection-time prior. Because gated and unsearched roots carry
+  zero policy gradient against `π_now`, the buffer stores retained roots only
+  (no anchor rows and no stale self-KL pull).
+- `target_learning.freeze_trunk` applies only to the auxiliary chunks; the RL
+  chunks in the same minibatch still train the full network.
+- If the buffer is empty (before the first retained generation lands, after a
+  resume, or when all entries have expired), the RL update runs pure
+  damped-policy RL with zero overhead and logs `aux_buffer/size=0`. Non-finite
+  auxiliary losses or gradients clear accumulated gradients without stepping
+  Adam through the same `NumericalError` path.
+- Because `k = hybrid_rl_steps` RL updates amortize each search generation,
+  search's share of active wall time is
+  `gen_seconds / (gen_seconds + k * rl_update_seconds)`.
+
+**Resume in auxiliary mode:** `SearchTargetBuffer` is not serialized into
+`HostContinuation`. Resuming preserves the update counter and the
+`(update - 1) % (1 + hybrid_rl_steps) == 0` search schedule, running pure RL
+with an empty buffer until the next scheduled search generation refills it.
+Resume is therefore approximate rather than bitwise-identical across a save
+boundary. `search_exit_sha256` hashes `SearchTeacher`, `SearchTargetLearning`,
+and `AuxDistillation` settings and rejects mismatched configs on resume.
 
 ### Active-time stopping, fallbacks and accounting
 
