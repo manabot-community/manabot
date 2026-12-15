@@ -2154,7 +2154,6 @@ fn mana_sacrifice_cost_commits_before_counting_output() {
                 amount,
                 chosen_color: true,
                 restriction: None,
-                creature_purposes: Vec::new(),
             }
         } else {
             Effect::AddMana {

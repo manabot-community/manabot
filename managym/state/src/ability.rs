@@ -5639,11 +5639,7 @@ pub enum Effect {
         /// Use the color chosen on entry; otherwise its controller picks the color now.
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         chosen_color: bool,
-        /// Allowed uses of this mana, bound to its source's chosen creature type.
-        #[serde(skip_serializing_if = "Vec::is_empty")]
-        creature_purposes: Vec<crate::mana::CreatureManaPurpose>,
-        /// A fixed spend restriction on this mana (CR 106.6): "Spend this
-        /// mana only to cast Elf spells and activate abilities of Elf sources".
+        /// CR 106.6 spending restriction. ChosenSubtype binds to the source's entry choice.
         #[serde(skip_serializing_if = "Option::is_none")]
         restriction: Option<crate::mana::ManaRestriction>,
         /// Additional effect when this mana is spent (CR 106.6).
@@ -7173,11 +7169,14 @@ impl Effect {
             }
             Self::AddOneColorManaValue {
                 chosen_color,
-                creature_purposes,
+                restriction,
                 ..
             } => {
-                (*chosen_color || !creature_purposes.is_empty())
-                    && read == ContextRead::SourceRecordedState
+                read == ContextRead::SourceRecordedState
+                    && (*chosen_color
+                        || restriction
+                            .as_ref()
+                            .is_some_and(crate::mana::ManaRestriction::reads_chosen_subtype))
             }
             Self::TargetClause { requirement, .. } => requirement.reads(read),
             Self::OptionalPayment { cost, .. } => cost.reads(read),

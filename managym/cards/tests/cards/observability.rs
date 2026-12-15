@@ -73,7 +73,7 @@ use managym::{
             StaticRestriction, StaticScope, StaticTriggeredGrant, StaticTypeGrant,
             TriggeredManaAbility, TriggeredManaOutput,
         },
-        mana::{Mana, ManaCost, ManaSpending},
+        mana::{Mana, ManaCost, ManaRestriction, ManaSpending, SpendPredicate},
         payment::How,
         permanent::Permanent,
         player::Player,
@@ -1611,8 +1611,12 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::AddOneColorManaValue {
             spend_effect: None,
             chosen_color: false,
-            restriction: None,
-            creature_purposes: vec![],
+            restriction: Some(ManaRestriction::only_predicates(
+                [SpendPredicate::Spell(
+                    CardPredicate::default().with_source(SourceRelation::ChosenSubtype),
+                )]
+                .into(),
+            )),
             amount: ObjectSelector::each_you_control(CardPredicate::default()).property(
                 ObjectProperty::Subtypes(SubtypeCategory::Creature),
                 Aggregate::MostCommon,
@@ -3012,6 +3016,12 @@ fn every_effect_variant_reaches_the_learning_tokens() {
     let mut missing = BTreeSet::new();
     for effect in witnesses {
         let tokens = definition_tokens_unchecked(&spell(vec![effect.clone()]), pack).unwrap();
+        if matches!(effect, Effect::AddOneColorManaValue { .. }) {
+            assert!(tokens.contains(&(
+                TokenKind::Variant as u16,
+                name_value("SourceRelation::ChosenSubtype")
+            )));
+        }
         let name = effect_token(&effect);
         let expected = (TokenKind::Variant as u16, name_value(name));
         assert!(tokens.contains(&expected), "{effect:?}");
