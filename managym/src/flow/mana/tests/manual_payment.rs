@@ -1140,6 +1140,7 @@ fn mana_triggers_keep_battlefield_order_and_read_delayed_bonuses_at_production()
         frequency: DelayedFrequency::Once,
         expiry: DelayedExpiry::Never,
         x: 0,
+        source_transforms: None,
     });
     assert!(Arc::ptr_eq(&board, &game.layer_board()));
     assert_eq!(bonuses(&game), [(first, Some(0)), (land_object, None)]);

@@ -193,4 +193,22 @@ mod tests {
             vec![0, 1, 2, 3, 4, 5, 6, 7, 18, 19]
         );
     }
+
+    #[test]
+    fn the_opponents_look_shifts_with_the_library_and_forgets_on_shuffle() {
+        let mut knowledge = LibraryKnowledge::default();
+        knowledge.remember_opponent([(0, CardDefId(7))]);
+        knowledge.insert_top(None, Some(CardDefId(2)));
+        assert_eq!(
+            knowledge.opponent.as_deref(),
+            Some(&BTreeMap::from([(1, CardDefId(7))]))
+        );
+        knowledge.move_position(1, 5);
+        assert_eq!(
+            knowledge.opponent.as_deref(),
+            Some(&BTreeMap::from([(5, CardDefId(7))]))
+        );
+        knowledge.forget_order();
+        assert!(knowledge.is_empty());
+    }
 }

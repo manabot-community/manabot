@@ -61,6 +61,7 @@ fn ordinary_casts_check_for_crime_listeners_including_delayed_triggers() {
         remembered: vec![],
         departed: None,
         x: 0,
+        source_transforms: None,
     });
     game.emit_announcement_targets(&targets, Target::StackSpell(source), player);
     assert!(matches!(
@@ -162,6 +163,7 @@ fn coarse_filter_admits_trigger_occurrences() {
                 remembered: vec![],
                 departed: None,
                 x: 0,
+                source_transforms: None,
             });
         }
         let waiting = game.state.pending_triggers.len();
