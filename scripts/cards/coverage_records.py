@@ -30,6 +30,7 @@ else:
     )
 
 TARGET_FIELDS = ("list", "kind", "label")
+BATCH_FIELDS = ("oracle_id", "slice", "blocked_on", "name")
 MEMBER_FIELDS = ("oracle_id", "copies", "name")
 SET_KINDS = {"off-standard", "standard"}
 TARGET_KINDS = SET_KINDS | {"cube", "arena"}
@@ -129,6 +130,31 @@ def oracle_id(value: str, path: Path) -> str:
     except ValueError:
         pass
     raise ValueError(f"{path}: invalid Oracle ID {value!r}")
+
+
+@dataclass(frozen=True)
+class BatchCard:
+    oracle_id: str
+    slice: str
+    blocked_on: str
+    name: str
+
+
+def read_batch(path: Path) -> tuple[BatchCard, ...]:
+    cards = {}
+    for row in read_tsv(path, BATCH_FIELDS):
+        oid = oracle_id(row["oracle_id"], path)
+        if oid in cards:
+            raise ValueError(f"{path}: duplicate Oracle ID {oid}")
+        card = BatchCard(
+            oid, row["slice"].strip(), row["blocked_on"].strip(), row["name"].strip()
+        )
+        if not (card.slice and card.blocked_on and card.name):
+            raise ValueError(f"{path}: blank batch field for {oid}")
+        cards[oid] = card
+    if not cards:
+        raise ValueError(f"{path}: empty batch")
+    return tuple(cards.values())
 
 
 def read_members(path: Path) -> dict[str, str]:
