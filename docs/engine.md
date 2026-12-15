@@ -3522,9 +3522,49 @@ order (CR 613.7a/e). A grant from a source older than its host likewise
 stays ahead of the host's printed abilities. If the host becomes a copy,
 the copy timestamp applies only to the abilities acquired by copying.
 
-`Game::attach` currently handles timestamp renewal. Face changes and
-transforms (CR 613.7f/g) still need equivalent support. After an
-attachment moves, an entry keyword counter still uses its entry timestamp.
+Turning a manifested permanent face up (CR 613.7f) and transforming a
+double-faced permanent by instruction or day/night change (CR 613.7g) renew
+`Permanent.timestamp` through `Game::renew_permanent_timestamp`, the same
+renewal path used by attachment (`Game::attach`, CR 613.7e). Renewing the
+timestamp moves the permanent's printed, copied, and granted static abilities
+after earlier continuous effects while preserving their acquisition order
+(CR 613.7a).
+
+For example, if Ember Island Production creates a 4/4 nonlegendary Hero token
+copy of Cecil, Dark Knight and the token later transforms into Cecil, Redeemed
+Paladin, the token's timestamp advances past its entry ID while its entry copy
+exceptions keep the entry timestamp:
+
+```python
+token = next(
+    p for p in obs.agent_permanents
+    if p.is_token and p.characteristics.name == "Cecil, Redeemed Paladin"
+)
+assert token.timestamp is not None and token.timestamp > token.id
+assert token.copy is not None and token.copy.exceptions
+assert all(exc.timestamp == token.id for exc in token.copy.exceptions)
+```
+
+- **Observation timestamps:** `Permanent.timestamp` is `None` (omitted in
+  Observation JSON) while it still equals `Permanent.id`, and holds the
+  renewed integer once attachment, turning face up, or transforming updates it.
+- **Entry keyword counters (CR 613.7c):** An entry keyword counter keeps its
+  entry timestamp `Permanent.id` across attachment, turning face up, and
+  transforming. `Permanent.keyword_counter_timestamps` records only counters
+  placed after entry; any present keyword counter kind absent from that map
+  was acquired at `Permanent.id`, even when `Permanent.timestamp` is renewed.
+- **Copy exception timestamps:** Entry copy exceptions in
+  `Permanent.copy.exceptions` report `Permanent.id` (matching
+  `Game::characteristics`), while a later layer-1 copy effect's exceptions
+  report that copy effect's timestamp.
+- **Unchanged and deferred cases:** Entering transformed (such as Fearful
+  Villager at night, CR 712.11a) and blocked or illegal transforms (such as an
+  instant or sorcery back face under CR 701.27e, or a transform instruction on
+  a daybound permanent) leave `Permanent.timestamp` unchanged. Turning a
+  battlefield permanent face down (the other half of CR 613.7f) has no engine
+  path yet and must call `Game::renew_permanent_timestamp` when an effect adds
+  one. Simultaneous day/night transforms take sequential timestamps in
+  transform order (active-player ordering under CR 613.7m is not yet modeled).
 
 ### Activated abilities in the policy graph
 
