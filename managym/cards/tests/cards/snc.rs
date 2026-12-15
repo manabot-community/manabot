@@ -601,3 +601,24 @@ mod triomes {
         shared::triomes_become_mountains_under_magus_of_the_moon(&LANDS);
     }
 }
+
+/// The shield counter absorbs the first damage (removed instead); the second
+/// Bolt kills the Duelist (CR 122.1c).
+#[test]
+fn disciplined_duelist_shield_absorbs_one_bolt_then_dies_to_the_next() {
+    use crate::support::{
+        inspect::{counters_of, permanent},
+        play::bolt,
+    };
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_setup(&["Disciplined Duelist", "Lightning Bolt"]);
+    cast(&mut s, "Disciplined Duelist");
+    settle(&mut s);
+    let duelist = s.battlefield_permanents_named(0, "Disciplined Duelist")[0];
+    bolt(&mut s, duelist);
+    assert_eq!(counters_of(&s, duelist, CounterKind::Shield), 0);
+    assert_eq!(permanent(&s, duelist).damage, 0);
+    bolt(&mut s, duelist);
+    assert!(s.battlefield_permanents_named(0, "Disciplined Duelist").is_empty());
+}

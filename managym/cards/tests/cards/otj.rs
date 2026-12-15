@@ -1417,3 +1417,29 @@ fn goldvein_hydra_dies_into_tapped_treasures_equal_to_its_power() {
     assert_eq!(treasures.len(), 3);
     assert!(treasures.iter().all(|t| tapped(&s, *t)));
 }
+
+/// Goldvein Hydra's death trigger reads its last-known power, buffs included.
+#[test]
+fn goldvein_hydra_counts_its_buffed_last_known_power() {
+    use crate::support::{
+        game::{five_color_setup, set_counters, until_end_of_turn},
+        inspect::card_of,
+        play::move_and_settle,
+    };
+    use managym::state::{effect::Modification, permanent::CounterKind, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Goldvein Hydra"]);
+    let hydra = s.force_permanent_on_battlefield(0, "Goldvein Hydra");
+    set_counters(&mut s, hydra, CounterKind::PlusOnePlusOne, 2);
+    until_end_of_turn(
+        &mut s,
+        hydra,
+        Modification::ModifyPt {
+            power: 2,
+            toughness: 2,
+        },
+    );
+    let card = card_of(&s, hydra);
+    move_and_settle(&mut s, card, ZoneType::Graveyard);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 4);
+}

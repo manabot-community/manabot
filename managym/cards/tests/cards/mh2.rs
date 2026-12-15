@@ -1670,3 +1670,26 @@ fn general_ferrous_rokiric_makes_a_golem_per_multicolored_spell() {
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Golem Token").len(), 1);
 }
+
+/// Hexproof from monocolored: a monocolored spell cannot target General Ferrous
+/// Rokiric, a multicolored one can (CR 702.11d).
+#[test]
+fn general_ferrous_rokiric_is_hexproof_from_monocolored_sources_only() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::offered_targets,
+        play::cast,
+    };
+    use managym::state::game_object::Target;
+
+    for (spell, targetable) in [("Lightning Bolt", false), ("Terminate", true)] {
+        let mut s = five_color_setup(&["General Ferrous Rokiric", spell]);
+        let general = s.force_permanent_on_battlefield(1, "General Ferrous Rokiric");
+        cast(&mut s, spell);
+        assert_eq!(
+            offered_targets(&s).contains(&Target::Permanent(general)),
+            targetable,
+            "{spell}"
+        );
+    }
+}
