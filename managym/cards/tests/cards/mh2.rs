@@ -1695,6 +1695,14 @@ fn savor_with_manufactors(manufactors: usize) -> (usize, usize, usize, usize) {
 }
 
 fn savor_with_setup(manufactors: usize, extra: &[&str]) -> (usize, usize, usize, usize) {
+    savor_with_order_pick(manufactors, extra, 0)
+}
+
+fn savor_with_order_pick(
+    manufactors: usize,
+    extra: &[&str],
+    pick: usize,
+) -> (usize, usize, usize, usize) {
     use crate::support::{
         game::five_color_setup,
         play::{cast, settle},
@@ -1727,7 +1735,7 @@ fn savor_with_setup(manufactors: usize, extra: &[&str]) -> (usize, usize, usize,
                 .map(|d| &d.decision),
             Some(managym::flow::decision::Decision::OrderReplacement { .. })
         ) {
-            s.step_action(0);
+            s.step_action(pick);
         } else {
             settle(&mut s);
         }
@@ -1762,4 +1770,17 @@ fn academy_manufactor_composes_with_a_doubling_replacement() {
     // Either order yields two of each: doubling the Food then splitting, or
     // splitting then doubling each (CR 616.1).
     assert_eq!(savor_with_setup(1, &["Doubling Season"]), (2, 2, 2, 1));
+}
+
+#[test]
+fn academy_manufactor_with_doubling_season_is_order_independent_for_either_pick() {
+    // CR 616.1: choosing Manufactor first or Doubling Season first both end
+    // with two of each.
+    for pick in [0, 1] {
+        assert_eq!(
+            savor_with_order_pick(1, &["Doubling Season"], pick),
+            (2, 2, 2, 1),
+            "pick {pick}"
+        );
+    }
 }
