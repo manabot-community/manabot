@@ -1645,3 +1645,65 @@ fn pawpatch_recruit_extra_trigger_instances_each_exclude_the_targeted_creature()
     assert_eq!(counters(&s, professor), 2);
     assert_eq!(counters(&s, recruit), 0);
 }
+
+/// Offspring ruling: a countered creature spell never reaches the
+/// battlefield, so the offspring trigger never happens and no token appears.
+#[test]
+fn darkstar_augur_countered_with_offspring_paid_makes_no_token() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, choose, settle},
+    };
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_unfunded_setup(&["Darkstar Augur", "Essence Scatter"]);
+    let augur = force_new_card_in_hand(&mut s, 0, "Darkstar Augur");
+    let scatter = force_new_card_in_hand(&mut s, 1, "Essence Scatter");
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    s.set_player_mana_pool(0, "2BB");
+    cast_card(&mut s, augur);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    s.pass_priority();
+    s.set_player_mana_pool(1, "1U");
+    cast_card(&mut s, scatter);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Darkstar Augur").is_empty());
+}
+
+/// Offspring rulings: the token is a copy that enters (its "enters" abilities
+/// trigger) but is never cast, and the cost is paid at most once.
+#[test]
+fn darkstar_augur_offspring_token_enters_without_being_cast() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, choose, settle},
+    };
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_unfunded_setup(&["Darkstar Augur"]);
+    let augur = force_new_card_in_hand(&mut s, 0, "Darkstar Augur");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "2BB");
+    cast_card(&mut s, augur);
+    let offered_pay = s
+        .action_space()
+        .actions
+        .iter()
+        .filter(|a| matches!(a, Action::PayCost { .. }))
+        .count();
+    assert_eq!(offered_pay, 1, "offspring is offered once, not per copy");
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    let bodies = s.battlefield_permanents_named(0, "Darkstar Augur");
+    assert_eq!(bodies.len(), 2);
+    let casts: u32 = (0..2)
+        .map(|p| {
+            s.game().state.turn.count(
+                managym::state::game_object::PlayerId(p),
+                managym::state::ability::HistoryTurn::ThisTurn,
+                managym::state::ability::TurnCount::SpellsCast,
+            )
+        })
+        .sum();
+    assert_eq!(casts, 1, "only the original spell was cast");
+}
