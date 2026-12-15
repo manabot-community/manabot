@@ -3110,6 +3110,11 @@ impl Game {
                         Some(crate::state::permanent::ValueChoice::CreatureType(name)),
                     ) => Modification::AddSubtypes(vec![name.clone()]),
                     (Modification::AddChosenCreatureType, _) => return None,
+                    (
+                        Modification::SetChosenBasicLandType,
+                        Some(crate::state::permanent::ValueChoice::BasicLandType(name)),
+                    ) => Modification::SetBasicLandType(name.clone()),
+                    (Modification::SetChosenBasicLandType, _) => return None,
                     (Modification::SetEnchant(enchant), _) => {
                         use crate::state::effect::EnchantCreature;
                         let EnchantCreature::Selected(selector) = enchant.as_ref() else {

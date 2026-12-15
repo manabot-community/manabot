@@ -282,6 +282,8 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         permanent(Modification::SetChosenColor),
         permanent(Modification::AddChosenColor),
         permanent(Modification::AddChosenCreatureType),
+        permanent(Modification::SetBasicLandType("Swamp".into())),
+        permanent(Modification::SetChosenBasicLandType),
         permanent(Modification::AddColors([Color::Blue].into_iter().collect())),
         permanent(Modification::SetEnchant(Box::new(
             managym::state::effect::EnchantCreature::Selected(ObjectSelector::Moved),

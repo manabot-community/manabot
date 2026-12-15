@@ -886,6 +886,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         SetChosenColor,
         AddChosenColor,
         AddChosenCreatureType,
+        SetBasicLandType("Swamp".into()),
+        SetChosenBasicLandType,
         GrantEmbalm,
         TriggersAdditionalTime,
         NoManaCost,

@@ -358,6 +358,8 @@ impl BoardArithmeticProfile {
             | SetChosenColor
             | AddChosenColor
             | AddChosenCreatureType
+            | SetBasicLandType(_)
+            | SetChosenBasicLandType
             | GrantEmbalm
             | TriggersAdditionalTime
             | NoManaCost

@@ -1961,6 +1961,9 @@ impl<N> Operation<N> {
                 {
                     SUBTYPES | ABILITIES
                 }
+                Modification::SetBasicLandType(_) | Modification::SetChosenBasicLandType => {
+                    SUBTYPES | ABILITIES | ABILITY_LOSS | KEYWORDS
+                }
                 Modification::SetCreatureTypes(_)
                 | Modification::AddSubtypes(_)
                 | Modification::AddChosenCreatureType
@@ -2185,6 +2188,8 @@ fn layer<N>(modification: &Modification<N>) -> Option<Layer> {
         Modification::SetCreatureTypes(_)
         | Modification::AddSubtypes(_)
         | Modification::AddChosenCreatureType
+        | Modification::SetBasicLandType(_)
+        | Modification::SetChosenBasicLandType
         | Modification::LoseLandTypes
         | Modification::AllCreatureTypes
         | Modification::AddTypes(_)
@@ -2390,6 +2395,11 @@ pub(super) fn evaluate_board<T>(
                     Operation::Inherit
                 } else if record.modification == Modification::Control {
                     Operation::Control(record.controller)
+                } else if let Modification::SetBasicLandType(subtype) = &record.modification {
+                    Operation::LandType {
+                        subtype: subtype.clone(),
+                        strips: true,
+                    }
                 } else {
                     Operation::Modify(record.modification.clone())
                 };
@@ -4792,7 +4802,10 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 // layer; an unresolved one changes nothing.
                 Modification::SetChosenColor
                 | Modification::AddChosenColor
-                | Modification::AddChosenCreatureType => {}
+                | Modification::AddChosenCreatureType
+                | Modification::SetChosenBasicLandType
+                // Lowered to `Operation::LandType` before evaluation.
+                | Modification::SetBasicLandType(_) => {}
                 Modification::SetColors(colors) => {
                     // A set replaces earlier sources even if it repeats their colors.
                     // Only a departure from the copiable colors needs attribution.

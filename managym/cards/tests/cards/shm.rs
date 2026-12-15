@@ -1099,3 +1099,34 @@ fn crucible_persist_returns_the_nonactive_players_finks_first() {
     settle(&mut s);
     assert_eq!(zone_of(&s, active), Some(ZoneType::Battlefield));
 }
+
+/// Elsewhere Flask (CR 305.7, CR 611.2c): each land its controller has when
+/// the ability resolves becomes the chosen basic type — losing its other
+/// land types and abilities — until end of turn.
+#[test]
+fn elsewhere_flask_turns_each_land_you_control_into_the_chosen_basic_until_end_of_turn() {
+    use crate::support::{
+        game::five_color_setup,
+        play::choose_entry_value,
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Elsewhere Flask", "Island", "Forest", "Plains"]);
+    let island = s.force_permanent_on_battlefield(0, "Island");
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    let theirs = s.force_permanent_on_battlefield(1, "Plains");
+    let flask = s.force_permanent_on_battlefield(0, "Elsewhere Flask");
+    activate(&mut s, flask, 0);
+    crate::support::play::resolve_top(&mut s);
+    choose_entry_value(&mut s, "Swamp");
+    settle(&mut s);
+    for land in [island, forest] {
+        let view = s.game().characteristics(land);
+        assert!(view.has_subtype("Swamp"));
+        assert!(!view.has_subtype("Island") && !view.has_subtype("Forest"));
+    }
+    assert!(s.game().characteristics(theirs).has_subtype("Plains"));
+    s.advance_to_step(StepKind::Cleanup);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert!(s.game().characteristics(island).has_subtype("Island"));
+    assert!(s.game().characteristics(forest).has_subtype("Forest"));
+}
