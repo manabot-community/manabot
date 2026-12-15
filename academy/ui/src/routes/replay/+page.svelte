@@ -40,7 +40,7 @@
   const presentation = createPresentationPlayer();
   let perspective = $state<Perspective>(0);
   let replayMode = $state<ReplayMode>('step');
-  let stripOpen = $state(false);
+  let stripOpen = $state(page.url.searchParams.get('strip') === '1');
   let loaded = '';
   let lastHistoryKey = '';
   /** Sub-step cursor (event seq) inside a recorded `consequences` transition's kept `boards`. */
