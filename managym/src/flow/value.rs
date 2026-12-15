@@ -29,10 +29,14 @@ pub(super) trait ValueEnv {
         aggregate: Aggregate,
     ) -> Option<i32>;
     fn objects(&self, of: &ObjectSelector, zone: Option<ZoneType>) -> Option<i32>;
-    // Player quantities and turn records come from the game in every context.
-    // The environment supplies the players its bindings select.
+    // Player selection and battlefield reads use the environment's bindings
+    // and board. Turn records and party size still come from the game.
     fn game(&self) -> &Game;
     fn players(&self, who: &PlayerSelector) -> Option<impl Iterator<Item = PlayerId>>;
+    fn devotion(&self, player: PlayerId, colors: &Colors) -> i32 {
+        let game = self.game();
+        super::layers::devotion(game, game.iter_battlefield_permanents(player), colors)
+    }
     fn player_quantity(&self, player: PlayerId, quantity: PlayerQuantity) -> i32 {
         self.game().player_quantity(player, quantity)
     }
@@ -70,18 +74,6 @@ impl Game {
         } else {
             count
         }
-    }
-
-    /// Devotion (CR 700.5): the symbols of `colors` in the mana costs of the
-    /// player's permanents, read from their copiable faces. Back faces,
-    /// face-down permanents and tokens that aren't copies have no mana cost.
-    fn devotion(&self, player: PlayerId, colors: &Colors) -> i32 {
-        self.iter_battlefield_permanents(player)
-            .map(|id| self.live_permanent(id).object)
-            .filter(|&object| !self.state[object].is_face_down())
-            .filter_map(|object| self.copiable_printed(object).mana_cost.as_ref())
-            .map(|cost| cost.symbols_of(colors) as i32)
-            .sum()
     }
 }
 
@@ -144,7 +136,7 @@ fn read_bound_value(env: &impl ValueEnv, value: &EffectValue) -> Option<i32> {
         }
         EffectValue::Devotion { who, colors } => Some(
             env.players(who)?
-                .map(|player| env.game().devotion(player, colors))
+                .map(|player| env.devotion(player, colors))
                 .sum(),
         ),
         EffectValue::Player { who, quantity } => Some(
