@@ -282,6 +282,7 @@ def _characteristics(permanent: managym.Permanent) -> dict[str, Any]:
         "blocking": permanent.blocking,
         "attacked_permanent": permanent.attacked_permanent,
         "hexproof_from": list(permanent.hexproof_from) or None,
+        "cant_be_targeted_by": list(permanent.cant_be_targeted_by) or None,
         "protection_from": list(permanent.protection_from) or None,
         "landwalk": list(permanent.landwalk) or None,
         "abilities_lost": bool(permanent.abilities_lost) or None,

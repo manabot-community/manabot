@@ -133,6 +133,8 @@ pub struct PermanentData {
     #[doc(hidden)]
     pub granted_mana_activations: Vec<ActivatedAbilityDefinition>,
     pub hexproof_from: Vec<String>,
+    /// The permanent's own "can't be the target of [quality] spells or abilities" (CR 115.9), each as `<quality>[, opponents only][, spells only]`.
+    pub cant_be_targeted_by: Vec<String>,
     pub protection_from: Vec<String>,
     /// Landwalk qualities (CR 702.14), each as "<quality>walk" (e.g. "Islandwalk").
     pub landwalk: Vec<String>,

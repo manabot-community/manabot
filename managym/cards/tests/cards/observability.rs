@@ -4631,6 +4631,21 @@ fn qualified_abilities_and_player_hexproof_reach_both_viewers() {
     }
 }
 
+/// CR 115.9: a permanent's own "can't be the target of [quality] spells or
+/// abilities your opponents control" reaches both viewers' permanent data.
+#[test]
+fn thrun_cant_be_targeted_by_reaches_both_viewers() {
+    let mut s = five_color_setup(&["Thrun, Breaker of Silence"]);
+    let thrun = s.force_permanent_on_battlefield(0, "Thrun, Breaker of Silence");
+    for viewer in 0..2 {
+        let view = observe(&s, viewer);
+        assert_eq!(
+            visible_permanent(s.game(), &view, thrun).cant_be_targeted_by,
+            ["nongreen, opponents only"]
+        );
+    }
+}
+
 /// Gray Ogres for both players, tapped, in player 0's main phase.
 fn ogre_state() -> (Scenario, PermanentId) {
     let mut s = five_color_unfunded_setup(&["Gray Ogre"]);

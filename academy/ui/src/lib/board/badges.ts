@@ -228,6 +228,10 @@ export function badgesOf(p: PermanentState, face: CardFace | null = null, blocks
   const states = [
     p.tapped ? 'Tapped' : 'Untapped',
     ...(p.hexproof_from ?? []).map(quality => `hexproof from ${sourceQuality(quality)}`),
+    ...(p.cant_be_targeted_by ?? []).map(label => {
+      const [quality, ...scope] = label.split(', ');
+      return `can't be targeted by ${sourceQuality(quality)}${scope.length ? ` (${scope.join(', ')})` : ''}`;
+    }),
     ...(p.protection_from ?? []).map(quality => `protection from ${sourceQuality(quality)}`),
     ...(p.landwalk ?? []),
     p.blocked && 'blocked',

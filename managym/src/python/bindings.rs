@@ -2274,6 +2274,10 @@ impl PyPermanent {
         self.data.hexproof_from.clone()
     }
     #[getter]
+    fn cant_be_targeted_by(&self) -> Vec<String> {
+        self.data.cant_be_targeted_by.clone()
+    }
+    #[getter]
     fn protection_from(&self) -> Vec<String> {
         self.data.protection_from.clone()
     }

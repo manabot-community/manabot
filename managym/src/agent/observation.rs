@@ -2347,6 +2347,29 @@ impl Observation {
                     _ => None,
                 })
                 .collect(),
+            cant_be_targeted_by: characteristics
+                .static_abilities
+                .iter()
+                .filter_map(|ability| match ability {
+                    crate::state::card::StaticAbility::CantBeTargetedBy {
+                        quality,
+                        opponents_only,
+                        spells_only,
+                        permanents: None,
+                    } => {
+                        let mut label =
+                            quality.wire_label(|seat| game.state.players[seat.0].id.0 as usize);
+                        if *opponents_only {
+                            label.push_str(", opponents only");
+                        }
+                        if *spells_only {
+                            label.push_str(", spells only");
+                        }
+                        Some(label)
+                    }
+                    _ => None,
+                })
+                .collect(),
             protection_from: characteristics
                 .static_abilities
                 .iter()

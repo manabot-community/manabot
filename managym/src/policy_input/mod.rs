@@ -894,6 +894,10 @@ impl Projection<'_> {
                 StaticAbility::HexproofFrom(_)
                     | StaticAbility::Protection(_)
                     | StaticAbility::Landwalk(_)
+                    | StaticAbility::CantBeTargetedBy {
+                        permanents: None,
+                        ..
+                    }
             ) && ((hexproof_from_lost && matches!(ability, StaticAbility::HexproofFrom(_)))
                 || !printed_abilities.is_some_and(|face| face.statics.contains(ability)))
             {

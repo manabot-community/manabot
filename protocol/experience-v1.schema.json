@@ -1373,6 +1373,12 @@
           "description": "It dealt damage as a source this turn.",
           "type": "boolean"
         },
+        "cant_be_targeted_by": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "hexproof_from": {
           "type": "array",
           "items": {

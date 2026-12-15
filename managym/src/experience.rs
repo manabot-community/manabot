@@ -578,6 +578,8 @@ pub struct LegacyPermanentView {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hexproof_from: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cant_be_targeted_by: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub protection_from: Vec<String>,
     /// Landwalk qualities (CR 702.14), each as "<quality>walk".
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

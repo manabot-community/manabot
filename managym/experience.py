@@ -575,6 +575,9 @@ class LegacyPermanentView(ProtocolModel):
     hexproof_from: list[str] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )
+    cant_be_targeted_by: list[str] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
     protection_from: list[str] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )

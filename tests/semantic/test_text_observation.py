@@ -2009,6 +2009,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "registry_key": "[definition]",
         "controller_id": "controller",
         "hexproof_from": "hexproof from the observed source quality",
+        "cant_be_targeted_by": "can't be targeted by the observed source quality",
         "protection_from": "protection from the observed source quality",
         "landwalk": "landwalk quality",
         "entry_controller_id": "entered under the entry controller's control",

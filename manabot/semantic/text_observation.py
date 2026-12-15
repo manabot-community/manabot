@@ -1569,6 +1569,15 @@ class _Renderer:
                     f"{quality} sources" if quality in _SOURCE_CARD_TYPES else quality
                 )
                 parts.append(f"{ability} from {label}")
+        for label in permanent.cant_be_targeted_by:
+            quality, *scope = label.split(", ")
+            quality = (
+                f"{quality} sources" if quality in _SOURCE_CARD_TYPES else quality
+            )
+            parts.append(
+                f"can't be targeted by {quality}"
+                + (f" ({', '.join(scope)})" if scope else "")
+            )
         parts.extend(permanent.landwalk)
         if permanent.abilities_lost:
             if remaining := permanent.remaining_activated_abilities:
