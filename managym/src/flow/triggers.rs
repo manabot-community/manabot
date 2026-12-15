@@ -586,6 +586,7 @@ struct TriggerSourceEntry {
     object: ObjectId,
     kinds: EventKinds,
     location: TriggerLocation,
+    watches_other_taps: bool,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -3660,11 +3661,20 @@ impl Game {
     /// The indexed objects as they are now with an ability of any of
     /// `kinds`, in object order.
     fn indexed_sources(&self, kinds: EventKinds) -> Vec<TriggerSourceSnapshot> {
+        self.indexed_sources_matching(kinds, |_| true)
+    }
+
+    fn indexed_sources_matching(
+        &self,
+        kinds: EventKinds,
+        include: impl Fn(&TriggerSourceEntry) -> bool,
+    ) -> Vec<TriggerSourceSnapshot> {
         if !self.may_watch(kinds) {
             return Vec::new();
         }
         self.trigger_index()
             .sources(kinds)
+            .filter(|entry| include(entry))
             .map(|entry| entry.live(self))
             .collect()
     }
@@ -3813,18 +3823,29 @@ impl Game {
         location: TriggerLocation,
         abilities: impl Iterator<Item = &'a Ability>,
     ) -> Option<TriggerSourceEntry> {
-        let kinds = abilities.fold(EventKinds::NONE, |kinds, ability| {
-            let Ability::Triggered { condition, .. } = ability;
-            if !self.trigger_condition_functions(object, condition) {
-                return kinds;
-            }
-            kinds | indexed_condition_kinds(condition)
-        });
-        (kinds != EventKinds::NONE).then_some(TriggerSourceEntry {
+        let mut entry = TriggerSourceEntry {
             object,
-            kinds,
             location,
-        })
+            kinds: EventKinds::NONE,
+            watches_other_taps: false,
+        };
+        for Ability::Triggered { condition, .. } in abilities {
+            if !self.trigger_condition_functions(object, condition) {
+                continue;
+            }
+            let events = indexed_condition_kinds(condition);
+            entry.kinds = entry.kinds | events;
+            if events.contains(EventKind::PermanentTapped) {
+                entry.watches_other_taps |= !matches!(
+                    condition.leaf(),
+                    TriggerCondition::BecomesTapped {
+                        subject: TriggerSubject::This,
+                        ..
+                    }
+                );
+            }
+        }
+        (entry.kinds != EventKinds::NONE).then_some(entry)
     }
 
     fn entry_sources(&self, object: ObjectId) -> Vec<TriggerSourceSnapshot> {
@@ -3877,6 +3898,19 @@ impl Game {
                 to: ZoneType::Battlefield,
                 ..
             } if *from != Some(ZoneType::Battlefield) => self.entry_sources(*object_id),
+            // CR 603.2, 603.2c, 603.2e: only the object that became tapped
+            // can match its own "becomes tapped" condition. Batch triggers
+            // see the simultaneous event separately.
+            GameEvent::PermanentTapped { permanent, .. } => {
+                self.indexed_sources_matching(EventKinds::of(event.kind()), |entry| {
+                    match entry.location {
+                        TriggerLocation::Battlefield(id) => {
+                            id == *permanent || entry.watches_other_taps
+                        }
+                        TriggerLocation::Command(_) => true,
+                    }
+                })
+            }
             _ => self.indexed_sources(EventKinds::of(event.kind())),
         };
         if let GameEvent::CardCycled { object, player, .. } = event {

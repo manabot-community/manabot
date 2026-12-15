@@ -3047,6 +3047,51 @@ fn composition_starfighter_pilot_surveils_once_on_a_station_payment() {
 }
 
 #[test]
+fn station_payment_preserves_a_pilots_granted_trigger_for_another_creature() {
+    use crate::support::cards::assert_surveil_one;
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{
+            ability::{Ability, Actor, Effect, Per, TriggerCondition, TriggerSubject},
+            predicate::CardPredicate,
+        },
+    };
+
+    let mut s = five_color_unfunded_setup(&["Starfighter Pilot", "Lumen-Class Frigate"]);
+    let watcher = s.force_permanent_on_battlefield(0, "Starfighter Pilot");
+    let contributor = s.force_permanent_on_battlefield(0, "Starfighter Pilot");
+    let ship = s.force_permanent_on_battlefield(0, "Lumen-Class Frigate");
+    until_end_of_turn(
+        &mut s,
+        watcher,
+        Modification::GrantTriggered(Box::new(Ability::Triggered {
+            condition: TriggerCondition::BecomesTapped {
+                subject: TriggerSubject::matching(Actor::You, CardPredicate::creature(), true),
+                toward: None,
+                per: Per::Object,
+                first_this_turn: false,
+            },
+            intervening_if: None,
+            program: vec![Effect::gain_life(1)].into(),
+        })),
+    );
+
+    activate(&mut s, ship, 0);
+    let card = card_of(&s, contributor);
+    select_card(&mut s, card);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    assert_eq!(s.action_space().actions.len(), 2);
+    for index in 0..2 {
+        let mut branch = s.clone();
+        branch.step_action(index);
+        assert_surveil_one(&mut branch);
+        branch.assert_life(0, 21);
+        assert_eq!(counters_of(&branch, ship, CounterKind::Charge), 2);
+    }
+}
+
+#[test]
 fn composition_exosuit_savior_can_decline_or_return_to_owner() {
     use crate::support::{
         inspect::{hand, offered_targets, zone_of},
