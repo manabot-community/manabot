@@ -1163,6 +1163,21 @@ impl ReplacementCandidate {
                 with: TokenReplacement::CopyOfAttached,
                 ..
             } => "Create copies of the enchanted permanent instead".into(),
+            ReplacementEffect::ReplaceTokenCreation {
+                with: TokenReplacement::Each(tokens),
+                ..
+            } => {
+                let pack = default_content_pack();
+                let names: Vec<_> = tokens
+                    .iter()
+                    .map(|token| {
+                        pack.token_id(token)
+                            .and_then(|id| pack.definition(id))
+                            .map_or(token.as_str(), |row| row.registry_name())
+                    })
+                    .collect();
+                format!("Create one of each instead: {}", names.join(", "))
+            }
             ReplacementEffect::MultiplyTokens { multiplier, .. } => {
                 format!("Create {multiplier} times as many tokens")
             }
@@ -5729,12 +5744,54 @@ impl Game {
             },
             (
                 ProposedEvent::CreateTokens {
-                    definition, added, ..
+                    definition,
+                    count,
+                    added,
+                    ..
                 },
                 ReplacementEffect::ReplaceTokenCreation {
                     with, predicate, ..
                 },
             ) => {
+                let asker = Asker::Source(candidate.identity.source);
+                if let TokenReplacement::Each(keys) = with {
+                    // Sum every matching entry, keep the rest, and create that
+                    // many of each key. Coalescing equal sources keeps stacked
+                    // replacers at O(keys) entries (CR 614.5).
+                    let mut entries = vec![((**definition).clone(), *count)];
+                    entries.extend(added.as_deref().into_iter().flatten().cloned());
+                    let mut total = 0_i32;
+                    let mut out: Vec<(TokenSource, i32)> = Vec::new();
+                    let mut matched = false;
+                    for (source, n) in entries {
+                        if self.with_predicate_source(asker, predicate, |p| {
+                            source.matches(predicate, p)
+                        }) {
+                            matched = true;
+                            total = total.saturating_add(n);
+                        } else {
+                            out.push((source, n));
+                        }
+                    }
+                    if !matched {
+                        return;
+                    }
+                    for key in keys {
+                        let source = TokenSource::Registered {
+                            key: key.clone(),
+                            base_pt: None,
+                        };
+                        match out.iter_mut().find(|(s, _)| *s == source) {
+                            Some((_, n)) => *n = n.saturating_add(total),
+                            None => out.push((source, total)),
+                        }
+                    }
+                    let (first, first_count) = out.remove(0);
+                    **definition = first;
+                    *count = first_count;
+                    *added = (!out.is_empty()).then(|| Box::new(out));
+                    return;
+                }
                 let replacement = match with {
                     TokenReplacement::Token(key) => TokenSource::Registered {
                         key: key.clone(),
@@ -5749,8 +5806,8 @@ impl Game {
                             exceptions: Vec::new(),
                         }
                     }
+                    TokenReplacement::Each(_) => unreachable!("handled above"),
                 };
-                let asker = Asker::Source(candidate.identity.source);
                 for (source, _) in added.as_deref_mut().into_iter().flatten() {
                     if self
                         .with_predicate_source(asker, predicate, |p| source.matches(predicate, p))

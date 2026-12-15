@@ -300,7 +300,7 @@ fn bouncing_a_manifest_reveals_its_printing_to_the_opponent() {
     let before = Observation::for_player(s.game(), opponent);
     assert_anonymous_manifest(&before);
     s.game_mut().take_observation_events();
-    cast(&mut s, "Unsummon");
+    cast(&mut s, "Disenchant");
     assert!(s.choose_target(Target::Permanent(target)));
     settle(&mut s);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
@@ -1081,5 +1081,76 @@ fn split_up_destroys_only_the_chosen_tapped_or_untapped_cohort() {
         let died = |c| zone_of(&s, c) == Some(ZoneType::Graveyard);
         assert_eq!(died(tapped_card), tapped_dies);
         assert_eq!(died(untapped_card), !tapped_dies);
+    }
+}
+
+mod nowhere_to_run {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::offered_targets,
+        play::{cast, settle},
+    };
+    use managym::state::game_object::Target;
+
+    /// Casts Lightning Bolt at the opposing creature and reports whether it was
+    /// a legal target and how many objects were put on the stack with the Bolt.
+    fn bolt(creature: &str, with_nowhere: bool) -> (bool, usize) {
+        let mut s = five_color_setup(&["Lightning Bolt", "Nowhere to Run", creature]);
+        if with_nowhere {
+            s.force_permanent_on_battlefield(0, "Nowhere to Run");
+        }
+        let foe = s.force_permanent_on_battlefield(1, creature);
+        cast(&mut s, "Lightning Bolt");
+        let legal = offered_targets(&s).contains(&Target::Permanent(foe));
+        if !legal {
+            return (false, 0);
+        }
+        assert!(s.choose_target(Target::Permanent(foe)));
+        (true, s.game().state.stack_objects.len())
+    }
+
+    #[test]
+    fn opposing_hexproof_creatures_become_targetable_but_keep_hexproof() {
+        assert!(!bolt("Slippery Bogle", false).0);
+        assert!(bolt("Slippery Bogle", true).0);
+    }
+
+    #[test]
+    fn ward_does_not_trigger_on_opposing_creatures() {
+        // Bolt plus Hamlet Vanguard's ward trigger, unless Nowhere to Run is out.
+        assert_eq!(bolt("Hamlet Vanguard", false), (true, 2));
+        assert_eq!(bolt("Hamlet Vanguard", true), (true, 1));
+    }
+
+    #[test]
+    fn own_creatures_and_shroud_are_untouched() {
+        let mut s = five_color_setup(&["Lightning Bolt", "Nowhere to Run", "Slippery Bogle"]);
+        s.force_permanent_on_battlefield(0, "Nowhere to Run");
+        let mine = s.force_permanent_on_battlefield(0, "Slippery Bogle");
+        cast(&mut s, "Lightning Bolt");
+        // Hexproof never stops its controller; the static changes nothing here.
+        assert!(offered_targets(&s).contains(&Target::Permanent(mine)));
+        settle(&mut s);
+    }
+
+    #[test]
+    fn leaving_in_response_makes_the_hexproof_target_illegal() {
+        let mut s = five_color_setup(&[
+            "Lightning Bolt",
+            "Disenchant",
+            "Nowhere to Run",
+            "Slippery Bogle",
+        ]);
+        let nowhere = s.force_permanent_on_battlefield(0, "Nowhere to Run");
+        let foe = s.force_permanent_on_battlefield(1, "Slippery Bogle");
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Permanent(foe)));
+        cast(&mut s, "Disenchant");
+        assert!(s.choose_target(Target::Permanent(nowhere)));
+        let life = s.life(1);
+        settle(&mut s);
+        assert!(s.game().state.permanents[nowhere].is_none());
+        assert!(s.game().state.permanents[foe].is_some());
+        assert_eq!(s.life(1), life);
     }
 }

@@ -172,6 +172,8 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::CreatureRule { .. }
         | StaticAbility::AttackTax { .. }
         | StaticAbility::SuppressEntersTriggers(_)
+        | StaticAbility::IgnoreHexproof(_)
+        | StaticAbility::SuppressWardTriggers(_)
         | StaticAbility::KeepMarkedDamage
         | StaticAbility::SetsLandType(_)
         | StaticAbility::TriggersAdditionalTime(_)

@@ -246,6 +246,8 @@ impl BoardArithmeticProfile {
             | CreatureRule { .. }
             | AttackTax { .. }
             | SuppressEntersTriggers(_)
+            | IgnoreHexproof(_)
+            | SuppressWardTriggers(_)
             | KeepMarkedDamage
             | TriggersAdditionalTime(_)
             | TriggeredGrant(_)

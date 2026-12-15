@@ -2540,6 +2540,20 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
         StaticAbility::SuppressEntersTriggers(_) => witnessed(
             "StaticAbility::SuppressEntersTriggers", Seen::Via("affected entry triggers never reach the stack"),
             "Karn, Argent Defender", "fra", "karn_suppresses_simultaneous_creature_entry_triggers"),
+        StaticAbility::IgnoreHexproof(_) => witnessed(
+            "StaticAbility::IgnoreHexproof",
+            Seen::Actions("an opposing hexproof creature is offered as a target while the creature keeps hexproof"),
+            "Nowhere to Run",
+            "dsk",
+            "opposing_hexproof_creatures_become_targetable_but_keep_hexproof",
+        ),
+        StaticAbility::SuppressWardTriggers(_) => witnessed(
+            "StaticAbility::SuppressWardTriggers",
+            Seen::Via("the ward trigger never reaches the stack"),
+            "Nowhere to Run",
+            "dsk",
+            "ward_does_not_trigger_on_opposing_creatures",
+        ),
         StaticAbility::TypeGrant(_) => witnessed(
             "StaticAbility::TypeGrant",
             Seen::Via("the granted permanents' card type fields"),
@@ -2884,6 +2898,8 @@ fn static_witnesses() -> Vec<StaticAbility> {
             condition: Some(Condition::HasEnduringStory),
         },
         StaticAbility::SuppressEntersTriggers(CardPredicate::creature()),
+        StaticAbility::IgnoreHexproof(CardPredicate::creature()),
+        StaticAbility::SuppressWardTriggers(CardPredicate::creature()),
         StaticAbility::TriggersAdditionalTime(AdditionalTriggers::of(StaticScope::you_control(
             CardPredicate::subtype("Ally"),
         ))),

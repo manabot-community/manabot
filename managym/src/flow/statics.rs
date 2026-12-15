@@ -606,6 +606,10 @@ pub(super) struct StaticKinds {
     pub(super) shared_creature_rules: bool,
     /// Makes attacking its controller cost mana (CR 508.1d).
     pub(super) attack_tax: bool,
+    /// Lets its controller's spells and abilities target hexproof permanents.
+    pub(super) ignore_hexproof: bool,
+    /// Stops ward abilities from triggering (CR 702.21a).
+    pub(super) suppress_ward_triggers: bool,
     pub(super) entry_trigger_suppression: bool,
     /// Grants keywords to its controller's spells.
     pub(super) spell_keyword_grant: bool,
@@ -631,6 +635,8 @@ impl StaticKinds {
             } => self.self_creature_rules = true,
             StaticAbility::CreatureRule { .. } => self.shared_creature_rules = true,
             StaticAbility::AttackTax { .. } => self.attack_tax = true,
+            StaticAbility::IgnoreHexproof(_) => self.ignore_hexproof = true,
+            StaticAbility::SuppressWardTriggers(_) => self.suppress_ward_triggers = true,
             StaticAbility::SuppressEntersTriggers(_) => self.entry_trigger_suppression = true,
             StaticAbility::SpellsHaveAssist { .. } => self.spells_have_assist = true,
             StaticAbility::SpellsHaveCasualty { .. } => self.spells_have_casualty = true,

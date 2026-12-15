@@ -1689,3 +1689,53 @@ fn general_ferrous_rokiric_is_hexproof_from_monocolored_sources_only() {
         );
     }
 }
+
+fn savor_with_manufactors(manufactors: usize) -> (usize, usize, usize, usize) {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::game_object::Target};
+
+    let mut s = five_color_setup(&["Academy Manufactor", "Savor", "Gray Ogre"]);
+    for _ in 0..manufactors {
+        s.force_permanent_on_battlefield(0, "Academy Manufactor");
+    }
+    let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Savor");
+    assert!(s.choose_target(Target::Permanent(victim)));
+    for _ in 0..20 {
+        if s.action_space().kind == ActionSpaceKind::Priority
+            && s.game().state.stack_objects.is_empty()
+        {
+            break;
+        }
+        if matches!(
+            s.game()
+                .state
+                .suspended_decision
+                .as_ref()
+                .map(|d| &d.decision),
+            Some(managym::flow::decision::Decision::OrderReplacement { .. })
+        ) {
+            s.step_action(0);
+        } else {
+            settle(&mut s);
+        }
+    }
+    (
+        s.battlefield_permanents_named(0, "Clue Token").len(),
+        s.battlefield_permanents_named(0, "Food Token").len(),
+        s.battlefield_permanents_named(0, "Treasure Token").len(),
+        s.battlefield_permanents_named(0, "Academy Manufactor")
+            .len(),
+    )
+}
+
+#[test]
+fn academy_manufactor_makes_one_of_each_for_a_food_and_stacks_to_three_each() {
+    assert_eq!(savor_with_manufactors(0), (0, 1, 0, 0));
+    assert_eq!(savor_with_manufactors(1), (1, 1, 1, 1));
+    // CR 616.1: the second Manufactor replaces the three tokens again.
+    assert_eq!(savor_with_manufactors(2), (3, 3, 3, 2));
+}

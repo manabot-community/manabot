@@ -1007,6 +1007,14 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             optional: true,
         },
     );
+    register_rules(
+        out,
+        &ReplacementEffect::ReplaceTokenCreation {
+            predicate: creature(),
+            with: TokenReplacement::Each(vec!["token.clue".into(), "token.food".into()]),
+            optional: false,
+        },
+    );
 
     register_rules(out, &CastChoices::default());
     register_rules(

@@ -106,6 +106,34 @@ impl Ability {
         }
     }
 
+    /// Whether this is ward's triggered ability (CR 702.21a), printed or granted.
+    pub fn is_ward(&self) -> bool {
+        let Self::Triggered {
+            condition:
+                TriggerCondition::BecomesTargeted {
+                    subject: TriggerSubject::This,
+                    by: Actor::Opponent,
+                    ..
+                },
+            program,
+            ..
+        } = self
+        else {
+            return false;
+        };
+        matches!(
+            program,
+            Program::Effects(effects)
+                if matches!(
+                    effects.as_slice(),
+                    [Effect::CounterUnlessPays {
+                        what: ObjectSelector::Triggering,
+                        ..
+                    }]
+                )
+        )
+    }
+
     /// Evoke's triggered ability (CR 702.74a): "When this permanent enters,
     /// if its evoke cost was paid, its controller sacrifices it."
     pub fn evoke() -> Self {

@@ -27,7 +27,7 @@ use crate::{
             CounterProvenance, DiscardCause, EntryFace, EventBatch, EventBinding, EventCause,
             LibraryDeparture, ProposedDamageTarget, ProposedEvent, TokenSource, ZoneEntry,
         },
-        statics::{Asker, Characteristics, LayerBoard},
+        statics::{Asker, BoardFeature, Characteristics, LayerBoard},
         trigger::{DelayedEffects, DelayedTrigger, DelayedTriggerEvent},
         value::{bind_departed_source, evaluate_value, TriggeringContext, ValueEnv},
     },
@@ -7532,6 +7532,16 @@ impl Game {
 
     /// Check whether a target is (still) legal for a given TargetSpec, from
     /// the perspective of `controller` ("you").
+    /// CR 702.11b: whether a static of `controller`'s lets their spells and
+    /// abilities target this opposing permanent as though it lacked hexproof.
+    fn hexproof_ignored(&self, controller: PlayerId, id: PermanentId) -> bool {
+        self.may_have_board_feature(BoardFeature::IgnoreHexproof)
+            && self.has_functioning_static(Some(controller), |source, ability| {
+                matches!(ability, StaticAbility::IgnoreHexproof(predicate)
+                    if self.permanent_matches_predicate(id, predicate, Asker::Source(source.object)))
+            })
+    }
+
     pub(crate) fn target_is_legal(
         &self,
         target: Target,
@@ -7549,13 +7559,14 @@ impl Game {
                 else {
                     return false;
                 };
+                let opposing = permanent.controller != controller;
+                let ignores_hexproof = opposing && self.hexproof_ignored(controller, id);
                 self.state.zones.zone_of(permanent.object) == Some(ZoneType::Battlefield)
                     && !self.is_phased_out(id)
                     && self.with_layer_board(|board| {
                         // CR 702.11b applies regardless of target wording, including
                         // when rechecking already selected targets (CR 608.2b).
                         let view = board.view(id);
-                        let opposing = permanent.controller != controller;
                         let disallowed = view.keywords.has(Keyword::Shroud)
                             || self.player_permanent_shielded_from_spell(
                                 permanent.controller,
@@ -7563,9 +7574,11 @@ impl Game {
                                 source,
                                 board,
                             )
-                            || (opposing && view.keywords.has(Keyword::Hexproof))
+                            || (opposing && !ignores_hexproof && view.keywords.has(Keyword::Hexproof))
                             || view.static_abilities.iter().any(|ability| match ability {
-                                StaticAbility::HexproofFrom(q) => opposing && source.matches(*q),
+                                StaticAbility::HexproofFrom(q) => {
+                                    opposing && !ignores_hexproof && source.matches(*q)
+                                }
                                 StaticAbility::AbilitiesCantTarget(q) => {
                                     opposing && source.from_ability && source.matches(*q)
                                 }

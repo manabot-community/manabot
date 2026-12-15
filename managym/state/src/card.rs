@@ -1741,6 +1741,10 @@ pub enum TokenReplacement {
     /// A copy of the object this permanent is attached to (CR 707.2), read
     /// as the replacement applies.
     CopyOfAttached,
+    /// "Instead create one of each" (CR 614.1a): every replaced token becomes
+    /// one token of each listed `token.*` key.
+    #[serde(rename = "each_token_name")]
+    Each(Vec<String>),
 }
 
 /// Declarative replacement/prevention effects supported by the curated
@@ -3999,6 +4003,13 @@ pub enum StaticAbility {
     },
     /// Matching objects entering the battlefield don't cause abilities to trigger (CR 603.6a).
     SuppressEntersTriggers(CardPredicate),
+    /// "[Permanents] your opponents control can be the targets of spells and
+    /// abilities you control as though they didn't have hexproof" (CR 702.11b,
+    /// 702.11d). Shroud and protection still apply.
+    IgnoreHexproof(CardPredicate),
+    /// "Ward abilities of [permanents] your opponents control don't trigger"
+    /// (CR 702.21a, 603.2).
+    SuppressWardTriggers(CardPredicate),
     /// Damage marked on this permanent isn't removed as the turn's cleanup
     /// step ends (CR 514.2).
     KeepMarkedDamage,
@@ -4267,6 +4278,8 @@ impl StaticAbility {
             | Self::CreatureRule { .. }
             | Self::AttackTax { .. }
             | Self::SuppressEntersTriggers(_)
+            | Self::IgnoreHexproof(_)
+            | Self::SuppressWardTriggers(_)
             | Self::TriggersAdditionalTime(_)
             | Self::UntapsDuringOtherUntapSteps
             | Self::MayNotUntap

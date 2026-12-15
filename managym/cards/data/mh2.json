@@ -1,5 +1,23 @@
 [
   {
+    "key": "mh2.academy_manufactor",
+    "scryfall_id": "90744c2c-6dd7-4623-8cbf-b138b83ee88f",
+    "name": "Academy Manufactor",
+    "mana_cost": "{3}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Assembly-Worker"],
+    "power": 3,
+    "toughness": 3,
+    "replacement_effects": [
+      {
+        "replace": "ReplaceTokenCreation",
+        "predicate": {"subtypes_any": ["Clue", "Food", "Treasure"]},
+        "with": {"Each": ["token.clue", "token.food", "token.treasure"]}
+      }
+    ],
+    "text_box": "If you would create a Clue, Food, or Treasure token, instead create one of each."
+  },
+  {
     "key": "mh2.carth_the_lion",
     "scryfall_id": "e09e9b65-ff0e-4efe-b96a-ede69c96e2ea",
     "name": "Carth the Lion",
