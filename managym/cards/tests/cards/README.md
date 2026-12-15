@@ -235,6 +235,70 @@ None
   to flag any defect in `review.jsonl` whose linked Task is no longer open as
   `stale_defect`.
 
+### Batch handoff check
+
+Open targets can pass with a whole slice missing. During planning, copy each
+assigned Oracle ID once from `--missing` or `--members` into the gitignored
+`.lf/scratch/batch.tsv`. Include cards already admitted after sync.
+
+```tsv
+oracle_id	slice	blocked_on	name
+d6d72f5f-8f5d-4180-b514-f22ff5482902	slice-1	-	Bonecrusher Giant // Stomp
+e3c85068-b4b6-40b9-a16c-5c3b2d059ec4	slice-2	-	Academy Rector
+5f15125e-ae89-471e-b055-226a783bc7c1	slice-2	abc123	Aetherflux Reservoir
+```
+
+```sh
+uv run python scripts/cards/coverage.py report --set cube-staples \
+  --batch .lf/scratch/batch.tsv
+```
+
+```text
+## Batch (.lf/scratch/batch.tsv)
+
+| Slice | Assigned | Printed | Eligible | Ready | Blocked |
+|---|---|---|---|---|---|
+| slice-1 | 1 | 1 | 1 | 1 | 0 |
+| slice-2 | 2 | 0 | 0 | 0 | 1 |
+
+Blocked:
+- Aetherflux Reservoir — abc123
+
+## Problems
+
+- batch_incomplete: slice-2 — 0/1 ready
+- batch_unprinted: slice-2 — e3c85068-b4b6-40b9-a16c-5c3b2d059ec4 (Academy Rector) — not in printings/*.tsv (unbuilt, or run refresh_printings.py)
+```
+
+Use canonical lowercase UUIDs. Empty batches, duplicate IDs and blank fields
+fail. Slice order follows the file. Names are for display only, so a front
+face and its full split name identify the same card by Oracle ID.
+
+Keep deferred rows and replace `-` with the blocking Task or missing mechanic.
+Blocked cards appear under the table for review and count only toward
+`Assigned` and `Blocked`.
+
+Each remaining card must have a committed printing, an eligible definition
+and a directed test to count as `Ready`. The report exits 1 and prints the
+first failure per card in `## Problems` and on stderr.
+
+- `batch_unknown_id` means no target, collation, printing or supplied bulk
+  inventory knows the ID. Check for typos, tokens and back faces.
+- `batch_unprinted` means a known ID lacks a row in `src/printings/*.tsv`.
+  Build the card and run `refresh_printings.py`.
+- `batch_not_eligible` means the printing key lacks an eligible catalog
+  definition. Check the printing and rebuild the extension or snapshot.
+- `batch_untested` means the registry name lacks a string literal in the
+  authored set's `tests/cards/<set>.rs`, even if another set tests the reprint.
+
+`batch_incomplete` counts ready cards against all unblocked assignments in
+each incomplete slice. An omitted slice shows `0/N ready`. Unrelated missing
+cards on open targets can stay missing.
+
+`--set` filters the ordinary report only. `--batch` checks the entire file
+and fails if it is missing or combined with `--missing` or `--members`.
+Without `--batch`, the report ignores scratch files.
+
 ### Coverage records and refresh
 
 The records under `.lf/wave/coverage/` hold target ordering, membership and
