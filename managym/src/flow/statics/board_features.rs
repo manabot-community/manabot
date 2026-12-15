@@ -96,12 +96,14 @@ fn replacement_features(effect: &ReplacementEffect) -> u16 {
 
 #[derive(Clone, Copy, Default)]
 pub(in crate::flow) struct BoardFeatures {
+    has_statics: bool,
     mechanics: u16,
     triggers: EventKinds,
 }
 
 impl BoardFeatures {
     fn include(&mut self, other: Self) {
+        self.has_statics |= other.has_statics;
         self.mechanics |= other.mechanics;
         self.triggers = self.triggers | other.triggers;
     }
@@ -182,6 +184,7 @@ impl BoardFeatures {
 
 fn printed_features(face: &PrintedCharacteristics) -> BoardFeatures {
     let mut features = BoardFeatures {
+        has_statics: !face.statics.is_empty(),
         mechanics: keyword_features(face.keywords),
         triggers: EventKinds::NONE,
     };
@@ -232,6 +235,12 @@ impl Game {
             "cold board feature filter missed a layered rule"
         );
         possible
+    }
+
+    // Without static abilities or resolved effects, layer 4 has no type changes
+    // (CR 613.1d). Power/toughness counters themselves apply in layer 7c (CR 613.4c).
+    pub(in crate::flow) fn types_match_live_objects(&self) -> bool {
+        self.state.effects.is_empty() && !self.board_features().has_statics
     }
 
     pub(in crate::flow) fn possible_trigger_kinds(&self) -> EventKinds {
