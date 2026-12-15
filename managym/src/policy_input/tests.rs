@@ -579,8 +579,6 @@ fn input_distinguishes_equal_price_warp_and_normal_casts() {
 
 #[test]
 fn foretold_card_and_grant_are_private_to_the_owner() {
-    use crate::agent::play_grant::PlayGrantTerms;
-
     let mut game = priority_fixture(&["Sozin's Comet"]);
     let player = PlayerId(0);
     let comet = hand_card(&mut game, player, "Sozin's Comet");
@@ -601,7 +599,7 @@ fn foretold_card_and_grant_are_private_to_the_owner() {
         .flat_map(|c| &c.cast_permissions)
         .find(|p| p.foretold)
         .unwrap();
-    let terms = program(&PlayGrantTerms::of(grant, view.agent.id)).unwrap();
+    let terms = grant_program(grant, view.agent.id).unwrap();
     for card_frames in [false, true] {
         let input = |viewer| {
             project_for_player(&game, viewer, 64, card_frames)
@@ -675,7 +673,7 @@ fn flameshape_projects_conditional_land_grants_only_for_the_controller() {
 
 #[test]
 fn input_offers_warp_exile_recast_only_on_a_later_turn() {
-    use crate::{agent::play_grant::PlayGrantTerms, state::permission::PlayKeyword};
+    use crate::state::permission::PlayKeyword;
 
     let player = PlayerId(0);
     let mut game = priority_fixture(&["Bygone Colossus", "High Fae Trickster"]);
@@ -722,7 +720,7 @@ fn input_offers_warp_exile_recast_only_on_a_later_turn() {
         .find_map(|row| row.cast_permissions.first())
         .unwrap();
     assert_eq!(grant.after_turn, Some(first_turn));
-    let terms = program(&PlayGrantTerms::of(grant, obs.agent.id)).unwrap();
+    let terms = grant_program(grant, obs.agent.id).unwrap();
     assert!(input
         .nodes
         .iter()
@@ -4723,13 +4721,7 @@ fn input_binds_each_graveyard_grant_to_its_own_program() {
         grant.source = Some(source);
         let face = game.grant_display_face(&grant).unwrap();
         let data = CastPermissionData::from_grant(&game, &grant, player, face);
-        expected.push(
-            program(&PlayGrantTerms::of(
-                &data,
-                game.state.players[player.0].id.0 as i32,
-            ))
-            .unwrap(),
-        );
+        expected.push(grant_program(&data, game.state.players[player.0].id.0 as i32).unwrap());
         game.state.cast_permissions.grant(grant);
     }
     game.refresh_priority_actions(player);

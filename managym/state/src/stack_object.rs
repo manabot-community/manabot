@@ -137,6 +137,12 @@ impl AnnouncedCosts {
         self.count(AnnouncedPrintedCost::Bargain) > 0
     }
 
+    /// In a two-player game the caster promises the gift to their only opponent.
+    /// Copies retain that choice even if their controller differs (CR 707.10).
+    pub fn gift_recipient(&self, caster: PlayerId) -> Option<PlayerId> {
+        self.gift_promised().map(|_| PlayerId(1 - caster.0))
+    }
+
     pub fn gift_promised(&self) -> Option<GiftKind> {
         self.printed().find_map(|(_, kind, _)| match kind {
             AnnouncedPrintedCost::Gift(gift) => Some(gift),

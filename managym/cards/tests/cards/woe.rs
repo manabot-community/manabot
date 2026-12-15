@@ -1166,8 +1166,8 @@ fn cast_adventure(
     card
 }
 
-fn resolve_adventure(s: &mut crate::support::game::Scenario) {
-    crate::support::play::pay_rest(s);
+fn pay_and_settle(s: &mut crate::support::game::Scenario) {
+    pay_rest(s);
     settle(s);
 }
 
@@ -1183,13 +1183,8 @@ fn bramble_familiar_taps_for_green_bounces_itself_for_a_discard_and_fetches_from
     let top = pin_library_top(&mut s, 0, &["Gray Ogre", "Island", "Forest"]);
     let card = cast_adventure(&mut s, "Bramble Familiar");
     pay_rest(&mut s);
-    for _ in 0..10 {
-        if has_action(&s, |a| matches!(a, Action::SelectCard { .. })) {
-            break;
-        }
-        s.pass_priority();
-    }
-    // Fetch Quest mills seven, then offers a creature, enchantment or land from among them.
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    assert!(!has_action(&s, |a| matches!(a, Action::Decline { .. })));
     select_card(&mut s, top[0]);
     settle(&mut s);
     assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Battlefield));
@@ -1197,38 +1192,16 @@ fn bramble_familiar_taps_for_green_bounces_itself_for_a_discard_and_fetches_from
     assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
     assert!(castable(&mut s, card));
     cast_card(&mut s, card);
-    pay_rest(&mut s);
-    settle(&mut s);
+    pay_and_settle(&mut s);
     let familiar = permanent_of(&s, card).expect("creature cast from exile");
     // Bounce: {1}{G}, {T}, discard a card.
     crate::support::game::clear_summoning_sickness(&mut s, familiar);
     crate::support::game::force_new_card_in_hand(&mut s, 0, "Island");
     let hand_before = s.zone_size(0, ZoneType::Hand);
     activate(&mut s, familiar, 0);
-    pay_rest(&mut s);
-    settle(&mut s);
+    pay_and_settle(&mut s);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand_before);
-}
-
-/// Fetch Quest has no "may": with a matching card milled the pick is
-/// mandatory and Decline is absent.
-#[test]
-fn fetch_quest_must_pick_a_matching_milled_card() {
-    use crate::support::game::{five_color_setup, pin_library_top};
-
-    let mut s = five_color_setup(&["Bramble Familiar", "Gray Ogre", "Island"]);
-    pin_library_top(&mut s, 0, &["Gray Ogre", "Island"]);
-    cast_adventure(&mut s, "Bramble Familiar");
-    pay_rest(&mut s);
-    for _ in 0..10 {
-        if has_action(&s, |a| matches!(a, Action::SelectCard { .. })) {
-            break;
-        }
-        s.pass_priority();
-    }
-    assert!(has_action(&s, |a| matches!(a, Action::SelectCard { .. })));
-    assert!(!has_action(&s, |a| matches!(a, Action::Decline { .. })));
 }
 
 /// With no creature, enchantment or land among the seven milled cards the
@@ -1256,8 +1229,7 @@ fn fetch_quest_with_no_matching_milled_card_puts_nothing_onto_the_battlefield() 
     );
     let card = cast_adventure(&mut s, "Bramble Familiar");
     let battlefield_before = s.zone_size(0, ZoneType::Battlefield);
-    pay_rest(&mut s);
-    settle(&mut s);
+    pay_and_settle(&mut s);
     assert!(!has_action(&s, |a| matches!(a, Action::SelectCard { .. })));
     assert_eq!(s.zone_size(0, ZoneType::Battlefield), battlefield_before);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
@@ -1271,11 +1243,11 @@ fn squeak_by_pumps_and_cheeky_house_mouse_is_a_vanilla_two_one() {
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let card = cast_adventure(&mut s, "Cheeky House-Mouse");
     assert!(s.choose_target(Target::Permanent(ogre)));
-    resolve_adventure(&mut s);
+    pay_and_settle(&mut s);
     assert_eq!(s.game().characteristics(ogre).pt(), (3, 3));
     assert_eq!(zone_of_card(&s, card), Some(ZoneType::Exile));
     cast_card(&mut s, card);
-    resolve_adventure(&mut s);
+    pay_and_settle(&mut s);
     let mouse = crate::support::inspect::permanent_of(&s, card).unwrap();
     assert_eq!(s.game().characteristics(mouse).pt(), (2, 1));
 }
@@ -1320,7 +1292,7 @@ fn elusive_otter_gets_prowess_and_grove_s_bounty_puts_x_counters_on_a_target() {
     }
     spend_colorless(&mut s);
     assert_eq!(top_spell(&s).x, 2);
-    resolve_adventure(&mut s);
+    pay_and_settle(&mut s);
     assert_eq!(counters(&s, ogre), 2);
 }
 
@@ -1331,10 +1303,10 @@ fn frolicking_familiar_pings_with_blow_off_steam_and_grows_on_instants_and_sorce
     let mut s = five_color_setup(&["Frolicking Familiar", "Lightning Bolt"]);
     let card = cast_adventure(&mut s, "Frolicking Familiar");
     assert!(s.choose_target(Target::Player(PlayerId(1))));
-    resolve_adventure(&mut s);
+    pay_and_settle(&mut s);
     s.assert_life(1, 19);
     cast_card(&mut s, card);
-    resolve_adventure(&mut s);
+    pay_and_settle(&mut s);
     let familiar = crate::support::inspect::permanent_of(&s, card).unwrap();
     crate::support::play::cast(&mut s, "Lightning Bolt");
     assert!(s.choose_target(Target::Player(PlayerId(1))));
@@ -1353,10 +1325,10 @@ fn gingerbread_hunter_makes_a_food_and_puny_snack_shrinks_a_creature() {
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let card = cast_adventure(&mut s, "Gingerbread Hunter");
     assert!(s.choose_target(Target::Permanent(ogre)));
-    resolve_adventure(&mut s);
+    pay_and_settle(&mut s);
     assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
     cast_card(&mut s, card);
-    resolve_adventure(&mut s);
+    pay_and_settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
 }
 
@@ -1366,15 +1338,14 @@ fn grabby_giant_sacrifices_an_artifact_or_land_to_draw_and_that_s_mine_makes_a_t
 
     let mut s = five_color_setup(&["Grabby Giant"]);
     let card = cast_adventure(&mut s, "Grabby Giant");
-    resolve_adventure(&mut s);
+    pay_and_settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
     cast_card(&mut s, card);
-    resolve_adventure(&mut s);
+    pay_and_settle(&mut s);
     let giant = permanent_of(&s, card).unwrap();
     let hand = s.zone_size(0, ZoneType::Hand);
     activate(&mut s, giant, 0);
-    pay_rest(&mut s);
-    settle(&mut s);
+    pay_and_settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
     assert!(s
         .battlefield_permanents_named(0, "Treasure Token")
@@ -1388,13 +1359,12 @@ fn gumdrop_poisoner_shrinks_by_the_life_gained_this_turn_and_tempt_with_treats_m
     let mut s = five_color_setup(&["Gumdrop Poisoner", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let card = cast_adventure(&mut s, "Gumdrop Poisoner");
-    resolve_adventure(&mut s);
+    pay_and_settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
     // Eat the Food: gain 3 life this turn, then Gumdrop Poisoner's trigger reads -3/-3.
     let food = s.battlefield_permanents_named(0, "Food Token")[0];
     crate::support::play::activate(&mut s, food, 0);
-    pay_rest(&mut s);
-    settle(&mut s);
+    pay_and_settle(&mut s);
     s.assert_life(0, 23);
     cast_card(&mut s, card);
     pay_rest(&mut s);
@@ -1410,21 +1380,16 @@ fn hollow_scavenger_eats_a_food_for_plus_two_plus_two_once_each_turn() {
 
     let mut s = five_color_setup(&["Hollow Scavenger"]);
     let card = cast_adventure(&mut s, "Hollow Scavenger");
-    resolve_adventure(&mut s);
-    resolve_adventure_twice_food(&mut s);
+    pay_and_settle(&mut s);
+    // Leave enough Food for another activation to test the once-per-turn limit.
+    s.force_permanent_on_battlefield(0, "Food Token");
     cast_card(&mut s, card);
-    resolve_adventure(&mut s);
+    pay_and_settle(&mut s);
     let wolf = permanent_of(&s, card).unwrap();
     activate(&mut s, wolf, 0);
-    pay_rest(&mut s);
-    settle(&mut s);
+    pay_and_settle(&mut s);
     assert_eq!(s.game().characteristics(wolf).pt(), (5, 4));
     assert!(!crate::support::inspect::can_activate(&s, wolf));
-}
-
-fn resolve_adventure_twice_food(s: &mut crate::support::game::Scenario) {
-    // A second Food so the once-each-turn limit, not a missing cost, refuses the activation.
-    s.force_permanent_on_battlefield(0, "Food Token");
 }
 
 #[test]
@@ -1443,7 +1408,7 @@ fn horned_loch_whale_enters_untapped_on_your_turn_and_lagoon_breach_needs_an_att
     assert!(!profiles.contains(&SpellProfile::Adventure));
     assert!(profiles.contains(&SpellProfile::Front));
     cast_card(&mut s, card);
-    resolve_adventure(&mut s);
+    pay_and_settle(&mut s);
     let whale = permanent_of(&s, card).unwrap();
     assert!(!tapped(&s, whale));
 }
@@ -1455,10 +1420,10 @@ fn imodanes_recruiter_pumps_and_hastes_the_team_and_train_troops_makes_two_knigh
     let mut s = five_color_setup(&["Imodane's Recruiter", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let card = cast_adventure(&mut s, "Imodane's Recruiter");
-    resolve_adventure(&mut s);
+    pay_and_settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Knight Token").len(), 2);
     cast_card(&mut s, card);
-    resolve_adventure(&mut s);
+    pay_and_settle(&mut s);
     assert!(permanent_of(&s, card).is_some());
     assert_eq!(s.game().characteristics(ogre).pt(), (3, 2));
     assert!(s.game().characteristics(ogre).keywords.has(Keyword::Haste));
@@ -1477,10 +1442,10 @@ fn stolen_goodies_distributes_three_counters_and_picnic_ruiner_has_a_two_two_bod
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let card = cast_adventure(&mut s, "Picnic Ruiner");
     assert!(s.choose_target(Target::Permanent(ogre)));
-    resolve_adventure(&mut s);
+    pay_and_settle(&mut s);
     assert_eq!(counters(&s, ogre), 3);
     cast_card(&mut s, card);
-    resolve_adventure(&mut s);
+    pay_and_settle(&mut s);
     let ruiner = permanent_of(&s, card).unwrap();
     assert_eq!(s.game().characteristics(ruiner).pt(), (2, 2));
 }
@@ -1495,7 +1460,7 @@ fn pollen_shield_hare_buffs_only_creature_tokens_and_hare_raising_counts_your_cr
     assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
     let card = cast_adventure(&mut s, "Pollen-Shield Hare");
     assert!(s.choose_target(Target::Permanent(ogre)));
-    resolve_adventure(&mut s);
+    pay_and_settle(&mut s);
     // Two creatures (Gray Ogre and the forced Hare) when Hare Raising resolves.
     assert_eq!(s.game().characteristics(ogre).pt(), (4, 4));
     assert!(s
@@ -1504,7 +1469,7 @@ fn pollen_shield_hare_buffs_only_creature_tokens_and_hare_raising_counts_your_cr
         .keywords
         .has(Keyword::Vigilance));
     cast_card(&mut s, card);
-    resolve_adventure(&mut s);
+    pay_and_settle(&mut s);
     assert!(permanent_of(&s, card).is_some());
 }
 
@@ -1518,17 +1483,16 @@ fn questing_druid_grows_on_nongreen_spells_and_seek_the_beast_exiles_two_to_play
     let mut s = five_color_setup(&["Questing Druid", "Gray Ogre", "Island", "Lightning Bolt"]);
     let top = pin_library_top(&mut s, 0, &["Gray Ogre", "Island"]);
     let card = cast_adventure(&mut s, "Questing Druid");
-    resolve_adventure(&mut s);
+    pay_and_settle(&mut s);
     assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Exile));
     let exiled = now(&s, top[0]);
     assert!(castable(&mut s, exiled));
     cast_card(&mut s, card);
-    resolve_adventure(&mut s);
+    pay_and_settle(&mut s);
     let druid = permanent_of(&s, card).unwrap();
     crate::support::play::cast(&mut s, "Lightning Bolt");
     assert!(s.choose_target(Target::Player(PlayerId(1))));
-    pay_rest(&mut s);
-    settle(&mut s);
+    pay_and_settle(&mut s);
     assert_eq!(counters(&s, druid), 1);
 }
 
@@ -1538,10 +1502,10 @@ fn ratcatcher_trainee_has_first_strike_on_your_turn_and_pest_problem_makes_two_r
 
     let mut s = five_color_setup(&["Ratcatcher Trainee"]);
     let card = cast_adventure(&mut s, "Ratcatcher Trainee");
-    resolve_adventure(&mut s);
+    pay_and_settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), 2);
     cast_card(&mut s, card);
-    resolve_adventure(&mut s);
+    pay_and_settle(&mut s);
     let trainee = permanent_of(&s, card).unwrap();
     assert!(s
         .game()
@@ -1557,7 +1521,7 @@ fn shrouded_shepherd_pumps_a_creature_and_cleave_shadows_shrinks_opposing_creatu
     let mut s = five_color_setup(&["Shrouded Shepherd", "Gray Ogre", "Bear Cub"]);
     let cub = s.force_permanent_on_battlefield(1, "Bear Cub");
     let card = cast_adventure(&mut s, "Shrouded Shepherd");
-    resolve_adventure(&mut s);
+    pay_and_settle(&mut s);
     assert_eq!(s.game().characteristics(cub).pt(), (1, 1));
     cast_card(&mut s, card);
     pay_rest(&mut s);
@@ -1580,7 +1544,7 @@ fn bear_down_offers_only_artifacts_and_enchantments_and_destroys_an_enchantment(
     assert!(!targets.contains(&Target::Permanent(ogre)));
     assert!(targets.contains(&Target::Permanent(food)));
     assert!(s.choose_target(Target::Permanent(food)));
-    resolve_adventure(&mut s);
+    pay_and_settle(&mut s);
     assert!(s
         .battlefield_permanents_named(1, "Phyrexian Arena")
         .is_empty());
@@ -1597,10 +1561,10 @@ fn virtue_of_loyalty_pumps_and_untaps_at_end_step_and_ardenvale_fealty_makes_a_k
     let mut s = five_color_setup(&["Virtue of Loyalty", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let card = cast_adventure(&mut s, "Virtue of Loyalty");
-    resolve_adventure(&mut s);
+    pay_and_settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Knight Token").len(), 1);
     cast_card(&mut s, card);
-    resolve_adventure(&mut s);
+    pay_and_settle(&mut s);
     assert!(permanent_of(&s, card).is_some());
     s.advance_to_step(managym::flow::turn::StepKind::End);
     settle(&mut s);
@@ -1620,10 +1584,10 @@ fn virtue_of_persistence_reanimates_from_any_graveyard_at_upkeep_and_locthwain_s
     let ogre_card = crate::support::inspect::card_of(&s, ogre);
     let card = cast_adventure(&mut s, "Virtue of Persistence");
     assert!(s.choose_target(Target::Permanent(ogre)));
-    resolve_adventure(&mut s);
+    pay_and_settle(&mut s);
     s.assert_life(0, 22);
     cast_card(&mut s, card);
-    resolve_adventure(&mut s);
+    pay_and_settle(&mut s);
     assert!(permanent_of(&s, card).is_some());
     let cub = plant_in_graveyard(&mut s, 0, "Bear Cub");
     let ogre = crate::support::inspect::now(&s, ogre_card);
@@ -1651,11 +1615,11 @@ fn woodland_acolyte_draws_on_entering_and_mend_the_wilds_tops_the_library() {
     let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
     let card = cast_adventure(&mut s, "Woodland Acolyte");
     assert!(s.choose_target(Target::GraveyardCard(ogre)));
-    resolve_adventure(&mut s);
+    pay_and_settle(&mut s);
     assert_eq!(now(&s, library_top(&s, 0)), now(&s, ogre));
     let hand = s.zone_size(0, ZoneType::Hand);
     cast_card(&mut s, card);
-    resolve_adventure(&mut s);
+    pay_and_settle(&mut s);
     assert!(permanent_of(&s, card).is_some());
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
 }
@@ -1667,7 +1631,7 @@ fn woodland_acolyte_draws_on_entering_and_mend_the_wilds_tops_the_library() {
 fn stolen_goodies_with_no_targets_still_exiles_and_lets_picnic_ruiner_be_cast() {
     let mut s = crate::support::game::five_color_setup(&["Picnic Ruiner"]);
     let card = cast_adventure(&mut s, "Picnic Ruiner");
-    resolve_adventure(&mut s);
+    pay_and_settle(&mut s);
     assert_eq!(zone_of_card(&s, card), Some(ZoneType::Exile));
     assert!(castable(&mut s, card));
 }
@@ -1681,15 +1645,13 @@ fn gumdrop_poisoner_ignores_life_lost_earlier_in_the_turn() {
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     crate::support::play::cast(&mut s, "Lightning Bolt");
     assert!(s.choose_target(Target::Player(PlayerId(0))));
-    pay_rest(&mut s);
-    settle(&mut s);
+    pay_and_settle(&mut s);
     s.assert_life(0, 17);
     let card = cast_adventure(&mut s, "Gumdrop Poisoner");
-    resolve_adventure(&mut s);
+    pay_and_settle(&mut s);
     let food = s.battlefield_permanents_named(0, "Food Token")[0];
     crate::support::play::activate(&mut s, food, 0);
-    pay_rest(&mut s);
-    settle(&mut s);
+    pay_and_settle(&mut s);
     s.assert_life(0, 20);
     cast_card(&mut s, card);
     pay_rest(&mut s);
@@ -1708,9 +1670,9 @@ fn imodanes_recruiter_ignores_creatures_that_arrive_after_its_trigger_resolves()
     let mut s = five_color_setup(&["Imodane's Recruiter", "Gray Ogre", "Bear Cub"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let card = cast_adventure(&mut s, "Imodane's Recruiter");
-    resolve_adventure(&mut s);
+    pay_and_settle(&mut s);
     cast_card(&mut s, card);
-    resolve_adventure(&mut s);
+    pay_and_settle(&mut s);
     let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
     assert_eq!(s.game().characteristics(ogre).pt(), (3, 2));
     assert_eq!(s.game().characteristics(cub).pt(), (2, 2));
@@ -1726,7 +1688,7 @@ fn hare_raising_fixes_x_when_it_resolves() {
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     cast_adventure(&mut s, "Pollen-Shield Hare");
     assert!(s.choose_target(Target::Permanent(ogre)));
-    resolve_adventure(&mut s);
+    pay_and_settle(&mut s);
     s.force_permanent_on_battlefield(0, "Bear Cub");
     assert_eq!(s.game().characteristics(ogre).pt(), (3, 3));
 }
@@ -1744,7 +1706,7 @@ fn decadent_dragon_exiled_land_can_be_played() {
     let card = move_to_hand(&mut s, "Decadent Dragon");
     cast_profile(&mut s, card, SpellProfile::Adventure);
     assert!(s.choose_target(Target::Player(PlayerId(1))));
-    resolve_adventure(&mut s);
+    pay_and_settle(&mut s);
     assert!(can_play_land(&s, now(&s, top[0])));
 }
 
@@ -1810,7 +1772,7 @@ fn squeak_by_block_restriction_ignores_power_changes_after_the_block() {
     let ogre_card = card_of(&s, ogre);
     cast_adventure(&mut s, "Cheeky House-Mouse");
     // Trivial skipping already chose the only legal target.
-    resolve_adventure(&mut s);
+    pay_and_settle(&mut s);
     // Power 3 or greater cannot block the target; power 2 still can.
     assert_eq!(attack_and_block(&mut s, giant, ogre, &[big]), [false]);
     pass_until(&mut s, ActionSpaceKind::Priority);
@@ -1907,8 +1869,7 @@ fn questing_druid_triggers_once_for_a_spell_of_two_listed_colors() {
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     crate::support::play::cast(&mut s, "Terminate");
     assert!(s.choose_target(Target::Permanent(ogre)));
-    pay_rest(&mut s);
-    settle(&mut s);
+    pay_and_settle(&mut s);
     assert_eq!(counters(&s, druid), 1);
 }
 
@@ -1930,7 +1891,7 @@ fn seek_the_beast_and_expensive_taste_lands_follow_normal_timing() {
         if let Some(player) = adventure_target {
             assert!(s.choose_target(Target::Player(PlayerId(player))));
         }
-        resolve_adventure(&mut s);
+        pay_and_settle(&mut s);
         let island = now(&s, top[0]);
         assert!(can_play_land(&s, island), "{name}: main phase, empty stack");
         // A spell on the stack closes the window for a land play (CR 305.1).
@@ -1956,7 +1917,7 @@ fn expensive_taste_shows_the_exiled_cards_only_to_the_caster() {
     let card = move_to_hand(&mut s, "Decadent Dragon");
     cast_profile(&mut s, card, SpellProfile::Adventure);
     assert!(s.choose_target(Target::Player(PlayerId(1))));
-    resolve_adventure(&mut s);
+    pay_and_settle(&mut s);
     let island = now(&s, top[0]);
     let id = s.game().state[island].id.0 as i32;
     let shown = |viewer: usize| {

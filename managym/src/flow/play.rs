@@ -221,10 +221,7 @@ impl SpellTargeting {
         }
         spell.x = self.cast.x;
         spell.announced_costs = self.cast.announced_costs.clone();
-        spell.gift_recipient = spell
-            .announced_costs
-            .gift_promised()
-            .map(|_| PlayerId(1 - spell.controller.0));
+        spell.gift_recipient = spell.announced_costs.gift_recipient(spell.controller);
         spell.chosen_modes = self.chosen_modes;
         spell.answers = self.targets.answers;
         self.cast

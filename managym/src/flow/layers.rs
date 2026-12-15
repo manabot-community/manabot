@@ -4078,6 +4078,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
 
     fn condition(&self, condition: &Condition, source: NodeSource) -> bool {
         if let Some(entry) = source.permanent.and_then(|id| self.input.entry(id)) {
+            let spell = entry.permanent.spell_entry.as_ref();
             match condition {
                 Condition::SourceTapped => return entry.permanent.tapped,
                 Condition::SourceOnBattlefield => return true,
@@ -4086,10 +4087,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     return self.input.game().is_harnessed(source.object);
                 }
                 Condition::CastFrom { zone, owner } => {
-                    return entry
-                        .permanent
-                        .spell_entry
-                        .as_ref()
+                    return spell
                         .and_then(|spell| spell.cast_origin())
                         .is_some_and(|from| {
                             self.input.game().cast_from_matches(
@@ -4106,32 +4104,19 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 | Condition::SourceDealtDamage
                 | Condition::SourceDamagedCreatureThisTurn => return false,
                 Condition::PaidToward(toward) => {
-                    return entry
-                        .permanent
-                        .spell_entry
-                        .as_ref()
+                    return spell
                         .and_then(|spell| spell.payment.as_ref())
                         .is_some_and(|paid| paid.paid_toward(*toward))
                 }
                 Condition::GiftPromised => {
-                    return entry
-                        .permanent
-                        .spell_entry
-                        .as_ref()
+                    return spell
                         .is_some_and(|spell| spell.announced_costs.gift_promised().is_some())
                 }
                 Condition::CastWithKeyword(keyword) => {
-                    return entry
-                        .permanent
-                        .spell_entry
-                        .as_ref()
-                        .is_some_and(|spell| spell.was_cast_with(*keyword))
+                    return spell.is_some_and(|spell| spell.was_cast_with(*keyword))
                 }
                 Condition::Kicked => {
-                    return entry
-                        .permanent
-                        .spell_entry
-                        .as_ref()
+                    return spell
                         .is_some_and(|spell| spell.announced_costs.has_optional_additional_cost())
                 }
                 _ => {}
