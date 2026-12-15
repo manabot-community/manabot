@@ -494,6 +494,18 @@ fn delney_doubles_entry_triggers_of_small_creatures_only() {
     s.assert_life(1, 17);
 }
 
+/// A noncreature land has no power (CR 208.3), so its surveil trigger fires once.
+#[test]
+fn delney_does_not_double_noncreature_triggers() {
+    let mut s = five_color_setup(&["Delney, Streetwise Lookout", "Elegant Parlor"]);
+    s.force_permanent_on_battlefield(0, "Delney, Streetwise Lookout");
+    crate::support::play::play_land(&mut s, "Elegant Parlor");
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+}
+
 /// Delney's extra instance is a separate triggered ability (CR 603.2d, 603.3c):
 /// a modal creature chooses its modes for each instance independently, so one
 /// can gain life while the other scries, or both can gain life.
@@ -520,11 +532,10 @@ fn delney_lets_each_modal_instance_choose_its_own_mode() {
     }
 }
 
-/// Delney reads a creature's power as the entry happens (CR 603.2d): a
-/// manifested 3-power card enters as a face-down 2/2, so Ardent triggers
-/// twice, where the same card entering face up triggers once.
+/// Manifesting a card triggers the small Ardent twice regardless of the
+/// manifested card's printed power (CR 603.2d).
 #[test]
-fn delney_doubles_triggers_for_a_manifest_by_its_face_down_power() {
+fn delney_doubles_ardents_trigger_when_a_manifest_enters() {
     use crate::support::{
         game::pin_top,
         play::{cast, select_card},
