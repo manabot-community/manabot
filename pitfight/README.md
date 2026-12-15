@@ -343,7 +343,7 @@ Known engine details (inherited from `managym/src/pitfight/README.md`):
   sha256sum -c SHA256SUMS.txt
   ```
 
-- **Contents:** `package.json`, `dist/` (ESM + `.d.ts` + optimized `.wasm`), `example/` (runnable static demo), `README.md`, `LICENSE`, `THIRD_PARTY_NOTICES.txt`, and `manifest.json` (version, catalog digest, and file sizes).
+- **Contents:** `package.json`, `dist/` (ESM + `.d.ts` + optimized `.wasm`), `example/` (runnable static demo), `README.md`, `LICENSE`, `THIRD_PARTY_NOTICES.txt`, and `manifest.json` (version, pool and WASM SHA-256 digests, and WASM sizes).
 
 ### Static asset hosting
 
@@ -356,10 +356,11 @@ When hosting the unpacked files or bundled `.wasm` behind a CDN or static web se
 
 ### Rebuilding from a release tag
 
-Prerequisites: Rust toolchain with `wasm32-unknown-unknown` target (`rustup target add wasm32-unknown-unknown`), `wasm-bindgen-cli` (`0.2.130`), `binaryen` (`wasm-opt`), and Node.js 24+.
+Prerequisites: Rust toolchain with `wasm32-unknown-unknown` target (`rustup target add wasm32-unknown-unknown`), `wasm-bindgen-cli` (`0.2.130`), and Node.js 24.2+ with npm. The lockfile pins TypeScript and Binaryen.
 
 ```bash
 git checkout <release-tag>
+npm ci --prefix pitfight
 
 # Run Rust unit tests for the binding and printing map
 cargo test --manifest-path pitfight/Cargo.toml
