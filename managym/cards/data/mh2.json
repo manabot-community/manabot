@@ -6,7 +6,7 @@
     "mana_cost": "{3}",
     "types": ["Creature", "Artifact"],
     "subtypes": ["Assembly-Worker"],
-    "power": 3,
+    "power": 1,
     "toughness": 3,
     "replacement_effects": [
       {

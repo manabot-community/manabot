@@ -294,12 +294,11 @@
           "condition": {"when": "Dies", "subject": "This"},
           "intervening_if": {"if": "SourceMatches", "none_of": [{"subtype": "Spirit"}]},
           "program": [
-            {"effect": "Move", "what": "This", "to": "Battlefield"},
             {
-              "effect": "ApplyContinuous",
-              "affected": "Moved",
-              "modification": {"AddSubtypes": ["Spirit"]},
-              "duration": "Indefinite"
+              "effect": "Move",
+              "what": "This",
+              "to": "Battlefield",
+              "entry_modifications": [{"AddSubtypes": ["Spirit"]}]
             }
           ]
         }

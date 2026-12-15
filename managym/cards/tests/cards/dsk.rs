@@ -300,7 +300,7 @@ fn bouncing_a_manifest_reveals_its_printing_to_the_opponent() {
     let before = Observation::for_player(s.game(), opponent);
     assert_anonymous_manifest(&before);
     s.game_mut().take_observation_events();
-    cast(&mut s, "Disenchant");
+    cast(&mut s, "Unsummon");
     assert!(s.choose_target(Target::Permanent(target)));
     settle(&mut s);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));

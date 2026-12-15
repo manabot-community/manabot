@@ -20,7 +20,7 @@
   },
   {
     "key": "soi.archangel_avacyn",
-    "scryfall_id": "fe675f03-cbb5-4177-b7d7-64a30260ee2a",
+    "scryfall_id": "ae155ee2-008f-4dc6-82bf-476be7baa224",
     "name": "Archangel Avacyn",
     "mana_cost": "{3}{W}{W}",
     "supertypes": ["Legendary"],
@@ -93,15 +93,20 @@
             },
             "program": [
               {
-                "effect": "DealDamage",
-                "amount": 3,
-                "what": {
-                  "select": "Each",
-                  "clause": {"zones": ["Battlefield"], "card_type": "Creature"},
-                  "except": "This"
-                }
-              },
-              {"effect": "DealDamage", "amount": 3, "what": {"Players": "EachOpponent"}}
+                "effect": "Simultaneously",
+                "effects": [
+                  {
+                    "effect": "DealDamage",
+                    "amount": 3,
+                    "what": {
+                      "select": "Each",
+                      "clause": {"zones": ["Battlefield"], "card_type": "Creature"},
+                      "except": "This"
+                    }
+                  },
+                  {"effect": "DealDamage", "amount": 3, "what": {"Players": "EachOpponent"}}
+                ]
+              }
             ]
           }
         }
@@ -137,7 +142,7 @@
   },
   {
     "key": "soi.duskwatch_recruiter",
-    "scryfall_id": "4ef68479-ab2e-4a60-886c-ad007b64f185",
+    "scryfall_id": "e1915d93-c7dd-4bb7-bd5c-63a359a02b97",
     "name": "Duskwatch Recruiter",
     "mana_cost": "{1}{G}",
     "types": ["Creature"],

@@ -325,6 +325,7 @@ impl<N> Modification<N> {
             Self::GrantActivated(ability) => ability.is_mana_ability(),
             Self::GrantStatic(ability) => ability.grants_mana_ability(),
             Self::AddSubtypes(subtypes) => crate::subtype::has_basic_land_type(subtypes),
+            Self::SetBasicLandType(_) | Self::SetChosenBasicLandType => true,
             _ => false,
         }
     }
@@ -336,6 +337,7 @@ impl<N> Modification<N> {
                 AbilityRating::Resolution
             }
             Self::AddSubtypes(_) if self.grants_mana_ability() => AbilityRating::Resolution,
+            Self::SetBasicLandType(_) | Self::SetChosenBasicLandType => AbilityRating::Resolution,
             Self::Copy(_)
             | Self::StateBasedActionDoesntApply(_)
             | Self::SetName(_)
@@ -348,8 +350,6 @@ impl<N> Modification<N> {
             | Self::SetChosenColor
             | Self::AddChosenColor
             | Self::AddChosenCreatureType
-            | Self::SetBasicLandType(_)
-            | Self::SetChosenBasicLandType
             | Self::GrantEmbalm
             | Self::NoManaCost
             | Self::TriggersAdditionalTime
