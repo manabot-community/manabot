@@ -49,6 +49,8 @@ jobs:
         # The three CPU seeds reached only about half of 128 updates in 28 min.
         # Leave time for Etude's graceful stop before the Actions step times out.
         timeout-minutes: 80
+        env:
+          BASELINE_TRAIN_SECONDS: '4500'
         run: |
           uv run --no-sync python - <<'PY'
           import os
@@ -70,7 +72,20 @@ jobs:
               f"{config.model_dump_json()!r}), seeds=({seed},))]\n"
           )
           PY
-          uv run --no-sync etude train .runs/baseline_recipe.py --experiment baseline --seconds 4500
+          SECONDS=0
+          status=0
+          uv run --no-sync etude train .runs/baseline_recipe.py \
+            --experiment baseline --seconds "$BASELINE_TRAIN_SECONDS" || status=$?
+          elapsed=$SECONDS
+          if (( status != 0 )); then
+            echo "CPU training ended after ${elapsed}s with exit code $status." >> "$GITHUB_STEP_SUMMARY"
+            exit "$status"
+          fi
+          remaining=$((BASELINE_TRAIN_SECONDS - elapsed))
+          echo "CPU training took ${elapsed}s of ${BASELINE_TRAIN_SECONDS}s (${remaining}s remaining)." >> "$GITHUB_STEP_SUMMARY"
+          if (( remaining <= 600 )); then
+            echo "::warning::CPU training has ${remaining}s of its Etude budget remaining."
+          fi
       - name: Frozen paired-deal evaluation
         timeout-minutes: 25
         run: |

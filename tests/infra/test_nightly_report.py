@@ -546,6 +546,58 @@ def test_step_timeouts_fit_each_job(workflow_file, job_name):
         ), group
 
 
+@pytest.mark.parametrize(
+    ("elapsed", "status", "remaining"),
+    [(3899, 0, 601), (3900, 0, 600), (4500, 0, 0), (4500, 75, None)],
+)
+def test_baseline_summarizes_cpu_budget(tmp_path, elapsed, status, remaining):
+    training = next(
+        step
+        for step in load_workflow(BASELINE)["jobs"]["train"]["steps"]
+        if step.get("name") == "Ordinary baseline training"
+    )
+    uv = """unset SECONDS
+    uv() {
+      if [[ "$3" == python ]]; then
+        cat >/dev/null
+      else
+        [[ "$3" == etude && "${!#}" == "$BASELINE_TRAIN_SECONDS" ]] || return 42
+        SECONDS=$ELAPSED
+        return "$STATUS"
+      fi
+    }
+    """
+    summary = tmp_path / "summary.md"
+    result = subprocess.run(
+        ["bash", "-eo", "pipefail", "-c", uv + training["run"]],
+        cwd=tmp_path,
+        env={
+            **os.environ,
+            **training["env"],
+            "ELAPSED": str(elapsed),
+            "STATUS": str(status),
+            "GITHUB_STEP_SUMMARY": str(summary),
+        },
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert result.returncode == status, result.stderr
+    assert ("::warning::" in result.stdout) == (
+        remaining is not None and remaining <= 600
+    )
+    if remaining is None:
+        assert (
+            summary.read_text()
+            == f"CPU training ended after {elapsed}s with exit code {status}.\n"
+        )
+    else:
+        assert (
+            summary.read_text()
+            == f"CPU training took {elapsed}s of 4500s ({remaining}s remaining).\n"
+        )
+
+
 def test_baseline_evidence_reads_reports_from_etude_artifacts(tmp_path):
     jobs = load_workflow(BASELINE)["jobs"]
     seeds = jobs["train"]["strategy"]["matrix"]["seed"]

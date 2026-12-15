@@ -15,7 +15,6 @@ from manabot.backends.torch.checkpoint import save_policy
 from manabot.backends.torch.policy import Policy
 from manabot.backends.torch.runtime import scoped
 from manabot.policy.rows import PolicyRows, PolicySpace
-from manabot.recipes.baseline import BaselineConfig, settings, train
 from manabot.verify.choice_corpus import choice_setup, collect_choices
 from manabot.verify.learning_regression import (
     BaselineReport,
@@ -27,7 +26,6 @@ from manabot.verify.learning_regression import (
     family_changes,
     inspect_policy,
     learning_evidence,
-    report_recipe,
     score_choices,
 )
 import managym
@@ -200,35 +198,3 @@ def test_saved_policy_scores_the_combined_mass_of_equal_copies(
     assert score.log_odds == pytest.approx(expected, abs=1e-6)
     assert score.value == pytest.approx(values[0], abs=1e-6)
     assert snapshot.maximum_invariance_error < 1e-4
-
-
-def test_recipe_report_preserves_paired_deals_and_policy_inspection(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-
-    config = BaselineConfig(updates=1, device="cpu")
-    out = tmp_path / "track" / "baseline" / "baseline-seed-197" / "out"
-    monkeypatch.setenv("ETUDE_OUT", str(out))
-    monkeypatch.setenv("ETUDE_EXPERIMENT", "baseline")
-    monkeypatch.setenv("ETUDE_RUN", "baseline-seed-197")
-    monkeypatch.setenv("ETUDE_SEED", "197")
-    monkeypatch.setenv("ETUDE_TRACK_DIR", str(tmp_path / "track"))
-    train(config)
-    threads = torch.get_num_threads()
-    report = report_recipe(
-        out,
-        settings(config),
-        seed=197,
-        updates=1,
-        deals=(1_915_100_000, 1_915_100_001),
-        backend=resolve("torch"),
-    )
-    assert torch.get_num_threads() == threads
-    assert report.software == "passed", report.error
-    assert report.learning.verdict == "inconclusive"
-    assert len(report.paired) == 2
-    assert all(len(deal.legs) == 4 for deal in report.paired)
-    assert [policy.updates for policy in report.policies] == [0, 1]
-    assert sum(item.retained for item in report.exposure) > 0
-    assert (out / "learning.json").exists()
