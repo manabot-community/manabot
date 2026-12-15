@@ -1072,21 +1072,6 @@ fn prepares_this(effect: &Effect) -> bool {
     }
 }
 
-fn static_grants_mana(ability: &StaticAbility) -> bool {
-    match ability {
-        StaticAbility::AttachedHas(ability) => ability.is_mana_ability(),
-        StaticAbility::GrantsAnyColorManaAbility(_) | StaticAbility::SetsLandType(_) => true,
-        StaticAbility::Continuous(effect) => {
-            effect.modifications.iter().any(|change| match change {
-                Modification::GrantActivated(ability) => ability.is_mana_ability(),
-                Modification::GrantStatic(ability) => static_grants_mana(ability),
-                _ => false,
-            })
-        }
-        _ => false,
-    }
-}
-
 fn threshold_need(condition: &Condition, printed: &PrintedCharacteristics) -> Option<Need> {
     match condition {
         Condition::PerformedThisTurn { who, any_of } => {
@@ -1376,7 +1361,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
     let floats = match kind {
         AbilityKind::Mana | AbilityKind::TriggeredMana => true,
         AbilityKind::Activated => printed.activated_abilities[index].is_mana_ability(),
-        AbilityKind::Static => static_grants_mana(&printed.statics[index]),
+        AbilityKind::Static => printed.statics[index].grants_mana_ability(),
         _ => false,
     };
     if floats {
@@ -2794,6 +2779,42 @@ mod tests {
         assert_eq!(summary.resolved, 4, "{summary}");
     }
 
+    fn solo_followup_counts(
+        card: &str,
+        front: CardDefId,
+        key: CoverageKey,
+        setup: &[Need],
+        origin: ZoneType,
+    ) -> AbilityCounts {
+        assert_eq!(
+            Followup::for_ability(front, key, setup).origin(),
+            origin,
+            "{card}"
+        );
+        let wanted = Exercise::from([(key, setup)]);
+        let outcome = run_case(
+            Case::new(
+                start_for(front, Some((origin, &wanted))),
+                24301,
+                card_seed_key(card) ^ solo_salt(key),
+                128,
+                DEFAULT_CASE_TIMEOUT_MS,
+                false,
+            ),
+            Actions::Choose(&mut |game, space, rng| {
+                choose(game, space, rng, front, &wanted, Some(origin))
+            }),
+            case_clock,
+            |_, _| Err("unexpected timeout".into()),
+            |_| {},
+        );
+        assert!(outcome.failure.is_none(), "{card}: {:?}", outcome.failure);
+        *outcome
+            .counts
+            .get(&key)
+            .unwrap_or_else(|| panic!("{card}: {:?}", outcome.counts))
+    }
+
     #[test]
     fn werewolf_followups_reach_night_entry_and_upkeep_transforms() {
         let cards = [
@@ -2809,30 +2830,8 @@ mod tests {
             let back = pack.back_face_row(front).unwrap().0;
             let key = CoverageKey(back, AbilityKind::Triggered, index);
             let setup = needs(front, key);
-            assert_eq!(followup_origin(front, key, &setup), origin);
-            let wanted = Exercise::from([(key, setup.as_slice())]);
-            let outcome = run_case(
-                Case::new(
-                    start_for(front, Some((origin, &wanted))),
-                    24301,
-                    card_seed_key(card) ^ solo_salt(key),
-                    128,
-                    DEFAULT_CASE_TIMEOUT_MS,
-                    false,
-                ),
-                Actions::Choose(&mut |game, space, rng| {
-                    choose(game, space, rng, front, &wanted, Some(origin))
-                }),
-                case_clock,
-                |_, _| Err("unexpected timeout".into()),
-                |_| {},
-            );
-            assert!(outcome.failure.is_none(), "{card}: {:?}", outcome.failure);
-            assert!(
-                outcome.counts.get(&key).is_some_and(|c| c.resolved > 0),
-                "{card}: {:?}",
-                outcome.counts
-            );
+            let count = solo_followup_counts(card, front, key, &setup, origin);
+            assert!(count.resolved > 0, "{card}: {count:?}");
         }
     }
 
@@ -2896,6 +2895,9 @@ mod tests {
             ("sos.harmonized_trio", AbilityKind::Prepared, 0),
             ("sos.skycoach_conductor", AbilityKind::Prepared, 0),
             ("sos.tam_observant_sequencer", AbilityKind::Prepared, 0),
+            ("spm.multiversal_passage", AbilityKind::Static, 0),
+            ("mkm.leyline_of_the_guildpact", AbilityKind::Static, 2),
+            ("sos.silverquill_the_disputant", AbilityKind::Static, 0),
             ("lea.plains", AbilityKind::Mana, 0),
             ("rtr.azorius_guildgate", AbilityKind::Activated, 0),
             ("jou.temple_of_epiphany", AbilityKind::Activated, 0),
@@ -2937,6 +2939,40 @@ mod tests {
             missing.is_empty(),
             "unresolved printed abilities: {missing:?}"
         );
+    }
+
+    #[test]
+    fn mana_grant_followups_resolve_the_grantors_printed_slot() {
+        for (card, slot, origin) in [
+            ("spm.multiversal_passage", 0, ZoneType::Hand),
+            ("mkm.leyline_of_the_guildpact", 2, ZoneType::Battlefield),
+        ] {
+            let id = inventory(CoverageScope::Cards(card)).unwrap()[0].id;
+            let key = CoverageKey(id, AbilityKind::Static, slot);
+            let needs = needs(id, key);
+            assert!(needs.contains(&Need::FloatMana));
+            assert_eq!(needs.contains(&Need::StartInHand), origin == ZoneType::Hand);
+            let count = solo_followup_counts(card, id, key, &needs, origin);
+            assert_eq!((count.stacked, count.resolved), (1, 1), "{card}");
+        }
+    }
+
+    #[test]
+    fn catalog_mana_grants_have_resolution_rows() {
+        let pack = default_content_pack();
+        for row in inventory(CoverageScope::Sets("all")).unwrap() {
+            let printed = pack.definition(row.id).unwrap();
+            for (slot, ability) in printed.statics.iter().enumerate() {
+                if ability.grants_mana_ability() {
+                    assert_eq!(
+                        ability.coverage_rating(),
+                        AbilityRating::Resolution,
+                        "{} slot {slot}",
+                        row.key
+                    );
+                }
+            }
+        }
     }
 
     #[test]
@@ -3067,17 +3103,28 @@ mod tests {
     }
 
     #[test]
-    fn coverage_rejects_a_count_without_a_printed_ability() {
-        let inventory = inventory(CoverageScope::Cards("jou.banishing_light")).unwrap();
-        let definition = &inventory[0];
-        let counts = BTreeMap::from([(
-            CoverageKey(definition.id, AbilityKind::Triggered, 100),
-            AbilityCounts::default(),
-        )]);
-        let error = card_row(definition, &counts).err().unwrap();
-        assert!(
-            error.contains("(jou.banishing_light, Front, Triggered, 100)"),
-            "{error}"
+    fn coverage_rejects_counts_on_listed_or_missing_slots() {
+        let rows = inventory(CoverageScope::Cards("mkm.leyline_of_the_guildpact")).unwrap();
+        let definition = &rows[0];
+        let listed = CoverageKey(definition.id, AbilityKind::Static, 0);
+        assert!(printed_abilities(definition.id).any(|row| row == (listed, AbilityRating::Listed)));
+        let rejected = |key, count| {
+            let counts = BTreeMap::from([(key, count)]);
+            card_row(definition, &counts).err().unwrap()
+        };
+        let resolved = AbilityCounts {
+            stacked: 1,
+            resolved: 1,
+            applied: 0,
+        };
+        assert_eq!(
+            rejected(listed, resolved),
+            "coverage count has no rated printed row: (mkm.leyline_of_the_guildpact, Front, Static, 0)"
+        );
+        let missing = CoverageKey(definition.id, AbilityKind::Triggered, 100);
+        assert_eq!(
+            rejected(missing, AbilityCounts::default()),
+            "coverage count has no rated printed row: (mkm.leyline_of_the_guildpact, Front, Triggered, 100)"
         );
     }
 
