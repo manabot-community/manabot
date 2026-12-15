@@ -1641,8 +1641,8 @@ Reservations detach source lists on writes. Debug builds recompute every hit.
 The cache stays outside hashes and observations.
 
 A cached board profile identifies payments where one step can change a later
-cost or mana output. For those payments, `PaymentModel` tries activations,
-taps, Delve exiles and choices on game forks. Once the player has chosen
+cost, mana output, or mana-ability availability. For those payments,
+`PaymentModel` tries activations, taps, Delve exiles and choices on game forks. Once the player has chosen
 the objects for an activation, the fork tries to pay its fee from its own
 mana pool before scanning sources. The fork can finish with the pure solver
 once its remaining sources suffice.
@@ -1688,6 +1688,22 @@ the remaining tap classes against the spell’s cost. Interchangeable Druids
 share the answer. If another mana ability needs a creature with hexproof,
 tapping the last untapped Druid can disable it. The engine then checks each
 activation on its own game fork.
+
+With Bleachbone Verge, a Swamp, and Crystal Vein on the battlefield,
+sacrificing Crystal Vein cannot change whether the Verge sees a Plains or
+Swamp, so paying `{W}{C}{C}` stays on the pure solver. If a continuous effect
+grants Crystal Vein the Plains subtype as the sole Plains or Swamp, sacrificing
+it removes a match that the Verge reads, so both initial scans and resumed
+`Decision::ManaUpfront` payments use coupled game forks—requiring the Verge to
+tap before the sacrifice and rejecting the reverse order. The board profile
+tracks these departure reads for mana abilities whose output or activation
+condition depends only on controlled-permanent count thresholds over types,
+subtypes, supertypes, or colors (plus whether the source entered this turn, as
+on Dark Fortress, and boolean combinations of those checks). Departures
+matching any tracked predicate (using layered characteristics and controller),
+departures that supply payment rules, and abilities with other conditions—such
+as Fanatic of Rhonas's power check or graveyard reads—remain on exact coupled
+search.
 
 For example, at 4 life with Tarnished Citadel, The Great Henge and a damage
 replacement that adds life gained this turn, only Citadel first lets the payer
