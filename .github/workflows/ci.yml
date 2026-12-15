@@ -276,14 +276,13 @@ jobs:
             --report target/semantic-conformance/ability-coverage.json \
             --failure-dir target/semantic-conformance/coverage-failures
 
-      # Cards the full sweep flagged. The step fails only on execution failures
-      # or step timeouts (Krenko's wide-board timeout); Felidar's attribution is
-      # pinned by a unit test, and Firebrand and Lantern are correct fizzles.
+      # Cards the full sweep flagged, including exile activation, speed, land
+      # plays from outside the hand, and modal back-face entry replacements.
       - name: Run ability coverage regression canary
         if: success() || failure()
         run: |
           cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- \
-            coverage --cards m13.krenko_mob_boss,zen.felidar_sovereign,rix.fanatical_firebrand,vow.lantern_of_the_lost \
+            coverage --cards m13.krenko_mob_boss,zen.felidar_sovereign,rix.fanatical_firebrand,vow.lantern_of_the_lost,tsp.greater_gargadon,bro.gix_yawgmoth_praetor,dft.avishkar_raceway,mh3.sink_into_stupor \
             --seed 24301 --max-commands 128 \
             --report target/semantic-conformance/ability-coverage-canary.json \
             --failure-dir target/semantic-conformance/canary-failures

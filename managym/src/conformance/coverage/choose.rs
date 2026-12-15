@@ -33,7 +33,7 @@ pub(super) fn choose(
     rng: &mut ChaCha8Rng,
     card: CardDefId,
     wanted: &Exercise<'_>,
-    followup: Option<ZoneType>,
+    followup: Option<ActivationZone>,
 ) -> Option<usize> {
     let chooser = Chooser::new(ChoiceContext::new(game, space, card, wanted, followup)?);
     // Reservoir sampling keeps tie-breaking seeded without allocating per decision.
@@ -59,7 +59,7 @@ struct ChoiceContext<'a> {
     coverage: &'a AbilityCoverageSink,
     card: CardDefId,
     wanted: &'a Exercise<'a>,
-    followup: Option<ZoneType>,
+    followup: Option<ActivationZone>,
     player: bool,
     priority: bool,
     choose_target: bool,
@@ -85,7 +85,7 @@ impl<'a> ChoiceContext<'a> {
         space: &'a ActionSpace,
         card: CardDefId,
         wanted: &'a Exercise<'a>,
-        followup: Option<ZoneType>,
+        followup: Option<ActivationZone>,
     ) -> Option<Self> {
         let mut ctx = Self {
             game,
@@ -194,7 +194,7 @@ impl<'a> ChoiceContext<'a> {
                     .count()
                     >= 10;
         }
-        if followup == Some(ZoneType::Graveyard) {
+        if followup == Some(ActivationZone::Graveyard) {
             ctx.graveyard_source = game
                 .state
                 .zones
@@ -210,7 +210,7 @@ impl<'a> ChoiceContext<'a> {
                 .active_needs()
                 .any(|need| matches!(need, Need::PermanentEntry { .. }))
         {
-            if ctx.followup == Some(ZoneType::Graveyard) {
+            if ctx.followup == Some(ActivationZone::Graveyard) {
                 ctx.graveyard_source
             } else {
                 ctx.on_board.map(|(_, object)| object)
@@ -341,7 +341,8 @@ impl<'a> Wait<'a> {
                             && ctx.active().any(|key| key.0 == back)
                     })
             });
-        let night_entry = ctx.followup == Some(ZoneType::Hand) && ctx.has_need(Need::EnterAtNight);
+        let night_entry =
+            ctx.followup == Some(ActivationZone::Hand) && ctx.has_need(Need::EnterAtNight);
         let wait_to_enter_at_night = night_entry
             && (!ctx.player
                 || game.state.turn.active_player != PlayerId(0)
@@ -420,7 +421,7 @@ impl Offers {
             wants_opposing_mana: !ctx.player
                 && ctx.followup.is_some()
                 && ctx.active().any(|key| ctx.granted_mana(key)),
-            advance_turn: ctx.followup == Some(ZoneType::Battlefield)
+            advance_turn: ctx.followup == Some(ActivationZone::Battlefield)
                 && ctx.active_needs().any(|need| match need {
                     Need::BeforeChapter(_) => ctx.on_board.is_some_and(|(_, object)| {
                         ctx.game.state[object].definition_id == ctx.card
@@ -493,7 +494,7 @@ impl Life {
         let game = ctx.game;
         let life_lost = game.state.turn.history[1].life_lost;
         Self {
-            waiting_for_burn: ctx.followup == Some(ZoneType::Hand)
+            waiting_for_burn: ctx.followup == Some(ActivationZone::Hand)
                 && ctx.priority
                 && ctx.player
                 && ctx.active_needs().any(|need| {
@@ -635,10 +636,10 @@ struct CastProps {
 impl CastProps {
     fn from_ctx(ctx: &ChoiceContext<'_>) -> Self {
         Self {
-            wants_discard: ctx.followup == Some(ZoneType::Hand)
+            wants_discard: ctx.followup == Some(ActivationZone::Hand)
                 && ctx.player
                 && ctx.has_need(Need::Cast(CastProp::DiscardSource)),
-            needs_life_before_entry: ctx.followup == Some(ZoneType::Hand)
+            needs_life_before_entry: ctx.followup == Some(ActivationZone::Hand)
                 && ctx.priority
                 && ctx.player
                 && ctx.game.state.turn.history[0].life_gained == 0
@@ -693,7 +694,7 @@ impl Walker {
                 None
             },
             spending_loyalty: ctx.player
-                && ctx.followup == Some(ZoneType::Battlefield)
+                && ctx.followup == Some(ActivationZone::Battlefield)
                 && matches!(&ctx.game.pending_choice, Some(PendingChoice::ActivationX { ability, source, .. })
                     if ability.loyalty_cost() == Some(LoyaltyCost::MinusX)
                         && ctx.game.activation_object(*source).is_some_and(|object| ctx.is_card(object))),
@@ -724,7 +725,7 @@ impl Deaths {
     fn from_ctx(ctx: &ChoiceContext<'_>) -> Self {
         let game = ctx.game;
         Self {
-            wants_fodder: ctx.followup == Some(ZoneType::Battlefield)
+            wants_fodder: ctx.followup == Some(ActivationZone::Battlefield)
                 && ctx.priority
                 && ctx.player
                 && ctx
@@ -734,10 +735,11 @@ impl Deaths {
                 let deaths = game.state.turn.history[0].creatures_died;
                 ctx.keyed_needs().any(|(key, need)| {
                     matches!(need, Need::CreatureDeaths(count) if u32::from(deaths) < *count)
-                        && (ctx.followup == Some(ZoneType::Battlefield) || ctx.in_graveyard(key))
+                        && (ctx.followup == Some(ActivationZone::Battlefield)
+                            || ctx.in_graveyard(key))
                 })
             },
-            sacrifice_source: ctx.followup == Some(ZoneType::Battlefield)
+            sacrifice_source: ctx.followup == Some(ActivationZone::Battlefield)
                 && ctx.player
                 && ctx.paying_sacrifice
                 && ctx.has_need(Need::SacrificeSource),
@@ -929,6 +931,13 @@ impl<'a> Chooser<'a> {
             Action::PlayLand {
                 object, profile, ..
             } => self.score_land(object, profile),
+            Action::Suspend { object, .. }
+                if self.ctx.followup == Some(ActivationZone::Exile)
+                    && self.ctx.player
+                    && self.ctx.is_card(object) =>
+            {
+                8
+            }
             Action::Foretell { object, .. }
             | Action::Plot { object, .. }
             | Action::Suspend { object, .. }
@@ -974,7 +983,7 @@ impl<'a> Chooser<'a> {
     fn score_pass(&self, player: PlayerId) -> i32 {
         if self.wait.pass {
             9
-        } else if self.ctx.followup == Some(ZoneType::Battlefield)
+        } else if self.ctx.followup == Some(ActivationZone::Battlefield)
             || self.host.exercise_host
             || !self.ctx.game.mana_float_mode(player).is_off()
         {
@@ -1041,7 +1050,7 @@ impl<'a> Chooser<'a> {
             return if !self.offers.wants_mana
                 && !self.offers.advance_turn
                 && !self.host.exercise_host
-                && (ctx.on_board.is_some() || ctx.followup == Some(ZoneType::Graveyard))
+                && (ctx.on_board.is_some() || ctx.followup == Some(ActivationZone::Graveyard))
             {
                 3
             } else {
@@ -1060,7 +1069,7 @@ impl<'a> Chooser<'a> {
             };
         }
         if !ctx.player
-            && (ctx.followup == Some(ZoneType::Battlefield)
+            && (ctx.followup == Some(ActivationZone::Battlefield)
                 || self.offers.wants_mana
                 || self.host.exercise_host)
             && self.opposition.protect_source
@@ -1354,7 +1363,7 @@ impl<'a> Chooser<'a> {
     fn default_combat_score(&self) -> i32 {
         let ctx = &self.ctx;
         if ctx.attack_with_host
-            || ((ctx.followup == Some(ZoneType::Battlefield) || self.offers.wants_mana)
+            || ((ctx.followup == Some(ActivationZone::Battlefield) || self.offers.wants_mana)
                 && !ctx.combat
                 && !ctx.defending)
         {
@@ -1424,7 +1433,7 @@ mod tests {
     fn check_choice(
         card: CardDefId,
         wanted: &Exercise<'_>,
-        origin: ZoneType,
+        origin: ActivationZone,
         start: Start,
         mut inspect: impl FnMut(&Game, &ActionSpace, &Action) -> bool,
     ) {
@@ -1459,7 +1468,7 @@ mod tests {
             CoverageKey(card, AbilityKind::Triggered, 0),
             setup.as_slice(),
         )]);
-        let origin = ZoneType::Battlefield;
+        let origin = ActivationZone::Battlefield;
         check_choice(
             card,
             &wanted,
@@ -1491,7 +1500,7 @@ mod tests {
         let spell = CoverageKey(card, AbilityKind::Spell, 0);
         let setup = needs(card, trigger);
         let wanted = Exercise::from([(trigger, setup.as_slice()), (spell, &[])]);
-        let origin = ZoneType::Hand;
+        let origin = ActivationZone::Hand;
         check_choice(
             card,
             &wanted,
@@ -1527,7 +1536,7 @@ mod tests {
             CoverageKey(card, AbilityKind::Triggered, 0),
             setup.as_slice(),
         )]);
-        let origin = ZoneType::Hand;
+        let origin = ActivationZone::Hand;
         let mut start = start_for(card, Some((origin, &wanted)));
         start.edits.retain(|edit| {
             !matches!(
@@ -1579,7 +1588,7 @@ mod tests {
             CoverageKey(card, AbilityKind::Triggered, 0),
             setup.as_slice(),
         )]);
-        let origin = ZoneType::Battlefield;
+        let origin = ActivationZone::Battlefield;
         check_choice(
             card,
             &wanted,
@@ -1613,7 +1622,7 @@ mod tests {
         let setup = needs(card, key);
         assert!(setup.contains(&Need::SacrificeHost));
         let wanted = Exercise::from([(key, setup.as_slice())]);
-        let origin = ZoneType::Hand;
+        let origin = ActivationZone::Hand;
         check_choice(
             card,
             &wanted,
@@ -1680,7 +1689,7 @@ mod tests {
             (CoverageKey(card, AbilityKind::Spell, 0), setup.as_slice()),
             (CoverageKey(discard_spell, AbilityKind::Spell, 0), &[]),
         ]);
-        let origin = ZoneType::Hand;
+        let origin = ActivationZone::Hand;
         check_choice(
             card,
             &wanted,

@@ -31,8 +31,8 @@ use crate::{
             SpellTargetFilter, TriggerCondition, TriggerSubject, TurnCount, TurnStep,
         },
         card::{
-            AbilityRating, CardDefId, CardType, InsetSpell, Keyword, PrintedCharacteristics,
-            ReplacementEffect, StaticAbility, StaticScope, ValueChoiceKind,
+            AbilityRating, ActivationZone, CardDefId, CardType, InsetSpell, Keyword,
+            PrintedCharacteristics, ReplacementEffect, StaticAbility, StaticScope, ValueChoiceKind,
         },
         effect::Modification,
         game_object::{ObjectKind, PermanentId, PlayerId, Target},
@@ -159,13 +159,19 @@ fn seat(
     hand: &[&str],
     battlefield: &[&str],
     graveyard: &[&str],
+    exile: Option<&str>,
 ) -> PlayerConfig {
     let mut cards = BASIC_LANDS
         .map(|land| (land.to_owned(), 12))
         .into_iter()
         .collect::<BTreeMap<_, _>>();
     let mut nonbasics = 0;
-    for &name in hand.iter().chain(battlefield).chain(graveyard) {
+    for &name in hand
+        .iter()
+        .chain(battlefield)
+        .chain(graveyard)
+        .chain(exile.iter())
+    {
         if !BASIC_LANDS.contains(&name) {
             *cards
                 .get_mut(BASIC_LANDS[nonbasics % BASIC_LANDS.len()])
@@ -199,10 +205,16 @@ fn seat(
         zone: None,
         to: CardDestination::Graveyard,
     }));
+    edits.extend(exile.map(|name| GameStateEdit::MoveCard {
+        player,
+        name: name.into(),
+        zone: None,
+        to: CardDestination::Exile,
+    }));
     PlayerConfig::new(label, cards).submit_to_world()
 }
 
-fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Start {
+fn start_for(id: CardDefId, followup: Option<(ActivationZone, &Exercise<'_>)>) -> Start {
     let pack = default_content_pack();
     let printed = pack.definition(id).unwrap();
     let target = printed.registry_name();
@@ -219,14 +231,17 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Star
     let mut edits = Vec::new();
     let mut battlefield = BASIC_LANDS.repeat(4);
     battlefield.extend(support(&["Three Tree Mascot", "Chameleon Colossus"]));
-    let origin = followup.map_or(ZoneType::Hand, |(zone, _)| zone);
+    let origin = followup.map_or(ActivationZone::Hand, |(zone, _)| zone);
     let mut hand = Vec::new();
     let mut graveyard = Vec::new();
+    let mut exile = None;
     match origin {
-        ZoneType::Hand => hand.push(target),
-        ZoneType::Battlefield => battlefield.push(target),
-        ZoneType::Graveyard => graveyard.push(target),
-        _ => unreachable!("coverage start origin"),
+        ActivationZone::Hand => hand.push(target),
+        ActivationZone::Battlefield => battlefield.push(target),
+        ActivationZone::Graveyard => graveyard.push(target),
+        // Suspending through the special action also puts on the time counters.
+        ActivationZone::Exile if printed.suspend().is_some() => hand.push(target),
+        ActivationZone::Exile => exile = Some(target),
     }
     hand.extend(support(&SUPPORT_SPELLS));
     let mut opponent_hand = support(
@@ -284,8 +299,12 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Star
     }
     let mut tapped_blockers = false;
     let mut sacrifice_outlet = false;
-    if let Some((origin @ (ZoneType::Battlefield | ZoneType::Graveyard), wanted)) = followup {
-        let starts_on_board = origin == ZoneType::Battlefield;
+    if let Some((
+        origin @ (ActivationZone::Battlefield | ActivationZone::Graveyard | ActivationZone::Exile),
+        wanted,
+    )) = followup
+    {
+        let starts_on_board = origin == ActivationZone::Battlefield;
         let mut fodder = false;
         let mut creature_deaths = 0;
         let mut tokens = BTreeMap::new();
@@ -384,11 +403,12 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Star
                 }),
         );
     }
-    let opponent_lands = BASIC_LANDS.repeat(if matches!(followup, Some((ZoneType::Hand, _))) {
-        2
-    } else {
-        1
-    });
+    let opponent_lands =
+        BASIC_LANDS.repeat(if matches!(followup, Some((ActivationZone::Hand, _))) {
+            2
+        } else {
+            1
+        });
     let mut opponent_board = support(
         &[
             opponent_lands.as_slice(),
@@ -435,6 +455,7 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Star
         &hand,
         &battlefield,
         &graveyard,
+        exile,
     );
     let opponent = seat(
         &mut edits,
@@ -443,6 +464,7 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Star
         &opponent_hand,
         &opponent_board,
         &support(&["Savannah Lions", "Divination", "Unsummon"]),
+        None,
     );
     if tapped_blockers {
         for edit in &mut edits {
@@ -1824,7 +1846,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
     needs
 }
 
-fn followup_origin(front: CardDefId, key: CoverageKey, needs: &[Need]) -> ZoneType {
+fn followup_origin(front: CardDefId, key: CoverageKey, needs: &[Need]) -> ActivationZone {
     let CoverageKey(face, kind, index) = key;
     let pack = default_content_pack();
     let card = pack.definition(front).unwrap();
@@ -1834,52 +1856,52 @@ fn followup_origin(front: CardDefId, key: CoverageKey, needs: &[Need]) -> ZoneTy
     };
     let can_stage_permanent = card.types.is_permanent() && !card.has_subtype("Aura");
     if needs.contains(&Need::EnterAtNight) {
-        return ZoneType::Hand;
+        return ActivationZone::Hand;
     }
     if face != front {
         if card.modal_back {
-            return ZoneType::Hand;
+            return ActivationZone::Hand;
         }
         if pack.back_face_row(front).is_some_and(|(id, _)| id == face)
             && (card.casts_back_face() || card.types.is_instant_or_sorcery())
             && casts_from_graveyard()
         {
-            return ZoneType::Graveyard;
+            return ActivationZone::Graveyard;
         }
         return if can_stage_permanent {
-            ZoneType::Battlefield
+            ActivationZone::Battlefield
         } else {
-            ZoneType::Hand
+            ActivationZone::Hand
         };
     }
     match kind {
         AbilityKind::Activated => {
-            let zone = card.activated_abilities[index].zone.zone();
-            if zone != ZoneType::Battlefield {
+            let zone = card.activated_abilities[index].zone;
+            if zone != ActivationZone::Battlefield {
                 return zone;
             }
         }
         AbilityKind::Spell => {
             if casts_from_graveyard() {
-                return ZoneType::Graveyard;
+                return ActivationZone::Graveyard;
             }
-            return ZoneType::Hand;
+            return ActivationZone::Hand;
         }
         _ => {}
     }
     if needs.contains(&Need::StartInGraveyard) {
-        return ZoneType::Graveyard;
+        return ActivationZone::Graveyard;
     }
     if !can_stage_permanent || needs.contains(&Need::StartInHand) {
-        ZoneType::Hand
+        ActivationZone::Hand
     } else {
-        ZoneType::Battlefield
+        ActivationZone::Battlefield
     }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Followup {
-    From(ZoneType),
+    From(ActivationZone),
     Inset,
 }
 
@@ -1892,10 +1914,10 @@ impl Followup {
         }
     }
 
-    fn origin(self) -> ZoneType {
+    fn origin(self) -> ActivationZone {
         match self {
             Self::From(zone) => zone,
-            Self::Inset => ZoneType::Hand,
+            Self::Inset => ActivationZone::Hand,
         }
     }
 }
@@ -2417,9 +2439,15 @@ fn coverage_with(
             .collect();
         let attempts = [
             Attempt::First,
-            Attempt::Shared(Followup::From(ZoneType::Battlefield), 0xc8d2_487a_5b56_cb29),
-            Attempt::Shared(Followup::From(ZoneType::Graveyard), 0x8332_59ff_6187_c9f1),
-            Attempt::Shared(Followup::From(ZoneType::Hand), 0xd1a9_96aa_45ab_201d),
+            Attempt::Shared(
+                Followup::From(ActivationZone::Battlefield),
+                0xc8d2_487a_5b56_cb29,
+            ),
+            Attempt::Shared(
+                Followup::From(ActivationZone::Graveyard),
+                0x8332_59ff_6187_c9f1,
+            ),
+            Attempt::Shared(Followup::From(ActivationZone::Hand), 0xd1a9_96aa_45ab_201d),
             Attempt::Shared(Followup::Inset, 0x3f51_7eab_bae6_f80f),
         ]
         .into_iter()
@@ -2456,7 +2484,7 @@ fn coverage_with(
             };
             // The same walker can activate only once per turn. Two
             // round trips through priority can take more than half the cap.
-            let needs_extra_turns = origin == Some(ZoneType::Battlefield)
+            let needs_extra_turns = origin == Some(ActivationZone::Battlefield)
                 && (targets
                     .values()
                     .flat_map(|needs| *needs)
@@ -2559,7 +2587,7 @@ mod tests {
             CoverageKey(front, AbilityKind::Triggered, 0),
             needs.as_slice(),
         )]);
-        let start = start_for(front, Some((ZoneType::Battlefield, &wanted)));
+        let start = start_for(front, Some((ActivationZone::Battlefield, &wanted)));
         let seats: Vec<_> = start
             .edits
             .iter()
@@ -2579,7 +2607,7 @@ mod tests {
     #[test]
     fn followup_starts_resolve_the_programs_that_require_their_origin() {
         use AbilityKind::{Activated, Spell, Static, Triggered};
-        use ZoneType::{Battlefield, Graveyard, Hand};
+        use ActivationZone::{Battlefield, Exile, Graveyard, Hand};
 
         let pack = default_content_pack();
         for (card, is_back, kind, index, origin) in [
@@ -2591,6 +2619,7 @@ mod tests {
             ("Grim Repriser", false, Activated, 0, Graveyard),
             ("Proctor of Potential", false, Activated, 0, Graveyard),
             ("Falkenrath Forebear", false, Activated, 0, Graveyard),
+            ("Greater Gargadon", false, Activated, 0, Exile),
             ("Counterspell", false, Spell, 0, Hand),
             ("Mossborn Hydra", false, Triggered, 0, Battlefield),
             ("Drake Hatcher", false, Triggered, 1, Battlefield),
@@ -2703,7 +2732,7 @@ mod tests {
                 chapter_one,
             ),
         ] {
-            let origin = ZoneType::Battlefield;
+            let origin = ActivationZone::Battlefield;
             let start = start_for(front, Some((origin, &wanted)));
             assert!(start
                 .post_counters
@@ -2784,7 +2813,7 @@ mod tests {
         front: CardDefId,
         key: CoverageKey,
         setup: &[Need],
-        origin: ZoneType,
+        origin: ActivationZone,
     ) -> AbilityCounts {
         assert_eq!(
             Followup::for_ability(front, key, setup).origin(),
@@ -2818,11 +2847,15 @@ mod tests {
     #[test]
     fn werewolf_followups_reach_night_entry_and_upkeep_transforms() {
         let cards = [
-            ("vow.infestation_expert", 0, ZoneType::Hand),
-            ("dka.afflicted_deserter", 1, ZoneType::Battlefield),
-            ("dka.huntmaster_of_the_fells", 1, ZoneType::Battlefield),
-            ("isd.instigator_gang", 0, ZoneType::Battlefield),
-            ("isd.village_ironsmith", 0, ZoneType::Battlefield),
+            ("vow.infestation_expert", 0, ActivationZone::Hand),
+            ("dka.afflicted_deserter", 1, ActivationZone::Battlefield),
+            (
+                "dka.huntmaster_of_the_fells",
+                1,
+                ActivationZone::Battlefield,
+            ),
+            ("isd.instigator_gang", 0, ActivationZone::Battlefield),
+            ("isd.village_ironsmith", 0, ActivationZone::Battlefield),
         ];
         let pack = default_content_pack();
         for (card, index, origin) in cards {
@@ -2944,14 +2977,21 @@ mod tests {
     #[test]
     fn mana_grant_followups_resolve_the_grantors_printed_slot() {
         for (card, slot, origin) in [
-            ("spm.multiversal_passage", 0, ZoneType::Hand),
-            ("mkm.leyline_of_the_guildpact", 2, ZoneType::Battlefield),
+            ("spm.multiversal_passage", 0, ActivationZone::Hand),
+            (
+                "mkm.leyline_of_the_guildpact",
+                2,
+                ActivationZone::Battlefield,
+            ),
         ] {
             let id = inventory(CoverageScope::Cards(card)).unwrap()[0].id;
             let key = CoverageKey(id, AbilityKind::Static, slot);
             let needs = needs(id, key);
             assert!(needs.contains(&Need::FloatMana));
-            assert_eq!(needs.contains(&Need::StartInHand), origin == ZoneType::Hand);
+            assert_eq!(
+                needs.contains(&Need::StartInHand),
+                origin == ActivationZone::Hand
+            );
             let count = solo_followup_counts(card, id, key, &needs, origin);
             assert_eq!((count.stacked, count.resolved), (1, 1), "{card}");
         }
@@ -3100,6 +3140,24 @@ mod tests {
         assert!(row.abilities.iter().any(|ability| {
             ability.kind == AbilityKind::Static && ability.status == Status::NeverReached
         }));
+    }
+
+    #[test]
+    fn coverage_credits_the_modal_back_face_for_its_entry_replacement() {
+        let root = std::env::temp_dir().join(format!("coverage-modal-{}", std::process::id()));
+        let summary = coverage(
+            CoverageScope::Cards("mh3.sink_into_stupor"),
+            24301,
+            128,
+            DEFAULT_CASE_TIMEOUT_MS,
+            &root.join("coverage.json"),
+            None,
+            &root,
+        )
+        .unwrap();
+        std::fs::remove_dir_all(root).unwrap();
+        assert_eq!(summary.failures, 0, "{summary}");
+        assert_eq!(summary.applied, 1, "{summary}");
     }
 
     #[test]
