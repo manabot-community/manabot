@@ -870,22 +870,12 @@ impl Game {
         actions: &'a [Action],
     ) -> impl Iterator<Item = (&'a Action, Option<(&'a PendingTrigger, usize)>)> {
         let base = self.state.stack_objects.len() + usize::from(self.pending_choice.is_some()) + 1;
-        let mut triggers = self
-            .viewer_pending_triggers(viewer)
-            .enumerate()
-            .filter_map(move |(index, trigger)| {
-                self.state
-                    .trigger_placement
-                    .as_ref()?
-                    .in_current_group(trigger)
-                    .then_some((trigger, base + index))
-            })
-            .peekable();
+        let mut triggers = self.viewer_pending_triggers(viewer).enumerate();
         actions.iter().map(move |action| {
             let trigger = match action {
-                Action::ChooseTrigger { trigger_id, .. } => {
-                    triggers.next_if(|(trigger, _)| trigger.id == *trigger_id)
-                }
+                Action::ChooseTrigger { trigger_id, .. } => triggers
+                    .find(|(_, trigger)| trigger.id == *trigger_id)
+                    .map(|(index, trigger)| (trigger, base + index)),
                 _ => None,
             };
             (action, trigger)

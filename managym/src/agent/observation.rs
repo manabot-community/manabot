@@ -1656,17 +1656,22 @@ impl Observation {
         }
     }
 
-    fn try_build<'a, I>(
+    fn try_build<'a>(
         game: &Game,
         agent_player: PlayerId,
-        recent_events: I,
+        recent_events: impl IntoIterator<Item = &'a GameEvent>,
         expose_actions: bool,
-    ) -> Result<Self, AgentError>
-    where
-        I: IntoIterator<Item = &'a GameEvent>,
-    {
+    ) -> Result<Self, AgentError> {
         let mut obs = Self::project_full_board(game, agent_player, expose_actions)?;
-        obs.attach_pending(game, agent_player, recent_events)?;
+        let decision = game.try_decision_holder(agent_player)?;
+        obs.continuation = game.try_build_continuation_frames(agent_player, false, &decision.1)?;
+        obs.decision = Some(Box::new(decision));
+        obs.policy_history = game.policy_history.clone();
+        obs.decision_memory = game.decision_memory[agent_player.0].clone();
+        obs.recent_events = recent_events
+            .into_iter()
+            .flat_map(|event| Self::event_data(game, event, agent_player))
+            .collect();
         Ok(obs)
     }
 
@@ -1790,25 +1795,6 @@ impl Observation {
 
         obs.populate_stack_objects(game, Some(agent_player));
         Ok(obs)
-    }
-
-    /// Attach continuation frames and retained viewer history.
-    fn attach_pending<'a>(
-        &mut self,
-        game: &Game,
-        viewer: PlayerId,
-        recent_events: impl IntoIterator<Item = &'a GameEvent>,
-    ) -> Result<(), AgentError> {
-        let decision = game.try_decision_holder(viewer)?;
-        self.continuation = game.try_build_continuation_frames(viewer, false, &decision.1)?;
-        self.decision = Some(Box::new(decision));
-        self.policy_history = game.policy_history.clone();
-        self.decision_memory = game.decision_memory[viewer.0].clone();
-        self.recent_events = recent_events
-            .into_iter()
-            .flat_map(|event| Self::event_data(game, event, viewer))
-            .collect();
-        Ok(())
     }
 
     fn player_data(
