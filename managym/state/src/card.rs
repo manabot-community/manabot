@@ -5665,6 +5665,7 @@ impl PrintedCharacteristics {
 
     /// The mana an optional cost adds, for readers that only see a price:
     /// a mana kicker, or the generic mana of an optional waterbend.
+    #[inline]
     pub fn optional_cost(&self) -> Option<Cow<'_, ManaCost>> {
         self.additional_costs.iter().find_map(|cost| match cost {
             AdditionalCost::Kicker(PaymentCost::Mana(kicker))

@@ -187,7 +187,10 @@ def _exiled(env: managym.Env, viewer: int, *, opponent: bool = False) -> list:
 
 
 @torch.no_grad()
-def test_foretold_cards_keep_their_printing_only_for_the_owner() -> None:
+@pytest.mark.parametrize("card_frames", [False, True])
+def test_foretold_cards_keep_their_printing_only_for_the_owner(
+    card_frames: bool,
+) -> None:
     cast_costs = {"Sozin's Comet": 3, "Dwarven Reinforcements": 2}
     lands = ("Mountain", "Mountain", "Forest")
     env = priority_root(tuple(cast_costs), lands, mana_floats="all")
@@ -198,8 +201,8 @@ def test_foretold_cards_keep_their_printing_only_for_the_owner() -> None:
     for land in lands:
         choose(env, f"({land})")
 
-    policy = Policy(32, 4).eval()
-    graph = observe(env)
+    policy = Policy(32, 4, card_frames=card_frames).eval()
+    graph = observe(env, card_frames=card_frames)
     foretell = {
         printing(names, graph, focused_target(offer)): offer
         for offer in offer_edges(graph)
@@ -217,7 +220,7 @@ def test_foretold_cards_keep_their_printing_only_for_the_owner() -> None:
         assert labels[offer.offered].endswith(f"Foretell {card}")
         branch = env.clone_env()
         branch.step(prepared.actions[offer.offered])
-        spending = observe(branch)
+        spending = observe(branch, card_frames=card_frames)
         assert ask_text(spending)[0] == word("variant", "CostComponent::Mana")
         assert ask_terms(spending) == literal_parts(offer)[0].text
         subject = about(spending)
@@ -241,7 +244,7 @@ def test_foretold_cards_keep_their_printing_only_for_the_owner() -> None:
             ]
             after = outcome.step(spend)[0]
             if color == "R":
-                second = observe(outcome)
+                second = observe(outcome, card_frames=card_frames)
                 assert printing(names, second, about(second)) == card
                 choose(outcome, "Spend {R}")
                 after = outcome.decision_observation()
@@ -257,7 +260,7 @@ def test_foretold_cards_keep_their_printing_only_for_the_owner() -> None:
 
             choose(outcome, "Pass priority")
             assert outcome.current_agent_index() == 1 - chooser
-            hidden = observe(outcome)
+            hidden = observe(outcome, card_frames=card_frames)
             (back,) = [
                 i
                 for i, node in enumerate(hidden.nodes)
@@ -281,7 +284,7 @@ def test_foretold_cards_keep_their_printing_only_for_the_owner() -> None:
             pytest.fail("Foretell cast was never offered on the owner's next turn")
         for land in lands:
             choose(branch, f"({land})")
-        cast = observe(branch)
+        cast = observe(branch, card_frames=card_frames)
         (cast_offer,) = [
             offer_edges(cast)[i]
             for i, label in enumerate(choices(branch))
@@ -321,7 +324,7 @@ def test_foretold_cards_keep_their_printing_only_for_the_owner() -> None:
         )
         choose(branch, "Pass priority")
         assert branch.current_agent_index() == 1 - chooser
-        revealed = observe(branch)
+        revealed = observe(branch, card_frames=card_frames)
         assert printing(names, revealed, about(revealed)) == card
 
     for left, right in cases.values():
