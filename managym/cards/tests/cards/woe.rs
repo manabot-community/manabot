@@ -907,7 +907,7 @@ fn seek_thrills_returns_every_milled_adventurer_without_a_prompt() {
     assert_eq!(zone_of(&s, milled[2]), Some(ZoneType::Graveyard));
 }
 
-/// CR 701.13c: a card Rest in Peace exiles instead of putting into the
+/// CR 701.17c: a card Rest in Peace exiles instead of putting into the
 /// graveyard is still milled (it moved to a public zone), so Seek Thrills
 /// still returns it from exile.
 #[test]
