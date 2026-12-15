@@ -105,6 +105,7 @@ impl LossCauses {
 
 #[derive(Debug)]
 pub struct GameState {
+    pub format: Option<std::sync::Arc<crate::state::player::FormatRules>>,
     pub procedure: GameProcedure,
     pub disclosure: crate::state::player::DecklistDisclosure,
     /// Immutable physical cards, in deal order, including both sideboards.
@@ -174,6 +175,7 @@ impl GameState {
     pub(crate) fn clone_with_events(&self, keep_observation_events: bool) -> Self {
         let Self {
             procedure,
+            format,
             disclosure,
             cards,
             objects,
@@ -208,6 +210,7 @@ impl GameState {
         } = self;
         Self {
             procedure: procedure.clone(),
+            format: format.clone(),
             disclosure: disclosure.clone(),
             cards: cards.clone(),
             objects: objects.clone(),

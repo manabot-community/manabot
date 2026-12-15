@@ -228,7 +228,7 @@ pub fn external_placed_triggers(env: &Env) -> Option<Vec<(u32, u32)>> {
 
 #[derive(Debug)]
 pub struct Env {
-    game: Option<Game>,
+    pub(crate) game: Option<Game>,
     pub(crate) heuristics: [Option<Box<Heuristic>>; 2],
     player_policies: [PlayerPolicy; 2],
     // The chooser at the failing operation, even if a step already advanced state.

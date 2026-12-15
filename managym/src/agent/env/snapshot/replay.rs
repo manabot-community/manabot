@@ -21,6 +21,7 @@ impl GameSnapshot {
             card_digest: default_content_pack().content_digest(),
             seed: self.reset_seed,
             state_digest: self.state_digest().into(),
+            format: provenance.setup.format.clone(),
             provenance: provenance.clone(),
         }
         .into_json()
@@ -28,7 +29,10 @@ impl GameSnapshot {
 
     /// Rebuild the position from private inputs and verify its rules digest.
     pub fn from_replay_json(raw: &str) -> Result<Self, AgentError> {
-        let replay = SnapshotReplay::from_json(raw)?;
+        let mut replay = SnapshotReplay::from_json(raw)?;
+        // The seat array predates game-wide starts. Rejoin the two wire
+        // fields before constructing the game from its private inputs.
+        std::sync::Arc::make_mut(&mut replay.provenance.setup).format = replay.format;
         let env = replay.provenance.replay_prefix(
             replay.seed,
             replay.provenance.actions.len(),
@@ -80,6 +84,8 @@ struct SnapshotReplay {
     seed: u64,
     card_digest: String,
     state_digest: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    format: Option<std::sync::Arc<crate::state::player::FormatRules>>,
     #[serde(flatten)]
     provenance: GameProvenance,
 }

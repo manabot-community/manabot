@@ -21,7 +21,8 @@ impl Projection<'_> {
         let game = self.game;
         let visible = game.visible_objects(self.viewer);
         let mut concealed = seats.map(|seat| {
-            [ZoneType::Hand, ZoneType::Exile].map(|zone| game.state.zones.size(zone, seat))
+            [ZoneType::Hand, ZoneType::Exile, ZoneType::Command]
+                .map(|zone| game.state.zones.size(zone, seat))
         });
         let mut shown_hand = BTreeMap::<CardDefId, u32>::new();
         let mut preparations = Vec::new();
@@ -43,6 +44,7 @@ impl Projection<'_> {
                     }
                 }
                 ZoneType::Exile => concealed[other][1] -= 1,
+                ZoneType::Command => concealed[other][2] -= 1,
                 _ => {}
             }
             let node = self.live_card(object, Some(zone));
@@ -104,7 +106,7 @@ impl Projection<'_> {
             self.object_edge(node, source, (EdgeKind::Source, None));
         }
 
-        for (seat, [mut hand, exile]) in seats.into_iter().zip(concealed) {
+        for (seat, [mut hand, exile, command]) in seats.into_iter().zip(concealed) {
             let mut ranked = HashSet::new();
             let mut library = game.library_from_top(seat).enumerate();
             for (position, definition) in game.library_facts(seat, self.viewer) {
@@ -153,7 +155,11 @@ impl Projection<'_> {
                     }
                 }
             }
-            for (zone, count) in [(ZoneType::Hand, hand), (ZoneType::Exile, exile)] {
+            for (zone, count) in [
+                (ZoneType::Hand, hand),
+                (ZoneType::Exile, exile),
+                (ZoneType::Command, command),
+            ] {
                 if count > 0 {
                     self.card_count(zone as i32 + 1, seat, None, count as u32);
                 }
@@ -174,12 +180,19 @@ impl Projection<'_> {
         let record = self.game.state.entry_object(object);
         let mut data = self.live_frame(object, record, record.keywords);
         data.is_token = matches!(record.kind(), ObjectKind::Token | ObjectKind::Copy).into();
-        data.face_down =
-            (zone == Some(ZoneType::Exile) && self.game.is_face_down_in_exile(object)).into();
+        let command = zone == Some(ZoneType::Command);
+        data.face_down = ((zone == Some(ZoneType::Exile)
+            && self.game.is_face_down_in_exile(object))
+            || (command && record.is_face_down()))
+        .into();
         let node = self.zone_card(
             zone.map_or(0, |zone| zone as i32 + 1),
             record.owner,
-            Some(record.definition_id),
+            Some(if command {
+                record.retained_base().0
+            } else {
+                record.definition_id
+            }),
             data,
         );
         self.cards.insert(object, node);

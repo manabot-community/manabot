@@ -235,8 +235,12 @@ are in the [README](../README.md#contracts-the-code-enforces).
    collation; `mod.rs` owns the card axis and shared rule, `limited.rs`
    provides `CardPool`, `Limited` and `LimitedBuild`, `constructed.rs` provides
    `Constructed`, and `collation.rs` provides `BoosterCollation`
-6. **`src/infra/`**: Logging and profiler infrastructure
-7. **`src/extension.rs`** (root `Cargo.toml`): the `managym` crate (`cdylib` +
+6. **`src/crucible/`**: Isolated internal (`#[doc(hidden)]`) headless 1v1
+   Crucible Fight setup and result reader over `Env`, backed by the pinned
+   250-card pool (`examples/crucible_fight.rs`; see
+   [the Crucible guide](src/crucible/README.md))
+7. **`src/infra/`**: Logging and profiler infrastructure
+8. **`src/extension.rs`** (root `Cargo.toml`): the `managym` crate (`cdylib` +
    `rlib`), binaries, examples and integration tests that re-export `managym-engine`
    and link `managym-cards`. The `python` feature builds the extension and
    private policy input in place from **`src/python/`** and **`src/policy_input/`**.
