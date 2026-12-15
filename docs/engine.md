@@ -1333,7 +1333,28 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
 
   Changing `"who"` to `"Opponent"` or `"AnyPlayer"` gives "whenever an opponent
   casts" or "whenever a player casts"; `"nth": 2` gives "your second spell each
-  turn". `SpellTargetFilter::TargetsMatching` reads every announced target on
+  turn". By default `Casts` matches any cast spell, including a cast copy of a
+  card (CR 707.12, 112.1b), so spell-from-exile triggers such as Ghost-Spider
+  and Appa, Steadfast Guardian fire when Mizzix's Mastery casts a copy of
+  Lightning Bolt from exile. Setting `"card_only": true` restricts matching (and
+  prior casts counted by `"nth"`) to actual Magic cards (CR 108.2, 601.1a) and
+  renders `"card"` instead of `"spell"` in ability descriptions. Prosper,
+  Tome-Bound's Pact Boon
+  ([`managym/cards/data/afc.json`](../managym/cards/data/afc.json)) uses
+  `"card_only": true` so that casting the Mizzix's Mastery copy creates no
+  Treasure token, while playing an actual exiled spell or land card still
+  triggers it:
+
+  ```json
+  {
+    "AnyOf": [
+      {"when": "Casts", "who": "You", "cast_from": "Exile", "card_only": true},
+      {"when": "PlaysLand", "who": "You", "played_from": "Exile"}
+    ]
+  }
+  ```
+
+  `SpellTargetFilter::TargetsMatching` reads every announced target on
   the cast event and accepts a matching player or permanent. Danitha, Sword
   of Hope uses `AnyOf` for its Equipment and creature-targeting conditions.
   One cast can satisfy both alternatives and still count as one occurrence.
@@ -3958,7 +3979,7 @@ it:
 | Object | CR 109 | `Object` (`state::game_object`) in `GameState::objects`, named by `ObjectId` | one appearance in one zone: its characteristics as printed or copied, its copy effect and its `ObjectKind` |
 | Token | CR 111 | `Object` with `ObjectKind::Token`, from a `TokenDefinition` or a copy effect | no card |
 | Copy of a spell or card | CR 707.10, 723.3c | `Object` with `ObjectKind::Copy`, made on the stack | no card |
-| Copy of a card | CR 707.12 | none yet; no defined card casts a copy of a card | no card |
+| Copy of a card | CR 707.12 | `Object` with `ObjectKind::Copy`, created in exile and cast onto the stack | no card |
 | Permanent | CR 110 | `Permanent`, named by `PermanentId`, beside the object it is | battlefield state: tapped, damage, attachment |
 | Spell | CR 112 | `StackObject::Spell`, beside the object it is | cast choices: targets, X, modes, kicker |
 | Ability on the stack | CR 113, 602, 603 | `StackObject::ActivatedAbility`, `StackObject::TriggeredAbility` | source, effects and choices; not an `Object` |
