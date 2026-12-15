@@ -1971,3 +1971,64 @@ fn malevolent_rumble_takes_a_permanent_and_mills_the_rest_before_the_spawn() {
         1
     );
 }
+
+/// Emerge reduces only the generic part: an artifact worth more than the
+/// whole generic {5} leaves {B}{B} to pay, and the colored mana is never
+/// reduced.
+#[test]
+fn crabomination_emerge_reduces_generic_only_whatever_the_artifact_is_worth() {
+    let mut s = five_color_unfunded_setup(&["Crabomination", "Wurmcoil Engine", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Wurmcoil Engine");
+    let card = force_new_card_in_hand(&mut s, 0, "Crabomination");
+    assert!(crate::support::play::castable_with_pool(&mut s, "BB", card));
+    assert!(!crate::support::play::castable_with_pool(&mut s, "B", card));
+}
+
+/// An artifact of mana value 0 may still be sacrificed for emerge; it reduces
+/// nothing.
+#[test]
+fn crabomination_emerge_accepts_a_mana_value_zero_artifact_and_reduces_nothing() {
+    let mut s = five_color_unfunded_setup(&["Crabomination", "Mox Jasper", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Mox Jasper");
+    let card = force_new_card_in_hand(&mut s, 0, "Crabomination");
+    assert!(!crate::support::play::castable_with_pool(
+        &mut s, "3BB", card
+    ));
+    s.set_player_mana_pool(0, "5BB");
+    cast_card(&mut s, card);
+    assert!(s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::PayCost { .. })));
+}
+
+/// A bestow permanent that enters without being cast is an enchantment
+/// creature, never an Aura.
+#[test]
+fn springheart_nantuko_put_onto_the_battlefield_is_a_creature() {
+    let (mut s, _cub, _nantuko) = springheart_setup();
+    let id = s.force_permanent_on_battlefield(0, "Springheart Nantuko");
+    let view = s.game().characteristics(id);
+    assert!(view.is_creature() && view.types.is_enchantment());
+    assert!(!view.has_subtype("Aura"));
+}
+
+/// An Aura isn't tapped when its host taps, and the bestow permanent stays
+/// untapped when it becomes a creature.
+#[test]
+fn springheart_nantuko_stays_untapped_when_its_host_taps_and_leaves() {
+    let (mut s, cub, nantuko) = springheart_setup();
+    cast_profile(&mut s, nantuko, BESTOWED);
+    assert!(s.choose_target(Target::Permanent(cub)));
+    settle(&mut s);
+    s.game_mut().state.permanents[cub].as_mut().unwrap().tapped = true;
+    let aura = permanent_named(&s, "Springheart Nantuko");
+    assert!(!crate::support::inspect::tapped(&s, aura));
+    let cub_card = card_of(&s, cub);
+    move_card(&mut s, cub_card, ZoneType::Graveyard);
+    settle(&mut s);
+    let nantuko = permanent_named(&s, "Springheart Nantuko");
+    assert!(s.game().characteristics(nantuko).is_creature());
+    assert!(!crate::support::inspect::tapped(&s, nantuko));
+}
