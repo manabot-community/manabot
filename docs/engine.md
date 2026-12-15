@@ -2307,6 +2307,9 @@ An ability's target clause admits its own source whenever the source matches
 card—and, when a departure-following trigger's source left the battlefield
 (CR 400.7e, f), its immediate graveyard arrival—from priority availability,
 target offers, retargeting (CR 115.7), and resolution re-validation (CR 608.2b).
+Ability descriptions also prefix `"another "` before the clause's target phrase
+in both generic `TargetClause` prompts and graveyard-to-battlefield returns,
+while back-references inside the clause body stay `"target ..."`.
 
 ```jsonc
 // Deserter's Disciple: "Another target creature you control with power 2 or
@@ -2333,6 +2336,12 @@ target offers, retargeting (CR 115.7), and resolution re-validation (CR 608.2b).
     }
   ]
 }
+```
+
+Deserter's Disciple's activated ability renders as:
+
+```text
+{T}: Choose 1–1 another target creature with power at most 2 you control for this clause: Target creature with power at most 2 you control can't be blocked until end of turn
 ```
 
 Set `TargetRequirement.division` to the amount a player divides among the
