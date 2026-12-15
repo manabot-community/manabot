@@ -1381,8 +1381,35 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   dealt is "that many". `BecomesTapped` and `BecomesUntapped` fire on a
   transition only: every untap, the untap step's included, goes through
   `Game::untap_permanent`, and a stun counter removed instead is no untapping.
-  The ability description and learning tokens use the same template for
-  each event.
+  `TurnedFaceUp { subject }` fires when a face-down permanent turns face up on
+  the battlefield through `Game::turn_permanent_face_up` (CR 708.8):
+
+  ```json
+  {"when": "TurnedFaceUp", "subject": "This"}
+  ```
+
+  Use a matching `subject` (such as
+  `{"Matching": {"predicate": {"card_type": "Creature"}}}`) to watch another
+  permanent turning face up; `ObjectSelector::Triggering` binds the turned
+  permanent with its preserved `ObjectId`, and event attribution uses that
+  permanent's controller. Because `Game::turn_permanent_face_up` flips the
+  permanent, renews its timestamp, and refreshes control before checking
+  triggers, the newly revealed face's abilities see the event and trigger
+  multipliers (`StaticAbility::TriggersAdditionalTime`, such as Delney,
+  Streetwise Lookout) check the permanent's post-flip characteristics,
+  including retained continuous effects (CR 603.2, 603.2d, 708.8). For example,
+  a manifested 1/1 given `+1/+0` until end of turn is a 3/2 while face down and
+  a 2/1 once turned face up, so under Delney its turned-face-up trigger fires
+  twice (and pumping it to power 3+ in response does not cancel the extra
+  instance); a manifested 3/3 is a 2/2 while face down and a 3/3 once face up,
+  so it triggers once. Noncreature permanents have no power (CR 208.3), so
+  Delney's power-2-or-less static scopes require `"card_type": "Creature"`.
+  `GameEvent::PermanentTurnedFaceUp` is trigger-only (`Announcement::TurnFaceUp`
+  and the permanent's face-up state already record the change for viewers), and
+  turning an already face-up or departed permanent emits no event.
+  The ability description (`"When this is turned face up"` for `This`,
+  `"Whenever ... is turned face up"` for other subjects) and learning tokens
+  use the same template for each event.
 - Delayed triggers (`Effect::CreateDelayedTrigger`) reuse `TriggerCondition`
   through `DelayedEvent::Whenever` for step, cast, death, mana-tap, and damage
   events. A damage condition with `source: Remembered` matches the exact
@@ -3949,8 +3976,13 @@ characteristics stay face down until payment completes. The graph's priority off
 names the permanent and its mana cost, and the payment prompt keeps the link
 to the permanent through mana spending. The permanent keeps its counters and
 public object reference. Spells already targeting it still target the same
-permanent. A subsequent token copy sees the revealed creature, including its
-back face when it can transform.
+permanent. Once payment completes, `Game::turn_permanent_face_up` flips the
+permanent, renews its timestamp, refreshes control, and checks
+`TriggerCondition::TurnedFaceUp` triggers against its newly revealed abilities
+and post-flip characteristics (CR 708.8, 603.2), so trigger multipliers like
+Delney, Streetwise Lookout check the creature's power after it is face up. A
+subsequent token copy sees the revealed creature, including its back face when
+it can transform.
 
 When Unsummon returns a manifested Gray Ogre to hand, both players learn its
 printing. The owner's `known_hand` minimum for Gray Ogre increases by one.
