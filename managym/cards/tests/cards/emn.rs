@@ -988,3 +988,36 @@ fn collective_brutality_mode_price_uses_the_adjusted_total() {
     target_opponent(&mut s);
     assert_eq!(top_spell(&s).spent.total(), 3);
 }
+
+/// Lupine Prototype can attack only while some player has no cards in hand,
+/// and drawing afterward doesn't pull it out of combat.
+#[test]
+fn lupine_prototype_attacks_only_when_a_player_has_no_cards_in_hand() {
+    use crate::support::{
+        game::clear_hand,
+        play::{attack_with, offers_attack},
+    };
+    use managym::flow::turn::StepKind;
+
+    for empty_hand in [false, true] {
+        let mut s = five_color_setup(&["Lupine Prototype", "Gray Ogre"]);
+        let wolf = s.force_permanent_on_battlefield(0, "Lupine Prototype");
+        clear_summoning_sickness(&mut s, wolf);
+        s.force_card_in_hand(0, "Gray Ogre");
+        s.force_card_in_hand(1, "Gray Ogre");
+        if empty_hand {
+            clear_hand(&mut s, 1);
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        assert_eq!(offers_attack(&mut s, wolf), empty_hand);
+    }
+
+    let mut s = five_color_setup(&["Lupine Prototype", "Gray Ogre"]);
+    let wolf = s.force_permanent_on_battlefield(0, "Lupine Prototype");
+    clear_summoning_sickness(&mut s, wolf);
+    clear_hand(&mut s, 1);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, wolf);
+    s.force_card_in_hand(1, "Gray Ogre");
+    assert!(crate::support::inspect::tapped(&s, wolf), "still attacking");
+}

@@ -205,6 +205,36 @@
     "text_box": "Create a Treasure token. Until end of turn, up to one target creature gets +2/+2 for each Treasure you control."
   },
   {
+    "key": "otj.goldvein_hydra",
+    "scryfall_id": "8700b3a6-327b-4dc0-aa8d-434ca971a7b9",
+    "name": "Goldvein Hydra",
+    "mana_cost": "{X}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Hydra"],
+    "power": 0,
+    "toughness": 0,
+    "keywords": ["haste", "vigilance", "trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.treasure",
+              "count": {"value": "Property", "of": "This", "property": "Power"},
+              "tapped": true
+            }
+          ]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "plus_one_plus_one", "count": "X"}
+    ],
+    "text_box": "Vigilance, trample, haste\nThis creature enters with X +1/+1 counters on it.\nWhen this creature dies, create a number of tapped Treasure tokens equal to its power."
+  },
+  {
     "key": "otj.magda_the_hoardmaster",
     "scryfall_id": "2834e84e-e932-4052-9dad-2e1c8e76fbbc",
     "name": "Magda, the Hoardmaster",

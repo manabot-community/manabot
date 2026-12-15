@@ -1396,3 +1396,24 @@ fn stoic_sphinx_loses_hexproof_after_its_controller_casts_a_spell() {
     settle(&mut s);
     assert!(!keywords(&s, sphinx).has(Keyword::Hexproof));
 }
+
+/// Goldvein Hydra enters with X counters and, when it dies, makes that many
+/// tapped Treasures from its last-known power.
+#[test]
+fn goldvein_hydra_dies_into_tapped_treasures_equal_to_its_power() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        inspect::{card_of, tapped},
+        play::move_and_settle,
+    };
+    use managym::state::{permanent::CounterKind, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Goldvein Hydra"]);
+    let hydra = s.force_permanent_on_battlefield(0, "Goldvein Hydra");
+    set_counters(&mut s, hydra, CounterKind::PlusOnePlusOne, 3);
+    let card = card_of(&s, hydra);
+    move_and_settle(&mut s, card, ZoneType::Graveyard);
+    let treasures = s.battlefield_permanents_named(0, "Treasure Token");
+    assert_eq!(treasures.len(), 3);
+    assert!(treasures.iter().all(|t| tapped(&s, *t)));
+}

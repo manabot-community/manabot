@@ -1689,3 +1689,26 @@ fn unsettled_mariner_ignores_the_opponents_own_targets_and_your_own_spells() {
     assert_ne!(s.action_space().kind, ActionSpaceKind::PayOrNot);
     assert_eq!(s.life(1), life - 3);
 }
+
+/// Deep Forest Hermit enters with three time counters and four Squirrels
+/// that the anthem makes 2/2 at once.
+#[test]
+fn deep_forest_hermit_makes_four_buffed_squirrels_and_vanishes() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::counters_of,
+        play::{cast, settle},
+    };
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_setup(&["Deep Forest Hermit"]);
+    cast(&mut s, "Deep Forest Hermit");
+    settle(&mut s);
+    let hermit = s.battlefield_permanents_named(0, "Deep Forest Hermit")[0];
+    assert_eq!(counters_of(&s, hermit, CounterKind::Time), 3);
+    let squirrels = s.battlefield_permanents_named(0, "Squirrel Token");
+    assert_eq!(squirrels.len(), 4);
+    assert!(squirrels
+        .iter()
+        .all(|q| s.game().characteristics(*q).power == 2));
+}

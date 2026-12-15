@@ -144,6 +144,48 @@
     "text_box": "Ward {2}\nAs this creature enters, choose a creature type.\nThis creature is the chosen type in addition to its other types.\nIf a triggered ability of another creature you control of the chosen type triggers, it triggers an additional time."
   },
   {
+    "key": "lci.sanguine_evangelist",
+    "scryfall_id": "269ddd84-fdc4-4c94-b183-32ecec56967c",
+    "name": "Sanguine Evangelist",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Vampire", "Cleric"],
+    "power": 2,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "attacking": true, "card_type": "Creature"},
+                "except": "This"
+              },
+              "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.bat", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.bat", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Battle cry (Whenever this creature attacks, each other attacking creature gets +1/+0 until end of turn.)\nWhen this creature enters or dies, create a 1/1 black Bat creature token with flying."
+  },
+  {
     "key": "lci.self_reflection",
     "scryfall_id": "1242203d-c9b5-4ab6-802e-e222f92291e9",
     "name": "Self-Reflection",

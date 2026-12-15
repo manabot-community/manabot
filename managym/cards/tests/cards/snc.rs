@@ -541,3 +541,16 @@ fn jewel_thief_makes_a_treasure_and_has_vigilance_and_trample() {
     let k = keywords(&s, id);
     assert!(k.has(Keyword::Vigilance) && k.has(Keyword::Trample));
 }
+
+/// Disciplined Duelist enters with a shield counter.
+#[test]
+fn disciplined_duelist_enters_with_a_shield_counter() {
+    use crate::support::inspect::counters_of;
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_setup(&["Disciplined Duelist"]);
+    cast(&mut s, "Disciplined Duelist");
+    settle(&mut s);
+    let duelist = s.battlefield_permanents_named(0, "Disciplined Duelist")[0];
+    assert_eq!(counters_of(&s, duelist, CounterKind::Shield), 1);
+}

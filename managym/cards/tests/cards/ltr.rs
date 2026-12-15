@@ -25,3 +25,20 @@ fn reprieve_returns_the_spell_to_its_owners_hand_and_draws() {
     assert!(s.battlefield_permanents_named(0, "Craw Wurm").is_empty());
     assert_eq!(s.zone_size(1, ZoneType::Hand), hand);
 }
+
+/// Lotho triggers on either player's second spell each turn, not the first.
+#[test]
+fn lotho_pays_off_on_the_second_spell_of_the_turn() {
+    use crate::support::play::cast_owned;
+
+    let mut s = five_color_setup(&["Lotho, Corrupt Shirriff", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Lotho, Corrupt Shirriff");
+    let life = s.life(0);
+    cast_owned(&mut s, "Gray Ogre");
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Treasure Token").is_empty());
+    cast_owned(&mut s, "Gray Ogre");
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+    s.assert_life(0, life - 1);
+}

@@ -179,6 +179,27 @@
     "text_box": "Double strike\nWhen this creature enters, it deals 4 damage divided as you choose among any number of target creatures and/or planeswalkers.\nEvoke—Exile a red card from your hand."
   },
   {
+    "key": "mh2.general_ferrous_rokiric",
+    "scryfall_id": "600dca0f-5964-45e7-86df-f16a5b4a0106",
+    "name": "General Ferrous Rokiric",
+    "mana_cost": "{1}{W}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 3,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "predicate": {"min_colors": 2}},
+          "program": [{"effect": "CreateToken", "token": "token.golem_4_4_rw", "count": 1}]
+        }
+      }
+    ],
+    "statics": [{"HexproofFrom": "Monocolored"}],
+    "text_box": "Hexproof from monocolored\nWhenever you cast a multicolored spell, create a 4/4 red and white Golem artifact creature token."
+  },
+  {
     "key": "mh2.harmonic_prodigy",
     "scryfall_id": "22579ac0-ad3f-4000-a65a-46a17a7f1aa5",
     "name": "Harmonic Prodigy",

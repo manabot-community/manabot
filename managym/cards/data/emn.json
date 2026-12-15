@@ -189,6 +189,40 @@
     "text_box": "Enchant creature, land, or planeswalker\nEnchanted permanent is a colorless land with \"{T}: Add {C}\" and loses all other card types and abilities."
   },
   {
+    "key": "emn.lupine_prototype",
+    "scryfall_id": "dd8272ca-8e3d-4980-99f2-352a1db76d74",
+    "name": "Lupine Prototype",
+    "mana_cost": "{2}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Wolf", "Construct"],
+    "power": 5,
+    "toughness": 5,
+    "statics": [
+      {
+        "static": "Restriction",
+        "scope": "This",
+        "kind": "CantAttackOrBlock",
+        "unless": {
+          "AnyOf": [
+            {
+              "if": "Compare",
+              "left": {"value": "Player", "who": "You", "quantity": "CardsInHand"},
+              "op": "Eq",
+              "right": 0
+            },
+            {
+              "if": "Compare",
+              "left": {"value": "Player", "who": "EachOpponent", "quantity": "CardsInHand"},
+              "op": "Eq",
+              "right": 0
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "This creature can't attack or block unless a player has no cards in hand."
+  },
+  {
     "key": "emn.midnight_scavengers",
     "scryfall_id": "5a57187c-f0ec-40de-b725-786f787b00a2",
     "name": "Midnight Scavengers",

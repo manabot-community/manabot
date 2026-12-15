@@ -650,3 +650,32 @@ fn tishanas_tidebinder_leaving_first_still_counters_but_strips_nothing() {
         .keywords
         .has(Keyword::Flying));
 }
+
+/// Sanguine Evangelist: battle cry pumps only the other attackers, and it
+/// leaves a Bat when it enters and when it dies.
+#[test]
+fn sanguine_evangelist_battle_cry_and_bats_on_enter_and_death() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::card_of,
+        play::{attack_with_group, cast, move_and_settle, settle},
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Sanguine Evangelist", "Gray Ogre"]);
+    cast(&mut s, "Sanguine Evangelist");
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Bat Token").len(), 1);
+    let evangelist = s.battlefield_permanents_named(0, "Sanguine Evangelist")[0];
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, evangelist);
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[evangelist, ogre]);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).power, 3);
+    assert_eq!(s.game().characteristics(evangelist).power, 2, "not itself");
+    let card = card_of(&s, evangelist);
+    move_and_settle(&mut s, card, ZoneType::Graveyard);
+    assert_eq!(s.battlefield_permanents_named(0, "Bat Token").len(), 2);
+}

@@ -1651,3 +1651,22 @@ fn scion_of_draco_counts_basic_land_types_and_grants_color_keywords() {
     assert!(keywords(&s, ogre).has(Keyword::FirstStrike));
     assert!(!keywords(&s, ogre).has(Keyword::Hexproof));
 }
+
+/// General Ferrous Rokiric makes a 4/4 Golem for each multicolored spell
+/// its controller casts, and none for a monocolored one.
+#[test]
+fn general_ferrous_rokiric_makes_a_golem_per_multicolored_spell() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, settle},
+    };
+
+    let mut s = five_color_setup(&["General Ferrous Rokiric", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "General Ferrous Rokiric");
+    cast(&mut s, "Gray Ogre");
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Golem Token").is_empty());
+    cast(&mut s, "General Ferrous Rokiric");
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Golem Token").len(), 1);
+}
