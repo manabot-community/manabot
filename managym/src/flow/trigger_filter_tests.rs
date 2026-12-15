@@ -238,6 +238,10 @@ fn coarse_filter_admits_trigger_occurrences() {
     };
     check(transforms.clone(), entry.clone());
     check(transforms, E::PermanentTransformed { permanent });
+    check(
+        C::TurnedFaceUp { subject: This },
+        E::PermanentTurnedFaceUp { permanent },
+    );
 
     let death = moved(
         arrival,

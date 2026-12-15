@@ -2757,9 +2757,8 @@ impl Game {
                     }
                     FrameCompletion::TurnFaceUp(object) => {
                         if let Some(id) = self.state.permanent_of(object) {
-                            if self.state[object].turn_face_up() {
-                                self.renew_permanent_timestamp(id);
-                                self.refresh_control();
+                            if self.turn_permanent_face_up(id) {
+                                self.process_game_events();
                             }
                         }
                         self.complete_announcement(Announcement::TurnFaceUp);

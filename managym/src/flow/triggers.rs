@@ -412,6 +412,7 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
         TriggerCondition::EntersTheBattlefield { .. }
         | TriggerCondition::Dies { .. }
         | TriggerCondition::LeavesTheBattlefield { .. } => EventKinds::of(EventKind::CardMoved),
+        TriggerCondition::TurnedFaceUp { .. } => EventKinds::of(EventKind::PermanentTurnedFaceUp),
         TriggerCondition::Transforms { or_enters, .. } => {
             let transforms = EventKinds::of(EventKind::PermanentTransformed);
             if *or_enters {
@@ -2476,7 +2477,10 @@ impl Game {
             GameEvent::PermanentTapped { permanent, .. } if reads_triggering => {
                 Some(Target::Permanent(*permanent))
             }
-            GameEvent::PermanentTransformed { permanent } if reads_triggering => {
+            GameEvent::PermanentTransformed { permanent }
+            | GameEvent::PermanentTurnedFaceUp { permanent }
+                if reads_triggering =>
+            {
                 Some(Target::Permanent(*permanent))
             }
             GameEvent::CardMoved {
@@ -2574,6 +2578,9 @@ impl Game {
         member: &TriggerMember,
     ) -> Option<PlayerId> {
         match event {
+            GameEvent::PermanentTurnedFaceUp { permanent } => self.state.permanents[*permanent]
+                .as_ref()
+                .map(|p| p.controller),
             GameEvent::BlocksAssigned(_) => match member {
                 TriggerMember::Combatant(id) => {
                     self.state.permanents[*id].as_ref().map(|p| p.controller)
@@ -4278,6 +4285,15 @@ impl Game {
             {
                 self.subject_matches_permanent(subject, source_object, source_controller, *creature)
             }
+            (
+                TriggerCondition::TurnedFaceUp { subject },
+                GameEvent::PermanentTurnedFaceUp { permanent },
+            ) => self.subject_matches_permanent(
+                subject,
+                source_object,
+                source_controller,
+                *permanent,
+            ),
             (
                 TriggerCondition::Transforms { subject, into, .. },
                 GameEvent::PermanentTransformed { permanent },
