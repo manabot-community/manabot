@@ -1696,15 +1696,15 @@ Without the Swamp, suppose a continuous effect makes Crystal Vein your only
 Plains. The engine now checks both orders on game forks and offers only the
 Verge first.
 
-The engine checks which departures can change a mana ability's output or
-availability, both initially and when resuming `Decision::ManaUpfront`.
-Cascading Cataracts still offers the same color combinations when a land
-leaves. For conditions that count permanents you control, the engine checks
-types, subtypes, supertypes and colors after applying layers. It can combine
-these counts with a check for whether the source entered this turn. A
-sacrifice requires exact search if the permanent matches a count or supplies
-payment rules, or if the engine cannot narrow down a condition such as
-Fanatic of Rhonas's power check.
+The engine checks which departures can change what a mana ability produces
+or whether it can be activated, both initially and when resuming
+`Decision::ManaUpfront`. Cascading Cataracts still offers the same color
+combinations when a land leaves. For conditions that count permanents you
+control, the engine checks types, subtypes, supertypes and colors after
+applying layers, and can combine these counts with a check for whether the
+source entered this turn. A sacrifice requires exact search if the permanent
+matches a count or supplies payment rules, or if the engine cannot narrow down
+a condition such as Fanatic of Rhonas's power check.
 
 For example, at 4 life with Tarnished Citadel, The Great Henge and a damage
 replacement that adds life gained this turn, only Citadel first lets the payer
