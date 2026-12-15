@@ -1,11 +1,20 @@
-use std::{collections::HashMap, sync::LazyLock};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::LazyLock,
+};
 
 use crate::cards::content_pack::card_sets;
 
-static NAMES: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| {
+#[derive(Default)]
+struct Pool {
+    aliases: HashMap<&'static str, &'static str>,
+    faces: HashSet<&'static str>,
+}
+
+static POOL: LazyLock<Pool> = LazyLock::new(|| {
     let sets = card_sets();
     let catalog = (sets.cards)();
-    let mut names = HashMap::new();
+    let mut pool = Pool::default();
     for row in include_str!("pool.tsv").lines().skip(1) {
         let Some((oracle, name)) = row.split_once("\t1\t") else {
             continue;
@@ -17,21 +26,18 @@ static NAMES: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| {
             continue;
         };
         let printed = catalog[index].printed.name.as_str();
+        pool.faces.extend(name.split(" // "));
         for alias in [oracle, name, printed] {
-            names.insert(alias, printed);
+            pool.aliases.insert(alias, printed);
         }
     }
-    names
+    pool
 });
 
 pub(super) fn resolve(alias: &str) -> Option<&'static str> {
-    NAMES.get(alias).copied()
+    POOL.aliases.get(alias).copied()
 }
 
 pub(super) fn is_face_name(name: &str) -> bool {
-    include_str!("pool.tsv")
-        .lines()
-        .skip(1)
-        .filter_map(|row| row.split_once("\t1\t"))
-        .any(|(_, printed)| printed.split(" // ").any(|face| face == name))
+    POOL.faces.contains(name)
 }

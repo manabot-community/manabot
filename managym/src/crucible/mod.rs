@@ -213,14 +213,16 @@ impl CrucibleFightResult {
                 continue;
             };
             use UpgradeKind::*;
-            let kind = [
+            let Some(kind) = [
                 BragosFavor,
                 ImmediateAction,
                 MuzziosPreparations,
                 UnexpectedPotential,
             ]
             .into_iter()
-            .find(|kind| catalog.emblem_id(kind.key()) == Some(object.definition_id))?;
+            .find(|kind| catalog.emblem_id(kind.key()) == Some(object.definition_id)) else {
+                continue;
+            };
             revealed_upgrades[seat.0].push(RevealedUpgrade {
                 kind,
                 chosen_name: name.clone(),

@@ -84,8 +84,7 @@ fn fixed_deal_is_private_and_replays_through_empty_draws() {
     let f = fight();
     let game = Game::new(f.setup().unwrap(), 7, true);
     assert_eq!(game.maximum_hand_size(PlayerId(0)), Some(3));
-    let mut env = Env::new(7, true, false);
-    env.reset(f.setup().unwrap()).unwrap();
+    let mut env = start(&f);
     assert!(CrucibleFightResult::read(&env).is_none());
     for (seat, build) in f.builds.iter().enumerate() {
         let board = env.observation_for_player(seat).unwrap();
@@ -113,13 +112,20 @@ fn fixed_deal_is_private_and_replays_through_empty_draws() {
     let result = CrucibleFightResult::read(&env).unwrap();
     assert_eq!(result.final_poison, [3, 0]);
     assert!(result.loss_reasons.contains(&Some("life_total")));
+    replay(&env);
+}
+
+fn start(fight: &CrucibleFight) -> Env {
+    let mut env = Env::new(7, true, false);
+    env.reset(fight.setup().unwrap()).unwrap();
+    env
+}
+
+fn replay(env: &Env) -> GameSnapshot {
     let json = env.snapshot().unwrap().to_replay_json().unwrap();
-    assert_eq!(
-        GameSnapshot::from_replay_json(&json)
-            .unwrap()
-            .state_digest(),
-        env.state_digest().unwrap()
-    );
+    let snapshot = GameSnapshot::from_replay_json(&json).unwrap();
+    assert_eq!(snapshot.state_digest(), env.state_digest().unwrap());
+    snapshot
 }
 
 fn play(env: &mut Env) {
@@ -170,8 +176,7 @@ fn companion_selection_precedes_fixed_deal_and_the_other_seats_leyline() {
         f.builds[0].sideboard = vec!["Jegantha, the Wellspring".into()];
         f.builds[1].hand[0] = "Leyline of Anticipation".into();
         f.builds.swap(0, seat);
-        let mut env = Env::new(7, true, false);
-        env.reset(f.setup().unwrap()).unwrap();
+        let mut env = start(&f);
         assert_eq!(env.current_agent_index(), Some(seat));
         let before = env.decision_view(seat).unwrap();
         assert_eq!(before.board.agent.zone_counts[ZoneType::Hand as usize], 0);
@@ -199,8 +204,7 @@ fn first_upkeep_reveals_apply_to_the_format_life_total() {
         ] {
             let mut f = fight();
             f.builds[seat].hand[0] = name.into();
-            let mut env = Env::new(7, true, false);
-            env.reset(f.setup().unwrap()).unwrap();
+            let mut env = start(&f);
             assert_eq!(env.current_agent_index(), Some(seat));
             env.step(0).unwrap();
             for _ in 0..4 {
@@ -250,8 +254,7 @@ fn wishes_take_only_eligible_sideboard_cards_and_replay() {
         f.builds[0].sideboard = vec![target.into(), other.into()];
         f.builds[0].basics = [Island, Forest, Forest];
         f.builds[0].treasures = 0;
-        let mut env = Env::new(7, true, false);
-        env.reset(f.setup().unwrap()).unwrap();
+        let mut env = start(&f);
         choose(&mut env, |o| {
             o.public_commitment == Some(Commit::Cast { card: wish.into() })
         });
@@ -285,13 +288,7 @@ fn wishes_take_only_eligible_sideboard_cards_and_replay() {
                 "{name}"
             );
         }
-        let json = env.snapshot().unwrap().to_replay_json().unwrap();
-        assert_eq!(
-            GameSnapshot::from_replay_json(&json)
-                .unwrap()
-                .state_digest(),
-            env.state_digest().unwrap()
-        );
+        replay(&env);
     }
 }
 
@@ -300,8 +297,7 @@ fn taking_a_companion_requires_discarding_back_to_stage_size() {
     let mut f = fight();
     f.builds[0].sideboard = vec!["Jegantha, the Wellspring".into()];
     f.builds[0].treasures = 0;
-    let mut env = Env::new(7, true, false);
-    env.reset(f.setup().unwrap()).unwrap();
+    let mut env = start(&f);
     env.step(0).unwrap();
     pass(&mut env);
     choose(&mut env, |o| o.label.contains("Jegantha"));
@@ -353,19 +349,17 @@ fn agenda(kind: UpgradeKind, name: &str) -> CrucibleUpgrade {
 #[test]
 fn agenda_privacy_and_reveal_survive_semantic_replay() {
     let mut f = fight();
-    let start = |name| {
+    let with_agenda = |name| {
         let mut f = fight();
         f.builds[0].upgrades = vec![agenda(UpgradeKind::ImmediateAction, name)];
-        let mut env = Env::new(7, true, false);
-        env.reset(f.setup().unwrap()).unwrap();
-        env
+        start(&f)
     };
     for bad in ["Bonecrusher Giant // Stomp", "Black Lotus", ""] {
         f.builds[0].upgrades = vec![agenda(UpgradeKind::BragosFavor, bad)];
         assert!(f.setup().is_err());
     }
-    let mut env = start("Stomp");
-    let other = start("Oblivion");
+    let mut env = with_agenda("Stomp");
+    let other = with_agenda("Oblivion");
     assert_ne!(env.state_digest().unwrap(), other.state_digest().unwrap());
     assert_eq!(
         env.observation_for_player(1).unwrap(),
@@ -396,13 +390,7 @@ fn agenda_privacy_and_reveal_survive_semantic_replay() {
         .any(|card| card.zone == ZoneType::Command
             && !card.face_down
             && card.characteristics.name.contains("Stomp")));
-    let json = env.snapshot().unwrap().to_replay_json().unwrap();
-    assert_eq!(
-        GameSnapshot::from_replay_json(&json)
-            .unwrap()
-            .state_digest(),
-        env.state_digest().unwrap()
-    );
+    replay(&env);
 }
 
 #[test]
@@ -429,8 +417,7 @@ fn agendas_enable_and_modify_only_the_named_creature() {
         agenda(MuzziosPreparations, name),
     ];
     build.upgrades[0].revealed = true;
-    let mut env = Env::new(7, true, false);
-    env.reset(f.setup().unwrap()).unwrap();
+    let mut env = start(&f);
     for label in [
         "Brago's Favor",
         "Unexpected Potential",
@@ -500,8 +487,7 @@ fn carryover_reports_only_public_upgrades_after_replay() {
         agenda(ImmediateAction, "Bonecrusher Giant"),
         agenda(UnexpectedPotential, "Stomp"),
     ];
-    let mut env = Env::new(7, true, false);
-    env.reset(f.setup().unwrap()).unwrap();
+    let mut env = start(&f);
     choose(&mut env, |o| {
         o.label.contains("Immediate Action (Bonecrusher Giant)")
     });
@@ -520,9 +506,7 @@ fn carryover_reports_only_public_upgrades_after_replay() {
             }],
         ]
     );
-    let json = env.snapshot().unwrap().to_replay_json().unwrap();
-    let replay = GameSnapshot::from_replay_json(&json).unwrap();
-    let restored = replay.restore(RestoreOptions::exact(None)).unwrap();
+    let restored = replay(&env).restore(RestoreOptions::exact(None)).unwrap();
     assert_eq!(CrucibleFightResult::read(&restored), Some(result));
 }
 
@@ -540,8 +524,7 @@ fn carryover_poison_controls_bring_the_ending_payment() {
         f.builds[1].poison = 3;
         f.builds[1].hand[0] = "Bring the Ending".into();
         f.builds[1].basics = [Island; 3];
-        let mut env = Env::new(7, true, false);
-        env.reset(f.setup().unwrap()).unwrap();
+        let mut env = start(&f);
         for name in ["Mother of Runes", "Bring the Ending"] {
             choose(&mut env, |o| {
                 o.public_commitment == Some(Commit::Cast { card: name.into() })
@@ -572,9 +555,7 @@ fn carryover_poison_controls_bring_the_ending_payment() {
                 turn + 4
             );
             assert_eq!(CrucibleFightResult::read(&env), None);
-            let json = env.snapshot().unwrap().to_replay_json().unwrap();
-            let replay = GameSnapshot::from_replay_json(&json).unwrap();
-            assert_eq!(replay.state_digest(), env.state_digest().unwrap());
+            replay(&env);
         }
         let board = env.observation_for_player(0).unwrap();
         assert_eq!(

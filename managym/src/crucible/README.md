@@ -55,74 +55,16 @@ rules draw.
 
 ## Embed a Fight in Rust
 
-An embedding host builds a `CrucibleFight` with `builds` in turn order (`builds[0]`
-plays first), converts it into a `GameSetup`, drives `managym::Env` directly, and
-reads `CrucibleFightResult` once `env.is_game_over()` is true:
+See [the runnable Rust example](../../examples/crucible_fight.rs) for both builds,
+the bounded decision loop and replay verification.
 
-```rust
-use managym::{
-    agent::{GameSnapshot, heuristic::Heuristic},
-    crucible::{
-        BasicLand, CrucibleFight, CrucibleFightResult, CrucibleSeatBuild,
-    },
-    Env,
-};
-
-let fight = CrucibleFight {
-    stage: 3,
-    builds: [
-        CrucibleSeatBuild {
-            hand: vec![
-                "Bonecrusher Giant".into(),
-                "Lightning Bolt".into(),
-                "Boros Charm".into(),
-            ],
-            basics: [BasicLand::Mountain, BasicLand::Mountain, BasicLand::Plains],
-            sideboard: vec![
-                "Jegantha, the Wellspring".into(),
-                "Swords to Plowshares".into(),
-            ],
-            treasures: 0,
-            poison: 0,
-            upgrades: vec![],
-        },
-        CrucibleSeatBuild {
-            hand: vec![
-                "Mantis Rider".into(),
-                "Counterspell".into(),
-                "Bring the Ending".into(),
-            ],
-            basics: [BasicLand::Island, BasicLand::Plains, BasicLand::Mountain],
-            sideboard: vec!["Dovin's Veto".into()],
-            treasures: 1,
-            poison: 2,
-            upgrades: vec![],
-        },
-    ],
-};
-
-let setup = fight.setup()?;
-let mut env = Env::new(7, true, false);
-env.reset(setup)?;
-
-let mut heuristics = [Heuristic::default(), Heuristic::default()];
-for _ in 0..512 {
-    if env.is_game_over() {
-        break;
-    }
-    let seat = env.current_agent_index().expect("active chooser");
-    let view = env.decision_view(seat)?;
-    let action = heuristics[seat].select_action(&view, None)?;
-    env.step(action as i64)?;
-}
-
-let Some(result) = CrucibleFightResult::read(&env) else {
-    return Err("Fight decision limit reached".into());
-};
-let replay_json = env.snapshot()?.to_replay_json()?;
-let replayed = GameSnapshot::from_replay_json(&replay_json)?;
-assert_eq!(replayed.state_digest(), env.state_digest()?);
-```
+1. Put the starting player in `fight.builds[0]`. Call `env.reset(fight.setup()?)?`
+   to validate the builds and start play.
+2. Until `env.is_game_over()`, get the chooser from `env.current_agent_index()`.
+   Show that seat its `env.decision_view(seat)?` and submit the chosen index
+   with `env.step(index)?`. The chooser can differ from the active player.
+3. Read `CrucibleFightResult::read(&env)`. It returns `None` for an unfinished
+   Fight or an ordinary game.
 
 ### Card and Upgrade identifiers
 
@@ -199,7 +141,7 @@ Inside a Fight, `managym` enforces:
   are inactive and visible only to their owner; turning one face up is a zero-cost
   special action at priority (CR 116.2g, CR 702.106a) that does not use the stack,
   retains priority, and activates its ability immediately.
-- **Visibility and concession:** closed decklists (`DecklistDisclosure::Closed`);
+- **Visibility and concession:** closed decklists (`DecklistMode::Closed`);
   no concede action is offered.
 
 ### Resolved Primer vs Pitfight differences
