@@ -77,14 +77,15 @@ fn cr_205_3e_choose_one_actual_creature_type() {
 fn cr_205_3d_702_73a_noncreature_with_changeling_has_no_creature_types() {
     use crate::support::{
         game::move_to_hand,
+        inspect::visible_permanent,
         play::{activate, cast_card, pay_rest, settle},
     };
     use managym::{
-        agent::action::ActionSpaceKind,
+        agent::{action::ActionSpaceKind, observation::Observation},
         state::player::ManaPayment,
         state::{
             card::{Keyword, Keywords},
-            game_object::Target,
+            game_object::{PlayerId, Target},
         },
     };
 
@@ -127,6 +128,13 @@ fn cr_205_3d_702_73a_noncreature_with_changeling_has_no_creature_types() {
     assert!(view.is_land() && !view.is_creature());
     assert!(!view.has_all_creature_types());
     assert!(view.creature_types.is_empty());
+
+    // All creature types includes Ally, but not the spell type Lesson (CR 205.3).
+    let observation = Observation::for_player(s.game(), PlayerId(1));
+    let animated = visible_permanent(s.game(), &observation, sanctuary);
+    assert!(animated.is_ally && !animated.is_lesson);
+    let land = visible_permanent(s.game(), &observation, copy);
+    assert!(!land.is_ally && !land.is_lesson);
 }
 
 #[test]
