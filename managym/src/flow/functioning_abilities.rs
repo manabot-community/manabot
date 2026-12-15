@@ -399,6 +399,8 @@ impl Game {
     /// Whether an object in the command zone functions under CR 114.4 (emblems only by default).
     fn command_object_functions(&self, object: ObjectId) -> bool {
         self.state.zones.zone_of(object) == Some(ZoneType::Command)
+            // CR 702.106a — hidden agendas have no effect until revealed.
+            && !self.state[object].is_face_down()
             && self.object_ability_functions(object, FunctionZones::Default)
     }
 

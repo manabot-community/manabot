@@ -7,8 +7,8 @@ use crate::{
     agent::action::AgentError,
     state::{
         game_object::{ObjectKind, PlayerId},
-        permanent::CounterKind,
-        player::{DecklistMode, FormatRules, GameSetup, SeatStart},
+        permanent::{CounterKind, ValueChoice},
+        player::{DecklistMode, FormatRules, GameSetup, SeatStart, StartingEmblem},
     },
     Env, PlayerConfig,
 };
@@ -34,6 +34,38 @@ impl BasicLand {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UpgradeKind {
+    BragosFavor,
+    ImmediateAction,
+    MuzziosPreparations,
+    UnexpectedPotential,
+}
+
+impl UpgradeKind {
+    fn key(self) -> &'static str {
+        match self {
+            Self::BragosFavor => "emblem.bragos_favor",
+            Self::ImmediateAction => "emblem.immediate_action",
+            Self::MuzziosPreparations => "emblem.muzzios_preparations",
+            Self::UnexpectedPotential => "emblem.unexpected_potential",
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct CrucibleUpgrade {
+    pub kind: UpgradeKind,
+    pub chosen_name: String,
+    pub revealed: bool,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct RevealedUpgrade {
+    pub kind: UpgradeKind,
+    pub chosen_name: String,
+}
+
 #[derive(Clone, Debug)]
 pub struct CrucibleSeatBuild {
     pub hand: Vec<String>,
@@ -41,6 +73,7 @@ pub struct CrucibleSeatBuild {
     pub sideboard: Vec<String>,
     pub treasures: u8,
     pub poison: u8,
+    pub upgrades: Vec<CrucibleUpgrade>,
 }
 
 pub struct CrucibleFight {
@@ -80,10 +113,25 @@ impl CrucibleSeatBuild {
         for name in &battlefield {
             *main.entry(name.clone()).or_default() += 1;
         }
+        let mut command = Vec::new();
+        for upgrade in &self.upgrades {
+            if !pool::is_face_name(&upgrade.chosen_name) {
+                return Err(AgentError(format!(
+                    "invalid upgrade name: {}",
+                    upgrade.chosen_name
+                )));
+            }
+            command.push(StartingEmblem {
+                key: upgrade.kind.key().into(),
+                chosen_name: upgrade.chosen_name.clone(),
+                face_down: !upgrade.revealed,
+            });
+        }
         let player = PlayerConfig::new(format!("Seat {seat}"), main).with_sideboard(sideboard);
         Ok((
             player,
             SeatStart {
+                command,
                 battlefield: battlefield.into(),
                 tokens: vec!["token.treasure".into(); usize::from(self.treasures)],
                 counters: vec![(CounterKind::Poison, self.poison)],
@@ -126,6 +174,7 @@ pub struct CrucibleFightResult {
     pub outcome: CrucibleOutcome,
     pub loss_reasons: [Option<&'static str>; 2],
     pub surviving_treasures: [usize; 2],
+    pub revealed_upgrades: [Vec<RevealedUpgrade>; 2],
     pub final_poison: [u32; 2],
 }
 
@@ -151,7 +200,29 @@ impl CrucibleFightResult {
                 })
                 .count()
         });
+        let mut revealed_upgrades: [Vec<RevealedUpgrade>; 2] = Default::default();
+        let catalog = crate::cards::content_pack::default_content_pack();
+        for (seat, id) in game.emblems() {
+            let object = &game.state[id];
+            let Some(ValueChoice::CardName(name)) = object.emblem_choice() else {
+                continue;
+            };
+            use UpgradeKind::*;
+            let kind = [
+                BragosFavor,
+                ImmediateAction,
+                MuzziosPreparations,
+                UnexpectedPotential,
+            ]
+            .into_iter()
+            .find(|kind| catalog.emblem_id(kind.key()) == Some(object.definition_id))?;
+            revealed_upgrades[seat.0].push(RevealedUpgrade {
+                kind,
+                chosen_name: name.clone(),
+            });
+        }
         Some(Self {
+            revealed_upgrades,
             outcome,
             surviving_treasures,
             loss_reasons: [0, 1].map(|seat| game.state.loss(seat)?.reason()),
@@ -161,5 +232,47 @@ impl CrucibleFightResult {
                 .each_ref()
                 .map(|player| player.counters.get(CounterKind::Poison) as u32),
         })
+    }
+}
+
+#[test]
+fn hidden_agenda_scene_is_private_in_both_layouts() {
+    use crate::policy_input::project_for_player;
+    let start = |name: &str| {
+        let build = CrucibleSeatBuild {
+            hand: ["Bonecrusher Giant", "Lightning Bolt", "Boros Charm"]
+                .map(String::from)
+                .into(),
+            basics: [BasicLand::Mountain; 3],
+            sideboard: vec!["Living Wish".into()],
+            treasures: 0,
+            poison: 0,
+            upgrades: vec![],
+        };
+        let mut fight = CrucibleFight {
+            stage: 3,
+            builds: [build.clone(), build],
+        };
+        fight.builds[0].upgrades.push(CrucibleUpgrade {
+            kind: UpgradeKind::ImmediateAction,
+            chosen_name: name.into(),
+            revealed: false,
+        });
+        let mut env = Env::new(7, true, false);
+        env.reset(fight.setup().unwrap()).unwrap();
+        env
+    };
+    let first = start("Stomp");
+    let second = start("Oblivion");
+    for frames in [false, true] {
+        for seat in 0..2 {
+            let input = |env: &Env| {
+                project_for_player(env.game.as_ref().unwrap(), PlayerId(seat), 64, frames)
+                    .unwrap()
+                    .admit()
+                    .unwrap()
+            };
+            assert_eq!(input(&first) == input(&second), seat == 1);
+        }
     }
 }

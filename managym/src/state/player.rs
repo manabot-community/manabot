@@ -282,9 +282,19 @@ pub struct FormatRules {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SeatStart {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub command: Vec<StartingEmblem>,
     pub battlefield: Vec<String>,
     pub tokens: Vec<String>,
     pub counters: Vec<(super::permanent::CounterKind, u8)>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StartingEmblem {
+    pub key: String,
+    pub chosen_name: String,
+    pub face_down: bool,
 }
 
 /// Complete root setup; disclosure belongs to the game, never a seat.

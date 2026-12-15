@@ -124,6 +124,20 @@ impl Game {
         start: &crate::state::player::SeatStart,
     ) -> Result<(), AgentError> {
         // Initial placement has no preceding game state or entry events.
+        for item in &start.command {
+            let id = self.state.id_gen_mut().next_id();
+            let mut emblem = default_content_pack()
+                .instantiate_emblem(&item.key, player, id)
+                .ok_or_else(|| AgentError(format!("unknown starting emblem {}", item.key)))?;
+            emblem.set_emblem_choice(crate::state::permanent::ValueChoice::CardName(
+                item.chosen_name.clone(),
+            ));
+            if item.face_down {
+                emblem.turn_face_down(Default::default());
+            }
+            let object = self.add_object(emblem);
+            self.state.place_object(object, player, ZoneType::Command);
+        }
         for name in &start.battlefield {
             let object = self
                 .state

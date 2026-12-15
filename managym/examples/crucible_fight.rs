@@ -1,6 +1,9 @@
 use managym::{
     agent::{heuristic::Heuristic, GameSnapshot, RestoreOptions},
-    crucible::{BasicLand::*, CrucibleFight, CrucibleFightResult, CrucibleSeatBuild},
+    crucible::{
+        BasicLand::*, CrucibleFight, CrucibleFightResult, CrucibleSeatBuild, CrucibleUpgrade,
+        UpgradeKind,
+    },
     state::zone::ZoneType,
     Env,
 };
@@ -29,6 +32,7 @@ fn run(carry: bool) -> Result<(), Box<dyn std::error::Error>> {
             sideboard: vec!["Boros Charm".into()],
             treasures: 0,
             poison: 0,
+            upgrades: vec![],
         },
         CrucibleSeatBuild {
             hand: ["Mantis Rider", "Mother of Runes", "Voice of Victory"]
@@ -38,10 +42,16 @@ fn run(carry: bool) -> Result<(), Box<dyn std::error::Error>> {
             sideboard: vec!["Dovin's Veto".into()],
             treasures: 0,
             poison: 0,
+            upgrades: vec![],
         },
     ];
     if carry {
         builds[0].hand.push("Goldspan Dragon".into());
+        builds[0].upgrades.push(CrucibleUpgrade {
+            kind: UpgradeKind::MuzziosPreparations,
+            chosen_name: "Goldspan Dragon".into(),
+            revealed: true,
+        });
         builds[0].poison = 3;
         builds[0].treasures = 2;
         builds[1] = CrucibleSeatBuild {
@@ -56,6 +66,11 @@ fn run(carry: bool) -> Result<(), Box<dyn std::error::Error>> {
             basics: [Forest; 3],
             sideboard: vec!["Living Wish".into()],
             poison: 1,
+            upgrades: vec![CrucibleUpgrade {
+                kind: UpgradeKind::ImmediateAction,
+                chosen_name: "Great Sable Stag".into(),
+                revealed: false,
+            }],
             treasures: 1,
         };
     }
@@ -115,6 +130,7 @@ fn run(carry: bool) -> Result<(), Box<dyn std::error::Error>> {
         "terminal: {:?}\nloss_reasons: {:?}\nsurviving_treasures: {:?}\nfinal_poison: {:?}",
         result.outcome, result.loss_reasons, result.surviving_treasures, result.final_poison
     );
+    println!("revealed_upgrades: {:?}", result.revealed_upgrades);
     println!("replay: ok (state_digest matched live)");
     Ok(())
 }

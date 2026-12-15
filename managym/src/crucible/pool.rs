@@ -27,3 +27,11 @@ static NAMES: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| {
 pub(super) fn resolve(alias: &str) -> Option<&'static str> {
     NAMES.get(alias).copied()
 }
+
+pub(super) fn is_face_name(name: &str) -> bool {
+    include_str!("pool.tsv")
+        .lines()
+        .skip(1)
+        .filter_map(|row| row.split_once("\t1\t"))
+        .any(|(_, printed)| printed.split(" // ").any(|face| face == name))
+}

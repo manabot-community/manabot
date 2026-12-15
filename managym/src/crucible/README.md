@@ -10,9 +10,8 @@ result and carryover values for the next round.
 The embedding API is internal to Rust. Ordinary games omit the format from
 replay and state digests.
 
-The runnable scenarios support preselected hands, basic lands, sideboards,
-Treasures and poison. Hidden Agenda Upgrades described below are planned and
-are not yet accepted by the Rust setup.
+The host can submit hidden and previously revealed Upgrades. The example
+uses both in the Stage 4 scenario.
 
 ## Run the headless example
 
@@ -22,7 +21,7 @@ Default Round 1 (Stage 3, 3-card hands, no carryover):
 cargo run --manifest-path managym/Cargo.toml --example crucible_fight
 ```
 
-Carryover scenario (Stage 4, 4-card hands, carried Treasures, and carried poison):
+Carryover scenario (Stage 4, 4-card hands, Treasures, poison and Upgrades):
 
 ```bash
 cargo run --manifest-path managym/Cargo.toml --example crucible_fight -- --scenario carryover
@@ -38,12 +37,16 @@ terminal: Winner(0)
 loss_reasons: [None, Some("life_total")]
 surviving_treasures: [1, 0]
 final_poison: [0, 0]
+revealed_upgrades: [[], []]
 replay: ok (state_digest matched live)
 ```
 
-The carryover scenario reports each seat's surviving Treasure token count and
-final poison counters. Replay JSON contains both private builds and belongs
-only on the host. The example stops with an error after 512 decisions.
+In the carryover example, seat 0 wins with surviving Treasures `[0, 1]`
+and poison `[3, 1]`. The result shows Muzzio’s Preparations on Goldspan
+Dragon. The opposing Upgrade stays hidden.
+
+Replay JSON contains both private builds and belongs only on the host.
+The example stops with an error after 512 decisions.
 With no empty-library loss, two policies can keep declining attacks indefinitely.
 The host should distinguish its own decision limit from a rules draw.
 
@@ -78,6 +81,7 @@ let fight = CrucibleFight {
             ],
             treasures: 0,
             poison: 0,
+            upgrades: vec![],
         },
         CrucibleSeatBuild {
             hand: vec![
@@ -89,6 +93,7 @@ let fight = CrucibleFight {
             sideboard: vec!["Dovin's Veto".into()],
             treasures: 1,
             poison: 2,
+            upgrades: vec![],
         },
     ],
 };
@@ -119,7 +124,12 @@ assert_eq!(replayed.state_digest(), env.state_digest()?);
   (`"Bonecrusher Giant"`, `"Consign // Oblivion"`), or its Scryfall pool name
   (`"Bonecrusher Giant // Stomp"`). All three resolve to the same pinned Oracle
   identity for validation and duplicate detection.
-- **`CrucibleUpgrade.chosen_name` (planned)** names a single card face from the pinned pool
+- **`CrucibleSeatBuild.upgrades`** accepts a list of `CrucibleUpgrade` values.
+  Set `kind` to `UpgradeKind::BragosFavor`, `ImmediateAction`,
+  `MuzziosPreparations` or `UnexpectedPotential`. Set `revealed` to true for
+  an Upgrade that is already public. A visible Upgrade carries its chosen
+  name in the display label, such as `Immediate Action (Great Sable Stag)`.
+- **`CrucibleUpgrade.chosen_name`** names a single card face from the pinned pool
   per CR 201.4f (`"Bonecrusher Giant"`, `"Stomp"`, `"Consign"`, `"Oblivion"`),
   matching `NameVocabulary` and `SourceRelation::ChosenName`. Combined `"A // B"`
   strings are rejected so an Upgrade never silently fails to match spells or
@@ -132,7 +142,7 @@ assert_eq!(replayed.state_digest(), env.state_digest()?);
     `ObjectKind::Token` permanents with subtype `Treasure` controlled by each seat
     at game end (including animated Treasure tokens; excluding non-token cards like
     `Treasure Vault`)
-  - Planned `revealed_upgrades`: `[Vec<RevealedUpgrade>; 2]` — `{ kind, chosen_name }` for
+  - `revealed_upgrades`: `[Vec<RevealedUpgrade>; 2]` — `{ kind, chosen_name }` for
     each face-up Upgrade at game end (previously revealed or revealed during this
     Fight), never exposing unrevealed Upgrades
   - `final_poison`: `[u32; 2]` — each seat's poison counter total at game end
@@ -175,7 +185,7 @@ Inside a Fight, `managym` enforces:
 - **Sideboard:** unused pool cards live outside the game (`Player.sideboard`, CR
   400.11) for Wishes (`Living Wish`, `Cunning Wish`) and Companions (`Jegantha`,
   `Kaheera`, `Lurrus`, `Obosh`, `Umori`, `Zirda`).
-- **Base Upgrades (planned):** the four Hidden Agenda Conspiracies (`Brago's Favor`,
+- **Base Upgrades:** the four Hidden Agenda Conspiracies (`Brago's Favor`,
   `Muzzio's Preparations`, `Immediate Action`, `Unexpected Potential`) start in
   `ZoneType::Command` with their `chosen_name`. Face-down Upgrades (`revealed: false`)
   are inactive and visible only to their owner; turning one face up is a zero-cost
@@ -223,7 +233,7 @@ without panicking when:
 - any `hand` or `sideboard` card is missing from the pinned 250-card pool or unsupported
 - any card appears more than once across a seat's `hand` + `sideboard` (singleton
   enforced per seat; cross-seat draft uniqueness belongs to the host)
-- (planned) any `CrucibleUpgrade.chosen_name` is not a legal single card/face name in the
+- any `CrucibleUpgrade.chosen_name` is not a legal single card/face name in the
   pinned pool
 
 **Viewer privacy:** Every per-viewer surface (`Observation`, `DecisionView`, text

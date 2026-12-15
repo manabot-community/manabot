@@ -1700,9 +1700,8 @@ impl Observation {
         let zone = game.state.zones.zone_of(object)?;
         match zone {
             ZoneType::Exile if !game.is_face_down_in_exile(object) => Some(zone),
-            ZoneType::Battlefield | ZoneType::Stack | ZoneType::Graveyard | ZoneType::Command => {
-                Some(zone)
-            }
+            ZoneType::Command if !game.state[object].is_face_down() => Some(zone),
+            ZoneType::Battlefield | ZoneType::Stack | ZoneType::Graveyard => Some(zone),
             _ => None,
         }
     }
@@ -2613,16 +2612,24 @@ impl Observation {
         let mut characteristics = Self::printed_characteristics_data(game, id, card.is_lesson);
         (characteristics.power, characteristics.toughness) = card.power_toughness;
         if game.state[id].kind() == crate::state::game_object::ObjectKind::Emblem {
-            characteristics.name = game.unnamed_label(id).into();
+            characteristics.name = game
+                .agenda_label(id)
+                .unwrap_or_else(|| game.unnamed_label(id).into());
+            characteristics.text_box = Arc::clone(&game.state[id].retained_base().1.text_box);
         }
         CardData {
             characteristics,
             zone,
             owner_id: game.state.players[game.state[id].owner.0].id.0 as i32,
             id: card.id,
-            registry_key: card.registry_key,
+            registry_key: if zone == ZoneType::Command {
+                game.state[id].retained_base().0 .0 as i32
+            } else {
+                card.registry_key
+            },
             is_token: card.is_token,
-            face_down: game.is_face_down_in_exile(id),
+            face_down: game.is_face_down_in_exile(id)
+                || (zone == ZoneType::Command && game.state[id].is_face_down()),
             cast_permissions: card.cast_permissions,
             x: None,
             from_battlefield_this_turn: card.arrival == Some(GraveyardArrival::Battlefield),
@@ -4592,8 +4599,17 @@ pub(crate) fn visit_visible_cards(
         }
     }
 
-    for (_, object) in game.emblems() {
-        add_object(object, ZoneType::Command);
+    for seat in [PlayerId(0), PlayerId(1)] {
+        for &object in game
+            .state
+            .zones
+            .zone_objects(ZoneType::Command, seat)
+            .iter()
+        {
+            if game.command_visible(object, agent_player) {
+                add_object(object, ZoneType::Command);
+            }
+        }
     }
 
     for player in perspectives {

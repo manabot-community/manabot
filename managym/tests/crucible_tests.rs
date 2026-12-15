@@ -4,7 +4,10 @@ use managym::{
         heuristic::Heuristic,
         GameSnapshot,
     },
-    crucible::{BasicLand::*, CrucibleFight, CrucibleFightResult, CrucibleSeatBuild},
+    crucible::{
+        BasicLand::*, CrucibleFight, CrucibleFightResult, CrucibleSeatBuild, CrucibleUpgrade,
+        UpgradeKind,
+    },
     state::{game_object::PlayerId, zone::ZoneType},
     Env, Game, PlayerConfig,
 };
@@ -21,6 +24,7 @@ fn fight() -> CrucibleFight {
                 sideboard: vec!["Living Wish".into()],
                 treasures: 2,
                 poison: 3,
+                upgrades: vec![],
             },
             CrucibleSeatBuild {
                 hand: ["Mantis Rider", "Voice of Victory", "Mother of Runes"]
@@ -30,6 +34,7 @@ fn fight() -> CrucibleFight {
                 sideboard: vec!["Counterspell".into()],
                 treasures: 0,
                 poison: 0,
+                upgrades: vec![],
             },
         ],
     }
@@ -335,4 +340,144 @@ fn draws_the_actual_card_returned_to_an_empty_library() {
         .collect::<Vec<_>>();
     assert_eq!(after.len(), 3);
     assert!(before.iter().all(|card| after.contains(card)));
+}
+
+fn agenda(kind: UpgradeKind, name: &str) -> CrucibleUpgrade {
+    CrucibleUpgrade {
+        kind,
+        chosen_name: name.into(),
+        revealed: false,
+    }
+}
+
+#[test]
+fn agenda_privacy_and_reveal_survive_semantic_replay() {
+    let mut f = fight();
+    let start = |name| {
+        let mut f = fight();
+        f.builds[0].upgrades = vec![agenda(UpgradeKind::ImmediateAction, name)];
+        let mut env = Env::new(7, true, false);
+        env.reset(f.setup().unwrap()).unwrap();
+        env
+    };
+    for bad in ["Bonecrusher Giant // Stomp", "Black Lotus", ""] {
+        f.builds[0].upgrades = vec![agenda(UpgradeKind::BragosFavor, bad)];
+        assert!(f.setup().is_err());
+    }
+    let mut env = start("Stomp");
+    let other = start("Oblivion");
+    assert_ne!(env.state_digest().unwrap(), other.state_digest().unwrap());
+    assert_eq!(
+        env.observation_for_player(1).unwrap(),
+        other.observation_for_player(1).unwrap()
+    );
+    assert_eq!(
+        format!("{:?}", env.decision_view(1).unwrap()),
+        format!("{:?}", other.decision_view(1).unwrap())
+    );
+    let board = env.observation_for_player(0).unwrap();
+    assert!(board
+        .agent_cards
+        .iter()
+        .any(|card| card.zone == ZoneType::Command
+            && card.face_down
+            && card.characteristics.name.contains("Stomp")));
+    assert!(!env
+        .observation_for_player(1)
+        .unwrap()
+        .opponent_cards
+        .iter()
+        .any(|c| c.zone == ZoneType::Command));
+    choose(&mut env, |o| o.label.contains("Immediate Action (Stomp)"));
+    let board = env.observation_for_player(1).unwrap();
+    assert!(board
+        .opponent_cards
+        .iter()
+        .any(|card| card.zone == ZoneType::Command
+            && !card.face_down
+            && card.characteristics.name.contains("Stomp")));
+    let json = env.snapshot().unwrap().to_replay_json().unwrap();
+    assert_eq!(
+        GameSnapshot::from_replay_json(&json)
+            .unwrap()
+            .state_digest(),
+        env.state_digest().unwrap()
+    );
+}
+
+#[test]
+fn agendas_enable_and_modify_only_the_named_creature() {
+    use UpgradeKind::*;
+    let mut f = fight();
+    let name = "Living Conundrum";
+    let build = &mut f.builds[0];
+    build.hand = [name, "Carnage Tyrant", "Wurmcoil Engine"]
+        .map(String::from)
+        .into();
+    build.basics = [Mountain; 3];
+    build.treasures = 0;
+    build.upgrades = vec![
+        agenda(BragosFavor, name),
+        agenda(BragosFavor, name),
+        agenda(UnexpectedPotential, name),
+        agenda(ImmediateAction, name),
+        agenda(MuzziosPreparations, name),
+        agenda(MuzziosPreparations, "Carnage Tyrant"),
+    ];
+    build.upgrades[0].revealed = true;
+    let mut env = Env::new(7, true, false);
+    env.reset(f.setup().unwrap()).unwrap();
+    for label in [
+        "Brago's Favor",
+        "Unexpected Potential",
+        "Immediate Action",
+        "Muzzio's Preparations",
+    ] {
+        choose(&mut env, |o| o.label.contains(&format!("{label} ({name})")));
+        assert_eq!(env.current_agent_index(), Some(0));
+        assert!(env
+            .observation_for_player(0)
+            .unwrap()
+            .stack_objects
+            .is_empty());
+    }
+    let cast = |o: &DecisionOption| o.public_commitment == Some(Commit::Cast { card: name.into() });
+    for _ in 0..6 {
+        if env
+            .semantic_decision_frame()
+            .unwrap()
+            .offers
+            .iter()
+            .any(cast)
+        {
+            break;
+        }
+        pass(&mut env);
+    }
+    choose(&mut env, cast);
+    for _ in 0..8 {
+        let board = env.observation_for_player(0).unwrap();
+        if let Some(c) = board
+            .agent_permanents
+            .iter()
+            .map(|p| &p.characteristics)
+            .find(|c| c.name == name)
+        {
+            assert_eq!((c.power, c.toughness), (11, 11));
+            assert!(c.keywords.has(managym::state::card::Keyword::Haste));
+            return;
+        }
+        if env
+            .semantic_decision_frame()
+            .unwrap()
+            .offers
+            .iter()
+            .any(|o| o.verb == DecisionVerb::PayCost)
+        {
+            choose(&mut env, |o| o.verb == DecisionVerb::PayCost);
+        } else {
+            pass(&mut env);
+        }
+    }
+    panic!("creature did not resolve");
 }
