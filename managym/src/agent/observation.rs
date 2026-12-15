@@ -8,7 +8,7 @@ use crate::state::card::SpellProfile;
 use crate::state::card::{Keyword, Keywords};
 use crate::state::permission::{LeaveStack, PlayKeyword};
 use crate::{
-    agent::ability_description::activated_ability_description,
+    agent::ability_description::{activated_ability_description, TriggerDescriptions},
     agent::action::{Action, ActionSpaceKind, ActionType, AgentError},
     cards::content_pack::default_content_pack,
     flow::{
@@ -1667,7 +1667,6 @@ impl Observation {
     {
         let mut obs = Self::project_full_board(game, agent_player, expose_actions)?;
         obs.attach_pending(game, agent_player, recent_events)?;
-        obs.decision = Some(Box::new(game.try_decision_holder(agent_player)?));
         Ok(obs)
     }
 
@@ -1744,18 +1743,10 @@ impl Observation {
             .map(|space| ActionSpaceData {
                 action_space_type: space.kind,
                 actions: if expose_actions {
-                    let mut triggers = game.trigger_action_frames(agent_player).peekable();
-                    space
-                        .actions
-                        .iter()
-                        .map(|action| {
-                            let trigger = match action {
-                                Action::ChooseTrigger { trigger_id, .. } => {
-                                    triggers.next_if(|(trigger, _)| trigger.id == *trigger_id)
-                                }
-                                _ => None,
-                            };
-                            Self::action_option(visible, action, trigger)
+                    let mut descriptions = TriggerDescriptions::default();
+                    game.actions_with_trigger_frames(agent_player, &space.actions)
+                        .map(|(action, trigger)| {
+                            Self::action_option(visible, action, trigger, &mut descriptions)
                         })
                         .collect()
                 } else {
@@ -1808,7 +1799,9 @@ impl Observation {
         viewer: PlayerId,
         recent_events: impl IntoIterator<Item = &'a GameEvent>,
     ) -> Result<(), AgentError> {
-        self.continuation = game.try_build_continuation_frames(viewer, false)?;
+        let decision = game.try_decision_holder(viewer)?;
+        self.continuation = game.try_build_continuation_frames(viewer, false, &decision.1)?;
+        self.decision = Some(Box::new(decision));
         self.policy_history = game.policy_history.clone();
         self.decision_memory = game.decision_memory[viewer.0].clone();
         self.recent_events = recent_events
@@ -2121,9 +2114,15 @@ impl Observation {
     }
 
     fn populate_stack_objects(&mut self, game: &Game, viewer: Option<PlayerId>) {
+        let mut descriptions = TriggerDescriptions::default();
+        self.stack_objects.reserve(game.state.stack_objects.len());
         for object in game.state.stack_objects.iter().rev() {
-            self.stack_objects
-                .push(Self::stack_object_data(game, object, viewer));
+            self.stack_objects.push(Self::stack_object_data(
+                game,
+                object,
+                viewer,
+                &mut descriptions,
+            ));
         }
     }
 
@@ -2583,10 +2582,11 @@ impl Observation {
         }
     }
 
-    fn stack_object_data(
+    fn stack_object_data<'a>(
         game: &Game,
-        stack_object: &StackObject,
+        stack_object: &'a StackObject,
         viewer: Option<PlayerId>,
+        descriptions: &mut TriggerDescriptions<'a>,
     ) -> StackObjectData {
         let source = stack_object.source_object();
         let shown_source = source.is_some()
@@ -2675,8 +2675,7 @@ impl Observation {
                         Some(super::ability_description::effects_description(&a.effects))
                     }
                     StackObject::TriggeredAbility(a) => {
-                        let mut text =
-                            super::ability_description::stacked_trigger_description(game, a);
+                        let mut text = descriptions.stacked(game, a);
                         if let Some(event) = a
                             .context
                             .and_then(|target| game.trigger_event_label(target, viewer))
@@ -3146,10 +3145,11 @@ impl Observation {
         }
     }
 
-    fn action_option(
-        visible: &VisibleObjects<'_>,
+    fn action_option<'a>(
+        visible: &VisibleObjects<'a>,
         action: &Action,
-        trigger: Option<(&PendingTrigger, usize)>,
+        trigger: Option<(&'a PendingTrigger, usize)>,
+        descriptions: &mut TriggerDescriptions<'a>,
     ) -> ActionOption {
         let (trigger, frame) = trigger.unzip();
         let game = visible.game;
@@ -3209,7 +3209,7 @@ impl Observation {
             route_mana_value,
             quota_type,
             play_route,
-            description: game.action_description_with_trigger(action, trigger),
+            description: game.action_description_with_trigger(action, trigger, descriptions),
             continuation_index: frame.filter(|_| action.player() == visible.viewer),
             action_type: action.action_type(),
             pays_directly: matches!(action, Action::WaterbendTap { .. }),

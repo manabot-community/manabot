@@ -6,7 +6,7 @@ use crate::state::permission::{PlayDuration, PlayTerms};
 
 pub use crate::decision_view::{ClauseTarget, ManaOutput, VisibleReference};
 use crate::decision_view::{
-    DecisionProgram, DelayedProgram, OpeningSeat, OpeningStatus, WaitingEvent,
+    DecisionProgram, DelayedProgram, OpeningSeat, OpeningStatus, PendingPrograms, WaitingEvent,
 };
 
 use crate::flow::decision::DecisionKind;
@@ -16,7 +16,10 @@ use crate::state::ability::LibraryEnd;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    agent::{action::AgentError, observation::KEYWORD_COUNT},
+    agent::{
+        action::{Action, AgentError},
+        observation::KEYWORD_COUNT,
+    },
     flow::{
         decision::{Decision, ResolutionRef, SuspendedResolution},
         game::{DivisionParent, Game, PendingChoice},
@@ -635,7 +638,7 @@ impl Game {
         viewer: PlayerId,
         text: bool,
     ) -> Vec<ContinuationFrame> {
-        self.try_build_continuation_frames(viewer, text)
+        self.try_build_continuation_frames(viewer, text, &self.pending_programs(viewer))
             .expect("valid continuation state")
     }
 
@@ -643,9 +646,14 @@ impl Game {
         &self,
         viewer: PlayerId,
         text: bool,
+        pending: &PendingPrograms,
     ) -> Result<Vec<ContinuationFrame>, AgentError> {
-        let pending = self.pending_programs(viewer);
-        let mut frames = Vec::new();
+        let mut frames = Vec::with_capacity(
+            pending.stack.len()
+                + pending.delayed.len()
+                + pending.offered_triggers.len()
+                + usize::from(!pending.offered_triggers.is_empty()),
+        );
         let mut programs = FramePrograms::default();
         if let Some(seats) = pending.opening {
             frames.extend(
@@ -654,7 +662,13 @@ impl Game {
                     .map(|(seat, facts)| opening_frame(seat, facts)),
             );
         }
-        for (object, program) in self.state.stack_objects.iter().rev().zip(pending.stack) {
+        for (object, program) in self
+            .state
+            .stack_objects
+            .iter()
+            .rev()
+            .zip(pending.stack.iter().cloned())
+        {
             frames.push(self.stack_frame(object, program, &frames, &mut programs));
         }
         if self.action_space().and_then(|s| s.player) == Some(viewer) && !self.is_game_over() {
@@ -664,7 +678,7 @@ impl Game {
             self.state
                 .delayed_triggers
                 .iter()
-                .zip(pending.delayed)
+                .zip(pending.delayed.iter().cloned())
                 .map(|(trigger, waiting)| self.delayed_trigger_frame(trigger, waiting)),
         );
         // Mode is the ordinal, not a raw object identity. An extra turn's
@@ -850,12 +864,14 @@ impl Game {
 
     /// CR 603.3b. flush_triggers offers a subsequence of the placement batch.
     /// Every visible waiting trigger takes a frame, even in a later APNAP group.
-    pub(crate) fn trigger_action_frames(
-        &self,
+    pub(crate) fn actions_with_trigger_frames<'a>(
+        &'a self,
         viewer: PlayerId,
-    ) -> impl Iterator<Item = (&PendingTrigger, usize)> {
+        actions: &'a [Action],
+    ) -> impl Iterator<Item = (&'a Action, Option<(&'a PendingTrigger, usize)>)> {
         let base = self.state.stack_objects.len() + usize::from(self.pending_choice.is_some()) + 1;
-        self.viewer_pending_triggers(viewer)
+        let mut triggers = self
+            .viewer_pending_triggers(viewer)
             .enumerate()
             .filter_map(move |(index, trigger)| {
                 self.state
@@ -864,6 +880,16 @@ impl Game {
                     .in_current_group(trigger)
                     .then_some((trigger, base + index))
             })
+            .peekable();
+        actions.iter().map(move |action| {
+            let trigger = match action {
+                Action::ChooseTrigger { trigger_id, .. } => {
+                    triggers.next_if(|(trigger, _)| trigger.id == *trigger_id)
+                }
+                _ => None,
+            };
+            (action, trigger)
+        })
     }
 
     fn stack_frame<'a>(
