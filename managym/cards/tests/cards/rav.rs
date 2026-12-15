@@ -935,3 +935,41 @@ fn hex_requires_six_distinct_creatures_and_destroys_legal_survivors() {
     assert_eq!(s.zone_size(0, ZoneType::Graveyard), 3);
     assert_eq!(s.zone_size(1, ZoneType::Graveyard), 3);
 }
+
+fn counter_with_remand(spell: &str) -> Scenario {
+    use crate::support::{game::move_to_hand, inspect::top_spell, play::settle};
+    let mut s = five_color_setup(&[spell, "Remand"]);
+    let card = move_to_hand(&mut s, spell);
+    let answer = force_new_card_in_hand(&mut s, 1, "Remand");
+    cast_card(&mut s, card);
+    pay_rest(&mut s);
+    let target = top_spell(&s).object;
+    s.pass_priority();
+    cast_card(&mut s, answer);
+    assert!(s.choose_target(managym::state::game_object::Target::StackSpell(target)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    s
+}
+
+/// Remand: the spell returns to its owner's hand and Remand's controller
+/// draws a card.
+#[test]
+fn remand_returns_the_spell_to_its_owners_hand_and_draws() {
+    let s = counter_with_remand("Gray Ogre");
+    assert_eq!(s.zone_size(0, ZoneType::Hand), 1);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 0);
+    assert_eq!(s.zone_size(1, ZoneType::Hand), 1, "Remand cast, one card drawn");
+}
+
+/// An uncounterable spell is not returned, but Remand still draws.
+#[test]
+fn remand_draws_even_when_the_spell_cannot_be_countered() {
+    let s = counter_with_remand("Thrun, Breaker of Silence");
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Thrun, Breaker of Silence")
+            .len(),
+        1
+    );
+    assert_eq!(s.zone_size(1, ZoneType::Hand), 1);
+}

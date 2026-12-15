@@ -2307,6 +2307,7 @@ fn bounded_return_description(
         linked: None,
         optional: false,
         library_end: None,
+        library_depth: None,
         unrevealed: false,
         face_down: false,
         attacking_player: None,
@@ -2518,6 +2519,7 @@ fn player_description(triggering: TriggerText, player: &PlayerSelector) -> Strin
         PlayerSelector::Declining => "each player who doesn't".into(),
         PlayerSelector::TargetOwner => "its owner".into(),
         PlayerSelector::TargetController => "its controller".into(),
+        PlayerSelector::TargetOrController => "that player or that permanent's controller".into(),
         PlayerSelector::TriggeringController => "that object's controller".into(),
         PlayerSelector::TargetClause(index)
             if *index < 64 && triggering.multi_player_clauses & 1 << index != 0 =>
@@ -4219,8 +4221,9 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             PlayerSelector::You => format!("{}{}acrifice {}", if *exploit { "Exploit: " } else { "" }, if *optional { "You may s" } else { "S" }, selector_description(triggering, what)),
             _ => format!("{} sacrifices {} they control", player_description(triggering, who), selector_description(triggering, what)),
         },
-        Move { what, to, tapped, transformed, attacking, attacking_player, under, with_counters, entry_modifications, linked, optional, library_end, unrevealed, face_down: _, attach_to } => {
-            if let Some(end) = library_end { library_placement(&selector_description(triggering, what), *end) }
+        Move { what, to, tapped, transformed, attacking, attacking_player, under, with_counters, entry_modifications, linked, optional, library_end, unrevealed, face_down: _, attach_to, library_depth } => {
+            if let Some(depth) = library_depth { format!("Put {} into its owner's library just beneath the top {} cards", selector_description(triggering, what), value_description(triggering, depth)) }
+            else if let Some(end) = library_end { library_placement(&selector_description(triggering, what), *end) }
             else if *unrevealed && *to == ZoneType::Hand { format!("Put {} into its owner's hand without revealing it", selector_description(triggering, what)) }
             else {
                 let mut text = move_description(triggering, what, *to, *tapped, *transformed, attacking.then_some(attacking_player.as_ref()), under.as_ref(), with_counters, *linked);
@@ -4719,7 +4722,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 amount => format!("{verb} X damage to {recipient}, where X is {}{excess}{prevention}", value_description(triggering, amount)),
             }
         }
-        Counter { what, exile_if } => format!("Counter {}{}", selector_description(triggering, what), countered_exile_description(exile_if.as_deref())),
+        Counter { what, exile_if, to } => format!("Counter {}{}{}", selector_description(triggering, what), countered_exile_description(exile_if.as_deref()), match to { None => "", Some(crate::state::ability::CounterDestination::Hand) => ". If it is countered this way, put it into its owner's hand instead", Some(crate::state::ability::CounterDestination::LibraryTop) => ". If it is countered this way, put it on top of its owner's library instead" }),
         DrawCards { who: PlayerSelector::You, count } => format!("Draw {}", card_count(triggering.targeting_only(), count)),
         DrawCards { who, count } => format!("{} draws {}", player_description(triggering, who), card_count(triggering.targeting_only(), count)),
         LoseLife { player: PlayerSelector::You, amount } => format!("You lose {} life", value_description(triggering, amount)),

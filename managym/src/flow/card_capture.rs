@@ -922,7 +922,7 @@ mod tests {
             let source = game.state.live(object_id).unwrap();
             game.step(usize::from(outcome == "declined")).unwrap();
             if outcome == "countered" {
-                let batch = game.counter_spells([object_id], None, |_| false);
+                let batch = game.counter_spells([object_id], None, |_| crate::flow::resolution::CounterFate::Graveyard);
                 game.run_frame(crate::flow::decision::EffectFrame {
                     batch: Some(batch),
                     completion: crate::flow::decision::FrameCompletion::Continue,

@@ -1092,7 +1092,11 @@ mod tests {
             .announce_spell_on_stack(PlayerId(0), spell_card, CastChoices::default())
             .unwrap();
         assert!(game.static_ability_functions(spell_on_stack, &StaticAbility::CantBeCountered));
-        let mut batch = game.counter_spells([spell_on_stack], None, |_| false);
+        let mut batch = game.counter_spells(
+            [spell_on_stack],
+            None,
+            |_| crate::flow::resolution::CounterFate::Graveyard,
+        );
         let _ = game.advance_event_batch(&mut batch, None);
         assert_eq!(
             game.state.zones.zone_of(spell_on_stack),

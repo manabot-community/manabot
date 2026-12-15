@@ -1,6 +1,6 @@
 use super::history_reads::PlayerHistoryFact;
 use crate::state::ability::{
-    AbilitySet, EntersUnder, InlineTrigger, ObjectClause, Program, TriggerCarrier,
+    AbilitySet, CounterDestination, EntersUnder, InlineTrigger, ObjectClause, Program, TriggerCarrier,
 };
 use crate::state::permanent::ValueChoice;
 use crate::state::permission::{PlayDuration, PlayTerms};
@@ -1075,6 +1075,24 @@ fn select_union<T: PartialEq>(
     selected
 }
 
+/// Where a countered spell goes (CR 701.6a, 614.1a).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CounterFate {
+    Graveyard,
+    Exile,
+    Hand,
+    LibraryTop,
+}
+
+impl From<CounterDestination> for CounterFate {
+    fn from(destination: CounterDestination) -> Self {
+        match destination {
+            CounterDestination::Hand => Self::Hand,
+            CounterDestination::LibraryTop => Self::LibraryTop,
+        }
+    }
+}
+
 impl Game {
     pub(super) fn face_targeting_source(
         &self,
@@ -1785,20 +1803,30 @@ impl Game {
         &self,
         spells: impl IntoIterator<Item = ObjectId>,
         by: Option<ObjectId>,
-        exile: impl Fn(ObjectId) -> bool,
+        fate: impl Fn(ObjectId) -> CounterFate,
     ) -> EventBatch {
         let mut exiled = Vec::new();
         let events: Vec<_> = spells
             .into_iter()
             .filter(|object| self.spell_can_be_countered(*object, by))
             .map(|object| {
-                let to = if exile(object) {
-                    exiled.push(object);
-                    ZoneType::Exile
-                } else {
-                    ZoneType::Graveyard
+                let (to, library_end) = match fate(object) {
+                    CounterFate::Exile => {
+                        exiled.push(object);
+                        (ZoneType::Exile, None)
+                    }
+                    CounterFate::Graveyard => (ZoneType::Graveyard, None),
+                    CounterFate::Hand => (ZoneType::Hand, None),
+                    CounterFate::LibraryTop => (ZoneType::Library, Some(LibraryEnd::Top)),
                 };
-                self.zone_move_proposal(object, to, ZoneEntry::default())
+                self.zone_move_proposal(
+                    object,
+                    to,
+                    ZoneEntry {
+                        library_end,
+                        ..ZoneEntry::default()
+                    },
+                )
             })
             .collect();
         self.event_batch(EventBinding::Countered { by, exiled }, events)
@@ -2711,6 +2739,10 @@ impl Game {
             PlayerSelector::TargetController => {
                 self.controller_of_target(frame?.primary_target(), frame?)
             }
+            PlayerSelector::TargetOrController => match frame?.primary_target() {
+                Some(Target::Player(player)) => Some(player),
+                target => self.controller_of_target(target, frame?),
+            },
             PlayerSelector::TriggeringController => {
                 self.controller_of_target(frame?.context, frame?)
             }
@@ -3546,6 +3578,7 @@ impl Game {
                 unrevealed,
                 face_down,
                 library_end,
+                library_depth,
                 what,
                 to,
                 tapped,
@@ -3559,6 +3592,15 @@ impl Game {
                 optional: _,
                 attach_to,
             } => {
+                // CR 401.5: "just beneath the top X cards".
+                let depth_end = library_depth.as_ref().map(|depth| {
+                    match u8::try_from(self.effect_value(depth, frame).max(0)) {
+                        Ok(0) => LibraryEnd::Top,
+                        Ok(depth) => LibraryEnd::FromTop(depth.saturating_add(1)),
+                        Err(_) => LibraryEnd::Bottom,
+                    }
+                });
+                let library_end = &depth_end.or(*library_end);
                 // Select before clearing: a `Moved` selector reads the objects
                 // the previous instruction moved (flicker's return).
                 let selected = self.select(what, frame);
@@ -5327,7 +5369,7 @@ impl Game {
                 self.shuffle_library_excluding(owner, &placed);
                 self.reorder_library_cards(placed, *end, frame)
             }
-            Effect::Counter { what, exile_if } => {
+            Effect::Counter { what, exile_if, to } => {
                 let by = frame.source();
                 let mut spells = Vec::new();
                 frame.countered = 0;
@@ -5354,9 +5396,13 @@ impl Game {
                 }
                 if !spells.is_empty() {
                     frame.batch = Some(self.counter_spells(spells, by, |object| {
-                        exile_if.as_ref().is_some_and(|predicate| {
+                        if exile_if.as_ref().is_some_and(|predicate| {
                             self.object_matches_predicate(object, predicate, Asker::Frame(frame))
-                        })
+                        }) {
+                            CounterFate::Exile
+                        } else {
+                            to.map_or(CounterFate::Graveyard, CounterFate::from)
+                        }
                     }));
                 }
                 None

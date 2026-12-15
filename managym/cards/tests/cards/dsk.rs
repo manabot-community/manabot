@@ -908,6 +908,7 @@ fn granted_triggers_of_a_dead_manifest_stack_and_counter_without_its_printing() 
                 effects: vec![Effect::Counter {
                     what: ObjectSelector::target(TargetSpec::ability()),
                     exile_if: None,
+                    to: None,
                 }]
                 .into(),
                 ..Default::default()

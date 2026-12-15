@@ -365,3 +365,75 @@ fn karakas_taps_for_white_mana() {
         assert_eq!(castable(&mut s, id), expect, "{spell}");
     }
 }
+
+mod chain_lightning {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand, Scenario},
+        play::{cast_card, choose, pay_rest},
+    };
+    use managym::agent::action::Action;
+    use managym::state::game_object::{PlayerId, Target};
+
+    /// Cast Chain Lightning at `target` and let it resolve to the payment.
+    fn resolve_at(s: &mut Scenario, target: Target) {
+        let card = move_to_hand(s, "Chain Lightning");
+        cast_card(s, card);
+        assert!(s.choose_target(target));
+        pay_rest(s);
+        s.pass_priority();
+        s.pass_priority();
+    }
+
+    fn pay(s: &mut Scenario) {
+        choose(s, |a| matches!(a, Action::PayCost { .. }));
+    }
+
+    fn decline(s: &mut Scenario) {
+        choose(s, |a| matches!(a, Action::Decline { .. }));
+    }
+
+    /// CR 707.10: the copy is created on the stack under the payer's control,
+    /// is not cast, and may chain back to the first player.
+    #[test]
+    fn the_damaged_player_may_pay_to_copy_and_the_copy_chains_back() {
+        let mut s = five_color_setup(&["Chain Lightning"]);
+        resolve_at(&mut s, Target::Player(PlayerId(1)));
+        s.assert_life(1, 17);
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        pay(&mut s);
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        assert_eq!(
+            s.game().state.stack_objects[0].controller(),
+            PlayerId(1),
+            "the payer controls the copy"
+        );
+        s.pass_priority();
+        s.pass_priority();
+        s.assert_life(0, 17);
+        assert_eq!(s.action_space().player, Some(PlayerId(0)), "the chain flips");
+        decline(&mut s);
+        assert!(s.game().state.stack_objects.is_empty());
+    }
+
+    #[test]
+    fn declining_to_pay_ends_the_chain() {
+        let mut s = five_color_setup(&["Chain Lightning"]);
+        resolve_at(&mut s, Target::Player(PlayerId(1)));
+        decline(&mut s);
+        assert!(s.game().state.stack_objects.is_empty());
+        s.assert_life(1, 17);
+    }
+
+    /// A damaged permanent's controller is the one who may pay (the creature
+    /// dies only when state-based actions next run).
+    #[test]
+    fn a_damaged_creatures_controller_chooses_whether_to_copy() {
+        let mut s = five_color_setup(&["Chain Lightning", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        resolve_at(&mut s, Target::Permanent(ogre));
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        pay(&mut s);
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+    }
+}

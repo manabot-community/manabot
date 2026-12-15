@@ -218,3 +218,49 @@ fn true_name_nemesis_cannot_be_enchanted_or_equipped_by_the_chosen_player() {
     assert!(aura_targets.contains(&Target::Permanent(ogre)));
     assert!(!aura_targets.contains(&Target::Permanent(nemesis)));
 }
+
+mod unexpectedly_absent {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        inspect::library,
+        play::{cast_card, choose_mode, pay_rest, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    /// Cast with `x`, returning the library (bottom first) and the card's index.
+    fn absent(x: usize, library_size: usize) -> (Vec<String>, Option<usize>) {
+        let mut s = five_color_setup(&["Unexpectedly Absent", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        while s.zone_size(1, ZoneType::Library) > library_size {
+            let top = *library(&s, 1).last().unwrap();
+            crate::support::game::move_card(&mut s, top, ZoneType::Graveyard);
+        }
+        let card = move_to_hand(&mut s, "Unexpectedly Absent");
+        cast_card(&mut s, card);
+        choose_mode(&mut s, x);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        let names: Vec<String> = library(&s, 1)
+            .iter()
+            .map(|&id| s.game().state[id].name.clone())
+            .collect();
+        let index = names.iter().rposition(|name| name == "Gray Ogre");
+        (names, index)
+    }
+
+    #[test]
+    fn x_zero_goes_on_top_and_x_two_goes_beneath_two_cards() {
+        let (names, _) = absent(0, 5);
+        assert_eq!(names.last().unwrap(), "Gray Ogre");
+        let (names, _) = absent(2, 5);
+        assert_eq!(names.len(), 6);
+        assert_eq!(names[names.len() - 3], "Gray Ogre", "third from the top");
+    }
+
+    #[test]
+    fn a_short_library_puts_it_on_the_bottom() {
+        let (names, _) = absent(9, 3);
+        assert_eq!(names[0], "Gray Ogre");
+    }
+}

@@ -587,6 +587,7 @@ fn player_selector_token(player: &PlayerSelector) -> &'static str {
         PlayerSelector::TargetClause(_) => "PlayerSelector::TargetClause",
         PlayerSelector::Target(_) => "PlayerSelector::Target",
         PlayerSelector::TargetController => "PlayerSelector::TargetController",
+        PlayerSelector::TargetOrController => "PlayerSelector::TargetOrController",
         PlayerSelector::TargetOwner => "PlayerSelector::TargetOwner",
         PlayerSelector::Accepting => "PlayerSelector::Accepting",
         PlayerSelector::Declining => "PlayerSelector::Declining",
@@ -609,6 +610,7 @@ fn player_selector_witnesses() -> Vec<PlayerSelector> {
         PlayerSelector::target(TargetSpec::player()),
         PlayerSelector::TargetClause(0),
         PlayerSelector::TargetController,
+        PlayerSelector::TargetOrController,
         PlayerSelector::TargetOwner,
         PlayerSelector::OwnerOf(Box::new(ObjectSelector::ExiledWithSource)),
         PlayerSelector::Accepting,
@@ -1250,6 +1252,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::Counter {
             what: ObjectSelector::target(TargetSpec::spell()),
             exile_if: Some(Box::new(CardPredicate::default())),
+            to: None,
         },
         Effect::DrawCards {
             who: PlayerSelector::Accepting,
@@ -3617,6 +3620,7 @@ fn every_object_and_player_selector_reaches_the_learning_tokens() {
             unrevealed: false,
             face_down: false,
             library_end: None,
+            library_depth: None,
             what: ObjectSelector::Moved,
             to: ZoneType::Battlefield,
             tapped: false,

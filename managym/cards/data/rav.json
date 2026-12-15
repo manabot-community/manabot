@@ -186,6 +186,18 @@
     "text_box": "({G/W} can be paid with either {G} or {W}.)\nOther permanents you control have hexproof. (They can't be the targets of spells or abilities your opponents control.)"
   },
   {
+    "key": "rav.remand",
+    "scryfall_id": "581f3780-c480-48c6-b15c-1618f2feccb9",
+    "name": "Remand",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {"effect": "Counter", "what": {"select": "Target", "zones": ["Stack"]}, "to": "Hand"},
+      {"effect": "DrawCards", "count": 1}
+    ],
+    "text_box": "Counter target spell. If that spell is countered this way, put it into its owner's hand instead of into that player's graveyard.\nDraw a card."
+  },
+  {
     "key": "rav.sacred_foundry",
     "scryfall_id": "168ef687-5797-4b45-b75b-393d8117cebd",
     "name": "Sacred Foundry",

@@ -4913,7 +4913,11 @@ impl Game {
                     Some(Target::StackSpell(object_id)) => {
                         let batch =
                             self.counter_spells([object_id], suspended.frame.source(), |_| {
-                                payment.exiles_countered
+                                if payment.exiles_countered {
+                                    crate::flow::resolution::CounterFate::Exile
+                                } else {
+                                    crate::flow::resolution::CounterFate::Graveyard
+                                }
                             });
                         suspended.frame.batch = Some(batch);
                     }

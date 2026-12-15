@@ -4154,6 +4154,7 @@ fn returning_attacking_outside_combat_just_enters() {
                     unrevealed: false,
                     face_down: false,
                     library_end: None,
+                    library_depth: None,
                     what: ObjectSelector::target(spec),
                     to: ZoneType::Battlefield,
                     tapped: true,
