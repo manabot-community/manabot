@@ -577,3 +577,76 @@ fn tishanas_tidebinder_leaves_a_countered_enchantments_abilities_alone() {
     let feast = crate::support::inspect::permanent_named(&s, "Heroic Feast");
     assert!(!s.game().characteristics(feast).abilities_lost);
 }
+
+/// Tishana's Tidebinder ruling 2023-11-10: an ability the source gains after the
+/// loss-of-abilities effect begins to apply is kept (CR 613.1f, 611.3c).
+#[test]
+fn tishanas_tidebinder_source_keeps_an_ability_gained_afterwards() {
+    use crate::support::{
+        game::until_end_of_turn,
+        play::{cast, resolve_top, spend_colorless},
+    };
+    use managym::state::{
+        card::{Keyword, Keywords},
+        effect::Modification,
+        game_object::Target,
+    };
+    let mut s = five_color_setup(&["Tishana's Tidebinder", "Galazeth Prismari"]);
+    cast(&mut s, "Galazeth Prismari");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let trigger = Target::StackAbility(s.game().state.stack_objects.last().unwrap().id());
+    cast(&mut s, "Tishana's Tidebinder");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(trigger));
+    settle(&mut s);
+    let dragon = crate::support::inspect::permanent_named(&s, "Galazeth Prismari");
+    assert!(!s
+        .game()
+        .characteristics(dragon)
+        .keywords
+        .has(Keyword::Flying));
+    until_end_of_turn(
+        &mut s,
+        dragon,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
+    );
+    let view = s.game().characteristics(dragon);
+    assert!(view.keywords.has(Keyword::Haste), "gained later: kept");
+    assert!(!view.keywords.has(Keyword::Flying), "printed ability: lost");
+}
+
+/// Tishana's Tidebinder ruling 2023-11-10: if the Tidebinder leaves before its
+/// trigger resolves, the ability is still countered but the source keeps its
+/// abilities (CR 608.2b, 400.7).
+#[test]
+fn tishanas_tidebinder_leaving_first_still_counters_but_strips_nothing() {
+    use crate::support::{
+        game::move_card,
+        inspect::{card_of, permanent_named},
+        play::{cast, resolve_top, spend_colorless},
+    };
+    use managym::state::{card::Keyword, game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Tishana's Tidebinder", "Galazeth Prismari"]);
+    cast(&mut s, "Galazeth Prismari");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let trigger = Target::StackAbility(s.game().state.stack_objects.last().unwrap().id());
+    cast(&mut s, "Tishana's Tidebinder");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(trigger));
+    let tidebinder = card_of(&s, permanent_named(&s, "Tishana's Tidebinder"));
+    move_card(&mut s, tidebinder, ZoneType::Graveyard);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
+    let dragon = permanent_named(&s, "Galazeth Prismari");
+    assert!(s
+        .game()
+        .characteristics(dragon)
+        .keywords
+        .has(Keyword::Flying));
+}

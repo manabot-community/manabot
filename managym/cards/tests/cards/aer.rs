@@ -1043,3 +1043,71 @@ fn tezzerets_touch_unattaches_an_equipment_that_becomes_a_creature() {
     resolve_everything(&mut s);
     assert!(permanent(&s, hammer).attached_to.is_none());
 }
+
+/// Tezzeret's Touch ruling 2017-02-09: a Vehicle it enchants is already a 5/5
+/// creature, and crewing it does not change that size (CR 613.4b).
+#[test]
+fn tezzerets_touch_on_a_vehicle_keeps_five_by_five_through_crew() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::{card_of, tapped},
+        play::{activate, cast_card, resolve_everything, select_card, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&["Tezzeret's Touch", "Smuggler's Copter", "Gray Ogre"]);
+    let copter = s.force_permanent_on_battlefield(0, "Smuggler's Copter");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(!s.game().characteristics(copter).is_creature());
+    let spell = move_to_hand(&mut s, "Tezzeret's Touch");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(copter)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert!(s.game().characteristics(copter).is_creature());
+    assert_eq!(s.game().characteristics(copter).pt(), (5, 5));
+    activate(&mut s, copter, 0);
+    let ogre_card = card_of(&s, ogre);
+    select_card(&mut s, ogre_card);
+    resolve_everything(&mut s);
+    assert!(tapped(&s, ogre));
+    assert!(s.game().characteristics(copter).is_creature());
+    assert_eq!(s.game().characteristics(copter).pt(), (5, 5));
+}
+
+/// Tezzeret's Touch ruling 2017-02-09: when the Aura leaves, an artifact that
+/// is attacking and is not otherwise a creature is removed from combat
+/// (CR 506.4).
+#[test]
+fn tezzerets_touch_leaving_removes_its_artifact_from_combat() {
+    use crate::support::{
+        game::{clear_summoning_sickness, move_card, move_to_hand},
+        inspect::{card_of, permanent_named},
+        play::{attack_with, cast_card, resolve_everything, spend_colorless},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Tezzeret's Touch", "Sol Ring"]);
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    clear_summoning_sickness(&mut s, ring);
+    let spell = move_to_hand(&mut s, "Tezzeret's Touch");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ring);
+    assert!(s
+        .game()
+        .state
+        .combat
+        .as_ref()
+        .unwrap()
+        .attackers()
+        .any(|a| a == ring));
+    let touch = card_of(&s, permanent_named(&s, "Tezzeret's Touch"));
+    move_card(&mut s, touch, ZoneType::Graveyard);
+    s.pass_priority();
+    assert!(!s.game().characteristics(ring).is_creature());
+    let combat = s.game().state.combat.as_ref();
+    assert!(combat.is_none_or(|c| !c.attackers().any(|a| a == ring)));
+}

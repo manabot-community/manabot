@@ -856,3 +856,39 @@ fn restless_bivouac_keeps_counters_while_not_a_creature_and_applies_them_once_an
     animate_land(&mut s, land, 0, "1WR");
     assert_eq!(s.game().characteristics(land).pt(), (4, 4));
 }
+
+/// Restless Bivouac ruling 2023-09-01: when another effect (here earthbend)
+/// makes it a creature, its attack trigger still fires.
+#[test]
+fn restless_bivouac_attack_trigger_fires_when_another_effect_animates_it() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::counters,
+        play::{attack_with, cast, pass_until, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind, flow::turn::StepKind, state::game_object::Target,
+    };
+
+    let mut s = five_color_setup(&["Restless Bivouac", "Badgermole Cub"]);
+    let land = s.force_permanent_on_battlefield(0, "Restless Bivouac");
+    clear_summoning_sickness(&mut s, land);
+    cast(&mut s, "Badgermole Cub");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(land)));
+    settle(&mut s);
+    let view = s.game().characteristics(land);
+    assert!(view.is_creature() && view.is_land());
+    assert_eq!(counters(&s, land), 1, "earthbend 1");
+    drop(view);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, land);
+    for _ in 0..6 {
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::Permanent(land)));
+        }
+        settle(&mut s);
+    }
+    assert_eq!(counters(&s, land), 2, "the attack trigger added a counter");
+}
