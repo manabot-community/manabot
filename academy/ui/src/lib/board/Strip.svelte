@@ -81,7 +81,8 @@
   const yourSegments = $derived(yourGroups.length ? yourGroups.map(toPoints) : ['']);
   const yourAreas = $derived(range ? yourGroups.map(group => toArea(group, y(midValue))).filter(Boolean) : []);
   const yourPointCount = $derived(decisions.filter(mark => mark.side === 'you' && mark.value !== null).length);
-  const theirSegments = $derived(sideGroups('opponent').map(toPoints));
+  // Show a single perspective on the chart: only fall back to the opponent's recorded values when the bottom seat has none.
+  const theirSegments = $derived(yourGroups.length === 0 ? sideGroups('opponent').map(toPoints) : []);
 
   const playedX = $derived(selected !== null && marks[selected] ? x(selected) : 1000);
 
@@ -113,7 +114,7 @@
   const turn = $derived(selected !== null ? marks[selected]?.turn ?? null : null);
 
   // Hover: the valued decision nearest the pointer, named with its score.
-  const valued = $derived(decisions.filter(mark => mark.value !== null));
+  const valued = $derived(decisions.filter(mark => mark.value !== null && (yourGroups.length === 0 || mark.side === 'you')));
   let hover = $state<{ mark: StripMark; left: number } | null>(null);
   function track(event: PointerEvent): void {
     const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
