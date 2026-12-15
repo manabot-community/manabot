@@ -221,6 +221,7 @@ impl SpellTargeting {
         }
         spell.x = self.cast.x;
         spell.announced_costs = self.cast.announced_costs.clone();
+        spell.gift_recipient = spell.announced_costs.gift_recipient(spell.controller);
         spell.chosen_modes = self.chosen_modes;
         spell.answers = self.targets.answers;
         self.cast
@@ -968,6 +969,7 @@ impl Game {
                     | SpellProfile::Prototype
             ),
             PlayFace::TransformedBack => transforming_back,
+            PlayFace::AdventureOnly => profile == SpellProfile::Adventure,
         };
         permitted_face
             && !self.aftermath_prohibits(object, face)

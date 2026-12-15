@@ -1140,6 +1140,12 @@ describe('stack provenance', () => {
       .toEqual(["colors Blue/Red from Painter's Servant"]);
   });
 
+  it('names the gift recipient, falling back to the bare promise', () => {
+    const gifted = { ...spell, gift_recipient: { kind: 'player' as const, id: 2 } };
+    expect(stackProvenance(gifted)).toEqual(['gift promised']);
+    expect(stackProvenance(gifted, undefined, 'Heuristic')).toEqual(['gift → Heuristic']);
+  });
+
   it('names a prepare spell even when it spent no mana, and names flashback separately', () => {
     expect(stackProvenance({ ...spell, from_prepared: true })).toEqual(['prepare spell']);
     expect(stackProvenance({ ...spell, from_prepared: true, mana_spent: 3 })).toEqual(['prepare spell']);

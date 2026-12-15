@@ -881,6 +881,7 @@ pub(super) fn lki_characteristics_description(lki: &PermanentLki) -> String {
         entry_turn: _,
         // Not retained in this projection's tokens either.
         has_no_abilities: _,
+        has_adventure: _,
         modified: _,
         entered_face_down: _,
         face_down: _,

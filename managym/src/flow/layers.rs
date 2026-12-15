@@ -1095,7 +1095,8 @@ impl ReadSet {
             )
         );
         if changes_on_delve {
-            self.state.graveyard.any |= p.has_mana_symbol.is_some() || p.has_x_in_mana_cost;
+            self.state.graveyard.any |=
+                p.has_mana_symbol.is_some() || p.has_x_in_mana_cost || p.has_adventure;
             self.state.graveyard.fields |= fields;
             if p.token {
                 self.state.graveyard.fields |= OBJECT_KIND;
@@ -1427,6 +1428,7 @@ impl ReadSet {
             | Condition::Always { .. }
             | Condition::HasEnduringStory { .. }
             | Condition::Kicked { .. }
+            | Condition::GiftPromised
             | Condition::PaidToward { .. }
             | Condition::CastWithKeyword { .. }
             | Condition::CastFrom { .. }
@@ -4078,6 +4080,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
 
     fn condition(&self, condition: &Condition, source: NodeSource) -> bool {
         if let Some(entry) = source.permanent.and_then(|id| self.input.entry(id)) {
+            let spell = entry.permanent.spell_entry.as_ref();
             match condition {
                 Condition::SourceTapped => return entry.permanent.tapped,
                 Condition::SourceOnBattlefield => return true,
@@ -4086,10 +4089,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     return self.input.game().is_harnessed(source.object);
                 }
                 Condition::CastFrom { zone, owner } => {
-                    return entry
-                        .permanent
-                        .spell_entry
-                        .as_ref()
+                    return spell
                         .and_then(|spell| spell.cast_origin())
                         .is_some_and(|from| {
                             self.input.game().cast_from_matches(
@@ -4106,25 +4106,19 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 | Condition::SourceDealtDamage
                 | Condition::SourceDamagedCreatureThisTurn => return false,
                 Condition::PaidToward(toward) => {
-                    return entry
-                        .permanent
-                        .spell_entry
-                        .as_ref()
+                    return spell
                         .and_then(|spell| spell.payment.as_ref())
                         .is_some_and(|paid| paid.paid_toward(*toward))
                 }
+                Condition::GiftPromised => {
+                    return spell
+                        .is_some_and(|spell| spell.announced_costs.gift_promised().is_some())
+                }
                 Condition::CastWithKeyword(keyword) => {
-                    return entry
-                        .permanent
-                        .spell_entry
-                        .as_ref()
-                        .is_some_and(|spell| spell.was_cast_with(*keyword))
+                    return spell.is_some_and(|spell| spell.was_cast_with(*keyword))
                 }
                 Condition::Kicked => {
-                    return entry
-                        .permanent
-                        .spell_entry
-                        .as_ref()
+                    return spell
                         .is_some_and(|spell| spell.announced_costs.has_optional_additional_cost())
                 }
                 _ => {}
@@ -5466,6 +5460,14 @@ impl DerivedStatus<'_> {
         }
     }
 
+    fn has_adventure(&self) -> bool {
+        match self {
+            Self::Entering { entry, .. } => entry.record.has_adventure(),
+            Self::Live { game, object, .. } => game.copiable_printed(*object).has_adventure(),
+            Self::Departed { facts, .. } => facts.has_adventure,
+        }
+    }
+
     fn mana_cost(&self) -> Option<&ManaCost> {
         match self {
             Self::Entering { entry, .. } => entry.record.mana_cost.as_ref(),
@@ -5681,6 +5683,7 @@ impl CharacteristicView<'_> {
                 && (p.colors_any.is_empty() || p.colors_any.iter().any(|c| self.colors.contains(c)))
                 && p.min_colors
                     .is_none_or(|min| self.colors.len() >= usize::from(min))
+                && (!p.has_adventure || self.derived.has_adventure())
                 && p.matches_mana_symbols(|| self.derived.mana_cost())
                 && p.min_power.is_none_or(|min| self.power >= min)
                 && p.min_toughness

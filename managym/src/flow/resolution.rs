@@ -1692,11 +1692,17 @@ impl Game {
         // CR 702.174b: the promised opponent gets the gift before the
         // spell's other effects.
         if let Some(gift) = spell.announced_costs.gift_promised() {
+            // CR 707.10: a copy gives the gift to the original's recipient.
+            let player = if spell.gift_recipient == Some(spell.controller) {
+                PlayerSelector::You
+            } else {
+                PlayerSelector::EachOpponent
+            };
             effects.insert(
                 0,
                 Effect::ForPlayer {
-                    player: PlayerSelector::EachOpponent,
-                    effects: vec![Effect::create_tokens(gift.token(), 1)],
+                    player,
+                    effects: vec![gift.delivery_effect()],
                 },
             );
         }

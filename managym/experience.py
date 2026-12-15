@@ -242,6 +242,7 @@ class LegacyCastPermissionView(ProtocolModel):
     )
     harmonize: bool = Field(default=False, exclude_if=lambda value: not value)
     on_adventure: bool = Field(default=False, exclude_if=lambda value: not value)
+    adventure_only: bool = Field(default=False, exclude_if=lambda value: not value)
     prepared: bool = Field(default=False, exclude_if=lambda value: not value)
     face_down: bool = Field(default=False, exclude_if=lambda value: not value)
     play_lands: bool = Field(default=False, exclude_if=lambda value: not value)
@@ -833,6 +834,10 @@ class StackEntryView(ProtocolModel):
     x: UInt32 | None = Field(default=None, exclude_if=lambda value: value is None)
     # The player or permanent a Sneak spell enters attacking (CR 702.190b).
     sneak_defender: SubjectRef | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    # The opponent who gets the promised gift (CR 702.174a).
+    gift_recipient: SubjectRef | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
     # A prepare spell, including copies of a prepare spell.

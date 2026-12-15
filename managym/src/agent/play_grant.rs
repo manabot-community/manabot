@@ -6,7 +6,7 @@ use crate::{
         card::PrintedCharacteristics,
         game_object::PlayerId,
         mana::{ManaCost, ManaSpending},
-        permission::{LeaveStack, PlayCost, PlayDuration, PlayKeyword},
+        permission::{LeaveStack, PlayCost, PlayDuration, PlayFace, PlayKeyword},
     },
     Game,
 };
@@ -42,6 +42,7 @@ impl CastPermissionData {
                 && !grant.is_keyword(PlayKeyword::Harmonize),
             harmonize: grant.is_keyword(PlayKeyword::Harmonize),
             on_adventure: grant.is_keyword(PlayKeyword::Adventure),
+            adventure_only: grant.terms.face == PlayFace::AdventureOnly,
             prepared: grant.is_keyword(PlayKeyword::Prepared),
             face_down: !grant.is_keyword(PlayKeyword::Foretold)
                 && game.is_face_down_in_exile(grant.object),
@@ -71,33 +72,6 @@ impl CastPermissionData {
         }
     }
 }
-
-/// One play grant's terms as learning tokens. The TLA terms are a fixed
-/// tuple; later terms follow it only when set, in a stable order (adventure,
-/// source-controller, flashback), and the named [`PlayGrantExtension`]
-/// closes the sequence, so a grant without later terms keeps the tokens it
-/// had when those terms did not exist.
-pub(crate) struct PlayGrantTerms<'a> {
-    terms: PlayGrantBase<'a>,
-    on_adventure: bool,
-    follows_source_controller: bool,
-    flashback: bool,
-    extension: Option<PlayGrantExtension<'a>>,
-}
-
-type PlayGrantBase<'a> = (
-    bool,
-    &'a Option<ManaCost>,
-    bool,
-    bool,
-    bool,
-    Option<u32>,
-    bool,
-    bool,
-    bool,
-    bool,
-    bool,
-);
 
 /// Grant terms added after the positional tuple, each omitted when unset.
 #[derive(Default, PartialEq, serde::Serialize)]
@@ -130,113 +104,6 @@ pub(crate) struct PlayGrantExtension<'a> {
     pub(crate) plotted: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) harmonize: bool,
-}
-
-impl<'a> PlayGrantTerms<'a> {
-    pub(crate) fn of(grant: &'a CastPermissionData, viewer: i32) -> Self {
-        let CastPermissionData {
-            player_id,
-            cost,
-            this_turn,
-            through_next_turn,
-            own_turn_only,
-            after_turn,
-            follows_source_controller,
-            flashback,
-            source_permanent_id,
-            flash,
-            any_mana,
-            any_color,
-            waterbend,
-            foretold,
-            plotted,
-            on_adventure,
-            prepared,
-            face_down,
-            play_lands,
-            pay_life,
-            put_lore_counter_on_source,
-            until_your_next_end_step,
-            one_of,
-            condition,
-            cost_increase,
-            lands_enter_tapped,
-            warped,
-            harmonize,
-        } = grant;
-        let extension = PlayGrantExtension {
-            any_color: *any_color,
-            prepared: *prepared,
-            face_down: *face_down,
-            condition: condition.as_deref(),
-            play_lands: *play_lands,
-            pay_life: *pay_life,
-            put_lore_counter_on_source: *put_lore_counter_on_source,
-            until_your_next_end_step: *until_your_next_end_step,
-            one_of: *one_of,
-            cost_increase: cost_increase.as_ref(),
-            lands_enter_tapped: *lands_enter_tapped,
-            warped: *warped,
-            plotted: *plotted,
-            harmonize: *harmonize,
-        };
-        Self {
-            terms: (
-                *player_id == viewer,
-                cost,
-                *this_turn,
-                *through_next_turn,
-                *own_turn_only,
-                *after_turn,
-                source_permanent_id.is_some(),
-                *flash,
-                *any_mana,
-                *waterbend,
-                *foretold,
-            ),
-            on_adventure: *on_adventure,
-            follows_source_controller: *follows_source_controller,
-            flashback: *flashback,
-            extension: (extension != PlayGrantExtension::default()).then_some(extension),
-        }
-    }
-
-    /// How many later terms follow the TLA tuple.
-    fn tail(&self) -> usize {
-        if self.extension.is_some() {
-            4
-        } else if self.flashback {
-            3
-        } else if self.follows_source_controller {
-            2
-        } else {
-            usize::from(self.on_adventure)
-        }
-    }
-}
-
-impl serde::Serialize for PlayGrantTerms<'_> {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        use serde::ser::SerializeTuple;
-        let tail = self.tail();
-        if tail == 0 {
-            return self.terms.serialize(serializer);
-        }
-        let mut tuple = serializer.serialize_tuple(tail + 1)?;
-        tuple.serialize_element(&self.terms)?;
-        for flag in [
-            self.on_adventure,
-            self.follows_source_controller,
-            self.flashback,
-        ]
-        .into_iter()
-        .take(tail.min(3))
-        {
-            tuple.serialize_element(&flag)?;
-        }
-        if let Some(extension) = &self.extension {
-            tuple.serialize_element(extension)?;
-        }
-        tuple.end()
-    }
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) adventure_only: bool,
 }

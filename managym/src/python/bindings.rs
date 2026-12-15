@@ -1847,6 +1847,8 @@ pub struct PyCastPermission {
     #[pyo3(get)]
     pub on_adventure: bool,
     #[pyo3(get)]
+    pub adventure_only: bool,
+    #[pyo3(get)]
     pub prepared: bool,
     #[pyo3(get)]
     pub face_down: bool,
@@ -1890,6 +1892,7 @@ impl From<CastPermissionData> for PyCastPermission {
             flashback: value.flashback,
             harmonize: value.harmonize,
             on_adventure: value.on_adventure,
+            adventure_only: value.adventure_only,
             prepared: value.prepared,
             face_down: value.face_down,
             play_lands: value.play_lands,
@@ -2858,6 +2861,10 @@ impl PyStackObject {
     #[getter]
     fn cast_with(&self) -> Option<String> {
         self.data.cast_with.clone()
+    }
+    #[getter]
+    fn gift_recipient(&self) -> Option<i32> {
+        self.data.gift_recipient
     }
     #[getter]
     fn sneak_defender(&self) -> Option<i32> {

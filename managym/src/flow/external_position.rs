@@ -1338,6 +1338,7 @@ impl Game {
                             clauses: target_req_indices,
                             divisions: Vec::new(),
                         },
+                        gift_recipient: announced_costs.gift_recipient(controller),
                         announced_costs,
                         x,
                         storm: 0,

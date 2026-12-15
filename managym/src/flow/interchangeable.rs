@@ -819,6 +819,7 @@ impl<'a> ReferenceCensus<'a> {
             spent,
             extra_entry_counters: _,
             sneak_defender,
+            gift_recipient: _,
         } = spell;
         self.mark_object(*object);
         if let Some(crate::flow::combat::AttackTarget::Permanent(defender)) = sneak_defender {

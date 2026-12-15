@@ -1,3 +1,4 @@
+woe.edgewall_inn
 woe.quick_study
 woe.royal_treatment
 woe.scarecrow_guide

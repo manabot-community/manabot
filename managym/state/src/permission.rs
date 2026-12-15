@@ -344,6 +344,8 @@ pub enum PlayFace {
     Any,
     FrontOnly,
     TransformedBack,
+    /// "Cast it as an Adventure" (CR 716.3a): only the Adventure face.
+    AdventureOnly,
 }
 
 #[derive(

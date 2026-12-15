@@ -307,6 +307,9 @@ pub struct LegacyCastPermissionView {
     pub harmonize: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub on_adventure: bool,
+    /// CR 716.3a: it may be cast only as an Adventure.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub adventure_only: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub prepared: bool,
     /// Face down in exile without Foretell.
@@ -922,6 +925,9 @@ pub struct StackEntryView {
     /// The defender a sneaked creature spell will enter attacking.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sneak_defender: Option<SubjectRef>,
+    /// The opponent who gets the promised gift (CR 702.174a).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gift_recipient: Option<SubjectRef>,
 }
 
 /// Current mana not covered by the pool, alongside all floating mana.

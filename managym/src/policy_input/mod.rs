@@ -33,7 +33,7 @@ use self::instructions::Instructions;
 use crate::{
     agent::{
         action::Action, continuation::VisibleReference, observation::CastPermissionData,
-        play_grant::PlayGrantTerms,
+        play_grant::PlayGrantExtension,
     },
     cards::{
         content_pack::default_content_pack,
@@ -384,6 +384,89 @@ pub(crate) fn program(value: &impl Serialize) -> Result<Program, PolicyInputErro
         .map_err(|error| PolicyInputError::projection(error.to_string()))
 }
 
+/// Keep the original permission tuple bare unless later terms are set.
+/// Each later term retains all preceding flags, even when they are false.
+fn grant_program(grant: &CastPermissionData, viewer: i32) -> Result<Program, PolicyInputError> {
+    let CastPermissionData {
+        player_id,
+        cost,
+        this_turn,
+        through_next_turn,
+        own_turn_only,
+        after_turn,
+        follows_source_controller,
+        flashback,
+        source_permanent_id,
+        flash,
+        any_mana,
+        any_color,
+        waterbend,
+        foretold,
+        plotted,
+        on_adventure,
+        adventure_only,
+        prepared,
+        face_down,
+        play_lands,
+        pay_life,
+        put_lore_counter_on_source,
+        until_your_next_end_step,
+        one_of,
+        condition,
+        cost_increase,
+        lands_enter_tapped,
+        warped,
+        harmonize,
+    } = grant;
+    let extension = PlayGrantExtension {
+        any_color: *any_color,
+        prepared: *prepared,
+        face_down: *face_down,
+        condition: condition.as_deref(),
+        play_lands: *play_lands,
+        pay_life: *pay_life,
+        put_lore_counter_on_source: *put_lore_counter_on_source,
+        until_your_next_end_step: *until_your_next_end_step,
+        one_of: *one_of,
+        cost_increase: cost_increase.as_ref(),
+        lands_enter_tapped: *lands_enter_tapped,
+        warped: *warped,
+        plotted: *plotted,
+        harmonize: *harmonize,
+        adventure_only: *adventure_only,
+    };
+    let base = (
+        *player_id == viewer,
+        cost,
+        *this_turn,
+        *through_next_turn,
+        *own_turn_only,
+        *after_turn,
+        source_permanent_id.is_some(),
+        *flash,
+        *any_mana,
+        *waterbend,
+        *foretold,
+    );
+    if extension != PlayGrantExtension::default() {
+        program(&(
+            base,
+            on_adventure,
+            follows_source_controller,
+            flashback,
+            extension,
+        ))
+    } else if *flashback {
+        program(&(base, on_adventure, follows_source_controller, flashback))
+    } else if *follows_source_controller {
+        program(&(base, on_adventure, follows_source_controller))
+    } else if *on_adventure {
+        program(&(base, on_adventure))
+    } else {
+        program(&base)
+    }
+}
+
 fn number(value: i32) -> Program {
     vec![(TokenKind::Integer as u16, value)]
 }
@@ -487,10 +570,7 @@ impl Projection<'_> {
         face: &PrintedCharacteristics,
     ) -> Result<Program, PolicyInputError> {
         let terms = CastPermissionData::from_grant(self.game, grant, caster, face);
-        program(&PlayGrantTerms::of(
-            &terms,
-            self.game.state.players[self.viewer.0].id.0 as i32,
-        ))
+        grant_program(&terms, self.game.state.players[self.viewer.0].id.0 as i32)
     }
 
     fn play_permissions(&mut self) -> Result<(), PolicyInputError> {
@@ -1026,6 +1106,10 @@ impl Projection<'_> {
                             self.edge(node, target, answer(AnswerLabel::Context));
                         }
                     }
+                }
+                if let Some(recipient) = s.gift_recipient {
+                    let target = self.target(Target::Player(recipient));
+                    self.edge(node, target, (EdgeKind::Affects, None));
                 }
                 if let Some(defender) = s
                     .sneak_defender

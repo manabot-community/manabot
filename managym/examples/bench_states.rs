@@ -262,6 +262,9 @@ const LAYERS: &[&str] = &[
     "characteristics",
     "triggers",
     "observe",
+    #[cfg(feature = "python")]
+    "policy-viewers",
+    "hypothesize",
     "vector",
     "clone",
     "search",
@@ -1420,7 +1423,10 @@ fn build(recipe: &Recipe) -> Env {
     if recipe.state == "companion-setup" {
         return env;
     }
-    if matches!(recipe.state.as_str(), "living-wish" | "cunning-wish") {
+    if matches!(
+        recipe.state.as_str(),
+        "living-wish" | "cunning-wish" | "granted-wish"
+    ) {
         msh::choose(&mut env, |a| matches!(a, Action::SelectCard { .. }));
     }
     for _ in 0..2 {
@@ -1494,7 +1500,7 @@ fn build(recipe: &Recipe) -> Env {
             permanent.without_continuous_control = false;
             if matches!(
                 recipe.state.as_str(),
-                "blood-payment" | "forebear-graveyard"
+                "blood-payment" | "forebear-graveyard" | "food-returns"
             ) {
                 // Keep two distinct sacrifice offers despite trivial-decision skipping.
                 permanent.tapped = index % 2 == 1;
@@ -3125,6 +3131,14 @@ fn run(
         {
             continue;
         }
+        let private = (recipe.state.as_str(), checkpoint) == ("taste-exile", "settled");
+        if layer == "hypothesize" && !private
+            || layer == "policy-viewers"
+                && !private
+                && (recipe.state.as_str(), checkpoint) != ("granted-wish", "outside-game")
+        {
+            continue;
+        }
         let cast_targets = (recipe.state == "quality-targets" && checkpoint.starts_with("cast-"))
             || (recipe.state == "fin_tiered_hand" && checkpoint == "ice-target");
         if layer == "actions"
@@ -3218,6 +3232,21 @@ fn run(
                 })
             }
             ("burglars-plot", _, "step:cast") => first_action(&mut probe, "adventure"),
+            ("otter-division", "choose-x", "step:choice") => actions(&mut probe)
+                .iter()
+                .position(|a| matches!(a, Action::ChooseMode { mode, .. } if *mode == recipe.size)),
+            ("otter-division" | "clover-division", "finish-targets", "step:choice") => {
+                actions(&mut probe)
+                    .iter()
+                    .position(|a| matches!(a, Action::Decline { .. }))
+            }
+            ("scale-overload", "priority", "step:cast") => nth_action(&mut probe, "cast", 1),
+            (
+                "clover-division" | "otter-division" | "beluna-offers" | "taste-exile"
+                | "granted-wish",
+                "priority",
+                "step:cast",
+            ) => first_action(&mut probe, "adventure"),
             _ => layer
                 .strip_prefix("step:")
                 .and_then(|kind| first_action(&mut probe, kind)),
@@ -3308,6 +3337,27 @@ fn run(
                         permanents: obs.agent_permanents.len() + obs.opponent_permanents.len(),
                         actions: obs.action_space.actions.len(),
                     }
+                }
+                #[cfg(feature = "python")]
+                "policy-viewers" => {
+                    for viewer in 0..2 {
+                        black_box(env.policy_input_for_player(viewer, 512, true).unwrap());
+                    }
+                    Output::Steps { steps: 2 }
+                }
+                "hypothesize" => {
+                    for viewer in 0..2 {
+                        let known = env.known_decklist(viewer).unwrap();
+                        black_box(
+                            env.hypothesize_decklist(
+                                &known,
+                                &env.player_configs()[1 - viewer].deck,
+                                23,
+                            )
+                            .unwrap(),
+                        );
+                    }
+                    Output::Steps { steps: 2 }
                 }
                 "clone" => {
                     black_box(env.fork().unwrap());
@@ -3807,6 +3857,13 @@ mod tests {
         {
             let name = state.name;
             assert_choices_at_every_size(name);
+        }
+    }
+
+    #[test]
+    fn elemental_boards_reach_their_choices() {
+        for state in elemental::STATES {
+            assert_choices_at_every_size(state.name);
         }
     }
 
