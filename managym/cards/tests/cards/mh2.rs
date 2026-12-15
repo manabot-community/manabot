@@ -1750,6 +1750,14 @@ fn academy_manufactor_makes_one_of_each_for_a_food_and_stacks_to_three_each() {
 }
 
 #[test]
+fn academy_manufactor_replacements_keep_multiplying_with_every_additional_copy() {
+    // CR 616.1: each further Manufactor replaces every token of the previous
+    // result with one of each type, so three of them turn one Food into nine
+    // of each (the ruling's eighteen-Manufactor case repeats this per copy).
+    assert_eq!(savor_with_manufactors(3), (9, 9, 9, 3));
+}
+
+#[test]
 fn academy_manufactor_composes_with_a_doubling_replacement() {
     // Either order yields two of each: doubling the Food then splitting, or
     // splitting then doubling each (CR 616.1).
