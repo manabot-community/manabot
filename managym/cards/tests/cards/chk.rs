@@ -758,3 +758,59 @@ fn minamo_targets_only_legendary_permanents() {
     assert!(offered.contains(&Target::Permanent(minamo)));
     assert!(!offered.contains(&Target::Permanent(ogre)));
 }
+
+#[test]
+fn glimpse_of_nature_names_the_same_trigger_on_placement_and_resolution() {
+    use managym::experience::PresentationKind as Kind;
+
+    let mut s = five_color_setup(&["Glimpse of Nature", "Gray Ogre"]);
+    s.game_mut().enable_presentation();
+    let glimpse = cast(&mut s, "Glimpse of Nature");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, glimpse), Some(ZoneType::Graveyard));
+    cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    settle(&mut s);
+
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        let facts = s.game().presentation_facts(viewer);
+        let mut casts = facts.iter().flat_map(|fact| {
+            fact.lines.iter().filter_map(move |line| {
+                if let Kind::Cast { object, .. } = line.kind {
+                    Some((fact.id, object))
+                } else {
+                    None
+                }
+            })
+        });
+        let (_, original) = casts.next().expect("Glimpse cast");
+        let (cause, _) = casts.next().expect("Ogre cast");
+        let mut triggered = None;
+        let mut resolved = None;
+        for fact in &facts {
+            for line in &fact.lines {
+                let (source, stack) = match line.kind {
+                    Kind::Triggered { source, stack, .. } => {
+                        assert_eq!(fact.cause, Some(cause));
+                        assert!(triggered.replace(stack).is_none());
+                        (source, stack)
+                    }
+                    Kind::AbilityResolved { source, stack } => {
+                        assert_eq!(triggered, Some(stack));
+                        assert!(resolved.replace(stack).is_none());
+                        (source, stack)
+                    }
+                    _ => continue,
+                };
+                assert_eq!(source, original);
+                let id = format!("{}:{}", source.entity, source.incarnation);
+                assert_eq!(line.labels.object_keys[&id], "chk.glimpse_of_nature");
+                assert_eq!(
+                    line.labels.stack_keys[&stack.0.to_string()],
+                    "chk.glimpse_of_nature"
+                );
+            }
+        }
+        assert!(resolved.is_some(), "missing Glimpse trigger for {viewer:?}");
+    }
+}

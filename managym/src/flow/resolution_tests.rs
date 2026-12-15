@@ -9932,6 +9932,44 @@ fn departed_transformed_token_keeps_its_front_face_mana_value() {
 }
 
 #[test]
+fn departed_face_down_spell_cannot_be_named_as_a_trigger_source() {
+    use crate::{
+        flow::{decision::EffectFrame, game::CastChoices},
+        state::card::SpellProfile,
+    };
+
+    let controller = PlayerId(0);
+    let players =
+        ["a", "b"].map(|name| PlayerConfig::new(name, [("Grim Haruspex".into(), 20)].into()));
+    let mut game = Game::new(Vec::from(players), 708, false);
+    game.keep_opening_hands();
+    let hand = game.state.zones.top(ZoneType::Hand, controller).unwrap();
+    let cast = CastChoices::default()
+        .with_profile(SpellProfile::FaceDown)
+        .unwrap();
+    let (spell, _) = game
+        .announce_spell_on_stack(controller, hand, cast)
+        .unwrap();
+    game.move_object(spell, ZoneType::Graveyard);
+    assert_eq!(game.state.spell_lki[&spell].profile, SpellProfile::FaceDown);
+
+    // The departed spell has lost its public stack alias (CR 708.4).
+    let event = GameEvent::AbilityTriggered {
+        source_object: Some(spell),
+        controller,
+        ability: game.state.id_gen.next_id(),
+        attacker: None,
+    };
+    let mut frame = EffectFrame::new(controller, Vec::new());
+    frame.bind_source(Some(spell), Some(spell));
+    for viewer in [controller, PlayerId(1)] {
+        assert!(game.event_lines(&event, viewer).is_empty());
+        let source = game.effect_source_reference(&frame, viewer);
+        assert_eq!((source.object, source.definition), (None, None));
+    }
+}
+
+#[test]
 fn departed_spell_keeps_announced_x_but_its_other_appearances_do_not() {
     use crate::{flow::game::CastChoices, state::mana::ManaCost};
 

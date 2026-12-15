@@ -112,6 +112,14 @@ impl Game {
             .then_some(LatestAppearance(object))
     }
 
+    /// A departed spell has no stack alias left to hide its physical
+    /// identity. Only its face-up appearance may be named (CR 608.2h, CR 708.4).
+    pub(crate) fn public_spell_lki(&self, object: ObjectId) -> Option<&SpellLki> {
+        DepartedObject(object)
+            .spell_lki(self)
+            .filter(|spell| spell.profile != SpellProfile::FaceDown)
+    }
+
     /// A spell on the stack, or as it last existed there (CR 608.2h).
     pub(crate) fn spell_info(&self, object: ObjectId) -> Option<SpellLki> {
         self.spell_on_stack(object)
