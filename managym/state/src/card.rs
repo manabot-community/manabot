@@ -3617,7 +3617,25 @@ impl SourceQuality {
         )
     }
 
+    /// The wire name with a bound seat spelled out: `player 1` and
+    /// `opponents of player 1`, where the number is the public player id the
+    /// caller supplies for the seat (CR 102.2, 702.16a).
+    pub fn wire_label(self, public_id: impl Fn(PlayerId) -> usize) -> String {
+        match self {
+            Self::Player(seat) => format!("player {}", public_id(seat)),
+            Self::OpponentsOf(seat) => format!("opponents of player {}", public_id(seat)),
+            other => other.wire_name().to_owned(),
+        }
+    }
+
+    /// Inverse of [`Self::wire_label`]; the seat is the public player id.
     pub fn from_wire_name(name: &str) -> Option<Self> {
+        if let Some(id) = name.strip_prefix("opponents of player ") {
+            return id.parse().ok().map(|id| Self::OpponentsOf(PlayerId(id)));
+        }
+        if let Some(id) = name.strip_prefix("player ") {
+            return id.parse().ok().map(|id| Self::Player(PlayerId(id)));
+        }
         Self::ALL
             .iter()
             .copied()
@@ -6056,5 +6074,28 @@ impl crate::walk::Walk for Keywords {
         for keyword in self.iter() {
             keyword.walk(v);
         }
+    }
+}
+
+#[cfg(test)]
+mod source_quality_seat_tests {
+    use super::SourceQuality;
+    use crate::game_object::PlayerId;
+
+    /// The wire label keeps the bound seat so consumers can tell who is
+    /// protected (CR 702.16a) or who the opponents are (CR 102.2).
+    #[test]
+    fn bound_seats_round_trip_through_the_wire_label() {
+        for quality in [
+            SourceQuality::Player(PlayerId(7)),
+            SourceQuality::OpponentsOf(PlayerId(7)),
+        ] {
+            let label = quality.wire_label(|seat| seat.0);
+            assert_eq!(SourceQuality::from_wire_name(&label), Some(quality));
+        }
+        assert_ne!(
+            SourceQuality::Player(PlayerId(1)).wire_label(|seat| seat.0),
+            SourceQuality::Player(PlayerId(2)).wire_label(|seat| seat.0)
+        );
     }
 }

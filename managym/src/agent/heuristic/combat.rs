@@ -100,6 +100,11 @@ impl<'a> Fighter<'a> {
             .any(|quality| {
                 // Every fight weighed here is between opposing creatures.
                 quality == SourceQuality::Opponents
+                    || match quality {
+                        SourceQuality::Player(seat) => body.controller_id == seat.0 as i32,
+                        SourceQuality::OpponentsOf(seat) => body.controller_id != seat.0 as i32,
+                        _ => false,
+                    }
                     || matches_source_quality(quality, source.colors, has_type, |name| {
                         has_subtype(body, name)
                     })
@@ -855,6 +860,21 @@ mod tests {
         assert!(!Fighter::new(&blocker).can_block(Fighter::new(&attacker)));
         blocker.colors = Some(vec!["red".into()]);
         assert!(Fighter::new(&blocker).can_block(Fighter::new(&attacker)));
+    }
+
+    /// True-Name Nemesis (CR 702.16a): protection from the chosen player
+    /// keeps its seat on the wire, so only that player's blockers are barred.
+    #[test]
+    fn heuristic_protection_from_a_player_bars_only_that_players_blockers() {
+        use crate::state::game_object::PlayerId;
+        let mut nemesis = creature(1, 10, 3, 1);
+        nemesis.protection_from = vec![SourceQuality::Player(PlayerId(20))
+            .wire_label(|seat| seat.0)];
+        let nemesis = Fighter::new(&nemesis);
+        let chosen = creature(2, 20, 2, 2);
+        let other = creature(3, 30, 2, 2);
+        assert!(!Fighter::new(&chosen).can_block(nemesis));
+        assert!(Fighter::new(&other).can_block(nemesis));
     }
 
     /// Katilda's protection from Vampires reads the blocker's subtypes as

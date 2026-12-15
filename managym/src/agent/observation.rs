@@ -2342,7 +2342,7 @@ impl Observation {
                 .iter()
                 .filter_map(|ability| match ability {
                     crate::state::card::StaticAbility::HexproofFrom(quality) => {
-                        Some(quality.wire_name().to_owned())
+                        Some(quality.wire_label(|seat| game.state.players[seat.0].id.0 as usize))
                     }
                     _ => None,
                 })
@@ -2352,7 +2352,7 @@ impl Observation {
                 .iter()
                 .filter_map(|ability| match ability {
                     crate::state::card::StaticAbility::Protection(quality) => {
-                        Some(quality.wire_name().to_owned())
+                        Some(quality.wire_label(|seat| game.state.players[seat.0].id.0 as usize))
                     }
                     _ => None,
                 })
