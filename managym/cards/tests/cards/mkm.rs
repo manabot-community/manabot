@@ -494,6 +494,33 @@ fn delney_doubles_entry_triggers_of_small_creatures_only() {
     s.assert_life(1, 17);
 }
 
+/// Delney reads a creature's power as the entry happens (CR 603.2d): a
+/// manifested 3-power card enters as a face-down 2/2, so Ardent triggers
+/// twice, where the same card entering face up triggers once.
+#[test]
+fn delney_doubles_triggers_for_a_manifest_by_its_face_down_power() {
+    use crate::support::{
+        game::pin_top,
+        play::{cast, select_card},
+    };
+    use managym::state::player::ManaPayment;
+    let mut s = five_color_setup(&[
+        "Delney, Streetwise Lookout",
+        "Weftstalker Ardent",
+        "Manifest Dread",
+        "Hill Giant",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Delney, Streetwise Lookout");
+    s.force_permanent_on_battlefield(0, "Weftstalker Ardent");
+    cast(&mut s, "Manifest Dread");
+    let [giant, _] = pin_top(&mut s, &["Hill Giant", "Forest"]).try_into().unwrap();
+    resolve_top(&mut s);
+    select_card(&mut s, giant);
+    settle(&mut s);
+    s.assert_life(1, 18);
+}
+
 /// A second Delney adds one more instance to each trigger: a power-2
 /// creature entering under Ardent triggers three times (CR 603.2d).
 #[test]
