@@ -44,14 +44,14 @@
 </script>
 
 <svelte:head>
-  <title>Academy</title>
+  <title>Manabot Academy</title>
 </svelte:head>
 
 <div class="flex min-h-screen flex-col text-ink">
   <!-- One bar on every page: paper, with the color pie as a thin W-U-B-R-G rule beneath it. -->
   <header class="chrome-bar">
     <div class="mx-auto flex w-full max-w-[1600px] items-center justify-between gap-2 px-3 py-2 sm:px-4">
-      <div data-testid="brand-name" class="type-brand shrink-0 text-display">Academy</div>
+      <div data-testid="brand-name" class="type-brand shrink-0 text-display">Manabot Academy</div>
       <nav class="flex flex-wrap items-center justify-end gap-1 sm:gap-2">
         {#each NAV as item (item.href)}
           <a
