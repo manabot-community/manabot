@@ -550,6 +550,24 @@ fn crucible_flickerwisp_returns_an_end_step_trigger_after_its_event() {
     assert!(s.battlefield_permanents_named(0, "Food Token").is_empty());
 }
 
+/// Figure of Destiny rulings: the second and third abilities can be activated
+/// whatever its creature types are; each checks its own type on resolution.
+#[test]
+fn figure_of_destiny_later_abilities_activate_without_the_earlier_type_and_do_nothing() {
+    use crate::support::play::{activate, settle};
+    let mut s = crate::support::game::five_color_setup(&["Figure of Destiny"]);
+    s.set_player_mana_pool(0, "WWWWWWWWWWWWWWWWWWWW");
+    let figure = s.force_permanent_on_battlefield(0, "Figure of Destiny");
+    let pt = |s: &Scenario| s.game().characteristics(figure).pt();
+    activate(&mut s, figure, 1);
+    settle(&mut s);
+    assert_eq!(pt(&s), (1, 1), "not a Spirit: the second ability does nothing");
+    activate(&mut s, figure, 2);
+    settle(&mut s);
+    assert_eq!(pt(&s), (1, 1), "not a Warrior: the third ability does nothing");
+    assert!(!s.game().characteristics(figure).has_subtype("Warrior"));
+}
+
 #[test]
 fn figure_of_destiny_levels_up_in_order_and_keeps_granted_keywords_when_reset() {
     use crate::support::play::{activate, settle};

@@ -1702,6 +1702,31 @@ fn magma_opus_discards_from_hand_for_a_treasure() {
     permanent_named(&s, "Treasure Token");
 }
 
+/// Magma Opus rulings: the tap mode's two targets must be different permanents,
+/// while one permanent may be both a damage target and a tap target.
+#[test]
+fn magma_opus_taps_two_different_permanents() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, choose},
+    };
+    let mut s = five_color_setup(&["Magma Opus", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let opus = force_new_card_in_hand(&mut s, 0, "Magma Opus");
+    cast_card(&mut s, opus);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 3, .. }));
+    assert!(s.choose_target(Target::Permanent(giant)));
+    assert!(
+        !s.choose_target(Target::Permanent(giant)),
+        "the same permanent is not offered for the second tap target"
+    );
+    assert!(s.choose_target(Target::Permanent(ogre)));
+}
+
 /// Magma Opus ruling: if every target is illegal on resolution it fizzles, so
 /// no Elemental token is made and no card is drawn.
 #[test]
