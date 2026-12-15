@@ -700,3 +700,35 @@ fn ranger_class_level_two_triggers_once_per_combat_however_many_creatures_attack
     settle(&mut s);
     assert_eq!(counters(&s, first) + counters(&s, second), 1);
 }
+
+/// Ranger Class rulings: the level 3 permission only adds a place to cast from.
+/// Timing and the full cost are unchanged (CR 601.2f, 117.1a), and the top card
+/// stays in the library until the cast is announced.
+#[test]
+fn ranger_class_level_three_top_cast_keeps_sorcery_timing_and_full_cost() {
+    use crate::support::{game::pin_top, inspect::card_of, play::activate};
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Ranger Class", "Gray Ogre"]);
+    enter_and_settle(&mut s, "Ranger Class");
+    let class = permanent_named(&s, "Ranger Class");
+    for (index, mana) in [(0, "1G"), (1, "3G")] {
+        s.set_player_mana_pool(0, mana);
+        activate(&mut s, class, index);
+        settle(&mut s);
+    }
+    assert_eq!(s.game().class_level(card_of(&s, class)), 3);
+    let top = pin_top(&mut s, &["Gray Ogre"])[0];
+    // Gray Ogre costs {2}{R}: two mana is not enough.
+    s.set_player_mana_pool(0, "1R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&mut s, top), "the top card still costs its full mana cost");
+    s.set_player_mana_pool(0, "2R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&mut s, top));
+    // Outside a main phase the creature spell is not castable from the top.
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    let top = pin_top(&mut s, &["Gray Ogre"])[0];
+    s.set_player_mana_pool(0, "2R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&mut s, top), "no flash: still sorcery timing");
+}
