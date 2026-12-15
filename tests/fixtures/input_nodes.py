@@ -275,6 +275,24 @@ def resolve(env: managym.Env) -> None:
         choose(env, "Pass priority")
 
 
+def dreadknight_graveyard() -> managym.Env:
+    knight = "Mosswood Dreadknight"
+    env = priority_root(
+        ("Lightning Bolt",), (knight, "Mountain", "Forest", "Forest", "Swamp", "Swamp")
+    )
+    choose(env, "Lightning Bolt")
+    choose(env, knight)
+    resolve(env)  # Bolt
+    resolve(env)  # Dreadknight's death trigger
+    return env
+
+
+def small_policy(card_frames: bool) -> Policy:
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(609)
+        return Policy(16, 2, depth=1, card_frames=card_frames).eval()
+
+
 def seeded_policy() -> Policy:
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(609)

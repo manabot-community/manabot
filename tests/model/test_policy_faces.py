@@ -21,6 +21,7 @@ from tests.fixtures.input_nodes import (
     ask_terms,
     ask_text,
     columns,
+    dreadknight_graveyard,
     focused_target,
     literal_parts,
     offer_edges,
@@ -28,9 +29,11 @@ from tests.fixtures.input_nodes import (
     relation,
     resolve,
     seeded_policy,
+    small_policy,
     tokens_in_program,
     word,
 )
+from tests.fixtures.representation import advance_to_next_turn
 from tests.model.input_reference import reference_catalog
 
 CAST_FROM_EXILE = [word("field", "cast_from"), word("variant", "ZoneType::Exile")]
@@ -753,3 +756,68 @@ def test_tidal_haven_land_offer_names_the_face_that_enters() -> None:
         (TOKEN_KINDS["definition_ref"], haven.registry_key)
     ]
     assert not after.stack_objects
+
+
+@torch.no_grad()
+@pytest.mark.parametrize("card_frames", [False, True])
+def test_adventure_only_becomes_a_front_cast_or_expires(card_frames: bool) -> None:
+    env = dreadknight_graveyard()
+    expired = env.clone_env()
+    owner = env.decision_observation().agent.player_index
+    expired.scenario_clear_hand(1 - owner)
+    expired.scenario_refresh()
+    model = small_policy(card_frames)
+
+    # CR 716.3a, 716.3d. The graveyard permission and the exile recast
+    # belong to different objects and allow opposite faces.
+    for zone in (managym.ZoneEnum.GRAVEYARD, managym.ZoneEnum.EXILE):
+        adventure = zone == managym.ZoneEnum.GRAVEYARD
+        rival = env.clone_env()
+        choose(rival, "Pass priority")
+        for branch in (rival, env):
+            graph = observe(branch, card_frames=card_frames)
+            (grant,) = [edge for edge in graph.edges if answer(edge, "grantee")]
+            assert columns(graph, grant.source)["zone"] == int(zone) + 1
+            assert columns(graph, grant.target)["is_viewer"] == int(branch is env)
+            span = grant.span
+            assert span is not None
+            terms = graph.nodes[grant.source].programs[span.text][span.start : span.end]
+            assert (word("field", "adventure_only") in terms) is adventure
+            prepared = model.prepare(graph)
+            scores, value = model(prepared)
+            assert scores.isfinite().all() and value.isfinite()
+            casts = [edge for edge in offer_edges(graph) if edge.target == grant.source]
+            if branch is rival:
+                assert not casts
+                continue
+            (cast,) = casts
+            body, *face, permission, price = literal_parts(cast)
+            assert body.word == word("variant", "Action::CastSpell")
+            assert [part.text for part in face] == (
+                [[word("field", "adventure")]] if adventure else []
+            )
+            assert (
+                permission.word == word("field", "permission")
+                and permission.text == terms
+            )
+            assert price.word == word("variant", "Action::PayCost")
+            assert scores[cast.offered] != scores[choices(env).index("Pass priority")]
+            env.step(prepared.actions[cast.offered])
+            resolve(env)
+
+    # CR 514.2. Pass through the owner's next cleanup.
+    for _ in range(3):
+        advance_to_next_turn(expired)
+    graph = observe(expired, card_frames=card_frames)
+    assert not any(answer(edge, "grantee") for edge in graph.edges)
+    names = definition_names(expired)
+    (knight,) = [
+        i
+        for i, node in enumerate(graph.nodes)
+        if node.definition is not None
+        and names[node.definition] == "Mosswood Dreadknight"
+        and columns(graph, i).get("zone") == int(managym.ZoneEnum.GRAVEYARD) + 1
+    ]
+    assert not any(edge.target == knight for edge in offer_edges(graph))
+    scores, value = model(model.prepare(graph))
+    assert scores.isfinite().all() and value.isfinite()
