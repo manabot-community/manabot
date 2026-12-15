@@ -530,19 +530,266 @@ fn shambling_vent_lifelink_does_not_stack() {
     assert_eq!((s.life(0), s.life(1)), (22, 18));
 }
 
+use crate::support::{
+    game::{five_color_unfunded_setup, force_new_card_in_hand, move_to_hand, Scenario},
+    inspect::{
+        assert_choice_contract, can_cast, card_of, hand, library_card, now, top_spell, zone_of,
+    },
+    play::{castable, command, selection_command},
+};
+use managym::{
+    agent::{
+        action::{Action, ActionSpaceKind},
+        observation::Observation,
+    },
+    flow::{decision::Decision, turn::StepKind},
+    search_state::witness,
+    state::{
+        game_object::{ObjectId, PlayerId, Target},
+        player::DecklistDisclosure,
+        zone::ZoneType,
+    },
+    Game,
+};
+
+struct BringToLight {
+    s: Scenario,
+    replay: Game,
+    tutor: ObjectId,
+    card: ObjectId,
+}
+
+impl BringToLight {
+    fn search(mut s: Scenario, mana: &str, name: &str) -> Self {
+        s.game_mut().state.disclosure = DecklistDisclosure::Closed;
+        s.set_player_mana_pool(0, mana);
+        let tutor = move_to_hand(&mut s, "Bring to Light");
+        s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+        let card = library_card(&s, 0, name);
+        let replay = s.game().clone();
+        let mut line = Self {
+            s,
+            replay,
+            tutor,
+            card,
+        };
+        line.play(|a| matches!(a, Action::CastSpell { object, .. } if *object == tutor));
+        line.resolve();
+        let other = Observation::for_player(line.s.game(), PlayerId(1));
+        assert!(other.action_space.actions.is_empty());
+        assert!(other
+            .opponent_cards
+            .iter()
+            .all(|c| c.zone != ZoneType::Library));
+        line.select(card);
+        line.public_card(ZoneType::Exile);
+        line
+    }
+
+    fn play(&mut self, choose: impl Fn(&Action) -> bool) {
+        let (_, cmd) = command(&mut self.s, choose);
+        self.replay.execute_semantic_command(&cmd).unwrap();
+        assert_eq!(witness(self.s.game()), witness(&self.replay));
+    }
+
+    fn select(&mut self, object: ObjectId) {
+        let cmd = selection_command(&self.s, object);
+        self.s.game_mut().execute_semantic_command(&cmd).unwrap();
+        self.replay.execute_semantic_command(&cmd).unwrap();
+        assert_eq!(witness(self.s.game()), witness(&self.replay));
+    }
+
+    fn pass(&mut self) {
+        self.play(|a| matches!(a, Action::PassPriority { .. }));
+    }
+
+    fn resolve(&mut self) {
+        self.pass();
+        self.pass();
+    }
+
+    fn public_card(&self, zone: ZoneType) {
+        let game = self.s.game();
+        let object = now(&self.s, self.card);
+        assert!(game
+            .state
+            .zones
+            .zone_objects(zone, PlayerId(0))
+            .contains(object));
+        for viewer in [PlayerId(0), PlayerId(1)] {
+            let view = Observation::for_player(game, viewer);
+            let row = view
+                .agent_cards
+                .iter()
+                .chain(&view.opponent_cards)
+                .find(|c| c.id == game.state[object].id.0 as i32)
+                .unwrap();
+            assert_eq!(row.zone, zone);
+            assert_eq!(row.name, game.state[object].name);
+            assert!(!row.face_down && row.cast_permissions.is_empty());
+            assert!(view
+                .opponent_cards
+                .iter()
+                .all(|c| c.zone != ZoneType::Library));
+            if self.s.action_space().player != Some(viewer) {
+                assert!(view.action_space.actions.is_empty());
+            }
+        }
+    }
+
+    fn window(&self) -> ObjectId {
+        let exiled = now(&self.s, self.card);
+        assert_ne!(exiled, self.card); // CR 400.7
+        let pending = self.s.game().state.suspended_decision.as_ref().unwrap();
+        assert!(matches!(
+            &pending.decision,
+            Decision::CastDuringResolution { .. }
+        ));
+        assert!(matches!(self.s.action_space().actions.as_slice(), [
+            Action::SelectCard { player: PlayerId(0), object },
+            Action::Decline { player: PlayerId(0) }
+        ] if *object == exiled));
+        assert_choice_contract(&self.s);
+        exiled
+    }
+
+    fn accept(&mut self, target: Option<Target>) {
+        let exiled = self.window();
+        self.select(exiled);
+        if let Some(chosen) = target {
+            self.target(chosen);
+        }
+        self.closed();
+        let spell = top_spell(&self.s);
+        assert_eq!(spell.object, now(&self.s, self.card));
+        assert_eq!(spell.controller, PlayerId(0));
+        assert_eq!(spell.cast_from, Some(ZoneType::Exile));
+        assert_eq!(spell.spent.amounts(), [0; 6]); // CR 118.9
+    }
+
+    fn target(&mut self, chosen: Target) {
+        self.play(|a| matches!(a, Action::ChooseTarget { target, .. } if *target == chosen));
+    }
+
+    fn respond(&mut self, spell: ObjectId, target: Target) {
+        self.pass();
+        self.play(|a| matches!(a, Action::CastSpell { object, .. } if *object == spell));
+        self.target(target);
+        self.resolve();
+    }
+
+    fn closed(&self) {
+        assert_eq!(self.s.action_space().kind, ActionSpaceKind::Priority);
+        assert_eq!(zone_of(&self.s, self.tutor), Some(ZoneType::Graveyard));
+        let state = &self.s.game().state;
+        assert!(state.cast_caller.is_none() && state.suspended_decision.is_none());
+        assert!(state.cast_permissions.grants.is_empty());
+        assert!(!can_cast(&self.s, self.card));
+    }
+
+    fn finish(&self, zone: ZoneType) {
+        self.closed();
+        self.public_card(zone);
+    }
+}
+
 #[test]
 fn bring_to_light_exiles_a_cheap_card_by_colors_spent_then_casts_it_free() {
-    use crate::support::play::{cast_owned, select_card, settle, spend_colorless};
-    let mut s = crate::support::game::five_color_setup(&["Bring to Light", "Llanowar Elves"]);
-    let elves = crate::support::inspect::library_card(&s, 0, "Llanowar Elves");
-    cast_owned(&mut s, "Bring to Light");
-    spend_colorless(&mut s);
-    s.pass_priority();
-    s.pass_priority();
-    select_card(&mut s, elves);
-    settle(&mut s);
-    assert_ne!(
-        crate::support::inspect::zone_of(&s, elves),
-        Some(managym::state::zone::ZoneType::Library)
+    let s = five_color_unfunded_setup(&["Bring to Light", "Llanowar Elves"]);
+    let mut line = BringToLight::search(s, "3GU", "Llanowar Elves");
+    line.accept(None);
+    line.resolve();
+    line.closed();
+    assert_eq!(zone_of(&line.s, line.card), Some(ZoneType::Battlefield));
+}
+
+/// CR 601.2c, 608.2m
+#[test]
+fn bring_to_light_free_cast_instant_goes_to_the_graveyard_not_back_to_exile() {
+    let s = five_color_unfunded_setup(&["Bring to Light", "Lightning Bolt"]);
+    let mut line = BringToLight::search(s, "3GU", "Lightning Bolt");
+    line.accept(Some(Target::Player(PlayerId(1))));
+    line.resolve();
+    assert_eq!(line.s.life(1), 17);
+    line.finish(ZoneType::Graveyard);
+}
+
+/// CR 608.2g, 608.2m
+#[test]
+fn bring_to_light_casts_a_sorcery_during_resolution() {
+    let s = five_color_unfunded_setup(&["Bring to Light", "Divination"]);
+    let mut line = BringToLight::search(s, "2WGU", "Divination");
+    line.accept(None);
+    line.resolve();
+    assert_eq!(hand(&line.s, 0).len(), 2);
+    line.finish(ZoneType::Graveyard);
+}
+
+#[test]
+fn bring_to_light_declined_card_stays_exiled_with_no_way_to_cast_it() {
+    let s = five_color_unfunded_setup(&["Bring to Light", "Lightning Bolt"]);
+    let mut line = BringToLight::search(s, "3GU", "Lightning Bolt");
+    line.window();
+    line.play(|a| matches!(a, Action::Decline { .. }));
+    line.finish(ZoneType::Exile);
+    for active in [1, 0] {
+        line.s.advance_to_active_step(active, StepKind::Main);
+        line.s.set_player_mana_pool(0, "R");
+        assert!(!castable(&mut line.s, line.card));
+        line.finish(ZoneType::Exile);
+    }
+}
+
+#[test]
+fn bring_to_light_leaves_a_spell_without_legal_targets_in_exile() {
+    let s = five_color_unfunded_setup(&["Bring to Light", "Unsummon"]);
+    let line = BringToLight::search(s, "3GU", "Unsummon");
+    line.finish(ZoneType::Exile);
+}
+
+/// CR 701.6a
+#[test]
+fn bring_to_light_countered_spell_pays_its_controller_and_goes_to_the_graveyard() {
+    let offer = "An Offer You Can't Refuse";
+    let mut s = five_color_unfunded_setup(&["Bring to Light", "Lightning Bolt", offer]);
+    let counter = force_new_card_in_hand(&mut s, 1, offer);
+    s.set_player_mana_pool(1, "U");
+    let mut line = BringToLight::search(s, "3GU", "Lightning Bolt");
+    line.accept(Some(Target::Player(PlayerId(1))));
+    let bolt = top_spell(&line.s).object;
+    line.respond(counter, Target::StackSpell(bolt));
+    assert_eq!(line.s.life(1), 20);
+    assert_eq!(zone_of(&line.s, counter), Some(ZoneType::Graveyard));
+    assert_eq!(
+        line.s
+            .battlefield_permanents_named(0, "Treasure Token")
+            .len(),
+        2
     );
+    assert!(line
+        .s
+        .battlefield_permanents_named(1, "Treasure Token")
+        .is_empty());
+    line.finish(ZoneType::Graveyard);
+}
+
+/// CR 608.2b
+#[test]
+fn bring_to_light_spell_loses_its_only_target() {
+    let mut s = five_color_unfunded_setup(&[
+        "Bring to Light",
+        "Lightning Bolt",
+        "Unsummon",
+        "Llanowar Elves",
+    ]);
+    let elves = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    let creature = card_of(&s, elves);
+    let bounce = force_new_card_in_hand(&mut s, 1, "Unsummon");
+    s.set_player_mana_pool(1, "U");
+    let mut line = BringToLight::search(s, "3GU", "Lightning Bolt");
+    line.accept(Some(Target::Permanent(elves)));
+    line.respond(bounce, Target::Permanent(elves));
+    assert_eq!(zone_of(&line.s, creature), Some(ZoneType::Hand));
+    line.resolve();
+    line.finish(ZoneType::Graveyard);
 }

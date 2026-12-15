@@ -2097,6 +2097,21 @@ impl Game {
         }
     }
 
+    /// CR 708.8, 603.2. Check triggers on the revealed face, with the
+    /// permanent's identity and continuous effects intact.
+    pub(super) fn turn_permanent_face_up(&mut self, object: ObjectId) -> bool {
+        let Some(id) = self.state.permanent_of(object) else {
+            return false;
+        };
+        if !self.state[object].turn_face_up() {
+            return false;
+        }
+        self.renew_permanent_timestamp(id);
+        self.refresh_control();
+        self.emit_trigger_event(GameEvent::PermanentTurnedFaceUp { permanent: id });
+        true
+    }
+
     /// Install the faces chosen from one layer view. Determine control from
     /// the completed board before emitting events in their original order.
     pub(super) fn commit_transforms(&mut self, transforms: &[(PermanentId, TransformingFaces)]) {

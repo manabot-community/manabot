@@ -18,6 +18,7 @@ pub mod decision_view;
 #[path = "python/deck_bindings.rs"]
 pub mod deck_bindings;
 pub mod experience;
+mod fast_hash;
 pub mod flow;
 pub mod format;
 pub mod infra;
