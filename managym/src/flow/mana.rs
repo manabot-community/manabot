@@ -2078,6 +2078,8 @@ pub(super) struct ScannedSources {
     pub(super) reads: Option<StateReads>,
     sources: Arc<Vec<ManaSource>>,
     tap_ceiling: Option<u64>,
+    fixed_total: Mana,
+    has_abilities: bool,
     /// Every activation's facts, for asking whether any of them can mutate
     /// the board.
     activation_facts: ActivationFacts,
@@ -2086,6 +2088,23 @@ pub(super) struct ScannedSources {
 }
 
 impl ScannedSources {
+    // CR 601.2g–h: independent fixed taps only add mana. A shortfall
+    // is conclusive only if no other activation can contribute.
+    fn fixed_payable(&self, pool: &Mana, cost: &ManaCost, policy: SourcePolicy) -> Option<bool> {
+        if pool.can_pay(cost) {
+            return Some(true);
+        }
+        let mut total = pool.clone();
+        total.add(&self.fixed_total);
+        if total.can_pay(cost) {
+            Some(true)
+        } else if !self.has_abilities || !policy.allows_activations() {
+            Some(false)
+        } else {
+            None
+        }
+    }
+
     fn new(sources: Vec<ManaSource>, reads: Option<StateReads>) -> Self {
         // A permanent can contribute its best mana output or one help tap.
         // A non-tapping activation can produce more, even on a tapped source.
@@ -2102,13 +2121,21 @@ impl ScannedSources {
             }
             Some(total + units)
         });
-        let activation_facts = sources
-            .iter()
-            .flat_map(|source| &source.abilities)
-            .fold(ActivationFacts::default(), |all, ability| {
-                all.union(ability.facts)
-            });
+        let mut fixed_total = Mana::default();
+        let mut has_abilities = false;
+        let mut activation_facts = ActivationFacts::default();
+        for source in &sources {
+            if let Some(output) = source.fixed.as_ref().filter(|_| source.untapped) {
+                fixed_total.add(output);
+            }
+            for ability in &source.abilities {
+                has_abilities = true;
+                activation_facts = activation_facts.union(ability.facts);
+            }
+        }
         Self {
+            fixed_total,
+            has_abilities,
             activation_facts,
             reads,
             sources: Arc::new(sources),
@@ -3369,6 +3396,10 @@ impl PaymentModel<'_> {
     /// `pool` plus every untapped fixed source's output.
     fn fixed_total(&self, pool: &Mana) -> Mana {
         let mut total = pool.clone();
+        if let Some(scan) = self.unmodified_scan() {
+            total.add(&scan.fixed_total);
+            return total;
+        }
         for source in self.sources.iter().filter(|s| s.untapped) {
             if let Some(output) = &source.fixed {
                 total.add(output);
@@ -3377,9 +3408,27 @@ impl PaymentModel<'_> {
         total
     }
 
+    fn fixed_payable(&self, query: &PaymentQuery<'_>) -> Option<bool> {
+        if self.coupled.is_some()
+            || query.pin.is_some()
+            || query.counted.is_some()
+            || query.reservations.iter().any(Option::is_some)
+            || query.obligations.len() != 1
+        {
+            return None;
+        }
+        let scan = self.unmodified_scan()?;
+        let payment = self.direct_shape(query.obligations, query.policy)?;
+        scan.fixed_payable(query.pool, payment.cost, query.policy)
+    }
+
     /// Whether the proposed first step and all remaining costs are payable.
     /// The matcher answers independent queries without a concrete sequence.
     fn payable(&self, query: PaymentQuery<'_>) -> bool {
+        if let Some(answer) = self.fixed_payable(&query) {
+            let obligations = query.obligations;
+            return self.resolve_payability(query, obligations, None, Some(answer));
+        }
         let mut activated = None;
         let mut obligations = Cow::Borrowed(query.obligations);
         if let Some(PaymentCandidate::Produce(pin)) = query.pin {
@@ -4425,6 +4474,36 @@ impl Game {
             model.coupled = None;
         }
         model
+    }
+
+    /// A single unreserved spend before any payment has begun.
+    fn fixed_mana_payable(&self, player: PlayerId, pool: &Mana, cost: &ManaCost) -> Option<bool> {
+        if self.pending_choice.is_some() || self.state.suspended_decision.is_some() {
+            return None;
+        }
+        let scan = self.shared_payment_sources(player);
+        let board = self.layer_board();
+        if board.arithmetic.stateful_tap()
+            || CoupledPayment::activations_coupled(
+                self,
+                player,
+                board.arithmetic,
+                Help::default(),
+                scan,
+            )
+            || LifePayment::available(cost, self.life_payment_colors_on(&board, player))
+        {
+            return None;
+        }
+        let answer = scan.fixed_payable(pool, cost, SourcePolicy::All)?;
+        debug_assert_eq!(
+            answer,
+            self.payment_model(player, None).payable(PaymentQuery::new(
+                pool,
+                &Obligation::mana_and_life(cost, LifeCost::default()),
+            ))
+        );
+        Some(answer)
     }
 
     fn pure_payment_model(&self, player: PlayerId) -> PaymentModel<'_> {
@@ -7270,6 +7349,15 @@ impl Game {
         cost: &ManaCost,
         operation: &Operation<impl Borrow<EffectiveActivation>>,
     ) -> bool {
+        let pool = self.state.players[player.0].mana_pool.mana();
+        if let Operation::Activation { ability, .. } = operation {
+            let ability = ability.borrow();
+            if ability.costs.is_empty() && !ability.waterbend {
+                if let Some(answer) = self.fixed_mana_payable(player, pool, cost) {
+                    return answer;
+                }
+            }
+        }
         let Some((model, reservations, life)) =
             self.announced_model(player, operation, Help::default())
         else {
@@ -7278,7 +7366,7 @@ impl Game {
         let obligations = Obligation::mana_and_life(cost, life);
         model.payable(PaymentQuery {
             reservations,
-            ..PaymentQuery::new(&self.pooled_mana(player), &obligations)
+            ..PaymentQuery::new(pool, &obligations)
         })
     }
 
