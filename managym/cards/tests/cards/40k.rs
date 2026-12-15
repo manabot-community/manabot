@@ -64,3 +64,56 @@ fn ghyrson_starn_adds_two_to_one_damage_dealt_to_a_creature() {
     settle(&mut s);
     assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
 }
+
+/// A spell is "another source you control": Lava Dart's single point at a
+/// 2/2 becomes 3 damage.
+#[test]
+fn ghyrson_starn_answers_one_damage_from_a_spell() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, resolve_everything},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Ghyrson Starn, Kelermorph", "Lava Dart", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Ghyrson Starn, Kelermorph");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Lava Dart");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_everything(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none());
+}
+
+/// One spell dealing 1 damage to several recipients at once triggers
+/// Ghyrson once per recipient: Fire Magic's 1 damage to each creature
+/// leaves the 6/4 with 1 + 2 damage.
+#[test]
+fn ghyrson_starn_triggers_per_recipient_of_simultaneous_one_damage() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, choose_mode, resolve_everything},
+    };
+    let mut s = five_color_setup(&["Ghyrson Starn, Kelermorph", "Fire Magic", "Craw Wurm"]);
+    s.force_permanent_on_battlefield(0, "Ghyrson Starn, Kelermorph");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    cast(&mut s, "Fire Magic");
+    choose_mode(&mut s, 0);
+    resolve_everything(&mut s);
+    assert_eq!(s.game().state.permanents[wurm].as_ref().unwrap().damage, 3);
+}
+
+/// Negative control: exactly 2 damage is not "exactly 1".
+#[test]
+fn ghyrson_starn_ignores_two_damage() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, choose_mode, resolve_everything, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Ghyrson Starn, Kelermorph", "Fire Magic", "Craw Wurm"]);
+    s.force_permanent_on_battlefield(0, "Ghyrson Starn, Kelermorph");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    cast(&mut s, "Fire Magic");
+    choose_mode(&mut s, 1);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(s.game().state.permanents[wurm].as_ref().unwrap().damage, 2);
+}

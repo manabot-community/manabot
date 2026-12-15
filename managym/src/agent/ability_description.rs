@@ -2529,7 +2529,7 @@ fn describe_selector(
         }
         ObjectSelector::Triggering => format!("that {}", triggering.noun),
         ObjectSelector::TriggeringSpellTargets => "the creatures it targeted".into(),
-        ObjectSelector::TriggeringDamageRecipient => "that permanent".into(),
+        ObjectSelector::TriggeringDamageRecipient => "that permanent or player".into(),
         ObjectSelector::AttackedDefender => "the player or planeswalker it's attacking".into(),
         ObjectSelector::Stack { controller } => match controller {
             Actor::You => "all spells and abilities you control".into(),
