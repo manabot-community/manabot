@@ -135,3 +135,82 @@ fn true_name_nemesis_chosen_opponent_does_not_stop_its_controller() {
 fn true_name_nemesis_chosen_self_stops_its_controllers_spells() {
     assert!(!nemesis_targetable_by_own_bolt(0));
 }
+
+/// Protection from the chosen player (CR 702.16b): that player's creatures
+/// can't block True-Name Nemesis (CR 702.16f), damage from their sources is
+/// prevented (CR 702.16e), and their Auras and Equipment can't be attached
+/// (CR 702.16d). The unchosen player is unaffected.
+fn nemesis_in_play(choice: usize) -> crate::support::game::Scenario {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, choose_mode, resolve_top, spend_colorless},
+    };
+    let mut s = five_color_setup(&[
+        "True-Name Nemesis",
+        "Gray Ogre",
+        "Pacifism",
+        "Sword of Fire and Ice",
+    ]);
+    cast(&mut s, "True-Name Nemesis");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose_mode(&mut s, choice);
+    s
+}
+
+#[test]
+fn true_name_nemesis_cannot_be_blocked_by_the_chosen_players_creatures() {
+    use crate::support::cards::blocks_against;
+    let mut s = nemesis_in_play(1);
+    let nemesis = s.battlefield_permanents_named(0, "True-Name Nemesis")[0];
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    assert_eq!(blocks_against(&mut s, nemesis), [(ogre, vec![])]);
+}
+
+#[test]
+fn true_name_nemesis_can_be_blocked_when_its_controller_is_the_chosen_player() {
+    use crate::support::cards::blocks_against;
+    let mut s = nemesis_in_play(0);
+    let nemesis = s.battlefield_permanents_named(0, "True-Name Nemesis")[0];
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    assert_eq!(blocks_against(&mut s, nemesis), [(ogre, vec![nemesis])]);
+}
+
+#[test]
+fn true_name_nemesis_takes_no_damage_from_the_chosen_players_creatures() {
+    use crate::support::{game::clear_summoning_sickness, inspect::permanent, play::attack_with};
+    use managym::flow::turn::StepKind;
+    let mut s = nemesis_in_play(1);
+    let nemesis = s.battlefield_permanents_named(0, "True-Name Nemesis")[0];
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(1, StepKind::DeclareBlockers);
+    s.declare_block();
+    s.advance_to_active_step(1, StepKind::PostcombatMain);
+    assert_eq!(permanent(&s, nemesis).damage, 0);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+}
+
+#[test]
+fn true_name_nemesis_cannot_be_enchanted_or_equipped_by_the_chosen_player() {
+    use crate::support::{
+        inspect::offered_targets,
+        play::{activate, cast},
+    };
+    use managym::state::game_object::Target;
+    let mut s = nemesis_in_play(0);
+    let nemesis = s.battlefield_permanents_named(0, "True-Name Nemesis")[0];
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let sword = s.force_permanent_on_battlefield(0, "Sword of Fire and Ice");
+    let mut equip = s.clone();
+    activate(&mut equip, sword, 0);
+    let equip_targets = offered_targets(&equip);
+    assert!(equip_targets.contains(&Target::Permanent(ogre)));
+    assert!(!equip_targets.contains(&Target::Permanent(nemesis)));
+    cast(&mut s, "Pacifism");
+    let aura_targets = offered_targets(&s);
+    assert!(aura_targets.contains(&Target::Permanent(ogre)));
+    assert!(!aura_targets.contains(&Target::Permanent(nemesis)));
+}
