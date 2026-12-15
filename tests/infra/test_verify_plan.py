@@ -1509,7 +1509,7 @@ def test_shared_observation_edits_select_the_card_witness(
     assert plan.gate_jobs == dict.fromkeys(paths, ALL_GATE_JOBS)
 
 
-def test_card_test_helper_selects_its_verifier_and_benchmark_consumers(
+def test_card_test_helper_selects_its_consumers(
     checkout: Path,
 ) -> None:
     path = "scripts/card_tests.py"
@@ -1518,8 +1518,19 @@ def test_card_test_helper_selects_its_verifier_and_benchmark_consumers(
     assert plan.rust == ()
     assert plan.python == (
         "tests/infra/test_bench_card_rebuild.py",
+        "tests/infra/test_changed_card_selection.py",
         "tests/infra/test_verify_plan.py",
     )
+
+
+def test_changed_card_selector_runs_selection_tests_without_a_build() -> None:
+    plan = verify_plan.build_plan(ROOT, ("scripts/select_changed_cards.py",))
+    assert plan.python == (
+        "tests/infra/test_changed_card_selection.py",
+        "tests/infra/test_ci_selection.py",
+    )
+    assert plan.rust == ()
+    assert plan.extension_command() is None
 
 
 @pytest.mark.parametrize(

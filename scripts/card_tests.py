@@ -153,12 +153,19 @@ def card_test_sources(
     }
 
 
+def is_card_set_file(name: str) -> bool:
+    """Match the play-card inputs of managym/cards/build.rs."""
+    return (
+        name.endswith(".json") and not name.startswith(".") and name not in SHARED_DATA
+    )
+
+
 def card_sets(cards: Path) -> tuple[str, ...]:
     return tuple(
         sorted(
             path.stem
             for path in (cards / "data").glob("*.json")
-            if path.name not in SHARED_DATA
+            if is_card_set_file(path.name)
         )
     )
 
