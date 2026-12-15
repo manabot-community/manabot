@@ -2926,6 +2926,73 @@ mod identity_tests {
     }
 
     #[test]
+    fn priority_names_overlapping_hand_routes_before_checking_payment() {
+        use crate::state::mana::Mana;
+
+        let deck = BTreeMap::from([
+            ("Island".into(), 30),
+            ("Tidal Errand".into(), 5),
+            ("Omniscience".into(), 5),
+        ]);
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("a", deck.clone()),
+                PlayerConfig::new("b", deck),
+            ],
+            490,
+            false,
+        );
+        game.keep_opening_hands();
+        let player = game.active_player();
+        game.state.turn.current_phase = 1;
+        game.state.turn.current_step = 0;
+        game.scenario_clear_hand(player);
+        game.scenario_force_card_in_hand(player, "Tidal Errand")
+            .unwrap();
+        let object = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
+        let cast = |route| Action::CastSpell {
+            player,
+            object,
+            profile: SpellProfile::Front,
+            route,
+            flash_cleanup_sacrifice: false,
+        };
+        // CR 712.8b, 712.9. Only the spell face gains a second route.
+        let land = Action::PlayLand {
+            player,
+            object,
+            profile: SpellProfile::BackFace,
+            route: None,
+        };
+        let actions = |game: &Game| game.compute_player_actions(player);
+        let pass = Action::PassPriority { player };
+        *game.state.mana_pool_mut(player) = Mana::parse("1U").into();
+        assert_eq!(actions(&game), [cast(None), land.clone(), pass.clone()]);
+
+        let source = game
+            .scenario_force_battlefield(player, "Omniscience", true)
+            .unwrap();
+        let permanent = game.live_permanent(source);
+        let free = cast(Some(PlayRoute::Static {
+            source: permanent.object,
+            permanent_id: permanent.id,
+            slot: 0,
+            kind: None,
+        }));
+        assert_eq!(
+            actions(&game),
+            [
+                cast(Some(PlayRoute::Hand)),
+                free.clone(),
+                land.clone(),
+                pass.clone(),
+            ]
+        );
+        *game.state.mana_pool_mut(player) = Mana::default().into();
+        assert_eq!(actions(&game), [free, land, pass]);
+    }
+
+    #[test]
     fn priority_preserves_graveyard_routes_and_card_activation_order() {
         use crate::{
             flow::cast_permission::PlayGrant,

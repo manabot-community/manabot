@@ -611,7 +611,9 @@ impl Game {
         permission: Option<&PlayPermission<'_>>,
         flash_cleanup_sacrifice: bool,
     ) -> Option<CastChoices> {
-        let base = if permission.and_then(PlayPermission::keyword) == Some(PlayKeyword::Warp) {
+        let base = if permission.is_none() && profile == SpellProfile::Front {
+            CastChoices::default()
+        } else if permission.and_then(PlayPermission::keyword) == Some(PlayKeyword::Warp) {
             CastChoices::default()
                 .with_profile(profile)?
                 .choose_alternative(CastAlternative::Warp)?
