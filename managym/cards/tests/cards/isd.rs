@@ -1275,5 +1275,50 @@ fn geist_of_saint_traft_angel_attacks_and_is_exiled_at_end_of_combat() {
     s.advance_to_active_step(0, StepKind::Main);
     settle(&mut s);
     assert!(s.battlefield_permanents_named(0, "Angel Token").is_empty());
-    assert_eq!(s.battlefield_permanents_named(0, "Geist of Saint Traft").len(), 1);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Geist of Saint Traft")
+            .len(),
+        1
+    );
+}
+
+/// With Parallel Lives Geist makes two Angels and both are exiled at end of
+/// combat, but a Waxen Shapethief that entered as a copy of one is a copy of the
+/// token, not the token, so it stays (CR 603.7, ruling 700c83ce09a9).
+#[test]
+fn geist_of_saint_traft_exiles_every_angel_but_not_a_copy_of_one() {
+    use crate::support::{
+        game::{clear_summoning_sickness, force_new_card_in_hand},
+        play::attack_with,
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s =
+        five_color_unfunded_setup(&["Geist of Saint Traft", "Parallel Lives", "Waxen Shapethief"]);
+    s.force_permanent_on_battlefield(0, "Parallel Lives");
+    let geist = s.force_permanent_on_battlefield(0, "Geist of Saint Traft");
+    clear_summoning_sickness(&mut s, geist);
+    let bird = force_new_card_in_hand(&mut s, 0, "Waxen Shapethief");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, geist);
+    settle(&mut s);
+    let angels = s.battlefield_permanents_named(0, "Angel Token");
+    assert_eq!(angels.len(), 2, "Parallel Lives doubles the token");
+
+    s.set_player_mana_pool(0, "3U");
+    cast_card(&mut s, bird);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(angels[0])));
+    settle(&mut s);
+    let copy = permanent_of(&s, bird).expect("entered");
+    assert_eq!(s.game().characteristics(copy).pt(), (4, 4));
+
+    s.advance_to_active_step(0, StepKind::Main);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Angel Token"),
+        vec![copy],
+        "both tokens left; the copy of a token is not exiled"
+    );
+    assert_eq!(permanent_of(&s, bird), Some(copy));
 }

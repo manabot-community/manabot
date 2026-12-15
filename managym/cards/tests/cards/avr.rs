@@ -482,3 +482,67 @@ fn restoration_angel_blinks_a_non_angel_into_a_new_object() {
     assert_eq!(counters(&s, returned), 0, "a new object");
     assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
 }
+
+/// The target is mandatory but the blink is a "may": declining at resolution
+/// leaves the chosen creature exactly where it was (CR 603.3d, 608.2d).
+#[test]
+fn restoration_angel_may_decline_the_blink_after_choosing_its_target() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        inspect::{counters, now},
+        play::{cast, command, pay_rest, resolve_everything, resolve_top},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{game_object::Target, permanent::CounterKind},
+    };
+
+    let mut s = five_color_setup(&["Restoration Angel", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 2);
+    let before = s.game().state.permanents[ogre].as_ref().unwrap().object;
+    cast(&mut s, "Restoration Angel");
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    s.pass_priority();
+    s.pass_priority();
+    command(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
+    resolve_everything(&mut s);
+    assert_eq!(now(&s, before), before, "declined: same object");
+    assert_eq!(counters(&s, ogre), 2);
+}
+
+/// A creature taken until end of turn and blinked by Restoration Angel comes
+/// back under the Angel's controller for good (ruling 583ab99d0699).
+#[test]
+fn restoration_angel_keeps_a_temporarily_stolen_creature() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::permanent,
+        play::{cast, pay_rest, resolve_top, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::game_object::{PlayerId, Target},
+    };
+
+    let mut s = five_color_setup(&["Act of Treason", "Restoration Angel", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "2R");
+    cast(&mut s, "Act of Treason");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(permanent(&s, ogre).controller, PlayerId(0));
+    s.set_player_mana_pool(0, "3W");
+    cast(&mut s, "Restoration Angel");
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Main);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+}

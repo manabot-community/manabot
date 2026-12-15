@@ -1793,3 +1793,60 @@ fn nightpack_ambusher_pumps_other_wolves_and_makes_a_wolf_on_a_quiet_turn() {
         }
     }
 }
+
+/// Marked damage stays until end of turn, so a Wolf that survived with the
+/// Ambusher's +1/+1 dies once the Ambusher leaves (ruling bbbbb4ea8ed3).
+#[test]
+fn nightpack_ambusher_leaving_makes_marked_damage_lethal() {
+    crate::support::cards::lord_departure_makes_marked_damage_lethal(
+        "Nightpack Ambusher",
+        "Desolation Prowler",
+    );
+}
+
+/// A Wolf Werewolf (a changeling) is one creature and gets +1/+1 once
+/// (CR 613.4c, ruling e2a35eb49a09).
+#[test]
+fn nightpack_ambusher_pumps_a_wolf_werewolf_once() {
+    let mut s = five_color_setup(&["Nightpack Ambusher", "Three Tree Mascot"]);
+    let mascot = s.force_permanent_on_battlefield(0, "Three Tree Mascot");
+    let (power, toughness) = s.game().characteristics(mascot).pt();
+    s.force_permanent_on_battlefield(0, "Nightpack Ambusher");
+    assert_eq!(
+        s.game().characteristics(mascot).pt(),
+        (power + 1, toughness + 1)
+    );
+}
+
+/// A countered spell was still cast, so the Ambusher's end-step trigger has
+/// no quiet turn to reward (CR 601.2i, ruling a96d532eb97e).
+#[test]
+fn nightpack_ambusher_counts_a_countered_spell_as_cast() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, pay_rest, resolve_top},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Nightpack Ambusher", "Gray Ogre", "Counterspell"]);
+    s.force_permanent_on_battlefield(0, "Nightpack Ambusher");
+    s.advance_to_active_step(0, StepKind::Main);
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    s.set_player_mana_pool(0, "2R");
+    s.set_player_mana_pool(1, "UU");
+    cast_card(&mut s, ogre);
+    pay_rest(&mut s);
+    let spell = crate::support::inspect::top_spell(&s).object;
+    s.pass_priority();
+    cast_card(&mut s, counter);
+    if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::StackSpell(spell)));
+    }
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Graveyard));
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Wolf Token").is_empty());
+}
