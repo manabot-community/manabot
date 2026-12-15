@@ -10,7 +10,8 @@ the wire contract is
 [experience protocol v1](../protocol/experience-protocol-v1.md), with state
 digests defined by [the state hash](engine.md#forks-replay-and-determinization).
 
-- [Running Academy](#running-academy): install, launch, chosen games and replays, Python, training games, card art, trained bots, troubleshooting
+- [Running Academy](#running-academy): install, launch, chosen games and replays, Pitfight, Python, training games, card art, trained bots, troubleshooting
+- [Play a Pitfight battle](#play-a-pitfight-battle)
 - [Shared decision surface](#shared-decision-surface)
 - [Playing on the board](#playing-on-the-board)
 - [Grouped decisions](#grouped-decisions)
@@ -34,8 +35,8 @@ three views:
 
 - **`/` (Play).** If you have an unfinished played game in progress, `/` opens
   straight onto its board at the pending decision. Otherwise it shows one setup
-  screen: **Play vs Bot** or **Watch Bot vs Bot**, decks, opponent, **Start**,
-  and **Play again** for the last matchup.
+  screen: **Play vs Bot**, **Watch Bot vs Bot**, or **Pitfight**, with decks or
+  presets, opponent, **Start**, and **Play again** for the last ordinary matchup.
 - **`/games` (History).** Every game in `traces_dir`, newest first, with search,
   filters, and **Open a recorded game file**. Every row has **Replay**
   (`/replay?trace=<id>`), and every unfinished played game has **Resume**
@@ -517,6 +518,96 @@ single action commits it ([controls below](#playing-on-the-board)). Decisions wi
 legal action are taken for you and never shown. Reloading the page restores the
 pending decision.
 
+### Play a Pitfight battle
+
+Start Academy and open the Round 1 deep link (or switch to **Pitfight** on the
+setup screen):
+
+```bash
+uv run --no-project managym academy
+# open http://127.0.0.1:8000/?pitfight=round1
+# (from a checkout: ./scripts/play -> http://127.0.0.1:5173/?pitfight=round1)
+```
+
+Setup opens in **Pitfight** mode with **Round 1 (Stage 3)**, **Build A**
+(`Bonecrusher Giant`, `Lightning Bolt`, `Captain Lannery Storm`, and three
+Mountains), on the play, against the built-in native **Heuristic** opponent.
+Click **Start battle** to play on the shared Academy board under Pitfight rules:
+10 starting life, 0-card libraries (drawing from an empty library draws nothing
+and never loses the game), no mulligans, closed decklists, and a maximum hand
+size equal to the stage. When the battle finishes, the result card shows the
+authoritative outcome:
+
+- Winner or draw (including mandatory-loop draws) and exact loss reason
+  (`life_total`, `poison`, etc.)
+- Final life totals and poison counters for both seats
+- Surviving Treasure tokens for both seats
+- Revealed Upgrades for both seats with their chosen card names, and unrevealed
+  opponent Upgrades as a count only
+
+#### Presets and deep links
+
+| Address | Stage | What starts on the board and in hand |
+|---|---|---|
+| `/?pitfight=round1` | Stage 3 | 3-card hands, 3 basic lands, 10 life, 0 poison, 0 Treasures, no Upgrades. **Build A** is Mono-Red (`Bonecrusher Giant`, `Lightning Bolt`, `Captain Lannery Storm`); **Build B** is Jeskai (`Mantis Rider`, `Mother of Runes`, `Voice of Victory`). |
+| `/?pitfight=carryover` | Stage 4 | 4-card hands, 3 basic lands, carried Treasures and poison, and Upgrades. **Build A** adds `Goldspan Dragon`, 2 Treasures, 3 poison, and a revealed `Muzzio's Preparations (Goldspan Dragon)`. **Build B** is Mono-Green (`Great Sable Stag`, `Kitchen Finks`, `Pugnacious Hammerskull`, `Prosperous Innkeeper`), 1 Treasure, 1 poison, and a face-down `Immediate Action (Great Sable Stag)`. |
+
+Add `&build=a` or `&build=b` to choose which preset build you pilot (the bot
+pilots the other), and `&start=play` or `&start=draw` to act first or second
+(for example, `/?pitfight=carryover&build=b&start=draw`). A `/?pitfight=`
+address preselects the setup screen and waits for **Start battle**; like other
+explicit addresses, it takes precedence over an unfinished game remembered in
+`academy.game` while leaving that earlier game resumable in **History**.
+
+#### Editing your build and choosing an opponent
+
+Expand the build editor on Pitfight setup to replace cards in your opening hand
+(from the pinned 250-card Crucible pool) and change your 3 starting basic lands
+(repeats allowed). Edits validate live against the native Pitfight rules: exact
+stage hand size, pool membership, and per-seat singleton. Invalid drafts report
+the native error with a next step; cross-seat uniqueness is never checked so
+validation cannot leak the bot's build.
+
+The opponent defaults to the built-in native **Heuristic**, which runs directly
+from the standalone `managym[academy]` wheel with no `manabot` or Torch install.
+**Random** and **Passive** are also selectable; Search and trained checkpoints
+are not offered for Pitfight.
+
+#### Upgrades, privacy and after the battle
+
+Your Upgrades sit in the Command pill on your player plate. Face-down Upgrades
+show their kind and chosen card name only to you and stay inactive until you
+turn them face up through a normal priority offer (a zero-cost special action
+that does not use the stack and keeps priority). Once revealed, an Upgrade is
+visible to both players and listed in the battle result.
+
+The bot's hand, sideboard, build, and unrevealed Upgrades never leave the
+server — not during play, not after game over, not in **History**, and not in
+**Replay**. Unrevealed opponent Upgrades appear on the opponent's plate as
+face-down card backs (count only) and stay hidden after the result.
+
+| Action on the result card | What carries forward |
+|---|---|
+| **Rematch** | Same scenario, both builds (including custom edits), opponent, and play/draw seat |
+| **Swap play/draw** | Keeps your build (including custom hand and basics) and reverses who acts first |
+| **Edit setup** | Returns to Pitfight setup with your current choices ready to edit |
+| **Review this battle** | Opens `/replay?trace=<id>` from the first position |
+
+- **Bot decision limit:** If a bot takes `1024` consecutive decisions without
+  handing priority back, the battle ends as **Stopped — no result**
+  (`decision_limit`, no winner or draw invented). The recording stays openable
+  in **Replay**, with **Rematch**, **Edit setup**, and **Review this battle**.
+  There is no total-decision cap while you are playing.
+- **History, Resume and Replay:** Pitfight battles appear in **History**
+  (`/games`) labelled **Pitfight · Round 1** or **Pitfight · Carryover** with
+  opponent deck **Pitfight · Hidden build**. Unfinished battles resume across
+  tab closes and server restarts, and Replay shows **This game** numbers and the
+  full decision timeline from your seat.
+- **Unavailable on Pitfight:** **Open hands**, mid-game **Swap sides**, **Show
+  analysis** (live and in Replay), Replay **Show both hands**, and Replay **Play
+  on from here** are disabled on Pitfight battles. Pitfight battles do not
+  overwrite your ordinary **Play again** matchup.
+
 ### Rematch, swap sides and resuming
 
 Start a game against a registered policy or built-in opponent. When the game
@@ -579,10 +670,11 @@ same `--traces-dir`:
 Every unfinished played game in **History** is resumable, not only the latest
 one. Starting another game, closing the tab, 15 minutes of idle eviction from
 server memory, and stopping/restarting the server never end a game; only rules
-completion (`game_over`) or a replay error (`record_diverged`) does.
+completion (`game_over`), hitting the consecutive bot-decision limit
+(`decision_limit`), or a replay error (`record_diverged`) does.
 
 - **Explicit addresses take precedence.** Opening `/` with `?launch=`, `?demo=`,
-  `?played_from=`, a Watch launch address (`managym academy watch`), or
+  `?pitfight=`, `?played_from=`, a Watch launch address (`managym academy watch`), or
   `?hero`/`?villain`/`?opponent` opens what the address asked for; any
   unfinished game remembered in `academy.game` stays resumable in **History**.
 - **A game with nothing to resume.** The server refuses a resume with a code:
@@ -1728,8 +1820,8 @@ Seat 1 at the bottom and shows the toggle. Older
 Watch recordings saved before final opponent hands were captured fall back to
 the acting view at the last position and hide the checkbox there. For a game
 you played, **Show both hands** appears only once the game finishes
-(`game_over`) and is never offered on an unfinished played game, even if it was
-played with open hands. Showing both hands never enriches the bot's recorded
+(`game_over`) and is never offered on an unfinished played game (even if it was
+played with open hands) or on a closed-decklist Pitfight battle. Showing both hands never enriches the bot's recorded
 evidence or acting-view history.
 
 **Settings** holds the recording's kind and status, each seat's identity
@@ -2706,7 +2798,8 @@ attempt metadata commit in one transaction, and legacy JSON traces remain
 read-only. Each game is keyed by its id (`attempts.id`) and saved at start and
 at each surfaced revision. Disconnecting, starting another game, 15-minute idle
 eviction and server restart do not end a game — only authoritative rules
-completion (`game_over`) or a runtime/divergence error (`record_diverged`) does.
+completion (`game_over`), hitting the consecutive bot-decision limit
+(`decision_limit`), or a runtime/divergence error (`record_diverged`) does.
 History and Replay name three statuses: `active` (in progress), `completed`
 and `stopped`. Existing databases keep legacy `interrupted` rows and legacy
 `stopped` rows (`server_restart`, `server_shutdown`, `session_expired`,

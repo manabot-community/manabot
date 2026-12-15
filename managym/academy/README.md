@@ -68,7 +68,18 @@ pending choice with the same legal offers and permitted information.
   keys `choice:{i}`, `after:{i}` and `latest`, where `i` is the stored event
   index). `record_of(attempt)`
   builds the engine's `GameRecord` from a played game's stored seed, setups
-  and actions, so a played game is re-executed like any other record.
+  and actions, and `walk_attempt(attempt, **capture)` opens the walker with
+  `config.to_rust()` for Pitfight battles so both ordinary games and Pitfight
+  battles share one replay path.
+- **`pitfight.py`**: Pitfight presets, single-seat draft validation
+  (`GET /api/pitfight/catalog`, `POST /api/pitfight/validate`), typed
+  `PitfightConfig` (builds keyed by `hero`/`villain` role, with
+  `pitfight.villain` stripped from every browser-bound projection), and the
+  private `GameSetup` subclass carrying the native format handle.
+  Pitfight battles refuse `set_open_hands`, mid-game `swap_sides`,
+  `show_analysis`, `/api/traces/{id}/analyses`, `played_from`, and Replay
+  `reveal=true`; hitting the autoplay streak limit (`MAX_AUTOPLAY_STEPS = 1024`)
+  ends any game as `end_reason = "decision_limit"` (`Stopped — no result`).
 - **`analysis.py`**: a policy's reading of a played game's deliberate human
   decisions across whichever seats the person piloted (`analyse_game`), saved
   per decision in the `analyses` and `analysed_decisions` tables beside the
@@ -79,7 +90,10 @@ pending choice with the same legal offers and permitted information.
 - **`card_faces.py` / `card_art.py`**: catalog definition matching, printed
   card faces (`/api/card-faces`), and Scryfall art and credits cached on first
   view (`/api/card-art/`)
-- **`villain.py`**: opponent policies for the hero to face
+- **`villain.py`**: opponent policies for the hero to face, including built-in
+  `HeuristicPolicy` (`villain_type="heuristic"`, Pitfight-only, wrapping native
+  `managym.Heuristic` so the standalone `managym[academy]` wheel plays Pitfight
+  without `manabot` or Torch)
 - **`opponent.py`**: the server-scoped registered policy catalog
   (`GET /api/opponents`), chosen by exact Policy ID and verified before play
 

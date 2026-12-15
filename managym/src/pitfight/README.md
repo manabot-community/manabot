@@ -217,11 +217,15 @@ and round-trip byte-for-byte within the same catalog. Readers that predate the o
 - **WebAssembly** — Use the [Rust embedding path](#embed-a-fight-in-rust)
   with the `managym` crate. Setting `default-features = false` disables
   `mimalloc`. Builds for `wasm32` remain unverified.
-- **Academy** — Pitfight has no Python binding yet. The PyO3
-  [setup code](../python/bindings.rs) currently sets `format: None`.
-  Bind `pitfight::Fight` and `pitfight::FightResult` there and reuse the
-  [snapshot bindings](../python/snapshot_bindings.rs) for replay. Send only
-  viewer-safe projections to the browser.
+- **Academy** — Academy plays single closed-decklist Pitfight battles through
+  private PyO3 bindings (`_pitfight_format`, `_pitfight_admit`,
+  `_pitfight_result`, `_pitfight_pool`, `_pitfight_presets` registered via
+  `m.setattr` in `managym/src/python/pitfight_bindings.rs`, keeping the 0.4.x
+  public API unchanged), sharing the Round 1 and carryover presets defined in
+  `managym/src/pitfight/` and the built-in native `Heuristic` opponent. Only
+  viewer-safe projections reach the browser; `pitfight.villain` and unrevealed
+  Upgrades stay on the server. See
+  [Play a Pitfight battle](../../../docs/academy.md#play-a-pitfight-battle).
 
 ## Known gaps
 
