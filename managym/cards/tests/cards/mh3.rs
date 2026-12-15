@@ -1389,7 +1389,6 @@ fn doorkeeper_thrull_does_not_block_ajani_returning_transformed() {
 /// its cast trigger creates two Spawn, and sacrificing a Spawn grows it.
 #[test]
 fn writhing_chrysalis_is_colorless_makes_spawn_and_grows_when_one_is_sacrificed() {
-
     let mut s = five_color_setup(&["Writhing Chrysalis", "Hedron Archive"]);
     let card = crate::support::game::move_to_hand(&mut s, "Writhing Chrysalis");
     let hand_colors = |s: &Scenario| {
@@ -1417,6 +1416,26 @@ fn writhing_chrysalis_is_colorless_makes_spawn_and_grows_when_one_is_sacrificed(
     s.set_player_mana_pool(0, "2");
     cast_card(&mut s, archive);
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(0, "Eldrazi Spawn Token").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Eldrazi Spawn Token")
+        .is_empty());
     assert_eq!(s.game().characteristics(chrysalis).power, before + 2);
+}
+
+#[test]
+fn disruptor_flute_taxes_and_locks_the_chosen_name_for_both_players() {
+    use crate::support::play::{castable_with_pool, choose_entry_value, offers_ability};
+    let mut s = five_color_setup(&["Disruptor Flute", "Lightning Bolt", "Giant Koi"]);
+    let koi = s.force_permanent_on_battlefield(0, "Giant Koi");
+    let bolt_card = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast(&mut s, "Disruptor Flute");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Lightning Bolt");
+    assert!(
+        !castable_with_pool(&mut s, "R", bolt_card),
+        "Bolt costs {{3}} more"
+    );
+    assert!(castable_with_pool(&mut s, "RRRR", bolt_card));
+    assert!(offers_ability(&mut s, koi, 1), "other names are unaffected");
 }

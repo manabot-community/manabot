@@ -945,3 +945,22 @@ fn sarulf_exiles_nothing_when_it_leaves_before_the_upkeep_trigger_resolves() {
     settle(&mut s);
     assert_eq!(zone_of(&s, mox_card), Some(ZoneType::Battlefield));
 }
+
+#[test]
+fn goldspan_dragon_makes_treasures_pay_two_mana_of_one_color() {
+    use crate::support::play::castable_with_pool;
+    let mut s = five_color_setup(&["Goldspan Dragon", "Hedron Archive"]);
+    s.game_mut()
+        .create_token("token.treasure", managym::state::game_object::PlayerId(0))
+        .unwrap();
+    let archive = crate::support::game::force_new_card_in_hand(&mut s, 0, "Hedron Archive");
+    assert!(
+        !castable_with_pool(&mut s, "2", archive),
+        "2 + one Treasure is only 3"
+    );
+    s.force_permanent_on_battlefield(0, "Goldspan Dragon");
+    assert!(
+        castable_with_pool(&mut s, "2", archive),
+        "2 + a two-mana Treasure is 4"
+    );
+}

@@ -1640,3 +1640,18 @@ fn rotting_regisaur_with_an_empty_hand_discards_nothing() {
     resolve_everything(&mut s);
     s.assert_zone_size(0, ZoneType::Graveyard, 0);
 }
+
+#[test]
+fn sorin_imperious_bloodlord_first_plus_one_grants_lifelink_and_grows_vampires() {
+    use crate::support::play::activate;
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Sorin, Imperious Bloodlord", "Vampire Nighthawk"]);
+    let sorin = s.force_permanent_on_battlefield(0, "Sorin, Imperious Bloodlord");
+    let hawk = s.force_permanent_on_battlefield(0, "Vampire Nighthawk");
+    activate(&mut s, sorin, 0);
+    assert!(s.choose_target(Target::Permanent(hawk)));
+    settle(&mut s);
+    let view = s.game().characteristics(hawk);
+    assert!(view.keywords.has(Keyword::Lifelink) && view.keywords.has(Keyword::Deathtouch));
+    assert_eq!(view.pt(), (3, 4));
+}

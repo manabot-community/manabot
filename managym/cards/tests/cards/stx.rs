@@ -1634,3 +1634,21 @@ fn strixhaven_stadium_loses_a_counter_per_creature_that_hits_you() {
         3
     );
 }
+
+#[test]
+fn galazeth_prismari_artifacts_tap_for_mana_only_for_instants_and_sorceries() {
+    use crate::support::play::castable_with_pool;
+    let mut s = five_color_setup(&[
+        "Galazeth Prismari",
+        "Swiftfoot Boots",
+        "Lightning Bolt",
+        "Llanowar Elves",
+    ]);
+    let bolt = crate::support::game::force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    let elves = crate::support::game::force_new_card_in_hand(&mut s, 0, "Llanowar Elves");
+    s.force_permanent_on_battlefield(0, "Swiftfoot Boots");
+    assert!(!castable_with_pool(&mut s, "", bolt));
+    s.force_permanent_on_battlefield(0, "Galazeth Prismari");
+    assert!(castable_with_pool(&mut s, "", bolt));
+    assert!(!castable_with_pool(&mut s, "", elves));
+}
