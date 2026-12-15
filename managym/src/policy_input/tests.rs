@@ -1099,6 +1099,61 @@ fn input_projects_behold_exile_and_remaining_picks() {
 }
 
 #[test]
+fn input_expensive_taste_hides_the_face_down_exile_from_its_owner() {
+    use crate::state::card::SpellProfile;
+
+    let [caster, owner] = [PlayerId(0), PlayerId(1)];
+    let mut game = priority_fixture(&["Decadent Dragon"]);
+    let dragon = hand_card(&mut game, caster, "Decadent Dragon");
+    game.state.players[0]
+        .mana_pool
+        .add(&Mana::parse("5BB"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, profile: SpellProfile::Adventure, .. } if *object == dragon),
+    );
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Player(p), .. } if *p == owner),
+    );
+    while game.state.zones.zone_objects(ZoneType::Exile, owner).is_empty() {
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    let exiled_objects = game.state.zones.zone_objects(ZoneType::Exile, owner).to_vec();
+    let definition = game.state[exiled_objects[0]].definition_id.0;
+    let name = game.state[exiled_objects[0]].name.clone();
+    let before = game.known_decklist(owner).unwrap();
+
+    for (viewer, visible) in [(caster, true), (owner, false)] {
+        game.refresh_priority_actions(viewer);
+        for card_frames in [false, true] {
+            let input = admitted_input(&game, card_frames);
+            assert_eq!(input.viewer, viewer);
+            let exiled: Vec<_> = input
+                .nodes
+                .iter()
+                .filter(|node| matches!(&node.data, NodeData::Object(data) if data.zone == ZoneType::Exile as i32 + 1))
+                .filter(|node| node.definition == Some(definition))
+                .collect();
+            assert_eq!(!exiled.is_empty(), visible, "{viewer:?} frames={card_frames}");
+        }
+        let view = Observation::for_player(&game, viewer);
+        assert_eq!(
+            view.agent_cards
+                .iter()
+                .chain(&view.opponent_cards)
+                .any(|c| c.zone == ZoneType::Exile && c.name == name),
+            visible
+        );
+    }
+    // The owner's evidence about the caster's deck never learns the exiled cards.
+    let after = game.known_decklist(owner).unwrap();
+    assert_eq!(after.known_main, before.known_main);
+    assert_eq!(after.known_sideboard, before.known_sideboard);
+}
+
+#[test]
 fn input_hideaway_shares_the_exiled_card_with_each_controller() {
     use crate::state::player::DecklistDisclosure;
 
