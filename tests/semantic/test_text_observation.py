@@ -6098,3 +6098,29 @@ def test_bound_seats_read_as_viewer_roles_on_one_fixed_board() -> None:
         _choose(env, "Pass priority")
     assert "can't be targeted by opponents of You" in texts[caster]
     assert "can't be targeted by opponents of Opponent" in texts[1 - caster]
+
+
+def test_fae_of_wishes_sideboard_and_companion_reach_the_owner_text_only() -> None:
+    companion = "Jegantha, the Wellspring"
+    setup = managym.GameSetup(
+        [
+            managym.PlayerConfig(
+                "wisher",
+                {"Island": 39, "Fae of Wishes": 1},
+                {"Opt": 1, companion: 1},
+            ),
+            managym.PlayerConfig("other", {"Island": 40}),
+        ],
+        decklists="closed",
+        mana_payment=("manual", "manual"),
+    )
+    env = managym.Env(seed=71, skip_trivial=False)
+    env.reset(setup)
+    prompt = capture_text_decision(env)
+    [reveal] = [a for a in prompt.actions if f"Reveal {companion}" in a.description]
+    submit_response(env, prompt, reveal.reference)
+    assert env.decision(0) is not None
+    owner_text = capture_text_decision(env).text
+    assert "outside the game" in owner_text
+    assert companion in owner_text
+    assert "Opt" in owner_text
