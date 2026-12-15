@@ -3142,6 +3142,7 @@ impl Observation {
             | GameEvent::PermanentTapped { .. }
             | GameEvent::PermanentUntapped { .. }
             | GameEvent::PermanentTransformed { .. }
+            | GameEvent::PermanentTurnedFaceUp { .. }
             | GameEvent::ControlChanged { .. }
             | GameEvent::DayNightChanged { .. }
             | GameEvent::PermanentTargeted { .. }
@@ -3153,6 +3154,7 @@ impl Observation {
             | GameEvent::PermanentDealtDamage { .. }
             | GameEvent::ExiledCardPlayed { .. }
             | GameEvent::LandPlayed { .. }
+            | GameEvent::LandPlayedOutsideHand { .. }
             | GameEvent::CombatDamageToPlayers { .. }
             | GameEvent::CombatDamageTotals { .. }
             | GameEvent::LibrarySearched { .. }

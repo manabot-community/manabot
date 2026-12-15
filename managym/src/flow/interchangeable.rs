@@ -1071,6 +1071,7 @@ impl<'a> ReferenceCensus<'a> {
                 self.mark_permanent(*target);
             }
             GameEvent::PermanentTransformed { permanent }
+            | GameEvent::PermanentTurnedFaceUp { permanent }
             | GameEvent::ControlChanged { permanent, .. } => self.mark_permanent(*permanent),
             GameEvent::BlocksAssigned(assignments) => {
                 for assignment in assignments {
@@ -1219,6 +1220,7 @@ impl<'a> ReferenceCensus<'a> {
             } => self.mark_object(*object),
             GameEvent::ExiledCardPlayed { player: _, exiled } => self.mark_object(*exiled),
             GameEvent::LandPlayed { land, .. } => self.mark_object(*land),
+            GameEvent::LandPlayedOutsideHand { .. } => {}
             GameEvent::CombatDamageTotals { dealt } => {
                 for &(object, _) in dealt {
                     self.mark_object(object);

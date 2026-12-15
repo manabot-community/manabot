@@ -430,6 +430,11 @@ pub enum GameEvent {
         /// `None` from outside the game (CR 400.11).
         from: Option<ZoneType>,
     },
+    /// Ledger-only: a land play from outside the player's own hand committed
+    /// its allowance, even if an entry replacement redirects the move.
+    LandPlayedOutsideHand {
+        player: PlayerId,
+    },
     /// Each permanent that dealt combat damage in one combat damage step,
     /// to any recipients, with its total (CR 510.2): a trailing trample
     /// split is one entry. Trigger-only (`Game::emit_trigger_event`); the
@@ -497,6 +502,10 @@ pub enum GameEvent {
         /// The announced X of cycling {X}; 0 for fixed costs.
         #[serde(skip_serializing_if = "crate::state::is_zero")]
         x: u8,
+    },
+    /// The same permanent with its face revealed (CR 708.8).
+    PermanentTurnedFaceUp {
+        permanent: PermanentId,
     },
 }
 
@@ -579,6 +588,8 @@ event_kinds! {
     CrewsOrSaddles,
     LastCounterRemoved,
     CardsExiled,
+    PermanentTurnedFaceUp,
+    LandPlayedOutsideHand,
 }
 
 impl GameEvent {
@@ -603,6 +614,7 @@ impl GameEvent {
             GameEvent::PermanentDealtDamage { .. } => EventKind::PermanentDealtDamage,
             GameEvent::ExiledCardPlayed { .. } => EventKind::ExiledCardPlayed,
             GameEvent::LandPlayed { .. } => EventKind::LandPlayed,
+            GameEvent::LandPlayedOutsideHand { .. } => EventKind::LandPlayedOutsideHand,
             GameEvent::DamageDealt { .. } => EventKind::DamageDealt,
             GameEvent::LifeChanged { .. } => EventKind::LifeChanged,
             GameEvent::SpellCast { .. } => EventKind::SpellCast,
@@ -620,6 +632,7 @@ impl GameEvent {
             GameEvent::CardDrawn { .. } => EventKind::CardDrawn,
             GameEvent::PermanentTapped { .. } => EventKind::PermanentTapped,
             GameEvent::PermanentUntapped { .. } => EventKind::PermanentUntapped,
+            GameEvent::PermanentTurnedFaceUp { .. } => EventKind::PermanentTurnedFaceUp,
             GameEvent::PermanentTransformed { .. } => EventKind::PermanentTransformed,
             GameEvent::ControlChanged { .. } => EventKind::ControlChanged,
             GameEvent::DayNightChanged { .. } => EventKind::DayNightChanged,
