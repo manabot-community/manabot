@@ -3579,6 +3579,28 @@ mod tests {
     }
 
     #[test]
+    fn station_visits_only_the_chosen_contributors_tap_trigger() {
+        let recipe = recipe("eoe-loot", 4);
+        let (_, mut root) = checkpoints(&build(&recipe), &recipe)
+            .into_iter()
+            .find(|(label, _)| label == "contribute")
+            .unwrap();
+        let mut seen = std::collections::HashSet::new();
+        for (index, action) in actions(&mut root).into_iter().enumerate() {
+            let Action::SelectCard { object, .. } = action else {
+                panic!("unexpected contributor choice {action:?}");
+            };
+            assert!(seen.insert(object));
+            let mut env = root.fork().unwrap();
+            benchmark_layers::reset();
+            env.step(index as i64).unwrap();
+            let counts = benchmark_layers::snapshot();
+            assert_eq!((counts.trigger_sources, counts.triggers_found), (1, 1));
+        }
+        assert_eq!(seen.len(), 4);
+    }
+
+    #[test]
     fn hare_apparent_rabbit_entries_visit_no_trigger_sources() {
         let recipe = recipe("hare-apparent", 16);
         let (_, mut trigger) = checkpoints(&build(&recipe), &recipe)
