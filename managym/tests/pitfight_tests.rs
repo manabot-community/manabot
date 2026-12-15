@@ -391,27 +391,9 @@ fn agenda_privacy_and_reveal_survive_semantic_replay() {
         format!("{:?}", env.decision_view(1).unwrap()),
         format!("{:?}", other.decision_view(1).unwrap())
     );
-    let board = env.observation_for_player(0).unwrap();
-    assert!(board
-        .agent_cards
-        .iter()
-        .any(|card| card.zone == ZoneType::Command
-            && card.face_down
-            && card.characteristics.name.contains("Stomp")));
-    assert!(!env
-        .observation_for_player(1)
-        .unwrap()
-        .opponent_cards
-        .iter()
-        .any(|c| c.zone == ZoneType::Command));
-    choose(&mut env, |o| o.label.contains("Immediate Action (Stomp)"));
-    let board = env.observation_for_player(1).unwrap();
-    assert!(board
-        .opponent_cards
-        .iter()
-        .any(|card| card.zone == ZoneType::Command
-            && !card.face_down
-            && card.characteristics.name.contains("Stomp")));
+    let name = "Immediate Action (Stomp)";
+    check_agenda(&env, name, false);
+    reveal_agenda(&mut env, name);
     replay(&env);
 }
 
@@ -459,13 +441,16 @@ fn check_agenda(env: &Env, name: &str, revealed: bool) {
         .opponent_cards
         .iter()
         .find(|c| c.zone == ZoneType::Command);
-    if revealed {
-        let public = public.unwrap();
-        assert_eq!(public.characteristics.name, name);
-        assert!(!public.face_down);
-    } else {
-        assert!(public.is_none());
-    }
+    assert_eq!(
+        public.map(|c| (c.characteristics.name.as_str(), c.face_down)),
+        revealed.then_some((name, false))
+    );
+}
+
+fn reveal_agenda(env: &mut Env, name: &str) {
+    let label = format!("Turn {name} face up");
+    choose(env, |o| o.label == label);
+    check_agenda(env, name, true);
 }
 
 // CR 116.2j, 905.4a — the chooser can reveal at priority or leave the agenda hidden.
@@ -504,23 +489,20 @@ fn giant(env: &Env) -> PermanentData {
         .unwrap()
 }
 
+fn check_giant_stats(p: &PermanentData, counters: i32, power: i32, toughness: i32) {
+    assert_eq!(p.plus1_counters, counters);
+    assert_eq!(p.characteristics.power, power);
+    assert_eq!(p.characteristics.toughness, toughness);
+}
+
 #[test]
 fn muzzios_preparations_timing_requires_reveal_before_entry() {
     // CR 614.1c, 614.12 — the replacement must apply as the Giant enters.
     let name = "Muzzio's Preparations (Bonecrusher Giant)";
     let mut early = cast_giant(UpgradeKind::MuzziosPreparations);
     agenda_priority(&early, name, StepKind::Main);
-    choose(&mut early, |o| o.label == format!("Turn {name} face up"));
-    check_agenda(&early, name, true);
-    let p = giant(&early);
-    assert_eq!(
-        (
-            p.plus1_counters,
-            p.characteristics.power,
-            p.characteristics.toughness
-        ),
-        (1, 5, 4)
-    );
+    reveal_agenda(&mut early, name);
+    check_giant_stats(&giant(&early), 1, 5, 4);
     replay(&early);
 
     for reveal in [true, false] {
@@ -529,21 +511,13 @@ fn muzzios_preparations_timing_requires_reveal_before_entry() {
         agenda_priority(&env, name, StepKind::Main);
         assert_eq!(giant(&env).plus1_counters, 0);
         if reveal {
-            choose(&mut env, |o| o.label == format!("Turn {name} face up"));
+            reveal_agenda(&mut env, name);
             assert_ne!(env.state_digest().unwrap(), early.state_digest().unwrap());
         } else {
             pass(&mut env);
+            check_agenda(&env, name, false);
         }
-        check_agenda(&env, name, reveal);
-        let p = giant(&env);
-        assert_eq!(
-            (
-                p.plus1_counters,
-                p.characteristics.power,
-                p.characteristics.toughness
-            ),
-            (0, 4, 3)
-        );
+        check_giant_stats(&giant(&env), 0, 4, 3);
         replay(&env);
     }
 }
@@ -557,11 +531,7 @@ fn immediate_action_reveal_after_entry_enables_same_turn_attack() {
         pass(&mut env);
         agenda_priority(&env, name, StepKind::Main);
         let p = giant(&env);
-        assert_eq!(p.plus1_counters, 0);
-        assert_eq!(
-            (p.characteristics.power, p.characteristics.toughness),
-            (4, 3)
-        );
+        check_giant_stats(&p, 0, 4, 3);
         assert!(p.is_summoning_sick);
         assert!(!p.characteristics.keywords.has(Keyword::Haste));
         pass(&mut env);
@@ -577,23 +547,22 @@ fn immediate_action_reveal_after_entry_enables_same_turn_attack() {
             pass(&mut env);
             agenda_priority(&env, name, StepKind::DeclareAttackers);
         }
-        choose(&mut env, |o| o.label == format!("Turn {name} face up"));
-        check_agenda(&env, name, true);
-        assert!(giant(&env).characteristics.keywords.has(Keyword::Haste));
+        reveal_agenda(&mut env, name);
+        let attacker = giant(&env);
+        assert!(attacker.characteristics.keywords.has(Keyword::Haste));
         let view = env.decision_view(0).unwrap();
         assert_eq!(view.board.turn.turn_number, first_attack_turn);
         assert_eq!(view.board.turn.step, StepKind::DeclareAttackers);
         assert_eq!(view.board.opponent.life, 10);
         assert_eq!(view.space, ActionSpaceKind::DeclareAttacker);
         let frame = env.semantic_decision_frame().unwrap();
-        let id = giant(&env).id;
         let attack = frame
             .offers
             .iter()
             .zip(&view.offers)
             .find(|(o, action)| {
                 o.verb == DecisionVerb::DeclareAttacker
-                    && action.focus.first() == Some(&id)
+                    && action.focus.first() == Some(&attacker.id)
                     && action.declared == Some(true)
             })
             .expect("Giant may attack")
