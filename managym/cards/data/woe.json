@@ -164,7 +164,7 @@
       }
     ],
     "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
-    "text_box": "This land enters tapped.\n{T}: Add {R} or {W}.\n{1}{W}{R}: This land becomes a 2/2 red and white Ox creature until end of turn. It's still a land.\nWhenever this land attacks, put a +1/+1 counter on target creature you control."
+    "text_box": "This land enters tapped.\n{T}: Add {R} or {W}.\n{1}{R}{W}: This land becomes a 2/2 red and white Ox creature until end of turn. It's still a land.\nWhenever this land attacks, put a +1/+1 counter on target creature you control."
   },
   {
     "key": "woe.royal_treatment",

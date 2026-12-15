@@ -1239,6 +1239,7 @@ fn observed_predicate_atoms(
             && counter_put_by_you_this_turn.is_none()
             && !crewed_source_this_turn
             && !tapped
+            && !untapped
             && !entered_this_turn
             && !from_battlefield_this_turn
             && !put_into_graveyard_this_turn
@@ -1269,6 +1270,7 @@ fn observed_predicate_atoms(
         || (*toughness_greater_than_power && p.toughness <= p.power)
         || (*entered_this_turn && !p.entered_this_turn)
         || (*tapped && !p.tapped)
+        || (*untapped && p.tapped)
         || (*attacking && !p.attacking)
         || (*attacked_this_turn && !p.attacked_this_turn)
         || (*dealt_damage_this_turn && !p.dealt_damage_this_turn)
