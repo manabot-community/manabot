@@ -4088,6 +4088,124 @@ fn bargain_does_not_promise_a_gift() {
 }
 
 #[test]
+fn bring_to_light_projects_a_public_card_and_one_private_free_cast_choice() {
+    let owner = PlayerId(0);
+    let opponent = PlayerId(1);
+    let mut game = priority_fixture(&[
+        "Bring to Light",
+        "Lightning Bolt",
+        "An Offer You Can't Refuse",
+    ]);
+    let tutor = hand_card(&mut game, owner, "Bring to Light");
+    let counter = hand_card(&mut game, opponent, "An Offer You Can't Refuse");
+    game.state
+        .mana_pool_mut(owner)
+        .add(&Mana::parse("3GU"), None);
+    game.state
+        .mana_pool_mut(opponent)
+        .add(&Mana::parse("U"), None);
+    game.scenario_refresh_priority().unwrap();
+    let pass = |game: &mut Game| step_offer(game, |a| matches!(a, Action::PassPriority { .. }));
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == tutor),
+    );
+    pass(&mut game);
+    pass(&mut game);
+    let bolt = *game
+        .state
+        .zones
+        .zone_objects(ZoneType::Library, owner)
+        .iter()
+        .find(|&&id| game.state[id].name == "Lightning Bolt")
+        .unwrap();
+    let definition = game.state[bolt].definition_id.catalog_id().unwrap().0;
+    let project_view = |game: &Game, viewer, frames| {
+        let input = project_for_player(game, viewer, usize::MAX, frames)
+            .unwrap()
+            .admit()
+            .unwrap();
+        if viewer == opponent {
+            assert!(!input.nodes.iter().any(|node| {
+                matches!(&node.data, NodeData::Object(data) if data.zone == ZoneType::Library as i32 + 1)
+                    && node.definition.is_some()
+            }));
+        }
+        input
+    };
+    for frames in [false, true] {
+        let input = project_view(&game, opponent, frames);
+        assert_eq!(offers(&input).count(), 0);
+    }
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == bolt),
+    );
+    for viewer in [owner, opponent] {
+        for frames in [false, true] {
+            let input = project_view(&game, viewer, frames);
+            let index = input.nodes.iter().position(|node| {
+                node.definition == Some(definition)
+                    && matches!(&node.data, NodeData::Object(data) if data.zone == ZoneType::Exile as i32 + 1)
+            }).unwrap();
+            assert!(!answers(&input, "grantee").any(|edge| edge.source == index));
+            let mut choices = offers(&input);
+            if viewer == owner {
+                let cast = choices.next().unwrap();
+                assert_eq!(cast.target, index);
+                assert!(cast.literal.contains(&TextTerm::Free.word()));
+                assert_eq!(
+                    choices.next().unwrap().literal,
+                    literal(Some(TextTerm::Decline.word()), vec![])
+                );
+            }
+            assert!(choices.next().is_none());
+        }
+    }
+    let check_closed = |game: &Game, zone| {
+        check_public_grant(game, "Lightning Bolt", zone, None);
+        for frames in [false, true] {
+            project_view(game, opponent, frames);
+        }
+    };
+    let mut declined = game.clone();
+    step_offer(&mut declined, |a| matches!(a, Action::Decline { .. }));
+    check_closed(&declined, ZoneType::Exile);
+
+    step_offer(&mut game, |a| matches!(a, Action::SelectCard { .. }));
+    step_offer(&mut game, |a| {
+        matches!(
+            a,
+            Action::ChooseTarget {
+                target: Target::Player(PlayerId(1)),
+                ..
+            }
+        )
+    });
+    pass(&mut game);
+    let mut resolved = game.clone();
+    pass(&mut resolved);
+    check_closed(&resolved, ZoneType::Graveyard);
+
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == counter),
+    );
+    step_offer(&mut game, |a| {
+        matches!(
+            a,
+            Action::ChooseTarget {
+                target: Target::StackSpell(_),
+                ..
+            }
+        )
+    });
+    pass(&mut game);
+    pass(&mut game);
+    check_closed(&game, ZoneType::Graveyard);
+}
+
+#[test]
 fn input_prices_taxed_free_cast_during_resolution() {
     use crate::{
         flow::decision::EffectFrame,
