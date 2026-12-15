@@ -1,13 +1,22 @@
 # Reversible Assumptions & Passed-Over Options
 
+Revised by the plan-stage concept review (2026-12-15); see `.lf/scratch/concept-review.html`.
+
 1. **Closed-deck teacher sampling mechanism (Pass 1):**
-   - **Chosen:** Replace internal `VectorEnv::_sample_closed_deck_worlds` with viewer-only pool sampling (`known_decklist(viewer)` + exact log-hypergeometric Bayes posterior over the public deck pool from `self_play.deck_source` or `self_play.match`, parallelized in Rust without the GIL).
-   - **Passed over:** Python-side `DeckBelief` + `ViewerHistory` per root (requires `decision_events=True`, serial GIL-bound `snapshot_slots` + `restore`, and an external format/mixture artifact not present on `SearchExit`). Can still be layered as an optional runtime `deck_belief` hook later if out-of-roster format-level deck priors are needed.
+   - **Chosen:** the vector env's `RootRoster` owns the opponent-deck prior (`opponent_prior(own, seat)`); the native sampler takes no deck or pool and conditions on `known_decklist(viewer)` with the full hypergeometric likelihood. Fixed match = point mass on the configured opponent deck (the matchup is public).
+   - **Passed over:** a Python-built `(Deck, weight)` pool (cannot express distinct pairs or `same_group_prob`, second owner of the sampling law); a pool from live traces (always contains the truth, varies with which games are live); Python `DeckBelief` + `ViewerHistory` per root (GIL-bound, needs `decision_events=True`).
 
-2. **Disagreement gating metric & default threshold (Pass 2):**
-   - **Chosen:** Symmetrized split-half cross-fitted `top_q_gain` (`0.5 * ((q_judge[argmax(q_fit)] - q_judge[prior_col]) + (q_fit[argmax(q_judge)] - q_fit[prior_col]))`), defaulting `min_q_gain=0.02` (`None` disables gating), and downgrading gated-out searched roots to self-KL `AnchorTarget`s (`policy_target=prior`, `tau_mask=False`, `value_target=outcome`).
-   - **Passed over:** Pooled same-sample `max(q) - q[prior]` (suffers positive winner's-curse bias under noisy shallow `Q`s, admitting noise as disagreements) and hard-dropping gated-out roots (loses terminal-outcome critic supervision and contested-agreement anchoring).
+2. **Disagreement gate (Pass 2):**
+   - **Chosen:** reproducible override (both world halves pick the same non-prior action) AND cross-fitted top gain `> min_q_gain` (default `0.02`), from the one per-target function `search_target_quality` also uses. Gated searched roots become self-KL anchors in the synchronous path.
+   - **Passed over:** cross-fitted gain alone (unbiased in the mean, but about half of pure-noise overrides exceed a small threshold); pooled same-sample gain (winner's curse); hard-dropping gated roots in the synchronous path; `target_power` (no evidence, also sharpens the prior).
 
-3. **Auxiliary distillation gradient integration (Pass 3):**
-   - **Chosen:** Joint gradient accumulation `∇L_RL + aux.weight * ∇L_ExIt` into the same `learner.step()` per logical RL minibatch inside `update_damped_iteration`, with periodic `refresh_every` default and opt-in CPU `BackgroundSearchProducer` (`async_collection=True`).
-   - **Passed over:** Separate scaled `update_search_target_iteration` Adam step after each RL step (Adam's per-coordinate RMS normalization cancels out small loss weights like `0.05` and distorts Adam step counts), and serializing `SearchTargetBuffer` into `HostContinuation` (would bloat `continuation.json` and bump `schema_version=2`; refilling an empty buffer on resume keeps saves patch-clean).
+3. **Aux distillation (Pass 3):**
+   - **Chosen:** `hybrid_rl_steps` is the one cadence clock and `aux_distillation` is a consumer; joint `∇L_RL + w·∇L_ExIt` in one Adam step; buffer stores retained roots only and the mirror target uses the current detached policy; no background thread.
+   - **Passed over:** a second clock `refresh_every` exclusive with `hybrid_rl_steps`; replaying stale-prior anchors (a pull toward old policies); a CPU `BackgroundSearchProducer` (near-zero yield on a ~2-vCPU slot, GIL contention; deferred to its own Task); a separate scaled Adam step.
+
+4. **`depth=96` default beside `turn_horizon=2`:** twice the report's one-turn cap of 48. A guess; `exit/depth_capped_fraction` shows if it binds.
+
+## For a person
+
+- **Aux-mode resume is not bitwise** (buffer not saved). Making it exact means serializing the buffer into `HostContinuation`, a schema change. Assumed acceptable; say so if not.
+- **`turn_horizon=2` and `min_q_gain=0.02` ship unmeasured**, at the Task's direction.

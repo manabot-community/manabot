@@ -1,0 +1,179 @@
+<h1>Concept review: the four <code>search_exit</code> repairs (plan review, no code yet)</h1>
+
+<p><strong>Area:</strong> closed-deck Expert Iteration in <code>manabot/training/loops/search_exit.py</code>,
+<code>manabot/training/updates/search_target.py</code>, and the native world sampler in
+<code>managym/src/agent/vector_env</code>. <strong>Setup it serves:</strong> one Scene policy continuing TLA trophy
+self-play in a packed GPU slot with about 2 vCPUs (the Colab G4 slot from
+<code>experiments/reports/post_plateau_exit.md</code>), where one search generation took ~208 s against ~10 s per RL update.</p>
+
+<p>The branch is at its base commit. This pass reviewed <code>.lf/scratch/plan.md</code> against the code as it
+stands and rewrote the plan in place. The four repairs are the right four. Five of the plan's new concepts
+duplicate something the code already owns; each fix below removes a concept rather than adding one.</p>
+
+<h2>Domain vs code concepts</h2>
+
+<table>
+<thead><tr><th>Domain concept</th><th>Owner today</th><th>Original plan</th><th>Verdict</th></tr></thead>
+<tbody>
+<tr><td>How an opponent's deck is drawn</td><td><code>RootRoster</code> in <code>vector_env.rs</code> (players, distinct pairs, groups, group weights, <code>same_group_prob</code>)</td><td>Python <code>closed_deck_pool(base)</code> re-derives prior weights and ships a pool over PyO3 on every wave; fallback pool "decks across live traces"</td><td><strong>Split.</strong> Second owner of the sampling law. See biggest mismatch.</td></tr>
+<tr><td>Rollout cutoff</td><td><code>SearchTeacher.depth</code> (default 2 plies) and <code>turn_horizon</code> (default none)</td><td>Default <code>turn_horizon=2</code>, <code>depth</code> untouched</td><td><strong>Mismatch.</strong> At <code>depth=2</code> the turn limit never binds. The default teacher stays a 2-ply teacher.</td></tr>
+<tr><td>A search disagreement that replicates</td><td><code>reproducible_overrides</code> and <code>held_out_top_q_gain</code> inside <code>search_target_quality</code></td><td>New <code>top_q_gain</code> with a slightly different definition (<code>argmax q</code> per half)</td><td><strong>Split.</strong> Gate and logged metric would measure different things.</td></tr>
+<tr><td>Target sharpness</td><td><code>target_beta</code></td><td><code>target_beta</code> + <code>target_shaping</code> + <code>target_power</code></td><td><strong>One too many.</strong> <code>argmax</code> is the β→0 limit and has prior evidence (hard targets won in exp-07). <code>target_power</code> has none and also sharpens the prior.</td></tr>
+<tr><td>RL updates per search generation</td><td><code>SearchExit.hybrid_rl_steps</code></td><td>New <code>AuxDistillation.refresh_every</code>, mutually exclusive with <code>hybrid_rl_steps</code></td><td><strong>Split.</strong> Same clock, two fields, one validator to keep them apart.</td></tr>
+<tr><td>Self-KL anchor</td><td><code>AnchorTarget</code>: prior of the policy about to be updated, so zero gradient at the start</td><td>Anchors stored in a replay buffer and replayed for many updates</td><td><strong>Model wrong.</strong> A stale prior is a pull toward an old policy, working against the RL it rides beside.</td></tr>
+<tr><td>Critic supervision in hybrid</td><td>Silently zeroed at <code>search_exit.py:877</code></td><td>Delete the override</td><td>Aligned.</td></tr>
+<tr><td>Opponent's hidden hand</td><td><code>hypothesize_decklist</code> already redeals it at every root</td><td>"Never peeks at the true hidden hand"</td><td>Already true. The leak is the decklist only; the plan's wording is corrected.</td></tr>
+</tbody>
+</table>
+
+<h2>Biggest mismatch: who owns the opponent-deck prior</h2>
+
+<p>The teacher's leak is one expression: it hands the sampler the opponent's submitted deck.</p>
+
+<lf-file path="manabot/training/loops/search_exit.py" lines="452-464"></lf-file>
+
+<p>The plan replaced that with a pool passed from Python, with prior weights rebuilt by a new
+<code>closed_deck_pool(base)</code>. But the vector env already owns the law that pool is meant to describe:</p>
+
+<lf-file path="managym/src/agent/vector_env.rs" lines="48-57"></lf-file>
+<lf-file path="managym/src/agent/vector_env.rs" lines="104-115"></lf-file>
+
+<p>A Python copy cannot stay exact. Under <code>uniform-distinct-v1</code> the opponent never holds the viewer's
+roster entry. Under grouped sampling with <code>same_group_prob</code> the opponent's group depends on the viewer's.
+Both are conditional on the viewer's own entry, which a flat <code>(Deck, weight)</code> list cannot express. The
+"decks across live traces" fallback is worse: a pool of ~64 decks that always contains the truth and changes with
+which games happen to be live. And for a fixed match, a two-deck pool at equal weight puts half its mass on
+"the opponent holds my deck", when the matchup is public and the posterior is a point mass.</p>
+
+<lf-component name="before-after">
+<div slot="before">
+<p><em>Original plan (proposed, not built)</em></p>
+<pre><code># Python owns a second copy of the law
+pool = closed_deck_pool(base)        # dedup + weights, group_sizes only
+vector._sample_closed_deck_worlds(
+    pool,                            # whole roster across PyO3 per wave
+    [(slot, world_seeds), ...],
+)
+# legacy callers: pool = decks seen in live traces</code></pre>
+</div>
+<div slot="after">
+<p><em>Revised plan (proposed, not built)</em></p>
+<pre><code>// RootRoster, beside pair(): the same law, conditioned
+fn opponent_prior(&amp;self, own: usize, seat: usize) -&gt; Vec&lt;f64&gt;
+
+# Python passes no deck at all
+vector._sample_closed_deck_worlds(
+    [(slot, seed, world_seeds), ...],
+)
+# empty roster (fixed match): point mass on the
+# configured opponent deck, which is public there</code></pre>
+</div>
+</lf-component>
+
+<p>What this removes: <code>closed_deck_pool</code>, the pool argument, the trace-derived fallback, and the
+<code>candidate_decks</code> parameter on <code>determinize_search_roots</code>. The signature frozen experiments call
+does not change. What it adds: one Rust unit test that <code>opponent_prior</code> matches the empirical frequencies
+of <code>pair</code> for each roster shape, which is the test that would catch drift between the two.</p>
+
+<p>Two corrections to the likelihood itself. The plan scored decks by <code>Σ log C(d_c, k_c)</code>; decks of
+different sizes need the <code>− log C(N, K)</code> term or 41-card lists are favored. And it treats revealed cards
+as random draws, which ignores that played cards were chosen. The second is the same approximation
+<code>MixtureDeckBelief</code> makes and is recorded as a limit, not a fix.</p>
+
+<h2>Review targets</h2>
+<p><code>plan.md</code> had no <code>## Review targets</code> section. This pass adds one with eight checkable
+behaviors; none can be met until code exists.</p>
+
+<h2>Findings</h2>
+
+<lf-component name="decision" id="f1" title="1. Roster prior lives in RootRoster, not Python" recommendation="Fix here">
+<p><em>This work.</em> Applied to the plan (Pass 1). Cost is about the same as the original Rust work and deletes
+the Python pool path. Private <code>#[doc(hidden)]</code> binding, not in <code>tests/public_api.json</code>, so
+nothing irreversible.</p>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="2. turn_horizon=2 needs a depth that lets it bind" recommendation="Fix here">
+<lf-file path="manabot/training/loops/search_exit.py" lines="89-92"></lf-file>
+<p><em>This work.</em> The report's one-turn teacher used <code>depth=48</code>. The revised plan defaults
+<code>depth=96</code> as the safety cap beside <code>turn_horizon=2</code> and adds
+<code>exit/depth_capped_fraction</code> so a binding cap is visible. Unverified default: no two-turn teacher has a
+measured search lift. The inference benchmark stays at one turn, so the teacher and the pre-gated searcher now
+differ.</p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="3. Gate on the existing reproducible-override concept" recommendation="Fix here">
+<lf-file path="manabot/training/updates/search_target.py" lines="173-196"></lf-file>
+<p><em>This work.</em> Cross-fitting removes the winner's-curse bias from the mean, but a root with no true gain
+whose halves pick a non-prior action still has a gain symmetric about zero, so close to half of pure-noise
+overrides pass a 0.02 threshold. The plan's test claim "rejects noisy flat-Q roots" would only hold on
+hand-picked fixtures. The revised gate keeps a root when both halves pick the same non-prior action
+<em>and</em> the cross-fitted top gain exceeds <code>min_q_gain</code>, computed by one per-target function that
+<code>search_target_quality</code> also uses. The test draws null roots with per-world noise and asserts the pass
+rate, so the claim is measured.</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="4. One cadence clock; aux distillation is a consumer" recommendation="Fix here">
+<p><em>This work.</em> Periodic refresh every K updates is <code>hybrid_rl_steps=K</code> with the generation's
+gradient spread over the following RL steps instead of taken as its own Adam steps. The revised plan drops
+<code>refresh_every</code> and the mutual exclusion: <code>aux_distillation</code> requires
+<code>hybrid_rl_steps &gt; 0</code> and only chooses how targets are consumed. Schedule, counts and resume keep
+their existing update-indexed meaning. Search share of wall time becomes a number you set:
+208 s / (208 s + 10 s × K).</p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="5. Buffer holds retained roots only; base is the current policy" recommendation="Fix here">
+<p><em>This work.</em> In the aux path the mirror target is built from the current detached policy,
+<code>π_now · exp(Q/β)</code> on the scored actions. Gated and unsearched rows then have exactly zero policy
+gradient, so they are not stored. The buffer has one row type, no anchor ratio, and no stale self-KL. The
+synchronous path is unchanged. Recorded in <code>questions.md</code> as reversible.</p>
+</lf-component>
+
+<lf-component name="decision" id="f6" title="6. Cut the background CPU producer from this Task" recommendation="File Task">
+<p><em>Separate outcome</em>, roughly the size of Pass 3 again. In the setup this serves there are ~2 vCPUs and
+the policy is w256l12; a CPU clone running 16-world two-turn rollouts would produce almost nothing while
+contending for the GIL with the RL thread. The Task asks for a buffer "or async/periodic" generation; periodic
+satisfies it. Cutting it removes the lock, the thread join protocol and the CPU weight clone. Worth its own
+Task when there is a host with spare cores or a second GPU stream to measure on.</p>
+</lf-component>
+
+<lf-component name="decision" id="f7" title="7. One function derives distillation rows" recommendation="Fix here">
+<lf-file path="manabot/training/updates/search_target.py" lines="304-343"></lf-file>
+<p><em>This work.</em> The plan had <code>update_search_target_iteration</code> and
+<code>accumulate_search_aux_loss</code> each build policy and value targets, and applied gating in three places.
+The revised plan gates once per consumer entry and shares one row-derivation and chunk-loss helper.</p>
+</lf-component>
+
+<lf-component name="decision" id="f8" title="8. Drop target_power" recommendation="Fix here">
+<p><em>This work.</em> Keep <code>target_beta=0.05</code> and <code>target_shaping="mirror" | "argmax"</code>.</p>
+</lf-component>
+
+<lf-component name="decision" id="f9" title="9. Frozen experiments are not behavior-compatible, and the plan said they were" recommendation="Fix here">
+<lf-file path="experiments/search_exit.py" lines="119-119"></lf-file>
+<p><em>This work, wording and verification only.</em> <code>PROBE_INCUMBENT</code> is the depth-limited arm of a
+depth-versus-turn comparison and sets no horizon, so a default of 2 turns it into a turn-limited teacher.
+Smoke configs with <code>SearchTeacher(worlds=2, depth=2)</code> move too. Per the training guide old recipes
+reproduce from their commit, so the files stay untouched; the plan now says "import-compatible, unpinned
+defaults move" and runs <code>etude check</code> on all four frozen files instead of one.</p>
+</lf-component>
+
+<h2>Open questions for a person</h2>
+<ol>
+<li><strong>Resume in aux mode is not bitwise.</strong> The buffer is not saved; after a resume, RL runs without
+the aux term until the next scheduled generation. The original plan claimed "exact resume recovery", which no
+design gives without serializing the buffer into <code>HostContinuation</code> (a schema change). The revised plan
+states the approximation and tests that resume neither crashes nor shifts the generation schedule. If bitwise
+resume matters here, that is the irreversible choice to make.</li>
+<li><strong><code>turn_horizon=2</code> and <code>min_q_gain=0.02</code> ship as unmeasured defaults</strong>, at the
+Task's direction. A local MLX pre-gate of the two-turn teacher on 32 deals would cost $0 and about the time of the
+original Stage 0. Not in this Task's scope as written.</li>
+</ol>
+
+<h2>Notes (speculative, no action)</h2>
+<ul>
+<li>The roster posterior is an <code>ExactDeckDensity</code> in the vocabulary of <code>manabot/belief</code>. It
+stays native for throughput. Exposing it as a <code>DeckBelief</code> for evaluation-time closed search is a
+separate outcome.</li>
+<li>With an override rate near 7%, gating discards the labels from most searched roots. Search cost per retained
+label rises about tenfold. The cadence clock in finding 4 is what keeps that affordable.</li>
+<li><code>AnchorTarget</code>'s docstring says "unsearched"; gated searched roots join it in the synchronous path.</li>
+</ul>
