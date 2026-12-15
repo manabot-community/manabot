@@ -797,3 +797,26 @@ fn coarse_filter_admits_cast_graveyard_and_state_triggers() {
         EventKinds::NONE
     );
 }
+
+#[test]
+fn turning_up_an_ordinary_manifest_skips_trigger_matching() {
+    let (mut game, ..) = target_authority_tests::fixture();
+    let player = PlayerId(0);
+    let card = game
+        .state
+        .zones
+        .zone_objects(ZoneType::Library, player)
+        .iter()
+        .copied()
+        .find(|&id| game.state[id].name == "Gray Ogre")
+        .unwrap();
+    let object = game.manifest(card, player);
+    let permanent = game.state.permanent_of(object).unwrap();
+    game.process_game_events();
+    assert!(game.turn_permanent_face_up(permanent));
+    assert!(!game.turn_permanent_face_up(permanent));
+    // Debug builds also consult the full index to validate this negative.
+    assert!(!game.may_watch(EventKinds::of(EventKind::PermanentTurnedFaceUp)));
+    game.process_game_events();
+    assert!(game.state.pending_triggers.is_empty());
+}
