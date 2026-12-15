@@ -121,7 +121,11 @@ fn nemesis_targetable_by_own_bolt(choice: usize) -> bool {
     resolve_top(&mut s);
     choose_mode(&mut s, choice);
     let nemesis = s.battlefield_permanents_named(0, "True-Name Nemesis")[0];
-    assert_eq!(observed(&s, nemesis).protection_from, ["player"]);
+    let chosen = s.game().state.players[choice].id.0;
+    assert_eq!(
+        observed(&s, nemesis).protection_from,
+        [format!("player {chosen}")]
+    );
     cast(&mut s, "Lightning Bolt");
     offered_targets(&s).contains(&Target::Permanent(nemesis))
 }

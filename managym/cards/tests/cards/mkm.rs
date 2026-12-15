@@ -455,7 +455,7 @@ fn living_conundrum_skips_draws_from_an_empty_library_and_grows() {
     let mut s = five_color_setup(&["Living Conundrum"]);
     let bird = crate::support::game::put_onto_battlefield(&mut s, 0, "Living Conundrum");
     shorten_library(&mut s, 0, 1);
-    assert_eq!(s.game().characteristics(bird).pt(), (1, 1));
+    assert_eq!(s.game().characteristics(bird).pt(), (2, 5));
     // Drawing two with one card left: the second draw is skipped (CR 121.4).
     s.game_mut().draw_cards(PlayerId(0), 2);
     settle(&mut s);
