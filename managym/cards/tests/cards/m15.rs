@@ -79,3 +79,27 @@ fn ensoul_artifact_makes_an_artifact_a_five_five_creature() {
     assert!(view.types.is_artifact() && view.types.is_creature());
     assert_eq!(view.pt(), (5, 5));
 }
+
+/// Ensoul Artifact sets base 5/5 (overwriting an existing creature's base size),
+/// while counters apply on top no matter when they arrived (CR 613.4b-c).
+#[test]
+fn ensoul_artifact_overwrites_base_size_and_keeps_counters() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup, move_to_hand, set_counters},
+        play::{cast_card, settle, spend_colorless},
+    };
+    use managym::state::{permanent::CounterKind, target::Target};
+
+    let mut s = five_color_setup(&["Ensoul Artifact", "Walking Ballista"]);
+    let ballista = enter_battlefield(&mut s, "Walking Ballista");
+    set_counters(&mut s, ballista, CounterKind::PlusOnePlusOne, 1);
+    assert_eq!(s.game().characteristics(ballista).pt(), (1, 1));
+    let spell = move_to_hand(&mut s, "Ensoul Artifact");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(ballista)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ballista).pt(), (6, 6));
+    set_counters(&mut s, ballista, CounterKind::PlusOnePlusOne, 2);
+    assert_eq!(s.game().characteristics(ballista).pt(), (7, 7));
+}

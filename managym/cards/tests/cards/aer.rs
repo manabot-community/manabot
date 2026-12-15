@@ -992,3 +992,26 @@ fn tezzerets_touch_returns_the_enchanted_artifact_to_its_owners_hand() {
     resolve_everything(&mut s);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
 }
+
+/// An artifact creature enchanted by Tezzeret's Touch becomes 5/5 instead of
+/// its normal size (CR 613.4b); counters still apply on top.
+#[test]
+fn tezzerets_touch_overwrites_an_artifact_creatures_base_size() {
+    use crate::support::{
+        game::{enter_battlefield, move_to_hand},
+        play::{cast_card, resolve_everything, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&["Tezzeret's Touch", "Walking Ballista"]);
+    let ballista = enter_battlefield(&mut s, "Walking Ballista");
+    set_counters(&mut s, ballista, CounterKind::PlusOnePlusOne, 1);
+    assert_eq!(s.game().characteristics(ballista).pt(), (1, 1));
+    let spell = move_to_hand(&mut s, "Tezzeret's Touch");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(ballista)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(s.game().characteristics(ballista).pt(), (6, 6));
+    set_counters(&mut s, ballista, CounterKind::PlusOnePlusOne, 3);
+    assert_eq!(s.game().characteristics(ballista).pt(), (8, 8));
+}
