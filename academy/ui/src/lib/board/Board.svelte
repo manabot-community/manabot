@@ -98,7 +98,7 @@
   import Strip from './Strip.svelte';
   import type { DecisionMark } from '$lib/analysis';
   import { decidesBy, shortName } from '$lib/opponent-name';
-  import { CARD_RATIO, fieldItems, footprint, handFan, handStrip, inspectableCards, NO_VISIBLE_ZONE_CARDS, openZoneCards, pileShapes, NO_RIBBON_OVERRIDES, possessive, ribbonIsOut, splitHalf, toggleRibbon, boardView, type HalfSplit, type HandItem, type PermanentItem, type PlacedOffer, type RibbonOverrides, type RowLimits, type SideView, type StackItem, type TrayItem, type ListedZone, type ZoneSelection } from './view';
+  import { CARD_RATIO, fieldItems, footprint, handFan, handStrip, inspectableCards, NO_VISIBLE_ZONE_CARDS, openZoneCards, outsideCards, pileShapes, NO_RIBBON_OVERRIDES, possessive, ribbonIsOut, splitHalf, toggleRibbon, boardView, type HalfSplit, type HandItem, type PermanentItem, type PlacedOffer, type RibbonOverrides, type RowLimits, type SideView, type StackItem, type TrayItem, type ListedZone, type ZoneSelection } from './view';
 
   interface Props {
     frame: ExperienceFrame;
@@ -186,8 +186,8 @@
     shownMoves?: ReadonlySet<string>;
     /** What the shown position is, when the caller knows (a recording): "After Heuristic's move". */
     heading?: string | null;
-    /** Under the board: a recording's transport. */
-    bottom?: Snippet;
+    /** Under the board: a recording's transport, optionally receiving an inline walk bar when compact. */
+    bottom?: Snippet<[Snippet | undefined]>;
     /** The game's decisions: drawn under the board while open, its toggle in the stop bar's row. */
     strip?: StripLine;
     notices?: Snippet;
@@ -1181,9 +1181,8 @@
   const trayShown = $derived(view.tray.length > 0 && !finished && !arrangeGroup && !partitionGroup && activeCursor === null);
   const partitionShown = $derived(partitionGroup !== null && !finished && activeCursor === null);
   const arrangeShown = $derived(arrangeGroup !== null && activeArrangeDraft !== null && !finished && activeCursor === null);
-  // What the tray or grouped panel on screen offers beyond the drawn board; a board with no panel offers nothing.
   const offered = $derived(offeredCards(
-    trayShown ? view.tray : [],
+    outsideCards(board, trayShown),
     arrangeShown && arrangeGroup ? arrangeGroup.items : partitionShown && partitionGroup ? partitionGroup.items : [],
   ));
   const permanents = $derived(new Map([...boardProjection.agent.battlefield, ...boardProjection.opponent.battlefield].map(permanent => [permanent.id, permanent])));
@@ -1229,6 +1228,13 @@
     if (!item.card) { show(element && item.candidate ? { kind: 'offered', id: item.candidate.candidate_id } : null, element); return; }
     point(element ? [item.placed] : null);
     show(element ? { kind: 'card', id: item.card.id } : null, element);
+  }
+  function onCompanion({ companion }: SideView, element: HTMLElement): void {
+    if (companion) activate(companion.name, companion.offers, element);
+  }
+  function previewCompanion({ companion }: SideView, element: HTMLElement | null): void {
+    point(element && companion ? companion.offers : null);
+    show(element && companion?.candidate ? { kind: 'offered', id: companion.candidate.candidate_id } : null, element);
   }
   function onStack(item: StackItem, element: HTMLElement): void {
     activate(item.entry.label, item.offers, element);
@@ -1716,7 +1722,7 @@
 <div class="game" class:dragging class:with-sidebar={sidebarOpen} data-testid="game" data-action-space={frame.action_space} data-live={live} data-thinking={thinking !== null}
   data-turn={turnNumber} data-step={turnStep} data-turn-owner={yourTurn ? 'you' : 'opponent'} style:--plate={`${PLATE_WIDTH}px`} bind:this={root}>
   <header class="topbar chrome-bar">
-    <a href="/games" class="brand" aria-label="Academy · Games">Academy</a>
+    <a href="/games" class="brand" aria-label="Manabot Academy · Games">Manabot Academy</a>
     <p class="matchup type-caption" data-testid="deck-names">
       <span class="text-ink">{you.name}</span>{#if you.deck}<span class="text-ink-3">{' · '}{you.deck}</span>{/if}
       <span class="text-ink-3">{' vs '}</span>
@@ -1798,7 +1804,8 @@
     <section use:region={{ across: connection !== null }} class="half opponent" aria-label={`${possessive(said)} battlefield`}>
       <Plate player={boardProjection.opponent} definitionNames={boardProjection.definition_names} drop={snapped?.kind === 'player' && snapped.index === boardProjection.opponent.player_index} name={said} caption={[decidesBy(opponent.name), opponent.deck].filter(Boolean).join(' · ') || null} offers={board.opponent.offers} {live} damage={damage.players.get(boardProjection.opponent.player_index) ?? 0}
         stopLifeDelta={stopDeltas.players.get(boardProjection.opponent.player_index) ?? 0}
-        choosing={opponentChoosing} handToggle={handToggle('opponent', topSide)} pointed={pointedPlayerIndex === boardProjection.opponent.player_index} compact={halfHeight < PLATE_COMPACT} side="opponent" onactivate={element => activate(said, board.opponent.offers, element)} onzone={(zone, element) => openZone(boardProjection.opponent.player_index, zone, element)}
+        choosing={opponentChoosing} handToggle={handToggle('opponent', topSide)} pointed={pointedPlayerIndex === boardProjection.opponent.player_index} compact={halfHeight < PLATE_COMPACT} side="opponent" onactivate={element => activate(said, board.opponent.offers, element)}
+        companion={board.opponent.companion} oncompanion={element => onCompanion(board.opponent, element)} oncompanionpreview={element => previewCompanion(board.opponent, element)} onzone={(zone, element) => openZone(boardProjection.opponent.player_index, zone, element)}
         ondeck={() => { oppDeckOpen = !oppDeckOpen; }} deckOpen={oppDeckOpen} />
       <div class="rows" class:selectable={canMarquee} bind:clientWidth={theirRows.width} bind:clientHeight={theirRows.height} style:grid-template-rows={rowsStyle(theirSplit, theirRows, false)}>
         <div class="row support"><Field piles={board.opponent.support} label={`${possessive(said)} lands and other permanents`} limits={SUPPORT} {live} asked={boardAsked} draft={draftMarks} sources={fieldSources} {connectTargets} drop={dropPermanents} {touched} beat={activeSubjects} damage={damage.objects} stopDeltas={stopDeltas.objects} planned={payPlanned?.sources ?? null} {unpiled} {targeted} toward="down" names={boardNames} onactivate={onPermanent} onpreview={previewPermanent} /></div>
@@ -1809,7 +1816,8 @@
       <Plate player={boardProjection.agent} definitionNames={boardProjection.definition_names} drop={snapped?.kind === 'player' && snapped.index === boardProjection.agent.player_index} name={you.name} caption={you.deck} offers={board.you.offers} {live} damage={damage.players.get(boardProjection.agent.player_index) ?? 0}
         stopLifeDelta={stopDeltas.players.get(boardProjection.agent.player_index) ?? 0}
         choosing={choosingSeat !== null && choosingSeat === boardProjection.agent.player_index} handToggle={handToggle('you', board.you)}
-        pointed={pointedPlayerIndex === boardProjection.agent.player_index}
+        pointed={pointedPlayerIndex === boardProjection.agent.player_index} compact={halfHeight < PLATE_COMPACT}
+        companion={board.you.companion} oncompanion={element => onCompanion(board.you, element)} oncompanionpreview={element => previewCompanion(board.you, element)}
         side="you" onactivate={element => activate(you.name, board.you.offers, element)} onzone={(zone, element) => openZone(boardProjection.agent.player_index, zone, element)}
         ondeck={selfTracker ? () => { myDeckOpen = !myDeckOpen; } : undefined} deckOpen={myDeckOpen} />
       <div class="rows" class:selectable={canMarquee} bind:clientWidth={yourRows.width} bind:clientHeight={yourRows.height} style:grid-template-rows={rowsStyle(yourSplit, yourRows, true)}>
@@ -2002,7 +2010,7 @@
       {#if item.name}
         <div class="tray-card" style:width={`${trayCard}px`}>
           <span class="type-caption tray-caption" title={offerText(item.placed.offer)}><ManaText text={offerText(item.placed.offer)} size={12} /></span>
-          <BoardCard name={item.name} width={trayCard} offered={item.card} offers={[item.placed]} {live}
+          <BoardCard name={item.name} width={trayCard} offered={item.card ?? item.candidate} offers={[item.placed]} {live}
             onactivate={() => act(item.placed)}
             onpreview={element => previewTray(item, element)} />
         </div>
@@ -2128,73 +2136,80 @@
       <span aria-hidden="true">{strip!.open ? '▾' : '▸'}</span> Decisions · {strip!.marks.filter(mark => mark.decision).length}
     </button>
   {/snippet}
+  {#snippet walkBar(inline: boolean)}
+    <div class="walk-bar" class:inline data-testid="walk-bar" data-walking={isWalking} data-cursor={cursor ?? undefined}>
+      <div class="walk-row">
+        <!-- svelte-ignore a11y_no_static_element_interactions (resting the pointer on the caption holds the walk) -->
+        <div class="walk-caption" data-testid="walk-caption" data-walking={isWalking} data-holding={isWalking && captionHovered}
+          aria-live="polite" title={active.caption || undefined}
+          onmouseenter={() => { captionHovered = true; replayWalk?.onhold?.(true); }}
+          onmouseleave={() => { captionHovered = false; replayWalk?.onhold?.(combatTableHovered); }}>
+          {#if cursor !== null}
+            <span class="walk-text">{active.caption}</span>
+            {#if boardNotice}
+              <span class="walk-note" data-testid={boardNotice.testid}> · {boardNotice.text}</span>
+            {/if}
+          {:else if replayWalk}
+            <span class="walk-idle">{replayWalk.idleText ?? `Turn ${turnNumber}`}</span>
+          {:else}
+            <span class="walk-idle">Turn {scrubber.turn ?? turnNumber} · {scrubber.stops.length} {scrubber.stops.length === 1 ? 'stop' : 'stops'}</span>
+          {/if}
+        </div>
+        <div class="walk-actions type-caption">
+          {#if cursor !== null}
+            {#if activeStopIndex >= 0}
+              <span class="walk-count" data-testid="walk-count">{activeStopIndex + 1} of {walkStopsShown.length}{#if isWalking && (captionHovered || combatTableHovered)}{' · holding'}{/if}</span>
+            {/if}
+            {#if !replayWalk?.walking}
+              <button type="button" class="walk-btn" data-testid="walk-now" onclick={clearActiveCursor}>Now <kbd>Esc</kbd></button>
+            {/if}
+          {/if}
+          {#if replayWalk}
+            {#if replayWalk.onreplay && walkStopsShown.length > 0}
+              <button type="button" class="walk-btn" data-testid="walk-replay" onclick={replayWalk.onreplay}>Replay move</button>
+            {/if}
+          {:else if scrubber.stops.length > 0}
+            <button type="button" class="walk-btn" data-testid="walk-replay" onclick={replayTurn}>Replay turn</button>
+          {/if}
+          {#if onwalkpace}
+            <span class="walk-pace" role="group" aria-label="Move pace" data-testid="walk-pace">
+              <button type="button" class="pace-btn" class:on={walkPace === 'study'} aria-pressed={walkPace === 'study'} data-pace="study" title="1.4 seconds per stop" onclick={() => onwalkpace('study')}>1.4s</button>
+              <button type="button" class="pace-btn" class:on={walkPace === 'quick'} aria-pressed={walkPace === 'quick'} data-pace="quick" title="0.7 seconds per stop" onclick={() => onwalkpace('quick')}>Quick</button>
+              <button type="button" class="pace-btn" class:on={walkPace === 'off'} aria-pressed={walkPace === 'off'} data-pace="off" title="Do not auto-walk stops" onclick={() => onwalkpace('off')}>Off</button>
+            </span>
+          {/if}
+        </div>
+      </div>
+      <div class="walk-scrubber" data-testid="walk-scrubber" role="group" aria-label={`Turn ${scrubber.turn ?? turnNumber} stops`}>
+        {#each walkStopsShown as stop, idx (stop.seq)}
+          {@const isActive = idx === activeStopIndex}
+          <button type="button" class="walk-tick" class:move={stop.moveStart} class:yours={stop.yoursOnly} class:active={isActive}
+            class:passed={activeStopIndex >= 0 && idx < activeStopIndex}
+            data-testid="walk-tick" data-stop-seq={stop.seq} data-move-start={stop.moveStart ? 'true' : undefined}
+            aria-pressed={isActive}
+            aria-label={`Stop ${idx + 1} of ${walkStopsShown.length}: ${stop.caption}`}
+            title={stop.caption}
+            onclick={() => (replayWalk ? replayWalk.onselect(stop.seq) : setCursor(stop.seq, 'stop'))}>
+            <span class="tick-bar" aria-hidden="true"></span>
+          </button>
+        {/each}
+      </div>
+    </div>
+  {/snippet}
+  {#snippet walkInline()}
+    {@render walkBar(true)}
+  {/snippet}
   {#if showWalkBar || bottom || strip?.open}
+    {@const inlineWalk = Boolean(showWalkBar && replayWalk && bottom && strip?.open)}
     <div class="bottom">
       {#if strip?.open}
         <!-- Under the board, in its own row: it never lies over a hand or the battlefield. -->
         <Strip marks={strip.marks} selected={strip.selected} onjump={strip.onjump} note={strip.note} scale={strip.scale} compact={!tucked} onclose={strip.ontoggle} />
       {/if}
-      {#if showWalkBar}
-        <div class="walk-bar" data-testid="walk-bar" data-walking={isWalking} data-cursor={cursor ?? undefined}>
-          <div class="walk-row">
-            <!-- svelte-ignore a11y_no_static_element_interactions (resting the pointer on the caption holds the walk) -->
-            <div class="walk-caption" data-testid="walk-caption" data-walking={isWalking} data-holding={isWalking && captionHovered}
-              aria-live="polite" title={active.caption || undefined}
-              onmouseenter={() => { captionHovered = true; replayWalk?.onhold?.(true); }}
-              onmouseleave={() => { captionHovered = false; replayWalk?.onhold?.(combatTableHovered); }}>
-              {#if cursor !== null}
-                <span class="walk-text">{active.caption}</span>
-                {#if boardNotice}
-                  <span class="walk-note" data-testid={boardNotice.testid}> · {boardNotice.text}</span>
-                {/if}
-              {:else if replayWalk}
-                <span class="walk-idle">{replayWalk.idleText ?? `Turn ${turnNumber}`}</span>
-              {:else}
-                <span class="walk-idle">Turn {scrubber.turn ?? turnNumber} · {scrubber.stops.length} {scrubber.stops.length === 1 ? 'stop' : 'stops'}</span>
-              {/if}
-            </div>
-            <div class="walk-actions type-caption">
-              {#if cursor !== null}
-                {#if activeStopIndex >= 0}
-                  <span class="walk-count" data-testid="walk-count">{activeStopIndex + 1} of {walkStopsShown.length}{#if isWalking && (captionHovered || combatTableHovered)}{' · holding'}{/if}</span>
-                {/if}
-                {#if !replayWalk?.walking}
-                  <button type="button" class="walk-btn" data-testid="walk-now" onclick={clearActiveCursor}>Now <kbd>Esc</kbd></button>
-                {/if}
-              {/if}
-              {#if replayWalk}
-                {#if replayWalk.onreplay && walkStopsShown.length > 0}
-                  <button type="button" class="walk-btn" data-testid="walk-replay" onclick={replayWalk.onreplay}>Replay move</button>
-                {/if}
-              {:else if scrubber.stops.length > 0}
-                <button type="button" class="walk-btn" data-testid="walk-replay" onclick={replayTurn}>Replay turn</button>
-              {/if}
-              {#if onwalkpace}
-                <span class="walk-pace" role="group" aria-label="Move pace" data-testid="walk-pace">
-                  <button type="button" class="pace-btn" class:on={walkPace === 'study'} aria-pressed={walkPace === 'study'} data-pace="study" title="1.4 seconds per stop" onclick={() => onwalkpace('study')}>1.4s</button>
-                  <button type="button" class="pace-btn" class:on={walkPace === 'quick'} aria-pressed={walkPace === 'quick'} data-pace="quick" title="0.7 seconds per stop" onclick={() => onwalkpace('quick')}>Quick</button>
-                  <button type="button" class="pace-btn" class:on={walkPace === 'off'} aria-pressed={walkPace === 'off'} data-pace="off" title="Do not auto-walk stops" onclick={() => onwalkpace('off')}>Off</button>
-                </span>
-              {/if}
-            </div>
-          </div>
-          <div class="walk-scrubber" data-testid="walk-scrubber" role="group" aria-label={`Turn ${scrubber.turn ?? turnNumber} stops`}>
-            {#each walkStopsShown as stop, idx (stop.seq)}
-              {@const isActive = idx === activeStopIndex}
-              <button type="button" class="walk-tick" class:move={stop.moveStart} class:yours={stop.yoursOnly} class:active={isActive}
-                class:passed={activeStopIndex >= 0 && idx < activeStopIndex}
-                data-testid="walk-tick" data-stop-seq={stop.seq} data-move-start={stop.moveStart ? 'true' : undefined}
-                aria-pressed={isActive}
-                aria-label={`Stop ${idx + 1} of ${walkStopsShown.length}: ${stop.caption}`}
-                title={stop.caption}
-                onclick={() => (replayWalk ? replayWalk.onselect(stop.seq) : setCursor(stop.seq, 'stop'))}>
-                <span class="tick-bar" aria-hidden="true"></span>
-              </button>
-            {/each}
-          </div>
-        </div>
+      {#if showWalkBar && !inlineWalk}
+        {@render walkBar(false)}
       {/if}
-      {@render bottom?.()}
+      {@render bottom?.(inlineWalk ? walkInline : undefined)}
     </div>
   {/if}
   <nav class="stops-slot" aria-label={`Turn ${turnNumber}, ${yourTurn ? 'yours' : "opponent's"}: steps and stops`}>
@@ -2454,6 +2469,15 @@
     height: 54px; display: grid; grid-template-rows: 22px 22px; align-content: center; gap: 2px;
     padding: 4px 14px;
   }
+  .walk-bar.inline {
+    height: 28px; width: 100%; min-width: 0; display: flex; align-items: center; gap: 8px;
+    padding: 0 6px;
+  }
+  .walk-bar.inline .walk-row { flex: 1 1 auto; min-width: 0; gap: 8px; }
+  .walk-bar.inline .walk-scrubber { flex: 0 1 72px; height: 18px; }
+  .walk-bar.inline .walk-scrubber:empty { display: none; }
+  .walk-bar.inline .walk-tick { height: 16px; min-width: 6px; }
+  .walk-bar.inline .walk-btn { display: none; }
   .walk-bar + :global(.transport) { border-top: 1px solid var(--border); }
   .walk-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
   .walk-caption {

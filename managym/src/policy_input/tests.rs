@@ -77,13 +77,14 @@ fn priority_fixture_with_decklists(names: &[&str], decklists: DecklistMode) -> G
     game
 }
 
-fn step_offer(game: &mut Game, matches: impl Fn(&Action) -> bool) {
+fn step_offer(game: &mut Game, matches: impl Fn(&Action) -> bool) -> usize {
     let actions = &game.action_space().unwrap().actions;
     let slot = actions
         .iter()
         .position(matches)
         .unwrap_or_else(|| panic!("expected offer in {actions:?}"));
     game.step(slot).unwrap();
+    slot
 }
 
 fn hand_card(game: &mut Game, player: PlayerId, name: &str) -> ObjectId {
@@ -5906,14 +5907,7 @@ fn input_project_for_player_matches_chooser_and_hides_opponent_hand() {
         .unwrap()
         .0;
     let gray_ogre = game.state[other_card].definition_id.catalog_id().unwrap().0;
-    let hand_defs: Vec<_> = paused
-        .nodes
-        .iter()
-        .filter_map(|node| match &node.data {
-            NodeData::Object(obj) if obj.zone == ZoneType::Hand as i32 + 1 => node.definition,
-            _ => None,
-        })
-        .collect();
+    let hand_defs = zone_definitions(&paused, ZoneType::Hand);
     assert!(hand_defs.contains(&gray_ogre));
     assert!(!hand_defs.contains(&hill_giant));
     assert!(project_for_player(&game, PlayerId(99), 64, false).is_err());
@@ -7041,6 +7035,437 @@ fn turned_face_up_trigger_is_admitted_in_both_layouts() {
             &mut game,
             |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == chosen),
         );
+    }
+}
+
+fn response_fixture(names: &[&str]) -> Game {
+    let mut game = priority_fixture(names);
+    game.skip_trivial = true;
+    game.mana_floats = [crate::state::player::ManaFloats::All; 2];
+    for player in [PlayerId(0), PlayerId(1)] {
+        game.scenario_force_battlefield(player, "Mountain", true)
+            .unwrap();
+    }
+    game
+}
+
+fn pass_priority(action: &Action) -> bool {
+    matches!(action, Action::PassPriority { .. })
+}
+
+fn cast_creature(game: &mut Game, card: ObjectId) -> ObjectId {
+    let physical = game.state.card_id(card).unwrap();
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == card),
+    );
+    for _ in 0..2 {
+        step_offer(game, pass_priority);
+    }
+    let source = game.state.object_of(physical);
+    assert_eq!(
+        game.state.zones.zone_of(source),
+        Some(ZoneType::Battlefield)
+    );
+    source
+}
+
+fn trigger_sources(game: &Game) -> Vec<ObjectId> {
+    game.state
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            GameEvent::AbilityTriggered { source_object, .. } => *source_object,
+            _ => None,
+        })
+        .collect()
+}
+
+// Replay each native choice through the semantic offer at the same slot.
+fn replay_choice(game: &mut Game, replay: &mut Game, choose: impl Fn(&Action) -> bool) {
+    use crate::{decision::Command, search_state::witness};
+    let frame = checked_frame(game);
+    let slot = step_offer(game, choose);
+    let command = Command {
+        command_id: format!("choice-{}", frame.revision),
+        expected_revision: frame.revision,
+        offer_id: frame.offers[slot].id.0,
+        object_preconditions: vec![],
+    };
+    game.take_observation_events();
+    replay.execute_semantic_command(&command).unwrap();
+    assert!(witness(game) == witness(replay), "offer {slot}");
+}
+
+fn checked_frame(game: &Game) -> crate::decision::DecisionFrame {
+    let space = game.action_space().unwrap();
+    let chooser = space.player.unwrap();
+    let frame = game.semantic_decision_frame().unwrap();
+    assert_eq!(frame.actor as usize, chooser.0);
+    assert_eq!(frame.offers.len(), space.actions.len());
+    for (slot, action) in space.actions.iter().enumerate() {
+        let offer = &frame.offers[slot];
+        assert_eq!(offer.id.0 as usize, slot);
+        if let Some(label) = game.action_description(action) {
+            assert_eq!(offer.label, label);
+        }
+    }
+    frame
+}
+
+fn check_views(game: &Game, check: impl Fn(&PolicyInput)) {
+    let frame = checked_frame(game);
+    let chooser = game.action_space().unwrap().player.unwrap();
+    for card_frames in [false, true] {
+        let input = admitted_input(game, card_frames);
+        assert_eq!(input.viewer, chooser);
+        assert!(offers(&input)
+            .map(|edge| edge.offered.unwrap())
+            .eq(0..frame.offers.len()));
+        let other = project_for_player(game, game.next_player(chooser), usize::MAX, card_frames)
+            .unwrap()
+            .admit()
+            .unwrap();
+        assert_eq!(offers(&other).count(), 0);
+        assert!(other.action_metadata.is_empty());
+        for view in [&input, &other] {
+            assert!(zone_definitions(view, ZoneType::Library).is_empty());
+            check(view);
+        }
+    }
+}
+
+fn zone_definitions(input: &PolicyInput, zone: ZoneType) -> Vec<u32> {
+    input
+        .nodes
+        .iter()
+        .filter_map(|node| match &node.data {
+            NodeData::Object(obj) if obj.zone == zone as i32 + 1 => node.definition,
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn crucible_eternal_witness_entry_targeting_suppression_and_policy_input() {
+    use crate::agent::action::ActionSpaceKind;
+    let (owner, opponent) = (PlayerId(0), PlayerId(1));
+    let mut root = response_fixture(&[
+        "Mountain",
+        "Eternal Witness",
+        "Hushwing Gryff",
+        "Marionette Apprentice",
+        "Lightning Bolt",
+        "Gray Ogre",
+        "Giant Growth",
+        "Hill Giant",
+    ]);
+    let apprentice = root
+        .scenario_force_battlefield(owner, "Marionette Apprentice", true)
+        .unwrap();
+    let [growth, ogre] = ["Giant Growth", "Gray Ogre"].map(|name| {
+        let card = hand_card(&mut root, owner, name);
+        root.move_object(card, ZoneType::Graveyard)
+    });
+    let illegal = hand_card(&mut root, opponent, "Gray Ogre");
+    root.move_object(illegal, ZoneType::Graveyard);
+    let witness_card = hand_card(&mut root, owner, "Eternal Witness");
+    let bolt = hand_card(&mut root, owner, "Lightning Bolt");
+    let giant = hand_card(&mut root, opponent, "Hill Giant");
+    *root.state.mana_pool_mut(owner) = Mana::parse("1GG").into();
+    let definition = |id: ObjectId| root.state[id].definition_id.catalog_id().unwrap().0;
+    let private = [definition(bolt), definition(giant)];
+    let witness_def = Some(definition(witness_card));
+    for suppressed in [true, false] {
+        let mut game = root.clone();
+        if suppressed {
+            game.scenario_force_battlefield(opponent, "Hushwing Gryff", true)
+                .unwrap();
+        }
+        let source = cast_creature(&mut game, witness_card);
+        let space = game.action_space().unwrap();
+        assert_eq!(space.player, Some(owner));
+        check_views(&game, |input| {
+            assert_eq!(
+                zone_definitions(input, ZoneType::Hand),
+                [private[input.viewer.0]]
+            );
+            if suppressed {
+                assert!(!input
+                    .nodes
+                    .iter()
+                    .any(|n| matches!(n.data, NodeData::Effect(_)) && n.definition == witness_def));
+                return;
+            }
+            if input.viewer != owner {
+                return;
+            }
+            let holder = input.ask.holder;
+            assert_eq!(input.nodes[holder].definition, witness_def);
+            assert!(input.edges.iter().any(|e| e.source == holder
+                && e.kind == EdgeKind::Source.word()
+                && input.nodes[e.target].definition == witness_def));
+            for (edge, action) in offers(input).zip(&space.actions) {
+                let Action::ChooseTarget {
+                    target: Target::GraveyardCard(id),
+                    ..
+                } = action
+                else {
+                    panic!("expected graveyard target")
+                };
+                let node = &input.nodes[edge.target];
+                assert_eq!(node.definition, Some(definition(*id)));
+                assert!(
+                    matches!(&node.data, NodeData::Object(o) if o.zone == ZoneType::Graveyard as i32 + 1 && o.viewer_owns == 1)
+                );
+            }
+        });
+        // CR 603.2g suppresses entry, but the death still triggers (603.10a).
+        if suppressed {
+            assert_eq!(space.kind, ActionSpaceKind::Priority);
+            assert!(game.state.stack_objects.is_empty());
+            assert!(trigger_sources(&game).is_empty());
+            for id in [growth, ogre] {
+                assert_eq!(game.state.zones.zone_of(id), Some(ZoneType::Graveyard));
+            }
+            let permanent = game.state.permanent_of(source).unwrap();
+            *game.state.mana_pool_mut(owner) = Mana::parse("R").into();
+            game.scenario_refresh_priority().unwrap();
+            let mut replay = game.clone();
+            replay_choice(
+                &mut game,
+                &mut replay,
+                |a| matches!(a, Action::CastSpell { object, .. } if *object == bolt),
+            );
+            replay_choice(
+                &mut game,
+                &mut replay,
+                |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == permanent),
+            );
+            for _ in 0..4 {
+                replay_choice(&mut game, &mut replay, pass_priority);
+            }
+            assert_eq!(
+                trigger_sources(&game),
+                [game.permanent_object(apprentice).unwrap()]
+            );
+            assert_eq!(game.state.players[1].life, 19);
+            continue;
+        }
+        // CR 603.3d requires a target before the optional return is decided.
+        assert_eq!(space.kind, ActionSpaceKind::ChooseTarget);
+        assert_eq!(space.actions.len(), 2);
+        for (target, mode) in [(growth, 0), (ogre, 0), (growth, 1)] {
+            let (mut branch, mut replay) = (game.clone(), game.clone());
+            replay_choice(
+                &mut branch,
+                &mut replay,
+                |a| matches!(a, Action::ChooseTarget { target: Target::GraveyardCard(id), .. } if *id == target),
+            );
+            assert_eq!(trigger_sources(&branch), [source]);
+            for _ in 0..2 {
+                replay_choice(&mut branch, &mut replay, pass_priority);
+            }
+            replay_choice(
+                &mut branch,
+                &mut replay,
+                |a| matches!(a, Action::ChooseMode { mode: m, .. } if *m == mode),
+            );
+            let returned = (mode == 0).then(|| definition(target));
+            for id in [growth, ogre] {
+                assert_eq!(
+                    branch.state.zones.zone_of(id) == Some(ZoneType::Graveyard),
+                    id != target || mode == 1
+                );
+            }
+            for viewer in [owner, opponent] {
+                let obs = Observation::for_player(&branch, viewer);
+                assert_eq!(
+                    obs.agent_cards
+                        .iter()
+                        .filter(|c| c.zone == ZoneType::Hand)
+                        .count(),
+                    1 + usize::from(viewer == owner && returned.is_some())
+                );
+                if viewer == opponent {
+                    assert!(obs.opponent.known_hand.keys().copied().eq(returned));
+                }
+            }
+            check_views(&branch, |input| {
+                let mut expected = vec![private[input.viewer.0]];
+                expected.extend(returned);
+                let mut hand = zone_definitions(input, ZoneType::Hand);
+                hand.sort();
+                expected.sort();
+                assert_eq!(hand, expected);
+            });
+        }
+    }
+}
+
+#[test]
+fn crucible_siege_rhino_delney_threshold_doorkeeper_thrull_and_policy_input() {
+    use crate::{agent::action::ActionSpaceKind, search_state::witness};
+    let (owner, opponent) = (PlayerId(0), PlayerId(1));
+    let mut root = response_fixture(&[
+        "Mountain",
+        "Delney, Streetwise Lookout",
+        "Alacrian Armory",
+        "Heartless Summoning",
+        "Heartless Summoning",
+        "Siege Rhino",
+        "Doorkeeper Thrull",
+        "Consign to Memory",
+    ]);
+    let delney = root
+        .scenario_force_battlefield(owner, "Delney, Streetwise Lookout", true)
+        .unwrap();
+    // Armory keeps Delney alive through both -1/-1 effects (CR 613.4c).
+    for name in ["Alacrian Armory", "Heartless Summoning"] {
+        root.scenario_force_battlefield(owner, name, true).unwrap();
+    }
+    let rhino = hand_card(&mut root, owner, "Siege Rhino");
+    let consign = hand_card(&mut root, opponent, "Consign to Memory");
+    let rhino_def = root.state[rhino].definition_id.catalog_id().unwrap().0;
+    let consign_def = root.state[consign].definition_id.catalog_id().unwrap().0;
+    *root.state.mana_pool_mut(owner) = Mana::parse("WBG").into();
+    *root.state.mana_pool_mut(opponent) = Mana::parse("U").into();
+    for (power, suppressed, count) in [(3, false, 1), (2, false, 2), (3, true, 0), (2, true, 0)] {
+        let mut game = root.clone();
+        if power == 2 {
+            game.scenario_force_battlefield(owner, "Heartless Summoning", true)
+                .unwrap();
+        }
+        if suppressed {
+            game.scenario_force_battlefield(opponent, "Doorkeeper Thrull", true)
+                .unwrap();
+        }
+        let source = cast_creature(&mut game, rhino);
+        let pt = (power, power + 2);
+        assert_eq!(
+            game.characteristics(game.state.permanent_of(source).unwrap())
+                .pt(),
+            pt
+        );
+        assert_eq!(game.characteristics(delney).pt(), (power - 2, power - 1));
+
+        // CR 603.2d, 603.2g. Only triggers that actually fire can double.
+        if count == 2 {
+            let space = game.action_space().unwrap();
+            assert_eq!(space.kind, ActionSpaceKind::OrderTriggers);
+            assert_eq!(space.player, Some(owner));
+            assert_eq!(space.actions.len(), 2);
+            check_views(&game, |input| {
+                if input.viewer == owner {
+                    let targets: Vec<_> = offers(input).map(|edge| edge.target).collect();
+                    assert_ne!(targets[0], targets[1]);
+                    for node in targets {
+                        assert_eq!(input.nodes[node].definition, Some(rhino_def));
+                        assert!(matches!(input.nodes[node].data, NodeData::Effect(_)));
+                    }
+                }
+            });
+            let mut replay = game.clone();
+            replay_choice(&mut game, &mut replay, |a| {
+                matches!(a, Action::ChooseTrigger { .. })
+            });
+        }
+        assert_eq!(game.action_space().unwrap().kind, ActionSpaceKind::Priority);
+        assert_eq!(trigger_sources(&game), vec![source; count]);
+        assert_eq!(game.state.stack_objects.len(), count);
+        for viewer in [owner, opponent] {
+            let obs = Observation::for_player(&game, viewer);
+            let body = obs
+                .agent_permanents
+                .iter()
+                .chain(&obs.opponent_permanents)
+                .map(|p| &p.characteristics)
+                .find(|c| c.name == "Siege Rhino")
+                .unwrap();
+            assert_eq!((body.power, body.toughness), pt);
+            assert_eq!(obs.stack_objects.len(), count);
+            assert!(obs.opponent.known_hand.is_empty());
+        }
+        check_views(&game, |input| {
+            assert!(zone_definitions(input, ZoneType::Hand)
+                .into_iter()
+                .eq((input.viewer == opponent).then_some(consign_def)));
+            let mut depths = Vec::new();
+            let mut bodies = Vec::new();
+            for node in input
+                .nodes
+                .iter()
+                .filter(|n| n.definition == Some(rhino_def))
+            {
+                match &node.data {
+                    NodeData::Effect(e) => depths.push(e.stack_depth),
+                    NodeData::Object(o) if o.zone == ZoneType::Battlefield as i32 + 1 => {
+                        bodies.push((o.power, o.toughness))
+                    }
+                    _ => {}
+                }
+            }
+            assert_eq!(bodies, [pt]);
+            assert!(depths.into_iter().eq(1..=count as i32));
+        });
+
+        let life = |g: &Game| (g.state.players[0].life, g.state.players[1].life);
+        assert_eq!(life(&game), (20, 20));
+        if count == 0 {
+            continue;
+        }
+        step_offer(&mut game, pass_priority);
+        assert_eq!(game.action_space().unwrap().player, Some(opponent));
+        let (mut passed, mut replay) = (game.clone(), game.clone());
+        for _ in 0..2 * count - 1 {
+            replay_choice(&mut passed, &mut replay, pass_priority);
+        }
+        assert!(passed.state.stack_objects.is_empty());
+        assert_eq!(life(&passed), if count == 2 { (26, 14) } else { (23, 17) });
+        if count != 2 {
+            continue;
+        }
+        let mut countered = game;
+        let mut replay = countered.clone();
+        let stack = &countered.state.stack_objects;
+        let targets = [1, 0].map(|i| Action::ChooseTarget {
+            player: opponent,
+            target: Target::StackAbility(stack[i].id()),
+        });
+        replay_choice(
+            &mut countered,
+            &mut replay,
+            |a| matches!(a, Action::CastSpell { object, .. } if *object == consign),
+        );
+        replay_choice(&mut countered, &mut replay, |a| {
+            matches!(a, Action::ChooseMode { mode: 0, .. })
+        });
+        assert_eq!(
+            countered.action_space().unwrap().actions.as_slice(),
+            targets
+        );
+        // CR 601.2a, 601.2c. Consign is already above both triggers.
+        assert_eq!(countered.state.stack_objects.len(), 3);
+        check_views(&countered, |input| {
+            if input.viewer == opponent {
+                assert_eq!(input.nodes[input.ask.holder].definition, Some(consign_def));
+            }
+            for edge in offers(input) {
+                let slot = edge.offered.unwrap();
+                let NodeData::Effect(effect) = &input.nodes[edge.target].data else {
+                    panic!("expected a stacked trigger");
+                };
+                assert_eq!(effect.stack_depth, slot as i32 + 2);
+            }
+        });
+        replay_choice(&mut countered, &mut replay, |a| a == &targets[1]);
+        for _ in 0..4 {
+            replay_choice(&mut countered, &mut replay, pass_priority);
+        }
+        assert!(countered.state.stack_objects.is_empty());
+        assert_eq!(life(&countered), (23, 17));
+        assert!(witness(&passed) != witness(&countered));
     }
 }
 

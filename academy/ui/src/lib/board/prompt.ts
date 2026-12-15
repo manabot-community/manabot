@@ -13,11 +13,9 @@ import type { PaymentPreview } from '$lib/payment-preview';
 import { payLabel, paymentPlan } from './payment';
 import { stackSubject, type BoardView, type PlacedOffer } from './view';
 
+/** Whether any offer acts on something drawn: a card, a player or a stack row, not a button. */
 function anyCards(view: BoardView): boolean {
-  const permanents = [view.you, view.opponent].flatMap(side => [...side.creatures, ...side.support])
-    .flatMap(pile => pile.items).flatMap(item => [item, ...item.attached]);
-  return [view.you, view.opponent].some(side => side.hand.some(item => item.offers.length)) || permanents.some(item => item.offers.length)
-    || view.stack.some(item => item.offers.length) || view.you.offers.length + view.opponent.offers.length > 0;
+  return view.list.some(placed => placed.anchor.kind !== 'button');
 }
 
 function yourMain(frame: ExperienceFrame): boolean {

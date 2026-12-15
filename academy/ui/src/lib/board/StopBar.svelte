@@ -56,35 +56,40 @@
   }
 </script>
 
-<div class="stopbar" data-testid="stop-bar" data-turn-side={track.active}>
+<div class="stopbar" class:compact={!playing} data-testid="stop-bar" data-turn-side={track.active}>
   <!-- svelte-ignore a11y_interactive_supports_focus (focus is roving: one stop is tabbable) -->
   <div class="steps" role={editable ? 'toolbar' : 'list'} aria-label={editable ? 'Stops: arrow keys move, Space changes' : 'Steps of the turn'}
     bind:this={toolbar} onkeydown={editable ? onkeydown : undefined}>
     <!-- Whose turn it is, in that side's colour; the current step's cell carries the same colour on that side's edge. -->
     <div class="key">
       {#if turn !== undefined}<p class="turn" data-testid={cursorActive ? undefined : 'turn-number'}>Turn {turn} · {track.active === 'my' ? 'yours' : 'theirs'}</p>{/if}
-      <span aria-hidden="true" class:active={track.active === 'opponent'}>▲ Their turn</span>
-      <span aria-hidden="true" class:active={track.active === 'my'}>▼ Your turn</span>
+      {#if playing}
+        <span aria-hidden="true" class:active={track.active === 'opponent'}>▲ Their turn</span>
+        <span aria-hidden="true" class:active={track.active === 'my'}>▼ Your turn</span>
+      {/if}
     </div>
     {#each track.marks as mark, step (mark.key)}
       <div class="cell" class:rule={mark.phaseStart} class:current={mark.current} role={editable ? 'group' : 'listitem'}
         aria-label={mark.label} aria-current={mark.current ? 'step' : undefined}>
-        {#each sides as side, row (side)}
-          {@const state = track.every ? 'every' : mark.state[side]}
-          {@const tip = words(side, mark, state)}
-          {#if editable}
-            <button type="button" class={`stop ${state}`} class:below={row === 1} data-testid={`bar-stop-${side}-${mark.key}`} data-state={state}
-              data-side={side} data-step={mark.key} aria-label={tip} title={tip}
-              tabindex={focusAt.side === row && focusAt.step === step ? 0 : -1}
-              onfocus={() => (focusAt = { side: row, step })} onclick={() => oncycle?.(side, mark.key)}><i aria-hidden="true"></i></button>
-          {:else if playing}
-            <span class={`stop ${state}`} class:below={row === 1} data-testid={`bar-stop-${side}-${mark.key}`} data-state={state} title={tip}>
-              <i aria-hidden="true"></i><span class="sr-only">{state === 'off' ? '' : `, stops on ${SIDE_WORDS[side]}`}</span>
-            </span>
-          {/if}
-          {#if !playing}<span aria-hidden="true"></span>{/if}
-          {#if row === 0}<span class="name" aria-hidden={editable}>{mark.short}</span>{/if}
-        {/each}
+        {#if playing}
+          {#each sides as side, row (side)}
+            {@const state = track.every ? 'every' : mark.state[side]}
+            {@const tip = words(side, mark, state)}
+            {#if editable}
+              <button type="button" class={`stop ${state}`} class:below={row === 1} data-testid={`bar-stop-${side}-${mark.key}`} data-state={state}
+                data-side={side} data-step={mark.key} aria-label={tip} title={tip}
+                tabindex={focusAt.side === row && focusAt.step === step ? 0 : -1}
+                onfocus={() => (focusAt = { side: row, step })} onclick={() => oncycle?.(side, mark.key)}><i aria-hidden="true"></i></button>
+            {:else}
+              <span class={`stop ${state}`} class:below={row === 1} data-testid={`bar-stop-${side}-${mark.key}`} data-state={state} title={tip}>
+                <i aria-hidden="true"></i><span class="sr-only">{state === 'off' ? '' : `, stops on ${SIDE_WORDS[side]}`}</span>
+              </span>
+            {/if}
+            {#if row === 0}<span class="name" aria-hidden={editable}>{mark.short}</span>{/if}
+          {/each}
+        {:else}
+          <span class="name">{mark.short}</span>
+        {/if}
       </div>
     {/each}
   </div>
@@ -110,6 +115,9 @@
      and draws its 12 px marker against the name (1 px away), so at least 8 px
      stays between a marker and the bar's top and bottom edges. */
   .stopbar { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; height: 64px; background: var(--bg-surface); border-top: 1px solid var(--border); }
+  .stopbar.compact { height: 34px; }
+  .stopbar.compact .cell { grid-template-rows: 1fr; align-items: center; }
+  .stopbar.compact .key .turn { color: var(--side-text, var(--text)); }
   .steps { display: grid; grid-template-columns: var(--plate) repeat(9, minmax(0, 1fr)); min-width: 0; }
   .key { display: grid; align-content: center; gap: 4px; padding-left: 14px; font: 14px/20px var(--font-sans); color: var(--text-tertiary); white-space: nowrap; }
   .key .active { color: var(--side-text); font-weight: 600; }

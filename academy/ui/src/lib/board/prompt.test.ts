@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import type { ExperienceFrame } from '$lib/types';
 import { offerChoiceLabel, primaryLabel, promptHint, promptLine } from './prompt';
 import { boardView } from './view';
+import { PASS, companionFrame, takeCompanion } from '../../../tests/companion';
 import Rail from './Rail.svelte';
 
 const PLAYERS = { you: 'You', opponent: 'Heuristic' };
@@ -347,4 +348,14 @@ it('inspects the exact same-name creature reserved to crew', () => {
     expect(body).toContain(phrase);
     expect(body).not.toContain(`data-inspect-permanent="${giant.id === first.id ? second.id : first.id}"`);
   }
+});
+
+describe('a declared companion', () => {
+  it('says there is something to play when taking it is the only action', () => {
+    const frame = companionFrame({ offers: [PASS, takeCompanion(2, 9042)] });
+    const line = promptLine(frame, boardView(frame, PLAYERS));
+    expect(line).not.toMatch(/Nothing to play/);
+    const idle = companionFrame();
+    expect(promptLine(idle, boardView(idle, PLAYERS))).toMatch(/^Nothing to play/);
+  });
 });
