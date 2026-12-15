@@ -4395,7 +4395,7 @@ mod characteristics_tests {
 }
 
 /// The viewer's remaining sideboard and revealed opposing candidates.
-fn visible_sideboard(
+pub(crate) fn visible_sideboard(
     game: &Game,
     viewer: PlayerId,
 ) -> impl Iterator<Item = crate::state::game_object::CardId> + '_ {

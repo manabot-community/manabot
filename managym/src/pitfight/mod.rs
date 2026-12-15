@@ -1,5 +1,7 @@
 //! One closed-decklist Pitfight game. The host supplies seats in play order.
 mod pool;
+mod slots;
+pub use slots::{submitted_slots, Section, Slot};
 
 pub use pool::{pool, PoolCard};
 
@@ -64,6 +66,7 @@ pub struct Upgrade {
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct RevealedUpgrade {
+    pub slot: Slot,
     pub kind: UpgradeKind,
     pub chosen_name: String,
 }
@@ -209,6 +212,7 @@ impl FightResult {
         });
         let mut revealed_upgrades: [Vec<RevealedUpgrade>; 2] = Default::default();
         let catalog = crate::cards::content_pack::default_content_pack();
+        let upgrades = slots::upgrade_slots(game);
         for (seat, id) in game.emblems() {
             let object = &game.state[id];
             let Some(ValueChoice::CardName(name)) = object.emblem_choice() else {
@@ -226,6 +230,7 @@ impl FightResult {
                 continue;
             };
             revealed_upgrades[seat.0].push(RevealedUpgrade {
+                slot: *upgrades.get(&id)?,
                 kind,
                 chosen_name: name.clone(),
             });

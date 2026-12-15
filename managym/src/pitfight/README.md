@@ -106,12 +106,12 @@ ordinary game.
 - **`pitfight::pool()`** iterates the 250 pinned Crucible `PoolCard` entries
   (`oracle_id`, pool name, and face names in printed order) from the single
   canonical `pool.tsv` reader.
-- **`pitfight::submitted_slot(&env, viewer, observed_id)`** maps a visible
-  object's observed ID (`card.id`, `permanent.id`, `stack_object.card.id`, or
-  `sideboard_card.candidate_id`) back to its submitted
+- **`pitfight::submitted_slots(&env, viewer)`** maps visible JSON object
+  IDs (`card.id`, `permanent.id`, `stack_object.card.id`, or
+  `sideboard_card.candidate_id`) to the corresponding
   `pitfight::Slot { seat, section, index }` (`Hand`, `Sideboard`, `Basic`, or
-  `Upgrade`). It returns `Some(slot)` only when `viewer` may currently see that
-  object's identity, and `None` for tokens, copies, hidden opponent cards,
+  `Upgrade`). Sideboard indices follow canonical catalog name order. Other
+  indices follow submission order. The map omits tokens, copies, hidden opponent cards,
   face-down aliases, and an opponent's unrevealed Upgrade.
 
 Turn counts, life totals, and `state_digest()` are read directly from `Env`.
@@ -228,7 +228,7 @@ and round-trip byte-for-byte within the same catalog. Readers that predate the o
   TypeScript package ([`pitfight/README.md`](../../../pitfight/README.md)),
   which wraps `managym::pitfight` with `default-features = false`, Scryfall
   printing UUID resolution, per-viewer `visibleInstances` projection via
-  `pitfight::submitted_slot`, and a self-contained npm/static archive.
+  `pitfight::submitted_slots`, and a self-contained npm/static archive.
 - **Academy** — Pitfight has no Python binding yet. The PyO3
   [setup code](../python/bindings.rs) currently sets `format: None`.
   Bind `pitfight::Fight` and `pitfight::FightResult` there and reuse the
