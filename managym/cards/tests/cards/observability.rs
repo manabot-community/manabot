@@ -2793,6 +2793,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
             quality: managym::state::card::SourceQuality::Everything,
             opponents_only: false,
             spells_only: false,
+            permanents: None,
         },
         StaticAbility::CantBeCountered,
         StaticAbility::CantBeCopied,
