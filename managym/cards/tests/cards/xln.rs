@@ -901,6 +901,85 @@ fn treasure_map_leaving_before_its_ability_resolves_gets_no_landmark_counter() {
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 0);
 }
 
+/// XMage `TreasureCoveTest::test_CanDrawAfterSacrifice`: the transformed
+/// Treasure Cove sacrifices a Treasure to draw a card.
+#[test]
+fn treasure_cove_sacrifices_a_treasure_to_draw_a_card() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::hand,
+        play::{activate, resolve_top, settle},
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Treasure Map", "Forest", "Forest"]);
+    let map = s.force_permanent_on_battlefield(0, "Treasure Map");
+    crate::support::game::set_counters(&mut s, map, CounterKind::Landmark, 2);
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, map, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 3);
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    let before = hand(&s, 0).len();
+    activate(&mut s, map, 0);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 2);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+}
+
+/// Treasure Map ruling: a third landmark counter put there by anything but the
+/// ability's resolution does not transform it; the next resolution then does.
+#[test]
+fn treasure_map_with_an_external_third_counter_waits_for_its_ability() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        inspect::{card_of, counters_of},
+        play::{activate, resolve_top, settle},
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Treasure Map", "Forest"]);
+    let map = s.force_permanent_on_battlefield(0, "Treasure Map");
+    let card = card_of(&s, map);
+    set_counters(&mut s, map, CounterKind::Landmark, 3);
+    settle(&mut s);
+    assert_eq!(s.game().state[card].name, "Treasure Map");
+    assert_eq!(counters_of(&s, map, CounterKind::Landmark), 3);
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, map, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().state[card].name, "Treasure Cove");
+    assert_eq!(counters_of(&s, map, CounterKind::Landmark), 0);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 3);
+}
+
+/// Treasure Map ruling: if it is destroyed with three landmark counters while
+/// its ability is on the stack, the ability still finishes using last-known
+/// information and makes three Treasures without transforming.
+#[test]
+fn treasure_map_destroyed_in_response_with_three_counters_still_makes_treasures() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        inspect::{card_of, zone_of},
+        play::{activate, cast, choose_mode, settle},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+    let mut s = five_color_setup(&["Treasure Map", "Abrade", "Forest"]);
+    let map = s.force_permanent_on_battlefield(0, "Treasure Map");
+    let card = card_of(&s, map);
+    set_counters(&mut s, map, CounterKind::Landmark, 3);
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, map, 0);
+    s.set_player_mana_pool(0, "1R");
+    cast(&mut s, "Abrade");
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::Permanent(map)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 3);
+}
+
 /// Hostage Taker exiles another creature or artifact until it leaves, and
 /// its controller may cast that card with mana of any type.
 #[test]
