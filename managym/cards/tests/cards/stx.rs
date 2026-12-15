@@ -962,7 +962,8 @@ fn foundations_stack_copy_teach_waits_for_the_next_instant_or_sorcery() {
     use managym::state::player::ManaPayment;
     let mut s = five_color_setup(&["Teach by Example", "Gray Ogre", "Lightning Bolt"]);
     s.game_mut().mana_payment[0] = ManaPayment::Auto;
-    cast(&mut s, "Teach by Example");
+    let teach = cast(&mut s, "Teach by Example");
+    let teach_definition = s.game().state[teach].definition_id.0;
     settle(&mut s);
     cast(&mut s, "Gray Ogre");
     settle(&mut s);
@@ -970,6 +971,19 @@ fn foundations_stack_copy_teach_waits_for_the_next_instant_or_sorcery() {
     cast(&mut s, "Lightning Bolt");
     assert!(s.choose_target(Target::Player(PlayerId(1))));
     resolve_top(&mut s);
+    // Only the chooser sees the suspended resolution frame.
+    let resolution = |viewer| {
+        s.game()
+            .continuation_frames(viewer)
+            .into_iter()
+            .find(|frame| frame.kind == 5)
+    };
+    let source = resolution(PlayerId(0))
+        .expect("resolving copy trigger")
+        .source;
+    assert_eq!(source.definition, Some(teach_definition));
+    assert!(source.object.is_none());
+    assert!(resolution(PlayerId(1)).is_none());
     assert!(s.choose_target(Target::Player(PlayerId(0))));
     settle(&mut s);
     assert_eq!((s.life(0), s.life(1)), (17, 17));
