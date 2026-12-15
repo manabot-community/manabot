@@ -41,3 +41,9 @@
 {"id":"776ad9be-3309-4f1d-9f27-6219d9477662","set":"lea","layout":"normal","name":"Red Elemental Blast","type_line":"Instant","mana_cost":"{R}","colors":["R"],"oracle_text":"Choose one —\n• Counter target blue spell.\n• Destroy target blue permanent.","keywords":[]}
 {"id":"a03e8c5b-f4ed-4fd7-ba05-db813ccc05eb","set":"lea","layout":"normal","name":"Tundra","type_line":"Land — Plains Island","mana_cost":"","colors":[],"oracle_text":"({T}: Add {W} or {U}.)","keywords":[]}
 {"id":"a9c6c759-aabf-44e7-ba8c-33c5df232b56","set":"lea","layout":"normal","name":"Tropical Island","type_line":"Land — Forest Island","mana_cost":"","colors":[],"oracle_text":"({T}: Add {G} or {U}.)","keywords":[]}
+{"id":"412ceddd-2b9a-4551-a6bf-ae2830a2010a","set":"lea","layout":"normal","name":"Bayou","type_line":"Land — Swamp Forest","mana_cost":"","colors":[],"oracle_text":"({T}: Add {B} or {G}.)","keywords":[]}
+{"id":"6eafa00b-c628-40f6-86eb-88e1361fc7a0","set":"lea","layout":"normal","name":"Plateau","type_line":"Land — Mountain Plains","mana_cost":"","colors":[],"oracle_text":"({T}: Add {R} or {W}.)","keywords":[]}
+{"id":"717f6d10-9144-4ade-9ac6-a481cc66b875","set":"lea","layout":"normal","name":"Badlands","type_line":"Land — Swamp Mountain","mana_cost":"","colors":[],"oracle_text":"({T}: Add {B} or {R}.)","keywords":[]}
+{"id":"94f7e24c-2546-41b6-81ad-5e920b07e64e","set":"lea","layout":"normal","name":"Savannah","type_line":"Land — Forest Plains","mana_cost":"","colors":[],"oracle_text":"({T}: Add {G} or {W}.)","keywords":[]}
+{"id":"bebe39d4-21fb-46a4-a1ec-b97102e46c15","set":"lea","layout":"normal","name":"Scrubland","type_line":"Land — Plains Swamp","mana_cost":"","colors":[],"oracle_text":"({T}: Add {W} or {B}.)","keywords":[]}
+{"id":"ff76ac86-8a8a-47fe-9388-8950ca3e26c3","set":"lea","layout":"normal","name":"Underground Sea","type_line":"Land — Island Swamp","mana_cost":"","colors":[],"oracle_text":"({T}: Add {U} or {B}.)","keywords":[]}

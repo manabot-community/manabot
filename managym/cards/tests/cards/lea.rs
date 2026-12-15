@@ -2416,17 +2416,22 @@ fn balance_sacrifices_a_creature_with_protection_from_everything() {
 fn a_basic_land_search_does_not_offer_a_dual_land() {
     use crate::support::inspect::{library, offered_cards_with_aliases};
 
-    let mut s = five_color_setup(&[
-        "Path to Exile",
-        "Gray Ogre",
+    let duals = [
         "Taiga",
         "Tropical Island",
         "Tundra",
         "Volcanic Island",
-        "Forest",
-    ]);
+        "Badlands",
+        "Bayou",
+        "Plateau",
+        "Savannah",
+        "Scrubland",
+        "Underground Sea",
+    ];
+    let mut deck = duals.to_vec();
+    deck.extend(["Path to Exile", "Gray Ogre"]);
+    let mut s = five_color_setup(&deck);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let duals = ["Taiga", "Tropical Island", "Tundra", "Volcanic Island"];
     for dual in duals {
         assert!(
             library(&s, 0)
@@ -2440,10 +2445,10 @@ fn a_basic_land_search_does_not_offer_a_dual_land() {
     crate::support::play::pass_until(&mut s, managym::agent::action::ActionSpaceKind::Modal);
     crate::support::play::choose_mode(&mut s, 0);
     let offered = offered_cards_with_aliases(&s);
-    assert!(!offered.is_empty());
     assert!(offered
         .iter()
         .all(|&o| !duals.contains(&s.game().state[o].name.as_str())));
+    assert!(offered.iter().any(|&o| s.game().state[o].name == "Forest"));
 }
 
 #[test]
@@ -2505,4 +2510,73 @@ fn red_elemental_blast_destroys_only_a_blue_permanent() {
     assert!(s.choose_target(Target::Permanent(drake)));
     settle(&mut s);
     assert_eq!(zone_of(&s, drake_card), Some(ZoneType::Graveyard));
+}
+
+mod original_duals {
+    //! The original duals have two basic land types, no entry replacement, and are nonbasic
+    //! (CR 305.6, 205.3i, 205.4a, 305.7).
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{library_card, tapped},
+        play::{play_land, settle},
+    };
+
+    const LANDS: [(&str, [&str; 2], &str); 6] = [
+        ("Badlands", ["Swamp", "Mountain"], "BR"),
+        ("Bayou", ["Swamp", "Forest"], "BG"),
+        ("Plateau", ["Mountain", "Plains"], "RW"),
+        ("Savannah", ["Forest", "Plains"], "GW"),
+        ("Scrubland", ["Plains", "Swamp"], "WB"),
+        ("Underground Sea", ["Island", "Swamp"], "UB"),
+    ];
+
+    #[test]
+    fn enter_untapped_and_tap_for_either_color() {
+        for (name, types, colors) in LANDS {
+            crate::support::cards::untapped_dual_land_pays_either_color(name, colors);
+            let mut s = five_color_setup(&[name]);
+            let land = play_land(&mut s, name);
+            let characteristics = s.game().characteristics(land);
+            assert!(types.iter().all(|t| characteristics.has_subtype(t)));
+            assert!(
+                s.game().state[crate::support::inspect::card_of(&s, land)]
+                    .supertypes
+                    .is_empty(),
+                "{name} is nonbasic"
+            );
+        }
+    }
+
+    #[test]
+    fn keep_their_land_types_in_the_library_and_graveyard() {
+        use crate::support::{
+            game::{plant_in_graveyard, Scenario},
+            inspect::now,
+        };
+        for (name, types, _) in LANDS {
+            let has_types = |s: &Scenario, o| {
+                let printed = &s.game().state[now(s, o)];
+                types
+                    .iter()
+                    .all(|t| printed.subtypes.iter().any(|x| x.as_str() == *t))
+            };
+            let mut s = five_color_setup(&[name]);
+            let in_library = library_card(&s, 0, name);
+            assert!(has_types(&s, in_library), "{name} in the library");
+            let in_graveyard = plant_in_graveyard(&mut s, 0, name);
+            assert!(has_types(&s, in_graveyard), "{name} in the graveyard");
+        }
+    }
+
+    #[test]
+    fn magus_of_the_moon_removes_the_old_land_types() {
+        let mut s = five_color_setup(&["Badlands", "Magus of the Moon"]);
+        s.force_permanent_on_battlefield(0, "Magus of the Moon");
+        let land = play_land(&mut s, "Badlands");
+        settle(&mut s);
+        assert!(!tapped(&s, land));
+        let characteristics = s.game().characteristics(land);
+        assert!(characteristics.has_subtype("Mountain"));
+        assert!(!characteristics.has_subtype("Swamp"));
+    }
 }
