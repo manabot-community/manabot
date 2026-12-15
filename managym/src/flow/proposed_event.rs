@@ -5862,13 +5862,16 @@ impl Game {
         by: PlayerId,
         training: bool,
     ) {
-        let object = self.permanent_object(permanent);
-        let is_creature = match object.map(|id| self.state[id].types.is_creature()) {
-            Some(creature) if !self.creature_type_can_change(creature) => {
-                debug_assert_eq!(creature, self.permanent_is_battlefield_creature(permanent));
-                creature
-            }
-            _ => self.permanent_is_battlefield_creature(permanent),
+        let object = self.live_permanent(permanent).object;
+        let printed_creature = self.state[object].types.is_creature();
+        let is_creature = if self.creature_type_can_change(printed_creature) {
+            self.permanent_is_battlefield_creature(permanent)
+        } else {
+            debug_assert_eq!(
+                printed_creature,
+                self.permanent_is_battlefield_creature(permanent)
+            );
+            printed_creature
         };
         if is_creature {
             use PlayerHistoryFact::{CountersPutOnCreatures, PlusOneCountersPutOnCreatures};
@@ -5882,16 +5885,13 @@ impl Game {
                 history.plus_one_counters_put_on_creatures += count.unsigned_abs();
             }
         }
-        let mut first_this_turn = false;
-        if let Some(object) = object {
-            first_this_turn = self
-                .state
-                .turn
-                .counters_put_entries(object)
-                .next()
-                .is_none();
-            self.state.record_counter_put(object, by, kind);
-        }
+        let first_this_turn = self
+            .state
+            .turn
+            .counters_put_entries(object)
+            .next()
+            .is_none();
+        self.state.record_counter_put(object, by, kind);
         self.emit(GameEvent::CountersPut {
             permanent,
             kind,
