@@ -48,7 +48,10 @@ Dragon. The opposing Upgrade stays hidden.
 Replay JSON contains both private builds and belongs only on the host.
 The example stops with an error after 512 decisions.
 With no empty-library loss, two policies can keep declining attacks indefinitely.
-The host should distinguish its own decision limit from a rules draw.
+If neither seat can act, even with forced-choice skipping enabled, the engine
+offers a legal priority pass after four turn changes without input. Passing
+resumes normal play. Set a host decision limit and keep it separate from a
+rules draw.
 
 ## Embed a Fight in Rust
 
@@ -103,14 +106,19 @@ let mut env = Env::new(7, true, false);
 env.reset(setup)?;
 
 let mut heuristics = [Heuristic::default(), Heuristic::default()];
-while !env.is_game_over() {
+for _ in 0..512 {
+    if env.is_game_over() {
+        break;
+    }
     let seat = env.current_agent_index().expect("active chooser");
     let view = env.decision_view(seat)?;
     let action = heuristics[seat].select_action(&view, None)?;
     env.step(action as i64)?;
 }
 
-let result = CrucibleFightResult::read(&env).expect("terminal fight");
+let Some(result) = CrucibleFightResult::read(&env) else {
+    return Err("Fight decision limit reached".into());
+};
 let replay_json = env.snapshot()?.to_replay_json()?;
 let replayed = GameSnapshot::from_replay_json(&replay_json)?;
 assert_eq!(replayed.state_digest(), env.state_digest()?);

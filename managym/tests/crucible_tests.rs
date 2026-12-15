@@ -532,13 +532,9 @@ fn carryover_poison_controls_bring_the_ending_payment() {
     for poison in [2, 3] {
         let mut f = fight();
         // Leave exactly two lands to pay. Only the spell controller's poison counts.
-        f.builds[0].hand = [
-            "Mother of Runes",
-            "Captain Lannery Storm",
-            "Wurmcoil Engine",
-        ]
-        .map(String::from)
-        .into();
+        f.builds[0].hand = ["Mother of Runes", "Carnage Tyrant", "Wurmcoil Engine"]
+            .map(String::from)
+            .into();
         f.builds[0].treasures = 0;
         f.builds[0].poison = poison;
         f.builds[1].poison = 3;
@@ -563,6 +559,22 @@ fn carryover_poison_controls_bring_the_ending_payment() {
         if poison == 2 {
             assert_eq!(env.current_agent_index(), Some(0));
             choose(&mut env, |o| o.verb == DecisionVerb::PayCost);
+        }
+        if poison == 3 {
+            // Countering the only castable card strands both seats. The
+            // host can still journal a pass and regain control on step.
+            assert_eq!(env.semantic_decision_frame().unwrap().offers.len(), 1);
+            let turn = env.observation_for_player(0).unwrap().turn.turn_number;
+            assert_eq!(turn, 5);
+            pass(&mut env);
+            assert_eq!(
+                env.observation_for_player(0).unwrap().turn.turn_number,
+                turn + 4
+            );
+            assert_eq!(CrucibleFightResult::read(&env), None);
+            let json = env.snapshot().unwrap().to_replay_json().unwrap();
+            let replay = GameSnapshot::from_replay_json(&json).unwrap();
+            assert_eq!(replay.state_digest(), env.state_digest().unwrap());
         }
         let board = env.observation_for_player(0).unwrap();
         assert_eq!(
