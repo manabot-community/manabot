@@ -4044,7 +4044,7 @@
           },
           "set_training_decks": {
             "kind": "method",
-            "signature": "(self, decks, distinct=..., *, group_sizes=..., group_weights=..., same_group_prob=...)"
+            "signature": "(self, decks, distinct=..., *, group_sizes=..., group_weights=..., same_group_prob=..., group_families=..., same_family_prob=...)"
           },
           "set_uniform_roster": {
             "kind": "method",

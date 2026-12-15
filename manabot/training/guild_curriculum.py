@@ -12,6 +12,9 @@ from manabot.belief.deck_stats import COLOR_DIM, MACRO_SCALES, MACRO_START
 from manabot.training.deck_schedule import DeckSchedule, DeckStage
 
 type Arm = Literal["flat-all", "expand-set", "expand-archetype", "expand-piecewise"]
+type MacroArchetype = Literal["fast", "slow", "all"]
+_MV_WEIGHTS = np.array([1.0, 2.0, 3.0, 4.0, 5.5], dtype=np.float32)
+_MV_START = COLOR_DIM + 3
 ARMS: tuple[Arm, ...] = (
     "flat-all",
     "expand-set",
@@ -206,4 +209,139 @@ def build_2x2_curriculum(
         schedule=DeckSchedule(
             groups=tuple(group.name for group in groups), stages=tuple(stages)
         ),
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class ArchetypeCell:
+    """One `(set, guild, macro-archetype)` deck group inside a set family."""
+
+    population: str
+    guild: str
+    archetype: MacroArchetype
+    family: int
+    members: tuple[int, ...]
+    mean_mv: float
+
+    @property
+    def name(self) -> str:
+        return f"{self.population}-{self.guild}-{self.archetype}"
+
+
+@dataclass(frozen=True, slots=True)
+class ArchetypeCells:
+    """Adaptive Set x Color-Pair x Macro-Archetype partition with family IDs."""
+
+    populations: tuple[str, ...]
+    cells: tuple[ArchetypeCell, ...]
+    # Natural uniform-9set weights: (1 / num_sets) * (|cell| / |set|).
+    proportional_weights: tuple[float, ...]
+    # Exploration floor weights: (1 / num_sets) * (1 / num_cells_in_set).
+    balanced_weights: tuple[float, ...]
+
+    @property
+    def group_names(self) -> tuple[str, ...]:
+        return tuple(cell.name for cell in self.cells)
+
+    @property
+    def group_families(self) -> tuple[int, ...]:
+        return tuple(cell.family for cell in self.cells)
+
+    def schedule(
+        self,
+        *,
+        weights: Sequence[float] | None = None,
+        same_group_prob: float = 0.0,
+        same_family_prob: float = 1.0,
+        stage_name: str = "archetypes",
+    ) -> DeckSchedule:
+        initial = tuple(
+            self.proportional_weights if weights is None else map(float, weights)
+        )
+        return DeckSchedule(
+            groups=self.group_names,
+            stages=(DeckStage(name=stage_name, weights=initial),),
+            same_group_prob=same_group_prob,
+            group_families=self.group_families,
+            same_family_prob=same_family_prob,
+        )
+
+
+def average_mana_value(profiles: np.ndarray) -> np.ndarray:
+    """Expected nonland mana value proxy from `deck_stats.summarize` rows."""
+    return profiles[:, _MV_START : _MV_START + len(_MV_WEIGHTS)] @ _MV_WEIGHTS
+
+
+def build_archetype_cells(
+    profiles_by_set: Mapping[str, np.ndarray],
+    *,
+    split_threshold: int = 150,
+) -> ArchetypeCells:
+    """Partition each `(set, guild)` into fast/aggro vs slow/midrange-control when `n >= split_threshold`."""
+    if split_threshold < 2:
+        raise ValueError("split_threshold must be at least 2")
+    populations = tuple(profiles_by_set)
+    if not populations:
+        raise ValueError("profiles_by_set must be nonempty")
+    cells: list[ArchetypeCell] = []
+    cells_per_set: list[int] = []
+    set_sizes: list[int] = []
+    for family, population in enumerate(populations):
+        profiles = profiles_by_set[population]
+        if len(profiles) == 0:
+            raise ValueError(f"empty deck profiles for {population}")
+        guilds = guild_labels(profiles)
+        mvs = average_mana_value(profiles)
+        by_guild: dict[str, list[int]] = {}
+        for index, guild in enumerate(guilds):
+            by_guild.setdefault(guild, []).append(index)
+        set_cell_count = 0
+        for guild in sorted(by_guild):
+            members = by_guild[guild]
+            if len(members) >= split_threshold:
+                order = np.argsort(
+                    np.asarray([mvs[i] for i in members], dtype=np.float64),
+                    kind="stable",
+                )
+                ordered = [members[int(pos)] for pos in order]
+                mid = len(ordered) // 2
+                for label, chunk in (("fast", ordered[:mid]), ("slow", ordered[mid:])):
+                    cells.append(
+                        ArchetypeCell(
+                            population=population,
+                            guild=guild,
+                            archetype=label,
+                            family=family,
+                            members=tuple(chunk),
+                            mean_mv=float(np.mean([mvs[i] for i in chunk])),
+                        )
+                    )
+                    set_cell_count += 1
+            else:
+                cells.append(
+                    ArchetypeCell(
+                        population=population,
+                        guild=guild,
+                        archetype="all",
+                        family=family,
+                        members=tuple(members),
+                        mean_mv=float(np.mean([mvs[i] for i in members])),
+                    )
+                )
+                set_cell_count += 1
+        cells_per_set.append(set_cell_count)
+        set_sizes.append(len(profiles))
+    num_sets = len(populations)
+    proportional = tuple(
+        (1.0 / num_sets) * (len(cell.members) / set_sizes[cell.family])
+        for cell in cells
+    )
+    balanced = tuple(
+        (1.0 / num_sets) * (1.0 / cells_per_set[cell.family]) for cell in cells
+    )
+    return ArchetypeCells(
+        populations=populations,
+        cells=tuple(cells),
+        proportional_weights=proportional,
+        balanced_weights=balanced,
     )

@@ -53,6 +53,8 @@ struct RootRoster {
     groups: Vec<std::ops::Range<usize>>,
     group_weights: Vec<f64>,
     same_group_prob: f64,
+    group_families: Vec<usize>,
+    same_family_prob: f64,
     elemental: bool,
 }
 
@@ -96,6 +98,11 @@ impl RootRoster {
                 || (self.same_group_prob > 0.0 && rng.gen::<f64>() < self.same_group_prob)
             {
                 first
+            } else if !self.group_families.is_empty()
+                && (self.same_family_prob == 1.0
+                    || (self.same_family_prob > 0.0 && rng.gen::<f64>() < self.same_family_prob))
+            {
+                self.draw_group_in_family(self.group_families[first], &mut rng)
             } else {
                 self.draw_group(&mut rng)
             };
@@ -128,6 +135,28 @@ impl RootRoster {
             }
         }
         // Rounded probabilities can leave a sliver at the end, never for a zero-weight group.
+        last_positive
+    }
+
+    fn draw_group_in_family(&self, family: usize, rng: &mut ChaCha8Rng) -> usize {
+        let total: f64 = self
+            .group_weights
+            .iter()
+            .enumerate()
+            .filter(|&(group, _)| self.group_families[group] == family)
+            .map(|(_, &weight)| weight)
+            .sum();
+        let mut draw = rng.gen::<f64>() * total;
+        let mut last_positive = 0;
+        for (group, &weight) in self.group_weights.iter().enumerate() {
+            if self.group_families[group] == family && weight > 0.0 {
+                if draw < weight {
+                    return group;
+                }
+                draw -= weight;
+                last_positive = group;
+            }
+        }
         last_positive
     }
 }
@@ -520,6 +549,28 @@ impl VectorEnv {
         group_weights: &[f64],
         same_group_prob: f64,
     ) -> Result<(), AgentError> {
+        self.set_training_decks_with_families(
+            decks,
+            distinct_pairs,
+            group_sizes,
+            group_weights,
+            same_group_prob,
+            &[],
+            0.0,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn set_training_decks_with_families(
+        &mut self,
+        decks: Vec<PlayerConfig>,
+        distinct_pairs: bool,
+        group_sizes: &[usize],
+        group_weights: &[f64],
+        same_group_prob: f64,
+        group_families: &[usize],
+        same_family_prob: f64,
+    ) -> Result<(), AgentError> {
         let mut groups = Vec::with_capacity(group_sizes.len());
         let mut start = 0;
         for &size in group_sizes {
@@ -537,12 +588,30 @@ impl VectorEnv {
                 "same_group_prob must be finite and between 0 and 1".into(),
             ));
         }
-        if groups.is_empty() && (!group_weights.is_empty() || same_group_prob > 0.0) {
+        if !(0.0..=1.0).contains(&same_family_prob) {
+            return Err(AgentError(
+                "same_family_prob must be finite and between 0 and 1".into(),
+            ));
+        }
+        if groups.is_empty()
+            && (!group_weights.is_empty()
+                || same_group_prob > 0.0
+                || !group_families.is_empty()
+                || same_family_prob > 0.0)
+        {
             return Err(AgentError("group sampling requires deck groups".into()));
+        }
+        if !group_families.is_empty() && group_families.len() != groups.len() {
+            return Err(AgentError("expected one family per deck group".into()));
+        }
+        if group_families.is_empty() && same_family_prob > 0.0 {
+            return Err(AgentError(
+                "same_family_prob requires group_families".into(),
+            ));
         }
         let group_weights = if !group_weights.is_empty() {
             normalize_group_weights(group_weights, groups.len())?
-        } else if same_group_prob > 0.0 {
+        } else if same_group_prob > 0.0 || same_family_prob > 0.0 {
             vec![1.0 / groups.len() as f64; groups.len()]
         } else {
             Vec::new()
@@ -582,6 +651,8 @@ impl VectorEnv {
             groups,
             group_weights,
             same_group_prob,
+            group_families: group_families.to_vec(),
+            same_family_prob,
             elemental: false,
         };
         Ok(())
@@ -2199,6 +2270,73 @@ mod tests {
             assert!((425..600).contains(&middle));
             assert!(cross_bounds.contains(&cross), "prob={prob}, cross={cross}");
         }
+    }
+
+    #[test]
+    fn family_weighted_pairs_stay_within_family_and_preserve_seat_marginals() {
+        let deck =
+            PlayerConfig::new("trophy", BTreeMap::from([("Plains".into(), 12)])).submit_to_world();
+        let mut vector = VectorEnv::new(1, 21301, true, [PlayerPolicy::Agent; 2]);
+        // Two families: family 0 = groups [0, 1] (weights 3, 1); family 1 = groups [2, 3] (weights 2, 2).
+        vector
+            .set_training_decks_with_families(
+                vec![deck.clone(); 4],
+                false,
+                &[1, 1, 1, 1],
+                &[3.0, 1.0, 2.0, 2.0],
+                0.0,
+                &[0, 0, 1, 1],
+                1.0,
+            )
+            .unwrap();
+        let mut seat0 = [0usize; 4];
+        let mut seat1 = [0usize; 4];
+        let mut cross_group_same_family = 0usize;
+        for seed in 0..8192 {
+            let (a, b) = vector.uniform_roster.pair(seed);
+            // Never mix families when same_family_prob == 1.0.
+            assert_eq!(a / 2, b / 2, "cross-family pair ({a}, {b})");
+            seat0[a] += 1;
+            seat1[b] += 1;
+            if a != b {
+                cross_group_same_family += 1;
+            }
+        }
+        // Expected counts over 8192: [3072, 1024, 2048, 2048] for BOTH seats.
+        for counts in [seat0, seat1] {
+            assert!((2880..3264).contains(&counts[0]), "{counts:?}");
+            assert!((900..1150).contains(&counts[1]), "{counts:?}");
+            assert!((1890..2210).contains(&counts[2]), "{counts:?}");
+            assert!((1890..2210).contains(&counts[3]), "{counts:?}");
+        }
+        // Within family 0: P(a!=b) = 2*(3/4)*(1/4) = 3/8; within family 1: 1/2 -> overall 7/16 * 8192 = 3584.
+        assert!(
+            (3380..3790).contains(&cross_group_same_family),
+            "cross_group_same_family={cross_group_same_family}"
+        );
+        // Validation rejects mismatched family length or same_family_prob without families.
+        assert!(vector
+            .set_training_decks_with_families(
+                vec![deck.clone(); 4],
+                false,
+                &[2, 2],
+                &[1.0, 1.0],
+                0.0,
+                &[0],
+                1.0,
+            )
+            .is_err());
+        assert!(vector
+            .set_training_decks_with_families(
+                vec![deck; 4],
+                false,
+                &[2, 2],
+                &[1.0, 1.0],
+                0.0,
+                &[],
+                0.5,
+            )
+            .is_err());
     }
 
     fn sample_player_configs() -> Vec<PlayerConfig> {
