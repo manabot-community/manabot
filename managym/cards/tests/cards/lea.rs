@@ -2423,10 +2423,27 @@ fn a_basic_land_search_does_not_offer_a_dual_land() {
         "Tropical Island",
         "Tundra",
         "Volcanic Island",
+        "Badlands",
+        "Bayou",
+        "Plateau",
+        "Savannah",
+        "Scrubland",
+        "Underground Sea",
         "Forest",
     ]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let duals = ["Taiga", "Tropical Island", "Tundra", "Volcanic Island"];
+    let duals = [
+        "Taiga",
+        "Tropical Island",
+        "Tundra",
+        "Volcanic Island",
+        "Badlands",
+        "Bayou",
+        "Plateau",
+        "Savannah",
+        "Scrubland",
+        "Underground Sea",
+    ];
     for dual in duals {
         assert!(
             library(&s, 0)
@@ -2444,6 +2461,7 @@ fn a_basic_land_search_does_not_offer_a_dual_land() {
     assert!(offered
         .iter()
         .all(|&o| !duals.contains(&s.game().state[o].name.as_str())));
+    assert!(offered.iter().any(|&o| s.game().state[o].name == "Forest"));
 }
 
 #[test]
@@ -2513,7 +2531,7 @@ mod original_duals {
     use crate::support::{
         game::five_color_setup,
         inspect::{library_card, tapped},
-        play::{play_land, settle, untapped_dual_land_pays_either_color},
+        play::{play_land, settle},
     };
 
     const LANDS: [(&str, [&str; 2], &str); 6] = [
@@ -2528,23 +2546,38 @@ mod original_duals {
     #[test]
     fn enter_untapped_and_tap_for_either_color() {
         for (name, types, colors) in LANDS {
-            untapped_dual_land_pays_either_color(name, types, colors);
+            crate::support::cards::untapped_dual_land_pays_either_color(name, colors);
+            let mut s = five_color_setup(&[name]);
+            let land = play_land(&mut s, name);
+            let characteristics = s.game().characteristics(land);
+            assert!(types.iter().all(|t| characteristics.has_subtype(t)));
+            assert!(
+                s.game().state[crate::support::inspect::card_of(&s, land)]
+                    .supertypes
+                    .is_empty(),
+                "{name} is nonbasic"
+            );
         }
     }
 
     #[test]
-    fn keep_their_land_types_in_the_library() {
+    fn keep_their_land_types_in_the_library_and_graveyard() {
+        use crate::support::{
+            game::{plant_in_graveyard, Scenario},
+            inspect::now,
+        };
         for (name, types, _) in LANDS {
-            let s = five_color_setup(&[name]);
-            let card = library_card(&s, 0, name);
-            let state = &s.game().state;
-            let printed = &state[crate::support::inspect::now(&s, card)];
-            assert!(
+            let has_types = |s: &Scenario, o| {
+                let printed = &s.game().state[now(s, o)];
                 types
                     .iter()
-                    .all(|t| printed.subtypes.iter().any(|x| x.as_str() == *t)),
-                "{name}"
-            );
+                    .all(|t| printed.subtypes.iter().any(|x| x.as_str() == *t))
+            };
+            let mut s = five_color_setup(&[name]);
+            let in_library = library_card(&s, 0, name);
+            assert!(has_types(&s, in_library), "{name} in the library");
+            let in_graveyard = plant_in_graveyard(&mut s, 0, name);
+            assert!(has_types(&s, in_graveyard), "{name} in the graveyard");
         }
     }
 

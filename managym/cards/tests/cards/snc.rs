@@ -460,16 +460,9 @@ fn jewel_thief_makes_a_treasure_and_has_vigilance_and_trample() {
 mod triomes {
     //! Triomes enter tapped, tap for any of their three colors, and cycle for {3} only from
     //! hand (CR 614.1c, 305.6, 702.29a).
-    use crate::support::{
-        game::{five_color_setup, five_color_unfunded_setup, force_new_card_in_hand, pin_top},
-        inspect::{card_of, permanent_named, zone_of},
-        play::{
-            activate_card, offers_ability, play_land, settle, tapped_dual_land_pays_either_color,
-        },
-    };
-    use managym::{agent::action::Action, state::zone::ZoneType};
+    use crate::support::cards::{self as shared, Triome};
 
-    const LANDS: [(&str, [&str; 3], &str); 5] = [
+    const LANDS: [Triome; 5] = [
         ("Jetmir's Garden", ["Mountain", "Forest", "Plains"], "RGW"),
         ("Raffine's Tower", ["Plains", "Island", "Swamp"], "WUB"),
         (
@@ -487,65 +480,26 @@ mod triomes {
 
     #[test]
     fn enter_tapped_tap_for_three_colors_and_are_nonbasic() {
-        for (name, types, colors) in LANDS {
-            tapped_dual_land_pays_either_color(name, colors, |s, land| {
-                let characteristics = s.game().characteristics(land);
-                assert!(
-                    types.iter().all(|t| characteristics.has_subtype(t)),
-                    "{name}"
-                );
-                assert!(
-                    s.game().state[card_of(s, land)].supertypes.is_empty(),
-                    "{name}"
-                );
-            });
-        }
+        shared::triomes_enter_tapped_and_tap_for_three_colors(&LANDS);
     }
 
     #[test]
     fn cycle_for_three_from_hand_only() {
-        for (name, _, _) in LANDS {
-            let mut s = five_color_unfunded_setup(&[name, "Forest"]);
-            let card = force_new_card_in_hand(&mut s, 0, name);
-            pin_top(&mut s, &["Forest"]);
-            s.set_player_mana_pool(0, "3");
-            s.game_mut().scenario_refresh_priority().unwrap();
-            let actions = &s.action_space().actions;
-            assert!(
-                actions
-                    .iter()
-                    .any(|a| matches!(a, Action::PlayLand { object, .. } if *object == card)),
-                "{name} can be played"
-            );
-            assert!(
-                actions.iter().any(
-                    |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == card)
-                ),
-                "{name} can be cycled"
-            );
-            activate_card(&mut s, card, 1);
-            settle(&mut s);
-            assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard), "{name}");
-            assert_eq!(s.zone_size(0, ZoneType::Hand), 1, "{name} draws a card");
-            s.game_mut().scenario_refresh_priority().unwrap();
-            assert!(
-                !s.action_space()
-                    .actions
-                    .iter()
-                    .any(|a| matches!(a, Action::ActivateCardAbility { .. })),
-                "{name} cannot cycle from the graveyard"
-            );
-        }
+        shared::triomes_cycle_for_three_from_hand_only(&LANDS);
     }
 
     #[test]
-    fn cannot_cycle_from_the_battlefield() {
-        for (name, _, _) in LANDS {
-            let mut s = five_color_setup(&[name]);
-            play_land(&mut s, name);
-            s.set_player_mana_pool(0, "3");
-            let land = permanent_named(&s, name);
-            assert!(!offers_ability(&mut s, land, 1), "{name}");
-        }
+    fn cycling_can_be_stifled() {
+        shared::triomes_cycling_can_be_stifled(&LANDS);
+    }
+
+    #[test]
+    fn cycling_discards_and_costs_less_under_zirda() {
+        shared::triomes_cycle_with_discard_triggers_and_zirda(&LANDS);
+    }
+
+    #[test]
+    fn become_mountains_under_magus_of_the_moon() {
+        shared::triomes_become_mountains_under_magus_of_the_moon(&LANDS);
     }
 }
