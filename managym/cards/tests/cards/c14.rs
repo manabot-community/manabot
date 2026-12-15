@@ -425,3 +425,23 @@ fn containment_priest_entering_with_other_creatures_exiles_nothing() {
         assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Battlefield));
     }
 }
+
+/// CR 614.6: an uncast Phylactery Lich sent to exile by Containment Priest
+/// never enters, so it puts no phylactery counter on an artifact.
+#[test]
+fn containment_priest_exiling_an_uncast_phylactery_lich_places_no_counter() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters_of, now, zone_of},
+        play::{enter_and_settle, settle},
+    };
+    use managym::state::{permanent::CounterKind, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Containment Priest", "Phylactery Lich", "Sol Ring"]);
+    s.force_permanent_on_battlefield(0, "Containment Priest");
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let lich = enter_and_settle(&mut s, "Phylactery Lich");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, lich)), Some(ZoneType::Exile));
+    assert_eq!(counters_of(&s, ring, CounterKind::Phylactery), 0);
+}

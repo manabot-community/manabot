@@ -2424,7 +2424,18 @@ impl Game {
                     continue;
                 }
                 if let Some(entering) = &entering {
-                    if let Some(question) = self.entry_question(member, entering, pending, taken) {
+                    // CR 614.6: a replacement that sends the entrant elsewhere
+                    // settles first, so no "as it enters" choice is made for an
+                    // entry that never happens.
+                    let redirected = candidates.iter().any(|c| {
+                        matches!(
+                            c.effect,
+                            CandidateEffect::Declared(ReplacementEffect::EnterZoneInstead { .. })
+                        )
+                    });
+                    if let Some(question) =
+                        self.entry_question(member, entering, pending, taken, redirected)
+                    {
                         return Some(question);
                     }
                     // CR 702.136b: collect Riot instances after copy, face and
@@ -3286,6 +3297,7 @@ impl Game {
         entering: &ProspectiveEntry<'_>,
         pending: &PendingEvent,
         taken: &[ObjectId],
+        redirected: bool,
     ) -> Option<MemberQuestion> {
         let (object, entry) = (entering.object, entering.entry);
         let player = self.entry_controller(object, entry);
@@ -3314,7 +3326,7 @@ impl Game {
                 });
             }
         }
-        if !pending.entry_counter_placed {
+        if !pending.entry_counter_placed && !redirected {
             if let Some(decision) = self.entry_counter_choice(entering) {
                 return Some(MemberQuestion {
                     member,
