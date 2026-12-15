@@ -1772,6 +1772,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             targets: SpellTargetFilter::Any,
             cast_from: None,
             cast_outside_hand: false,
+            card_only: true,
             not_owned_by_caster: false,
             modal: false,
         },
@@ -1787,6 +1788,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             },
             cast_from: None,
             cast_outside_hand: false,
+            card_only: false,
             not_owned_by_caster: false,
             modal: false,
         },
@@ -3056,6 +3058,7 @@ fn every_trigger_condition_and_ability_reaches_the_learning_tokens() {
         let (field, present) = match condition {
             TriggerCondition::Blocks { attacker, .. } => ("attacker", attacker.is_some()),
             TriggerCondition::BecomesBlocked { by, .. } => ("by", by.is_some()),
+            TriggerCondition::Casts { card_only, .. } => ("card_only", card_only),
             _ => continue,
         };
         assert_eq!(
@@ -3198,6 +3201,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
         },
         cast_from: None,
         cast_outside_hand: false,
+        card_only: false,
         not_owned_by_caster: false,
         modal: false,
     });
