@@ -28,6 +28,7 @@ import { orientBoard, type BotDecision, type BranchKind, type Position, type Rec
 import { decisionMark, firstChoice, score, type AnalysedDecision, type DecisionMark, type LivePoint } from '$lib/analysis';
 import { checkpointIdentity, playerIdentity, recordedIdentity, type PlayerIdentity } from '$lib/player-identity';
 import type { ExperienceFrame, GameLogEntry, PresentationEvent } from '$lib/types';
+import { walkStops, type WalkStop } from './beats';
 import { mergeBoards, type StepBoard } from './boards';
 import type { HistoryNote, HistoryTurn } from './history';
 import { possessive } from './view';
@@ -465,6 +466,63 @@ export function reviewTransitionBoards(
   } catch (reason) {
     return { boards: [], error: reason instanceof Error ? reason.message : 'Board patch failed' };
   }
+}
+
+/** How Replay moves across recorded consequences: instant position steps, or table animations beat by beat. */
+export type ReplayMode = 'step' | 'animate';
+
+/**
+ * The ordered board beats belonging to one `consequences` transition, using the
+ * same `walkStops` grouping as live play. When every line of a transition shares
+ * a single fallback board (no mid-step patches), folds them into one beat so
+ * animated replay never stalls twice on the identical board.
+ */
+export function transitionWalkStops(
+  turns: readonly HistoryTurn[],
+  boards: readonly StepBoard[],
+  position: Pick<RecordedPosition, 'kind' | 'revision' | 'history'>,
+): WalkStop[] {
+  if (position.kind !== 'consequences' || position.revision == null) return [];
+  const transitionSeqs = new Set(
+    position.history
+      .filter(event => event.from_revision === position.revision && event.kind.kind !== 'passed')
+      .map(event => event.seq),
+  );
+  if (transitionSeqs.size === 0) return [];
+  const stops = walkStops(turns, boards).filter(stop => stop.seqs.some(seq => transitionSeqs.has(seq)));
+  if (stops.length <= 1 || boards.length !== 1 || !boards[0].fallback) return stops;
+  const first = stops[0];
+  const merged: WalkStop = {
+    seq: first.seq,
+    seqs: [...first.seqs],
+    lineIds: [...first.lineIds],
+    turn: first.turn,
+    moveStart: first.moveStart,
+    caption: first.caption,
+    subjects: [...first.subjects],
+    yoursOnly: first.yoursOnly,
+    drawStepOnly: first.drawStepOnly,
+    boardKey: `${boards[0].first}:${boards[0].last}`,
+  };
+  for (let i = 1; i < stops.length; i += 1) {
+    const next = stops[i];
+    for (const seq of next.seqs) if (!merged.seqs.includes(seq)) merged.seqs.push(seq);
+    for (const id of next.lineIds) if (!merged.lineIds.includes(id)) merged.lineIds.push(id);
+    if (next.moveStart) merged.moveStart = true;
+    if (next.caption) merged.caption = merged.caption ? `${merged.caption} · ${next.caption}` : next.caption;
+    for (const subject of next.subjects) if (!merged.subjects.includes(subject)) merged.subjects.push(subject);
+    merged.yoursOnly = merged.yoursOnly && next.yoursOnly;
+    merged.drawStepOnly = merged.drawStepOnly && next.drawStepOnly;
+  }
+  return [merged];
+}
+
+/** Beat pacing for animated Replay playback, scaled by transport speed. */
+export function replayBeatDelayMs(kind: 'choice' | 'beat' | 'empty', speed: number, passChoice = false): number {
+  const rate = Math.max(0.25, speed);
+  if (kind === 'empty') return Math.round(160 / rate);
+  if (kind === 'choice') return Math.round((passChoice ? 360 : 900) / rate);
+  return Math.round(1150 / rate);
 }
 
 /** The history jump key matching the shown Review position, or the latest before it. */

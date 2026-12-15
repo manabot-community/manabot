@@ -71,7 +71,7 @@
   import { animateDeathTravel, collectDeathMarks, prefersReducedMotion, settle, Travel, type DeathMark } from './motion';
   import { carriedAt, cancel as cancelGesture, dropLabel, IDLE, marqueeBounds, move as moveGesture, overlap, playable, press, promote, release, type ConnectDrag, type Gesture, type OfferTarget } from './drag';
   import { region } from './region';
-  import { computeStopDeltas, cursorView, hasWalkableTurn, PACE_MS, scrubberStops, sharedLaterCount, stopHasSeq, unreadWalkStops, walkStops, type WalkPace } from './beats';
+  import { computeStopDeltas, cursorView, hasWalkableTurn, PACE_MS, scrubberStops, sharedLaterCount, stopHasSeq, unreadWalkStops, walkStops, type WalkPace, type WalkStop } from './beats';
   import { buildCombatTable } from './combat-table';
   import { findBoard, type StepBoard } from './boards';
   import { buildHistory, cursorReading, hasTrackHistory, stepCursor, turnAt, type CursorScope, type CursorSelection, type HistoryLine, type HistoryNote, type HistoryTurn } from './history';
@@ -161,8 +161,19 @@
     onjump?: (id: string, boardSeq: number | null) => void;
     /** The move the shown position belongs to. */
     currentMove?: string | null;
-    /** External cursor seq (Review sub-step inside a `consequences` transition). */
+    /** External cursor seq (Review sub-step or Replay animate beat inside a `consequences` transition). */
     cursorSeq?: number | null;
+    /** Scope for `cursorSeq`: `'line'` for a specific history line, `'stop'` for a grouped board beat. */
+    cursorScope?: CursorScope;
+    /** Replay animated walk bar state (present in Replay Animate mode). */
+    replayWalk?: {
+      walking: boolean;
+      stops: readonly WalkStop[];
+      idleText?: string;
+      onselect: (seq: number) => void;
+      onhold?: (holding: boolean) => void;
+      onreplay?: () => void;
+    } | null;
     /** Error reconstructing `stepBoards` patches (surfaces "Board unavailable for this step"). */
     stepBoardsError?: string | null;
     /** Clear Review sub-step cursor (Esc / "Esc for now" / clicking the earlier board). */
@@ -214,7 +225,7 @@
   let {
     frame, yourHand, status, you, opponent, stops, onceStops, oncyclestop, connection = null, connectionLabel = '', notes = [], canPassTurn,
     presentation, thinking, choosingSeat, ribbonSeat = null, openHand = null, openHands = false, workStarted, interrupted, branch = '', payment = null, onpreview = () => {}, onact, pending = false, onpassturn = () => {},
-    since: sinceGiven, history: historyGiven, onjump, currentMove = null, cursorSeq = null, stepBoardsError = null, onclearcursor,
+    since: sinceGiven, history: historyGiven, onjump, currentMove = null, cursorSeq = null, cursorScope = 'line', replayWalk = null, stepBoardsError = null, onclearcursor,
     evidence = null, moveMarks, shownMoves, heading = null, bottom, strip, notices, result, menu, bar, chips = [], historyHref = '/games',
     group = null, groupPreview, ongroupact, groupRejection = null, ondismissgrouprejection, stepBoards = [],
     autoTap = false, fullControl = 'off', ontoggleautotap, onfullcontrol, onautotap,
@@ -702,7 +713,7 @@
   const activePaceMs = $derived(PACE_MS[walkPace]);
 
   const activeCursor = $derived<CursorSelection | null>(
-    connection !== null ? selection : cursorSeq !== null ? { seq: cursorSeq, scope: 'line' } : null,
+    connection !== null ? selection : cursorSeq !== null ? { seq: cursorSeq, scope: cursorScope } : null,
   );
   const cursor = $derived(activeCursor?.seq ?? null);
   /** Live Play is still walking past beats: hold upcoming choices in the rail until the board catches up. */
@@ -716,10 +727,12 @@
 
   const stopsAll = $derived(walkStops(history, stepBoards));
   const scrubber = $derived(scrubberStops(stopsAll, cursor));
+  const walkStopsShown = $derived(replayWalk ? replayWalk.stops : scrubber.stops);
   const hasWalkable = $derived(hasWalkableTurn(stopsAll));
-  const showWalkBar = $derived(connection !== null && (hasWalkable || selection !== null));
-  const active = $derived(cursorView(history, stopsAll, activeCursor));
-  const activeStopIndex = $derived(cursor === null ? -1 : scrubber.stops.findIndex(stop => stopHasSeq(stop, cursor)));
+  const isWalking = $derived(connection !== null ? walking : Boolean(replayWalk?.walking));
+  const showWalkBar = $derived(connection !== null ? (hasWalkable || selection !== null) : replayWalk !== null);
+  const active = $derived(cursorView(history, replayWalk ? replayWalk.stops : stopsAll, activeCursor));
+  const activeStopIndex = $derived(cursor === null ? -1 : walkStopsShown.findIndex(stop => stopHasSeq(stop, cursor)));
 
   function blurHistoryControl(): void {
     const focused = typeof document !== 'undefined' ? document.activeElement : null;
@@ -925,7 +938,7 @@
     return null;
   });
   const activeCursorReading = $derived.by<string | null>(() => {
-    if (activeCursor === null) return null;
+    if (activeCursor === null || replayWalk?.walking) return null;
     const reading = cursorReading(history, presentation.events, activeCursor, players, active.stop);
     return boardNotice && (stepBoardsError || !showWalkBar) ? `${reading} · ${boardNotice.text}` : reading;
   });
@@ -1781,7 +1794,7 @@
   <div class="board" class:tucked id="board" data-testid="game-board" aria-label="Board" bind:this={boardEl} bind:clientHeight={boardHeight}
     style:grid-template-rows={`minmax(0, 1fr) minmax(0, 1fr) ${handWell}px`} style:--hand-well={`${handWell}px`}
     data-board={activeCursor !== null ? (cursorHit ? 'step' : 'missing') : 'frame'}
-    onclick={event => { if (activeCursor !== null && !(event.target instanceof Element && event.target.closest('.zone, .combat-table-sheet'))) clearActiveCursor(); }}>
+    onclick={event => { if (activeCursor !== null && !replayWalk?.walking && !(event.target instanceof Element && event.target.closest('.zone, .combat-table-sheet'))) clearActiveCursor(); }}>
     <section use:region={{ across: connection !== null }} class="half opponent" aria-label={`${possessive(said)} battlefield`}>
       <Plate player={boardProjection.opponent} definitionNames={boardProjection.definition_names} drop={snapped?.kind === 'player' && snapped.index === boardProjection.opponent.player_index} name={said} caption={[decidesBy(opponent.name), opponent.deck].filter(Boolean).join(' · ') || null} offers={board.opponent.offers} {live} damage={damage.players.get(boardProjection.opponent.player_index) ?? 0}
         stopLifeDelta={stopDeltas.players.get(boardProjection.opponent.player_index) ?? 0}
@@ -1937,12 +1950,12 @@
         aria-label={combatTable.heading}
         data-testid="combat-table"
         data-creatures={combatTable.creatureCount}
-        onmouseenter={() => (combatTableHovered = true)}
-        onmouseleave={() => { combatTableHovered = false; combatRowSubjects = []; }}
+        onmouseenter={() => { combatTableHovered = true; replayWalk?.onhold?.(true); }}
+        onmouseleave={() => { combatTableHovered = false; combatRowSubjects = []; replayWalk?.onhold?.(captionHovered); }}
       >
         <header class="combat-table-head">
           <span class="type-heading text-ink">{combatTable.heading}</span>
-          {#if walking && combatTableHovered}<span class="type-caption text-ink-3">holding</span>{/if}
+          {#if isWalking && combatTableHovered}<span class="type-caption text-ink-3">holding</span>{/if}
         </header>
         <div class="combat-table-scroll">
           <table>
@@ -1978,7 +1991,7 @@
       onselectline={connection !== null ? selectHistoryLine : undefined}
       cursorLineIds={active.lineIds} cursorSourceSeq={active.sourceSeq}
       {catchingUp} walkCaption={active.caption}
-      walkProgress={activeStopIndex >= 0 ? `${activeStopIndex + 1} of ${scrubber.stops.length}` : null}
+      walkProgress={activeStopIndex >= 0 ? `${activeStopIndex + 1} of ${walkStopsShown.length}` : null}
       onnow={returnToNow}
       draft={combatGroup ? combatControls : arrangeGroup ? arrangeControls : partitionGroup ? partitionControls : undefined}
       groupKind={activeGroup?.kind ?? null} />
@@ -2122,17 +2135,20 @@
         <Strip marks={strip.marks} selected={strip.selected} onjump={strip.onjump} note={strip.note} scale={strip.scale} compact={!tucked} onclose={strip.ontoggle} />
       {/if}
       {#if showWalkBar}
-        <div class="walk-bar" data-testid="walk-bar" data-walking={walking} data-cursor={cursor ?? undefined}>
+        <div class="walk-bar" data-testid="walk-bar" data-walking={isWalking} data-cursor={cursor ?? undefined}>
           <div class="walk-row">
             <!-- svelte-ignore a11y_no_static_element_interactions (resting the pointer on the caption holds the walk) -->
-            <div class="walk-caption" data-testid="walk-caption" data-walking={walking} data-holding={walking && captionHovered}
+            <div class="walk-caption" data-testid="walk-caption" data-walking={isWalking} data-holding={isWalking && captionHovered}
               aria-live="polite" title={active.caption || undefined}
-              onmouseenter={() => (captionHovered = true)} onmouseleave={() => (captionHovered = false)}>
+              onmouseenter={() => { captionHovered = true; replayWalk?.onhold?.(true); }}
+              onmouseleave={() => { captionHovered = false; replayWalk?.onhold?.(combatTableHovered); }}>
               {#if cursor !== null}
                 <span class="walk-text">{active.caption}</span>
                 {#if boardNotice}
                   <span class="walk-note" data-testid={boardNotice.testid}> · {boardNotice.text}</span>
                 {/if}
+              {:else if replayWalk}
+                <span class="walk-idle">{replayWalk.idleText ?? `Turn ${turnNumber}`}</span>
               {:else}
                 <span class="walk-idle">Turn {scrubber.turn ?? turnNumber} · {scrubber.stops.length} {scrubber.stops.length === 1 ? 'stop' : 'stops'}</span>
               {/if}
@@ -2140,11 +2156,17 @@
             <div class="walk-actions type-caption">
               {#if cursor !== null}
                 {#if activeStopIndex >= 0}
-                  <span class="walk-count" data-testid="walk-count">{activeStopIndex + 1} of {scrubber.stops.length}{#if walking && (captionHovered || combatTableHovered)}{' · holding'}{/if}</span>
+                  <span class="walk-count" data-testid="walk-count">{activeStopIndex + 1} of {walkStopsShown.length}{#if isWalking && (captionHovered || combatTableHovered)}{' · holding'}{/if}</span>
                 {/if}
-                <button type="button" class="walk-btn" data-testid="walk-now" onclick={returnToNow}>Now <kbd>Esc</kbd></button>
+                {#if !replayWalk?.walking}
+                  <button type="button" class="walk-btn" data-testid="walk-now" onclick={clearActiveCursor}>Now <kbd>Esc</kbd></button>
+                {/if}
               {/if}
-              {#if scrubber.stops.length > 0}
+              {#if replayWalk}
+                {#if replayWalk.onreplay && walkStopsShown.length > 0}
+                  <button type="button" class="walk-btn" data-testid="walk-replay" onclick={replayWalk.onreplay}>Replay move</button>
+                {/if}
+              {:else if scrubber.stops.length > 0}
                 <button type="button" class="walk-btn" data-testid="walk-replay" onclick={replayTurn}>Replay turn</button>
               {/if}
               {#if onwalkpace}
@@ -2157,15 +2179,15 @@
             </div>
           </div>
           <div class="walk-scrubber" data-testid="walk-scrubber" role="group" aria-label={`Turn ${scrubber.turn ?? turnNumber} stops`}>
-            {#each scrubber.stops as stop, idx (stop.seq)}
+            {#each walkStopsShown as stop, idx (stop.seq)}
               {@const isActive = idx === activeStopIndex}
               <button type="button" class="walk-tick" class:move={stop.moveStart} class:yours={stop.yoursOnly} class:active={isActive}
                 class:passed={activeStopIndex >= 0 && idx < activeStopIndex}
                 data-testid="walk-tick" data-stop-seq={stop.seq} data-move-start={stop.moveStart ? 'true' : undefined}
                 aria-pressed={isActive}
-                aria-label={`Stop ${idx + 1} of ${scrubber.stops.length}: ${stop.caption}`}
+                aria-label={`Stop ${idx + 1} of ${walkStopsShown.length}: ${stop.caption}`}
                 title={stop.caption}
-                onclick={() => setCursor(stop.seq, 'stop')}>
+                onclick={() => (replayWalk ? replayWalk.onselect(stop.seq) : setCursor(stop.seq, 'stop'))}>
                 <span class="tick-bar" aria-hidden="true"></span>
               </button>
             {/each}
@@ -2432,6 +2454,7 @@
     height: 54px; display: grid; grid-template-rows: 22px 22px; align-content: center; gap: 2px;
     padding: 4px 14px;
   }
+  .walk-bar + :global(.transport) { border-top: 1px solid var(--border); }
   .walk-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
   .walk-caption {
     flex: 1 1 auto; min-width: 0; display: flex; align-items: baseline; white-space: nowrap; overflow: hidden;

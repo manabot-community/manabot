@@ -285,10 +285,11 @@ def test_auto_passes_emit_null_caused_by() -> None:
     assert all(ev["caused_by"] is None for ev in auto_passes)
 
 
-def test_watch_reads_never_carry_person_seat_boards(
+def test_watch_retains_viewer_safe_step_boards_and_rebases_for_reveal(
     tmp_path: Path, monkeypatch: Any
 ) -> None:
-    """Watch mode never records or returns person-seat `boards` patches."""
+    """Watch mode retains viewer-safe mid-step `boards` patches, keeps opponent
+    hands redacted when `reveal=False`, and rebases them cleanly when `reveal=True`."""
     from managym.academy import trace as trace_store
     from managym.academy.recording import Recording
     from managym.academy.watch import WatchRequest, create_watch, step_watch
@@ -298,17 +299,34 @@ def test_watch_reads_never_carry_person_seat_boards(
     trace_id = created["id"]
     try:
         revision = 0
-        for _ in range(12):
+        for _ in range(40):
             result = step_watch(trace_id, revision)
             revision = result["revision"]
-            if result.get("game_over"):
+            if result.get("finished"):
                 break
     finally:
         server.end_game(trace_id, "test")
 
     payload = trace_store.load_trace(trace_id, tmp_path)
-    assert all("boards" not in ev for ev in payload["events"])
     recording = Recording(trace_id, payload)
+    checked_boards = 0
     for pos in recording.positions:
-        if pos.kind == "consequences":
-            assert recording.read(pos.key)["boards"] == []
+        if pos.kind != "consequences":
+            continue
+        unrevealed = recording.read(pos.key, reveal=False)
+        if unrevealed["boards"]:
+            checked_boards += 1
+            rebuilt_unrevealed = rebuild(unrevealed["observation"], unrevealed["boards"])
+            for board in rebuilt_unrevealed:
+                # Viewer-safe: opponent hand stays redacted when reveal=False.
+                assert all(card.get("name") is None for card in board["opponent"]["hand"])
+        if unrevealed["can_reveal"]:
+            revealed = recording.read(pos.key, reveal=True)
+            rebuilt_revealed = rebuild(revealed["observation"], revealed["boards"])
+            for board in rebuilt_revealed:
+                for side in ("agent", "opponent"):
+                    expected = board[side]["zone_counts"]["HAND"]
+                    hidden = board[side].get("hand_hidden_count", 0)
+                    assert len(board[side]["hand"]) + hidden == expected
+                    assert hidden == 0
+    assert checked_boards > 0, "expected at least one Watch transition with mid-step boards"

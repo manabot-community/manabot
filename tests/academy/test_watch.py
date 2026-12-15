@@ -170,10 +170,23 @@ def test_watch_shows_both_hands_at_every_position(watch: WatchCreated) -> None:
             # Only the hands differ: the board keeps this position's seats,
             # decision context and inspected cards, never the next step's.
             assert without_hands(board) == without_hands(acting["observation"])
-        assert {**shown, "observation": None, "revealed": None} == {
+        if acting["boards"] or shown["boards"]:
+            from managym.academy.step_boards import rebuild_boards
+
+            acting_steps = rebuild_boards(acting["observation"], acting["boards"])
+            shown_steps = rebuild_boards(shown["observation"], shown["boards"])
+            assert [(s.first, s.last) for s in shown_steps] == [
+                (s.first, s.last) for s in acting_steps
+            ]
+            for s_shown, s_acting in zip(shown_steps, acting_steps, strict=True):
+                assert without_hands(s_shown.projection) == without_hands(
+                    s_acting.projection
+                )
+        assert {**shown, "observation": None, "revealed": None, "boards": None} == {
             **acting,
             "observation": None,
             "revealed": None,
+            "boards": None,
         }
         reads.append(shown)
     # The board after a step is the board the next choice is made on.
