@@ -9,6 +9,7 @@ use crate::cards::content_pack::card_sets;
 struct Pool {
     aliases: HashMap<&'static str, &'static str>,
     faces: HashSet<&'static str>,
+    names: Vec<&'static str>,
 }
 
 static POOL: LazyLock<Pool> = LazyLock::new(|| {
@@ -27,12 +28,19 @@ static POOL: LazyLock<Pool> = LazyLock::new(|| {
         };
         let printed = catalog[index].printed.name.as_str();
         pool.faces.extend(name.split(" // "));
+        pool.names.push(printed);
         for alias in [oracle, name, printed] {
             pool.aliases.insert(alias, printed);
         }
     }
+    pool.names.sort_unstable();
     pool
 });
+
+/// Printed names of every card in the pool, sorted.
+pub fn names() -> &'static [&'static str] {
+    &POOL.names
+}
 
 pub(super) fn resolve(alias: &str) -> Option<&'static str> {
     POOL.aliases.get(alias).copied()

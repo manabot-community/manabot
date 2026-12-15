@@ -1,5 +1,9 @@
 //! One closed-decklist Pitfight game. The host supplies seats in play order.
 mod pool;
+mod presets;
+
+pub use pool::names as pool_names;
+pub use presets::{preset, PRESETS};
 
 use std::collections::{BTreeMap, HashSet};
 
@@ -13,7 +17,7 @@ use crate::{
     Env, PlayerConfig,
 };
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum BasicLand {
     Plains,
     Island,
@@ -34,7 +38,8 @@ impl BasicLand {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum UpgradeKind {
     BragosFavor,
     ImmediateAction,
@@ -53,20 +58,22 @@ impl UpgradeKind {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Upgrade {
     pub kind: UpgradeKind,
     pub chosen_name: String,
     pub revealed: bool,
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
 pub struct RevealedUpgrade {
     pub kind: UpgradeKind,
     pub chosen_name: String,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SeatBuild {
     pub hand: Vec<String>,
     pub basics: [BasicLand; 3],
@@ -76,20 +83,35 @@ pub struct SeatBuild {
     pub upgrades: Vec<Upgrade>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Fight {
     pub stage: u8,
     pub builds: [SeatBuild; 2],
 }
 
+fn check_stage(stage: u8) -> Result<(), AgentError> {
+    if (3..=7).contains(&stage) {
+        Ok(())
+    } else {
+        Err(AgentError("Pitfight stage must be 3 through 7".into()))
+    }
+}
+
 impl SeatBuild {
-    fn admit(&self, seat: usize, stage: u8) -> Result<(PlayerConfig, SeatStart), AgentError> {
+    /// Check one build alone for a stage. Errors name no seat, so a host can
+    /// validate a person's own build without the other one.
+    pub fn admit(&self, stage: u8) -> Result<(), AgentError> {
+        check_stage(stage)?;
+        self.start("Pitfight", stage).map(drop)
+    }
+
+    fn start(&self, name: &str, stage: u8) -> Result<(PlayerConfig, SeatStart), AgentError> {
         if self.hand.len() != usize::from(stage) {
-            return Err(AgentError(format!(
-                "seat {seat} needs {stage} cards in hand"
-            )));
+            return Err(AgentError(format!("needs {stage} cards in hand")));
         }
         if self.poison >= 10 {
-            return Err(AgentError(format!("seat {seat} already has lethal poison")));
+            return Err(AgentError("already has lethal poison".into()));
         }
         let mut seen = HashSet::new();
         let mut section = |entries: &[String]| {
@@ -99,9 +121,7 @@ impl SeatBuild {
                     let name = pool::resolve(entry)
                         .ok_or_else(|| AgentError(format!("unknown Pitfight card: {entry}")))?;
                     if !seen.insert(name) {
-                        return Err(AgentError(format!(
-                            "duplicate card for seat {seat}: {name}"
-                        )));
+                        return Err(AgentError(format!("duplicate card: {name}")));
                     }
                     Ok(name.to_owned())
                 })
@@ -131,7 +151,7 @@ impl SeatBuild {
                 face_down: !upgrade.revealed,
             });
         }
-        let player = PlayerConfig::new(format!("Seat {seat}"), main).with_sideboard(sideboard);
+        let player = PlayerConfig::new(name, main).with_sideboard(sideboard);
         Ok((
             player,
             SeatStart {
@@ -147,11 +167,14 @@ impl SeatBuild {
 
 impl Fight {
     pub fn setup(&self) -> Result<GameSetup, AgentError> {
-        if !(3..=7).contains(&self.stage) {
-            return Err(AgentError("Pitfight stage must be 3 through 7".into()));
-        }
-        let (first, a) = self.builds[0].admit(0, self.stage)?;
-        let (second, b) = self.builds[1].admit(1, self.stage)?;
+        check_stage(self.stage)?;
+        let seat = |seat: usize| {
+            self.builds[seat]
+                .start(&format!("Seat {seat}"), self.stage)
+                .map_err(|AgentError(error)| AgentError(format!("seat {seat}: {error}")))
+        };
+        let (first, a) = seat(0)?;
+        let (second, b) = seat(1)?;
         Ok(GameSetup {
             decklists: DecklistMode::Closed,
             format: Some(
@@ -168,13 +191,14 @@ impl Fight {
     }
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Outcome {
     Winner(usize),
     Draw { mandatory_loop: bool },
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
 pub struct FightResult {
     pub outcome: Outcome,
     pub loss_reasons: [Option<&'static str>; 2],
@@ -327,4 +351,53 @@ fn hidden_agenda_scene_stays_private_through_terminal() {
         }
     }
     panic!("no terminal result in 128 decisions");
+}
+
+#[test]
+fn presets_round_trip_through_json_and_set_up() {
+    assert_eq!(pool_names().len(), 250);
+    assert!(pool_names().windows(2).all(|pair| pair[0] < pair[1]));
+    for name in PRESETS {
+        let fight = preset(name).unwrap();
+        let json = serde_json::to_string(&fight).unwrap();
+        let back: Fight = serde_json::from_str(&json).unwrap();
+        assert_eq!(back, fight);
+        assert!(back.setup().is_ok(), "{name}");
+        for build in &fight.builds {
+            build.admit(fight.stage).unwrap();
+        }
+    }
+    assert!(preset("round2").is_none());
+    let carry = serde_json::to_value(preset("carryover").unwrap()).unwrap();
+    assert_eq!(
+        carry["builds"][1]["upgrades"][0]["kind"],
+        "immediate_action"
+    );
+    assert_eq!(carry["builds"][1]["basics"][0], "Forest");
+}
+
+#[test]
+fn one_build_admits_without_naming_a_seat() {
+    let mut fight = preset("round1").unwrap();
+    let error = |build: &SeatBuild, stage| build.admit(stage).unwrap_err().0;
+    fight.builds[1].hand[0] = "Boros Charm".into();
+    fight.builds[1].sideboard[0] = "Boros Charm".into();
+    assert_eq!(error(&fight.builds[1], 3), "duplicate card: Boros Charm");
+    assert_eq!(
+        fight.setup().unwrap_err().0,
+        "seat 1: duplicate card: Boros Charm"
+    );
+    fight.builds[0].hand[0] = "Black Lotus".into();
+    assert_eq!(
+        error(&fight.builds[0], 3),
+        "unknown Pitfight card: Black Lotus"
+    );
+    assert_eq!(error(&fight.builds[0], 4), "needs 4 cards in hand");
+    assert_eq!(
+        error(&fight.builds[0], 8),
+        "Pitfight stage must be 3 through 7"
+    );
+    let mut poisoned = preset("round1").unwrap().builds[0].clone();
+    poisoned.poison = 10;
+    assert_eq!(error(&poisoned, 3), "already has lethal poison");
 }
