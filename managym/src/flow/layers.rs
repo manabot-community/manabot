@@ -957,7 +957,7 @@ impl CreatureSubtypeMatch {
 /// a fixture/copy detaches it.
 #[derive(Clone)]
 pub(super) struct SourceSeed {
-    source: Object,
+    pub(super) source: Object,
     incarnation: PublicId,
     timestamp: EffectTimestamp,
     chosen: Option<Arc<crate::state::permanent::ValueChoice>>,

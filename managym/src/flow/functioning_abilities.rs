@@ -5,7 +5,7 @@
 //! abilities, or replacement effects routes through this module instead of
 //! re-checking phasing, command-zone emblem status, or zone-of-function rules.
 
-use std::{cell::LazyCell, ops::ControlFlow};
+use std::ops::ControlFlow;
 
 use crate::{
     flow::game::Game,
@@ -542,28 +542,18 @@ impl Game {
         &self,
         controller: Option<PlayerId>,
     ) -> impl Iterator<Item = (ObjectId, PlayerId, usize, &ReplacementEffect)> {
-        // A battlefield with no replacement sources needs no layer-board read.
-        let board = LazyCell::new(|| self.layer_board());
-        let battlefield_seats = if self.may_have_printed_replacements() {
-            seats(controller)
-        } else {
-            &[]
-        };
-        let battlefield = battlefield_seats
-            .iter()
-            .flat_map(|&seat| self.state.zones.battlefield_objects(seat))
-            .filter_map(move |&object| {
-                // Almost no permanent has replacement text, so ask that first.
-                let face = self.copiable_printed(object);
-                if face.replacement_effects.is_empty() {
-                    return None;
-                }
-                let id = self.state.permanent_of(object)?;
-                let permanent = self.state.permanents[id].as_ref()?;
-                if self.is_phased_out(id) || board.get(id)?.printed_replacements(face).is_empty() {
-                    return None;
-                }
-                Some((permanent.controller, object))
+        let battlefield = self
+            .may_have_printed_replacements()
+            .then(|| self.layer_board())
+            .into_iter()
+            .flat_map(move |board| {
+                seats(controller).iter().flat_map(move |&seat| {
+                    let board = board.clone();
+                    (0..board.replacement_sources[seat.0].len()).map(move |i| {
+                        let id = board.replacement_sources[seat.0][i];
+                        (seat, self.live_permanent(id).object)
+                    })
+                })
             });
         battlefield
             .chain(self.functioning_command_objects(controller))
@@ -690,6 +680,48 @@ mod tests {
             kind: DamageKind::Any,
             transform: DamageTransform::Double,
         }];
+    }
+
+    #[test]
+    fn replacements_follow_battlefield_order_after_control_changes() {
+        let mut game = test_game();
+        let you = PlayerId(0);
+        let opponent = PlayerId(1);
+        let mut source = |seat| {
+            let id = game
+                .scenario_force_battlefield(seat, "Gray Ogre", false)
+                .unwrap();
+            let object = game.permanent_object(id).unwrap();
+            install_test_abilities(&mut game, object, 0, false);
+            (id, object)
+        };
+        let (stolen, first) = source(opponent);
+        let (_, second) = source(you);
+        let (_, third) = source(opponent);
+        let sources = |game: &Game, controller| {
+            game.functioning_replacements(controller)
+                .map(|(object, seat, _, _)| (object, seat))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            sources(&game, None),
+            [(second, you), (first, opponent), (third, opponent)]
+        );
+        game.apply_continuous(
+            None,
+            you,
+            [game.affected_permanent(stolen).unwrap()],
+            Modification::Control,
+            EffectDuration::Indefinite,
+        );
+        game.refresh_control();
+        assert_eq!(sources(&game, Some(you)), [(second, you), (first, you)]);
+        assert_eq!(
+            sources(&game, None),
+            [(second, you), (first, you), (third, opponent)]
+        );
+        phase_out(&mut game, stolen);
+        assert_eq!(sources(&game, None), [(second, you), (third, opponent)]);
     }
 
     #[test]
