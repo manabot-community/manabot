@@ -1,36 +1,18 @@
-# Pitfight headless 1v1 Fight
+# Headless 1v1 Pitfight
 
-`managym::pitfight` (`#[doc(hidden)]`) is an isolated, in-process Rust entry point
-for playing a single 1v1 **Pitfight** Fight on top of `managym::Env`. It sets up a
-closed-decklist `GameSetup` from two host-submitted builds drawn from the pinned
-250-card Crucible pool, drives real `managym` game state, legal decisions,
-forced-choice skipping, viewer-safe observations and `PolicyInput`s, and
-deterministic `GameSnapshot` replay, then reads the terminal result and carryover
-values for the next round.
-
-The embedding API is internal to Rust. Ordinary games omit the format from
-replay and state digests.
-
-The host can submit hidden and previously revealed Upgrades. The example
-uses both in the Stage 4 scenario.
+`managym::pitfight` is an internal Rust module for playing one closed-decklist
+game on `managym::Env`. The host submits two builds from the pinned 250-card
+Crucible pool and reads the result and carryover values at game end.
+Ordinary games omit the format from replay and state digests.
 
 ## Run the headless example
 
-Default Round 1 (Stage 3, 3-card hands, no carryover):
+Round 1 starts at Stage 3 with three-card hands. The Stage 4 scenario adds a
+fourth card to each hand and carries over Treasures, poison and Upgrades.
 
 ```bash
 cargo run --manifest-path managym/Cargo.toml --example pitfight
-```
-
-Carryover scenario (Stage 4, 4-card hands, Treasures, poison and Upgrades):
-
-```bash
 cargo run --manifest-path managym/Cargo.toml --example pitfight -- --scenario carryover
-```
-
-Print the Pitfight summary and usage line (`usage: pitfight [--scenario carryover]`):
-
-```bash
 cargo run --manifest-path managym/Cargo.toml --example pitfight -- --help
 ```
 
@@ -62,8 +44,11 @@ rules draw.
 
 ## Embed a Fight in Rust
 
-See [the runnable Rust example](../../examples/pitfight.rs) for both builds,
-the bounded decision loop and replay verification.
+[The runnable example](../../examples/pitfight.rs) shows both builds and verifies
+the replay. To use your own policy, supply two `pitfight::SeatBuild` values in
+play order (starting player first), a decision limit and a `choose_action`
+function. Give the decision view only to the chooser, who can differ from the
+active player.
 
 ```rust
 use managym::{pitfight, Env};
@@ -84,19 +69,8 @@ for _ in 0..decision_limit {
 let result = pitfight::FightResult::read(&env);
 ```
 
-Import the module (`use managym::pitfight;`) and qualify `pitfight::Fight`,
-`pitfight::SeatBuild`, `pitfight::Upgrade`, `pitfight::Outcome`, and
-`pitfight::FightResult` at call sites (`BasicLand::*` and `UpgradeKind` may be
-imported directly).
-
-1. Put the starting player in `fight.builds[0]`. Call `env.reset(fight.setup()?)?`
-   to validate the builds and start play.
-2. Until `env.is_game_over()` or the host decision limit is reached, get the
-   chooser from `env.current_agent_index()`. Show that seat its
-   `env.decision_view(seat)?` and submit the chosen index with
-   `env.step(index)?`. The chooser can differ from the active player.
-3. Read `pitfight::FightResult::read(&env)`. It returns `None` for an unfinished
-   Fight or an ordinary game.
+`pitfight::FightResult::read` returns `None` for an unfinished Fight or an
+ordinary game.
 
 ### Card and Upgrade identifiers
 
@@ -230,31 +204,24 @@ hides the opponent's hand, sideboard, and face-down Upgrades (including chosen n
 A seat sees its own face-down Upgrades and chosen names; once turned face up, an
 Upgrade is visible to both viewers.
 
-**Replay:** Pitfight Fights reuse `GameSnapshot::to_replay_json` and
+**Replay:** Pitfight uses `GameSnapshot::to_replay_json` and
 `GameSnapshot::from_replay_json` (`managym-snapshot-v1`), serializing the format
 start under an optional `format` key. The trusted replay includes private builds
 and submitted hand order so that visible card IDs reproduce on later casts.
 Only share viewer projections with players. Ordinary Magic replays omit `format`
-and round-trip byte-for-byte within the same catalog. Older readers reject
-Pitfight replays.
+and round-trip byte-for-byte within the same catalog. Readers that predate the optional
+`format` key reject Pitfight replays.
 
 ## Consumer handoff
 
-- **Rust and WebAssembly hosts:** Depend on the `managym` crate (`default-features = false`
-  drops the `mimalloc` feature) and write `use managym::pitfight;`. The embedding
-  entry points are `pitfight::Fight { stage, builds }.setup()`, `env.reset(..)`,
-  the ordinary `Env` decision loop, `pitfight::FightResult::read(&env)`, and
-  `GameSnapshot::to_replay_json` / `GameSnapshot::from_replay_json`. This
-  repository has no `wasm32` target, `cfg`, or CI check, so a `wasm32` build is
-  unverified.
-- **Academy (Python + browser UI):** Academy consumes `managym` through the PyO3
-  extension (`managym/src/python/bindings.rs`, `managym/src/python/snapshot_bindings.rs`)
-  and never imports `manabot` or Torch. `managym::pitfight` stays internal
-  (`#[doc(hidden)]`, off `PUBLIC_MODULES`) with no Python bindings yet; Academy
-  integration binds these `pitfight` names across the Python boundary (replacing
-  `format: None` in `bindings::game_setup` or exposing an internal Pitfight entry
-  point), reuses `managym-snapshot-v1` replay with `"format"`, and sends only
-  viewer-safe projections to browser clients (never raw replay JSON).
+- **WebAssembly** — Use the [Rust embedding path](#embed-a-fight-in-rust)
+  with the `managym` crate. Setting `default-features = false` disables
+  `mimalloc`. Builds for `wasm32` remain unverified.
+- **Academy** — Pitfight has no Python binding yet. The PyO3
+  [setup code](../python/bindings.rs) currently sets `format: None`.
+  Bind `pitfight::Fight` and `pitfight::FightResult` there and reuse the
+  [snapshot bindings](../python/snapshot_bindings.rs) for replay. Send only
+  viewer-safe projections to the browser.
 
 ## Known gaps
 

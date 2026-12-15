@@ -70,23 +70,19 @@ fn rejects_invalid_builds_before_dealing() {
         "Pitfight stage must be 3 through 7"
     );
 
-    let mut f = fight();
-    f.builds[0]
-        .sideboard
-        .push("Bonecrusher Giant // Stomp".into());
-    assert_eq!(
-        f.setup().unwrap_err().to_string(),
-        "duplicate card for seat 0: Bonecrusher Giant"
-    );
-
-    for bad in ["Black Lotus", ""] {
+    for (entry, expected) in [
+        (
+            "Bonecrusher Giant // Stomp",
+            "duplicate card for seat 0: Bonecrusher Giant",
+        ),
+        ("Black Lotus", "unknown Pitfight card: Black Lotus"),
+        ("", "unknown Pitfight card: "),
+    ] {
         let mut f = fight();
-        f.builds[0].sideboard.push(bad.into());
-        assert_eq!(
-            f.setup().unwrap_err().to_string(),
-            format!("unknown Pitfight card: {bad}")
-        );
+        f.builds[0].sideboard.push(entry.into());
+        assert_eq!(f.setup().unwrap_err().to_string(), expected);
     }
+
     let mut f = fight();
     f.stage = 4;
     assert!(f.setup().is_err());
