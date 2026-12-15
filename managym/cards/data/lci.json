@@ -221,7 +221,7 @@
               "effect": "TargetClause",
               "requirement": {"spec": {"abilities": {}}, "max": 1},
               "effects": [
-                {"effect": "Counter", "what": {"select": "Target", "abilities": {}}},
+                {"effect": "Counter", "what": "Target"},
                 {
                   "effect": "ApplyContinuous",
                   "affected": {
