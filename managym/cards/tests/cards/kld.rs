@@ -1730,3 +1730,109 @@ fn verdurous_gearhulk_illegal_target_loses_its_share_without_redistribution() {
     let kept = counters_of(&s, gearhulk, CounterKind::PlusOnePlusOne);
     assert!((1..=3).contains(&kept), "only the surviving target's share, got {kept}");
 }
+
+/// Torrential Gearhulk: the free cast of a graveyard instant resolves, and
+/// the spell is exiled instead of going to the graveyard.
+#[test]
+fn torrential_gearhulk_casts_a_graveyard_instant_and_exiles_it() {
+    use crate::support::game::plant_in_graveyard;
+    use crate::support::inspect::{now, zone_of};
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Torrential Gearhulk", "Lightning Bolt", "Gray Ogre"]);
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let gearhulk = crate::support::play::cast(&mut s, "Torrential Gearhulk");
+    let _ = gearhulk;
+    crate::support::play::pay_rest(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    // The enters trigger targets the graveyard instant, then offers the cast.
+    assert!(s.choose_target(Target::GraveyardCard(bolt)));
+    crate::support::play::resolve_top(&mut s);
+    crate::support::play::choose(&mut s, |action| {
+        !matches!(action, managym::agent::action::Action::Decline { .. })
+    });
+    assert!(s.choose_target(Target::Permanent(foe)));
+    settle(&mut s);
+    assert!(s.game().state.permanents[foe].is_none());
+    assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Exile));
+}
+
+/// Torrential Gearhulk's free cast offers no alternative cost (CR 118.9a):
+/// Force of Will counters without exiling a card or paying life.
+#[test]
+fn torrential_gearhulk_free_cast_offers_no_alternative_cost() {
+    use crate::support::game::{
+        clear_hand, five_color_unfunded_setup, move_to_hand, plant_in_graveyard,
+    };
+    use crate::support::inspect::{now, offer_labels, zone_of};
+    use crate::support::play::{cast_card, choose, pay_rest, resolve_top, settle};
+    use managym::agent::action::Action;
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_unfunded_setup(&[
+        "Torrential Gearhulk",
+        "Force of Will",
+        "Counterspell",
+        "Gray Ogre",
+    ]);
+    clear_hand(&mut s, 0);
+    let force = plant_in_graveyard(&mut s, 0, "Force of Will");
+    let victim = move_to_hand(&mut s, "Gray Ogre");
+    s.set_player_mana_pool(0, "RRR");
+    cast_card(&mut s, victim);
+    let blue = move_to_hand(&mut s, "Counterspell");
+    let gearhulk = move_to_hand(&mut s, "Torrential Gearhulk");
+    s.set_player_mana_pool(0, "4UU");
+    cast_card(&mut s, gearhulk);
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::GraveyardCard(force)));
+    resolve_top(&mut s);
+    choose(&mut s, |action| !matches!(action, Action::Decline { .. }));
+    assert!(
+        offer_labels(&s).iter().all(|label| !label.contains("life")),
+        "no alternative cost is offered: {:?}",
+        offer_labels(&s)
+    );
+    let spell = now(&s, victim);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    settle(&mut s);
+    s.assert_life(0, 20);
+    assert_eq!(zone_of(&s, blue), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, victim), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, now(&s, force)), Some(ZoneType::Exile));
+}
+
+/// A free cast still requires the spell's additional costs (CR 118.9d):
+/// Fling's sacrifice is paid and its damage uses the sacrificed power.
+#[test]
+fn torrential_gearhulk_free_cast_still_pays_additional_costs() {
+    use crate::support::game::{
+        clear_hand, five_color_unfunded_setup, move_to_hand, plant_in_graveyard,
+    };
+    use crate::support::inspect::{card_of, now, zone_of};
+    use crate::support::play::{cast_card, choose, pay_rest, resolve_top, select_card, settle};
+    use managym::agent::action::Action;
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_unfunded_setup(&["Torrential Gearhulk", "Fling", "Gray Ogre"]);
+    clear_hand(&mut s, 0);
+    let fling = plant_in_graveyard(&mut s, 0, "Fling");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    let gearhulk = move_to_hand(&mut s, "Torrential Gearhulk");
+    s.set_player_mana_pool(0, "4UU");
+    cast_card(&mut s, gearhulk);
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::GraveyardCard(fling)));
+    resolve_top(&mut s);
+    choose(&mut s, |action| !matches!(action, Action::Decline { .. }));
+    crate::support::play::target_opponent(&mut s);
+    select_card(&mut s, ogre_card);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
+    s.assert_life(1, 18);
+    assert_eq!(zone_of(&s, now(&s, fling)), Some(ZoneType::Exile));
+}

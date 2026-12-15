@@ -5478,13 +5478,16 @@ impl std::ops::Deref for ObjectDefinition {
 pub enum GiftKind {
     /// "Gift a Treasure": the opponent creates a Treasure token.
     Treasure,
+    /// "Gift a card": the opponent draws a card.
+    Card,
 }
 
 impl GiftKind {
-    /// The token the promised opponent creates.
-    pub fn token(self) -> &'static str {
+    /// What the promised opponent receives (CR 702.174b).
+    pub fn delivery_effect(self) -> Effect {
         match self {
-            Self::Treasure => "token.treasure",
+            Self::Treasure => Effect::create_tokens("token.treasure", 1),
+            Self::Card => Effect::draw_cards(1.into()),
         }
     }
 
@@ -5492,6 +5495,7 @@ impl GiftKind {
     pub fn name(self) -> &'static str {
         match self {
             Self::Treasure => "a Treasure",
+            Self::Card => "a card",
         }
     }
 }
@@ -5870,6 +5874,11 @@ impl PrintedCharacteristics {
         self.play_permissions().any(|play| {
             matches!(play.from, PlayScope::ThisCard(_)) && play.keyword == Some(keyword)
         })
+    }
+
+    /// This face carries an Adventure's alternative characteristics (CR 716.2).
+    pub fn has_adventure(&self) -> bool {
+        matches!(self.inset, Some(InsetSpell::Adventure(_)))
     }
 
     pub fn has_abilities(&self) -> bool {

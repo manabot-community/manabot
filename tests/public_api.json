@@ -1311,6 +1311,9 @@
       "CastPermission": {
         "kind": "class",
         "members": {
+          "adventure_only": {
+            "kind": "attribute"
+          },
           "after_turn": {
             "kind": "attribute"
           },
@@ -3657,6 +3660,9 @@
             "kind": "property"
           },
           "from_prepared": {
+            "kind": "property"
+          },
+          "gift_recipient": {
             "kind": "property"
           },
           "granted_keywords": {

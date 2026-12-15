@@ -747,6 +747,7 @@ fn push_play_costs(text: &mut String, terms: &PlayTerms) {
         PlayFace::Any => {}
         PlayFace::FrontOnly => text.push_str(" using only the front face"),
         PlayFace::TransformedBack => text.push_str(" transformed"),
+        PlayFace::AdventureOnly => text.push_str(" as an Adventure"),
     }
     if *flash {
         text.push_str(" as though it had flash");

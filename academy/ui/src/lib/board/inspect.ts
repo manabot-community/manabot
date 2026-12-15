@@ -145,6 +145,7 @@ export function permissionTerms(card: Pick<CardState, 'cast_permission' | 'cast_
     if (grant.lands_enter_tapped) rest.push('a land played this way enters tapped');
     if (grant.warped) rest.push('warped');
     if (grant.on_adventure) rest.push('as the permanent spell only');
+    if (grant.adventure_only) rest.push('as an Adventure');
     if (grant.this_turn && !keyword) rest.push('this turn only');
     if (grant.through_next_turn) rest.push('until the end of their next turn');
     if (grant.until_your_next_end_step) rest.push('until their next end step');

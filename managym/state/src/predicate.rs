@@ -364,6 +364,11 @@ pub struct CardPredicate {
     /// The mana cost contains X, regardless of its announced value.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub has_x_in_mana_cost: bool,
+    /// "has an Adventure" (CR 716.2): the card, permanent, or spell carries
+    /// an Adventure's alternative characteristics. An Adventure spell on the
+    /// stack uses those characteristics instead, so it has none (CR 716.4).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub has_adventure: bool,
     /// Has no abilities after continuous effects are applied (CR 113.12, 613.1f).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub no_abilities: bool,
@@ -522,6 +527,7 @@ impl CardPredicate {
                 min_colors: None,
                 has_mana_symbol: None,
                 has_x_in_mana_cost: false,
+                has_adventure: false,
                 no_abilities: false,
                 play_keyword: None,
                 cast_with: None,
@@ -959,6 +965,7 @@ impl CardPredicate {
                 && (!p.put_into_graveyard_this_turn || arrival.is_some())
                 && (!p.discarded_this_turn || arrival == Some(GraveyardArrival::Discarded))
                 && (!p.warped || warped)
+                && (!p.has_adventure || object.has_adventure())
                 && (!p.no_abilities || !object.has_abilities())
                 && p.play_keyword.is_none_or(|k| object.has_play_keyword(k))
                 && p.cast_with.is_none()

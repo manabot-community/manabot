@@ -1,5 +1,6 @@
 //! Read directed engine positions through the same policy input used by Env.
 use super::*;
+use crate::cards::content_pack::accesses_outside_game;
 use crate::state::card::TextSwap;
 use crate::{
     agent::{action::Action, observation::Observation},
@@ -578,8 +579,6 @@ fn input_distinguishes_equal_price_warp_and_normal_casts() {
 
 #[test]
 fn foretold_card_and_grant_are_private_to_the_owner() {
-    use crate::agent::play_grant::PlayGrantTerms;
-
     let mut game = priority_fixture(&["Sozin's Comet"]);
     let player = PlayerId(0);
     let comet = hand_card(&mut game, player, "Sozin's Comet");
@@ -600,7 +599,7 @@ fn foretold_card_and_grant_are_private_to_the_owner() {
         .flat_map(|c| &c.cast_permissions)
         .find(|p| p.foretold)
         .unwrap();
-    let terms = program(&PlayGrantTerms::of(grant, view.agent.id)).unwrap();
+    let terms = grant_program(grant, view.agent.id).unwrap();
     for card_frames in [false, true] {
         let input = |viewer| {
             project_for_player(&game, viewer, 64, card_frames)
@@ -674,7 +673,7 @@ fn flameshape_projects_conditional_land_grants_only_for_the_controller() {
 
 #[test]
 fn input_offers_warp_exile_recast_only_on_a_later_turn() {
-    use crate::{agent::play_grant::PlayGrantTerms, state::permission::PlayKeyword};
+    use crate::state::permission::PlayKeyword;
 
     let player = PlayerId(0);
     let mut game = priority_fixture(&["Bygone Colossus", "High Fae Trickster"]);
@@ -721,7 +720,7 @@ fn input_offers_warp_exile_recast_only_on_a_later_turn() {
         .find_map(|row| row.cast_permissions.first())
         .unwrap();
     assert_eq!(grant.after_turn, Some(first_turn));
-    let terms = program(&PlayGrantTerms::of(grant, obs.agent.id)).unwrap();
+    let terms = grant_program(grant, obs.agent.id).unwrap();
     assert!(input
         .nodes
         .iter()
@@ -1095,6 +1094,133 @@ fn input_projects_behold_exile_and_remaining_picks() {
         ask_text(&input).contains(&three),
         "three picks owed: {:?}",
         ask_text(&input)
+    );
+}
+
+#[test]
+fn input_expensive_taste_hides_the_face_down_exile_from_its_owner() {
+    use crate::state::card::SpellProfile;
+
+    let [caster, owner] = [PlayerId(0), PlayerId(1)];
+    let mut game = priority_fixture(&["Decadent Dragon"]);
+    let dragon = hand_card(&mut game, caster, "Decadent Dragon");
+    game.state.players[0]
+        .mana_pool
+        .add(&Mana::parse("5BB"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, profile: SpellProfile::Adventure, .. } if *object == dragon),
+    );
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Player(p), .. } if *p == owner),
+    );
+    while game
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, owner)
+        .is_empty()
+    {
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    let exiled_objects = game
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, owner)
+        .to_vec();
+    let definition = game.state[exiled_objects[0]].definition_id.0;
+    let name = game.state[exiled_objects[0]].name.clone();
+    let before = game.known_decklist(owner).unwrap();
+
+    for (viewer, visible) in [(caster, true), (owner, false)] {
+        game.refresh_priority_actions(viewer);
+        for card_frames in [false, true] {
+            let input = admitted_input(&game, card_frames);
+            assert_eq!(input.viewer, viewer);
+            let exiled: Vec<_> = input
+                .nodes
+                .iter()
+                .filter(|node| matches!(&node.data, NodeData::Object(data) if data.zone == ZoneType::Exile as i32 + 1))
+                .filter(|node| node.definition == Some(definition))
+                .collect();
+            assert_eq!(
+                !exiled.is_empty(),
+                visible,
+                "{viewer:?} frames={card_frames}"
+            );
+        }
+        let view = Observation::for_player(&game, viewer);
+        assert_eq!(
+            view.agent_cards
+                .iter()
+                .chain(&view.opponent_cards)
+                .any(|c| c.zone == ZoneType::Exile && c.name == name),
+            visible
+        );
+    }
+    // The owner's evidence about the caster's deck never learns the exiled cards.
+    let after = game.known_decklist(owner).unwrap();
+    assert_eq!(after.known_main, before.known_main);
+    assert_eq!(after.known_sideboard, before.known_sideboard);
+}
+
+#[test]
+fn input_fae_of_wishes_projects_the_sideboard_and_revealed_companion() {
+    use crate::state::player::PlayerConfig;
+
+    let [owner, opponent] = [PlayerId(0), PlayerId(1)];
+    let pack = default_content_pack();
+    let fae = pack.definition_id("Fae of Wishes").unwrap();
+    assert!(accesses_outside_game(fae));
+    assert!(!accesses_outside_game(
+        pack.definition_id("Island").unwrap()
+    ));
+    let [opt, jegantha] =
+        ["Opt", "Jegantha, the Wellspring"].map(|n| pack.definition_id(n).unwrap().0);
+
+    let deck = BTreeMap::from([("Island".to_owned(), 39), ("Fae of Wishes".to_owned(), 1)]);
+    let mut setup = GameSetup::from(vec![
+        PlayerConfig::new("owner", deck).with_sideboard(BTreeMap::from([
+            ("Opt".into(), 1),
+            ("Jegantha, the Wellspring".into(), 1),
+        ])),
+        PlayerConfig::new("opponent", BTreeMap::from([("Island".to_owned(), 40)])),
+    ]);
+    setup.decklists = DecklistMode::Closed;
+    setup.mana_payment = [ManaPayment::Auto; 2];
+    let mut game = Game::new(setup, 71, false);
+    step_offer(&mut game, |a| matches!(a, Action::SelectCard { .. }));
+    game.keep_opening_hands();
+    let companion = game.state.players[owner.0]
+        .companion
+        .expect("revealed companion");
+    let companion = companion.definition.0;
+    assert_eq!(companion, jegantha);
+
+    let outside = |game: &Game, viewer: PlayerId, card_frames: bool, definition: u32| {
+        project_for_player(game, viewer, usize::MAX, card_frames)
+            .unwrap()
+            .admit()
+            .unwrap()
+            .nodes
+            .iter()
+            .filter(|node| matches!(&node.data, NodeData::Object(row) if row.zone == 0))
+            .filter(|node| node.definition == Some(definition))
+            .count()
+    };
+    let before = game.known_decklist(opponent).unwrap();
+    for card_frames in [false, true] {
+        // The Wish source is in the owner's deck, so the owner sees the whole sideboard.
+        assert_eq!(outside(&game, owner, card_frames, opt), 1);
+        assert_eq!(outside(&game, owner, card_frames, jegantha), 1);
+        // The opponent sees the declaration but never the unchosen sideboard card.
+        assert_eq!(outside(&game, opponent, card_frames, opt), 0);
+        assert_eq!(outside(&game, opponent, card_frames, jegantha), 1);
+    }
+    assert_eq!(
+        game.known_decklist(opponent).unwrap().known_sideboard,
+        before.known_sideboard
     );
 }
 
@@ -4595,13 +4721,7 @@ fn input_binds_each_graveyard_grant_to_its_own_program() {
         grant.source = Some(source);
         let face = game.grant_display_face(&grant).unwrap();
         let data = CastPermissionData::from_grant(&game, &grant, player, face);
-        expected.push(
-            program(&PlayGrantTerms::of(
-                &data,
-                game.state.players[player.0].id.0 as i32,
-            ))
-            .unwrap(),
-        );
+        expected.push(grant_program(&data, game.state.players[player.0].id.0 as i32).unwrap());
         game.state.cast_permissions.grant(grant);
     }
     game.refresh_priority_actions(player);

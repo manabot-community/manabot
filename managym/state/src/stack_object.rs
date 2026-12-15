@@ -139,6 +139,12 @@ impl AnnouncedCosts {
         self.count(AnnouncedPrintedCost::Bargain) > 0
     }
 
+    /// In a two-player game the caster promises the gift to their only opponent.
+    /// Copies retain that choice even if their controller differs (CR 707.10).
+    pub fn gift_recipient(&self, caster: PlayerId) -> Option<PlayerId> {
+        self.gift_promised().map(|_| PlayerId(1 - caster.0))
+    }
+
     pub fn gift_promised(&self) -> Option<GiftKind> {
         self.printed().find_map(|(_, kind, _)| match kind {
             AnnouncedPrintedCost::Gift(gift) => Some(gift),
@@ -331,6 +337,10 @@ pub struct SpellOnStack {
     /// permanent spell enters tapped and attacking it if still legal.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sneak_defender: Option<super::game_object::AttackTarget>,
+    /// The opponent promised the gift as this spell was cast (CR 702.174a);
+    /// a copy keeps the same recipient (CR 707.10).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gift_recipient: Option<PlayerId>,
 }
 
 /// Preserve the v16 scalar field for positions expressible by a single mode.

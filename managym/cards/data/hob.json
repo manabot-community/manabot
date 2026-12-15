@@ -822,7 +822,7 @@
       {"effect": "Move", "what": {"select": "Target", "zones": ["Stack"]}, "to": "Hand"},
       {
         "effect": "If",
-        "condition": "Kicked",
+        "condition": "GiftPromised",
         "then": [
           {
             "effect": "ApplyContinuous",

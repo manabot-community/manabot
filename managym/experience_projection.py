@@ -92,6 +92,7 @@ def _serialize_cast_permission(permission: managym.CastPermission) -> dict[str, 
         "follows_source_controller",
         "harmonize",
         "on_adventure",
+        "adventure_only",
         "prepared",
         "face_down",
         "play_lands",
@@ -828,6 +829,9 @@ def stack_entries(
             "x": int(entry.x) or None,
             "sneak_defender": by_id.get(entry.sneak_defender)
             if entry.sneak_defender is not None
+            else None,
+            "gift_recipient": by_id.get(entry.gift_recipient)
+            if entry.gift_recipient is not None
             else None,
             "from_prepared": entry.from_prepared,
             "flash_cleanup_sacrifice": entry.flash_cleanup_sacrifice,

@@ -3016,6 +3016,12 @@ impl Game {
         let triggering_target = triggering.and_then(|context| context.0);
         let source_id = || source.and_then(|source| self.lookup_current_permanent(source).ok());
         let source_permanent = || source_id().and_then(|id| self.state.permanents[id].as_ref());
+        let announced_costs = || match frame {
+            Some(frame) => Some(&frame.announced_costs),
+            None => source
+                .and_then(|object| self.state.spell_entry(object))
+                .map(|entry| &entry.announced_costs),
+        };
         let asker = frame
             .filter(|frame| frame.source().is_some())
             .map_or_else(|| Asker::if_present(source), Asker::Frame);
@@ -3218,22 +3224,11 @@ impl Game {
                         }),
                 })
             }
-            Condition::Kicked => frame.map_or_else(
-                || {
-                    source
-                        .and_then(|object| self.state.spell_entry(object))
-                        .is_some_and(|entry| entry.announced_costs.has_optional_additional_cost())
-                },
-                |frame| frame.announced_costs.has_optional_additional_cost(),
-            ),
-            Condition::OffspringPaid => frame.map_or_else(
-                || {
-                    source
-                        .and_then(|object| self.state.spell_entry(object))
-                        .is_some_and(|entry| entry.announced_costs.was_offspring_paid())
-                },
-                |frame| frame.announced_costs.was_offspring_paid(),
-            ),
+            Condition::Kicked => announced_costs().is_some_and(|costs| costs.has_optional_additional_cost()),
+            Condition::GiftPromised => announced_costs().is_some_and(|costs| costs.gift_promised().is_some()),
+            Condition::OffspringPaid => {
+                announced_costs().is_some_and(|costs| costs.was_offspring_paid())
+            }
             Condition::PaidToward(toward) => frame.map_or_else(
                 || {
                     source

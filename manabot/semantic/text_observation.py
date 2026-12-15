@@ -1419,6 +1419,8 @@ class _Renderer:
             )
         if permission.on_adventure:
             terms.append("permanent spell only")
+        if permission.adventure_only:
+            terms.append("as an Adventure")
         if permission.this_turn:
             terms.append("this turn only")
         if permission.through_next_turn:
@@ -1908,6 +1910,10 @@ class _Renderer:
             beamed = item.cast_with == "BeamMeUp"
             if item.cast_with:
                 details.append(f"cast with {_play_keyword_phrase(item.cast_with)}")
+            if item.gift_recipient is not None:
+                details.append(
+                    f"gift promised to {self.name(item.gift_recipient)}"
+                )
             if item.sneak_defender is not None:
                 details.append(
                     f"enters attacking {self.name(item.sneak_defender)} if still legal"

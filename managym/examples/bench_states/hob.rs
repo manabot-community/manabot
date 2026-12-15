@@ -58,6 +58,7 @@ pub(super) fn distinct_cards(
 pub(super) fn vanilla_creatures(size: usize) -> Vec<String> {
     distinct_cards(size, |c| {
         c.types.is_creature()
+            && c.inset.is_none()
             && c.supertypes.is_empty()
             && c.abilities.is_empty()
             && c.activated_abilities.is_empty()

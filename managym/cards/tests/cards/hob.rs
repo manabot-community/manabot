@@ -8634,7 +8634,6 @@ fn bilbos_gambit_gives_no_gift_if_it_does_not_resolve() {
 }
 
 #[test]
-#[ignore = "3acdbe: a spell copy gives the gift to the copy controller's opponent"]
 fn bilbos_gambit_copied_by_opponent_gives_to_the_original_recipient() {
     use crate::support::{
         game::force_new_card_in_hand,

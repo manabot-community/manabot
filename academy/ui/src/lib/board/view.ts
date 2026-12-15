@@ -92,6 +92,7 @@ export interface StackItem {
   targets: string[];
   /** The player or planeswalker a sneaked creature spell will enter attacking. */
   sneakDefender?: string;
+  giftRecipient?: string;
   offers: PlacedOffer[];
   /** The spell or ability the person is casting or activating now: on the
    *  stack by the rules while its targets and costs are chosen. */
@@ -433,7 +434,8 @@ function stackItems(frame: ExperienceFrame, names: PlayerNames, offersAt: (ancho
       const card = spellCard(entry, entries, cards);
       const offers = [...offersAt({ kind: 'stack', id: entry.id }), ...(card ? offersAt({ kind: 'object', id: card.id }) : [])];
       const sneakDefender = entry.sneak_defender ? subjectName(entry.sneak_defender) : undefined;
-      return { entry, card, source: abilitySource(entry, sources), targets: (entry.targets ?? []).map(subjectName), sneakDefender, offers };
+      const giftRecipient = entry.gift_recipient ? subjectName(entry.gift_recipient) : undefined;
+      return { entry, card, source: abilitySource(entry, sources), targets: (entry.targets ?? []).map(subjectName), sneakDefender, giftRecipient, offers };
     })
     : cards.map(card => ({ entry: { id: -card.id - 1, kind: 'spell', controller: card.owner_id, label: card.name }, card,
       source: null, targets: [], offers: offersAt({ kind: 'object', id: card.id }) })).reverse();
@@ -469,10 +471,11 @@ export function possessive(name: string): string {
 }
 
 /** Stack badges for prepare-spell identity and how the spell was cast. */
-export function stackProvenance(entry: StackEntryView, sneakDefender?: string): string[] {
+export function stackProvenance(entry: StackEntryView, sneakDefender?: string, giftRecipient?: string): string[] {
   const cast = entry.cast_with;
   return [
     (entry.sneak_defender || cast === 'Sneak') && (sneakDefender ? `sneak → ${sneakDefender}` : 'sneak'),
+    entry.gift_recipient && (giftRecipient ? `gift → ${giftRecipient}` : 'gift promised'),
     (entry.from_prepared || cast === 'Prepared') && 'prepare spell',
     entry.flash_cleanup_sacrifice && 'sacrifice at next cleanup',
     (entry.flashback || cast === 'Flashback') && 'flashback',

@@ -1694,6 +1694,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         },
         Condition::Kicked => "it was kicked".into(),
         Condition::OffspringPaid => "its offspring cost was paid".into(),
+        Condition::GiftPromised => "its gift was promised".into(),
         Condition::PaidToward(Toward::Alternative) => {
             "it was cast using an alternative cost's payment".into()
         }
@@ -1890,6 +1891,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         min_colors,
         has_mana_symbol,
         has_x_in_mana_cost,
+        has_adventure,
         no_abilities,
         play_keyword,
         cast_with,
@@ -2097,6 +2099,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     }
     if *has_x_in_mana_cost {
         terms.push("with {X} in its mana cost".into());
+    }
+    if *has_adventure {
+        terms.push("that has an Adventure".into());
     }
     if let Some(color) = has_mana_symbol {
         terms.push(format!(

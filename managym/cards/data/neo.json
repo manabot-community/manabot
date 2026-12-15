@@ -1,5 +1,41 @@
 [
   {
+    "key": "neo.atsushi_the_blazing_sky",
+    "scryfall_id": "73b64c17-8a52-4d9d-a28b-7e0e945be059",
+    "name": "Atsushi, the Blazing Sky",
+    "mana_cost": "{2}{R}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Dragon", "Spirit"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["flying", "trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": {
+            "Modes": {
+              "modes": [
+                [
+                  {"effect": "Move", "what": {"LibraryTop": 2}, "to": "Exile"},
+                  {
+                    "effect": "GrantPlay",
+                    "what": "Moved",
+                    "until": "ThroughYourNextTurn",
+                    "terms": {"play_lands": true}
+                  }
+                ],
+                [{"effect": "CreateToken", "token": "token.treasure", "count": 3}]
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Flying, trample\nWhen Atsushi dies, choose one —\n• Exile the top two cards of your library. Until the end of your next turn, you may play those cards.\n• Create three Treasure tokens."
+  },
+  {
     "key": "neo.colossal_skyturtle",
     "scryfall_id": "f40bd797-4d12-4098-a1a8-d7e5b7b82ac9",
     "name": "Colossal Skyturtle",

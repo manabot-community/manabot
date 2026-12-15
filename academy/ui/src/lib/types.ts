@@ -76,6 +76,7 @@ export interface CastPermission {
   harmonize?: boolean;
   follows_source_controller?: boolean;
   on_adventure?: boolean;
+  adventure_only?: boolean;
   /** This exact exiled copy stays prepared while linked to its source. */
   prepared?: boolean;
   /** Face down in exile without Foretell. */
@@ -484,6 +485,7 @@ export interface StackEntryView {
   x?: number;
   /** The player or permanent a Sneak spell enters attacking. */
   sneak_defender?: SubjectRef;
+  gift_recipient?: SubjectRef;
   /** A prepare spell, including copies of a prepare spell. */
   from_prepared?: boolean;
   flash_cleanup_sacrifice?: boolean;

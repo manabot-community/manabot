@@ -359,6 +359,9 @@ impl Serialize for CastPermissionJson<'_> {
         if value.on_adventure {
             map.serialize_entry("on_adventure", &true)?;
         }
+        if value.adventure_only {
+            map.serialize_entry("adventure_only", &true)?;
+        }
         if value.foretold {
             map.serialize_entry("foretold", &true)?;
         }
@@ -469,6 +472,9 @@ impl Serialize for StackObjectJson<'_> {
         }
         if let Some(keyword) = &value.cast_with {
             map.serialize_entry("cast_with", keyword)?;
+        }
+        if let Some(recipient) = value.gift_recipient {
+            map.serialize_entry("gift_recipient", &recipient)?;
         }
         if let Some(defender) = value.sneak_defender {
             map.serialize_entry("sneak_defender", &defender)?;
@@ -1282,6 +1288,8 @@ pub(super) struct WireStackObjectData {
     #[serde(default)]
     pub sneak_defender: Option<i32>,
     #[serde(default)]
+    pub gift_recipient: Option<i32>,
+    #[serde(default)]
     pub from_prepared: bool,
     #[serde(default)]
     pub flash_cleanup_sacrifice: bool,
@@ -1565,6 +1573,7 @@ impl From<WireStackObjectData> for StackObjectData {
             kicked: w.kicked,
             cast_with: w.cast_with,
             sneak_defender: w.sneak_defender,
+            gift_recipient: w.gift_recipient,
             from_prepared: w.from_prepared,
             flash_cleanup_sacrifice: w.flash_cleanup_sacrifice,
             flashback: w.flashback,

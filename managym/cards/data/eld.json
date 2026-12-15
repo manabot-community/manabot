@@ -57,6 +57,72 @@
     "text_box": "Destroy target creature. Create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")"
   },
   {
+    "key": "eld.beanstalk_giant",
+    "scryfall_id": "a66f5ea7-ddbb-4b89-b812-77bd17972cf9",
+    "name": "Beanstalk Giant",
+    "mana_cost": "{6}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Giant"],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "characteristic_defining": true,
+        "modifications": [
+          {
+            "SetBasePt": {
+              "power": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Land"
+                  }
+                }
+              },
+              "toughness": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Land"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "inset": {
+      "Adventure": {
+        "name": "Fertile Footsteps",
+        "mana_cost": "{2}{G}",
+        "types": ["Sorcery"],
+        "subtypes": ["Adventure"],
+        "spell_effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"supertype": "basic", "card_type": "Land"},
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+              "ShuffleLibrary"
+            ],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ],
+        "text_box": "Search your library for a basic land card, put it onto the battlefield, then shuffle."
+      }
+    },
+    "text_box": "Beanstalk Giant's power and toughness are each equal to the number of lands you control."
+  },
+  {
     "key": "eld.bonecrusher_giant",
     "scryfall_id": "09fd2d9c-1793-4beb-a3fb-7a869f660cd4",
     "name": "Bonecrusher Giant",
@@ -139,6 +205,36 @@
     "text_box": "Flash\nFlying\nThis creature can block only creatures with flying."
   },
   {
+    "key": "eld.cauldron_familiar",
+    "scryfall_id": "9a539a23-8383-4525-82dd-acfe1d219fe9",
+    "name": "Cauldron Familiar",
+    "mana_cost": "{B}",
+    "types": ["Creature"],
+    "subtypes": ["Cat"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "LoseLife", "player": "EachOpponent", "amount": 1},
+            {"effect": "GainLife", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Sacrifice", "predicate": {"subtype": "Food"}}],
+        "zone": "Graveyard",
+        "mana_cost": "{0}",
+        "effects": [{"effect": "Move", "what": "This", "to": "Battlefield"}]
+      }
+    ],
+    "text_box": "When this creature enters, each opponent loses 1 life and you gain 1 life.\nSacrifice a Food: Return this card from your graveyard to the battlefield."
+  },
+  {
     "key": "eld.charming_prince",
     "scryfall_id": "dcb94950-3f3e-4876-84f8-d5e4d9cfecee",
     "name": "Charming Prince",
@@ -206,6 +302,29 @@
       }
     ],
     "text_box": "Each player can't cast more than one noncreature spell each turn."
+  },
+  {
+    "key": "eld.edgewall_innkeeper",
+    "scryfall_id": "7c5d0560-f9e6-4c70-8cce-cae61e4e74bc",
+    "name": "Edgewall Innkeeper",
+    "mana_cost": "{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Peasant"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"has_adventure": true, "card_type": "Creature"}
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Whenever you cast a creature spell that has an Adventure, draw a card. (It doesn't need to have gone on the adventure first.)"
   },
   {
     "key": "eld.embercleave",
@@ -379,6 +498,123 @@
       }
     ],
     "text_box": "{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle. Then if you control four or more lands, untap that land."
+  },
+  {
+    "key": "eld.fae_of_wishes",
+    "scryfall_id": "e3435fd6-8f51-4d99-a278-4ddb088acfe1",
+    "name": "Fae of Wishes",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Faerie", "Wizard"],
+    "power": 1,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "activated_abilities": [
+      {
+        "costs": ["Discard", "Discard"],
+        "mana_cost": "{1}{U}",
+        "effects": [{"effect": "Move", "what": "This", "to": "Hand"}]
+      }
+    ],
+    "inset": {
+      "Adventure": {
+        "name": "Granted",
+        "mana_cost": "{3}{U}",
+        "types": ["Sorcery"],
+        "subtypes": ["Adventure"],
+        "spell_effects": [
+          {
+            "effect": "SelectCards",
+            "from": "OutsideGame",
+            "predicate": {"none_of": [{"card_type": "Creature"}]},
+            "min": 1,
+            "max": 1,
+            "may": true,
+            "effects": [
+              {"effect": "Reveal", "what": "Selected"},
+              {"effect": "Move", "what": "Selected", "to": "Hand"}
+            ]
+          }
+        ],
+        "text_box": "You may reveal a noncreature card you own from outside the game and put it into your hand."
+      }
+    },
+    "text_box": "Flying\n{1}{U}, Discard two cards: Return this creature to its owner's hand."
+  },
+  {
+    "key": "eld.faerie_guidemother",
+    "scryfall_id": "e8bbece8-9620-44d9-b991-350fe952538a",
+    "name": "Faerie Guidemother",
+    "mana_cost": "{W}",
+    "types": ["Creature"],
+    "subtypes": ["Faerie"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["flying"],
+    "inset": {
+      "Adventure": {
+        "name": "Gift of the Fae",
+        "mana_cost": "{1}{W}",
+        "types": ["Sorcery"],
+        "subtypes": ["Adventure"],
+        "spell_effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"ModifyPt": {"power": 2, "toughness": 1}},
+                "duration": "EndOfTurn"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"AddKeywords": ["flying"]},
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ],
+        "text_box": "Target creature gets +2/+1 and gains flying until end of turn."
+      }
+    },
+    "text_box": "Flying"
+  },
+  {
+    "key": "eld.feasting_troll_king",
+    "scryfall_id": "2f907f50-c02e-4348-a2d0-6697705e4047",
+    "name": "Feasting Troll King",
+    "mana_cost": "{2}{G}{G}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Troll", "Noble"],
+    "power": 7,
+    "toughness": 6,
+    "keywords": ["vigilance", "trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": {"if": "CastFrom", "zone": "Hand", "owner": "You"},
+          "program": [{"effect": "CreateToken", "token": "token.food", "count": 3}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Sacrifice", "count": 3, "predicate": {"subtype": "Food"}}],
+        "zone": "Graveyard",
+        "mana_cost": "{0}",
+        "restrictions": {"own_turn_only": true},
+        "effects": [{"effect": "Move", "what": "This", "to": "Battlefield"}]
+      }
+    ],
+    "text_box": "Vigilance, trample\nWhen this creature enters, if you cast it from your hand, create three Food tokens. (They're artifacts with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\nSacrifice three Foods: Return this card from your graveyard to the battlefield. Activate only during your turn."
   },
   {
     "key": "eld.giant_killer",
@@ -565,6 +801,67 @@
     "text_box": "{R}: All creatures gain trample and haste until end of turn.\n{1}{G}: Put a +1/+1 counter on target creature.\n{2}{W}: Target player gains 5 life.\n{3}{U}: Target player draws a card.\n{4}{B}: Put target creature card from a graveyard onto the battlefield under its owner's control."
   },
   {
+    "key": "eld.lucky_clover",
+    "scryfall_id": "4b5d23a6-3a23-4169-aea1-f10bf5153180",
+    "name": "Lucky Clover",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"card_types_any": ["Instant", "Sorcery"], "subtype": "Adventure"}
+          },
+          "program": [{"effect": "CopySpell", "what": "Triggering", "targets": "MayChooseNew"}]
+        }
+      }
+    ],
+    "text_box": "Whenever you cast an Adventure instant or sorcery spell, copy it. You may choose new targets for the copy."
+  },
+  {
+    "key": "eld.murderous_rider",
+    "scryfall_id": "49c98e70-e8fe-4fea-b1d0-e7560780fda9",
+    "name": "Murderous Rider",
+    "mana_cost": "{1}{B}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Zombie", "Knight"],
+    "power": 2,
+    "toughness": 3,
+    "keywords": ["lifelink"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [{"effect": "Move", "library_end": "Bottom", "what": "This", "to": "Library"}]
+        }
+      }
+    ],
+    "inset": {
+      "Adventure": {
+        "name": "Swift End",
+        "mana_cost": "{1}{B}{B}",
+        "types": ["Instant"],
+        "subtypes": ["Adventure"],
+        "spell_effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_types_any": ["Creature", "Planeswalker"]},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [{"effect": "Destroy", "what": "Target"}]
+          },
+          {"effect": "LoseLife", "player": "You", "amount": 2}
+        ],
+        "text_box": "Destroy target creature or planeswalker. You lose 2 life."
+      }
+    },
+    "text_box": "Lifelink\nWhen this creature dies, put it on the bottom of its owner's library."
+  },
+  {
     "key": "eld.mystic_sanctuary",
     "scryfall_id": "170e792c-80d5-4775-ad95-37614574ab84",
     "name": "Mystic Sanctuary",
@@ -629,6 +926,43 @@
     "text_box": "({T}: Add {U}.)\nThis land enters tapped unless you control three or more other Islands.\nWhen this land enters untapped, you may put target instant or sorcery card from your graveyard on top of your library."
   },
   {
+    "key": "eld.order_of_midnight",
+    "scryfall_id": "330cc452-4382-401d-9432-ac27ae6e27ad",
+    "name": "Order of Midnight",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Knight"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flying"],
+    "statics": [{"static": "Restriction", "scope": "This", "kind": "CantBlock"}],
+    "inset": {
+      "Adventure": {
+        "name": "Alter Fate",
+        "mana_cost": "{1}{B}",
+        "types": ["Sorcery"],
+        "subtypes": ["Adventure"],
+        "spell_effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+          }
+        ],
+        "text_box": "Return target creature card from your graveyard to your hand."
+      }
+    },
+    "text_box": "Flying\nThis creature can't block."
+  },
+  {
     "key": "eld.raging_redcap",
     "scryfall_id": "d9325398-41c3-4177-a64d-ea38cb7a8737",
     "name": "Raging Redcap",
@@ -639,6 +973,40 @@
     "toughness": 2,
     "keywords": ["double_strike"],
     "text_box": "Double strike (This creature deals both first-strike and regular combat damage.)"
+  },
+  {
+    "key": "eld.realm_cloaked_giant",
+    "scryfall_id": "7d764af5-dd94-4874-a69b-c2a657a7d07b",
+    "name": "Realm-Cloaked Giant",
+    "mana_cost": "{5}{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Giant"],
+    "power": 7,
+    "toughness": 7,
+    "keywords": ["vigilance"],
+    "inset": {
+      "Adventure": {
+        "name": "Cast Off",
+        "mana_cost": "{3}{W}{W}",
+        "types": ["Sorcery"],
+        "subtypes": ["Adventure"],
+        "spell_effects": [
+          {
+            "effect": "Destroy",
+            "what": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "none_of": [{"subtype": "Giant"}],
+                "card_type": "Creature"
+              }
+            }
+          }
+        ],
+        "text_box": "Destroy all non-Giant creatures."
+      }
+    },
+    "text_box": "Vigilance"
   },
   {
     "key": "eld.return_of_the_wildspeaker",
@@ -693,6 +1061,45 @@
       }
     },
     "text_box": "Choose one —\n• Draw cards equal to the greatest power among non-Human creatures you control.\n• Non-Human creatures you control get +3/+3 until end of turn."
+  },
+  {
+    "key": "eld.rimrock_knight",
+    "scryfall_id": "a3d13d84-01e4-4429-93db-e5afff811527",
+    "name": "Rimrock Knight",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Dwarf", "Knight"],
+    "power": 3,
+    "toughness": 1,
+    "statics": [{"static": "Restriction", "scope": "This", "kind": "CantBlock"}],
+    "inset": {
+      "Adventure": {
+        "name": "Boulder Rush",
+        "mana_cost": "{R}",
+        "types": ["Instant"],
+        "subtypes": ["Adventure"],
+        "spell_effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"ModifyPt": {"power": 2, "toughness": 0}},
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ],
+        "text_box": "Target creature gets +2/+0 until end of turn."
+      }
+    },
+    "text_box": "This creature can't block."
   },
   {
     "key": "eld.run_away_together",
@@ -754,6 +1161,36 @@
       }
     ],
     "text_box": "Scorching Dragonfire deals 3 damage to target creature or planeswalker. If that creature or planeswalker would die this turn, exile it instead."
+  },
+  {
+    "key": "eld.shepherd_of_the_flock",
+    "scryfall_id": "a2a86ee7-f953-4fa2-8f28-a0c28afd733b",
+    "name": "Shepherd of the Flock",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Peasant"],
+    "power": 3,
+    "toughness": 1,
+    "inset": {
+      "Adventure": {
+        "name": "Usher to Safety",
+        "mana_cost": "{W}",
+        "types": ["Instant"],
+        "subtypes": ["Adventure"],
+        "spell_effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+          }
+        ],
+        "text_box": "Return target permanent you control to its owner's hand."
+      }
+    }
   },
   {
     "key": "eld.syr_alin_the_lions_claw",
