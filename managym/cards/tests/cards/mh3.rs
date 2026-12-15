@@ -1756,6 +1756,18 @@ fn crabomination_emerge_sacrifices_an_artifact_and_pays_the_reduced_cost() {
     let _ = card;
 }
 
+/// CR 702.119b: the reduction is only the sacrificed artifact's mana value, so
+/// {2}{B}{B} cannot pay {5}{B}{B} with a mana value 2 artifact, while
+/// {3}{B}{B} can.
+#[test]
+fn crabomination_emerge_does_not_reduce_below_the_sacrificed_mana_value() {
+    let mut s = five_color_unfunded_setup(&["Crabomination", "Disruptor Flute", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Disruptor Flute");
+    let card = force_new_card_in_hand(&mut s, 0, "Crabomination");
+    assert!(!crate::support::play::castable_with_pool(&mut s, "2BB", card));
+    assert!(crate::support::play::castable_with_pool(&mut s, "3BB", card));
+}
+
 /// Without an artifact to sacrifice, emerge is not offered.
 #[test]
 fn crabomination_without_an_artifact_has_no_emerge_prompt() {
