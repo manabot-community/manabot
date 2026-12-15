@@ -858,3 +858,19 @@ fn crucible_kroxa_loses_life_for_land_or_no_discard() {
     }
     assert_eq!(zone_of(&land, forest), Some(ZoneType::Graveyard));
 }
+
+#[test]
+fn dryad_of_the_ilysian_grove_makes_your_lands_every_basic_type_and_allows_two_land_plays() {
+    use crate::support::{game::five_color_setup, play::play_land};
+    let mut s = five_color_setup(&["Dryad of the Ilysian Grove", "Forest", "Swamp"]);
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    let theirs = s.force_permanent_on_battlefield(1, "Island");
+    s.force_permanent_on_battlefield(0, "Dryad of the Ilysian Grove");
+    let c = s.game().characteristics(forest);
+    for t in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
+        assert!(c.has_subtype(t), "{t}");
+    }
+    assert!(!s.game().characteristics(theirs).has_subtype("Swamp"), "opponent's lands unaffected");
+    play_land(&mut s, "Forest");
+    play_land(&mut s, "Swamp");
+}

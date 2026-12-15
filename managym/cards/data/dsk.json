@@ -1,5 +1,62 @@
 [
   {
+    "key": "dsk.enduring_vitality",
+    "scryfall_id": "9d76a30c-0431-4334-892a-9822dda9671a",
+    "name": "Enduring Vitality",
+    "mana_cost": "{1}{G}{G}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Elk", "Glimmer"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "intervening_if": {"if": "TriggeringMatches", "card_type": "Creature"},
+          "program": [
+            {
+              "effect": "Move",
+              "what": "This",
+              "to": "Battlefield",
+              "under": "Owner",
+              "entry_modifications": [{"SetTypes": {"types": ["Enchantment"]}}]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
+        },
+        "modifications": [
+          {
+            "GrantActivated": {
+              "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+              "mana_cost": "{0}",
+              "effects": [
+                {
+                  "effect": "ChooseOne",
+                  "options": [
+                    [{"effect": "AddMana", "mana": "{W}"}],
+                    [{"effect": "AddMana", "mana": "{U}"}],
+                    [{"effect": "AddMana", "mana": "{B}"}],
+                    [{"effect": "AddMana", "mana": "{R}"}],
+                    [{"effect": "AddMana", "mana": "{G}"}]
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Vigilance\nCreatures you control have \"{T}: Add one mana of any color.\"\nWhen Enduring Vitality dies, if it was a creature, return it to the battlefield under its owner's control. It's an enchantment. (It's not a creature.)"
+  },
+  {
     "key": "dsk.manifest_dread",
     "scryfall_id": "a649265b-6c32-49e7-b6cb-6086c40d26e8",
     "name": "Manifest Dread",

@@ -1154,3 +1154,21 @@ mod nowhere_to_run {
         assert_eq!(s.life(1), life);
     }
 }
+
+#[test]
+fn enduring_vitality_returns_once_as_a_noncreature_enchantment() {
+    use crate::support::{
+        inspect::{card_of, permanent_named, zone_of},
+        play::{bolt, settle},
+    };
+    let mut s = five_color_setup(&["Enduring Vitality", "Lightning Bolt"]);
+    let vitality = s.force_permanent_on_battlefield(0, "Enduring Vitality");
+    let card = card_of(&s, vitality);
+    bolt(&mut s, vitality);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, crate::support::inspect::now(&s, card)), Some(ZoneType::Battlefield));
+    let back = permanent_named(&s, "Enduring Vitality");
+    let c = s.game().characteristics(back);
+    assert!(c.types.is_enchantment() && !c.types.is_creature());
+    assert!(!c.has_subtype("Elk") && !c.has_subtype("Glimmer"), "loses creature types");
+}

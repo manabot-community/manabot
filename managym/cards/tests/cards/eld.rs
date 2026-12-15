@@ -1739,3 +1739,33 @@ fn crucible_thranduils_decree_counters_stomp_as_an_instant() {
     assert!(current_object(&s, giant).types.is_creature());
     s.assert_life(1, 20);
 }
+
+#[test]
+fn mystic_sanctuary_enters_tapped_without_three_other_islands_and_untapped_returns_a_spell() {
+    use crate::support::{
+        game::{force_lands, plant_in_graveyard},
+        inspect::{library_top, now, offered_targets, tapped},
+        play::play_land,
+    };
+    use managym::state::game_object::Target;
+    // Fewer than three other Islands: tapped, no trigger.
+    let mut s = five_color_setup(&["Mystic Sanctuary", "Island", "Lightning Bolt"]);
+    force_lands(&mut s, 0, "Island", 2);
+    let sanctuary = play_land(&mut s, "Mystic Sanctuary");
+    assert!(tapped(&s, sanctuary));
+    assert_ne!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    // Three other Islands: untapped, and its trigger may stack an instant on the library.
+    let mut s = five_color_setup(&["Mystic Sanctuary", "Island", "Lightning Bolt", "Gray Ogre"]);
+    force_lands(&mut s, 0, "Island", 3);
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let sanctuary = play_land(&mut s, "Mystic Sanctuary");
+    assert!(!tapped(&s, sanctuary));
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    let offered = offered_targets(&s);
+    assert!(offered.contains(&Target::GraveyardCard(now(&s, bolt))));
+    assert!(!offered.contains(&Target::GraveyardCard(now(&s, ogre))));
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, bolt))));
+    settle(&mut s);
+    assert_eq!(library_top(&s, 0), now(&s, bolt));
+}

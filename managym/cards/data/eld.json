@@ -523,6 +523,70 @@
     "text_box": "{R}: All creatures gain trample and haste until end of turn.\n{1}{G}: Put a +1/+1 counter on target creature.\n{2}{W}: Target player gains 5 life.\n{3}{U}: Target player draws a card.\n{4}{B}: Put target creature card from a graveyard onto the battlefield under its owner's control."
   },
   {
+    "key": "eld.mystic_sanctuary",
+    "scryfall_id": "170e792c-80d5-4775-ad95-37614574ab84",
+    "name": "Mystic Sanctuary",
+    "types": ["Land"],
+    "subtypes": ["Island"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "While",
+            "holds": {"Not": "SourceTapped"},
+            "condition": {"when": "EntersTheBattlefield", "subject": "This"}
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_types_any": ["Instant", "Sorcery"]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "May",
+                  "effects": [
+                    {"effect": "Move", "library_end": "Top", "what": "Target", "to": "Library"}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "mana_abilities": [{"mana": "{U}"}],
+    "replacement_effects": [
+      {
+        "EntersTappedUnless": {
+          "Condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "subtype": "Island"
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 3
+          }
+        }
+      }
+    ],
+    "text_box": "({T}: Add {U}.)\nThis land enters tapped unless you control three or more other Islands.\nWhen this land enters untapped, you may put target instant or sorcery card from your graveyard on top of your library."
+  },
+  {
     "key": "eld.raging_redcap",
     "scryfall_id": "d9325398-41c3-4177-a64d-ea38cb7a8737",
     "name": "Raging Redcap",

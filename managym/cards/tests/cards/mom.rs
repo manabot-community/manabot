@@ -337,3 +337,26 @@ fn ghalta_and_mavren_dinosaur_attacks_a_chosen_planeswalker_without_being_declar
     // Only Ghalta and the Ogre were declared: two Ingris triggers.
     s.assert_life(1, 18);
 }
+
+#[test]
+fn ozolith_adds_one_to_each_counter_placement_on_your_artifacts_and_creatures_only() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters, permanent_named},
+        play::{activate, enter_and_settle, settle, spend_colorless},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Ozolith, the Shattered Spire", "Gray Ogre", "Savannah Lions"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let lions = s.force_permanent_on_battlefield(1, "Savannah Lions");
+    enter_and_settle(&mut s, "Ozolith, the Shattered Spire");
+    let ozolith = permanent_named(&s, "Ozolith, the Shattered Spire");
+    crate::support::game::clear_summoning_sickness(&mut s, ozolith);
+    activate(&mut s, ozolith, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(counters(&s, ogre), 2, "one counter plus one more");
+    assert_eq!(counters(&s, lions), 0);
+    assert_eq!(counters(&s, ozolith), 0, "does not count itself");
+}
