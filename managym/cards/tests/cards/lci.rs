@@ -532,18 +532,23 @@ fn roaming_throne_doubles_a_dies_trigger_when_both_die_together() {
     assert_eq!(hand(&s), before + 2);
 }
 
-#[test]
-fn tishanas_tidebinder_counters_a_trigger_and_strips_its_source() {
-    use crate::support::play::{cast, resolve_top, spend_colorless};
-    use managym::state::{card::Keyword, game_object::Target};
-    let mut s = five_color_setup(&["Tishana's Tidebinder", "Galazeth Prismari"]);
-    cast(&mut s, "Galazeth Prismari");
+fn tidebinder_target_choice(source: &str) -> (Scenario, Target) {
+    use crate::support::play::{resolve_top, spend_colorless};
+
+    let mut s = five_color_setup(&["Tishana's Tidebinder", source]);
+    cast(&mut s, source);
     spend_colorless(&mut s);
     resolve_top(&mut s);
     let trigger = Target::StackAbility(s.game().state.stack_objects.last().unwrap().id());
     cast(&mut s, "Tishana's Tidebinder");
     spend_colorless(&mut s);
     resolve_top(&mut s);
+    (s, trigger)
+}
+
+#[test]
+fn tishanas_tidebinder_counters_a_trigger_and_strips_its_source() {
+    let (mut s, trigger) = tidebinder_target_choice("Galazeth Prismari");
     assert!(s.choose_target(trigger));
     settle(&mut s);
     assert!(s
@@ -561,16 +566,7 @@ fn tishanas_tidebinder_counters_a_trigger_and_strips_its_source() {
 /// planeswalker whose ability it countered; an enchantment keeps its abilities.
 #[test]
 fn tishanas_tidebinder_leaves_a_countered_enchantments_abilities_alone() {
-    use crate::support::play::{cast, resolve_top, spend_colorless};
-    use managym::state::game_object::Target;
-    let mut s = five_color_setup(&["Tishana's Tidebinder", "Heroic Feast"]);
-    cast(&mut s, "Heroic Feast");
-    spend_colorless(&mut s);
-    resolve_top(&mut s);
-    let trigger = Target::StackAbility(s.game().state.stack_objects.last().unwrap().id());
-    cast(&mut s, "Tishana's Tidebinder");
-    spend_colorless(&mut s);
-    resolve_top(&mut s);
+    let (mut s, trigger) = tidebinder_target_choice("Heroic Feast");
     assert!(s.choose_target(trigger));
     settle(&mut s);
     assert!(s.battlefield_permanents_named(0, "Food Token").is_empty());
@@ -582,23 +578,9 @@ fn tishanas_tidebinder_leaves_a_countered_enchantments_abilities_alone() {
 /// loss-of-abilities effect begins to apply is kept (CR 613.1f, 611.3c).
 #[test]
 fn tishanas_tidebinder_source_keeps_an_ability_gained_afterwards() {
-    use crate::support::{
-        game::until_end_of_turn,
-        play::{cast, resolve_top, spend_colorless},
-    };
-    use managym::state::{
-        card::{Keyword, Keywords},
-        effect::Modification,
-        game_object::Target,
-    };
-    let mut s = five_color_setup(&["Tishana's Tidebinder", "Galazeth Prismari"]);
-    cast(&mut s, "Galazeth Prismari");
-    spend_colorless(&mut s);
-    resolve_top(&mut s);
-    let trigger = Target::StackAbility(s.game().state.stack_objects.last().unwrap().id());
-    cast(&mut s, "Tishana's Tidebinder");
-    spend_colorless(&mut s);
-    resolve_top(&mut s);
+    use crate::support::game::until_end_of_turn;
+    use managym::state::{card::Keywords, effect::Modification};
+    let (mut s, trigger) = tidebinder_target_choice("Galazeth Prismari");
     assert!(s.choose_target(trigger));
     settle(&mut s);
     let dragon = crate::support::inspect::permanent_named(&s, "Galazeth Prismari");
@@ -625,17 +607,9 @@ fn tishanas_tidebinder_leaving_first_still_counters_but_strips_nothing() {
     use crate::support::{
         game::move_card,
         inspect::{card_of, permanent_named},
-        play::{cast, resolve_top, spend_colorless},
     };
-    use managym::state::{card::Keyword, game_object::Target, zone::ZoneType};
-    let mut s = five_color_setup(&["Tishana's Tidebinder", "Galazeth Prismari"]);
-    cast(&mut s, "Galazeth Prismari");
-    spend_colorless(&mut s);
-    resolve_top(&mut s);
-    let trigger = Target::StackAbility(s.game().state.stack_objects.last().unwrap().id());
-    cast(&mut s, "Tishana's Tidebinder");
-    spend_colorless(&mut s);
-    resolve_top(&mut s);
+    use managym::state::zone::ZoneType;
+    let (mut s, trigger) = tidebinder_target_choice("Galazeth Prismari");
     assert!(s.choose_target(trigger));
     let tidebinder = card_of(&s, permanent_named(&s, "Tishana's Tidebinder"));
     move_card(&mut s, tidebinder, ZoneType::Graveyard);
@@ -655,18 +629,8 @@ fn tishanas_tidebinder_leaving_first_still_counters_but_strips_nothing() {
 /// counters nothing and the would-be source keeps its abilities and trigger.
 #[test]
 fn tishanas_tidebinder_declining_its_target_counters_nothing() {
-    use crate::support::play::{cast, resolve_top, spend_colorless};
-    use managym::{
-        agent::action::ActionType,
-        state::card::Keyword,
-    };
-    let mut s = five_color_setup(&["Tishana's Tidebinder", "Galazeth Prismari"]);
-    cast(&mut s, "Galazeth Prismari");
-    spend_colorless(&mut s);
-    resolve_top(&mut s);
-    cast(&mut s, "Tishana's Tidebinder");
-    spend_colorless(&mut s);
-    resolve_top(&mut s);
+    use managym::agent::action::ActionType;
+    let (mut s, _) = tidebinder_target_choice("Galazeth Prismari");
     assert!(s.take_action_by_type(ActionType::DeclineChoice));
     settle(&mut s);
     assert!(!s

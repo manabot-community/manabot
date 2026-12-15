@@ -3075,7 +3075,7 @@ impl Game {
                 if affected.is_empty() {
                     return None;
                 }
-                let modification = match (modification, frame.chosen_value.as_deref()) {
+                let mut modification = match (modification, frame.chosen_value.as_deref()) {
                     (Modification::Replacement(effect), _)
                         if matches!(
                             **effect,
@@ -3101,44 +3101,6 @@ impl Game {
                         Some(crate::state::permanent::ValueChoice::Color(color)),
                     ) => Modification::SetColors([*color].into_iter().collect()),
                     (Modification::SetChosenColor, _) => return None,
-                    (Modification::GrantStatic(ability), choice)
-                        if matches!(
-                            **ability,
-                            StaticAbility::Protection(SourceQuality::ChosenColor)
-                        ) =>
-                    {
-                        let Some(ValueChoice::Color(color)) = choice else {
-                            return None;
-                        };
-                        Modification::GrantStatic(Box::new(StaticAbility::Protection(
-                            SourceQuality::Color(*color),
-                        )))
-                    }
-                    (Modification::GrantStatic(ability), _)
-                        if matches!(
-                            **ability,
-                            StaticAbility::CantBeTargetedBy {
-                                quality: SourceQuality::Opponents,
-                                ..
-                            }
-                        ) =>
-                    {
-                        let StaticAbility::CantBeTargetedBy {
-                            opponents_only,
-                            spells_only,
-                            permanents,
-                            ..
-                        } = ability.as_ref()
-                        else {
-                            return None;
-                        };
-                        Modification::GrantStatic(Box::new(StaticAbility::CantBeTargetedBy {
-                            quality: SourceQuality::OpponentsOf(frame.controller),
-                            opponents_only: *opponents_only,
-                            spells_only: *spells_only,
-                            permanents: permanents.clone(),
-                        }))
-                    }
                     (
                         Modification::AddChosenCreatureType,
                         Some(crate::state::permanent::ValueChoice::CreatureType(name)),
@@ -3199,6 +3161,22 @@ impl Game {
                         modification.resolve(|value| self.effect_value(value, frame))
                     }
                 };
+                if let Modification::GrantStatic(ability) = &mut modification {
+                    match ability.as_mut() {
+                        StaticAbility::Protection(quality @ SourceQuality::ChosenColor) => {
+                            let Some(ValueChoice::Color(color)) = frame.chosen_value.as_deref()
+                            else {
+                                return None;
+                            };
+                            *quality = SourceQuality::Color(*color);
+                        }
+                        StaticAbility::CantBeTargetedBy {
+                            quality: quality @ SourceQuality::Opponents,
+                            ..
+                        } => *quality = SourceQuality::OpponentsOf(frame.controller),
+                        _ => {}
+                    }
+                }
                 self.apply_continuous_in_frame(frame, affected, modification, *duration);
                 None
             }

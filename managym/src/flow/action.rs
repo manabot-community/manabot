@@ -1679,18 +1679,29 @@ impl Game {
         floats: &mut Vec<Action>,
     ) {
         let limits = std::cell::LazyCell::new(|| self.activation_limits(player));
-        for permanent_id in self.iter_battlefield_permanents(player) {
+        // CR 602.2: offer the player's permanents first, then only abilities
+        // on opposing permanents that any player may activate.
+        let shared = board.shared_activations().iter().copied().filter(|&id| {
+            lock != ActivationLock::All
+                && !self.is_phased_out(id)
+                && self.state.permanents[id]
+                    .as_ref()
+                    .is_some_and(|p| p.controller != player)
+        });
+        for permanent_id in self.iter_battlefield_permanents(player).chain(shared) {
             let Some(permanent) = self.state.permanents[permanent_id].as_ref() else {
                 continue;
             };
-            if self
-                .turn_up_mana_costs(permanent.object)
-                .into_iter()
-                .any(|cost| {
-                    self.can_pay_mana_cost(player, cost)
-                        || self.offers_life_for_mana(player, cost)
-                            && self.can_pay_with_mana_abilities(player, cost, None)
-                })
+            let controlled = permanent.controller == player;
+            if controlled
+                && self
+                    .turn_up_mana_costs(permanent.object)
+                    .into_iter()
+                    .any(|cost| {
+                        self.can_pay_mana_cost(player, cost)
+                            || self.offers_life_for_mana(player, cost)
+                                && self.can_pay_with_mana_abilities(player, cost, None)
+                    })
             {
                 actions.push(Action::TurnFaceUp {
                     player,
@@ -1700,74 +1711,15 @@ impl Game {
             if lock == ActivationLock::All {
                 continue;
             }
-            self.append_permanent_activations(
-                player,
-                mode,
-                lock,
-                board,
-                permanent_id,
-                false,
-                &limits,
-                actions,
-                floats,
-            );
-        }
-        // CR 602.2: an opponent's permanent offers only the abilities any
-        // player may activate. The board indexes those permanents, so boards
-        // without one pay nothing.
-        if lock != ActivationLock::All {
-            for &permanent_id in board.shared_activations() {
-                let Some(permanent) = self.state.permanents[permanent_id].as_ref() else {
-                    continue;
-                };
-                if permanent.controller == player
-                    || self.is_phased_out(permanent_id)
-                {
-                    continue;
-                }
-                self.append_permanent_activations(
-                    player,
-                    mode,
-                    lock,
-                    board,
-                    permanent_id,
-                    true,
-                    &limits,
-                    actions,
-                    floats,
-                );
-            }
-        }
-    }
-
-    /// One battlefield permanent's activation offers; `shared_only` keeps just
-    /// the abilities any player may activate (an opponent's permanent).
-    #[allow(clippy::too_many_arguments)]
-    fn append_permanent_activations<L: std::ops::Deref<Target = crate::state::permanent::ActivationLimits>>(
-        &self,
-        player: PlayerId,
-        mode: ManaFloats,
-        lock: ActivationLock,
-        board: &LayerBoard,
-        permanent_id: PermanentId,
-        shared_only: bool,
-        limits: &L,
-        actions: &mut Vec<Action>,
-        floats: &mut Vec<Action>,
-    ) {
-        let Some(permanent) = self.state.permanents[permanent_id].as_ref() else {
-            return;
-        };
-        {
             let raw = board.view(permanent_id);
             if raw.activated_abilities.is_empty()
                 || self.activations_prohibited_on(board, permanent_id)
             {
-                return;
+                continue;
             }
             let view = self.finalized_view(board, player, permanent_id, raw);
             for (ability_index, ability) in view.activated_abilities.iter().enumerate() {
-                if shared_only && !ability.restrictions.any_player_may_activate {
+                if !controlled && !ability.restrictions.any_player_may_activate {
                     continue;
                 }
                 let source = ActivationSource::Permanent(permanent_id);
@@ -1797,7 +1749,7 @@ impl Game {
                         .check_unlocked_activation_terms(player, permanent.object, ability)
                         .is_err()
                     || !self.can_pay_ability_counters(player, permanent_id, ability)
-                    || self.activation_used(permanent, ability, **limits)
+                    || self.activation_used(permanent, ability, *limits)
                 {
                     continue;
                 }

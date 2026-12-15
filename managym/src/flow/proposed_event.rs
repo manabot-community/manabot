@@ -3406,25 +3406,14 @@ impl Game {
             .filter_map(|target| self.target_object(target))
             .filter(|candidate| !taken.contains(candidate))
             .collect();
-        let max = max.map_or(candidates.len(), |max| max.min(candidates.len()));
-        (max > 0).then(|| Decision::SelectObjects {
-            origin: super::decision::SelectionOrigin::AsEnters(how),
+        let max = max.unwrap_or(candidates.len());
+        Self::entry_selection(
+            super::decision::SelectionOrigin::AsEnters(how),
             player,
-            from: None,
-            pool: candidates.clone(),
-            look: None,
             candidates,
-            selected: Vec::new(),
-            max_total_mana_value: None,
-            slots: None,
-            min: 0,
+            0,
             max,
-            may: false,
-            distinct_names: false,
-            effects: Vec::new(),
-            if_declined: Vec::new(),
-            walk: None,
-        })
+        )
     }
 
     /// `AsEntersPutCounter`: choose one permanent already on the battlefield.
@@ -3438,8 +3427,25 @@ impl Game {
             .into_iter()
             .filter_map(|target| self.target_object(target))
             .collect();
-        (!candidates.is_empty()).then(|| Decision::SelectObjects {
-            origin: super::decision::SelectionOrigin::AsEntersCounter,
+        Self::entry_selection(
+            super::decision::SelectionOrigin::AsEntersCounter,
+            player,
+            candidates,
+            1,
+            1,
+        )
+    }
+
+    fn entry_selection(
+        origin: super::decision::SelectionOrigin,
+        player: PlayerId,
+        candidates: Vec<ObjectId>,
+        min: usize,
+        max: usize,
+    ) -> Option<Decision> {
+        let max = max.min(candidates.len());
+        (max > 0).then(|| Decision::SelectObjects {
+            origin,
             player,
             from: None,
             pool: candidates.clone(),
@@ -3448,8 +3454,8 @@ impl Game {
             selected: Vec::new(),
             max_total_mana_value: None,
             slots: None,
-            min: 1,
-            max: 1,
+            min,
+            max,
             may: false,
             distinct_names: false,
             effects: Vec::new(),
