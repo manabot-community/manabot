@@ -363,6 +363,28 @@ fn containment_priest_exiles_an_uncast_nontoken_creature_but_not_a_cast_one() {
     assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Battlefield));
 }
 
+/// CR 601.2a, 614.12: a creature cast from the graveyard is a spell, so
+/// Containment Priest does not exile it as it enters.
+#[test]
+fn containment_priest_spares_a_creature_cast_from_the_graveyard() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{now, zone_of},
+        play::{cast_card, pay_rest, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Containment Priest", "Gravecrawler", "Rotting Rats"]);
+    s.force_permanent_on_battlefield(0, "Containment Priest");
+    s.force_permanent_on_battlefield(0, "Rotting Rats");
+    let card = plant_in_graveyard(&mut s, 0, "Gravecrawler");
+    s.set_player_mana_pool(0, "B");
+    cast_card(&mut s, card);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Battlefield));
+}
+
 #[test]
 fn containment_priest_lets_creature_tokens_enter() {
     use crate::support::{game::five_color_setup, play::play_and_settle};
