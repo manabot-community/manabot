@@ -1714,6 +1714,20 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
     strictly for CR 107.3 X and explicit `CreateDelayedTrigger::x` captures.
     Morbid checks whether `TurnCount::CreaturesDied` summed over
     `EachPlayer` this turn is at least 1.
+  - **Devotion reads.** `{"value": "Devotion", "who": "You", "colors": ["Red"]}`
+    (`EffectValue::Devotion`, CR 700.5) gates abilities like Purphoros, God of
+    the Forge's type removal (`< 5`): with 4 red devotion already on the
+    battlefield, Purphoros (`{3}{R}`) sees devotion 4 during entry replacement
+    checks (CR 614.12) and enters untapped under an opponent's Authority of the
+    Consuls, then sees devotion 5 on arrival (CR 508.4) so Authority gains 1
+    life and an enter-attacking effect chooses a defender; at 5 pre-entry
+    devotion it enters tapped. Devotion sums matching mana symbols across the
+    copiable mana costs of phased-in, face-up permanents controlled by the
+    selected players (hybrid and Phyrexian symbols count once even across
+    multi-color lists such as Mogis's `["Black", "Red"]`; face-down permanents
+    per CR 708.2, back faces, and non-copy tokens add `0`). During layer
+    evaluation it uses the active layer board, reflecting same-pass Layer 2
+    control changes (CR 613.1b, 613.8) and Layer 1 copy costs (CR 707.2).
   - **Arithmetic and clamping.** `{"value": "Arithmetic", "op": ..., "left": ..., "right": ...}`
     (`EffectValue::Arithmetic` with
     `ArithmeticOp::{Add, Sub, Mul, DivDown, DivUp, Min, Max, Pow}`) composes values
