@@ -1440,6 +1440,7 @@ mod tests {
         let mut checked = false;
         let outcome = run_case(
             Case::new(start, 24301, 0, 48, DEFAULT_CASE_TIMEOUT_MS, false),
+            Some(card),
             Actions::Choose(&mut |game, space, rng| {
                 let index = choose(game, space, rng, card, wanted, Some(origin))?;
                 checked = inspect(game, space, &space.actions[index]);
