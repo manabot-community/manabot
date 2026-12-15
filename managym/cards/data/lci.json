@@ -219,7 +219,7 @@
           "program": [
             {
               "effect": "TargetClause",
-              "requirement": {"spec": {"abilities": {}}, "min": 0, "max": 1},
+              "requirement": {"spec": {"abilities": {}}, "max": 1},
               "effects": [
                 {"effect": "Counter", "what": {"select": "Target", "abilities": {}}},
                 {
