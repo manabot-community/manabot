@@ -3823,33 +3823,29 @@ impl Game {
         location: TriggerLocation,
         abilities: impl Iterator<Item = &'a Ability>,
     ) -> Option<TriggerSourceEntry> {
-        let mut watches_other_taps = false;
-        let kinds = abilities.fold(EventKinds::NONE, |kinds, ability| {
-            let Ability::Triggered { condition, .. } = ability;
+        let mut entry = TriggerSourceEntry {
+            object,
+            location,
+            kinds: EventKinds::NONE,
+            watches_other_taps: false,
+        };
+        for Ability::Triggered { condition, .. } in abilities {
             if !self.trigger_condition_functions(object, condition) {
-                return kinds;
+                continue;
             }
             let events = indexed_condition_kinds(condition);
-            if events.contains(EventKind::PermanentTapped)
-                && !matches!(
+            entry.kinds = entry.kinds | events;
+            if events.contains(EventKind::PermanentTapped) {
+                entry.watches_other_taps |= !matches!(
                     condition.leaf(),
                     TriggerCondition::BecomesTapped {
                         subject: TriggerSubject::This,
-                        per: Per::Object,
                         ..
                     }
-                )
-            {
-                watches_other_taps = true;
+                );
             }
-            kinds | events
-        });
-        (kinds != EventKinds::NONE).then_some(TriggerSourceEntry {
-            object,
-            kinds,
-            location,
-            watches_other_taps,
-        })
+        }
+        (entry.kinds != EventKinds::NONE).then_some(entry)
     }
 
     fn entry_sources(&self, object: ObjectId) -> Vec<TriggerSourceSnapshot> {
@@ -3907,8 +3903,12 @@ impl Game {
             // see the simultaneous event separately.
             GameEvent::PermanentTapped { permanent, .. } => {
                 self.indexed_sources_matching(EventKinds::of(event.kind()), |entry| {
-                    entry.watches_other_taps
-                        || !matches!(entry.location, TriggerLocation::Battlefield(id) if id != *permanent)
+                    match entry.location {
+                        TriggerLocation::Battlefield(id) => {
+                            id == *permanent || entry.watches_other_taps
+                        }
+                        TriggerLocation::Command(_) => true,
+                    }
                 })
             }
             _ => self.indexed_sources(EventKinds::of(event.kind())),
