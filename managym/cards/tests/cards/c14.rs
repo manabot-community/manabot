@@ -1,5 +1,22 @@
 //! Commander 2014 behavior through ordinary activation and combat.
 
+use crate::support::{
+    game::{five_color_setup, force_new_card_in_hand, layer_fixture, move_from_library, Scenario},
+    inspect::{permanent_of, visible_permanent, zone_of},
+    play::{cast, enter_and_settle, move_and_settle, play_and_settle, resolve_top, settle},
+};
+use managym::{
+    agent::observation::Observation,
+    flow::event::GameEvent,
+    state::{
+        card::{CardType, CardTypes, PrintedCharacteristics, StaticAbility, StaticScope},
+        effect::Modification,
+        game_object::{PlayerId, Target},
+        predicate::CardPredicate,
+        zone::ZoneType,
+    },
+};
+
 #[test]
 fn jazal_goldmane_pumps_only_attackers_by_the_attacker_count_until_end_of_turn() {
     use crate::support::{
@@ -336,6 +353,258 @@ fn comeuppance_leaves_own_damage_and_damage_to_own_creatures_alone() {
     s.assert_life(0, 17);
     s.assert_life(1, 20);
     assert_eq!(zone_of(&s, creature), Some(ZoneType::Graveyard));
+}
+
+fn animate_artifacts(s: &mut Scenario) {
+    // March of the Machines' type change, with fixed P/T so a Clue survives.
+    layer_fixture(
+        s,
+        "Gray Ogre",
+        PrintedCharacteristics {
+            name: "Artifact animation".into(),
+            types: CardTypes::new([CardType::Enchantment]),
+            statics: vec![StaticAbility::continuous(
+                StaticScope::all(
+                    CardPredicate::card_type(CardType::Artifact)
+                        .and_not(CardPredicate::card_type(CardType::Creature)),
+                ),
+                None,
+                vec![
+                    Modification::BecomeCreature,
+                    Modification::SetBasePt {
+                        power: Some(2.into()),
+                        toughness: Some(2.into()),
+                    },
+                ],
+            )],
+            ..Default::default()
+        },
+    );
+}
+
+fn priest_exiles_from_hand(s: &mut Scenario, name: &str) {
+    let hand = force_new_card_in_hand(s, 0, name);
+    let printed = s.game().state[hand].types;
+    s.drain_events();
+    let exiled = move_and_settle(s, hand, ZoneType::Battlefield);
+    assert_eq!(zone_of(s, exiled), Some(ZoneType::Exile));
+    // CR 614.6: no intervening battlefield appearance or enter trigger.
+    let moves: Vec<_> = s
+        .drain_events()
+        .into_iter()
+        .filter_map(|event| match event {
+            GameEvent::CardMoved {
+                from,
+                to,
+                object_id,
+                ..
+            } => Some((from, to, object_id)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(moves, [(Some(ZoneType::Hand), ZoneType::Exile, exiled)]);
+    s.assert_life(1, 20);
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        let view = Observation::for_player(s.game(), viewer);
+        let card = view
+            .agent_cards
+            .iter()
+            .chain(&view.opponent_cards)
+            .find(|c| c.id == s.game().state[exiled].id.0 as i32)
+            .unwrap();
+        assert_eq!(card.zone, ZoneType::Exile);
+        assert!(!card.face_down);
+        assert_eq!(card.characteristics.name, name);
+        let types = &card.characteristics.card_types;
+        assert_eq!(types.is_creature, printed.is_creature());
+        assert_eq!(types.is_artifact, printed.is_artifact());
+    }
+}
+
+/// CR 614.12: check the entrant as it would exist on the battlefield.
+#[test]
+fn containment_priest_judges_an_uncast_entrant_by_its_prospective_creature_type() {
+    let mut s = five_color_setup(&[
+        "Containment Priest",
+        "Impact Tremors",
+        "Gray Ogre",
+        "Sol Ring",
+        "Purphoros, God of the Forge",
+    ]);
+    s.force_permanent_on_battlefield(0, "Containment Priest");
+    s.force_permanent_on_battlefield(0, "Impact Tremors");
+    animate_artifacts(&mut s);
+    let hidden = force_new_card_in_hand(&mut s, 0, "Forest");
+    priest_exiles_from_hand(&mut s, "Sol Ring");
+    assert_eq!(zone_of(&s, hidden), Some(ZoneType::Hand));
+    let opponent = Observation::for_player(s.game(), PlayerId(1));
+    assert!(!opponent
+        .opponent_cards
+        .iter()
+        .any(|c| c.zone == ZoneType::Hand));
+
+    let god = enter_and_settle(&mut s, "Purphoros, God of the Forge");
+    let permanent = permanent_of(&s, god).unwrap();
+    assert!(!s.game().characteristics(permanent).is_creature());
+    s.assert_life(1, 20);
+}
+
+#[test]
+fn containment_priest_spares_unanimated_artifacts_cast_artifacts_and_tokens() {
+    let mut s = five_color_setup(&[
+        "Containment Priest",
+        "Impact Tremors",
+        "Gray Ogre",
+        "Sol Ring",
+        "Deduce",
+    ]);
+    s.force_permanent_on_battlefield(0, "Containment Priest");
+    s.force_permanent_on_battlefield(0, "Impact Tremors");
+    let mut plain = s.clone();
+    let ring = enter_and_settle(&mut plain, "Sol Ring");
+    let ring = permanent_of(&plain, ring).unwrap();
+    let unanimated = plain.game().characteristics(ring);
+    assert!(unanimated.types.is_artifact() && !unanimated.is_creature());
+    plain.assert_life(1, 20);
+
+    animate_artifacts(&mut s);
+    for (spell, entrant) in [("Sol Ring", "Sol Ring"), ("Deduce", "Clue Token")] {
+        let mut branch = s.clone();
+        play_and_settle(&mut branch, spell);
+        branch.assert_life(1, 19);
+        let id = branch.battlefield_permanents_named(0, entrant)[0];
+        for viewer in [PlayerId(0), PlayerId(1)] {
+            let view = Observation::for_player(branch.game(), viewer);
+            let permanent = visible_permanent(branch.game(), &view, id);
+            assert_eq!(permanent.is_token, entrant == "Clue Token");
+            let c = &permanent.characteristics;
+            assert!(c.card_types.is_artifact && c.card_types.is_creature);
+            assert_eq!((c.power, c.toughness), (2, 2));
+            assert!(!view
+                .agent_cards
+                .iter()
+                .chain(&view.opponent_cards)
+                .any(|c| c.zone == ZoneType::Exile));
+        }
+    }
+}
+
+#[test]
+fn containment_priest_checks_midnight_manglers_own_type_grant_off_turn() {
+    let mut s = five_color_setup(&["Containment Priest", "Midnight Mangler"]);
+    s.force_permanent_on_battlefield(0, "Containment Priest");
+    for (owner, expected) in [(1, ZoneType::Exile), (0, ZoneType::Battlefield)] {
+        let vehicle = move_from_library(&mut s, owner, "Midnight Mangler", ZoneType::Battlefield);
+        assert_eq!(zone_of(&s, vehicle), Some(expected));
+    }
+}
+
+#[test]
+fn containment_priest_checks_devotion_before_purphoros_counts_itself() {
+    const GOD: &str = "Purphoros, God of the Forge";
+    let mut s = five_color_setup(&[
+        "Containment Priest",
+        "Impact Tremors",
+        "Wall of Stone",
+        "Monastery Swiftspear",
+        GOD,
+    ]);
+    s.force_permanent_on_battlefield(0, "Containment Priest");
+    // Four red symbols before entry, including one from Impact Tremors.
+    s.force_permanent_on_battlefield(0, "Impact Tremors");
+    s.force_permanent_on_battlefield(0, "Wall of Stone");
+    s.force_permanent_on_battlefield(0, "Monastery Swiftspear");
+    let mut four = s.clone();
+    s.force_permanent_on_battlefield(0, "Monastery Swiftspear");
+    let mut five = s.clone();
+    priest_exiles_from_hand(&mut five, GOD);
+
+    // CR 614.12, 603.6a (ruling 9f3879e10ba1): only arrival includes the God.
+    let uncast = enter_and_settle(&mut four, GOD);
+    let cast = play_and_settle(&mut s, GOD);
+    for (scenario, god) in [(&four, uncast), (&s, cast)] {
+        scenario.assert_life(1, 19);
+        let id = permanent_of(scenario, god).unwrap();
+        for viewer in [PlayerId(0), PlayerId(1)] {
+            let view = Observation::for_player(scenario.game(), viewer);
+            let types = &visible_permanent(scenario.game(), &view, id)
+                .characteristics
+                .card_types;
+            assert!(types.is_enchantment && types.is_creature);
+        }
+    }
+}
+
+#[test]
+fn containment_priest_spares_a_creature_entering_as_an_enchantment() {
+    let mut s = five_color_setup(&["Containment Priest", "Impact Tremors", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Containment Priest");
+    s.force_permanent_on_battlefield(0, "Impact Tremors");
+    layer_fixture(
+        &mut s,
+        "Gray Ogre",
+        PrintedCharacteristics {
+            name: "Creatures become enchantments".into(),
+            types: CardTypes::new([CardType::Enchantment]),
+            statics: vec![StaticAbility::continuous(
+                StaticScope::all(CardPredicate::card_type(CardType::Creature)),
+                None,
+                vec![Modification::SetTypes {
+                    types: vec![CardType::Enchantment],
+                    subtypes: vec![],
+                }],
+            )],
+            ..Default::default()
+        },
+    );
+    let ogre = enter_and_settle(&mut s, "Gray Ogre");
+    let id = permanent_of(&s, ogre).unwrap();
+    s.assert_life(1, 20);
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        let view = Observation::for_player(s.game(), viewer);
+        let types = &visible_permanent(s.game(), &view, id)
+            .characteristics
+            .card_types;
+        assert!(types.is_enchantment && !types.is_creature);
+    }
+}
+
+/// CR 616.1c, 616.1f: apply the copy first, then evaluate the resulting types.
+#[test]
+fn containment_priest_rechecks_the_animated_type_after_copying() {
+    let mut s = five_color_setup(&[
+        "Containment Priest",
+        "Sol Ring",
+        "Reanimate",
+        "Clever Impersonator",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Containment Priest");
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let grave = move_from_library(&mut s, 0, "Clever Impersonator", ZoneType::Graveyard);
+    for animated in [false, true] {
+        let mut branch = s.clone();
+        if animated {
+            animate_artifacts(&mut branch);
+        }
+        branch.set_player_mana_pool(0, "B");
+        cast(&mut branch, "Reanimate");
+        assert!(branch.choose_target(Target::GraveyardCard(grave)));
+        resolve_top(&mut branch);
+        if !animated {
+            let mut declined = branch.clone();
+            settle(&mut declined);
+            assert_eq!(zone_of(&declined, grave), Some(ZoneType::Exile));
+        }
+        assert!(branch.choose_target(Target::Permanent(ring)));
+        settle(&mut branch);
+        if animated {
+            assert_eq!(zone_of(&branch, grave), Some(ZoneType::Exile));
+        } else {
+            let copy = permanent_of(&branch, grave).unwrap();
+            assert_eq!(branch.game().characteristics(copy).name, "Sol Ring");
+        }
+    }
 }
 
 #[test]
