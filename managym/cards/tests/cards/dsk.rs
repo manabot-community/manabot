@@ -1153,6 +1153,31 @@ mod nowhere_to_run {
         assert!(s.game().state.permanents[foe].is_some());
         assert_eq!(s.life(1), life);
     }
+
+    /// Ruling 2024-09-20: a spell cast while Nowhere to Run was out never
+    /// triggered ward, and the Run leaving later does not trigger it.
+    #[test]
+    fn leaving_does_not_trigger_ward_for_a_spell_already_on_the_stack() {
+        let mut s = five_color_setup(&[
+            "Lightning Bolt",
+            "Disenchant",
+            "Nowhere to Run",
+            "Hamlet Vanguard",
+        ]);
+        let nowhere = s.force_permanent_on_battlefield(0, "Nowhere to Run");
+        let foe = s.force_permanent_on_battlefield(1, "Hamlet Vanguard");
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Permanent(foe)));
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        cast(&mut s, "Disenchant");
+        assert!(s.choose_target(Target::Permanent(nowhere)));
+        let life = s.life(1);
+        settle(&mut s);
+        assert!(s.game().state.permanents[nowhere].is_none());
+        assert!(s.game().state.stack_objects.is_empty(), "no ward trigger");
+        assert_eq!(s.life(1), life);
+        assert!(s.game().state.permanents[foe].is_none(), "Bolt resolved");
+    }
 }
 
 #[test]

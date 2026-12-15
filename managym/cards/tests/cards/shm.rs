@@ -1127,3 +1127,20 @@ fn elsewhere_flask_turns_each_land_you_control_into_the_chosen_basic_until_end_o
     assert!(s.game().characteristics(island).has_subtype("Island"));
     assert!(s.game().characteristics(forest).has_subtype("Forest"));
 }
+
+/// Ruling 2008-05-01: becoming a Swamp changes the land type only; the land
+/// keeps its name (CR 305.7).
+#[test]
+fn elsewhere_flask_keeps_each_land_name() {
+    use crate::support::play::{choose_entry_value, resolve_top};
+    let mut s = five_color_setup(&["Elsewhere Flask", "Island"]);
+    let island = s.force_permanent_on_battlefield(0, "Island");
+    let flask = s.force_permanent_on_battlefield(0, "Elsewhere Flask");
+    activate(&mut s, flask, 0);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Swamp");
+    settle(&mut s);
+    assert!(s.game().characteristics(island).has_subtype("Swamp"));
+    assert_eq!(s.battlefield_permanents_named(0, "Island"), vec![island]);
+    assert!(!s.game().characteristics(island).name_set);
+}
