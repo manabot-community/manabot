@@ -202,7 +202,7 @@ export function badgesOf(p: PermanentState, face: CardFace | null = null, blocks
       kind: 'status',
       label: anchor ? value : `Chosen: ${value}`,
       shortLabel: anchor || p.chosen.startsWith('color ') || p.colors?.includes(value) ? undefined : value,
-      detail: `chosen ${p.chosen}`,
+      detail: chosenSeat && playerName ? undefined : `chosen ${p.chosen}`,
     });
   }
   if (p.colors != null) {
