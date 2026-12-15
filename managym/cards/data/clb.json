@@ -106,5 +106,27 @@
       }
     ],
     "text_box": "When this creature enters or dies, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
+  },
+  {
+    "key": "clb.young_blue_dragon",
+    "scryfall_id": "56b0f66b-dca9-4a01-9394-20a513c2b225",
+    "name": "Young Blue Dragon",
+    "mana_cost": "{4}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Dragon"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "inset": {
+      "Adventure": {
+        "name": "Sand Augury",
+        "mana_cost": "{1}{U}",
+        "types": ["Sorcery"],
+        "subtypes": ["Adventure"],
+        "spell_effects": [{"effect": "Scry", "count": 1}, {"effect": "DrawCards", "count": 1}],
+        "text_box": "Scry 1, then draw a card."
+      }
+    },
+    "text_box": "Flying"
   }
 ]
