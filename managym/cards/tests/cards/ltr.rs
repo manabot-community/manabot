@@ -69,6 +69,8 @@ mod the_bath_song {
         next_precombat_main_of(&mut s, 0);
         assert!(library(&s, 0).len() <= library_before + 1);
         next_precombat_main_of(&mut s, 0);
-        assert!(s.battlefield_permanents_named(0, "The Bath Song").is_empty());
+        assert!(s
+            .battlefield_permanents_named(0, "The Bath Song")
+            .is_empty());
     }
 }

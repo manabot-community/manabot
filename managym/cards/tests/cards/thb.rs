@@ -870,7 +870,10 @@ fn dryad_of_the_ilysian_grove_makes_your_lands_every_basic_type_and_allows_two_l
     for t in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
         assert!(c.has_subtype(t), "{t}");
     }
-    assert!(!s.game().characteristics(theirs).has_subtype("Swamp"), "opponent's lands unaffected");
+    assert!(
+        !s.game().characteristics(theirs).has_subtype("Swamp"),
+        "opponent's lands unaffected"
+    );
     play_land(&mut s, "Forest");
     play_land(&mut s, "Swamp");
 }

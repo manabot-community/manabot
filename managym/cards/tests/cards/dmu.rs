@@ -1228,7 +1228,11 @@ mod the_elder_dragon_war {
         settle(&mut s);
         let saga = permanent_named(&s, "The Elder Dragon War");
         assert_eq!(counters_of(&s, saga, CounterKind::Lore), 2);
-        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len() + s.battlefield_permanents_named(1, "Gray Ogre").len(), 2);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Gray Ogre").len()
+                + s.battlefield_permanents_named(1, "Gray Ogre").len(),
+            2
+        );
         assert_eq!(s.life(1), 20);
         assert!(hand(&s, 0).len() >= before - 1);
     }
@@ -1240,9 +1244,15 @@ mod the_elder_dragon_war {
         let mut s = setup();
         enter_with(&mut s, "3");
         settle(&mut s);
-        assert!(s.battlefield_permanents_named(0, "The Elder Dragon War").is_empty());
+        assert!(s
+            .battlefield_permanents_named(0, "The Elder Dragon War")
+            .is_empty());
         assert_eq!(s.battlefield_permanents_named(0, "Dragon Token").len(), 1);
-        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len() + s.battlefield_permanents_named(1, "Gray Ogre").len(), 2);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Gray Ogre").len()
+                + s.battlefield_permanents_named(1, "Gray Ogre").len(),
+            2
+        );
         assert_eq!(s.life(1), 20);
     }
 
@@ -1259,7 +1269,9 @@ mod the_elder_dragon_war {
         settle(&mut s);
         // Four lore counters meets the last chapter with none on the stack, so
         // the Saga is sacrificed (CR 714.4) without any chapter having fired.
-        assert!(s.battlefield_permanents_named(0, "The Elder Dragon War").is_empty());
+        assert!(s
+            .battlefield_permanents_named(0, "The Elder Dragon War")
+            .is_empty());
         assert!(s.battlefield_permanents_named(0, "Dragon Token").is_empty());
         assert_eq!(s.life(1), 20);
         assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);

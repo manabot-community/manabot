@@ -2253,7 +2253,10 @@ mod vivien_monsters_advocate {
             unreachable!()
         };
         let own = Observation::for_player(s.game(), PlayerId(0));
-        assert_eq!(own.agent.known_library.keys().copied().collect::<Vec<_>>(), [0]);
+        assert_eq!(
+            own.agent.known_library.keys().copied().collect::<Vec<_>>(),
+            [0]
+        );
         let theirs = Observation::for_player(s.game(), PlayerId(1));
         assert!(theirs.opponent.known_library.is_empty());
         s.game_mut().scenario_refresh_priority().unwrap();

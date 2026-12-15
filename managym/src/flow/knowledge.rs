@@ -185,7 +185,11 @@ impl Game {
             facts.extend(private);
         } else {
             if let Some(opponent) = &knowledge.opponent {
-                facts.extend(opponent.iter().map(|(&position, &definition)| (position, definition)));
+                facts.extend(
+                    opponent
+                        .iter()
+                        .map(|(&position, &definition)| (position, definition)),
+                );
             }
             if let Some(definition) = visible_top {
                 facts.insert(0, definition);
@@ -587,6 +591,9 @@ impl Game {
     pub(crate) fn refresh_sampled_library_knowledge(&mut self, viewer: PlayerId) {
         let opponent = PlayerId(1 - viewer.0);
         if !self.shares_information(viewer, opponent) {
+            // The viewer's own library was reshuffled by sampling, so what the
+            // opponent privately saw of it no longer names these cards.
+            self.state.known_library_mut(viewer).opponent = None;
             let public = self.state.players[opponent.0].known_library.public.clone();
             // Rebind surviving facts to the sampled physical witnesses. The
             // displaced opponent's private placements belong to the old deal.

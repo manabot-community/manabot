@@ -558,7 +558,12 @@ fn figure_of_destiny_levels_up_in_order_and_keeps_granted_keywords_when_reset() 
     let figure = s.force_permanent_on_battlefield(0, "Figure of Destiny");
     let state = |s: &Scenario| {
         let c = s.game().characteristics(figure);
-        (c.pt(), c.has_subtype("Spirit"), c.has_subtype("Warrior"), c.has_subtype("Avatar"))
+        (
+            c.pt(),
+            c.has_subtype("Spirit"),
+            c.has_subtype("Warrior"),
+            c.has_subtype("Avatar"),
+        )
     };
     assert_eq!(state(&s), ((1, 1), false, false, false));
     activate(&mut s, figure, 0);

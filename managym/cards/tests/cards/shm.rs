@@ -1105,10 +1105,7 @@ fn crucible_persist_returns_the_nonactive_players_finks_first() {
 /// land types and abilities — until end of turn.
 #[test]
 fn elsewhere_flask_turns_each_land_you_control_into_the_chosen_basic_until_end_of_turn() {
-    use crate::support::{
-        game::five_color_setup,
-        play::choose_entry_value,
-    };
+    use crate::support::{game::five_color_setup, play::choose_entry_value};
     use managym::flow::turn::StepKind;
     let mut s = five_color_setup(&["Elsewhere Flask", "Island", "Forest", "Plains"]);
     let island = s.force_permanent_on_battlefield(0, "Island");

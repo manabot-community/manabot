@@ -681,7 +681,11 @@ fn dragon_mantle_draws_on_entry_and_gives_the_wearer_a_firebreathing_ability() {
     assert!(s.choose_target(Target::Permanent(ogre)));
     spend_colorless(&mut s);
     settle(&mut s);
-    assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand + 1, "drew one");
+    assert_eq!(
+        crate::support::inspect::hand(&s, 0).len(),
+        hand + 1,
+        "drew one"
+    );
     let _ = card_of(&s, ogre);
     s.set_player_mana_pool(0, "R");
     activate(&mut s, ogre, 0);
@@ -693,10 +697,7 @@ fn dragon_mantle_draws_on_entry_and_gives_the_wearer_a_firebreathing_ability() {
 /// it does not enter and its "draw a card" never happens.
 #[test]
 fn dragon_mantle_fizzles_without_drawing_when_its_target_leaves() {
-    use crate::support::{
-        game::move_card,
-        play::spend_colorless,
-    };
+    use crate::support::{game::move_card, play::spend_colorless};
     let mut s = five_color_setup(&["Dragon Mantle", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     cast(&mut s, "Dragon Mantle");
@@ -706,6 +707,12 @@ fn dragon_mantle_fizzles_without_drawing_when_its_target_leaves() {
     let object = s.game().permanent_object(ogre).unwrap();
     move_card(&mut s, object, ZoneType::Graveyard);
     settle(&mut s);
-    assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand, "no card drawn");
-    assert!(s.battlefield_permanents_named(0, "Dragon Mantle").is_empty());
+    assert_eq!(
+        crate::support::inspect::hand(&s, 0).len(),
+        hand,
+        "no card drawn"
+    );
+    assert!(s
+        .battlefield_permanents_named(0, "Dragon Mantle")
+        .is_empty());
 }

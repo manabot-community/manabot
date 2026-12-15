@@ -583,7 +583,10 @@ fn ecstatic_awakener_sacrifices_another_creature_to_draw_and_transform() {
         select_card(&mut s, bear_card);
     }
     settle(&mut s);
-    assert!(permanent_of(&s, bear_card).is_none(), "the Bear was sacrificed");
+    assert!(
+        permanent_of(&s, bear_card).is_none(),
+        "the Bear was sacrificed"
+    );
     assert_eq!(s.game().state[card].name, "Awoken Demon");
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
 }

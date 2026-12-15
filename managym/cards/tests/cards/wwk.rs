@@ -964,7 +964,10 @@ mod jace_the_mind_sculptor {
         let size = library(&s, 1).len() as u32;
         let definition = s.game().state[top[0]].definition_id;
         look_at_opponent(&mut s, jace);
-        assert!(known(&s, 1, true).is_empty(), "the owner never sees the look");
+        assert!(
+            known(&s, 1, true).is_empty(),
+            "the owner never sees the look"
+        );
         select_card(&mut s, top[0]);
         settle(&mut s);
         assert_eq!(counters_of(&s, jace, CounterKind::Loyalty), 5);

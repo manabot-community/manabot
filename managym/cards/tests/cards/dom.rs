@@ -994,7 +994,12 @@ mod dom_sagas {
     /// they have, II discards, and III returns a creature card from any graveyard.
     #[test]
     fn the_eldest_reborn_sacrifices_discards_and_reanimates() {
-        let mut s = five_color_setup(&["The Eldest Reborn", "Gray Ogre", "Runeclaw Bear", "Mountain"]);
+        let mut s = five_color_setup(&[
+            "The Eldest Reborn",
+            "Gray Ogre",
+            "Runeclaw Bear",
+            "Mountain",
+        ]);
         s.game_mut().mana_payment[0] = ManaPayment::Auto;
         s.force_permanent_on_battlefield(1, "Gray Ogre");
         plant_in_graveyard(&mut s, 1, "Runeclaw Bear");
@@ -1011,8 +1016,12 @@ mod dom_sagas {
         assert_eq!(hand(&s, 1).len(), hand_before);
         next_precombat_main_of(&mut s, 0);
         settle(&mut s);
-        assert!(!s.battlefield_permanents_named(0, "Runeclaw Bear").is_empty());
-        assert!(s.battlefield_permanents_named(0, "The Eldest Reborn").is_empty());
+        assert!(!s
+            .battlefield_permanents_named(0, "Runeclaw Bear")
+            .is_empty());
+        assert!(s
+            .battlefield_permanents_named(0, "The Eldest Reborn")
+            .is_empty());
     }
 
     /// Chapters I and II each return the matching card type to hand; III copies
@@ -1026,9 +1035,13 @@ mod dom_sagas {
         cast(&mut s, "The Mirari Conjecture");
         resolve_top(&mut s);
         settle(&mut s);
-        assert!(hand(&s, 0).iter().any(|&c| s.game().state[c].name == "Lightning Bolt"));
+        assert!(hand(&s, 0)
+            .iter()
+            .any(|&c| s.game().state[c].name == "Lightning Bolt"));
         next_precombat_main_of(&mut s, 0);
-        assert!(hand(&s, 0).iter().any(|&c| s.game().state[c].name == "Divination"));
+        assert!(hand(&s, 0)
+            .iter()
+            .any(|&c| s.game().state[c].name == "Divination"));
         next_precombat_main_of(&mut s, 0);
         let saga = s.battlefield_permanents_named(0, "The Mirari Conjecture");
         assert!(saga.is_empty(), "sacrificed after chapter III");

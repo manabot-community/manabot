@@ -494,10 +494,18 @@ fn kyodai_grants_indestructible_only_while_you_control_it() {
     enter_until_target(&mut s, "Kyodai, Soul of Kamigawa");
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
-    assert!(s.game().characteristics(ogre).keywords.has(Keyword::Indestructible));
+    assert!(s
+        .game()
+        .characteristics(ogre)
+        .keywords
+        .has(Keyword::Indestructible));
     let kyodai = permanent_named(&s, "Kyodai, Soul of Kamigawa");
     crate::support::play::cast(&mut s, "Unsummon");
     assert!(s.choose_target(Target::Permanent(kyodai)));
     settle(&mut s);
-    assert!(!s.game().characteristics(ogre).keywords.has(Keyword::Indestructible));
+    assert!(!s
+        .game()
+        .characteristics(ogre)
+        .keywords
+        .has(Keyword::Indestructible));
 }

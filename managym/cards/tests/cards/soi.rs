@@ -339,7 +339,12 @@ fn avacyn_with_bears(
     managym::state::game_object::PermanentId,
     Vec<managym::state::game_object::PermanentId>,
 ) {
-    let mut s = five_color_setup(&["Archangel Avacyn", "Runeclaw Bear", "Lightning Bolt", "Serra Angel"]);
+    let mut s = five_color_setup(&[
+        "Archangel Avacyn",
+        "Runeclaw Bear",
+        "Lightning Bolt",
+        "Serra Angel",
+    ]);
     let avacyn = s.force_permanent_on_battlefield(0, "Archangel Avacyn");
     let ours = (0..bears)
         .map(|_| s.force_permanent_on_battlefield(0, "Runeclaw Bear"))
@@ -374,7 +379,10 @@ fn archangel_avacyn_transforms_next_upkeep_and_spares_itself() {
     s.advance_to_active_step(1, StepKind::Upkeep);
     settle(&mut s);
     assert_eq!(s.game().state[avacyn_card].name, "Avacyn, the Purifier");
-    assert!(s.game().state.permanents[avacyn].is_some(), "no damage to itself");
+    assert!(
+        s.game().state.permanents[avacyn].is_some(),
+        "no damage to itself"
+    );
     assert!(s.game().state.permanents[theirs].is_none());
     s.assert_life(0, 20);
     s.assert_life(1, 17);
@@ -395,7 +403,13 @@ fn archangel_avacyn_transforms_once_for_several_deaths() {
     s.advance_to_active_step(1, StepKind::Upkeep);
     settle(&mut s);
     assert_eq!(s.game().state[avacyn_card].name, "Avacyn, the Purifier");
-    assert_eq!(s.game().state.permanents[avacyn].as_ref().unwrap().transforms, 1);
+    assert_eq!(
+        s.game().state.permanents[avacyn]
+            .as_ref()
+            .unwrap()
+            .transforms,
+        1
+    );
     s.assert_life(1, 17);
 }
 
@@ -414,7 +428,13 @@ fn cr_701_28f_archangel_avacyn_delayed_trigger_ignores_a_later_transform() {
     s.advance_to_active_step(1, StepKind::Upkeep);
     settle(&mut s);
     assert_eq!(s.game().state[avacyn_card].name, "Avacyn, the Purifier");
-    assert_eq!(s.game().state.permanents[avacyn].as_ref().unwrap().transforms, 1);
+    assert_eq!(
+        s.game().state.permanents[avacyn]
+            .as_ref()
+            .unwrap()
+            .transforms,
+        1
+    );
 }
 
 /// An Angel dying does not trigger it, and entering gives indestructible.
@@ -441,7 +461,10 @@ fn duskwatch_recruiter_transforms_by_last_turns_spells() {
         inspect::card_of,
         play::{cast_card, castable_with_pool},
     };
-    use managym::{flow::turn::StepKind, state::game_object::{PlayerId, Target}};
+    use managym::{
+        flow::turn::StepKind,
+        state::game_object::{PlayerId, Target},
+    };
     let mut s = five_color_setup(&["Duskwatch Recruiter", "Lightning Bolt", "Runeclaw Bear"]);
     let recruiter = s.force_permanent_on_battlefield(0, "Duskwatch Recruiter");
     let card = card_of(&s, recruiter);
@@ -450,7 +473,10 @@ fn duskwatch_recruiter_transforms_by_last_turns_spells() {
     assert_eq!(s.game().state[card].name, "Krallenhorde Howler");
     let bear = force_new_card_in_hand(&mut s, 1, "Runeclaw Bear");
     s.advance_to_active_step(1, StepKind::Main);
-    assert!(!castable_with_pool_for(&mut s, 1, "G", bear), "only its controller's spells");
+    assert!(
+        !castable_with_pool_for(&mut s, 1, "G", bear),
+        "only its controller's spells"
+    );
     // One spell by one player is not enough to turn it back.
     let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
     s.set_player_mana_pool(1, "R");
@@ -462,7 +488,10 @@ fn duskwatch_recruiter_transforms_by_last_turns_spells() {
     assert_eq!(s.game().state[card].name, "Krallenhorde Howler");
     s.advance_to_active_step(0, StepKind::Main);
     let their_bear = force_new_card_in_hand(&mut s, 0, "Runeclaw Bear");
-    assert!(castable_with_pool(&mut s, "G", their_bear), "{{1}}{{G}} costs {{1}} less");
+    assert!(
+        castable_with_pool(&mut s, "G", their_bear),
+        "{{1}}{{G}} costs {{1}} less"
+    );
     for _ in 0..2 {
         let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
         s.set_player_mana_pool(0, "R");

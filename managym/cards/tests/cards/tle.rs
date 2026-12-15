@@ -1105,14 +1105,20 @@ mod founding_of_omashu {
         assert_eq!(counters_of(&s, saga, CounterKind::Lore), 2);
         assert!(hand(&s, 0).len() >= before, "optional loot keeps hand size");
         next_precombat_main_of(&mut s, 0);
-        assert!(s.battlefield_permanents_named(0, "Founding of Omashu").is_empty());
+        assert!(s
+            .battlefield_permanents_named(0, "Founding of Omashu")
+            .is_empty());
     }
 }
 
 #[test]
 fn fang_pumps_another_legendary_on_attack_and_returns_once_as_a_spirit() {
-    use crate::support::play::{bolt, attack_with};
-    let mut s = five_color_setup(&["Fang, Roku's Companion", "Nog, Ambitious Cadet", "Lightning Bolt"]);
+    use crate::support::play::{attack_with, bolt};
+    let mut s = five_color_setup(&[
+        "Fang, Roku's Companion",
+        "Nog, Ambitious Cadet",
+        "Lightning Bolt",
+    ]);
     let nog = s.force_permanent_on_battlefield(0, "Nog, Ambitious Cadet");
     let fang = enter_battlefield(&mut s, "Fang, Roku's Companion");
     clear_summoning_sickness(&mut s, fang);
@@ -1120,10 +1126,18 @@ fn fang_pumps_another_legendary_on_attack_and_returns_once_as_a_spirit() {
     pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
     attack_with(&mut s, fang);
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
-    assert_eq!(offered_targets(&s), vec![Target::Permanent(nog)], "another legendary only");
+    assert_eq!(
+        offered_targets(&s),
+        vec![Target::Permanent(nog)],
+        "another legendary only"
+    );
     assert!(s.choose_target(Target::Permanent(nog)));
     settle(&mut s);
-    assert_eq!(s.game().characteristics(nog).pt(), (6, 2), "+X/+0 where X is Fang's power");
+    assert_eq!(
+        s.game().characteristics(nog).pt(),
+        (6, 2),
+        "+X/+0 where X is Fang's power"
+    );
     // Dies once: returns as a Spirit. Dies again: stays dead.
     let mut s = five_color_setup(&["Fang, Roku's Companion", "Lightning Bolt"]);
     let fang = s.force_permanent_on_battlefield(0, "Fang, Roku's Companion");

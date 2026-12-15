@@ -3140,10 +3140,14 @@ impl Game {
                     position,
                     knowledge.public.contains_key(&position),
                     knowledge.own.contains_key(&position),
+                    knowledge
+                        .opponent
+                        .as_deref()
+                        .is_some_and(|view| view.contains_key(&position)),
                 ))
             })
             .collect();
-        fixed_positions.sort_by_key(|&(_, _, end, position, _, _)| match end {
+        fixed_positions.sort_by_key(|&(_, _, end, position, _, _, _)| match end {
             LibraryEnd::Top => usize::MAX - position,
             LibraryEnd::Bottom | LibraryEnd::BottomRandom | LibraryEnd::FromTop(_) => position,
         });
@@ -3155,16 +3159,19 @@ impl Game {
             }
             self.shuffle_library(owner);
         }
-        for &(object, owner, end, _, _, _) in &fixed_positions {
+        for &(object, owner, end, _, _, _, _) in &fixed_positions {
             let index = self.library_index(owner, end, 1);
             self.place_library_arrival(owner, object, index);
         }
-        for (object, owner, _, _, public, own) in fixed_positions {
+        for (object, owner, _, _, public, own, opponent) in fixed_positions {
             if public {
                 self.reveal_library_objects(owner, &[object]);
             }
             if own {
                 self.remember_library_objects(owner, &[object]);
+            }
+            if opponent {
+                self.remember_opponent_library_objects(owner, &[object]);
             }
         }
         for (owner, mut objects) in random_bottoms {
@@ -5779,6 +5786,9 @@ impl Game {
                         }
                     }
                     if !matched {
+                        return;
+                    }
+                    if keys.is_empty() {
                         return;
                     }
                     for key in keys {

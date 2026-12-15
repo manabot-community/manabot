@@ -853,8 +853,8 @@ fn heartless_pillage_raid_makes_a_treasure_when_the_opponent_discards_fewer_than
 #[test]
 fn treasure_map_transforms_on_the_third_landmark_into_treasure_cove() {
     use crate::support::{
-        inspect::{card_of, counters_of},
         game::five_color_setup,
+        inspect::{card_of, counters_of},
         play::{activate, resolve_top, settle},
     };
     use managym::{flow::turn::StepKind, state::permanent::CounterKind};

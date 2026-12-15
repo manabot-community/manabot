@@ -1728,7 +1728,10 @@ fn verdurous_gearhulk_illegal_target_loses_its_share_without_redistribution() {
     move_card(&mut s, object, managym::state::zone::ZoneType::Graveyard);
     settle(&mut s);
     let kept = counters_of(&s, gearhulk, CounterKind::PlusOnePlusOne);
-    assert!((1..=3).contains(&kept), "only the surviving target's share, got {kept}");
+    assert!(
+        (1..=3).contains(&kept),
+        "only the surviving target's share, got {kept}"
+    );
 }
 
 /// Torrential Gearhulk: the free cast of a graveyard instant resolves, and

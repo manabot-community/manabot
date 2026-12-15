@@ -1785,7 +1785,10 @@ fn animating_faerie_bring_to_life_makes_a_noncreature_artifact_a_four_counter_cr
     cast_profile(&mut s, faerie, SpellProfile::Adventure);
     let offered = crate::support::inspect::offered_targets(&s);
     assert!(offered.contains(&Target::Permanent(ring)));
-    assert!(!offered.contains(&Target::Permanent(ogre)), "creatures are not noncreature artifacts");
+    assert!(
+        !offered.contains(&Target::Permanent(ogre)),
+        "creatures are not noncreature artifacts"
+    );
     assert!(s.choose_target(Target::Permanent(ring)));
     settle(&mut s);
     let c = s.game().characteristics(ring);
@@ -1810,7 +1813,10 @@ fn mystic_sanctuary_trigger_still_resolves_after_it_is_tapped_in_response() {
     let sanctuary = play_land(&mut s, "Mystic Sanctuary");
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
     assert!(s.choose_target(Target::GraveyardCard(now(&s, bolt))));
-    s.game_mut().state.permanents[sanctuary].as_mut().unwrap().tapped = true;
+    s.game_mut().state.permanents[sanctuary]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
     settle(&mut s);
     assert_eq!(library_top(&s, 0), now(&s, bolt));
 }
@@ -1830,8 +1836,10 @@ fn animating_faerie_unattaches_animated_equipment_and_countered_goes_to_the_grav
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let boots = s.force_permanent_on_battlefield(0, "Swiftfoot Boots");
     let ogre_card = crate::support::inspect::card_of(&s, ogre);
-    s.game_mut().state.permanents[boots].as_mut().unwrap().attached_to =
-        Some(AttachmentTarget::Permanent(ogre_card));
+    s.game_mut().state.permanents[boots]
+        .as_mut()
+        .unwrap()
+        .attached_to = Some(AttachmentTarget::Permanent(ogre_card));
     let root = s.snapshot();
     let faerie = move_to_hand(&mut s, "Animating Faerie");
     cast_profile(&mut s, faerie, SpellProfile::Adventure);
@@ -1839,7 +1847,11 @@ fn animating_faerie_unattaches_animated_equipment_and_countered_goes_to_the_grav
     settle(&mut s);
     let c = s.game().characteristics(boots);
     assert!(c.types.is_creature());
-    assert!(s.game().state.permanents[boots].as_ref().unwrap().attached_to.is_none());
+    assert!(s.game().state.permanents[boots]
+        .as_ref()
+        .unwrap()
+        .attached_to
+        .is_none());
     // Countered: the card goes to the graveyard.
     s.restore(&root);
     let faerie = move_to_hand(&mut s, "Animating Faerie");

@@ -1655,7 +1655,11 @@ fn galazeth_prismari_artifacts_tap_for_mana_only_for_instants_and_sorceries() {
 
 #[test]
 fn magma_opus_divides_damage_taps_two_permanents_and_makes_a_token_and_draws() {
-    use crate::support::{game::force_new_card_in_hand, inspect::permanent_named, play::{cast_card, choose}};
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::permanent_named,
+        play::{cast_card, choose},
+    };
     let mut s = five_color_setup(&["Magma Opus", "Gray Ogre", "Hill Giant"]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
@@ -1671,7 +1675,9 @@ fn magma_opus_divides_damage_taps_two_permanents_and_makes_a_token_and_draws() {
     assert!(s.choose_target(Target::Permanent(ogre)));
     crate::support::play::pay_rest(&mut s);
     settle(&mut s);
-    assert!(crate::support::inspect::tapped(&s, ogre) && crate::support::inspect::tapped(&s, giant));
+    assert!(
+        crate::support::inspect::tapped(&s, ogre) && crate::support::inspect::tapped(&s, giant)
+    );
     let token = permanent_named(&s, "Elemental Token");
     let c = s.game().characteristics(token);
     assert_eq!(c.pt(), (4, 4));
@@ -1683,7 +1689,9 @@ fn magma_opus_divides_damage_taps_two_permanents_and_makes_a_token_and_draws() {
 
 #[test]
 fn magma_opus_discards_from_hand_for_a_treasure() {
-    use crate::support::{game::force_new_card_in_hand, inspect::permanent_named, play::activate_card};
+    use crate::support::{
+        game::force_new_card_in_hand, inspect::permanent_named, play::activate_card,
+    };
     let mut s = five_color_setup(&["Magma Opus"]);
     let opus = force_new_card_in_hand(&mut s, 0, "Magma Opus");
     activate_card(&mut s, opus, 0);
@@ -1698,7 +1706,10 @@ fn magma_opus_discards_from_hand_for_a_treasure() {
 /// no Elemental token is made and no card is drawn.
 #[test]
 fn magma_opus_fizzles_when_every_target_is_illegal() {
-    use crate::support::{game::{force_new_card_in_hand, move_card}, play::{cast_card, choose}};
+    use crate::support::{
+        game::{force_new_card_in_hand, move_card},
+        play::{cast_card, choose},
+    };
     let mut s = five_color_setup(&["Magma Opus", "Gray Ogre", "Hill Giant"]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
@@ -1718,5 +1729,7 @@ fn magma_opus_fizzles_when_every_target_is_illegal() {
     }
     settle(&mut s);
     assert_eq!(hand(&s, 0).len(), hand_before, "no draw");
-    assert!(s.battlefield_permanents_named(0, "Elemental Token").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Elemental Token")
+        .is_empty());
 }

@@ -2151,7 +2151,10 @@ fn tough_cookie_makes_food_and_animates_only_noncreature_artifacts_keeping_subty
     let c = s.game().characteristics(food);
     assert!(c.types.is_creature() && c.types.is_artifact());
     assert_eq!(c.pt(), (4, 4));
-    assert!(s.game().characteristics(food).has_subtype("Food"), "keeps Food");
+    assert!(
+        s.game().characteristics(food).has_subtype("Food"),
+        "keeps Food"
+    );
 }
 
 #[test]
@@ -2181,6 +2184,9 @@ fn heartflame_duelist_gives_instants_and_sorceries_lifelink_and_slash_hits_any_t
         settle(&mut s);
         s.assert_life(1, 17);
         s.assert_life(0, life);
-        assert_eq!(crate::support::inspect::zone_of(&s, now(&s, duelist)), Some(ZoneType::Exile));
+        assert_eq!(
+            crate::support::inspect::zone_of(&s, now(&s, duelist)),
+            Some(ZoneType::Exile)
+        );
     }
 }

@@ -346,7 +346,11 @@ fn ozolith_adds_one_to_each_counter_placement_on_your_artifacts_and_creatures_on
         play::{activate, enter_and_settle, settle, spend_colorless},
     };
     use managym::state::game_object::Target;
-    let mut s = five_color_setup(&["Ozolith, the Shattered Spire", "Gray Ogre", "Savannah Lions"]);
+    let mut s = five_color_setup(&[
+        "Ozolith, the Shattered Spire",
+        "Gray Ogre",
+        "Savannah Lions",
+    ]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let lions = s.force_permanent_on_battlefield(1, "Savannah Lions");
     enter_and_settle(&mut s, "Ozolith, the Shattered Spire");
@@ -379,7 +383,11 @@ fn an_opponents_ozolith_does_not_add_to_your_counter_placements() {
     assert!(s.choose_target(Target::Permanent(ogre)));
     spend_colorless(&mut s);
     settle(&mut s);
-    assert_eq!(counters(&s, ogre), 2, "only your own Ozolith applies (legendary, one per controller)");
+    assert_eq!(
+        counters(&s, ogre),
+        2,
+        "only your own Ozolith applies (legendary, one per controller)"
+    );
 }
 
 /// Ozolith ruling: with Doubling Season the counters' controller orders the two
@@ -392,14 +400,15 @@ fn ozolith_and_doubling_season_apply_in_the_controllers_order() {
         play::{activate, enter_and_settle, spend_colorless},
     };
     use managym::{
-        agent::action::ActionSpaceKind,
-        flow::decision::Decision,
-        state::game_object::Target,
+        agent::action::ActionSpaceKind, flow::decision::Decision, state::game_object::Target,
     };
     let mut results = Vec::new();
     for pick in [0, 1] {
-        let mut s =
-            five_color_setup(&["Ozolith, the Shattered Spire", "Doubling Season", "Gray Ogre"]);
+        let mut s = five_color_setup(&[
+            "Ozolith, the Shattered Spire",
+            "Doubling Season",
+            "Gray Ogre",
+        ]);
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         s.force_permanent_on_battlefield(0, "Doubling Season");
         enter_and_settle(&mut s, "Ozolith, the Shattered Spire");
@@ -410,7 +419,11 @@ fn ozolith_and_doubling_season_apply_in_the_controllers_order() {
         spend_colorless(&mut s);
         for _ in 0..20 {
             let ordering = matches!(
-                s.game().state.suspended_decision.as_ref().map(|d| &d.decision),
+                s.game()
+                    .state
+                    .suspended_decision
+                    .as_ref()
+                    .map(|d| &d.decision),
                 Some(Decision::OrderReplacement { .. })
             );
             if ordering {

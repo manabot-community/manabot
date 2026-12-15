@@ -1574,8 +1574,16 @@ fn maha_sets_opponent_base_toughness_before_counters_and_spares_its_own_side() {
     let mine = s.force_permanent_on_battlefield(0, "Savannah Lions");
     assert_eq!(s.game().characteristics(theirs).pt(), (2, 2));
     s.force_permanent_on_battlefield(0, "Maha, Its Feathers Night");
-    assert_eq!(s.game().characteristics(theirs).pt(), (2, 1), "power is kept");
+    assert_eq!(
+        s.game().characteristics(theirs).pt(),
+        (2, 1),
+        "power is kept"
+    );
     assert_eq!(s.game().characteristics(mine).pt(), (2, 1));
     set_counters(&mut s, theirs, CounterKind::PlusOnePlusOne, 2);
-    assert_eq!(s.game().characteristics(theirs).pt(), (4, 3), "base 1 + counters");
+    assert_eq!(
+        s.game().characteristics(theirs).pt(),
+        (4, 3),
+        "base 1 + counters"
+    );
 }
