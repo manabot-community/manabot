@@ -8,7 +8,7 @@ use crate::state::permission::{PlayDuration, PlayTerms};
 // Resolving stack objects. Effects execute through an EffectFrame so a
 // resolution can suspend on a mid-resolution decision (see decision.rs).
 
-use rand::{Rng, seq::SliceRandom};
+use rand::{seq::SliceRandom, Rng};
 use std::{borrow::Cow, collections::BTreeSet, sync::Arc};
 
 use crate::{
@@ -16,9 +16,9 @@ use crate::{
     flow::{
         cast_permission::{FaceDownViewer, PlayGrant},
         decision::{
-            CastOffer, Decision, DepartedPt, EffectFrame, FrameCompletion, Leftover, OfferedCards,
-            ResolutionTarget, SelectionDomain, SelectionOrigin, SelectionWalk, TargetIteration,
-            reads_power_or_toughness,
+            reads_power_or_toughness, CastOffer, Decision, DepartedPt, EffectFrame,
+            FrameCompletion, Leftover, OfferedCards, ResolutionTarget, SelectionDomain,
+            SelectionOrigin, SelectionWalk, TargetIteration,
         },
         event::GameEvent,
         game::Game,
@@ -29,17 +29,17 @@ use crate::{
         },
         statics::{Asker, Characteristics, LayerBoard},
         trigger::{DelayedEffects, DelayedTrigger, DelayedTriggerEvent},
-        value::{TriggeringContext, ValueEnv, bind_departed_source, evaluate_value},
+        value::{bind_departed_source, evaluate_value, TriggeringContext, ValueEnv},
     },
     state::{
         ability::{
-            Ability, Actor, Aggregate, AttachHost, BoundController, CastFrom, CastManaValue,
-            CastWindow, CompareOp, Condition, ContextRead, CopyTargets, DelayedEvent,
-            DelayedExpiry, DelayedFrequency, Effect, EffectValue, Except, ExileStop, ExileViewer,
-            HistoryTurn, LibraryEnd, LinkedChooser, LinkedExile, ObjectProperty, ObjectSelector,
-            PaymentCost, PlayerSelector, PropertyValue, SELECT_EXACTLY_MAX, TargetClauseRef,
+            effect_target_requirements, Ability, Actor, Aggregate, AttachHost, BoundController,
+            CastFrom, CastManaValue, CastWindow, CompareOp, Condition, ContextRead, CopyTargets,
+            DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue, Except, ExileStop,
+            ExileViewer, HistoryTurn, LibraryEnd, LinkedChooser, LinkedExile, ObjectProperty,
+            ObjectSelector, PaymentCost, PlayerSelector, PropertyValue, TargetClauseRef,
             TargetRequirement, TargetSpec, TargetsTogether, TriggerCondition, TriggerRule,
-            TriggerSubject, TurnStep, ValueNeeds, effect_target_requirements,
+            TriggerSubject, TurnStep, ValueNeeds, SELECT_EXACTLY_MAX,
         },
         binding::ZoneSelection,
         card::{
@@ -59,7 +59,7 @@ use crate::{
             ActivatedAbilityOnStack, CopiableSpell, Departed, SpellOnStack, StackObject,
             TriggeredAbilityOnStack,
         },
-        subtype::{CreatureTypes, SubtypeSet, subtype_corresponds_to},
+        subtype::{subtype_corresponds_to, CreatureTypes, SubtypeSet},
         zone::ZoneType,
     },
 };
@@ -4674,7 +4674,11 @@ impl Game {
                     let id = self.source_permanent_id(frame)?;
                     let unchanged =
                         frame.source_transforms == self.state.permanents[id].as_ref()?.transforms;
-                    if unchanged { vec![id] } else { Vec::new() }
+                    if unchanged {
+                        vec![id]
+                    } else {
+                        Vec::new()
+                    }
                 } else {
                     self.selected_permanents(what, frame)
                 };
