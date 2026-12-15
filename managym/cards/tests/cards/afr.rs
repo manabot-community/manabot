@@ -735,3 +735,58 @@ fn ranger_class_level_three_top_cast_keeps_sorcery_timing_and_full_cost() {
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(!can_cast(&mut s, top), "no flash: still sorcery timing");
 }
+
+/// Ranger Class rulings: at level 3 the controller sees the top card, and a
+/// creature cast from there still pays its additional cost (CR 601.2b, 601.2f).
+#[test]
+fn ranger_class_level_three_shows_the_top_card_to_its_controller_and_pays_additional_costs() {
+    use crate::support::{
+        game::{move_to_hand, pin_library_top},
+        inspect::{card_of, now},
+        play::{activate, cast_card},
+    };
+    use managym::agent::observation::Observation;
+    use managym::state::game_object::PlayerId;
+    let mut s = five_color_setup(&["Ranger Class", "Lesser Masticore", "Gray Ogre"]);
+    enter_and_settle(&mut s, "Ranger Class");
+    let class = permanent_named(&s, "Ranger Class");
+    let [masticore] = pin_library_top(&mut s, 0, &["Lesser Masticore"])[..] else {
+        unreachable!()
+    };
+    assert!(
+        Observation::for_player(s.game(), PlayerId(0))
+            .agent
+            .known_library
+            .is_empty(),
+        "level 1 shows no top card"
+    );
+    for (index, mana) in [(0, "1G"), (1, "3G")] {
+        s.set_player_mana_pool(0, mana);
+        activate(&mut s, class, index);
+        settle(&mut s);
+    }
+    assert_eq!(s.game().class_level(card_of(&s, class)), 3);
+    let own = Observation::for_player(s.game(), PlayerId(0));
+    assert_eq!(
+        own.agent.known_library.keys().copied().collect::<Vec<_>>(),
+        [0]
+    );
+    assert!(Observation::for_player(s.game(), PlayerId(1))
+        .opponent
+        .known_library
+        .is_empty());
+    let ogre = move_to_hand(&mut s, "Gray Ogre");
+    s.set_player_mana_pool(0, "4");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, masticore);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Lesser Masticore").len(),
+        1
+    );
+    assert_eq!(
+        zone_of(&s, now(&s, ogre)),
+        Some(ZoneType::Graveyard),
+        "the discard additional cost was paid"
+    );
+}
