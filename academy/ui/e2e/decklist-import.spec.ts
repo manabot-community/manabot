@@ -169,6 +169,14 @@ test('a declared companion is a plate card both seats inspect, and taking it is 
   await page.keyboard.press('Space');
   await expect(page.getByTestId('game-board')).toHaveAttribute('data-board', 'frame');
   await expect(yourCard).toHaveCount(0);
+  // Replay of the recorded game draws the same plate card at its stops.
+  const game = await page.locator('main').getAttribute('data-game');
+  await page.goto(`/replay?trace=${encodeURIComponent(game!)}`);
+  await expect(page.getByTestId('position-counter')).toHaveText(/Position 1 \/ \d+/, { timeout: 30_000 });
+  await expect(yourCompanion).toHaveCount(0);
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(yourCard).toHaveAttribute('data-offer-count', '0');
+  await page.screenshot({ path: testInfo.outputPath('replay.png') });
 });
 
 test('Living Wish offers the declared companion in the tray, not on the plate, and taking it clears the plate card', async ({ page }, testInfo) => {
