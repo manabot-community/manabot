@@ -282,7 +282,13 @@ pub(crate) fn catalog_join_misses(
         default_content_pack()
             .definition(definition)
             .and_then(|row| row.abilities.get(index))
-            .is_none_or(|ability| ability.trigger_rule() != rule)
+            .is_none_or(|ability| {
+                let printed = ability.trigger_rule();
+                printed.event != rule.event
+                    || printed.intervening_if != rule.intervening_if
+                    || (!std::ptr::eq(printed.program, rule.program)
+                        && printed.program != rule.program)
+            })
     })
 }
 
@@ -6411,11 +6417,7 @@ impl Game {
                     let Some(watched) = self.permanent_object(permanent_id) else {
                         continue;
                     };
-                    let Some(permanent) = self.state.permanents[permanent_id].as_ref() else {
-                        continue;
-                    };
-                    let controller = permanent.controller;
-                    self.animate_permanent(permanent_id, frame.source(), controller);
+                    self.animate_permanent(permanent_id, frame.source(), frame.controller);
                     // Earthbend 0 still animates the land and creates its return trigger.
                     events.push(ProposedEvent::CounterChange {
                         provenance: crate::flow::proposed_event::CounterProvenance::new(
@@ -6426,8 +6428,8 @@ impl Game {
                         delta: count,
                         by: Some(frame.controller),
                     });
-                    // Delayed trigger: when it dies or is exiled, return it to
-                    // the battlefield tapped (CR 603.7 one-shot).
+                    // CR 701.66a, 603.7a: the earthbend controller gets the land
+                    // back even if control changes before it dies or is exiled.
                     self.add_delayed_trigger(DelayedTrigger {
                         departed: None,
                         remembered: Vec::new(),
@@ -6436,28 +6438,15 @@ impl Game {
                             or_exiled: true,
                             controller: Actor::AnyPlayer,
                         },
-                        controller,
+                        controller: frame.controller,
                         source_identity: crate::state::game_object::AbilitySource::new(
                             watched,
                             Some(watched),
                         ),
-                        effects: DelayedEffects::new(vec![Effect::Move {
-                            unrevealed: false,
-                            face_down: false,
-                            library_end: None,
-                            what: ObjectSelector::This,
-                            to: ZoneType::Battlefield,
-                            tapped: true,
-                            transformed: false,
-                            attacking: false,
-                            under: Some(EntersUnder::Owner),
-                            with_counters: Vec::new(),
-                            entry_modifications: Vec::new(),
-                            linked: None,
-                            optional: false,
-                            attacking_player: None,
-                            attach_to: None,
-                        }]),
+                        effects: DelayedEffects::new(vec![Effect::put_onto_battlefield(
+                            ObjectSelector::This,
+                            true,
+                        )]),
                         frequency: DelayedFrequency::Once,
                         expiry: DelayedExpiry::Never,
                         x: 0,
