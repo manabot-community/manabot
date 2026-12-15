@@ -550,6 +550,9 @@ impl ExecutionNote for CostComponent {
                 // Chosen creatures are their own visible references.
                 selected: _,
             } => format!("tap creatures with total power {power}{}", purpose(*toward)),
+            Self::SacrificePower { power } => {
+                format!("sacrifice creatures with total power {power}")
+            }
             Self::Tap(cost, toward) => format!(
                 "tap {} untapped{}",
                 counted(cost.count, cost.another, &cost.predicate),

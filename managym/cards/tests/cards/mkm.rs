@@ -567,3 +567,81 @@ fn delney_does_not_double_enter_with_counter_replacements() {
     let hydra = s.battlefield_permanents_named(0, "Mossborn Hydra")[0];
     assert_eq!(counters_of(&s, hydra, CounterKind::PlusOnePlusOne), 1);
 }
+
+/// Ward—Sacrifice a creature (CR 702.21a): an opponent targeting Vein Ripper
+/// has its spell countered unless they sacrifice a creature as the ward
+/// trigger resolves.
+#[test]
+fn vein_ripper_ward_counters_unless_the_caster_sacrifices_a_creature() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, zone_of},
+        play::{cast, choose, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{game_object::Target, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Vein Ripper", "Gray Ogre", "Lightning Bolt"]);
+    s.game_mut().skip_trivial = false;
+    let ripper = s.force_permanent_on_battlefield(1, "Vein Ripper");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let (ripper_card, ogre_card) = (card_of(&s, ripper), card_of(&s, ogre));
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(ripper)));
+    crate::support::play::pay_rest(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    let mut declined = s.clone();
+    choose(&mut declined, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut declined);
+    assert_eq!(zone_of(&declined, ripper_card), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&declined, ogre_card), Some(ZoneType::Battlefield));
+    let damage = |s: &crate::support::game::Scenario| {
+        s.game().state.permanents[ripper].as_ref().unwrap().damage
+    };
+    assert_eq!(damage(&declined), 0, "the Bolt was countered");
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, ripper_card), Some(ZoneType::Battlefield));
+    assert_eq!(damage(&s), 3, "the Bolt resolved after the ward was paid");
+}
+
+/// "Whenever a creature dies" counts creatures of either player (CR 700.4):
+/// each death drains target opponent for 2.
+#[test]
+fn vein_ripper_drains_when_any_creature_dies() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{bolt, settle_targeting_opponent},
+    };
+    let mut s = five_color_setup(&["Vein Ripper", "Gray Ogre", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Vein Ripper");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    bolt(&mut s, ogre);
+    settle_targeting_opponent(&mut s);
+    s.assert_life(0, 22);
+    s.assert_life(1, 18);
+}
+
+/// 2024-02-02 ruling: creatures dying simultaneously (Vein Ripper included)
+/// each trigger it, so a wrath with two other creatures drains three times.
+#[test]
+fn vein_ripper_triggers_for_each_creature_in_a_wrath_including_itself() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{settle_targeting_opponent, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Vein Ripper", "Gray Ogre", "Day of Judgment"]);
+    s.force_permanent_on_battlefield(0, "Vein Ripper");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "2WW");
+    crate::support::play::cast(&mut s, "Day of Judgment");
+    spend_colorless(&mut s);
+    settle_targeting_opponent(&mut s);
+    s.assert_life(0, 26);
+    s.assert_life(1, 14);
+}

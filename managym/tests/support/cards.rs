@@ -1822,3 +1822,38 @@ pub fn lord_departure_makes_marked_damage_lethal(lord: &str, follower: &str) {
     settle(&mut s);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
 }
+
+/// Play player 0's untapped two-color land `name` and check it pays a
+/// one-colored-pip spell of each color in `colors` and of no other.
+pub fn untapped_dual_land_pays_either_color(name: &str, colors: &str) {
+    use crate::{
+        game::{five_color_setup, move_to_hand},
+        inspect::tapped,
+        play::{cast_card, castable, play_land, settle},
+    };
+    let spells = [
+        ('W', "Healer's Hawk"),
+        ('U', "Wind Drake"),
+        ('B', "Typhoid Rats"),
+        ('R', "Raging Goblin"),
+        ('G', "Llanowar Elves"),
+    ];
+    for (color, spell) in spells {
+        let mut s = five_color_setup(&[name, spell]);
+        let land = play_land(&mut s, name);
+        assert!(!tapped(&s, land), "{name} enters untapped");
+        s.set_player_mana_pool(0, if color == 'U' { "2" } else { "0" });
+        let id = move_to_hand(&mut s, spell);
+        assert_eq!(
+            castable(&mut s, id),
+            colors.contains(color),
+            "{name} for {color}"
+        );
+        if colors.contains(color) {
+            cast_card(&mut s, id);
+            settle(&mut s);
+            assert!(tapped(&s, land), "{name} pays {color}");
+            assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+        }
+    }
+}

@@ -1,3 +1,5 @@
 one.offer_immortality
 one.sheoldreds_edict
 one.thrun_breaker_of_silence
+one.bring_the_ending
+one.gleeful_demolition

@@ -1138,6 +1138,7 @@ impl<'a> ReferenceCensus<'a> {
                 self.mark_opt_object(*source_object);
                 self.mark_opt_permanent(*attacker);
             }
+            GameEvent::CrimeCommitted { player: _ } => {}
             GameEvent::LoyaltyAbilityActivated {
                 player: _,
                 source_object,
@@ -1413,6 +1414,7 @@ impl<'a> ReferenceCensus<'a> {
             | CostComponent::DiscardMatching(_)
             | CostComponent::ExileFromHand(_)
             | CostComponent::Sacrifice(..)
+            | CostComponent::SacrificePower { .. }
             | CostComponent::ReturnToHand(..)
             | CostComponent::Forage { .. }
             | CostComponent::ExileFromGraveyard { .. }

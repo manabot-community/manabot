@@ -36,6 +36,8 @@ mod lcc;
 mod lci;
 #[path = "cards/lea.rs"]
 mod lea;
+#[path = "cards/leb.rs"]
+mod leb;
 #[path = "cards/leg.rs"]
 mod leg;
 #[path = "cards/lrw.rs"]

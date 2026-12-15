@@ -602,8 +602,13 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
                 Actor::Opponent => " an opponent controls",
                 Actor::AnyPlayer => "",
             };
-            let subject = if *players {
-                format!("a player or {}", subject_description(subject, attached))
+            let subject = if let Some(who) = players {
+                let player = match who {
+                    Actor::You => "you",
+                    Actor::Opponent => "an opponent",
+                    Actor::AnyPlayer => "a player",
+                };
+                format!("{player} or {}", subject_description(subject, attached))
             } else if *spells {
                 format!(
                     "{} or a spell like it",
@@ -730,6 +735,9 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
             let restriction = event_player_condition_text(player_condition.as_deref());
             format!("Whenever {} life{ordinal}{restriction}", actor_does(*who, "gain", "gains"))
         }
+        TriggerCondition::CommitsCrime { who } => {
+            format!("Whenever {} a crime", actor_does(*who, "commit", "commits"))
+        }
         TriggerCondition::ActivatesLoyaltyAbility {
             who,
             min_counters_removed,
@@ -766,8 +774,10 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
             step,
             whose,
             attached_controller,
+            chosen_player,
         } => {
             let whose = match whose {
+                _ if *chosen_player => "the chosen player's".into(),
                 // A player Aura's host already names the player.
                 _ if *attached_controller && attached.contains("player") => format!("{attached}'s"),
                 _ if *attached_controller => format!("{attached}'s controller's"),
@@ -939,6 +949,7 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
             predicate,
             played_from,
             outside_hand,
+            another,
         } => {
             let land = describe_play_origin(
                 predicate_description(predicate, "land"),
@@ -946,7 +957,11 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
                 *played_from,
                 *outside_hand,
             );
-            format!("Whenever {} a {land}", actor_does(*who, "play", "plays"))
+            format!(
+                "Whenever {} {} {land}",
+                actor_does(*who, "play", "plays"),
+                if *another { "another" } else { "a" }
+            )
         }
         TriggerCondition::InGraveyard { condition } => {
             format!(
@@ -2182,6 +2197,12 @@ fn relation_description(relation: Option<crate::state::ability::TargetRelation>)
         Some(TargetRelation::OwnedByEarlier(clause)) => {
             format!(" owned by the player targeted in clause {}", clause + 1)
         }
+        Some(TargetRelation::OwnedByControllerOf(clause)) => {
+            format!(
+                " owned by the controller of the target in clause {}",
+                clause + 1
+            )
+        }
         Some(TargetRelation::DifferentControllerFrom(clause)) => {
             format!(
                 " controlled by a different player than the target of clause {}",
@@ -2281,11 +2302,13 @@ fn target_description(spec: &TargetSpec) -> String {
             && spec.objects.any_of.is_empty()
             && spec.objects.predicate.is_default()
             && ability.source.is_none()
+            && !ability.loyalty
             && spec.objects.whose == Whose::controlled_by(ability.controller)
             && !spec.objects.not_cast_from_owners_hand
     });
     if let Some(ability) = spec.abilities.as_ref().filter(|_| !combine_stack) {
         let noun = match ability.kind {
+            _ if ability.loyalty => "loyalty ability",
             Some(StackAbilityKind::Activated) => "activated ability",
             Some(StackAbilityKind::Triggered) => "triggered ability",
             None => "activated or triggered ability",
@@ -2439,6 +2462,7 @@ fn player_description(triggering: TriggerText, player: &PlayerSelector) -> Strin
             .chosen(target)
             .unwrap_or_else(|| "target player".into()),
         PlayerSelector::EnchantedPlayer => "enchanted player".into(),
+        PlayerSelector::ChosenPlayer => "the chosen player".into(),
         PlayerSelector::SourceOwner => "this object's owner".into(),
         PlayerSelector::OwnerOf(what) => {
             format!(
@@ -3242,6 +3266,12 @@ fn player_value_description(
             "the number of counters on {}",
             player_description(triggering, who)
         ),
+        PlayerQuantity::PartySize => format!("the number of creatures in {} party", possessive()),
+        PlayerQuantity::Counters(kind) => format!(
+            "the number of {} counters on {}",
+            counter_description(kind),
+            player_description(triggering, who)
+        ),
         PlayerQuantity::LifeTotal => format!("{} life total", possessive()),
         PlayerQuantity::StartingLife => format!("{} starting life total", possessive()),
         PlayerQuantity::Speed => format!("{} speed", possessive()),
@@ -3489,6 +3519,9 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
             if cost.another { "other " } else { "" }
         ),
         PaymentCost::TapPower { power, .. } => format!("tapped creatures with power {power}"),
+        PaymentCost::SacrificePower { power } => {
+            format!("sacrificed creatures with total power {power}")
+        }
         PaymentCost::AddCounters { kind, count } => {
             format!("{count} added {} counters", counter_description(*kind))
         }
@@ -3685,6 +3718,9 @@ pub(crate) fn printed_cost_description(cost: &PaymentCost) -> String {
         },
         PaymentCost::TapPower { power, .. } => {
             format!("Tap creatures with total power {power} or greater")
+        }
+        PaymentCost::SacrificePower { power } => {
+            format!("Sacrifice any number of creatures you control with total power {power} or greater")
         }
         PaymentCost::Loyalty(cost) => cost.to_string(),
         PaymentCost::Object { what, how } => match (what, how) {
@@ -4445,8 +4481,8 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             max.map(|max| format!(" and at most {max}")).unwrap_or_default(),
             effects_description_in(triggering, if_paid)
         ),
-        EachPlayerChooses { from, own, starting_with_you, chooser, per_chooser, by_you, min, max, max_total_power, card_types, effects } => format!(
-            "{}{} chooses {}{}{} from among {}{}{}. Then: {}",
+        EachPlayerChooses { from, own, starting_with_you, chooser, per_chooser, by_you, min, max, max_total_power, greatest_power, card_types, effects } => format!(
+            "{}{} chooses {}{}{} from among {}{}{}{}. Then: {}",
             if *by_you { "You choose for: " } else { "" },
             match (chooser, *starting_with_you) {
                 (PlayerSelector::EachPlayer, true) => "Starting with you, each player".into(),
@@ -4467,6 +4503,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             selector_description(triggering, from),
             if *own { " they control" } else { "" },
             max_total_power.map_or_else(String::new, |power| format!(" with total power {power} or less")),
+            if *greatest_power { " with the greatest power" } else { "" },
             effects_description_in(triggering, effects)
         ),
         GainControl { player, what, duration } => format!("{} control of {}{}", if *player == PlayerSelector::You { "You gain".into() } else { format!("{} gains", player_description(triggering, player)) }, selector_description(triggering, what), match duration { EffectDuration::EndOfTurn => " until end of turn", _ => "" }),
@@ -6205,7 +6242,7 @@ mod tests {
             subject: TriggerSubject::This,
             by: Actor::Opponent,
             spell,
-            players: false,
+            players: None,
             abilities_only,
             spells: false,
         };

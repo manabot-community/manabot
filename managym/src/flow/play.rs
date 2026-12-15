@@ -4200,7 +4200,7 @@ impl Game {
                 exiled: origin.object,
             });
         }
-        self.emit_targeted(&targets, Target::StackSpell(object), player);
+        self.emit_announcement_targets(&targets, Target::StackSpell(object), player);
         self.complete_announcement(Announcement::Spell);
         Ok(())
     }

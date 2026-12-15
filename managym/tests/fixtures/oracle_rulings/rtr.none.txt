@@ -1,1 +1,2 @@
 rtr.fencing_ace
+rtr.selesnya_charm

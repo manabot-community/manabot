@@ -937,6 +937,10 @@ impl Game {
                 | CostComponent::TapGrantor(_) => {
                     unreachable!("paid as the payment completes, after its mana")
                 }
+                CostComponent::SacrificePower { .. } => (
+                    "additional_cost",
+                    "Choose creatures to sacrifice. When their total power is enough, you can finish or choose more. They are sacrificed together when you finish.",
+                ),
                 CostComponent::TapPower {
                     toward: Toward::Saddle,
                     ..

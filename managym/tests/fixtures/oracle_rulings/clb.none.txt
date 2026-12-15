@@ -1,2 +1,3 @@
 clb.ancient_copper_dragon
 clb.nobles_purse
+clb.patron_of_the_arts

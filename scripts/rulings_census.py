@@ -112,7 +112,7 @@ def ignored_tests(root: Path, tests: set[str]) -> set[str]:
         "rules": root / "managym/tests/rules",
     }
     for test in sorted(tests):
-        match = re.fullmatch(r"(cards|rules)::(\w+)::(\w+)", test, re.ASCII)
+        match = re.fullmatch(r"(cards|rules)::(\w+)::(?:\w+::)*(\w+)", test, re.ASCII)
         if not match:
             raise ValueError(f"invalid test reference {test!r}")
         suite, module, name = match.groups()

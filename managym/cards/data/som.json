@@ -442,5 +442,37 @@
       }
     ],
     "text_box": "Flying\n{2}: This creature gets +1/+0 until end of turn.\n{X}: Destroy each nonland permanent with mana value X whose controller was dealt combat damage by this creature this turn. Activate only once each turn."
+  },
+  {
+    "key": "som.wurmcoil_engine",
+    "scryfall_id": "33672990-4860-4aa6-ac1b-f9da66f5da59",
+    "name": "Wurmcoil Engine",
+    "mana_cost": "{6}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Phyrexian", "Wurm"],
+    "power": 6,
+    "toughness": 6,
+    "keywords": ["deathtouch", "lifelink"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {
+              "effect": "Simultaneously",
+              "effects": [
+                {
+                  "effect": "CreateToken",
+                  "token": "token.phyrexian_wurm_3_3_deathtouch",
+                  "count": 1
+                },
+                {"effect": "CreateToken", "token": "token.phyrexian_wurm_3_3_lifelink", "count": 1}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Deathtouch, lifelink\nWhen this creature dies, create a 3/3 colorless Phyrexian Wurm artifact creature token with deathtouch and a 3/3 colorless Phyrexian Wurm artifact creature token with lifelink."
   }
 ]

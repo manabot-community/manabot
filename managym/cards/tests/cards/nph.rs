@@ -436,3 +436,41 @@ fn chancellor_reveal_survives_exiling_a_different_copy_to_gemstone_caverns() {
         }
     }
 }
+
+fn dispatch(
+    artifacts: usize,
+) -> (
+    crate::support::game::Scenario,
+    managym::state::game_object::ObjectId,
+) {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::card_of,
+        play::{cast, resolve_everything, spend_colorless},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Dispatch", "Gray Ogre", "Sol Ring"]);
+    for _ in 0..artifacts {
+        s.force_permanent_on_battlefield(0, "Sol Ring");
+    }
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    cast(&mut s, "Dispatch");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    (s, card)
+}
+
+#[test]
+fn dispatch_taps_and_with_metalcraft_exiles() {
+    use crate::support::inspect::{tapped, zone_of};
+    use managym::state::zone::ZoneType;
+    let (s, _) = dispatch(2);
+    assert!(tapped(
+        &s,
+        s.battlefield_permanents_named(1, "Gray Ogre")[0]
+    ));
+    let (s, card) = dispatch(3);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+}

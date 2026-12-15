@@ -1466,3 +1466,155 @@ fn harmonic_prodigy_doubles_only_other_wizards() {
         assert_eq!(s.game().characteristics(first).pt(), (1 + bonus, 3 + bonus));
     }
 }
+
+/// Verdant Command's loyalty-ability bullet (CR 606.2) counters a planeswalker's
+/// loyalty ability, whose loyalty cost stays paid, and the other bullet still
+/// resolves (2021-06-18 ruling).
+#[test]
+fn verdant_command_counters_a_loyalty_ability_but_not_other_abilities() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{activate, cast_card, choose_mode, resolve_everything, spend_colorless},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{
+            game_object::{PlayerId, Target},
+            permanent::CounterKind,
+        },
+    };
+
+    let mut s = five_color_setup(&["Verdant Command", "Chandra, Flameshaper", "Bear Cub"]);
+    let walker = s.force_permanent_on_battlefield(0, "Chandra, Flameshaper");
+    let bear = s.force_permanent_on_battlefield(0, "Bear Cub");
+    activate(&mut s, walker, 1);
+    assert!(s.choose_target(Target::Permanent(bear)));
+    let ability = Target::StackAbility(s.game().state.stack_objects.last().unwrap().id());
+    let loyalty = |s: &crate::support::game::Scenario| {
+        s.game().state.permanents[walker]
+            .as_ref()
+            .unwrap()
+            .counter_count(CounterKind::Loyalty)
+    };
+    let paid = loyalty(&s);
+
+    let card = force_new_card_in_hand(&mut s, 0, "Verdant Command");
+    cast_card(&mut s, card);
+    choose_mode(&mut s, 1);
+    choose_mode(&mut s, 3);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(ability));
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    spend_colorless(&mut s);
+    let life = s.life(0);
+    resolve_everything(&mut s);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(loyalty(&s), paid);
+    s.assert_life(0, life + 3);
+}
+
+/// An activated ability that is not a loyalty ability is no target for the
+/// loyalty bullet, so the mode has nothing to aim at.
+#[test]
+fn verdant_command_cannot_aim_its_loyalty_bullet_at_other_activated_abilities() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{activate, cast_card},
+    };
+    use managym::{agent::action::Action, state::game_object::Target};
+
+    let mut s = five_color_setup(&["Verdant Command", "Feldon's Cane"]);
+    let cane = s.force_permanent_on_battlefield(0, "Feldon's Cane");
+    activate(&mut s, cane, 0);
+    let ability = Target::StackAbility(s.game().state.stack_objects.last().unwrap().id());
+    let card = force_new_card_in_hand(&mut s, 0, "Verdant Command");
+    cast_card(&mut s, card);
+    assert!(
+        !s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::ChooseMode { mode: 1, .. })),
+        "no loyalty ability to counter: {ability:?}"
+    );
+}
+
+/// Solitude exiles another creature; its controller gains life equal to its power.
+#[test]
+fn solitude_exiles_a_creature_and_its_controller_gains_life() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, pay_rest, resolve_everything},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Solitude", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = force_new_card_in_hand(&mut s, 0, "Solitude");
+    cast_card(&mut s, card);
+    pay_rest(&mut s);
+    crate::support::play::pass_until(
+        &mut s,
+        managym::agent::action::ActionSpaceKind::ChooseTarget,
+    );
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 0);
+    s.assert_life(1, 22);
+}
+
+/// CR 702.74a: evoked Solitude exiles a white card as its cost, its enter
+/// trigger exiles the target, and it is then sacrificed.
+#[test]
+fn solitude_evoked_exiles_target_then_is_sacrificed() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, choose, resolve_everything},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::game_object::Target,
+    };
+    let mut s = five_color_setup(&["Solitude", "Savannah Lions", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    force_new_card_in_hand(&mut s, 0, "Savannah Lions");
+    let card = force_new_card_in_hand(&mut s, 0, "Solitude");
+    cast_card(&mut s, card);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    s.step_action(0);
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_everything(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    assert!(s.battlefield_permanents_named(0, "Solitude").is_empty());
+    s.assert_life(1, 22);
+}
+
+/// CR 608.2b: a mode whose only target became illegal does nothing while the
+/// other mode, still holding a legal target, resolves (2021-06-18 ruling).
+#[test]
+fn verdant_command_resolves_the_legal_mode_when_the_other_target_is_gone() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, move_card, plant_in_graveyard},
+        inspect::zone_of,
+        play::{cast_card, choose_mode, resolve_everything, spend_colorless},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+
+    let mut s = five_color_setup(&["Verdant Command", "Bear Cub"]);
+    let cub = plant_in_graveyard(&mut s, 1, "Bear Cub");
+    let card = force_new_card_in_hand(&mut s, 0, "Verdant Command");
+    cast_card(&mut s, card);
+    choose_mode(&mut s, 2);
+    choose_mode(&mut s, 3);
+    assert!(s.choose_target(Target::GraveyardCard(cub)));
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    spend_colorless(&mut s);
+    let moved = move_card(&mut s, cub, ZoneType::Hand);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, moved), Some(ZoneType::Hand));
+    s.assert_life(0, 23);
+}

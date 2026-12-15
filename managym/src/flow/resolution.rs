@@ -2198,7 +2198,9 @@ impl Game {
             };
             let host_legal = matches!(
                 relation,
-                TargetRelation::AttachedToEarlier(_) | TargetRelation::OwnedByEarlier(_)
+                TargetRelation::AttachedToEarlier(_)
+                    | TargetRelation::OwnedByEarlier(_)
+                    | TargetRelation::OwnedByControllerOf(_)
             );
             if self.relation_admits(requirement, clause, slots[index].target, others(host_legal)) {
                 continue;
@@ -2408,6 +2410,19 @@ impl Game {
     /// left the battlefield (CR 608.2h).
     fn frame_enchanted_player(&self, frame: &EffectFrame) -> Option<PlayerId> {
         self.enchanted_player(frame.source_ref()?)
+    }
+
+    /// The opponent `source`'s as-enters choice named (CR 607.2d), including its last
+    /// battlefield appearance.
+    pub(crate) fn source_chosen_player(&self, source: ObjectId) -> Option<PlayerId> {
+        let chosen = match self.state.permanent_of(source) {
+            Some(id) => &self.live_permanent(id).chosen,
+            None => &self.object_lki(source)?.battlefield.chosen,
+        };
+        match chosen.as_deref() {
+            Some(ValueChoice::Opponent(player)) => Some(*player),
+            _ => None,
+        }
     }
 
     /// The player the Aura `aura` enchants, or enchanted as it left the
@@ -2640,6 +2655,7 @@ impl Game {
                 return Some(seats.into_iter().flatten());
             }
             PlayerSelector::EnchantedPlayer => self.frame_enchanted_player(frame?),
+            PlayerSelector::ChosenPlayer => self.source_chosen_player(frame?.source_ref()?),
             PlayerSelector::SourceOwner => {
                 frame?.source().and_then(|source| self.object_owner(source))
             }
@@ -3784,6 +3800,10 @@ impl Game {
                                     .map_or(0, |permanent| permanent.counter_count(kind));
                                 if count > 0 {
                                     self.change_counters(id, kind, -count);
+                                    let left = self.state.permanents[id]
+                                        .as_ref()
+                                        .map_or(count, |permanent| permanent.counter_count(kind));
+                                    frame.counters_removed += count - left;
                                 }
                             }
                         }
@@ -4389,6 +4409,7 @@ impl Game {
                             min: count.into(),
                             max: Some(count.into()),
                             max_total_power: None,
+                            greatest_power: false,
                             card_types: Vec::new(),
                             card_type: None,
                             next_type: 0,
@@ -6083,6 +6104,7 @@ impl Game {
                 min,
                 max,
                 max_total_power,
+                greatest_power,
                 card_types,
                 effects,
             } => {
@@ -6110,6 +6132,7 @@ impl Game {
                         min: bound(min),
                         max: max.as_ref().map(bound),
                         max_total_power: *max_total_power,
+                        greatest_power: *greatest_power,
                         card_types: card_types.clone(),
                         card_type: None,
                         next_type: 0,
@@ -6547,7 +6570,10 @@ impl Game {
                     match &mut merged {
                         None => merged = Some(batch),
                         Some(merged) => {
-                            debug_assert_eq!(merged.binding, batch.binding);
+                            // Instructions binding differently read nothing back.
+                            if merged.binding != batch.binding {
+                                merged.binding = super::proposed_event::EventBinding::None;
+                            }
                             // Proposal ordinals stay distinct across instructions.
                             let offset = merged
                                 .events
@@ -7649,6 +7675,7 @@ impl Game {
                         controller,
                         ability.controller(),
                         kind,
+                        matches!(ability, StackObject::ActivatedAbility(a) if a.loyalty_change.is_some()),
                         ability.targets().len(),
                     ) && spec
                         .abilities

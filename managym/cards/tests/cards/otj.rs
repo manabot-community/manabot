@@ -1126,3 +1126,255 @@ fn plotted_spell_can_pay_optional_kicker() {
     settle(&mut s);
     assert_eq!((s.life(1), pool(&s, 0)), (16, 0));
 }
+
+/// CR 700.13: targeting an opponent's permanent is a crime, and Magda's
+/// trigger makes a tapped Treasure at most once each turn (700.13a: one crime
+/// per spell, however many spells commit one).
+#[test]
+fn magda_makes_one_tapped_treasure_per_turn_for_crimes() {
+    use crate::support::inspect::tapped;
+    let mut s = five_color_setup(&["Magda, the Hoardmaster", "Disenchant", "Sol Ring"]);
+    s.force_permanent_on_battlefield(0, "Magda, the Hoardmaster");
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let other_ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    for victim in [ring, other_ring] {
+        cast(&mut s, "Disenchant");
+        target(&mut s, &[Target::Permanent(victim)]);
+        spend_colorless(&mut s);
+        settle(&mut s);
+    }
+    let treasures = s.battlefield_permanents_named(0, "Treasure Token");
+    assert_eq!(treasures.len(), 1);
+    assert!(tapped(&s, treasures[0]));
+}
+
+/// Magda, the Hoardmaster [2024-04-12]: a player commits only one crime per
+/// spell, so Arc Trail aimed at an opponent and their creature makes one
+/// Treasure.
+#[test]
+fn magda_makes_one_treasure_for_a_spell_with_two_opposing_targets() {
+    let mut s = five_color_setup(&["Magda, the Hoardmaster", "Arc Trail", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Magda, the Hoardmaster");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.set_player_mana_pool(0, "1R");
+    cast(&mut s, "Arc Trail");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}
+
+/// Magda, the Hoardmaster [2024-04-12]: changing a spell's target afterwards
+/// does not change whether its controller committed a crime, in either
+/// direction.
+#[test]
+fn magda_crime_is_fixed_when_the_spell_is_cast_not_by_later_retargeting() {
+    for (first_owner, treasures) in [(1, 1), (0, 0)] {
+        let mut s = five_color_setup(&[
+            "Magda, the Hoardmaster",
+            "Disenchant",
+            "Sol Ring",
+            "Redirect",
+        ]);
+        s.force_permanent_on_battlefield(0, "Magda, the Hoardmaster");
+        let first = s.force_permanent_on_battlefield(first_owner, "Sol Ring");
+        let second = s.force_permanent_on_battlefield(1 - first_owner, "Sol Ring");
+        let redirect = force_new_card_in_hand(&mut s, 1, "Redirect");
+        cast(&mut s, "Disenchant");
+        target(&mut s, &[Target::Permanent(first)]);
+        spend_colorless(&mut s);
+        let disenchant = top_spell(&s).object;
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::Priority);
+        s.pass_priority();
+        cast_card(&mut s, redirect);
+        assert!(s.choose_target(Target::StackSpell(disenchant)));
+        crate::support::play::resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(second)));
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Treasure Token").len(),
+            treasures,
+            "first target owned by player {first_owner}"
+        );
+    }
+}
+
+/// Magda, the Hoardmaster [2024-04-12]: a cast trigger such as Danitha's and
+/// Magda's crime trigger fire together, so their controller orders them
+/// (CR 603.3b).
+#[test]
+fn magda_crime_trigger_and_a_cast_trigger_are_ordered_together() {
+    let mut s = five_color_setup(&["Magda, the Hoardmaster", "Danitha, Spear of Agony", "Shock"]);
+    s.force_permanent_on_battlefield(0, "Magda, the Hoardmaster");
+    let danitha = s.force_permanent_on_battlefield(0, "Danitha, Spear of Agony");
+    cast(&mut s, "Shock");
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+    assert_eq!(s.action_space().actions.len(), 2);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+    assert_eq!(counters(&s, danitha), 1);
+}
+
+/// CR 700.13: targeting your own permanent is no crime.
+#[test]
+fn magda_ignores_targeting_your_own_permanent() {
+    let mut s = five_color_setup(&["Magda, the Hoardmaster", "Disenchant", "Sol Ring"]);
+    s.force_permanent_on_battlefield(0, "Magda, the Hoardmaster");
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    cast(&mut s, "Disenchant");
+    target(&mut s, &[Target::Permanent(ring)]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
+}
+
+/// CR 700.13: a crime targets an opponent's permanent by who controls it, not
+/// who owns it. Your Sol Ring under an opponent's control is a crime to
+/// target; an opponent's Sol Ring under your control is not.
+#[test]
+fn magda_reads_the_controller_of_a_stolen_permanent_not_its_owner() {
+    use managym::state::game_object::PlayerId;
+    let mut s = five_color_setup(&["Magda, the Hoardmaster", "Disenchant", "Sol Ring"]);
+    s.force_permanent_on_battlefield(0, "Magda, the Hoardmaster");
+    let mine_stolen = s.force_permanent_on_battlefield(0, "Sol Ring");
+    s.game_mut().state.permanents[mine_stolen]
+        .as_mut()
+        .unwrap()
+        .controller = PlayerId(1);
+    let mut s2 = s.clone();
+    cast(&mut s, "Disenchant");
+    target(&mut s, &[Target::Permanent(mine_stolen)]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Treasure Token").len(),
+        1,
+        "an opponent controls it"
+    );
+
+    // Control returns: the same permanent is no longer a crime.
+    s2.game_mut().state.permanents[mine_stolen]
+        .as_mut()
+        .unwrap()
+        .controller = PlayerId(0);
+    cast(&mut s2, "Disenchant");
+    target(&mut s2, &[Target::Permanent(mine_stolen)]);
+    spend_colorless(&mut s2);
+    settle(&mut s2);
+    assert!(s2
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
+}
+
+/// Sacrificing three Treasures makes a 4/4 flying, haste Scorpion Dragon.
+#[test]
+fn magda_sacrifices_three_treasures_for_a_dragon() {
+    use crate::support::game::clear_summoning_sickness;
+    let mut s = five_color_unfunded_setup(&[
+        "Magda, the Hoardmaster",
+        "Rapacious Dragon",
+        "Dori, Bearer of Friends",
+    ]);
+    let magda = s.force_permanent_on_battlefield(0, "Magda, the Hoardmaster");
+    clear_summoning_sickness(&mut s, magda);
+    crate::support::play::enter_and_settle(&mut s, "Rapacious Dragon");
+    crate::support::play::enter_and_settle(&mut s, "Dori, Bearer of Friends");
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 3);
+    activate(&mut s, magda, 0);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Scorpion Dragon Token")
+            .len(),
+        1
+    );
+}
+
+/// CR 700.13: targeting an opponent's spell with a counterspell is a crime.
+#[test]
+fn magda_makes_a_treasure_when_you_counter_an_opponents_spell() {
+    let mut s = five_color_setup(&["Magda, the Hoardmaster", "Gray Ogre", "Counterspell"]);
+    s.force_permanent_on_battlefield(1, "Magda, the Hoardmaster");
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    let ogre = top_spell(&s).object;
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::Priority);
+    s.pass_priority();
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(ogre)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Treasure Token").len(), 1);
+    assert!(s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
+}
+
+/// CR 700.13: activating an ability that targets a card in an opponent's
+/// graveyard is a crime; a card in your own graveyard is not.
+#[test]
+fn magda_treats_an_activated_ability_targeting_an_opponents_graveyard_card_as_a_crime() {
+    use crate::support::game::{clear_summoning_sickness, plant_in_graveyard};
+    for (grave_owner, treasures) in [(1, 1), (0, 0)] {
+        let mut s = five_color_setup(&[
+            "Magda, the Hoardmaster",
+            "Scavenging Ooze",
+            "Lightning Bolt",
+        ]);
+        s.force_permanent_on_battlefield(0, "Magda, the Hoardmaster");
+        let ooze = s.force_permanent_on_battlefield(0, "Scavenging Ooze");
+        clear_summoning_sickness(&mut s, ooze);
+        let bolt = plant_in_graveyard(&mut s, grave_owner, "Lightning Bolt");
+        s.set_player_mana_pool(0, "G");
+        activate(&mut s, ooze, 0);
+        assert!(s.choose_target(Target::GraveyardCard(bolt)));
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Treasure Token").len(),
+            treasures,
+            "graveyard owned by player {grave_owner}"
+        );
+    }
+}
+
+/// The Treasure is created first, so it counts toward "+2/+2 for each
+/// Treasure you control" (ruling 2024-04-12).
+#[test]
+fn gold_rush_counts_the_treasure_it_creates() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, resolve_everything, spend_colorless},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Gold Rush", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = force_new_card_in_hand(&mut s, 0, "Gold Rush");
+    cast_card(&mut s, card);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+    assert_eq!(s.game().characteristics(ogre).pt(), (4, 4));
+}
+
+/// Gold Rush's target is "up to one": with no creature to choose it still
+/// creates the Treasure.
+#[test]
+fn gold_rush_without_a_creature_still_creates_a_treasure() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, resolve_everything, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Gold Rush"]);
+    let card = force_new_card_in_hand(&mut s, 0, "Gold Rush");
+    cast_card(&mut s, card);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}

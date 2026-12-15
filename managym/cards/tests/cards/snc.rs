@@ -488,3 +488,15 @@ fn gala_greeters_chooses_distinct_modes_each_turn() {
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
 }
+
+#[test]
+fn jewel_thief_makes_a_treasure_and_has_vigilance_and_trample() {
+    use crate::support::{game::five_color_setup, inspect::keywords, play::enter_and_settle};
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Jewel Thief"]);
+    enter_and_settle(&mut s, "Jewel Thief");
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+    let id = crate::support::inspect::permanent_named(&s, "Jewel Thief");
+    let k = keywords(&s, id);
+    assert!(k.has(Keyword::Vigilance) && k.has(Keyword::Trample));
+}
