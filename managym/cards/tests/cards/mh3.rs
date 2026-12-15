@@ -1644,3 +1644,63 @@ fn springheart_nantuko_cast_normally_is_a_creature() {
         .characteristics(permanent_named(&s, "Springheart Nantuko"));
     assert!(view.is_creature() && !view.has_subtype("Aura"));
 }
+
+fn count_named(s: &Scenario, name: &str) -> usize {
+    (0..s.game().state.permanents.len())
+        .filter_map(|index| s.game().state.permanents[PermanentId(index)].as_ref())
+        .filter(|permanent| s.game().state[permanent.object].name == name)
+        .count()
+}
+
+/// Bestow Springheart Nantuko onto the Bear Cub, then play a land with
+/// `{1}{G}` available and resolve the landfall trigger up to its payment.
+fn springheart_landfall(bestow_onto_cub: bool) -> Scenario {
+    let (mut s, cub, nantuko) = springheart_setup();
+    if bestow_onto_cub {
+        cast_profile(&mut s, nantuko, BESTOWED);
+        assert!(s.choose_target(Target::Permanent(cub)));
+    } else {
+        cast_profile(&mut s, nantuko, SpellProfile::Front);
+    }
+    settle(&mut s);
+    s.set_player_mana_pool(0, "1G");
+    crate::support::play::play_land(&mut s, "Forest");
+    s.pass_priority();
+    s.pass_priority();
+    s
+}
+
+/// Landfall with the Nantuko enchanting a creature you control: paying
+/// {1}{G} makes a token copy of that creature and no Insect (CR 707.2).
+#[test]
+fn springheart_nantuko_landfall_paying_copies_the_enchanted_creature() {
+    let mut s = springheart_landfall(true);
+    crate::support::play::choose(&mut s, |a| {
+        matches!(a, managym::agent::action::Action::PayCost { .. })
+    });
+    crate::support::play::pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(count_named(&s, "Bear Cub"), 2);
+    assert_eq!(count_named(&s, "Insect Token"), 0);
+}
+
+/// Declining the payment creates the 1/1 Insect instead.
+#[test]
+fn springheart_nantuko_landfall_declining_creates_an_insect() {
+    let mut s = springheart_landfall(true);
+    crate::support::play::choose(&mut s, |a| {
+        matches!(a, managym::agent::action::Action::Decline { .. })
+    });
+    settle(&mut s);
+    assert_eq!(count_named(&s, "Bear Cub"), 1);
+    assert_eq!(count_named(&s, "Insect Token"), 1);
+}
+
+/// Not attached: no payment is offered and the trigger makes the Insect.
+#[test]
+fn springheart_nantuko_landfall_unattached_creates_an_insect() {
+    let mut s = springheart_landfall(false);
+    settle(&mut s);
+    assert_eq!(count_named(&s, "Bear Cub"), 1);
+    assert_eq!(count_named(&s, "Insect Token"), 1);
+}
