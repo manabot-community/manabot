@@ -883,6 +883,13 @@ pub struct ReplacementCandidate {
     pub(crate) effect_controller: Option<PlayerId>,
 }
 
+fn token_name(key: &str) -> &str {
+    let pack = default_content_pack();
+    pack.token_id(key)
+        .and_then(|id| pack.definition(id))
+        .map_or(key, |row| row.registry_name())
+}
+
 impl ReplacementCandidate {
     /// A replacement printed at `definition_index` of the source's
     /// `replacement_effects`.
@@ -1152,11 +1159,7 @@ impl ReplacementCandidate {
                 with: TokenReplacement::Token(token),
                 ..
             } => {
-                let pack = default_content_pack();
-                let name = pack
-                    .token_id(token)
-                    .and_then(|id| pack.definition(id))
-                    .map_or(token.as_str(), |row| row.registry_name());
+                let name = token_name(token);
                 format!("Create {name} tokens instead")
             }
             ReplacementEffect::ReplaceTokenCreation {
@@ -1167,26 +1170,14 @@ impl ReplacementCandidate {
                 with: TokenReplacement::Each(tokens),
                 ..
             } => {
-                let pack = default_content_pack();
-                let names: Vec<_> = tokens
-                    .iter()
-                    .map(|token| {
-                        pack.token_id(token)
-                            .and_then(|id| pack.definition(id))
-                            .map_or(token.as_str(), |row| row.registry_name())
-                    })
-                    .collect();
+                let names: Vec<_> = tokens.iter().map(|key| token_name(key)).collect();
                 format!("Create one of each instead: {}", names.join(", "))
             }
             ReplacementEffect::MultiplyTokens { multiplier, .. } => {
                 format!("Create {multiplier} times as many tokens")
             }
             ReplacementEffect::AddTokens { token, count, .. } => {
-                let pack = default_content_pack();
-                let name = pack
-                    .token_id(token)
-                    .and_then(|id| pack.definition(id))
-                    .map_or(token.as_str(), |row| row.registry_name());
+                let name = token_name(token);
                 format!("Create {count} additional {name} token")
             }
             ReplacementEffect::ModifyCounters {
@@ -5793,47 +5784,9 @@ impl Game {
                 },
             ) => {
                 let asker = Asker::Source(candidate.identity.source);
-                if let TokenReplacement::Each(keys) = with {
-                    // Sum every matching entry, keep the rest, and create that
-                    // many of each key. Coalescing equal sources keeps stacked
-                    // replacers at O(keys) entries (CR 614.5).
-                    let mut entries = vec![((**definition).clone(), *count)];
-                    entries.extend(added.as_deref().into_iter().flatten().cloned());
-                    let mut total = 0_i32;
-                    let mut out: Vec<(TokenSource, i32)> = Vec::new();
-                    let mut matched = false;
-                    for (source, n) in entries {
-                        if self.with_predicate_source(asker, predicate, |p| {
-                            source.matches(predicate, p)
-                        }) {
-                            matched = true;
-                            total = total.saturating_add(n);
-                        } else {
-                            out.push((source, n));
-                        }
-                    }
-                    if !matched {
-                        return;
-                    }
-                    if keys.is_empty() {
-                        return;
-                    }
-                    for key in keys {
-                        let source = TokenSource::Registered {
-                            key: key.clone(),
-                            base_pt: None,
-                        };
-                        match out.iter_mut().find(|(s, _)| *s == source) {
-                            Some((_, n)) => *n = n.saturating_add(total),
-                            None => out.push((source, total)),
-                        }
-                    }
-                    let (first, first_count) = out.remove(0);
-                    **definition = first;
-                    *count = first_count;
-                    *added = (!out.is_empty()).then(|| Box::new(out));
-                    return;
-                }
+                let matches = |source: &TokenSource| {
+                    self.with_predicate_source(asker, predicate, |p| source.matches(predicate, p))
+                };
                 let replacement = match with {
                     TokenReplacement::Token(key) => TokenSource::Registered {
                         key: key.clone(),
@@ -5848,18 +5801,48 @@ impl Game {
                             exceptions: Vec::new(),
                         }
                     }
-                    TokenReplacement::Each(_) => unreachable!("handled above"),
+                    TokenReplacement::Each(keys) => {
+                        // CR 614.5: aggregate matches before adding replacements so
+                        // stacked Manufactors grow counts, not the batch itself.
+                        if keys.is_empty() {
+                            return;
+                        }
+                        let mut out = Vec::new();
+                        let mut total = None;
+                        let mut collect = |source: &TokenSource, n: i32| {
+                            if matches(source) {
+                                let count = total.get_or_insert(0_i32);
+                                *count = count.saturating_add(n);
+                            } else {
+                                out.push((source.clone(), n));
+                            }
+                        };
+                        collect(definition, *count);
+                        for (source, n) in added.as_deref().into_iter().flatten() {
+                            collect(source, *n);
+                        }
+                        let Some(total) = total else { return };
+                        for key in keys {
+                            let source = TokenSource::Registered {
+                                key: key.clone(),
+                                base_pt: None,
+                            };
+                            match out.iter_mut().find(|(s, _)| *s == source) {
+                                Some((_, n)) => *n = n.saturating_add(total),
+                                None => out.push((source, total)),
+                            }
+                        }
+                        (**definition, *count) = out.remove(0);
+                        *added = (!out.is_empty()).then(|| Box::new(out));
+                        return;
+                    }
                 };
                 for (source, _) in added.as_deref_mut().into_iter().flatten() {
-                    if self
-                        .with_predicate_source(asker, predicate, |p| source.matches(predicate, p))
-                    {
+                    if matches(source) {
                         *source = replacement.clone();
                     }
                 }
-                if self
-                    .with_predicate_source(asker, predicate, |p| definition.matches(predicate, p))
-                {
+                if matches(definition) {
                     **definition = replacement;
                 }
             }

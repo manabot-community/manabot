@@ -431,11 +431,9 @@ fn ozolith_and_doubling_season_apply_in_the_controllers_order() {
     use crate::support::{
         game::{clear_summoning_sickness, five_color_setup},
         inspect::{counters, permanent_named},
-        play::{activate, enter_and_settle, spend_colorless},
+        play::{activate, choose_replacement, enter_and_settle, settle, spend_colorless},
     };
-    use managym::{
-        agent::action::ActionSpaceKind, flow::decision::Decision, state::game_object::Target,
-    };
+    use managym::state::game_object::Target;
     let mut results = Vec::new();
     for pick in [0, 1] {
         let mut s = five_color_setup(&[
@@ -451,25 +449,8 @@ fn ozolith_and_doubling_season_apply_in_the_controllers_order() {
         activate(&mut s, ozolith, 0);
         assert!(s.choose_target(Target::Permanent(ogre)));
         spend_colorless(&mut s);
-        for _ in 0..20 {
-            let ordering = matches!(
-                s.game()
-                    .state
-                    .suspended_decision
-                    .as_ref()
-                    .map(|d| &d.decision),
-                Some(Decision::OrderReplacement { .. })
-            );
-            if ordering {
-                s.step_action(pick);
-            } else if s.action_space().kind == ActionSpaceKind::Priority
-                && s.game().state.stack_objects.is_empty()
-            {
-                break;
-            } else {
-                s.pass_priority();
-            }
-        }
+        choose_replacement(&mut s, pick);
+        settle(&mut s);
         results.push(counters(&s, ogre));
     }
     results.sort();

@@ -1049,6 +1049,21 @@ pub fn resolve_top(s: &mut Scenario) {
     s.pass_priority();
 }
 
+/// Wait for the controller's replacement order choice (CR 616.1) before
+/// settling. Calling settle first would silently choose the first replacement.
+pub fn choose_replacement(s: &mut Scenario, pick: usize) {
+    pass_until(s, ActionSpaceKind::Modal);
+    assert!(matches!(
+        s.game()
+            .state
+            .suspended_decision
+            .as_ref()
+            .map(|d| &d.decision),
+        Some(Decision::OrderReplacement { .. })
+    ));
+    s.step_action(pick);
+}
+
 /// Pass or decline until the stack and suspended decisions are empty at a
 /// priority decision, or the game ends; otherwise take the first action.
 pub fn settle(s: &mut Scenario) {

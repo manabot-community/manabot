@@ -2403,51 +2403,32 @@ impl Game {
                     .collect()
             }
             TriggerMember::Cards(cards) => cards.clone(),
-            // CR 120.3: the permanent a damage trigger's event damaged.
-            TriggerMember::Event
-                if matches!(
-                    event,
-                    GameEvent::DamageDealt {
-                        target: DamageTarget::Permanent(_),
-                        ..
-                    }
-                ) =>
-            {
-                let GameEvent::DamageDealt {
+            TriggerMember::Event => match event {
+                GameEvent::DamageDealt {
                     target: DamageTarget::Permanent(id),
                     ..
-                } = event
-                else {
-                    return Vec::new();
-                };
-                self.permanent_object(*id)
+                } => self
+                    .permanent_object(*id)
                     .or_else(|| self.departed_permanent_lki(*id).map(|lki| lki.object))
                     .into_iter()
-                    .collect()
-            }
-            // CR 115.1, 603.3d: the permanent whose targeting fired the trigger.
-            TriggerMember::Event if matches!(event, GameEvent::PermanentTargeted { .. }) => {
-                let GameEvent::PermanentTargeted { permanent, .. } = event else {
-                    return Vec::new();
-                };
-                self.permanent_object(*permanent).into_iter().collect()
-            }
-            // CR 603.2, 707.10d: remember the cast occurrence, even if the
-            // live spell is later redirected.
-            TriggerMember::Event => {
-                let GameEvent::SpellCast { targets, .. } = event else {
-                    return Vec::new();
-                };
-                let mut objects = Vec::new();
-                for target in targets {
-                    if let Some(object) = self.target_object(*target) {
-                        if !objects.contains(&object) {
-                            objects.push(object);
+                    .collect(),
+                GameEvent::PermanentTargeted { permanent, .. } => {
+                    self.permanent_object(*permanent).into_iter().collect()
+                }
+                // CR 603.2, 707.10d: remember the cast occurrence even if redirected.
+                GameEvent::SpellCast { targets, .. } => {
+                    let mut objects = Vec::new();
+                    for target in targets {
+                        if let Some(object) = self.target_object(*target) {
+                            if !objects.contains(&object) {
+                                objects.push(object);
+                            }
                         }
                     }
+                    objects
                 }
-                objects
-            }
+                _ => return Vec::new(),
+            },
             _ => return Vec::new(),
         };
         objects
