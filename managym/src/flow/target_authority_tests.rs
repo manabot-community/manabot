@@ -1682,23 +1682,7 @@ fn trigger_order_descriptions_use_exact_ability_and_delayed_payload() {
     enters.ability_index = 1;
     let mut delayed = trigger(
         source,
-        vec![Effect::Move {
-            unrevealed: false,
-            face_down: false,
-            library_end: None,
-            what: ObjectSelector::This,
-            to: ZoneType::Battlefield,
-            tapped: true,
-            transformed: false,
-            attacking: false,
-            under: None,
-            with_counters: Vec::new(),
-            entry_modifications: Vec::new(),
-            linked: None,
-            optional: false,
-            attacking_player: None,
-            attach_to: None,
-        }],
+        vec![Effect::put_onto_battlefield(ObjectSelector::This, true)],
         2,
     );
     delayed.ability_index = usize::MAX; // Inline effects do not reference a card slot.
