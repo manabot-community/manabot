@@ -103,12 +103,16 @@ impl CrucibleSeatBuild {
                             "duplicate card for seat {seat}: {name}"
                         )));
                     }
-                    Ok((name.to_owned(), 1))
+                    Ok(name.to_owned())
                 })
-                .collect::<Result<BTreeMap<_, usize>, AgentError>>()
+                .collect::<Result<Vec<_>, AgentError>>()
         };
-        let mut main = section(&self.hand)?;
-        let sideboard = section(&self.sideboard)?;
+        let hand_order = section(&self.hand)?;
+        let mut main: BTreeMap<_, _> = hand_order.iter().cloned().map(|name| (name, 1)).collect();
+        let sideboard = section(&self.sideboard)?
+            .into_iter()
+            .map(|name| (name, 1))
+            .collect();
         let battlefield = self.basics.map(|land| land.name().to_owned());
         for name in &battlefield {
             *main.entry(name.clone()).or_default() += 1;
@@ -132,6 +136,7 @@ impl CrucibleSeatBuild {
             player,
             SeatStart {
                 command,
+                hand_order,
                 battlefield: battlefield.into(),
                 tokens: vec!["token.treasure".into(); usize::from(self.treasures)],
                 counters: vec![(CounterKind::Poison, self.poison)],
@@ -240,7 +245,9 @@ fn hidden_agenda_scene_stays_private_through_terminal() {
     use crate::{agent::heuristic::Heuristic, policy_input::project_for_player};
     let start = |change: Option<usize>| {
         let build = CrucibleSeatBuild {
-            hand: ["Bonecrusher Giant", "Lightning Bolt", "Living Conundrum"]
+            // The replacement sorts across both Lightning Bolt (later cast)
+            // and Mountain (public at reset).
+            hand: ["Bonecrusher Giant", "Lightning Bolt", "Carnage Tyrant"]
                 .map(String::from)
                 .into(),
             basics: [BasicLand::Mountain; 3],

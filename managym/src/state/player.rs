@@ -284,6 +284,8 @@ pub struct FormatRules {
 pub struct SeatStart {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub command: Vec<StartingEmblem>,
+    /// Submitted slots for assigning physical IDs independently of name order.
+    pub hand_order: Vec<String>,
     pub battlefield: Vec<String>,
     pub tokens: Vec<String>,
     pub counters: Vec<(super::permanent::CounterKind, u8)>,

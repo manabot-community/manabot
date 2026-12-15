@@ -252,8 +252,11 @@ Upgrade is visible to both viewers.
 
 **Replay:** Crucible Fights reuse `GameSnapshot::to_replay_json` and
 `GameSnapshot::from_replay_json` (`managym-snapshot-v1`), serializing the format
-start under an optional `format` key. Ordinary Magic replays omit `format` and remain
-byte-identical; older readers reject Crucible replays rather than misplaying them.
+start under an optional `format` key. The trusted replay includes private builds
+and submitted hand order so that visible card IDs reproduce on later casts.
+Only share viewer projections with players. Ordinary Magic replays omit `format`
+and round-trip byte-for-byte within the same catalog. Older readers reject
+Crucible replays.
 
 ## Known gaps
 

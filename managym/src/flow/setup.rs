@@ -346,9 +346,10 @@ fn allocate_roster<'a>(
 
     let mut copies: Vec<_> = names.enumerate().collect();
     if let Some(start) = start {
-        // Public starting IDs must not depend on where hidden hand names sort
-        // relative to the battlefield. Keep the original indices for the deal.
-        copies.sort_by_key(|&(_, name)| !start.battlefield.iter().any(|card| card == name));
+        // A card may become public much later. Assign shuffled IDs by
+        // submitted slot so replacing a hidden neighbor cannot change the
+        // ID revealed on cast. Preserve canonical indices for the deal.
+        copies.sort_by_key(|&(_, name)| start.hand_order.iter().position(|card| card == name));
     }
     let mut rng = ChaCha8Rng::seed_from_u64(seed ^ u64::from_be_bytes(*b"cardslot"));
     rng.set_stream(stream);
