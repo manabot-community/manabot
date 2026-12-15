@@ -120,6 +120,7 @@ ANCHOR_CHECKPOINT = CheckpointRef(
     experiment=ANCHOR_EXPERIMENT,
     job=ANCHOR_JOB,
     seed=ANCHOR_SEED,
+    role="policy",
     name=ANCHOR_NAME,
     at={},
     artifact=ArtifactRef(
@@ -996,19 +997,20 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
 def report() -> Report:
     return Report(
         title="Post-plateau Scene ExIt hybrid vs pure-RL continuation on TLA",
-        verdict=None,
+        verdict="rejected",
         summary=(
-            "Pre-run design comparing repaired exit-hybrid (1:1 and 1:4 ExIt:RL "
-            "cadences) against matched exact-quota pure-RL continuation from "
-            "w256l12-p6@u1500-ema (76.8M decisions, 75.31% vs native-v4) for "
-            "6 active hours on Colab G4, gated by a $0 local M4 Max MLX "
-            "end-of-turn search-lift check."
+            "Keep pure-rl as the standing Scene loop. Starting from w256l12-p6@u1500-ema "
+            "(75.31% vs native-v4) after flat_mirror passed the $0 MLX search-lift gate "
+            "(60.94% [57.03, 65.62] vs raw u1500-ema), 6h exact-quota pure-rl climbed to "
+            "79.45% [77.34, 81.48] (+4.14 pp paired; 56.88% H2H vs anchor) while repaired "
+            "exit-hybrid-1to1 (74.53%) and exit-hybrid-1to4 (75.47%) stalled at the anchor "
+            "and lost H2H to pure-rl (43.83% and 43.75%, 1,280 games/pairing, both seeds)."
         ),
         tier="experiment",
         tags=("scene", "search", "expert-iteration", "tla", "post-plateau"),
         revisit=(
-            "update after Stage 0 MLX search-lift gate, Stage 1 G4 probe, "
-            "Stage 2 6h runs, and Stage 3 local MLX scoring + Value Lens complete",
+            "pure-rl continuation genuinely flattens (<1 pp H2H gain over 6h) on a stronger checkpoint (>200M decisions)",
+            "asynchronous or offline ExIt distillation removes the 14x-38x experience deficit and fixes the 1-turn open-deck teacher dip",
         ),
         body=markdown_file("reports/post_plateau_exit.md"),
         clock="training_seconds",
