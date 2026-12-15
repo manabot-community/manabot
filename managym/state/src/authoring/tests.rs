@@ -100,6 +100,43 @@ fn defaults_are_omitted_and_read_back() {
 }
 
 #[test]
+fn chosen_subtype_spending_requires_a_bindable_predicate_and_output() {
+    let validate = |effect: &str| {
+        card(&format!(
+            r#""types": ["Instant"], "spell_effects": [{effect}]"#
+        ))
+        .validate()
+    };
+    let chosen = r#"{"Only":[{"Spell":{"source_relation":"ChosenSubtype"}}]}"#;
+    let output = |restriction: &str| {
+        format!(r#"{{"effect":"AddOneColorManaValue","amount":1,"restriction":{restriction}}}"#)
+    };
+    validate(&output(chosen)).unwrap();
+    for effect in [
+        r#"{"effect":"AddMana","mana":{"mana":"","classes":[[{"restriction":CHOICE},"{C}"]]}}"#,
+        r#"{"effect":"AddManaCombination","amount":1,"colors":["Blue","Red"],"restriction":CHOICE}"#,
+    ] {
+        assert_eq!(
+            validate(&effect.replace("CHOICE", chosen)).unwrap_err(),
+            "ChosenSubtype spending requires AddOneColorManaValue"
+        );
+    }
+    for restriction in [
+        r#"{"Only":[{"Spell":{"source_relation":"ChosenSubtype","subtype":"Elf"}}]}"#,
+        r#"{"Only":[{"Activated":{"source":{"source_relation":"ChosenSubtype","subtype":"Elf"}}}]}"#,
+    ] {
+        assert_eq!(
+            validate(&output(restriction)).unwrap_err(),
+            "ChosenSubtype spending cannot specify subtype"
+        );
+    }
+    let namesake = r#"{"Only":[{"Activated":{"source":{"source_relation":"Namesake"}}}]}"#;
+    assert!(validate(&output(namesake))
+        .unwrap_err()
+        .contains("activation spending"));
+}
+
+#[test]
 fn mana_is_written_one_way() {
     for text in [
         r#""{0}""#,

@@ -2730,14 +2730,9 @@ impl Game {
         frame: &EffectFrame,
     ) -> Cow<'a, CardPredicate> {
         let controller = frame.controller;
-        if predicate.source_relation == Some(SourceRelation::ChosenSubtype)
-            && predicate.subtype.is_none()
-        {
+        if predicate.source_relation == Some(SourceRelation::ChosenSubtype) {
             let source = self.object_predicate_source(Asker::Frame(frame), predicate, |_| None);
-            if let Some(ValueChoice::CreatureType(name)) = source.and_then(|source| source.chosen) {
-                let mut captured = predicate.clone();
-                captured.source_relation = None;
-                captured.subtype = Some(name.clone());
+            if let Some(captured) = predicate.bind_chosen_subtype(source.and_then(|s| s.chosen)) {
                 return Cow::Owned(captured);
             }
         }

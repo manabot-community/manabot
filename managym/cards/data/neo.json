@@ -132,7 +132,16 @@
           {
             "effect": "AddOneColorManaValue",
             "amount": 1,
-            "creature_purposes": ["Cast", "Activate"]
+            "restriction": {
+              "Only": [
+                {"Spell": {"source_relation": "ChosenSubtype", "card_type": "Creature"}},
+                {
+                  "Activated": {
+                    "source": {"source_relation": "ChosenSubtype", "card_type": "Creature"}
+                  }
+                }
+              ]
+            }
           }
         ]
       }

@@ -388,6 +388,11 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Field, "this", None),
     (Field, "attached", None),
     (Field, "except_source", None),
+    (Field, "creature_purposes", Some("restriction")),
+    (Variant, "CreatureManaPurpose::Cast", None),
+    (Variant, "CreatureManaPurpose::Activate", None),
+    (Variant, "CreatureManaPurpose::CastSpell", None),
+    (Variant, "CreatureManaPurpose::ActivateSource", None),
     // Each old spending variant supplied only part of a live predicate.
     (Variant, "SpendPredicate::CastSubtype", None),
     (Structure, "/SpendPredicate::CastSubtype", None),
@@ -2518,6 +2523,20 @@ mod tests {
                     || retired.contains(&(kind_id, name)),
                 "unclassified legacy token: {kind:?} {name}"
             );
+        }
+    }
+
+    #[test]
+    fn chosen_mana_purposes_retire_into_existing_restriction_tokens() {
+        for (kind, old, successor) in [
+            (Field, "creature_purposes", Some("restriction")),
+            (Variant, "CreatureManaPurpose::Cast", None),
+            (Variant, "CreatureManaPurpose::Activate", None),
+            (Variant, "CreatureManaPurpose::CastSpell", None),
+            (Variant, "CreatureManaPurpose::ActivateSource", None),
+        ] {
+            assert!(!PROGRAM_VOCABULARY.contains(&(kind as u16, name_value(old))));
+            assert!(token_renames().any(|entry| entry == (kind, old, successor)));
         }
     }
 
