@@ -546,6 +546,44 @@ def test_step_timeouts_fit_each_job(workflow_file, job_name):
         ), group
 
 
+def test_baseline_evidence_reads_reports_from_etude_artifacts(tmp_path):
+    jobs = load_workflow(BASELINE)["jobs"]
+    seeds = jobs["train"]["strategy"]["matrix"]["seed"]
+    reports = []
+    for seed in seeds:
+        report = f".runs/cohort/baseline-{seed}/track/baseline/baseline@{seed}/out/learning.json"
+        path = tmp_path / report
+        path.parent.mkdir(parents=True)
+        path.touch()
+        reports.append(report)
+
+    (step,) = [
+        step
+        for step in jobs["evidence"]["steps"]
+        if step.get("name") == "Paired learning evidence"
+    ]
+    result = subprocess.run(
+        ["bash", "-e", "-c", "uv() { printf '%s\\n' \"$@\"; }\n" + step["run"]],
+        cwd=tmp_path,
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert result.stdout.splitlines() == [
+        "run",
+        "--no-sync",
+        "python",
+        "-m",
+        "manabot.verify.learning_regression",
+        *sorted(reports),
+        "--seeds",
+        *seeds,
+        "--out",
+        ".runs/result",
+    ]
+
+
 @pytest.mark.parametrize(
     ("workflow_file", "with_producer"),
     [(MACOS, False), (BASELINE, False), (BASELINE, True)],
@@ -560,7 +598,7 @@ def test_tail_job_publishes_upstream_results(
         results = {"train": "failure", "evidence": "success"}
         job_lines = "- Train: failure\n- Evidence: success"
         failed_name = "train (419)"
-        failed_step = "Ordinary baseline training and frozen evaluation"
+        failed_step = "Ordinary baseline training"
     else:
         title = "macOS Integration"
         report_path = "target/macos-nightly/summary.md"
@@ -605,7 +643,8 @@ def test_tail_job_publishes_upstream_results(
         assert download["with"] == {"name": "baseline-result", "path": ".runs/result"}
 
     values = {
-        f"${{{{ needs.{job_id}.result }}}}": result for job_id, result in results.items()
+        f"${{{{ needs.{job_id}.result }}}}": result
+        for job_id, result in results.items()
     }
     bindings = publish_step["env"].copy()
     assert bindings.pop("GH_TOKEN") == "${{ github.token }}"
