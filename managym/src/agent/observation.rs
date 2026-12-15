@@ -755,7 +755,7 @@ pub struct CopyData {
     pub name: String,
     /// Exceptions that are part of its copiable values (CR 707.9b), in the
     /// order they applied: modifications with the copied definition as
-    /// source, the permanent's own timestamp and an `Indefinite` duration.
+    /// source, the copy's acquisition timestamp and an `Indefinite` duration.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub exceptions: Vec<ContinuousEffectData>,
 }
@@ -2139,6 +2139,7 @@ impl Observation {
         viewer: Option<PlayerId>,
     ) -> PermanentData {
         let face_down = game.state[permanent.object].is_face_down();
+        let entry = Timestamp::entered_at(permanent.id);
         let (object, copy_timestamp) = game.copiable_object_with_timestamp(permanent.object);
         let face = object.definition_id;
         let resolution_counts = |abilities| {
@@ -2458,14 +2459,11 @@ impl Observation {
                     .map(|effect| ContinuousEffectData::observed(game, effect))
                     .collect()
             },
-            timestamp: (permanent.timestamp != Timestamp::entered_at(permanent.id))
-                .then_some(permanent.timestamp.0 as i32),
+            timestamp: (permanent.timestamp != entry).then_some(permanent.timestamp.0 as i32),
             copy: (viewer.is_some() || !face_down)
                 .then(|| object.copy())
                 .flatten()
-                .map(|copy| {
-                    CopyData::new(copy, copy_timestamp.unwrap_or(permanent.timestamp).0 as i32)
-                }),
+                .map(|copy| CopyData::new(copy, copy_timestamp.unwrap_or(entry).0 as i32)),
             object_id: Some(game.observed_object_id(permanent.object).0 as i32),
             owner_id: game.state.players[game.state[permanent.object].owner.0]
                 .id
