@@ -2128,8 +2128,8 @@ impl ScannedSources {
             if let Some(output) = source.fixed.as_ref().filter(|_| source.untapped) {
                 fixed_total.add(output);
             }
-            has_abilities |= !source.abilities.is_empty();
             for ability in &source.abilities {
+                has_abilities = true;
                 activation_facts = activation_facts.union(ability.facts);
             }
         }

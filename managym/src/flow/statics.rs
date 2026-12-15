@@ -2895,32 +2895,29 @@ impl Game {
             return true;
         }
         let spell = cast.spell(&self.state[object]);
+        let grants_flash = |rules: &PlayerPlayRules| {
+            rules.flash_spells.iter().any(|flash| {
+                (!flash.owned || self.state[object].owner == player)
+                    && cast.matches_spell(
+                        self,
+                        object,
+                        &flash.predicate,
+                        Asker::Source(flash.source),
+                    )
+                    && flash.condition.as_ref().is_none_or(|condition| {
+                        self.check_source_condition(condition, player, flash.source)
+                    })
+            })
+        };
         let instant = cast.announced_costs.has_flash_surcharge()
             || granted_flash
             || self.cast_sneaks(object, cast)
             || spell.is_instant_speed()
-            || (!spell.types.is_land() && {
-                let board;
-                let rules = match rules {
-                    Some(rules) => rules,
-                    None => {
-                        board = self.layer_board();
-                        &board.play_rules[player.0]
-                    }
-                };
-                rules.flash_spells.iter().any(|flash| {
-                    (!flash.owned || self.state[object].owner == player)
-                        && cast.matches_spell(
-                            self,
-                            object,
-                            &flash.predicate,
-                            Asker::Source(flash.source),
-                        )
-                        && flash.condition.as_ref().is_none_or(|condition| {
-                            self.check_source_condition(condition, player, flash.source)
-                        })
-                })
-            })
+            || (!spell.types.is_land()
+                && rules.map_or_else(
+                    || grants_flash(&self.layer_board().play_rules[player.0]),
+                    grants_flash,
+                ))
             || (spell.types.is_creature()
                 && self.has_next_creature_cast_flash(player, spell.types.is_land()))
             || spell.flash_if().is_some_and(|condition| {

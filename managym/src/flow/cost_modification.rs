@@ -495,9 +495,9 @@ impl Game {
         // A play permission's own surcharge is an increase (CR 601.2f).
         if let Some(extra) = permission
             .as_ref()
-            .and_then(|permission| permission.terms().cost_increase.clone())
+            .and_then(|permission| permission.terms().cost_increase.as_ref())
         {
-            cost = cost.plus(&extra);
+            cost = cost.plus(extra);
         }
 
         for modifier in untargeted() {

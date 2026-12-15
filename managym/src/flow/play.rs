@@ -479,6 +479,18 @@ fn cost_announces_x(cost: &PaymentCost) -> bool {
     }
 }
 
+impl PlayerPlayRules {
+    pub(super) fn hand_route_only(&self, player: PlayerId, card: &Object) -> bool {
+        card.owner == player
+            && self.play_permissions.is_empty()
+            && !card.play_permissions().any(|play| {
+                play.from
+                    .places()
+                    .contains(&PlayScope::ThisCard(ZoneType::Hand))
+            })
+    }
+}
+
 impl Game {
     pub(crate) fn route_mana_value(
         &self,
@@ -786,22 +798,6 @@ impl Game {
         self.player_has(player, &Modification::CastOnlyAsSorcery)
     }
 
-    pub(super) fn hand_route_only(
-        &self,
-        player: PlayerId,
-        object: ObjectId,
-        rules: &PlayerPlayRules,
-    ) -> bool {
-        let card = &self.state[object];
-        card.owner == player
-            && rules.play_permissions.is_empty()
-            && !card.play_permissions().any(|play| {
-                play.from
-                    .places()
-                    .contains(&PlayScope::ThisCard(ZoneType::Hand))
-            })
-    }
-
     /// Routes opened by the object's zone, in offer order, before testing faces.
     fn play_routes(
         &self,
@@ -831,7 +827,7 @@ impl Game {
             zone.is_some_and(|zone| play.from.places().contains(&PlayScope::ThisCard(zone)))
         };
         let hand = zone == Some(ZoneType::Hand) && card.owner == player;
-        if zone == Some(ZoneType::Hand) && self.hand_route_only(player, object, rules) {
+        if zone == Some(ZoneType::Hand) && rules.hand_route_only(player, card) {
             return Cow::Borrowed(&[PlayRoute::Hand]);
         }
         let mut routes = Vec::new();
@@ -1152,8 +1148,7 @@ impl Game {
             !self.can_cast_sorceries(player)
                 && face
                     .statics
-                    .iter()
-                    .any(|ability| matches!(ability, StaticAbility::FlashWithCleanupSacrifice))
+                    .contains(&StaticAbility::FlashWithCleanupSacrifice)
                 && self.object_ability_functions(
                     object,
                     crate::flow::functioning_abilities::FunctionZones::Casting,
