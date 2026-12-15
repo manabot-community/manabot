@@ -83,46 +83,6 @@
     "text_box": "Trample\nPermanent spells you cast that have an Adventure cost {1} less to cast."
   },
   {
-    "key": "woe.mosswood_dreadknight",
-    "scryfall_id": "9869ac70-5907-45fa-952c-31aef70c5066",
-    "name": "Mosswood Dreadknight",
-    "mana_cost": "{1}{G}",
-    "types": ["Creature"],
-    "subtypes": ["Human", "Knight"],
-    "power": 3,
-    "toughness": 2,
-    "keywords": ["trample"],
-    "abilities": [
-      {
-        "Triggered": {
-          "condition": {"when": "Dies", "subject": "This"},
-          "program": [
-            {
-              "effect": "GrantPlay",
-              "what": "This",
-              "until": "ThroughYourNextTurn",
-              "terms": {"face": "AdventureOnly"}
-            }
-          ]
-        }
-      }
-    ],
-    "inset": {
-      "Adventure": {
-        "name": "Dread Whispers",
-        "mana_cost": "{1}{B}",
-        "types": ["Sorcery"],
-        "subtypes": ["Adventure"],
-        "spell_effects": [
-          {"effect": "DrawCards", "count": 1},
-          {"effect": "LoseLife", "player": "You", "amount": 1}
-        ],
-        "text_box": "You draw a card and you lose 1 life."
-      }
-    },
-    "text_box": "Trample\nWhen this creature dies, you may cast it from your graveyard as an Adventure until the end of your next turn."
-  },
-  {
     "key": "woe.edgewall_inn",
     "scryfall_id": "ec435e54-628a-43bd-8804-cbc37e375bce",
     "name": "Edgewall Inn",
@@ -210,6 +170,46 @@
       }
     ],
     "text_box": "Target creature gets +2/+0 until end of turn. Create a Monster Role token attached to it. (If you control another Role on it, put that one into the graveyard. Enchanted creature gets +1/+1 and has trample.)"
+  },
+  {
+    "key": "woe.mosswood_dreadknight",
+    "scryfall_id": "9869ac70-5907-45fa-952c-31aef70c5066",
+    "name": "Mosswood Dreadknight",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Knight"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {
+              "effect": "GrantPlay",
+              "what": "This",
+              "until": "ThroughYourNextTurn",
+              "terms": {"face": "AdventureOnly"}
+            }
+          ]
+        }
+      }
+    ],
+    "inset": {
+      "Adventure": {
+        "name": "Dread Whispers",
+        "mana_cost": "{1}{B}",
+        "types": ["Sorcery"],
+        "subtypes": ["Adventure"],
+        "spell_effects": [
+          {"effect": "DrawCards", "count": 1},
+          {"effect": "LoseLife", "player": "You", "amount": 1}
+        ],
+        "text_box": "You draw a card and you lose 1 life."
+      }
+    },
+    "text_box": "Trample\nWhen this creature dies, you may cast it from your graveyard as an Adventure until the end of your next turn."
   },
   {
     "key": "woe.quick_study",

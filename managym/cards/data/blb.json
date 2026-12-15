@@ -80,7 +80,7 @@
             "predicate": {"none_of": [{"card_type": "Land"}]},
             "until": "WhileInZone",
             "terms": {"spending": "AnyType"},
-            "player": {"Target": {"players": "Opponent"}}
+            "player": {"TargetClause": 0}
           }
         ],
         "otherwise": [
