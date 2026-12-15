@@ -533,7 +533,7 @@ fn shambling_vent_lifelink_does_not_stack() {
 use crate::support::{
     game::{five_color_unfunded_setup, force_new_card_in_hand, move_to_hand, Scenario},
     inspect::{
-        assert_choice_contract, can_cast, card_of, hand, now, offered_cards, top_spell, zone_of,
+        assert_choice_contract, can_cast, card_of, hand, library_card, now, top_spell, zone_of,
     },
     play::{castable, command, selection_command},
 };
@@ -565,12 +565,13 @@ impl BringToLight {
         s.set_player_mana_pool(0, mana);
         let tutor = move_to_hand(&mut s, "Bring to Light");
         s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+        let card = library_card(&s, 0, name);
         let replay = s.game().clone();
         let mut line = Self {
             s,
             replay,
             tutor,
-            card: tutor,
+            card,
         };
         line.play(|a| matches!(a, Action::CastSpell { object, .. } if *object == tutor));
         line.resolve();
@@ -580,11 +581,6 @@ impl BringToLight {
             .opponent_cards
             .iter()
             .all(|c| c.zone != ZoneType::Library));
-        let card = offered_cards(&line.s)
-            .into_iter()
-            .find(|&id| line.s.game().state[id].name == name)
-            .unwrap();
-        line.card = card;
         line.select(card);
         line.public_card(ZoneType::Exile);
         line
@@ -661,7 +657,7 @@ impl BringToLight {
         let exiled = self.window();
         self.select(exiled);
         if let Some(chosen) = target {
-            self.play(|a| matches!(a, Action::ChooseTarget { target, .. } if *target == chosen));
+            self.target(chosen);
         }
         self.closed();
         let spell = top_spell(&self.s);
@@ -669,6 +665,17 @@ impl BringToLight {
         assert_eq!(spell.controller, PlayerId(0));
         assert_eq!(spell.cast_from, Some(ZoneType::Exile));
         assert_eq!(spell.spent.amounts(), [0; 6]); // CR 118.9
+    }
+
+    fn target(&mut self, chosen: Target) {
+        self.play(|a| matches!(a, Action::ChooseTarget { target, .. } if *target == chosen));
+    }
+
+    fn respond(&mut self, spell: ObjectId, target: Target) {
+        self.pass();
+        self.play(|a| matches!(a, Action::CastSpell { object, .. } if *object == spell));
+        self.target(target);
+        self.resolve();
     }
 
     fn closed(&self) {
@@ -750,12 +757,7 @@ fn bring_to_light_countered_spell_pays_its_controller_and_goes_to_the_graveyard(
     let mut line = BringToLight::search(s, "3GU", "Lightning Bolt");
     line.accept(Some(Target::Player(PlayerId(1))));
     let bolt = top_spell(&line.s).object;
-    line.pass();
-    line.play(|a| matches!(a, Action::CastSpell { object, .. } if *object == counter));
-    line.play(
-        |a| matches!(a, Action::ChooseTarget { target: Target::StackSpell(id), .. } if *id == bolt),
-    );
-    line.resolve();
+    line.respond(counter, Target::StackSpell(bolt));
     assert_eq!(line.s.life(1), 20);
     assert_eq!(zone_of(&line.s, counter), Some(ZoneType::Graveyard));
     assert_eq!(
@@ -786,12 +788,7 @@ fn bring_to_light_spell_loses_its_only_target() {
     s.set_player_mana_pool(1, "U");
     let mut line = BringToLight::search(s, "3GU", "Lightning Bolt");
     line.accept(Some(Target::Permanent(elves)));
-    line.pass();
-    line.play(|a| matches!(a, Action::CastSpell { object, .. } if *object == bounce));
-    line.play(
-        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == elves),
-    );
-    line.resolve();
+    line.respond(bounce, Target::Permanent(elves));
     assert_eq!(zone_of(&line.s, creature), Some(ZoneType::Hand));
     line.resolve();
     line.finish(ZoneType::Graveyard);

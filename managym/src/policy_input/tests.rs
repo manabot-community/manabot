@@ -4173,15 +4173,10 @@ fn bring_to_light_projects_a_public_card_and_one_private_free_cast_choice() {
     check_closed(&declined, ZoneType::Exile);
 
     step_offer(&mut game, |a| matches!(a, Action::SelectCard { .. }));
-    step_offer(&mut game, |a| {
-        matches!(
-            a,
-            Action::ChooseTarget {
-                target: Target::Player(PlayerId(1)),
-                ..
-            }
-        )
-    });
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Player(id), .. } if *id == opponent),
+    );
     pass(&mut game);
     let mut resolved = game.clone();
     pass(&mut resolved);
