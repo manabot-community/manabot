@@ -1739,3 +1739,127 @@ fn darkstar_augur_token_is_made_even_if_the_original_dies_first() {
     let c = s.game().characteristics(bodies[0]);
     assert_eq!((c.power, c.toughness), (1, 1));
 }
+
+/// Pass priority until exactly one stack object has resolved.
+fn resolve_top_of_stack(s: &mut crate::support::game::Scenario) {
+    let before = s.game().state.stack_objects.len();
+    for _ in 0..4 {
+        if s.game().state.stack_objects.len() < before {
+            return;
+        }
+        s.pass_priority();
+    }
+    panic!("the top of the stack never resolved");
+}
+
+/// CR 603.3b, 608.1: Pawpatch Recruit's trigger goes on the stack above the
+/// spell that targeted a creature and resolves first.
+#[test]
+fn pawpatch_recruit_trigger_resolves_before_the_spell_that_caused_it() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::counters,
+        play::{cast_card, settle},
+    };
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_setup(&[
+        "Pawpatch Recruit",
+        "Gray Ogre",
+        "Gnarled Professor",
+        "Unsummon",
+        "Savor",
+    ]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    s.force_permanent_on_battlefield(0, "Pawpatch Recruit");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let professor = s.force_permanent_on_battlefield(0, "Gnarled Professor");
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let bounce = force_new_card_in_hand(&mut s, 1, "Unsummon");
+    cast(&mut s, "Savor");
+    assert!(s.choose_target(Target::Permanent(foe)));
+    s.pass_priority();
+    s.set_player_mana_pool(1, "U");
+    cast_card(&mut s, bounce);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(professor)));
+    assert_eq!(s.game().state.stack_objects.len(), 3);
+    resolve_top_of_stack(&mut s);
+    assert_eq!(counters(&s, professor), 1, "the trigger resolved");
+    assert!(
+        s.game().state.permanents[ogre].is_some(),
+        "Unsummon is still on the stack"
+    );
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none());
+}
+
+/// CR 603.3b: Stormchaser's Talent's level 3 trigger resolves before the
+/// instant or sorcery that caused it.
+#[test]
+fn stormchasers_talent_level_three_otter_arrives_before_the_spell_resolves() {
+    let mut s = five_color_setup(&["Stormchaser's Talent", "Opt"]);
+    let class = s.force_permanent_on_battlefield(0, "Stormchaser's Talent");
+    level_up(&mut s, class, "3U");
+    level_up(&mut s, class, "5U");
+    s.set_player_mana_pool(0, "U");
+    cast(&mut s, "Opt");
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    assert!(s.battlefield_permanents_named(0, "Otter Token").is_empty());
+    resolve_top_of_stack(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Otter Token").len(), 1);
+    assert_eq!(s.game().state.stack_objects.len(), 1, "Opt is still waiting");
+    settle(&mut s);
+}
+
+/// CR 608.2b: if either of Hunter's Talent's targets is illegal on
+/// resolution, the bite deals no damage.
+#[test]
+fn hunters_talent_deals_no_damage_when_its_creature_is_gone_on_resolution() {
+    use crate::support::play::{enter_until_target, pass_until};
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+    let mut s = five_color_setup(&["Hunter's Talent", "Gray Ogre", "Savannah Lions"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let lions = s.force_permanent_on_battlefield(1, "Savannah Lions");
+    enter_until_target(&mut s, "Hunter's Talent");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(lions)));
+    let object = crate::support::inspect::card_of(&s, ogre);
+    crate::support::game::move_card(&mut s, object, ZoneType::Graveyard);
+    settle(&mut s);
+    assert!(
+        s.game().state.permanents[lions].is_some(),
+        "an illegal first target means no damage"
+    );
+}
+
+/// CR 603.3b: Scavenger's Talent's sacrifice trigger resolves before the
+/// ability whose cost sacrificed the permanent.
+#[test]
+fn scavengers_talent_mill_resolves_before_the_ability_that_sacrificed() {
+    use crate::support::play::activate_first;
+    use managym::state::{game_object::PlayerId, zone::ZoneType};
+    let mut s = five_color_setup(&["Scavenger's Talent", "Gray Ogre"]);
+    let class = s.force_permanent_on_battlefield(0, "Scavenger's Talent");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let object = crate::support::inspect::card_of(&s, ogre);
+    crate::support::play::move_and_settle(&mut s, object, ZoneType::Graveyard);
+    level_up(&mut s, class, "1B");
+    let food = permanent_named(&s, "Food Token");
+    let library = s.game().state.zones.size(ZoneType::Library, PlayerId(1));
+    let life = s.life(0);
+    s.set_player_mana_pool(0, "2");
+    activate_first(&mut s, food);
+    crate::support::play::target_opponent(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    resolve_top_of_stack(&mut s);
+    assert_eq!(
+        s.game().state.zones.size(ZoneType::Library, PlayerId(1)),
+        library - 2
+    );
+    assert_eq!(s.life(0), life, "the Food ability has not resolved yet");
+    settle(&mut s);
+    assert_eq!(s.life(0), life + 3);
+}
