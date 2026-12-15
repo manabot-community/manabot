@@ -884,7 +884,7 @@ def _load_body(spec: InquirySpec) -> str | None:
     return path.read_text(encoding="utf-8") if path.is_file() else None
 
 
-def sync(*, dry_run: bool = False) -> None:
+def sync(*, dry_run: bool = False, only: set[str] | None = None) -> None:
     if dry_run:
         total_links = sum(len(spec.experiments) for spec in INQUIRIES)
         total_docs = sum(1 for spec in INQUIRIES if _load_body(spec) is not None)
@@ -906,120 +906,147 @@ def sync(*, dry_run: bool = False) -> None:
     from etude.launch.client import server
     from etude.push import control_request
 
+    sections = only or {"inquiries", "links", "findings", "papers", "queue"}
     client = server()
     signer = client.signer
 
     # 1. Inquiries (roots first so every refines target exists before children are upserted).
-    for spec in INQUIRIES:
-        body = _load_body(spec)
-        payload: dict[str, object] = {
-            "title": spec.title,
-            "statement": spec.statement,
-            "refines": list(spec.refines),
-            "scope": spec.scope,
-            "useful_evidence": spec.useful_evidence,
-            "status": spec.status,
-            "owner": spec.owner,
-        }
-        if body is not None:
-            payload["body"] = body
-            payload["body_authorship"] = "agent"
-        view = control_request(
-            signer,
-            "PUT",
-            f"/api/inquiries/{quote(spec.slug, safe='')}",
-            body=payload,
-        )
-        body_len = len(str(view.get("body") or ""))
-        doc_tag = f"  doc={body_len}c" if body_len else ""
-        ref_tag = f"  refines={','.join(spec.refines)}" if spec.refines else ""
-        print(f"inquiry  {spec.slug:28s}  {spec.title}{ref_tag}{doc_tag}")
-
-    # 2. Experiment links.
-    for spec in INQUIRIES:
-        for exp in spec.experiments:
-            control_request(
+    if "inquiries" in sections:
+        for spec in INQUIRIES:
+            body = _load_body(spec)
+            payload: dict[str, object] = {
+                "title": spec.title,
+                "statement": spec.statement,
+                "refines": list(spec.refines),
+                "scope": spec.scope,
+                "useful_evidence": spec.useful_evidence,
+                "status": spec.status,
+                "owner": spec.owner,
+            }
+            if body is not None:
+                payload["body"] = body
+                payload["body_authorship"] = "agent"
+            view = control_request(
                 signer,
                 "PUT",
-                f"/api/inquiries/{quote(spec.slug, safe='')}/experiments/{quote(exp, safe='')}",
+                f"/api/inquiries/{quote(spec.slug, safe='')}",
+                body=payload,
             )
-        print(f"linked   {spec.slug:28s}  {len(spec.experiments)} experiments")
+            body_len = len(str(view.get("body") or ""))
+            doc_tag = f"  doc={body_len}c" if body_len else ""
+            ref_tag = f"  refines={','.join(spec.refines)}" if spec.refines else ""
+            print(f"inquiry  {spec.slug:28s}  {spec.title}{ref_tag}{doc_tag}", flush=True)
+
+    # 2. Experiment links (diff against existing links to avoid redundant round trips).
+    if "links" in sections:
+        existing_links: set[tuple[str, str]] = set()
+        catalog = control_request(signer, "GET", "/api/reports")
+        for row in catalog.get("reports", ()):
+            if not isinstance(row, dict):
+                continue
+            exp_name = row.get("experiment")
+            inqs = row.get("inquiries")
+            if isinstance(exp_name, str) and isinstance(inqs, list):
+                for inq_slug in inqs:
+                    if isinstance(inq_slug, str):
+                        existing_links.add((inq_slug, exp_name))
+        for spec in INQUIRIES:
+            missing = [exp for exp in spec.experiments if (spec.slug, exp) not in existing_links]
+            for exp in missing:
+                control_request(
+                    signer,
+                    "PUT",
+                    f"/api/inquiries/{quote(spec.slug, safe='')}/experiments/{quote(exp, safe='')}",
+                )
+            print(
+                f"linked   {spec.slug:28s}  +{len(missing)} new ({len(spec.experiments)} total)",
+                flush=True,
+            )
 
     # 3. Scoped findings (explicitly agent-written & unreviewed until a human reviews them).
-    for finding in FINDINGS:
-        control_request(
-            signer,
-            "PUT",
-            f"/api/findings/{quote(finding.id, safe='')}",
-            body={
-                "statement": finding.statement,
-                "standing": finding.standing,
-                "result": finding.result,
-                "scope": finding.scope,
-                "limitations": finding.limitations,
-                "uncertainty": finding.uncertainty,
-                "revisit_when": list(finding.revisit_when),
-                "authorship": "agent",
-                "inquiries": list(finding.inquiries),
-                "evidence": [
-                    {
-                        "experiment": ev.experiment,
-                        "stance": ev.stance,
-                        "note": ev.note,
-                    }
-                    for ev in finding.evidence
-                ],
-            },
-        )
-        print(f"finding  {finding.id:34s}  [{finding.standing}/{finding.result}]")
-
-    # 4. External literature + per-inquiry placements.
-    for paper in PAPERS:
-        control_request(
-            signer,
-            "PUT",
-            f"/api/papers/{quote(paper.id, safe='')}",
-            body={
-                "identity_kind": paper.identity_kind,
-                "identity_value": paper.identity_value,
-                "title": paper.title,
-                "authors": list(paper.authors),
-                "year": paper.year,
-                "venue": paper.venue,
-                "url": paper.url,
-            },
-        )
-        for placement in paper.placements:
+    if "findings" in sections:
+        for finding in FINDINGS:
             control_request(
                 signer,
                 "PUT",
-                f"/api/papers/{quote(paper.id, safe='')}/inquiries/{quote(placement.inquiry, safe='')}",
+                f"/api/findings/{quote(finding.id, safe='')}",
                 body={
-                    "reports": placement.reports,
-                    "transfer_limit": placement.transfer_limit,
+                    "statement": finding.statement,
+                    "standing": finding.standing,
+                    "result": finding.result,
+                    "scope": finding.scope,
+                    "limitations": finding.limitations,
+                    "uncertainty": finding.uncertainty,
+                    "revisit_when": list(finding.revisit_when),
+                    "authorship": "agent",
+                    "inquiries": list(finding.inquiries),
+                    "evidence": [
+                        {
+                            "experiment": ev.experiment,
+                            "stance": ev.stance,
+                            "note": ev.note,
+                        }
+                        for ev in finding.evidence
+                    ],
                 },
             )
-        print(f"paper    {paper.id:24s}  {len(paper.placements)} placements")
+            print(f"finding  {finding.id:34s}  [{finding.standing}/{finding.result}]", flush=True)
 
-    # 5. Backfill unlinked queue entries.
-    board = client.queue_board()
-    for entry in board.entries:
-        target = QUEUE_INQUIRY_BACKFILL.get(entry.id)
-        if target is not None and entry.inquiry is None:
+    # 4. External literature + per-inquiry placements.
+    if "papers" in sections:
+        for paper in PAPERS:
             control_request(
                 signer,
                 "PUT",
-                f"/api/queue/{quote(entry.id, safe='')}",
-                body={"inquiry": target},
+                f"/api/papers/{quote(paper.id, safe='')}",
+                body={
+                    "identity_kind": paper.identity_kind,
+                    "identity_value": paper.identity_value,
+                    "title": paper.title,
+                    "authors": list(paper.authors),
+                    "year": paper.year,
+                    "venue": paper.venue,
+                    "url": paper.url,
+                },
             )
-            print(f"queue    {entry.id} -> {target}")
+            for placement in paper.placements:
+                control_request(
+                    signer,
+                    "PUT",
+                    f"/api/papers/{quote(paper.id, safe='')}/inquiries/{quote(placement.inquiry, safe='')}",
+                    body={
+                        "reports": placement.reports,
+                        "transfer_limit": placement.transfer_limit,
+                    },
+                )
+            print(f"paper    {paper.id:24s}  {len(paper.placements)} placements", flush=True)
+
+    # 5. Backfill unlinked queue entries.
+    if "queue" in sections:
+        board = client.queue_board()
+        for entry in board.entries:
+            target = QUEUE_INQUIRY_BACKFILL.get(entry.id)
+            if target is not None and entry.inquiry is None:
+                control_request(
+                    signer,
+                    "PUT",
+                    f"/api/queue/{quote(entry.id, safe='')}",
+                    body={"inquiry": target},
+                )
+                print(f"queue    {entry.id} -> {target}", flush=True)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Sync Manabot research ontology to Etude Server.")
     parser.add_argument("--dry-run", action="store_true", help="Print the ontology without network calls.")
+    parser.add_argument(
+        "--only",
+        default="",
+        help="Comma-separated subset of sections: inquiries,links,findings,papers,queue.",
+    )
     args = parser.parse_args()
-    sync(dry_run=args.dry_run)
+    only = {s.strip() for s in args.only.split(",") if s.strip()} or None
+    sync(dry_run=args.dry_run, only=only)
 
 
 if __name__ == "__main__":
