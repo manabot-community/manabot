@@ -2895,6 +2895,51 @@ fn divided_spell_finishes_shares_then_skips_an_empty_optional_clause() {
         [Target::Permanent(first), Target::Permanent(second)]
     );
     assert_eq!(stacked.target_divisions(), [2, 1]);
+
+    // CR 115.7e, 707.10: the copy can swap recipients without moving shares.
+    use crate::flow::{decision::Decision, event::GameEvent};
+    let original = stacked.as_target();
+    let third = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let [a, b, c] = [first, second, third].map(Target::Permanent);
+    game.drain_events();
+    let Some(Decision::Retarget { object, .. }) =
+        game.choose_copy_targets(original, player, &[], None)
+    else {
+        panic!("expected pending copy");
+    };
+    assert_eq!(game.retarget_offer(&object, &[], true), (vec![b, c], true));
+    assert_eq!(
+        game.retarget_offer(&object, &[b], true),
+        (vec![a, c], false)
+    );
+    assert_eq!(game.retarget_offer(&object, &[a], true), (vec![c], true));
+    assert!(!game.retarget_accepts(&object, &[], a, true));
+    assert!(!game.retarget_accepts(&object, &[a], a, true));
+    assert!(game.retarget_accepts(&object, &[b], a, true));
+    assert!(game
+        .next_retarget(player, object, vec![b, a], true)
+        .is_none());
+    let copy = game.state.stack_objects.last().unwrap();
+    assert_eq!(copy.targets(), [b, a]);
+    assert_eq!(copy.target_divisions(), [2, 1]);
+    let copied = copy.as_target();
+    assert_ne!(copied, original);
+    let notified: Vec<_> = game
+        .drain_events()
+        .into_iter()
+        .filter_map(|event| match event {
+            GameEvent::PermanentTargeted { permanent, by, .. } => Some((permanent, by)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(notified, [(second, copied), (first, copied)]);
+
+    grant_keyword(&mut game, first, Keyword::Shroud);
+    let live = Retargeted::Stack(original);
+    assert_eq!(game.retarget_keep(&live, &[]), Some(a));
+    assert_eq!(game.retarget_offer(&live, &[b], true), (vec![c], false));
 }
 
 #[test]

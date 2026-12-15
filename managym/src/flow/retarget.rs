@@ -71,11 +71,23 @@ fn serialize_copy_face<S: serde::Serializer>(
 struct TargetChange<'a> {
     stacked: &'a StackObject,
     requirements: Cow<'a, [TargetRequirement]>,
-    /// The legal objects each slot could change to, other than its own
-    /// target and the stack object itself.
-    candidates: Vec<Vec<Target>>,
+    /// Ordered candidates shared by all slots of each used clause.
+    candidates: Vec<Option<Vec<Target>>>,
     /// Whether each original target was legal in the original assignment.
     originally_legal: Vec<bool>,
+}
+
+impl TargetChange<'_> {
+    fn changes(&self, slot: usize) -> impl Iterator<Item = Target> + '_ {
+        let inherited = self.stacked.targets()[slot];
+        self.candidates
+            .get(self.stacked.target_clause(slot))
+            .and_then(Option::as_deref)
+            .unwrap_or_default()
+            .iter()
+            .copied()
+            .filter(move |&target| target != inherited)
+    }
 }
 
 impl Game {
@@ -132,25 +144,25 @@ impl Game {
             ),
         };
         let original = stacked.targets();
-        let candidates = original
-            .iter()
-            .enumerate()
-            .map(|(slot, current)| {
-                requirements
-                    .get(stacked.target_clause(slot))
-                    .map_or_else(Vec::new, |requirement| {
-                        self.target_candidates(
-                            &requirement.spec,
-                            controller,
-                            Some(self.linked_with(source.object(), stacked.linked_set())),
-                        )
-                        .filter(|&target| {
-                            target != *current && Some(target) != live && fits(target, requirement)
-                        })
-                        .collect()
-                    })
-            })
-            .collect();
+        let mut candidates = vec![None; requirements.len()];
+        for slot in 0..original.len() {
+            let clause = stacked.target_clause(slot);
+            let Some(requirement) = requirements.get(clause) else {
+                continue;
+            };
+            candidates[clause].get_or_insert_with(|| {
+                self.target_candidates(
+                    &requirement.spec,
+                    controller,
+                    Some(self.linked_with(source.object(), stacked.linked_set())),
+                )
+                // Another slot can take this slot's inherited target (CR 115.7e).
+                .filter(|&target| {
+                    Some(target) != live && original != [target] && fits(target, requirement)
+                })
+                .collect()
+            });
+        }
         let originally_legal = original
             .iter()
             .enumerate()
@@ -226,9 +238,7 @@ impl Game {
         if slot == change.stacked.targets().len() {
             return self.assignment_acceptable(change, assignment);
         }
-        for option in std::iter::once(change.stacked.targets()[slot])
-            .chain(change.candidates[slot].iter().copied())
-        {
+        for option in std::iter::once(change.stacked.targets()[slot]).chain(change.changes(slot)) {
             assignment.push(option);
             let found = self.slot_acceptable(change, assignment, slot)
                 && self.completes(change, assignment);
@@ -267,12 +277,9 @@ impl Game {
         chosen: &'a [Target],
         may_keep: bool,
     ) -> impl Iterator<Item = Target> + 'a {
-        change.candidates[chosen.len()]
-            .iter()
-            .copied()
-            .filter(move |&candidate| {
-                self.candidate_admits_completion(change, chosen, candidate, may_keep)
-            })
+        change.changes(chosen.len()).filter(move |&candidate| {
+            self.candidate_admits_completion(change, chosen, candidate, may_keep)
+        })
     }
 
     /// The actions of `Decision::Retarget` after `chosen`: the changes the
@@ -307,10 +314,10 @@ impl Game {
         let Some(change) = self.target_change(object) else {
             return false;
         };
-        change
-            .candidates
-            .get(chosen.len())
-            .is_some_and(|candidates| candidates.contains(&target))
+        chosen.len() < change.stacked.targets().len()
+            && change
+                .changes(chosen.len())
+                .any(|candidate| candidate == target)
             && self.candidate_admits_completion(&change, chosen, target, may_keep)
     }
 
