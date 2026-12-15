@@ -128,3 +128,101 @@ fn adventure_only_permission_offers_the_adventure_from_the_graveyard() {
         assert_eq!(profiles, expected, "{step:?}");
     }
 }
+
+/// CR 716.2a / CR 707.2 / CR 708.2 / CR 613.1f: an Adventurer is a card with
+/// an Adventure face. On the battlefield that fact comes from the copiable
+/// printed card, so a copy keeps it, a face-down permanent loses it, and
+/// ability removal does not touch it.
+mod battlefield_adventurer {
+    use crate::support::{
+        game::{layer_fixture, pin_top, response_priority_setup},
+        inspect::permanent_of,
+        play::cast_clone_as,
+    };
+    use managym::state::{
+        ability::{Ability, EffectValue},
+        card::{
+            CardType, CardTypes, PrintedCharacteristics, StaticAbility, StaticContinuous,
+            StaticScope,
+        },
+        effect::Modification,
+        game_object::{PermanentId, PlayerId},
+        mana::ManaCost,
+        predicate::CardPredicate,
+    };
+
+    /// An enchantment giving +10/+10 to every battlefield permanent whose
+    /// card has an Adventure.
+    fn adventure_lord(s: &mut crate::support::game::Scenario, extra: Vec<Ability>) {
+        let definition = PrintedCharacteristics {
+            name: "Adventure lord".into(),
+            types: CardTypes::new([CardType::Enchantment]),
+            mana_cost: Some(ManaCost::parse("{1}")),
+            statics: vec![StaticAbility::Continuous(StaticContinuous {
+                scope: StaticScope::all(CardPredicate {
+                    has_adventure: true,
+                    ..Default::default()
+                }),
+                condition: None,
+                characteristic_defining: false,
+                modifications: vec![Modification::ModifyPt {
+                    power: EffectValue::Fixed(10),
+                    toughness: EffectValue::Fixed(10),
+                }],
+            })],
+            abilities: extra,
+            ..Default::default()
+        };
+        layer_fixture(s, "Gray Ogre", definition);
+    }
+
+    fn boosted(s: &crate::support::game::Scenario, id: PermanentId) -> bool {
+        s.game().characteristics(id).power >= 10
+    }
+
+    #[test]
+    fn copies_and_ability_removal_keep_it_but_face_down_loses_it() {
+        let mut s = response_priority_setup(&[
+            "Clone",
+            "Mosswood Dreadknight",
+            "Gray Ogre",
+            "Hill Giant",
+            "Shivan Dragon",
+        ]);
+        adventure_lord(&mut s, vec![]);
+        let knight = s.force_permanent_on_battlefield(0, "Mosswood Dreadknight");
+        let plain = s.force_permanent_on_battlefield(0, "Shivan Dragon");
+        s.allow_priority_floats();
+        assert!(boosted(&s, knight));
+        assert!(!boosted(&s, plain));
+
+        // CR 707.2: a copy of an Adventurer is an Adventurer.
+        let clone = cast_clone_as(&mut s, knight);
+        let copy = permanent_of(&s, clone).unwrap();
+        assert!(boosted(&s, copy));
+
+        // CR 613.1f: Layer 6 ability removal leaves the printed Adventure.
+        let remover = PrintedCharacteristics {
+            name: "Ability remover".into(),
+            types: CardTypes::new([CardType::Enchantment]),
+            mana_cost: Some(ManaCost::parse("{1}")),
+            statics: vec![StaticAbility::Continuous(StaticContinuous {
+                scope: StaticScope::all(CardPredicate::creature()),
+                condition: None,
+                characteristic_defining: false,
+                modifications: vec![Modification::LoseAllAbilities],
+            })],
+            ..Default::default()
+        };
+        layer_fixture(&mut s, "Hill Giant", remover);
+        assert!(boosted(&s, knight));
+
+        // CR 708.2: a face-down Adventurer has no characteristics but the
+        // face-down ones, including no Adventure.
+        let card = pin_top(&mut s, &["Mosswood Dreadknight"])[0];
+        let face_down = s.game_mut().manifest(card, PlayerId(0));
+        let manifested = s.game().lookup_current_permanent(face_down).unwrap();
+        assert!(s.game().state[face_down].is_face_down());
+        assert!(!boosted(&s, manifested));
+    }
+}
