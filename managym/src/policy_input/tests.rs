@@ -577,12 +577,79 @@ fn input_distinguishes_equal_price_warp_and_normal_casts() {
     }
 }
 
+// CR 406.3. A look permission survives independently of a play grant.
+fn check_private_exile(game: &Game, object: ObjectId, terms: Option<&Program>) {
+    let definition = game.state[object].definition_id.catalog_id().unwrap().0;
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        let visible = viewer == PlayerId(0);
+        let view = Observation::for_player(game, viewer);
+        let mut cards = view
+            .agent_cards
+            .iter()
+            .chain(&view.opponent_cards)
+            .filter(|card| card.zone == ZoneType::Exile);
+        if visible {
+            let card = cards.next().unwrap();
+            assert_eq!(card.name, game.state[object].name);
+            assert!(card.face_down);
+            assert_eq!(card.cast_permissions.len(), usize::from(terms.is_some()));
+            if let Some(expected) = terms {
+                assert_eq!(
+                    &grant_program(&card.cast_permissions[0], view.agent.id).unwrap(),
+                    expected
+                );
+            }
+        }
+        assert!(cards.next().is_none());
+        for frames in [false, true] {
+            let input = project_for_player(game, viewer, 64, frames)
+                .unwrap()
+                .admit()
+                .unwrap();
+            let mut exile = input.nodes.iter().enumerate().filter(|(_, node)|
+                matches!(&node.data, NodeData::Object(data) if data.zone == ZoneType::Exile as i32 + 1));
+            let (index, node) = exile.next().unwrap();
+            assert!(exile.next().is_none());
+            assert_eq!(node.definition, visible.then_some(definition));
+            assert!(
+                matches!(&node.data, NodeData::Object(data) if data.face_down == i32::from(visible))
+            );
+            let mut edges = answers(&input, "grantee");
+            if let Some(expected) = terms.filter(|_| visible) {
+                let edge = edges.next().unwrap();
+                assert_eq!(edge.source, index);
+                assert!(
+                    matches!(&input.nodes[edge.target].data, NodeData::Player(p) if p.is_viewer == 1)
+                );
+                let span = edge.span.as_ref().unwrap();
+                assert_eq!(&node.programs[span.text][span.start..span.end], expected);
+            } else {
+                assert!(node.programs.is_empty());
+            }
+            assert!(edges.next().is_none());
+            if !visible {
+                // The opponent's own deck pool can contain the same printing.
+                for other in &input.nodes {
+                    if other.definition == Some(definition) {
+                        assert!(
+                            matches!(&other.data, NodeData::Object(data) if data.zone == nodes::POOL_ZONE)
+                        );
+                    }
+                    if let Some(expected) = terms {
+                        assert!(!other.programs.contains(expected));
+                    }
+                }
+            }
+        }
+    }
+}
+
 #[test]
-fn foretold_card_and_grant_are_private_to_the_owner() {
+fn play_grant_foretold_card_and_grant_are_private_to_the_owner() {
     let mut game = priority_fixture(&["Sozin's Comet"]);
     let player = PlayerId(0);
     let comet = hand_card(&mut game, player, "Sozin's Comet");
-    let definition = game.state[comet].definition_id.catalog_id().unwrap().0;
+    let before = game.known_decklist(PlayerId(1)).unwrap();
     game.state
         .mana_pool_mut(player)
         .add(&Mana::parse("2"), None);
@@ -591,39 +658,103 @@ fn foretold_card_and_grant_are_private_to_the_owner() {
         &mut game,
         |action| matches!(action, Action::Foretell { object, .. } if *object == comet),
     );
-
-    let view = Observation::for_player(&game, player);
-    let grant = view
-        .agent_cards
+    let exiled = *game
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, player)
         .iter()
-        .flat_map(|c| &c.cast_permissions)
-        .find(|p| p.foretold)
+        .next()
         .unwrap();
-    let terms = grant_program(grant, view.agent.id).unwrap();
-    for card_frames in [false, true] {
-        let input = |viewer| {
-            project_for_player(&game, viewer, 64, card_frames)
-                .unwrap()
-                .admit()
-                .unwrap()
-        };
-        let owner = input(player);
-        assert!(owner
-            .nodes
-            .iter()
-            .any(|node| node.definition == Some(definition) && node.programs.contains(&terms)));
-        let opponent = input(PlayerId(1));
-        // Both decks contain a Comet. The opponent knows their own pool.
-        for node in &opponent.nodes {
-            if node.definition == Some(definition) {
-                assert!(
-                    matches!(&node.data, NodeData::Object(data) if data.zone == nodes::POOL_ZONE)
-                );
-            }
-            assert!(!node.programs.contains(&terms));
-        }
-        assert_eq!(answers(&opponent, "grantee").count(), 0);
-    }
+    let cost = game.state[exiled].foretell();
+    let terms = program(&(
+        true,
+        cost,
+        false,
+        false,
+        false,
+        Some(game.state.turn.turn_number),
+        false,
+        false,
+        false,
+        false,
+        true,
+    ))
+    .unwrap();
+    check_private_exile(&game, exiled, Some(&terms));
+    assert_eq!(
+        game.known_decklist(PlayerId(1)).unwrap().known_main,
+        before.known_main
+    );
+}
+
+#[test]
+fn play_grant_face_down_adventure_only_ends_when_its_source_leaves() {
+    use crate::{
+        flow::{cast_permission::FaceDownViewer, proposed_event::ZoneEntry},
+        state::permission::{PlayDuration, PlayFace, PlayTerms},
+    };
+    let owner = PlayerId(0);
+    let mut game = priority_fixture(&["Mosswood Dreadknight", "Hill Giant"]);
+    let source = game
+        .scenario_force_battlefield(owner, "Hill Giant", true)
+        .unwrap();
+    let source = game.permanent_object(source).unwrap();
+    let knight = hand_card(&mut game, owner, "Mosswood Dreadknight");
+    let before = game.known_decklist(PlayerId(1)).unwrap();
+    let appearance = game.latest_appearance(knight).unwrap();
+    let exiled = game
+        .move_object_with_entry(
+            appearance,
+            ZoneType::Exile,
+            ZoneEntry {
+                face_down: true,
+                ..Default::default()
+            },
+        )
+        .unwrap()
+        .arrival
+        .into_id();
+    game.let_look_at_face_down(exiled, FaceDownViewer::Player(owner), None);
+    // Construct a source-linked CR 716.3a permission independently of the death trigger.
+    let mut grant = PlayGrant::new(
+        exiled,
+        owner,
+        PlayDuration::WhileSourceOnBattlefield,
+        PlayTerms {
+            face: PlayFace::AdventureOnly,
+            ..Default::default()
+        },
+    );
+    grant.source = Some(source);
+    game.state.cast_permissions.grant(grant);
+    game.refresh_priority_actions(owner);
+    let base = (
+        true,
+        Some(ManaCost::parse("{1}{B}")),
+        false,
+        false,
+        false,
+        None::<u32>,
+        true,
+        false,
+        false,
+        false,
+        false,
+    );
+    let ext = PlayGrantExtension {
+        face_down: true,
+        adventure_only: true,
+        ..Default::default()
+    };
+    let terms = program(&(base, false, true, false, ext)).unwrap();
+    check_private_exile(&game, exiled, Some(&terms));
+    assert_eq!(
+        game.known_decklist(PlayerId(1)).unwrap().known_main,
+        before.known_main
+    );
+    game.move_object(source, ZoneType::Graveyard);
+    game.refresh_priority_actions(owner);
+    check_private_exile(&game, exiled, None);
 }
 
 #[test]
@@ -4691,6 +4822,109 @@ fn input_admits_a_devour_choice() {
     );
     for card_frames in [false, true] {
         admitted_input(&game, card_frames);
+    }
+}
+
+#[test]
+fn play_grant_program_preserves_positional_tails_and_appends_adventure_only() {
+    use crate::{agent::ability_description::condition_text, state::ability::Condition};
+
+    // The 0.4.x tuple is bare until the first later term is present.
+    let cost = ManaCost::parse("{1}{B}");
+    let grant = CastPermissionData {
+        cost: Some(cost.clone()),
+        this_turn: true,
+        own_turn_only: true,
+        after_turn: Some(3),
+        source_permanent_id: Some(9),
+        any_mana: true,
+        foretold: true,
+        ..serde_json::from_str(r#"{"player_id":0}"#).unwrap()
+    };
+    let condition = condition_text("permanent", &Condition::YourTurn);
+    let increase = ManaCost::parse("{2}");
+    for viewer in [0, 1] {
+        let base = (
+            viewer == 0,
+            Some(&cost),
+            true,
+            false,
+            true,
+            Some(3u32),
+            true,
+            false,
+            true,
+            false,
+            true,
+        );
+        let check = |data: &CastPermissionData, expected: Program| {
+            let actual = grant_program(data, viewer).unwrap();
+            assert_eq!(actual, expected);
+            admit_words(actual).unwrap();
+        };
+        check(&grant, program(&base).unwrap());
+        let mut data = grant.clone();
+        data.on_adventure = true;
+        check(&data, program(&(base, true)).unwrap());
+        data.on_adventure = false;
+        data.follows_source_controller = true;
+        check(&data, program(&(base, false, true)).unwrap());
+        data.follows_source_controller = false;
+        data.flashback = true;
+        check(&data, program(&(base, false, false, true)).unwrap());
+        data.flashback = false;
+
+        // Each named term must independently open the extension, keeping
+        // all three positional flags even when they are false.
+        macro_rules! extension {
+            ($key:ident, $value:expr, $expected:expr) => {{
+                let data = CastPermissionData {
+                    $key: $value,
+                    ..grant.clone()
+                };
+                let ext = PlayGrantExtension {
+                    $key: $expected,
+                    ..Default::default()
+                };
+                check(&data, program(&(base, false, false, false, ext)).unwrap());
+            }};
+            ($key:ident) => {
+                extension!($key, true, true)
+            };
+        }
+        extension!(any_color);
+        extension!(prepared);
+        extension!(face_down);
+        extension!(condition, Some(condition.clone()), Some(condition.as_str()));
+        extension!(play_lands);
+        extension!(pay_life);
+        extension!(put_lore_counter_on_source);
+        extension!(until_your_next_end_step);
+        extension!(one_of);
+        extension!(cost_increase, Some(increase.clone()), Some(&increase));
+        extension!(lands_enter_tapped);
+        extension!(warped);
+        extension!(plotted);
+        extension!(harmonize);
+
+        data.adventure_only = true;
+        let mut extension = PlayGrantExtension {
+            adventure_only: true,
+            ..Default::default()
+        };
+        check(
+            &data,
+            program(&(base, false, false, false, &extension)).unwrap(),
+        );
+        data.face_down = true;
+        data.cost_increase = Some(increase.clone());
+        extension.face_down = true;
+        extension.cost_increase = Some(&increase);
+        let expected = program(&(base, false, false, false, &extension)).unwrap();
+        let position = |name| expected.iter().position(|&w| w == field(name)).unwrap();
+        assert!(position("face_down") < position("cost_increase"));
+        assert!(position("cost_increase") < position("adventure_only"));
+        check(&data, expected);
     }
 }
 
