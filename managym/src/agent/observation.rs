@@ -2091,6 +2091,14 @@ impl Observation {
         let ids = sides
             .into_iter()
             .flat_map(|player| game.iter_battlefield_including_phased_out(player));
+        // Every attacker gets a row, even before any blockers are assigned.
+        // Blocked history can outlast the last blocker (CR 509.1h).
+        let has_blockers = game.state.combat.as_ref().is_some_and(|combat| {
+            combat
+                .attacker_to_blockers
+                .values()
+                .any(|ids| !ids.is_empty())
+        });
         for (perm_id, characteristics) in game.characteristics_many(ids) {
             let permanent = game.state.permanents[perm_id].as_ref().unwrap();
             let side = usize::from(permanent.controller != agent_player);
@@ -2100,6 +2108,7 @@ impl Observation {
                 permanent,
                 &characteristics,
                 viewer,
+                has_blockers,
             ));
         }
         rows
@@ -2143,6 +2152,7 @@ impl Observation {
         permanent: &Permanent,
         characteristics: &Characteristics,
         viewer: Option<PlayerId>,
+        has_blockers: bool,
     ) -> PermanentData {
         let face_down = game.state[permanent.object].is_face_down();
         let entry = Timestamp::entered_at(permanent.id);
@@ -2332,7 +2342,7 @@ impl Observation {
                     _ => None,
                 }
             }),
-            blocking: if permanent.attacking {
+            blocking: if !has_blockers || permanent.attacking {
                 None
             } else {
                 game.attacker_blocked_by(perm_id)
