@@ -1607,7 +1607,6 @@ fn input_projects_a_double_faced_permanent_under_a_temporary_token_copy() {
         spend_effect: None,
         amount: crate::state::ability::EffectValue::Fixed(2),
         chosen_color: false,
-        creature_purposes: vec![],
         restriction: None,
     };
     let mut frame = EffectFrame::new(

@@ -694,6 +694,21 @@ impl CardPredicate {
         self
     }
 
+    /// Capture the source's choice before evaluating without a source (CR 607.2d).
+    pub fn bind_chosen_subtype(&self, chosen: Option<&ValueChoice>) -> Option<Self> {
+        let ValueChoice::CreatureType(name) = chosen? else {
+            return None;
+        };
+        if self.source_relation != Some(SourceRelation::ChosenSubtype) || self.subtype.is_some() {
+            return None;
+        }
+        Some(Self {
+            source_relation: None,
+            subtype: Some(name.clone()),
+            ..self.clone()
+        })
+    }
+
     pub fn with_source(mut self, relation: SourceRelation) -> Self {
         self.source_relation = Some(relation);
         self
