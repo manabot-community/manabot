@@ -77,13 +77,14 @@ fn priority_fixture_with_decklists(names: &[&str], decklists: DecklistMode) -> G
     game
 }
 
-fn step_offer(game: &mut Game, matches: impl Fn(&Action) -> bool) {
+fn step_offer(game: &mut Game, matches: impl Fn(&Action) -> bool) -> usize {
     let actions = &game.action_space().unwrap().actions;
     let slot = actions
         .iter()
         .position(matches)
         .unwrap_or_else(|| panic!("expected offer in {actions:?}"));
     game.step(slot).unwrap();
+    slot
 }
 
 fn hand_card(game: &mut Game, player: PlayerId, name: &str) -> ObjectId {
@@ -5906,7 +5907,7 @@ fn input_project_for_player_matches_chooser_and_hides_opponent_hand() {
         .unwrap()
         .0;
     let gray_ogre = game.state[other_card].definition_id.catalog_id().unwrap().0;
-    let hand_defs = hand_definitions(&paused);
+    let hand_defs = zone_definitions(&paused, ZoneType::Hand);
     assert!(hand_defs.contains(&gray_ogre));
     assert!(!hand_defs.contains(&hill_giant));
     assert!(project_for_player(&game, PlayerId(99), 64, false).is_err());
@@ -7048,6 +7049,10 @@ fn response_fixture(names: &[&str]) -> Game {
     game
 }
 
+fn pass_priority(action: &Action) -> bool {
+    matches!(action, Action::PassPriority { .. })
+}
+
 fn cast_creature(game: &mut Game, card: ObjectId) -> ObjectId {
     let physical = game.state.card_id(card).unwrap();
     game.scenario_refresh_priority().unwrap();
@@ -7056,7 +7061,7 @@ fn cast_creature(game: &mut Game, card: ObjectId) -> ObjectId {
         |a| matches!(a, Action::CastSpell { object, .. } if *object == card),
     );
     for _ in 0..2 {
-        step_offer(game, |a| matches!(a, Action::PassPriority { .. }));
+        step_offer(game, pass_priority);
     }
     let source = game.state.object_of(physical);
     assert_eq!(
@@ -7080,26 +7085,20 @@ fn trigger_sources(game: &Game) -> Vec<ObjectId> {
 // Replay each native choice through the semantic offer at the same slot.
 fn replay_choice(game: &mut Game, replay: &mut Game, choose: impl Fn(&Action) -> bool) {
     use crate::{decision::Command, search_state::witness};
-    let actions = &game.action_space().unwrap().actions;
-    let slot = actions
-        .iter()
-        .position(choose)
-        .unwrap_or_else(|| panic!("{actions:?}"));
-    let frame = game.semantic_decision_frame().unwrap();
-    assert_eq!(frame.offers.len(), actions.len());
+    let frame = checked_frame(game);
+    let slot = step_offer(game, choose);
     let command = Command {
         command_id: format!("choice-{}", frame.revision),
         expected_revision: frame.revision,
         offer_id: frame.offers[slot].id.0,
         object_preconditions: vec![],
     };
-    game.step(slot).unwrap();
     game.take_observation_events();
     replay.execute_semantic_command(&command).unwrap();
     assert!(witness(game) == witness(replay), "offer {slot}");
 }
 
-fn check_views(game: &Game, check: impl Fn(&PolicyInput)) {
+fn checked_frame(game: &Game) -> crate::decision::DecisionFrame {
     let space = game.action_space().unwrap();
     let chooser = space.player.unwrap();
     let frame = game.semantic_decision_frame().unwrap();
@@ -7112,29 +7111,37 @@ fn check_views(game: &Game, check: impl Fn(&PolicyInput)) {
             assert_eq!(offer.label, label);
         }
     }
+    frame
+}
+
+fn check_views(game: &Game, check: impl Fn(&PolicyInput)) {
+    let frame = checked_frame(game);
+    let chooser = game.action_space().unwrap().player.unwrap();
     for card_frames in [false, true] {
         let input = admitted_input(game, card_frames);
         assert_eq!(input.viewer, chooser);
         assert!(offers(&input)
             .map(|edge| edge.offered.unwrap())
-            .eq(0..space.actions.len()));
-        check(&input);
+            .eq(0..frame.offers.len()));
         let other = project_for_player(game, game.next_player(chooser), usize::MAX, card_frames)
             .unwrap()
             .admit()
             .unwrap();
         assert_eq!(offers(&other).count(), 0);
         assert!(other.action_metadata.is_empty());
-        check(&other);
+        for view in [&input, &other] {
+            assert!(zone_definitions(view, ZoneType::Library).is_empty());
+            check(view);
+        }
     }
 }
 
-fn hand_definitions(input: &PolicyInput) -> Vec<u32> {
+fn zone_definitions(input: &PolicyInput, zone: ZoneType) -> Vec<u32> {
     input
         .nodes
         .iter()
         .filter_map(|node| match &node.data {
-            NodeData::Object(obj) if obj.zone == ZoneType::Hand as i32 + 1 => node.definition,
+            NodeData::Object(obj) if obj.zone == zone as i32 + 1 => node.definition,
             _ => None,
         })
         .collect()
@@ -7166,53 +7173,52 @@ fn crucible_eternal_witness_entry_targeting_suppression_and_policy_input() {
     let witness_card = hand_card(&mut root, owner, "Eternal Witness");
     let bolt = hand_card(&mut root, owner, "Lightning Bolt");
     let giant = hand_card(&mut root, opponent, "Hill Giant");
+    *root.state.mana_pool_mut(owner) = Mana::parse("1GG").into();
     let definition = |id: ObjectId| root.state[id].definition_id.catalog_id().unwrap().0;
     let private = [definition(bolt), definition(giant)];
+    let witness_def = Some(definition(witness_card));
     for suppressed in [true, false] {
         let mut game = root.clone();
         if suppressed {
             game.scenario_force_battlefield(opponent, "Hushwing Gryff", true)
                 .unwrap();
         }
-        *game.state.mana_pool_mut(owner) = Mana::parse("1GG").into();
         let source = cast_creature(&mut game, witness_card);
         let space = game.action_space().unwrap();
         assert_eq!(space.player, Some(owner));
         check_views(&game, |input| {
-            assert_eq!(hand_definitions(input), [private[input.viewer.0]]);
-            assert!(!input.nodes.iter().any(|n| {
-                n.definition.is_some()
-                    && matches!(&n.data, NodeData::Object(o) if o.zone == ZoneType::Library as i32 + 1)
-            }));
+            assert_eq!(
+                zone_definitions(input, ZoneType::Hand),
+                [private[input.viewer.0]]
+            );
             if suppressed {
                 assert!(!input
                     .nodes
                     .iter()
-                    .any(|n| matches!(n.data, NodeData::Effect(_))
-                        && n.definition == Some(definition(witness_card))));
-            } else if input.viewer == owner {
-                let holder = input.ask.holder;
-                assert_eq!(
-                    input.nodes[holder].definition,
-                    Some(definition(witness_card))
+                    .any(|n| matches!(n.data, NodeData::Effect(_)) && n.definition == witness_def));
+                return;
+            }
+            if input.viewer != owner {
+                return;
+            }
+            let holder = input.ask.holder;
+            assert_eq!(input.nodes[holder].definition, witness_def);
+            assert!(input.edges.iter().any(|e| e.source == holder
+                && e.kind == EdgeKind::Source.word()
+                && input.nodes[e.target].definition == witness_def));
+            for (edge, action) in offers(input).zip(&space.actions) {
+                let Action::ChooseTarget {
+                    target: Target::GraveyardCard(id),
+                    ..
+                } = action
+                else {
+                    panic!("expected graveyard target")
+                };
+                let node = &input.nodes[edge.target];
+                assert_eq!(node.definition, Some(definition(*id)));
+                assert!(
+                    matches!(&node.data, NodeData::Object(o) if o.zone == ZoneType::Graveyard as i32 + 1 && o.viewer_owns == 1)
                 );
-                assert!(input.edges.iter().any(|e| e.source == holder
-                    && e.kind == EdgeKind::Source.word()
-                    && input.nodes[e.target].definition == Some(definition(witness_card))));
-                for edge in offers(input) {
-                    let Action::ChooseTarget {
-                        target: Target::GraveyardCard(id),
-                        ..
-                    } = space.actions[edge.offered.unwrap()]
-                    else {
-                        panic!("expected graveyard target")
-                    };
-                    let node = &input.nodes[edge.target];
-                    assert_eq!(node.definition, Some(definition(id)));
-                    assert!(
-                        matches!(&node.data, NodeData::Object(o) if o.zone == ZoneType::Graveyard as i32 + 1 && o.viewer_owns == 1)
-                    );
-                }
             }
         });
         // CR 603.2g suppresses entry, but the death still triggers (603.10a).
@@ -7235,7 +7241,7 @@ fn crucible_eternal_witness_entry_targeting_suppression_and_policy_input() {
                 |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == permanent),
             );
             for _ in 0..4 {
-                step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+                step_offer(&mut game, pass_priority);
             }
             assert_eq!(
                 trigger_sources(&game),
@@ -7256,9 +7262,7 @@ fn crucible_eternal_witness_entry_targeting_suppression_and_policy_input() {
             );
             assert_eq!(trigger_sources(&branch), [source]);
             for _ in 0..2 {
-                replay_choice(&mut branch, &mut replay, |a| {
-                    matches!(a, Action::PassPriority { .. })
-                });
+                replay_choice(&mut branch, &mut replay, pass_priority);
             }
             replay_choice(
                 &mut branch,
@@ -7288,7 +7292,7 @@ fn crucible_eternal_witness_entry_targeting_suppression_and_policy_input() {
             check_views(&branch, |input| {
                 let mut expected = vec![private[input.viewer.0]];
                 expected.extend(returned);
-                let mut hand = hand_definitions(input);
+                let mut hand = zone_definitions(input, ZoneType::Hand);
                 hand.sort();
                 expected.sort();
                 assert_eq!(hand, expected);
@@ -7381,7 +7385,7 @@ fn crucible_siege_rhino_delney_threshold_doorkeeper_thrull_and_policy_input() {
             assert!(obs.opponent.known_hand.is_empty());
         }
         check_views(&game, |input| {
-            assert!(hand_definitions(input)
+            assert!(zone_definitions(input, ZoneType::Hand)
                 .into_iter()
                 .eq((input.viewer == opponent).then_some(consign_def)));
             let mut depths = Vec::new();
@@ -7408,68 +7412,56 @@ fn crucible_siege_rhino_delney_threshold_doorkeeper_thrull_and_policy_input() {
         if count == 0 {
             continue;
         }
-        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+        step_offer(&mut game, pass_priority);
         assert_eq!(game.action_space().unwrap().player, Some(opponent));
-        let mut passed = game.clone();
-        let mut replay = game.clone();
-        let pass = |a: &Action| matches!(a, Action::PassPriority { .. });
+        let (mut passed, mut replay) = (game.clone(), game.clone());
         for _ in 0..2 * count - 1 {
-            replay_choice(&mut passed, &mut replay, pass);
+            replay_choice(&mut passed, &mut replay, pass_priority);
         }
         assert!(passed.state.stack_objects.is_empty());
         assert_eq!(life(&passed), if count == 2 { (26, 14) } else { (23, 17) });
-        if count == 2 {
-            let mut countered = game.clone();
-            let mut replay = game.clone();
-            replay_choice(
-                &mut countered,
-                &mut replay,
-                |a| matches!(a, Action::CastSpell { object, .. } if *object == consign),
-            );
-            replay_choice(&mut countered, &mut replay, |a| {
-                matches!(a, Action::ChooseMode { mode: 0, .. })
-            });
-            let targets: Vec<_> = game
-                .state
-                .stack_objects
-                .iter()
-                .rev()
-                .map(|s| Target::StackAbility(s.id()))
-                .collect();
-            let space = countered.action_space().unwrap();
-            assert_eq!(space.actions.len(), 2);
-            // CR 601.2a, 601.2c. Consign is already above both triggers.
-            assert_eq!(countered.state.stack_objects.len(), 3);
-            check_views(&countered, |input| {
-                if input.viewer == opponent {
-                    assert_eq!(input.nodes[input.ask.holder].definition, Some(consign_def));
-                }
-                for edge in offers(input) {
-                    let slot = edge.offered.unwrap();
-                    assert_eq!(
-                        space.actions[slot],
-                        Action::ChooseTarget {
-                            player: opponent,
-                            target: targets[slot]
-                        }
-                    );
-                    let NodeData::Effect(effect) = &input.nodes[edge.target].data else {
-                        panic!("expected a stacked trigger");
-                    };
-                    assert_eq!(effect.stack_depth, slot as i32 + 2);
-                }
-            });
-            replay_choice(
-                &mut countered,
-                &mut replay,
-                |a| matches!(a, Action::ChooseTarget { target, .. } if *target == targets[1]),
-            );
-            for _ in 0..4 {
-                replay_choice(&mut countered, &mut replay, pass);
-            }
-            assert!(countered.state.stack_objects.is_empty());
-            assert_eq!(life(&countered), (23, 17));
-            assert!(witness(&passed) != witness(&countered));
+        if count != 2 {
+            continue;
         }
+        let mut countered = game;
+        let mut replay = countered.clone();
+        let stack = &countered.state.stack_objects;
+        let targets = [1, 0].map(|i| Action::ChooseTarget {
+            player: opponent,
+            target: Target::StackAbility(stack[i].id()),
+        });
+        replay_choice(
+            &mut countered,
+            &mut replay,
+            |a| matches!(a, Action::CastSpell { object, .. } if *object == consign),
+        );
+        replay_choice(&mut countered, &mut replay, |a| {
+            matches!(a, Action::ChooseMode { mode: 0, .. })
+        });
+        assert_eq!(
+            countered.action_space().unwrap().actions.as_slice(),
+            targets
+        );
+        // CR 601.2a, 601.2c. Consign is already above both triggers.
+        assert_eq!(countered.state.stack_objects.len(), 3);
+        check_views(&countered, |input| {
+            if input.viewer == opponent {
+                assert_eq!(input.nodes[input.ask.holder].definition, Some(consign_def));
+            }
+            for edge in offers(input) {
+                let slot = edge.offered.unwrap();
+                let NodeData::Effect(effect) = &input.nodes[edge.target].data else {
+                    panic!("expected a stacked trigger");
+                };
+                assert_eq!(effect.stack_depth, slot as i32 + 2);
+            }
+        });
+        replay_choice(&mut countered, &mut replay, |a| a == &targets[1]);
+        for _ in 0..4 {
+            replay_choice(&mut countered, &mut replay, pass_priority);
+        }
+        assert!(countered.state.stack_objects.is_empty());
+        assert_eq!(life(&countered), (23, 17));
+        assert!(witness(&passed) != witness(&countered));
     }
 }
