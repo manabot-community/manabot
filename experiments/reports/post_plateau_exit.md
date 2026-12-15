@@ -38,6 +38,8 @@ All confidence intervals use 10,000 whole-deal bootstrap replicates (4 crossed l
 | **Paired Δ vs. `0h` anchor (6h)** | **+4.14 pp** `[+2.03, +6.25]` | −0.78 pp `[−3.05, +1.56]` | +0.16 pp `[−2.03, +2.42]` |
 | **Paired Δ vs. `pure-rl` (6h)** | — | **−4.92 pp** `[−7.27, −2.58]` | **−3.98 pp** `[−6.17, −1.72]` |
 
+The identical `1h` cells for the two ExIt arms are a coincidence, not a copy: different checkpoints (`1:1` update 21, `1:4` update 46 on both seeds) happened to score the same 188/256 and 183/256 per seed.
+
 ### 2.3 Direct Paired Head-to-Head (`2h`, `4h`, `6h` and `6h` vs. `0h` Anchor)
 
 Both seeds agree in sign on every ExIt vs. `pure-rl` matchup at every hour (`128` paired deals / `512` games pooled at `2h`/`4h`; `320` paired deals / `1,280` games pooled at `6h`):
@@ -118,6 +120,8 @@ Parent-continuation split-half GapMSE across all six `6h` endpoints (plus candid
 ## 4. Recommendation & Revisit Triggers
 
 **Keep exact-quota `pure-rl` as the standing Scene training loop; do not replace it with synchronous online `exit-hybrid` (`1:1` or `1:4`).** On `w256l12-p6@u1500-ema`, pure RL still has substantial headroom at `lr=3.0e-5` (`75.31% → 79.45%` vs. `native-v4`, `56.88%` H2H over `u1500-ema` in 6h for `~$1.42`/run on Colab G4), while synchronous ExIt spent 83–95% of its compute on 1-turn open-deck rollouts and finished flat with the starting checkpoint. Keep `flat_mirror` search as an **inference-time** strength multiplier (`+10.9 pp` H2H over raw `u1500-ema` at `25 ms` mean decision time on M4 Max MLX).
+
+**Deferred win:** the `6h` `pure-rl` EMA checkpoints (`s91001` update 3,546: 79.38% vs. `native-v4`, 57.19% H2H over `u1500-ema`; `s91002` update 3,556: 79.53%, 56.56%) are now our strongest Scene policies and should replace `w256l12-p6.2026-12-10@u1500-ema` as the hosted default once published to `policies.manabot.gg`. Continuing the run beyond 6h at flat `3.0e-5` is the cheapest next strength gain (~`$1.42` per 6h seat on Colab G4), and the curve had not flattened.
 
 - **Revisit online ExIt only if** (1) pure-RL continuation genuinely flattens on a much stronger checkpoint (e.g. after `u5000+` / `>200M` decisions where 6h pure RL gains `< 1 pp` H2H over its anchor), **and** (2) search distillation either runs asynchronously on spare workers / offline replay buffers without starving RL experience volume, **or** fixes the `turn_horizon=1` / open-deck teacher mismatch (verified by zero `1h` dip and no Main 2 cast-rate spike when distilling onto a frozen anchor).
 

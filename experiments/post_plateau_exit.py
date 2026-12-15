@@ -1018,6 +1018,18 @@ def report() -> Report:
         score=Score(
             table="plays", value="score", unit="games", reference=0.5, range=(0, 1)
         ),
+        lead=Curve(
+            title="Held-out TLA vs native-v4 (0h-6h active time)",
+            caption=(
+                "Pure-RL continuation kept climbing from the u1500-ema anchor "
+                "(75.3% to 79.5%); both ExIt hybrid cadences dipped in hours 1-4 "
+                "and ended back at the anchor."
+            ),
+            matches=tuple(
+                Matches(tag=f"ppe-{h}h-native") for h in range(ACTIVE_HOURS + 1)
+            ),
+            opponent="heuristic",
+        ),
         evals=(
             Curve(
                 title="Held-out TLA vs native-v4 (1h-6h active time)",
