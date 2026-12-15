@@ -15,6 +15,7 @@ use managym::{
         card::{Keyword, Keywords},
         effect::{Affected, CopyException, EffectDuration, MaxHandSize, Modification},
         game_object::{PermanentId, PlayerId},
+        permanent::CounterKind,
         zone::ZoneType,
     },
 };
@@ -183,6 +184,7 @@ fn cr_613_7c_entry_keyword_counter_keeps_its_timestamp_on_attach() {
     equip_hammer(&mut s, hammer, ogre);
     assert_eq!(s.game().characteristics(ogre).pt(), (12, 12));
     check_renewal(&s, hammer);
+    assert!(!keywords(&s, hammer).has(Keyword::Trample));
 }
 
 #[test]
@@ -225,7 +227,7 @@ fn check_renewal(s: &Scenario, id: PermanentId) {
     let host = permanent(s, id);
     assert!(host.timestamp.0 > host.id.0);
     assert!(host.keyword_counter_timestamps.is_empty());
-    assert!(!keywords(s, id).has(Keyword::Trample));
+    let effective = keywords(s, id);
     for viewer in [PlayerId(0), PlayerId(1)] {
         let obs = Observation::for_player(s.game(), viewer);
         let decoded: Observation = serde_json::from_str(&obs.to_json()).unwrap();
@@ -233,7 +235,7 @@ fn check_renewal(s: &Scenario, id: PermanentId) {
             let p = visible_permanent(s.game(), view, id);
             assert_eq!(p.timestamp, Some(host.timestamp.0 as i32));
             assert!(p.keyword_counter_timestamps.is_empty());
-            assert!(!p.keywords.has(Keyword::Trample));
+            assert_eq!(p.keywords.0, effective);
             assert_eq!(
                 p.copy.is_some(),
                 s.game().state[host.object].copy().is_some()
@@ -246,13 +248,17 @@ fn check_renewal(s: &Scenario, id: PermanentId) {
     }
 }
 
-fn suppress_entry_trample(s: &mut Scenario, id: PermanentId) {
-    use managym::state::permanent::CounterKind;
+// Direct placement models entry. GameState::change_counters timestamps later placements.
+fn entry_counter(s: &mut Scenario, id: PermanentId, kind: CounterKind) {
     s.game_mut().state.permanents[id]
         .as_mut()
         .unwrap()
         .counters
-        .change(CounterKind::Trample, 1);
+        .change(kind, 1);
+}
+
+fn suppress_entry_trample(s: &mut Scenario, id: PermanentId) {
+    entry_counter(s, id, CounterKind::Trample);
     assert!(keywords(s, id).has(Keyword::Trample));
     indefinitely(
         s,
@@ -310,6 +316,7 @@ fn cr_613_7f_face_up_moves_granted_statics_past_an_intervening_loss() {
         |a| matches!(a, Action::TurnFaceUp { object: target, .. } if *target == object),
     );
     check_renewal(&s, id);
+    assert!(!keywords(&s, id).has(Keyword::Trample));
     assert_eq!(keywords(&s, bear), Keywords::of(&[Keyword::Flying]));
 }
 
@@ -317,10 +324,7 @@ fn cr_613_7f_face_up_moves_granted_statics_past_an_intervening_loss() {
 #[test]
 fn cr_613_7g_transform_preserves_entry_copy_exceptions_and_counter_order() {
     use crate::support::play::{cast, choose_mode, settle};
-    use managym::{
-        flow::zones::TransformCause,
-        state::{game_object::Target, permanent::CounterKind},
-    };
+    use managym::{flow::zones::TransformCause, state::game_object::Target};
 
     let mut s = five_color_setup(&["Ember Island Production", "Cecil, Dark Knight"]);
     let cecil = s.force_permanent_on_battlefield(0, "Cecil, Dark Knight");
@@ -342,6 +346,7 @@ fn cr_613_7g_transform_preserves_entry_copy_exceptions_and_counter_order() {
     );
     assert!(s.game().state[card_of(&s, token)].copy().is_some());
     check_renewal(&s, token);
+    assert!(!keywords(&s, token).has(Keyword::Trample));
     s.game_mut()
         .state
         .change_counters(token, CounterKind::Trample, 1);
@@ -358,11 +363,7 @@ fn cr_613_7g_only_a_completed_day_night_transform_renews_the_timestamp() {
     let first = s.force_permanent_on_battlefield(0, "Fearful Villager");
     let twin = s.force_permanent_on_battlefield(0, "Fearful Villager");
     for id in [first, twin] {
-        s.game_mut().state.permanents[id]
-            .as_mut()
-            .unwrap()
-            .counters
-            .change(managym::state::permanent::CounterKind::Flying, 1);
+        entry_counter(&mut s, id, CounterKind::Flying);
     }
     s.game_mut()
         .transform_permanent(first, TransformCause::Instruction);
