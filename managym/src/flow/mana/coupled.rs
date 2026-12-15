@@ -532,7 +532,7 @@ fn upfront_mutates(
             || activation.source_departure.is_some()
                 && game.supplies_payment_rules(source.object, &game.layer_view(*permanent)),
         read_source: activation.source_departure.is_some()
-            && game.with_layer_board(|board| game.mana_output_reads(board, *player, *permanent)),
+            && game.with_layer_board(|board| game.mana_departure_reads(board, *player, *permanent)),
         ..Default::default()
     };
     profile.activation_mutates(facts, help)
