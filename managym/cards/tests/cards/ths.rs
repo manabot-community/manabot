@@ -569,29 +569,104 @@ fn purphoros_entering_as_a_creature_triggers_another_purphoros() {
     }
 }
 
-/// 2020-01-24: devotion as the God enters decides whether replacement effects
-/// for entering creatures apply to it (Authority of the Consuls).
+/// CR 614.12: Authority checks devotion before the God contributes its own
+/// symbol. Its life-gain trigger sees the creature after arrival (CR 603.6a).
 #[test]
-#[ignore = "024b90: devotion ignores the entering God in the prospective entry view"]
 fn purphoros_enters_tapped_only_when_devotion_makes_it_a_creature() {
     use crate::support::inspect::tapped;
-    for (extra, expect_tapped) in [
-        ("Redcap Gutter-Dweller", true),
-        ("Monastery Swiftspear", false),
-    ] {
+    for devotion in 3..=5 {
         let mut s = five_color_setup(&[
             "Purphoros, God of the Forge",
             "Wall of Stone",
-            "Redcap Gutter-Dweller",
             "Monastery Swiftspear",
             "Authority of the Consuls",
         ]);
         s.force_permanent_on_battlefield(1, "Authority of the Consuls");
         s.force_permanent_on_battlefield(0, "Wall of Stone");
-        s.force_permanent_on_battlefield(0, extra);
+        for _ in 2..devotion {
+            s.force_permanent_on_battlefield(0, "Monastery Swiftspear");
+        }
         cast(&mut s, "Purphoros, God of the Forge");
         settle(&mut s);
         let god = s.battlefield_permanents_named(0, "Purphoros, God of the Forge")[0];
-        assert_eq!(tapped(&s, god), expect_tapped, "{extra}");
+        assert_eq!(tapped(&s, god), devotion >= 5, "{devotion}");
+        assert_eq!(purphoros_is_creature(&s, god), devotion >= 4, "{devotion}");
+        assert_eq!(s.life(1), if devotion >= 4 { 21 } else { 20 }, "{devotion}");
     }
+}
+
+/// CR 508.4: Chorale returns the opponent's God under our control. Only a
+/// creature on arrival chooses between the defending player and their walker.
+#[test]
+fn purphoros_counts_itself_when_entering_attacking() {
+    use crate::support::{
+        game::{clear_summoning_sickness, plant_in_graveyard},
+        play::{attack_with, pass_until, resolve_top, spend_colorless},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    for attacking in [false, true] {
+        let mut s = five_color_setup(&[
+            "Chorale of the Void",
+            "Gray Ogre",
+            "Wall of Stone",
+            "Monastery Swiftspear",
+            "Purphoros, God of the Forge",
+            "Ajani, Caller of the Pride",
+            "Authority of the Consuls",
+        ]);
+        let host = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, host);
+        s.force_permanent_on_battlefield(0, "Wall of Stone");
+        if attacking {
+            s.force_permanent_on_battlefield(0, "Monastery Swiftspear");
+        }
+        s.force_permanent_on_battlefield(1, "Authority of the Consuls");
+        let walker = s.force_permanent_on_battlefield(1, "Ajani, Caller of the Pride");
+        set_counters(&mut s, walker, CounterKind::Loyalty, 4);
+        let card = plant_in_graveyard(&mut s, 1, "Purphoros, God of the Forge");
+        cast(&mut s, "Chorale of the Void");
+        spend_colorless(&mut s);
+        assert!(s.choose_target(Target::Permanent(host)));
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, host);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::GraveyardCard(card)));
+        resolve_top(&mut s);
+        if attacking {
+            assert_eq!(
+                offered_targets(&s),
+                [Target::Player(PlayerId(1)), Target::Permanent(walker)]
+            );
+            assert!(s.choose_target(Target::Permanent(walker)));
+        } else {
+            assert!(offered_targets(&s).is_empty());
+        }
+        settle(&mut s);
+        let god = s.battlefield_permanents_named(0, "Purphoros, God of the Forge")[0];
+        assert_eq!(
+            s.game().state.permanents[god].as_ref().unwrap().attacking,
+            attacking
+        );
+        assert_eq!(s.life(1), if attacking { 21 } else { 20 });
+    }
+}
+
+#[test]
+fn purphoros_tracks_devotion_when_control_changes() {
+    let mut s = five_color_setup(&[
+        "Purphoros, God of the Forge",
+        "Wall of Stone",
+        "Monastery Swiftspear",
+    ]);
+    let god = s.force_permanent_on_battlefield(0, "Purphoros, God of the Forge");
+    s.force_permanent_on_battlefield(0, "Wall of Stone");
+    let theirs = s.force_permanent_on_battlefield(1, "Monastery Swiftspear");
+    crate::support::play::enter_and_settle(&mut s, "Monastery Swiftspear");
+    assert!(!purphoros_is_creature(&s, god));
+    until_end_of_turn(&mut s, theirs, Modification::Control);
+    assert!(purphoros_is_creature(&s, god));
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!purphoros_is_creature(&s, god));
 }

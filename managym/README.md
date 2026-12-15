@@ -1821,6 +1821,9 @@ With seven Phoenix Fleet Airships already in play, the eighth enters untapped
 under an opponent's Authority of the Consuls. It is a creature on arrival,
 so Authority gains its controller one life. A copy put onto the battlefield
 attacking by Krothuss uses that arrival type to choose its defender.
+With four red devotion, Purphoros, God of the Forge likewise enters untapped
+under Authority (CR 614.12). Its own `{R}` brings devotion to five on arrival,
+so it triggers Authority and can enter attacking (CR 508.4).
 
 Mana activation sacrifice effects retain their output and parent payment there
 after upfront mana, tap and life costs commit. Returning from a linked-entry

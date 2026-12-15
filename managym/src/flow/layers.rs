@@ -717,6 +717,15 @@ pub(super) trait LayerInput: Copy {
         })
     }
 
+    fn mana_cost(&self, id: PermanentId) -> Option<&ManaCost> {
+        if let Some(entry) = self.entry(id) {
+            return entry.record.mana_cost.as_ref();
+        }
+        let game = self.game();
+        let object = game.live_permanent(id).object;
+        game.copiable_printed(object).mana_cost.as_ref()
+    }
+
     fn mana_value(&self, id: PermanentId) -> i32 {
         self.entry(id).map_or_else(
             || self.game().permanent_mana_value(id),
@@ -733,6 +742,20 @@ pub(super) trait LayerInput: Copy {
             .attached_object()
             .and_then(|object| self.game().lookup_current_permanent(object).ok())
     }
+}
+
+/// CR 700.5, 707.2, 708.2: count symbols in copiable mana costs. The caller
+/// selects phased-in permanents controlled by the player at this moment.
+pub(super) fn devotion(
+    input: impl LayerInput,
+    permanents: impl Iterator<Item = PermanentId>,
+    colors: &Colors,
+) -> i32 {
+    permanents
+        .filter(|&id| !input.record(id).is_face_down())
+        .filter_map(|id| input.mana_cost(id))
+        .map(|cost| cost.symbols_of(colors) as i32)
+        .sum()
 }
 
 impl LayerInput for &Game {
@@ -1232,9 +1255,7 @@ impl ReadSet {
                 self.state.history.include(HistoryReads::ATTACKS);
                 self.predicate(predicate);
             }
-            EffectValue::Devotion { .. } => {
-                self.zone(ZoneType::Battlefield);
-            }
+            EffectValue::Devotion { .. } => self.fields |= CONTROL,
             EffectValue::Player { quantity, .. } => match quantity {
                 PlayerQuantity::CardsInHand => self.state.hand = true,
                 PlayerQuantity::LifeTotal => self.state.life = true,
@@ -3372,6 +3393,10 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
 
     fn players(&self, who: &PlayerSelector) -> Option<impl Iterator<Item = PlayerId>> {
         self.game().players_for_selector(who, self.controller, None)
+    }
+
+    fn devotion(&self, player: PlayerId, colors: &Colors) -> i32 {
+        devotion(self.eval.input, self.eval.controlled(player), colors)
     }
 
     fn player_quantity(&self, player: PlayerId, quantity: PlayerQuantity) -> i32 {
@@ -6001,4 +6026,131 @@ fn stack_spell_count_invalidates_the_layer_board() {
     assert_eq!(game.characteristics(ogre).pt(), (2, 2));
     game.push_to_stack(spell);
     assert_eq!(game.characteristics(ogre).pt(), (3, 2));
+}
+
+#[cfg(test)]
+mod devotion_tests {
+    use super::*;
+    use crate::state::player::PlayerConfig;
+
+    const GOD: &str = "Purphoros, God of the Forge";
+    const RED: &str = "Monastery Swiftspear";
+    const US: PlayerId = PlayerId(0);
+    const THEM: PlayerId = PlayerId(1);
+
+    fn four_red_devotion() -> (Game, PermanentId) {
+        let deck = BTreeMap::from([(GOD.into(), 4), (RED.into(), 8), ("Island".into(), 28)]);
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("p0", deck.clone()),
+                PlayerConfig::new("p1", deck),
+            ],
+            622,
+            true,
+        );
+        game.keep_opening_hands();
+        let god = game.scenario_force_battlefield(US, GOD, true).unwrap();
+        for _ in 0..3 {
+            game.scenario_force_battlefield(US, RED, true).unwrap();
+        }
+        (game, god)
+    }
+
+    #[test]
+    fn devotion_sees_unrelated_entrant_only_on_arrival() {
+        let (mut game, god) = four_red_devotion();
+        game.scenario_clear_hand(THEM);
+        let red = game
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, THEM)
+            .iter()
+            .copied()
+            .find(|&id| game.state[id].name == RED)
+            .unwrap();
+        let copy = game.prepare_token_copy(&game.copiable_values(red), US, &[]);
+        let token = game.prepare_token("token.goblin_1_1_r", US, None).unwrap();
+        for (id, from, face, controller, contributes) in [
+            (red, Some(ZoneType::Library), EntryFace::Front, US, true),
+            (red, Some(ZoneType::Library), EntryFace::Front, THEM, false),
+            (red, Some(ZoneType::Library), EntryFace::FaceDown, US, false),
+            (token, None, EntryFace::Front, US, false),
+            (copy, None, EntryFace::Front, US, true),
+        ] {
+            let terms = ZoneEntry {
+                controller: Some(controller),
+                face,
+                ..Default::default()
+            };
+            let entry = EnteringPermanent::new(&game, id, from, &terms).unwrap();
+            let is_creature = |moment| {
+                evaluate_board(
+                    EntryLayers {
+                        game: &game,
+                        permanent: &entry,
+                        moment,
+                    },
+                    None,
+                    |mut board| board.take_slot(god.0).unwrap().view.is_creature(),
+                )
+            };
+            assert!(!is_creature(EntryMoment::Replacement));
+            assert_eq!(
+                is_creature(EntryMoment::Arrival),
+                contributes,
+                "{id:?} {face:?} {controller:?}"
+            );
+        }
+    }
+
+    // A Control modification itself reads CONTROL, so a layer 2 control
+    // test alone cannot detect a missing dependency in the value reader.
+    #[test]
+    fn devotion_depends_on_control() {
+        let mut reads = ReadSet::default();
+        reads.value(&EffectValue::Devotion {
+            who: PlayerSelector::You,
+            colors: Colors::from([Color::Red]),
+        });
+        assert_ne!(reads.fields & CONTROL, 0);
+    }
+
+    #[test]
+    fn devotion_reads_same_pass_layer_two_control_changes() {
+        for gaining in [true, false] {
+            let (mut game, god) = four_red_devotion();
+            let source = game.live_permanent(god).object;
+            // An earlier layer 2 effect depends on the later theft (CR 613.8).
+            // The printed layer 4 ability reads the same devotion in this pass.
+            game.state[source].statics.push(StaticAbility::continuous(
+                StaticScope::Matching {
+                    whose: Whose::default(),
+                    predicate: Box::new(CardPredicate {
+                        named: Some("Island".into()),
+                        ..Default::default()
+                    }),
+                    another: false,
+                },
+                Some(Condition::at_least(
+                    EffectValue::Devotion {
+                        who: PlayerSelector::You,
+                        colors: Colors::from([Color::Red]),
+                    },
+                    5,
+                )),
+                vec![Modification::Control],
+            ));
+            let island = game
+                .scenario_force_battlefield(THEM, "Island", true)
+                .unwrap();
+            let (from, to) = if gaining { (THEM, US) } else { (US, THEM) };
+            let red = game.scenario_force_battlefield(from, RED, true).unwrap();
+            game.push_object_effect(game.live_permanent(red).object, to, Modification::Control);
+            evaluate_board(&game, None, |mut board| {
+                assert_eq!(board.take_slot(red.0).unwrap().controller, to);
+                assert_eq!(board.take_slot(god.0).unwrap().view.is_creature(), gaining);
+                assert_eq!(board.take_slot(island.0).unwrap().controller, to);
+            });
+        }
+    }
 }
