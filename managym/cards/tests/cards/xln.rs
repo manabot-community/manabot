@@ -901,3 +901,100 @@ fn hostage_taker_exiled_token_ceases_and_the_taker_cannot_target_itself() {
     assert!(s.game().state.permanents[token].is_none());
     assert!(s.battlefield_permanents_named(0, "Food Token").is_empty());
 }
+
+/// If Hostage Taker leaves before its enters trigger resolves, the target
+/// is not exiled (CR 603.10a does not apply; the card is simply not exiled).
+#[test]
+fn hostage_taker_leaving_before_its_trigger_resolves_exiles_nothing() {
+    use crate::support::game::five_color_setup;
+    use crate::support::inspect::{card_of, now, zone_of};
+    use crate::support::play::{bolt, cast, pay_rest, resolve_top, settle};
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Hostage Taker", "Gray Ogre", "Lightning Bolt"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    cast(&mut s, "Hostage Taker");
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    let taker = crate::support::inspect::permanent_named(&s, "Hostage Taker");
+    bolt(&mut s, taker);
+    settle(&mut s);
+    assert_eq!(
+        zone_of(&s, now(&s, ogre_card)),
+        Some(ZoneType::Battlefield),
+        "the target stays because the Taker left first"
+    );
+}
+
+/// Once its controller begins to cast the exiled card it is a new object:
+/// they control the spell and permanent even after the Taker leaves.
+#[test]
+fn hostage_taker_cast_card_stays_under_its_casters_control_after_the_taker_leaves() {
+    use crate::support::game::five_color_setup;
+    use crate::support::inspect::{card_of, now, permanent_of, zone_of};
+    use crate::support::play::{bolt, cast, cast_card, pay_rest, resolve_top, settle};
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+
+    let mut s = five_color_setup(&["Hostage Taker", "Gray Ogre", "Lightning Bolt"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    cast(&mut s, "Hostage Taker");
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let exiled = now(&s, ogre_card);
+    assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+    cast_card(&mut s, exiled);
+    pay_rest(&mut s);
+    assert_eq!(zone_of(&s, now(&s, ogre_card)), Some(ZoneType::Stack));
+    let taker = crate::support::inspect::permanent_named(&s, "Hostage Taker");
+    s.set_player_mana_pool(0, "R");
+    bolt(&mut s, taker);
+    settle(&mut s);
+    let cast_ogre = permanent_of(&s, now(&s, ogre_card)).expect("the cast creature entered");
+    assert_eq!(
+        s.game().state.permanents[cast_ogre]
+            .as_ref()
+            .unwrap()
+            .controller,
+        PlayerId(0)
+    );
+}
+
+/// An Aura on the exiled permanent goes to its owner's graveyard and its
+/// counters cease to exist; the card returns as a new object.
+#[test]
+fn hostage_taker_exile_removes_auras_and_counters_from_the_returning_card() {
+    use crate::support::game::{five_color_setup, set_counters};
+    use crate::support::inspect::{card_of, counters_of, now, permanent_of, zone_of};
+    use crate::support::play::{bolt, cast, pay_rest, resolve_top, settle};
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Hostage Taker", "Gray Ogre", "Pacifism", "Lightning Bolt"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    let pacifism = cast(&mut s, "Pacifism");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 2);
+    assert_eq!(zone_of(&s, now(&s, pacifism)), Some(ZoneType::Battlefield));
+    cast(&mut s, "Hostage Taker");
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, pacifism)), Some(ZoneType::Graveyard));
+    let taker = crate::support::inspect::permanent_named(&s, "Hostage Taker");
+    bolt(&mut s, taker);
+    settle(&mut s);
+    let back = permanent_of(&s, now(&s, ogre_card)).expect("the creature returned");
+    assert_eq!(counters_of(&s, back, CounterKind::PlusOnePlusOne), 0);
+    assert_eq!(zone_of(&s, now(&s, pacifism)), Some(ZoneType::Graveyard));
+}

@@ -1604,7 +1604,10 @@ fn attack_and_block(
         })
     };
     let offered = others.iter().map(|&who| offers(s, who)).collect();
-    assert!(offers(s, taker), "the blocker under test is offered a block");
+    assert!(
+        offers(s, taker),
+        "the blocker under test is offered a block"
+    );
     while s.action_space().kind == ActionSpaceKind::DeclareBlocker {
         let space = s.action_space();
         let index = space
@@ -1648,7 +1651,11 @@ fn squeak_by_block_restriction_ignores_power_changes_after_the_block() {
     pass_until(&mut s, ActionSpaceKind::Priority);
     until_end_of_turn(&mut s, ogre, Modification::pump(1, 0));
     s.advance_to_step(managym::flow::turn::StepKind::End);
-    assert_eq!(s.life(1), 20, "the block stands after the blocker's power rises");
+    assert_eq!(
+        s.life(1),
+        20,
+        "the block stands after the blocker's power rises"
+    );
     assert_eq!(zone_of(&s, now(&s, ogre_card)), Some(ZoneType::Graveyard));
 }
 
@@ -1694,7 +1701,11 @@ fn elusive_otter_compares_power_only_as_blockers_are_declared() {
     pass_until(&mut s, ActionSpaceKind::Priority);
     until_end_of_turn(&mut s, otter, Modification::pump(2, 2));
     s.advance_to_step(managym::flow::turn::StepKind::End);
-    assert_eq!(s.life(1), 20, "raising the Otter's power does not unblock it");
+    assert_eq!(
+        s.life(1),
+        20,
+        "raising the Otter's power does not unblock it"
+    );
     assert_eq!(zone_of(&s, now(&s, giant_card)), Some(ZoneType::Graveyard));
 }
 
@@ -1824,7 +1835,11 @@ fn lagoon_breach_lets_the_attackers_owner_choose_top_or_bottom() {
         choose_mode(&mut s, mode);
         settle(&mut s);
         let cards = library(&s, 1);
-        let end = if from_top { cards.last() } else { cards.first() };
+        let end = if from_top {
+            cards.last()
+        } else {
+            cards.first()
+        };
         assert_eq!(end, Some(&now(&s, ogre_card)));
     }
 }

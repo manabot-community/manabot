@@ -1896,6 +1896,45 @@ fn lucky_clover_copies_an_adventure_without_a_cast_grant_for_the_creature() {
     );
 }
 
+/// Lucky Clover's copy is created and resolves even when the original
+/// Adventure spell is countered while the trigger is still on the stack.
+#[test]
+fn lucky_clover_copy_resolves_even_if_the_original_adventure_is_countered() {
+    use crate::support::game::{five_color_setup, move_to_hand};
+    use crate::support::inspect::{now, zone_of};
+    use crate::support::play::{cast_card, cast_profile, pay_rest};
+    use managym::state::card::SpellProfile;
+
+    let mut s = five_color_setup(&[
+        "Faerie Guidemother",
+        "Lucky Clover",
+        "Gray Ogre",
+        "Counterspell",
+    ]);
+    s.force_permanent_on_battlefield(0, "Lucky Clover");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let counter =
+        crate::support::game::move_from_library(&mut s, 1, "Counterspell", ZoneType::Hand);
+    let card = move_to_hand(&mut s, "Faerie Guidemother");
+    cast_profile(&mut s, card, SpellProfile::Adventure);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_rest(&mut s);
+    // Lucky Clover's trigger is above the Adventure; the opponent counters
+    // the Adventure before the copy exists.
+    s.pass_priority();
+    cast_card(&mut s, counter);
+    let original = now(&s, card);
+    assert!(s.choose_target(Target::StackSpell(original)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    assert_eq!(
+        s.game().characteristics(ogre).pt(),
+        (4, 3),
+        "only the copy resolved: +2/+1 once"
+    );
+}
+
 #[test]
 fn lucky_clover_ignores_the_creature_face_of_an_adventurer() {
     use crate::support::game::{five_color_setup, move_to_hand};
@@ -2243,6 +2282,29 @@ fn beanstalk_giant_counts_lands_and_fertile_footsteps_fetches_an_untapped_basic(
         s.game().characteristics(giant).pt(),
         (before + 1, before + 1)
     );
+}
+
+/// CR 604.3: Beanstalk Giant's size is defined in every zone.
+#[test]
+fn beanstalk_giant_counts_lands_in_every_zone() {
+    use crate::support::game::{force_new_card_in_hand, plant_in_graveyard};
+
+    let mut s = five_color_setup(&["Beanstalk Giant", "Forest", "Island"]);
+    let in_hand = force_new_card_in_hand(&mut s, 0, "Beanstalk Giant");
+    let in_graveyard = plant_in_graveyard(&mut s, 0, "Beanstalk Giant");
+    s.force_permanent_on_battlefield(0, "Forest");
+    s.force_permanent_on_battlefield(0, "Island");
+    let lands = s
+        .game()
+        .state
+        .permanents
+        .iter()
+        .flatten()
+        .filter(|p| p.controller == PlayerId(0) && s.game().state[p.object].types.is_land())
+        .count() as i32;
+    assert!(lands >= 2);
+    assert_eq!(s.game().object_pt(in_hand), (lands, lands));
+    assert_eq!(s.game().object_pt(in_graveyard), (lands, lands));
 }
 
 /// A creature spell cast as a copy of Feasting Troll King was cast, so the
