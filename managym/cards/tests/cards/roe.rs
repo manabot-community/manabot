@@ -1758,3 +1758,24 @@ fn oust_with_an_illegal_target_gains_no_life() {
     assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
     s.assert_life(1, 20);
 }
+
+/// Oust on a creature whose owner has an empty library puts it there as the
+/// only card (CR 401.5 with an empty library).
+#[test]
+fn oust_into_an_empty_library_makes_the_creature_the_only_card() {
+    use crate::support::{
+        game::{five_color_setup, shorten_library},
+        inspect::{card_of, library, now},
+        play::{cast, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Oust", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    shorten_library(&mut s, 1, 0);
+    cast(&mut s, "Oust");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(library(&s, 1), vec![now(&s, card)]);
+    s.assert_life(1, 23);
+}
