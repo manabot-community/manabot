@@ -1351,8 +1351,7 @@ impl Game {
 
     fn offered_triggers(&self, viewer: PlayerId) -> Vec<Option<OfferedTrigger>> {
         use crate::agent::action::Action;
-        let (Some(space), Some(placement)) = (self.action_space(), &self.state.trigger_placement)
-        else {
+        let (Some(space), Some(_)) = (self.action_space(), &self.state.trigger_placement) else {
             return Vec::new();
         };
         if !space
@@ -1362,19 +1361,12 @@ impl Game {
         {
             return Vec::new();
         }
-        space
-            .actions
-            .iter()
-            .map(|action| {
-                let Action::ChooseTrigger { trigger_id, player } = action else {
-                    return None;
-                };
-                if *player != viewer {
+        self.actions_with_trigger_frames(viewer, &space.actions)
+            .map(|(action, trigger)| {
+                if action.player() != viewer {
                     return None;
                 }
-                let trigger = placement.remaining.iter().find(|t| {
-                    t.id == *trigger_id && self.decision_controller(t.controller) == viewer
-                })?;
+                let (trigger, _) = trigger?;
                 Some(OfferedTrigger {
                     definition: trigger
                         .inherited_from

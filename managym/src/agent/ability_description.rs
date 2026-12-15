@@ -4,9 +4,13 @@
 use crate::state::ability::{Program, TriggerCarrier, TriggerRuleBody};
 use crate::state::permission::{LeaveStack, PlayCost, PlayDuration, PlayKeyword};
 
+use std::borrow::Cow;
+
 use crate::cards::content_pack::default_content_pack;
+use crate::flow::{game::Game, trigger::PendingTrigger};
 use crate::state::ability::{Modes, WhenKicked, SELECT_EXACTLY_MAX};
 use crate::state::payment::Toward;
+use crate::state::stack_object::{TriggerOccurrence, TriggeredAbilityOnStack};
 use crate::state::{
     ability::{
         Ability, Actor, Aggregate, ArithmeticOp, AttachHost, AttackSize, BoundController, CastFrom,
@@ -22,8 +26,9 @@ use crate::state::{
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, BlockRestriction,
         CardType, DamageRecipient, DamageSource, DamageTransform, Keyword, Keywords, NameFilter,
-        ReplacementEffect, ReplacementZone, Restriction, Skipped, SourceQuality, StateBasedAction,
-        StaticAbility, StaticRestriction, StaticScope, ValueChoiceKind,
+        PrintedCharacteristics, ReplacementEffect, ReplacementZone, Restriction, Skipped,
+        SourceQuality, StateBasedAction, StaticAbility, StaticRestriction, StaticScope,
+        ValueChoiceKind,
     },
     cost_modification::{
         CastOrigin, CostChange, CostModification, CostSubject, CostTarget, ManaAmount,
@@ -98,51 +103,92 @@ impl TriggerText<'_> {
     }
 }
 
-pub(crate) fn pending_trigger_description(
-    game: &crate::flow::game::Game,
-    trigger: &crate::flow::trigger::PendingTrigger,
-) -> Option<String> {
-    let chosen = trigger.modes_chosen || !trigger.chosen_modes.is_empty();
-    Some(trigger_description(
-        game.pending_trigger_face(trigger),
-        trigger
-            .source_object()
-            .map_or("Player", |source| game.unnamed_label(source)),
-        game.pending_trigger_rule(trigger)?,
-        chosen.then_some(trigger.chosen_modes.as_slice()),
-        trigger.x,
-        trigger.triggering_amount,
-    ))
+/// One entry per projection. CR 113.7a: two appearances of the same
+/// definition can have different faces. Borrow the exact face for this pass.
+#[derive(Default)]
+pub(crate) struct TriggerDescriptions<'a> {
+    previous: Option<(&'a PrintedCharacteristics, &'a TriggerOccurrence, String)>,
 }
 
-pub(super) fn stacked_trigger_description(
-    game: &crate::flow::game::Game,
-    trigger: &crate::state::stack_object::TriggeredAbilityOnStack,
-) -> String {
-    let rule = crate::flow::resolution::stacked_trigger_rule(trigger);
-    // A spell's cast trigger it acquired from a static names its grantor.
-    let grantor = matches!(
-        rule.event,
-        TriggerCarrier::Condition(condition) if *condition.leaf() == TriggerCondition::YouCastThis
-    )
-    .then(|| game.state.permanents[trigger.acquired?.grantor()?].as_ref())
-    .flatten();
-    let text = trigger_description(
-        crate::flow::resolution::stacked_trigger_face(trigger),
-        trigger
-            .source_object()
-            .map_or("Player", |source| game.unnamed_label(source)),
-        rule,
-        Some(&trigger.chosen_modes),
-        trigger.x,
-        trigger.triggering_amount,
-    );
-    match grantor {
-        Some(permanent) => format!(
-            "{text} (granted by {})",
-            game.observed_object_name(permanent.object)
-        ),
-        None => text,
+impl<'a> TriggerDescriptions<'a> {
+    fn describe(
+        &mut self,
+        game: &Game,
+        trigger: &'a TriggerOccurrence,
+        face: Option<&'a PrintedCharacteristics>,
+        rule: TriggerRule<'_>,
+        modes: Option<&[usize]>,
+    ) -> Cow<'_, str> {
+        let render = || {
+            trigger_description(
+                face,
+                trigger
+                    .source_object()
+                    .map_or("Player", |source| game.unnamed_label(source)),
+                rule,
+                modes,
+                trigger.x,
+                trigger.triggering_amount,
+            )
+        };
+        let Some(face) = face.filter(|face| {
+            !face.name.is_empty() && trigger.inline.is_none() && rule.modes().is_none()
+        }) else {
+            return Cow::Owned(render());
+        };
+        let hit = self.previous.as_ref().is_some_and(|(last_face, last, _)| {
+            std::ptr::eq(*last_face, face)
+                && last.ability_index == trigger.ability_index
+                && last.x == trigger.x
+                && last.triggering_amount == trigger.triggering_amount
+        });
+        if !hit {
+            self.previous = None;
+        }
+        let (_, _, text) = self
+            .previous
+            .get_or_insert_with(|| (face, trigger, render()));
+        Cow::Borrowed(text)
+    }
+
+    pub(crate) fn pending(
+        &mut self,
+        game: &'a Game,
+        trigger: &'a PendingTrigger,
+    ) -> Option<Cow<'_, str>> {
+        let chosen = trigger.modes_chosen || !trigger.chosen_modes.is_empty();
+        Some(self.describe(
+            game,
+            trigger,
+            game.pending_trigger_face(trigger),
+            game.pending_trigger_rule(trigger)?,
+            chosen.then_some(trigger.chosen_modes.as_slice()),
+        ))
+    }
+
+    pub(super) fn stacked(&mut self, game: &Game, trigger: &'a TriggeredAbilityOnStack) -> String {
+        let rule = crate::flow::resolution::stacked_trigger_rule(trigger);
+        // A spell's cast trigger it acquired from a static names its grantor.
+        let grantor = matches!(
+            rule.event,
+            TriggerCarrier::Condition(condition) if *condition.leaf() == TriggerCondition::YouCastThis
+        )
+        .then(|| game.state.permanents[trigger.acquired?.grantor()?].as_ref())
+        .flatten();
+        let text = self.describe(
+            game,
+            trigger,
+            crate::flow::resolution::stacked_trigger_face(trigger),
+            rule,
+            Some(&trigger.chosen_modes),
+        );
+        match grantor {
+            Some(permanent) => format!(
+                "{text} (granted by {})",
+                game.observed_object_name(permanent.object)
+            ),
+            None => text.into_owned(),
+        }
     }
 }
 
@@ -150,7 +196,7 @@ pub(super) fn stacked_trigger_description(
 /// one (`bound_x`). A trigger announces no X (CR 107.3); an entering
 /// permanent's own trigger reads its spell's X (CR 107.3m).
 fn trigger_description(
-    object: Option<&crate::state::card::PrintedCharacteristics>,
+    object: Option<&PrintedCharacteristics>,
     unnamed: &str,
     rule: TriggerRule<'_>,
     chosen_modes: Option<&[usize]>,
@@ -7074,7 +7120,7 @@ mod tests {
             intervening_if: None,
             program: vec![Effect::return_to_hand(ObjectSelector::Triggering)].into(),
         };
-        let object = crate::state::card::PrintedCharacteristics {
+        let object = PrintedCharacteristics {
             name: "Probe".into(),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::Casts {

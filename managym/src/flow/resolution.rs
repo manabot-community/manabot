@@ -282,7 +282,13 @@ pub(crate) fn catalog_join_misses(
         default_content_pack()
             .definition(definition)
             .and_then(|row| row.abilities.get(index))
-            .is_none_or(|ability| ability.trigger_rule() != rule)
+            .is_none_or(|ability| {
+                let printed = ability.trigger_rule();
+                printed.event != rule.event
+                    || printed.intervening_if != rule.intervening_if
+                    || (!std::ptr::eq(printed.program, rule.program)
+                        && printed.program != rule.program)
+            })
     })
 }
 

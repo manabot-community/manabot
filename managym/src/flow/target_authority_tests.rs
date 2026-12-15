@@ -1480,6 +1480,101 @@ fn trigger_order_two_passes_precede_controller_and_defer_new_arrivals() {
 }
 
 #[test]
+fn trigger_order_projection_tracks_visible_frames_across_groups() {
+    use crate::{
+        flow::{trigger::TriggerOrderingClass, turn::PlayerControl},
+        state::ability::PlayerControlDuration,
+    };
+
+    let (mut game, bolt, ogre, ..) = fixture();
+    let player = PlayerId(0);
+    let opponent = PlayerId(1);
+    let hidden = game.state.zones.zone_objects(ZoneType::Hand, opponent)[0];
+    let waiting = |source, effects, id| {
+        let mut occurrence = trigger(source, effects, id);
+        occurrence.x = id as i32;
+        occurrence.source_identity = Some(AbilitySource::exact(source));
+        occurrence
+    };
+    let mut later = waiting(ogre, vec![Effect::gain_life(1)], 40);
+    later.ordering_class = TriggerOrderingClass::AbilityTriggered;
+    let mut opposing = waiting(bolt, vec![Effect::gain_life(2)], 41);
+    opposing.controller = opponent;
+    let mut first = waiting(bolt, vec![Effect::gain_life(3)], 90);
+    first.context = Some(Target::StackSpell(ogre));
+    game.state.pending_triggers = vec![
+        opposing,
+        first,
+        later,
+        waiting(hidden, vec![Effect::gain_life(4)], 17),
+        waiting(ogre, vec![Effect::gain_life(5)], 52),
+    ];
+    let space = game.flush_triggers().unwrap();
+    game.publish_action_space(space);
+
+    let check = |game: &Game, viewer, expected: &[Option<usize>]| {
+        let visible = game.visible_objects(viewer);
+        let obs = Observation::for_player(game, viewer);
+        let options = &obs.action_space.actions;
+        let actions = &game.action_space().unwrap().actions;
+        assert_eq!(options.len(), expected.len());
+        assert_eq!(actions.len(), expected.len());
+        let offered = &obs.decision.as_ref().unwrap().1.offered_triggers;
+        assert_eq!(offered.len(), actions.len());
+        assert_eq!(obs.continuation, game.continuation_frames(viewer));
+        for (((option, action), &frame), offer) in
+            options.iter().zip(actions).zip(expected).zip(offered)
+        {
+            assert_eq!(
+                offer.map(|t| t.x),
+                frame.map(|_| game.action_trigger(action).unwrap().x)
+            );
+            assert_eq!(option.continuation_index, frame);
+            assert_eq!(option.description, game.action_description(action));
+            let focus: Vec<_> = Observation::action_focus(&visible, action)
+                .into_iter()
+                .map(|id| id.0 as i32)
+                .collect();
+            assert_eq!(option.focus, focus);
+        }
+        assert!(Observation::for_player(game, game.next_player(viewer))
+            .action_space
+            .actions
+            .is_empty());
+    };
+    // Two spells, the placement parent, then only this viewer's waiting
+    // triggers. The ability-triggered occurrence occupies frame 4 (CR 603.3b).
+    check(&game, player, &[Some(3), Some(5), Some(6)]);
+    let actions = Observation::for_player(&game, player).action_space.actions;
+    assert_eq!(actions[0].focus, [game.state[bolt].id.0 as i32]);
+    assert!(actions[1].focus.is_empty());
+
+    let mut controlled = game.clone();
+    controlled.state.turn.player_controls.push(PlayerControl {
+        player,
+        controller: opponent,
+        duration: PlayerControlDuration::NextTurn,
+        active: true,
+    });
+    let space = controlled.flush_triggers().unwrap();
+    controlled.publish_action_space(space);
+    check(&controlled, opponent, &[None; 3]);
+
+    let frame = game.semantic_decision_frame().unwrap();
+    let pick = offer_command(&frame, &frame.offers[1]);
+    let mut replay = game.clone();
+    game.step(1).unwrap();
+    let (_, events) = replay.execute_semantic_command_with_events(&pick).unwrap();
+    assert_eq!(game.take_observation_events(), events);
+    assert_eq!(
+        game.state.deterministic_hash(),
+        replay.state.deterministic_hash()
+    );
+    check(&replay, player, &[Some(4), Some(6)]);
+    assert!(replay.execute_semantic_command(&pick).is_err());
+}
+
+#[test]
 fn trigger_order_large_menu_is_complete_and_empty_singleton_are_forced() {
     use crate::policy_input::{project, tests::offers};
 
@@ -1653,6 +1748,79 @@ fn trigger_order_target_resume_and_nested_fork_preserve_round() {
     branch = outer;
     assert_eq!(witness(&branch), root);
     assert_eq!(witness(&game), root);
+}
+
+#[test]
+fn trigger_order_descriptions_keep_occurrence_values_and_faces() {
+    use crate::state::ability::{Ability, Per};
+    let (mut game, bolt, ogre, ..) = fixture();
+    for source in [bolt, ogre] {
+        game.state[source].abilities = vec![Ability::Triggered {
+            intervening_if: None,
+            condition: TriggerCondition::EntersTheBattlefield {
+                subject: TriggerSubject::This,
+                per: Per::Object,
+            },
+            program: vec![
+                Effect::gain_life(EffectValue::X),
+                Effect::gain_life(EffectValue::TriggeringAmount),
+            ]
+            .into(),
+        }];
+    }
+    let cases = [
+        (bolt, 1, 2),
+        (bolt, 1, 2),
+        (bolt, 3, 2),
+        (bolt, 3, 4),
+        (ogre, 3, 4),
+    ];
+    game.state.pending_triggers = cases
+        .iter()
+        .enumerate()
+        .map(|(id, &(source, x, amount))| {
+            let mut waiting = trigger(source, vec![], id as u64);
+            waiting.inline = None;
+            waiting.x = x;
+            waiting.triggering_amount = amount;
+            waiting
+        })
+        .collect();
+    let space = game.flush_triggers().unwrap();
+    game.publish_action_space(space);
+    let obs = Observation::for_player(&game, PlayerId(0));
+    assert_eq!(obs.action_space.actions.len(), cases.len());
+    for ((option, action), (source, x, amount)) in obs
+        .action_space
+        .actions
+        .iter()
+        .zip(&game.action_space().unwrap().actions)
+        .zip(cases)
+    {
+        assert_eq!(option.description, game.action_description(action));
+        let text = option.description.as_deref().unwrap();
+        assert!(text.contains(&game.state[source].name), "{text}");
+        assert!(text.contains(&format!("X ({x})")), "{text}");
+        assert!(text.contains(&format!("that many ({amount})")), "{text}");
+    }
+}
+
+#[test]
+fn catalog_trigger_join_requires_the_same_event_and_a_recoverable_mode() {
+    use crate::{cards::content_pack::default_content_pack, flow::resolution::catalog_join_misses};
+    let pack = default_content_pack();
+    let id = pack.definition_id("Commander Raffi Musiker").unwrap();
+    let rule = pack.definition(id).unwrap().abilities[0].trigger_rule();
+    assert!(!catalog_join_misses(rule, Some(id), 0, Some(&[1])));
+    assert!(catalog_join_misses(rule, Some(id), 0, Some(&[])));
+    assert!(catalog_join_misses(rule, Some(id), 0, Some(&[0, 1])));
+    let mut changed = rule;
+    changed.event = TriggerCarrier::Delayed;
+    assert!(catalog_join_misses(changed, Some(id), 0, None));
+    let copy = rule.program.clone();
+    changed = rule;
+    changed.program = &copy;
+    assert!(!catalog_join_misses(changed, Some(id), 0, None));
 }
 
 #[test]
