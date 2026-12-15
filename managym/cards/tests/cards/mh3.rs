@@ -1422,6 +1422,27 @@ fn writhing_chrysalis_is_colorless_makes_spawn_and_grows_when_one_is_sacrificed(
     assert_eq!(s.game().characteristics(chrysalis).power, before + 2);
 }
 
+/// Devoid is a characteristic-defining ability (CR 604.3), but the colorless
+/// state is the card's own, so losing all abilities leaves it colorless; a
+/// granted color is added on top (CR 105.3).
+#[test]
+fn writhing_chrysalis_stays_colorless_without_abilities_and_takes_a_granted_color() {
+    use crate::support::game::until_end_of_turn;
+    use managym::state::mana::Color;
+    let mut s = five_color_setup(&["Writhing Chrysalis"]);
+    let chrysalis = s.force_permanent_on_battlefield(0, "Writhing Chrysalis");
+    until_end_of_turn(&mut s, chrysalis, Modification::LoseAllAbilities);
+    assert!(s.game().characteristics(chrysalis).colors.is_empty());
+    until_end_of_turn(
+        &mut s,
+        chrysalis,
+        Modification::AddColors([Color::Red].into()),
+    );
+    let colors = s.game().characteristics(chrysalis).colors.clone();
+    assert!(colors.contains(&Color::Red));
+    assert!(!colors.contains(&Color::Green));
+}
+
 #[test]
 fn disruptor_flute_taxes_and_locks_the_chosen_name_for_both_players() {
     use crate::support::play::{castable_with_pool, choose_entry_value, offers_ability};
