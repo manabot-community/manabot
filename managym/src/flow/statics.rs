@@ -1729,7 +1729,15 @@ impl Game {
         id: PermanentId,
         raw: &'a Characteristics,
     ) -> CharacteristicsRef<'a> {
-        if raw.has_activations() && board.needs_finalization_for(player) {
+        // Finalization prices from the permanent's controller (CR 602.2: an
+        // opponent may activate a shared ability), not the activating player.
+        let pricing_player = self
+            .state
+            .permanents
+            .get(id.0)
+            .and_then(Option::as_ref)
+            .map_or(player, |permanent| permanent.controller);
+        if raw.has_activations() && board.needs_finalization_for(pricing_player) {
             CharacteristicsRef::Owned(self.characteristics_from(id, || board.view_arc(id)))
         } else {
             #[cfg(debug_assertions)]
