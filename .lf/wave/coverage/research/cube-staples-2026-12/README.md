@@ -43,7 +43,9 @@ identities](identities.jsonl). Each ID needs a paper printing released by
 December 14, 2026. Reprints share an ID. Distinct rebalanced IDs are checked
 independently. Each CubeCobra slot counts once, including explicit basics.
 Maybeboards and separate basic pools are outside scope. The target takes
-the highest simultaneous copy count in any one source. A removal date in
+the highest simultaneous copy count in any one source. Eleven cards peaked
+at five copies when LSVCube added the same batch five times on March 18,
+2026 and removed four copies of each within the hour. A removal date in
 `last_seen` marks the boundary when the card left.
 
 [Source records](sources.json) list the exact discrepancies and variant

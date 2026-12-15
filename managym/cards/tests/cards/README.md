@@ -290,98 +290,37 @@ uv run python scripts/cards/coverage.py refresh \
 
 ### Cube staples union
 
-`cube-staples` is the 18-month paper union (`2025-06-14` through `2026-12-14`
-inclusive) across five curated cubes: **Samp's Arena Cube** (CubeCobra `samp`),
-**Gaelaria** (`sealed`), **LSV's Vintage Cube** (`LSVCube`), official **MTGO
-Vintage Cube**, and **Arena Powered Cube**. It sits between `crucible` and
-`gaelaria` in `.lf/wave/coverage/targets.tsv`, so `main`, `vow`, Standard sets,
-`elemental`, and `crucible` remain first owners while unassigned union cards
-(including unassigned Gaelaria cards) route to `cube-staples`; `targets/gaelaria.tsv`
-remains as a closure list. See the [dated report](../../../../.lf/wave/coverage/research/cube-staples-2026-12/README.md)
-for source counts, gaps and implementation order.
+The [dated report](../../../../.lf/wave/coverage/research/cube-staples-2026-12/README.md)
+lists the five sources, gaps, exclusions and implementation order. Every paper
+Oracle ID seen on a mainboard during the window counts, even if removed.
+The target uses the highest simultaneous copy count in any one source.
+Earlier targets keep their assignments. Gaelaria remains a separate list for
+measuring playability.
 
-Verify that `.lf/wave/coverage/targets/cube-staples.tsv` and the history ledger
-reproduce byte-for-byte offline (no network, no native build, no Scryfall bulk):
+Run these commands offline without the native extension or a Scryfall download.
 
 ```sh
 uv run --no-project python scripts/cards/cube_staples.py verify
-```
-
-```text
-verified .lf/wave/coverage/research/cube-staples-2026-12 (2025-06-14..2026-12-14)
-  ledger.jsonl: 1711 eligible paper Oracle IDs
-  excluded.jsonl: 4 excluded entries
-  unresolved.jsonl: 1 unresolved entries
-  targets/cube-staples.tsv: 1711 rows
-OK
-```
-
-Pass `--bulk .cache/scryfall/default-cards.jsonl.gz` to also re-resolve the
-archived snapshots against a local Scryfall Default Cards file and report any
-Oracle ID or paper-eligibility drift relative to the pinned `identities.jsonl`
-and bulk SHA-256 without failing merely because the bulk file is newer.
-
-Inspect the live catalog gap with `coverage.py` (requires the built native
-extension or `--catalog-json`), or generate the offline ownership and
-implementation-order report from `managym/cards/src/printings/*.tsv` (no native
-build):
-
-```sh
-# Living catalog view
-uv run python scripts/cards/coverage.py report --set cube-staples --missing
-
-# Offline ownership and implementation-order report (stamped with HEAD)
+uv run --no-project python scripts/cards/cube_staples.py build
 uv run --no-project python scripts/cards/cube_staples.py report
 ```
 
-`cube_staples.py report` prints Markdown stamped with the commit it read:
-admitted vs. missing counts, a `coverage_owner` breakdown computed through
-`coverage.first_owners` (`main`, `vow`, Standard sets, `elemental`, `crucible`,
-`cube-staples`), and missing `cube-staples`-owned cards ordered by reuse and
-impact (source count first, allowing single-source cards). Cards with an
-existing `review.jsonl` row keep their reviewed `cohort` verbatim; unreviewed
-cards are grouped under derived machinery keys without modifying `review.jsonl`.
+- `verify` replays `sources.json`, `snapshots/` and `identities.jsonl` and compares
+  the target, `ledger.jsonl`, `excluded.jsonl` and `unresolved.jsonl` byte for byte.
+  Add `--bulk .cache/scryfall/default-cards.jsonl.gz` to report changes in
+  Scryfall identities and paper eligibility since capture.
+- `build` rewrites those four outputs. Each ledger row records paper printing
+  evidence and dated membership by source.
+- `report` reads the checkout's printing shards and target order. It ranks
+  missing cards by source count and group size, preserving reviewed cohorts
+  and grouping unreviewed cards by layout or type. For the live catalog use
+  `uv run python scripts/cards/coverage.py report --set cube-staples --missing`.
 
-The reproducible archive lives under
-`.lf/wave/coverage/research/cube-staples-2026-12/`:
-
-- `sources.json` — primary source IDs/URLs, excluded cube variants, Scryfall
-  bulk capture metadata (date and SHA-256), per-source snapshot/changelog
-  coverage, and explicit `gaps` for any uncaptured interval or version
-  discontinuity.
-- `snapshots/<source>.json` — normalized dated mainboard snapshots and
-  mainboard-only changelog events (`maybeboard` excluded) with source URLs,
-  timestamps/versions, and raw payload SHA-256 digests.
-- `identities.jsonl` — one row per distinct source entry key resolved once by
-  `fetch` against Scryfall Default Cards, recording `oracle_id` (or `null` with
-  an unresolved reason), faces, layout, type line, and either earliest paper
-  printing evidence (`released_at <= 2026-12-14`) or exclusion reason
-  (`rebalanced_digital_only`, `digital_only`, `nondeck_layout`). Distinct
-  Alchemy rebalanced `A-` cards are never silently remapped to paper Oracle IDs.
-- `ledger.jsonl` — one row per eligible paper Oracle ID (sorted by `oracle_id`),
-  carrying `copies` (maximum mainboard copies seen in any single source
-  snapshot, matching `targets/cube-staples.tsv`), paper evidence, and per-source
-  history (`present_at_open`, `present_at_close`, `removed_only`, `max_copies`,
-  `first_seen`, `last_seen`, dated `evidence`). It stores no admission,
-  ownership, or cohort fields so unrelated card merges on `main` never break
-  `verify`.
-- `excluded.jsonl` and `unresolved.jsonl` — explicit inventories of excluded
-  and unmapped mainboard entries (`unresolved.jsonl` is kept even when empty;
-  `verify` fails if an unexpected unresolved entry appears).
-- `README.md` — reconciled history summary (per-source counts, overlap matrix,
-  exclusions, gaps, replay commands) followed by a dated `cube_staples.py report`
-  snapshot.
-
-Rebuild offline from the committed archive. For a later window, first extend
-`VINTAGE`, `POWERED`, the mirror cutoffs and the date limit in `fetch`. Capture
-into a new dated directory and pass that same `--archive` to `build`, `verify`
-and `report`. Keep the December archive frozen.
+For a new window, update `VINTAGE`, `POWERED` (including mirror dates) and the
+date limit in `fetch`. Keep the December archive frozen. Capture into a new
+directory and pass the same `--archive` to `build`, `verify` and `report`.
 
 ```sh
-# Regenerate targets/cube-staples.tsv and ledger/excluded/unresolved JSONL offline
-uv run --no-project python scripts/cards/cube_staples.py build
-
-# Capture a new window from primary sources + Scryfall bulk (read-only HTTPS GETs)
 uv run --no-project python scripts/cards/cube_staples.py fetch \
   --bulk .cache/scryfall/default-cards.jsonl.gz \
   --archive .lf/wave/coverage/research/cube-staples-YYYY-MM \

@@ -16,11 +16,15 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 if __package__:
+    from .coverage import first_owners
     from .coverage_records import MEMBER_FIELDS, NONDECK, OracleNames, read_records
     from .limited_sheets import printings
+    from .printing_records import read_printings
 else:
+    from coverage import first_owners
     from coverage_records import MEMBER_FIELDS, NONDECK, OracleNames, read_records
     from limited_sheets import printings
+    from printing_records import read_printings
 
 CUBES = {
     "samp": ("c87a14f1-d924-4777-9d12-5c50ee9b1ac6", "samp", "samp6"),
@@ -133,24 +137,25 @@ def normalize(cube, logs, receipts, start):
     )
 
 
+def undo(board, event):
+    board.update(event["removed"])
+    for entry in event["added"]:
+        board[entry] -= 1
+        if board[entry] < 0:
+            raise ValueError(f"{event['id']}: missing {-board}")
+        if not board[entry]:
+            del board[entry]
+
+
 def replay(snapshot, end):
-    """Yield the closing board and each preceding board through opening."""
+    """Return the closing board and the remaining newest-first events."""
     board = Counter(snapshot["board"])
-    closing = True
-    for event in snapshot["events"]:
-        if closing and event["at"][:10] <= end:
-            yield None, +board
-            closing = False
-        board.update(event["removed"])
-        board.subtract(event["added"])
-        if -board:
-            raise ValueError(
-                f"{snapshot['name']} v{event['version']}: missing {-board}"
-            )
-        if not closing:
-            yield event, +board
-    if closing:
-        yield None, +board
+    events = snapshot["events"]
+    for i, event in enumerate(events):
+        if event["at"][:10] <= end:
+            return board, events[i:]
+        undo(board, event)
+    return board, []
 
 
 MTGO = "https://www.mtgo.com/vintage-cube-cardlist"
@@ -173,14 +178,14 @@ VINTAGE = [
     ("2026-12-09", None),
 ]
 POWERED = [
-    ("2025-10-28", "20251023182234"),
-    ("2026-01-06", "20260105195256"),
-    ("2026-02-10", "20260212200137"),
-    ("2026-03-31", "20260402211010"),
-    ("2026-06-02", "20260601214857"),
-    ("2026-09-08", "20260908203656"),
-    ("2026-10-20", "20261021022546"),
-    ("2026-12-08", None),
+    ("2025-10-28", "20251023182234", "2025-11-15"),
+    ("2026-01-06", "20260105195256", "2026-01-18"),
+    ("2026-02-10", "20260212200137", "2026-02-28"),
+    ("2026-03-31", "20260402211010", "2026-04-15"),
+    ("2026-06-02", "20260601214857", "2026-06-20"),
+    ("2026-09-08", "20260908203656", "2026-09-22"),
+    ("2026-10-20", "20261021022546", "2026-11-05"),
+    ("2026-12-08", None, "2026-12-14"),
 ]
 
 
@@ -276,7 +281,7 @@ def powered_list(source):
         headers = [plain(h).lower() for h in re.findall("<th>(.*?)</th>", table, re.S)]
         cells = re.findall(r"<td\b[^>]*>(.*?)</td>", table, re.S)
         changes = {
-            key: [plain(line) for line in cell.splitlines() if plain(line)]
+            key: [name for line in cell.splitlines() if (name := plain(line))]
             for key, cell in zip(headers, cells, strict=True)
         }
         if changes.keys() != {"in", "out"}:
@@ -296,9 +301,9 @@ def powered_list(source):
     return board, changes
 
 
-def powered_lists(receipts):
+def powered_lists(receipts, mirror):
     lists = []
-    for version, (at, stamp) in enumerate(POWERED, 1):
+    for version, (at, stamp, mirror_at) in enumerate(POWERED, 1):
         source = page(ARENA, stamp, receipts)
         board, changes = powered_list(source)
         expected = {3: 539, 6: 533, 7: 534}.get(version, 540)
@@ -308,7 +313,17 @@ def powered_lists(receipts):
             or (version >= 6 and f'id="V{version}"' not in source)
         ):
             raise ValueError(f"Unexpected Arena {version}.0 list")
-        lists.append(dict(at=at, url=receipts[-1]["url"], board=board, changes=changes))
+        comparison, _ = replay(mirror, mirror_at)
+        lists.append(
+            dict(
+                at=at,
+                url=receipts[-1]["url"],
+                board=board,
+                changes=changes,
+                mirror_at=mirror_at,
+                mirror=sorted(comparison.elements()),
+            )
+        )
     return lists
 
 
@@ -413,6 +428,14 @@ def resolve(entries, cards, end):
         yield row
 
 
+def read_rows(path):
+    return [json.loads(line) for line in path.read_text().splitlines()]
+
+
+def read_identities(archive):
+    return {row["entry"]: row for row in read_rows(archive / "identities.jsonl")}
+
+
 def json_lines(rows):
     return "".join(
         json.dumps(row, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
@@ -479,35 +502,21 @@ def fetch(archive, bulk, start, end):
         )
     snapshots = {}
     entries = set()
-    for slug in CUBES:
-        snapshot = normalize(*cube_history(CUBES[slug], start), start)
-        for _, board in replay(snapshot, end):
-            entries.update(board)
+    for slug, identity in CUBES.items():
+        snapshot = normalize(*cube_history(identity, start), start)
+        board, events = replay(snapshot, end)
+        entries.update(board)
+        for event in events:
+            undo(board, event)
+            entries.update(event["removed"])
         snapshots[slug] = snapshot
         print(slug, len(snapshot["events"]), "events,", len(snapshot["gaps"]), "gaps")
     vintage_receipts, arena_receipts, vintage_gaps = [], [], []
     vintage = vintage_lists(vintage_receipts, vintage_gaps)
-    powered = powered_lists(arena_receipts)
     mirror = normalize(*cube_history(MIRROR, start), start)
-    for row, cutoff in zip(
-        powered,
-        [
-            "2025-11-15",
-            "2026-01-18",
-            "2026-02-28",
-            "2026-04-15",
-            "2026-06-20",
-            "2026-09-22",
-            "2026-11-05",
-            "2026-12-14",
-        ],
-        strict=True,
-    ):
-        board = next(replay(mirror, cutoff))[1]
-        row["mirror_at"] = cutoff
-        row["mirror"] = sorted(board.elements())
-        entries.update(board)
+    powered = powered_lists(arena_receipts, mirror)
     for row in vintage + powered:
+        entries.update(row.get("mirror", []))
         entries.update(row["board"])
         for names in row["changes"].values():
             entries.update(names)
@@ -534,12 +543,10 @@ def fetch(archive, bulk, start, end):
         k: mirror[k] for k in ("id", "short_id", "owner", "version", "receipts", "gaps")
     }
     snapshots["arena-powered"] = arena
-    with bulk.open("rb") as stream:
-        digest = hashlib.file_digest(stream, "sha256").hexdigest()
     sources = dict(
         window_start=start,
         window_end=end,
-        bulk=dict(sha256=digest, captured=date.today().isoformat()),
+        bulk=dict(sha256=bulk_digest(bulk), captured=date.today().isoformat()),
         sources={
             slug: dict(name=s["name"], id=s["id"], gaps=s["gaps"])
             for slug, s in snapshots.items()
@@ -582,16 +589,16 @@ def histories(snapshot, identities, start, end):
         row = identities[entry]
         return entry if "reason" in row else row["oracle_id"]
 
-    boards = replay(snapshot, end)
-    _, closing = next(boards)
-    counts = Counter(key(entry) for entry in closing.elements())
+    board, events = replay(snapshot, end)
+    counts = Counter(key(entry) for entry in board.elements())
     peak = counts.copy()
     at_close = set(counts)
     evidence = defaultdict(list)
-    for entry, copies in closing.items():
+    for entry, copies in board.items():
         evidence[key(entry)].append(dict(at=end, closing=entry, copies=copies))
 
-    for event, _ in boards:
+    for event in events:
+        undo(board, event)
         changes = defaultdict(lambda: dict(added=[], removed=[]))
         for side in ("added", "removed"):
             for entry in event[side]:
@@ -681,11 +688,6 @@ def machinery(row):
 
 
 def assignment(ledger, records, admitted):
-    if __package__:
-        from .coverage import first_owners
-    else:
-        from coverage import first_owners
-
     owners = first_owners(records.members.items(), admitted)
     totals = Counter()
     groups = defaultdict(list)
@@ -705,14 +707,7 @@ def assignment(ledger, records, admitted):
 
 
 def report(archive):
-    if __package__:
-        from .printing_records import read_printings
-    else:
-        from printing_records import read_printings
-
-    ledger = [
-        json.loads(line) for line in (archive / "ledger.jsonl").read_text().splitlines()
-    ]
+    ledger = read_rows(archive / "ledger.jsonl")
     records = read_records(archive.parents[1])
     totals, groups = assignment(
         ledger, records, (p.oracle_id for p in read_printings().values())
@@ -733,9 +728,13 @@ def report(archive):
         print(f"| {count} | {cohort} | {len(names)} | {', '.join(names)} |")
 
 
-def check_bulk(bulk, sources, identities):
+def bulk_digest(bulk):
     with bulk.open("rb") as stream:
-        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def check_bulk(bulk, sources, identities):
+    digest = bulk_digest(bulk)
     print(f"Bulk SHA-256 {digest} (pinned {sources['bulk']['sha256']})")
     for row in resolve(set(identities), printings(bulk), sources["window_end"]):
         previous = identities[row["entry"]]
@@ -761,12 +760,7 @@ def main():
     if args.command == "report":
         return report(archive)
     sources = json.loads((archive / "sources.json").read_text())
-    identities = {
-        row["entry"]: row
-        for row in map(
-            json.loads, (archive / "identities.jsonl").read_text().splitlines()
-        )
-    }
+    identities = read_identities(archive)
     rows = inventory(archive, sources, identities)
     for path, content in artifacts(archive, *rows).items():
         if args.command == "build":

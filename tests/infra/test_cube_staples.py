@@ -5,7 +5,21 @@ import json
 
 import pytest
 
-from scripts.cards.cube_staples import ARCHIVE, CUBES, normalize, replay, resolve
+from scripts.cards import cube_staples as staples
+from scripts.cards.coverage_records import Records, read_members
+
+
+@pytest.fixture(scope="module")
+def identities():
+    return staples.read_identities(staples.ARCHIVE)
+
+
+def replay_boards(snapshot, end):
+    board, events = staples.replay(snapshot, end)
+    yield board.copy()
+    for event in events:
+        staples.undo(board, event)
+        yield board.copy()
 
 
 def test_reverse_slots_through_opening():
@@ -61,19 +75,18 @@ def test_reverse_slots_through_opening():
             ),
         ),
     ]
-    snapshot = normalize(cube, logs, [], "1970-01-02")
-    assert [board for _, board in replay(snapshot, "1970-01-02")] == [
+    snapshot = staples.normalize(cube, logs, [], "1970-01-02")
+    assert list(replay_boards(snapshot, "1970-01-02")) == [
         Counter(b=2),
         Counter(a=1, old=1),
         Counter(a=2, old=1),
     ]
-    from scripts.cards.cube_staples import histories
 
     identities = {
         entry: {"oracle_id": oid}
         for entry, oid in [("a", "gone"), ("old", "kept"), ("b", "kept")]
     }
-    details = dict(histories(snapshot, identities, "1970-01-02", "1970-01-02"))
+    details = dict(staples.histories(snapshot, identities, "1970-01-02", "1970-01-02"))
     assert set(details) == {"gone", "kept"}
     assert details["gone"]["removed_only"]
     assert details["gone"]["present_at_open"]
@@ -82,7 +95,7 @@ def test_reverse_slots_through_opening():
     assert details["kept"]["max_copies"] == 2
     snapshot["board"].remove("b")
     with pytest.raises(ValueError, match="missing"):
-        list(replay(snapshot, "1970-01-02"))
+        list(staples.histories(snapshot, identities, "1970-01-02", "1970-01-02"))
 
 
 def test_exact_printings_and_faces():
@@ -119,7 +132,7 @@ def test_exact_printings_and_faces():
     ]
     rows = {
         r["entry"]: r
-        for r in resolve(
+        for r in staples.resolve(
             {"digital", "reverse", "Two", "alchemy", "missing"}, cards, "2026-12-14"
         )
     }
@@ -131,36 +144,23 @@ def test_exact_printings_and_faces():
 
 
 def test_captured_cubes_replay():
-    entries = set()
-    for slug in CUBES:
-        snapshot = json.loads((ARCHIVE / "snapshots" / f"{slug}.json").read_text())
-        assert snapshot["id"] == CUBES[slug][0]
+    for slug in staples.CUBES:
+        snapshot = json.loads(
+            (staples.ARCHIVE / "snapshots" / f"{slug}.json").read_text()
+        )
+        assert snapshot["id"] == staples.CUBES[slug][0]
         assert snapshot["oldest_log"][:10] < "2025-06-14"
-        for event, board in replay(snapshot, "2026-12-14"):
-            entries.update(board)
-            if slug == "samp" and event is None:
-                assert board.total() == 540
         if slug == "samp":
-            assert board.total() == 450
+            closing, *_, opening = replay_boards(snapshot, "2026-12-14")
+            assert closing.total() == 540
+            assert opening.total() == 450
             assert not snapshot["gaps"]
         if slug == "gaelaria":
             assert any("unmatched addition" in gap for gap in snapshot["gaps"])
-    identities = {
-        row["entry"]: row
-        for row in map(
-            json.loads, (ARCHIVE / "identities.jsonl").read_text().splitlines()
-        )
-    }
-    assert entries <= identities.keys()
-    assert {key for key in entries if not identities[key]["oracle_id"]} == {
-        "4a8bdef0-c50c-4a30-81bc-507a8289a81b2"
-    }
 
 
 def test_official_lists_keep_plain_names_and_exclude_prizes():
-    from scripts.cards.cube_staples import powered_list, vintage_tables
-
-    assert powered_list("""
+    assert staples.powered_list("""
     <h3>Changelog</h3><table><th>OUT</th><th>IN</th>
     <td>Before</td><td>After</td></table>
     <h3>Prize Pack Changelog</h3><table><td>Prize</td></table>
@@ -169,7 +169,7 @@ def test_official_lists_keep_plain_names_and_exclude_prizes():
     <auto-card>After</auto-card><br>Plain Text<br>
     </div></article><auto-card>Outside</auto-card>
     """) == (["One & Two", "After", "Plain Text"], {"out": ["Before"], "in": ["After"]})
-    assert vintage_tables("""
+    assert staples.vintage_tables("""
     <table><tr><th>Color</th><th>Card Name</th></tr>
     <tr><td>Red</td><td><a>Fire/Ice</a></td></tr></table>
     <table><tr><td>Color</td><td>In</td><td>Color</td><td>Out</td></tr>
@@ -177,30 +177,24 @@ def test_official_lists_keep_plain_names_and_exclude_prizes():
     """) == ([["Fire/Ice"]], {"in": ["Fire/Ice"], "out": ["Cut"]})
 
 
-def test_official_editions_replay_and_cover_logged_changes():
-    identities = {
-        r["entry"]: r["oracle_id"]
-        for r in map(
-            json.loads, (ARCHIVE / "identities.jsonl").read_text().splitlines()
-        )
-    }
-
+def test_official_editions_replay_and_cover_logged_changes(identities):
     def ids(names):
-        return {identities[n] for n in names}
+        return {identities[n]["oracle_id"] for n in names}
 
-    assert (
-        identities["Makdee and Itla, Skysnarers"]
-        == identities["Spider-Woman, Stunning Savior"]
+    assert ids(["Makdee and Itla, Skysnarers"]) == ids(
+        ["Spider-Woman, Stunning Savior"]
     )
-    assert identities["Life/Death"] == identities["Life // Death"]
+    assert ids(["Life/Death"]) == ids(["Life // Death"])
     for slug, count in [("mtgo-vintage", 12), ("arena-powered", 8)]:
-        snapshot = json.loads((ARCHIVE / "snapshots" / f"{slug}.json").read_text())
+        snapshot = json.loads(
+            (staples.ARCHIVE / "snapshots" / f"{slug}.json").read_text()
+        )
         editions = snapshot["editions"]
         assert len(editions) == count
         assert [row["at"] for row in editions] == sorted(
             {row["at"] for row in editions}
         )
-        boards = [b for _, b in replay(snapshot, "2026-12-14")][::-1]
+        boards = list(replay_boards(snapshot, "2026-12-14"))[::-1]
         if slug == "arena-powered":
             assert not boards.pop(0)
             assert ids(editions[-1]["mirror"]) == ids(editions[-1]["board"])
@@ -223,8 +217,6 @@ def test_official_editions_replay_and_cover_logged_changes():
 
 
 def test_reconcile_supplements_only_corroborated_slots():
-    from scripts.cards.cube_staples import reconcile
-
     ids = dict(a=1, alias=1, b=2, c=3, d=4, e=5)
     lists = [
         dict(at="first", board=["a", "b"], changes={}),
@@ -236,29 +228,24 @@ def test_reconcile_supplements_only_corroborated_slots():
         ),
     ]
     gaps = []
-    reconcile(lists, ids, gaps)
+    staples.reconcile(lists, ids, gaps)
     assert lists[0]["supplement"] == ["d"]
     assert lists[1]["supplement"] == ["b", "c"]
     lists[1]["mirror"].append("e")
     with pytest.raises(ValueError, match="mirror difference"):
-        reconcile(lists, ids, [])
+        staples.reconcile(lists, ids, [])
 
 
-def test_committed_union_reproduces_offline():
-    from scripts.cards.coverage_records import read_members
-    from scripts.cards.cube_staples import artifacts, inventory
-
-    sources = json.loads((ARCHIVE / "sources.json").read_text())
-    identities = {
-        r["entry"]: r
-        for r in map(
-            json.loads, (ARCHIVE / "identities.jsonl").read_text().splitlines()
-        )
-    }
-    ledger, excluded, unresolved = inventory(ARCHIVE, sources, identities)
-    for path, content in artifacts(ARCHIVE, ledger, excluded, unresolved).items():
+def test_committed_union_reproduces_offline(identities):
+    sources = json.loads((staples.ARCHIVE / "sources.json").read_text())
+    ledger, excluded, unresolved = staples.inventory(
+        staples.ARCHIVE, sources, identities
+    )
+    for path, content in staples.artifacts(
+        staples.ARCHIVE, ledger, excluded, unresolved
+    ).items():
         assert path.read_bytes() == content.encode(), path
-    assert read_members(ARCHIVE.parents[1] / "targets/cube-staples.tsv") == {
+    assert read_members(staples.ARCHIVE.parents[1] / "targets/cube-staples.tsv") == {
         r["oracle_id"]: r["name"] for r in ledger
     }
     assert Counter(s for row in ledger for s in row["sources"]) == dict(
@@ -272,8 +259,6 @@ def test_committed_union_reproduces_offline():
 
 
 def test_partial_removal_preserves_reprint_and_peak():
-    from scripts.cards.cube_staples import histories
-
     snapshot = dict(
         board=["new"],
         events=[
@@ -282,7 +267,7 @@ def test_partial_removal_preserves_reprint_and_peak():
         ],
     )
     identities = {entry: {"oracle_id": "same"} for entry in ("old", "new")}
-    details = dict(histories(snapshot, identities, "2025-06-14", "2026-12-14"))
+    details = dict(staples.histories(snapshot, identities, "2025-06-14", "2026-12-14"))
     assert set(details) == {"same"}
     assert details["same"]["max_copies"] == 2
     assert details["same"]["present_at_open"]
@@ -291,9 +276,6 @@ def test_partial_removal_preserves_reprint_and_peak():
 
 
 def test_assignment_preserves_prior_owners_and_ranks_singletons():
-    from scripts.cards.coverage_records import Records
-    from scripts.cards.cube_staples import assignment
-
     cards = "abcdefgh"
     members = {
         slug: dict.fromkeys(cards[:n], "")
@@ -311,7 +293,7 @@ def test_assignment_preserves_prior_owners_and_ranks_singletons():
         )
         for oid in cards
     ]
-    totals, groups = assignment(ledger, records, ["a"])
+    totals, groups = staples.assignment(ledger, records, ["a"])
     assert totals == {
         "main": 1,
         "vow": 1,
