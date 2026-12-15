@@ -1071,6 +1071,7 @@ impl<'a> ReferenceCensus<'a> {
                 self.mark_permanent(*target);
             }
             GameEvent::PermanentTransformed { permanent }
+            | GameEvent::PermanentTurnedFaceUp { permanent }
             | GameEvent::ControlChanged { permanent, .. } => self.mark_permanent(*permanent),
             GameEvent::BlocksAssigned(assignments) => {
                 for assignment in assignments {

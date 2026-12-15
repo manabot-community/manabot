@@ -559,6 +559,36 @@ fn block_restriction_respects_effective_power() {
     }
 }
 
+#[test]
+fn cant_be_blocked_this_turn_and_death_replacement_follow_distinct_objects() {
+    use crate::support::inspect::visible_permanent;
+    use managym::state::card::ReplacementEffect;
+
+    let mut s = Scenario::new(deck(&[("Gray Ogre", 40)]), deck(&[("Gray Ogre", 40)]), 89);
+    let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let other = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    until_end_of_turn(
+        &mut s,
+        attacker,
+        Modification::Restriction(Restriction::CantBeBlocked),
+    );
+    until_end_of_turn(
+        &mut s,
+        other,
+        Modification::replacement(ReplacementEffect::ExileInstead),
+    );
+
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        let observation = Observation::for_player(s.game(), viewer);
+        let row = visible_permanent(s.game(), &observation, attacker);
+        assert!(row.cant_be_blocked_this_turn);
+        assert!(!row.exile_if_dies_this_turn);
+        let row = visible_permanent(s.game(), &observation, other);
+        assert!(!row.cant_be_blocked_this_turn);
+        assert!(row.exile_if_dies_this_turn);
+    }
+}
+
 /// A permanent flagged "can't be blocked this turn" cannot be blocked.
 #[test]
 fn cant_be_blocked_this_turn_blocks_all_blocks() {

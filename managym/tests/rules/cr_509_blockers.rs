@@ -417,6 +417,46 @@ fn cr_509_effect_block_captures_all_four_forms_once_per_occurrence() {
 }
 
 #[test]
+fn cr_509_both_viewers_see_only_current_block_assignments() {
+    use crate::support::inspect::visible_permanent;
+
+    let (mut s, [first, second], blocker) = effect_block_fixture();
+    s.decline_block();
+    let extra = s
+        .game_mut()
+        .create_token("token.soldier", PlayerId(1))
+        .unwrap();
+    let check = |s: &Scenario, expected: [Option<i32>; 2]| {
+        for viewer in [PlayerId(0), PlayerId(1)] {
+            let observation = Observation::for_player(s.game(), viewer);
+            let links =
+                [blocker, extra].map(|id| visible_permanent(s.game(), &observation, id).blocking);
+            assert_eq!(links, expected);
+            assert!(!visible_permanent(s.game(), &observation, first).blocked);
+            assert_eq!(
+                visible_permanent(s.game(), &observation, second).blocked,
+                s.game().state.combat.as_ref().unwrap().is_blocked(second)
+            );
+        }
+    };
+
+    check(&s, [None, None]);
+    assert!(s.game_mut().make_creature_block(blocker, second));
+    assert!(s.game_mut().make_creature_block(extra, second));
+    let target = Some(public_id(&s, second));
+    check(&s, [target, target]);
+
+    // CR 506.4, 509.1h. Removing the last blocker leaves the attacker blocked.
+    s.game_mut().phase_out([blocker]);
+    check(&s, [None, target]);
+    s.game_mut().phase_out([extra]);
+    let combat = s.game().state.combat.as_ref().unwrap();
+    assert!(combat.attacker_to_blockers[&first].is_empty());
+    assert!(combat.is_blocked(second));
+    check(&s, [None, None]);
+}
+
+#[test]
 fn cr_509_orphaned_blocker_stays_blocking_and_changes_the_hash() {
     use crate::support::play::{choose, settle};
     use managym::agent::action::Action;

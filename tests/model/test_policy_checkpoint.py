@@ -28,7 +28,16 @@ from manabot.verify.modal_spells import choose
 from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _policy_input
-from tests.fixtures.input_nodes import TOKEN_KINDS, columns, resolve, word
+from tests.fixtures.input_nodes import (
+    TOKEN_KINDS,
+    Word,
+    answer,
+    columns,
+    dreadknight_graveyard,
+    resolve,
+    small_policy,
+    word,
+)
 from tests.fixtures.representation import advance_to_next_turn
 from tests.model.input_reference import reference_catalog
 
@@ -171,33 +180,81 @@ def test_policy_checkpoint_reopens_and_rebinds_learned_rows(
         BACKEND.load_policy(path)
 
 
+def rebound_without_words(
+    path: Path, card_frames: bool, missing: set[Word]
+) -> tuple[Policy, Policy]:
+    policy = small_policy(card_frames)
+    BACKEND.save_policy(policy, policy.observation_space, path, player_configs=None)
+    arrays, metadata = read_safetensors(path)
+    catalog = json.loads(metadata["writer_catalog"])
+    words = catalog["words"]
+    keep = [i for i, key in enumerate(words) if tuple(key) not in missing]
+    assert len(keep) == len(words) - len(missing)
+    catalog["words"] = [words[i] for i in keep]
+    arrays["words.weight"] = arrays["words.weight"][keep]
+    metadata["writer_catalog"] = json.dumps(catalog)
+    write_safetensors(path, arrays, metadata)
+    rebound, _ = BACKEND.load_policy(path)
+    assert isinstance(rebound, Policy)
+    for key in missing:
+        row = rebound.vocabulary.catalog.words[key]
+        assert torch.count_nonzero(rebound.words.weight[row]) == 0
+    return policy, rebound
+
+
+@torch.no_grad()
+@BACKEND.runtime.scoped(1, "float32", "cpu")
+@pytest.mark.parametrize("card_frames", [False, True])
+def test_rebound_policy_scores_play_grants(tmp_path: Path, card_frames: bool) -> None:
+    policy, rebound = rebound_without_words(
+        tmp_path / "before-adventure-only.safetensors",
+        card_frames,
+        {word("field", "adventure_only"), word("variant", "PlayFace::AdventureOnly")},
+    )
+
+    def check_existing(env: managym.Env) -> None:
+        graph = _policy_input(env, card_frames=card_frames)
+        assert any(answer(edge, "grantee") for edge in graph.edges)
+        expected = policy(policy.prepare(graph))
+        torch.testing.assert_close(
+            rebound(rebound.prepare(graph)), expected, atol=0, rtol=0
+        )
+
+    env = priority_root(
+        ("Smaug, the Great Calamity",), ("Mountain",) * 12, opponent=("Gray Ogre",)
+    )
+    choose(env, "Spew Flame")
+    choose(env, "Gray Ogre")
+    resolve(env)
+    check_existing(env)
+
+    env = priority_root(("Sozin's Comet",), ("Mountain",) * 2)
+    choose(env, "Foretell")
+    check_existing(env)
+
+    env = priority_root(("Bygone Colossus",), ("Plains",) * 9)
+    choose(env, "with warp")
+    resolve(env)
+    advance_to_next_turn(env)
+    check_existing(env)
+
+    graph = _policy_input(dreadknight_graveyard(), card_frames=card_frames)
+    scores, value = rebound(rebound.prepare(graph))
+    assert scores.numel() > 1 and scores.isfinite().all() and value.isfinite()
+
+
 @torch.no_grad()
 @BACKEND.runtime.scoped(1, "float32", "cpu")
 @pytest.mark.parametrize("card_frames", [False, True])
 def test_rebound_policy_scores_flag_and_count_history(
     tmp_path: Path, card_frames: bool
 ) -> None:
-    with torch.random.fork_rng(devices=[]):
-        torch.manual_seed(609)
-        policy = Policy(16, 2, depth=1, card_frames=card_frames).eval()
-    space = policy.observation_space
-    path = tmp_path / "before-history.safetensors"
-    BACKEND.save_policy(policy, space, path, player_configs=None)
-    arrays, metadata = read_safetensors(path)
-    catalog = json.loads(metadata["writer_catalog"])
     flag_word = word("field", "was_active_last_turn")
-    (flag_row,) = [
-        i for i, key in enumerate(catalog["words"]) if tuple(key) == flag_word
-    ]
-    catalog["words"].pop(flag_row)
-    weights = arrays["words.weight"]
-    arrays["words.weight"] = weights[[i for i in range(len(weights)) if i != flag_row]]
-    metadata["writer_catalog"] = json.dumps(catalog)
-    write_safetensors(path, arrays, metadata)
-    rebound, _ = BACKEND.load_policy(path)
-    assert isinstance(rebound, Policy)
+    policy, rebound = rebound_without_words(
+        tmp_path / "before-history.safetensors", card_frames, {flag_word}
+    )
+    space = policy.observation_space
     flag_row = rebound.vocabulary.catalog.words[flag_word]
-    assert torch.count_nonzero(rebound.words.weight[flag_row]) == 0
 
     history_word = word("variant", "TurnCount::NoncombatDamageTaken")
     history = [
