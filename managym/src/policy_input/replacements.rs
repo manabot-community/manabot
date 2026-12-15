@@ -74,7 +74,7 @@ fn token_program(source: &TokenSource) -> Result<Program, PolicyInputError> {
                 text.push(word(d));
             }
             if let Some(faces) = &values.faces {
-                text.extend([word(faces.front.0), word(faces.back.0)]);
+                text.extend(faces.catalog_ids().map(word));
             }
             // An ordinary printing is already in the catalog. Inline the
             // captured characteristics only for anonymous or modified faces.

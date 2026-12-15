@@ -809,12 +809,22 @@ impl ContentPack {
     }
 
     pub(crate) fn copiable_values(&self, object: &Object) -> CopiableValues {
-        let faces = self.transforming_faces(object);
+        let copy_overrides_faces = object.copy_overrides_faces();
+        let faces = if copy_overrides_faces {
+            // Snapshot the copy effect on each face, leaving the source's
+            // physical printing behind (CR 707.8a, 707.2).
+            Some(TransformingFaces::both(
+                (object.definition_id, object.copiable_definition()),
+                object.is_transformed(),
+            ))
+        } else {
+            self.transforming_faces(object)
+        };
         CopiableValues {
             definition_id: object.definition_id.catalog_id(),
             definition: Self::object_row_with_faces(object, faces.as_ref()),
             faces,
-            copy_overrides_faces: object.copy_overrides_faces(),
+            copy_overrides_faces,
             copy: object.copy().cloned(),
         }
     }

@@ -4309,6 +4309,19 @@ zero (CR 202.3b) and keeps the copy effect if it transforms again. A token
 created as a copy of Afflicted Deserter inherits both faces and starts with
 the source's face up (CR 707.8a). Transform triggers see the resulting face.
 
+When a copy effect overrides a double-faced permanent, a token copy
+inherits the source’s orientation and the same copied characteristics on
+both faces (CR 707.8a, 707.2). For example, copying Mirrorhall Mimic as
+Stitched Assistant gives the token a Zombie Spirit Stitched Assistant on
+each face. Transforming it counts and fires triggers as usual, without
+applying copy exceptions twice (CR 701.27f–g, 707.9b). Copying the Mimic
+as Cecil, Redeemed Paladin gives both faces mana value zero (CR 202.3b).
+
+The token keeps those values even if the source’s copy effect ends. It has
+no underlying Mimic printing to restore on departure or expose to viewers.
+A single-faced Clone supplies only one face, even when copying a double-faced
+creature (CR 712.7). The match hash distinguishes these cases.
+
 When Zhao, the Moon Slayer has a conqueror counter, Dark Depths enters
 as a Mountain with zero ice counters. Zhao’s separate ability makes it
 enter tapped. If Zhao has also lost all abilities, the Mountain effect
