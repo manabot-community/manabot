@@ -5022,10 +5022,10 @@ fn select_exactly_max_requires_all_x_above_sentinel() {
     }
     let actions = &game.action_space().unwrap().actions;
     assert!(
-        !actions.is_empty()
-            && actions
-                .iter()
-                .all(|a| matches!(a, Action::SelectCard { .. })),
+        matches!(
+            actions.as_slice(),
+            [Action::SelectCard { .. }, Action::SelectCard { .. }]
+        ),
         "{actions:?}"
     );
     game.step(0).unwrap();

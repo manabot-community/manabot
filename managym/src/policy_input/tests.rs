@@ -3276,13 +3276,9 @@ fn stargaze_policy_shows_only_the_inspected_prefix_to_the_caster() {
         game.publish_action_space(game.suspended_decision_action_space().unwrap());
         step_offer(&mut game, |a| matches!(a, Action::SelectCard { .. }));
 
+        assert_eq!(top.len(), n);
         top.truncate(2 * usize::from(x));
-        for viewer in [player, PlayerId(1)] {
-            let expected = if viewer == player {
-                top.as_slice()
-            } else {
-                &[]
-            };
+        for (viewer, expected) in [(player, top.as_slice()), (PlayerId(1), &[])] {
             for frames in [false, true] {
                 let input = project_for_player(&game, viewer, 64, frames)
                     .unwrap()

@@ -891,16 +891,11 @@ fn stargaze_takes_x_of_the_top_two_x_and_mills_the_rest_for_x_life() {
     cast_owned(&mut s, "Stargaze");
     choose_mode(&mut s, 1);
     spend_colorless(&mut s);
-    s.pass_priority();
-    s.pass_priority();
+    resolve_top(&mut s);
     select_card(&mut s, top[0]);
     settle(&mut s);
-    let zone = crate::support::inspect::zone_of;
-    assert_eq!(zone(&s, top[0]), Some(managym::state::zone::ZoneType::Hand));
-    assert_eq!(
-        zone(&s, top[1]),
-        Some(managym::state::zone::ZoneType::Graveyard)
-    );
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Graveyard));
     assert_eq!(s.life(0), 19);
 }
 
@@ -919,13 +914,12 @@ fn cast_stargaze(n: usize, x: usize, life: i32, skip: bool) -> (Scenario, Vec<Ob
     }
     cast_card(&mut s, spell);
     choose_mode(&mut s, x);
-    spend_colorless(&mut s);
     s.drain_events();
     resolve_top(&mut s);
     (s, top)
 }
 
-fn assert_stargaze_choices(s: &Scenario, available: &[ObjectId]) {
+fn pick_stargaze_card(s: &mut Scenario, available: &mut Vec<ObjectId>, index: usize) {
     let actions: Vec<_> = available
         .iter()
         .map(|&object| Action::SelectCard {
@@ -934,6 +928,7 @@ fn assert_stargaze_choices(s: &Scenario, available: &[ObjectId]) {
         })
         .collect();
     assert_eq!(s.action_space().actions, actions);
+    select_card(s, available.remove(index));
 }
 
 fn assert_stargaze_result(s: &mut Scenario, life: i32, x: u32) {
@@ -972,12 +967,10 @@ fn stargaze_puts_a_library_shorter_than_x_all_into_hand_for_x_life() {
             let (mut s, top) = cast_stargaze(n, x, life, skip);
             let mut remaining = top.clone();
             if n == 2 {
-                assert_stargaze_choices(&s, &remaining);
-                select_card(&mut s, remaining.remove(first));
+                pick_stargaze_card(&mut s, &mut remaining, first);
             }
-            if !skip && n > 0 {
-                assert_stargaze_choices(&s, &remaining);
-                select_card(&mut s, remaining[0]);
+            if !skip && !remaining.is_empty() {
+                pick_stargaze_card(&mut s, &mut remaining, 0);
             }
             assert_stargaze_result(&mut s, life, x as u32);
             assert!(library(&s, 0).is_empty());
@@ -994,10 +987,10 @@ fn stargaze_puts_a_library_shorter_than_x_all_into_hand_for_x_life() {
 fn stargaze_looks_at_a_whole_library_shorter_than_twice_x_for_x_life() {
     for n in 3..=5 {
         let (mut s, top) = cast_stargaze(n, 2, 20, false);
-        let mut remaining = top[..n.min(4)].to_vec();
+        let (looked, untouched) = top.split_at(n.min(4));
+        let mut remaining = looked.to_vec();
         for index in [2, 0] {
-            assert_stargaze_choices(&s, &remaining);
-            select_card(&mut s, remaining.remove(index));
+            pick_stargaze_card(&mut s, &mut remaining, index);
         }
         assert_stargaze_result(&mut s, 20, 2);
         for id in [top[2], top[0]] {
@@ -1013,7 +1006,7 @@ fn stargaze_looks_at_a_whole_library_shorter_than_twice_x_for_x_life() {
                 .any(|c| c.zone == ZoneType::Graveyard
                     && c.id == s.game().state[current].id.0 as i32));
         }
-        assert_eq!(library(&s, 0), &top[n.min(4)..]);
+        assert_eq!(library(&s, 0), untouched);
     }
 }
 
