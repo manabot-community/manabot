@@ -58,3 +58,24 @@ fn hushwing_gryff_suppresses_creature_entry_triggers() {
     enter_and_settle(&mut s, "Gray Ogre");
     s.assert_life(1, 20);
 }
+
+/// Ensoul Artifact makes an artifact a 5/5 creature in addition to its types.
+#[test]
+fn ensoul_artifact_makes_an_artifact_a_five_five_creature() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup, move_to_hand},
+        play::{cast_card, settle, spend_colorless},
+    };
+    use managym::state::target::Target;
+
+    let mut s = five_color_setup(&["Ensoul Artifact", "Sol Ring"]);
+    let ring = enter_battlefield(&mut s, "Sol Ring");
+    let spell = move_to_hand(&mut s, "Ensoul Artifact");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let view = s.game().characteristics(ring);
+    assert!(view.types.is_artifact() && view.types.is_creature());
+    assert_eq!(view.pt(), (5, 5));
+}

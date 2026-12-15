@@ -19,13 +19,7 @@
             "min_amount": 1,
             "max_amount": 1
           },
-          "program": [
-            {
-              "effect": "DealDamage",
-              "amount": 2,
-              "what": "TriggeringDamageRecipient"
-            }
-          ]
+          "program": [{"effect": "DealDamage", "amount": 2, "what": "TriggeringDamageRecipient"}]
         }
       }
     ],

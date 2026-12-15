@@ -806,3 +806,29 @@ fn crucible_werefox_departing_before_its_trigger_leaves_the_target_in_play() {
     settle(&mut s);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
 }
+
+/// Restless Bivouac enters tapped and animates into a red and white 2/2 Ox
+/// that is still a land; its attack trigger puts a counter on a creature.
+#[test]
+fn restless_bivouac_animates_into_a_red_white_ox() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::animate_land,
+    };
+    use managym::state::mana::Color;
+
+    let mut s = five_color_setup(&["Restless Bivouac"]);
+    let land = s.force_permanent_on_battlefield(0, "Restless Bivouac");
+    clear_summoning_sickness(&mut s, land);
+    animate_land(&mut s, land, 0, "1WR");
+    let view = s.game().characteristics(land);
+    assert!(view.is_creature() && view.is_land());
+    assert!(view.has_subtype("Ox"));
+    assert_eq!(view.pt(), (2, 2));
+    assert_eq!(view.colors, [Color::Red, Color::White].into_iter().collect());
+}
+
+#[test]
+fn restless_bivouac_summoning_sickness_binds_once_it_is_a_creature() {
+    crate::support::play::manland_summoning_sickness("Restless Bivouac", 0, "1WR");
+}

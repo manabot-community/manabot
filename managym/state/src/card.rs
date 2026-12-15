@@ -4253,6 +4253,7 @@ impl StaticAbility {
             | Self::BeginOnBattlefieldWith { .. }
             | Self::AnyNumberInDeck
             | Self::HexproofFrom(_)
+            | Self::CantBeTargetedBy { .. }
             | Self::AbilitiesCantTarget(_)
             | Self::SpellsCantBeCountered(_)
             | Self::PlayPermission(_)

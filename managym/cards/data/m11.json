@@ -41,14 +41,24 @@
       {
         "effect": "ApplyContinuous",
         "affected": {"Players": "You"},
-        "modification": {"GrantStatic": {"static": "CantBeTargetedBy", "quality": {"Color": "Blue"}, "spells_only": true}},
+        "modification": {
+          "GrantStatic": {
+            "static": "CantBeTargetedBy",
+            "quality": {"Color": "Blue"},
+            "spells_only": true
+          }
+        },
         "duration": "EndOfTurn"
       },
       {
         "effect": "ApplyContinuous",
         "affected": {"Players": "You"},
         "modification": {
-          "GrantStatic": {"static": "CantBeTargetedBy", "quality": {"Color": "Black"}, "spells_only": true}
+          "GrantStatic": {
+            "static": "CantBeTargetedBy",
+            "quality": {"Color": "Black"},
+            "spells_only": true
+          }
         },
         "duration": "EndOfTurn"
       }

@@ -1,5 +1,28 @@
 [
   {
+    "key": "m15.ensoul_artifact",
+    "scryfall_id": "8351efc5-a392-4ec8-877f-15d5b3dc0929",
+    "name": "Ensoul Artifact",
+    "mana_cost": "{1}{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Artifact"}
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": ["BecomeCreature", {"SetBasePt": {"power": 5, "toughness": 5}}]
+      }
+    ],
+    "text_box": "Enchant artifact\nEnchanted artifact is a creature with base power and toughness 5/5 in addition to its other types."
+  },
+  {
     "key": "m15.hushwing_gryff",
     "scryfall_id": "7b44eb0d-5a3a-4624-aee4-11d6978fb4b0",
     "name": "Hushwing Gryff",

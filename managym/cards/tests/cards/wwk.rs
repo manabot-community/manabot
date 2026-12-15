@@ -877,3 +877,19 @@ fn natures_claim_gains_life_even_when_indestructible_prevents_destruction() {
     s.assert_life(0, 24);
     s.assert_life(1, 20);
 }
+
+/// Death's Shadow is 13/13 less your life total, and negative life counts as 0
+/// (ruling 2010-06-22), so it never exceeds 13/13.
+#[test]
+fn deaths_shadow_tracks_life_and_clamps_negative_life() {
+    use crate::support::game::{enter_battlefield, five_color_setup};
+
+    let mut s = five_color_setup(&["Death's Shadow"]);
+    let shadow = enter_battlefield(&mut s, "Death's Shadow");
+    s.game_mut().state.players[0].life = 20;
+    assert_eq!(s.game().characteristics(shadow).pt(), (-7, -7));
+    s.game_mut().state.players[0].life = 13;
+    assert_eq!(s.game().characteristics(shadow).pt(), (0, 0));
+    s.game_mut().state.players[0].life = -5;
+    assert_eq!(s.game().characteristics(shadow).pt(), (13, 13));
+}
