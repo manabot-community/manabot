@@ -445,3 +445,80 @@ fn crucible_long_goodbye_ignores_ward_but_cannot_target_a_large_creature() {
     settle(&mut s);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
 }
+
+mod surveil_lands {
+    //! The nine allied surveil lands enter tapped, tap for either printed color, and surveil 1
+    //! as they enter (CR 614.1c, 603.6a, 701.25).
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{permanent_named, tapped},
+        play::{play_and_settle, play_land, tapped_dual_land_pays_either_color},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    const LANDS: [(&str, [&str; 2], &str); 9] = [
+        ("Commercial District", ["Mountain", "Forest"], "RG"),
+        ("Elegant Parlor", ["Mountain", "Plains"], "RW"),
+        ("Hedge Maze", ["Forest", "Island"], "GU"),
+        ("Lush Portico", ["Forest", "Plains"], "GW"),
+        ("Meticulous Archive", ["Plains", "Island"], "WU"),
+        ("Raucous Theater", ["Swamp", "Mountain"], "BR"),
+        ("Shadowy Backstreet", ["Plains", "Swamp"], "WB"),
+        ("Thundering Falls", ["Island", "Mountain"], "UR"),
+        ("Underground Mortuary", ["Swamp", "Forest"], "BG"),
+    ];
+
+    #[test]
+    fn enter_tapped_surveil_and_tap_for_either_color() {
+        for (name, types, colors) in LANDS {
+            let mut s = five_color_setup(&[name]);
+            play_and_settle(&mut s, name);
+            let land = permanent_named(&s, name);
+            assert!(tapped(&s, land), "{name} enters tapped");
+            let characteristics = s.game().characteristics(land);
+            assert!(
+                types.iter().all(|t| characteristics.has_subtype(t)),
+                "{name}"
+            );
+            assert!(s.game().state[crate::support::inspect::card_of(&s, land)]
+                .supertypes
+                .is_empty());
+            crate::assert_surveil_one(&mut s);
+            tapped_dual_land_pays_either_color(name, colors, |s, _| {
+                crate::support::play::settle(s)
+            });
+        }
+    }
+
+    #[test]
+    fn surveil_with_an_empty_library_offers_no_choice() {
+        let mut s = five_color_setup(&["Hedge Maze"]);
+        let maze = crate::support::game::force_new_card_in_hand(&mut s, 0, "Hedge Maze");
+        while s.zone_size(0, managym::state::zone::ZoneType::Library) > 0 {
+            let top = crate::support::inspect::library_top(&s, 0);
+            crate::support::game::move_card(&mut s, top, managym::state::zone::ZoneType::Graveyard);
+        }
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::choose(
+            &mut s,
+            |a| matches!(a, managym::agent::action::Action::PlayLand { object, .. } if *object == maze),
+        );
+        crate::support::play::settle(&mut s);
+        assert!(tapped(&s, permanent_named(&s, "Hedge Maze")));
+        assert_ne!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    }
+
+    #[test]
+    fn magus_of_the_moon_makes_it_a_untapped_mountain_without_surveilling() {
+        let mut s = five_color_setup(&["Hedge Maze", "Magus of the Moon"]);
+        s.force_permanent_on_battlefield(0, "Magus of the Moon");
+        crate::support::play::settle(&mut s);
+        let land = play_land(&mut s, "Hedge Maze");
+        crate::support::play::settle(&mut s);
+        assert!(!tapped(&s, land));
+        assert_ne!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        let characteristics = s.game().characteristics(land);
+        assert!(characteristics.has_subtype("Mountain"));
+        assert!(!characteristics.has_subtype("Island"));
+    }
+}

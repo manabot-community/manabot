@@ -20,6 +20,36 @@
     "text_box": "{T}: Draw three cards.\n{2}{U}{U}: Return Arcanis to its owner's hand."
   },
   {
+    "key": "ons.bloodstained_mire",
+    "scryfall_id": "68c72226-6f52-4322-8b14-18737293dfa0",
+    "name": "Bloodstained Mire",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"Life": 1},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"subtypes_any": ["Swamp", "Mountain"]},
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+              "ShuffleLibrary"
+            ],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}, Pay 1 life, Sacrifice this land: Search your library for a Swamp or Mountain card, put it onto the battlefield, then shuffle."
+  },
+  {
     "key": "ons.daunting_defender",
     "scryfall_id": "38737f38-26bd-417c-b6b4-53f26e4e8044",
     "name": "Daunting Defender",
@@ -42,6 +72,36 @@
       }
     ],
     "text_box": "If a source would deal damage to a Cleric creature you control, prevent 1 of that damage."
+  },
+  {
+    "key": "ons.flooded_strand",
+    "scryfall_id": "b4e3d844-d3b4-41d8-921d-c1cb3af343f8",
+    "name": "Flooded Strand",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"Life": 1},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"subtypes_any": ["Plains", "Island"]},
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+              "ShuffleLibrary"
+            ],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}, Pay 1 life, Sacrifice this land: Search your library for a Plains or Island card, put it onto the battlefield, then shuffle."
   },
   {
     "key": "ons.glory_seeker",
@@ -143,6 +203,36 @@
     "text_box": "Untap all creatures and gain control of them until end of turn. They gain haste until end of turn."
   },
   {
+    "key": "ons.polluted_delta",
+    "scryfall_id": "0f7585c8-9e21-4eef-afc1-2852de23db2f",
+    "name": "Polluted Delta",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"Life": 1},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"subtypes_any": ["Island", "Swamp"]},
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+              "ShuffleLibrary"
+            ],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}, Pay 1 life, Sacrifice this land: Search your library for an Island or Swamp card, put it onto the battlefield, then shuffle."
+  },
+  {
     "key": "ons.steely_resolve",
     "scryfall_id": "b88c530a-abc3-4cc4-8a48-5b76e1504a3c",
     "name": "Steely Resolve",
@@ -159,5 +249,65 @@
     ],
     "replacement_effects": [{"replace": "AsEntersChoose", "kind": "CreatureType"}],
     "text_box": "As this enchantment enters, choose a creature type.\nCreatures of the chosen type have shroud. (They can't be the targets of spells or abilities.)"
+  },
+  {
+    "key": "ons.windswept_heath",
+    "scryfall_id": "7a7c5941-9c8a-4a40-9efb-a84f05c58e53",
+    "name": "Windswept Heath",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"Life": 1},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"subtypes_any": ["Forest", "Plains"]},
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+              "ShuffleLibrary"
+            ],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}, Pay 1 life, Sacrifice this land: Search your library for a Forest or Plains card, put it onto the battlefield, then shuffle."
+  },
+  {
+    "key": "ons.wooded_foothills",
+    "scryfall_id": "cdad38f7-9dfa-4f1b-9fac-41ab2b253f53",
+    "name": "Wooded Foothills",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"Life": 1},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"subtypes_any": ["Mountain", "Forest"]},
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+              "ShuffleLibrary"
+            ],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}, Pay 1 life, Sacrifice this land: Search your library for a Mountain or Forest card, put it onto the battlefield, then shuffle."
   }
 ]

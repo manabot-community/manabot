@@ -2291,3 +2291,57 @@ fn animate_dead_returns_modal_double_faced_creature_front_face() {
         Some(AttachmentTarget::Permanent(now(&s, mimic)))
     );
 }
+
+mod original_duals {
+    //! The original duals have two basic land types, no entry replacement, and are nonbasic
+    //! (CR 305.6, 205.3i, 205.4a, 305.7).
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{library_card, tapped},
+        play::{play_land, settle, untapped_dual_land_pays_either_color},
+    };
+
+    const LANDS: [(&str, [&str; 2], &str); 6] = [
+        ("Badlands", ["Swamp", "Mountain"], "BR"),
+        ("Bayou", ["Swamp", "Forest"], "BG"),
+        ("Plateau", ["Mountain", "Plains"], "RW"),
+        ("Savannah", ["Forest", "Plains"], "GW"),
+        ("Scrubland", ["Plains", "Swamp"], "WB"),
+        ("Underground Sea", ["Island", "Swamp"], "UB"),
+    ];
+
+    #[test]
+    fn enter_untapped_and_tap_for_either_color() {
+        for (name, types, colors) in LANDS {
+            untapped_dual_land_pays_either_color(name, types, colors);
+        }
+    }
+
+    #[test]
+    fn keep_their_land_types_in_the_library() {
+        for (name, types, _) in LANDS {
+            let s = five_color_setup(&[name]);
+            let card = library_card(&s, 0, name);
+            let state = &s.game().state;
+            let printed = &state[crate::support::inspect::now(&s, card)];
+            assert!(
+                types
+                    .iter()
+                    .all(|t| printed.subtypes.iter().any(|x| x.as_str() == *t)),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn magus_of_the_moon_removes_the_old_land_types() {
+        let mut s = five_color_setup(&["Badlands", "Magus of the Moon"]);
+        s.force_permanent_on_battlefield(0, "Magus of the Moon");
+        let land = play_land(&mut s, "Badlands");
+        settle(&mut s);
+        assert!(!tapped(&s, land));
+        let characteristics = s.game().characteristics(land);
+        assert!(characteristics.has_subtype("Mountain"));
+        assert!(!characteristics.has_subtype("Swamp"));
+    }
+}

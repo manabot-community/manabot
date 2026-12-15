@@ -259,3 +259,82 @@ fn steely_resolve_gives_shroud_to_the_chosen_type_on_both_sides() {
     assert!(keywords(&s, theirs).has(Keyword::Shroud));
     assert!(!keywords(&s, bears).has(Keyword::Shroud));
 }
+
+mod fetchlands {
+    //! The five allied fetchlands: `{T}`, pay 1 life, sacrifice: search for either printed
+    //! land type, then shuffle (CR 602.2, 119.4, 701.23, 701.24).
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, library_card, offered_cards, permanent_named, tapped, zone_of},
+        play::{activate_first, choose, counter_stacked_ability, resolve_top, select_card, settle},
+    };
+    use managym::{agent::action::Action, state::zone::ZoneType};
+
+    /// (fetch, a land it finds, whether the found land enters tapped, a land it must not offer)
+    const FETCHES: [(&str, &str, bool, &str); 5] = [
+        ("Bloodstained Mire", "Badlands", false, "Savannah"),
+        ("Flooded Strand", "Meticulous Archive", true, "Badlands"),
+        ("Polluted Delta", "Underground Sea", false, "Plateau"),
+        ("Windswept Heath", "Savannah", false, "Underground Sea"),
+        ("Wooded Foothills", "Commercial District", true, "Scrubland"),
+    ];
+
+    #[test]
+    fn fetch_a_typed_nonbasic_and_skip_the_wrong_types() {
+        for (fetch, found, enters_tapped, wrong) in FETCHES {
+            let mut s = five_color_setup(&[fetch, found, wrong]);
+            let land = s.force_permanent_on_battlefield(0, fetch);
+            let card = card_of(&s, land);
+            let target = library_card(&s, 0, found);
+            activate_first(&mut s, land);
+            assert_eq!(s.life(0), 19, "{fetch} pays life as a cost");
+            assert_eq!(
+                zone_of(&s, card),
+                Some(ZoneType::Graveyard),
+                "{fetch} sacrificed as a cost"
+            );
+            resolve_top(&mut s);
+            let offered = offered_cards(&s);
+            assert!(offered.contains(&target), "{fetch} offers {found}");
+            assert!(
+                !offered.contains(&library_card(&s, 0, wrong)),
+                "{fetch} skips {wrong}"
+            );
+            select_card(&mut s, target);
+            settle(&mut s);
+            let entered = permanent_named(&s, found);
+            assert_eq!(
+                tapped(&s, entered),
+                enters_tapped,
+                "{fetch} fetching {found}"
+            );
+        }
+    }
+
+    #[test]
+    fn declining_still_shuffles_and_keeps_the_land_in_the_library() {
+        let mut s = five_color_setup(&["Bloodstained Mire", "Badlands"]);
+        let land = s.force_permanent_on_battlefield(0, "Bloodstained Mire");
+        let card = card_of(&s, land);
+        activate_first(&mut s, land);
+        resolve_top(&mut s);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+        assert!(s.battlefield_permanents_named(0, "Badlands").is_empty());
+    }
+
+    #[test]
+    fn countering_the_ability_keeps_the_life_and_the_sacrifice() {
+        let mut s = five_color_setup(&["Flooded Strand", "Meticulous Archive", "Gray Ogre"]);
+        let land = s.force_permanent_on_battlefield(0, "Flooded Strand");
+        let card = card_of(&s, land);
+        activate_first(&mut s, land);
+        counter_stacked_ability(&mut s);
+        assert_eq!(s.life(0), 19);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+        assert!(s
+            .battlefield_permanents_named(0, "Meticulous Archive")
+            .is_empty());
+    }
+}

@@ -745,6 +745,43 @@ pub fn tapped_dual_land_pays_either_color(
     }
 }
 
+/// Play player 0's nonbasic land `name`, which enters untapped with the basic
+/// land types `types`, and check it pays a one-colored-pip spell of each color
+/// in `colors` and of no other (CR 305.6, 205.4a).
+pub fn untapped_dual_land_pays_either_color(name: &str, types: [&str; 2], colors: &str) {
+    let spells = [
+        ('W', "Healer's Hawk"),
+        ('U', "Wind Drake"),
+        ('B', "Typhoid Rats"),
+        ('R', "Raging Goblin"),
+        ('G', "Llanowar Elves"),
+    ];
+    for (color, spell) in spells {
+        let mut s = five_color_setup(&[name, spell]);
+        let land = play_land(&mut s, name);
+        assert!(!tapped(&s, land), "{name} enters untapped");
+        let characteristics = s.game().characteristics(land);
+        assert!(types.iter().all(|t| characteristics.has_subtype(t)));
+        assert!(
+            s.game().state[card_of(&s, land)].supertypes.is_empty(),
+            "{name} is nonbasic"
+        );
+        // Wind Drake is {2}{U}: the pool pays its generic part.
+        s.set_player_mana_pool(0, if color == 'U' { "2" } else { "0" });
+        let id = move_to_hand(&mut s, spell);
+        assert_eq!(
+            castable(&mut s, id),
+            colors.contains(color),
+            "{name} for {color}"
+        );
+        if colors.contains(color) {
+            cast_card(&mut s, id);
+            settle(&mut s);
+            assert!(tapped(&s, land), "{name} pays {color}");
+        }
+    }
+}
+
 /// A Temple is a `tapped_dual_land_pays_either_color` that scries 1 as it
 /// enters: the top card stays, or goes to the bottom, as chosen.
 pub fn temple_scries_one_and_pays_either_color(name: &str, colors: &str) {
