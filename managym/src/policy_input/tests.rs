@@ -6167,24 +6167,21 @@ fn prosper_preserves_mastery_copy_offers_in_both_policy_layouts() {
         step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
     }
     let check_offers = |game: &Game| {
-        let actions = &game.action_space().unwrap().actions;
+        let count = game.action_space().unwrap().actions.len();
         for card_frames in [false, true] {
             let input = admitted_input(game, card_frames);
-            assert!(offers(&input)
+            assert!(input
+                .edges
+                .iter()
                 .filter_map(|edge| edge.offered)
-                .eq(0..actions.len()));
+                .eq(0..count));
         }
     };
     check_offers(&game);
     step_offer(&mut game, |a| matches!(a, Action::SelectCard { .. }));
-    step_offer(&mut game, |a| {
-        matches!(
-            a,
-            Action::ChooseTarget {
-                target: Target::Player(PlayerId(1)),
-                ..
-            }
-        )
-    });
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ChooseTarget { target, .. } if *target == Target::Player(PlayerId(1))),
+    );
     check_offers(&game);
 }

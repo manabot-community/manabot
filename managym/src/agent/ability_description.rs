@@ -685,16 +685,11 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
             modal,
         } => {
             let noun = if *card_only { "card" } else { "spell" };
-            let spell = describe_play_origin(
-                if *modal {
-                    format!("modal {}", predicate_description(predicate, noun))
-                } else {
-                    predicate_description(predicate, noun)
-                },
-                *who,
-                *cast_from,
-                *cast_outside_hand,
-            );
+            let mut spell = predicate_description(predicate, noun);
+            if *modal {
+                spell.insert_str(0, "modal ");
+            }
+            let spell = describe_play_origin(spell, *who, *cast_from, *cast_outside_hand);
             let spell = match owner {
                 Actor::AnyPlayer => spell,
                 Actor::You => format!("{spell} you own"),

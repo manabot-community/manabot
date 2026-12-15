@@ -1333,26 +1333,11 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
 
   Changing `"who"` to `"Opponent"` or `"AnyPlayer"` gives "whenever an opponent
   casts" or "whenever a player casts"; `"nth": 2` gives "your second spell each
-  turn". By default `Casts` matches any cast spell, including a cast copy of a
-  card (CR 707.12, 112.1b), so spell-from-exile triggers such as Ghost-Spider
-  and Appa, Steadfast Guardian fire when Mizzix's Mastery casts a copy of
-  Lightning Bolt from exile. Setting `"card_only": true` restricts matching (and
-  prior casts counted by `"nth"`) to actual Magic cards (CR 108.2, 601.1a) and
-  renders `"card"` instead of `"spell"` in ability descriptions. Prosper,
-  Tome-Bound's Pact Boon
-  ([`managym/cards/data/afc.json`](../managym/cards/data/afc.json)) uses
-  `"card_only": true` so that casting the Mizzix's Mastery copy creates no
-  Treasure token, while playing an actual exiled spell or land card still
-  triggers it:
-
-  ```json
-  {
-    "AnyOf": [
-      {"when": "Casts", "who": "You", "cast_from": "Exile", "card_only": true},
-      {"when": "PlaysLand", "who": "You", "played_from": "Exile"}
-    ]
-  }
-  ```
+  turn". A copy cast by Mizzix's Mastery counts as a spell (CR 707.12,
+  112.1b). Set `"card_only": true` to count only Magic cards for both the
+  current cast and `"nth"` (CR 108.2, 601.1a). [Prosper, Tome-Bound](../managym/cards/data/afc.json)
+  combines this restriction with `PlaysLand` in `AnyOf` so either kind of card
+  played from exile creates a Treasure and a cast copy creates none.
 
   `SpellTargetFilter::TargetsMatching` reads every announced target on
   the cast event and accepts a matching player or permanent. Danitha, Sword
