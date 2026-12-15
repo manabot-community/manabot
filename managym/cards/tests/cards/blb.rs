@@ -1109,3 +1109,251 @@ fn pawpatch_recruit_trigger_is_removed_when_the_targeted_creature_is_alone() {
     );
     assert!(s.game().state.stack_objects.is_empty());
 }
+
+fn class_level(
+    s: &crate::support::game::Scenario,
+    class: managym::state::game_object::PermanentId,
+) -> u8 {
+    s.game()
+        .class_level(crate::support::inspect::card_of(s, class))
+}
+
+/// CR 717.2a: pay for the next level as a sorcery and let it resolve.
+fn level_up(
+    s: &mut crate::support::game::Scenario,
+    class: managym::state::game_object::PermanentId,
+    mana: &str,
+) {
+    let index = usize::from(class_level(s, class)) - 1;
+    s.set_player_mana_pool(0, mana);
+    crate::support::play::activate(s, class, index);
+    settle(s);
+}
+
+#[test]
+fn stormchasers_talent_otter_then_recovers_a_spell_at_two_and_makes_otters_at_three() {
+    use crate::support::{game::plant_in_graveyard, inspect::zone_of};
+    let mut s = five_color_setup(&["Stormchaser's Talent", "Opt", "Shock"]);
+    let spell = plant_in_graveyard(&mut s, 0, "Shock");
+    crate::support::play::enter_and_settle(&mut s, "Stormchaser's Talent");
+    let class = permanent_named(&s, "Stormchaser's Talent");
+    assert_eq!(s.battlefield_permanents_named(0, "Otter Token").len(), 1);
+    let otter = permanent_named(&s, "Otter Token");
+    assert_eq!(s.game().characteristics(otter).pt(), (1, 1));
+    level_up(&mut s, class, "3U");
+    assert_eq!(class_level(&s, class), 2);
+    assert_eq!(
+        zone_of(&s, spell),
+        Some(managym::state::zone::ZoneType::Hand)
+    );
+    level_up(&mut s, class, "5U");
+    assert_eq!(class_level(&s, class), 3);
+    s.set_player_mana_pool(0, "U");
+    cast(&mut s, "Opt");
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Otter Token").len(), 2);
+}
+
+#[test]
+fn hunters_talent_bites_on_entering_and_draws_at_the_end_step_only_with_a_four_power_creature() {
+    use crate::support::play::{enter_until_target, pass_until};
+    use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
+    let mut s = five_color_setup(&["Hunter's Talent", "Gray Ogre", "Savannah Lions"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Savannah Lions");
+    enter_until_target(&mut s, "Hunter's Talent");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(s.battlefield_permanents_named(1, "Savannah Lions").len() == 1);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    let lions = s.battlefield_permanents_named(1, "Savannah Lions")[0];
+    assert!(s.choose_target(Target::Permanent(lions)));
+    settle(&mut s);
+    assert!(
+        s.battlefield_permanents_named(1, "Savannah Lions")
+            .is_empty(),
+        "3 damage kills the lions"
+    );
+    let class = permanent_named(&s, "Hunter's Talent");
+    level_up(&mut s, class, "1G");
+    level_up(&mut s, class, "3G");
+    assert_eq!(class_level(&s, class), 3);
+    let hand = s.game().state.zones.size(
+        managym::state::zone::ZoneType::Hand,
+        managym::state::game_object::PlayerId(0),
+    );
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    let after = s.game().state.zones.size(
+        managym::state::zone::ZoneType::Hand,
+        managym::state::game_object::PlayerId(0),
+    );
+    assert_eq!(after, hand, "a 3-power creature is not enough");
+}
+
+#[test]
+fn hunters_talent_level_three_draws_at_the_end_step_with_a_four_power_creature() {
+    use crate::support::game::set_counters;
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::PlayerId, permanent::CounterKind, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Hunter's Talent", "Gray Ogre"]);
+    let class = s.force_permanent_on_battlefield(0, "Hunter's Talent");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    level_up(&mut s, class, "1G");
+    level_up(&mut s, class, "3G");
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 2);
+    let hand = s.game().state.zones.size(ZoneType::Hand, PlayerId(0));
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.zones.size(ZoneType::Hand, PlayerId(0)),
+        hand + 1
+    );
+}
+
+#[test]
+fn scavengers_talent_makes_one_food_per_turn_and_mills_on_sacrifice_at_level_two() {
+    use crate::support::play::activate_first;
+    use managym::state::{game_object::PlayerId, zone::ZoneType};
+    let mut s = five_color_setup(&["Scavenger's Talent", "Gray Ogre"]);
+    let class = s.force_permanent_on_battlefield(0, "Scavenger's Talent");
+    for _ in 0..2 {
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let object = crate::support::inspect::card_of(&s, ogre);
+        crate::support::play::move_and_settle(&mut s, object, ZoneType::Graveyard);
+    }
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+    level_up(&mut s, class, "1B");
+    let food = permanent_named(&s, "Food Token");
+    let library = s.game().state.zones.size(ZoneType::Library, PlayerId(1));
+    s.set_player_mana_pool(0, "2");
+    activate_first(&mut s, food);
+    crate::support::play::target_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.zones.size(ZoneType::Library, PlayerId(1)),
+        library - 2
+    );
+}
+
+#[test]
+fn scavengers_talent_level_three_sacrifices_three_others_and_returns_a_creature_with_finality() {
+    use crate::support::{game::plant_in_graveyard, play::choose};
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+    let mut s = five_color_setup(&["Scavenger's Talent", "Gray Ogre", "Savannah Lions"]);
+    let class = s.force_permanent_on_battlefield(0, "Scavenger's Talent");
+    let ogres: Vec<_> = (0..3)
+        .map(|_| s.force_permanent_on_battlefield(0, "Gray Ogre"))
+        .collect();
+    let dead = plant_in_graveyard(&mut s, 0, "Savannah Lions");
+    level_up(&mut s, class, "1B");
+    level_up(&mut s, class, "2B");
+    s.advance_to_active_step(0, StepKind::End);
+    s.pass_priority();
+    s.pass_priority();
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+    for _ in 0..3 {
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    }
+    crate::support::play::select_card(&mut s, dead);
+    settle(&mut s);
+    for ogre in ogres {
+        assert!(s.game().state.permanents[ogre].is_none(), "sacrificed");
+    }
+    assert!(s.game().state.permanents[class].is_some());
+    let lions = permanent_named(&s, "Savannah Lions");
+    assert_eq!(
+        crate::support::inspect::counters_of(&s, lions, CounterKind::Finality),
+        1
+    );
+}
+
+fn hand_size(s: &crate::support::game::Scenario, player: usize) -> usize {
+    s.game().state.zones.size(
+        managym::state::zone::ZoneType::Hand,
+        managym::state::game_object::PlayerId(player),
+    )
+}
+
+#[test]
+fn bandits_talent_opponent_discards_one_nonland_or_two_cards() {
+    use crate::support::{
+        game::{clear_hand, force_new_card_in_hand},
+        play::{enter_and_settle, pass_until, select_card},
+    };
+    let mut s = five_color_setup(&["Bandit's Talent", "Gray Ogre", "Mountain"]);
+    clear_hand(&mut s, 1);
+    let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    force_new_card_in_hand(&mut s, 1, "Mountain");
+    force_new_card_in_hand(&mut s, 1, "Mountain");
+    let class = crate::support::inspect::library_card(&s, 0, "Bandit's Talent");
+    crate::support::game::move_card(&mut s, class, managym::state::zone::ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(
+        &mut s,
+        managym::agent::action::ActionSpaceKind::LookAndSelect,
+    );
+    assert_eq!(
+        s.action_space().player,
+        Some(managym::state::game_object::PlayerId(1))
+    );
+    select_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(hand_size(&s, 1), 2, "one nonland card satisfies the cost");
+
+    let mut s = five_color_setup(&["Bandit's Talent", "Mountain"]);
+    clear_hand(&mut s, 1);
+    for _ in 0..3 {
+        force_new_card_in_hand(&mut s, 1, "Mountain");
+    }
+    enter_and_settle(&mut s, "Bandit's Talent");
+    settle(&mut s);
+    assert_eq!(hand_size(&s, 1), 1, "no nonland card: discard two");
+}
+
+#[test]
+fn bandits_talent_level_two_drains_an_opponent_with_one_or_fewer_cards_at_their_upkeep() {
+    use crate::support::game::{clear_hand, force_new_card_in_hand};
+    use managym::flow::turn::StepKind;
+    for (cards, loses) in [(1, true), (2, false)] {
+        let mut s = five_color_setup(&["Bandit's Talent", "Mountain"]);
+        let class = s.force_permanent_on_battlefield(0, "Bandit's Talent");
+        level_up(&mut s, class, "B");
+        clear_hand(&mut s, 1);
+        for _ in 0..cards {
+            force_new_card_in_hand(&mut s, 1, "Mountain");
+        }
+        let life = s.life(1);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        settle(&mut s);
+        assert_eq!(
+            s.life(1),
+            if loses { life - 2 } else { life },
+            "{cards} cards"
+        );
+    }
+}
+
+#[test]
+fn bandits_talent_level_three_draws_an_extra_card_when_the_opponent_has_one_or_fewer() {
+    use crate::support::game::{clear_hand, force_new_card_in_hand};
+    use managym::flow::turn::StepKind;
+    for (cards, extra) in [(1, 1), (2, 0)] {
+        let mut s = five_color_setup(&["Bandit's Talent", "Mountain"]);
+        let class = s.force_permanent_on_battlefield(0, "Bandit's Talent");
+        level_up(&mut s, class, "B");
+        level_up(&mut s, class, "3B");
+        s.advance_to_active_step(1, StepKind::End);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        clear_hand(&mut s, 1);
+        for _ in 0..cards {
+            force_new_card_in_hand(&mut s, 1, "Mountain");
+        }
+        let hand = hand_size(&s, 0);
+        s.advance_to_active_step(0, StepKind::Draw);
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::Main);
+        assert_eq!(hand_size(&s, 0), hand + 1 + extra, "{cards} cards");
+    }
+}

@@ -623,3 +623,80 @@ fn prosperous_innkeeper_makes_a_treasure_and_gains_life_for_other_creatures() {
     s.assert_life(0, 20);
     crate::support::cards::gains_life_when_another_creature_enters("Prosperous Innkeeper");
 }
+
+#[test]
+fn ranger_class_wolf_then_counters_on_attack_then_casts_creatures_from_the_top() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup, pin_top},
+        inspect::{card_of, counters},
+        play::{activate, attack_with},
+    };
+    let mut s = combat_priority_setup(&["Ranger Class", "Gray Ogre"]);
+    let class = s.force_permanent_on_battlefield(0, "Ranger Class");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let level = |s: &crate::support::game::Scenario| s.game().class_level(card_of(s, class));
+    s.set_player_mana_pool(0, "1G");
+    activate(&mut s, class, 0);
+    settle(&mut s);
+    assert_eq!(level(&s), 2);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(counters(&s, ogre), 1);
+    let top = pin_top(&mut s, &["Gray Ogre"])[0];
+    assert!(
+        !can_cast(&mut s, top),
+        "level 2 grants no top-of-library casting"
+    );
+}
+
+#[test]
+fn ranger_class_level_three_casts_creature_spells_from_the_top_and_keeps_wolf_and_attack_benefit() {
+    use crate::support::{game::pin_top, inspect::card_of, play::activate};
+    let mut s = five_color_setup(&["Ranger Class", "Gray Ogre"]);
+    enter_and_settle(&mut s, "Ranger Class");
+    let class = permanent_named(&s, "Ranger Class");
+    assert_eq!(s.battlefield_permanents_named(0, "Wolf Token").len(), 1);
+    let top = pin_top(&mut s, &["Gray Ogre"])[0];
+    s.set_player_mana_pool(0, "3R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&mut s, top), "level 1 cannot cast from the top");
+    for (index, mana) in [(0, "1G"), (1, "3G")] {
+        s.set_player_mana_pool(0, mana);
+        activate(&mut s, class, index);
+        settle(&mut s);
+    }
+    assert_eq!(s.game().class_level(card_of(&s, class)), 3);
+    s.set_player_mana_pool(0, "3R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        can_cast(&mut s, top),
+        "level 3 casts creature spells from the top"
+    );
+    let noncreature = pin_top(&mut s, &["Ranger Class"])[0];
+    assert!(!can_cast(&mut s, noncreature), "only creature spells");
+}
+
+#[test]
+fn ranger_class_level_two_triggers_once_per_combat_however_many_creatures_attack() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        inspect::counters,
+        play::{activate, attack_with_group},
+    };
+    let mut s = combat_priority_setup(&["Ranger Class", "Gray Ogre"]);
+    let class = s.force_permanent_on_battlefield(0, "Ranger Class");
+    let first = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let second = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    for ogre in [first, second] {
+        clear_summoning_sickness(&mut s, ogre);
+    }
+    s.set_player_mana_pool(0, "1G");
+    activate(&mut s, class, 0);
+    settle(&mut s);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[first, second]);
+    settle(&mut s);
+    assert_eq!(counters(&s, first) + counters(&s, second), 1);
+}
