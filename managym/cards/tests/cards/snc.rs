@@ -489,6 +489,47 @@ fn gala_greeters_chooses_distinct_modes_each_turn() {
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
 }
 
+/// Four creatures entering at once leave Gala Greeters one unchosen bullet
+/// fewer than triggers: the fourth trigger has no mode to choose and is
+/// removed from the stack (CR 700.2, CR 603.3c).
+#[test]
+fn gala_greeters_fourth_simultaneous_entry_has_no_mode_left() {
+    use crate::support::game::five_color_setup;
+    use managym::agent::action::{Action, ActionSpaceKind};
+    let mut s = five_color_setup(&["Gala Greeters", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Gala Greeters");
+    for _ in 0..4 {
+        let id = crate::support::inspect::library_card(&s, 0, "Gray Ogre");
+        crate::support::game::move_card(&mut s, id, ZoneType::Battlefield);
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let mut chosen = 0;
+    for _ in 0..40 {
+        match s.action_space().kind {
+            ActionSpaceKind::Modal => {
+                let index = s
+                    .action_space()
+                    .actions
+                    .iter()
+                    .position(|a| matches!(a, Action::ChooseMode { .. }))
+                    .unwrap();
+                s.step_action(index);
+                chosen += 1;
+            }
+            ActionSpaceKind::OrderTriggers => s.step_action(0),
+            ActionSpaceKind::Priority if chosen > 0 && s.game().state.stack_objects.is_empty() => {
+                break
+            }
+            _ => s.pass_priority(),
+        }
+    }
+    assert_eq!(
+        chosen, 3,
+        "three bullets, so only three triggers choose a mode"
+    );
+    assert!(s.game().state.stack_objects.is_empty());
+}
+
 #[test]
 fn jewel_thief_makes_a_treasure_and_has_vigilance_and_trample() {
     use crate::support::{game::five_color_setup, inspect::keywords, play::enter_and_settle};
