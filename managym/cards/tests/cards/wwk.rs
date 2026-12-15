@@ -1032,7 +1032,10 @@ mod jace_the_mind_sculptor {
         let forest = library_card(&s, 1, "Forest");
         select_card(&mut s, forest);
         settle(&mut s);
-        assert!(known(&s, 0, false).is_empty(), "the shuffle retires the look");
+        assert!(
+            known(&s, 0, false).is_empty(),
+            "the shuffle retires the look"
+        );
         let name = s.game().state[top[0]].name.clone();
         assert!(s
             .game()

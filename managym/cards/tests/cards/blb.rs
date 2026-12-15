@@ -1316,11 +1316,18 @@ fn pawpatch_recruit_triggers_once_for_each_creature_a_spell_targets() {
     assert!(s.choose_target(Target::Permanent(recruit)));
     assert!(s.choose_target(Target::Permanent(ogre)));
     let order = s.action_space();
-    assert_eq!(order.kind, managym::agent::action::ActionSpaceKind::OrderTriggers);
+    assert_eq!(
+        order.kind,
+        managym::agent::action::ActionSpaceKind::OrderTriggers
+    );
     assert_eq!(order.actions.len(), 2, "one trigger per targeted creature");
     s.step_action(0);
     while s.choose_target(Target::Permanent(professor)) {}
-    assert_eq!(s.game().state.stack_objects.len(), 4, "Savor, Twin Bolt, two triggers");
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        4,
+        "Savor, Twin Bolt, two triggers"
+    );
     settle(&mut s);
     assert_eq!(counters(&s, professor), 2);
 }

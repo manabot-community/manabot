@@ -3381,7 +3381,10 @@ impl Game {
 
     /// CR 702.155a: a Saga with read ahead chooses a chapter number from 1 to
     /// its final chapter as it enters.
-    fn read_ahead_choice(&self, entering: &ProspectiveEntry<'_>) -> Option<crate::state::card::ValueChoiceKind> {
+    fn read_ahead_choice(
+        &self,
+        entering: &ProspectiveEntry<'_>,
+    ) -> Option<crate::state::card::ValueChoiceKind> {
         let face = self.battlefield_entry_face(entering.object, entering.entry)?;
         if !face.is_saga() || !face.keywords.has(crate::state::card::Keyword::ReadAhead) {
             return None;

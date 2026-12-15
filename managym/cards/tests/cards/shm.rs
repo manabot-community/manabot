@@ -1142,7 +1142,10 @@ fn elsewhere_flask_strips_mutavaults_ability_but_not_later_lands() {
     let flask = s.force_permanent_on_battlefield(0, "Elsewhere Flask");
     s.game_mut().scenario_refresh_priority().unwrap();
     s.set_player_mana_pool(0, "1");
-    assert!(can_activate(&s, vault), "Mutavault animates before the Flask");
+    assert!(
+        can_activate(&s, vault),
+        "Mutavault animates before the Flask"
+    );
     activate(&mut s, flask, 0);
     resolve_top(&mut s);
     choose_entry_value(&mut s, "Swamp");
