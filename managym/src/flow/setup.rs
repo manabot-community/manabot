@@ -16,7 +16,7 @@ use crate::{
     },
     state::{
         game_object::{Card, CardId, CardVec, IdGenerator, ObjectVec, PermanentVec, PlayerId},
-        player::{DecklistDisclosure, GameSetup, Player},
+        player::{DecklistDisclosure, GameSetup, Player, SeatStart},
         zone::{ZoneManager, ZoneType},
     },
 };
@@ -118,11 +118,7 @@ impl Game {
         Ok(())
     }
 
-    fn deal_fixed_hand(
-        &mut self,
-        player: PlayerId,
-        start: &crate::state::player::SeatStart,
-    ) -> Result<(), AgentError> {
+    fn deal_fixed_hand(&mut self, player: PlayerId, start: &SeatStart) -> Result<(), AgentError> {
         // Initial placement has no preceding game state or entry events.
         for item in &start.command {
             let id = self.state.id_gen_mut().next_id();
@@ -216,7 +212,12 @@ impl Game {
                     );
                     std::iter::repeat_n(name.as_str(), qty)
                 });
-                *roster = allocate_roster(names, disclosure, seed, stream as u64, |name| {
+                let start = player_configs
+                    .format
+                    .as_ref()
+                    .filter(|_| !sideboard)
+                    .map(|format| &format.seats[seat]);
+                *roster = allocate_roster(names, disclosure, seed, stream as u64, start, |name| {
                     let object = content
                         .instantiate(name, PlayerId(seat), id_gen.next_id())
                         .unwrap_or_else(|| {
@@ -336,6 +337,7 @@ fn allocate_roster<'a>(
     disclosure: DecklistDisclosure,
     seed: u64,
     stream: u64,
+    start: Option<&SeatStart>,
     mut allocate: impl FnMut(&'a str) -> CardId,
 ) -> Vec<CardId> {
     if disclosure.is_open() {
@@ -343,6 +345,11 @@ fn allocate_roster<'a>(
     }
 
     let mut copies: Vec<_> = names.enumerate().collect();
+    if let Some(start) = start {
+        // Public starting IDs must not depend on where hidden hand names sort
+        // relative to the battlefield. Keep the original indices for the deal.
+        copies.sort_by_key(|&(_, name)| !start.battlefield.iter().any(|card| card == name));
+    }
     let mut rng = ChaCha8Rng::seed_from_u64(seed ^ u64::from_be_bytes(*b"cardslot"));
     rng.set_stream(stream);
     copies.shuffle(&mut rng);

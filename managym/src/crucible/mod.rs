@@ -236,43 +236,86 @@ impl CrucibleFightResult {
 }
 
 #[test]
-fn hidden_agenda_scene_is_private_in_both_layouts() {
-    use crate::policy_input::project_for_player;
-    let start = |name: &str| {
+fn hidden_agenda_scene_stays_private_through_terminal() {
+    use crate::{agent::heuristic::Heuristic, policy_input::project_for_player};
+    let start = |change: Option<usize>| {
         let build = CrucibleSeatBuild {
-            hand: ["Bonecrusher Giant", "Lightning Bolt", "Boros Charm"]
+            hand: ["Bonecrusher Giant", "Lightning Bolt", "Living Conundrum"]
                 .map(String::from)
                 .into(),
             basics: [BasicLand::Mountain; 3],
             sideboard: vec!["Living Wish".into()],
             treasures: 0,
             poison: 0,
-            upgrades: vec![],
+            upgrades: vec![CrucibleUpgrade {
+                kind: UpgradeKind::ImmediateAction,
+                chosen_name: "Stomp".into(),
+                revealed: false,
+            }],
         };
         let mut fight = CrucibleFight {
             stage: 3,
             builds: [build.clone(), build],
         };
-        fight.builds[0].upgrades.push(CrucibleUpgrade {
-            kind: UpgradeKind::ImmediateAction,
-            chosen_name: name.into(),
-            revealed: false,
-        });
+        fight.builds[1].hand = ["Bring the Ending", "Boros Charm", "Living Conundrum"]
+            .map(String::from)
+            .into();
+        if let Some(owner) = change {
+            let build = &mut fight.builds[owner];
+            // Neither creature can be cast with the starting Mountains.
+            build.hand[2] = "Platinum Angel".into();
+            build.sideboard[0] = "Cunning Wish".into();
+            build.upgrades[0].kind = UpgradeKind::BragosFavor;
+            build.upgrades[0].chosen_name = "Oblivion".into();
+        }
         let mut env = Env::new(7, true, false);
         env.reset(fight.setup().unwrap()).unwrap();
         env
     };
-    let first = start("Stomp");
-    let second = start("Oblivion");
-    for frames in [false, true] {
-        for seat in 0..2 {
-            let input = |env: &Env| {
-                project_for_player(env.game.as_ref().unwrap(), PlayerId(seat), 64, frames)
+    let mut first = start(None);
+    let mut variants = [start(Some(1)), start(Some(0))];
+    let mut bots = [Heuristic::default(), Heuristic::default()];
+    for step in 0..128 {
+        for (seat, other) in variants.iter().enumerate() {
+            let json = |env: &Env| {
+                env.observation_for_player(seat)
                     .unwrap()
-                    .admit()
-                    .unwrap()
+                    .to_json_with_history()
             };
-            assert_eq!(input(&first) == input(&second), seat == 1);
+            assert!(json(&first) == json(other), "observation {seat} at {step}");
+            let view = |env: &Env| format!("{:?}", env.decision_view(seat).unwrap());
+            assert!(view(&first) == view(other), "decision {seat} at {step}");
+            for frames in [false, true] {
+                let input = |env: &Env| {
+                    project_for_player(env.game.as_ref().unwrap(), PlayerId(seat), 64, frames)
+                        .unwrap()
+                        .admit()
+                        .unwrap()
+                };
+                let baseline = input(&first);
+                assert!(
+                    baseline == input(other),
+                    "scene {seat} at {step}, frames={frames}"
+                );
+                assert!(baseline != input(&variants[1 - seat]));
+            }
+        }
+        if first.is_game_over() {
+            let result = CrucibleFightResult::read(&first).unwrap();
+            assert!(result.revealed_upgrades.iter().all(Vec::is_empty));
+            for other in &variants {
+                assert_eq!(CrucibleFightResult::read(other).as_ref(), Some(&result));
+            }
+            return;
+        }
+        let seat = first.current_agent_index().unwrap();
+        let index = bots[seat]
+            .select_action(&first.decision_view(seat).unwrap(), None)
+            .unwrap();
+        first.step(index as i64).unwrap();
+        for other in &mut variants {
+            other.step(index as i64).unwrap();
         }
     }
+    panic!("no terminal result in 128 decisions");
 }
