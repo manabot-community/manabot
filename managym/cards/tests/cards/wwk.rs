@@ -893,3 +893,19 @@ fn deaths_shadow_tracks_life_and_clamps_negative_life() {
     s.game_mut().state.players[0].life = -5;
     assert_eq!(s.game().characteristics(shadow).pt(), (13, 13));
 }
+
+/// Death's Shadow under Platinum Angel (CR 104.3b, ruling 2010-06-22): a player
+/// at negative life who cannot lose keeps a 13/13 Shadow, and it survives.
+#[test]
+fn deaths_shadow_survives_at_negative_life_under_platinum_angel() {
+    use crate::support::{game::five_color_setup, play::settle};
+
+    let mut s = five_color_setup(&["Death's Shadow", "Platinum Angel"]);
+    s.force_permanent_on_battlefield(0, "Platinum Angel");
+    let shadow = s.force_permanent_on_battlefield(0, "Death's Shadow");
+    s.game_mut().state.players[0].life = -10;
+    settle(&mut s);
+    assert!(!s.game().is_game_over());
+    assert!(s.game().state.permanents[shadow].is_some());
+    assert_eq!(s.game().characteristics(shadow).pt(), (13, 13));
+}
