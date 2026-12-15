@@ -35,6 +35,8 @@ Patch nodes (`patch`):
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from copy import deepcopy
 from dataclasses import dataclass
 from typing import Any, TypedDict
 
@@ -122,3 +124,49 @@ def wire_boards(
         after = board.projection
     out.reverse()
     return out
+
+
+def apply_patch(base: Any, node: dict[str, Any]) -> Any:
+    """Apply a backward patch node produced by `patch`, mirroring `boards.ts`."""
+    if "=" in node:
+        return deepcopy(node["="])
+    if "a" in node:
+        items = base if isinstance(base, list) else []
+        by_id = {item["id"]: item for item in items}
+        rebuilt: list[Any] = []
+        for entry in node["a"]:
+            if "=" in entry:
+                rebuilt.append(deepcopy(entry["="]))
+            else:
+                kept = by_id.get(entry["k"])
+                if kept is None:
+                    raise KeyError(f"Board patch names no item {entry['k']}")
+                rebuilt.append(
+                    apply_patch(kept, entry["p"]) if "p" in entry else deepcopy(kept)
+                )
+        return rebuilt
+    obj = base if isinstance(base, dict) else {}
+    removed = set(node.get("x", ()))
+    out = {key: deepcopy(value) for key, value in obj.items() if key not in removed}
+    for key, child in node.get("o", {}).items():
+        out[key] = apply_patch(obj.get(key), child)
+    return out
+
+
+def rebuild_boards(
+    projection: dict[str, Any], patches: Sequence[WireStepBoard]
+) -> list[StepBoard]:
+    """Rebuild mid-step boards (oldest first) by chaining `patches` back from `projection`."""
+    boards: list[StepBoard] = []
+    after: Any = projection
+    for entry in reversed(patches):
+        after = apply_patch(after, entry["patch"])
+        boards.append(
+            StepBoard(
+                first=int(entry["first"]),
+                last=int(entry["last"]),
+                projection=after,
+            )
+        )
+    boards.reverse()
+    return boards

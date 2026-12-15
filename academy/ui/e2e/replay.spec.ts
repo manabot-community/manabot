@@ -53,3 +53,39 @@ test('replay lists recordings and steps through positions on the board', async (
 
   expect(pageErrors, `page errors: ${pageErrors.join('\n')}`).toEqual([]);
 });
+
+test('replay animate mode walks move beats with the table walk bar and returns cleanly to step mode', async ({ page }) => {
+  const pageErrors: string[] = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/games');
+  const links = page.getByTestId('game-history-replay');
+  await expect(links.first()).toBeVisible({ timeout: 15_000 });
+  const hrefs = await links.evaluateAll(anchors => anchors.map(anchor => anchor.getAttribute('href')!));
+  const board = page.getByTestId('game-board');
+  for (const href of hrefs.slice(0, 10)) {
+    await page.goto(href);
+    await expect(board.or(page.getByRole('alert'))).toBeVisible({ timeout: 15_000 });
+    if (await board.isVisible()) break;
+  }
+  await expect(board).toBeVisible();
+
+  const stepBtn = page.locator('[data-testid=replay-mode] [data-mode=step]');
+  const animateBtn = page.locator('[data-testid=replay-mode] [data-mode=animate]');
+  await expect(stepBtn).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('walk-bar')).toHaveCount(0);
+
+  await animateBtn.click();
+  await expect(animateBtn).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('walk-bar')).toBeVisible();
+  expect(new URL(page.url()).searchParams.get('animate')).toBe('1');
+
+  // Switch back to Step mode: walk-bar clears and URL drops animate=1.
+  await stepBtn.click();
+  await expect(stepBtn).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('walk-bar')).toHaveCount(0);
+  expect(new URL(page.url()).searchParams.get('animate')).toBeNull();
+
+  expect(pageErrors, `page errors: ${pageErrors.join('\n')}`).toEqual([]);
+});
