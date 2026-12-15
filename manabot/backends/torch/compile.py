@@ -21,13 +21,16 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 import os
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from weakref import WeakKeyDictionary
 
 import torch
 from torch.fx.experimental.dynamic_spec import ShapesSpec
 
-from manabot.backends.torch.compile_cache import CacheKey, cache_enabled, load_cache
+from manabot.backends.torch.compile_cache import cache_enabled, cache_key, load_cache
+
+if TYPE_CHECKING:
+    from manabot.backends.torch.policy import BoardEncoder
 
 _EAGER_OVERRIDE: ContextVar[bool] = ContextVar(
     "manabot_torch_eager_forward", default=False
@@ -36,7 +39,7 @@ type _ForwardBody = Callable[..., Any]
 type _HandleKey = tuple[
     _ForwardBody, ShapesSpec, torch.device, bool, bool, torch.dtype | None
 ]
-_COMPILED_FORWARDS: WeakKeyDictionary[object, dict[_HandleKey, _ForwardBody]] = (
+_COMPILED_FORWARDS: WeakKeyDictionary[BoardEncoder, dict[_HandleKey, _ForwardBody]] = (
     WeakKeyDictionary()
 )
 _DEFAULT_MAX_COMPILE_THREADS = 4
@@ -78,15 +81,13 @@ def _configure_inductor_threads() -> None:
 
 
 def run_compiled_forward[R](
-    agent: object,
+    policy: BoardEncoder,
     body: Callable[..., R],
     *inputs: object,
     dynamic_shapes: ShapesSpec,
-    device: torch.device,
-    make_key: Callable[[], CacheKey],
-    grad_enabled: bool,
 ) -> R:
     """Run the compiled forward body, warming from local/R2 MegaCache on first use."""
+    device = policy.words.weight.device
     dtype = (
         torch.get_autocast_dtype("cuda")
         if device.type == "cuda" and torch.is_autocast_enabled("cuda")
@@ -96,17 +97,17 @@ def run_compiled_forward[R](
         body,
         dynamic_shapes,
         device,
-        grad_enabled,
+        torch.is_grad_enabled(),
         torch.is_inference_mode_enabled(),
         dtype,
     )
-    handles = _COMPILED_FORWARDS.setdefault(agent, {})
+    handles = _COMPILED_FORWARDS.setdefault(policy, {})
     compiled = handles.get(key)
     if compiled is not None:
-        return compiled(agent, *inputs)
+        return compiled(policy, *inputs)
 
     if cache_enabled():
-        load_cache(make_key())
+        load_cache(cache_key(policy, device))
     _configure_inductor_threads()
     compiled = torch.compile(
         body,
@@ -115,6 +116,6 @@ def run_compiled_forward[R](
         dynamic_shapes=dynamic_shapes,
         isolate_recompiles=True,
     )
-    result = compiled(agent, *inputs)
+    result = compiled(policy, *inputs)
     handles[key] = compiled
     return result

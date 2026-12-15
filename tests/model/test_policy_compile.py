@@ -20,7 +20,7 @@ from manabot.backends.torch.compile_cache import cache_key
 from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.policy import Inference, Policy, _program_shapes_spec
 from manabot.policy.config import Backbone
-from manabot.policy.input import JaggedPrograms
+from manabot.policy.input import InputBatch, JaggedPrograms
 from manabot.policy.prepare import Prepared
 from manabot.semantic.learning import TOKEN_KINDS
 from manabot.training.learning import Precision
@@ -138,7 +138,7 @@ def test_policy_learner_opt_in_still_runs_eager_on_cpu() -> None:
 
 
 @contextmanager
-def _trace_forwards(expected: int = 2) -> Iterator[None]:
+def _trace_forwards(*, attention: bool = True) -> Iterator[None]:
     """Keep the production compile options and count handles as well as graphs."""
     torch._dynamo.reset()
     compile = torch.compile
@@ -164,12 +164,53 @@ def _trace_forwards(expected: int = 2) -> Iterator[None]:
     ):
         yield
         assert torch.fx.experimental._config.use_duck_shape
-        assert compiled.call_count == len(graphs) == expected
-        assert load.call_count == expected
+        expected = 2 if attention else 1
+        assert compiled.call_count == len(graphs) == load.call_count == expected
         assert load.call_args_list == [load.call_args] * expected
         save.assert_not_called()
-        if expected == 2:
-            assert all("scaled_dot_product_attention" in graph.code for graph in graphs)
+        for graph in graphs:
+            assert ("scaled_dot_product_attention" in graph.code) == attention
+
+
+def _board_variants(
+    graph: InputBatch[torch.Tensor],
+) -> Iterator[InputBatch[torch.Tensor]]:
+    # Reassign existing nodes to the otherwise absent kind, without
+    # changing the topology, games, or offered-action count.
+    assert len(graph.node_values[2]) == 0
+    for count in (0, 1, 8, 0):
+        destinations = list(graph.value_nodes)
+        values = list(graph.node_values)
+        destinations[2], destinations[1] = (
+            destinations[1][:count].clone(),
+            destinations[1][count:].clone(),
+        )
+        values[2], values[1] = (
+            values[2].new_ones((count, values[2].shape[1])),
+            values[1][count:].clone(),
+        )
+        yield replace(
+            graph,
+            value_nodes=tuple(destinations),
+            node_values=tuple(values),
+            node_lengths=(),
+        )
+
+    # Exercise empty and singleton text, edge and offer axes independently
+    # of the number of nodes. Keep only the selected offered edges.
+    for count in (0, 1):
+        edges = graph.offer_edges[:count]
+        yield replace(
+            graph,
+            node_text=graph.node_text[:count],
+            text_node=graph.text_node[:count],
+            offer_edges=torch.arange(count),
+            **{
+                field.name: getattr(graph, field.name)[edges]
+                for field in fields(graph)
+                if field.name.startswith("edge_")
+            },
+        )
 
 
 @pytest.mark.parametrize("backbone", ["layernorm_relu", "rmsnorm_swiglu"])
@@ -190,46 +231,7 @@ def test_compiled_board_traces_without_owning_weights(
             inference = Inference(model, compiled=True)
             programs = model.encode_programs(obs.programs, inference)
             max_nodes = max(obs.graph.node_lengths)
-            # Reassign existing nodes to the otherwise absent kind, without
-            # changing the topology, games, or offered-action count.
-            assert len(obs.graph.node_values[2]) == 0
-            for count in (0, 1, 8, 0):
-                destinations = list(obs.graph.value_nodes)
-                values = list(obs.graph.node_values)
-                destinations[2], destinations[1] = (
-                    destinations[1][:count].clone(),
-                    destinations[1][count:].clone(),
-                )
-                values[2], values[1] = (
-                    values[2].new_ones((count, values[2].shape[1])),
-                    values[1][count:].clone(),
-                )
-                graph = replace(
-                    obs.graph,
-                    value_nodes=tuple(destinations),
-                    node_values=tuple(values),
-                    node_lengths=(),
-                )
-                torch.testing.assert_close(
-                    inference.score_board(graph, programs, max_nodes),
-                    model._score_board(graph, programs, max_nodes),
-                )
-
-            # Exercise empty and singleton text, edge and offer axes independently
-            # of the number of nodes. Keep only the selected offered edges.
-            for count in (0, 1):
-                edges = obs.graph.offer_edges[:count]
-                graph = replace(
-                    obs.graph,
-                    node_text=obs.graph.node_text[:count],
-                    text_node=obs.graph.text_node[:count],
-                    offer_edges=torch.arange(count),
-                    **{
-                        field.name: getattr(obs.graph, field.name)[edges]
-                        for field in fields(obs.graph)
-                        if field.name.startswith("edge_")
-                    },
-                )
+            for graph in _board_variants(obs.graph):
                 torch.testing.assert_close(
                     inference.score_board(graph, programs, max_nodes),
                     model._score_board(graph, programs, max_nodes),
@@ -253,7 +255,7 @@ def test_depth_zero_board_needs_no_attention_split() -> None:
     model = Policy(16, 2, depth=0)
     inference = Inference(model, compiled=True)
     rows = reordered_opt_rows()
-    with torch.no_grad(), _trace_forwards(expected=1):
+    with torch.no_grad(), _trace_forwards(attention=False):
         for size in (1, 2, 3):
             obs = on_device(model.prepare_admitted(rows.select(slice(0, size))), "cpu")
             programs = model.encode_programs(obs.programs, inference)

@@ -27,7 +27,6 @@ from torch.nn import functional as F
 
 from manabot.backends.torch.arrays import from_numpy, on_device, to_numpy
 from manabot.backends.torch.compile import compilation_allowed, run_compiled_forward
-from manabot.backends.torch.compile_cache import cache_key
 from manabot.backends.torch.packed_gru import packed_gru
 from manabot.backends.torch.precision import forward_precision
 from manabot.infra.profiler import Profiler
@@ -553,7 +552,6 @@ class BoardEncoder(nn.Module):
     def _run_compiled_program_tokens(
         self, table: ProgramTable[Tensor], schedule: JaggedPrograms[Tensor]
     ) -> Tensor:
-        grad_enabled = torch.is_grad_enabled()
         return run_compiled_forward(
             self,
             BoardEncoder._encode_jagged_program_tokens,
@@ -564,9 +562,6 @@ class BoardEncoder(nn.Module):
             schedule.positions,
             max(schedule.lengths),
             dynamic_shapes=_program_shapes_spec(single=schedule.offsets.shape[0] == 2),
-            device=table.words.device,
-            grad_enabled=grad_enabled,
-            make_key=lambda: cache_key(self, table.words.device),
         )
 
     @staticmethod
@@ -958,9 +953,6 @@ class Inference(CardRulesCache[Policy]):
                 len(self.policy.columns),
                 single=graph.node_offsets.shape[0] == 2 if self.policy.blocks else None,
             ),
-            device=programs.device,
-            grad_enabled=False,
-            make_key=lambda: cache_key(self.policy, programs.device),
         )
 
     @torch.no_grad()
