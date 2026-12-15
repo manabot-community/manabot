@@ -418,12 +418,24 @@ mod fetchlands {
         let mut s = five_color_setup(&["Bloodstained Mire", "Badlands"]);
         let land = s.force_permanent_on_battlefield(0, "Bloodstained Mire");
         let card = card_of(&s, land);
+        let badlands = library_card(&s, 0, "Badlands");
+        let top = crate::support::inspect::library_top(&s, 0);
+        let definition = s.game().state[top].definition_id;
+        s.game_mut().state.players[0]
+            .known_library
+            .own
+            .insert(0, definition);
         activate_first(&mut s, land);
         resolve_top(&mut s);
         choose(&mut s, |a| matches!(a, Action::Decline { .. }));
         settle(&mut s);
         assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
         assert!(s.battlefield_permanents_named(0, "Badlands").is_empty());
+        assert!(
+            s.game().state.players[0].known_library.is_empty(),
+            "the shuffle forgets library order (CR 701.24a)"
+        );
+        assert_eq!(zone_of(&s, badlands), Some(ZoneType::Library));
     }
 
     #[test]
@@ -438,5 +450,181 @@ mod fetchlands {
         assert!(s
             .battlefield_permanents_named(0, "Meticulous Archive")
             .is_empty());
+    }
+
+    /// The two land types each allied fetch names, with a basic land of neither type.
+    const FETCH_TYPES: [(&str, [&str; 2], &str); 5] = [
+        ("Bloodstained Mire", ["Swamp", "Mountain"], "Forest"),
+        ("Flooded Strand", ["Plains", "Island"], "Swamp"),
+        ("Polluted Delta", ["Island", "Swamp"], "Plains"),
+        ("Windswept Heath", ["Forest", "Plains"], "Island"),
+        ("Wooded Foothills", ["Mountain", "Forest"], "Plains"),
+    ];
+
+    /// A land of only the first type and a land of only the second type are each found, and a
+    /// land of neither is not (CR 701.23a: either printed land type).
+    #[test]
+    fn find_a_land_of_only_either_type_and_nothing_else() {
+        for (fetch, [first, second], neither) in FETCH_TYPES {
+            let mut s = five_color_setup(&[fetch]);
+            let land = s.force_permanent_on_battlefield(0, fetch);
+            activate_first(&mut s, land);
+            resolve_top(&mut s);
+            let names: Vec<_> = offered_cards(&s)
+                .iter()
+                .map(|&o| s.game().state[o].name.clone())
+                .collect();
+            for wanted in [first, second] {
+                assert!(names.iter().any(|n| n == wanted), "{fetch} offers {wanted}");
+            }
+            assert!(
+                !names.iter().any(|n| n == neither),
+                "{fetch} skips {neither}"
+            );
+            assert!(
+                names.iter().all(|n| n == first || n == second),
+                "{fetch} offered {names:?}"
+            );
+        }
+    }
+
+    /// Every nonbasic land in `lands` that has a type the fetch names is offered, whatever set it
+    /// comes from, and no other is.
+    fn assert_fetch_offers_by_land_type(fetch: &str, types: [&str; 2], lands: &[&str]) {
+        let mut names = vec![fetch];
+        names.extend_from_slice(lands);
+        let mut s = five_color_setup(&names);
+        let land = s.force_permanent_on_battlefield(0, fetch);
+        activate_first(&mut s, land);
+        resolve_top(&mut s);
+        let offered = offered_cards(&s);
+        for &name in lands {
+            let state = &s.game().state;
+            let candidate = library_card(&s, 0, name);
+            let matches = state[candidate]
+                .subtypes
+                .iter()
+                .any(|t| types.contains(&t.as_str()));
+            assert_eq!(offered.contains(&candidate), matches, "{fetch} and {name}");
+        }
+        assert!(
+            lands
+                .iter()
+                .any(|n| offered.iter().any(|&o| s.game().state[o].name == *n)),
+            "{fetch} finds at least one of {lands:?}"
+        );
+    }
+
+    const ZEN_FETCHES: [(&str, [&str; 2]); 5] = [
+        ("Arid Mesa", ["Mountain", "Plains"]),
+        ("Marsh Flats", ["Plains", "Swamp"]),
+        ("Misty Rainforest", ["Forest", "Island"]),
+        ("Scalding Tarn", ["Island", "Mountain"]),
+        ("Verdant Catacombs", ["Swamp", "Forest"]),
+    ];
+
+    /// Zendikar fetches find the new original duals, surveil lands and triomes by land type.
+    #[test]
+    fn zendikar_fetches_find_the_new_typed_lands() {
+        let lands = [
+            "Badlands",
+            "Bayou",
+            "Plateau",
+            "Savannah",
+            "Scrubland",
+            "Underground Sea",
+            "Commercial District",
+            "Undercity Sewers",
+            "Indatha Triome",
+            "Ketria Triome",
+            "Raugrin Triome",
+            "Savai Triome",
+            "Zagoth Triome",
+            "Jetmir's Garden",
+            "Raffine's Tower",
+            "Spara's Headquarters",
+            "Xander's Lounge",
+            "Ziatora's Proving Ground",
+        ];
+        for (fetch, types) in ZEN_FETCHES {
+            assert_fetch_offers_by_land_type(fetch, types, &lands);
+        }
+    }
+
+    /// Onslaught fetches find the earlier shocklands, a surveil land and the triomes.
+    #[test]
+    fn onslaught_fetches_find_shocklands_surveil_lands_and_triomes() {
+        let lands = [
+            "Blood Crypt",
+            "Hallowed Fountain",
+            "Undercity Sewers",
+            "Meticulous Archive",
+            "Indatha Triome",
+            "Spara's Headquarters",
+        ];
+        for (fetch, types, _) in FETCH_TYPES {
+            assert_fetch_offers_by_land_type(fetch, types, &lands);
+        }
+    }
+
+    /// Paying 1 life needs 1 life (CR 119.4): at 0 life (kept alive by Herald of Eternal Dawn) the
+    /// fetch is not offered; at 1 life it is, and the player stays at 0.
+    #[test]
+    fn paying_life_needs_the_life_to_pay() {
+        use crate::support::play::offers_ability;
+        let mut s = five_color_setup(&["Bloodstained Mire", "Herald of Eternal Dawn"]);
+        s.force_permanent_on_battlefield(0, "Herald of Eternal Dawn");
+        let land = s.force_permanent_on_battlefield(0, "Bloodstained Mire");
+        s.game_mut().state.players[0].life = 0;
+        assert!(!offers_ability(&mut s, land, 0), "no life to pay at 0");
+        s.game_mut().state.players[0].life = 1;
+        assert!(offers_ability(&mut s, land, 0), "1 life pays 1 life");
+        activate_first(&mut s, land);
+        assert_eq!(s.life(0), 0);
+        assert!(
+            !s.game().is_game_over(),
+            "Herald keeps its controller in the game"
+        );
+    }
+
+    /// Without it, paying the last life loses the game as state-based actions run (CR 704.5a).
+    #[test]
+    fn paying_the_last_life_loses_the_game() {
+        let mut s = five_color_setup(&["Bloodstained Mire"]);
+        let land = s.force_permanent_on_battlefield(0, "Bloodstained Mire");
+        s.game_mut().state.players[0].life = 1;
+        activate_first(&mut s, land);
+        settle(&mut s);
+        s.assert_game_over();
+        s.assert_winner(1);
+    }
+
+    /// The search is private: only the searching player is offered the library cards.
+    #[test]
+    fn the_search_choice_is_visible_only_to_the_searcher() {
+        use managym::{
+            agent::{action::ActionType, observation::Observation},
+            state::game_object::PlayerId,
+        };
+        let mut s = five_color_setup(&["Flooded Strand", "Meticulous Archive"]);
+        let land = s.force_permanent_on_battlefield(0, "Flooded Strand");
+        activate_first(&mut s, land);
+        resolve_top(&mut s);
+        let offered = offered_cards(&s).len();
+        assert!(offered > 0);
+        let searcher = Observation::for_player(s.game(), PlayerId(0));
+        let selects = searcher
+            .action_space
+            .actions
+            .iter()
+            .filter(|a| a.action_type == ActionType::SelectCard)
+            .count();
+        assert_eq!(selects, offered);
+        let opponent = Observation::for_player(s.game(), PlayerId(1));
+        assert!(opponent.action_space.actions.is_empty());
+        assert!(opponent
+            .opponent_cards
+            .iter()
+            .all(|c| { c.characteristics.name != "Meticulous Archive" }));
     }
 }
