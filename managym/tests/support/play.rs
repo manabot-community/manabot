@@ -1420,3 +1420,19 @@ pub fn manland_sets_base_pt(name: &str, mana: &str, (power, toughness): (i32, i3
     animate_land(&mut s, land, 1, mana);
     assert_eq!(s.game().characteristics(land).pt(), switched, "{name}");
 }
+
+/// Advance, taking default actions, to the next precombat main phase of
+/// `player` (after their draw step, so Saga chapters have triggered), then
+/// settle the stack.
+pub fn next_precombat_main_of(s: &mut Scenario, player: usize) {
+    let turn = s.game().state.turn.turn_number;
+    s.advance_until(
+        |s| {
+            s.game().state.turn.turn_number > turn
+                && s.active_player() == player
+                && s.current_phase() == PhaseKind::PrecombatMain
+        },
+        format!("failed to reach player {player}'s next precombat main"),
+    );
+    settle(s);
+}

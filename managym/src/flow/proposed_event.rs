@@ -5155,6 +5155,7 @@ impl Game {
                 .loyalty
                 .filter(|&n| n > 0 && face.types.is_planeswalker());
             let lore = face.is_saga().then_some(1);
+            let read_ahead = face.keywords.has(crate::state::card::Keyword::ReadAhead);
             let vanishing = face.statics.iter().filter_map(|ability| match ability {
                 StaticAbility::Vanishing(n) if *n > 0 => Some((CounterKind::Time, Some(*n as i32))),
                 _ => None,
@@ -5174,7 +5175,11 @@ impl Game {
                             tapped_if: None,
                             on: EntryScope::This,
                             kind,
-                            count: EffectValue::Fixed(count),
+                            count: if kind == CounterKind::Lore && read_ahead {
+                                EffectValue::ChosenNumber
+                            } else {
+                                EffectValue::Fixed(count)
+                            },
                             condition: None,
                         },
                     ));

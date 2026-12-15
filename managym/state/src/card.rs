@@ -572,6 +572,11 @@ macro_rules! for_each_keyword {
             Fear => fear,
             /// CR 702.127a — Cast this half only from a graveyard and exile it as it leaves the stack.
             Aftermath => aftermath,
+            /// CR 702.155a — As this Saga enters, its controller chooses a
+            /// chapter and it enters with that many lore counters; chapters of
+            /// the turn it entered trigger only when its lore counters equal
+            /// the chapter number.
+            ReadAhead => read_ahead,
         }
     };
 }

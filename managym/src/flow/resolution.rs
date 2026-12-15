@@ -955,7 +955,10 @@ impl ValueEnv for GameValueEnv<'_> {
         Some(match value {
             EffectValue::X => frame.x,
             EffectValue::TimesKicked => i32::from(frame.announced_costs.kicker_count()),
-            EffectValue::ChosenNumber => match frame.chosen_value.as_deref() {
+            EffectValue::ChosenNumber => match frame.chosen_value.as_deref().or(match self.asker {
+                Asker::Entering(_, chosen) => Some(chosen),
+                _ => None,
+            }) {
                 Some(crate::state::permanent::ValueChoice::Number(number)) => {
                     i32::try_from(*number).unwrap_or(i32::MAX)
                 }

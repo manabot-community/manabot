@@ -4524,8 +4524,12 @@ impl Game {
             ) => {
                 let threshold = i32::from(*chapter);
                 self.state.permanent_of(source_object) == Some(*permanent)
-                    && total - count < threshold
-                    && threshold <= *total
+                    && if self.read_ahead_entry_turn(*permanent) {
+                        // CR 702.155a
+                        threshold == *total && *count > 0
+                    } else {
+                        total - count < threshold && threshold <= *total
+                    }
             }
             (
                 TriggerCondition::Trains { subject },
@@ -5339,3 +5343,16 @@ mod target_authority_tests;
 #[cfg(test)]
 #[path = "trigger_filter_tests.rs"]
 mod trigger_filter_tests;
+
+impl Game {
+    /// CR 702.155a: a Saga with read ahead that entered this turn.
+    fn read_ahead_entry_turn(&self, permanent: PermanentId) -> bool {
+        self.state.permanents[permanent]
+            .as_ref()
+            .is_some_and(|saga| saga.entered_this_turn(self.state.turn.turn_number))
+            && self
+                .characteristics(permanent)
+                .keywords
+                .has(crate::state::card::Keyword::ReadAhead)
+    }
+}

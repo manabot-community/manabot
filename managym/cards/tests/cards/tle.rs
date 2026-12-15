@@ -1079,3 +1079,32 @@ fn animal_attendant_and_toph_countered_then_reanimated_keep_no_cast_receipt() {
             .all(|trigger| trigger.spent.is_empty()));
     }
 }
+
+mod founding_of_omashu {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{counters_of, hand, permanent_named},
+        play::{cast, next_precombat_main_of, resolve_top, settle},
+    };
+    use managym::state::permanent::CounterKind;
+
+    #[test]
+    fn chapters_make_allies_loot_and_pump_then_it_is_sacrificed() {
+        let mut s = five_color_setup(&["Founding of Omashu", "Gray Ogre", "Mountain"]);
+        s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast(&mut s, "Founding of Omashu");
+        resolve_top(&mut s);
+        settle(&mut s);
+        let saga = permanent_named(&s, "Founding of Omashu");
+        assert_eq!(counters_of(&s, saga, CounterKind::Lore), 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Ally Token").len(), 2);
+        force_new_card_in_hand(&mut s, 0, "Mountain");
+        let before = hand(&s, 0).len();
+        next_precombat_main_of(&mut s, 0);
+        assert_eq!(counters_of(&s, saga, CounterKind::Lore), 2);
+        assert!(hand(&s, 0).len() >= before, "optional loot keeps hand size");
+        next_precombat_main_of(&mut s, 0);
+        assert!(s.battlefield_permanents_named(0, "Founding of Omashu").is_empty());
+    }
+}
