@@ -607,6 +607,23 @@ fn glimpse_of_nature_draws_for_each_creature_spell_cast_this_turn() {
     assert_eq!(s.zone_size(1, ZoneType::Hand), 0);
 }
 
+#[test]
+fn glimpse_of_nature_trigger_resolves_before_the_creature_spell() {
+    let mut s = five_color_setup(&["Glimpse of Nature", "Gray Ogre"]);
+    cast(&mut s, "Glimpse of Nature");
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.set_player_mana_pool(0, "4RR");
+    let ogre = cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    resolve_top(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Stack));
+}
+
 fn land_play_offered(s: &Scenario) -> bool {
     s.action_space()
         .actions
