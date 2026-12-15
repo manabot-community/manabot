@@ -28,6 +28,7 @@ use crate::{
         mana::scale_mana_choices,
         payment::{BeholdTypeOption, CostComponent, LifePayment, Operation, Payment, TapPayment},
         statics::{CastProhibition, LayerBoard, PlayerPlayRules},
+        trigger::PendingTrigger,
     },
     state::{
         ability::{Effect, EffectValue, PaymentCost},
@@ -61,6 +62,26 @@ impl Game {
     }
 
     pub(crate) fn action_description(&self, action: &Action) -> Option<String> {
+        self.action_description_with_trigger(action, self.action_trigger(action))
+    }
+
+    pub(crate) fn action_trigger(&self, action: &Action) -> Option<&PendingTrigger> {
+        let Action::ChooseTrigger { trigger_id, .. } = action else {
+            return None;
+        };
+        self.state
+            .trigger_placement
+            .as_ref()?
+            .remaining
+            .iter()
+            .find(|t| t.id == *trigger_id)
+    }
+
+    pub(crate) fn action_description_with_trigger(
+        &self,
+        action: &Action,
+        trigger: Option<&PendingTrigger>,
+    ) -> Option<String> {
         if let Some(opening) = self.state.opening() {
             return opening.action_description(self, action);
         }
@@ -418,14 +439,8 @@ impl Game {
                     program_description(&ability.effects)
                 ))
             }
-            Action::ChooseTrigger { trigger_id, player } => {
-                let trigger = self
-                    .state
-                    .trigger_placement
-                    .as_ref()?
-                    .remaining
-                    .iter()
-                    .find(|t| t.id == *trigger_id)?;
+            Action::ChooseTrigger { player, .. } => {
+                let trigger = trigger?;
                 let mut label = format!(
                     "Put on stack next — {}",
                     pending_trigger_description(self, trigger)?

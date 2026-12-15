@@ -22,7 +22,7 @@ use crate::{
         game::{DivisionParent, Game, PendingChoice},
         payment::{CostComponent, Operation},
         selection_sampling::VisibleObjects,
-        trigger::{DelayedTrigger, DelayedTriggerEvent},
+        trigger::{DelayedTrigger, DelayedTriggerEvent, PendingTrigger},
     },
     state::{
         ability::{
@@ -770,7 +770,7 @@ impl Game {
     pub(crate) fn viewer_pending_triggers(
         &self,
         viewer: PlayerId,
-    ) -> impl Iterator<Item = &crate::flow::trigger::PendingTrigger> {
+    ) -> impl Iterator<Item = &PendingTrigger> {
         self.state
             .trigger_placement
             .iter()
@@ -848,26 +848,22 @@ impl Game {
         Ok(())
     }
 
-    pub(crate) fn trigger_action_frame(
+    /// CR 603.3b. flush_triggers offers a subsequence of the placement batch.
+    /// Every visible waiting trigger takes a frame, even in a later APNAP group.
+    pub(crate) fn trigger_action_frames(
         &self,
-        action: &super::action::Action,
         viewer: PlayerId,
-    ) -> Option<usize> {
-        let super::action::Action::ChooseTrigger { trigger_id, player } = action else {
-            return None;
-        };
-        if *player != viewer {
-            return None;
-        }
-        let placement = self.state.trigger_placement.as_ref()?;
-        let index = placement
-            .remaining
-            .iter()
-            .filter(|t| self.decision_controller(t.controller) == viewer)
-            .position(|t| t.id == *trigger_id)?;
-        Some(
-            self.state.stack_objects.len() + usize::from(self.pending_choice.is_some()) + 1 + index,
-        )
+    ) -> impl Iterator<Item = (&PendingTrigger, usize)> {
+        let base = self.state.stack_objects.len() + usize::from(self.pending_choice.is_some()) + 1;
+        self.viewer_pending_triggers(viewer)
+            .enumerate()
+            .filter_map(move |(index, trigger)| {
+                self.state
+                    .trigger_placement
+                    .as_ref()?
+                    .in_current_group(trigger)
+                    .then_some((trigger, base + index))
+            })
     }
 
     fn stack_frame<'a>(

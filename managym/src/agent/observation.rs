@@ -18,6 +18,7 @@ use crate::{
         game::Game,
         selection_sampling::VisibleObjects,
         statics::{Characteristics, LibraryTopAccess},
+        trigger::PendingTrigger,
         turn::{PhaseKind, PlayerTurnHistory, StepKind},
     },
     state::{
@@ -1743,10 +1744,19 @@ impl Observation {
             .map(|space| ActionSpaceData {
                 action_space_type: space.kind,
                 actions: if expose_actions {
+                    let mut triggers = game.trigger_action_frames(agent_player).peekable();
                     space
                         .actions
                         .iter()
-                        .map(|action| Self::action_option(visible, action))
+                        .map(|action| {
+                            let trigger = match action {
+                                Action::ChooseTrigger { trigger_id, .. } => {
+                                    triggers.next_if(|(trigger, _)| trigger.id == *trigger_id)
+                                }
+                                _ => None,
+                            };
+                            Self::action_option(visible, action, trigger)
+                        })
                         .collect()
                 } else {
                     Vec::new()
@@ -3136,7 +3146,12 @@ impl Observation {
         }
     }
 
-    fn action_option(visible: &VisibleObjects<'_>, action: &Action) -> ActionOption {
+    fn action_option(
+        visible: &VisibleObjects<'_>,
+        action: &Action,
+        trigger: Option<(&PendingTrigger, usize)>,
+    ) -> ActionOption {
+        let (trigger, frame) = trigger.unzip();
         let game = visible.game;
         let (name_index, name_definition, name_group, name_group_artifact_only) = match (
             action,
@@ -3194,8 +3209,8 @@ impl Observation {
             route_mana_value,
             quota_type,
             play_route,
-            description: game.action_description(action),
-            continuation_index: game.trigger_action_frame(action, visible.viewer),
+            description: game.action_description_with_trigger(action, trigger),
+            continuation_index: frame.filter(|_| action.player() == visible.viewer),
             action_type: action.action_type(),
             pays_directly: matches!(action, Action::WaterbendTap { .. }),
             is_mana_ability: match action {
@@ -3218,7 +3233,7 @@ impl Observation {
                 }
                 _ => None,
             },
-            focus: Self::routed_focus(visible, action, route)
+            focus: Self::routed_focus(visible, action, route, trigger)
                 .into_iter()
                 .map(|id| id.0 as i32)
                 .collect(),
@@ -3240,7 +3255,12 @@ impl Observation {
         visible: &VisibleObjects<'_>,
         action: &Action,
     ) -> SmallVec<[PublicId; 2]> {
-        Self::routed_focus(visible, action, visible.game.resolved_play_route(action))
+        Self::routed_focus(
+            visible,
+            action,
+            visible.game.resolved_play_route(action),
+            visible.game.action_trigger(action),
+        )
     }
 
     /// [`Self::action_focus`] with `route`, the action's resolved play route.
@@ -3248,15 +3268,12 @@ impl Observation {
         visible: &VisibleObjects<'_>,
         action: &Action,
         route: Option<PlayRoute>,
+        trigger: Option<&PendingTrigger>,
     ) -> SmallVec<[PublicId; 2]> {
         let game = visible.game;
         match action {
             Action::PayLifeToAddMana { .. } => SmallVec::new(),
-            Action::ChooseTrigger { trigger_id, .. } => game
-                .state
-                .trigger_placement
-                .as_ref()
-                .and_then(|p| p.remaining.iter().find(|t| t.id == *trigger_id))
+            Action::ChooseTrigger { .. } => trigger
                 .and_then(|t| t.source_ref())
                 .and_then(|object| visible.reference(object).object)
                 .map(|id| smallvec![PublicId(id as u32)])
