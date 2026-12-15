@@ -487,6 +487,14 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
                 one_or_more(subject, "permanents", attached)
             ),
         },
+        TriggerCondition::TurnedFaceUp { subject } => {
+            let when = if matches!(subject, TriggerSubject::This) {
+                "When"
+            } else {
+                "Whenever"
+            };
+            format!("{when} {} is turned face up", subject_description(subject, attached))
+        }
         TriggerCondition::Transforms { subject, into, or_enters } => {
             let who = subject_description(subject, attached);
             let enters = if *or_enters { "enters or " } else { "" };

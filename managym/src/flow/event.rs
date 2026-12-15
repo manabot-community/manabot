@@ -498,6 +498,10 @@ pub enum GameEvent {
         #[serde(skip_serializing_if = "crate::state::is_zero")]
         x: u8,
     },
+    /// The same permanent with its face revealed (CR 708.8).
+    PermanentTurnedFaceUp {
+        permanent: PermanentId,
+    },
 }
 
 const _: () = assert!(std::mem::size_of::<GameEvent>() <= 56);
@@ -579,6 +583,7 @@ event_kinds! {
     CrewsOrSaddles,
     LastCounterRemoved,
     CardsExiled,
+    PermanentTurnedFaceUp,
 }
 
 impl GameEvent {
@@ -620,6 +625,7 @@ impl GameEvent {
             GameEvent::CardDrawn { .. } => EventKind::CardDrawn,
             GameEvent::PermanentTapped { .. } => EventKind::PermanentTapped,
             GameEvent::PermanentUntapped { .. } => EventKind::PermanentUntapped,
+            GameEvent::PermanentTurnedFaceUp { .. } => EventKind::PermanentTurnedFaceUp,
             GameEvent::PermanentTransformed { .. } => EventKind::PermanentTransformed,
             GameEvent::ControlChanged { .. } => EventKind::ControlChanged,
             GameEvent::DayNightChanged { .. } => EventKind::DayNightChanged,

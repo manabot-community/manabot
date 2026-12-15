@@ -6815,3 +6815,63 @@ fn play_grant_ends_at_cleanup_or_when_control_is_lost_even_if_regained() {
         check_public_grant(&branch, "Gray Ogre", ZoneType::Graveyard, None);
     }
 }
+
+#[test]
+fn turned_face_up_trigger_is_admitted_in_both_layouts() {
+    use crate::agent::record_vocabulary::missing_program_tokens;
+    use crate::state::ability::{Ability, Modes, TriggerCondition, TriggerSubject};
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Llanowar Elves", "Delney, Streetwise Lookout"]);
+    game.scenario_force_battlefield(player, "Delney, Streetwise Lookout", true)
+        .unwrap();
+    let card = hand_card(&mut game, player, "Llanowar Elves");
+    let condition = TriggerCondition::TurnedFaceUp {
+        subject: TriggerSubject::This,
+    };
+    // The printing carries the condition. Pending triggers expose their rule body.
+    let tokens = program(&condition).unwrap();
+    assert!(tokens.contains(&variant("TriggerCondition::TurnedFaceUp")));
+    assert!(missing_program_tokens(&tokens).is_empty());
+    let modes = vec![vec![Effect::gain_life(1)], vec![Effect::gain_life(2)]];
+    game.state[card].abilities.push(Ability::Triggered {
+        condition,
+        intervening_if: None,
+        program: Modes {
+            modes: modes.clone(),
+            ..Default::default()
+        }
+        .into(),
+    });
+    let manifest = game.manifest(card, player);
+    game.state
+        .mana_pool_mut(player)
+        .add(&Mana::parse("G"), None);
+    game.publish_action_space(game.priority_action_space(player));
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::TurnFaceUp { object, .. } if *object == manifest),
+    );
+    for chosen in [0, 1] {
+        if game.action_space().unwrap().kind == crate::agent::action::ActionSpaceKind::OrderTriggers
+        {
+            step_offer(&mut game, |a| matches!(a, Action::ChooseTrigger { .. }));
+        }
+        for card_frames in [false, true] {
+            let input = admitted_input(&game, card_frames);
+            assert_eq!(offers(&input).count(), modes.len());
+            for offer in offers(&input) {
+                let Action::ChooseMode { mode, .. } =
+                    game.action_space().unwrap().actions[offer.offered.unwrap()]
+                else {
+                    panic!("expected a trigger mode");
+                };
+                assert_eq!(offer.literal, program(&modes[mode]).unwrap());
+                assert!(missing_program_tokens(&offer.literal).is_empty());
+            }
+        }
+        step_offer(
+            &mut game,
+            |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == chosen),
+        );
+    }
+}
