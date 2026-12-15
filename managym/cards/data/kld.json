@@ -493,6 +493,49 @@
     "text_box": "Flying\nWhenever this Vehicle attacks or blocks, you may draw a card. If you do, discard a card.\nCrew 1 (Tap any number of creatures you control with total power 1 or more: This Vehicle becomes an artifact creature until end of turn.)"
   },
   {
+    "key": "kld.unlicensed_disintegration",
+    "scryfall_id": "16ad8f86-7860-4896-a161-07bf347bbd5b",
+    "name": "Unlicensed Disintegration",
+    "mana_cost": "{1}{B}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {"effect": "Destroy", "what": "Target"},
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Artifact"
+                  }
+                }
+              },
+              "op": "Ge",
+              "right": 1
+            },
+            "then": [
+              {"effect": "DealDamage", "amount": 3, "what": {"Players": "TargetController"}}
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Destroy target creature. If you control an artifact, Unlicensed Disintegration deals 3 damage to that creature's controller."
+  },
+  {
     "key": "kld.veteran_motorist",
     "scryfall_id": "3f5be9c1-cb28-42bd-b159-5548124ba8d1",
     "name": "Veteran Motorist",

@@ -1,0 +1,1 @@
+{"card":"atq.the_rack","published_at":"2004-10-04","ruling_hash":"6847052ef61d","status":"tested","summary":"You choose one opposing player as this card enters, and it only affects that one player.","test":"cards::atq::the_rack_keeps_its_chosen_player_when_control_changes"}

@@ -355,6 +355,57 @@
     "text_box": "{T}: Add {C}.\n{4}, {T}: Target creature can't be blocked this turn."
   },
   {
+    "key": "rtr.selesnya_charm",
+    "scryfall_id": "a9848eab-1d3a-4ab0-adf6-c20858aa3afb",
+    "name": "Selesnya Charm",
+    "mana_cost": "{W}{G}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"ModifyPt": {"power": 2, "toughness": 2}},
+                  "duration": "EndOfTurn"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"AddKeywords": ["trample"]},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "min_power": 5,
+                "card_type": "Creature"
+              },
+              "to": "Exile"
+            }
+          ],
+          [{"effect": "CreateToken", "token": "token.knight_2_2_w_vigilance", "count": 1}]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Target creature gets +2/+2 and gains trample until end of turn.\n• Exile target creature with power 5 or greater.\n• Create a 2/2 white Knight creature token with vigilance."
+  },
+  {
     "key": "rtr.selesnya_guildgate",
     "scryfall_id": "ff61d4e4-3c8c-48f7-a994-ec2317bbd9a0",
     "name": "Selesnya Guildgate",

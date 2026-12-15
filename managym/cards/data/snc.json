@@ -149,6 +149,26 @@
     "text_box": "({T}: Add {R}, {G}, or {W}.)\nThis land enters tapped.\nCycling {3} ({3}, Discard this card: Draw a card.)"
   },
   {
+    "key": "snc.jewel_thief",
+    "scryfall_id": "736e498e-1245-40c1-96a4-c9bcfd1cfe1f",
+    "name": "Jewel Thief",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Cat", "Rogue"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["vigilance", "trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Vigilance, trample\nWhen this creature enters, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
+  },
+  {
     "key": "snc.raffines_tower",
     "scryfall_id": "a2c56479-4bee-4edb-80d7-4af010b7c793",
     "name": "Raffine's Tower",

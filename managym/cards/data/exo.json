@@ -1,5 +1,27 @@
 [
   {
+    "key": "exo.city_of_traitors",
+    "scryfall_id": "a7a8b6b8-b95f-4014-b17a-a6d44d965995",
+    "name": "City of Traitors",
+    "types": ["Land"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "PlaysLand", "who": "You", "another": true},
+          "program": [{"effect": "Sacrifice", "what": "This"}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddMana", "mana": "{C}{C}"}]
+      }
+    ],
+    "text_box": "When you play another land, sacrifice this land.\n{T}: Add {C}{C}."
+  },
+  {
     "key": "exo.culling_the_weak",
     "scryfall_id": "50c33f18-0a5c-4e46-ab0d-6e450915594f",
     "name": "Culling the Weak",

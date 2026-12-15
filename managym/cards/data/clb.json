@@ -82,5 +82,29 @@
       {"replace": "EntersWithCounters", "on": "This", "kind": "coin", "count": 3}
     ],
     "text_box": "This artifact enters tapped and with three coin counters on it.\n{T}, Remove a coin counter from this artifact: Create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
+  },
+  {
+    "key": "clb.patron_of_the_arts",
+    "scryfall_id": "10b2b8ca-7433-4bfe-abab-e19128e46a1d",
+    "name": "Patron of the Arts",
+    "mana_cost": "{2}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Dragon", "Noble"],
+    "power": 3,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Dies", "subject": "This"}
+            ]
+          },
+          "program": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "When this creature enters or dies, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
   }
 ]

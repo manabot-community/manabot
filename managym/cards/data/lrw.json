@@ -350,6 +350,47 @@
     "text_box": "As an additional cost to cast this spell, reveal a Merfolk card from your hand or pay {3}.\nWhen this creature enters, draw a card."
   },
   {
+    "key": "lrw.spellstutter_sprite",
+    "scryfall_id": "4e5ba4a9-a282-4d4b-b25a-179e05e458f4",
+    "name": "Spellstutter Sprite",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Faerie", "Wizard"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["flying", "flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Stack"]},
+                "min": 1,
+                "max": 1,
+                "max_mana_value": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "subtype": "Faerie"
+                    }
+                  }
+                }
+              },
+              "effects": [{"effect": "Counter", "what": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flash\nFlying\nWhen this creature enters, counter target spell with mana value X or less, where X is the number of Faeries you control."
+  },
+  {
     "key": "lrw.springleaf_drum",
     "scryfall_id": "fa8b09d0-fbd2-4441-9d87-02450412e0db",
     "name": "Springleaf Drum",

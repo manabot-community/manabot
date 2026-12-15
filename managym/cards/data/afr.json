@@ -106,6 +106,40 @@
     "text_box": "Destroy target non-Angel, non-Demon, non-Devil, non-Dragon creature."
   },
   {
+    "key": "afr.prosperous_innkeeper",
+    "scryfall_id": "096d3c0c-98e2-4cfc-a6e1-fddb0359c63f",
+    "name": "Prosperous Innkeeper",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Halfling", "Citizen"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"},
+                "another": true
+              }
+            }
+          },
+          "program": [{"effect": "GainLife", "amount": 1}]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")\nWhenever another creature you control enters, you gain 1 life."
+  },
+  {
     "key": "afr.teleportation_circle",
     "scryfall_id": "90140bc0-4a9c-4422-b07c-3400c7ccde56",
     "name": "Teleportation Circle",

@@ -1573,3 +1573,70 @@ fn cavalier_of_dawn_gives_a_golem_even_when_the_target_is_indestructible() {
     assert!(s.game().state.permanents[colossus].is_some());
     assert_eq!(s.battlefield_permanents_named(1, "Golem Token").len(), 1);
 }
+
+/// Rotting Regisaur discards a card at your upkeep, before the draw.
+#[test]
+fn rotting_regisaur_discards_at_upkeep() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::resolve_everything,
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+    let mut s = five_color_setup(&["Rotting Regisaur", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Rotting Regisaur");
+    force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    resolve_everything(&mut s);
+    s.assert_zone_size(0, ZoneType::Graveyard, 1);
+}
+
+/// Shifting Ceratops can't be countered.
+#[test]
+fn shifting_ceratops_cannot_be_countered() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{now, zone_of},
+        play::{cast, resolve_everything, spend_colorless},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Shifting Ceratops", "Counterspell"]);
+    let ceratops = cast(&mut s, "Shifting Ceratops");
+    spend_colorless(&mut s);
+    cast(&mut s, "Counterspell");
+    assert!(s.choose_target(Target::StackSpell(now(&s, ceratops))));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, ceratops), Some(ZoneType::Battlefield));
+}
+
+/// {G} grants reach, trample or haste until end of turn; protection from blue
+/// is a static keyword.
+#[test]
+fn shifting_ceratops_grants_a_chosen_keyword() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::keywords,
+        play::{activate, resolve_everything},
+    };
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Shifting Ceratops"]);
+    let ceratops = s.force_permanent_on_battlefield(0, "Shifting Ceratops");
+    activate(&mut s, ceratops, 0);
+    resolve_everything(&mut s);
+    let k = keywords(&s, ceratops);
+    assert!(k.has(Keyword::Reach) ^ k.has(Keyword::Trample) ^ k.has(Keyword::Haste));
+}
+
+/// With no card in hand, Rotting Regisaur's upkeep discard does nothing.
+#[test]
+fn rotting_regisaur_with_an_empty_hand_discards_nothing() {
+    use crate::support::{game::five_color_setup, play::resolve_everything};
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+    let mut s = five_color_setup(&["Rotting Regisaur"]);
+    s.force_permanent_on_battlefield(0, "Rotting Regisaur");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    resolve_everything(&mut s);
+    s.assert_zone_size(0, ZoneType::Graveyard, 0);
+}

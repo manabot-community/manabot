@@ -5701,7 +5701,7 @@
                 }
               },
               "by": "You",
-              "players": true,
+              "players": "AnyPlayer",
               "abilities_only": true
             }
           },

@@ -1219,6 +1219,8 @@ pub struct SelectionWalk {
     pub min: crate::state::ability::EffectValue,
     pub max: Option<crate::state::ability::EffectValue>,
     pub max_total_power: Option<i32>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub greatest_power: bool,
     /// CR 101.4: one choice for each card type, with overlapping eligibility.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub card_types: Vec<crate::state::card::CardType>,
@@ -2143,7 +2145,7 @@ impl Game {
                     })
                     .collect()
             };
-            let pool = if let Some(card_type) = walk.card_type {
+            let mut pool = if let Some(card_type) = walk.card_type {
                 if first_choice {
                     walk.unchosen.extend(&pool);
                 }
@@ -2156,6 +2158,23 @@ impl Game {
             } else {
                 pool
             };
+            if walk.greatest_power {
+                // Compact ties in offer order, reading each creature's power once.
+                let mut greatest = i32::MIN;
+                let mut ties = 0;
+                for index in 0..pool.len() {
+                    let power = self.selection_power(pool[index]);
+                    if power > greatest {
+                        greatest = power;
+                        ties = 0;
+                    }
+                    if power == greatest {
+                        pool[ties] = pool[index];
+                        ties += 1;
+                    }
+                }
+                pool.truncate(ties);
+            }
             let mut bound = |value: &crate::state::ability::EffectValue| {
                 self.effect_value_for(value, frame, player).max(0) as usize
             };
@@ -2670,7 +2689,7 @@ impl Game {
                         let ability_id = ability.id;
                         let target = Target::StackAbility(ability.id);
                         let controller = ability.controller;
-                        self.emit_targeted(&ability.answers.chosen, target, controller);
+                        self.emit_announcement_targets(&ability.answers.chosen, target, controller);
                         let loyalty = ability.loyalty_change.map(|change| {
                             GameEvent::LoyaltyAbilityActivated {
                                 player: controller,
@@ -3426,6 +3445,7 @@ impl Game {
                     }
                     Some(
                         CostComponent::Sacrifice(..)
+                        | CostComponent::SacrificePower { .. }
                         | CostComponent::ReturnToHand(..)
                         | CostComponent::Tap(..)
                         | CostComponent::Exile { .. }
@@ -3449,6 +3469,10 @@ impl Game {
                         .into_iter()
                         .map(|object| Action::SelectCard { player, object })
                         .collect();
+                    if matches!(payment.current(), Some(CostComponent::SacrificePower { power }) if *power <= 0)
+                    {
+                        actions.push(Action::PayCost { player });
+                    }
                     if payment.can_decline() {
                         actions.push(Action::Decline { player });
                     }
@@ -4548,6 +4572,7 @@ impl Game {
                 payment.current(),
                 Some(
                     CostComponent::Sacrifice(..)
+                        | CostComponent::SacrificePower { .. }
                         | CostComponent::ReturnToHand(..)
                         | CostComponent::Tap(..)
                         | CostComponent::Exile { .. }
@@ -4755,6 +4780,17 @@ impl Game {
                             return Err(AgentError("cannot tap the source".into()));
                         };
                         self.tap_permanent(permanent, false);
+                        let Decision::Payment(payment) = suspended.decision else {
+                            unreachable!()
+                        };
+                        self.advance_resolution_payment(payment, suspended.frame);
+                        return Ok(());
+                    }
+                    Some(&CostComponent::SacrificePower { power }) => {
+                        if power > 0 {
+                            *self.state.suspended_decision_mut() = Some(suspended);
+                            return Err(AgentError("more power is owed".into()));
+                        }
                         let Decision::Payment(payment) = suspended.decision else {
                             unreachable!()
                         };
@@ -7371,6 +7407,47 @@ mod payment_tests {
         },
     };
     use std::collections::BTreeMap;
+
+    #[test]
+    fn sacrifice_power_preserves_order_and_excludes_only_unpayable_picks() {
+        let player = PlayerId(0);
+        let mut game = payment_game_with_deck(
+            PaymentCost::SacrificePower { power: 3 },
+            BTreeMap::from([("Gray Ogre".into(), 40)]),
+        );
+        let [paid, low, zero, high, enough] = [5, -2, 0, -1, 4].map(|power| {
+            let id = game
+                .scenario_force_battlefield(player, "Gray Ogre", true)
+                .unwrap();
+            let object = game.permanent_object(id).unwrap();
+            game.state[object].define_base_pt(power, 3);
+            object
+        });
+        let mut receipt = crate::state::payment::PaymentReceipt::NONE;
+        receipt.contribute(paid, How::Sacrificed, Toward::Printed);
+        let frame = EffectFrame::new(player, vec![]);
+        for (power, expected) in [
+            (2, vec![low, zero, high, enough]),
+            (3, vec![zero, high, enough]),
+            (4, vec![zero, enough]),
+            (5, vec![]),
+        ] {
+            assert_eq!(
+                game.can_pay_component(
+                    player,
+                    None,
+                    &frame,
+                    &CostComponent::SacrificePower { power },
+                    &receipt
+                ),
+                !expected.is_empty()
+            );
+            assert_eq!(
+                game.sacrifice_power_choices(player, power, &receipt),
+                expected
+            );
+        }
+    }
 
     #[test]
     fn sacrifice_three_resolution_payment_reserves_distinct_permanents() {

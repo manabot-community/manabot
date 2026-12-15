@@ -103,6 +103,153 @@
     "text_box": "({T}: Add {B} or {R}.)"
   },
   {
+    "key": "lea.balance",
+    "scryfall_id": "6f9ea46a-411f-40ce-a873-a905180093f4",
+    "name": "Balance",
+    "mana_cost": "{1}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "EachPlayerChooses",
+        "from": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Land"}},
+        "own": true,
+        "chooser": "EachPlayer",
+        "min": {
+          "value": "Arithmetic",
+          "op": "Min",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Land"
+              }
+            }
+          },
+          "right": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_type": "Land"
+              }
+            }
+          }
+        },
+        "max": {
+          "value": "Arithmetic",
+          "op": "Min",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Land"
+              }
+            }
+          },
+          "right": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_type": "Land"
+              }
+            }
+          }
+        },
+        "effects": [{"effect": "Sacrifice", "who": "EachPlayer", "what": "Unselected"}]
+      },
+      {
+        "effect": "EachPlayerChooses",
+        "from": {"Zone": "Hand"},
+        "own": true,
+        "chooser": "EachPlayer",
+        "min": {
+          "value": "Arithmetic",
+          "op": "Min",
+          "left": {"value": "Player", "who": "You", "quantity": "CardsInHand"},
+          "right": {"value": "Player", "who": "EachOpponent", "quantity": "CardsInHand"}
+        },
+        "max": {
+          "value": "Arithmetic",
+          "op": "Min",
+          "left": {"value": "Player", "who": "You", "quantity": "CardsInHand"},
+          "right": {"value": "Player", "who": "EachOpponent", "quantity": "CardsInHand"}
+        },
+        "effects": [{"effect": "DiscardCards", "what": "Unselected"}]
+      },
+      {
+        "effect": "EachPlayerChooses",
+        "from": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature"}},
+        "own": true,
+        "chooser": "EachPlayer",
+        "min": {
+          "value": "Arithmetic",
+          "op": "Min",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              }
+            }
+          },
+          "right": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_type": "Creature"
+              }
+            }
+          }
+        },
+        "max": {
+          "value": "Arithmetic",
+          "op": "Min",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              }
+            }
+          },
+          "right": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_type": "Creature"
+              }
+            }
+          }
+        },
+        "effects": [{"effect": "Sacrifice", "who": "EachPlayer", "what": "Unselected"}]
+      }
+    ],
+    "text_box": "Each player chooses a number of lands they control equal to the number of lands controlled by the player who controls the fewest, then sacrifices the rest. Players discard cards and sacrifice creatures the same way."
+  },
+  {
     "key": "lea.bayou",
     "scryfall_id": "412ceddd-2b9a-4551-a6bf-ae2830a2010a",
     "name": "Bayou",
@@ -569,6 +716,32 @@
     "text_box": "({T}: Add {R} or {W}.)"
   },
   {
+    "key": "lea.red_elemental_blast",
+    "scryfall_id": "776ad9be-3309-4f1d-9f27-6219d9477662",
+    "name": "Red Elemental Blast",
+    "mana_cost": "{R}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "Counter",
+              "what": {"select": "Target", "zones": ["Stack"], "colors_any": ["Blue"]}
+            }
+          ],
+          [
+            {
+              "effect": "Destroy",
+              "what": {"select": "Target", "zones": ["Battlefield"], "colors_any": ["Blue"]}
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Counter target blue spell.\n• Destroy target blue permanent."
+  },
+  {
     "key": "lea.savannah",
     "scryfall_id": "94f7e24c-2546-41b6-81ad-5e920b07e64e",
     "name": "Savannah",
@@ -704,6 +877,75 @@
       }
     ],
     "text_box": "Exile target creature. Its controller gains life equal to its power."
+  },
+  {
+    "key": "lea.taiga",
+    "scryfall_id": "60df6592-0b3b-4b87-aeb2-8fa94b4fb7be",
+    "name": "Taiga",
+    "types": ["Land"],
+    "subtypes": ["Mountain", "Forest"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "({T}: Add {R} or {G}.)"
+  },
+  {
+    "key": "lea.tropical_island",
+    "scryfall_id": "a9c6c759-aabf-44e7-ba8c-33c5df232b56",
+    "name": "Tropical Island",
+    "types": ["Land"],
+    "subtypes": ["Forest", "Island"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{G}"}],
+              [{"effect": "AddMana", "mana": "{U}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "({T}: Add {G} or {U}.)"
+  },
+  {
+    "key": "lea.tundra",
+    "scryfall_id": "a03e8c5b-f4ed-4fd7-ba05-db813ccc05eb",
+    "name": "Tundra",
+    "types": ["Land"],
+    "subtypes": ["Plains", "Island"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "({T}: Add {W} or {U}.)"
   },
   {
     "key": "lea.underground_sea",

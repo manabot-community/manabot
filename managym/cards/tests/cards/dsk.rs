@@ -1055,3 +1055,31 @@ fn a_named_manifest_is_still_face_down() {
     assert_eq!(row.characteristics.name, "Legitimate Businessperson");
     assert!(row.face_down);
 }
+
+/// Split Up destroys only the cohort of the chosen mode.
+#[test]
+fn split_up_destroys_only_the_chosen_tapped_or_untapped_cohort() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, zone_of},
+        play::{cast, choose_mode, resolve_everything, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+    for (mode, tapped_dies) in [(0, true), (1, false)] {
+        let mut s = five_color_setup(&["Split Up", "Gray Ogre"]);
+        let tapped = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let untapped = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.game_mut().state.permanents[tapped]
+            .as_mut()
+            .unwrap()
+            .tapped = true;
+        let (tapped_card, untapped_card) = (card_of(&s, tapped), card_of(&s, untapped));
+        cast(&mut s, "Split Up");
+        choose_mode(&mut s, mode);
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        let died = |c| zone_of(&s, c) == Some(ZoneType::Graveyard);
+        assert_eq!(died(tapped_card), tapped_dies);
+        assert_eq!(died(untapped_card), !tapped_dies);
+    }
+}
