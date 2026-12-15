@@ -1278,10 +1278,7 @@ impl Game {
             answers,
             x: cast.x,
             storm: 0,
-            gift_recipient: cast
-                .announced_costs
-                .gift_promised()
-                .map(|_| PlayerId(1 - controller.0)),
+            gift_recipient: None,
             announced_costs: cast.announced_costs.clone(),
             chosen_modes: Vec::new(),
             spent: Default::default(),
