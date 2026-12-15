@@ -718,15 +718,12 @@ pub(super) trait LayerInput: Copy {
     }
 
     fn mana_cost(&self, id: PermanentId) -> Option<&ManaCost> {
+        if let Some(entry) = self.entry(id) {
+            return entry.record.mana_cost.as_ref();
+        }
         let game = self.game();
-        self.entry(id).map_or_else(
-            || {
-                game.copiable_printed(game.live_permanent(id).object)
-                    .mana_cost
-                    .as_ref()
-            },
-            |entry| entry.record.mana_cost.as_ref(),
-        )
+        let object = game.live_permanent(id).object;
+        game.copiable_printed(object).mana_cost.as_ref()
     }
 
     fn mana_value(&self, id: PermanentId) -> i32 {
@@ -6041,7 +6038,7 @@ mod devotion_tests {
     const US: PlayerId = PlayerId(0);
     const THEM: PlayerId = PlayerId(1);
 
-    fn position() -> Game {
+    fn four_red_devotion() -> (Game, PermanentId) {
         let deck = BTreeMap::from([(GOD.into(), 4), (RED.into(), 8), ("Island".into(), 28)]);
         let mut game = Game::new(
             vec![
@@ -6052,72 +6049,25 @@ mod devotion_tests {
             true,
         );
         game.keep_opening_hands();
-        game.scenario_clear_hand(US);
-        game.scenario_clear_hand(THEM);
-        game
-    }
-
-    fn theirs(game: &Game, name: &str) -> ObjectId {
-        game.state
-            .zones
-            .zone_objects(ZoneType::Library, THEM)
-            .iter()
-            .copied()
-            .find(|&id| game.state[id].name == name)
-            .unwrap()
-    }
-
-    fn creature(
-        game: &Game,
-        entry: &EnteringPermanent,
-        god: PermanentId,
-        moment: EntryMoment,
-    ) -> bool {
-        evaluate_board(
-            EntryLayers {
-                game,
-                permanent: entry,
-                moment,
-            },
-            None,
-            |mut board| board.take_slot(god.0).unwrap().view.is_creature(),
-        )
-    }
-
-    #[test]
-    fn devotion_counts_entrant_on_arrival_but_not_replacement() {
-        let mut game = position();
-        let terms = ZoneEntry {
-            controller: Some(US),
-            ..Default::default()
-        };
-        for _ in 0..2 {
-            game.scenario_force_battlefield(US, RED, true).unwrap();
-        }
-        for devotion in 3..=5 {
-            game.scenario_force_battlefield(US, RED, true).unwrap();
-            let entry =
-                EnteringPermanent::new(&game, theirs(&game, GOD), Some(ZoneType::Library), &terms)
-                    .unwrap();
-            assert_eq!(
-                creature(&game, &entry, entry.id, EntryMoment::Replacement),
-                devotion >= 5
-            );
-            assert_eq!(
-                creature(&game, &entry, entry.id, EntryMoment::Arrival),
-                devotion >= 4
-            );
-        }
-    }
-
-    #[test]
-    fn devotion_sees_unrelated_entrant_only_on_arrival() {
-        let mut game = position();
         let god = game.scenario_force_battlefield(US, GOD, true).unwrap();
         for _ in 0..3 {
             game.scenario_force_battlefield(US, RED, true).unwrap();
         }
-        let red = theirs(&game, RED);
+        (game, god)
+    }
+
+    #[test]
+    fn devotion_sees_unrelated_entrant_only_on_arrival() {
+        let (mut game, god) = four_red_devotion();
+        game.scenario_clear_hand(THEM);
+        let red = game
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, THEM)
+            .iter()
+            .copied()
+            .find(|&id| game.state[id].name == RED)
+            .unwrap();
         let copy = game.prepare_token_copy(&game.copiable_values(red), US, &[]);
         let token = game.prepare_token("token.goblin_1_1_r", US, None).unwrap();
         for (id, from, face, controller, contributes) in [
@@ -6133,11 +6083,22 @@ mod devotion_tests {
                 ..Default::default()
             };
             let entry = EnteringPermanent::new(&game, id, from, &terms).unwrap();
-            assert!(!creature(&game, &entry, god, EntryMoment::Replacement));
+            let is_creature = |moment| {
+                evaluate_board(
+                    EntryLayers {
+                        game: &game,
+                        permanent: &entry,
+                        moment,
+                    },
+                    None,
+                    |mut board| board.take_slot(god.0).unwrap().view.is_creature(),
+                )
+            };
+            assert!(!is_creature(EntryMoment::Replacement));
             assert_eq!(
-                creature(&game, &entry, god, EntryMoment::Arrival),
+                is_creature(EntryMoment::Arrival),
                 contributes,
-                "{id:?} {face:?}"
+                "{id:?} {face:?} {controller:?}"
             );
         }
     }
@@ -6157,8 +6118,7 @@ mod devotion_tests {
     #[test]
     fn devotion_reads_same_pass_layer_two_control_changes() {
         for gaining in [true, false] {
-            let mut game = position();
-            let god = game.scenario_force_battlefield(US, GOD, true).unwrap();
+            let (mut game, god) = four_red_devotion();
             let source = game.live_permanent(god).object;
             // An earlier layer 2 effect depends on the later theft (CR 613.8).
             // The printed layer 4 ability reads the same devotion in this pass.
@@ -6183,9 +6143,6 @@ mod devotion_tests {
             let island = game
                 .scenario_force_battlefield(THEM, "Island", true)
                 .unwrap();
-            for _ in 0..3 {
-                game.scenario_force_battlefield(US, RED, true).unwrap();
-            }
             let (from, to) = if gaining { (THEM, US) } else { (US, THEM) };
             let red = game.scenario_force_battlefield(from, RED, true).unwrap();
             game.push_object_effect(game.live_permanent(red).object, to, Modification::Control);

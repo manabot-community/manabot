@@ -1820,12 +1820,10 @@ A card entering transformed has undergone zero transforms.
 With seven Phoenix Fleet Airships already in play, the eighth enters untapped
 under an opponent's Authority of the Consuls. It is a creature on arrival,
 so Authority gains its controller one life. A copy put onto the battlefield
-attacking by Krothuss uses that arrival type to choose its defender. Devotion
-follows the same boundary: with four red devotion already on the battlefield,
-Purphoros, God of the Forge (`{3}{R}`) enters untapped under Authority of the
-Consuls (CR 614.12), counts its own `{R}` on arrival for Authority's life gain
-and enter-attacking defender selection (CR 508.4), and tracks same-pass layer 2
-control changes (CR 613.8).
+attacking by Krothuss uses that arrival type to choose its defender.
+With four red devotion, Purphoros, God of the Forge likewise enters untapped
+under Authority (CR 614.12). Its own `{R}` brings devotion to five on arrival,
+so it triggers Authority and can enter attacking (CR 508.4).
 
 Mana activation sacrifice effects retain their output and parent payment there
 after upfront mana, tap and life costs commit. Returning from a linked-entry
