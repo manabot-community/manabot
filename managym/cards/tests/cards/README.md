@@ -297,7 +297,8 @@ Vintage Cube**, and **Arena Powered Cube**. It sits between `crucible` and
 `gaelaria` in `.lf/wave/coverage/targets.tsv`, so `main`, `vow`, Standard sets,
 `elemental`, and `crucible` remain first owners while unassigned union cards
 (including unassigned Gaelaria cards) route to `cube-staples`; `targets/gaelaria.tsv`
-remains as a closure list.
+remains as a closure list. See the [dated report](../../../../.lf/wave/coverage/research/cube-staples-2026-12/README.md)
+for source counts, gaps and implementation order.
 
 Verify that `.lf/wave/coverage/targets/cube-staples.tsv` and the history ledger
 reproduce byte-for-byte offline (no network, no native build, no Scryfall bulk):
@@ -308,10 +309,10 @@ uv run --no-project python scripts/cards/cube_staples.py verify
 
 ```text
 verified .lf/wave/coverage/research/cube-staples-2026-12 (2025-06-14..2026-12-14)
-  ledger.jsonl: <N> eligible paper Oracle IDs
-  excluded.jsonl: <E> excluded entries
-  unresolved.jsonl: <U> unresolved entries
-  targets/cube-staples.tsv: <N> rows
+  ledger.jsonl: 1711 eligible paper Oracle IDs
+  excluded.jsonl: 4 excluded entries
+  unresolved.jsonl: 1 unresolved entries
+  targets/cube-staples.tsv: 1711 rows
 OK
 ```
 
@@ -371,9 +372,10 @@ The reproducible archive lives under
   exclusions, gaps, replay commands) followed by a dated `cube_staples.py report`
   snapshot.
 
-Rebuild the target and ledger offline from the committed archive, or capture a
-fresh window into a new dated research directory (leaving `cube-staples-2026-12`
-frozen):
+Rebuild offline from the committed archive. For a later window, first extend
+`VINTAGE`, `POWERED`, the mirror cutoffs and the date limit in `fetch`. Capture
+into a new dated directory and pass that same `--archive` to `build`, `verify`
+and `report`. Keep the December archive frozen.
 
 ```sh
 # Regenerate targets/cube-staples.tsv and ledger/excluded/unresolved JSONL offline

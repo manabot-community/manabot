@@ -17,9 +17,9 @@ Cube, and Arena Powered Cube — including removed cards and singletons,
 deduplicated by Oracle ID, and excluding digital-only and distinct rebalanced
 `A-` cards. `targets/gaelaria.tsv` remains as a closure list while unassigned
 union cards route to `cube-staples` without duplicating `main`, `vow`,
-Standard, `elemental`, or `crucible` work. The reproducible archive lives under
-`research/cube-staples-2026-12/` and the CLI and archive contract are
-documented in the [cube staples guide](../../../managym/cards/tests/cards/README.md#cube-staples-union).
+Standard, `elemental`, or `crucible` work. The [dated report](research/cube-staples-2026-12/README.md)
+records the 1,711 paper identities, source gaps and implementation order.
+For replay and refresh, see the [cube staples guide](../../../managym/cards/tests/cards/README.md#cube-staples-union).
 
 ## Scope update — 2026-12-01
 
