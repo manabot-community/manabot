@@ -3127,6 +3127,7 @@ impl Game {
                             quality: SourceQuality::OpponentsOf(frame.controller),
                             opponents_only: false,
                             spells_only: false,
+                            permanents: None,
                         }))
                     }
                     (
@@ -7587,11 +7588,12 @@ impl Game {
                         let view = board.view(id);
                         let opposing = permanent.controller != controller;
                         let disallowed = view.keywords.has(Keyword::Shroud)
-                            || (view.is_creature()
-                                && self.player_creatures_shielded_from_spell(
-                                    permanent.controller,
-                                    source,
-                                ))
+                            || self.player_permanent_shielded_from_spell(
+                                permanent.controller,
+                                id,
+                                source,
+                                board,
+                            )
                             || (opposing && view.keywords.has(Keyword::Hexproof))
                             || view.static_abilities.iter().any(|ability| match ability {
                                 StaticAbility::HexproofFrom(q) => opposing && source.matches(*q),
@@ -7602,6 +7604,7 @@ impl Game {
                                     quality,
                                     opponents_only,
                                     spells_only,
+                                    permanents: None,
                                 } => {
                                     (!*opponents_only || opposing)
                                         && !(*spells_only && source.from_ability)

@@ -45,7 +45,8 @@
           "GrantStatic": {
             "static": "CantBeTargetedBy",
             "quality": {"Color": "Blue"},
-            "spells_only": true
+            "spells_only": true,
+            "permanents": {"card_type": "Creature"}
           }
         },
         "duration": "EndOfTurn"
@@ -57,7 +58,8 @@
           "GrantStatic": {
             "static": "CantBeTargetedBy",
             "quality": {"Color": "Black"},
-            "spells_only": true
+            "spells_only": true,
+            "permanents": {"card_type": "Creature"}
           }
         },
         "duration": "EndOfTurn"

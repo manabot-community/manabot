@@ -492,6 +492,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             quality: SourceQuality::Everything,
             opponents_only: false,
             spells_only: false,
+            permanents: None,
         },
     );
     register_rules(out, &StaticAbility::Protection(SourceQuality::Everything));

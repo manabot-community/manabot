@@ -620,16 +620,28 @@ impl Game {
     /// creatures `player` controls now. Held by the player, so a creature
     /// that enters or changes hands after the effect began is judged by its
     /// controller at casting.
-    pub(super) fn player_creatures_shielded_from_spell(
+    pub(super) fn player_permanent_shielded_from_spell(
         &self,
         player: PlayerId,
+        permanent: PermanentId,
         source: &TargetingSource,
+        board: &super::statics::LayerBoard,
     ) -> bool {
         !source.from_ability
             && self.player_effects(player).any(|effect| {
                 matches!(&effect.modification, Modification::GrantStatic(ability)
-                    if matches!(**ability, StaticAbility::CantBeTargetedBy { quality, spells_only: true, .. }
-                        if source.matches(quality)))
+                    if matches!(&**ability, StaticAbility::CantBeTargetedBy {
+                        quality,
+                        spells_only: true,
+                        permanents: Some(scope),
+                        ..
+                    } if source.matches(*quality)
+                        && self.permanent_matches_predicate_on_board(
+                            permanent,
+                            scope,
+                            super::statics::Asker::SourceNotKept,
+                            board,
+                        )))
             })
     }
 

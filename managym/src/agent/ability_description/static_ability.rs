@@ -71,6 +71,7 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             quality,
             opponents_only,
             spells_only,
+            permanents,
         } => {
             let from = if *opponents_only {
                 " your opponents control"
@@ -82,8 +83,15 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             } else {
                 "spells or abilities"
             };
+            let subject = match permanents {
+                Some(scope) => format!(
+                    "{} you control",
+                    crate::agent::ability_description::predicate_description(scope, "permanents")
+                ),
+                None => "This permanent".to_string(),
+            };
             format!(
-                "Can't be the target of {what} from {} sources{from}",
+                "{subject} can't be the target of {what} from {} sources{from}",
                 quality.wire_name()
             )
         }

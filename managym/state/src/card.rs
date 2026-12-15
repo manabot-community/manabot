@@ -3893,6 +3893,11 @@ pub enum StaticAbility {
         opponents_only: bool,
         #[serde(default)]
         spells_only: bool,
+        /// Granted to a player, the permanents of theirs it covers
+        /// (Autumn's Veil: creatures you control). Absent on a permanent's
+        /// own prohibition.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        permanents: Option<CardPredicate>,
     },
     Protection(SourceQuality),
     /// CR 702.14 — Can't be blocked while the defending player controls a
