@@ -231,15 +231,23 @@ fn prosper_makes_a_treasure_for_any_card_played_from_exile() {
     use managym::{agent::action::Action, state::zone::ZoneType};
     let mut s = five_color_setup(&[
         "Prosper, Tome-Bound",
+        "Gwen Stacy",
+        "Appa, Steadfast Guardian",
         "Reckless Impulse",
         "Mountain",
         "Gray Ogre",
     ]);
     s.force_permanent_on_battlefield(0, "Prosper, Tome-Bound");
+    s.force_permanent_on_battlefield(0, "Appa, Steadfast Guardian");
+    let ghost = s.force_permanent_on_battlefield(0, "Gwen Stacy");
+    s.game_mut()
+        .transform_permanent(ghost, managym::flow::zones::TransformCause::Instruction);
     let cards = pin_top(&mut s, &["Mountain", "Gray Ogre"]);
     s.set_player_mana_pool(0, "RR");
     cast(&mut s, "Reckless Impulse");
     settle(&mut s);
+    assert_eq!(crate::support::inspect::counters(&s, ghost), 0);
+    assert_eq!(s.battlefield_permanents_named(0, "Ally Token").len(), 0);
     for card in &cards {
         assert_eq!(zone_of(&s, *card), Some(ZoneType::Exile));
     }
@@ -250,6 +258,8 @@ fn prosper_makes_a_treasure_for_any_card_played_from_exile() {
     let ogre = now(&s, cards[1]);
     cast_card(&mut s, ogre);
     settle(&mut s);
+    assert_eq!(crate::support::inspect::counters(&s, ghost), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Ally Token").len(), 1);
     assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
     let land = now(&s, cards[0]);
@@ -261,6 +271,8 @@ fn prosper_makes_a_treasure_for_any_card_played_from_exile() {
         .expect("the exiled land is playable");
     s.step_action(index);
     settle(&mut s);
+    assert_eq!(crate::support::inspect::counters(&s, ghost), 2);
+    assert_eq!(s.battlefield_permanents_named(0, "Ally Token").len(), 1);
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 2);
 }
 

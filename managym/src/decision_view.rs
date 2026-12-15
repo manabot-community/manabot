@@ -449,6 +449,7 @@ impl WaitingEvent {
                 owner: Actor::AnyPlayer,
                 cast_from: None,
                 cast_outside_hand: false,
+                card_only: false,
                 not_owned_by_caster: false,
                 modal: false,
                 ..

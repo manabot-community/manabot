@@ -4536,6 +4536,7 @@ impl Game {
                     owner,
                     cast_from,
                     cast_outside_hand,
+                    card_only,
                     not_owned_by_caster,
                     modal,
                 },
@@ -4552,6 +4553,7 @@ impl Game {
                     set,
                 });
                 who.includes(source_controller, caster)
+                    && (!card_only || self.state[*object].is_card())
                     && owner.includes(source_controller, self.state[*object].owner)
                     && (!not_owned_by_caster || self.state[*object].owner != caster)
                     && (!modal || self.spell_is_modal(*object))
@@ -4611,6 +4613,8 @@ impl Game {
                                 .iter()
                                 .filter(|&&cast| {
                                     cast.ordinal < this.ordinal
+                                        // A resolved cast's appearance may be stale. Its slot retains card identity.
+                                        && (!card_only || self.state.objects.card_id(cast.object).is_some())
                                         && (!cast_outside_hand || cast.outside_hand)
                                         && self.recorded_cast_matches_predicate(
                                             cast,

@@ -6141,3 +6141,47 @@ fn varolz_scavenge_projects_independently_reduced_printed_and_granted_costs() {
         assert_eq!(branch.state.players[0].mana_pool.total(), index as u16);
     }
 }
+
+#[test]
+fn prosper_preserves_mastery_copy_offers_in_both_policy_layouts() {
+    let mut game = priority_fixture(&["Prosper, Tome-Bound", "Mizzix's Mastery", "Lightning Bolt"]);
+    let player = PlayerId(0);
+    game.scenario_force_battlefield(player, "Prosper, Tome-Bound", true)
+        .unwrap();
+    let bolt = hand_card(&mut game, player, "Lightning Bolt");
+    let bolt = game.move_object(bolt, ZoneType::Graveyard);
+    let mastery = hand_card(&mut game, player, "Mizzix's Mastery");
+    game.state.players[0]
+        .mana_pool
+        .add(&Mana::parse("3R"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == mastery),
+    );
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ChooseTarget { target: Target::GraveyardCard(id), .. } if *id == bolt),
+    );
+    while !game.state.stack_objects.is_empty() && game.state.suspended_decision.is_none() {
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    let check_offers = |game: &Game| {
+        let count = game.action_space().unwrap().actions.len();
+        for card_frames in [false, true] {
+            let input = admitted_input(game, card_frames);
+            assert!(input
+                .edges
+                .iter()
+                .filter_map(|edge| edge.offered)
+                .eq(0..count));
+        }
+    };
+    check_offers(&game);
+    step_offer(&mut game, |a| matches!(a, Action::SelectCard { .. }));
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ChooseTarget { target, .. } if *target == Target::Player(PlayerId(1))),
+    );
+    check_offers(&game);
+}
