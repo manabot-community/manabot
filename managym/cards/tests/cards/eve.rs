@@ -568,6 +568,42 @@ fn figure_of_destiny_later_abilities_activate_without_the_earlier_type_and_do_no
     assert!(!s.game().characteristics(figure).has_subtype("Warrior"));
 }
 
+/// Figure of Destiny ruling: its base-P/T effect overwrites earlier set-P/T
+/// effects but not ones that begin after it resolves (CR 613.7 timestamps).
+#[test]
+fn figure_of_destiny_overwrites_only_set_pt_effects_that_existed_before_it_resolved() {
+    use crate::support::play::{activate, settle};
+    use managym::state::effect::Modification;
+    let mut s = crate::support::game::five_color_setup(&["Figure of Destiny"]);
+    s.set_player_mana_pool(0, "WWWWWWWWWWWWWWWWWWWW");
+    let figure = s.force_permanent_on_battlefield(0, "Figure of Destiny");
+    let set = |s: &mut Scenario| {
+        until_end_of_turn(
+            s,
+            figure,
+            Modification::SetBasePt {
+                power: Some(5),
+                toughness: Some(5),
+            },
+        )
+    };
+    set(&mut s);
+    assert_eq!(s.game().characteristics(figure).pt(), (5, 5));
+    activate(&mut s, figure, 0);
+    settle(&mut s);
+    assert_eq!(
+        s.game().characteristics(figure).pt(),
+        (2, 2),
+        "the earlier set-P/T effect is overwritten"
+    );
+    set(&mut s);
+    assert_eq!(
+        s.game().characteristics(figure).pt(),
+        (5, 5),
+        "a later set-P/T effect overwrites Figure's"
+    );
+}
+
 #[test]
 fn figure_of_destiny_levels_up_in_order_and_keeps_granted_keywords_when_reset() {
     use crate::support::play::{activate, settle};

@@ -2132,6 +2132,16 @@ fn regal_bunnicorn_counts_nonland_permanents_you_control() {
     assert_eq!(s.game().characteristics(bunny).pt(), (2, 2));
 }
 
+/// Ruling: the characteristic-defining ability functions in all zones (CR 604.3).
+#[test]
+fn regal_bunnicorn_power_toughness_is_defined_in_hand() {
+    let mut s = five_color_unfunded_setup(&["Regal Bunnicorn", "Gray Ogre"]);
+    let in_hand = force_new_card_in_hand(&mut s, 0, "Regal Bunnicorn");
+    assert_eq!(s.game().object_pt(in_hand), (0, 0), "no nonland permanents");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert_eq!(s.game().object_pt(in_hand), (1, 1));
+}
+
 #[test]
 fn tough_cookie_makes_food_and_animates_only_noncreature_artifacts_keeping_subtypes() {
     use crate::support::{
