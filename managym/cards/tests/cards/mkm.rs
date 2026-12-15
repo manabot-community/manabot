@@ -525,14 +525,22 @@ fn vein_ripper_triggers_for_each_creature_in_a_wrath_including_itself() {
 }
 
 mod surveil_lands {
-    //! The nine remaining surveil lands (Undercity Sewers is admitted elsewhere) enter tapped, tap for either printed color, and surveil 1
-    //! as they enter (CR 614.1c, 603.6a, 701.25).
+    //! Surveil lands enter tapped and trigger surveil 1 (CR 614.1c, 603.6a, 701.25).
     use crate::support::{
-        game::five_color_setup,
-        inspect::{permanent_named, tapped},
-        play::{play_and_settle, play_land, tapped_dual_land_pays_either_color},
+        game::{five_color_setup, force_new_card_in_hand, shorten_library},
+        inspect::{card_of, counters, library_top, permanent_named, tapped, zone_of},
+        play::{
+            choose, pass_until, play_and_settle, play_land, select_card, settle,
+            tapped_dual_land_pays_either_color,
+        },
     };
-    use managym::agent::action::ActionSpaceKind;
+    use managym::{
+        agent::{
+            action::{Action, ActionSpaceKind},
+            observation::Observation,
+        },
+        state::{game_object::PlayerId, zone::ZoneType},
+    };
 
     const LANDS: [(&str, [&str; 2], &str); 9] = [
         ("Commercial District", ["Mountain", "Forest"], "RG"),
@@ -558,41 +566,19 @@ mod surveil_lands {
                 types.iter().all(|t| characteristics.has_subtype(t)),
                 "{name}"
             );
-            assert!(s.game().state[crate::support::inspect::card_of(&s, land)]
-                .supertypes
-                .is_empty());
+            assert!(s.game().state[card_of(&s, land)].supertypes.is_empty());
             crate::assert_surveil_one(&mut s);
-            tapped_dual_land_pays_either_color(name, colors, |s, _| {
-                crate::support::play::settle(s)
-            });
+            tapped_dual_land_pays_either_color(name, colors, |s, _| settle(s));
         }
     }
 
     #[test]
-    fn surveil_with_an_empty_library_offers_no_choice() {
-        let mut s = five_color_setup(&["Hedge Maze"]);
-        let maze = crate::support::game::force_new_card_in_hand(&mut s, 0, "Hedge Maze");
-        while s.zone_size(0, managym::state::zone::ZoneType::Library) > 0 {
-            let top = crate::support::inspect::library_top(&s, 0);
-            crate::support::game::move_card(&mut s, top, managym::state::zone::ZoneType::Graveyard);
-        }
-        s.game_mut().scenario_refresh_priority().unwrap();
-        crate::support::play::choose(
-            &mut s,
-            |a| matches!(a, managym::agent::action::Action::PlayLand { object, .. } if *object == maze),
-        );
-        crate::support::play::settle(&mut s);
-        assert!(tapped(&s, permanent_named(&s, "Hedge Maze")));
-        assert_ne!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
-    }
-
-    #[test]
-    fn magus_of_the_moon_makes_it_a_untapped_mountain_without_surveilling() {
+    fn magus_of_the_moon_makes_it_an_untapped_mountain_without_surveilling() {
         let mut s = five_color_setup(&["Hedge Maze", "Magus of the Moon"]);
         s.force_permanent_on_battlefield(0, "Magus of the Moon");
-        crate::support::play::settle(&mut s);
+        settle(&mut s);
         let land = play_land(&mut s, "Hedge Maze");
-        crate::support::play::settle(&mut s);
+        settle(&mut s);
         assert!(!tapped(&s, land));
         assert_ne!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
         let characteristics = s.game().characteristics(land);
@@ -604,24 +590,17 @@ mod surveil_lands {
     /// "whenever you surveil" abilities trigger (Phase `scry_surveil_empty_library`).
     #[test]
     fn surveil_with_an_empty_library_still_triggers_whenever_you_surveil() {
-        use crate::support::{
-            game::{force_new_card_in_hand, move_card},
-            inspect::{counters, library_top},
-        };
-        use managym::{agent::action::Action, state::zone::ZoneType};
         let mut s = five_color_setup(&["Hedge Maze", "Denzilore Fatehold"]);
         let denzilore = s.force_permanent_on_battlefield(0, "Denzilore Fatehold");
         let maze = force_new_card_in_hand(&mut s, 0, "Hedge Maze");
-        while s.zone_size(0, ZoneType::Library) > 0 {
-            let top = library_top(&s, 0);
-            move_card(&mut s, top, ZoneType::Graveyard);
-        }
-        s.game_mut().scenario_refresh_priority().unwrap();
-        crate::support::play::choose(
+        shorten_library(&mut s, 0, 0);
+        choose(
             &mut s,
             |a| matches!(a, Action::PlayLand { object, .. } if *object == maze),
         );
-        crate::support::play::settle(&mut s);
+        settle(&mut s);
+        assert!(tapped(&s, permanent_named(&s, "Hedge Maze")));
+        assert_ne!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
         assert_eq!(counters(&s, denzilore), 1);
     }
 
@@ -630,7 +609,6 @@ mod surveil_lands {
     /// (CR 603.6a, 117.4).
     #[test]
     fn the_surveil_trigger_waits_on_the_stack_after_the_land_enters_tapped() {
-        use managym::state::game_object::PlayerId;
         let mut s = five_color_setup(&["Hedge Maze"]);
         let land = play_land(&mut s, "Hedge Maze");
         assert!(tapped(&s, land), "the land is already tapped");
@@ -657,14 +635,6 @@ mod surveil_lands {
     /// in the graveyard and leaves nothing known about the library.
     #[test]
     fn the_kept_top_card_is_known_to_its_controller_only() {
-        use crate::support::{
-            inspect::{library_top, zone_of},
-            play::{choose, pass_until, select_card, settle},
-        };
-        use managym::{
-            agent::{action::Action, observation::Observation},
-            state::{game_object::PlayerId, zone::ZoneType},
-        };
         let mut s = five_color_setup(&["Hedge Maze"]);
         play_and_settle(&mut s, "Hedge Maze");
         pass_until(&mut s, ActionSpaceKind::LookAndSelect);

@@ -452,39 +452,28 @@ mod fetchlands {
             .is_empty());
     }
 
-    /// The two land types each allied fetch names, with a basic land of neither type.
-    const FETCH_TYPES: [(&str, [&str; 2], &str); 5] = [
-        ("Bloodstained Mire", ["Swamp", "Mountain"], "Forest"),
-        ("Flooded Strand", ["Plains", "Island"], "Swamp"),
-        ("Polluted Delta", ["Island", "Swamp"], "Plains"),
-        ("Windswept Heath", ["Forest", "Plains"], "Island"),
-        ("Wooded Foothills", ["Mountain", "Forest"], "Plains"),
+    const FETCH_TYPES: [(&str, [&str; 2]); 5] = [
+        ("Bloodstained Mire", ["Swamp", "Mountain"]),
+        ("Flooded Strand", ["Plains", "Island"]),
+        ("Polluted Delta", ["Island", "Swamp"]),
+        ("Windswept Heath", ["Forest", "Plains"]),
+        ("Wooded Foothills", ["Mountain", "Forest"]),
     ];
 
-    /// A land of only the first type and a land of only the second type are each found, and a
-    /// land of neither is not (CR 701.23a: either printed land type).
+    /// Each basic matches just one type or neither (CR 701.23a).
     #[test]
     fn find_a_land_of_only_either_type_and_nothing_else() {
-        for (fetch, [first, second], neither) in FETCH_TYPES {
+        use std::collections::BTreeSet;
+        for (fetch, types) in FETCH_TYPES {
             let mut s = five_color_setup(&[fetch]);
             let land = s.force_permanent_on_battlefield(0, fetch);
             activate_first(&mut s, land);
             resolve_top(&mut s);
-            let names: Vec<_> = offered_cards(&s)
+            let names: BTreeSet<_> = offered_cards(&s)
                 .iter()
-                .map(|&o| s.game().state[o].name.clone())
+                .map(|&o| s.game().state[o].name.as_str())
                 .collect();
-            for wanted in [first, second] {
-                assert!(names.iter().any(|n| n == wanted), "{fetch} offers {wanted}");
-            }
-            assert!(
-                !names.iter().any(|n| n == neither),
-                "{fetch} skips {neither}"
-            );
-            assert!(
-                names.iter().all(|n| n == first || n == second),
-                "{fetch} offered {names:?}"
-            );
+            assert_eq!(names, BTreeSet::from(types), "{fetch}");
         }
     }
 
@@ -498,21 +487,18 @@ mod fetchlands {
         activate_first(&mut s, land);
         resolve_top(&mut s);
         let offered = offered_cards(&s);
+        let state = &s.game().state;
+        let mut found = false;
         for &name in lands {
-            let state = &s.game().state;
             let candidate = library_card(&s, 0, name);
             let matches = state[candidate]
                 .subtypes
                 .iter()
                 .any(|t| types.contains(&t.as_str()));
+            found |= matches;
             assert_eq!(offered.contains(&candidate), matches, "{fetch} and {name}");
         }
-        assert!(
-            lands
-                .iter()
-                .any(|n| offered.iter().any(|&o| s.game().state[o].name == *n)),
-            "{fetch} finds at least one of {lands:?}"
-        );
+        assert!(found, "{fetch} finds at least one of {lands:?}");
     }
 
     const ZEN_FETCHES: [(&str, [&str; 2]); 5] = [
@@ -562,7 +548,7 @@ mod fetchlands {
             "Indatha Triome",
             "Spara's Headquarters",
         ];
-        for (fetch, types, _) in FETCH_TYPES {
+        for (fetch, types) in FETCH_TYPES {
             assert_fetch_offers_by_land_type(fetch, types, &lands);
         }
     }

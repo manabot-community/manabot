@@ -1880,70 +1880,44 @@ pub fn triomes_enter_tapped_and_tap_for_three_colors(lands: &[Triome]) {
     }
 }
 
-/// Cycling {3} is offered alongside `PlayLand` from hand (also after the land drop is spent),
-/// draws a card, and is gone from the graveyard and the battlefield (CR 702.29a).
+/// Playing uses the land drop. Cycling costs {3} and works only in hand (CR 702.29a).
 pub fn triomes_cycle_for_three_from_hand_only(lands: &[Triome]) {
     use crate::{
-        game::{five_color_unfunded_setup, force_new_card_in_hand, pin_top},
-        inspect::{permanent_named, zone_of},
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::{can_activate_card, can_play_land, zone_of},
         play::{activate_card, offers_ability, play_land, settle},
     };
-    use managym::agent::action::Action;
     use managym::state::zone::ZoneType;
-    let cycling_offered = |s: &mut Scenario, card| {
-        s.game_mut().scenario_refresh_priority().unwrap();
-        s.action_space()
-            .actions
-            .iter()
-            .any(|a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == card))
-    };
+
     for &(name, _, _) in lands {
-        let mut s = five_color_unfunded_setup(&[name, "Forest"]);
-        let card = force_new_card_in_hand(&mut s, 0, name);
-        pin_top(&mut s, &["Forest"]);
+        let mut s = five_color_unfunded_setup(&[name]);
         s.set_player_mana_pool(0, "3");
-        s.game_mut().scenario_refresh_priority().unwrap();
-        assert!(
-            s.action_space()
-                .actions
-                .iter()
-                .any(|a| matches!(a, Action::PlayLand { object, .. } if *object == card)),
-            "{name} can be played"
-        );
-        assert!(cycling_offered(&mut s, card), "{name} can be cycled");
+        let card = move_to_hand(&mut s, name);
+        assert!(can_play_land(&s, card), "{name} can be played");
+        assert!(can_activate_card(&s, card), "{name} can be cycled");
         activate_card(&mut s, card, 1);
         settle(&mut s);
         assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard), "{name}");
         assert_eq!(s.zone_size(0, ZoneType::Hand), 1, "{name} draws a card");
-        assert!(
-            !cycling_offered(&mut s, card),
-            "{name} cannot cycle from the graveyard"
-        );
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0, "{name}");
 
-        // After the land drop is spent, cycling stays offered and `PlayLand` is not.
-        let mut s = five_color_unfunded_setup(&[name, "Forest"]);
-        play_land(&mut s, "Forest");
-        let card = force_new_card_in_hand(&mut s, 0, name);
+        // Restore the mana so the zone alone rules out cycling.
         s.set_player_mana_pool(0, "3");
-        assert!(
-            cycling_offered(&mut s, card),
-            "{name} cycles after the land drop"
-        );
-        assert!(
-            !s.action_space()
-                .actions
-                .iter()
-                .any(|a| matches!(a, Action::PlayLand { .. })),
-            "{name}: land drop already used"
-        );
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_activate_card(&s, card), "{name} in the graveyard");
 
         let mut s = five_color_unfunded_setup(&[name]);
-        play_land(&mut s, name);
+        let land = play_land(&mut s, name);
         s.set_player_mana_pool(0, "3");
-        let land = permanent_named(&s, name);
         assert!(
             !offers_ability(&mut s, land, 1),
             "{name} on the battlefield"
+        );
+        let second = move_to_hand(&mut s, name);
+        assert!(can_activate_card(&s, second), "{name} after the land drop");
+        assert!(
+            !can_play_land(&s, second),
+            "{name} already used the land drop"
         );
     }
 }
@@ -1952,16 +1926,15 @@ pub fn triomes_cycle_for_three_from_hand_only(lands: &[Triome]) {
 /// in the graveyard (cost paid) and no card is drawn (CR 702.29a, 701.6a).
 pub fn triomes_cycling_can_be_stifled(lands: &[Triome]) {
     use crate::{
-        game::{five_color_unfunded_setup, force_new_card_in_hand, pin_top},
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
         inspect::{offered_targets, zone_of},
         play::{activate_card, cast_card, settle},
     };
     use managym::state::{game_object::Target, zone::ZoneType};
     for &(name, _, _) in lands {
-        let mut s = five_color_unfunded_setup(&[name, "Forest", "Stifle"]);
+        let mut s = five_color_unfunded_setup(&[name, "Stifle"]);
         let card = force_new_card_in_hand(&mut s, 0, name);
         let stifle = force_new_card_in_hand(&mut s, 0, "Stifle");
-        pin_top(&mut s, &["Forest"]);
         s.set_player_mana_pool(0, "3");
         activate_card(&mut s, card, 1);
         assert_eq!(
@@ -1984,25 +1957,23 @@ pub fn triomes_cycling_can_be_stifled(lands: &[Triome]) {
 /// reduces the {3} cycling cost by {2} (CR 702.29a, 701.9a).
 pub fn triomes_cycle_with_discard_triggers_and_zirda(lands: &[Triome]) {
     use crate::{
-        game::{five_color_unfunded_setup, force_new_card_in_hand, pin_top},
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
         inspect::counters,
         play::{activate_card, settle},
     };
     use managym::state::zone::ZoneType;
     for &(name, _, _) in lands {
-        let mut s = five_color_unfunded_setup(&[name, "Forest", "Marauding Mako"]);
+        let mut s = five_color_unfunded_setup(&[name, "Marauding Mako"]);
         let mako = s.force_permanent_on_battlefield(0, "Marauding Mako");
         let card = force_new_card_in_hand(&mut s, 0, name);
-        pin_top(&mut s, &["Forest"]);
         s.set_player_mana_pool(0, "3");
         activate_card(&mut s, card, 1);
         settle(&mut s);
         assert_eq!(counters(&s, mako), 1, "{name}: cycling discards");
 
-        let mut s = five_color_unfunded_setup(&[name, "Forest", "Zirda, the Dawnwaker"]);
+        let mut s = five_color_unfunded_setup(&[name, "Zirda, the Dawnwaker"]);
         s.force_permanent_on_battlefield(0, "Zirda, the Dawnwaker");
         let card = force_new_card_in_hand(&mut s, 0, name);
-        pin_top(&mut s, &["Forest"]);
         s.set_player_mana_pool(0, "1");
         activate_card(&mut s, card, 1);
         settle(&mut s);
