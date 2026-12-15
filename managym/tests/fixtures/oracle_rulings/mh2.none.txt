@@ -1,2 +1,3 @@
 mh2.harmonic_prodigy
 mh2.vile_entomber
+mh2.general_ferrous_rokiric
