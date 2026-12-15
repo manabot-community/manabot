@@ -7393,11 +7393,9 @@ impl Game {
     }
 
     fn attach(&mut self, attachment: PermanentId, host: AttachmentTarget) {
-        let timestamp = self.state.id_gen_mut().next_timestamp();
         if let Some(permanent) = self.state.permanents[attachment].as_mut() {
             permanent.attached_to = Some(host);
-            // CR 613.7e: an attachment receives a new timestamp.
-            permanent.timestamp = timestamp;
+            self.renew_permanent_timestamp(attachment);
         }
     }
 

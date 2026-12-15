@@ -754,7 +754,7 @@ pub struct CopyData {
     pub name: String,
     /// Exceptions that are part of its copiable values (CR 707.9b), in the
     /// order they applied: modifications with the copied definition as
-    /// source, the permanent's own timestamp and an `Indefinite` duration.
+    /// source, the copy's acquisition timestamp and an `Indefinite` duration.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub exceptions: Vec<ContinuousEffectData>,
 }
@@ -2469,7 +2469,12 @@ impl Observation {
                 .then(|| object.copy())
                 .flatten()
                 .map(|copy| {
-                    CopyData::new(copy, copy_timestamp.unwrap_or(permanent.timestamp).0 as i32)
+                    CopyData::new(
+                        copy,
+                        copy_timestamp
+                            .unwrap_or(Timestamp::entered_at(permanent.id))
+                            .0 as i32,
+                    )
                 }),
             object_id: Some(game.observed_object_id(permanent.object).0 as i32),
             owner_id: game.state.players[game.state[permanent.object].owner.0]
