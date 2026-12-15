@@ -2082,6 +2082,15 @@ impl Game {
         }
     }
 
+    /// CR 613.7e–g. Static abilities move together. Entry counters and
+    /// copy exceptions keep their acquisition timestamp at the entry id.
+    pub(super) fn renew_permanent_timestamp(&mut self, id: PermanentId) {
+        let timestamp = self.state.id_gen_mut().next_timestamp();
+        if let Some(permanent) = self.state.permanents[id].as_mut() {
+            permanent.timestamp = timestamp;
+        }
+    }
+
     /// Install the faces chosen from one layer view. Determine control from
     /// the completed board before emitting events in their original order.
     pub(super) fn commit_transforms(&mut self, transforms: &[(PermanentId, TransformingFaces)]) {
@@ -2090,6 +2099,7 @@ impl Game {
             permanent.transforms += 1;
             let object = permanent.object;
             self.state[object].show_transforming_face(faces.clone());
+            self.renew_permanent_timestamp(*id);
         }
         self.refresh_control();
         for &(permanent, _) in transforms {
