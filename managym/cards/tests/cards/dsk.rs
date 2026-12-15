@@ -1147,7 +1147,7 @@ mod nowhere_to_run {
     }
 
     /// The Run's own ETB trigger may target the hexproof creature it exposes
-    /// (CR 702.11b: the static applies once the Run is on the battlefield).
+    ///.
     #[test]
     fn its_enter_trigger_can_target_an_opposing_hexproof_creature() {
         use crate::support::play::spend_colorless;
