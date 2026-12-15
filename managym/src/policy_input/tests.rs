@@ -1,5 +1,6 @@
 //! Read directed engine positions through the same policy input used by Env.
 use super::*;
+use crate::cards::content_pack::accesses_outside_game;
 use crate::state::card::TextSwap;
 use crate::{
     agent::{action::Action, observation::Observation},
@@ -1151,6 +1152,55 @@ fn input_expensive_taste_hides_the_face_down_exile_from_its_owner() {
     let after = game.known_decklist(owner).unwrap();
     assert_eq!(after.known_main, before.known_main);
     assert_eq!(after.known_sideboard, before.known_sideboard);
+}
+
+#[test]
+fn input_fae_of_wishes_projects_the_sideboard_and_revealed_companion() {
+    use crate::state::player::PlayerConfig;
+
+    let [owner, opponent] = [PlayerId(0), PlayerId(1)];
+    let pack = default_content_pack();
+    let fae = pack.definition_id("Fae of Wishes").unwrap();
+    assert!(accesses_outside_game(fae));
+    assert!(!accesses_outside_game(pack.definition_id("Island").unwrap()));
+    let [opt, jegantha] = ["Opt", "Jegantha, the Wellspring"].map(|n| pack.definition_id(n).unwrap().0);
+
+    let deck = BTreeMap::from([("Island".to_owned(), 39), ("Fae of Wishes".to_owned(), 1)]);
+    let mut setup = GameSetup::from(vec![
+        PlayerConfig::new("owner", deck)
+            .with_sideboard(BTreeMap::from([("Opt".into(), 1), ("Jegantha, the Wellspring".into(), 1)])),
+        PlayerConfig::new("opponent", BTreeMap::from([("Island".to_owned(), 40)])),
+    ]);
+    setup.decklists = DecklistMode::Closed;
+    setup.mana_payment = [ManaPayment::Auto; 2];
+    let mut game = Game::new(setup, 71, false);
+    step_offer(&mut game, |a| matches!(a, Action::SelectCard { .. }));
+    game.keep_opening_hands();
+    let companion = game.state.players[owner.0].companion.expect("revealed companion");
+    let companion = companion.definition.0;
+    assert_eq!(companion, jegantha);
+
+    let outside = |game: &Game, viewer: PlayerId, card_frames: bool, definition: u32| {
+        project_for_player(game, viewer, usize::MAX, card_frames)
+            .unwrap()
+            .admit()
+            .unwrap()
+            .nodes
+            .iter()
+            .filter(|node| matches!(&node.data, NodeData::Object(row) if row.zone == 0))
+            .filter(|node| node.definition == Some(definition))
+            .count()
+    };
+    let before = game.known_decklist(opponent).unwrap();
+    for card_frames in [false, true] {
+        // The Wish source is in the owner's deck, so the owner sees the whole sideboard.
+        assert_eq!(outside(&game, owner, card_frames, opt), 1);
+        assert_eq!(outside(&game, owner, card_frames, jegantha), 1);
+        // The opponent sees the declaration but never the unchosen sideboard card.
+        assert_eq!(outside(&game, opponent, card_frames, opt), 0);
+        assert_eq!(outside(&game, opponent, card_frames, jegantha), 1);
+    }
+    assert_eq!(game.known_decklist(opponent).unwrap().known_sideboard, before.known_sideboard);
 }
 
 #[test]
