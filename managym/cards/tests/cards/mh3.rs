@@ -1704,3 +1704,24 @@ fn springheart_nantuko_landfall_unattached_creates_an_insect() {
     assert_eq!(count_named(&s, "Bear Cub"), 1);
     assert_eq!(count_named(&s, "Insect Token"), 1);
 }
+
+/// Bestowed onto an opponent's creature, the Nantuko still enchants it but
+/// the landfall payment is not offered: there is no creature "you control" to
+/// copy, so the trigger makes the Insect.
+#[test]
+fn springheart_nantuko_landfall_on_an_opponents_creature_creates_an_insect() {
+    let mut s = five_color_unfunded_setup(&["Springheart Nantuko", "Bear Cub", "Forest"]);
+    let cub = s.force_permanent_on_battlefield(1, "Bear Cub");
+    let nantuko = force_new_card_in_hand(&mut s, 0, "Springheart Nantuko");
+    s.set_player_mana_pool(0, "1G");
+    cast_profile(&mut s, nantuko, BESTOWED);
+    assert!(s.choose_target(Target::Permanent(cub)));
+    settle(&mut s);
+    s.set_player_mana_pool(0, "1G");
+    crate::support::play::play_land(&mut s, "Forest");
+    s.pass_priority();
+    s.pass_priority();
+    settle(&mut s);
+    assert_eq!(count_named(&s, "Bear Cub"), 1);
+    assert_eq!(count_named(&s, "Insect Token"), 1);
+}
