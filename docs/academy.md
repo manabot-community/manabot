@@ -656,7 +656,8 @@ card backs; any card the rules revealed (such as from Learn or Duress) sits
 upright and face-up among those backs so you can hover or focus it to inspect
 it, and turning on [Open hands](#open-hands-while-you-play) glides their actual
 cards down face-up over their back row without shifting the battlefield. A
-plate at the left of each half shows the player, life, zone counts (**Hand** is
+plate at the left of each half shows the player, life, any publicly declared
+companion, zone counts (**Hand** is
 a count only, or **Show hand / Tuck hand** on the opponent's plate while Open
 hands is on), active player-level effects (flag statuses such as `Next creature
 has flash`, `Can't power up`, or `Can't gain life`; counts for stacked spell-cost
@@ -904,9 +905,40 @@ card from their plate) instead of appearing, and a triggered ability's stack
 entry leaves from the card it came from; with reduced motion they appear
 in place and every fact above stays.
 
-Choices with no card on the board, such as Lessons outside the game, appear in
-a tray over the board. Trays, the inspection, menus and the result card are
-opaque and sit above the lines between targets, so a line never crosses them.
+When either player declares a companion before the game (for example, revealing
+**Kaheera, the Orphanguard** from the sideboard), a compact card for it appears
+beside that player's plate — separate from the player-target button — for as
+long as it remains outside the game. Both viewers can hover or focus the card
+to read its printed cost, type line, rules text, power/toughness and art (even
+with closed decklists, while the rest of the opponent's sideboard stays
+private), and plates without a companion show no empty slot. Before the
+companion can be taken, the card is inspect-only and shows `Companion · Kaheera,
+the Orphanguard`; in compact layouts it shrinks to an art chip, and if an older
+capture omits the card entry, the plate keeps that text line on its own.
+
+When the engine offers the special action to put your companion into your hand
+(sorcery timing in your main phase with an empty stack), the plate card becomes
+the numbered legal target labelled with the bound action (`Put Kaheera, the
+Orphanguard into your hand for {3}`, rendered with mana pips) and previews the
+lands the automatic payer would tap when you hover or focus it. Clicking the
+plate card, its label, its **Choices** row or its number key commits that
+action and enters the normal payment flow — never casting the card and never
+duplicating the choice in a tray. Other outside-game effects that can choose
+the companion, such as **Living Wish**, still present eligible sideboard cards
+in the board-level tray without adding a duplicate action to the plate. The
+moment the companion leaves outside the game — whether by paying `{3}` or via
+another effect — the card disappears from the plate in that frame (clearing any
+pinned inspection of it) and appears ordinarily in whatever visible zone it
+enters. The plate keeps only a muted historical note (`Declared companion:
+Kaheera, the Orphanguard`, also in the plate's accessible label) and never uses
+the declaration to track or reveal where the card went. Stepping back in Replay
+to turns before it moved restores the inspectable plate card and any offered
+take action.
+
+Choices with no card on the board, such as Lessons outside the game or
+sideboard picks for **Living Wish**, appear in a tray over the board. Trays,
+the inspection, menus and the result card are opaque and sit above the lines
+between targets, so a line never crosses them.
 
 Combat is drafted whole. At an attack, every creature that can attack is
 outlined; click one (or focus it and press Enter) to add it to the attack or
@@ -1591,8 +1623,9 @@ that share a name — such as a white prowess Monk Token and a red prowess Monk
 Token, the different Beast Tokens, or a card and token both named Ajani's
 Pridemate — each show their own Scryfall art and colored frame, including when
 you inspect a departed token in History or arrange an Ajani's Pridemate card
-while scrying. Revealed deck cards and offered sideboard cards (such as Lessons
-in a Learn tray) resolve among cards rather than tokens. On the board and in History (including after it leaves the board), a copy
+while scrying. Revealed deck cards, declared companions, and offered sideboard
+cards (such as Lessons in a Learn tray or sideboard picks for Living Wish)
+resolve among cards rather than tokens. On the board and in History (including after it leaves the board), a copy
 whose own name replaces the copied card's name — such as **Chameleon, Master of
 Disguise** copying **Gray Ogre** — keeps art for its own name while showing the
 copied definition's printed face (cost, type line, power and toughness).

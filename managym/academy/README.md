@@ -136,9 +136,9 @@ GET /api/card-art/credits?keys=token.monk_1_1_w_prowess&keys=token.monk
 Faces and credits are indexed by the requested string. A definition without a
 printing still returns its face and gives HTTP 204 for art. The battlefield
 supplies triggered abilities such as Prowess in `keyword_abilities`.
-Deck lists, `revealed` history cards and offered sideboard candidates in a
-decision tray use `of=card`, so a sideboard card sharing a name with a token
-resolves to the card printing. History uses `object_keys` and `stack_keys` for
+Deck lists, `revealed` history cards, declared companions on a player plate, and
+offered sideboard candidates in a decision tray use `of=card`, so an outside-game
+card sharing a name with a token resolves to the card printing. History uses `object_keys` and `stack_keys` for
 both art and face. A renamed copy uses `object_face_keys` or `stack_face_keys`
 for its copied face and its displayed name for art, matching the battlefield’s
 `definition_key` and `copy_of` even after departure. Objects without a key — including
@@ -169,8 +169,13 @@ keeps it out all the time, in depth the battlefield reserves under your rows,
 and takes drags from it; `"tucked"` (Watch, Review and **See its line**) tucks
 both hands over a fixed two-half battlefield, and the active seat's glides in
 with its offers and recorded probabilities on those cards. `boardView` places
-each offer exactly once in that list and, where it acts on one, on its card or
-player, or in the tray for subjects the board does not draw; pass and pay are
+each offer exactly once in that list and, where it acts on one, on its card,
+player, or declared companion plate card (joining `player.companion` with
+`agent.sideboard` only while `available` is true, and anchoring only
+`PRIORITY_ACTIVATE_ABILITY` take-companion offers to the plate so other
+outside-game choices such as Living Wish stay in the tray; once `available`
+becomes false the plate drops the card and retains only the historical
+declaration line), or in the tray for subjects the board does not draw; pass and pay are
 the primary button, and the rail's other prompt buttons (declines, combat
 answers without another creature) show only while the list is folded. A card with one offer commits it on click; several
 open at the card. Pointer drag routes through the same offer and combat-draft
