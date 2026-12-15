@@ -1222,28 +1222,24 @@ impl Game {
                         battlefield[permanent.controller.0].push(id);
                     }
                 }
-                if !entry
-                    .view
-                    .printed_replacements(&entry.seed.source)
-                    .is_empty()
-                    && !self.is_phased_out(id)
-                {
-                    replacement_sources[permanent.controller.0].push(id);
-                }
-                if !entry.view.triggered_mana_abilities.is_empty() && !self.is_phased_out(id) {
-                    mana_trigger_sources[permanent.controller.0].push(id);
-                }
-                if (entry.view.keywords.has(Keyword::Daybound)
-                    || entry.view.keywords.has(Keyword::Nightbound))
-                    && !self.is_phased_out(id)
-                {
-                    day_night_bound.push(id);
-                }
-                if entry.view.keywords.has(Keyword::Storied) && !self.is_phased_out(id) {
-                    storied[entry.controller.0] = true;
-                }
-                if entry.view.keywords.has(Keyword::StartYourEngines) && !self.is_phased_out(id) {
-                    engines[entry.controller.0] = true;
+                if !permanent.is_phased_out() {
+                    let seat = permanent.controller.0;
+                    if entry.seed.has_printed_replacements && !entry.view.abilities_lost {
+                        replacement_sources[seat].push(id);
+                    }
+                    if !entry.view.triggered_mana_abilities.is_empty() {
+                        mana_trigger_sources[seat].push(id);
+                    }
+                    let keywords = &entry.view.keywords;
+                    if keywords.has(Keyword::Daybound) || keywords.has(Keyword::Nightbound) {
+                        day_night_bound.push(id);
+                    }
+                    if keywords.has(Keyword::Storied) {
+                        storied[entry.controller.0] = true;
+                    }
+                    if keywords.has(Keyword::StartYourEngines) {
+                        engines[entry.controller.0] = true;
+                    }
                 }
                 legends += usize::from(entry.view.is_legendary);
                 if !entry.view.triggered_abilities.is_empty() {
@@ -1278,8 +1274,11 @@ impl Game {
                 for seat in [PlayerId(0), PlayerId(1)] {
                     let replacements = self.iter_battlefield_permanents(seat).filter(|id| {
                         let face = self.copiable_printed(self.live_permanent(*id).object);
-                        !face.replacement_effects.is_empty()
-                            && !objects[id.0].as_ref().unwrap().abilities_lost
+                        !objects[id.0]
+                            .as_ref()
+                            .unwrap()
+                            .printed_replacements(face)
+                            .is_empty()
                     });
                     debug_assert!(replacement_sources[seat.0].iter().copied().eq(replacements));
                     let expected = self.iter_battlefield_permanents(seat).filter(|id| {

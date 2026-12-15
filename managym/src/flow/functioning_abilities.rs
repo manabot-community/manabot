@@ -639,10 +639,6 @@ mod tests {
         game
     }
 
-    fn phase_out(game: &mut Game, permanent: PermanentId) {
-        game.phase_out([permanent]);
-    }
-
     fn install_test_abilities(
         game: &mut Game,
         object: ObjectId,
@@ -692,7 +688,7 @@ mod tests {
                 .scenario_force_battlefield(seat, "Gray Ogre", false)
                 .unwrap();
             let object = game.permanent_object(id).unwrap();
-            install_test_abilities(&mut game, object, 0, false);
+            game.state[object].replacement_effects = vec![ReplacementEffect::ShieldDestruction];
             (id, object)
         };
         let (stolen, first) = source(opponent);
@@ -720,7 +716,7 @@ mod tests {
             sources(&game, None),
             [(second, you), (first, you), (third, opponent)]
         );
-        phase_out(&mut game, stolen);
+        game.phase_out([stolen]);
         assert_eq!(sources(&game, None), [(second, you), (third, opponent)]);
     }
 
@@ -743,7 +739,7 @@ mod tests {
         };
 
         assert!(sources(&game).is_empty());
-        install_test_abilities(&mut game, source, 0, false);
+        game.state[source].replacement_effects = vec![ReplacementEffect::ShieldDestruction];
         assert_eq!(sources(&game), [(source, player, 0)]);
         let copy = game.copiable_values(source);
         game.move_object(source, ZoneType::Graveyard);
@@ -809,7 +805,7 @@ mod tests {
         assert_eq!(game.state.players[1].life, 16);
 
         // CR 702.26b: once phased out, statics, triggers, and replacements all stop.
-        phase_out(&mut game, source);
+        game.phase_out([source]);
         assert!(!game.permanent_abilities_function(source));
         assert_eq!(game.characteristics(peer).pt(), (2, 2));
         assert!(!game.has_functioning_static(None, |_, a| {
