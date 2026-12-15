@@ -1,8 +1,9 @@
 """CUDA forward compilation for Torch training and evaluation.
 
 Inductor compiles board scoring and program encoding with dynamic shapes.
-A weak-key cache holds one callable per policy and execution mode outside
-the module tree used by optimizers, checkpoints and EMA copies.
+A weak-key cache holds the single- and multi-sequence callables for each
+policy and execution mode outside the module tree used by optimizers,
+checkpoints and EMA copies.
 
 Before the first compiled call for a handle, `compile_cache` checks the
 machine-wide local disk cache and then R2 (persisting R2 hits locally so later
@@ -24,6 +25,7 @@ from typing import Any
 from weakref import WeakKeyDictionary
 
 import torch
+from torch.fx.experimental.dynamic_spec import ShapesSpec
 
 from manabot.backends.torch.compile_cache import CacheKey, cache_enabled, load_cache
 
@@ -31,7 +33,9 @@ _EAGER_OVERRIDE: ContextVar[bool] = ContextVar(
     "manabot_torch_eager_forward", default=False
 )
 type _ForwardBody = Callable[..., Any]
-type _HandleKey = tuple[_ForwardBody, torch.device, bool, bool, torch.dtype | None]
+type _HandleKey = tuple[
+    _ForwardBody, ShapesSpec, torch.device, bool, bool, torch.dtype | None
+]
 _COMPILED_FORWARDS: WeakKeyDictionary[object, dict[_HandleKey, _ForwardBody]] = (
     WeakKeyDictionary()
 )
@@ -73,25 +77,11 @@ def _configure_inductor_threads() -> None:
         inductor_config.compile_threads = _DEFAULT_MAX_COMPILE_THREADS
 
 
-def _configure_dynamic_shapes() -> None:
-    """Keep bucketed axes symbolic instead of aliasing them to model widths.
-
-    Duck sizing equates every dimension of the same size, so a bucket of 8
-    facts specializes against an 8-wide feature axis and recompiles as buckets
-    grow. With it off, bucket axes stop recompiling; the `B=1` versus `B>=2`
-    split and optional-branch recompiles remain and still count toward the
-    recompile limit. The flag is process-global: it also applies to every
-    compiled learner forward and backward.
-    """
-    import torch.fx.experimental._config as fx_config
-
-    fx_config.use_duck_shape = False
-
-
 def run_compiled_forward[R](
     agent: object,
     body: Callable[..., R],
     *inputs: object,
+    dynamic_shapes: ShapesSpec,
     device: torch.device,
     make_key: Callable[[], CacheKey],
     grad_enabled: bool,
@@ -102,7 +92,14 @@ def run_compiled_forward[R](
         if device.type == "cuda" and torch.is_autocast_enabled("cuda")
         else None
     )
-    key = (body, device, grad_enabled, torch.is_inference_mode_enabled(), dtype)
+    key = (
+        body,
+        dynamic_shapes,
+        device,
+        grad_enabled,
+        torch.is_inference_mode_enabled(),
+        dtype,
+    )
     handles = _COMPILED_FORWARDS.setdefault(agent, {})
     compiled = handles.get(key)
     if compiled is not None:
@@ -111,8 +108,13 @@ def run_compiled_forward[R](
     if cache_enabled():
         load_cache(make_key())
     _configure_inductor_threads()
-    _configure_dynamic_shapes()
-    compiled = torch.compile(body, backend="inductor", dynamic=True)
+    compiled = torch.compile(
+        body,
+        backend="inductor",
+        fullgraph=True,
+        dynamic_shapes=dynamic_shapes,
+        isolate_recompiles=True,
+    )
     result = compiled(agent, *inputs)
     handles[key] = compiled
     return result

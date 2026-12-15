@@ -1,23 +1,31 @@
 """Check the policy compile boundary without renting a CUDA worker."""
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from copy import deepcopy
-from dataclasses import replace
+from dataclasses import fields, replace
+import os
 from unittest.mock import patch
 
 import pytest
 import torch
+from torch._subclasses.fake_tensor import FakeTensorMode
+from torch.fx.experimental.dynamic_spec import ShapesSpec
+from torch.nn.attention import SDPBackend
 
 from manabot.backends.torch.arrays import on_device
 from manabot.backends.torch.collection import CollectionSession
 from manabot.backends.torch.compile import eager_forward
 from manabot.backends.torch.compile_cache import cache_key
 from manabot.backends.torch.learner import Learner
-from manabot.backends.torch.policy import Inference, Policy
+from manabot.backends.torch.policy import Inference, Policy, _program_shapes_spec
 from manabot.policy.config import Backbone
 from manabot.policy.input import JaggedPrograms
 from manabot.policy.prepare import Prepared
+from manabot.semantic.learning import TOKEN_KINDS
 from manabot.training.learning import Precision
 from tests.fixtures.input_nodes import reordered_opt_rows
+from tests.model.input_reference import ProgramRanges
 
 
 def _cpu_packed_attention(q, k, v, offsets, _max_length):
@@ -129,17 +137,10 @@ def test_policy_learner_opt_in_still_runs_eager_on_cpu() -> None:
     torch.testing.assert_close(actual, expected)
 
 
-@pytest.mark.parametrize("backbone", ["layernorm_relu", "rmsnorm_swiglu"])
-def test_compiled_board_traces_without_owning_weights(
-    monkeypatch: pytest.MonkeyPatch,
-    backbone: Backbone,
-) -> None:
-    monkeypatch.setenv("MANABOT_COMPILE_CACHE", "1")
-    model = Policy(16, 2, depth=1, backbone=backbone)
-    rows = reordered_opt_rows()
-    original = deepcopy(model.state_dict())
-    parameters = tuple(model.parameters())
-    optimizer = torch.optim.Adam(parameters)
+@contextmanager
+def _trace_forwards(expected: int = 2) -> Iterator[None]:
+    """Keep the production compile options and count handles as well as graphs."""
+    torch._dynamo.reset()
     compile = torch.compile
     graphs = []
 
@@ -147,17 +148,42 @@ def test_compiled_board_traces_without_owning_weights(
         graphs.append(graph)
         return graph.forward
 
-    def trace(body, *, backend, dynamic):
-        assert backend == "inductor" and dynamic
-        return compile(body, backend=record_graph, fullgraph=True, dynamic=dynamic)
+    def trace(body, *, backend, **options):
+        assert backend == "inductor"
+        assert options["fullgraph"] and options["isolate_recompiles"]
+        assert isinstance(options["dynamic_shapes"], ShapesSpec)
+        return compile(body, backend=record_graph, **options)
 
     with (
-        torch.no_grad(),
+        patch.dict(os.environ, MANABOT_COMPILE_CACHE="1"),
         patch("torch.compile", side_effect=trace) as compiled,
         patch("manabot.backends.torch.compile.load_cache", return_value=0) as load,
         patch.object(torch.compiler, "save_cache_artifacts") as save,
         patch("manabot.backends.torch.policy.attend_jagged", _cpu_packed_attention),
+        torch._dynamo.config.patch(recompile_limit=1, fail_on_recompile_limit_hit=True),
     ):
+        yield
+        assert torch.fx.experimental._config.use_duck_shape
+        assert compiled.call_count == len(graphs) == expected
+        assert load.call_count == expected
+        assert load.call_args_list == [load.call_args] * expected
+        save.assert_not_called()
+        if expected == 2:
+            assert all("scaled_dot_product_attention" in graph.code for graph in graphs)
+
+
+@pytest.mark.parametrize("backbone", ["layernorm_relu", "rmsnorm_swiglu"])
+@pytest.mark.parametrize("card_frames", [False, True])
+def test_compiled_board_traces_without_owning_weights(
+    backbone: Backbone,
+    card_frames: bool,
+) -> None:
+    model = Policy(16, 2, depth=1, backbone=backbone, card_frames=card_frames)
+    rows = reordered_opt_rows(card_frames=card_frames)
+    original = deepcopy(model.state_dict())
+    parameters = tuple(model.parameters())
+    optimizer = torch.optim.Adam(parameters)
+    with torch.no_grad(), _trace_forwards():
         for size in (1, 2, 3):
             obs = on_device(model.prepare_admitted(rows.select(slice(0, size))), "cpu")
             assert isinstance(obs, Prepared)
@@ -167,7 +193,7 @@ def test_compiled_board_traces_without_owning_weights(
             # Reassign existing nodes to the otherwise absent kind, without
             # changing the topology, games, or offered-action count.
             assert len(obs.graph.node_values[2]) == 0
-            for count in (0, 1, 4, 0):
+            for count in (0, 1, 8, 0):
                 destinations = list(obs.graph.value_nodes)
                 values = list(obs.graph.node_values)
                 destinations[2], destinations[1] = (
@@ -188,11 +214,26 @@ def test_compiled_board_traces_without_owning_weights(
                     inference.score_board(graph, programs, max_nodes),
                     model._score_board(graph, programs, max_nodes),
                 )
-        compiled.assert_called_once()
-        load.assert_called_once()
-        save.assert_not_called()
-        assert len(graphs) == 2
-        assert all("scaled_dot_product_attention" in graph.code for graph in graphs)
+
+            # Exercise empty and singleton text, edge and offer axes independently
+            # of the number of nodes. Keep only the selected offered edges.
+            for count in (0, 1):
+                edges = obs.graph.offer_edges[:count]
+                graph = replace(
+                    obs.graph,
+                    node_text=obs.graph.node_text[:count],
+                    text_node=obs.graph.text_node[:count],
+                    offer_edges=torch.arange(count),
+                    **{
+                        field.name: getattr(obs.graph, field.name)[edges]
+                        for field in fields(obs.graph)
+                        if field.name.startswith("edge_")
+                    },
+                )
+                torch.testing.assert_close(
+                    inference.score_board(graph, programs, max_nodes),
+                    model._score_board(graph, programs, max_nodes),
+                )
     assert all(
         prior is current
         for prior, current in zip(
@@ -206,6 +247,20 @@ def test_compiled_board_traces_without_owning_weights(
         prior is not copied
         for prior, copied in zip(parameters, ema.parameters(), strict=True)
     )
+
+
+def test_depth_zero_board_needs_no_attention_split() -> None:
+    model = Policy(16, 2, depth=0)
+    inference = Inference(model, compiled=True)
+    rows = reordered_opt_rows()
+    with torch.no_grad(), _trace_forwards(expected=1):
+        for size in (1, 2, 3):
+            obs = on_device(model.prepare_admitted(rows.select(slice(0, size))), "cpu")
+            programs = model.encode_programs(obs.programs, inference)
+            args = obs.graph, programs, max(obs.graph.node_lengths)
+            torch.testing.assert_close(
+                inference.score_board(*args), model._score_board(*args)
+            )
 
 
 def test_policy_megacache_keys_bind_architecture_and_mode() -> None:
@@ -243,44 +298,50 @@ def test_compiled_programs_trace_two_graphs_across_lengths(
     backbone: Backbone,
 ) -> None:
     """Program encoding captures dense and jagged graphs, whatever `max_length` is."""
-    torch._dynamo.reset()
     model = Policy(16, 2, depth=1, backbone=backbone)
-    graphs = []
+    kind = TOKEN_KINDS["integer"]
+    with _trace_forwards():
+        # Short programs add words without adding positions to the attention input.
+        for lengths in ((3,), (3, 5), (8, 1), (4, 9, 3, 2), (7, 7), (5, 3, 3, 4)):
+            ranges = ProgramRanges("transformer", model.vocabulary.catalog)
+            for i, length in enumerate(lengths):
+                ranges.reference(((kind, i),) * length)
+            table = ranges.table(torch.from_numpy)
+            assert isinstance(table.schedule, JaggedPrograms)
+            actual = model._run_compiled_program_tokens(table, table.schedule)
+            torch.testing.assert_close(actual, model._encode_program_tokens(table))
+            actual.sum().backward()
 
-    def record_graph(graph: torch.fx.GraphModule, _inputs: list[object]):
-        graphs.append(graph)
-        return graph.forward
 
-    def inputs(lengths: tuple[int, ...]):
-        total = sum(lengths)
-        offsets = torch.tensor([0, *lengths]).cumsum(0)
-        positions = torch.cat([torch.arange(n) for n in lengths])
-        words = torch.randint(0, model.words.num_embeddings, (total + 2,))
-        return (
-            words,
-            torch.rand(total + 2),
-            torch.arange(total) + 1,
-            offsets,
-            positions,
-            max(lengths),
-        )
-
+@pytest.mark.parametrize(
+    "backend", [SDPBackend.FLASH_ATTENTION, SDPBackend.EFFICIENT_ATTENTION]
+)
+def test_jagged_program_attention_traces_backward(backend: SDPBackend) -> None:
+    """Trace the real nested attention operators without executing CUDA kernels."""
+    model = Policy(16, 2, depth=1, program_depth=1)
     body = torch.compile(
         Policy._encode_jagged_program_tokens,
-        backend=record_graph,
+        backend="aot_eager",
         fullgraph=True,
-        dynamic=True,
+        dynamic_shapes=_program_shapes_spec(single=False),
+        isolate_recompiles=True,
     )
     with (
-        patch("manabot.backends.torch.policy.attend_jagged", _cpu_packed_attention),
-        torch._dynamo.config.patch(recompile_limit=2, fail_on_recompile_limit_hit=True),
-        torch.fx.experimental._config.patch(use_duck_shape=False),
+        FakeTensorMode(allow_non_fake_inputs=True),
+        patch(
+            "torch.nested._internal.sdpa._select_sdp_backend", return_value=backend
+        ) as select,
+        torch.autocast("cpu", dtype=torch.bfloat16),
     ):
-        for lengths in ((3,), (3, 5), (4, 9, 3), (7, 7), (5, 3, 3, 4)):
-            args = inputs(lengths)
-            actual = body(model, *args)
-            torch.testing.assert_close(
-                actual, model._encode_jagged_program_tokens(*args)
-            )
-            actual.sum().backward()
-    assert len(graphs) == 2  # Dense (one program) and jagged (several).
+        output = body(
+            model,
+            torch.arange(10),
+            torch.randn(10),
+            torch.arange(8),
+            torch.tensor([0, 3, 8]),
+            torch.arange(8),
+            5,
+        )
+        output.sum().backward()
+        select.assert_called()
+        assert model.transformer[0].qkv.weight.grad is not None
