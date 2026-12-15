@@ -605,7 +605,7 @@ PR revision cancels its obsolete run; main and manual runs do not cancel.
 | Integration | `manabot-integration.yml` (one runner per matrix group; Perf report proof and training smoke in `evaluation`) |
 | Academy Integration | `academy-integration.yml` (two matrix groups: world bindings, Elemental admission, replay contracts, drift gates, play, recovery, game records and card art) |
 | Protocol v1 Conformance | Rust, Python and TypeScript experience protocol; Academy drift gates; launcher contracts |
-| Semantic Kernel Conformance | bounded valid-action fuzzing over `semantic-kernel-w17-v6`, plus ability coverage fuzzing over Journey into Nyx (`jou`, including reprints) and a deterministic regression canary (`--cards`) that replays the cards the full sweep flagged. The log prints each resolution rate, and both coverage gates fail on execution failures or step timeouts. |
+| Semantic Kernel Conformance | Valid-action fuzzing over `semantic-kernel-w17-v6` and ability coverage for Journey into Nyx (`jou`, including reprints), a fixed regression canary and changed play cards. Each coverage run logs its resolution rate and fails on execution errors or timeouts. |
 | Academy UI | `npm test`, `npm run check`, `npm run test:e2e:release`, Academy drift gates |
 | Clean-machine Play | `./scripts/verify-clean-machine` |
 | Engine Budget | `engine-budget.yml` (release `bench_search` and `bench_steps`, candidate against the reference commit of `managym/perf/baseline.json` on one runner) |
@@ -618,15 +618,46 @@ including when a test fails.
 Semantic-kernel conformance is recorded as manifest seeds plus a per-case
 `trace_sha256` in `evidence.json` ([conformance](../conformance/README.md)). A
 drifted case is written to `target/semantic-conformance/<corpus>/`, which Rust
-Tests uploads on failure; fuzz failures keep exact receipts under
-`target/semantic-conformance/failures/`, and
-[ability coverage fuzzing](../managym/README.md#ability-coverage-fuzzing) writes
-its `jou` report to `target/semantic-conformance/ability-coverage.json` (failure
-receipts under `target/semantic-conformance/coverage-failures/`) and its
-regression canary report to `target/semantic-conformance/ability-coverage-canary.json`
-(receipts under `target/semantic-conformance/canary-failures/`). The conformance
-job uploads all of them as `semantic-conformance-ability-coverage`, including the
-reports on a successful run. Rust Tests runs whenever the conformance job does.
+Tests uploads on failure. Rust Tests runs whenever the conformance job does.
+Fuzz failures keep exact receipts under `target/semantic-conformance/failures/`.
+
+The `semantic-conformance-ability-coverage` artifact includes
+[ability coverage](../managym/README.md#ability-coverage-fuzzing) reports even
+on success. Paths are relative to `target/semantic-conformance/`. Use
+`semantic_conformance replay` on a failure receipt.
+
+| Coverage | Report | Failure receipts |
+| --- | --- | --- |
+| Journey into Nyx | `ability-coverage.json` | `coverage-failures/*.json` |
+| Regression canary | `ability-coverage-canary.json` | `canary-failures/*.json` |
+| Changed cards | `ability-coverage-changed.json` | `changed-failures/*.json` |
+
+**Changed-card coverage.** Detect Changes compares the same commits for jobs
+and cards (`HEAD^1..HEAD` on PRs, `$BEFORE..HEAD` on pushes to `main`). It
+selects added or edited rows in `managym/cards/data/*.json` by front-card
+`key`. Editing a second face selects that card once and exercises all faces.
+Formatting, row or field order, deletions, printings, dotfiles, tokens,
+emblems and meld results do not count. With no base or no selected keys,
+the conformance job skips only the changed-card step.
+
+To check committed changes locally with the same per-case limits (128 commands
+and 30 seconds), run this from the repository root.
+
+```bash
+base=$(git merge-base origin/main HEAD)
+cards=$(uv run --no-project python scripts/select_changed_cards.py "$base" HEAD) &&
+if [ -n "$cards" ]; then
+  cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- \
+    coverage --cards "$cards" --seed 24301 --max-commands 128 \
+    --report target/semantic-conformance/ability-coverage-changed.json \
+    --failure-dir target/semantic-conformance/changed-failures
+fi
+```
+
+CI limits the step to 8 minutes. Malformed JSON, invalid keys or a key list
+over 120,000 bytes fail Detect Changes. The list must fit in one Linux command
+argument and environment entry. For a larger batch, run the full sweep with
+`gh workflow run ability-coverage-nightly.yml --ref <branch>`.
 
 **Job time.** Pull-request jobs have an 8-minute budget on the ordinary
 Ubuntu runner, measured from job start to job end, so installation and
@@ -705,7 +736,7 @@ neither skipped nor succeeded.
 | `manabot/README.md` (published API table), other `manabot/`, other training/eval/sim/belief/semantic/model/verify/config tests, `tests/academy/test_qwen_policy.py`, `tests/test_public_api_contract.py`, `tests/public_api.json`, other `scripts/`, other `experiments/`, `ops/`, benchmark docs, `docs/experiment-metrics.md` | Integration |
 | `manabot/infra/`, `tests/infra/test_external_consumer.py`, `tests/fixtures/trophy_pool_cards/`, `experiments/data.manifest.json` | Python unit, integration |
 | `scripts/verify_plan.py`, `scripts/card_tests.py`, `scripts/build_managym_extension.py` | Rust, Python unit |
-| `scripts/bench_card_rebuild.py`, `scripts/external_census.py`, `scripts/judge_qa_census.py`, `scripts/nightly_report.py`, `scripts/rulings_census.py`, `scripts/refresh_card_fixture.py`, `scripts/stress_states.py`, `managym/perf/stress_states.json`, `stress-states-nightly.yml`, `ability-coverage-nightly.yml`, `macos-nightly.yml`, `baseline.yml` | Python unit |
+| `scripts/bench_card_rebuild.py`, `scripts/external_census.py`, `scripts/judge_qa_census.py`, `scripts/nightly_report.py`, `scripts/rulings_census.py`, `scripts/refresh_card_fixture.py`, `scripts/select_changed_cards.py`, `scripts/stress_states.py`, `managym/perf/stress_states.json`, `stress-states-nightly.yml`, `ability-coverage-nightly.yml`, `macos-nightly.yml`, `baseline.yml` | Python unit |
 | `manabot-integration.yml` | Python unit, integration |
 | `academy-integration.yml` | Python unit, Academy integration |
 | `engine-budget.yml`, `managym/examples/curated/`, other `managym/perf/` | Engine budget (`engine-budget.yml` also Python workflow regressions; `scripts/engine_budget.py` also Python unit) |

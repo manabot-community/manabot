@@ -54,6 +54,24 @@ export interface Position {
 export type BranchKind = 'determinize' | 'shuffle_libraries' | 'reseed' | 'game_state_edits';
 /** One mid-game seat swap recorded at trace event index `event` on `turn`. */
 export interface SeatSwap { event: number; turn: number | null }
+export interface ArenaAskSource {
+  kind?: string;
+  url?: string;
+  draft_id?: string;
+  match_index?: number;
+  game_index?: number;
+  event_name?: string;
+  expansion?: string;
+  format?: string;
+  won?: boolean | null;
+  on_play?: boolean | null;
+  total_turns?: number | null;
+}
+export interface ArenaAskMeta {
+  source: ArenaAskSource | null;
+  decision_keys: string[];
+  viewer_deck_size: number;
+}
 export interface RecordingIndex {
   id: string;
   positions: Position[];
@@ -87,6 +105,8 @@ export interface RecordingIndex {
   track_history?: boolean;
   /** Full person-seat presentation track for recorded Play review (omitted for Watch). */
   history?: PresentationEvent[];
+  /** Present on imported 17Lands / Arena logs that support Ask-a-Bot evaluation. */
+  arena_ask?: ArenaAskMeta;
 }
 export interface RecordedDecision {
   viewer: number;

@@ -2601,9 +2601,13 @@ impl<'game> Projection<'game> {
                     Action::TurnFaceUp { object, .. } => {
                         // Where two rules allow it, the first (morph) is shown.
                         let costs = game.turn_up_mana_costs(*object);
-                        let cost = *costs.first().ok_or_else(|| unsupported(a))?;
+                        let payment = match costs.first() {
+                            Some(cost) => pips(cost)?,
+                            None if game.state.zones.zone_of(*object) == Some(crate::state::zone::ZoneType::Command) => Vec::new(),
+                            None => return Err(unsupported(a)),
+                        };
                         Ok((
-                            literal(Some(TextTerm::TurnFaceUp.word()), pips(cost)?),
+                            literal(Some(TextTerm::TurnFaceUp.word()), payment),
                             Some(view.card(*object)?),
                         ))
                     }

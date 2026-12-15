@@ -216,6 +216,17 @@ impl Game {
         tapped_return: Option<TappedReturn>,
         taps: Option<(&[PermanentId], usize)>,
     ) -> bool {
+        if sacrifice.is_none()
+            && graveyard.is_none()
+            && tapped_return.is_none()
+            && taps.is_none()
+            && life == LifeCost::default()
+            && permissions == CostPermissionContext::default()
+        {
+            if let Some(answer) = self.fixed_mana_payable(player, pool, cost) {
+                return answer;
+            }
+        }
         let help = permissions.help.for_remaining_cost(cost);
         let model = self.payment_model_with_help(
             player,

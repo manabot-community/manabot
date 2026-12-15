@@ -167,7 +167,13 @@ impl Game {
                         &Modification::StateBasedActionDoesntApply(StateBasedAction::ZeroLife),
                     ),
                 poison: player.counters.get(CounterKind::Poison) >= 10,
-                deck_empty: player.drew_when_empty,
+                // CR 704.5b. An empty draw still happened even if it cannot lose.
+                deck_empty: player.drew_when_empty
+                    && self
+                        .state
+                        .format
+                        .as_ref()
+                        .is_none_or(|rules| rules.empty_library_loss),
                 ..Default::default()
             };
             if causes.any() && self.protected_from_loss(PlayerId(seat)) {

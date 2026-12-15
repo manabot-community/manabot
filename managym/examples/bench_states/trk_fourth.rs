@@ -7,6 +7,8 @@ use super::{
     reach, until, Action, ActionSpaceKind, Env, Recipe, Seat, State,
 };
 use managym::state::{
+    ability::{Ability, TriggerCondition, TriggerSubject},
+    card::{EntryScope, PrintedCharacteristics, ReplacementEffect},
     effect::{Affected, Modification},
     game_object::{PermanentId, PlayerId},
     mana::Mana,
@@ -15,6 +17,42 @@ use managym::state::{
 
 const INFILTRATION: &str = "Dominion Infiltration";
 const ACADEMY_LANDS: [&str; 4] = ["Plains", "Island", "Swamp", "Forest"];
+// The default boards count names or select lands already in play. Keep their
+// mana and action space independent of which cards join the catalog.
+const COUNTED_LANDS: [&str; 32] = [
+    "Wastes",
+    "Badlands",
+    "Bayou",
+    "Plateau",
+    "Savannah",
+    "Scrubland",
+    "Taiga",
+    "Tropical Island",
+    "Tundra",
+    "Underground Sea",
+    "Volcanic Island",
+    "Azorius Guildgate",
+    "Boros Guildgate",
+    "Dimir Guildgate",
+    "Golgari Guildgate",
+    "Gruul Guildgate",
+    "Izzet Guildgate",
+    "Orzhov Guildgate",
+    "Rakdos Guildgate",
+    "Selesnya Guildgate",
+    "Simic Guildgate",
+    "Deathcap Glade",
+    "Deserted Beach",
+    "Dreamroot Cascade",
+    "Haunted Ridge",
+    "Overgrown Farmland",
+    "Rockfall Vale",
+    "Shattered Sanctum",
+    "Shipwreck Marsh",
+    "Stormcarved Coast",
+    "Sundown Pass",
+    "Mystic Monastery",
+];
 
 pub(super) const STATES: &[State] = &[
     State::new(
@@ -84,7 +122,7 @@ pub(super) fn seats(name: &str, n: usize, seats: &mut [Seat; 2]) {
         "trk-land-names" => {
             own.add("Pah-Wraith", n);
             own.add("Captain Pike, Fullness of Time", 1);
-            own.battlefield.extend(distinct_lands(2 * n));
+            add_distinct_lands(own, 2 * n);
         }
         "trk-crusher" => {
             own.add("Dr. Beverly Crusher", 1);
@@ -104,7 +142,7 @@ pub(super) fn seats(name: &str, n: usize, seats: &mut [Seat; 2]) {
         }
         "trk-genesis" => {
             own.add("Genesis Device", 1);
-            own.battlefield.extend(distinct_lands(n));
+            add_distinct_lands(own, n);
         }
         "trk-infiltration" => {
             own.hand.push(INFILTRATION.into());
@@ -112,6 +150,10 @@ pub(super) fn seats(name: &str, n: usize, seats: &mut [Seat; 2]) {
         }
         _ => unreachable!(),
     }
+    add_blockers_and_bolts(seats);
+}
+
+fn add_blockers_and_bolts([own, opponent]: &mut [Seat; 2]) {
     opponent.add("Gray Ogre", 2);
     for seat in [own, opponent] {
         seat.add("Mountain", 1);
@@ -119,16 +161,64 @@ pub(super) fn seats(name: &str, n: usize, seats: &mut [Seat; 2]) {
     }
 }
 
-/// Nonlegendary lands with no triggered, static or replacement ability.
-fn distinct_lands(n: usize) -> Vec<String> {
-    hob::distinct_cards(n, |c| {
-        c.types.is_land()
-            && !c.types.is_creature()
-            && c.supertypes.is_empty()
-            && c.statics.is_empty()
-            && c.abilities.is_empty()
-            && c.replacement_effects.is_empty()
-    })
+fn add_distinct_lands(own: &mut Seat, n: usize) {
+    own.battlefield
+        .extend(COUNTED_LANDS.into_iter().take(n).map(String::from));
+    if n > COUNTED_LANDS.len() {
+        // Larger explicit --sizes can draw more names with the same tap behavior.
+        own.battlefield
+            .extend(hob::distinct_cards(n - COUNTED_LANDS.len(), |card| {
+                card.name != "Mountain"
+                    && !COUNTED_LANDS.contains(&card.name.as_str())
+                    && is_simple_mana_land(card)
+            }));
+    }
+}
+
+fn is_simple_mana_land(card: &PrintedCharacteristics) -> bool {
+    // These lands start in play, so their own entry effects never run.
+    let entry_trigger = |Ability::Triggered { condition, .. }: &Ability| {
+        matches!(
+            condition,
+            TriggerCondition::EntersTheBattlefield {
+                subject: TriggerSubject::This,
+                ..
+            }
+        )
+    };
+    let enters_tapped = |effect: &ReplacementEffect| {
+        matches!(
+            effect,
+            ReplacementEffect::EntersTapped {
+                on: EntryScope::This
+            } | ReplacementEffect::EntersTappedUnless(_)
+        )
+    };
+    let single_mana = |mana: &Mana| mana.total() == 1 && mana.classes().is_empty();
+    card.types.is_land()
+        && !card.types.is_creature()
+        && card.inset.is_none()
+        && !card.modal_back
+        && card.statics.is_empty()
+        && card.triggered_mana_abilities.is_empty()
+        && card.abilities.iter().all(entry_trigger)
+        && card.replacement_effects.iter().all(enters_tapped)
+        && match (
+            card.mana_abilities.as_slice(),
+            card.activated_abilities.as_slice(),
+        ) {
+            ([ability], []) => single_mana(&ability.mana),
+            ([], [ability]) => {
+                ability.is_simple_mana_tap()
+                    && ability.costs.len() == 1
+                    && ability.cost_modifications.is_empty()
+                    && ability.restrictions.is_none()
+                    && ability.mana_choices().is_some_and(|choices| {
+                        !choices.is_empty() && choices.iter().all(single_mana)
+                    })
+            }
+            _ => false,
+        }
 }
 
 pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
@@ -334,6 +424,84 @@ fn boimler_effects(env: &mut Env) -> usize {
         .on_player(PlayerId(0))
         .filter(|e| matches!(e.modification, Modification::Replacement(_)))
         .count()
+}
+
+#[test]
+fn counted_land_fixtures_use_distinct_simple_mana_lands() {
+    use managym::cards::content_pack::default_content_pack;
+    use std::collections::BTreeSet;
+
+    let pack = default_content_pack();
+    for (state, size, land_count) in [
+        ("trk-land-names", 16, 32),
+        ("trk-land-names", 52, 104),
+        ("trk-genesis", 16, 16),
+    ] {
+        let recipe = super::recipe(state, size);
+        let mut lands = BTreeSet::new();
+        for name in &recipe.seats[0].battlefield {
+            let card = pack.definition(pack.definition_id(name).unwrap()).unwrap();
+            if card.printed.types.is_land() {
+                assert!(is_simple_mana_land(&card.printed), "{state}: {name}");
+                assert!(lands.insert(name), "{state}: repeated land {name}");
+            }
+        }
+        // Each scenario also supplies a Mountain for Lightning Bolt.
+        assert_eq!(lands.len(), land_count + 1, "{state}");
+    }
+}
+
+#[test]
+fn land_names_priority_search_bounds_coupled_forks() {
+    use super::benchmark_payments;
+
+    // Retain the mixed lands from #983 independently of the name-counting fixture.
+    let mut recipe = Recipe {
+        state: "trk-land-names".into(),
+        size: 10,
+        seats: Default::default(),
+    };
+    let own = &mut recipe.seats[0];
+    own.add("Pah-Wraith", recipe.size);
+    for name in [
+        "Captain Pike, Fullness of Time",
+        "Ancient Tomb",
+        "Arid Mesa",
+        "Artificial Anomaly",
+        "Avengers Tower",
+        "Badlands",
+        "Baxter Building",
+        "Bayou",
+        "Bleachbone Verge",
+        "Blinkmoth Nexus",
+        "Bloodstained Mire",
+        "Bonders' Enclave",
+        "Capital City",
+        "Cascading Cataracts",
+        "Castle Doom",
+        "Command Beacon",
+        "Crawling Barrens",
+        "Cryptic Caves",
+        "Crystal Quarry",
+        "Crystal Vein",
+        "Daily Bugle Building",
+    ] {
+        own.add(name, 1);
+    }
+    add_blockers_and_bolts(&mut recipe.seats);
+
+    let mut env = super::build(&recipe);
+    assert_eq!(env.action_space_kind(), Some(ActionSpaceKind::Priority));
+    assert!(actions(&mut env).len() > 1);
+    benchmark_payments::clear_cache(env.fixture_game_mut());
+    benchmark_payments::reset();
+    let scores = env.flat_mc_scores(4, 1, 23, 4).unwrap();
+    let forks = benchmark_payments::snapshot().coupled_forks;
+    assert!(scores.simulations > 0);
+    assert!(
+        forks <= 30_000,
+        "priority search used {forks} coupled forks"
+    );
 }
 
 #[test]

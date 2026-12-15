@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeSet,
     panic::{catch_unwind, AssertUnwindSafe},
     path::{Path, PathBuf},
     sync::{Condvar, Mutex},
@@ -27,6 +28,7 @@ use crate::{
         state_edit::GameStateEdit,
     },
     state::{
+        card::CardDefId,
         game_object::PlayerId,
         permanent::CounterKind,
         player::{GameSetup, ManaFloats, PlayerConfig},
@@ -294,6 +296,7 @@ pub(super) enum Actions<'a> {
 
 pub(super) fn run_case(
     case: Case,
+    target: Option<CardDefId>,
     mut actions: Actions<'_>,
     clock: impl Fn() -> Duration + Sync,
     on_timeout: impl Fn(&FailureReceipt, Duration) -> Result<String, String> + Sync,
@@ -363,7 +366,15 @@ pub(super) fn run_case(
             execution = Some(case.start.build(case.game_seed, case.reference.is_some())?);
             let execution = execution.as_mut().unwrap();
             let life_baseline = LifeBaseline::capture(execution.game());
-            invariants::check(execution.game(), &life_baseline)?;
+            let mut seen = BTreeSet::new();
+            let mut check = |game: &Game| -> Result<(), String> {
+                invariants::check(game, &life_baseline)?;
+                if let Some(sink) = &game.ability_coverage {
+                    super::coverage::validate_counts(&sink.counts, &mut seen, target)?;
+                }
+                Ok(())
+            };
+            check(execution.game())?;
             sample(execution.game(), 0)?;
             let initial = checkpoint(execution.game())?;
             {
@@ -411,7 +422,7 @@ pub(super) fn run_case(
                 }
                 let checkpoint = execution.step(index, &action)?;
                 after_step(execution);
-                invariants::check(execution.game(), &life_baseline)?;
+                check(execution.game())?;
                 commands += 1;
                 if commands % PROBE_INTERVAL == 0 {
                     sample(execution.game(), commands)?;
@@ -509,6 +520,7 @@ pub fn fuzz(
         };
         let outcome = run_case(
             case,
+            None,
             Actions::Choose(&mut choose_uniform),
             case_clock,
             |receipt, _| Err(fail(receipt)),
@@ -566,6 +578,7 @@ pub(super) fn replay_failure_with(
     let timeout = receipt.error == timeout_error(case.case_timeout_ms);
     let outcome = run_case(
         case.clone(),
+        None,
         Actions::Replay(&receipt.action_tape),
         clock,
         |observed, elapsed| {
@@ -740,6 +753,7 @@ mod tests {
             let label = format!("case-{index:04}");
             let outcome = run_case(
                 probe(DEFAULT_CASE_TIMEOUT_MS),
+                None,
                 Actions::Choose(&mut choose_uniform),
                 case_clock,
                 |receipt, _| Err(receipt.persist_failure(&root, &label)),
@@ -776,6 +790,7 @@ mod tests {
         };
         let receipt = run_case(
             case,
+            None,
             Actions::Choose(&mut choose_uniform),
             case_clock,
             |_, _| Err("unexpected timeout".into()),
@@ -803,6 +818,7 @@ mod tests {
             let mut chosen = 0;
             let receipt = run_case(
                 case.clone(),
+                None,
                 Actions::Choose(&mut |game, space, rng| {
                     if chosen == 17 {
                         return None;
@@ -856,6 +872,7 @@ mod tests {
             };
             let receipt = run_case(
                 case,
+                None,
                 Actions::Choose(&mut choose_uniform),
                 case_clock,
                 |_, _| Err("unexpected timeout".into()),
@@ -896,6 +913,7 @@ mod tests {
             let mut steps = 0;
             run_case(
                 case,
+                None,
                 Actions::Choose(&mut choose_uniform),
                 clock,
                 |receipt, _| Err(receipt.persist_failure(&root, "case-0000")),
@@ -957,6 +975,7 @@ mod tests {
     fn watchdog_allows_wall_time_without_budget_clock_progress() {
         let outcome = run_case(
             probe(10),
+            None,
             Actions::Choose(&mut choose_uniform),
             || Duration::ZERO,
             |_, _| Err("unexpected timeout while the CPU clock was stationary".into()),

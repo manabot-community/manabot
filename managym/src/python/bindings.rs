@@ -5719,6 +5719,7 @@ pub(crate) fn game_setup(value: &Bound<'_, PyAny>) -> PyResult<crate::state::pla
         }
     };
     Ok(GameSetup {
+        format: None,
         players,
         decklists,
         mana_floats: seat_modes(value, "mana_floats", ManaFloats::from_name)?,
