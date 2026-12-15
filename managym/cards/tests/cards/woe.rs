@@ -1542,8 +1542,9 @@ fn virtue_of_persistence_reanimates_from_any_graveyard_at_upkeep_and_locthwain_s
         inspect::permanent_of,
     };
 
-    let mut s = five_color_setup(&["Virtue of Persistence", "Gray Ogre"]);
+    let mut s = five_color_setup(&["Virtue of Persistence", "Gray Ogre", "Bear Cub"]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = crate::support::inspect::card_of(&s, ogre);
     let card = cast_adventure(&mut s, "Virtue of Persistence");
     assert!(s.choose_target(Target::Permanent(ogre)));
     resolve_adventure(&mut s);
@@ -1551,7 +1552,19 @@ fn virtue_of_persistence_reanimates_from_any_graveyard_at_upkeep_and_locthwain_s
     cast_card(&mut s, card);
     resolve_adventure(&mut s);
     assert!(permanent_of(&s, card).is_some());
-    let _ = plant_in_graveyard;
+    let cub = plant_in_graveyard(&mut s, 0, "Bear Cub");
+    let ogre = crate::support::inspect::now(&s, ogre_card);
+    assert_eq!(zone_of_card(&s, ogre), Some(ZoneType::Graveyard));
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Upkeep);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    settle(&mut s);
+    assert!(
+        s.battlefield_permanents_named(0, "Gray Ogre").len() == 1,
+        "the opponent's creature returns under the Virtue's controller"
+    );
+    assert_eq!(zone_of_card(&s, cub), Some(ZoneType::Graveyard));
 }
 
 #[test]
