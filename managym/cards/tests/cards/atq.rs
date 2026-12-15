@@ -112,13 +112,16 @@ fn the_rack_damages_the_chosen_player_by_three_minus_their_hand() {
 /// upkeep is the chosen player's when the choice names them (2004-10-04).
 #[test]
 fn the_rack_keeps_its_chosen_player_when_control_changes() {
-    use crate::support::{game::five_color_setup, play::settle};
+    use crate::support::{game::five_color_setup, play::cast};
     use managym::{
         flow::turn::StepKind,
-        state::{game_object::PlayerId, permanent::ValueChoice},
+        state::{
+            game_object::{PlayerId, Target},
+            permanent::ValueChoice,
+        },
     };
 
-    let mut s = five_color_setup(&["The Rack"]);
+    let mut s = five_color_setup(&["The Rack", "Harmless Offering"]);
     let rack = s.force_permanent_on_battlefield(0, "The Rack");
     s.game_mut().state.permanents[rack].as_mut().unwrap().chosen =
         Some(ValueChoice::Opponent(PlayerId(1)).into());
@@ -133,10 +136,16 @@ fn the_rack_keeps_its_chosen_player_when_control_changes() {
     s.assert_life(0, mine);
     s.assert_life(1, theirs - 3);
 
-    s.game_mut().state.permanents[rack]
-        .as_mut()
-        .unwrap()
-        .controller = PlayerId(1);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "2R");
+    cast(&mut s, "Harmless Offering");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert!(s.choose_target(Target::Permanent(rack)));
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.permanents[rack].as_ref().unwrap().controller,
+        PlayerId(1)
+    );
     s.game_mut().scenario_clear_hand(PlayerId(1));
     s.advance_to_active_step(1, StepKind::Upkeep);
     settle(&mut s);

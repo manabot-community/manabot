@@ -290,11 +290,15 @@ impl Characteristics {
         &self,
         face: &'a PrintedCharacteristics,
     ) -> &'a [ReplacementEffect] {
-        if self.abilities_lost {
-            &[]
-        } else {
+        if self.keeps_printed_abilities() {
             &face.replacement_effects
+        } else {
+            &[]
         }
+    }
+
+    fn keeps_printed_abilities(&self) -> bool {
+        !self.abilities_lost
     }
 
     /// The enchant ability it still has (CR 702.5a).
@@ -1224,7 +1228,7 @@ impl Game {
                 }
                 if !permanent.is_phased_out() {
                     let seat = permanent.controller.0;
-                    if entry.seed.has_printed_replacements && !entry.view.abilities_lost {
+                    if entry.seed.has_printed_replacements && entry.view.keeps_printed_abilities() {
                         replacement_sources[seat].push(id);
                     }
                     if !entry.view.triggered_mana_abilities.is_empty() {
