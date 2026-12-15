@@ -7662,6 +7662,39 @@ fn history_game(name: &str) -> (Game, PermanentId) {
 }
 
 #[test]
+fn creature_death_trigger_doubler_ignores_a_token_dying_during_a_mill() {
+    use crate::flow::proposed_event::{EventBinding, ProposedEvent, ZoneEntry};
+    use crate::state::ability::{Ability, Per};
+
+    let player = PlayerId(0);
+    let (mut game, source) = history_game("Drivnod, Carnage Dominus");
+    let watcher = game.permanent_object(source).unwrap();
+    game.state[watcher].abilities.push(Ability::Triggered {
+        condition: TriggerCondition::PutIntoGraveyard {
+            whose: Actor::You,
+            predicate: CardPredicate::default(),
+            except_from: None,
+            per: Per::Batch,
+        },
+        intervening_if: None,
+        program: vec![Effect::gain_life(1)].into(),
+    });
+    let spirit = game.create_token("token.spirit", player).unwrap();
+    let token = game.permanent_object(spirit).unwrap();
+    // Only the milled card can trigger the ability. The dying Spirit
+    // is a token (CR 111.6).
+    let batch = game.event_batch(
+        EventBinding::None,
+        [
+            game.zone_move_proposal(token, ZoneType::Graveyard, ZoneEntry::default()),
+            ProposedEvent::Mill { player, count: 1 },
+        ],
+    );
+    game.complete_immediate_batch(batch);
+    assert_eq!(game.state.pending_triggers.len(), 1);
+}
+
+#[test]
 fn cat_collector_two_gains_before_matching_create_one_cat() {
     let (mut game, _) = history_game("Cat Collector");
     let player = PlayerId(0);
