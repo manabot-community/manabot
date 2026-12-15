@@ -1721,3 +1721,110 @@ fn picnic_ruiner_checks_for_power_four_only_as_it_attacks() {
     settle(&mut s);
     assert!(keywords(&s, ruiner).has(Keyword::DoubleStrike));
 }
+
+#[test]
+fn questing_druid_triggers_once_for_a_spell_of_two_listed_colors() {
+    use crate::support::{game::five_color_setup, inspect::counters};
+
+    let mut s = five_color_setup(&["Questing Druid", "Terminate", "Gray Ogre"]);
+    let druid = s.force_permanent_on_battlefield(0, "Questing Druid");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    crate::support::play::cast(&mut s, "Terminate");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(counters(&s, druid), 1);
+}
+
+#[test]
+fn seek_the_beast_and_expensive_taste_lands_follow_normal_timing() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand, pin_library_top},
+        inspect::can_play_land,
+        play::cast_profile,
+    };
+    use managym::state::card::SpellProfile;
+
+    for (name, adventure_target) in [("Questing Druid", None), ("Decadent Dragon", Some(1))] {
+        let mut s = five_color_setup(&[name, "Island", "Gray Ogre", "Lightning Bolt"]);
+        let library = if adventure_target.is_some() { 1 } else { 0 };
+        let top = pin_library_top(&mut s, library, &["Island", "Gray Ogre"]);
+        let card = move_to_hand(&mut s, name);
+        cast_profile(&mut s, card, SpellProfile::Adventure);
+        if let Some(player) = adventure_target {
+            assert!(s.choose_target(Target::Player(PlayerId(player))));
+        }
+        resolve_adventure(&mut s);
+        let island = now(&s, top[0]);
+        assert!(can_play_land(&s, island), "{name}: main phase, empty stack");
+        // A spell on the stack closes the window for a land play (CR 305.1).
+        crate::support::play::cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        pay_rest(&mut s);
+        assert!(!can_play_land(&s, island), "{name}: spell on the stack");
+        settle(&mut s);
+        // Outside a main phase the land cannot be played either.
+        s.advance_to_step(managym::flow::turn::StepKind::End);
+        assert!(!can_play_land(&s, island), "{name}: end step");
+    }
+}
+
+#[test]
+fn expensive_taste_shows_the_exiled_cards_only_to_the_caster() {
+    use crate::support::game::{five_color_setup, move_to_hand, pin_library_top};
+    use crate::support::play::cast_profile;
+    use managym::{agent::observation::Observation, state::card::SpellProfile};
+
+    let mut s = five_color_setup(&["Decadent Dragon", "Gray Ogre", "Island"]);
+    let top = pin_library_top(&mut s, 1, &["Island", "Gray Ogre"]);
+    let card = move_to_hand(&mut s, "Decadent Dragon");
+    cast_profile(&mut s, card, SpellProfile::Adventure);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    resolve_adventure(&mut s);
+    let island = now(&s, top[0]);
+    let id = s.game().state[island].id.0 as i32;
+    let shown = |viewer: usize| {
+        let obs = Observation::for_player(s.game(), PlayerId(viewer));
+        obs.agent_cards
+            .iter()
+            .chain(&obs.opponent_cards)
+            .any(|c| c.id == id)
+    };
+    assert!(shown(0), "the caster may look at the exiled cards");
+    assert!(!shown(1), "their owner does not learn what was exiled");
+}
+
+#[test]
+fn lagoon_breach_lets_the_attackers_owner_choose_top_or_bottom() {
+    use crate::support::{
+        game::{clear_summoning_sickness, move_to_hand, response_priority_setup},
+        inspect::library,
+        play::{attack_with, cast_profile, choose_mode, resolve_top},
+    };
+    use managym::state::card::SpellProfile;
+
+    for (mode, from_top) in [(0usize, true), (1, false)] {
+        let mut s = response_priority_setup(&["Horned Loch-Whale", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        let ogre_card = card_of(&s, ogre);
+        let whale = move_to_hand(&mut s, "Horned Loch-Whale");
+        s.advance_to_active_step(1, managym::flow::turn::StepKind::DeclareAttackers);
+        attack_with(&mut s, ogre);
+        pass_until(&mut s, ActionSpaceKind::Priority);
+        if s.action_space().player != Some(PlayerId(0)) {
+            s.pass_priority();
+        }
+        s.set_player_mana_pool(0, "1U");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_profile(&mut s, whale, SpellProfile::Adventure);
+        // Trivial skipping already chose the only attacking creature.
+        resolve_top(&mut s);
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        choose_mode(&mut s, mode);
+        settle(&mut s);
+        let cards = library(&s, 1);
+        let end = if from_top { cards.last() } else { cards.first() };
+        assert_eq!(end, Some(&now(&s, ogre_card)));
+    }
+}
