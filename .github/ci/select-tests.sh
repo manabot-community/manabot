@@ -22,7 +22,7 @@ select_path() {
       managym/examples/bench_footprint.rs|managym/examples/bench_states.rs|managym/examples/bench_states/*)
         select_jobs rust ;;
       managym/examples/bench_*.rs|managym/examples/curated/*) select_jobs rust engine_budget ;;
-      managym/perf/stress_states.json|scripts/nightly_report.py|scripts/stress_states.py)
+      managym/perf/stress_states.json|scripts/nightly_report.py|scripts/select_changed_cards.py|scripts/stress_states.py)
         select_jobs python_unit ;;
       managym/perf/*) select_jobs engine_budget ;;
       scripts/engine_budget.py) select_jobs python_unit engine_budget ;;

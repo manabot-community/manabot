@@ -1,11 +1,13 @@
 """Exercise changed-card selection against real Git trees, independent of CI clone depth."""
 
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
 
 import pytest
+import yaml
 
 from scripts.select_changed_cards import DATA, select_changed_cards
 from scripts.verify_plan import git
@@ -161,3 +163,72 @@ def test_oversized_output_fails_without_truncating(repo: Path) -> None:
     assert (
         "120,000" in result.stderr and "ability-coverage-nightly.yml" in result.stderr
     )
+
+
+@pytest.fixture
+def workflow_repo(repo: Path) -> Path:
+    for directory in ("scripts", ".github"):
+        (repo / directory).symlink_to(ROOT / directory, target_is_directory=True)
+    commit(repo)
+    return repo
+
+
+def classify(
+    repo: Path, event: str, before: str = "", measure: str = ""
+) -> dict[str, str]:
+    jobs = yaml.safe_load((repo / ".github/workflows/ci.yml").read_text())["jobs"]
+    changes = jobs["changes"]
+    assert (
+        changes["outputs"]["changed_cards"]
+        == "${{ steps.classify.outputs.changed_cards }}"
+    )
+    step = next(step for step in changes["steps"] if step.get("id") == "classify")
+    output = repo / ".git/outputs"
+    output.write_text("")
+    subprocess.run(
+        ["bash", "-eo", "pipefail", "-c", step["run"]],
+        cwd=repo,
+        env={
+            **os.environ,
+            "GITHUB_OUTPUT": str(output),
+            "EVENT": event,
+            "BEFORE": before,
+            "MEASURE": measure,
+        },
+        check=True,
+    )
+    return dict(line.split("=", 1) for line in output.read_text().splitlines())
+
+
+def test_classify_uses_same_range_for_jobs_and_cards(workflow_repo: Path) -> None:
+    repo = workflow_repo
+    before = git(repo, "rev-parse", "HEAD").decode().strip()
+    (repo / DATA / "abc.json").write_text('[{"key":"abc.added"}]')
+    commit(repo)
+    assert classify(repo, "pull_request")["changed_cards"] == "abc.added"
+    (repo / "README.md").write_text("docs only")
+    commit(repo)
+
+    pr = classify(repo, "pull_request")
+    assert pr["semantic_conformance"] == "false" and pr["changed_cards"] == ""
+    push = classify(repo, "push", before)
+    assert (
+        push["semantic_conformance"] == "true" and push["changed_cards"] == "abc.added"
+    )
+
+
+def test_selector_error_fails_detection_only_when_comparing(
+    workflow_repo: Path,
+) -> None:
+    repo = workflow_repo
+    (repo / DATA / "abc.json").write_text("[")
+    commit(repo)
+    with pytest.raises(subprocess.CalledProcessError):
+        classify(repo, "pull_request")
+    assert classify(repo, "push", "0" * 40)["changed_cards"] == ""
+    assert classify(repo, "workflow_dispatch")["changed_cards"] == ""
+    measured = classify(repo, "workflow_dispatch", measure="main")
+    assert measured["changed_cards"] == ""
+    assert {job for job, value in measured.items() if value == "true"} == {
+        "engine_budget"
+    }

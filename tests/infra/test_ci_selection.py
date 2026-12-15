@@ -7,6 +7,7 @@ import re
 import subprocess
 
 import pytest
+import yaml
 
 from scripts import card_tests, verify_plan
 
@@ -166,6 +167,7 @@ def selected(
         ("scripts/engine_budget.py", {"python_unit", "engine_budget"}),
         ("scripts/stress_states.py", {"python_unit"}),
         ("scripts/nightly_report.py", {"python_unit"}),
+        ("scripts/select_changed_cards.py", {"python_unit"}),
         ("scripts/build_managym_extension.py", {"rust", "python_unit"}),
         ("scripts/card_tests.py", {"rust", "python_unit"}),
         ("scripts/verify_plan.py", {"rust", "python_unit"}),
@@ -255,13 +257,68 @@ def test_aggregate_rejects_unexpected_skips_and_missing_selection(
         env={
             **os.environ,
             "CHANGES": changes,
-            "SELECTED": json.dumps({"frontend": choice}),
+            "SELECTED": json.dumps(
+                {"frontend": choice, "changed_cards": "abc.a,abc.b"}
+            ),
             "RESULTS": f"frontend={result}",
         },
         capture_output=True,
         text=True,
     )
     assert (completed.returncode == 0) == passes, completed.stdout + completed.stderr
+
+
+def test_changed_card_coverage_propagates_failure_and_preserves_receipts() -> None:
+    jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())["jobs"]
+    job = jobs["semantic-conformance"]
+    assert job["if"] == "needs.changes.outputs.semantic_conformance == 'true'"
+    steps = job["steps"]
+    canary = next(step for step in steps if "regression canary" in step.get("name", ""))
+    fixed_cards = canary["run"].split("--cards ")[1].split()[0].split(",")
+    assert "dft.avishkar_raceway" in fixed_cards
+    assert canary["if"] == "success() || failure()"
+
+    changed = next(step for step in steps if "CHANGED_CARDS" in step.get("env", {}))
+    assert (
+        changed["env"]["CHANGED_CARDS"] == "${{ needs.changes.outputs.changed_cards }}"
+    )
+    assert (
+        changed["if"]
+        == "(success() || failure()) && needs.changes.outputs.changed_cards != ''"
+    )
+    assert changed["timeout-minutes"] == 8
+    assert not changed.get("continue-on-error")
+    assert not job.get("continue-on-error")
+
+    cards = "abc.a,abc.b"
+    result = subprocess.run(
+        [
+            "bash",
+            "-eo",
+            "pipefail",
+            "-c",
+            'cargo() { printf "%s\\n" "$@"; return 42; }\n' + changed["run"],
+        ],
+        env={**os.environ, "CHANGED_CARDS": cards},
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 42, result.stderr
+    report = "target/semantic-conformance/ability-coverage-changed.json"
+    failures = "target/semantic-conformance/changed-failures"
+    assert result.stdout.splitlines() == (
+        "run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- "
+        f"coverage --cards {cards} --seed 24301 --max-commands 128 "
+        f"--report {report} --failure-dir {failures}"
+    ).split()
+    upload = next(
+        step
+        for step in steps[steps.index(changed) + 1 :]
+        if step.get("with", {}).get("name") == "semantic-conformance-ability-coverage"
+    )
+    assert upload["if"] == "always()"
+    assert upload["uses"].startswith("actions/upload-artifact@")
+    assert {report, f"{failures}/*.json"} <= set(upload["with"]["path"].splitlines())
 
 
 def test_workflow_test_files_exist() -> None:
