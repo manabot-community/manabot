@@ -360,3 +360,24 @@ fn ozolith_adds_one_to_each_counter_placement_on_your_artifacts_and_creatures_on
     assert_eq!(counters(&s, lions), 0);
     assert_eq!(counters(&s, ozolith), 0, "does not count itself");
 }
+
+#[test]
+fn an_opponents_ozolith_does_not_add_to_your_counter_placements() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters, permanent_named},
+        play::{activate, enter_and_settle, settle, spend_colorless},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Ozolith, the Shattered Spire", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Ozolith, the Shattered Spire");
+    enter_and_settle(&mut s, "Ozolith, the Shattered Spire");
+    let ozolith = permanent_named(&s, "Ozolith, the Shattered Spire");
+    crate::support::game::clear_summoning_sickness(&mut s, ozolith);
+    activate(&mut s, ozolith, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(counters(&s, ogre), 2, "only your own Ozolith applies (legendary, one per controller)");
+}
