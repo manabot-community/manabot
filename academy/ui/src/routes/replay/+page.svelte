@@ -162,7 +162,7 @@
         policy: { id: string; name: string; provider: string; supports_search?: boolean };
       };
 
-  const hasArenaAsk = $derived(!!index?.arena_ask);
+  const hasArenaAsk = $derived(index?.arena_ask?.source?.kind === '17lands');
   let askPolicies = $state<AskPolicyChoice[]>([]);
   let askPolicy = $state('');
   let askSearch = $state(false);
@@ -886,14 +886,14 @@
             data-testid="ask-prev-decision"
             disabled={prevAskDecision === null || replayStore.busy}
             onclick={() => { if (prevAskDecision !== null) seek(prevAskDecision); }}
-          >← Prev decision</button>
+          >← Prev spot</button>
           <button
             type="button"
             class="btn btn-secondary btn-sm"
             data-testid="ask-next-decision"
             disabled={nextAskDecision === null || replayStore.busy}
             onclick={() => { if (nextAskDecision !== null) seek(nextAskDecision); }}
-          >Next decision →</button>
+          >Next spot →</button>
           {#if askReading?.status === 'ok' && !askReading.trivial}
             {#if (askReading.policy.supports_search ?? selectedAskPolicy?.supports_search) && !askReading.search}
               <button
