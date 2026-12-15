@@ -1384,3 +1384,39 @@ fn doorkeeper_thrull_does_not_block_ajani_returning_transformed() {
         3
     );
 }
+
+/// Writhing Chrysalis's devoid (CR 702.114a) makes it colorless in every zone,
+/// its cast trigger creates two Spawn, and sacrificing a Spawn grows it.
+#[test]
+fn writhing_chrysalis_is_colorless_makes_spawn_and_grows_when_one_is_sacrificed() {
+
+    let mut s = five_color_setup(&["Writhing Chrysalis", "Hedron Archive"]);
+    let card = crate::support::game::move_to_hand(&mut s, "Writhing Chrysalis");
+    let hand_colors = |s: &Scenario| {
+        Observation::new(s.game(), [])
+            .agent_cards
+            .iter()
+            .find(|card| card.name == "Writhing Chrysalis")
+            .map(|card| (card.zone, card.colors.clone()))
+    };
+    let (zone, colors) = hand_colors(&s).expect("in hand");
+    assert_eq!(zone, ZoneType::Hand);
+    assert!(colors.map_or(true, |c| c.is_empty()), "colorless in hand");
+
+    cast_card(&mut s, card);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let chrysalis = permanent_named(&s, "Writhing Chrysalis");
+    assert!(s.game().characteristics(chrysalis).colors.is_empty());
+    let spawn = s.battlefield_permanents_named(0, "Eldrazi Spawn Token");
+    assert_eq!(spawn.len(), 2);
+
+    let before = s.game().characteristics(chrysalis).power;
+    // The Spawn pay the rest of a {4} artifact; sacrificing them grows it.
+    let archive = force_new_card_in_hand(&mut s, 0, "Hedron Archive");
+    s.set_player_mana_pool(0, "2");
+    cast_card(&mut s, archive);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Eldrazi Spawn Token").is_empty());
+    assert_eq!(s.game().characteristics(chrysalis).power, before + 2);
+}

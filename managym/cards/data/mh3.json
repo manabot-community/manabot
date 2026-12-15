@@ -624,5 +624,46 @@
       }
     ],
     "text_box": "Pay 1 life, Sacrifice another creature: Create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
+  },
+  {
+    "key": "mh3.writhing_chrysalis",
+    "scryfall_id": "f54dbeb1-51f8-40e2-912a-ec25457de5a2",
+    "notes": [
+      "Devoid (CR 702.114a): colorless in every zone. It is the card's own color override (layer 5 base), so it survives losing all abilities and is replaced by any color a later effect sets."
+    ],
+    "name": "Writhing Chrysalis",
+    "mana_cost": "{2}{R}{G}",
+    "color_override": [],
+    "types": ["Creature"],
+    "subtypes": ["Eldrazi", "Drone"],
+    "power": 2,
+    "toughness": 3,
+    "keywords": ["reach"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": "YouCastThis",
+          "program": [{"effect": "CreateToken", "token": "token.eldrazi_spawn", "count": 2}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Sacrificed",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"subtype": "Eldrazi"},
+                "another": true
+              }
+            }
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Devoid (This card has no color.)\nWhen you cast this spell, create two 0/1 colorless Eldrazi Spawn creature tokens with \"Sacrifice this token: Add {C}.\"\nReach\nWhenever you sacrifice another Eldrazi, put a +1/+1 counter on this creature."
   }
 ]
