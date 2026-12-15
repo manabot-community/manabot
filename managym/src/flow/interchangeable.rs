@@ -1003,6 +1003,7 @@ impl<'a> ReferenceCensus<'a> {
             frequency: _,
             expiry: _,
             x: _,
+            source_transforms: _,
         } = delayed;
         for binding in remembered {
             self.walk_object_binding(binding);

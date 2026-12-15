@@ -211,6 +211,7 @@ fn delayed_whenever_can_follow_departure_but_end_step_cannot() {
             frequency: DelayedFrequency::Once,
             expiry: DelayedExpiry::Never,
             x: 0,
+            source_transforms: None,
         });
         let graveyard = game.move_object(source, ZoneType::Graveyard);
         if !follows_departure {

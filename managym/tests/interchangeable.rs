@@ -111,6 +111,7 @@ fn pin_object(game: &mut Game, controller: PlayerId, object: ObjectId) {
         expiry: DelayedExpiry::ThisTurn,
         x: 0,
         departed: None,
+        source_transforms: None,
     });
 }
 
