@@ -80,6 +80,9 @@ struct CanonicalCard {
     /// shown `definition_id` does not name. Omitted on ordinary objects.
     #[serde(skip_serializing_if = "Option::is_none")]
     backing_definition_id: Option<CardDefId>,
+    /// A token with identical faces can still transform (CR 707.8a).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    copy_overrides_faces: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     masked_copy_definition_id: Option<CardDefId>,
     /// A transformed object's front face (CR 712.6d). Omitted on its front.
@@ -403,6 +406,7 @@ impl<'a> CanonicalMatchState<'a> {
                 object_id: object.id,
                 definition_id: object.definition_id,
                 backing_definition_id: object.backing().map(|(id, _)| *id),
+                copy_overrides_faces: object.copy_overrides_faces(),
                 masked_copy_definition_id: object.masked_copy().map(|(id, _)| id),
                 front_definition_id: object
                     .form_faces()

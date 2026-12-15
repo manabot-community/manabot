@@ -329,8 +329,8 @@ pub enum ObjectLookupError {
 pub struct CopiableValues {
     pub definition_id: Option<CardDefId>,
     pub definition: crate::card::ObjectDefinition,
-    /// A transforming source's raw faces; a token copy of it is a
-    /// transforming token (CR 707.8a).
+    /// Both faces for a token copy (CR 707.8a). Raw faces receive exceptions
+    /// when shown. Overridden faces already include inherited exceptions.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub faces: Option<TransformingFaces>,
     /// One copy effect supplies the copiable values of both physical faces.
@@ -761,14 +761,14 @@ pub enum ObjectKind {
     Emblem,
 }
 
-/// A raw face: a catalog row id and its printed characteristics, before any
-/// copy exception.
+/// A face's definition id and shared characteristics, including any copy
+/// exceptions already applied to a snapshot of an overriding copy.
 pub type Face = (CardDefId, Arc<PrintedCharacteristics>);
 
-/// Both raw faces of a transforming double-faced object (CR 712.1): a
-/// transforming double-faced card, or a transforming token made as a copy of
-/// one (CR 707.8a). Copy exceptions are never written into these faces; each
-/// face transition applies them to the face it shows (CR 707.9b).
+/// The faces and orientation of a double-faced object (CR 712.1, 707.8a).
+/// Normally transforming applies copy exceptions to the raw face it shows.
+/// When a copy overrides both faces, a token snapshot holds the finished
+/// characteristics twice and turning it changes only orientation (CR 707.9b).
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct TransformingFaces {
     pub front: Face,
@@ -778,6 +778,22 @@ pub struct TransformingFaces {
 }
 
 impl TransformingFaces {
+    /// One copy effect supplies both faces (CR 707.8a).
+    pub fn both(face: Face, back_up: bool) -> Self {
+        Self {
+            front: face.clone(),
+            back: face,
+            back_up,
+        }
+    }
+
+    /// Anonymous faces have no public catalog reference.
+    pub fn catalog_ids(&self) -> impl Iterator<Item = CardDefId> {
+        [self.front.0, self.back.0]
+            .into_iter()
+            .filter_map(CardDefId::catalog_id)
+    }
+
     /// The face that is up.
     pub fn shown(&self) -> &Face {
         if self.back_up {
@@ -800,7 +816,7 @@ impl TransformingFaces {
 /// differs from an ordinary card or token resting on its own printing: the
 /// physical printing behind a face-down, melded or entry-copy permanent, an
 /// inset Adventure, Omen or prepared spell being cast or a modal back face
-/// cast or played (CR 715.3, 712.11), a transforming object's raw faces, and
+/// cast or played (CR 715.3, 712.11), a transforming object's faces, and
 /// the copy effect behind its copiable values.
 ///
 /// Boxed on [`Object::form`] so ordinary objects allocate nothing. Melded zone
@@ -811,9 +827,11 @@ pub struct ObjectForm {
     /// 2/2, a meld result, an entry copy, an inset spell, a modal back face),
     /// restored by its next zone move (CR 400.7, 707.5, 708.9, 713.8).
     backing: Option<Face>,
-    /// A transforming object's raw faces. A double-faced card that has not
-    /// transformed reads them from the catalog instead.
+    /// Raw physical faces, or the finished pair on a token created from an
+    /// overriding copy. Ordinary front-face-up cards use the catalog.
     faces: Option<TransformingFaces>,
+    /// Turning the object changes only its orientation, even without backing.
+    copy_overrides_faces: bool,
     /// Face down (CR 708.2): a copy can be masked over the physical printing.
     face_down: Option<FaceDown>,
     /// The copy effect that made this object a copy (CR 707.2); the shown
@@ -872,7 +890,7 @@ impl Object {
     }
 
     /// A token with copiable values (CR 707.2, 111.1): the shown face
-    /// `definition`, the raw `faces` of a transforming source (CR 707.8a) and
+    /// `definition`, the `faces` of a transforming source (CR 707.8a) and
     /// the source's copy effect. `exceptions` then apply after the source's
     /// own (CR 707.9b). Token status is not copiable; it is this object's kind.
     pub fn token_with_copiable_values(
@@ -898,14 +916,7 @@ impl Object {
         );
         if values.faces.is_some() || values.copy.is_some() {
             object.form = Some(Box::new(ObjectForm {
-                backing: values.copy_overrides_faces.then(|| {
-                    values
-                        .faces
-                        .as_ref()
-                        .expect("copy over two faces")
-                        .front
-                        .clone()
-                }),
+                copy_overrides_faces: values.copy_overrides_faces && values.faces.is_some(),
                 faces: values.faces.clone(),
                 copy: values.copy.clone(),
                 ..Default::default()
@@ -975,6 +986,7 @@ impl Object {
         self.definition = definition;
         self.form = Some(Box::new(ObjectForm {
             backing: Some(backing),
+            copy_overrides_faces: faces.is_some(),
             faces,
             copy,
             ..Default::default()
@@ -988,9 +1000,14 @@ impl Object {
             exception.apply(self);
         }
         let of = self.definition_id;
-        self.form
-            .get_or_insert_with(Default::default)
-            .copy
+        let form = self.form.get_or_insert_with(Default::default);
+        if form.copy_overrides_faces && form.backing.is_none() && !exceptions.is_empty() {
+            // New exceptions are part of both token faces (CR 707.9b).
+            if let Some(faces) = &mut form.faces {
+                *faces = TransformingFaces::both((of, Arc::clone(&self.definition)), faces.back_up);
+            }
+        }
+        form.copy
             .get_or_insert_with(|| crate::effect::CopyEffect {
                 of,
                 exceptions: Vec::new(),
@@ -1020,7 +1037,7 @@ impl Object {
         self.form.as_deref()?.backing.as_ref()
     }
 
-    /// Raw faces held by the form: a transformed card or a transforming token.
+    /// Faces held by the form: a transformed card or a transforming token.
     /// A double-faced card on its front face has none here; whether an object
     /// can transform is `ContentPack::transforming_faces`.
     pub fn form_faces(&self) -> Option<&TransformingFaces> {
@@ -1157,7 +1174,9 @@ impl Object {
 
     /// A copy can cover both physical faces with one set of copiable values.
     pub fn copy_overrides_faces(&self) -> bool {
-        self.form_faces().is_some() && self.backing().is_some() && self.copy().is_some()
+        self.form
+            .as_deref()
+            .is_some_and(|form| form.copy_overrides_faces && form.face_down.is_none())
     }
 
     /// The front face sets mana value for a nonmodal back face (CR 202.3b).
@@ -1295,6 +1314,7 @@ impl Object {
                 && form.chosen.is_none()
                 && form.face_down.is_none()
                 && form.copy.is_none()
+                && !form.copy_overrides_faces
                 && form
                     .faces
                     .as_ref()
@@ -1448,6 +1468,33 @@ mod retained_link_tests {
             .expect("a copy")
             .retained_links(object.activated_abilities.len())
             .collect()
+    }
+
+    #[test]
+    fn overriding_token_keeps_inherited_and_new_grants_once_on_both_faces() {
+        let owner = PlayerId(0);
+        let grant = CopyException::GrantActivated(Box::default());
+        let (id, definition) = face(0);
+        let mut source =
+            Object::from_definition(PublicId(1), owner, id, definition, ObjectKind::Card);
+        source.apply_copy_exceptions(std::slice::from_ref(&grant));
+        let mut snapshot = values(&source);
+        snapshot.faces = Some(TransformingFaces::both(
+            (id, source.copiable_definition()),
+            true,
+        ));
+        snapshot.copy_overrides_faces = true;
+
+        let mut token = Object::token_with_copiable_values(PublicId(2), owner, &snapshot, &[grant]);
+        for back_up in [true, false, true] {
+            assert_eq!(token.is_transformed(), back_up);
+            assert_eq!(token.activated_abilities.len(), 2);
+            let faces = token.form_faces().unwrap();
+            assert_eq!(faces.front.1, faces.back.1);
+            assert_eq!(token.retained_definition().1.activated_abilities.len(), 2);
+            token.show_transforming_face(faces.turned_over());
+        }
+        assert_eq!(source.activated_abilities.len(), 1);
     }
 
     #[test]

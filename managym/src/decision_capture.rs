@@ -187,9 +187,7 @@ impl Game {
                     .and_then(|id| live_by_alias.get(&id))
                     .and_then(|&id| self.state[id].form_faces());
                 if let Some(faces) = faces {
-                    for (id, _) in [&faces.front, &faces.back] {
-                        ids.insert(id.0);
-                    }
+                    ids.extend(faces.catalog_ids().map(|id| id.0));
                 }
             }
             ids.extend(

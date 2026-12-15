@@ -3508,6 +3508,23 @@ mod tests {
                     &pack.copiable_values(&game.state[object])
                 };
                 assert!(values.copy_overrides_faces, "{case}");
+                let mut copy = crate::state::game_object::Object::token_with_copiable_values(
+                    PublicId(0),
+                    player,
+                    values,
+                    &[],
+                );
+                assert!(copy.backing().is_none(), "{case}");
+                let faces = copy.form_faces().unwrap();
+                for (id, face) in [&faces.front, &faces.back] {
+                    assert_eq!(*id, game.state[target].definition_id, "{case}");
+                    assert_eq!(face, copy.copiable_face(), "{case}");
+                }
+                copy.show_transforming_face(faces.turned_over());
+                assert!(copy.is_transformed(), "{case}");
+                copy.mint_appearance(Some(ZoneType::Battlefield), ZoneType::Graveyard, false);
+                assert!(!copy.is_transformed(), "{case}");
+                assert_eq!(copy.copiable_face(), &values.definition.printed, "{case}");
                 assert_eq!(values.definition.back_face, None, "{case}");
                 assert_eq!(pack.catalog_copiable_row(values), catalog, "{case}");
 
