@@ -4646,6 +4646,54 @@ fn thrun_cant_be_targeted_by_reaches_both_viewers() {
     }
 }
 
+/// CR 702.16a, 102.2: a bound seat keeps its identity on the wire, so one
+/// board read by either viewer names the same public player id.
+#[test]
+fn true_name_nemesis_names_the_chosen_seat_for_both_viewers() {
+    use crate::support::play::{cast, choose_mode, resolve_top, spend_colorless};
+
+    for choice in 0..2usize {
+        let mut s = five_color_setup(&["True-Name Nemesis"]);
+        cast(&mut s, "True-Name Nemesis");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        choose_mode(&mut s, choice);
+        let nemesis = s.battlefield_permanents_named(0, "True-Name Nemesis")[0];
+        let chosen = s.game().state.players[choice].id.0;
+        for viewer in 0..2 {
+            let view = observe(&s, viewer);
+            assert_eq!(
+                visible_permanent(s.game(), &view, nemesis).protection_from,
+                [format!("player {chosen}")]
+            );
+        }
+    }
+}
+
+/// CR 115.9, 102.2: Vines of Vastwood's grant names the caster's opponents by
+/// the caster's public player id for both viewers.
+#[test]
+fn vines_of_vastwood_names_the_casters_opponents_for_both_viewers() {
+    use crate::support::play::{cast, settle, spend_colorless};
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Vines of Vastwood", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Vines of Vastwood");
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let caster = s.game().state.players[0].id.0;
+    for viewer in 0..2 {
+        let view = observe(&s, viewer);
+        assert_eq!(
+            visible_permanent(s.game(), &view, ogre).cant_be_targeted_by,
+            [format!("opponents of player {caster}")]
+        );
+    }
+}
+
 /// Gray Ogres for both players, tapped, in player 0's main phase.
 fn ogre_state() -> (Scenario, PermanentId) {
     let mut s = five_color_unfunded_setup(&["Gray Ogre"]);

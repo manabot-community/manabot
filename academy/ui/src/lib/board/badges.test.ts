@@ -9,6 +9,17 @@ function creature(fields: Partial<PermanentState> = {}): PermanentState {
 const board = (p: PermanentState) => badgesOf(p).filter(b => !b.inspectOnly);
 const face = { cost: '', type_line: 'Creature', power: 1, toughness: 1, colors: [], keywords: ['flash', 'defender'] };
 
+describe('bound seats', () => {
+  it('name the seat by viewer role instead of an engine player id', () => {
+    const p = creature({ protection_from: ['player 7'], cant_be_targeted_by: ['opponents of player 7'], chosen: 'player 7' });
+    const name = (id: number) => (id === 7 ? 'You' : 'Opponent');
+    const readings = badgesOf(p, null, null, null, name).map(badgeReading).join(' | ');
+    expect(readings).toContain('protection from You');
+    expect(readings).toContain("can't be targeted by opponents of You");
+    expect(readings).toContain('Chosen: You');
+  });
+});
+
 describe('effective battlefield state', () => {
   it('keeps damage dealt, tapping and counter placement in Inspect', () => {
     const p = creature({ has_dealt_damage: true, has_dealt_damage_this_turn: true, tapped_this_turn: true,

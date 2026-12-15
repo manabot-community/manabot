@@ -769,6 +769,14 @@ class _Renderer:
         except KeyError as error:
             raise TextEncodingError("unresolved visible object reference") from error
 
+    def _source_quality(self, quality: str) -> str:
+        """Spell a wire source quality, naming a bound seat by its viewer role."""
+        for prefix in ("opponents of player ", "player "):
+            if quality.startswith(prefix) and quality[len(prefix) :].isdigit():
+                seat = self.name(int(quality[len(prefix) :]))
+                return f"opponents of {seat}" if prefix[0] == "o" else seat
+        return f"{quality} sources" if quality in _SOURCE_CARD_TYPES else quality
+
     def definition(self, identity: int) -> str:
         try:
             return self.definitions[identity]
@@ -1565,15 +1573,10 @@ class _Renderer:
             ("protection", permanent.protection_from),
         ):
             for quality in qualities:
-                label = (
-                    f"{quality} sources" if quality in _SOURCE_CARD_TYPES else quality
-                )
-                parts.append(f"{ability} from {label}")
+                parts.append(f"{ability} from {self._source_quality(quality)}")
         for label in permanent.cant_be_targeted_by:
             quality, *scope = label.split(", ")
-            quality = (
-                f"{quality} sources" if quality in _SOURCE_CARD_TYPES else quality
-            )
+            quality = self._source_quality(quality)
             parts.append(
                 f"can't be targeted by {quality}"
                 + (f" ({', '.join(scope)})" if scope else "")
