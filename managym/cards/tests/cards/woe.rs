@@ -1004,6 +1004,18 @@ fn mosswood_dreadknight_stolen_then_dying_is_castable_by_neither_player() {
         cast_profiles(&mut s, card).is_empty(),
         "stealer cannot cast it from the owner's graveyard"
     );
+    // The guard on the grant's object means no PlayGrant exists at all.
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        let observation = managym::agent::observation::Observation::for_player(s.game(), viewer);
+        let row = observation
+            .agent_cards
+            .iter()
+            .chain(&observation.opponent_cards)
+            .find(|row| row.id == s.game().state[card].id.0 as i32);
+        if let Some(row) = row {
+            assert!(row.cast_permissions.is_empty(), "no phantom grant");
+        }
+    }
 }
 
 /// CR 400.7: if the card leaves the graveyard before the dies trigger
@@ -1109,6 +1121,58 @@ fn bramble_familiar_taps_for_green_bounces_itself_for_a_discard_and_fetches_from
     settle(&mut s);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand_before);
+}
+
+/// Fetch Quest has no "may": with a matching card milled the pick is
+/// mandatory and Decline is absent.
+#[test]
+fn fetch_quest_must_pick_a_matching_milled_card() {
+    use crate::support::game::{five_color_setup, pin_library_top};
+
+    let mut s = five_color_setup(&["Bramble Familiar", "Gray Ogre", "Island"]);
+    pin_library_top(&mut s, 0, &["Gray Ogre", "Island"]);
+    cast_adventure(&mut s, "Bramble Familiar");
+    pay_rest(&mut s);
+    for _ in 0..10 {
+        if has_action(&s, |a| matches!(a, Action::SelectCard { .. })) {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert!(has_action(&s, |a| matches!(a, Action::SelectCard { .. })));
+    assert!(!has_action(&s, |a| matches!(a, Action::Decline { .. })));
+}
+
+/// With no creature, enchantment or land among the seven milled cards the
+/// instruction resolves with nothing to put onto the battlefield.
+#[test]
+fn fetch_quest_with_no_matching_milled_card_puts_nothing_onto_the_battlefield() {
+    use crate::support::{
+        game::{five_color_setup, pin_library_top},
+        inspect::zone_of,
+    };
+
+    let mut s = five_color_setup(&["Bramble Familiar", "Lightning Bolt", "Counterspell"]);
+    pin_library_top(
+        &mut s,
+        0,
+        &[
+            "Lightning Bolt",
+            "Lightning Bolt",
+            "Lightning Bolt",
+            "Lightning Bolt",
+            "Counterspell",
+            "Counterspell",
+            "Counterspell",
+        ],
+    );
+    let card = cast_adventure(&mut s, "Bramble Familiar");
+    let battlefield_before = s.zone_size(0, ZoneType::Battlefield);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(!has_action(&s, |a| matches!(a, Action::SelectCard { .. })));
+    assert_eq!(s.zone_size(0, ZoneType::Battlefield), battlefield_before);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
 }
 
 #[test]
