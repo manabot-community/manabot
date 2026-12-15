@@ -850,6 +850,12 @@ pub struct StaticTypeGrant {
     pub condition: Option<Condition>,
 }
 
+impl StaticTypeGrant {
+    pub fn grants_mana_ability(&self) -> bool {
+        crate::subtype::has_basic_land_type(&self.subtypes)
+    }
+}
+
 /// "Enchanted creature loses all abilities and is a [creature_types] with base
 /// power and toughness P/T named [named]" (Honest Work): one effect across
 /// layers 1, 4, 6 and 7b (CR 613.1) on the exact attached creature. It
@@ -4124,10 +4130,7 @@ impl CompanionCondition {
                         || !card.activated_abilities.is_empty()
                         || !card.mana_abilities.is_empty()
                         || (card.types.is_land()
-                            && card
-                                .subtypes
-                                .iter()
-                                .any(|subtype| crate::subtype::is_basic_land_type(subtype)))
+                            && crate::subtype::has_basic_land_type(&card.subtypes))
                 }
             }
         })
@@ -4196,6 +4199,21 @@ impl StaticAbility {
     /// Every variant's name, for readers that prove they cover the whole enum.
     pub const VARIANT_NAMES: &'static [&'static str] = <Self as strum::VariantNames>::VARIANTS;
 
+    pub fn grants_mana_ability(&self) -> bool {
+        match self {
+            Self::AttachedHas(ability) => ability.is_mana_ability(),
+            Self::GrantsAnyColorManaAbility(_)
+            | Self::SetsLandType(_)
+            | Self::HasChosenBasicLandType => true,
+            Self::TypeGrant(grant) => grant.grants_mana_ability(),
+            Self::Continuous(effect) => effect
+                .modifications
+                .iter()
+                .any(crate::effect::Modification::grants_mana_ability),
+            _ => false,
+        }
+    }
+
     pub fn coverage_rating(&self) -> AbilityRating {
         use crate::effect::Modification;
         match self {
@@ -4206,31 +4224,67 @@ impl StaticAbility {
                 Modification::GrantStatic(ability) => ability.coverage_rating(),
                 _ => AbilityRating::Listed,
             },
-            Self::AttachedHas(_)
-            | Self::GrantsAnyColorManaAbility(_)
-            | Self::HasActivatedAbilitiesOf { .. }
-            | Self::SetsLandType(_)
-            | Self::Ward(_)
-            | Self::Vanishing(_)
-            | Self::TriggeredGrant(_) => AbilityRating::Resolution,
             Self::Continuous(effect) => {
                 let mut rating = AbilityRating::Listed;
                 for modification in &effect.modifications {
-                    match modification {
-                        Modification::GrantStatic(ability) => match ability.coverage_rating() {
-                            AbilityRating::Application => return AbilityRating::Application,
-                            AbilityRating::Resolution => rating = AbilityRating::Resolution,
-                            AbilityRating::Listed => {}
-                        },
-                        Modification::GrantActivated(_)
-                        | Modification::GrantTriggered(_)
-                        | Modification::Firebending(_) => rating = AbilityRating::Resolution,
-                        _ => {}
+                    match modification.coverage_rating() {
+                        AbilityRating::Application => return AbilityRating::Application,
+                        AbilityRating::Resolution => rating = AbilityRating::Resolution,
+                        AbilityRating::Listed => {}
                     }
                 }
                 rating
             }
-            _ => AbilityRating::Listed,
+            Self::TypeGrant(grant) if grant.grants_mana_ability() => AbilityRating::Resolution,
+            Self::AttachedHas(_)
+            | Self::GrantsAnyColorManaAbility(_)
+            | Self::HasActivatedAbilitiesOf { .. }
+            | Self::SetsLandType(_)
+            | Self::HasChosenBasicLandType
+            | Self::SpellsHaveCasualty { .. }
+            | Self::SpellsHaveConspire { .. }
+            | Self::Ward(_)
+            | Self::Vanishing(_)
+            | Self::TriggeredGrant(_) => AbilityRating::Resolution,
+            Self::ActivateAbilitiesAsThoughHaste(_)
+            | Self::HasChosenCreatureType
+            | Self::BeginOnBattlefield
+            | Self::OpeningHandReveal { .. }
+            | Self::BeginOnBattlefieldWith { .. }
+            | Self::AnyNumberInDeck
+            | Self::HexproofFrom(_)
+            | Self::AbilitiesCantTarget(_)
+            | Self::SpellsCantBeCountered(_)
+            | Self::PlayPermission(_)
+            | Self::GraveyardCardsHaveScavenge
+            | Self::CastSpellsAsThoughFlash { .. }
+            | Self::BlockRestriction(_)
+            | Self::CostModification(_)
+            | Self::CantBeCountered
+            | Self::CantBeCopied
+            | Self::FlashIf(_)
+            | Self::CastOnlyIf(_)
+            | Self::Foretell(_)
+            | Self::Suspend { .. }
+            | Self::LookAtLibraryTop
+            | Self::RevealLibraryTop
+            | Self::AttachedSetsCharacteristics(_)
+            | Self::KeywordGrant(_)
+            | Self::Restriction(_)
+            | Self::TypeGrant(_)
+            | Self::CreatureRule { .. }
+            | Self::AttackTax { .. }
+            | Self::SuppressEntersTriggers(_)
+            | Self::TriggersAdditionalTime(_)
+            | Self::UntapsDuringOtherUntapSteps
+            | Self::MayNotUntap
+            | Self::SpellsHaveAssist { .. }
+            | Self::CardsInHandHaveMiracle { .. }
+            | Self::SpellsHaveAlternative { .. }
+            | Self::Morph(_)
+            | Self::FlashWithCleanupSacrifice
+            | Self::Plot(_)
+            | Self::Companion(_) => AbilityRating::Listed,
         }
     }
 

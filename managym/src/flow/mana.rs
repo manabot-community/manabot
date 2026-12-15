@@ -1081,7 +1081,7 @@ impl ManaActivation {
         obligations
     }
 
-    fn is_free_tap(&self) -> bool {
+    fn is_bare_tap(&self) -> bool {
         self.tap_source
             && self.cost.mana_value == 0
             && self.chosen.is_none()
@@ -1089,7 +1089,6 @@ impl ManaActivation {
             && !self.limited
             && self.life_cost == 0
             && self.life_delta == 0
-            && self.graveyard_exile == 0
     }
 
     fn max_net(&self) -> u64 {
@@ -1278,6 +1277,46 @@ impl PaymentStep {
             Self::PayLife(payment) => Some(payment.action(player)),
             Self::Convoke(_) | Self::Spend => None,
         }
+    }
+}
+
+/// Optimistic extra production from a shared graveyard. For each bound
+/// independently, take the best outputs first. Mixed fees can only reduce
+/// the number of activations below the count allowed by the cheapest fee.
+struct GraveyardSupply<T> {
+    capacity: u64,
+    outputs: Vec<(T, u64)>,
+}
+
+impl<T> GraveyardSupply<T> {
+    fn new() -> Self {
+        Self {
+            capacity: 0,
+            outputs: Vec::new(),
+        }
+    }
+
+    fn add(&mut self, capacity: u32, uses: u64, output: T) {
+        if capacity != 0 {
+            self.capacity = self.capacity.max(u64::from(capacity));
+            self.outputs.push((output, uses.min(u64::from(capacity))));
+        }
+    }
+
+    fn total(&mut self, units: impl Fn(&T) -> u64) -> u64 {
+        self.outputs
+            .sort_unstable_by_key(|(output, _)| std::cmp::Reverse(units(output)));
+        let mut remaining = self.capacity;
+        let mut total = 0;
+        for (output, uses) in &self.outputs {
+            let count = (*uses).min(remaining);
+            total += units(output) * count;
+            remaining -= count;
+            if remaining == 0 {
+                break;
+            }
+        }
+        total
     }
 }
 
@@ -2394,11 +2433,12 @@ impl PaymentModel<'_> {
 
     /// Gross usable output and net new units. Each tap can choose one mode.
     /// A witness needs only enough supply to cover its debt. Capture needs
-    /// the entire board's net supply and always continues.
+    /// the entire board's net supply and always continues. It checks each
+    /// source independently rather than sharing a payment's graveyard.
     fn source_bounds(
         &self,
         resources: &PaymentResources,
-        life: Option<CostBudget>,
+        graveyard: Option<u32>,
         mut fixed_supply: impl FnMut(usize, &Mana) -> (u64, u64),
         mut ability_supply: impl FnMut(usize, usize, &ManaActivation) -> (u64, u64),
         pays_by_tap: impl Fn(&ManaSource) -> bool,
@@ -2406,6 +2446,7 @@ impl PaymentModel<'_> {
     ) -> (u64, u64) {
         let mut net_total = 0;
         let mut total = 0;
+        let mut exiles = GraveyardSupply::new();
         for (index, source) in self.sources.iter().enumerate().rev() {
             if enough(total, net_total) {
                 break;
@@ -2417,6 +2458,7 @@ impl PaymentModel<'_> {
             // same tap. Non-tapping activations can still use this object later.
             let mut tap_total = 0;
             let mut net_tap_total = 0;
+            let (mut capacity_limit, mut exile_gross, mut exile_net) = (0, 0_u64, 0_u64);
             if resources.untapped[index] {
                 if let Some(output) = &source.fixed {
                     (tap_total, net_tap_total) = fixed_supply(index, output);
@@ -2428,15 +2470,22 @@ impl PaymentModel<'_> {
             }
             for (ability_index, ability) in source.abilities.iter().enumerate() {
                 let uses = self.uses(resources, index, ability_index) as u64;
-                if uses == 0
-                    || life.is_some_and(|budget| {
-                        !budget.can_pay(ability.life_cost)
-                            || budget.graveyard < ability.graveyard_exile
-                    })
-                {
+                if uses == 0 || graveyard.is_some_and(|cards| ability.graveyard_exile > cards) {
                     continue;
                 }
                 let (usable, net) = ability_supply(index, ability_index, ability);
+                if let Some(capacity) =
+                    graveyard.and_then(|cards| cards.checked_div(ability.graveyard_exile))
+                {
+                    if ability.tap_source {
+                        capacity_limit = capacity_limit.max(capacity);
+                        exile_gross = exile_gross.max(usable);
+                        exile_net = exile_net.max(net);
+                    } else {
+                        exiles.add(capacity, uses, (usable, net));
+                    }
+                    continue;
+                }
                 let output = uses * usable;
                 let net_output = uses * net;
                 if ability.tap_source {
@@ -2449,8 +2498,22 @@ impl PaymentModel<'_> {
             }
             total += tap_total;
             net_total += net_tap_total;
+            // Only the gain over this permanent's best free tap costs cards.
+            if capacity_limit > 0 {
+                exiles.add(
+                    capacity_limit,
+                    1,
+                    (
+                        exile_gross.saturating_sub(tap_total),
+                        exile_net.saturating_sub(net_tap_total),
+                    ),
+                );
+            }
         }
-        (total, net_total)
+        (
+            total + exiles.total(|x| x.0),
+            net_total + exiles.total(|x| x.1),
+        )
     }
 
     fn resources(&self) -> PaymentResources {
@@ -2812,19 +2875,23 @@ impl PaymentModel<'_> {
                     }
                     for (ability_index, ability) in source.abilities.iter().enumerate() {
                         if self.uses(&state.resources, index, ability_index) == 0
+                            || ability.graveyard_exile > state.life.graveyard
                             || ability.cost.mana_value == 0
-                                && !(state.life.can_pay(ability.life_cost)
-                                    && state.life.graveyard >= ability.graveyard_exile)
+                                && !state.life.can_pay(ability.life_cost)
                         {
                             continue;
                         }
                         // A bare tap has only its output mode left to choose.
                         // Try it in printed order with the tap already reserved,
                         // keeping the zero-fee Spend in the executable witness.
-                        if ability.is_free_tap() {
+                        if ability.is_bare_tap() {
+                            let Some(life) = state.life.exile(ability.graveyard_exile) else {
+                                continue;
+                            };
                             for (mode, output) in ability.outputs.iter().enumerate() {
                                 let mut next = (*state).clone();
                                 next.resources.untapped[index] = false;
+                                next.life = life;
                                 next.prefix = None;
                                 next.pool.add(output);
                                 if let Some(mut path) = self.witness(next, policy, visited) {
@@ -2930,7 +2997,7 @@ impl PaymentModel<'_> {
             let supply = &search.purposes[*only];
             self.source_bounds(
                 &state.resources,
-                None,
+                Some(state.life.graveyard),
                 |i, _| supply.sources[i].fixed.units(),
                 |i, ai, _| supply.abilities_of(i)[ai].units(),
                 pays_by_tap,
@@ -2939,7 +3006,7 @@ impl PaymentModel<'_> {
         } else {
             self.source_bounds(
                 &state.resources,
-                None,
+                Some(state.life.graveyard),
                 |_, output| {
                     (
                         search.usable_total_cached(&demand.purposes, output),
@@ -2976,6 +3043,7 @@ impl PaymentModel<'_> {
             optimistic_supply(std::slice::from_ref(&state.pool), |class| {
                 supply.allows(class)
             });
+        let mut exiles = GraveyardSupply::new();
         let convoke_pips = taps.convoke_pips(cost);
         // Witnesses reserve early sources first. Count from the other end
         // when estimating the remaining supply.
@@ -3006,6 +3074,11 @@ impl PaymentModel<'_> {
                 if uses == 0 {
                     continue;
                 }
+                let fee = source.abilities[ability_index].graveyard_exile;
+                if let Some(capacity) = state.life.graveyard.checked_div(fee) {
+                    exiles.add(capacity, uses as u64, ab);
+                    continue;
+                }
                 let mul = uses.min(u8::MAX as usize) as u8;
                 for (slot, &more) in upper.iter_mut().zip(&ab.upper) {
                     *slot = slot.saturating_add(more.saturating_mul(mul));
@@ -3021,7 +3094,20 @@ impl PaymentModel<'_> {
                 return true;
             }
         }
-        false
+        if exiles.capacity == 0
+            || usable + exiles.total(|ab| ab.max_usable) < u64::from(cost.mana_value)
+        {
+            return false;
+        }
+        for (kind, slot) in upper.iter_mut().enumerate() {
+            let more = exiles.total(|ab| u64::from(ab.upper[kind]));
+            *slot = slot.saturating_add(more.min(u64::from(u8::MAX)) as u8);
+        }
+        Mana {
+            mana: upper,
+            classes: None,
+        }
+        .can_pay(cost)
     }
 
     /// Hall's condition over the colors owed: for every set S of the mana
@@ -3078,6 +3164,9 @@ impl PaymentModel<'_> {
         // plus, per group, its best member counted inside S.
         let mut choices: Vec<[u64; KINDS]> = Vec::new();
         let mut groups: Vec<usize> = Vec::new();
+        let mut exiles = GraveyardSupply::new();
+        let mut exile_modes = Vec::new();
+        let mut separate = Vec::new();
         for (index, source) in self.sources.iter().enumerate() {
             if !state.resources.present[index] {
                 continue;
@@ -3098,13 +3187,12 @@ impl PaymentModel<'_> {
                     choices.push(choice);
                 }
             }
-            let mut separate: Vec<(u64, &[Mana])> = Vec::new();
             for (ability_index, ability) in source.abilities.iter().enumerate() {
                 let uses = self.uses(&state.resources, index, ability_index) as u64;
                 if uses == 0 {
                     continue;
                 }
-                if ability.tap_source {
+                if ability.tap_source && ability.graveyard_exile == 0 {
                     choices.extend(
                         ability
                             .outputs
@@ -3112,19 +3200,37 @@ impl PaymentModel<'_> {
                             .map(|output| search.usable_for(&demand.purposes, output)),
                     );
                 } else {
-                    separate.push((uses, &ability.outputs));
+                    separate.push((uses, ability));
                 }
             }
-            if choices.len() > tap_group {
-                groups.push(choices.len());
+            let free = tap_group..choices.len();
+            if !free.is_empty() {
+                groups.push(free.end);
             }
-            for (uses, outputs) in separate {
-                choices.extend(outputs.iter().map(|output| {
-                    search
-                        .usable_for(&demand.purposes, output)
-                        .map(|amount| amount.saturating_mul(uses))
-                }));
-                groups.push(choices.len());
+            for (uses, ability) in separate.drain(..) {
+                let modes = ability
+                    .outputs
+                    .iter()
+                    .map(|output| search.usable_for(&demand.purposes, output));
+                match state.life.graveyard.checked_div(ability.graveyard_exile) {
+                    Some(0) => continue,
+                    Some(capacity) => {
+                        let start = exile_modes.len();
+                        exile_modes.extend(modes);
+                        let alternative = if ability.tap_source {
+                            free.clone()
+                        } else {
+                            0..0
+                        };
+                        exiles.add(capacity, uses, (start..exile_modes.len(), alternative));
+                    }
+                    None => {
+                        choices.extend(
+                            modes.map(|mode| mode.map(|amount| amount.saturating_mul(uses))),
+                        );
+                        groups.push(choices.len());
+                    }
+                }
             }
         }
         for obligation in &state.obligations {
@@ -3146,20 +3252,27 @@ impl PaymentModel<'_> {
         for set in owed_kinds.nonempty_subsets() {
             let owed = within(&pips, set)
                 + hybrid.iter().filter(|pip| pip.is_subset_of(set)).count() as u64;
+            let best = |outputs: &[[u64; KINDS]]| {
+                outputs
+                    .iter()
+                    .map(|choice| within(choice, set))
+                    .max()
+                    .unwrap_or(0)
+            };
             let mut supply = within(&pool, set);
             let mut start = 0;
             for &end in &groups {
                 if supply >= owed {
                     break;
                 }
-                supply = supply.saturating_add(
-                    choices[start..end]
-                        .iter()
-                        .map(|choice| within(choice, set))
-                        .max()
-                        .unwrap_or(0),
-                );
+                supply = supply.saturating_add(best(&choices[start..end]));
                 start = end;
+            }
+            if supply < owed && exiles.capacity > 0 {
+                let extra = exiles.total(|(modes, free)| {
+                    best(&exile_modes[modes.clone()]).saturating_sub(best(&choices[free.clone()]))
+                });
+                supply = supply.saturating_add(extra);
             }
             if supply < owed {
                 return false;
@@ -4259,9 +4372,17 @@ impl Game {
         let model = self.payment_model(player, None);
         let (_, net) = model.source_bounds(
             &model.resources(),
-            Some(model.life),
+            None,
             |_, output| (0, u64::from(output.total())),
-            |_, _, ability| (0, ability.max_net()),
+            |_, _, ability| {
+                if model.life.can_pay(ability.life_cost)
+                    && model.life.graveyard >= ability.graveyard_exile
+                {
+                    (0, ability.max_net())
+                } else {
+                    (0, 0)
+                }
+            },
             |_| false,
             |_, _| false,
         );
