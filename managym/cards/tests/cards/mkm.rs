@@ -1,18 +1,25 @@
 //! Tests for cards filed in `src/mkm.rs`, in card order.
 
-use crate::support::game::{five_color_setup, move_card, set_counters};
+use crate::support::game::{
+    five_color_setup, inject_ability, move_card, set_counters, until_end_of_turn, Scenario,
+};
 use crate::support::inspect::{permanent_of, zone_of};
 use crate::support::{
     game::{put_onto_battlefield, ur_lessons_setup},
-    inspect::{card_of, counters},
+    inspect::{card_of, counters, visible_permanent},
     play::{activate, cast_owned, choose, pass_until, resolve_top, settle},
 };
 use managym::{
     agent::action::{Action, ActionSpaceKind},
     flow::turn::StepKind,
     state::{
-        game_object::{PlayerId, Target},
+        ability::{
+            Ability, Effect, Modes, ObjectSelector, Program, TriggerCondition, TriggerSubject,
+        },
+        effect::Modification,
+        game_object::{ObjectId, PlayerId, Target},
         permanent::CounterKind,
+        player::ManaPayment,
         zone::ZoneType,
     },
 };
@@ -494,6 +501,18 @@ fn delney_doubles_entry_triggers_of_small_creatures_only() {
     s.assert_life(1, 17);
 }
 
+/// A noncreature land has no power (CR 208.3), so its surveil trigger fires once.
+#[test]
+fn delney_does_not_double_noncreature_triggers() {
+    let mut s = five_color_setup(&["Delney, Streetwise Lookout", "Elegant Parlor"]);
+    s.force_permanent_on_battlefield(0, "Delney, Streetwise Lookout");
+    crate::support::play::play_land(&mut s, "Elegant Parlor");
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+}
+
 /// Delney's extra instance is a separate triggered ability (CR 603.2d, 603.3c):
 /// a modal creature chooses its modes for each instance independently, so one
 /// can gain life while the other scries, or both can gain life.
@@ -520,16 +539,14 @@ fn delney_lets_each_modal_instance_choose_its_own_mode() {
     }
 }
 
-/// Delney reads a creature's power as the entry happens (CR 603.2d): a
-/// manifested 3-power card enters as a face-down 2/2, so Ardent triggers
-/// twice, where the same card entering face up triggers once.
+/// Manifesting a card triggers the small Ardent twice regardless of the
+/// manifested card's printed power (CR 603.2d).
 #[test]
-fn delney_doubles_triggers_for_a_manifest_by_its_face_down_power() {
+fn delney_doubles_ardents_trigger_when_a_manifest_enters() {
     use crate::support::{
         game::pin_top,
         play::{cast, select_card},
     };
-    use managym::state::player::ManaPayment;
     let mut s = five_color_setup(&[
         "Delney, Streetwise Lookout",
         "Weftstalker Ardent",
@@ -540,13 +557,202 @@ fn delney_doubles_triggers_for_a_manifest_by_its_face_down_power() {
     s.force_permanent_on_battlefield(0, "Delney, Streetwise Lookout");
     s.force_permanent_on_battlefield(0, "Weftstalker Ardent");
     cast(&mut s, "Manifest Dread");
-    let [giant, _] = pin_top(&mut s, &["Hill Giant", "Forest"])
-        .try_into()
-        .unwrap();
+    let giant = pin_top(&mut s, &["Hill Giant", "Forest"])[0];
     resolve_top(&mut s);
     select_card(&mut s, giant);
     settle(&mut s);
     s.assert_life(1, 18);
+}
+
+fn face_up_trigger(subject: TriggerSubject, program: impl Into<Program>) -> Ability {
+    Ability::Triggered {
+        condition: TriggerCondition::TurnedFaceUp { subject },
+        intervening_if: None,
+        program: program.into(),
+    }
+}
+
+fn manifest_with_trigger(name: &str, program: impl Into<Program>) -> (Scenario, ObjectId) {
+    use crate::support::{
+        game::pin_top,
+        inspect::now,
+        play::{cast, select_card},
+    };
+    let mut s = five_color_setup(&[
+        "Delney, Streetwise Lookout",
+        "Manifest Dread",
+        name,
+        "Gray Ogre",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    cast(&mut s, "Manifest Dread");
+    let card = pin_top(&mut s, &[name, "Forest"])[0];
+    // Supply the missing printed trigger before manifest conceals it (CR 708.2).
+    inject_ability(&mut s, card, face_up_trigger(TriggerSubject::This, program));
+    resolve_top(&mut s);
+    select_card(&mut s, card);
+    settle(&mut s);
+    let object = now(&s, card);
+    let hidden = &s.game().state[object];
+    assert!(hidden.is_face_down());
+    assert!(hidden.abilities.is_empty());
+    (s, object)
+}
+
+fn turn_manifest_up(s: &mut Scenario, object: ObjectId, cost: &str) {
+    use managym::agent::observation::Observation;
+    let permanent = permanent_of(s, object).unwrap();
+    let view = Observation::for_player(s.game(), PlayerId(1));
+    let hidden = visible_permanent(s.game(), &view, permanent);
+    assert_eq!(hidden.registry_key, -1);
+    assert!(hidden.characteristics.name.is_empty());
+    s.set_player_mana_pool(0, cost);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let turns: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::TurnFaceUp { object, .. } => Some(*object),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(turns, [object]);
+    choose(s, |a| matches!(a, Action::TurnFaceUp { .. }));
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    assert_eq!(s.game().permanent_object(permanent), Some(object));
+    assert!(s.game().state[object].abilities.iter().any(|a| matches!(
+        a,
+        Ability::Triggered {
+            condition: TriggerCondition::TurnedFaceUp { .. },
+            ..
+        }
+    )));
+}
+
+/// CR 708.8, 603.2d. Only the power at the event matters, including any
+/// continuous effect that still applies to the same permanent.
+#[test]
+fn delney_checks_power_after_turning_face_up() {
+    for (name, cost, before, after, instances) in [
+        ("Llanowar Elves", "G", 3, 2, 2),
+        ("Hill Giant", "3R", 2, 3, 1),
+    ] {
+        let (mut s, object) = manifest_with_trigger(name, vec![Effect::gain_life(1)]);
+        s.force_permanent_on_battlefield(0, "Delney, Streetwise Lookout");
+        let id = permanent_of(&s, object).unwrap();
+        if before == 3 {
+            until_end_of_turn(&mut s, id, Modification::pump(1, 0));
+        }
+        assert_eq!(s.game().characteristics(id).pt().0, before);
+        turn_manifest_up(&mut s, object, cost);
+        pass_until(&mut s, ActionSpaceKind::Priority);
+        assert_eq!(s.game().characteristics(id).pt().0, after);
+        assert_eq!(s.game().state.stack_objects.len(), instances);
+        until_end_of_turn(&mut s, id, Modification::pump(before - after, 0));
+        assert_eq!(s.game().characteristics(id).pt().0, before);
+        settle(&mut s);
+        s.assert_life(0, 20 + instances as i32);
+    }
+}
+
+/// CR 603.3b. The nonactive player's two triggers resolve first, both
+/// referring to the active player's newly revealed creature.
+#[test]
+fn delney_doubles_only_its_controllers_face_up_watcher() {
+    use managym::{
+        flow::event::GameEvent,
+        state::{predicate::CardPredicate, stack_object::StackObject},
+    };
+    let (mut s, object) = manifest_with_trigger("Llanowar Elves", vec![Effect::gain_life(1)]);
+    s.force_permanent_on_battlefield(1, "Delney, Streetwise Lookout");
+    let watcher = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let source = card_of(&s, watcher);
+    inject_ability(
+        &mut s,
+        source,
+        face_up_trigger(
+            TriggerSubject::any(CardPredicate::creature()),
+            vec![Effect::put_counters(
+                ObjectSelector::Triggering,
+                CounterKind::PlusOnePlusOne,
+                1,
+            )],
+        ),
+    );
+    let id = permanent_of(&s, object).unwrap();
+    s.drain_events();
+    turn_manifest_up(&mut s, object, "G");
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    assert_eq!(s.game().state.stack_objects.len(), 3);
+    let fired: Vec<_> = s
+        .drain_events()
+        .into_iter()
+        .filter_map(|event| match event {
+            GameEvent::AbilityTriggered {
+                source_object,
+                controller,
+                ..
+            } => Some((source_object, controller)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        fired,
+        [
+            (Some(object), PlayerId(0)),
+            (Some(source), PlayerId(1)),
+            (Some(source), PlayerId(1))
+        ]
+    );
+    for count in 1..=2 {
+        assert!(matches!(
+            s.game().state.stack_objects.last(),
+            Some(StackObject::TriggeredAbility(trigger))
+                if trigger.player == Some(PlayerId(0))
+        ));
+        resolve_top(&mut s);
+        assert_eq!(counters(&s, id), count);
+        s.assert_life(0, 20);
+    }
+    settle(&mut s);
+    s.assert_life(0, 21);
+    s.assert_life(1, 20);
+}
+
+/// CR 603.2d, 603.3c. Each Delney adds one independently chosen instance.
+#[test]
+fn delney_turn_face_up_multiplicity_independent_choices_and_replay() {
+    use crate::support::play::choose_mode;
+    let (mut s, object) = manifest_with_trigger(
+        "Llanowar Elves",
+        Modes {
+            modes: [1, 2, 4].map(|n| vec![Effect::gain_life(n)]).into(),
+            ..Default::default()
+        },
+    );
+    let first = s.force_permanent_on_battlefield(0, "Delney, Streetwise Lookout");
+    until_end_of_turn(&mut s, first, Modification::Nonlegendary);
+    s.force_permanent_on_battlefield(0, "Delney, Streetwise Lookout");
+    let start = s.snapshot();
+    let play = |s: &mut Scenario| {
+        turn_manifest_up(s, object, "G");
+        for mode in [2, 0, 1] {
+            pass_until(s, ActionSpaceKind::Modal);
+            assert_eq!(s.action_space().actions.len(), 3);
+            choose_mode(s, mode);
+        }
+        pass_until(s, ActionSpaceKind::Priority);
+        assert_eq!(s.game().state.stack_objects.len(), 3);
+        for life in [22, 23, 27] {
+            resolve_top(s);
+            s.assert_life(0, life);
+        }
+        s.snapshot().state_digest().to_owned()
+    };
+    let digest = play(&mut s);
+    s.restore(&start);
+    assert_eq!(play(&mut s), digest);
 }
 
 /// A second Delney adds one more instance to each trigger: a power-2

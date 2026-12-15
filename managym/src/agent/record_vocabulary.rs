@@ -1160,6 +1160,12 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(out, &TriggerCondition::YouCycleThis);
     register_rules(
         out,
+        &TriggerCondition::TurnedFaceUp {
+            subject: TriggerSubject::This,
+        },
+    );
+    register_rules(
+        out,
         &TriggerCondition::TappedForMana {
             subject: TriggerSubject::This,
         },
