@@ -1048,6 +1048,28 @@ fn phylactery_lich_without_an_artifact_is_sacrificed() {
     assert!(permanent_of(&s, lich).is_none());
 }
 
+/// Ruling 2018-07-13: the sacrifice is a state trigger, so countering it while
+/// no artifact is controlled re-triggers it and the Lich is still sacrificed.
+#[test]
+fn phylactery_lich_state_trigger_retriggers_when_countered() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::cast_card,
+    };
+    let mut s = five_color_unfunded_setup(&["Phylactery Lich", "Stifle"]);
+    let lich = cast_lich(&mut s);
+    let trigger = Target::StackAbility(s.game().state.stack_objects.last().unwrap().id());
+    let stifle = force_new_card_in_hand(&mut s, 0, "Stifle");
+    s.set_player_mana_pool(0, "U");
+    cast_card(&mut s, stifle);
+    assert!(s.choose_target(trigger));
+    s.pass_priority();
+    s.pass_priority();
+    assert!(permanent_of(&s, lich).is_some(), "countered trigger spares the Lich for now");
+    settle(&mut s);
+    assert!(permanent_of(&s, lich).is_none());
+}
+
 /// An opponent's artifact is not a choice: the Lich marks nothing and is
 /// sacrificed.
 #[test]
