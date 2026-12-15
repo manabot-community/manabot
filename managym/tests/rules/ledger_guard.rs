@@ -141,15 +141,28 @@ pub(super) fn registered_modules() -> HashMap<String, TestModule> {
 }
 
 fn referenced_test(path: &str, modules: &HashMap<String, TestModule>) -> Result<bool, String> {
-    let (module, function) = path
-        .rsplit_once("::")
-        .ok_or_else(|| format!("invalid test path {path}"))?;
+    let segments: Vec<&str> = path.split("::").collect();
+    let [suite, stem, inner @ .., function] = segments.as_slice() else {
+        return Err(format!("invalid test path {path}"));
+    };
     let module = modules
-        .get(module)
+        .get(&format!("{suite}::{stem}"))
         .ok_or_else(|| format!("unregistered test module in {path}"))?;
     let source = module.source.get_or_init(|| module_source(&module.path));
-    let Some(attrs) = source.items.iter().find_map(|item| match item {
-        Item::Fn(item) if item.sig.ident == function => Some(&item.attrs),
+    let mut items: &[Item] = &source.items;
+    for name in inner {
+        items = items
+            .iter()
+            .find_map(|item| match item {
+                Item::Mod(item) if item.ident == name => {
+                    item.content.as_ref().map(|(_, items)| items.as_slice())
+                }
+                _ => None,
+            })
+            .ok_or_else(|| format!("missing test module {name} in {path}"))?;
+    }
+    let Some(attrs) = items.iter().find_map(|item| match item {
+        Item::Fn(item) if item.sig.ident == *function => Some(&item.attrs),
         _ => None,
     }) else {
         return Err(format!("missing test {path}"));

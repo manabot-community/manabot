@@ -764,3 +764,184 @@ fn varragoth_that_already_attacked_boasts_for_its_new_controller() {
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(can_activate(&s, varragoth), "the new controller may boast");
 }
+
+/// Sarulf, Realm Eater: a permanent (token or not, creature or not) an
+/// opponent controls going to a graveyard adds a counter; at upkeep the
+/// counters are all removed and other nonland permanents up to that mana
+/// value are exiled, lands and Sarulf itself staying.
+#[test]
+fn sarulf_exiles_other_nonland_permanents_up_to_the_counters_removed() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, zone_of},
+        play::settle,
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{permanent::CounterKind, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Sarulf, Realm Eater", "Gray Ogre", "Siege Wurm", "Forest"]);
+    let sarulf = s.force_permanent_on_battlefield(0, "Sarulf, Realm Eater");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let wurm = s.force_permanent_on_battlefield(1, "Siege Wurm");
+    let forest = s.force_permanent_on_battlefield(1, "Forest");
+    crate::support::game::set_counters(&mut s, sarulf, CounterKind::PlusOnePlusOne, 3);
+    let (ogre_card, wurm_card, forest_card, sarulf_card) = (
+        card_of(&s, ogre),
+        card_of(&s, wurm),
+        card_of(&s, forest),
+        card_of(&s, sarulf),
+    );
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    s.pass_priority();
+    s.pass_priority();
+    crate::support::play::choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, wurm_card), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, forest_card), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, sarulf_card), Some(ZoneType::Battlefield));
+}
+
+/// An opponent's permanent reaching a graveyard grows Sarulf; its owner's
+/// own permanents do not.
+#[test]
+fn sarulf_grows_only_when_an_opponents_permanent_hits_a_graveyard() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::counters,
+        play::{bolt, settle},
+    };
+    let mut s = five_color_setup(&["Sarulf, Realm Eater", "Gray Ogre", "Lightning Bolt"]);
+    let sarulf = s.force_permanent_on_battlefield(0, "Sarulf, Realm Eater");
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    bolt(&mut s, mine);
+    settle(&mut s);
+    assert_eq!(counters(&s, sarulf), 0);
+    bolt(&mut s, theirs);
+    settle(&mut s);
+    assert_eq!(counters(&s, sarulf), 1);
+}
+
+/// Removing Sarulf's +1/+1 counters leaves its other counters alone
+/// (2021-02-05 ruling), and the removed count alone sets the exile cap.
+#[test]
+fn sarulf_removing_plus_one_counters_leaves_other_counters() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, counters_of, zone_of},
+        play::settle,
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{permanent::CounterKind, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Sarulf, Realm Eater", "Gray Ogre"]);
+    let sarulf = s.force_permanent_on_battlefield(0, "Sarulf, Realm Eater");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crate::support::game::set_counters(&mut s, sarulf, CounterKind::PlusOnePlusOne, 1);
+    crate::support::game::set_counters(&mut s, sarulf, CounterKind::Fire, 3);
+    let ogre_card = card_of(&s, ogre);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    s.pass_priority();
+    s.pass_priority();
+    crate::support::play::choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, sarulf, CounterKind::PlusOnePlusOne), 0);
+    assert_eq!(counters_of(&s, sarulf, CounterKind::Fire), 3);
+    assert_eq!(
+        zone_of(&s, ogre_card),
+        Some(ZoneType::Battlefield),
+        "only the one +1/+1 counter counts, so the mana value 3 Ogre stays"
+    );
+}
+
+/// Sarulf may remove its counters even when that leaves lethal damage marked
+/// on it (2021-02-05 ruling): the exile still happens, then Sarulf dies to
+/// state-based actions as a 3/3 carrying 5 damage.
+#[test]
+fn sarulf_removes_counters_despite_marked_lethal_damage() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, zone_of},
+        play::settle,
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{permanent::CounterKind, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Sarulf, Realm Eater", "Gray Ogre"]);
+    let sarulf = s.force_permanent_on_battlefield(0, "Sarulf, Realm Eater");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crate::support::game::set_counters(&mut s, sarulf, CounterKind::PlusOnePlusOne, 3);
+    let (ogre_card, sarulf_card) = (card_of(&s, ogre), card_of(&s, sarulf));
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    s.game_mut().state.permanents[sarulf]
+        .as_mut()
+        .unwrap()
+        .damage = 5;
+    s.pass_priority();
+    s.pass_priority();
+    crate::support::play::choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, sarulf_card), Some(ZoneType::Graveyard));
+}
+
+/// What matters is who controlled the permanent when it last existed on the
+/// battlefield (2021-02-05 ruling): an opponent-controlled permanent that the
+/// Sarulf player owns still grows Sarulf when it dies into their graveyard.
+#[test]
+fn sarulf_grows_when_a_permanent_you_own_but_an_opponent_controls_dies() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::counters,
+        play::{bolt, settle},
+    };
+    use managym::state::game_object::PlayerId;
+    let mut s = five_color_setup(&["Sarulf, Realm Eater", "Gray Ogre", "Lightning Bolt"]);
+    let sarulf = s.force_permanent_on_battlefield(0, "Sarulf, Realm Eater");
+    let stolen = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().state.permanents[stolen]
+        .as_mut()
+        .unwrap()
+        .controller = PlayerId(1);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    bolt(&mut s, stolen);
+    settle(&mut s);
+    assert_eq!(counters(&s, sarulf), 1);
+}
+
+/// Sarulf's "If you do" (CR 608.2c): when Sarulf has left the battlefield by
+/// the time its upkeep trigger resolves, no counters are removed, so the
+/// 0-mana-value permanent is not exiled.
+#[test]
+fn sarulf_exiles_nothing_when_it_leaves_before_the_upkeep_trigger_resolves() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::{card_of, zone_of},
+        play::settle,
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{permanent::CounterKind, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Sarulf, Realm Eater"]);
+    let sarulf = s.force_permanent_on_battlefield(0, "Sarulf, Realm Eater");
+    let mox = s
+        .game_mut()
+        .create_token("token.treasure", managym::state::game_object::PlayerId(1))
+        .unwrap();
+    crate::support::game::set_counters(&mut s, sarulf, CounterKind::PlusOnePlusOne, 3);
+    let (mox_card, sarulf_object) = (
+        card_of(&s, mox),
+        s.game().state.permanents[sarulf].as_ref().unwrap().object,
+    );
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    move_card(&mut s, sarulf_object, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    settle(&mut s);
+    assert_eq!(zone_of(&s, mox_card), Some(ZoneType::Battlefield));
+}

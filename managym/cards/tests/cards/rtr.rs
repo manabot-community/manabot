@@ -703,3 +703,44 @@ fn crucible_uncounterable_removal_survives_ertais_counter_and_declined_ward() {
         assert_eq!(zone_of(&s, ward_card), Some(ZoneType::Graveyard));
     }
 }
+
+#[test]
+fn selesnya_charm_pumps_exiles_a_big_creature_or_makes_a_knight() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, keywords, zone_of},
+        play::{cast, choose_mode, resolve_everything, spend_colorless},
+    };
+    use managym::state::{card::Keyword, game_object::Target, zone::ZoneType};
+    // Mode 0: +2/+2 and trample.
+    let mut s = five_color_setup(&["Selesnya Charm", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Selesnya Charm");
+    choose_mode(&mut s, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (4, 4));
+    assert!(keywords(&s, ogre).has(Keyword::Trample));
+    // Mode 1: power 5 or greater only (Gray Ogre is 2/2, Craw Wurm 6/4).
+    let mut s = five_color_setup(&["Selesnya Charm", "Gray Ogre", "Craw Wurm"]);
+    let small = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let big = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let big_card = card_of(&s, big);
+    cast(&mut s, "Selesnya Charm");
+    choose_mode(&mut s, 1);
+    assert!(!s.choose_target(Target::Permanent(small)));
+    assert!(s.choose_target(Target::Permanent(big)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, big_card), Some(ZoneType::Exile));
+    // Mode 2: a 2/2 white Knight with vigilance.
+    let mut s = five_color_setup(&["Selesnya Charm"]);
+    cast(&mut s, "Selesnya Charm");
+    choose_mode(&mut s, 2);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    let knights = s.battlefield_permanents_named(0, "Knight Token");
+    assert_eq!(knights.len(), 1);
+    assert!(keywords(&s, knights[0]).has(Keyword::Vigilance));
+}

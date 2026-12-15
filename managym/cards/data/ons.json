@@ -20,6 +20,34 @@
     "text_box": "{T}: Draw three cards.\n{2}{U}{U}: Return Arcanis to its owner's hand."
   },
   {
+    "key": "ons.blackmail",
+    "scryfall_id": "9b40f6eb-e2a4-46d2-8822-b0f3dc508b73",
+    "name": "Blackmail",
+    "mana_cost": "{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "EachPlayerChooses",
+        "from": {"Zone": "Hand"},
+        "own": true,
+        "chooser": {"Target": {"players": "AnyPlayer"}},
+        "min": 3,
+        "max": 3,
+        "effects": [
+          {"effect": "Reveal", "what": "Selected"},
+          {
+            "effect": "SelectCards",
+            "from": "Selected",
+            "min": 1,
+            "max": 1,
+            "effects": [{"effect": "DiscardCards", "what": "Selected"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Target player reveals three cards from their hand and you choose one of them. That player discards that card."
+  },
+  {
     "key": "ons.daunting_defender",
     "scryfall_id": "38737f38-26bd-417c-b6b4-53f26e4e8044",
     "name": "Daunting Defender",

@@ -338,6 +338,33 @@
     "text_box": "({T}: Add {U} or {B}.)\nThis land enters tapped.\nWhen this land enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
   },
   {
+    "key": "mkm.vein_ripper",
+    "scryfall_id": "078933b3-6d82-45f2-94e8-addf54cf1704",
+    "name": "Vein Ripper",
+    "mana_cost": "{3}{B}{B}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Vampire", "Assassin"],
+    "power": 6,
+    "toughness": 5,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {"Matching": {"predicate": {"card_type": "Creature"}}}
+          },
+          "program": [
+            {"effect": "LoseLife", "player": {"Target": {"players": "Opponent"}}, "amount": 2},
+            {"effect": "GainLife", "amount": 2}
+          ]
+        }
+      }
+    ],
+    "statics": [{"Ward": {"cost": "Sacrifice", "predicate": {"card_type": "Creature"}}}],
+    "text_box": "Flying\nWard—Sacrifice a creature.\nWhenever a creature dies, target opponent loses 2 life and you gain 2 life."
+  },
+  {
     "key": "mkm.warleaders_call",
     "scryfall_id": "b3e8f8bd-1c8b-4a7c-96c4-57a247ce9ccc",
     "name": "Warleader's Call",

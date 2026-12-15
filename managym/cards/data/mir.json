@@ -119,6 +119,32 @@
     "text_box": "Enchant creature\nEnchanted creature can't attack or block."
   },
   {
+    "key": "mir.phyrexian_dreadnought",
+    "scryfall_id": "7b8197b9-0cd1-4fa1-9668-d1b5f1759151",
+    "name": "Phyrexian Dreadnought",
+    "mana_cost": "{1}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Phyrexian", "Dreadnought"],
+    "power": 12,
+    "toughness": 12,
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"cost": "SacrificePower", "power": 12},
+              "if_declined": [{"effect": "Sacrifice", "what": "This"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Trample\nWhen this creature enters, sacrifice it unless you sacrifice any number of creatures with total power 12 or greater."
+  },
+  {
     "key": "mir.quirion_elves",
     "scryfall_id": "be9a64fb-1e8d-4ed8-b4c5-3d44db9c1d3b",
     "name": "Quirion Elves",

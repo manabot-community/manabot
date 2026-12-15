@@ -28,3 +28,64 @@ fn crucible_legolas_grants_a_tap_trigger_to_the_target() {
     settle(&mut s);
     assert_eq!(zone_of(&s, lion_card), Some(ZoneType::Graveyard));
 }
+
+/// Galadriel's Dismissal: unkicked, one target creature phases out; kicked,
+/// each creature the target player controls phases out instead.
+#[test]
+fn galadriels_dismissal_phases_out_one_creature_or_every_creature_when_kicked() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, choose, resolve_top, spend_colorless},
+    };
+    use managym::{
+        agent::action::Action,
+        state::game_object::{PlayerId, Target},
+    };
+
+    for kicked in [false, true] {
+        let mut s = five_color_setup(&["Galadriel's Dismissal", "Gray Ogre", "Savannah Lions"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let lion = s.force_permanent_on_battlefield(1, "Savannah Lions");
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast(&mut s, "Galadriel's Dismissal");
+        choose(&mut s, |a| {
+            if kicked {
+                matches!(a, Action::PayCost { .. })
+            } else {
+                matches!(a, Action::Decline { .. })
+            }
+        });
+        if kicked {
+            assert!(s.choose_target(Target::Player(PlayerId(1))));
+        } else {
+            assert!(s.choose_target(Target::Permanent(ogre)));
+        }
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        assert!(s.game().is_phased_out(ogre));
+        assert_eq!(s.game().is_phased_out(lion), kicked);
+        assert!(!s.game().is_phased_out(mine));
+    }
+}
+
+/// Galadriel's Dismissal: the phased-out creature phases back in during its
+/// controller's next untap step (CR 502.1).
+#[test]
+fn galadriels_dismissal_creature_phases_in_at_its_controllers_untap() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, choose, resolve_top, spend_colorless},
+    };
+    use managym::{agent::action::Action, flow::turn::StepKind, state::game_object::Target};
+
+    let mut s = five_color_setup(&["Galadriel's Dismissal", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Galadriel's Dismissal");
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.game().is_phased_out(ogre));
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!s.game().is_phased_out(ogre));
+}

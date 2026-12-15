@@ -1420,6 +1420,9 @@ fn build(recipe: &Recipe) -> Env {
     if recipe.state == "companion-setup" {
         return env;
     }
+    if matches!(recipe.state.as_str(), "living-wish" | "cunning-wish") {
+        msh::choose(&mut env, |a| matches!(a, Action::SelectCard { .. }));
+    }
     for _ in 0..2 {
         let keep = actions(&mut env)
             .iter()
@@ -1768,6 +1771,7 @@ fn build(recipe: &Recipe) -> Env {
         recipe.state.as_str(),
         "way-grants"
             | "divided-damage"
+            | "verdant-modes"
             | "keep-one-each-type"
             | "attack-planeswalkers"
             | "krothuss-attack"
@@ -3201,6 +3205,17 @@ fn run(
                 .position(|a| matches!(a, Action::PayCost { .. })),
             ("image-chain" | "image-control", "copy" | "target", "step:choice") => {
                 Some(crucible::image_choice(&mut probe, recipe, checkpoint))
+            }
+            ("mariner-targets", "second-target", "step:choice") => {
+                actions(&mut probe).iter().position(|a| {
+                    matches!(
+                        a,
+                        Action::ChooseTarget {
+                            target: Target::Player(PlayerId(1)),
+                            ..
+                        }
+                    )
+                })
             }
             ("burglars-plot", _, "step:cast") => first_action(&mut probe, "adventure"),
             _ => layer

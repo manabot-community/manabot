@@ -330,3 +330,19 @@ fn nobles_purse_enters_tapped_with_three_coins_and_spends_one() {
     settle(&mut s);
     permanent_named(&s, "Treasure Token");
 }
+
+/// Patron of the Arts makes a Treasure when it enters and again when it dies.
+#[test]
+fn patron_of_the_arts_makes_a_treasure_on_entering_and_dying() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{enter_and_settle, move_and_settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Patron of the Arts"]);
+    let patron = enter_and_settle(&mut s, "Patron of the Arts");
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+    let card = crate::support::inspect::now(&s, patron);
+    move_and_settle(&mut s, card, ZoneType::Graveyard);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 2);
+}

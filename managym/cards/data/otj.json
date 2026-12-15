@@ -147,6 +147,103 @@
     "text_box": "Spree (Choose one or more additional costs.)\n+ {1} — All creatures lose all abilities until end of turn.\n+ {1} — Choose a creature you control. It gains indestructible until end of turn.\n+ {3}{W}{W} — Destroy all creatures."
   },
   {
+    "key": "otj.gold_rush",
+    "scryfall_id": "15845be1-919d-4450-9de6-3552c52e8623",
+    "name": "Gold Rush",
+    "mana_cost": "{1}{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {"effect": "CreateToken", "token": "token.treasure", "count": 1},
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "max": 1},
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {
+              "ModifyPt": {
+                "power": {
+                  "value": "Arithmetic",
+                  "op": "Mul",
+                  "left": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "subtype": "Treasure"
+                      }
+                    }
+                  },
+                  "right": 2
+                },
+                "toughness": {
+                  "value": "Arithmetic",
+                  "op": "Mul",
+                  "left": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "subtype": "Treasure"
+                      }
+                    }
+                  },
+                  "right": 2
+                }
+              }
+            },
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Create a Treasure token. Until end of turn, up to one target creature gets +2/+2 for each Treasure you control."
+  },
+  {
+    "key": "otj.magda_the_hoardmaster",
+    "scryfall_id": "2834e84e-e932-4052-9dad-2e1c8e76fbbc",
+    "name": "Magda, the Hoardmaster",
+    "mana_cost": "{1}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Dwarf", "Berserker"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "OnceEachTurn",
+            "condition": {"when": "CommitsCrime", "who": "You"}
+          },
+          "program": [
+            {"effect": "CreateToken", "token": "token.treasure", "count": 1, "tapped": true}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Sacrifice", "count": 3, "predicate": {"subtype": "Treasure"}}],
+        "mana_cost": "{0}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "CreateToken",
+            "token": "token.scorpion_dragon_4_4_r_flying_haste",
+            "count": 1
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever you commit a crime, create a tapped Treasure token. This ability triggers only once each turn. (Targeting opponents, anything they control, and/or cards in their graveyards is a crime.)\nSacrifice three Treasures: Create a 4/4 red Scorpion Dragon creature token with flying and haste. Activate only as a sorcery."
+  },
+  {
     "key": "otj.requisition_raid",
     "scryfall_id": "154e9ba9-0d0e-4b0e-acf2-f66a993cf3a2",
     "name": "Requisition Raid",

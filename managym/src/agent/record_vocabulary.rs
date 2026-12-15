@@ -609,6 +609,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                 controller: Actor::Opponent,
                 kind: Some(StackAbilityKind::Triggered),
                 source: None,
+                loyalty: false,
             }),
             single_target: true,
             ..Default::default()
@@ -749,6 +750,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     );
     witnesses!(out, CostComponent;
         TapPower { power: 4, toward, selected: vec![] },
+        SacrificePower { power: 12 },
         Tap(tap(), toward),
         Discard,
         AnyOf(vec![vec![CostComponent::Life(1)]]),
@@ -829,6 +831,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Object { what: this, how: How::Tapped },
         Tap(tap(), toward),
         TapPower { power: 4, toward },
+        SacrificePower { power: 12 },
         AddCounters { kind: counter, count: 1 },
         Loyalty(LoyaltyCost::MinusX),
         ExileFromGraveyard { predicate: creature(), count: 1 },
