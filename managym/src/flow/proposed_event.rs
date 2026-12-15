@@ -33,7 +33,7 @@ use crate::{
         game::{Game, GameOutcome},
     },
     state::{
-        card::{CardDefId, Keyword, ReplacementEffect, StaticAbility},
+        card::{CardDefId, Keyword, PrintedCharacteristics, ReplacementEffect, StaticAbility},
         effect::{Affected, ContinuousEffect, Modification},
         game_object::{
             AbilitySource, AttachmentTarget, CardId, ObjectId, ObjectKind, PermanentId,
@@ -3320,8 +3320,9 @@ impl Game {
                 look_at_opponent_hand: false,
             });
         }
-        let replacements = self.own_entry_replacements(entering);
-        let read_ahead = self.read_ahead_choice(entering);
+        let face = self.battlefield_entry_face(object, entry)?;
+        let replacements = self.entry_replacements_for_face(entering, face);
+        let read_ahead = Self::read_ahead_choice(face);
         if replacements.is_empty() && read_ahead.is_none() {
             return None;
         }
@@ -3373,10 +3374,8 @@ impl Game {
     /// CR 702.155a: a Saga with read ahead chooses a chapter number from 1 to
     /// its final chapter as it enters.
     fn read_ahead_choice(
-        &self,
-        entering: &ProspectiveEntry<'_>,
+        face: &PrintedCharacteristics,
     ) -> Option<crate::state::card::ValueChoiceKind> {
-        let face = self.battlefield_entry_face(entering.object, entering.entry)?;
         if !face.is_saga() || !face.keywords.has(crate::state::card::Keyword::ReadAhead) {
             return None;
         }
@@ -4055,6 +4054,14 @@ impl Game {
         let Some(face) = self.battlefield_entry_face(entering.object, entering.entry) else {
             return &[];
         };
+        self.entry_replacements_for_face(entering, face)
+    }
+
+    fn entry_replacements_for_face<'a>(
+        &self,
+        entering: &ProspectiveEntry<'_>,
+        face: &'a PrintedCharacteristics,
+    ) -> &'a [ReplacementEffect] {
         if !face.replacement_effects.is_empty()
             && (self.layer_board().removes_abilities
                 || !face.statics.is_empty()

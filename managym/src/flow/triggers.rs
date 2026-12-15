@@ -1485,9 +1485,6 @@ impl Game {
                 if source.discarded && !trigger_functions_in_hand(condition) {
                     continue;
                 }
-                if ability.is_ward() && self.ward_triggers_suppressed(source, event) {
-                    continue;
-                }
                 let Some((leaf, once, entry_filter)) =
                     self.match_trigger_wrappers(condition, event, source.object, source.controller)
                 else {
@@ -1554,6 +1551,18 @@ impl Game {
                     &mut |leaf, member, cause| {
                         if !accepts(leaf) || once && emitted {
                             return;
+                        }
+                        if let GameEvent::PermanentTargeted {
+                            permanent,
+                            by_controller,
+                            ..
+                        } = event
+                        {
+                            if ability.is_ward()
+                                && self.ward_triggers_suppressed(*permanent, *by_controller)
+                            {
+                                return;
+                            }
                         }
                         let context = self.trigger_context(
                             leaf,
@@ -1664,24 +1673,14 @@ impl Game {
 
     /// CR 702.21a, 603.2: a `SuppressWardTriggers` static of the targeting
     /// player keeps the targeted permanent's ward from triggering.
-    fn ward_triggers_suppressed(&self, source: &TriggerSourceSnapshot, event: &GameEvent) -> bool {
-        let GameEvent::PermanentTargeted { by_controller, .. } = event else {
-            return false;
-        };
-        if !self.may_have_board_feature(BoardFeature::SuppressWardTriggers) {
-            return false;
-        }
-        let by_controller = *by_controller;
-        by_controller != source.controller
-            && self
-                .lookup_current_permanent(source.object)
-                .ok()
-                .is_some_and(|id| {
-                    self.has_functioning_static(Some(by_controller), |holder, ability| {
-                        matches!(ability, crate::state::card::StaticAbility::SuppressWardTriggers(predicate)
-                            if self.permanent_matches_predicate(id, predicate, Asker::Source(holder.object)))
-                    })
+    fn ward_triggers_suppressed(&self, id: PermanentId, by_controller: PlayerId) -> bool {
+        self.may_have_board_feature(BoardFeature::SuppressWardTriggers)
+            && self.with_layer_board(|board| {
+                self.has_functioning_static_on_board(board, Some(by_controller), |holder, ability| {
+                    matches!(ability, StaticAbility::SuppressWardTriggers(predicate)
+                        if self.permanent_matches_predicate_on_board(id, predicate, Asker::Source(holder.object), board))
                 })
+            })
     }
 
     fn check_triggers_for_event(

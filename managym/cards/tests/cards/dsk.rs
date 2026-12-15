@@ -1116,6 +1116,12 @@ mod nowhere_to_run {
     }
 
     #[test]
+    fn opposing_hexproof_from_instants_allows_bolt_only_with_nowhere() {
+        assert!(!bolt("Elenda, Saint of Dusk", false).0);
+        assert!(bolt("Elenda, Saint of Dusk", true).0);
+    }
+
+    #[test]
     fn ward_does_not_trigger_on_opposing_creatures() {
         // Bolt plus Hamlet Vanguard's ward trigger, unless Nowhere to Run is out.
         assert_eq!(bolt("Hamlet Vanguard", false), (true, 2));
