@@ -554,7 +554,9 @@ impl Game {
                             "Sneak {}: return an unblocked attacker you control",
                             cost_description(cost)
                         ),
-                        AlternativeCost::Cleave(_) | AlternativeCost::Overload(_) => return None,
+                        AlternativeCost::Cleave(_)
+                        | AlternativeCost::Overload(_)
+                        | AlternativeCost::Bestow(_) => return None,
                     }),
                     CastCostPrompt::Casualty(_, instance) => Some(format!(
                         "Casualty {}: sacrifice a creature with power {} or greater (from {} #{})",

@@ -4560,6 +4560,11 @@ pub enum AlternativeCost {
     Overload(ManaCost),
     /// Surge (CR 702.117a): available after you or a teammate casts another spell this turn.
     Surge(ManaCost),
+    /// Bestow (CR 702.103a): "You may cast this card by paying [cost] rather
+    /// than its mana cost." A bestowed cast selects the card's
+    /// [`InsetSpell::Bestow`] Aura spell; the card is a creature again if it
+    /// is never attached (CR 702.103e).
+    Bestow(ManaCost),
 }
 
 /// A keyword whose alternative cost also changes the spell's text (CR 612.1).
@@ -4581,6 +4586,8 @@ pub enum TextSwap {
     Cleave,
     /// CR 702.96a.
     Overload,
+    /// CR 702.103a.
+    Bestow,
 }
 
 impl TextSwap {
@@ -4589,6 +4596,7 @@ impl TextSwap {
         match self {
             Self::Cleave => "cleave",
             Self::Overload => "overload",
+            Self::Bestow => "bestow",
         }
     }
 }
@@ -4621,6 +4629,7 @@ impl AlternativeCost {
             | Self::WebSlinging(cost)
             | Self::Cleave(cost)
             | Self::Overload(cost)
+            | Self::Bestow(cost)
             | Self::Surge(cost) => cost.clone(),
         }
     }
@@ -4701,6 +4710,7 @@ impl AlternativeCost {
         match self {
             Self::Cleave(cost) => Some((TextSwap::Cleave, cost)),
             Self::Overload(cost) => Some((TextSwap::Overload, cost)),
+            Self::Bestow(cost) => Some((TextSwap::Bestow, cost)),
             _ => None,
         }
     }
@@ -4720,6 +4730,7 @@ impl AlternativeCost {
             Self::Evoke(_) => Some(PlayKeyword::Evoke),
             Self::Dash(_) => Some(PlayKeyword::Dash),
             Self::Surge(_) => Some(PlayKeyword::Surge),
+            Self::Bestow(_) => Some(PlayKeyword::Bestow),
             Self::Pay { .. } | Self::WebSlinging(_) | Self::Cleave(_) | Self::Overload(_) => None,
         }
     }
@@ -4734,6 +4745,7 @@ impl AlternativeCost {
             | Self::WebSlinging(cost)
             | Self::Cleave(cost)
             | Self::Overload(cost)
+            | Self::Bestow(cost)
             | Self::Surge(cost) => spends(cost),
         }
     }
@@ -4838,6 +4850,9 @@ impl serde::Serialize for SpellProfile {
             Self::Swapped(TextSwap::Overload) => {
                 serializer.serialize_unit_variant("SpellProfile", 6, "Overloaded")
             }
+            Self::Swapped(TextSwap::Bestow) => {
+                serializer.serialize_unit_variant("SpellProfile", 10, "Bestowed")
+            }
             Self::FaceDown => serializer.serialize_unit_variant("SpellProfile", 5, "FaceDown"),
             Self::SplitLeft => serializer.serialize_unit_variant("SpellProfile", 7, "SplitLeft"),
             Self::SplitRight => serializer.serialize_unit_variant("SpellProfile", 8, "SplitRight"),
@@ -4867,6 +4882,10 @@ pub enum InsetSpell {
     /// The card's text with "target" changed to "each", cast for its overload
     /// cost (CR 702.96a). The rest of the card stays, as for cleave.
     Overload(Arc<PrintedCharacteristics>),
+    /// The Aura spell a bestowed card is on the stack (CR 702.103a-b): an
+    /// Enchantment — Aura with enchant creature, keeping the card's name,
+    /// mana cost and abilities.
+    Bestow(Arc<PrintedCharacteristics>),
     /// Two faces sharing one card (CR 709.1).
     Split {
         left: Arc<PrintedCharacteristics>,
@@ -4885,6 +4904,7 @@ impl InsetSpell {
             Self::Prototype(_) => Some(SpellProfile::Prototype),
             Self::Cleave(_) => Some(SpellProfile::Swapped(TextSwap::Cleave)),
             Self::Overload(_) => Some(SpellProfile::Swapped(TextSwap::Overload)),
+            Self::Bestow(_) => Some(SpellProfile::Swapped(TextSwap::Bestow)),
             Self::Prepared(_) | Self::Split { .. } => None,
         }
     }
@@ -4896,6 +4916,7 @@ impl InsetSpell {
             | Self::Prepared(program)
             | Self::Cleave(program)
             | Self::Overload(program)
+            | Self::Bestow(program)
             | Self::Prototype(program) => program,
             Self::Split { right, .. } => right,
         }
@@ -5124,6 +5145,7 @@ struct DefinitionWire<'a> {
     cleave: Option<&'a PrintedCharacteristics>,
     #[serde(skip_serializing_if = "Option::is_none")]
     overload: Option<&'a PrintedCharacteristics>,
+    bestow: Option<&'a PrintedCharacteristics>,
     #[serde(skip_serializing_if = "Option::is_none")]
     split_left: Option<&'a PrintedCharacteristics>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -5247,6 +5269,11 @@ impl PrintedCharacteristics {
             .map(InsetSpell::characteristics)
     }
 
+    /// The Aura spell this card is when bestowed (CR 702.103a).
+    pub fn bestow_spell(&self) -> Option<&Arc<Self>> {
+        self.inset_definition(SpellProfile::Swapped(TextSwap::Bestow))
+    }
+
     pub fn split_halves(&self) -> Option<(&Arc<Self>, &Arc<Self>)> {
         match &self.inset {
             Some(InsetSpell::Split { left, right }) => Some((left, right)),
@@ -5355,6 +5382,9 @@ impl PrintedCharacteristics {
                 .map(Arc::as_ref),
             overload: self
                 .inset_definition(SpellProfile::Swapped(TextSwap::Overload))
+                .map(Arc::as_ref),
+            bestow: self
+                .inset_definition(SpellProfile::Swapped(TextSwap::Bestow))
                 .map(Arc::as_ref),
             split_left: self
                 .inset_definition(SpellProfile::SplitLeft)

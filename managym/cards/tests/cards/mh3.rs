@@ -1,14 +1,17 @@
 //! Modern Horizons 3 card behavior.
 
 use crate::support::{
-    game::{five_color_setup, force_new_card_in_hand, move_card, player_effect, Scenario},
+    game::{
+        five_color_setup, five_color_unfunded_setup, force_new_card_in_hand, move_card,
+        player_effect, Scenario,
+    },
     inspect::{
         card_of, hand, library, offer_labels, offered_targets, permanent_named, stack_spell_card,
-        zone_of,
+        top_spell, zone_of,
     },
     play::{
-        activate, bolt, cast, cast_card, choose_mode, resolve_top, settle, spend_colorless,
-        target_opponent,
+        activate, bolt, cast, cast_card, cast_profile, choose_mode, resolve_top, settle,
+        spend_colorless, target_opponent,
     },
 };
 use managym::{
@@ -18,8 +21,9 @@ use managym::{
     },
     flow::turn::StepKind,
     state::{
+        card::{SpellProfile, TextSwap},
         effect::{EffectDuration, MaxHandSize, Modification},
-        game_object::{ObjectId, PlayerId, Target},
+        game_object::{ObjectId, PermanentId, PlayerId, Target},
         stack_object::StackObject,
         zone::ZoneType,
     },
@@ -1556,4 +1560,87 @@ fn disruptor_flute_tax_applies_before_reductions_and_keeps_mana_value() {
     cast_card(&mut s, bolt_card);
     let spell = top_spell(&s);
     assert_eq!(s.game().state[spell.object].mana_value_with_x(spell.x), 1);
+}
+
+const BESTOWED: SpellProfile = SpellProfile::Swapped(TextSwap::Bestow);
+
+/// A funded scenario with a Bear Cub for Springheart Nantuko to enchant and
+/// the Nantuko in hand.
+fn springheart_setup() -> (Scenario, PermanentId, ObjectId) {
+    let mut s = five_color_unfunded_setup(&["Springheart Nantuko", "Bear Cub", "Forest"]);
+    let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+    let nantuko = force_new_card_in_hand(&mut s, 0, "Springheart Nantuko");
+    s.set_player_mana_pool(0, "1G");
+    (s, cub, nantuko)
+}
+
+/// CR 702.103a-b: the bestowed spell is an Aura spell with enchant creature,
+/// keeping its mana value; on the battlefield it is an Aura, not a creature,
+/// and the enchanted creature gets +1/+1 (CR 702.103c).
+#[test]
+fn springheart_nantuko_bestowed_is_an_aura_that_pumps_its_host() {
+    let (mut s, cub, nantuko) = springheart_setup();
+    cast_profile(&mut s, nantuko, BESTOWED);
+    let spell = top_spell(&s).object;
+    assert_eq!(s.game().state[spell].mana_value_with_x(0), 2);
+    let on_stack = &s.game().state[spell];
+    assert!(!on_stack.types.is_creature());
+    assert!(on_stack.subtypes.iter().any(|subtype| subtype == "Aura"));
+    assert!(s.choose_target(Target::Permanent(cub)));
+    settle(&mut s);
+
+    let nantuko = permanent_named(&s, "Springheart Nantuko");
+    {
+        let p = s.game().state.permanents[nantuko].as_ref().unwrap();
+    }
+    let view = s.game().characteristics(nantuko);
+    assert!(!view.is_creature());
+    assert!(view.has_subtype("Aura") && !view.has_subtype("Insect"));
+    let host = s.game().characteristics(cub);
+    assert_eq!((host.power, host.toughness), (3, 3));
+}
+
+/// CR 702.103e: with its target illegal on resolution a bestowed spell is not
+/// countered; it resolves as a creature spell.
+#[test]
+fn springheart_nantuko_bestowed_on_a_vanished_target_resolves_as_a_creature() {
+    let (mut s, cub, nantuko) = springheart_setup();
+    cast_profile(&mut s, nantuko, BESTOWED);
+    assert!(s.choose_target(Target::Permanent(cub)));
+    let cub_card = card_of(&s, cub);
+    move_card(&mut s, cub_card, ZoneType::Graveyard);
+    settle(&mut s);
+
+    let nantuko = permanent_named(&s, "Springheart Nantuko");
+    let view = s.game().characteristics(nantuko);
+    assert!(view.is_creature() && view.has_subtype("Insect"));
+    assert!(!view.has_subtype("Aura"));
+}
+
+/// CR 702.103f: when the enchanted creature leaves, the permanent stays and
+/// is a creature again.
+#[test]
+fn springheart_nantuko_becomes_a_creature_when_its_host_leaves() {
+    let (mut s, cub, nantuko) = springheart_setup();
+    cast_profile(&mut s, nantuko, BESTOWED);
+    assert!(s.choose_target(Target::Permanent(cub)));
+    settle(&mut s);
+    let cub_card = card_of(&s, cub);
+    move_card(&mut s, cub_card, ZoneType::Graveyard);
+    settle(&mut s);
+
+    let nantuko = permanent_named(&s, "Springheart Nantuko");
+    assert!(s.game().characteristics(nantuko).is_creature());
+}
+
+/// An ordinary cast is a creature spell and never an Aura.
+#[test]
+fn springheart_nantuko_cast_normally_is_a_creature() {
+    let (mut s, _cub, nantuko) = springheart_setup();
+    cast_profile(&mut s, nantuko, SpellProfile::Front);
+    settle(&mut s);
+    let view = s
+        .game()
+        .characteristics(permanent_named(&s, "Springheart Nantuko"));
+    assert!(view.is_creature() && !view.has_subtype("Aura"));
 }

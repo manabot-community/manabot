@@ -632,6 +632,91 @@
     }
   },
   {
+    "key": "mh3.springheart_nantuko",
+    "scryfall_id": "54a3ea87-005e-4985-b2a5-21711d0b71c0",
+    "name": "Springheart Nantuko",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Insect", "Monk"],
+    "power": 1,
+    "toughness": 1,
+    "alternative_costs": [{"Bestow": "{1}{G}"}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+            }
+          },
+          "program": [
+            {
+              "effect": "If",
+              "condition": {
+                "if": "AttachedTo",
+                "attachment": "This",
+                "host": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              },
+              "then": [
+                {
+                  "effect": "OptionalPayment",
+                  "cost": {"Mana": "{1}{G}"},
+                  "if_paid": [{"effect": "CreateTokenCopy", "of": "Attached"}],
+                  "if_declined": [
+                    {"effect": "CreateToken", "token": "token.insect_1_1_g", "count": 1}
+                  ]
+                }
+              ],
+              "otherwise": [{"effect": "CreateToken", "token": "token.insect_1_1_g", "count": 1}]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      },
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "AllOf": [{"CastWithKeyword": "Bestow"}, {"if": "AttachedTo", "attachment": "This"}]
+        },
+        "modifications": [{"RemoveTypes": ["Creature"]}, {"AddSubtypes": ["Aura"]}]
+      }
+    ],
+    "inset": {
+      "Bestow": {
+        "name": "Springheart Nantuko",
+        "mana_cost": "{1}{G}",
+        "types": ["Enchantment"],
+        "subtypes": ["Aura"],
+        "alternative_costs": [{"Bestow": "{1}{G}"}],
+        "spell_effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+          }
+        ],
+        "statics": [
+          {
+            "static": "Continuous",
+            "scope": "Attached",
+            "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+          }
+        ],
+        "text_box": "Bestow {1}{G} (If you cast this card for its bestow cost, it's an Aura spell with enchant creature. It becomes a creature again if it's not attached to a creature.)\nEnchanted creature gets +1/+1.\nLandfall — Whenever a land you control enters, you may pay {1}{G} if this permanent is attached to a creature you control. If you do, create a token that's a copy of that creature. If you didn't create a token this way, create a 1/1 green Insect creature token."
+      }
+    },
+    "text_box": "Bestow {1}{G} (If you cast this card for its bestow cost, it's an Aura spell with enchant creature. It becomes a creature again if it's not attached to a creature.)\nEnchanted creature gets +1/+1.\nLandfall — Whenever a land you control enters, you may pay {1}{G} if this permanent is attached to a creature you control. If you do, create a token that's a copy of that creature. If you didn't create a token this way, create a 1/1 green Insect creature token."
+  },
+  {
     "key": "mh3.warren_soultrader",
     "scryfall_id": "b334e4c6-d316-4141-8889-f95afcc04701",
     "name": "Warren Soultrader",

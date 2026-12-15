@@ -232,6 +232,7 @@ impl ExecutionNote for SpellProfile {
             SpellProfile::BackFace => "back face",
             SpellProfile::Swapped(TextSwap::Cleave) => "cleaved",
             SpellProfile::Swapped(TextSwap::Overload) => "overloaded",
+            SpellProfile::Swapped(TextSwap::Bestow) => "bestowed",
             SpellProfile::FaceDown => "face down",
             SpellProfile::SplitLeft => "left half",
             SpellProfile::SplitRight => "right half",

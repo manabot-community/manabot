@@ -303,7 +303,14 @@ impl Characteristics {
 
     /// The enchant ability it still has (CR 702.5a).
     pub(super) fn enchant<'a>(&self, face: &'a PrintedCharacteristics) -> Option<&'a TargetSpec> {
+        // A bestowed permanent is an Aura only while attached (CR 702.103b,
+        // 702.103f); its enchant restriction comes from the Aura spell.
         face.enchant()
+            .or_else(|| {
+                self.has_subtype("Aura")
+                    .then(|| face.bestow_spell()?.enchant())
+                    .flatten()
+            })
             .filter(|_| !self.abilities_lost && self.enchant_creature.is_none())
     }
 

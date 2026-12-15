@@ -1538,6 +1538,19 @@ impl Game {
         };
         let source = stacked.effect_source();
         let Some(targets) = self.resolution_targets(&stacked, source) else {
+            // CR 702.103e: a bestowed spell with an illegal target is not
+            // countered; it resolves as a creature spell.
+            if let StackObject::Spell(spell) = &stacked {
+                if spell
+                    .spent
+                    .was_cast_with(crate::state::permission::PlayKeyword::Bestow)
+                {
+                    let spell = spell.clone();
+                    self.presentation_resolving(&stacked);
+                    self.resolve_spell_object(spell, source, Vec::new());
+                    return;
+                }
+            }
             if let StackObject::Spell(spell) = stacked {
                 self.run_frame(EffectFrame {
                     batch: Some(self.event_batch(

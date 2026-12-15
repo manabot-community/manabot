@@ -3146,6 +3146,9 @@ impl Game {
                 .chosen_alternative(object, cast)
                 .and_then(|cost| cost.keyword()),
             Some(CastAlternative::Warp) => Some(PlayKeyword::Warp),
+            Some(CastAlternative::TextSwap(crate::state::card::TextSwap::Bestow)) => {
+                Some(PlayKeyword::Bestow)
+            }
             _ => self
                 .cast_play_permission(object, cast)
                 .as_ref()

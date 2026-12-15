@@ -287,6 +287,9 @@ pub enum PlayKeyword {
     /// Dash (CR 702.109a): the spell was cast for its dash cost, so a
     /// creature has haste and returns to its owner's hand at the next end step.
     Dash,
+    /// Bestow (CR 702.103a): the spell was cast for its bestow cost, so it is
+    /// an Aura spell and, while attached, an Aura permanent.
+    Bestow,
     /// Harmonize (CR 702.180a): cast from the graveyard, optionally tapping a
     /// creature to reduce the generic cost by its power.
     Harmonize,

@@ -2728,6 +2728,13 @@ fn alternative_cost_seen(cost: &AlternativeCost) -> Witnessed {
             "ogw",
             "reckless_bushwhacker_surges_after_its_casters_previous_spell",
         ),
+        AlternativeCost::Bestow(_) => witnessed(
+            "AlternativeCost::Bestow",
+            Seen::Actions("a bestowed cast is an Aura spell with enchant creature; the bestowed permanent is an Aura only while attached"),
+            "Springheart Nantuko",
+            "mh3",
+            "springheart_nantuko_bestowed_is_an_aura_that_pumps_its_host",
+        ),
         AlternativeCost::Overload(_) => witnessed(
             "AlternativeCost::Overload",
             Seen::Actions("an overloaded cast is its own offer with the changed spell profile"),
@@ -2959,6 +2966,7 @@ fn alternative_cost_witnesses() -> Vec<AlternativeCost> {
         AlternativeCost::Cleave(ManaCost::parse("{X}{R}{W}")),
         AlternativeCost::Overload(ManaCost::parse("{6}{U}")),
         AlternativeCost::Surge(ManaCost::parse("{1}{R}")),
+        AlternativeCost::Bestow(ManaCost::parse("{1}{G}")),
         AlternativeCost::Pay {
             cost: PaymentCost::OpponentGainsLife(3),
             condition: None,
@@ -4211,8 +4219,11 @@ fn every_static_and_cost_variant_reaches_the_learning_tokens() {
             .statics
             .retain(|ability| granted_cost(ability).is_none_or(|cost| differs(cost)));
         // The changed text keeps its keyword ability (CR 702.96a, 702.148a).
-        if let Some(InsetSpell::Cleave(swapped) | InsetSpell::Overload(swapped)) =
-            printed.inset.as_mut()
+        if let Some(
+            InsetSpell::Cleave(swapped)
+            | InsetSpell::Overload(swapped)
+            | InsetSpell::Bestow(swapped),
+        ) = printed.inset.as_mut()
         {
             Arc::make_mut(swapped).alternative_costs.retain(differs);
         }
