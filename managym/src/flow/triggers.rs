@@ -1512,7 +1512,6 @@ impl Game {
                     continue;
                 }
                 let rule = ability.trigger_rule();
-                let mut counts = None;
                 let mut emitted = false;
                 let owner = TriggerOwner {
                     object: source.object,
@@ -1525,6 +1524,22 @@ impl Game {
                     }),
                     entry_filter,
                     remembered: &[],
+                };
+                // CR 603.2d: coverage is shared, but each occurrence has its own cause.
+                let mut counts = None;
+                let mut trigger_count = |member: &TriggerMember| {
+                    if once {
+                        return 1;
+                    }
+                    let counts =
+                        counts.get_or_insert_with(|| self.additional_trigger_counts(source));
+                    let creature_dies = counts.on_creature_dies > 0
+                        && self.creature_dying_causes_trigger(condition, owner, event, member);
+                    1 + counts.for_event(
+                        creature_dies,
+                        is_creature_attacking_event(event),
+                        is_life_gain_by(event, source.controller),
+                    ) + self.additional_enter_times(source, condition, owner, event)
                 };
                 self.collect_occurrences(
                     leaf,
@@ -1556,16 +1571,7 @@ impl Game {
                             event,
                             rule.reads(ContextRead::Remembered),
                         );
-                        // CR 603.2d doubles each occurrence; a once-per-turn limit caps it at one.
-                        let count = if once {
-                            1
-                        } else {
-                            let counts = *counts
-                                .get_or_insert_with(|| self.additional_trigger_counts(source));
-                            1 + self.additional_trigger_times(
-                                source, counts, condition, owner, event, &member,
-                            )
-                        };
+                        let count = trigger_count(&member);
                         fired.extend(std::iter::repeat_n(
                             FiredTrigger {
                                 cause,
@@ -2571,24 +2577,6 @@ impl Game {
             GameEvent::StepStarted { .. } => Some(self.active_player()),
             _ => performed_action(event).map(|(player, _)| player),
         }
-    }
-
-    /// Extra occurrences of one of `source`'s triggers for `event` (CR 603.2d).
-    fn additional_trigger_times(
-        &self,
-        source: &TriggerSourceSnapshot,
-        counts: AdditionalTriggerCounts,
-        condition: &TriggerCondition,
-        owner: TriggerOwner<'_>,
-        event: &GameEvent,
-        member: &TriggerMember,
-    ) -> usize {
-        counts.for_event(
-            counts.on_creature_dies > 0
-                && self.creature_dying_causes_trigger(condition, owner, event, member),
-            is_creature_attacking_event(event),
-            is_life_gain_by(event, source.controller),
-        ) + self.additional_enter_times(source, condition, owner, event)
     }
 
     /// Extra occurrences for permanents entering the battlefield (CR 603.2d):

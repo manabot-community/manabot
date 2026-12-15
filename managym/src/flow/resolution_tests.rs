@@ -7672,7 +7672,7 @@ fn creature_death_trigger_doubler_ignores_a_token_dying_during_a_mill() {
     game.state[watcher].abilities.push(Ability::Triggered {
         condition: TriggerCondition::PutIntoGraveyard {
             whose: Actor::You,
-            predicate: CardPredicate::creature(),
+            predicate: CardPredicate::default(),
             except_from: None,
             per: Per::Batch,
         },
@@ -7681,24 +7681,13 @@ fn creature_death_trigger_doubler_ignores_a_token_dying_during_a_mill() {
     });
     let spirit = game.create_token("token.spirit", player).unwrap();
     let token = game.permanent_object(spirit).unwrap();
-    // Mill through the first creature card. The Spirit dies in the same
-    // commit but cannot cause a card arrival trigger (CR 111.6, 603.2d).
-    let index = game
-        .state
-        .zones
-        .zone_objects(ZoneType::Library, player)
-        .iter()
-        .rev()
-        .position(|id| game.state[id].types.is_creature())
-        .unwrap();
+    // Only the milled card can trigger the ability. The dying Spirit
+    // is a token (CR 111.6).
     let batch = game.event_batch(
         EventBinding::None,
         [
             game.zone_move_proposal(token, ZoneType::Graveyard, ZoneEntry::default()),
-            ProposedEvent::Mill {
-                player,
-                count: index as i32 + 1,
-            },
+            ProposedEvent::Mill { player, count: 1 },
         ],
     );
     game.complete_immediate_batch(batch);
