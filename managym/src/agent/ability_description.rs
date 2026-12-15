@@ -1693,6 +1693,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             ),
         },
         Condition::Kicked => "it was kicked".into(),
+        Condition::OffspringPaid => "its offspring cost was paid".into(),
         Condition::PaidToward(Toward::Alternative) => {
             "it was cast using an alternative cost's payment".into()
         }
@@ -2234,6 +2235,7 @@ fn relation_description(relation: Option<crate::state::ability::TargetRelation>)
                 clause + 1
             )
         }
+        Some(TargetRelation::OtherThanTargeted) => " other than that permanent".into(),
         Some(TargetRelation::OtherThanHost) => {
             " other than the enchanted or equipped permanent".into()
         }

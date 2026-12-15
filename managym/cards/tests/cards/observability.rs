@@ -2079,6 +2079,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::CastFrom { .. } => "Condition::CastFrom",
         Condition::Not(_) => "Condition::Not",
         Condition::Kicked => "Condition::Kicked",
+        Condition::OffspringPaid => "Condition::OffspringPaid",
         Condition::PaidToward(_) => "Condition::PaidToward",
         Condition::CastWithKeyword(_) => "Condition::CastWithKeyword",
         Condition::AllTargetsLegal => "Condition::AllTargetsLegal",
@@ -2183,6 +2184,7 @@ fn condition_witnesses() -> Vec<Condition> {
         },
         Condition::not(Condition::YourTurn),
         Condition::Kicked,
+        Condition::OffspringPaid,
         Condition::PaidToward(managym::state::payment::Toward::Alternative),
         Condition::CastWithKeyword(managym::state::permission::PlayKeyword::Mayhem),
         Condition::AllTargetsLegal,
@@ -2657,6 +2659,13 @@ fn cost_seen(cost: &AdditionalCost) -> Witnessed {
             "woe",
             "archons_glory_gains_flying_and_lifelink_only_when_bargained",
         ),
+        AdditionalCost::Offspring(_) => witnessed(
+            "AdditionalCost::Offspring",
+            Seen::Actions("the cast offers the offspring cost as a yes-or-no choice that never marks the spell kicked"),
+            "Darkstar Augur",
+            "blb",
+            "darkstar_augur_offspring_makes_a_one_one_token_copy_only_when_paid",
+        ),
     }
 }
 
@@ -2934,6 +2943,7 @@ fn cost_witnesses() -> Vec<AdditionalCost> {
             PaymentCost::Mana(ManaCost::parse("{2}")),
         ])),
         AdditionalCost::Bargain,
+        AdditionalCost::Offspring(PaymentCost::Mana(ManaCost::parse("{B}"))),
         AdditionalCost::Gift(GiftKind::Treasure),
         AdditionalCost::Pay(PaymentCost::AnyOf(vec![
             PaymentCost::Reveal(CardPredicate::subtype("Merfolk")),

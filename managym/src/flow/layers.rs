@@ -1426,6 +1426,7 @@ impl ReadSet {
             | Condition::Always { .. }
             | Condition::HasEnduringStory { .. }
             | Condition::Kicked { .. }
+            | Condition::OffspringPaid
             | Condition::PaidToward { .. }
             | Condition::CastWithKeyword { .. }
             | Condition::CastFrom { .. }
@@ -4117,6 +4118,13 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         .spell_entry
                         .as_ref()
                         .is_some_and(|spell| spell.was_cast_with(*keyword))
+                }
+                Condition::OffspringPaid => {
+                    return entry
+                        .permanent
+                        .spell_entry
+                        .as_ref()
+                        .is_some_and(|spell| spell.announced_costs.was_offspring_paid())
                 }
                 Condition::Kicked => {
                     return entry

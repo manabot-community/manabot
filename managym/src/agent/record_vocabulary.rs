@@ -1035,6 +1035,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                     FlashSurcharge,
                     Replicate,
                     Entwine,
+                    Offspring,
                 ]
                 .into_iter()
                 .enumerate()

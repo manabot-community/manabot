@@ -1170,6 +1170,9 @@ pub enum Condition {
     },
     /// The spell or the spell that became this permanent was kicked (CR 702.33).
     Kicked,
+    /// The spell that became this permanent was cast with its offspring cost
+    /// paid (CR 702.175a); never `Kicked`.
+    OffspringPaid,
     /// The spell or the spell that became this permanent was cast and paid
     /// part of its cost toward `Toward` (web-slinging, CR 702.188a). A copy
     /// was never cast, so it paid nothing (CR 707.10).
@@ -1794,7 +1797,7 @@ impl Condition {
             Self::TriggeringHadCounters
             | Self::TriggeringMatches(_)
             | Self::TriggeringSpellMatches(_) => read == ContextRead::TriggeringObject,
-            Self::Kicked => read == ContextRead::SourceCastPayment,
+            Self::Kicked | Self::OffspringPaid => read == ContextRead::SourceCastPayment,
             Self::SpellManaFrom(_) => matches!(
                 read,
                 ContextRead::SourceCastPayment | ContextRead::SpellManaSources
@@ -1877,6 +1880,7 @@ impl Condition {
             // The batch rides the trigger itself; declaration judged it first.
             Self::RememberedAttackersAtYou(_) => Needs::TRIGGERING,
             Self::Kicked
+            | Self::OffspringPaid
             | Self::PaidToward(_)
             | Self::CastWithKeyword(_)
             | Self::OwnsMeldPair { .. }
@@ -6669,6 +6673,10 @@ pub enum TargetRelation {
     /// source Aura or Equipment is attached to. Read from the source, so
     /// it names no earlier clause.
     OtherThanHost,
+    /// "Other than that creature" on a becomes-targeted trigger (CR 115.1,
+    /// 603.3d): not the permanent whose targeting fired the trigger, which
+    /// the occurrence remembers.
+    OtherThanTargeted,
 }
 
 impl ObjectSelector {
@@ -6968,6 +6976,7 @@ impl TargetRelation {
     fn reads(&self, read: ContextRead) -> bool {
         match self {
             Self::OtherThanHost => read == ContextRead::SourceAttachment,
+            Self::OtherThanTargeted => read == ContextRead::Remembered,
             Self::DistinctFromEarlier
             | Self::AttachedToEarlier(_)
             | Self::DifferentControllerFrom(_)

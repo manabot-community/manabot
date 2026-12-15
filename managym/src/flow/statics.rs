@@ -3197,6 +3197,14 @@ impl Game {
                 },
                 |frame| frame.announced_costs.has_optional_additional_cost(),
             ),
+            Condition::OffspringPaid => frame.map_or_else(
+                || {
+                    source
+                        .and_then(|object| self.state.spell_entry(object))
+                        .is_some_and(|entry| entry.announced_costs.was_offspring_paid())
+                },
+                |frame| frame.announced_costs.was_offspring_paid(),
+            ),
             Condition::PaidToward(toward) => frame.map_or_else(
                 || {
                     source

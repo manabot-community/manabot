@@ -58,6 +58,48 @@
     "text_box": "Whenever you expend 4, this creature gains indestructible until end of turn. (You expend 4 as you spend your fourth total mana to cast spells during a turn.)"
   },
   {
+    "key": "blb.darkstar_augur",
+    "scryfall_id": "1c603751-1e2b-4c8e-a8d2-5c0876e7254f",
+    "name": "Darkstar Augur",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Bat", "Warlock"],
+    "power": 2,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "additional_costs": [{"Offspring": {"Mana": "{B}"}}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": "OffspringPaid",
+          "program": [
+            {
+              "effect": "CreateTokenCopy",
+              "of": "This",
+              "exceptions": [{"SetBasePt": {"power": 1, "toughness": 1}}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "program": [
+            "RevealLibraryTop",
+            {"effect": "Move", "what": "CardsThisWay", "to": "Hand"},
+            {
+              "effect": "LoseLife",
+              "player": "You",
+              "amount": {"value": "Property", "of": "Moved", "property": "ManaValue"}
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Offspring {B} (You may pay an additional {B} as you cast this spell. If you do, when this creature enters, create a 1/1 token copy of it.)\nFlying\nAt the beginning of your upkeep, reveal the top card of your library and put that card into your hand. You lose life equal to its mana value."
+  },
+  {
     "key": "blb.diresight",
     "scryfall_id": "fada29c0-5293-40a4-b36d-d073ee99e650",
     "name": "Diresight",
@@ -173,6 +215,71 @@
       }
     ],
     "text_box": "Flying\nYou may have this creature enter as a copy of any creature on the battlefield with mana value less than or equal to the amount of mana spent to cast this creature, except it's a Bird in addition to its other types and it has flying."
+  },
+  {
+    "key": "blb.pawpatch_recruit",
+    "scryfall_id": "7d4d88ba-0ee4-4f66-995b-2e50614f50ee",
+    "name": "Pawpatch Recruit",
+    "mana_cost": "{G}",
+    "types": ["Creature"],
+    "subtypes": ["Rabbit", "Warrior"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["trample"],
+    "additional_costs": [{"Offspring": {"Mana": "{2}"}}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": "OffspringPaid",
+          "program": [
+            {
+              "effect": "CreateTokenCopy",
+              "of": "This",
+              "exceptions": [{"SetBasePt": {"power": 1, "toughness": 1}}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "BecomesTargeted",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "by": "Opponent"
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1,
+                "relation": "OtherThanTargeted"
+              },
+              "effects": [
+                {
+                  "effect": "PutCounters",
+                  "on": "AllTargets",
+                  "kind": "plus_one_plus_one",
+                  "amount": 1
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Offspring {2} (You may pay an additional {2} as you cast this spell. If you do, when this creature enters, create a 1/1 token copy of it.)\nTrample\nWhenever a creature you control becomes the target of a spell or ability an opponent controls, put a +1/+1 counter on target creature you control other than that creature."
   },
   {
     "key": "blb.repel_calamity",

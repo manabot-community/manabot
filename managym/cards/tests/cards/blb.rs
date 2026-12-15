@@ -973,3 +973,139 @@ fn mockingbird_may_decline_to_copy() {
     let permanent = permanent_of(&s, bird).expect("entered");
     assert_eq!(s.game().characteristics(permanent).name, "Mockingbird");
 }
+
+/// CR 702.175a: offspring is an optional additional cost; paying it makes a
+/// 1/1 token copy as the creature enters, and declining makes none.
+#[test]
+fn darkstar_augur_offspring_makes_a_one_one_token_copy_only_when_paid() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::permanent,
+        play::{cast_card, choose, settle},
+    };
+    use managym::state::player::ManaPayment;
+
+    for paid in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Darkstar Augur"]);
+        let augur = force_new_card_in_hand(&mut s, 0, "Darkstar Augur");
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "2BB");
+        cast_card(&mut s, augur);
+        choose(&mut s, |a| {
+            if paid {
+                matches!(a, Action::PayCost { .. })
+            } else {
+                matches!(a, Action::Decline { .. })
+            }
+        });
+        settle(&mut s);
+        let bodies = s.battlefield_permanents_named(0, "Darkstar Augur");
+        assert_eq!(bodies.len(), if paid { 2 } else { 1 });
+        let mut sizes: Vec<_> = bodies
+            .iter()
+            .map(|&id| {
+                let c = s.game().characteristics(id);
+                (c.power, c.toughness)
+            })
+            .collect();
+        sizes.sort();
+        assert_eq!(
+            sizes,
+            if paid {
+                vec![(1, 1), (2, 3)]
+            } else {
+                vec![(2, 3)]
+            }
+        );
+        let _ = permanent(&s, bodies[0]);
+    }
+}
+
+/// CR 115.1, 603.3d: Pawpatch Recruit's trigger puts its counter on a
+/// creature other than the one that became the target.
+#[test]
+fn pawpatch_recruit_never_targets_the_creature_that_became_the_target() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::counters,
+        play::{cast_card, settle},
+    };
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_setup(&[
+        "Pawpatch Recruit",
+        "Gray Ogre",
+        "Gnarled Professor",
+        "Unsummon",
+        "Savor",
+    ]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let recruit = s.force_permanent_on_battlefield(0, "Pawpatch Recruit");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let professor = s.force_permanent_on_battlefield(0, "Gnarled Professor");
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let bounce = force_new_card_in_hand(&mut s, 1, "Unsummon");
+    cast(&mut s, "Savor");
+    assert!(s.choose_target(Target::Permanent(foe)));
+    s.pass_priority();
+    s.set_player_mana_pool(1, "U");
+    cast_card(&mut s, bounce);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    let offered: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::ChooseTarget { target, .. } => Some(*target),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        offered.contains(&Target::Permanent(recruit)),
+        "{offered:?} {:?}",
+        s.action_space()
+    );
+    assert!(
+        offered.contains(&Target::Permanent(professor)),
+        "{offered:?}"
+    );
+    assert!(!offered.contains(&Target::Permanent(ogre)), "{offered:?}");
+    assert!(s.choose_target(Target::Permanent(professor)));
+    settle(&mut s);
+    assert_eq!(counters(&s, professor), 1);
+    assert_eq!(counters(&s, recruit), 0);
+}
+
+/// Pawpatch Recruit ruling: with no other creature to receive the counter,
+/// the trigger has no legal target and is removed from the stack.
+#[test]
+fn pawpatch_recruit_trigger_is_removed_when_the_targeted_creature_is_alone() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, settle},
+    };
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_setup(&["Pawpatch Recruit", "Gray Ogre", "Unsummon", "Savor"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let recruit = s.force_permanent_on_battlefield(0, "Pawpatch Recruit");
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let bounce = force_new_card_in_hand(&mut s, 1, "Unsummon");
+    cast(&mut s, "Savor");
+    assert!(s.choose_target(Target::Permanent(foe)));
+    s.pass_priority();
+    s.set_player_mana_pool(1, "U");
+    cast_card(&mut s, bounce);
+    assert!(s.choose_target(Target::Permanent(recruit)));
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        2,
+        "no trigger was put on the stack"
+    );
+    settle(&mut s);
+    assert!(
+        s.game().state.permanents[recruit].is_none(),
+        "Unsummon returned it"
+    );
+    assert!(s.game().state.stack_objects.is_empty());
+}

@@ -4508,6 +4508,12 @@ pub enum AdditionalCost {
     /// the gift was promised"); the opponent gets it before the spell's other
     /// effects as it resolves.
     Gift(GiftKind),
+    /// Offspring (CR 702.175a): an optional mana cost paid as the spell is
+    /// cast. Unlike kicker it never marks the cast kicked; the permanent's own
+    /// "if its offspring cost was paid" enters trigger reads
+    /// `Condition::OffspringPaid`.
+    #[serde(serialize_with = "serialize_mana_bare")]
+    Offspring(PaymentCost),
 }
 
 /// An alternative cost of casting a spell (CR 118.9): paid rather than the
@@ -5486,6 +5492,7 @@ impl AdditionalCost {
             Self::Bargain => Some(6),
             Self::Gift(_) => Some(7),
             Self::Kicker(_) | Self::Entwine(_) | Self::Optional(_) => Some(8),
+            Self::Offspring(_) => Some(9),
             Self::Pay(_) | Self::Replicate(_) => None,
         }
     }
@@ -5503,6 +5510,7 @@ impl AdditionalCost {
             | Self::Kicker(cost)
             | Self::Entwine(cost)
             | Self::Optional(cost)
+            | Self::Offspring(cost)
             | Self::FlashSurcharge(cost) => cost.may_spend_mana(),
             Self::Replicate(cost) => spends(cost),
             Self::Bargain | Self::Gift(_) => false,
@@ -5519,7 +5527,9 @@ impl AdditionalCost {
             | Self::Optional(_)
             | Self::Bargain
             | Self::Gift(_) => true,
-            Self::FlashSurcharge(_) | Self::Pay(_) | Self::Replicate(_) => false,
+            Self::FlashSurcharge(_) | Self::Offspring(_) | Self::Pay(_) | Self::Replicate(_) => {
+                false
+            }
         }
     }
 
@@ -5537,7 +5547,9 @@ impl AdditionalCost {
             Self::Optional(_) => ("cast with its optional cost paid", "optional cost"),
             Self::Bargain => ("bargained", "bargain"),
             Self::Gift(_) => ("cast with its gift promised", "gift"),
-            Self::FlashSurcharge(_) | Self::Pay(_) | Self::Replicate(_) => return None,
+            Self::FlashSurcharge(_) | Self::Offspring(_) | Self::Pay(_) | Self::Replicate(_) => {
+                return None
+            }
         })
     }
 

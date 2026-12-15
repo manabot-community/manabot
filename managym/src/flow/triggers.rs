@@ -2398,6 +2398,13 @@ impl Game {
                     .into_iter()
                     .collect()
             }
+            // CR 115.1, 603.3d: the permanent whose targeting fired the trigger.
+            TriggerMember::Event if matches!(event, GameEvent::PermanentTargeted { .. }) => {
+                let GameEvent::PermanentTargeted { permanent, .. } = event else {
+                    return Vec::new();
+                };
+                self.permanent_object(*permanent).into_iter().collect()
+            }
             // CR 603.2, 707.10d: remember the cast occurrence, even if the
             // live spell is later redirected.
             TriggerMember::Event => {

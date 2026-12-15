@@ -324,6 +324,7 @@ impl CastChoices {
                     AdditionalCost::Kicker(cost)
                     | AdditionalCost::Entwine(cost)
                     | AdditionalCost::Optional(cost)
+                    | AdditionalCost::Offspring(cost)
                     | AdditionalCost::FlashSurcharge(cost),
                 ) => Some(cost),
                 _ => None,
