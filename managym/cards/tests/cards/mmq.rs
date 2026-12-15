@@ -596,3 +596,58 @@ fn snuff_out_needs_a_swamp_for_its_life_cost_and_destroys_a_nonblack_creature() 
         }
     }
 }
+
+/// Snuff Out cannot target a black creature, so with one opposing creature
+/// that is black it has no legal target and cannot be cast.
+#[test]
+fn snuff_out_cannot_target_a_black_creature() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::castable,
+    };
+
+    let mut s = five_color_unfunded_setup(&["Snuff Out", "Skithiryx, the Blight Dragon"]);
+    s.force_permanent_on_battlefield(1, "Skithiryx, the Blight Dragon");
+    s.force_permanent_on_battlefield(0, "Swamp");
+    let card = force_new_card_in_hand(&mut s, 0, "Snuff Out");
+    assert!(!castable(&mut s, card));
+}
+
+/// Snuff Out says the creature can't be regenerated: a regeneration shield
+/// does not save it.
+#[test]
+fn snuff_out_destroys_a_creature_that_has_a_regeneration_shield() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, until_end_of_turn},
+        play::{cast_card, choose},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{
+            card::ReplacementEffect,
+            effect::Modification,
+            game_object::Target,
+        },
+    };
+
+    let mut s = five_color_unfunded_setup(&["Snuff Out", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::Replacement(Box::new(ReplacementEffect::Regenerate)),
+    );
+    s.force_permanent_on_battlefield(0, "Swamp");
+    let card = force_new_card_in_hand(&mut s, 0, "Snuff Out");
+    cast_card(&mut s, card);
+    if s.action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::PayCost { .. }))
+    {
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    }
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+}
