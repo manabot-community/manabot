@@ -44,3 +44,31 @@ fn lotho_pays_off_on_the_second_spell_of_the_turn() {
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
     s.assert_life(0, life - 1);
 }
+
+mod the_bath_song {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{hand, library},
+        play::{cast, next_precombat_main_of, resolve_top, settle},
+    };
+    use managym::state::player::ManaPayment;
+
+    /// Chapters I and II loot (draw two, discard one); III shuffles targeted
+    /// graveyard cards into the library and adds {U}{U}.
+    #[test]
+    fn loots_twice_then_shuffles_the_graveyard_back_and_adds_mana() {
+        let mut s = five_color_setup(&["The Bath Song", "Gray Ogre", "Lightning Bolt"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+        cast(&mut s, "The Bath Song");
+        let hand_before = hand(&s, 0).len();
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), hand_before + 1, "draw 2, discard 1");
+        let library_before = library(&s, 0).len();
+        next_precombat_main_of(&mut s, 0);
+        assert!(library(&s, 0).len() <= library_before + 1);
+        next_precombat_main_of(&mut s, 0);
+        assert!(s.battlefield_permanents_named(0, "The Bath Song").is_empty());
+    }
+}

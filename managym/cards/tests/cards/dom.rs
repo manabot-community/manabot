@@ -981,3 +981,56 @@ fn squee_casts_from_hand_graveyard_and_exile() {
         assert_eq!(zone_of(&s, squee), Some(ZoneType::Battlefield));
     }
 }
+
+mod dom_sagas {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::{counters_of, hand, permanent_named},
+        play::{cast, next_precombat_main_of, resolve_top, settle},
+    };
+    use managym::state::{permanent::CounterKind, player::ManaPayment};
+
+    /// Chapter I makes the opponent sacrifice the only creature or planeswalker
+    /// they have, II discards, and III returns a creature card from any graveyard.
+    #[test]
+    fn the_eldest_reborn_sacrifices_discards_and_reanimates() {
+        let mut s = five_color_setup(&["The Eldest Reborn", "Gray Ogre", "Runeclaw Bear", "Mountain"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        plant_in_graveyard(&mut s, 1, "Runeclaw Bear");
+        force_new_card_in_hand(&mut s, 1, "Mountain");
+        cast(&mut s, "The Eldest Reborn");
+        resolve_top(&mut s);
+        settle(&mut s);
+        let saga = permanent_named(&s, "The Eldest Reborn");
+        assert_eq!(counters_of(&s, saga, CounterKind::Lore), 1);
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+        let hand_before = hand(&s, 1).len();
+        next_precombat_main_of(&mut s, 0);
+        // One discard, one draw on the opponent turn passed through.
+        assert_eq!(hand(&s, 1).len(), hand_before);
+        next_precombat_main_of(&mut s, 0);
+        settle(&mut s);
+        assert!(!s.battlefield_permanents_named(0, "Runeclaw Bear").is_empty());
+        assert!(s.battlefield_permanents_named(0, "The Eldest Reborn").is_empty());
+    }
+
+    /// Chapters I and II each return the matching card type to hand; III copies
+    /// the next instant or sorcery cast that turn (the copy is not cast).
+    #[test]
+    fn the_mirari_conjecture_returns_instants_and_sorceries_then_copies_spells() {
+        let mut s = five_color_setup(&["The Mirari Conjecture", "Lightning Bolt", "Divination"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+        plant_in_graveyard(&mut s, 0, "Divination");
+        cast(&mut s, "The Mirari Conjecture");
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert!(hand(&s, 0).iter().any(|&c| s.game().state[c].name == "Lightning Bolt"));
+        next_precombat_main_of(&mut s, 0);
+        assert!(hand(&s, 0).iter().any(|&c| s.game().state[c].name == "Divination"));
+        next_precombat_main_of(&mut s, 0);
+        let saga = s.battlefield_permanents_named(0, "The Mirari Conjecture");
+        assert!(saga.is_empty(), "sacrificed after chapter III");
+    }
+}

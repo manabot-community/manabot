@@ -1096,3 +1096,24 @@ fn goldspan_dragon_triggers_once_for_a_spell_targeting_it_twice() {
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
 }
+
+mod showdown_of_the_skalds {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::library,
+        play::{cast, resolve_top, settle},
+    };
+    use managym::state::player::ManaPayment;
+
+    /// Chapter I exiles the top four cards of the library for you to play.
+    #[test]
+    fn chapter_one_exiles_four_cards_from_the_library() {
+        let mut s = five_color_setup(&["Showdown of the Skalds", "Gray Ogre"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        cast(&mut s, "Showdown of the Skalds");
+        let library_before = library(&s, 0).len();
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(library(&s, 0).len(), library_before - 4);
+    }
+}
