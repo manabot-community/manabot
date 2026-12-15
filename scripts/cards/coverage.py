@@ -36,22 +36,7 @@ LIMITED_SCOPES = {
 # these sets. In-progress sets report that status as
 # informational unless explicitly claimed with --close <set>.
 CLOSED_LIMITED_SETS = frozenset(
-    {
-        "dft",
-        "ecl",
-        "eoe",
-        "fdn",
-        "fin",
-        "fra",
-        "hob",
-        "msh",
-        "sos",
-        "spm",
-        "tdm",
-        "tla",
-        "tmt",
-        "vow",
-    }
+    {"dft", "ecl", "eoe", "fdn", "fin", "fra", "hob", "msh", "sos", "spm", "tdm", "tla", "tmt", "vow"}
 )
 
 
@@ -198,9 +183,7 @@ def untested_cards(
             continue
         hints = ", ".join(f"{other}.rs" for other in sorted(named_in))
         hint = f" (also named in {hints})" if hints else ""
-        problems[key] = (
-            f"admitted_untested: {key} ({name}) — no literal in {code}.rs{hint}"
-        )
+        problems[key] = f"{key} ({name}) — no literal in {code}.rs{hint}"
     return problems
 
 
@@ -511,19 +494,16 @@ def print_batch(
                 continue
             eligible += 1
             if key in untested:
-                detail = untested[key].removeprefix("admitted_untested: ")
-                failures.add(f"batch_untested: {label} — {detail}")
+                failures.add(f"batch_untested: {label} — {untested[key]}")
                 continue
             ready += 1
         expected = len(cards) - skipped
         if ready < expected:
             failures.add(f"batch_incomplete: {label} — {ready}/{expected} ready")
-        rows.append((label, len(cards), printed, eligible, ready, ready, skipped))
+        rows.append((label, len(cards), printed, eligible, ready, skipped))
 
     title(f"Batch ({path})")
-    table(
-        ("Slice", "Assigned", "Printed", "Eligible", "Tested", "Ready", "Blocked"), rows
-    )
+    table(("Slice", "Assigned", "Printed", "Eligible", "Ready", "Blocked"), rows)
     if blocked:
         print("\nBlocked:", *blocked, sep="\n")
     return failures
@@ -618,7 +598,7 @@ def report(
     problems.update(review_problems(coverage, selected_ids, selected, tasks))
     member_keys = {admitted[oid]["key"] for oid in selected_ids & admitted.keys()}
     failures = {
-        problem
+        f"admitted_untested: {problem}"
         for key, problem in untested.items()
         if not selected or key in member_keys or key.partition(".")[0] in selected
     }
