@@ -2249,10 +2249,23 @@ impl Observation {
                 .collect();
             (projected_activations(characteristics).collect(), used)
         };
-        let (remaining_activations, granted_mana_activations) = if characteristics.abilities_lost {
-            (activations, Vec::new())
+        let descriptions = if activations.is_empty() {
+            Vec::new()
         } else {
-            (Vec::new(), activations)
+            activations
+                .iter()
+                .map(activated_ability_description)
+                .collect()
+        };
+        let (
+            remaining_activations,
+            remaining_activated_abilities,
+            granted_mana_activations,
+            granted_mana_abilities,
+        ) = if characteristics.abilities_lost {
+            (activations, descriptions, Vec::new(), Vec::new())
+        } else {
+            (Vec::new(), Vec::new(), activations, descriptions)
         };
         let changed_colors = Color::bits(&characteristics.colors) != object.color_bits();
         let show_colors = changed_colors
@@ -2261,18 +2274,21 @@ impl Observation {
                 object.mana_cost.as_ref(),
             );
         let mut exile_if_dies_this_turn = false;
-        let effects = if game.state.effects.is_empty() {
-            Vec::new()
-        } else {
-            game.state
-                .effects
-                .on(permanent.object)
-                .map(|effect| {
-                    exile_if_dies_this_turn |= Game::exiles_instead_of_dying(effect);
-                    ContinuousEffectData::observed(game, effect)
-                })
-                .collect()
-        };
+        let mut effects = Vec::new();
+        for effect in game.state.effects.on(permanent.object) {
+            exile_if_dies_this_turn |= Game::exiles_instead_of_dying(effect);
+            effects.push(ContinuousEffectData::observed(game, effect));
+        }
+        // Ally is a creature type, Lesson is a spell type.
+        let mut is_ally = characteristics.has_all_creature_types();
+        let mut is_lesson = false;
+        for subtype in &characteristics.subtypes {
+            match subtype.as_str() {
+                "Ally" => is_ally = true,
+                "Lesson" => is_lesson = true,
+                _ => {}
+            }
+        }
         let mut hexproof_from = Vec::new();
         let mut cant_be_targeted_by = Vec::new();
         let mut protection_from = Vec::new();
@@ -2380,11 +2396,15 @@ impl Observation {
             exhausted_abilities,
             power_up_activations,
             phased_out: permanent.phased_out,
-            designations: permanent
-                .designations
-                .iter()
-                .map(|d| d.name().to_string())
-                .collect(),
+            designations: if permanent.designations.bits() == 0 {
+                Vec::new()
+            } else {
+                permanent
+                    .designations
+                    .iter()
+                    .map(|d| d.name().to_string())
+                    .collect()
+            },
             class_level: permanent.class_level,
             chosen_modes: permanent.chosen_mode_indices().collect(),
             loyalty_activated_this_turn: permanent.loyalty_activated_this_turn,
@@ -2401,11 +2421,7 @@ impl Observation {
                     .count() as i32
             },
             granted_firebending: i32::from(characteristics.firebending),
-            temp_subtypes: characteristics
-                .added_subtypes
-                .iter()
-                .map(|subtype| subtype.to_string())
-                .collect(),
+            temp_subtypes: characteristics.added_subtypes.clone(),
             cant_be_blocked_this_turn,
             is_animated: characteristics.is_animated,
             has_exile_link: game.state.exile_links.iter().any(|link| {
@@ -2465,15 +2481,9 @@ impl Observation {
             protection_from,
             landwalk,
             abilities_lost: characteristics.abilities_lost,
-            remaining_activated_abilities: remaining_activations
-                .iter()
-                .map(activated_ability_description)
-                .collect(),
+            remaining_activated_abilities,
             remaining_activations,
-            granted_mana_abilities: granted_mana_activations
-                .iter()
-                .map(activated_ability_description)
-                .collect(),
+            granted_mana_abilities,
             granted_mana_activations,
             face_down,
             dealt_damage_this_turn: permanent.history.taken_this_turn(),
@@ -2568,8 +2578,8 @@ impl Observation {
                 toughness: characteristics.toughness,
                 printed_loyalty: object.loyalty,
                 is_legendary: characteristics.is_legendary,
-                is_ally: characteristics.has_subtype("Ally"),
-                is_lesson: characteristics.has_subtype("Lesson"),
+                is_ally,
+                is_lesson,
                 ward_cost: ward_value(characteristics.ward.as_ref()),
                 ward_life: ward_life(characteristics.ward.as_ref()),
                 ward_program: ward_program(characteristics.ward.as_ref()),
