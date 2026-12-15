@@ -4,19 +4,16 @@ use managym::{
         heuristic::Heuristic,
         GameSnapshot,
     },
-    crucible::{
-        BasicLand::*, CrucibleFight, CrucibleFightResult, CrucibleSeatBuild, CrucibleUpgrade,
-        UpgradeKind,
-    },
+    pitfight::{self, BasicLand::*, UpgradeKind},
     state::{game_object::PlayerId, zone::ZoneType},
     Env, Game, PlayerConfig,
 };
 
-fn fight() -> CrucibleFight {
-    CrucibleFight {
+fn fight() -> pitfight::Fight {
+    pitfight::Fight {
         stage: 3,
         builds: [
-            CrucibleSeatBuild {
+            pitfight::SeatBuild {
                 hand: ["Bonecrusher Giant", "Lightning Bolt", "Boros Charm"]
                     .map(String::from)
                     .into(),
@@ -26,7 +23,7 @@ fn fight() -> CrucibleFight {
                 poison: 3,
                 upgrades: vec![],
             },
-            CrucibleSeatBuild {
+            pitfight::SeatBuild {
                 hand: ["Mantis Rider", "Voice of Victory", "Mother of Runes"]
                     .map(String::from)
                     .into(),
@@ -43,7 +40,7 @@ fn fight() -> CrucibleFight {
 #[test]
 fn pinned_oracle_ids_and_printed_names_resolve_to_the_same_250_cards() {
     let pinned = include_str!("../../.lf/wave/coverage/targets/crucible.tsv");
-    assert_eq!(pinned, include_str!("../src/crucible/pool.tsv"));
+    assert_eq!(pinned, include_str!("../src/pitfight/pool.tsv"));
     let mut fight = fight();
     let (ids, names): (Vec<_>, Vec<_>) = pinned
         .lines()
@@ -66,10 +63,29 @@ fn pinned_oracle_ids_and_printed_names_resolve_to_the_same_250_cards() {
 
 #[test]
 fn rejects_invalid_builds_before_dealing() {
-    for bad in ["Bonecrusher Giant // Stomp", "Black Lotus", ""] {
+    let mut f = fight();
+    f.stage = 2;
+    assert_eq!(
+        f.setup().unwrap_err().to_string(),
+        "Pitfight stage must be 3 through 7"
+    );
+
+    let mut f = fight();
+    f.builds[0]
+        .sideboard
+        .push("Bonecrusher Giant // Stomp".into());
+    assert_eq!(
+        f.setup().unwrap_err().to_string(),
+        "duplicate card for seat 0: Bonecrusher Giant"
+    );
+
+    for bad in ["Black Lotus", ""] {
         let mut f = fight();
         f.builds[0].sideboard.push(bad.into());
-        assert!(f.setup().is_err(), "{bad}");
+        assert_eq!(
+            f.setup().unwrap_err().to_string(),
+            format!("unknown Pitfight card: {bad}")
+        );
     }
     let mut f = fight();
     f.stage = 4;
@@ -85,7 +101,7 @@ fn fixed_deal_is_private_and_replays_through_empty_draws() {
     let game = Game::new(f.setup().unwrap(), 7, true);
     assert_eq!(game.maximum_hand_size(PlayerId(0)), Some(3));
     let mut env = start(&f);
-    assert!(CrucibleFightResult::read(&env).is_none());
+    assert!(pitfight::FightResult::read(&env).is_none());
     for (seat, build) in f.builds.iter().enumerate() {
         let board = env.observation_for_player(seat).unwrap();
         assert!(board.decklists_closed);
@@ -109,13 +125,13 @@ fn fixed_deal_is_private_and_replays_through_empty_draws() {
         }
     }
     play(&mut env);
-    let result = CrucibleFightResult::read(&env).unwrap();
+    let result = pitfight::FightResult::read(&env).unwrap();
     assert_eq!(result.final_poison, [3, 0]);
     assert!(result.loss_reasons.contains(&Some("life_total")));
     replay(&env);
 }
 
-fn start(fight: &CrucibleFight) -> Env {
+fn start(fight: &pitfight::Fight) -> Env {
     let mut env = Env::new(7, true, false);
     env.reset(fight.setup().unwrap()).unwrap();
     env
@@ -157,7 +173,7 @@ fn ordinary_game_keeps_mulligans_and_loses_on_empty_draw() {
     env.step(0).unwrap();
     play(&mut env);
     assert_eq!(env.winner_index(), Some(0));
-    assert!(CrucibleFightResult::read(&env).is_none());
+    assert!(pitfight::FightResult::read(&env).is_none());
     let json = env.snapshot().unwrap().to_replay_json().unwrap();
     assert!(!json.contains("\"format\""));
     assert_eq!(
@@ -338,8 +354,8 @@ fn draws_the_actual_card_returned_to_an_empty_library() {
     assert!(before.iter().all(|card| after.contains(card)));
 }
 
-fn agenda(kind: UpgradeKind, name: &str) -> CrucibleUpgrade {
-    CrucibleUpgrade {
+fn agenda(kind: UpgradeKind, name: &str) -> pitfight::Upgrade {
+    pitfight::Upgrade {
         kind,
         chosen_name: name.into(),
         revealed: false,
@@ -410,7 +426,7 @@ fn agendas_enable_and_modify_only_the_named_creature() {
         agenda(UnexpectedPotential, name),
         agenda(ImmediateAction, name),
         agenda(MuzziosPreparations, name),
-        CrucibleUpgrade {
+        pitfight::Upgrade {
             revealed: true,
             ..agenda(MuzziosPreparations, "Carnage Tyrant")
         },
@@ -475,10 +491,10 @@ fn agendas_enable_and_modify_only_the_named_creature() {
 
 #[test]
 fn carryover_reports_only_public_upgrades_after_replay() {
-    use managym::{agent::RestoreOptions, crucible::RevealedUpgrade};
+    use managym::agent::RestoreOptions;
     use UpgradeKind::*;
     let mut f = fight();
-    let carried = CrucibleUpgrade {
+    let carried = pitfight::Upgrade {
         revealed: true,
         ..agenda(MuzziosPreparations, "Mantis Rider")
     };
@@ -492,22 +508,22 @@ fn carryover_reports_only_public_upgrades_after_replay() {
         o.label.contains("Immediate Action (Bonecrusher Giant)")
     });
     play(&mut env);
-    let result = CrucibleFightResult::read(&env).unwrap();
+    let result = pitfight::FightResult::read(&env).unwrap();
     assert_eq!(
         result.revealed_upgrades,
         [
-            vec![RevealedUpgrade {
+            vec![pitfight::RevealedUpgrade {
                 kind: ImmediateAction,
                 chosen_name: "Bonecrusher Giant".into()
             }],
-            vec![RevealedUpgrade {
+            vec![pitfight::RevealedUpgrade {
                 kind: MuzziosPreparations,
                 chosen_name: "Mantis Rider".into()
             }],
         ]
     );
     let restored = replay(&env).restore(RestoreOptions::exact(None)).unwrap();
-    assert_eq!(CrucibleFightResult::read(&restored), Some(result));
+    assert_eq!(pitfight::FightResult::read(&restored), Some(result));
 }
 
 #[test]
@@ -554,7 +570,7 @@ fn carryover_poison_controls_bring_the_ending_payment() {
                 env.observation_for_player(0).unwrap().turn.turn_number,
                 turn + 4
             );
-            assert_eq!(CrucibleFightResult::read(&env), None);
+            assert_eq!(pitfight::FightResult::read(&env), None);
             replay(&env);
         }
         let board = env.observation_for_player(0).unwrap();

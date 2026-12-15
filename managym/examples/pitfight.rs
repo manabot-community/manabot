@@ -1,26 +1,29 @@
 use managym::{
     agent::{heuristic::Heuristic, GameSnapshot, RestoreOptions},
-    crucible::{
-        BasicLand::*, CrucibleFight, CrucibleFightResult, CrucibleSeatBuild, CrucibleUpgrade,
-        UpgradeKind,
-    },
+    pitfight::{self, BasicLand::*, UpgradeKind},
     state::zone::ZoneType,
     Env,
 };
+
+const USAGE: &str = "usage: pitfight [--scenario carryover]";
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let carry = match args.as_slice() {
         [] => false,
         [arg, name] if arg == "--scenario" && name == "carryover" => true,
-        _ => return Err("usage: crucible_fight [--scenario carryover]".into()),
+        [arg] if arg == "--help" || arg == "-h" => {
+            println!("Play a headless 1v1 Pitfight and verify its replay.\n{USAGE}");
+            return Ok(());
+        }
+        _ => return Err(USAGE.into()),
     };
     run(carry)
 }
 
 fn run(carry: bool) -> Result<(), Box<dyn std::error::Error>> {
     let mut builds = [
-        CrucibleSeatBuild {
+        pitfight::SeatBuild {
             hand: [
                 "Bonecrusher Giant",
                 "Lightning Bolt",
@@ -34,7 +37,7 @@ fn run(carry: bool) -> Result<(), Box<dyn std::error::Error>> {
             poison: 0,
             upgrades: vec![],
         },
-        CrucibleSeatBuild {
+        pitfight::SeatBuild {
             hand: ["Mantis Rider", "Mother of Runes", "Voice of Victory"]
                 .map(String::from)
                 .into(),
@@ -47,14 +50,14 @@ fn run(carry: bool) -> Result<(), Box<dyn std::error::Error>> {
     ];
     if carry {
         builds[0].hand.push("Goldspan Dragon".into());
-        builds[0].upgrades.push(CrucibleUpgrade {
+        builds[0].upgrades.push(pitfight::Upgrade {
             kind: UpgradeKind::MuzziosPreparations,
             chosen_name: "Goldspan Dragon".into(),
             revealed: true,
         });
         builds[0].poison = 3;
         builds[0].treasures = 2;
-        builds[1] = CrucibleSeatBuild {
+        builds[1] = pitfight::SeatBuild {
             hand: [
                 "Great Sable Stag",
                 "Kitchen Finks",
@@ -66,7 +69,7 @@ fn run(carry: bool) -> Result<(), Box<dyn std::error::Error>> {
             basics: [Forest; 3],
             sideboard: vec!["Living Wish".into()],
             poison: 1,
-            upgrades: vec![CrucibleUpgrade {
+            upgrades: vec![pitfight::Upgrade {
                 kind: UpgradeKind::ImmediateAction,
                 chosen_name: "Great Sable Stag".into(),
                 revealed: false,
@@ -74,14 +77,14 @@ fn run(carry: bool) -> Result<(), Box<dyn std::error::Error>> {
             treasures: 1,
         };
     }
-    let fight = CrucibleFight {
+    let fight = pitfight::Fight {
         stage: if carry { 4 } else { 3 },
         builds,
     };
     let mut env = Env::new(7, true, false);
     env.reset(fight.setup()?)?;
     println!(
-        "scenario: {} (stage={})",
+        "pitfight: {} (stage={})",
         if carry { "carryover" } else { "round1" },
         fight.stage
     );
@@ -105,7 +108,7 @@ fn run(carry: bool) -> Result<(), Box<dyn std::error::Error>> {
         let index = bots[seat].select_action(&env.decision_view(seat)?, None)?;
         env.step(index as i64)?;
     }
-    let Some(result) = CrucibleFightResult::read(&env) else {
+    let Some(result) = pitfight::FightResult::read(&env) else {
         let view = env.decision_view(0)?;
         let board = &view.board;
         let permanents = [&board.agent_permanents, &board.opponent_permanents].map(|side| {
@@ -125,7 +128,10 @@ fn run(carry: bool) -> Result<(), Box<dyn std::error::Error>> {
     let replay = GameSnapshot::from_replay_json(&json)?;
     assert_eq!(replay.state_digest(), env.state_digest()?);
     let restored = replay.restore(RestoreOptions::exact(None))?;
-    assert_eq!(CrucibleFightResult::read(&restored).as_ref(), Some(&result));
+    assert_eq!(
+        pitfight::FightResult::read(&restored).as_ref(),
+        Some(&result)
+    );
     println!(
         "terminal: {:?}\nloss_reasons: {:?}\nsurviving_treasures: {:?}\nfinal_poison: {:?}",
         result.outcome, result.loss_reasons, result.surviving_treasures, result.final_poison
