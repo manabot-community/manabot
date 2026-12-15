@@ -98,7 +98,7 @@
   import Strip from './Strip.svelte';
   import type { DecisionMark } from '$lib/analysis';
   import { decidesBy, shortName } from '$lib/opponent-name';
-  import { CARD_RATIO, fieldItems, footprint, handFan, handStrip, inspectableCards, NO_VISIBLE_ZONE_CARDS, openZoneCards, pileShapes, NO_RIBBON_OVERRIDES, possessive, ribbonIsOut, splitHalf, toggleRibbon, boardView, type HalfSplit, type HandItem, type PermanentItem, type PlacedOffer, type RibbonOverrides, type RowLimits, type SideView, type StackItem, type TrayItem, type ListedZone, type ZoneSelection } from './view';
+  import { CARD_RATIO, fieldItems, footprint, handFan, handStrip, inspectableCards, NO_VISIBLE_ZONE_CARDS, openZoneCards, outsideCards, pileShapes, NO_RIBBON_OVERRIDES, possessive, ribbonIsOut, splitHalf, toggleRibbon, boardView, type HalfSplit, type HandItem, type PermanentItem, type PlacedOffer, type RibbonOverrides, type RowLimits, type SideView, type StackItem, type TrayItem, type ListedZone, type ZoneSelection } from './view';
 
   interface Props {
     frame: ExperienceFrame;
@@ -1183,7 +1183,7 @@
   const arrangeShown = $derived(arrangeGroup !== null && activeArrangeDraft !== null && !finished && activeCursor === null);
   // What the tray or grouped panel on screen offers beyond the drawn board; a board with no panel offers nothing.
   const offered = $derived(offeredCards(
-    trayShown ? view.tray : [],
+    outsideCards(board, trayShown),
     arrangeShown && arrangeGroup ? arrangeGroup.items : partitionShown && partitionGroup ? partitionGroup.items : [],
   ));
   const permanents = $derived(new Map([...boardProjection.agent.battlefield, ...boardProjection.opponent.battlefield].map(permanent => [permanent.id, permanent])));

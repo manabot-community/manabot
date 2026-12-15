@@ -4,7 +4,9 @@
  * `boardView(frame)` is the one place that decides where each legal offer
  * appears: on the card or player it acts on (an anchor), as a button beside
  * the prompt, or in the tray for subjects the board does not draw (Lessons
- * outside the game, cards in hidden or collapsed zones). Both players' hands
+ * outside the game, cards in hidden or collapsed zones). A declared
+ * companion outside the game is drawn beside its player's plate, and taking
+ * it (CR 702.139a) acts on that card. Both players' hands
  * are drawn, so a top-seat chooser's offers sit on its own hand cards. Every offer is also a
  * row of the full list, in authority order, so nothing strategic is reachable
  * only by the board. The view chooses nothing: a commit is always one offer.
@@ -33,6 +35,8 @@ export type Anchor =
   | { kind: 'object'; id: number }
   | { kind: 'stack'; id: number }
   | { kind: 'player'; index: number }
+  /** A declared companion outside the game, by its sideboard candidate id. */
+  | { kind: 'companion'; id: number }
   | { kind: 'button' }
   | { kind: 'tray'; id: number | null };
 
@@ -73,6 +77,23 @@ export interface SideView {
   hand: HandItem[];
   /** Hand cards this viewer cannot see: drawn as backs. */
   hiddenHand: number;
+  /** The companion this player declared (CR 103.2b); null when none is. */
+  companion: CompanionItem | null;
+}
+
+/**
+ * A declared companion: the declaration is a permanent public fact; the card
+ * is drawn only while it is outside the game (CR 400.11), never followed into
+ * a zone once it has left.
+ */
+export interface CompanionItem {
+  name: string;
+  /** Still outside the game, so it can be put into hand. */
+  available: boolean;
+  /** The outside card, while the frame shows it; the offered copy first. */
+  candidate: SideboardCard | null;
+  /** Putting it into hand, when the engine offers that. */
+  offers: PlacedOffer[];
 }
 
 export interface HandItem {
@@ -144,13 +165,30 @@ function visibleHand(player: PlayerState, players: PlayerState[]): CardState[] {
   return [...hand.values()];
 }
 
-function anchorOf(offer: InteractionOffer, frame: ExperienceFrame, drawn: Set<number>): Anchor {
+/** The outside cards that are declared companions still outside the game, by owner. */
+function outsideCompanions(seats: readonly PlayerState[]): Map<number, SideboardCard[]> {
+  const outside = new Map<number, SideboardCard>();
+  for (const entry of seats.flatMap(player => player.sideboard ?? [])) outside.set(entry.candidate_id, entry);
+  return new Map(seats.map(player => {
+    const declared = player.companion;
+    return [player.id, declared?.available
+      ? [...outside.values()].filter(entry => entry.owner_id === player.id && entry.registry_key === declared.definition_id)
+      : []];
+  }));
+}
+
+function anchorOf(offer: InteractionOffer, frame: ExperienceFrame, drawn: Set<number>, companions: ReadonlySet<number>): Anchor {
   // A damage amount applies to both combatants, so it belongs beside the prompt.
   if (frame.projection.decision_context?.stage === 'assign_combat_damage'
     || PRIMARY_VERBS.has(offer.verb) || DECLINE_TYPES.has(offer.action_type)) return { kind: 'button' };
   // Click the attacker to attack or block it. Other declarations stay beside the prompt.
   if (COMBAT_VERBS.has(offer.verb) && !offer.subjects?.some(subject => subject.role === 'target' || subject.role === 'source')) {
     return { kind: 'button' };
+  }
+  // Putting a companion into hand is a special action at priority (CR 116.2g); other choices of it stay in the tray.
+  if (offer.action_type === 'PRIORITY_ACTIVATE_ABILITY') {
+    const id = [...(offer.subjects ?? []).map(subject => subject.object.display_id), ...offer.focus].find(id => companions.has(id));
+    if (id !== undefined) return { kind: 'companion', id };
   }
   const players = [frame.projection.agent, frame.projection.opponent];
   const subjects = [...(offer.subjects ?? [])]
@@ -307,6 +345,7 @@ function attachedItems(players: readonly PlayerState[], names: PlayerNames, agen
 function side(
   player: PlayerState, hand: CardState[], onStack: ReadonlySet<number | undefined>,
   items: ReadonlyMap<number, PermanentItem>, playerIds: ReadonlySet<number>, offersAt: (anchor: Anchor) => PlacedOffer[],
+  companion: CompanionItem | null,
 ): SideView {
   const hosts = player.battlefield.map(permanent => items.get(permanent.id)!).filter(item => {
     const hostId = item.permanent.attached_to;
@@ -325,7 +364,23 @@ function side(
     hand: hand.filter(card => !onStack.has(card.id))
       .map(card => ({ card, offers: offersAt({ kind: 'object', id: card.id }) })),
     hiddenHand: Math.max(0, (player.zone_counts.HAND ?? player.hand.length + (player.hand_hidden_count ?? 0)) - hand.length),
+    companion,
   };
+}
+
+/** A declared companion, named from the frame, with the copy an offer takes when one does. */
+function companionItem(
+  player: PlayerState, outside: readonly SideboardCard[], names: Record<string, string> | undefined,
+  offersAt: (anchor: Anchor) => PlacedOffer[],
+): CompanionItem | null {
+  const declared = player.companion;
+  if (!declared) return null;
+  // Copies of one definition print identically; an offer binds the copy it names.
+  let offers: PlacedOffer[] = [];
+  const candidate = outside.find(entry => (offers = offersAt({ kind: 'companion', id: entry.candidate_id })).length)
+    ?? outside[0] ?? null;
+  const name = names?.[declared.definition_id] ?? candidate?.name;
+  return name ? { name, available: declared.available, candidate, offers } : null;
 }
 
 /**
@@ -563,11 +618,13 @@ export function boardView(frame: ExperienceFrame, players: PlayerNames): BoardVi
   const { agent, opponent } = frame.projection;
   const seats = [agent, opponent];
   const [yourHand, theirHand] = seats.map(player => visibleHand(player, seats));
+  const outside = outsideCompanions(seats);
+  const companions = new Set([...outside.values()].flat().map(entry => entry.candidate_id));
   const drawn = new Set([
     ...yourHand, ...theirHand, ...agent.stack, ...opponent.stack, ...agent.battlefield, ...opponent.battlefield,
   ].map(card => card.id));
   const list: PlacedOffer[] = frame.offers.map((offer, index) =>
-    ({ offer: namedOffer(offer, frame, players), number: index + 1, anchor: anchorOf(offer, frame, drawn) }));
+    ({ offer: namedOffer(offer, frame, players), number: index + 1, anchor: anchorOf(offer, frame, drawn, companions) }));
   const at = new Map<string, PlacedOffer[]>();
   const anchorKey = (anchor: Anchor): string =>
     anchor.kind === 'player' ? `player:${anchor.index}` : 'id' in anchor ? `${anchor.kind}:${anchor.id}` : anchor.kind;
@@ -610,8 +667,11 @@ export function boardView(frame: ExperienceFrame, players: PlayerNames): BoardVi
   const stack = stackItems(frame, players, offersAt);
   const onStack = new Set(stack.map(item => item.card?.id));
   const playerIds = new Set([agent.id, opponent.id]);
-  const you = side(agent, yourHand, onStack, items, playerIds, offersAt);
-  const them = side(opponent, theirHand, onStack, items, playerIds, offersAt);
+  const names = frame.projection.definition_names;
+  const you = side(agent, yourHand, onStack, items, playerIds, offersAt,
+    companionItem(agent, outside.get(agent.id)!, names, offersAt));
+  const them = side(opponent, theirHand, onStack, items, playerIds, offersAt,
+    companionItem(opponent, outside.get(opponent.id)!, names, offersAt));
   alignCombatRows(you, them);
 
   const buttons = offersAt({ kind: 'button' });
@@ -635,6 +695,14 @@ export function fieldItems(side: SideView): PermanentItem[] {
   return [...side.creatures, ...side.support].flatMap(pile => pile.items.flatMap(item => [item, ...item.attached]));
 }
 
+/** The outside cards a board presents: declared companions beside their plates, and the tray's candidates while it is shown. */
+export function outsideCards(view: BoardView, trayShown: boolean): SideboardCard[] {
+  return [
+    ...[view.you, view.opponent].flatMap(side => side.companion?.candidate ? [side.companion.candidate] : []),
+    ...(trayShown ? view.tray.flatMap(item => item.candidate ? [item.candidate] : []) : []),
+  ];
+}
+
 /** Every place an offer is drawn, for the invariant that each appears somewhere. */
 export function offerPlacements(view: BoardView): Map<number, number> {
   const counts = new Map<number, number>();
@@ -643,6 +711,7 @@ export function offerPlacements(view: BoardView): Map<number, number> {
     s.offers.forEach(count);
     fieldItems(s).forEach(item => item.offers.forEach(count));
     s.hand.forEach(item => item.offers.forEach(count));
+    s.companion?.offers.forEach(count);
   }
   view.stack.forEach(item => item.offers.forEach(count));
   view.buttons.forEach(count);
