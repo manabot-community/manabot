@@ -327,6 +327,16 @@ impl Game {
         self.has_restriction(permanent_id, Restriction::CantBeBlocked)
     }
 
+    pub(crate) fn blocking_restriction(&self) -> impl Fn(PermanentId) -> bool + '_ {
+        let kind = Restriction::CantBeBlocked;
+        let board = self.may_have_restriction(kind).then(|| self.layer_board());
+        move |id| {
+            board
+                .as_ref()
+                .is_some_and(|board| self.has_restriction_on(board, id, kind))
+        }
+    }
+
     /// Whether `restriction`, held by `holder`, keeps `blocker_id` from
     /// blocking `attacker_id` (CR 509.1b).
     pub(super) fn restriction_forbids_block(
@@ -403,15 +413,19 @@ impl Game {
     /// "If it would die this turn, exile it instead."
     pub fn exiled_if_it_would_die(&self, permanent_id: PermanentId) -> bool {
         self.state.effects.has_replacement()
-            && self.effects_on(permanent_id).any(|record| {
-                matches!(&record.modification, Modification::Replacement(effect)
-                if matches!(effect.as_ref(), ReplacementEffect::ExileInstead
-                    | ReplacementEffect::GraveyardInstead {
-                        what: GraveyardMover::This | GraveyardMover::ThisPermanent,
-                        to: ReplacementZone::Exile,
-                        counter: None,
-                    }))
-            })
+            && self
+                .effects_on(permanent_id)
+                .any(Self::exiles_instead_of_dying)
+    }
+
+    pub(crate) fn exiles_instead_of_dying(record: &ContinuousEffect) -> bool {
+        matches!(&record.modification, Modification::Replacement(effect)
+        if matches!(effect.as_ref(), ReplacementEffect::ExileInstead
+            | ReplacementEffect::GraveyardInstead {
+                what: GraveyardMover::This | GraveyardMover::ThisPermanent,
+                to: ReplacementZone::Exile,
+                counter: None,
+            }))
     }
 
     /// Whether `player` keeps unspent mana of `color` as steps and phases end.

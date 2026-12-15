@@ -56,14 +56,24 @@
     "statics": [
       {
         "static": "Continuous",
-        "scope": {"Matching": {"whose": {"controlled_by": "You"}, "predicate": {"max_power": 2}}},
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"card_type": "Creature", "max_power": 2}
+          }
+        },
         "modifications": [
           {"GrantStatic": {"BlockRestriction": {"CantBeBlockedBy": {"min_power": 3}}}}
         ]
       },
       {
         "static": "TriggersAdditionalTime",
-        "scope": {"Matching": {"whose": {"controlled_by": "You"}, "predicate": {"max_power": 2}}}
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"card_type": "Creature", "max_power": 2}
+          }
+        }
       }
     ],
     "text_box": "Creatures you control with power 2 or less can't be blocked by creatures with power 3 or greater.\nIf a triggered ability of a creature you control with power 2 or less triggers, that ability triggers an additional time."
