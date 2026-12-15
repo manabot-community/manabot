@@ -1,1 +1,2 @@
 {"id":"50c33f18-0a5c-4e46-ab0d-6e450915594f","set":"exo","layout":"normal","name":"Culling the Weak","type_line":"Instant","mana_cost":"{B}","colors":["B"],"oracle_text":"As an additional cost to cast this spell, sacrifice a creature.\nAdd {B}{B}{B}{B}.","keywords":[]}
+{"id":"a7a8b6b8-b95f-4014-b17a-a6d44d965995","set":"exo","layout":"normal","name":"City of Traitors","type_line":"Land","mana_cost":"","colors":[],"oracle_text":"When you play another land, sacrifice this land.\n{T}: Add {C}{C}.","keywords":[]}

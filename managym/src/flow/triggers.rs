@@ -457,7 +457,7 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
             players, spells, ..
         } => {
             let mut kinds = EventKinds::of(EventKind::PermanentTargeted);
-            if *players {
+            if players.is_some() {
                 kinds = kinds | EventKinds::of(EventKind::PlayerTargeted);
             }
             if *spells {
@@ -476,6 +476,7 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
         TriggerCondition::ActivatesLoyaltyAbility { .. } => {
             EventKinds::of(EventKind::LoyaltyAbilityActivated)
         }
+        TriggerCondition::CommitsCrime { .. } => EventKinds::of(EventKind::CrimeCommitted),
         TriggerCondition::ActivatesAbility { .. } => EventKinds::of(EventKind::AbilityActivated),
         TriggerCondition::NthCounter { .. }
         | TriggerCondition::Trains { .. }
@@ -983,6 +984,9 @@ impl Game {
         let source_object = trigger.source_object();
         let answers = trigger.targets.answers;
         self.emit_targeted(&answers.chosen, Target::StackAbility(id), controller);
+        // Trigger ordering can suspend before dispatch. Pending events are
+        // part of the saved state even without listeners (CR 603.3b).
+        self.emit_crime_if_committed(&answers.chosen, controller);
         self.push_to_stack(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
             source_face,
             source_transforms: trigger
@@ -1114,6 +1118,53 @@ impl Game {
             self.process_game_events();
         }
         self.check_state_triggers();
+    }
+
+    /// Casts and activations commit crimes at announcement (CR 700.13).
+    /// A cast inside a resolving effect can suspend again before dispatch.
+    pub(super) fn emit_announcement_targets(
+        &mut self,
+        targets: &[Target],
+        by: Target,
+        controller: PlayerId,
+    ) {
+        if targets.is_empty() {
+            return;
+        }
+        self.emit_targeted(targets, by, controller);
+        if self.state.cast_caller.is_some()
+            || self.watches(EventKinds::of(EventKind::CrimeCommitted))
+            || self.delayed_watches(EventKind::CrimeCommitted)
+        {
+            self.emit_crime_if_committed(targets, controller);
+        }
+    }
+
+    /// CR 700.13: `controller` commits a crime when the spell or ability they
+    /// just put on the stack targets an opponent, a permanent, spell, or
+    /// ability an opponent controls, or a card in an opponent's graveyard.
+    /// One crime per stack object however many targets qualify (CR 700.13);
+    /// retargeting and uncast copies never reach this call.
+    fn emit_crime_if_committed(&mut self, targets: &[Target], controller: PlayerId) {
+        let against_opponent = |game: &Self, target: &Target| match *target {
+            Target::Player(player) => player != controller,
+            Target::Permanent(id) => game
+                .last_known_controller(id)
+                .is_some_and(|c| c != controller),
+            Target::StackSpell(object) => game
+                .spell_controller(object)
+                .is_some_and(|c| c != controller),
+            Target::StackAbility(_) => game
+                .stack_index_of(*target)
+                .is_some_and(|index| game.state.stack_objects[index].controller() != controller),
+            Target::GraveyardCard(object) => game
+                .object_owner(object)
+                .is_some_and(|owner| owner != controller),
+            Target::ExiledCard(_) => false,
+        };
+        if targets.iter().any(|target| against_opponent(self, target)) {
+            self.emit_trigger_event(GameEvent::CrimeCommitted { player: controller });
+        }
     }
 
     /// Offer an activation (CR 602.2b, 605.3b) to the abilities watching
@@ -1332,15 +1383,7 @@ impl Game {
             }
             // CR 603.2c: "one or more" triggers see each commit at once.
             let sources = self.indexed_sources(EventKinds::of(EventKind::Simultaneous));
-            let has_delayed = self.state.delayed_triggers.iter().any(|t| {
-                matches!(
-                    &t.event,
-                    DelayedTriggerEvent::Whenever(condition)
-                    | DelayedTriggerEvent::OnTurn { condition, .. }
-                        if condition_event_kinds(condition).contains(EventKind::Simultaneous)
-                )
-            });
-            if sources.is_empty() && !has_delayed {
+            if sources.is_empty() && !self.delayed_watches(EventKind::Simultaneous) {
                 continue;
             }
             for commit in events.split(|event| matches!(event, GameEvent::BatchBreak)) {
@@ -2499,6 +2542,7 @@ impl Game {
             GameEvent::LandPlayed { player, .. } => Some(*player),
             GameEvent::CardsDiscarded { player, .. } => Some(*player),
             GameEvent::LoyaltyAbilityActivated { player, .. }
+            | GameEvent::CrimeCommitted { player }
             | GameEvent::AbilityActivated { player, .. }
             | GameEvent::CardCycled { player, .. } => Some(*player),
             GameEvent::LifeChanged { player, .. } => Some(*player),
@@ -3582,6 +3626,17 @@ impl Game {
             .collect()
     }
 
+    fn delayed_watches(&self, kind: EventKind) -> bool {
+        self.state.delayed_triggers.iter().any(|trigger| {
+            matches!(
+                &trigger.event,
+                DelayedTriggerEvent::Whenever(condition)
+                | DelayedTriggerEvent::OnTurn { condition, .. }
+                    if condition_event_kinds(condition).contains(kind)
+            )
+        })
+    }
+
     /// Whether any trigger watches any of `kinds`, without sharing the index.
     fn watches(&self, kinds: EventKinds) -> bool {
         if !self.may_watch(kinds) {
@@ -4078,6 +4133,7 @@ impl Game {
                     predicate,
                     played_from,
                     outside_hand,
+                    another,
                 },
                 GameEvent::LandPlayed { player, land, from },
             ) => {
@@ -4086,6 +4142,7 @@ impl Game {
                     set,
                 });
                 who.includes(source_controller, *player)
+                    && (!another || *land != source_object)
                     && played_from.is_none_or(|zone| Some(zone) == *from)
                     && (!outside_hand
                         || *from != Some(ZoneType::Hand)
@@ -4254,17 +4311,18 @@ impl Game {
                 TriggerCondition::BecomesTargeted {
                     by,
                     spell,
-                    players: true,
+                    players: Some(who),
                     abilities_only,
                     ..
                 },
                 GameEvent::PlayerTargeted {
+                    player,
                     by: targeting,
                     by_controller,
-                    ..
                 },
             ) => {
-                by.includes(source_controller, *by_controller)
+                who.includes(source_controller, *player)
+                    && by.includes(source_controller, *by_controller)
                     && self.targeting_object_matches(
                         targeting,
                         *abilities_only,
@@ -4469,6 +4527,7 @@ impl Game {
                     owner,
                     cast_from,
                     cast_outside_hand,
+                    card_only,
                     not_owned_by_caster,
                     modal,
                 },
@@ -4485,6 +4544,7 @@ impl Game {
                     set,
                 });
                 who.includes(source_controller, caster)
+                    && (!card_only || self.state[*object].is_card())
                     && owner.includes(source_controller, self.state[*object].owner)
                     && (!not_owned_by_caster || self.state[*object].owner != caster)
                     && (!modal || self.spell_is_modal(*object))
@@ -4544,6 +4604,8 @@ impl Game {
                                 .iter()
                                 .filter(|&&cast| {
                                     cast.ordinal < this.ordinal
+                                        // A resolved cast's appearance may be stale. Its slot retains card identity.
+                                        && (!card_only || self.state.objects.card_id(cast.object).is_some())
                                         && (!cast_outside_hand || cast.outside_hand)
                                         && self.recorded_cast_matches_predicate(
                                             cast,
@@ -4673,6 +4735,9 @@ impl Game {
             ) => {
                 who.includes(source_controller, *player) && counters_removed >= min_counters_removed
             }
+            (TriggerCondition::CommitsCrime { who }, GameEvent::CrimeCommitted { player }) => {
+                who.includes(source_controller, *player)
+            }
             (
                 TriggerCondition::ActivatesAbility {
                     who,
@@ -4704,11 +4769,14 @@ impl Game {
                     step,
                     whose,
                     attached_controller,
+                    chosen_player,
                 },
                 GameEvent::StepStarted { step: started },
             ) => {
                 turn_step(*started) == Some(*step)
-                    && if *attached_controller {
+                    && if *chosen_player {
+                        self.source_chosen_player(source_object) == Some(self.active_player())
+                    } else if *attached_controller {
                         let host_controller = || {
                             let aura = self.lookup_current_permanent(source_object).ok()?;
                             let host = self.attached_permanent(aura)?;

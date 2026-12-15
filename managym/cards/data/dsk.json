@@ -7,5 +7,41 @@
     "types": ["Sorcery"],
     "spell_effects": ["ManifestDread"],
     "text_box": "Manifest dread. (Look at the top two cards of your library. Put one onto the battlefield face down as a 2/2 creature and the other into your graveyard. Turn it face up any time for its mana cost if it's a creature card.)"
+  },
+  {
+    "key": "dsk.split_up",
+    "scryfall_id": "1bb9a5b1-48d2-453e-8991-c788bc63e482",
+    "name": "Split Up",
+    "mana_cost": "{1}{W}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "Destroy",
+              "what": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "tapped": true, "card_type": "Creature"}
+              }
+            }
+          ],
+          [
+            {
+              "effect": "Destroy",
+              "what": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "none_of": [{"tapped": true}],
+                  "card_type": "Creature"
+                }
+              }
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Destroy all tapped creatures.\n• Destroy all untapped creatures."
   }
 ]

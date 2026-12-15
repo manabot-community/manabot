@@ -79,7 +79,7 @@ impl Scenario {
         scenario
     }
 
-    fn keep_opening_hands(&mut self) {
+    pub fn keep_opening_hands(&mut self) {
         while self.game.state.opening().is_some() {
             let index = self
                 .game
@@ -105,14 +105,16 @@ impl Scenario {
         }
     }
 
-    pub fn with_sideboards(
+    /// Like `with_sideboards`, stopping before the opening-hand decisions so a
+    /// test can take the companion special action itself.
+    pub fn opening_with_sideboards(
         player0_deck: BTreeMap<String, usize>,
         player1_deck: BTreeMap<String, usize>,
         player0_sideboard: BTreeMap<String, usize>,
         player1_sideboard: BTreeMap<String, usize>,
         seed: u64,
     ) -> Self {
-        let mut scenario = Self {
+        Self {
             game: Game::new(
                 vec![
                     PlayerConfig::new("p0", player0_deck).with_sideboard(player0_sideboard),
@@ -121,7 +123,23 @@ impl Scenario {
                 seed,
                 false,
             ),
-        };
+        }
+    }
+
+    pub fn with_sideboards(
+        player0_deck: BTreeMap<String, usize>,
+        player1_deck: BTreeMap<String, usize>,
+        player0_sideboard: BTreeMap<String, usize>,
+        player1_sideboard: BTreeMap<String, usize>,
+        seed: u64,
+    ) -> Self {
+        let mut scenario = Self::opening_with_sideboards(
+            player0_deck,
+            player1_deck,
+            player0_sideboard,
+            player1_sideboard,
+            seed,
+        );
         scenario.keep_opening_hands();
         scenario
     }

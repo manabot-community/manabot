@@ -431,6 +431,7 @@ impl WaitingEvent {
                 step: TurnStep::End,
                 whose,
                 attached_controller: false,
+                chosen_player: false,
             } => match whose {
                 Actor::You => Self::YourEndStep,
                 _ => Self::EndStep,
@@ -439,6 +440,7 @@ impl WaitingEvent {
                 step: TurnStep::Upkeep,
                 whose: Actor::AnyPlayer,
                 attached_controller: false,
+                chosen_player: false,
             } => Self::Upkeep,
             TriggerCondition::Casts {
                 who: Actor::You,
@@ -447,6 +449,7 @@ impl WaitingEvent {
                 owner: Actor::AnyPlayer,
                 cast_from: None,
                 cast_outside_hand: false,
+                card_only: false,
                 not_owned_by_caster: false,
                 modal: false,
                 ..

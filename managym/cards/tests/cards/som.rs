@@ -1381,3 +1381,82 @@ fn precursor_golem_copies_the_paid_x_kicker_and_chosen_mode() {
         assert!(s.battlefield_permanents_named(0, "Golem Token").is_empty());
     }
 }
+
+/// Wurmcoil Engine leaves two distinct 3/3 colorless Wurms that enter together
+/// (2011-01-01 ruling): one with deathtouch, one with lifelink.
+#[test]
+fn wurmcoil_engine_leaves_a_deathtouch_wurm_and_a_lifelink_wurm() {
+    use crate::support::play::bolt;
+    use managym::state::card::Keyword;
+
+    let mut s = five_color_setup(&["Wurmcoil Engine", "Lightning Bolt"]);
+    let engine = s.force_permanent_on_battlefield(0, "Wurmcoil Engine");
+    bolt(&mut s, engine);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Phyrexian Wurm Token")
+            .len(),
+        0
+    );
+    s.set_player_mana_pool(0, "R");
+    bolt(&mut s, engine);
+    settle(&mut s);
+    let wurms = s.battlefield_permanents_named(0, "Phyrexian Wurm Token");
+    assert_eq!(wurms.len(), 2);
+    let views: Vec<_> = wurms.iter().map(|&w| s.game().characteristics(w)).collect();
+    assert!(views.iter().all(|v| v.pt() == (3, 3)));
+    assert_eq!(
+        views
+            .iter()
+            .filter(|v| v.keywords.has(Keyword::Deathtouch))
+            .count(),
+        1
+    );
+    assert_eq!(
+        views
+            .iter()
+            .filter(|v| v.keywords.has(Keyword::Lifelink))
+            .count(),
+        1
+    );
+    assert!(views
+        .iter()
+        .all(|v| !(v.keywords.has(Keyword::Deathtouch) && v.keywords.has(Keyword::Lifelink))));
+}
+
+/// 2011-01-01 ruling: Wurmcoil Engine's two Wurm tokens enter at the same
+/// time, so one "one or more tokens enter" trigger (CR 603.2c) fires once for
+/// both, not once per token.
+#[test]
+fn wurmcoil_engine_wurms_entering_together_fire_a_batch_trigger_once() {
+    use crate::support::play::{bolt, resolve_top};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&[
+        "Wurmcoil Engine",
+        "Mister Fantastic, Reed Richards",
+        "Lightning Bolt",
+    ]);
+    s.force_permanent_on_battlefield(0, "Mister Fantastic, Reed Richards");
+    let engine = s.force_permanent_on_battlefield(0, "Wurmcoil Engine");
+    bolt(&mut s, engine);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "R");
+    bolt(&mut s, engine);
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Phyrexian Wurm Token")
+            .len(),
+        2
+    );
+    assert_eq!(s.game().state.stack_objects.len(), 1, "one batched trigger");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        hand + 1,
+        "one draw for both Wurms"
+    );
+}

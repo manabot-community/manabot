@@ -444,6 +444,52 @@ mod tests {
     }
 
     #[test]
+    fn only_basic_land_subtypes_grant_intrinsic_mana() {
+        use crate::state::{
+            card::{AbilityRating, StaticAbility, StaticScope, StaticTypeGrant},
+            effect::Modification,
+        };
+        for (name, rating) in [
+            ("Island", AbilityRating::Resolution),
+            ("Elf", AbilityRating::Listed),
+        ] {
+            for ability in [
+                StaticAbility::continuous(
+                    StaticScope::This,
+                    None,
+                    vec![Modification::AddSubtypes(vec![name.into()])],
+                ),
+                StaticAbility::TypeGrant(StaticTypeGrant {
+                    scope: StaticScope::This,
+                    types: vec![],
+                    subtypes: vec![name.into()],
+                    condition: None,
+                }),
+            ] {
+                assert_eq!(ability.coverage_rating(), rating);
+                assert_eq!(
+                    ability.grants_mana_ability(),
+                    rating == AbilityRating::Resolution
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn spell_copy_grants_rate_the_printed_static_for_resolution() {
+        use crate::state::card::AbilityRating;
+        let pack = default_content_pack();
+        for name in ["Silverquill, the Disputant", "Raiding Schemes"] {
+            let card = pack.definition(pack.definition_id(name).unwrap()).unwrap();
+            assert_eq!(
+                card.statics[0].coverage_rating(),
+                AbilityRating::Resolution,
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
     fn copied_attached_activation_keeps_the_grantors_printed_slot() {
         use crate::state::game_object::{AttachmentTarget, Target};
 

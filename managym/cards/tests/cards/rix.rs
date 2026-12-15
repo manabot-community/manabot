@@ -851,3 +851,48 @@ fn bombard_deals_four_only_to_a_target_creature() {
     assert_eq!(permanent(&s, wall).damage, 4);
     s.assert_life(1, 20);
 }
+
+/// Hornswoggle counters a creature spell and gives you a Treasure; a
+/// noncreature spell is not a legal target.
+#[test]
+fn hornswoggle_counters_a_creature_spell_and_creates_a_treasure() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        inspect::{now, zone_of},
+        play::{cast, cast_card, castable, resolve_everything, spend_colorless},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Hornswoggle", "Gray Ogre", "Lightning Bolt"]);
+    let h = move_to_hand(&mut s, "Hornswoggle");
+    assert!(!castable(&mut s, h));
+    let mut s = five_color_setup(&["Hornswoggle", "Gray Ogre"]);
+    let ogre = cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    cast(&mut s, "Hornswoggle");
+    assert!(s.choose_target(Target::StackSpell(now(&s, ogre))));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+    let _ = cast_card;
+}
+
+/// Shifting Ceratops can't be countered, so Hornswoggle's counter does
+/// nothing to it and no Treasure arrives.
+#[test]
+fn hornswoggle_cannot_counter_shifting_ceratops() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{now, zone_of},
+        play::{cast, resolve_everything, spend_colorless},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Hornswoggle", "Shifting Ceratops"]);
+    let ceratops = cast(&mut s, "Shifting Ceratops");
+    spend_colorless(&mut s);
+    cast(&mut s, "Hornswoggle");
+    assert!(s.choose_target(Target::StackSpell(now(&s, ceratops))));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, ceratops), Some(ZoneType::Battlefield));
+}

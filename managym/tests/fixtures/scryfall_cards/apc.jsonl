@@ -1,1 +1,2 @@
 {"id":"84e19975-e3e1-453b-b902-a1b1fc1d8504","set":"apc","layout":"normal","name":"Phyrexian Arena","type_line":"Enchantment","mana_cost":"{1}{B}{B}","colors":["B"],"oracle_text":"At the beginning of your upkeep, you draw a card and lose 1 life.","keywords":[]}
+{"id":"f098a28c-5f9b-4a2c-b109-c342365eb948","set":"apc","layout":"normal","name":"Mystic Snake","type_line":"Creature — Snake","mana_cost":"{1}{G}{U}{U}","colors":["G","U"],"power":"2","toughness":"2","oracle_text":"Flash\nWhen this creature enters, counter target spell.","keywords":["Flash"]}

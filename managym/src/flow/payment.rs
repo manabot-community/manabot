@@ -130,6 +130,13 @@ pub enum CostComponent {
         #[serde(skip_serializing_if = "Vec::is_empty")]
         selected: Vec<ObjectId>,
     },
+    /// Sacrifice any number of creatures with total power `power` or more
+    /// (CR 118.3). `power` is the threshold minus the signed power of the
+    /// creatures chosen so far (CR 107.1b); they wait on the receipt and are
+    /// sacrificed together when the payment completes.
+    SacrificePower {
+        power: i64,
+    },
     /// "Tap N untapped [predicate] you control"; `count` is what is still
     /// owed, and the second value is the part of the cost the taps pay. A
     /// station tap is another creature than the source (CR 702.184a).
@@ -504,6 +511,9 @@ impl CostComponent {
                 selected: Vec::new(),
             }],
             PaymentCost::TapPower { .. } => Vec::new(),
+            PaymentCost::SacrificePower { power } => vec![Self::SacrificePower {
+                power: i64::from(*power),
+            }],
             PaymentCost::AddCounters { kind, count } => vec![Self::AddCounters(*kind, *count)],
             // Only an activation pays loyalty, adjusted for its source
             // (`Game::cost_components`).
@@ -1475,6 +1485,9 @@ impl Game {
                     })
                     .collect()
             }
+            CostComponent::SacrificePower { power } => {
+                self.sacrifice_power_choices(player, *power, receipt)
+            }
             CostComponent::ExileFromHand(predicate) => {
                 self.hand_exile_objects(player, source, predicate)
             }
@@ -1658,6 +1671,17 @@ impl Game {
                 cost.count -= 1;
                 cost.count == 0
             }
+            CostComponent::SacrificePower { power } => {
+                let contribution = self
+                    .state
+                    .permanent_of(object)
+                    .map_or(0, |id| i64::from(self.characteristics(id).power));
+                receipt.contribute(object, How::Sacrificed, Toward::Printed);
+                *power -= contribution;
+                // The payer finishes explicitly (`Action::PayCost`) so more
+                // creatures can be sacrificed once the power is enough.
+                false
+            }
             CostComponent::ReturnToHand(cost, toward) => {
                 receipt.contribute(object, How::Returned, *toward);
                 cost.count -= 1;
@@ -1807,6 +1831,27 @@ impl Game {
                     .len()
                     >= cost.count
             }
+            CostComponent::SacrificePower { power } => {
+                if *power <= 0 {
+                    return true;
+                }
+                // Reserved sacrifices are still on the battlefield until the
+                // batch commits. Offset their positive power once up front.
+                let reserved: i64 = receipt
+                    .paid_as(How::Sacrificed)
+                    .filter_map(|object| self.state.permanent_of(object))
+                    .filter(|&id| {
+                        self.live_permanent(id).controller == player && !self.is_phased_out(id)
+                    })
+                    .filter_map(|id| self.sacrifice_power(id))
+                    .map(|power| power.max(0))
+                    .sum();
+                let mut available = -reserved;
+                self.iter_battlefield_permanents(player).any(|id| {
+                    available += self.sacrifice_power(id).unwrap_or(0).max(0);
+                    available >= *power
+                })
+            }
             CostComponent::Tap(cost, _) => {
                 self.tap_cost_objects(player, source, cost, frame)
                     .take(cost.count)
@@ -1927,10 +1972,15 @@ impl Game {
         let Some(component) = payment.current() else {
             return Vec::new();
         };
+        if !self.can_pay_remaining_tail(payment, resolving) {
+            return Vec::new();
+        }
+        // Power choices already exclude every pick that cannot finish the cost.
+        if let CostComponent::SacrificePower { power } = component {
+            return self.sacrifice_power_choices(payment.player, *power, &payment.receipt);
+        }
         let (source, frame) = self.resolution_payment_frame(payment, resolving);
-        if !self.can_pay_remaining_tail(payment, resolving)
-            || !self.can_pay_component(payment.player, source, &frame, component, &payment.receipt)
-        {
+        if !self.can_pay_component(payment.player, source, &frame, component, &payment.receipt) {
             return Vec::new();
         }
         let mut objects =
@@ -3224,6 +3274,11 @@ impl Game {
                     selected,
                 };
             }
+            CostComponent::SacrificePower { .. } => {
+                return Err(AgentError(
+                    "a power sacrifice is paid only while resolving".into(),
+                ));
+            }
             CostComponent::Tap(cost, toward) => {
                 let tapped = permanent
                     .filter(|&id| {
@@ -4217,6 +4272,63 @@ impl Game {
                 view.is_creature()
                     .then(|| (id, self.crew_saddle_contribution(id, &view, toward)))
             })
+    }
+
+    fn sacrifice_power(&self, id: PermanentId) -> Option<i64> {
+        if !self.can_be_sacrificed(id) {
+            return None;
+        }
+        let view = self.characteristics(id);
+        view.is_creature().then_some(i64::from(view.power))
+    }
+
+    /// Creatures `player` controls that can still be chosen to sacrifice for
+    /// `owed` power: choosing one must leave the rest able to cover what is
+    /// then owed, so no choice dead-ends (CR 107.1b: negative power counts
+    /// against the total, but nothing is chosen for less than it gives).
+    pub(crate) fn sacrifice_power_choices(
+        &self,
+        player: PlayerId,
+        owed: i64,
+        receipt: &PaymentReceipt,
+    ) -> Vec<ObjectId> {
+        // Use the front of the output buffer as a sorted receipt index.
+        // Only the prefix is sorted, so offers keep battlefield order.
+        let board = self.state.zones.battlefield_objects(player);
+        let mut choices = Vec::with_capacity(board.len() + receipt.contributions().len());
+        choices.extend(receipt.paid_as(How::Sacrificed));
+        choices.sort_unstable();
+        let paid = choices.len();
+        let mut available = 0;
+        let mut negative = Vec::new();
+        for id in self.iter_battlefield_permanents(player) {
+            let object = self.live_permanent(id).object;
+            if choices[..paid].binary_search(&object).is_ok() {
+                continue;
+            }
+            let Some(power) = self.sacrifice_power(id) else {
+                continue;
+            };
+            if power < 0 {
+                negative.push((object, power));
+            } else {
+                available += power;
+            }
+            choices.push(object);
+        }
+        if available < owed {
+            return Vec::new();
+        }
+        choices.drain(..paid);
+        if !negative.is_empty() {
+            let mut penalties = negative.into_iter().peekable();
+            choices.retain(|object| {
+                penalties
+                    .next_if(|(id, _)| id == object)
+                    .is_none_or(|(_, power)| available + power >= owed)
+            });
+        }
+        choices
     }
 
     pub(crate) fn crew_power_available(

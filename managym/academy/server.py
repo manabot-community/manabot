@@ -2294,15 +2294,15 @@ class GameSession:
     def _keep_step_board(
         self, events: list[dict[str, Any]], positions: list[managym.Env]
     ) -> list[StepBoard]:
-        """Keep the person's board after each line of a step's `events`.
+        """Keep the viewer-safe board after each line of a step's `events`.
 
         Each event names the engine position showing the board just after it
         (`PresentationProjector.position`); a run of events on one position
         shares its board, and events after the last position are on the
-        step's own board. Live play only: Watch and Replay have their own
-        transport.
+        step's own board. Retained for both Play and Watch so animated replay
+        walks the same per-beat boards as live play.
         """
-        if self.watch_mode or self.env is None:
+        if self.env is None:
             return []
         events = [event for event in events if event["kind"]["kind"] != "passed"]
         if not events:
@@ -2323,8 +2323,10 @@ class GameSession:
                 projection=decision_surface_view(env, self.human_seat),
             )
             kept.append(board)
-            self._step_boards.append(board)
-        del self._step_boards[:-MAX_STEP_BOARDS]
+            if not self.watch_mode:
+                self._step_boards.append(board)
+        if not self.watch_mode:
+            del self._step_boards[:-MAX_STEP_BOARDS]
         return kept
 
     def _publish_current_prompt(self) -> DecisionContext | None:

@@ -1099,7 +1099,7 @@ fn accepts_stack(spec: Option<&TargetSpec>, stack: &StackObjectData, agent: i32)
         StackObjectKindData::Spell => None,
     };
     if let Some(kind) = ability_kind {
-        return spec.admits_ability(you, controller, kind, targets);
+        return spec.admits_ability(you, controller, kind, true, targets);
     }
     let Some(spell) = &stack.spell else {
         return false;

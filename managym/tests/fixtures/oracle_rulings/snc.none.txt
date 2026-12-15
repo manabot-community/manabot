@@ -2,3 +2,9 @@ snc.big_score
 snc.inspiring_overseer
 snc.involuntary_employment
 snc.venom_connoisseur
+snc.jewel_thief
+snc.jetmirs_garden
+snc.raffines_tower
+snc.sparas_headquarters
+snc.xanders_lounge
+snc.ziatoras_proving_ground

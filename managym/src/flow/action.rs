@@ -72,12 +72,12 @@ impl Game {
             } => {
                 let card = self.state.card_of(*object)?;
                 let ability = self.card_ability_in_zone(*player, card, *ability_index)?;
-                if ability.scavenge {
+                if let Some(amount) = self.scavenge_amount(*object, &ability) {
                     return Some(format!(
                         "Scavenge {} ({}, Exile: Put {} +1/+1 counters on target creature)",
                         self.observed_object_name(*object),
                         cost_description(&self.card_activation_cost(*player, card, &ability)),
-                        self.scavenge_amount(*object),
+                        amount,
                     ));
                 }
                 let zone = ability.zone;
@@ -657,7 +657,9 @@ impl Game {
                     CostComponent::Sacrifice(_, Toward::Casualty) => {
                         Some(leaving("Sacrifice", " (casualty)"))
                     }
-                    CostComponent::Sacrifice(..) => Some(leaving("Sacrifice", "")),
+                    CostComponent::Sacrifice(..) | CostComponent::SacrificePower { .. } => {
+                        Some(leaving("Sacrifice", ""))
+                    }
                     CostComponent::ReturnToHand(..) => Some(leaving("Return", " to hand")),
                     CostComponent::ExileFromGraveyard { .. }
                     | CostComponent::ExileFromGraveyardSymbols { .. } => {
@@ -2342,6 +2344,7 @@ impl Game {
             | CostComponent::Loyalty(_)
             | CostComponent::Source(_)
             | CostComponent::ExileGrantor(_)
+            | CostComponent::SacrificePower { .. }
             | CostComponent::TapGrantor(_) => {
                 unreachable!("paid as the payment completes, after its mana")
             }

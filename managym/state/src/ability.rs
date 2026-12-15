@@ -91,7 +91,7 @@ impl Ability {
                 subject: TriggerSubject::This,
                 by: Actor::Opponent,
                 spell: None,
-                players: false,
+                players: None,
                 abilities_only: false,
                 spells: false,
             },
@@ -749,9 +749,10 @@ pub enum TriggerCondition {
         #[serde(skip_serializing_if = "Option::is_none")]
         spell: Option<CardPredicate>,
         /// "Whenever a player or permanent becomes the target": players
-        /// are targets too, whichever player (CR 115.1).
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        players: bool,
+        /// matching this actor ("you", "an opponent", any player) are
+        /// targets too (CR 115.1).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        players: Option<Actor>,
         /// Only an ability on the stack matches, never a spell.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         abilities_only: bool,
@@ -826,6 +827,10 @@ pub enum TriggerCondition {
         /// spell from anywhere other than your hand").
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         cast_outside_hand: bool,
+        /// Require a Magic card for this cast and earlier casts counted by
+        /// `nth`. A cast copy is a spell but never a card (CR 108.2, 707.12).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        card_only: bool,
         /// "a spell they don't own": relative to the caster, where `owner`
         /// is relative to the trigger's controller.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -869,6 +874,11 @@ pub enum TriggerCondition {
         #[serde(skip_serializing_if = "crate::is_zero")]
         min_counters_removed: u32,
     },
+    /// "Whenever [who] commit(s) a crime" (CR 700.13): [who] cast a spell,
+    /// activated an ability, or put a triggered ability on the stack that
+    /// targets an opponent, an opponent's permanent, spell, or ability, or a
+    /// card in an opponent's graveyard.
+    CommitsCrime { who: Actor },
     /// "Whenever [who] activates an ability of a [source]" (CR 602.2b),
     /// mana abilities included (CR 605.3b). The source is a permanent as it
     /// is or last existed on the battlefield (CR 109.2). The activating
@@ -902,6 +912,11 @@ pub enum TriggerCondition {
         whose: Actor,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         attached_controller: bool,
+        /// The step of the opponent this source's entry choice named (CR
+        /// 607.2d, 503.1): that player must be the active one, and `whose` is
+        /// ignored.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        chosen_player: bool,
     },
     /// "Whenever [who] [does one of these keyword actions]": once per
     /// search (even one that finds nothing, CR 701.23), scry with a count
@@ -997,6 +1012,9 @@ pub enum TriggerCondition {
         /// "a land from anywhere other than your hand".
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         outside_hand: bool,
+        /// "Whenever you play another land": not the source itself.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        another: bool,
     },
     /// The inner condition, for an ability that functions only while its
     /// card is in its owner's graveyard (CR 113.6k): "you" is the owner, and
@@ -1346,6 +1364,7 @@ impl TriggerCondition {
             owner: Actor::AnyPlayer,
             cast_from: None,
             cast_outside_hand: false,
+            card_only: false,
             not_owned_by_caster: false,
             modal: false,
         }
@@ -1358,6 +1377,7 @@ impl TriggerCondition {
             predicate,
             played_from: None,
             outside_hand: false,
+            another: false,
         }
     }
 
@@ -1394,6 +1414,7 @@ impl TriggerCondition {
             step,
             whose,
             attached_controller: false,
+            chosen_player: false,
         }
     }
 
@@ -2520,6 +2541,10 @@ pub enum PlayerSelector {
     /// The owner of the resolving ability's source, as it is or last existed
     /// ("Gandalf's owner", CR 108.3).
     SourceOwner,
+    /// The opponent the source's as-enters choice named ("the chosen
+    /// player", CR 607.2d); it stays with the permanent through control
+    /// changes.
+    ChosenPlayer,
     /// Each player the preceding damage instruction dealt damage to ("a
     /// player is dealt damage this way", CR 120.3), after prevention and
     /// redirection.
@@ -2582,6 +2607,7 @@ impl PlayerSelector {
             | Self::Declining
             | Self::EnchantedPlayer
             | Self::SourceOwner
+            | Self::ChosenPlayer
             | Self::DamagedThisWay => Needs::FRAME,
             Self::OwnerOf(what) => Needs::FRAME.union(what.needs()),
         }
@@ -2595,7 +2621,7 @@ impl PlayerSelector {
                 read == ContextRead::TriggeringEventValue
             }
             Self::EnchantedPlayer => read == ContextRead::SourceAttachment,
-            Self::SourceOwner => read == ContextRead::SourceObject,
+            Self::SourceOwner | Self::ChosenPlayer => read == ContextRead::SourceObject,
             Self::You
             | Self::EachOpponent
             | Self::EachPlayer
@@ -2639,6 +2665,7 @@ impl PlayerSelector {
             | Self::Declining
             | Self::EnchantedPlayer
             | Self::SourceOwner
+            | Self::ChosenPlayer
             | Self::OwnerOf(_)
             | Self::DamagedThisWay => None,
         }
@@ -2969,6 +2996,14 @@ pub enum PlayerQuantity {
     ExtraTurnsBegun,
     /// The number of counters on this player (CR 122.1).
     TotalCounters,
+    /// The number of counters of one kind on this player (CR 122.1): "three
+    /// or more poison counters" (corrupted).
+    Counters(crate::permanent::CounterKind),
+    /// The creatures in this player's party (CR 700.8): at most one Cleric,
+    /// Rogue, Warrior and Wizard each, every creature filling one role, as
+    /// many roles as it can (CR 700.8b). "Full party" is a count of four
+    /// (CR 700.8c).
+    PartySize,
 }
 
 /// Bindings an expression can ask for. A bound role can have no subject,
@@ -3328,6 +3363,12 @@ pub enum PaymentCost {
         power: i32,
         toward: Toward,
     },
+    /// "Sacrifice any number of creatures you control with total power N or
+    /// greater" (CR 118.3, 701.21a), paid while resolving. The chosen
+    /// creatures are sacrificed together.
+    SacrificePower {
+        power: i32,
+    },
     /// "Put N [kind] counters on this" (CR 118.3, 602.2b): paid with the
     /// other costs, before the ability is on the stack.
     AddCounters {
@@ -3400,6 +3441,7 @@ impl PaymentCost {
             | Self::DiscardHand
             | Self::Tap(..)
             | Self::TapPower { .. }
+            | Self::SacrificePower { .. }
             | Self::AddCounters { .. }
             | Self::Loyalty(_)
             | Self::ExileFromGraveyard { .. }
@@ -3601,6 +3643,7 @@ impl PaymentCost {
             | Self::Object { .. }
             | Self::Tap(..)
             | Self::TapPower { .. }
+            | Self::SacrificePower { .. }
             | Self::AddCounters { .. }
             | Self::Loyalty(_) => None,
             Self::All(parts) => parts
@@ -4974,6 +5017,9 @@ pub enum Effect {
         max: Option<EffectValue>,
         #[serde(skip_serializing_if = "Option::is_none")]
         max_total_power: Option<i32>,
+        /// Keep all ties for greatest power in each chooser's pool (CR 101.4, 608.2d).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        greatest_power: bool,
         /// CR 101.4: each chooser makes a separate choice for each listed type.
         /// The same object may satisfy multiple choices.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -6114,6 +6160,10 @@ pub struct AbilityTarget {
     /// The ability's source as it is now, or as it last existed (CR 113.7a).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source: Option<Box<CardPredicate>>,
+    /// Only loyalty abilities (CR 606.2): activated abilities whose cost put
+    /// or removed loyalty counters.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub loyalty: bool,
 }
 
 /// The admissible players, objects and stack abilities of one targeting clause.
@@ -6402,11 +6452,13 @@ impl TargetSpec {
         you: PlayerId,
         controller: PlayerId,
         kind: StackAbilityKind,
+        loyalty: bool,
         targets: usize,
     ) -> bool {
         self.matches_stack_target_count(targets)
             && self.abilities.as_ref().is_some_and(|ability| {
-                ability.kind.is_none_or(|required| required == kind)
+                (loyalty || !ability.loyalty)
+                    && ability.kind.is_none_or(|required| required == kind)
                     && ability.controller.includes(you, controller)
             })
     }
@@ -6592,6 +6644,10 @@ pub enum TargetRelation {
     SameControllerAs(usize),
     /// A card owned by the player targeted by the earlier clause.
     OwnedByEarlier(usize),
+    /// A card owned by the current or last known controller of the earlier
+    /// target permanent (CR 115.3). Owner and controller differ for a
+    /// stolen permanent.
+    OwnedByControllerOf(usize),
     /// "Other than enchanted creature": not the permanent the ability's
     /// source Aura or Equipment is attached to. Read from the source, so
     /// it names no earlier clause.
@@ -6818,6 +6874,7 @@ impl PaymentCost {
             | Self::ExileFromGraveyard { .. }
             | Self::ExileFromGraveyardX { .. }
             | Self::DiscardX
+            | Self::SacrificePower { .. }
             | Self::ExileFromGraveyardSymbols { .. } => false,
         }
     }
@@ -6859,6 +6916,7 @@ impl PaymentCost {
             | Self::Object { .. }
             | Self::Tap(..)
             | Self::TapPower { .. }
+            | Self::SacrificePower { .. }
             | Self::AddCounters { .. }
             | Self::Loyalty(_)
             | Self::ExileFromGraveyard { .. }
@@ -6895,7 +6953,8 @@ impl TargetRelation {
             | Self::AttachedToEarlier(_)
             | Self::DifferentControllerFrom(_)
             | Self::SameControllerAs(_)
-            | Self::OwnedByEarlier(_) => false,
+            | Self::OwnedByEarlier(_)
+            | Self::OwnedByControllerOf(_) => false,
         }
     }
 }
@@ -8373,6 +8432,7 @@ impl Effect {
             min: count.clone(),
             max: Some(count),
             max_total_power: None,
+            greatest_power: false,
             card_types: Vec::new(),
             effects,
         }
@@ -9634,6 +9694,7 @@ impl TriggerCondition {
             | Self::Performs { .. }
             | Self::Discards { .. }
             | Self::ActivatesLoyaltyAbility { .. }
+            | Self::CommitsCrime { .. }
             | Self::ActivatesAbility { .. }
             | Self::PutIntoGraveyard { .. }
             | Self::DealsCombatDamage { .. }
@@ -9790,6 +9851,7 @@ mod tests {
                 min: x(),
                 max: None,
                 max_total_power: None,
+                greatest_power: false,
                 card_types: Vec::new(),
                 effects: vec![],
             },
@@ -9803,6 +9865,7 @@ mod tests {
                 min: 0.into(),
                 max: Some(x()),
                 max_total_power: None,
+                greatest_power: false,
                 card_types: Vec::new(),
                 effects: vec![],
             },
@@ -9964,6 +10027,7 @@ mod tests {
                 min: 0.into(),
                 max: None,
                 max_total_power: None,
+                greatest_power: false,
                 card_types: Vec::new(),
                 effects: vec![],
             },

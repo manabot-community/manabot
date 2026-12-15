@@ -590,6 +590,7 @@ fn player_selector_token(player: &PlayerSelector) -> &'static str {
         PlayerSelector::SourceOwner => "PlayerSelector::SourceOwner",
         PlayerSelector::OwnerOf(_) => "PlayerSelector::OwnerOf",
         PlayerSelector::DamagedThisWay => "PlayerSelector::DamagedThisWay",
+        PlayerSelector::ChosenPlayer => "PlayerSelector::ChosenPlayer",
     }
 }
 
@@ -611,6 +612,7 @@ fn player_selector_witnesses() -> Vec<PlayerSelector> {
         PlayerSelector::EnchantedPlayer,
         PlayerSelector::SourceOwner,
         PlayerSelector::DamagedThisWay,
+        PlayerSelector::ChosenPlayer,
     ]
 }
 
@@ -1512,6 +1514,7 @@ fn effect_witnesses() -> Vec<Effect> {
             min: 0.into(),
             max: Some(1.into()),
             max_total_power: Some(4),
+            greatest_power: false,
             card_types: Vec::new(),
             effects: vec![Effect::Sacrifice {
                 who: PlayerSelector::EachPlayer,
@@ -1687,6 +1690,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::ActivatesLoyaltyAbility { .. } => {
             "TriggerCondition::ActivatesLoyaltyAbility"
         }
+        TriggerCondition::CommitsCrime { .. } => "TriggerCondition::CommitsCrime",
         TriggerCondition::GainsLife { .. } => "TriggerCondition::GainsLife",
         TriggerCondition::LosesLife { .. } => "TriggerCondition::LosesLife",
         TriggerCondition::PutsCountersOn { .. } => "TriggerCondition::PutsCountersOn",
@@ -1768,6 +1772,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             targets: SpellTargetFilter::Any,
             cast_from: None,
             cast_outside_hand: false,
+            card_only: true,
             not_owned_by_caster: false,
             modal: false,
         },
@@ -1783,6 +1788,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             },
             cast_from: None,
             cast_outside_hand: false,
+            card_only: false,
             not_owned_by_caster: false,
             modal: false,
         },
@@ -1821,6 +1827,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             who: Actor::You,
             min_counters_removed: 2,
         },
+        TriggerCondition::CommitsCrime { who: Actor::You },
         TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
         TriggerCondition::Performs {
             who: Actor::Opponent,
@@ -1950,7 +1957,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             subject: this(),
             by: Actor::You,
             spell: Some(CardPredicate::subtype("Aura")),
-            players: false,
+            players: None,
             abilities_only: false,
             spells: true,
         },
@@ -3051,6 +3058,7 @@ fn every_trigger_condition_and_ability_reaches_the_learning_tokens() {
         let (field, present) = match condition {
             TriggerCondition::Blocks { attacker, .. } => ("attacker", attacker.is_some()),
             TriggerCondition::BecomesBlocked { by, .. } => ("by", by.is_some()),
+            TriggerCondition::Casts { card_only, .. } => ("card_only", card_only),
             _ => continue,
         };
         assert_eq!(
@@ -3141,6 +3149,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
             step,
             whose: Actor::You,
             attached_controller: false,
+            chosen_player: false,
         });
         expected.push(format!("TurnStep::{step:?}"));
     }
@@ -3192,6 +3201,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
         },
         cast_from: None,
         cast_outside_hand: false,
+        card_only: false,
         not_owned_by_caster: false,
         modal: false,
     });

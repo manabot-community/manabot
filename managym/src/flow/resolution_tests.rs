@@ -11795,6 +11795,7 @@ fn cast_target_exclusion_survives_redirecting_the_spell() {
             nth: None,
             cast_from: None,
             cast_outside_hand: false,
+            card_only: false,
             not_owned_by_caster: false,
             modal: false,
         },
@@ -11940,6 +11941,7 @@ fn choose_one_per_card_type_keeps_overlap_and_sacrifices_the_rest_together() {
             min: 1.into(),
             max: Some(1.into()),
             max_total_power: None,
+            greatest_power: false,
             card_types: vec![
                 CardType::Artifact,
                 CardType::Creature,

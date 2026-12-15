@@ -1031,3 +1031,158 @@ fn clever_impersonator_copied_entry_trigger_targets_with_its_new_controller() {
     assert!(permanent_of(&s, spell).is_some());
     assert_eq!(zone_of(&s, target), Some(ZoneType::Exile));
 }
+
+fn crackling_doom_setup(opponent: &[&str]) -> (crate::support::game::Scenario, Vec<PermanentId>) {
+    let mut s = five_color_setup(&["Crackling Doom", "Gray Ogre", "Hill Giant", "Comeuppance"]);
+    let board = opponent
+        .iter()
+        .map(|name| s.force_permanent_on_battlefield(1, name))
+        .collect();
+    (s, board)
+}
+
+fn cast_crackling_doom(s: &mut crate::support::game::Scenario) {
+    cast(s, "Crackling Doom");
+    spend_colorless(s);
+    s.pass_priority();
+    s.pass_priority();
+}
+
+/// One greatest-power creature is sacrificed without a choice, and the
+/// opponent also takes 2 damage (CR 101.4).
+#[test]
+fn crackling_doom_sacrifices_the_unique_greatest_power_creature() {
+    use crate::support::inspect::zone_of;
+    use managym::state::zone::ZoneType;
+    let (mut s, board) = crackling_doom_setup(&["Gray Ogre", "Hill Giant"]);
+    let (ogre, giant) = (
+        crate::support::inspect::card_of(&s, board[0]),
+        crate::support::inspect::card_of(&s, board[1]),
+    );
+    let life = s.life(1);
+    cast_crackling_doom(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Battlefield));
+    s.assert_life(1, life - 2);
+}
+
+/// Tied greatest power: the opponent chooses among exactly the tied creatures.
+#[test]
+fn crackling_doom_offers_only_the_creatures_tied_for_greatest_power() {
+    use crate::support::inspect::{card_of, zone_of};
+    use managym::state::zone::ZoneType;
+    let (mut s, board) = crackling_doom_setup(&["Gray Ogre", "Hill Giant", "Hill Giant"]);
+    let ids: Vec<_> = board.iter().map(|&p| card_of(&s, p)).collect();
+    cast_crackling_doom(&mut s);
+    assert_eq!(s.action_space().player.unwrap().0, 1);
+    let mut offered = crate::support::inspect::offered_cards_with_aliases(&s);
+    offered.sort();
+    let mut tied = vec![ids[1], ids[2]];
+    tied.sort();
+    assert_eq!(offered, tied);
+    select_card(&mut s, ids[2]);
+    settle(&mut s);
+    // Identical giants are interchangeable choices: exactly one is gone.
+    let gone = [ids[1], ids[2]]
+        .into_iter()
+        .filter(|&id| zone_of(&s, id) == Some(ZoneType::Graveyard))
+        .count();
+    assert_eq!(gone, 1);
+    assert_eq!(zone_of(&s, ids[0]), Some(ZoneType::Battlefield));
+}
+
+/// Greatest power can be negative: -1 beats -2.
+#[test]
+fn crackling_doom_compares_negative_powers() {
+    use crate::support::inspect::{card_of, zone_of};
+    use managym::state::zone::ZoneType;
+    let (mut s, board) = crackling_doom_setup(&["Gray Ogre", "Hill Giant"]);
+    until_end_of_turn(
+        &mut s,
+        board[0],
+        Modification::ModifyPt {
+            power: -3,
+            toughness: 5,
+        },
+    );
+    until_end_of_turn(
+        &mut s,
+        board[1],
+        Modification::ModifyPt {
+            power: -5,
+            toughness: 5,
+        },
+    );
+    let (ogre, giant) = (card_of(&s, board[0]), card_of(&s, board[1]));
+    cast_crackling_doom(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Battlefield));
+}
+
+/// The sacrifice does not target: hexproof does not save the creature
+/// (2014-09-20 ruling).
+#[test]
+fn crackling_doom_ignores_hexproof() {
+    use crate::support::inspect::{card_of, zone_of};
+    use managym::state::zone::ZoneType;
+    let (mut s, board) = crackling_doom_setup(&["Gray Ogre", "Hill Giant"]);
+    until_end_of_turn(
+        &mut s,
+        board[1],
+        Modification::AddKeywords(Keywords::of(&[Keyword::Hexproof])),
+    );
+    let giant = card_of(&s, board[1]);
+    cast_crackling_doom(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn mantis_rider_has_flying_vigilance_and_haste() {
+    use crate::support::{game::five_color_setup, inspect::keywords};
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Mantis Rider"]);
+    let rider = s.force_permanent_on_battlefield(0, "Mantis Rider");
+    let k = keywords(&s, rider);
+    assert!(k.has(Keyword::Flying) && k.has(Keyword::Vigilance) && k.has(Keyword::Haste));
+}
+
+#[test]
+fn siege_rhino_drains_three_on_entering() {
+    use crate::support::{game::five_color_setup, inspect::keywords, play::enter_and_settle};
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Siege Rhino"]);
+    let rhino = enter_and_settle(&mut s, "Siege Rhino");
+    s.assert_life(0, 23);
+    s.assert_life(1, 17);
+    let id = crate::support::inspect::permanent_named(&s, "Siege Rhino");
+    let _ = rhino;
+    assert!(keywords(&s, id).has(Keyword::Trample));
+}
+
+/// The sacrifice does not depend on the damage being dealt: with the damage to
+/// the opponent prevented (Comeuppance in response), the greatest-power
+/// creature is still sacrificed (2014-09-20 ruling).
+#[test]
+fn crackling_doom_sacrifices_even_when_its_damage_is_prevented() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{card_of, zone_of},
+        play::cast_card,
+    };
+    use managym::state::zone::ZoneType;
+    let (mut s, board) = crackling_doom_setup(&["Gray Ogre", "Hill Giant"]);
+    let giant = card_of(&s, board[1]);
+    let shield = force_new_card_in_hand(&mut s, 1, "Comeuppance");
+    cast(&mut s, "Crackling Doom");
+    spend_colorless(&mut s);
+    s.pass_priority();
+    s.set_player_mana_pool(1, "3W");
+    cast_card(&mut s, shield);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard));
+    s.assert_life(1, 20);
+}

@@ -2291,3 +2291,292 @@ fn animate_dead_returns_modal_double_faced_creature_front_face() {
         Some(AttachmentTarget::Permanent(now(&s, mimic)))
     );
 }
+
+/// Balance (XMage BalanceTest): lands, hand and creatures each equalize to the
+/// smallest player's count, in that order; hands are discarded as chosen.
+#[test]
+fn balance_equalizes_lands_then_hand_then_creatures() {
+    use crate::support::inspect::{hand, offered_cards_with_aliases};
+
+    let mut s = five_color_setup(&["Balance", "Gray Ogre", "Savannah Lions"]);
+    let lands: Vec<_> = (0..3)
+        .map(|_| s.force_permanent_on_battlefield(0, "Plains"))
+        .collect();
+    let their_land = s.force_permanent_on_battlefield(1, "Forest");
+    let ogres: Vec<_> = (0..3)
+        .map(|_| s.force_permanent_on_battlefield(0, "Gray Ogre"))
+        .collect();
+    let lion = s.force_permanent_on_battlefield(1, "Savannah Lions");
+    let mine: Vec<_> = (0..3)
+        .map(|_| force_new_card_in_hand(&mut s, 0, "Savannah Lions"))
+        .collect();
+    let theirs: Vec<_> = (0..2)
+        .map(|_| force_new_card_in_hand(&mut s, 1, "Gray Ogre"))
+        .collect();
+    let card = |s: &Scenario, p| card_of(s, p);
+    let land_cards: Vec<_> = lands.iter().map(|&l| card(&s, l)).collect();
+    let ogre_cards: Vec<_> = ogres.iter().map(|&o| card(&s, o)).collect();
+    let (their_land, lion) = (card(&s, their_land), card(&s, lion));
+    cast(&mut s, "Balance");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    // Lands: the opponent controls one, so each player keeps one.
+    assert_eq!(offered_cards_with_aliases(&s).len(), 3);
+    select_card(&mut s, land_cards[1]);
+    settle(&mut s);
+    let kept = |s: &Scenario, o| zone_of(s, o) == Some(ZoneType::Battlefield);
+    assert_eq!(land_cards.iter().filter(|&&l| kept(&s, l)).count(), 1);
+    assert!(kept(&s, their_land));
+    // Hand: 3 vs 2 cards, so each player keeps two.
+    assert_eq!(hand(&s, 0).len(), 2);
+    assert_eq!(hand(&s, 1).len(), 2);
+    // Creatures: 3 vs 1.
+    assert_eq!(ogre_cards.iter().filter(|&&o| kept(&s, o)).count(), 1);
+    assert!(kept(&s, lion));
+    let _ = (mine, theirs);
+}
+
+/// Balance with an opponent who controls nothing: the minimum is zero, so
+/// every land and creature the caster controls is sacrificed with no choice.
+#[test]
+fn balance_with_a_zero_minimum_sacrifices_everything_without_choices() {
+    let mut s = five_color_setup(&["Balance", "Gray Ogre"]);
+    let lands: Vec<_> = (0..2)
+        .map(|_| s.force_permanent_on_battlefield(0, "Plains"))
+        .collect();
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let land_cards: Vec<_> = lands.iter().map(|&l| card_of(&s, l)).collect();
+    let ogre_card = card_of(&s, ogre);
+    cast(&mut s, "Balance");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    for c in land_cards.iter().chain([&ogre_card]) {
+        assert_eq!(zone_of(&s, *c), Some(ZoneType::Graveyard));
+    }
+}
+
+/// Balance (2016-06-08 ruling, XMage BalanceTest): a creature land is counted
+/// as a land in the first step and, once sacrificed there, no longer counts
+/// as a creature in the third.
+#[test]
+fn balance_counts_a_creature_land_only_while_it_is_on_the_battlefield() {
+    use crate::support::inspect::offered_cards_with_aliases;
+
+    let mut s = five_color_setup(&["Balance", "Dryad Arbor", "Gray Ogre", "Savannah Lions"]);
+    let arbor = s.force_permanent_on_battlefield(0, "Dryad Arbor");
+    let plains = s.force_permanent_on_battlefield(0, "Plains");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let their_land = s.force_permanent_on_battlefield(1, "Forest");
+    let lion = s.force_permanent_on_battlefield(1, "Savannah Lions");
+    let (arbor, plains, ogre, their_land, lion) = (
+        card_of(&s, arbor),
+        card_of(&s, plains),
+        card_of(&s, ogre),
+        card_of(&s, their_land),
+        card_of(&s, lion),
+    );
+    cast(&mut s, "Balance");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(offered_cards_with_aliases(&s).len(), 2);
+    select_card(&mut s, plains);
+    settle(&mut s);
+    let kept = |s: &Scenario, o| zone_of(s, o) == Some(ZoneType::Battlefield);
+    assert!(kept(&s, plains) && kept(&s, their_land));
+    assert!(!kept(&s, arbor), "the creature land was the one sacrificed");
+    assert!(
+        kept(&s, ogre) && kept(&s, lion),
+        "one creature each remains, so nothing more is sacrificed"
+    );
+}
+
+/// Balance has no targets (2016-06-08 ruling), so a creature that cannot be
+/// targeted by anything is still sacrificed.
+#[test]
+fn balance_sacrifices_a_creature_with_protection_from_everything() {
+    let mut s = five_color_setup(&["Balance", "Progenitus"]);
+    let progenitus = s.force_permanent_on_battlefield(0, "Progenitus");
+    let progenitus = card_of(&s, progenitus);
+    cast(&mut s, "Balance");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        zone_of(&s, progenitus),
+        Some(ZoneType::Library),
+        "sacrificed, then Progenitus's own replacement shuffles it into the library"
+    );
+}
+
+/// The original dual lands have two basic land types but are not basic lands
+/// (2008-10-01 ruling): a search for a basic land never offers them. Their
+/// land types still count toward Domain (`tribal_flames_deals_damage_equal_to_distinct_basic_land_types`).
+#[test]
+fn a_basic_land_search_does_not_offer_a_dual_land() {
+    use crate::support::inspect::{library, offered_cards_with_aliases};
+
+    let duals = [
+        "Taiga",
+        "Tropical Island",
+        "Tundra",
+        "Volcanic Island",
+        "Badlands",
+        "Bayou",
+        "Plateau",
+        "Savannah",
+        "Scrubland",
+        "Underground Sea",
+    ];
+    let mut deck = duals.to_vec();
+    deck.extend(["Path to Exile", "Gray Ogre"]);
+    let mut s = five_color_setup(&deck);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    for dual in duals {
+        assert!(
+            library(&s, 0)
+                .iter()
+                .any(|&o| s.game().state[o].name == dual),
+            "{dual} is in the library"
+        );
+    }
+    cast(&mut s, "Path to Exile");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    crate::support::play::pass_until(&mut s, managym::agent::action::ActionSpaceKind::Modal);
+    crate::support::play::choose_mode(&mut s, 0);
+    let offered = offered_cards_with_aliases(&s);
+    assert!(offered
+        .iter()
+        .all(|&o| !duals.contains(&s.game().state[o].name.as_str())));
+    assert!(offered.iter().any(|&o| s.game().state[o].name == "Forest"));
+}
+
+#[test]
+fn taiga_pays_red_or_green() {
+    crate::support::cards::untapped_dual_land_pays_either_color("Taiga", "RG");
+}
+
+#[test]
+fn tropical_island_pays_green_or_blue() {
+    crate::support::cards::untapped_dual_land_pays_either_color("Tropical Island", "GU");
+}
+
+#[test]
+fn tundra_pays_white_or_blue() {
+    crate::support::cards::untapped_dual_land_pays_either_color("Tundra", "WU");
+}
+
+/// Red Elemental Blast's first mode counters a blue spell; a non-blue spell is
+/// not a legal target.
+#[test]
+fn red_elemental_blast_counters_only_a_blue_spell() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{now, zone_of},
+        play::{cast, choose_mode, settle, spend_colorless},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Red Elemental Blast", "Wind Drake", "Gray Ogre"]);
+    cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    let blast = crate::support::game::move_to_hand(&mut s, "Red Elemental Blast");
+    assert!(!crate::support::play::castable(&mut s, blast));
+    let mut s = five_color_setup(&["Red Elemental Blast", "Wind Drake"]);
+    let drake = cast(&mut s, "Wind Drake");
+    spend_colorless(&mut s);
+    cast(&mut s, "Red Elemental Blast");
+    choose_mode(&mut s, 0);
+    assert!(s.choose_target(Target::StackSpell(now(&s, drake))));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, drake), Some(ZoneType::Graveyard));
+}
+
+/// The second mode destroys a blue permanent and nothing else.
+#[test]
+fn red_elemental_blast_destroys_only_a_blue_permanent() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, zone_of},
+        play::{cast, choose_mode, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Red Elemental Blast", "Wind Drake", "Gray Ogre"]);
+    let drake = s.force_permanent_on_battlefield(1, "Wind Drake");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let drake_card = card_of(&s, drake);
+    cast(&mut s, "Red Elemental Blast");
+    choose_mode(&mut s, 1);
+    assert!(!s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(drake)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, drake_card), Some(ZoneType::Graveyard));
+}
+
+mod original_duals {
+    //! The original duals have two basic land types, no entry replacement, and are nonbasic
+    //! (CR 305.6, 205.3i, 205.4a, 305.7).
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{library_card, tapped},
+        play::{play_land, settle},
+    };
+
+    const LANDS: [(&str, [&str; 2], &str); 6] = [
+        ("Badlands", ["Swamp", "Mountain"], "BR"),
+        ("Bayou", ["Swamp", "Forest"], "BG"),
+        ("Plateau", ["Mountain", "Plains"], "RW"),
+        ("Savannah", ["Forest", "Plains"], "GW"),
+        ("Scrubland", ["Plains", "Swamp"], "WB"),
+        ("Underground Sea", ["Island", "Swamp"], "UB"),
+    ];
+
+    #[test]
+    fn enter_untapped_and_tap_for_either_color() {
+        for (name, types, colors) in LANDS {
+            crate::support::cards::untapped_dual_land_pays_either_color(name, colors);
+            let mut s = five_color_setup(&[name]);
+            let land = play_land(&mut s, name);
+            let characteristics = s.game().characteristics(land);
+            assert!(types.iter().all(|t| characteristics.has_subtype(t)));
+            assert!(
+                s.game().state[crate::support::inspect::card_of(&s, land)]
+                    .supertypes
+                    .is_empty(),
+                "{name} is nonbasic"
+            );
+        }
+    }
+
+    #[test]
+    fn keep_their_land_types_in_the_library_and_graveyard() {
+        use crate::support::{
+            game::{plant_in_graveyard, Scenario},
+            inspect::now,
+        };
+        for (name, types, _) in LANDS {
+            let has_types = |s: &Scenario, o| {
+                let printed = &s.game().state[now(s, o)];
+                types
+                    .iter()
+                    .all(|t| printed.subtypes.iter().any(|x| x.as_str() == *t))
+            };
+            let mut s = five_color_setup(&[name]);
+            let in_library = library_card(&s, 0, name);
+            assert!(has_types(&s, in_library), "{name} in the library");
+            let in_graveyard = plant_in_graveyard(&mut s, 0, name);
+            assert!(has_types(&s, in_graveyard), "{name} in the graveyard");
+        }
+    }
+
+    #[test]
+    fn magus_of_the_moon_removes_the_old_land_types() {
+        let mut s = five_color_setup(&["Badlands", "Magus of the Moon"]);
+        s.force_permanent_on_battlefield(0, "Magus of the Moon");
+        let land = play_land(&mut s, "Badlands");
+        settle(&mut s);
+        assert!(!tapped(&s, land));
+        let characteristics = s.game().characteristics(land);
+        assert!(characteristics.has_subtype("Mountain"));
+        assert!(!characteristics.has_subtype("Swamp"));
+    }
+}

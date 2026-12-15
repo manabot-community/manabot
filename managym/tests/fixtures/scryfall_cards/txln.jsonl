@@ -1,1 +1,2 @@
 {"id":"720f3e68-84c0-462e-a0d1-90236ccc494a","set":"txln","layout":"token","name":"Treasure","type_line":"Token Artifact — Treasure","mana_cost":"","colors":[],"oracle_text":"{T}, Sacrifice this token: Add one mana of any color.","keywords":[]}
+{"id":"1ccee594-e1e6-4a82-bc17-93bcdeb36198","set":"txln","layout":"token","name":"Dinosaur","type_line":"Token Creature — Dinosaur","mana_cost":"","colors":["G"],"power":"3","toughness":"3","oracle_text":"Trample (This creature can deal excess combat damage to the player or planeswalker it's attacking.)","keywords":["Trample"]}

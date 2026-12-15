@@ -433,7 +433,8 @@ impl Game {
         let can_add = self.clause_target_filter(clause, player, context.x, chosen.clone());
         let check_relation = !availability
             || clause.relation().is_none()
-            || matches!(context.producer, TargetProducer::Activation { .. });
+            || (matches!(context.producer, TargetProducer::Activation { .. })
+                && clause.relation() == Some(TargetRelation::OtherThanHost));
         let mut eligible = raw(clause).filter(|&target| {
             if !host_funded(target) {
                 return false;
@@ -1162,6 +1163,15 @@ impl Game {
                         other == host && chosen == Target::Player(object.owner)
                     })
                 }),
+            TargetRelation::OwnedByControllerOf(host) => self
+                .target_object(target)
+                .and_then(|object| self.state.object(object).ok())
+                .is_some_and(|object| {
+                    others.any(|(other, chosen)| {
+                        other == host
+                            && self.target_last_known_controller(chosen) == Some(object.owner)
+                    })
+                }),
             TargetRelation::SameControllerAs(other_clause) => {
                 let mine = self.target_last_known_controller(target);
                 mine.is_some()
@@ -1215,7 +1225,8 @@ impl Game {
                             TargetRelation::AttachedToEarlier(host)
                             | TargetRelation::DifferentControllerFrom(host)
                             | TargetRelation::SameControllerAs(host)
-                            | TargetRelation::OwnedByEarlier(host),
+                            | TargetRelation::OwnedByEarlier(host)
+                            | TargetRelation::OwnedByControllerOf(host),
                         ) => host == clause,
                         Some(TargetRelation::OtherThanHost) | None => false,
                     }

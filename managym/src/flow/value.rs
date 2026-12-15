@@ -199,9 +199,41 @@ fn arithmetic(op: ArithmeticOp, left: i32, right: i32) -> i32 {
 }
 
 impl Game {
+    /// The size of `player`'s party (CR 700.8): the most of a Cleric, Rogue,
+    /// Warrior and Wizard that distinct creatures they control can fill, each
+    /// creature one role (CR 700.8a-b).
+    fn party_size(&self, player: PlayerId) -> i32 {
+        const ROLES: [&str; 4] = ["Cleric", "Rogue", "Warrior", "Wizard"];
+        let slots = |mask: u8| (0..ROLES.len()).filter(move |&slot| mask >> slot & 1 == 1);
+        let mut assigned = [None; ROLES.len()];
+        let mut size = 0i32;
+        for id in self.iter_battlefield_permanents(player) {
+            let view = self.layer_view(id);
+            if !view.is_creature() {
+                continue;
+            }
+            let mask = ROLES
+                .iter()
+                .enumerate()
+                .filter(|(_, role)| view.has_subtype(role))
+                .fold(0u8, |mask, (slot, _)| mask | 1 << slot);
+            if mask != 0
+                && super::matching::augment(mask, &slots, &mut assigned, &mut [false; ROLES.len()])
+            {
+                size += 1;
+                if size == ROLES.len() as i32 {
+                    break;
+                }
+            }
+        }
+        size
+    }
+
     pub(super) fn player_quantity(&self, player: PlayerId, quantity: PlayerQuantity) -> i32 {
         match quantity {
             PlayerQuantity::TotalCounters => self.state.players[player.0].counters.total(),
+            PlayerQuantity::Counters(kind) => self.state.players[player.0].counters.get(kind),
+            PlayerQuantity::PartySize => self.party_size(player),
             PlayerQuantity::LifeTotal => self.state.players[player.0].life,
             PlayerQuantity::Speed => self.state.players[player.0].speed as i32,
             PlayerQuantity::StartingLife => self.state.players[player.0].starting_life,

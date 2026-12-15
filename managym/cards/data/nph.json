@@ -137,6 +137,47 @@
     "text_box": "({B/P} can be paid with either {B} or 2 life.)\nTarget creature gets -5/-5 until end of turn."
   },
   {
+    "key": "nph.dispatch",
+    "scryfall_id": "496634f9-1271-4be7-bad5-364bb87a6962",
+    "name": "Dispatch",
+    "mana_cost": "{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {"effect": "Tap", "what": "Target"},
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Artifact"
+                  }
+                }
+              },
+              "op": "Ge",
+              "right": 3
+            },
+            "then": [{"effect": "Move", "what": "Target", "to": "Exile"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Tap target creature.\nMetalcraft — If you control three or more artifacts, exile that creature."
+  },
+  {
     "key": "nph.triumph_of_the_hordes",
     "scryfall_id": "c16b90ff-d256-4ac6-b687-3430b8c80dd7",
     "name": "Triumph of the Hordes",

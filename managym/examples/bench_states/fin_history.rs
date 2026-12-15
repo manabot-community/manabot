@@ -205,7 +205,7 @@ fn activate_named(env: &mut Env, name: &str) {
 }
 
 /// Declare every attacker against an empty board and stop one pass before combat damage.
-fn unblocked_damage(root: &Env) -> Env {
+pub(super) fn unblocked_damage(root: &Env) -> Env {
     let mut env = combat(root, false).expect("attackers available");
     while env.action_space_kind() == Some(ActionSpaceKind::DeclareAttacker) {
         let next = first_action(&mut env, "attack").unwrap();

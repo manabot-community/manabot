@@ -1,0 +1,911 @@
+/* Manabot Website — Pine Forest & Muted Brass · Layout 3 (Dark Forest Hero + Live Academy Self-Play).
+   Zero-slop rules and WCAG 2.1 AA contrast are enforced by website/tests/test_site_design.py. */
+
+@font-face {
+  font-family: 'Libre Baskerville';
+  src: url('/static/fonts/libre-baskerville-400.woff2') format('woff2');
+  font-display: swap;
+  font-style: normal;
+  font-weight: 400;
+}
+@font-face {
+  font-family: 'Libre Baskerville';
+  src: url('/static/fonts/libre-baskerville-700.woff2') format('woff2');
+  font-display: swap;
+  font-style: normal;
+  font-weight: 700;
+}
+@font-face {
+  font-family: 'Libre Baskerville';
+  src: url('/static/fonts/libre-baskerville-400-italic.woff2') format('woff2');
+  font-display: swap;
+  font-style: italic;
+  font-weight: 400;
+}
+@font-face {
+  font-family: 'Atkinson Hyperlegible Next';
+  src: url('/static/fonts/atkinson-next.woff2') format('woff2');
+  font-display: swap;
+  font-style: normal;
+  font-weight: 400 600;
+}
+@font-face {
+  font-family: 'Atkinson Hyperlegible Next';
+  src: url('/static/fonts/atkinson-next-italic.woff2') format('woff2');
+  font-display: swap;
+  font-style: italic;
+  font-weight: 400 600;
+}
+@font-face {
+  font-family: 'Spline Sans Mono';
+  src: url('/static/fonts/spline-sans-mono.woff2') format('woff2');
+  font-display: swap;
+  font-style: normal;
+  font-weight: 400 500;
+}
+@font-face {
+  font-family: 'Sora';
+  src: url('/static/fonts/sora-600.woff2') format('woff2');
+  font-display: swap;
+  font-style: normal;
+  font-weight: 600;
+}
+
+/* Day room — Pine Forest Hero & Spine + Warm Moss Paper Sheet + Muted Brass */
+:root,
+:root[data-theme='light'] {
+  color-scheme: light;
+  --font-serif: 'Libre Baskerville', Baskerville, Georgia, serif;
+  --font-sans: 'Atkinson Hyperlegible Next', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'Spline Sans Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-brand: 'Sora', 'Atkinson Hyperlegible Next', -apple-system, BlinkMacSystemFont, sans-serif;
+
+  --pine: #152819;
+  --pine-hover: #1d3722;
+  --pine-active: #26462c;
+  --pine-border: #2e5135;
+  --pine-ink: #f3f6f2;
+  --pine-muted: #c0d1c3;
+  --mark: #c9ae68;
+  --mark-hover: #d6be7d;
+
+  --page: #f6f8f4;
+  --surface: #ffffff;
+  --surface-tint: #eff3ec;
+  --surface-muted: #e7ede4;
+  --border: #d7dfd4;
+  --border-strong: #b5c3b1;
+
+  --ink: #161f18;
+  --ink-2: #3d4a40;
+  --ink-3: #58665b;
+  --accent: #1f4527;
+  --accent-ink: #1f4527;
+  --accent-soft: #e5efe7;
+  --on-accent: #f3f6f2;
+  --brass: #7c6426;
+
+  --backdrop: rgb(11 22 14 / 0.72);
+  --shadow-modal: 0 18px 48px rgb(10 20 12 / 0.38);
+
+  --pip-w: #efe3b6;
+  --pip-u: #a9c7ec;
+  --pip-b: #b9aec3;
+  --pip-r: #eba98c;
+  --pip-g: #a7d29b;
+  --pip-hairline: linear-gradient(
+    90deg,
+    var(--pip-w) 0%,
+    var(--pip-u) 26%,
+    var(--pip-b) 51%,
+    var(--pip-r) 75%,
+    var(--pip-g) 100%
+  );
+
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+}
+
+/* Evening room — Deep Pine Library + Muted Brass */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --pine: #0d1a10;
+  --pine-hover: #152819;
+  --pine-active: #1e3823;
+  --pine-border: #27472d;
+  --pine-ink: #eef2ee;
+  --pine-muted: #b7c7ba;
+  --mark: #c9ae68;
+  --mark-hover: #d8c07f;
+
+  --page: #101f13;
+  --surface: #162b1b;
+  --surface-tint: #132417;
+  --surface-muted: #0c170e;
+  --border: #25432c;
+  --border-strong: #396342;
+
+  --ink: #eef2ee;
+  --ink-2: #b7c7ba;
+  --ink-3: #8ea392;
+  --accent: #94cc9d;
+  --accent-ink: #a8d9b0;
+  --accent-soft: #1d3924;
+  --on-accent: #101f13;
+  --brass: #c9ae68;
+
+  --backdrop: rgb(5 12 7 / 0.8);
+  --shadow-modal: 0 18px 48px rgb(0 0 0 / 0.52);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--page);
+  color: var(--ink);
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+.wrap {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 0 32px;
+}
+
+/* Top Pine Header */
+.site-header {
+  background: var(--pine);
+  color: var(--pine-ink);
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  border-bottom: 1px solid var(--pine-border);
+}
+
+.header-inner {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 13px 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.header-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--pine-ink);
+  text-decoration: none;
+  font-family: var(--font-brand);
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.brand img {
+  display: block;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+}
+
+.brand:focus-visible {
+  outline: 2px solid var(--mark);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.site-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.site-nav a {
+  color: var(--pine-muted);
+  text-decoration: none;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  transition: color 100ms ease-out, background-color 100ms ease-out;
+}
+
+.site-nav a:hover {
+  color: var(--pine-ink);
+  background: var(--pine-hover);
+}
+
+.site-nav a.lab-link {
+  color: var(--mark);
+  font-weight: 600;
+}
+
+.site-nav a.nav-discord {
+  background: var(--pine-active);
+  color: var(--pine-ink);
+  border: 1px solid var(--pine-border);
+  font-weight: 600;
+}
+
+.site-nav a.nav-discord:hover {
+  background: var(--pine-hover);
+}
+
+.site-nav a:focus-visible {
+  outline: 2px solid var(--mark);
+  outline-offset: 2px;
+}
+
+.theme-seg {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--pine-border);
+  background: var(--pine);
+}
+
+.theme-seg-mobile {
+  display: none;
+}
+
+.theme-seg button {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--pine-muted);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  padding: 4px 10px;
+  border-radius: var(--radius-xs);
+  cursor: pointer;
+  transition: color 100ms ease-out, background-color 100ms ease-out;
+}
+
+.theme-seg button:hover {
+  color: var(--pine-ink);
+}
+
+.theme-seg button[aria-pressed='true'] {
+  background: var(--pine-active);
+  color: var(--pine-ink);
+  font-weight: 600;
+}
+
+.theme-seg button:focus-visible {
+  outline: 2px solid var(--mark);
+  outline-offset: -2px;
+}
+
+/* Layout 3: Full-Bleed Dark Pine Forest Hero + Live Self-Play Video */
+.hero-band {
+  background: var(--pine);
+  color: var(--pine-ink);
+  padding: 52px 0 54px;
+}
+
+.hero-trim {
+  height: 2px;
+  background: var(--pip-hairline);
+}
+
+.hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.06fr);
+  gap: 44px;
+  align-items: center;
+}
+
+.hero-grid > * {
+  min-width: 0;
+}
+
+h1 {
+  margin: 0 0 16px;
+  font-family: var(--font-serif);
+  font-size: 34px;
+  line-height: 42px;
+  font-weight: 400;
+  letter-spacing: -0.015em;
+  color: var(--pine-ink);
+  text-wrap: balance;
+}
+
+.hero-prose {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 17px;
+  line-height: 29px;
+  color: var(--pine-muted);
+  max-width: 54ch;
+  text-wrap: pretty;
+}
+
+.hero-ctas {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 26px;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  padding: 8px 16px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--ink);
+  text-decoration: none;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 100ms ease-out, border-color 100ms ease-out;
+}
+
+.btn:hover {
+  background: var(--surface-tint);
+}
+
+.btn-brass {
+  background: var(--mark);
+  border-color: var(--mark);
+  color: var(--pine);
+  font-weight: 600;
+}
+
+.btn-brass:hover {
+  background: var(--mark-hover);
+  border-color: var(--mark-hover);
+}
+
+.btn-on-pine {
+  background: transparent;
+  border-color: var(--pine-border);
+  color: var(--pine-ink);
+}
+
+.btn-on-pine:hover {
+  background: var(--pine-hover);
+}
+
+.btn:focus-visible {
+  outline: 2px solid var(--mark);
+  outline-offset: 2px;
+}
+
+.hero-latest {
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--pine-border);
+  font-size: 13px;
+  line-height: 22px;
+  color: var(--pine-muted);
+}
+
+.hero-latest a {
+  color: var(--mark);
+  text-decoration: underline;
+  text-decoration-color: var(--pine-border);
+  text-underline-offset: 3px;
+}
+
+.hero-latest a:hover {
+  text-decoration-color: var(--mark);
+}
+
+.hero-latest a:focus-visible {
+  outline: 2px solid var(--mark);
+  outline-offset: 2px;
+  border-radius: var(--radius-xs);
+}
+
+/* Academy Self-Play Video Card */
+.video-card {
+  background: var(--pine-hover);
+  border: 1px solid var(--pine-border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.video-chrome {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--pine-border);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--pine-muted);
+}
+
+.video-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.video-ctrl-btn {
+  appearance: none;
+  border: 1px solid var(--pine-border);
+  background: var(--pine);
+  color: var(--pine-ink);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  padding: 3px 9px;
+  border-radius: var(--radius-xs);
+  cursor: pointer;
+}
+
+.video-ctrl-btn:hover {
+  background: var(--pine-active);
+}
+
+.video-ctrl-btn:focus-visible {
+  outline: 2px solid var(--mark);
+  outline-offset: 2px;
+}
+
+.video-frame {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background: var(--pine);
+}
+
+.video-frame video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.video-caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 14px;
+  border-top: 1px solid var(--pine-border);
+  background: var(--pine);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--pine-muted);
+  flex-wrap: wrap;
+}
+
+/* Fullscreen-ish Lightbox Video Dialog */
+dialog.video-modal {
+  width: min(94vw, 1180px);
+  max-height: 92dvh;
+  padding: 0;
+  border: 1px solid var(--pine-border);
+  border-radius: var(--radius-md);
+  background: var(--pine);
+  color: var(--pine-ink);
+  box-shadow: var(--shadow-modal);
+}
+
+dialog.video-modal::backdrop {
+  background: var(--backdrop);
+}
+
+.modal-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--pine-border);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.modal-bar button {
+  appearance: none;
+  border: 1px solid var(--pine-border);
+  background: transparent;
+  color: var(--pine-ink);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  padding: 4px 10px;
+  border-radius: var(--radius-xs);
+  cursor: pointer;
+}
+
+.modal-bar button:hover {
+  background: var(--pine-hover);
+}
+
+dialog.video-modal video {
+  display: block;
+  width: 100%;
+  max-height: 78dvh;
+  background: var(--pine);
+}
+
+/* Main Reading Body */
+.band {
+  padding: 48px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.band-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px 24px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+h2 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 400;
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+h3 {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 21px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.section-more,
+.pillar a,
+.row-list a,
+.lead a,
+.colophon a {
+  color: var(--accent-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+  transition: text-decoration-color 100ms ease-out;
+}
+
+.section-more:hover,
+.pillar a:hover,
+.row-list a:hover,
+.lead a:hover,
+.colophon a:hover {
+  text-decoration-color: var(--accent-ink);
+}
+
+.section-more:focus-visible,
+.pillar a:focus-visible,
+.row-list a:focus-visible,
+.lead a:focus-visible,
+.colophon a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-xs);
+}
+
+.section-more {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+}
+
+.lead {
+  margin: 0 0 22px;
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 21px;
+  max-width: 66ch;
+  text-wrap: pretty;
+}
+
+/* 3 Open-Science Pillars */
+.pillars-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px 28px;
+  margin-top: 20px;
+}
+
+.pillar {
+  border-top: 1px solid var(--border-strong);
+  padding-top: 16px;
+}
+
+.pillar p {
+  margin: 8px 0 0;
+  font-size: 14px;
+  line-height: 21px;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+
+.pillar a {
+  display: inline-block;
+  margin-top: 12px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+}
+
+/* Curated Writing & Milestones List */
+.row-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--border);
+}
+
+.row-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 24px;
+  align-items: baseline;
+  padding: 14px 4px;
+  border-bottom: 1px solid var(--border);
+  transition: background-color 100ms ease-out;
+}
+
+.row-list li:hover {
+  background: var(--surface-tint);
+}
+
+.row-list a {
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.row-list a:hover {
+  color: var(--accent-ink);
+}
+
+.row-list p {
+  margin: 4px 0 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--ink-2);
+  max-width: 64ch;
+}
+
+.row-meta {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+/* Local Academy Code Block */
+.code-block {
+  position: relative;
+  margin: 0;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.code-block pre {
+  margin: 0;
+  padding: 14px 72px 14px 16px;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 19px;
+  color: var(--ink);
+}
+
+.copy-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  appearance: none;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  padding: 4px 10px;
+  border-radius: var(--radius-xs);
+  cursor: pointer;
+}
+
+.copy-btn:hover {
+  background: var(--surface-tint);
+  color: var(--ink);
+}
+
+.copy-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* High-Emphasis Discord Community Band */
+.discord-band {
+  margin-top: 44px;
+  background: var(--pine);
+  color: var(--pine-ink);
+  border: 1px solid var(--pine-border);
+  border-radius: var(--radius-md);
+  padding: 34px 36px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 24px 36px;
+  align-items: center;
+}
+
+.discord-band h2 {
+  color: var(--pine-ink);
+  margin-bottom: 8px;
+}
+
+.discord-band p {
+  margin: 0;
+  color: var(--pine-muted);
+  font-size: 14px;
+  line-height: 22px;
+  max-width: 58ch;
+  text-wrap: pretty;
+}
+
+.discord-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-end;
+}
+
+/* Footer / Colophon */
+.colophon {
+  padding: 36px 0 56px;
+  color: var(--ink-3);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.colophon-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 20px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.colophon p {
+  margin: 0;
+  max-width: 74ch;
+}
+
+@media (max-width: 920px) {
+  .hero-grid,
+  .discord-band {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
+
+  .pillars-3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .discord-actions {
+    align-items: flex-start;
+  }
+}
+
+@media (max-width: 720px) {
+  .wrap {
+    padding: 0 16px;
+  }
+
+  .header-inner {
+    padding: 12px 16px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .header-right {
+    display: contents;
+  }
+
+  .theme-seg-mobile {
+    display: inline-flex;
+  }
+
+  .theme-seg-desktop {
+    display: none;
+  }
+
+  .site-nav {
+    border-top: 1px solid var(--pine-border);
+    padding-top: 8px;
+    margin-left: -8px;
+  }
+
+  .site-nav a {
+    padding: 4px 8px;
+  }
+
+  .hero-band {
+    padding: 32px 0 36px;
+  }
+
+  h1 {
+    font-size: 28px;
+    line-height: 34px;
+  }
+
+  .band {
+    padding: 36px 0;
+  }
+
+  .discord-band {
+    padding: 24px 20px;
+  }
+
+  .row-list li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms;
+    scroll-behavior: auto;
+  }
+}
