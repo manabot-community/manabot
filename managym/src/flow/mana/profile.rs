@@ -797,6 +797,71 @@ impl Game {
     }
 }
 
+#[cfg(test)]
+#[test]
+fn mana_departure_profile_distinguishes_stable_conditions_and_fixed_combinations() {
+    let pack = default_content_pack();
+    for (name, untracked) in [
+        ("Bleachbone Verge", false),
+        ("Dark Fortress", false),
+        ("Mox Jasper", false),
+        ("Baxter Building", false),
+        ("Cascading Cataracts", false),
+        ("Fanatic of Rhonas", true),
+        ("Lys Alana Dignitary", true),
+    ] {
+        let card = pack.definition(pack.definition_id(name).unwrap()).unwrap();
+        let mut view = Characteristics::default();
+        view.details_mut().activated_abilities = card
+            .printed
+            .activated_abilities
+            .iter()
+            .cloned()
+            .enumerate()
+            .map(|(slot, ability)| EffectiveActivation::printed(slot, ability))
+            .collect();
+        let profile = BoardArithmeticProfile::of(&view, &[]);
+        assert!(profile.stateful_abilities, "{name}");
+        assert_eq!(profile.untracked_abilities, untracked, "{name}");
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn mana_departure_reads_include_both_output_and_condition() {
+    let lands = CardPredicate::land();
+    let creatures = CardPredicate::creature();
+    let count = ObjectSelector::each_you_control(creatures.clone()).count();
+    let mut ability = ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::source(How::Tapped)],
+        effects: vec![Effect::AddManaOfType {
+            of: ManaTypeSource::CouldProduce(Box::new(lands.clone())),
+        }]
+        .into(),
+        ..Default::default()
+    };
+    ability.restrictions.condition = Some(Box::new(Condition::AllOf(vec![Condition::Not(
+        Box::new(Condition::at_least(count.clone(), 2)),
+    )])));
+    {
+        let reads = departure_reads(&ability).unwrap();
+        assert_eq!(reads.len(), 2);
+        for predicate in [&lands, &creatures] {
+            assert!(reads
+                .iter()
+                .any(|read| !read.colors && read.predicate == predicate));
+        }
+    }
+
+    ability.effects = vec![Effect::AddManaCombination {
+        amount: count,
+        colors: [Color::Green, Color::White].into(),
+        restriction: None,
+    }]
+    .into();
+    assert!(departure_reads(&ability).is_none());
+}
+
 /// A life-cost mana ability is only worth probing when a static reads life.
 #[cfg(test)]
 #[test]
