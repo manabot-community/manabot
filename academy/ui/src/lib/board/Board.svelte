@@ -1230,6 +1230,13 @@
     point(element ? [item.placed] : null);
     show(element ? { kind: 'card', id: item.card.id } : null, element);
   }
+  function onCompanion({ companion }: SideView, element: HTMLElement): void {
+    if (companion) activate(companion.name, companion.offers, element);
+  }
+  function previewCompanion({ companion }: SideView, element: HTMLElement | null): void {
+    point(element && companion ? companion.offers : null);
+    show(element && companion?.candidate ? { kind: 'offered', id: companion.candidate.candidate_id } : null, element);
+  }
   function onStack(item: StackItem, element: HTMLElement): void {
     activate(item.entry.label, item.offers, element);
   }
@@ -1798,7 +1805,8 @@
     <section use:region={{ across: connection !== null }} class="half opponent" aria-label={`${possessive(said)} battlefield`}>
       <Plate player={boardProjection.opponent} definitionNames={boardProjection.definition_names} drop={snapped?.kind === 'player' && snapped.index === boardProjection.opponent.player_index} name={said} caption={[decidesBy(opponent.name), opponent.deck].filter(Boolean).join(' · ') || null} offers={board.opponent.offers} {live} damage={damage.players.get(boardProjection.opponent.player_index) ?? 0}
         stopLifeDelta={stopDeltas.players.get(boardProjection.opponent.player_index) ?? 0}
-        choosing={opponentChoosing} handToggle={handToggle('opponent', topSide)} pointed={pointedPlayerIndex === boardProjection.opponent.player_index} compact={halfHeight < PLATE_COMPACT} side="opponent" onactivate={element => activate(said, board.opponent.offers, element)} onzone={(zone, element) => openZone(boardProjection.opponent.player_index, zone, element)}
+        choosing={opponentChoosing} handToggle={handToggle('opponent', topSide)} pointed={pointedPlayerIndex === boardProjection.opponent.player_index} compact={halfHeight < PLATE_COMPACT} side="opponent" onactivate={element => activate(said, board.opponent.offers, element)}
+        companion={board.opponent.companion} oncompanion={element => onCompanion(board.opponent, element)} oncompanionpreview={element => previewCompanion(board.opponent, element)} onzone={(zone, element) => openZone(boardProjection.opponent.player_index, zone, element)}
         ondeck={() => { oppDeckOpen = !oppDeckOpen; }} deckOpen={oppDeckOpen} />
       <div class="rows" class:selectable={canMarquee} bind:clientWidth={theirRows.width} bind:clientHeight={theirRows.height} style:grid-template-rows={rowsStyle(theirSplit, theirRows, false)}>
         <div class="row support"><Field piles={board.opponent.support} label={`${possessive(said)} lands and other permanents`} limits={SUPPORT} {live} asked={boardAsked} draft={draftMarks} sources={fieldSources} {connectTargets} drop={dropPermanents} {touched} beat={activeSubjects} damage={damage.objects} stopDeltas={stopDeltas.objects} planned={payPlanned?.sources ?? null} {unpiled} {targeted} toward="down" names={boardNames} onactivate={onPermanent} onpreview={previewPermanent} /></div>
@@ -1809,7 +1817,8 @@
       <Plate player={boardProjection.agent} definitionNames={boardProjection.definition_names} drop={snapped?.kind === 'player' && snapped.index === boardProjection.agent.player_index} name={you.name} caption={you.deck} offers={board.you.offers} {live} damage={damage.players.get(boardProjection.agent.player_index) ?? 0}
         stopLifeDelta={stopDeltas.players.get(boardProjection.agent.player_index) ?? 0}
         choosing={choosingSeat !== null && choosingSeat === boardProjection.agent.player_index} handToggle={handToggle('you', board.you)}
-        pointed={pointedPlayerIndex === boardProjection.agent.player_index}
+        pointed={pointedPlayerIndex === boardProjection.agent.player_index} compact={halfHeight < PLATE_COMPACT}
+        companion={board.you.companion} oncompanion={element => onCompanion(board.you, element)} oncompanionpreview={element => previewCompanion(board.you, element)}
         side="you" onactivate={element => activate(you.name, board.you.offers, element)} onzone={(zone, element) => openZone(boardProjection.agent.player_index, zone, element)}
         ondeck={selfTracker ? () => { myDeckOpen = !myDeckOpen; } : undefined} deckOpen={myDeckOpen} />
       <div class="rows" class:selectable={canMarquee} bind:clientWidth={yourRows.width} bind:clientHeight={yourRows.height} style:grid-template-rows={rowsStyle(yourSplit, yourRows, true)}>
@@ -2002,7 +2011,7 @@
       {#if item.name}
         <div class="tray-card" style:width={`${trayCard}px`}>
           <span class="type-caption tray-caption" title={offerText(item.placed.offer)}><ManaText text={offerText(item.placed.offer)} size={12} /></span>
-          <BoardCard name={item.name} width={trayCard} offered={item.card} offers={[item.placed]} {live}
+          <BoardCard name={item.name} width={trayCard} offered={item.card ?? item.candidate} offers={[item.placed]} {live}
             onactivate={() => act(item.placed)}
             onpreview={element => previewTray(item, element)} />
         </div>

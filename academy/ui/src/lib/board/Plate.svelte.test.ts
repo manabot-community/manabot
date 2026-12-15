@@ -1,5 +1,7 @@
 import { render } from 'svelte/server';
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import { KAHEERA, takeCompanion } from '../../../tests/companion';
+import type { CompanionItem } from './view';
 import type { PlayerState } from '$lib/types';
 import Plate from './Plate.svelte';
 
@@ -158,4 +160,54 @@ it('shows the producer of floating mana after it leaves the battlefield', () => 
   expect(body).toContain('1 {B} </span> from Treasure Token');
   expect(render(Plate, { props: { ...props, player: { ...player, mana: [0, 0, 0, 0, 0, 0], pooled_mana_sources: [] } } }).body)
     .not.toContain('mana-pool-source');
+});
+
+describe('a declared companion', () => {
+  const player: PlayerState = {
+    id: 0, player_index: 0, is_active: true, is_agent: true, life: 20,
+    hand: [], library_count: 30, zone_counts: {}, graveyard: [], exile: [], stack: [], battlefield: [],
+  };
+  const candidate = { candidate_id: 9042, owner_id: 0, registry_key: 900, name: KAHEERA };
+  const take = { offer: takeCompanion(2, 9042), number: 2, anchor: { kind: 'companion' as const, id: 9042 } };
+  const plate = (companion: CompanionItem | null, compact = false) => render(Plate, { props: {
+    player, name: 'You', caption: null, offers: [], live: true, side: 'you' as const, compact,
+    onactivate: () => {}, onzone: () => {}, companion,
+  } }).body;
+
+  it('draws nothing for a player who declared none', () => {
+    expect(plate(null)).not.toContain('plate-companion');
+  });
+
+  it('draws the outside card beside the player target, named in the target too', () => {
+    const body = plate({ name: KAHEERA, available: true, candidate, offers: [] });
+    expect(body).toContain(`aria-label="You, 20 life, Companion · ${KAHEERA}"`);
+    const row = body.slice(body.indexOf('data-testid="plate-companion"'));
+    expect(row).toContain('data-testid="board-card"');
+    expect(row).toContain(`Companion · ${KAHEERA}`);
+    expect(row).toContain('width: 44px');
+    expect(plate({ name: KAHEERA, available: true, candidate, offers: [] }, true)).toContain('width: 28px');
+  });
+
+  it('captions the offer to take it with its number and a mana pip', () => {
+    const row = plate({ name: KAHEERA, available: true, candidate, offers: [take] });
+    const line = row.slice(row.indexOf('companion-line'));
+    expect(line).toContain('<kbd>2</kbd>');
+    expect(line).toContain(`Put ${KAHEERA} into your hand for`);
+    expect(line).toContain('data-glyph="3"');
+    expect(line).not.toMatch(/for \{3\}/);
+  });
+
+  it('keeps the declaration without a card when no outside card is shown', () => {
+    const body = plate({ name: KAHEERA, available: true, candidate: null, offers: [] });
+    expect(body).toContain(`Companion · ${KAHEERA}`);
+    expect(body).not.toContain('data-testid="board-card"');
+  });
+
+  it('once taken, keeps a muted declaration and no card', () => {
+    const body = plate({ name: KAHEERA, available: false, candidate: null, offers: [] });
+    expect(body).toContain('data-testid="plate-companion-history"');
+    expect(body).toContain(`Declared companion: ${KAHEERA}`);
+    expect(body).toContain(`aria-label="You, 20 life, Declared companion: ${KAHEERA}"`);
+    expect(body).not.toContain('data-testid="board-card"');
+  });
 });
