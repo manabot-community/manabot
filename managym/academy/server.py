@@ -33,7 +33,14 @@ from fastapi import (
     WebSocketDisconnect,
 )
 from fastapi.responses import FileResponse, JSONResponse, Response
-from pydantic import BaseModel, ConfigDict, NonNegativeInt, TypeAdapter, ValidationError
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    NonNegativeInt,
+    TypeAdapter,
+    ValidationError,
+)
 from starlette.websockets import WebSocketState
 
 import managym
@@ -3230,8 +3237,32 @@ def _is_allowed_ws_origin(websocket: WebSocket) -> bool:
     return bool(request_host) and origin_host == request_host
 
 
+def academy_mode() -> Literal["ask", "full"]:
+    """Deployment mode: 'ask' disables live Play so Academy cannot be used to play Magic."""
+    raw = os.environ.get("ACADEMY_MODE", "full").strip().lower()
+    return "ask" if raw == "ask" else "full"
+
+
+def _require_full_mode() -> None:
+    if academy_mode() == "ask":
+        raise HTTPException(403, "play_disabled_in_ask_mode")
+
+
+@app.get("/api/mode")
+def get_academy_mode() -> dict[str, Any]:
+    from .ask import MAX_COMPUTE_SECONDS
+
+    return {
+        "mode": academy_mode(),
+        "max_compute_seconds": MAX_COMPUTE_SECONDS,
+    }
+
+
 @app.websocket("/ws/play")
 async def play_socket(websocket: WebSocket) -> None:
+    if academy_mode() == "ask":
+        await websocket.close(code=4403)
+        return
     if not _is_allowed_ws_origin(websocket):
         await websocket.close(code=1008)
         return
@@ -3764,6 +3795,21 @@ def get_recording_index(
         "track_history": recording.has_track_history(),
         **(
             {
+                "arena_ask": {
+                    "source": payload["arena_ask"].get("source"),
+                    "decision_keys": list(
+                        payload["arena_ask"].get("decision_keys") or ()
+                    ),
+                    "viewer_deck_size": len(
+                        payload["arena_ask"].get("viewer_deck") or ()
+                    ),
+                }
+            }
+            if isinstance(payload.get("arena_ask"), dict)
+            else {}
+        ),
+        **(
+            {
                 "history": [
                     event.model_dump(mode="json")
                     for event in recording.tracks.get(recording.human_seat, [])
@@ -3952,6 +3998,7 @@ def see_line(trace_id: str, analysis_id: str, request: LineRequest) -> dict[str,
 
 @app.post("/api/watch/setups/{handle}")
 def start_watch_setup(handle: str, payload: dict[str, Any]) -> dict[str, Any]:
+    _require_full_mode()
     from .watch import WatchRequest, start_setup
 
     try:
@@ -3969,6 +4016,7 @@ def read_watch_setup(handle: str) -> dict[str, Any]:
 
 @app.post("/api/watch/{trace_id}/step")
 async def advance_bot_watch(trace_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+    _require_full_mode()
     from .watch import live_watch, step_watch
 
     revision = payload.get("revision")
@@ -4041,6 +4089,183 @@ def import_arena_log_watch(payload: ArenaLogImport) -> ArenaLogGames | ImportedA
         raise HTTPException(400, f"MTG Arena log rejected: {exc}") from exc
     except (KeyError, TypeError, AttributeError) as exc:
         raise HTTPException(400, "MTG Arena log rejected: invalid GRE fields.") from exc
+
+
+class AskSeventeenLandsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    url: str
+    match_index: NonNegativeInt | None = None
+    game_index: NonNegativeInt | None = None
+
+
+class AskPositionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    position: str
+    policy: str | None = None
+    search: bool = False
+    budget_seconds: float = Field(default=10.0, gt=0, le=10.0)
+
+
+@app.get("/api/ask/examples")
+def get_ask_examples() -> dict[str, Any]:
+    from .seventeenlands import EXAMPLE_GAMES
+
+    return {"examples": list(EXAMPLE_GAMES)}
+
+
+@app.get("/api/ask/policies")
+def get_ask_policies() -> dict[str, Any]:
+    from .ask import ask_policies
+
+    return ask_policies()
+
+
+@app.post("/api/ask/17lands")
+def import_seventeenlands(payload: AskSeventeenLandsRequest) -> dict[str, Any]:
+    from urllib.error import HTTPError, URLError
+
+    from managym.arena_log_reader import read_arena_games
+
+    from .arena_watch import persist_game
+    from .seventeenlands import (
+        GameRef,
+        fetch_17lands_game,
+        list_event_games,
+        parse_17lands_url,
+    )
+
+    try:
+        parsed = parse_17lands_url(payload.url)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+    ref = parsed.game_ref
+    if (
+        ref is None
+        and payload.match_index is not None
+        and payload.game_index is not None
+    ):
+        ref = GameRef(parsed.draft_id, payload.match_index, payload.game_index)
+
+    if ref is None:
+        try:
+            event_name, expansion, choices = list_event_games(parsed.draft_id)
+        except HTTPError as exc:
+            raise HTTPException(
+                502, f"17Lands returned HTTP {exc.code} for that link."
+            ) from exc
+        except (URLError, TimeoutError) as exc:
+            raise HTTPException(502, f"Could not reach 17Lands: {exc}") from exc
+        if not choices:
+            raise HTTPException(
+                404, "No saved game replays were found for that 17Lands draft."
+            )
+        return {
+            "kind": "event",
+            "draft_id": parsed.draft_id,
+            "event_name": event_name,
+            "expansion": expansion,
+            "games": [
+                {
+                    "match_index": choice.match_index,
+                    "game_index": choice.game_index,
+                    "label": choice.label,
+                    "url": choice.ref.url,
+                    "won": choice.won,
+                    "on_play": choice.on_play,
+                    "total_turns": choice.total_turns,
+                }
+                for choice in choices
+            ],
+        }
+
+    try:
+        fetched = fetch_17lands_game(ref)
+        games = read_arena_games(fetched.arena_log)
+    except HTTPError as exc:
+        raise HTTPException(
+            502, f"17Lands returned HTTP {exc.code} for that game."
+        ) from exc
+    except (URLError, TimeoutError) as exc:
+        raise HTTPException(502, f"Could not reach 17Lands: {exc}") from exc
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+    game = games[0]
+    source_meta = {
+        "kind": "17lands",
+        "url": fetched.source_url,
+        "draft_id": fetched.ref.draft_id,
+        "match_index": fetched.ref.match_index,
+        "game_index": fetched.ref.game_index,
+        "event_name": fetched.event_name,
+        "expansion": fetched.expansion,
+        "format": fetched.format,
+        "won": fetched.won,
+        "on_play": fetched.on_play,
+        "total_turns": fetched.total_turns,
+    }
+    store = AttemptStore(trace_store.TRACES_DIR / "play.sqlite")
+    trace_id = persist_game(
+        store,
+        game,
+        cards=fetched.cards,
+        viewer_deck=fetched.viewer_deck,
+        source_meta=source_meta,
+    )
+    attempt = store.load_attempt(trace_id)
+    arena_ask = (attempt.trace.get("arena_ask") or {}) if attempt else {}
+    decision_keys: list[str] = list(arena_ask.get("decision_keys") or ())
+    initial_position: str | None = decision_keys[0] if decision_keys else None
+    if parsed.turn_hint is not None and attempt is not None:
+        states = arena_ask.get("states") or {}
+        for key in decision_keys:
+            turn_no = (
+                states.get(key, {}).get("message", {}).get("turnInfo") or {}
+            ).get("turnNumber")
+            if turn_no == parsed.turn_hint:
+                initial_position = key
+                break
+    unsupported = sorted(set(managym.unsupported_cards(list(fetched.viewer_deck))))
+    return {
+        "kind": "game",
+        "id": trace_id,
+        "initial_position": initial_position,
+        "source": source_meta,
+        "decision_count": len(decision_keys),
+        "unsupported_deck_cards": unsupported,
+    }
+
+
+@app.post("/api/traces/{trace_id}/ask")
+def ask_trace_position(trace_id: str, request: AskPositionRequest) -> dict[str, Any]:
+    from .ask import ask_position
+
+    _, attempt = _analysed_attempt(trace_id)
+    try:
+        return ask_position(
+            trace_id,
+            attempt,
+            request.position,
+            policy_id=request.policy,
+            search=request.search,
+            budget_seconds=request.budget_seconds,
+        )
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@app.post("/api/traces/{trace_id}/ask/line")
+def ask_trace_line(trace_id: str, request: AskPositionRequest) -> dict[str, Any]:
+    from .ask import ask_line
+
+    _, attempt = _analysed_attempt(trace_id)
+    try:
+        return ask_line(attempt, request.position, policy_id=request.policy)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except managym.AgentError as exc:
+        raise HTTPException(409, str(exc)) from exc
 
 
 @app.post("/api/decklists/validate")
