@@ -1420,10 +1420,19 @@ receipt excludes those fees. Academy and policy inputs expose the same choices.
 Chosen-color mana abilities pay their activation costs before their
 immediate output decision. `Game::characteristics` derives battlefield grants;
 those granted mana abilities never become activated stack objects. Waterbend
-taps are cost payment, not tapping for mana. The view is the one reader of a
-battlefield permanent's characteristics, legendary and ward included: the
-legend rule reads its `is_legendary`, and every permanent observation characteristic reads it there (`tests/cards/observability.rs` classifies each
-field as layered or printed by definition).
+taps are cost payment, not tapping for mana. Ward and the legend rule use the
+layered view, where the legend rule reads `is_legendary`.
+Permanent observations also read characteristics there
+(`tests/cards/observability.rs` classifies each field as layered or printed
+by definition).
+
+Counter placement history checks creature status after counters are placed,
+including on entry (CR 122.6). The board scan tracks whether battlefield
+or command-zone statics or active effects can add or remove the creature type
+(CR 613.1a, 613.1d). Copies can do either. History uses the live object's
+type when it cannot change in the relevant direction. For example, animating
+a land still lets a mass placement count printed creatures without rebuilding
+the layer board for each one.
 
 The cached raw layer board tracks discovered reads of mana pools and tapped
 state, including nested predicates and granted statics. Independent pool/tap
