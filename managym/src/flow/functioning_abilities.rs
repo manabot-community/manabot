@@ -5,7 +5,7 @@
 //! abilities, or replacement effects routes through this module instead of
 //! re-checking phasing, command-zone emblem status, or zone-of-function rules.
 
-use std::{cell::LazyCell, ops::ControlFlow};
+use std::ops::ControlFlow;
 
 use crate::{
     flow::game::Game,
@@ -544,23 +544,18 @@ impl Game {
         &self,
         controller: Option<PlayerId>,
     ) -> impl Iterator<Item = (ObjectId, PlayerId, usize, &ReplacementEffect)> {
-        // A battlefield with no replacement sources needs no layer-board read.
-        let board = LazyCell::new(|| self.layer_board());
-        let battlefield = seats(controller)
-            .iter()
-            .flat_map(|&seat| self.state.zones.battlefield_objects(seat))
-            .filter_map(move |&object| {
-                // Almost no permanent has replacement text, so ask that first.
-                let face = self.copiable_printed(object);
-                if face.replacement_effects.is_empty() {
-                    return None;
-                }
-                let id = self.state.permanent_of(object)?;
-                let permanent = self.state.permanents[id].as_ref()?;
-                if self.is_phased_out(id) || board.get(id)?.printed_replacements(face).is_empty() {
-                    return None;
-                }
-                Some((permanent.controller, object))
+        let battlefield = self
+            .may_have_printed_replacements()
+            .then(|| self.layer_board())
+            .into_iter()
+            .flat_map(move |board| {
+                seats(controller).iter().flat_map(move |&seat| {
+                    let board = board.clone();
+                    (0..board.replacement_sources[seat.0].len()).map(move |i| {
+                        let id = board.replacement_sources[seat.0][i];
+                        (seat, self.live_permanent(id).object)
+                    })
+                })
             });
         battlefield
             .chain(self.functioning_command_objects(controller))
@@ -646,10 +641,6 @@ mod tests {
         game
     }
 
-    fn phase_out(game: &mut Game, permanent: PermanentId) {
-        game.phase_out([permanent]);
-    }
-
     fn install_test_abilities(
         game: &mut Game,
         object: ObjectId,
@@ -690,6 +681,96 @@ mod tests {
     }
 
     #[test]
+    fn replacements_follow_battlefield_order_after_control_changes() {
+        let mut game = test_game();
+        let you = PlayerId(0);
+        let opponent = PlayerId(1);
+        let mut source = |seat| {
+            let id = game
+                .scenario_force_battlefield(seat, "Gray Ogre", false)
+                .unwrap();
+            let object = game.permanent_object(id).unwrap();
+            game.state[object].replacement_effects = vec![ReplacementEffect::ShieldDestruction];
+            (id, object)
+        };
+        let (stolen, first) = source(opponent);
+        let (_, second) = source(you);
+        let (_, third) = source(opponent);
+        let sources = |game: &Game, controller| {
+            game.functioning_replacements(controller)
+                .map(|(object, seat, _, _)| (object, seat))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            sources(&game, None),
+            [(second, you), (first, opponent), (third, opponent)]
+        );
+        game.apply_continuous(
+            None,
+            you,
+            [game.affected_permanent(stolen).unwrap()],
+            Modification::Control,
+            EffectDuration::Indefinite,
+        );
+        game.refresh_control();
+        assert_eq!(sources(&game, Some(you)), [(second, you), (first, you)]);
+        assert_eq!(
+            sources(&game, None),
+            [(second, you), (first, you), (third, opponent)]
+        );
+        game.phase_out([stolen]);
+        assert_eq!(sources(&game, None), [(second, you), (third, opponent)]);
+    }
+
+    #[test]
+    fn replacements_follow_edited_faces_and_layer_one_copies() {
+        let mut game = test_game();
+        let player = PlayerId(0);
+        let ogre = game
+            .scenario_force_battlefield(player, "Gray Ogre", false)
+            .unwrap();
+        let target = game.permanent_object(ogre).unwrap();
+        let peer = game
+            .scenario_force_battlefield(player, "Gray Ogre", false)
+            .unwrap();
+        let source = game.permanent_object(peer).unwrap();
+        let sources = |game: &Game| {
+            game.functioning_replacements(None)
+                .map(|(object, seat, index, _)| (object, seat, index))
+                .collect::<Vec<_>>()
+        };
+
+        assert!(sources(&game).is_empty());
+        game.state[source].replacement_effects = vec![ReplacementEffect::ShieldDestruction];
+        assert_eq!(sources(&game), [(source, player, 0)]);
+        let copy = game.copiable_values(source);
+        game.move_object(source, ZoneType::Graveyard);
+        assert!(sources(&game).is_empty());
+
+        game.apply_continuous(
+            None,
+            player,
+            [game.affected_permanent(ogre).unwrap()],
+            Modification::Copy(copy.into()),
+            EffectDuration::EndOfTurn,
+        );
+        assert_eq!(sources(&game), [(target, player, 0)]);
+        assert!(game
+            .functioning_replacements(Some(PlayerId(1)))
+            .next()
+            .is_none());
+
+        game.apply_continuous(
+            None,
+            player,
+            [game.affected_permanent(ogre).unwrap()],
+            Modification::LoseAllAbilities,
+            EffectDuration::EndOfTurn,
+        );
+        assert!(sources(&game).is_empty());
+    }
+
+    #[test]
     fn phased_out_permanent_suppresses_statics_triggers_and_replacements() {
         let mut game = test_game();
         let source = game
@@ -726,7 +807,7 @@ mod tests {
         assert_eq!(game.state.players[1].life, 16);
 
         // CR 702.26b: once phased out, statics, triggers, and replacements all stop.
-        phase_out(&mut game, source);
+        game.phase_out([source]);
         assert!(!game.permanent_abilities_function(source));
         assert_eq!(game.characteristics(peer).pt(), (2, 2));
         assert!(!game.has_functioning_static(None, |_, a| {

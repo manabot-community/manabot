@@ -290,11 +290,15 @@ impl Characteristics {
         &self,
         face: &'a PrintedCharacteristics,
     ) -> &'a [ReplacementEffect] {
-        if self.abilities_lost {
-            &[]
-        } else {
+        if self.keeps_printed_abilities() {
             &face.replacement_effects
+        } else {
+            &[]
         }
+    }
+
+    fn keeps_printed_abilities(&self) -> bool {
+        !self.abilities_lost
     }
 
     /// The enchant ability it still has (CR 702.5a).
@@ -697,6 +701,9 @@ pub(super) struct LayerBoard {
     /// opponent's activation offers visit only these, never the whole board.
     shared_activations: Vec<PermanentId>,
     pub(super) arithmetic: BoardArithmeticProfile,
+    /// Phased-in permanents with surviving printed replacements, in battlefield
+    /// order. ActiveIf conditions are checked for each event.
+    pub(super) replacement_sources: [Vec<PermanentId>; 2],
     /// Phased-in sources of effective triggered mana abilities, in battlefield order.
     pub(super) mana_trigger_sources: [Vec<PermanentId>; 2],
     /// Phased-in permanents with daybound or nightbound (CR 702.145), in
@@ -1158,6 +1165,7 @@ impl Game {
                 }
             }
             let mut battlefield: [Vec<PermanentId>; 2] = Default::default();
+            let mut replacement_sources: [Vec<PermanentId>; 2] = Default::default();
             let mut mana_trigger_sources: [Vec<PermanentId>; 2] = Default::default();
             let mut day_night_bound = Vec::new();
             let mut storied = [false; 2];
@@ -1224,20 +1232,24 @@ impl Game {
                         battlefield[permanent.controller.0].push(id);
                     }
                 }
-                if !entry.view.triggered_mana_abilities.is_empty() && !self.is_phased_out(id) {
-                    mana_trigger_sources[permanent.controller.0].push(id);
-                }
-                if (entry.view.keywords.has(Keyword::Daybound)
-                    || entry.view.keywords.has(Keyword::Nightbound))
-                    && !self.is_phased_out(id)
-                {
-                    day_night_bound.push(id);
-                }
-                if entry.view.keywords.has(Keyword::Storied) && !self.is_phased_out(id) {
-                    storied[entry.controller.0] = true;
-                }
-                if entry.view.keywords.has(Keyword::StartYourEngines) && !self.is_phased_out(id) {
-                    engines[entry.controller.0] = true;
+                if !permanent.is_phased_out() {
+                    let seat = permanent.controller.0;
+                    if entry.seed.has_printed_replacements && entry.view.keeps_printed_abilities() {
+                        replacement_sources[seat].push(id);
+                    }
+                    if !entry.view.triggered_mana_abilities.is_empty() {
+                        mana_trigger_sources[seat].push(id);
+                    }
+                    let keywords = &entry.view.keywords;
+                    if keywords.has(Keyword::Daybound) || keywords.has(Keyword::Nightbound) {
+                        day_night_bound.push(id);
+                    }
+                    if keywords.has(Keyword::Storied) {
+                        storied[entry.controller.0] = true;
+                    }
+                    if keywords.has(Keyword::StartYourEngines) {
+                        engines[entry.controller.0] = true;
+                    }
                 }
                 legends += usize::from(entry.view.is_legendary);
                 if !entry.view.triggered_abilities.is_empty() {
@@ -1265,10 +1277,20 @@ impl Game {
                 }
             }
             order_battlefield(self, &mut static_sources.battlefield);
+            order_battlefield(self, &mut replacement_sources);
             order_battlefield(self, &mut mana_trigger_sources);
             #[cfg(debug_assertions)]
             {
                 for seat in [PlayerId(0), PlayerId(1)] {
+                    let replacements = self.iter_battlefield_permanents(seat).filter(|id| {
+                        let face = self.copiable_printed(self.live_permanent(*id).object);
+                        !objects[id.0]
+                            .as_ref()
+                            .unwrap()
+                            .printed_replacements(face)
+                            .is_empty()
+                    });
+                    debug_assert!(replacement_sources[seat.0].iter().copied().eq(replacements));
                     let expected = self.iter_battlefield_permanents(seat).filter(|id| {
                         let object = self.live_permanent(*id).object;
                         objects[id.0]
@@ -1304,6 +1326,7 @@ impl Game {
                 dynamic_activations,
                 shared_activations,
                 arithmetic,
+                replacement_sources,
                 mana_trigger_sources,
                 restrictions,
                 restriction_bits,
@@ -3865,6 +3888,47 @@ mod cache_tests {
         let mut game = opening_game();
         game.play().unwrap();
         game
+    }
+
+    #[test]
+    fn inert_copy_and_phased_out_replacement_leave_the_layer_board_cold() {
+        let mut game = scan_fixture();
+        let seat = PlayerId(0);
+        let source = game.create_token("token.soldier", seat).unwrap();
+        let target = game.create_token("token.soldier", seat).unwrap();
+        let object = game.live_permanent(source).object;
+        let copy = game.copiable_values(object);
+        game.apply_continuous(
+            None,
+            seat,
+            [game.affected_permanent(target).unwrap()],
+            Modification::Copy(copy.into()),
+            EffectDuration::EndOfTurn,
+        );
+        game.state[object].replacement_effects = vec![ReplacementEffect::ShieldDestruction];
+        assert_eq!(game.functioning_replacements(None).count(), 1);
+        game.phase_out([source]);
+        game.derived.borrow_mut().board = None;
+        assert!(game.functioning_replacements(None).next().is_none());
+        assert!(game.derived.borrow().board.is_none());
+    }
+
+    #[test]
+    fn emblem_replacement_leaves_the_layer_board_cold() {
+        let mut game = scan_fixture();
+        let seat = PlayerId(0);
+        let emblem = game.create_emblem("emblem.chandra_torch_of_defiance", seat);
+        game.state[emblem].replacement_effects = vec![ReplacementEffect::ShieldDestruction];
+        game.derived.borrow_mut().board = None;
+
+        assert!(!game.may_have_printed_replacements());
+        assert_eq!(
+            game.functioning_replacements(None)
+                .map(|(object, controller, _, _)| (object, controller))
+                .collect::<Vec<_>>(),
+            [(emblem, seat)]
+        );
+        assert!(game.derived.borrow().board.is_none());
     }
 
     #[test]

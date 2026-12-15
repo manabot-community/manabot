@@ -970,6 +970,7 @@ pub(super) struct SourceSeed {
     /// Reads of nodes that only add or remove payment-inert keywords.
     nodes_keyword_reads: StateReads,
     pub(super) is_aura: bool,
+    pub(super) has_printed_replacements: bool,
     pub(super) has_shared_activations: bool,
     pub(super) has_dynamic_activations: bool,
     pub(super) arithmetic: BoardArithmeticProfile,
@@ -2842,6 +2843,7 @@ fn build_seed(
         chosen: permanent.chosen.clone(),
         controller,
         is_aura: view.has_subtype("Aura"),
+        has_printed_replacements: !source.replacement_effects.is_empty(),
         has_shared_activations: view.has_shared_activations(),
         view: Arc::new(view),
         statics,
