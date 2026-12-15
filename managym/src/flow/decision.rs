@@ -2748,8 +2748,11 @@ impl Game {
                         return Ok(());
                     }
                     FrameCompletion::TurnFaceUp(object) => {
-                        if self.state.permanent_of(object).is_some() {
-                            self.state[object].turn_face_up();
+                        if let Some(id) = self.state.permanent_of(object) {
+                            if self.state[object].turn_face_up() {
+                                self.renew_permanent_timestamp(id);
+                                self.refresh_control();
+                            }
                         }
                         self.complete_announcement(Announcement::TurnFaceUp);
                         self.state.priority_mut().on_non_pass_action();

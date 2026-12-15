@@ -15,6 +15,7 @@ use managym::{
         card::{Keyword, Keywords},
         effect::{Affected, CopyException, EffectDuration, MaxHandSize, Modification},
         game_object::{PermanentId, PlayerId},
+        permanent::CounterKind,
         zone::ZoneType,
     },
 };
@@ -176,29 +177,14 @@ fn cr_613_7a_granted_static_keeps_its_timestamp_when_host_becomes_a_copy() {
 
 #[test]
 fn cr_613_7c_entry_keyword_counter_keeps_its_timestamp_on_attach() {
-    use managym::state::permanent::CounterKind;
-
     let mut s = five_color_setup(&["Colossus Hammer", "Gray Ogre"]);
     let hammer = s.force_permanent_on_battlefield(0, "Colossus Hammer");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    // Entry counters have no separate placement timestamp.
-    s.game_mut().state.permanents[hammer]
-        .as_mut()
-        .unwrap()
-        .counters
-        .change(CounterKind::Trample, 1);
-    let trample = |s: &Scenario| keywords(s, hammer).has(Keyword::Trample);
-    assert!(trample(&s));
-    indefinitely(
-        &mut s,
-        hammer,
-        Modification::LoseKeywords(Keywords::of(&[Keyword::Trample])),
-    );
-    assert!(!trample(&s));
-
+    suppress_entry_trample(&mut s, hammer);
     equip_hammer(&mut s, hammer, ogre);
     assert_eq!(s.game().characteristics(ogre).pt(), (12, 12));
-    assert!(!trample(&s));
+    check_renewal(&s, hammer);
+    assert!(!keywords(&s, hammer).has(Keyword::Trample));
 }
 
 #[test]
@@ -232,6 +218,171 @@ fn cr_613_7e_a_live_copy_renews_the_copied_hammers_statics_on_attach() {
         acquired.0 as i32,
         "attachment renews the permanent, not its layer-1 copy record"
     );
+}
+
+fn check_renewal(s: &Scenario, id: PermanentId) {
+    use crate::support::inspect::visible_permanent;
+    use managym::agent::observation::Observation;
+
+    let host = permanent(s, id);
+    assert!(host.timestamp.0 > host.id.0);
+    assert!(host.keyword_counter_timestamps.is_empty());
+    let effective = keywords(s, id);
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        let obs = Observation::for_player(s.game(), viewer);
+        let decoded: Observation = serde_json::from_str(&obs.to_json()).unwrap();
+        for view in [&obs, &decoded] {
+            let p = visible_permanent(s.game(), view, id);
+            assert_eq!(p.timestamp, Some(host.timestamp.0 as i32));
+            assert!(p.keyword_counter_timestamps.is_empty());
+            assert_eq!(p.keywords.0, effective);
+            assert_eq!(
+                p.copy.is_some(),
+                s.game().state[host.object].copy().is_some()
+            );
+            if let Some(copy) = &p.copy {
+                assert!(!copy.exceptions.is_empty());
+                assert!(copy.exceptions.iter().all(|e| e.timestamp == p.id));
+            }
+        }
+    }
+}
+
+// Direct placement models entry. GameState::change_counters timestamps later placements.
+fn entry_counter(s: &mut Scenario, id: PermanentId, kind: CounterKind) {
+    s.game_mut().state.permanents[id]
+        .as_mut()
+        .unwrap()
+        .counters
+        .change(kind, 1);
+}
+
+fn suppress_entry_trample(s: &mut Scenario, id: PermanentId) {
+    entry_counter(s, id, CounterKind::Trample);
+    assert!(keywords(s, id).has(Keyword::Trample));
+    indefinitely(
+        s,
+        id,
+        Modification::LoseKeywords(Keywords::of(&[Keyword::Trample])),
+    );
+    assert!(!keywords(s, id).has(Keyword::Trample));
+}
+
+/// CR 613.7a/f. Both grants move past the loss, with reach still removed last.
+#[test]
+fn cr_613_7f_face_up_moves_granted_statics_past_an_intervening_loss() {
+    use crate::support::{inspect::library_card, play::choose};
+    use managym::{
+        agent::action::Action,
+        state::{card::StaticScope, player::ManaPayment, predicate::CardPredicate},
+    };
+
+    let mut s = five_color_setup(&["Gray Ogre", "Runeclaw Bear"]);
+    let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+    let card = library_card(&s, 1, "Gray Ogre");
+    let object = s.game_mut().manifest(card, PlayerId(1));
+    let id = permanent_of(&s, object).unwrap();
+    suppress_entry_trample(&mut s, id);
+    let grant = |modification| {
+        Modification::GrantStatic(Box::new(continuous(
+            StaticScope::all(CardPredicate::creature()),
+            vec![modification],
+        )))
+    };
+    indefinitely(
+        &mut s,
+        id,
+        grant(Modification::AddKeywords(Keywords::of(&[
+            Keyword::Flying,
+            Keyword::Reach,
+        ]))),
+    );
+    indefinitely(
+        &mut s,
+        id,
+        grant(Modification::LoseKeywords(Keywords::of(&[Keyword::Reach]))),
+    );
+    assert_eq!(keywords(&s, bear), Keywords::of(&[Keyword::Flying]));
+    indefinitely(
+        &mut s,
+        bear,
+        Modification::LoseKeywords(Keywords::of(&[Keyword::Flying])),
+    );
+    assert_eq!(keywords(&s, bear), Keywords::default());
+    s.game_mut().mana_payment[1] = ManaPayment::Auto;
+    s.pass_priority();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::TurnFaceUp { object: target, .. } if *target == object),
+    );
+    check_renewal(&s, id);
+    assert!(!keywords(&s, id).has(Keyword::Trample));
+    assert_eq!(keywords(&s, bear), Keywords::of(&[Keyword::Flying]));
+}
+
+/// CR 613.7c/g. Neither copy exceptions nor entry counters move with the host.
+#[test]
+fn cr_613_7g_transform_preserves_entry_copy_exceptions_and_counter_order() {
+    use crate::support::play::{cast, choose_mode, settle};
+    use managym::{flow::zones::TransformCause, state::game_object::Target};
+
+    let mut s = five_color_setup(&["Ember Island Production", "Cecil, Dark Knight"]);
+    let cecil = s.force_permanent_on_battlefield(0, "Cecil, Dark Knight");
+    cast(&mut s, "Ember Island Production");
+    choose_mode(&mut s, 0);
+    assert!(s.choose_target(Target::Permanent(cecil)));
+    settle(&mut s);
+    let token = s
+        .battlefield_permanents_named(0, "Cecil, Dark Knight")
+        .into_iter()
+        .find(|id| *id != cecil)
+        .unwrap();
+    suppress_entry_trample(&mut s, token);
+    s.game_mut()
+        .transform_permanent(token, TransformCause::Instruction);
+    assert_eq!(
+        s.game().state[card_of(&s, token)].name,
+        "Cecil, Redeemed Paladin"
+    );
+    assert!(s.game().state[card_of(&s, token)].copy().is_some());
+    check_renewal(&s, token);
+    assert!(!keywords(&s, token).has(Keyword::Trample));
+    s.game_mut()
+        .state
+        .change_counters(token, CounterKind::Trample, 1);
+    assert!(keywords(&s, token).has(Keyword::Trample));
+    let p = permanent(&s, token);
+    assert!(p.keyword_counter_timestamps[&CounterKind::Trample] > p.timestamp);
+}
+
+#[test]
+fn cr_613_7g_only_a_completed_day_night_transform_renews_the_timestamp() {
+    use crate::support::inspect::observed;
+    use managym::{flow::zones::TransformCause, state::ability::DayNight};
+    let mut s = five_color_setup(&["Fearful Villager"]);
+    let first = s.force_permanent_on_battlefield(0, "Fearful Villager");
+    let twin = s.force_permanent_on_battlefield(0, "Fearful Villager");
+    for id in [first, twin] {
+        entry_counter(&mut s, id, CounterKind::Flying);
+    }
+    s.game_mut()
+        .transform_permanent(first, TransformCause::Instruction);
+    assert_eq!(observed(&s, first).timestamp, None);
+    s.game_mut().scenario_set_day_night(DayNight::Night);
+    s.pass_priority();
+    assert!(keywords(&s, first).has(Keyword::Nightbound));
+    assert!(keywords(&s, first).has(Keyword::Flying));
+    check_renewal(&s, first);
+    assert_ne!(
+        permanent(&s, first).timestamp,
+        permanent(&s, twin).timestamp
+    );
+    assert!(s
+        .game()
+        .interchangeable(card_of(&s, first), card_of(&s, twin)));
+    let second = enter_battlefield(&mut s, "Fearful Villager");
+    assert!(keywords(&s, second).has(Keyword::Nightbound));
+    assert_eq!(observed(&s, second).timestamp, None);
 }
 
 fn indefinitely(s: &mut Scenario, id: PermanentId, modification: Modification) {
