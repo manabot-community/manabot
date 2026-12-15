@@ -977,3 +977,29 @@ fn remand_draws_even_when_the_spell_cannot_be_countered() {
     );
     assert_eq!(s.zone_size(1, ZoneType::Hand), 1);
 }
+
+/// Remand targeting a spell cast with flashback: the card is exiled rather
+/// than returned to hand.
+#[test]
+fn remand_exiles_a_flashback_spell_instead_of_returning_it() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_from_library},
+        inspect::{now, top_spell, zone_of},
+        play::{cast_card, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_unfunded_setup(&["Dreams of Laguna", "Remand"]);
+    let card = move_from_library(&mut s, 0, "Dreams of Laguna", ZoneType::Graveyard);
+    let answer = move_from_library(&mut s, 1, "Remand", ZoneType::Hand);
+    s.set_player_mana_pool(0, "3U");
+    s.set_player_mana_pool(1, "1U");
+    cast_card(&mut s, card);
+    let target = top_spell(&s).object;
+    s.pass_priority();
+    cast_card(&mut s, answer);
+    assert!(s.choose_target(Target::StackSpell(target)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
+    assert_eq!(s.zone_size(0, ZoneType::Hand), 0);
+}

@@ -1420,3 +1420,42 @@ fn thundertrap_trainer_offspring_is_paid_only_once() {
         2
     );
 }
+
+/// A countered creature spell never enters, so offspring makes no token.
+#[test]
+fn thundertrap_trainer_countered_with_offspring_makes_no_token() {
+    let mut s = five_color_unfunded_setup(&["Thundertrap Trainer", "Counterspell"]);
+    s.set_player_mana_pool(0, "5U");
+    let trainer = cast(&mut s, "Thundertrap Trainer");
+    command(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    spend_colorless(&mut s);
+    s.set_player_mana_pool(1, "UU");
+    crate::support::cards::counter_pending_spell(&mut s, trainer, 1);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Thundertrap Trainer")
+        .is_empty());
+}
+
+/// The offspring token is created, not cast: a creature-cast trigger fires
+/// once for the spell and not again for the token.
+#[test]
+fn thundertrap_trainer_offspring_token_is_not_cast() {
+    let mut s = five_color_unfunded_setup(&["Thundertrap Trainer", "Silk, Web Weaver"]);
+    s.force_permanent_on_battlefield(0, "Silk, Web Weaver");
+    s.set_player_mana_pool(0, "5U");
+    cast(&mut s, "Thundertrap Trainer");
+    command(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Thundertrap Trainer")
+            .len(),
+        2
+    );
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Human Citizen Token")
+            .len(),
+        1
+    );
+}

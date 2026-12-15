@@ -495,3 +495,33 @@ fn fiery_confluence_repeats_modes_and_targets_each_artifact_mode() {
     assert!(s.battlefield_permanents_named(1, "Sol Ring").is_empty());
     s.assert_life(1, 18);
 }
+
+/// Fiery Confluence resolves against its remaining legal targets, and with
+/// none left it does nothing at all, including its untargeted modes.
+#[test]
+fn fiery_confluence_with_every_target_illegal_does_not_resolve() {
+    use crate::support::{game::{five_color_unfunded_setup, move_card}, inspect::card_of};
+    use managym::state::game_object::Target;
+    for gone in [1, 2] {
+        let mut s = five_color_unfunded_setup(&["Fiery Confluence", "Sol Ring"]);
+        let rings = [
+            s.force_permanent_on_battlefield(1, "Sol Ring"),
+            s.force_permanent_on_battlefield(1, "Sol Ring"),
+        ];
+        s.set_player_mana_pool(0, "2RR");
+        cast(&mut s, "Fiery Confluence");
+        for mode in [1, 2, 2] {
+            choose_mode(&mut s, mode);
+        }
+        for ring in rings {
+            assert!(s.choose_target(Target::Permanent(ring)));
+        }
+        for ring in &rings[..gone] {
+            let card = card_of(&s, *ring);
+            move_card(&mut s, card, ZoneType::Graveyard);
+        }
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Sol Ring").is_empty());
+        s.assert_life(1, if gone == 2 { 20 } else { 18 });
+    }
+}

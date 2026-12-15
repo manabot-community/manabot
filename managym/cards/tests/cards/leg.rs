@@ -420,6 +420,21 @@ mod chain_lightning {
         assert!(s.game().state.stack_objects.is_empty());
     }
 
+    /// CR 707.10c: the copy is not cast, so the copier's own cast trigger
+    /// does not fire for it: only the original Chain Lightning cast pings.
+    #[test]
+    fn the_copy_is_not_cast() {
+        let mut s = five_color_setup(&["Chain Lightning", "Guttersnipe"]);
+        s.force_permanent_on_battlefield(1, "Guttersnipe");
+        resolve_at(&mut s, Target::Player(PlayerId(1)));
+        s.assert_life(1, 17);
+        pay(&mut s);
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        s.pass_priority();
+        s.pass_priority();
+        s.assert_life(0, 17);
+    }
+
     #[test]
     fn declining_to_pay_ends_the_chain() {
         let mut s = five_color_setup(&["Chain Lightning"]);

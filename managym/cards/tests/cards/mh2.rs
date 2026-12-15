@@ -1878,3 +1878,21 @@ fn subtlety_puts_a_creature_spell_on_top_of_its_owners_library() {
     assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
     assert_eq!(s.battlefield_permanents_named(0, "Subtlety").len(), 1);
 }
+
+/// Subtlety's trigger targets only spells on the stack: a creature on the
+/// battlefield is not an offered target.
+#[test]
+fn subtlety_cannot_target_a_creature_on_the_battlefield() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{cast, resolve_top},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_unfunded_setup(&["Subtlety", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "2UU");
+    cast(&mut s, "Subtlety");
+    resolve_top(&mut s);
+    assert!(!s.choose_target(Target::Permanent(ogre)));
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+}

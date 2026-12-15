@@ -1185,3 +1185,29 @@ fn floodpits_drowner_stuns_then_shuffles_itself_and_the_stunned_creature_away() 
         .is_empty());
     let _ = enter_and_settle;
 }
+
+/// An impending cast is still a spell on the stack: it can be countered and
+/// never enters.
+#[test]
+fn overlord_cast_for_impending_can_be_countered() {
+    use crate::support::cards::counter_pending_spell;
+    let mut s = five_color_setup(&["Overlord of the Balemurk", "Counterspell"]);
+    let card = move_to_hand(&mut s, "Overlord of the Balemurk");
+    cast_card(&mut s, card);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    pay_rest(&mut s);
+    counter_pending_spell(&mut s, card, 1);
+    assert!(permanent_of(&s, card).is_none());
+}
+
+/// An impending cast keeps the creature spell's timing: it is offered in the
+/// main phase and not at the beginning of combat.
+#[test]
+fn overlord_impending_keeps_creature_spell_timing() {
+    use crate::support::play::castable_with_pool;
+    let mut s = five_color_setup(&["Overlord of the Balemurk"]);
+    let card = move_to_hand(&mut s, "Overlord of the Balemurk");
+    assert!(castable_with_pool(&mut s, "1B", card));
+    s.advance_to_step(StepKind::BeginningOfCombat);
+    assert!(!castable_with_pool(&mut s, "1B", card));
+}
