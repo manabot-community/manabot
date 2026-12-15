@@ -41,12 +41,16 @@
   import { footprint, type PlacedOffer } from './view';
 
   interface Props {
+    id?: string;
     name: string;
     /** Upright width, px; a tapped permanent's footprint is this card on its side. */
     width: number;
     shape?: 'portrait' | 'field';
-    /** A portrait card's name bar: under the art, or over it for a card tucked past the board's bottom edge. */
-    bar?: 'head' | 'foot';
+    /**
+     * A card's name bar: under the art, or over it for a card tucked past the board's bottom edge.
+     * `none` draws art only, for a card whose name stands in a line beside it.
+     */
+    bar?: 'head' | 'foot' | 'none';
     permanent?: PermanentState | null;
     card?: CardState | null;
     offered?: CardObject | null;
@@ -102,7 +106,7 @@
   }
 
   let {
-    connectSource = false, connectTarget = false, drop = false, name, width, shape = 'portrait', bar = 'foot', permanent = null, card = null, offered = null, offers = [], live = false, asked = false,
+    connectSource = false, connectTarget = false, drop = false, id, name, width, shape = 'portrait', bar = 'foot', permanent = null, card = null, offered = null, offers = [], live = false, asked = false,
     toward = null, blocks = null, side = 'you', touched = false, beat = false, dealt = 0, stopDeltas = [], planned = null, paid = null, enchanting = null,
     count = null, piled = false, slice = null, dim = null, targeted = false, draft = null, note = null, travel = true, onactivate, onpreview,
   }: Props = $props();
@@ -207,6 +211,7 @@
   style:height={`${boxHeight}px`}
 >
   <button
+    {id}
     type="button"
     class="tcard"
     class:field
@@ -250,7 +255,7 @@
     onfocus={event => onpreview?.(event.currentTarget)}
     onblur={() => onpreview?.(null)}
   >
-    <span class="bar" aria-hidden="true" style={barStyle} style:--slice={slice === null ? undefined : `${slice - 10}px`}>
+    {#if bar !== 'none'}<span class="bar" aria-hidden="true" style={barStyle} style:--slice={slice === null ? undefined : `${slice - 10}px`}>
       <span class="title" class:with-overflow={titleOverflow}>
         {#if titleOverflow}<i class="chip overflow" title={overflowTitle}>+{chips.hidden.length}</i>{/if}
         {#if slice !== null && cost && !showType}<span class="bar-cost" data-testid="slice-cost"><Pips cost={cost} size={pip} /></span>{/if}
@@ -260,7 +265,7 @@
         {#if slice !== null && cost}<span class="bar-cost on-type" data-testid="slice-cost"><Pips cost={cost} size={pip} /></span>{/if}
         <span class="type">{face.type_line ?? ''}</span>
       {/if}
-    </span>
+    </span>{/if}
     <span class="art" aria-hidden="true" bind:clientHeight={artHeight}>
       <span class="picture" style:background-image={$art ? `url('${$art}')` : undefined}>
         {#if !$art}<span class="no-art">{face?.type_line ?? ''}</span>{/if}

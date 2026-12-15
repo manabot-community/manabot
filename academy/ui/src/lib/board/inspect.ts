@@ -1,11 +1,11 @@
 /** Power/toughness provenance and rules text shared by Academy’s inspection surfaces. */
 import { cardRef, type CardRef } from '$lib/card-art';
 import type { CardFace } from '$lib/card-faces.svelte';
-import type { CardState, ContinuousEffect, ObjectRenderId, PermanentState } from '$lib/types';
+import type { CardState, ContinuousEffect, ObjectRenderId, PermanentState, SideboardCard } from '$lib/types';
 import { tellCounter, type LabelRefs } from './tell';
 import type { HistoryLine, HistoryTurn } from './history';
 import type { DecisionCard } from '$lib/decision-group';
-import { stackKind, type StackItem, type TrayItem } from './view';
+import { stackKind, type StackItem } from './view';
 
 export interface PtPart {
   label: string;
@@ -242,16 +242,16 @@ export type InspectChoice =
   /** A card name in a shown history line, by line id and segment index: the line names its objects. */
   | { kind: 'line'; line: string; segment: number }
   /**
-   * A card a shown decision offers but the board does not draw (a Lesson
-   * outside the game, an arranged library card), by its tray anchor or group
-   * item id, while a shown panel offers it.
+   * A card outside the game that the shown board presents (a tray candidate
+   * such as a Lesson, a declared companion beside its plate) or an arranged
+   * library card, by its candidate or group item id, while it is shown.
    */
   | { kind: 'offered'; id: number };
 
-/** A card a shown tray or grouped panel offers that the board does not draw. */
+/** A card outside the game the shown board presents, or a grouped panel's card the board does not draw. */
 export interface OfferedCard {
   ref?: CardRef;
-  /** The tray anchor (sideboard candidate) or group item id the panel binds. */
+  /** The sideboard candidate id, or the group item id the panel binds. */
   id: number;
   name: string;
   text: string | null;
@@ -268,21 +268,22 @@ export interface InspectBoard {
   historyScope: string;
   /** The history as the rail shows it now. */
   history: readonly HistoryTurn[];
-  /** The cards the shown tray or grouped panel offers that the board does not draw; none on a board with no panel. */
+  /** Outside cards the shown board presents, and the shown grouped panel's cards. */
   offered: readonly OfferedCard[];
 }
 
 /**
- * What the panels on screen offer beyond the drawn board: the tray's
- * sideboard candidates (with their rules text) and a grouped decision's
- * items, each by the id the panel binds. Pass only what is shown.
+ * What the shown board presents beyond its drawn objects: outside cards (the
+ * tray's sideboard candidates, declared companions) with their rules text,
+ * and a grouped decision's items, each by the id it binds. Pass only what is shown.
  */
-export function offeredCards(tray: readonly TrayItem[], items: readonly DecisionCard[]): OfferedCard[] {
+export function offeredCards(candidates: readonly SideboardCard[], items: readonly DecisionCard[]): OfferedCard[] {
+  const outside = new Map(candidates.map(candidate => [candidate.candidate_id, candidate]));
   return [
-    ...tray.flatMap(({ candidate }) => candidate ? [{
+    ...[...outside.values()].map(candidate => ({
       id: candidate.candidate_id, name: candidate.name, text: candidate.text_box ?? null,
-      ref: { of: 'card' as const, target: candidate.name },
-    }] : []),
+      ref: cardRef(candidate.name, candidate)!,
+    })),
     ...items.map(card => ({
       id: card.item.entity, name: card.label, text: null,
       ...(card.definition_key && { ref: { of: 'key' as const, target: card.definition_key } }),
