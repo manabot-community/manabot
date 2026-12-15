@@ -3123,11 +3123,20 @@ impl Game {
                             }
                         ) =>
                     {
+                        let StaticAbility::CantBeTargetedBy {
+                            opponents_only,
+                            spells_only,
+                            permanents,
+                            ..
+                        } = ability.as_ref()
+                        else {
+                            return None;
+                        };
                         Modification::GrantStatic(Box::new(StaticAbility::CantBeTargetedBy {
                             quality: SourceQuality::OpponentsOf(frame.controller),
-                            opponents_only: false,
-                            spells_only: false,
-                            permanents: None,
+                            opponents_only: *opponents_only,
+                            spells_only: *spells_only,
+                            permanents: permanents.clone(),
                         }))
                     }
                     (
