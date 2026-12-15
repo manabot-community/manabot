@@ -430,6 +430,11 @@ pub enum GameEvent {
         /// `None` from outside the game (CR 400.11).
         from: Option<ZoneType>,
     },
+    /// Ledger-only: a land play from outside the player's own hand committed
+    /// its allowance, even if an entry replacement redirects the move.
+    LandPlayedOutsideHand {
+        player: PlayerId,
+    },
     /// Each permanent that dealt combat damage in one combat damage step,
     /// to any recipients, with its total (CR 510.2): a trailing trample
     /// split is one entry. Trigger-only (`Game::emit_trigger_event`); the
@@ -584,6 +589,7 @@ event_kinds! {
     LastCounterRemoved,
     CardsExiled,
     PermanentTurnedFaceUp,
+    LandPlayedOutsideHand,
 }
 
 impl GameEvent {
@@ -608,6 +614,7 @@ impl GameEvent {
             GameEvent::PermanentDealtDamage { .. } => EventKind::PermanentDealtDamage,
             GameEvent::ExiledCardPlayed { .. } => EventKind::ExiledCardPlayed,
             GameEvent::LandPlayed { .. } => EventKind::LandPlayed,
+            GameEvent::LandPlayedOutsideHand { .. } => EventKind::LandPlayedOutsideHand,
             GameEvent::DamageDealt { .. } => EventKind::DamageDealt,
             GameEvent::LifeChanged { .. } => EventKind::LifeChanged,
             GameEvent::SpellCast { .. } => EventKind::SpellCast,

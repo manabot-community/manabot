@@ -3154,6 +3154,7 @@ impl Observation {
             | GameEvent::PermanentDealtDamage { .. }
             | GameEvent::ExiledCardPlayed { .. }
             | GameEvent::LandPlayed { .. }
+            | GameEvent::LandPlayedOutsideHand { .. }
             | GameEvent::CombatDamageToPlayers { .. }
             | GameEvent::CombatDamageTotals { .. }
             | GameEvent::LibrarySearched { .. }

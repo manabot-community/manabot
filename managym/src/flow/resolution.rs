@@ -39,7 +39,7 @@ use crate::{
             ExileViewer, HistoryTurn, LibraryEnd, LinkedChooser, LinkedExile, ObjectProperty,
             ObjectSelector, PaymentCost, PlayerSelector, PropertyValue, TargetClauseRef,
             TargetRequirement, TargetSpec, TargetsTogether, TriggerCondition, TriggerRule,
-            TriggerSubject, TurnStep, ValueNeeds,
+            TriggerSubject, TurnStep, ValueNeeds, SELECT_EXACTLY_MAX,
         },
         binding::ZoneSelection,
         card::{
@@ -4308,7 +4308,11 @@ impl Game {
                         .count();
                     max = max.min(affordable);
                 }
-                let min = (*min).min(max);
+                let min = if *min == SELECT_EXACTLY_MAX {
+                    max
+                } else {
+                    (*min).min(max)
+                };
                 let can_select = max > 0 && available > 0 && (!*may || available >= min);
                 let min = min.min(available);
                 if matches!(

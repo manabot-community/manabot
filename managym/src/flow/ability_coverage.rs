@@ -9,7 +9,7 @@ use super::{
     cast_permission::PlayRoute,
     decision::{EffectFrame, FrameCompletion},
     game::Game,
-    proposed_event::ReplacementId,
+    proposed_event::{ProposedEvent, ReplacementId},
 };
 use crate::{
     agent::action::Action,
@@ -23,6 +23,7 @@ use crate::{
         game_object::{ObjectId, PermanentId, PublicId},
         permission::PlayKeyword,
         stack_object::StackObject,
+        zone::ZoneType,
     },
 };
 
@@ -352,11 +353,29 @@ impl Game {
     }
 
     /// The printed ability a printed replacement or prevention counts against.
-    pub(super) fn coverage_replacement(&self, identity: ReplacementId) -> Option<CoverageKey> {
+    pub(super) fn coverage_replacement(
+        &self,
+        identity: ReplacementId,
+        event: &ProposedEvent,
+    ) -> Option<CoverageKey> {
         if !identity.static_ability {
-            let face = identity
-                .copy_definition
-                .or_else(|| self.coverage_face(identity.source))?;
+            let face = match event {
+                ProposedEvent::ZoneMove {
+                    object_id,
+                    from,
+                    to: ZoneType::Battlefield,
+                    entry,
+                } if *object_id == identity.source => {
+                    let entrant = entry.prospective_object(self, *object_id, *from)?;
+                    if entrant.is_face_down() {
+                        return None;
+                    }
+                    entrant.definition_id
+                }
+                _ => identity
+                    .copy_definition
+                    .or_else(|| self.coverage_face(identity.source))?,
+            };
             return Some(CoverageKey(
                 face,
                 AbilityKind::Replacement,

@@ -5410,7 +5410,7 @@ impl Game {
     fn apply_replacement(&mut self, pending: &mut PendingEvent, candidate: &ReplacementCandidate) {
         let identity = candidate.identity;
         if candidate.printed && self.ability_coverage.is_some() {
-            if let Some(key) = self.coverage_replacement(identity) {
+            if let Some(key) = self.coverage_replacement(identity, &pending.event) {
                 self.coverage_sink().count(key).applied += 1;
             }
         }

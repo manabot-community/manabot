@@ -3246,6 +3246,61 @@ pub(crate) fn check_execution_choice(
     input
 }
 
+#[test]
+fn stargaze_policy_shows_only_the_inspected_prefix_to_the_caster() {
+    use crate::flow::game::CastChoices;
+
+    let player = PlayerId(0);
+    for (n, x) in [(2, 3), (3, 2), (5, 2)] {
+        let mut game = priority_fixture(&["Stargaze", "Plains", "Forest", "Mountain", "Swamp"]);
+        let spell = hand_card(&mut game, player, "Stargaze");
+        let mut top = Vec::new();
+        for id in game.library_from_top(player).collect::<Vec<_>>() {
+            let definition = game.state[id].definition_id.0;
+            if top.len() < n && !top.contains(&definition) {
+                top.push(definition);
+            } else {
+                game.move_object(id, ZoneType::Exile);
+            }
+        }
+        game.announce_spell_on_stack(
+            player,
+            spell,
+            CastChoices {
+                x,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        game.resolve_top_of_stack();
+        game.publish_action_space(game.suspended_decision_action_space().unwrap());
+        step_offer(&mut game, |a| matches!(a, Action::SelectCard { .. }));
+
+        assert_eq!(top.len(), n);
+        top.truncate(2 * usize::from(x));
+        for (viewer, expected) in [(player, top.as_slice()), (PlayerId(1), &[])] {
+            for frames in [false, true] {
+                let input = project_for_player(&game, viewer, 64, frames)
+                    .unwrap()
+                    .admit()
+                    .unwrap();
+                let inspected: Vec<_> = answers(&input, "looked")
+                    .map(|edge| (edge.slot, input.nodes[edge.target].definition.unwrap()))
+                    .collect();
+                assert_eq!(
+                    inspected,
+                    expected.iter().copied().enumerate().collect::<Vec<_>>()
+                );
+                let visible = input.nodes.iter().filter(|node| {
+                    matches!(&node.data, NodeData::Object(row) if row.zone == ZoneType::Library as i32 + 1)
+                        && node.definition.is_some()
+                }).count();
+                assert_eq!(visible, expected.len());
+            }
+        }
+    }
+}
+
 /// A selection from cards already looked at or revealed in the same
 /// instruction shows those cards as the chooser's inspected pool, as a
 /// `LibraryTop` look does.
@@ -4085,6 +4140,119 @@ fn bargain_does_not_promise_a_gift() {
             usize::from(gift)
         );
     }
+}
+
+#[test]
+fn bring_to_light_projects_a_public_card_and_one_private_free_cast_choice() {
+    let owner = PlayerId(0);
+    let opponent = PlayerId(1);
+    let mut game = priority_fixture(&[
+        "Bring to Light",
+        "Lightning Bolt",
+        "An Offer You Can't Refuse",
+    ]);
+    let tutor = hand_card(&mut game, owner, "Bring to Light");
+    let counter = hand_card(&mut game, opponent, "An Offer You Can't Refuse");
+    game.state
+        .mana_pool_mut(owner)
+        .add(&Mana::parse("3GU"), None);
+    game.state
+        .mana_pool_mut(opponent)
+        .add(&Mana::parse("U"), None);
+    game.scenario_refresh_priority().unwrap();
+    let pass = |game: &mut Game| step_offer(game, |a| matches!(a, Action::PassPriority { .. }));
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == tutor),
+    );
+    pass(&mut game);
+    pass(&mut game);
+    let bolt = *game
+        .state
+        .zones
+        .zone_objects(ZoneType::Library, owner)
+        .iter()
+        .find(|&&id| game.state[id].name == "Lightning Bolt")
+        .unwrap();
+    let definition = game.state[bolt].definition_id.catalog_id().unwrap().0;
+    let project_view = |game: &Game, viewer, frames| {
+        let input = project_for_player(game, viewer, usize::MAX, frames)
+            .unwrap()
+            .admit()
+            .unwrap();
+        if viewer == opponent {
+            assert!(!input.nodes.iter().any(|node| {
+                matches!(&node.data, NodeData::Object(data) if data.zone == ZoneType::Library as i32 + 1)
+                    && node.definition.is_some()
+            }));
+        }
+        input
+    };
+    for frames in [false, true] {
+        let input = project_view(&game, opponent, frames);
+        assert_eq!(offers(&input).count(), 0);
+    }
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == bolt),
+    );
+    for viewer in [owner, opponent] {
+        for frames in [false, true] {
+            let input = project_view(&game, viewer, frames);
+            let index = input.nodes.iter().position(|node| {
+                node.definition == Some(definition)
+                    && matches!(&node.data, NodeData::Object(data) if data.zone == ZoneType::Exile as i32 + 1)
+            }).unwrap();
+            assert!(!answers(&input, "grantee").any(|edge| edge.source == index));
+            let mut choices = offers(&input);
+            if viewer == owner {
+                let cast = choices.next().unwrap();
+                assert_eq!(cast.target, index);
+                assert!(cast.literal.contains(&TextTerm::Free.word()));
+                assert_eq!(
+                    choices.next().unwrap().literal,
+                    literal(Some(TextTerm::Decline.word()), vec![])
+                );
+            }
+            assert!(choices.next().is_none());
+        }
+    }
+    let check_closed = |game: &Game, zone| {
+        check_public_grant(game, "Lightning Bolt", zone, None);
+        for frames in [false, true] {
+            project_view(game, opponent, frames);
+        }
+    };
+    let mut declined = game.clone();
+    step_offer(&mut declined, |a| matches!(a, Action::Decline { .. }));
+    check_closed(&declined, ZoneType::Exile);
+
+    step_offer(&mut game, |a| matches!(a, Action::SelectCard { .. }));
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Player(id), .. } if *id == opponent),
+    );
+    pass(&mut game);
+    let mut resolved = game.clone();
+    pass(&mut resolved);
+    check_closed(&resolved, ZoneType::Graveyard);
+
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == counter),
+    );
+    step_offer(&mut game, |a| {
+        matches!(
+            a,
+            Action::ChooseTarget {
+                target: Target::StackSpell(_),
+                ..
+            }
+        )
+    });
+    pass(&mut game);
+    pass(&mut game);
+    check_closed(&game, ZoneType::Graveyard);
 }
 
 #[test]
