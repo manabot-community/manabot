@@ -2471,13 +2471,9 @@ impl Game {
                 stack_ability: Some(id),
                 ..
             } if reads_triggering => Some(Target::StackAbility(*id)),
-            GameEvent::ControlChanged { permanent, .. } if reads_triggering => {
-                Some(Target::Permanent(*permanent))
-            }
-            GameEvent::PermanentTapped { permanent, .. } if reads_triggering => {
-                Some(Target::Permanent(*permanent))
-            }
-            GameEvent::PermanentTransformed { permanent }
+            GameEvent::ControlChanged { permanent, .. }
+            | GameEvent::PermanentTapped { permanent, .. }
+            | GameEvent::PermanentTransformed { permanent }
             | GameEvent::PermanentTurnedFaceUp { permanent }
                 if reads_triggering =>
             {
@@ -4286,15 +4282,6 @@ impl Game {
                 self.subject_matches_permanent(subject, source_object, source_controller, *creature)
             }
             (
-                TriggerCondition::TurnedFaceUp { subject },
-                GameEvent::PermanentTurnedFaceUp { permanent },
-            ) => self.subject_matches_permanent(
-                subject,
-                source_object,
-                source_controller,
-                *permanent,
-            ),
-            (
                 TriggerCondition::Transforms { subject, into, .. },
                 GameEvent::PermanentTransformed { permanent },
             ) => {
@@ -4384,6 +4371,10 @@ impl Game {
                 )
             }
             (
+                TriggerCondition::TurnedFaceUp { subject },
+                GameEvent::PermanentTurnedFaceUp { permanent },
+            )
+            | (
                 TriggerCondition::BecomesUntapped { subject },
                 GameEvent::PermanentUntapped { permanent },
             )

@@ -2099,11 +2099,10 @@ impl Game {
 
     /// CR 708.8, 603.2. Check triggers on the revealed face, with the
     /// permanent's identity and continuous effects intact.
-    pub(super) fn turn_permanent_face_up(&mut self, id: PermanentId) -> bool {
-        let Some(permanent) = self.state.permanents[id].as_ref() else {
+    pub(super) fn turn_permanent_face_up(&mut self, object: ObjectId) -> bool {
+        let Some(id) = self.state.permanent_of(object) else {
             return false;
         };
-        let object = permanent.object;
         if !self.state[object].turn_face_up() {
             return false;
         }

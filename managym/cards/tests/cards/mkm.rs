@@ -6,7 +6,7 @@ use crate::support::game::{
 use crate::support::inspect::{permanent_of, zone_of};
 use crate::support::{
     game::{put_onto_battlefield, ur_lessons_setup},
-    inspect::{card_of, counters},
+    inspect::{card_of, counters, visible_permanent},
     play::{activate, cast_owned, choose, pass_until, resolve_top, settle},
 };
 use managym::{
@@ -547,7 +547,6 @@ fn delney_doubles_ardents_trigger_when_a_manifest_enters() {
         game::pin_top,
         play::{cast, select_card},
     };
-    use managym::state::player::ManaPayment;
     let mut s = five_color_setup(&[
         "Delney, Streetwise Lookout",
         "Weftstalker Ardent",
@@ -558,9 +557,7 @@ fn delney_doubles_ardents_trigger_when_a_manifest_enters() {
     s.force_permanent_on_battlefield(0, "Delney, Streetwise Lookout");
     s.force_permanent_on_battlefield(0, "Weftstalker Ardent");
     cast(&mut s, "Manifest Dread");
-    let [giant, _] = pin_top(&mut s, &["Hill Giant", "Forest"])
-        .try_into()
-        .unwrap();
+    let giant = pin_top(&mut s, &["Hill Giant", "Forest"])[0];
     resolve_top(&mut s);
     select_card(&mut s, giant);
     settle(&mut s);
@@ -606,13 +603,9 @@ fn turn_manifest_up(s: &mut Scenario, object: ObjectId, cost: &str) {
     use managym::agent::observation::Observation;
     let permanent = permanent_of(s, object).unwrap();
     let view = Observation::for_player(s.game(), PlayerId(1));
-    let hidden = view
-        .opponent_permanents
-        .iter()
-        .filter(|p| p.registry_key == -1)
-        .collect::<Vec<_>>();
-    assert_eq!(hidden.len(), 1);
-    assert!(hidden[0].characteristics.name.is_empty());
+    let hidden = visible_permanent(s.game(), &view, permanent);
+    assert_eq!(hidden.registry_key, -1);
+    assert!(hidden.characteristics.name.is_empty());
     s.set_player_mana_pool(0, cost);
     s.game_mut().scenario_refresh_priority().unwrap();
     let turns: Vec<_> = s
@@ -667,7 +660,10 @@ fn delney_checks_power_after_turning_face_up() {
 /// referring to the active player's newly revealed creature.
 #[test]
 fn delney_doubles_only_its_controllers_face_up_watcher() {
-    use managym::{flow::event::GameEvent, state::predicate::CardPredicate};
+    use managym::{
+        flow::event::GameEvent,
+        state::{predicate::CardPredicate, stack_object::StackObject},
+    };
     let (mut s, object) = manifest_with_trigger("Llanowar Elves", vec![Effect::gain_life(1)]);
     s.force_permanent_on_battlefield(1, "Delney, Streetwise Lookout");
     let watcher = s.force_permanent_on_battlefield(1, "Gray Ogre");
@@ -710,6 +706,11 @@ fn delney_doubles_only_its_controllers_face_up_watcher() {
         ]
     );
     for count in 1..=2 {
+        assert!(matches!(
+            s.game().state.stack_objects.last(),
+            Some(StackObject::TriggeredAbility(trigger))
+                if trigger.player == Some(PlayerId(0))
+        ));
         resolve_top(&mut s);
         assert_eq!(counters(&s, id), count);
         s.assert_life(0, 20);

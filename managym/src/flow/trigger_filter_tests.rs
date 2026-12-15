@@ -811,10 +811,9 @@ fn turning_up_an_ordinary_manifest_skips_trigger_matching() {
         .find(|&id| game.state[id].name == "Gray Ogre")
         .unwrap();
     let object = game.manifest(card, player);
-    let permanent = game.state.permanent_of(object).unwrap();
     game.process_game_events();
-    assert!(game.turn_permanent_face_up(permanent));
-    assert!(!game.turn_permanent_face_up(permanent));
+    assert!(game.turn_permanent_face_up(object));
+    assert!(!game.turn_permanent_face_up(object));
     // Debug builds also consult the full index to validate this negative.
     assert!(!game.may_watch(EventKinds::of(EventKind::PermanentTurnedFaceUp)));
     game.process_game_events();
