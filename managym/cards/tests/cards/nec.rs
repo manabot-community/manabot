@@ -224,3 +224,64 @@ fn swift_reconfiguration_makes_a_vehicle_and_removes_an_attacker_from_combat() {
         .attackers()
         .any(|a| a == ogre));
 }
+
+/// Swift Reconfiguration rulings 2022-02-18: enchanting an Equipment creature
+/// makes it a Vehicle that loses the Equipment subtype (CR 205.3, 613.1d),
+/// and its crew 5 is crewed by tapping creatures with total power 5 or more
+/// (CR 702.122).
+#[test]
+fn swift_reconfiguration_on_an_equipment_creature_drops_equipment_and_crews_at_five() {
+    use crate::support::inspect::{card_of, tapped};
+    use crate::support::play::{activate, cast_card, select_card, settle, spend_colorless};
+    use managym::state::card::CardType;
+
+    let mut s = five_color_setup(&[
+        "Swift Reconfiguration",
+        "Tezzeret's Touch",
+        "Colossus Hammer",
+        "Gray Ogre",
+    ]);
+    let gear = s.force_permanent_on_battlefield(0, "Colossus Hammer");
+    let ogres: Vec<_> = (0..3)
+        .map(|_| s.force_permanent_on_battlefield(0, "Gray Ogre"))
+        .collect();
+    for &o in &ogres {
+        clear_summoning_sickness(&mut s, o);
+    }
+    let touch = move_to_hand(&mut s, "Tezzeret's Touch");
+    cast_card(&mut s, touch);
+    assert!(s.choose_target(Target::Permanent(gear)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let animated = s.game().characteristics(gear);
+    assert!(animated.is_creature());
+    assert!(animated.subtypes.contains(&"Equipment".to_string()));
+
+    let swift = move_to_hand(&mut s, "Swift Reconfiguration");
+    assert!(crate::support::play::castable_with_pool(&mut s, "W", swift));
+    cast_card(&mut s, swift);
+    assert!(s.choose_target(Target::Permanent(gear)));
+    settle(&mut s);
+    let view = s.game().characteristics(gear);
+    assert!(view.types.types.contains(&CardType::Artifact));
+    assert!(!view.is_creature());
+    assert_eq!(view.subtypes, vec!["Vehicle".to_string()]);
+
+    let crew = view
+        .activated_abilities
+        .iter()
+        .position(|a| {
+            a.costs
+                .contains(&managym::state::ability::PaymentCost::crew(5))
+        })
+        .expect("crew 5");
+    // Three Ogres (power 6) pay crew 5.
+    activate(&mut s, gear, crew);
+    for &o in &ogres {
+        let card = card_of(&s, o);
+        select_card(&mut s, card);
+    }
+    settle(&mut s);
+    assert!(ogres.iter().all(|&o| tapped(&s, o)));
+    assert!(s.game().characteristics(gear).is_creature());
+}
