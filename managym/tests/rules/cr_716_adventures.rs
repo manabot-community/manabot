@@ -225,4 +225,76 @@ mod battlefield_adventurer {
         assert!(s.game().state[face_down].is_face_down());
         assert!(!boosted(&s, manifested));
     }
+
+    /// CR 603.10a / CR 400.7: a dies trigger reads the Adventurer's last
+    /// battlefield facts, so it still sees the Adventure after the card has
+    /// left and its abilities were removed.
+    #[test]
+    fn departure_reads_the_last_known_adventure() {
+        use crate::support::{
+            game::{five_color_setup, inject_ability, move_to_hand},
+            inspect::card_of,
+            play::{cast_card, resolve_top, settle},
+        };
+        use managym::state::{
+            ability::{Effect, ObjectClause, ObjectSelector, TriggerCondition, TriggerSubject},
+            zone::ZoneType,
+        };
+        let mut s = five_color_setup(&[
+            "Day of Judgment",
+            "Mosswood Dreadknight",
+            "Gray Ogre",
+            "Hill Giant",
+            "Sol Ring",
+        ]);
+        let watcher = s.force_permanent_on_battlefield(0, "Sol Ring");
+        let watcher = card_of(&s, watcher);
+        inject_ability(
+            &mut s,
+            watcher,
+            Ability::Triggered {
+                condition: TriggerCondition::dies(TriggerSubject::any(CardPredicate {
+                    has_adventure: true,
+                    ..Default::default()
+                })),
+                intervening_if: None,
+                program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
+            },
+        );
+        let remover = PrintedCharacteristics {
+            name: "Ability remover".into(),
+            types: CardTypes::new([CardType::Enchantment]),
+            statics: vec![StaticAbility::Continuous(StaticContinuous {
+                scope: StaticScope::all(CardPredicate::creature()),
+                condition: None,
+                characteristic_defining: false,
+                modifications: vec![Modification::LoseAllAbilities],
+            })],
+            ..Default::default()
+        };
+        layer_fixture(&mut s, "Hill Giant", remover);
+        let knight = s.force_permanent_on_battlefield(0, "Mosswood Dreadknight");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let knight = card_of(&s, knight);
+        let ogre = card_of(&s, ogre);
+        let spell = move_to_hand(&mut s, "Day of Judgment");
+        s.game_mut().state[spell].spell_effects = vec![Effect::destroy(ObjectSelector::each(
+            ObjectClause::permanent(CardPredicate::creature()),
+        ))]
+        .into();
+        s.set_player_mana_pool(0, "WWWW");
+        let before = s.zone_size(0, ZoneType::Hand);
+        cast_card(&mut s, spell);
+        resolve_top(&mut s);
+        for dead in [knight, ogre] {
+            assert_eq!(
+                crate::support::inspect::zone_of(&s, dead),
+                Some(ZoneType::Graveyard)
+            );
+        }
+        settle(&mut s);
+        // One draw for the Adventurer; the plain Gray Ogre adds none. The
+        // Day of Judgment cast itself left the hand.
+        assert_eq!(s.zone_size(0, ZoneType::Hand), before - 1 + 1);
+    }
 }
