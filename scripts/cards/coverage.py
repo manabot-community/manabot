@@ -36,7 +36,22 @@ LIMITED_SCOPES = {
 # these sets. In-progress sets report that status as
 # informational unless explicitly claimed with --close <set>.
 CLOSED_LIMITED_SETS = frozenset(
-    {"dft", "ecl", "eoe", "fdn", "fin", "fra", "hob", "msh", "sos", "spm", "tdm", "tla", "tmt", "vow"}
+    {
+        "dft",
+        "ecl",
+        "eoe",
+        "fdn",
+        "fin",
+        "fra",
+        "hob",
+        "msh",
+        "sos",
+        "spm",
+        "tdm",
+        "tla",
+        "tmt",
+        "vow",
+    }
 )
 
 
@@ -453,6 +468,67 @@ def review_problems(
     return problems
 
 
+def print_batch(
+    path: Path,
+    coverage: Coverage,
+    key_by_oid: Mapping[str, str],
+    eligible_keys: set[str],
+    untested: Mapping[str, str],
+) -> set[str]:
+    known = set().union(*coverage.members.values(), *coverage.collation.values())
+    if coverage.inventory:
+        known.update(coverage.inventory.names)
+
+    slices = defaultdict(list)
+    for card in coverage_records.read_batch(path):
+        slices[card.slice].append(card)
+
+    failures = set()
+    rows = []
+    blocked = []
+    for label, cards in slices.items():
+        printed = eligible = ready = skipped = 0
+        for card in cards:
+            if card.blocked_on != "-":
+                blocked.append(f"- {card.name} — {card.blocked_on}")
+                skipped += 1
+                continue
+            key = key_by_oid.get(card.oracle_id)
+            if key is None:
+                detail = f"{label} — {card.oracle_id} ({card.name})"
+                if card.oracle_id in known:
+                    failures.add(
+                        f"batch_unprinted: {detail} — not in printings/*.tsv (unbuilt, or run refresh_printings.py)"
+                    )
+                else:
+                    failures.add(f"batch_unknown_id: {detail} — check Oracle ID")
+                continue
+            printed += 1
+            if key not in eligible_keys:
+                failures.add(
+                    f"batch_not_eligible: {label} — {key} ({card.name}) — check printing and rebuild extension or snapshot"
+                )
+                continue
+            eligible += 1
+            if key in untested:
+                detail = untested[key].removeprefix("admitted_untested: ")
+                failures.add(f"batch_untested: {label} — {detail}")
+                continue
+            ready += 1
+        expected = len(cards) - skipped
+        if ready < expected:
+            failures.add(f"batch_incomplete: {label} — {ready}/{expected} ready")
+        rows.append((label, len(cards), printed, eligible, ready, ready, skipped))
+
+    title(f"Batch ({path})")
+    table(
+        ("Slice", "Assigned", "Printed", "Eligible", "Tested", "Ready", "Blocked"), rows
+    )
+    if blocked:
+        print("\nBlocked:", *blocked, sep="\n")
+    return failures
+
+
 def report(
     records: coverage_records.Records,
     catalog: Catalog,
@@ -463,6 +539,7 @@ def report(
     cards_dir: Path,
     *,
     manifest_files: Mapping[str, Mapping],
+    batch: Path | None = None,
     closed: Collection[str] = CLOSED_LIMITED_SETS,
     root: Path = ROOT,
 ) -> set[str]:
@@ -588,6 +665,16 @@ def report(
     print_ownership(coverage, targets.values(), arena)
     print_notes("Collation", collation_notes)
     print_notes("Trophy corpus", corpus_notes)
+    if batch is not None:
+        failures.update(
+            print_batch(
+                batch,
+                coverage,
+                key_by_oid,
+                {row["key"] for row in catalog.definitions},
+                untested,
+            )
+        )
     print_problems(problems | failures)
     return failures
 
@@ -806,6 +893,11 @@ def main() -> None:
         const="members",
         help="List Oracle identities with their definition, owner and verification",
     )
+    details.add_argument(
+        "--batch",
+        type=Path,
+        help="Require every unblocked Oracle ID in the batch TSV to be printed, eligible and tested",
+    )
     show.set_defaults(mode="summary")
     args = parser.parse_args()
     try:
@@ -851,6 +943,7 @@ def main() -> None:
                 args.mode,
                 open_tasks(args.tasks_json),
                 ROOT / "managym/cards",
+                batch=args.batch,
                 closed=CLOSED_LIMITED_SETS | set(args.close),
                 manifest_files=json.loads(DATA_MANIFEST.read_bytes())["files"],
                 root=ROOT,

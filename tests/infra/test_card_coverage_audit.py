@@ -978,3 +978,142 @@ def test_refresh_printings_resolve_bulk_downloads_caches_and_reuses(
         refresh_printings.resolve_bulk(None, refresh_cache=True, cache=cache) == cache
     )
     assert len(downloads) == 2
+
+
+BATCH_HEADER = "oracle_id\tslice\tblocked_on\tname\n"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "",
+        "bad header\n",
+        BATCH_HEADER,
+        BATCH_HEADER + "bad\ts\t-\tCard\n",
+        BATCH_HEADER + f"{identity(1)}\t \t-\tCard\n",
+        BATCH_HEADER + f"{identity(1)}\ts\t\tCard\n",
+        BATCH_HEADER + f"{identity(1)}\ts\t-\t \n",
+        BATCH_HEADER + f"{identity(1)}\ta\t-\tHero\n{identity(1)}\tb\t-\tMask\n",
+    ],
+)
+def test_invalid_batch(tmp_path, body):
+    path = tmp_path / "batch.tsv"
+    path.write_text(body)
+    with pytest.raises(ValueError, match="batch.tsv"):
+        coverage_records.read_batch(path)
+
+
+@pytest.fixture
+def batch_cli(monkeypatch, tmp_path, wave, cards_dir, capsys):
+    monkeypatch.setattr(coverage, "ROOT", tmp_path)
+    monkeypatch.setattr(coverage, "RECORDS", wave)
+    snapshot = tmp_path / "catalog.json"
+    batch = tmp_path / ".lf/scratch/batch.tsv"
+    batch.parent.mkdir(parents=True)
+
+    def run(rows, definitions, *, status=0, extra=(), scoped=True):
+        if rows is not None:
+            batch.write_text(BATCH_HEADER + rows)
+        pool = [
+            dict(key=key, registry_name=name, eligibility="eligible", scryfall_id=None)
+            for key, name in definitions.items()
+        ]
+        snapshot.write_text(json.dumps({"pool": {"definitions": pool}, "sets": {}}))
+        argv = [
+            "coverage.py",
+            "report",
+            "--set",
+            "example",
+            "--catalog-json",
+            str(snapshot),
+        ]
+        if scoped:
+            argv.extend(["--batch", str(batch)])
+        monkeypatch.setattr(sys, "argv", [*argv, *extra])
+        if status:
+            with pytest.raises(SystemExit) as error:
+                coverage.main()
+            assert error.value.code == status
+        else:
+            coverage.main()
+        output = capsys.readouterr()
+        if status == 1:
+            problems = output.out.split("## Problems", 1)[1]
+            assert output.err and all(
+                line in problems for line in output.err.splitlines()
+            )
+        if not status:
+            assert not output.err
+        return output
+
+    return run
+
+
+def test_batch_omitted_slice_then_complete_open_target(batch_cli, cards_dir):
+    # Hero has two copies in example. Relic is a reprint. Banned Hero stays missing.
+    rows = (
+        f"{identity(1)}\tslice-1\t-\tHero // Mask\n"
+        f"{identity(2)}\tslice-2\t-\tRelic\n"
+        f"{identity(9)}\tslice-2\t-\tCube Card\n"
+    )
+    shard = cards_dir / "src/printings/fca.tsv"
+    shard.unlink()
+    pool = {"fin.hero": "Hero"}
+    assert "## Batch" not in batch_cli(rows, pool, scoped=False).out
+    failed = batch_cli(rows, pool, status=1)
+    assert "| slice-1 | 1 | 1 | 1 | 1 | 1 | 0 |" in failed.out
+    assert "| slice-2 | 2 | 0 | 0 | 0 | 0 | 0 |" in failed.out
+    assert "batch_incomplete: slice-2 — 0/2 ready" in failed.err
+    for oid in (2, 9):
+        assert f"batch_unprinted: slice-2 — {identity(oid)}" in failed.err
+    shard.write_text(f"fca.relic\t{identity(2)}\tfin\t-\n")
+    (cards_dir / "src/printings/old.tsv").write_text(f"old.cube\t{identity(9)}\t-\t-\n")
+    (cards_dir / "tests/cards/old.rs").write_text('helper("Cube Card");')
+    pool.update({"fca.relic": "Relic", "old.cube": "Cube Card"})
+    passed = batch_cli(rows, pool)
+    assert "| slice-2 | 2 | 2 | 2 | 2 | 2 | 0 |" in passed.out
+
+
+def test_batch_requires_authored_tests_even_outside_selected_target(
+    batch_cli, cards_dir
+):
+    rows = f"{identity(2)}\ts\t-\tRelic\n{identity(98)}\ts\t-\tConsign\n"
+    # The split card has no target name to join without bulk data.
+    (cards_dir / "src/printings/hou.tsv").write_text(
+        f"hou.consign\t{identity(98)}\t-\t-\n"
+    )
+    tests = cards_dir / "tests/cards"
+    (tests / "fca.rs").unlink()
+    (tests / "fin.rs").write_text('helper("Relic");')
+    (tests / "hou.rs").write_text('helper("Consign");')
+    pool = {"fca.relic": "Relic", "hou.consign": "Consign // Oblivion"}
+    failed = batch_cli(rows, pool, status=1)
+    assert (
+        "batch_untested: s — fca.relic (Relic) — no literal in fca.rs (also named in fin.rs)"
+        in failed.err
+    )
+    assert "batch_untested: s — hou.consign (Consign // Oblivion)" in failed.err
+    (tests / "fca.rs").write_text('helper("Relic");')
+    (tests / "hou.rs").write_text('helper("Consign // Oblivion");')
+    assert "| s | 2 | 2 | 2 | 2 | 2 | 0 |" in batch_cli(rows, pool).out
+
+
+def test_batch_unknown_token_and_stale_printing(batch_cli):
+    rows = f"{identity(99)}\ts\t-\tToken\n{identity(97)}\ts\t-\tBanned Hero\n"
+    failed = batch_cli(rows, {}, status=1)
+    assert f"batch_unknown_id: s — {identity(99)}" in failed.err
+    assert "batch_not_eligible: s — fin.banned" in failed.err
+    assert "| s | 2 | 1 | 0 | 0 | 0 | 0 |" in failed.out
+
+
+def test_batch_lists_blocked_cards_without_requiring_them(batch_cli):
+    rows = f"{identity(1)}\ts\t-\tHero\n{identity(9)}\ts\tMTG-43\tCube Card\n"
+    output = batch_cli(rows, {"fin.hero": "Hero"})
+    assert "| s | 2 | 1 | 1 | 1 | 1 | 1 |" in output.out
+    assert "- Cube Card — MTG-43" in output.out
+
+
+def test_batch_requires_file_and_summary_mode(batch_cli):
+    assert "batch.tsv" in batch_cli(None, {}, status=2).err
+    for flag in ("--members", "--missing"):
+        assert "not allowed" in batch_cli(None, {}, status=2, extra=(flag,)).err
