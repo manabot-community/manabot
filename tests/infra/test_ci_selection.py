@@ -152,7 +152,7 @@ def selected(
         (".github/workflows/stress-states-nightly.yml", {"python_unit"}),
         (".github/workflows/ability-coverage-nightly.yml", {"python_unit"}),
         (".github/workflows/macos-nightly.yml", {"python_unit"}),
-        (".github/workflows/baseline.yml", {"python_unit"}),
+        (".github/workflows/baseline.yml", {"python_unit", "integration"}),
         ("managym/examples/bench_search.rs", {"rust", "engine_budget"}),
         ("managym/examples/bench_footprint.rs", {"rust"}),
         ("managym/examples/bench_states.rs", {"rust"}),
