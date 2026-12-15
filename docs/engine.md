@@ -1720,6 +1720,14 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
     strictly for CR 107.3 X and explicit `CreateDelayedTrigger::x` captures.
     Morbid checks whether `TurnCount::CreaturesDied` summed over
     `EachPlayer` this turn is at least 1.
+  - **Devotion.** `{"value": "Devotion", "who": "You", "colors": ["Red"]}`
+    counts matching symbols in the copiable mana costs of phased-in permanents you
+    control (CR 700.5, 707.2). Each symbol counts once, even when a hybrid
+    symbol matches both colors in `["Black", "Red"]`. Face-down permanents
+    have no mana cost (CR 708.2). The layer pass uses current controllers
+    (CR 613.1b, 613.8). Entry replacement checks exclude the entrant
+    (CR 614.12). Defender selection counts the entrant on arrival
+    (CR 508.4).
   - **Arithmetic and clamping.** `{"value": "Arithmetic", "op": ..., "left": ..., "right": ...}`
     (`EffectValue::Arithmetic` with
     `ArithmeticOp::{Add, Sub, Mul, DivDown, DivUp, Min, Max, Pow}`) composes values
