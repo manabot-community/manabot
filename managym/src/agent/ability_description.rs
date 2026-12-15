@@ -2203,7 +2203,7 @@ fn bounded_return_description(
         spec,
         min: 1,
         max: 1,
-        another,
+        another: _,
         max_mana_value: Some(max),
         exact_mana_value: None,
         together: None,
@@ -2246,13 +2246,23 @@ fn bounded_return_description(
     {
         return None;
     }
-    let another = if *another { "another " } else { "" };
     let tapped = if *tapped { " tapped" } else { "" };
-    let target = target_description(spec);
+    let target = requirement_target_description(requirement);
     let max = value_description(triggering, max);
     Some(format!(
-        "Put {another}{target} with mana value at most {max} onto the battlefield{tapped}"
+        "Put {target} with mana value at most {max} onto the battlefield{tapped}"
     ))
+}
+
+/// Describe source exclusion (CR 115, 602.2b) at the target choice.
+/// References to that choice in the effect body use the spec alone.
+fn requirement_target_description(requirement: &TargetRequirement) -> String {
+    let target = target_description(&requirement.spec);
+    if requirement.another {
+        format!("another {target}")
+    } else {
+        target
+    }
 }
 
 fn target_description(spec: &TargetSpec) -> String {
@@ -4220,31 +4230,45 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             text
         }
         TargetClause { requirement, effects } => bounded_return_description(triggering, requirement, effects).unwrap_or_else(|| {
-            let count = if requirement.max_x {
-                format!("{}–X", requirement.min)
-            } else if let Some(bound) = &requirement.max_value {
-                format!("{}–{}", requirement.min, value_description(triggering, bound))
-            } else if requirement.max == TargetRequirement::ANY_NUMBER {
-                if requirement.min == 0 {
+            let TargetRequirement {
+                spec,
+                min,
+                max,
+                another: _,
+                max_mana_value,
+                exact_mana_value: _,
+                together,
+                max_x,
+                max_value,
+                up_to_if_kicked: _,
+                total_mana_value_at_most: _,
+                opponent_chooses: _,
+                division,
+                relation,
+            } = requirement.as_ref();
+            let count = if *max_x {
+                format!("{min}–X")
+            } else if let Some(bound) = max_value {
+                format!("{min}–{}", value_description(triggering, bound))
+            } else if *max == TargetRequirement::ANY_NUMBER {
+                if *min == 0 {
                     "any number of".to_string()
                 } else {
-                    format!("at least {}", requirement.min)
+                    format!("at least {min}")
                 }
             } else {
-                format!("{}–{}", requirement.min, requirement.max)
+                format!("{min}–{max}")
             };
             format!(
                 "Choose {count} {}{}{}{}{}{}",
-                target_description(&requirement.spec),
-                requirement.together.map_or("", together_description),
-                relation_description(requirement.relation),
-                requirement
-                    .max_mana_value
+                requirement_target_description(requirement),
+                together.map_or("", together_description),
+                relation_description(*relation),
+                max_mana_value
                     .as_ref()
                     .map(|max| format!(" with mana value at most {}", value_description(triggering, max)))
                     .unwrap_or_default(),
-                requirement
-                    .division
+                division
                     .as_ref()
                     .map(|total| format!(" dividing {}", value_description(triggering, total)))
                     .unwrap_or_default(),
@@ -4252,7 +4276,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                     String::new()
                 } else {
                     let triggering = TriggerText {
-                        active_target: Some(&requirement.spec),
+                        active_target: Some(spec),
                         ..triggering
                     };
                     format!(
@@ -7095,6 +7119,69 @@ mod tests {
             "{text}"
         );
         assert!(!text.contains("that spell to its owner's hand"), "{text}");
+    }
+
+    #[test]
+    fn another_qualifies_the_choice_but_not_its_back_reference() {
+        let describe = |requirement| {
+            effects_description(&[Effect::TargetClause {
+                requirement: Box::new(requirement),
+                effects: vec![Effect::untap(ObjectSelector::Target(None))],
+            }])
+        };
+        assert_eq!(
+            describe(TargetRequirement::one(TargetSpec::creature())),
+            "Choose 1–1 target creature for this clause: Untap target creature"
+        );
+        assert_eq!(
+            describe(TargetRequirement::another(TargetSpec::creature())),
+            "Choose 1–1 another target creature for this clause: Untap target creature"
+        );
+        for (max, count) in [(2, "0–2"), (TargetRequirement::ANY_NUMBER, "any number of")] {
+            let requirement = TargetRequirement {
+                another: true,
+                ..TargetRequirement::up_to(max, TargetSpec::creature())
+            };
+            assert_eq!(
+                describe(requirement),
+                format!(
+                    "Choose {count} another target creature for this clause: Untap target creature"
+                )
+            );
+        }
+    }
+
+    #[test]
+    fn catalog_target_clauses_keep_source_exclusion_and_modifiers() {
+        let catalog = default_content_pack();
+        let face = |name: &str| {
+            &catalog
+                .definition(catalog.definition_id(name).unwrap())
+                .unwrap()
+                .printed
+        };
+        let tap = activated_ability_description(&face("North Pole Patrol").activated_abilities[0]);
+        assert!(tap.contains("Tap target creature"), "{tap}");
+
+        for (name, expected) in [
+            ("Deserter's Disciple", "Choose 1–1 another target creature with power at most 2 you control"),
+            ("Goblin Smuggler", "Choose 1–1 another target creature"),
+            ("Earth Kingdom Protectors", "Choose 1–1 another target Ally"),
+            ("North Pole Patrol", "Choose 1–1 another target permanent you control"),
+            ("Appa, Steadfast Guardian", "Choose any number of another target"),
+            ("Kitsune, Dragon's Daughter", "Choose 1–1 another target creature controlled by a different player than the target of clause 1"),
+            ("Cloudspire Skycycle", "Choose 1–2 another target (creature or Vehicle) permanent you control dividing 2"),
+        ] {
+            let card = face(name);
+            let text = card
+                .activated_abilities
+                .iter()
+                .map(activated_ability_description)
+                .chain(card.abilities.iter().map(|ability| triggered_ability_description(ability, "")))
+                .collect::<Vec<_>>()
+                .join("\n");
+            assert!(text.contains(expected), "{name}: {text}");
+        }
     }
 
     #[test]
