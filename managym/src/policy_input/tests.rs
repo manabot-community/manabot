@@ -7043,3 +7043,121 @@ fn turned_face_up_trigger_is_admitted_in_both_layouts() {
         );
     }
 }
+
+#[test]
+fn glimpse_of_nature_keeps_its_source_through_ordering_and_stacking() {
+    use crate::agent::action::ActionSpaceKind;
+
+    let owner = PlayerId(0);
+    let mut game = priority_fixture(&["Glimpse of Nature", "Flamehold Grappler", "Gray Ogre"]);
+    let glimpse = hand_card(&mut game, owner, "Glimpse of Nature");
+    let grappler = hand_card(&mut game, owner, "Flamehold Grappler");
+    let ogre = hand_card(&mut game, owner, "Gray Ogre");
+    let draw = game.state[glimpse].definition_id.0;
+    let copy = game.state[grappler].definition_id.0;
+    game.state
+        .mana_pool_mut(owner)
+        .add(&Mana::parse("2GWURR"), None);
+    game.scenario_refresh_priority().unwrap();
+    let cast = |game: &mut Game, card| {
+        step_offer(
+            game,
+            |a| matches!(a, Action::CastSpell { object, .. } if *object == card),
+        );
+    };
+    let resolve = |game: &mut Game| {
+        for _ in 0..2 {
+            step_offer(game, |a| matches!(a, Action::PassPriority { .. }));
+        }
+    };
+    cast(&mut game, glimpse);
+    resolve(&mut game);
+    cast(&mut game, grappler);
+    resolve(&mut game); // Glimpse draws before Grappler enters.
+    resolve(&mut game);
+    resolve(&mut game); // Grappler sets up its copy.
+
+    let check = |game: &Game, expected: &[(i32, u32)]| {
+        let space = game.action_space().unwrap();
+        for viewer in [owner, PlayerId(1)] {
+            for frames in [false, true] {
+                let input = project_for_player(game, viewer, usize::MAX, frames)
+                    .unwrap()
+                    .admit()
+                    .unwrap();
+                let count = if space.player == Some(viewer) {
+                    space.actions.len()
+                } else {
+                    0
+                };
+                assert!(offers(&input).filter_map(|e| e.offered).eq(0..count));
+
+                let visible_hand = input.nodes.iter().filter_map(|node| match &node.data {
+                    NodeData::Object(row) if row.zone == ZoneType::Hand as i32 + 1 => {
+                        node.definition
+                    }
+                    _ => None,
+                });
+                let hand = game.state.zones.zone_objects(ZoneType::Hand, viewer);
+                assert_eq!(visible_hand.count(), hand.len());
+
+                // Pending choices belong only to the chooser. Check both layouts
+                // bind each index to the same occurrence as the native action.
+                let mut effects = input
+                    .nodes
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(i, node)| {
+                        let NodeData::Effect(row) = &node.data else {
+                            return None;
+                        };
+                        if space.kind == ActionSpaceKind::OrderTriggers
+                            && offers(&input).any(|e| e.target == i)
+                        {
+                            return None;
+                        }
+                        Some((row.stack_depth, node.definition?))
+                    })
+                    .collect::<Vec<_>>();
+                effects.sort_unstable();
+                let mut wanted = expected.to_vec();
+                wanted.sort_unstable();
+                assert_eq!(effects, wanted, "{viewer:?} frames={frames}");
+                if space.kind == ActionSpaceKind::OrderTriggers && viewer == owner {
+                    let placement = game.state.trigger_placement.as_ref().unwrap();
+                    for edge in offers(&input) {
+                        let Action::ChooseTrigger { trigger_id, .. } =
+                            space.actions[edge.offered.unwrap()]
+                        else {
+                            panic!("expected trigger")
+                        };
+                        let trigger = placement
+                            .remaining
+                            .iter()
+                            .find(|t| t.id == trigger_id)
+                            .unwrap();
+                        assert_eq!(
+                            input.nodes[edge.target].definition,
+                            Some(game.pending_trigger_definition(trigger).0)
+                        );
+                    }
+                }
+            }
+        }
+    };
+    check(&game, &[(0, draw), (0, copy)]);
+    cast(&mut game, ogre);
+    assert_eq!(
+        game.action_space().unwrap().kind,
+        ActionSpaceKind::OrderTriggers
+    );
+    check(&game, &[(0, draw)]);
+    let input = admitted_input(&game, false);
+    for edge in offers(&input) {
+        let first = input.nodes[edge.target].definition.unwrap();
+        let second = if first == draw { copy } else { draw };
+        let mut branch = game.clone();
+        branch.step(edge.offered.unwrap()).unwrap();
+        check(&branch, &[(0, draw), (1, second), (2, first)]);
+    }
+}
