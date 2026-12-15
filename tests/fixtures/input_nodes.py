@@ -287,6 +287,12 @@ def dreadknight_graveyard() -> managym.Env:
     return env
 
 
+def small_policy(card_frames: bool) -> Policy:
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(609)
+        return Policy(16, 2, depth=1, card_frames=card_frames).eval()
+
+
 def seeded_policy() -> Policy:
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(609)

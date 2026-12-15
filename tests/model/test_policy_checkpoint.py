@@ -30,10 +30,12 @@ import managym
 from managym._managym import _policy_input
 from tests.fixtures.input_nodes import (
     TOKEN_KINDS,
+    Word,
     answer,
     columns,
     dreadknight_graveyard,
     resolve,
+    small_policy,
     word,
 )
 from tests.fixtures.representation import advance_to_next_turn
@@ -179,11 +181,9 @@ def test_policy_checkpoint_reopens_and_rebinds_learned_rows(
 
 
 def rebound_without_words(
-    path: Path, card_frames: bool, missing: set[tuple[int, int]]
+    path: Path, card_frames: bool, missing: set[Word]
 ) -> tuple[Policy, Policy]:
-    with torch.random.fork_rng(devices=[]):
-        torch.manual_seed(609)
-        policy = Policy(16, 2, depth=1, card_frames=card_frames).eval()
+    policy = small_policy(card_frames)
     BACKEND.save_policy(policy, policy.observation_space, path, player_configs=None)
     arrays, metadata = read_safetensors(path)
     catalog = json.loads(metadata["writer_catalog"])

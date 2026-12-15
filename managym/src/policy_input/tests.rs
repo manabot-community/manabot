@@ -577,8 +577,23 @@ fn input_distinguishes_equal_price_warp_and_normal_casts() {
     }
 }
 
+fn permission_for(player_id: i32) -> CastPermissionData {
+    serde_json::from_value(serde_json::json!({ "player_id": player_id })).unwrap()
+}
+
+fn check_grantee(input: &PolicyInput, edge: &Edge, is_viewer: bool, terms: &Program) {
+    assert!(matches!(&input.nodes[edge.target].data,
+        NodeData::Player(p) if p.is_viewer == i32::from(is_viewer)));
+    let span = edge.span.as_ref().unwrap();
+    let program = &input.nodes[edge.source].programs[span.text];
+    assert_eq!(&program[span.start..span.end], terms);
+}
+
 // CR 406.3. A look permission survives independently of a play grant.
-fn check_private_exile(game: &Game, object: ObjectId, terms: Option<&Program>) {
+fn check_private_exile(game: &Game, object: ObjectId, expected: Option<CastPermissionData>) {
+    let terms = expected
+        .as_ref()
+        .map(|grant| grant_program(grant, grant.player_id).unwrap());
     let definition = game.state[object].definition_id.catalog_id().unwrap().0;
     for viewer in [PlayerId(0), PlayerId(1)] {
         let visible = viewer == PlayerId(0);
@@ -592,13 +607,7 @@ fn check_private_exile(game: &Game, object: ObjectId, terms: Option<&Program>) {
             let card = cards.next().unwrap();
             assert_eq!(card.name, game.state[object].name);
             assert!(card.face_down);
-            assert_eq!(card.cast_permissions.len(), usize::from(terms.is_some()));
-            if let Some(expected) = terms {
-                assert_eq!(
-                    &grant_program(&card.cast_permissions[0], view.agent.id).unwrap(),
-                    expected
-                );
-            }
+            assert_eq!(card.cast_permissions, expected.as_slice());
         }
         assert!(cards.next().is_none());
         for frames in [false, true] {
@@ -615,14 +624,10 @@ fn check_private_exile(game: &Game, object: ObjectId, terms: Option<&Program>) {
                 matches!(&node.data, NodeData::Object(data) if data.face_down == i32::from(visible))
             );
             let mut edges = answers(&input, "grantee");
-            if let Some(expected) = terms.filter(|_| visible) {
+            if let Some(expected) = terms.as_ref().filter(|_| visible) {
                 let edge = edges.next().unwrap();
                 assert_eq!(edge.source, index);
-                assert!(
-                    matches!(&input.nodes[edge.target].data, NodeData::Player(p) if p.is_viewer == 1)
-                );
-                let span = edge.span.as_ref().unwrap();
-                assert_eq!(&node.programs[span.text][span.start..span.end], expected);
+                check_grantee(&input, edge, true, expected);
             } else {
                 assert!(node.programs.is_empty());
             }
@@ -635,7 +640,7 @@ fn check_private_exile(game: &Game, object: ObjectId, terms: Option<&Program>) {
                             matches!(&other.data, NodeData::Object(data) if data.zone == nodes::POOL_ZONE)
                         );
                     }
-                    if let Some(expected) = terms {
+                    if let Some(expected) = &terms {
                         assert!(!other.programs.contains(expected));
                     }
                 }
@@ -665,22 +670,13 @@ fn play_grant_foretold_card_and_grant_are_private_to_the_owner() {
         .iter()
         .next()
         .unwrap();
-    let cost = game.state[exiled].foretell();
-    let terms = program(&(
-        true,
-        cost,
-        false,
-        false,
-        false,
-        Some(game.state.turn.turn_number),
-        false,
-        false,
-        false,
-        false,
-        true,
-    ))
-    .unwrap();
-    check_private_exile(&game, exiled, Some(&terms));
+    let grant = CastPermissionData {
+        cost: game.state[exiled].foretell().cloned(),
+        after_turn: Some(game.state.turn.turn_number),
+        foretold: true,
+        ..permission_for(game.state.players[player.0].id.0 as i32)
+    };
+    check_private_exile(&game, exiled, Some(grant));
     assert_eq!(
         game.known_decklist(PlayerId(1)).unwrap().known_main,
         before.known_main
@@ -691,13 +687,14 @@ fn play_grant_foretold_card_and_grant_are_private_to_the_owner() {
 fn play_grant_face_down_adventure_only_ends_when_its_source_leaves() {
     use crate::{
         flow::{cast_permission::FaceDownViewer, proposed_event::ZoneEntry},
-        state::permission::{PlayDuration, PlayFace, PlayTerms},
+        state::permission::{PlayFace, PlayTerms},
     };
     let owner = PlayerId(0);
     let mut game = priority_fixture(&["Mosswood Dreadknight", "Hill Giant"]);
     let source = game
         .scenario_force_battlefield(owner, "Hill Giant", true)
         .unwrap();
+    let source_id = game.permanent_event_ref(source).unwrap().entity.0 as i32;
     let source = game.permanent_object(source).unwrap();
     let knight = hand_card(&mut game, owner, "Mosswood Dreadknight");
     let before = game.known_decklist(PlayerId(1)).unwrap();
@@ -728,26 +725,15 @@ fn play_grant_face_down_adventure_only_ends_when_its_source_leaves() {
     grant.source = Some(source);
     game.state.cast_permissions.grant(grant);
     game.refresh_priority_actions(owner);
-    let base = (
-        true,
-        Some(ManaCost::parse("{1}{B}")),
-        false,
-        false,
-        false,
-        None::<u32>,
-        true,
-        false,
-        false,
-        false,
-        false,
-    );
-    let ext = PlayGrantExtension {
+    let expected = CastPermissionData {
+        cost: Some(ManaCost::parse("{1}{B}")),
+        source_permanent_id: Some(source_id),
+        follows_source_controller: true,
         face_down: true,
         adventure_only: true,
-        ..Default::default()
+        ..permission_for(game.state.players[owner.0].id.0 as i32)
     };
-    let terms = program(&(base, false, true, false, ext)).unwrap();
-    check_private_exile(&game, exiled, Some(&terms));
+    check_private_exile(&game, exiled, Some(expected));
     assert_eq!(
         game.known_decklist(PlayerId(1)).unwrap().known_main,
         before.known_main
@@ -4839,7 +4825,7 @@ fn play_grant_program_preserves_positional_tails_and_appends_adventure_only() {
         source_permanent_id: Some(9),
         any_mana: true,
         foretold: true,
-        ..serde_json::from_str(r#"{"player_id":0}"#).unwrap()
+        ..permission_for(0)
     };
     let condition = condition_text("permanent", &Condition::YourTurn);
     let increase = ManaCost::parse("{2}");
@@ -4872,7 +4858,6 @@ fn play_grant_program_preserves_positional_tails_and_appends_adventure_only() {
         data.follows_source_controller = false;
         data.flashback = true;
         check(&data, program(&(base, false, false, true)).unwrap());
-        data.flashback = false;
 
         // Each named term must independently open the extension, keeping
         // all three positional flags even when they are false.
@@ -4906,20 +4891,20 @@ fn play_grant_program_preserves_positional_tails_and_appends_adventure_only() {
         extension!(warped);
         extension!(plotted);
         extension!(harmonize);
+        extension!(adventure_only);
 
-        data.adventure_only = true;
-        let mut extension = PlayGrantExtension {
+        let data = CastPermissionData {
+            face_down: true,
+            cost_increase: Some(increase.clone()),
+            adventure_only: true,
+            ..grant.clone()
+        };
+        let extension = PlayGrantExtension {
+            face_down: true,
+            cost_increase: Some(&increase),
             adventure_only: true,
             ..Default::default()
         };
-        check(
-            &data,
-            program(&(base, false, false, false, &extension)).unwrap(),
-        );
-        data.face_down = true;
-        data.cost_increase = Some(increase.clone());
-        extension.face_down = true;
-        extension.cost_increase = Some(&increase);
         let expected = program(&(base, false, false, false, &extension)).unwrap();
         let position = |name| expected.iter().position(|&w| w == field(name)).unwrap();
         assert!(position("face_down") < position("cost_increase"));
@@ -6667,11 +6652,7 @@ fn check_public_grant(
             let terms = grant_program(grant, view.agent.id).unwrap();
             let edge = edges.next().unwrap();
             assert!(edges.next().is_none());
-            assert!(
-                matches!(&input.nodes[edge.target].data, NodeData::Player(p) if p.is_viewer == i32::from(viewer == owner))
-            );
-            let span = edge.span.as_ref().unwrap();
-            assert_eq!(node.programs[span.text][span.start..span.end], terms);
+            check_grantee(&input, edge, viewer == owner, &terms);
             if viewer == owner {
                 let cast = casts.next().expect("one cast on the permitted face");
                 assert!(

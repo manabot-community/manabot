@@ -29,6 +29,7 @@ from tests.fixtures.input_nodes import (
     relation,
     resolve,
     seeded_policy,
+    small_policy,
     tokens_in_program,
     word,
 )
@@ -765,9 +766,7 @@ def test_adventure_only_becomes_a_front_cast_or_expires(card_frames: bool) -> No
     owner = env.decision_observation().agent.player_index
     expired.scenario_clear_hand(1 - owner)
     expired.scenario_refresh()
-    with torch.random.fork_rng(devices=[]):
-        torch.manual_seed(609)
-        model = Policy(16, 2, depth=1, card_frames=card_frames).eval()
+    model = small_policy(card_frames)
 
     # CR 716.3a, 716.3d. The graveyard permission and the exile recast
     # belong to different objects and allow opposite faces.
