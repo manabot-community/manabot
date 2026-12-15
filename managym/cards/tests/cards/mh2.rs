@@ -1691,13 +1691,22 @@ fn general_ferrous_rokiric_is_hexproof_from_monocolored_sources_only() {
 }
 
 fn savor_with_manufactors(manufactors: usize) -> (usize, usize, usize, usize) {
+    savor_with_setup(manufactors, &[])
+}
+
+fn savor_with_setup(manufactors: usize, extra: &[&str]) -> (usize, usize, usize, usize) {
     use crate::support::{
         game::five_color_setup,
         play::{cast, settle},
     };
     use managym::{agent::action::ActionSpaceKind, state::game_object::Target};
 
-    let mut s = five_color_setup(&["Academy Manufactor", "Savor", "Gray Ogre"]);
+    let mut names = vec!["Academy Manufactor", "Savor", "Gray Ogre"];
+    names.extend_from_slice(extra);
+    let mut s = five_color_setup(&names);
+    for name in extra {
+        s.force_permanent_on_battlefield(0, name);
+    }
     for _ in 0..manufactors {
         s.force_permanent_on_battlefield(0, "Academy Manufactor");
     }
@@ -1738,4 +1747,11 @@ fn academy_manufactor_makes_one_of_each_for_a_food_and_stacks_to_three_each() {
     assert_eq!(savor_with_manufactors(1), (1, 1, 1, 1));
     // CR 616.1: the second Manufactor replaces the three tokens again.
     assert_eq!(savor_with_manufactors(2), (3, 3, 3, 2));
+}
+
+#[test]
+fn academy_manufactor_composes_with_a_doubling_replacement() {
+    // Either order yields two of each: doubling the Food then splitting, or
+    // splitting then doubling each (CR 616.1).
+    assert_eq!(savor_with_setup(1, &["Doubling Season"]), (2, 2, 2, 1));
 }
