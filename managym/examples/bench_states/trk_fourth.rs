@@ -7,6 +7,8 @@ use super::{
     reach, until, Action, ActionSpaceKind, Env, Recipe, Seat, State,
 };
 use managym::state::{
+    ability::{Ability, TriggerCondition, TriggerSubject},
+    card::{EntryScope, PrintedCharacteristics, ReplacementEffect},
     effect::{Affected, Modification},
     game_object::{PermanentId, PlayerId},
     mana::Mana,
@@ -15,6 +17,42 @@ use managym::state::{
 
 const INFILTRATION: &str = "Dominion Infiltration";
 const ACADEMY_LANDS: [&str; 4] = ["Plains", "Island", "Swamp", "Forest"];
+// The default boards count names or select lands already in play. Keep their
+// mana and action space independent of which cards join the catalog.
+const COUNTED_LANDS: [&str; 32] = [
+    "Wastes",
+    "Badlands",
+    "Bayou",
+    "Plateau",
+    "Savannah",
+    "Scrubland",
+    "Taiga",
+    "Tropical Island",
+    "Tundra",
+    "Underground Sea",
+    "Volcanic Island",
+    "Azorius Guildgate",
+    "Boros Guildgate",
+    "Dimir Guildgate",
+    "Golgari Guildgate",
+    "Gruul Guildgate",
+    "Izzet Guildgate",
+    "Orzhov Guildgate",
+    "Rakdos Guildgate",
+    "Selesnya Guildgate",
+    "Simic Guildgate",
+    "Deathcap Glade",
+    "Deserted Beach",
+    "Dreamroot Cascade",
+    "Haunted Ridge",
+    "Overgrown Farmland",
+    "Rockfall Vale",
+    "Shattered Sanctum",
+    "Shipwreck Marsh",
+    "Stormcarved Coast",
+    "Sundown Pass",
+    "Mystic Monastery",
+];
 
 pub(super) const STATES: &[State] = &[
     State::new(
@@ -119,16 +157,71 @@ pub(super) fn seats(name: &str, n: usize, seats: &mut [Seat; 2]) {
     }
 }
 
-/// Nonlegendary lands with no triggered, static or replacement ability.
 fn distinct_lands(n: usize) -> Vec<String> {
-    hob::distinct_cards(n, |c| {
-        c.types.is_land()
-            && !c.types.is_creature()
-            && c.supertypes.is_empty()
-            && c.statics.is_empty()
-            && c.abilities.is_empty()
-            && c.replacement_effects.is_empty()
-    })
+    let mut lands: Vec<_> = COUNTED_LANDS
+        .iter()
+        .take(n)
+        .map(|&name| name.into())
+        .collect();
+    if n > lands.len() {
+        // Larger explicit --sizes can draw more names with the same tap behavior.
+        lands.extend(hob::distinct_cards(n - lands.len(), |card| {
+            is_simple_mana_land(card)
+                && card.name != "Mountain"
+                && !COUNTED_LANDS.contains(&card.name.as_str())
+        }));
+    }
+    lands
+}
+
+fn is_simple_mana_land(card: &PrintedCharacteristics) -> bool {
+    // The fixture puts these lands directly onto the battlefield.
+    if !card.types.is_land()
+        || card.types.is_creature()
+        || card.inset.is_some()
+        || card.modal_back
+        || !card.statics.is_empty()
+        || !card.triggered_mana_abilities.is_empty()
+        || card.abilities.iter().any(|ability| {
+            !matches!(
+                ability,
+                Ability::Triggered {
+                    condition: TriggerCondition::EntersTheBattlefield {
+                        subject: TriggerSubject::This,
+                        ..
+                    },
+                    ..
+                }
+            )
+        })
+        || card.replacement_effects.iter().any(|effect| {
+            !matches!(
+                effect,
+                ReplacementEffect::EntersTapped {
+                    on: EntryScope::This
+                } | ReplacementEffect::EntersTappedUnless(_)
+            )
+        })
+    {
+        return false;
+    }
+    let single_unrestricted_mana = |mana: &Mana| mana.total() == 1 && mana.classes().is_empty();
+    match (
+        card.mana_abilities.as_slice(),
+        card.activated_abilities.as_slice(),
+    ) {
+        ([ability], []) => single_unrestricted_mana(&ability.mana),
+        ([], [ability]) => {
+            ability.is_simple_mana_tap()
+                && ability.costs.len() == 1
+                && ability.cost_modifications.is_empty()
+                && ability.restrictions.is_none()
+                && ability.mana_choices().is_some_and(|choices| {
+                    !choices.is_empty() && choices.iter().all(single_unrestricted_mana)
+                })
+        }
+        _ => false,
+    }
 }
 
 pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
@@ -334,6 +427,31 @@ fn boimler_effects(env: &mut Env) -> usize {
         .on_player(PlayerId(0))
         .filter(|e| matches!(e.modification, Modification::Replacement(_)))
         .count()
+}
+
+#[test]
+fn counted_land_fixtures_use_distinct_simple_mana_lands() {
+    use managym::cards::content_pack::default_content_pack;
+    use std::collections::BTreeSet;
+
+    let pack = default_content_pack();
+    for (state, size, land_count) in [
+        ("trk-land-names", 16, 32),
+        ("trk-land-names", 52, 104),
+        ("trk-genesis", 16, 16),
+    ] {
+        let recipe = super::recipe(state, size);
+        let mut lands = BTreeSet::new();
+        for name in &recipe.seats[0].battlefield {
+            let card = pack.definition(pack.definition_id(name).unwrap()).unwrap();
+            if card.printed.types.is_land() {
+                assert!(is_simple_mana_land(&card.printed), "{state}: {name}");
+                assert!(lands.insert(name), "{state}: repeated land {name}");
+            }
+        }
+        // Each scenario also supplies a Mountain for Lightning Bolt.
+        assert_eq!(lands.len(), land_count + 1, "{state}");
+    }
 }
 
 #[test]
