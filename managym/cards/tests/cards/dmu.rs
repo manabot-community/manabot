@@ -1162,3 +1162,118 @@ fn crucible_twinferno_copies_only_the_next_instant_or_sorcery() {
         s.assert_life(1, life);
     }
 }
+
+mod the_elder_dragon_war {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, Scenario},
+        inspect::{counters_of, hand, permanent_named},
+        play::{cast, choose_entry_value, resolve_top, settle},
+    };
+    use managym::state::permanent::CounterKind;
+
+    fn enter_with(s: &mut Scenario, chapter: &str) {
+        cast(s, "The Elder Dragon War");
+        resolve_top(s);
+        choose_entry_value(s, chapter);
+    }
+
+    fn setup() -> Scenario {
+        let mut s = five_color_setup(&["The Elder Dragon War", "Gray Ogre", "Mountain"]);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+        s
+    }
+
+    /// CR 702.155a: read ahead offers every chapter number from I to the last.
+    #[test]
+    fn read_ahead_offers_each_chapter() {
+        let mut s = setup();
+        cast(&mut s, "The Elder Dragon War");
+        resolve_top(&mut s);
+        let labels: Vec<_> = s
+            .game()
+            .semantic_decision_frame()
+            .unwrap()
+            .offers
+            .iter()
+            .map(|offer| offer.label.clone())
+            .collect();
+        assert_eq!(labels, ["Choose 1", "Choose 2", "Choose 3"]);
+    }
+
+    /// Choosing I enters with one lore counter and chapter I triggers.
+    #[test]
+    fn chapter_one_damages_every_creature_and_each_opponent() {
+        let mut s = setup();
+        enter_with(&mut s, "1");
+        settle(&mut s);
+        let saga = permanent_named(&s, "The Elder Dragon War");
+        assert_eq!(counters_of(&s, saga, CounterKind::Lore), 1);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+        assert_eq!(s.life(1), 18);
+        assert_eq!(s.life(0), 20);
+    }
+
+    /// Choosing II skips chapter I: no damage, and chapter II lets you discard
+    /// any number of cards and draw that many.
+    #[test]
+    fn choosing_two_skips_chapter_one() {
+        let mut s = setup();
+        let extra = force_new_card_in_hand(&mut s, 0, "Mountain");
+        let _ = extra;
+        let before = hand(&s, 0).len();
+        enter_with(&mut s, "2");
+        settle(&mut s);
+        let saga = permanent_named(&s, "The Elder Dragon War");
+        assert_eq!(counters_of(&s, saga, CounterKind::Lore), 2);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Gray Ogre").len()
+                + s.battlefield_permanents_named(1, "Gray Ogre").len(),
+            2
+        );
+        assert_eq!(s.life(1), 20);
+        assert!(hand(&s, 0).len() >= before - 1);
+    }
+
+    /// Choosing III creates the Dragon and the Saga is sacrificed after the
+    /// final chapter leaves the stack (CR 714.4).
+    #[test]
+    fn choosing_three_makes_a_dragon_and_finishes() {
+        let mut s = setup();
+        enter_with(&mut s, "3");
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "The Elder Dragon War")
+            .is_empty());
+        assert_eq!(s.battlefield_permanents_named(0, "Dragon Token").len(), 1);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Gray Ogre").len()
+                + s.battlefield_permanents_named(1, "Gray Ogre").len(),
+            2
+        );
+        assert_eq!(s.life(1), 20);
+    }
+
+    /// CR 702.155a: on its entry turn the Saga triggers only the chapter its
+    /// lore total names, so Doubling Season turning a chosen II into four
+    /// counters triggers nothing.
+    #[test]
+    fn entry_turn_chapters_need_an_exact_lore_total() {
+        let mut s = five_color_setup(&["The Elder Dragon War", "Gray Ogre", "Doubling Season"]);
+        s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+        s.force_permanent_on_battlefield(0, "Doubling Season");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        enter_with(&mut s, "2");
+        settle(&mut s);
+        // Four lore counters meets the last chapter with none on the stack, so
+        // the Saga is sacrificed (CR 714.4) without any chapter having fired.
+        assert!(s
+            .battlefield_permanents_named(0, "The Elder Dragon War")
+            .is_empty());
+        assert!(s.battlefield_permanents_named(0, "Dragon Token").is_empty());
+        assert_eq!(s.life(1), 20);
+        assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+    }
+}

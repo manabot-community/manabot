@@ -572,6 +572,11 @@ macro_rules! for_each_keyword {
             Fear => fear,
             /// CR 702.127a — Cast this half only from a graveyard and exile it as it leaves the stack.
             Aftermath => aftermath,
+            /// CR 702.155a — As this Saga enters, its controller chooses a
+            /// chapter and it enters with that many lore counters; chapters of
+            /// the turn it entered trigger only when its lore counters equal
+            /// the chapter number.
+            ReadAhead => read_ahead,
         }
     };
 }
@@ -1741,6 +1746,10 @@ pub enum TokenReplacement {
     /// A copy of the object this permanent is attached to (CR 707.2), read
     /// as the replacement applies.
     CopyOfAttached,
+    /// "Instead create one of each" (CR 614.1a): every replaced token becomes
+    /// one token of each listed `token.*` key.
+    #[serde(rename = "each_token_name")]
+    Each(Vec<String>),
 }
 
 /// Declarative replacement/prevention effects supported by the curated
@@ -3999,6 +4008,13 @@ pub enum StaticAbility {
     },
     /// Matching objects entering the battlefield don't cause abilities to trigger (CR 603.6a).
     SuppressEntersTriggers(CardPredicate),
+    /// "[Permanents] your opponents control can be the targets of spells and
+    /// abilities you control as though they didn't have hexproof" (CR 702.11b,
+    /// 702.11d). Shroud and protection still apply.
+    IgnoreHexproof(CardPredicate),
+    /// "Ward abilities of [permanents] your opponents control don't trigger"
+    /// (CR 702.21a, 603.2).
+    SuppressWardTriggers(CardPredicate),
     /// Damage marked on this permanent isn't removed as the turn's cleanup
     /// step ends (CR 514.2).
     KeepMarkedDamage,
@@ -4267,6 +4283,8 @@ impl StaticAbility {
             | Self::CreatureRule { .. }
             | Self::AttackTax { .. }
             | Self::SuppressEntersTriggers(_)
+            | Self::IgnoreHexproof(_)
+            | Self::SuppressWardTriggers(_)
             | Self::TriggersAdditionalTime(_)
             | Self::UntapsDuringOtherUntapSteps
             | Self::MayNotUntap
@@ -4508,6 +4526,12 @@ pub enum AdditionalCost {
     /// the gift was promised"); the opponent gets it before the spell's other
     /// effects as it resolves.
     Gift(GiftKind),
+    /// Offspring (CR 702.175a): an optional mana cost paid as the spell is
+    /// cast. Unlike kicker it never marks the cast kicked; the permanent's own
+    /// "if its offspring cost was paid" enters trigger reads
+    /// `Condition::OffspringPaid`.
+    #[serde(serialize_with = "serialize_mana_bare")]
+    Offspring(PaymentCost),
 }
 
 /// An alternative cost of casting a spell (CR 118.9): paid rather than the
@@ -5491,6 +5515,7 @@ impl AdditionalCost {
             Self::Bargain => Some(6),
             Self::Gift(_) => Some(7),
             Self::Kicker(_) | Self::Entwine(_) | Self::Optional(_) => Some(8),
+            Self::Offspring(_) => Some(9),
             Self::Pay(_) | Self::Replicate(_) => None,
         }
     }
@@ -5508,6 +5533,7 @@ impl AdditionalCost {
             | Self::Kicker(cost)
             | Self::Entwine(cost)
             | Self::Optional(cost)
+            | Self::Offspring(cost)
             | Self::FlashSurcharge(cost) => cost.may_spend_mana(),
             Self::Replicate(cost) => spends(cost),
             Self::Bargain | Self::Gift(_) => false,
@@ -5524,7 +5550,9 @@ impl AdditionalCost {
             | Self::Optional(_)
             | Self::Bargain
             | Self::Gift(_) => true,
-            Self::FlashSurcharge(_) | Self::Pay(_) | Self::Replicate(_) => false,
+            Self::FlashSurcharge(_) | Self::Offspring(_) | Self::Pay(_) | Self::Replicate(_) => {
+                false
+            }
         }
     }
 
@@ -5542,7 +5570,9 @@ impl AdditionalCost {
             Self::Optional(_) => ("cast with its optional cost paid", "optional cost"),
             Self::Bargain => ("bargained", "bargain"),
             Self::Gift(_) => ("cast with its gift promised", "gift"),
-            Self::FlashSurcharge(_) | Self::Pay(_) | Self::Replicate(_) => return None,
+            Self::FlashSurcharge(_) | Self::Offspring(_) | Self::Pay(_) | Self::Replicate(_) => {
+                return None
+            }
         })
     }
 

@@ -106,6 +106,34 @@ impl Ability {
         }
     }
 
+    /// Whether this is ward's triggered ability (CR 702.21a), printed or granted.
+    pub fn is_ward(&self) -> bool {
+        let Self::Triggered {
+            condition:
+                TriggerCondition::BecomesTargeted {
+                    subject: TriggerSubject::This,
+                    by: Actor::Opponent,
+                    ..
+                },
+            program,
+            ..
+        } = self
+        else {
+            return false;
+        };
+        matches!(
+            program,
+            Program::Effects(effects)
+                if matches!(
+                    effects.as_slice(),
+                    [Effect::CounterUnlessPays {
+                        what: ObjectSelector::Triggering,
+                        ..
+                    }]
+                )
+        )
+    }
+
     /// Evoke's triggered ability (CR 702.74a): "When this permanent enters,
     /// if its evoke cost was paid, its controller sacrifices it."
     pub fn evoke() -> Self {
@@ -1172,6 +1200,9 @@ pub enum Condition {
     },
     /// The spell or the spell that became this permanent was kicked (CR 702.33).
     Kicked,
+    /// The spell that became this permanent was cast with its offspring cost
+    /// paid (CR 702.175a); never `Kicked`.
+    OffspringPaid,
     /// The gift was promised as the spell or the spell that became this
     /// permanent was cast (CR 702.174a).
     GiftPromised,
@@ -1799,7 +1830,9 @@ impl Condition {
             Self::TriggeringHadCounters
             | Self::TriggeringMatches(_)
             | Self::TriggeringSpellMatches(_) => read == ContextRead::TriggeringObject,
-            Self::Kicked | Self::GiftPromised => read == ContextRead::SourceCastPayment,
+            Self::Kicked | Self::OffspringPaid | Self::GiftPromised => {
+                read == ContextRead::SourceCastPayment
+            }
             Self::SpellManaFrom(_) => matches!(
                 read,
                 ContextRead::SourceCastPayment | ContextRead::SpellManaSources
@@ -1882,6 +1915,7 @@ impl Condition {
             // The batch rides the trigger itself; declaration judged it first.
             Self::RememberedAttackersAtYou(_) => Needs::TRIGGERING,
             Self::Kicked
+            | Self::OffspringPaid
             | Self::GiftPromised
             | Self::PaidToward(_)
             | Self::CastWithKeyword(_)
@@ -6674,6 +6708,10 @@ pub enum TargetRelation {
     /// source Aura or Equipment is attached to. Read from the source, so
     /// it names no earlier clause.
     OtherThanHost,
+    /// "Other than that creature" on a becomes-targeted trigger (CR 115.1,
+    /// 603.3d): not the permanent whose targeting fired the trigger, which
+    /// the occurrence remembers.
+    OtherThanTargeted,
 }
 
 impl ObjectSelector {
@@ -6973,6 +7011,7 @@ impl TargetRelation {
     fn reads(&self, read: ContextRead) -> bool {
         match self {
             Self::OtherThanHost => read == ContextRead::SourceAttachment,
+            Self::OtherThanTargeted => read == ContextRead::Remembered,
             Self::DistinctFromEarlier
             | Self::AttachedToEarlier(_)
             | Self::DifferentControllerFrom(_)

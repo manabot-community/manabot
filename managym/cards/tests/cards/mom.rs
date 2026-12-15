@@ -337,3 +337,122 @@ fn ghalta_and_mavren_dinosaur_attacks_a_chosen_planeswalker_without_being_declar
     // Only Ghalta and the Ogre were declared: two Ingris triggers.
     s.assert_life(1, 18);
 }
+
+#[test]
+fn ozolith_adds_one_to_each_counter_placement_on_your_artifacts_and_creatures_only() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters, permanent_named},
+        play::{activate, enter_and_settle, settle, spend_colorless},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&[
+        "Ozolith, the Shattered Spire",
+        "Gray Ogre",
+        "Savannah Lions",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let lions = s.force_permanent_on_battlefield(1, "Savannah Lions");
+    enter_and_settle(&mut s, "Ozolith, the Shattered Spire");
+    let ozolith = permanent_named(&s, "Ozolith, the Shattered Spire");
+    crate::support::game::clear_summoning_sickness(&mut s, ozolith);
+    activate(&mut s, ozolith, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(counters(&s, ogre), 2, "one counter plus one more");
+    assert_eq!(counters(&s, lions), 0);
+    assert_eq!(counters(&s, ozolith), 0, "does not count itself");
+}
+
+#[test]
+fn an_opponents_ozolith_does_not_add_to_your_counter_placements() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters, permanent_named},
+        play::{activate, enter_and_settle, settle, spend_colorless},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Ozolith, the Shattered Spire", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Ozolith, the Shattered Spire");
+    enter_and_settle(&mut s, "Ozolith, the Shattered Spire");
+    let ozolith = permanent_named(&s, "Ozolith, the Shattered Spire");
+    crate::support::game::clear_summoning_sickness(&mut s, ozolith);
+    activate(&mut s, ozolith, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        counters(&s, ogre),
+        2,
+        "only your own Ozolith applies (legendary, one per controller)"
+    );
+}
+
+/// Ozolith ruling: controlling two (kept by Sakashima's legend-rule exemption,
+/// CR 707.9b), each adds one, so a counter placement gains two extra.
+#[test]
+fn two_ozoliths_add_two_counters_to_each_counter_placement() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::counters,
+        play::{activate, settle, spend_colorless},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&[
+        "Ozolith, the Shattered Spire",
+        "Sakashima of a Thousand Faces",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Sakashima of a Thousand Faces");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let first = s.force_permanent_on_battlefield(0, "Ozolith, the Shattered Spire");
+    s.force_permanent_on_battlefield(0, "Ozolith, the Shattered Spire");
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Ozolith, the Shattered Spire")
+            .len(),
+        2,
+        "Sakashima keeps both legends"
+    );
+    crate::support::game::clear_summoning_sickness(&mut s, first);
+    activate(&mut s, first, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(counters(&s, ogre), 3, "one counter plus one per Ozolith");
+}
+
+/// Ozolith ruling: with Doubling Season the counters' controller orders the two
+/// replacements, giving (1 + 1) * 2 = 4 or 1 * 2 + 1 = 3 (CR 616.1).
+#[test]
+fn ozolith_and_doubling_season_apply_in_the_controllers_order() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::{counters, permanent_named},
+        play::{activate, choose_replacement, enter_and_settle, settle, spend_colorless},
+    };
+    use managym::state::game_object::Target;
+    let mut results = Vec::new();
+    for pick in [0, 1] {
+        let mut s = five_color_setup(&[
+            "Ozolith, the Shattered Spire",
+            "Doubling Season",
+            "Gray Ogre",
+        ]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Doubling Season");
+        enter_and_settle(&mut s, "Ozolith, the Shattered Spire");
+        let ozolith = permanent_named(&s, "Ozolith, the Shattered Spire");
+        clear_summoning_sickness(&mut s, ozolith);
+        activate(&mut s, ozolith, 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        choose_replacement(&mut s, pick);
+        settle(&mut s);
+        results.push(counters(&s, ogre));
+    }
+    results.sort();
+    assert_eq!(results, [3, 4]);
+}

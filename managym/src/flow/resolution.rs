@@ -955,7 +955,10 @@ impl ValueEnv for GameValueEnv<'_> {
         Some(match value {
             EffectValue::X => frame.x,
             EffectValue::TimesKicked => i32::from(frame.announced_costs.kicker_count()),
-            EffectValue::ChosenNumber => match frame.chosen_value.as_deref() {
+            EffectValue::ChosenNumber => match frame.chosen_value.as_deref().or(match self.asker {
+                Asker::Entering(_, chosen) => Some(chosen),
+                _ => None,
+            }) {
                 Some(crate::state::permanent::ValueChoice::Number(number)) => {
                     i32::try_from(*number).unwrap_or(i32::MAX)
                 }
@@ -1604,6 +1607,7 @@ impl Game {
             frequency: DelayedFrequency::Once,
             expiry: DelayedExpiry::Never,
             x: 0,
+            source_transforms: None,
         });
     }
 
@@ -1629,6 +1633,7 @@ impl Game {
             frequency: DelayedFrequency::Once,
             expiry: DelayedExpiry::Never,
             x: 0,
+            source_transforms: None,
         });
     }
 
@@ -1654,6 +1659,7 @@ impl Game {
             frequency: DelayedFrequency::Once,
             expiry: DelayedExpiry::Never,
             x: 0,
+            source_transforms: None,
         });
     }
 
@@ -1678,6 +1684,7 @@ impl Game {
             frequency: DelayedFrequency::Once,
             expiry: DelayedExpiry::Never,
             x: 0,
+            source_transforms: None,
         });
     }
 
@@ -2158,6 +2165,7 @@ impl Game {
                             stacked.x(),
                             stacked.spent(),
                             stacked.follows_departure(),
+                            stacked.remembered(),
                         )
                     }),
                     division: divisions.get(index).copied().unwrap_or(0),
@@ -3113,6 +3121,11 @@ impl Game {
                         Some(crate::state::permanent::ValueChoice::CreatureType(name)),
                     ) => Modification::AddSubtypes(vec![name.clone()]),
                     (Modification::AddChosenCreatureType, _) => return None,
+                    (
+                        Modification::SetChosenBasicLandType,
+                        Some(crate::state::permanent::ValueChoice::BasicLandType(name)),
+                    ) => Modification::SetBasicLandType(name.clone()),
+                    (Modification::SetChosenBasicLandType, _) => return None,
                     (Modification::SetEnchant(enchant), _) => {
                         use crate::state::effect::EnchantCreature;
                         let EnchantCreature::Selected(selector) = enchant.as_ref() else {
@@ -4168,6 +4181,8 @@ impl Game {
                     .unwrap_or(frame.controller);
                 if library_top && library_owner == frame.controller {
                     self.remember_library_objects(frame.controller, &pool);
+                } else if library_top && !*random {
+                    self.remember_opponent_library_objects(library_owner, &pool);
                 }
                 // Outside-game candidates already match the predicate's
                 // printing.
@@ -6207,6 +6222,11 @@ impl Game {
                     program,
                     intervening_if.as_deref().cloned(),
                 );
+                // CR 701.28f: count the source's transforms as this is created.
+                let source_transforms = self
+                    .source_permanent_id(frame)
+                    .and_then(|id| self.state.permanents[id].as_ref())
+                    .map(|permanent| permanent.transforms);
                 for event in events {
                     self.add_delayed_trigger(DelayedTrigger {
                         departed: None,
@@ -6218,6 +6238,7 @@ impl Game {
                         frequency: *frequency,
                         expiry: *expiry,
                         x,
+                        source_transforms,
                     });
                 }
                 None
@@ -6509,6 +6530,7 @@ impl Game {
                         frequency: DelayedFrequency::Once,
                         expiry: DelayedExpiry::Never,
                         x: 0,
+                        source_transforms: None,
                     });
                 }
                 let binding = if bent {
@@ -6807,6 +6829,7 @@ impl Game {
             frequency: DelayedFrequency::EachMatch,
             expiry: DelayedExpiry::Never,
             x: 0,
+            source_transforms: None,
         });
     }
 
@@ -7557,11 +7580,20 @@ impl Game {
         // when rechecking already selected targets (CR 608.2b).
         let view = board.view(id);
         let opposing = permanent.controller != controller;
+        let ignores_hexproof = || {
+            board.static_kinds.ignore_hexproof
+                && self.has_functioning_static_on_board(board, Some(controller), |source, ability| {
+                    matches!(ability, StaticAbility::IgnoreHexproof(predicate)
+                        if self.permanent_matches_predicate_on_board(id, predicate, Asker::Source(source.object), board))
+                })
+        };
         let disallowed = view.keywords.has(Keyword::Shroud)
             || self.player_permanent_shielded_from_spell(permanent.controller, id, source, board)
-            || (opposing && view.keywords.has(Keyword::Hexproof))
+            || (opposing && view.keywords.has(Keyword::Hexproof) && !ignores_hexproof())
             || view.static_abilities.iter().any(|ability| match ability {
-                StaticAbility::HexproofFrom(q) => opposing && source.matches(*q),
+                StaticAbility::HexproofFrom(q) => {
+                    opposing && source.matches(*q) && !ignores_hexproof()
+                }
                 StaticAbility::AbilitiesCantTarget(q) => {
                     opposing && source.from_ability && source.matches(*q)
                 }
@@ -7763,6 +7795,7 @@ impl Game {
                 x,
                 spent,
                 follows_departure,
+                &[],
             ))
     }
 
@@ -7777,6 +7810,7 @@ impl Game {
         x: i32,
         spent: &PaymentReceipt,
         follows_departure: bool,
+        remembered: &[crate::state::binding::ObjectBinding],
     ) -> bool {
         self.target_clause_filter(
             requirement.into(),
@@ -7786,6 +7820,7 @@ impl Game {
             x,
             spent,
             follows_departure,
+            remembered,
         )(&target)
     }
 
@@ -7805,6 +7840,7 @@ impl Game {
             x,
             PaymentReceipt::none(),
             false,
+            &[],
         )(&target)
     }
 
@@ -7817,6 +7853,7 @@ impl Game {
         x: i32,
         spent: &'a PaymentReceipt,
         follows_departure: bool,
+        remembered: &'a [crate::state::binding::ObjectBinding],
     ) -> impl FnMut(&Target) -> bool + 'a {
         // Every candidate sees the same board. A later target choice or resolution
         // creates its own filter and reads the limit from that position.
@@ -7832,6 +7869,14 @@ impl Game {
             }
             if requirement.relation() == Some(crate::state::ability::TargetRelation::OtherThanHost)
                 && self.target_is_sources_host(target, source)
+            {
+                return false;
+            }
+            if requirement.relation()
+                == Some(crate::state::ability::TargetRelation::OtherThanTargeted)
+                && self
+                    .target_object(target)
+                    .is_some_and(|object| remembered.iter().any(|b| b.object == object))
             {
                 return false;
             }

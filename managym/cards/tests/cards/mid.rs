@@ -562,3 +562,31 @@ fn crucible_malevolent_hermit_disturbs_and_exiles_when_it_dies() {
     settle(&mut s);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
 }
+
+/// Ecstatic Awakener: sacrificing another creature draws a card and
+/// transforms it, once each turn; it cannot sacrifice itself.
+#[test]
+fn ecstatic_awakener_sacrifices_another_creature_to_draw_and_transform() {
+    use crate::support::{
+        inspect::{card_of, permanent_of},
+        play::{activate, select_card},
+    };
+    let mut s = five_color_setup(&["Ecstatic Awakener", "Runeclaw Bear", "Forest"]);
+    let awakener = s.force_permanent_on_battlefield(0, "Ecstatic Awakener");
+    let card = card_of(&s, awakener);
+    let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+    let bear_card = card_of(&s, bear);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    s.set_player_mana_pool(0, "2B");
+    activate(&mut s, awakener, 0);
+    if s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority {
+        select_card(&mut s, bear_card);
+    }
+    settle(&mut s);
+    assert!(
+        permanent_of(&s, bear_card).is_none(),
+        "the Bear was sacrificed"
+    );
+    assert_eq!(s.game().state[card].name, "Awoken Demon");
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+}

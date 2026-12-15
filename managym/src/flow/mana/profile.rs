@@ -251,6 +251,8 @@ impl BoardArithmeticProfile {
             | CreatureRule { .. }
             | AttackTax { .. }
             | SuppressEntersTriggers(_)
+            | IgnoreHexproof(_)
+            | SuppressWardTriggers(_)
             | KeepMarkedDamage
             | TriggersAdditionalTime(_)
             | TriggeredGrant(_)
@@ -361,6 +363,8 @@ impl BoardArithmeticProfile {
             | SetChosenColor
             | AddChosenColor
             | AddChosenCreatureType
+            | SetBasicLandType(_)
+            | SetChosenBasicLandType
             | GrantEmbalm
             | TriggersAdditionalTime
             | NoManaCost
