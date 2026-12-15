@@ -3217,6 +3217,36 @@ fn every_permanent_entry_choice_changes_input() {
     }
 }
 
+/// True-Name Nemesis's chosen player (CR 702.16a) reaches the input as an
+/// Answers edge to that player's node, and choosing yourself differs from
+/// choosing the opponent.
+#[test]
+fn true_name_nemesis_chosen_player_is_an_answer_edge_to_that_seat() {
+    use crate::state::permanent::ValueChoice;
+    use std::sync::Arc;
+
+    let mut game = priority_fixture(&["True-Name Nemesis"]);
+    let nemesis = game
+        .scenario_force_battlefield(PlayerId(0), "True-Name Nemesis", true)
+        .unwrap();
+    game.refresh_priority_actions(PlayerId(0));
+    let answered = |game: &mut Game, seat: usize| {
+        game.state.permanents[nemesis].as_mut().unwrap().chosen =
+            Some(Arc::new(ValueChoice::Player(PlayerId(seat))));
+        let input = project(game).unwrap().admit().unwrap();
+        let edges: Vec<_> = answers(&input, "opponent")
+            .map(|edge| (edge.source, edge.target))
+            .collect();
+        assert_eq!(edges.len(), 1, "one chosen-player edge for seat {seat}");
+        let (source, target) = edges[0];
+        (source, target)
+    };
+    let (own_source, own) = answered(&mut game, 0);
+    let (opp_source, opp) = answered(&mut game, 1);
+    assert_eq!(own_source, opp_source, "the edge leaves the Nemesis node");
+    assert_ne!(own, opp, "self and opponent are different player nodes");
+}
+
 #[test]
 fn a_counter_put_this_turn_is_a_input_program_on_the_permanent() {
     let mut game = priority_fixture(&["Gray Ogre"]);
