@@ -390,6 +390,40 @@ fn an_opponents_ozolith_does_not_add_to_your_counter_placements() {
     );
 }
 
+/// Ozolith ruling: controlling two (kept by Sakashima's legend-rule exemption,
+/// CR 707.9b), each adds one, so a counter placement gains two extra.
+#[test]
+fn two_ozoliths_add_two_counters_to_each_counter_placement() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::counters,
+        play::{activate, settle, spend_colorless},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&[
+        "Ozolith, the Shattered Spire",
+        "Sakashima of a Thousand Faces",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Sakashima of a Thousand Faces");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let first = s.force_permanent_on_battlefield(0, "Ozolith, the Shattered Spire");
+    s.force_permanent_on_battlefield(0, "Ozolith, the Shattered Spire");
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Ozolith, the Shattered Spire")
+            .len(),
+        2,
+        "Sakashima keeps both legends"
+    );
+    crate::support::game::clear_summoning_sickness(&mut s, first);
+    activate(&mut s, first, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(counters(&s, ogre), 3, "one counter plus one per Ozolith");
+}
+
 /// Ozolith ruling: with Doubling Season the counters' controller orders the two
 /// replacements, giving (1 + 1) * 2 = 4 or 1 * 2 + 1 = 3 (CR 616.1).
 #[test]

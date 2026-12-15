@@ -530,6 +530,69 @@ fn krallenhorde_howler_stays_when_each_turn_had_only_one_spell() {
     assert_eq!(s.game().state[card].name, "Krallenhorde Howler");
 }
 
+/// Duskwatch Recruiter rulings: the Howler's cost reduction affects only the
+/// generic part of a creature spell's cost, and reduces alternative costs such
+/// as Dash.
+#[test]
+fn krallenhorde_howler_reduces_only_generic_mana_including_alternative_costs() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::card_of,
+        play::{cast_card, castable_with_pool},
+    };
+    use managym::{agent::action::Action, flow::turn::StepKind};
+    let mut s = five_color_setup(&[
+        "Duskwatch Recruiter",
+        "Llanowar Elves",
+        "Ragavan, Nimble Pilferer",
+    ]);
+    let recruiter = s.force_permanent_on_battlefield(0, "Duskwatch Recruiter");
+    let card = card_of(&s, recruiter);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    settle(&mut s);
+    assert_eq!(s.game().state[card].name, "Krallenhorde Howler");
+    s.advance_to_active_step(0, StepKind::Main);
+    let elves = force_new_card_in_hand(&mut s, 0, "Llanowar Elves");
+    assert!(
+        !castable_with_pool(&mut s, "", elves),
+        "{{G}} has no generic mana to reduce"
+    );
+    let ragavan = force_new_card_in_hand(&mut s, 0, "Ragavan, Nimble Pilferer");
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, ragavan);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    assert!(
+        s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PayCost { .. })),
+        "Dash {{1}}{{R}} is payable with {{R}}"
+    );
+}
+
+/// Duskwatch Recruiter ruling: its {2}{G} ability can be activated in response
+/// to its own upkeep transform trigger.
+#[test]
+fn duskwatch_recruiter_activates_in_response_to_its_transform_trigger() {
+    use crate::support::{inspect::card_of, play::activate};
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Duskwatch Recruiter", "Forest", "Forest", "Forest"]);
+    let recruiter = s.force_permanent_on_battlefield(0, "Duskwatch Recruiter");
+    let card = card_of(&s, recruiter);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(
+        s.game().state[card].name,
+        "Duskwatch Recruiter",
+        "trigger still on the stack"
+    );
+    s.pass_priority();
+    s.set_player_mana_pool(0, "2G");
+    activate(&mut s, recruiter, 0);
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    settle(&mut s);
+    assert_eq!(s.game().state[card].name, "Krallenhorde Howler");
+}
+
 fn castable_with_pool_for(
     s: &mut crate::support::game::Scenario,
     player: usize,

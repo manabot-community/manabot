@@ -2167,6 +2167,30 @@ fn tough_cookie_makes_food_and_animates_only_noncreature_artifacts_keeping_subty
     );
 }
 
+/// Heartflame Duelist ruling: a fight spell instructs creatures to deal the
+/// damage, so the spell itself gains no life from the Duelist's lifelink.
+#[test]
+fn heartflame_duelist_grants_no_life_from_a_fight_spell() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::permanent,
+        play::{cast, choose_mode, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Bushwhack", "Gray Ogre", "Hill Giant", "Heartflame Duelist"]);
+    s.force_permanent_on_battlefield(0, "Heartflame Duelist");
+    let ally = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let enemy = s.force_permanent_on_battlefield(1, "Hill Giant");
+    cast(&mut s, "Bushwhack");
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::Permanent(ally)));
+    assert!(s.choose_target(Target::Permanent(enemy)));
+    settle(&mut s);
+    assert_eq!(permanent(&s, enemy).damage, 2, "the fight happened");
+    s.assert_life(0, 20);
+    s.assert_life(1, 20);
+}
+
 #[test]
 fn heartflame_duelist_gives_instants_and_sorceries_lifelink_and_slash_hits_any_target() {
     use crate::support::{

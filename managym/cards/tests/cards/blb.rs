@@ -1774,7 +1774,11 @@ fn darkstar_augur_token_copies_what_the_original_is_copying_and_its_enters_trigg
     let hand = s.zone_size(0, ZoneType::Hand);
     settle(&mut s);
     let copies = s.battlefield_permanents_named(0, "Mistmeadow Council");
-    assert_eq!(copies.len(), 2, "the original and its token are both Councils");
+    assert_eq!(
+        copies.len(),
+        2,
+        "the original and its token are both Councils"
+    );
     let mut sizes: Vec<_> = copies
         .iter()
         .map(|&id| {
@@ -1785,7 +1789,9 @@ fn darkstar_augur_token_copies_what_the_original_is_copying_and_its_enters_trigg
     sizes.sort();
     assert_eq!(sizes[0], (1, 1), "the token is 1/1");
     assert_ne!(sizes[1], (1, 1));
-    assert!(s.battlefield_permanents_named(0, "Darkstar Augur").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Darkstar Augur")
+        .is_empty());
     assert_eq!(
         s.zone_size(0, ZoneType::Hand),
         hand + 1,

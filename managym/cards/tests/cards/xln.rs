@@ -877,6 +877,30 @@ fn treasure_map_transforms_on_the_third_landmark_into_treasure_cove() {
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 3);
 }
 
+/// Treasure Map ruling: if it leaves the battlefield before its ability
+/// resolves, it can't receive a landmark counter and nothing is created.
+#[test]
+fn treasure_map_leaving_before_its_ability_resolves_gets_no_landmark_counter() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, zone_of},
+        play::{activate, cast, choose_mode, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Treasure Map", "Abrade", "Forest"]);
+    let map = s.force_permanent_on_battlefield(0, "Treasure Map");
+    let card = card_of(&s, map);
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, map, 0);
+    s.set_player_mana_pool(0, "1R");
+    cast(&mut s, "Abrade");
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::Permanent(map)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 0);
+}
+
 /// Hostage Taker exiles another creature or artifact until it leaves, and
 /// its controller may cast that card with mana of any type.
 #[test]
