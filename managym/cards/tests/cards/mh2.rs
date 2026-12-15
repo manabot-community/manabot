@@ -1784,3 +1784,74 @@ fn academy_manufactor_with_doubling_season_is_order_independent_for_either_pick(
         );
     }
 }
+
+/// Drive a resolving spell to a settled priority, picking replacement `pick`
+/// whenever the controller must order replacements (CR 616.1).
+fn settle_ordering_replacements(s: &mut crate::support::game::Scenario, pick: usize) {
+    use crate::support::play::settle;
+    use managym::agent::action::ActionSpaceKind;
+    for _ in 0..30 {
+        if s.action_space().kind == ActionSpaceKind::Priority
+            && s.game().state.stack_objects.is_empty()
+        {
+            break;
+        }
+        if matches!(
+            s.game()
+                .state
+                .suspended_decision
+                .as_ref()
+                .map(|d| &d.decision),
+            Some(managym::flow::decision::Decision::OrderReplacement { .. })
+        ) {
+            s.step_action(pick);
+        } else {
+            settle(s);
+        }
+    }
+}
+
+/// XMage `AcademyManufactorTest::testGingerbruteToken`: a token copy of a Food
+/// creature is a Food token, so Manufactor replaces it with one Clue, one Food
+/// and one Treasure (CR 614.1a).
+#[test]
+fn academy_manufactor_replaces_a_token_copy_of_a_food_creature() {
+    use crate::support::{game::five_color_setup, play::cast};
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Academy Manufactor", "Tough Cookie", "Electroduplicate"]);
+    s.force_permanent_on_battlefield(0, "Academy Manufactor");
+    let cookie = s.force_permanent_on_battlefield(0, "Tough Cookie");
+    cast(&mut s, "Electroduplicate");
+    assert!(s.choose_target(Target::Permanent(cookie)));
+    settle_ordering_replacements(&mut s, 0);
+    assert_eq!(s.battlefield_permanents_named(0, "Tough Cookie"), [cookie]);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}
+
+/// Quina adds a Frog to Savor's Food; with Manufactor chosen second the Food is
+/// split into Clue, Food and Treasure while the Frog is left untouched.
+#[test]
+fn academy_manufactor_leaves_a_non_matching_token_in_the_same_batch() {
+    use crate::support::{game::five_color_setup, play::cast};
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&[
+        "Academy Manufactor",
+        "Quina, Qu Gourmet",
+        "Savor",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Academy Manufactor");
+    s.force_permanent_on_battlefield(0, "Quina, Qu Gourmet");
+    let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Savor");
+    assert!(s.choose_target(Target::Permanent(victim)));
+    settle_ordering_replacements(&mut s, 0);
+    assert_eq!(s.battlefield_permanents_named(0, "Frog Token").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}
