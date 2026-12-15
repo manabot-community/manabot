@@ -67,6 +67,19 @@ def test_reverse_slots_through_opening():
         Counter(a=1, old=1),
         Counter(a=2, old=1),
     ]
+    from scripts.cards.cube_staples import histories
+
+    identities = {
+        entry: {"oracle_id": oid}
+        for entry, oid in [("a", "gone"), ("old", "kept"), ("b", "kept")]
+    }
+    details = dict(histories(snapshot, identities, "1970-01-02", "1970-01-02"))
+    assert set(details) == {"gone", "kept"}
+    assert details["gone"]["removed_only"]
+    assert details["gone"]["present_at_open"]
+    assert details["gone"]["max_copies"] == 2
+    assert details["kept"]["present_at_close"]
+    assert details["kept"]["max_copies"] == 2
     snapshot["board"].remove("b")
     with pytest.raises(ValueError, match="missing"):
         list(replay(snapshot, "1970-01-02"))
@@ -229,3 +242,30 @@ def test_reconcile_supplements_only_corroborated_slots():
     lists[1]["mirror"].append("e")
     with pytest.raises(ValueError, match="mirror difference"):
         reconcile(lists, ids, [])
+
+
+def test_committed_union_reproduces_offline():
+    from scripts.cards.coverage_records import read_members
+    from scripts.cards.cube_staples import artifacts, inventory
+
+    sources = json.loads((ARCHIVE / "sources.json").read_text())
+    identities = {
+        r["entry"]: r
+        for r in map(
+            json.loads, (ARCHIVE / "identities.jsonl").read_text().splitlines()
+        )
+    }
+    ledger, excluded, unresolved = inventory(ARCHIVE, sources, identities)
+    for path, content in artifacts(ARCHIVE, ledger, excluded, unresolved).items():
+        assert path.read_bytes() == content.encode(), path
+    assert read_members(ARCHIVE.parents[1] / "targets/cube-staples.tsv") == {
+        r["oracle_id"]: r["name"] for r in ledger
+    }
+    assert Counter(s for row in ledger for s in row["sources"]) == dict(
+        samp=910, gaelaria=1125, lsv=727, **{"arena-powered": 888, "mtgo-vintage": 822}
+    )
+    fountain = next(row for row in ledger if row["name"] == "Hallowed Fountain")
+    assert fountain["source_count"] > 1
+    assert fountain["copies"] == fountain["source_details"]["samp"]["max_copies"] == 3
+    assert {r["reason"] for r in excluded} == {"digital_only", "nondeck_layout"}
+    assert [r["entry"] for r in unresolved] == ["4a8bdef0-c50c-4a30-81bc-507a8289a81b2"]

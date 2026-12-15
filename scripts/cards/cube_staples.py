@@ -1,22 +1,25 @@
 """Capture and replay the dated cube staples inventory."""
 
 import argparse
-from collections import Counter
+from collections import Counter, defaultdict
+import csv
 from datetime import UTC, date, datetime
 import gzip
 import hashlib
 import html
+import io
 import json
 from pathlib import Path
 import re
+import subprocess
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 if __package__:
-    from .coverage_records import NONDECK, OracleNames
+    from .coverage_records import MEMBER_FIELDS, NONDECK, OracleNames, read_records
     from .limited_sheets import printings
 else:
-    from coverage_records import NONDECK, OracleNames
+    from coverage_records import MEMBER_FIELDS, NONDECK, OracleNames, read_records
     from limited_sheets import printings
 
 CUBES = {
@@ -572,12 +575,214 @@ def fetch(archive, bulk, start, end):
     (archive / "identities.jsonl").write_text(json_lines(identities))
 
 
-if __name__ == "__main__":
+def histories(snapshot, identities, start, end):
+    """Group eligible slots by Oracle ID before measuring simultaneous copies."""
+
+    def key(entry):
+        row = identities[entry]
+        return entry if "reason" in row else row["oracle_id"]
+
+    boards = replay(snapshot, end)
+    _, closing = next(boards)
+    counts = Counter(key(entry) for entry in closing.elements())
+    peak = counts.copy()
+    at_close = set(counts)
+    evidence = defaultdict(list)
+    for entry, copies in closing.items():
+        evidence[key(entry)].append(dict(at=end, closing=entry, copies=copies))
+
+    for event, _ in boards:
+        changes = defaultdict(lambda: dict(added=[], removed=[]))
+        for side in ("added", "removed"):
+            for entry in event[side]:
+                changes[key(entry)][side].append(entry)
+        for identity, change in changes.items():
+            evidence[identity].append(dict(at=event["at"], id=event["id"], **change))
+            counts[identity] += len(change["removed"]) - len(change["added"])
+            peak[identity] = max(peak[identity], counts[identity])
+
+    for identity, rows in evidence.items():
+        rows.reverse()
+        yield (
+            identity,
+            dict(
+                present_at_open=bool(counts[identity]),
+                present_at_close=identity in at_close,
+                removed_only=identity not in at_close,
+                max_copies=peak[identity],
+                first_seen=start if counts[identity] else rows[0]["at"],
+                last_seen=rows[-1]["at"],
+                evidence=rows,
+            ),
+        )
+
+
+def inventory(archive, sources, identities):
+    facts = {}
+    for entry, row in identities.items():
+        if "reason" in row:
+            facts[entry] = row
+        else:
+            facts[row["oracle_id"]] = {k: v for k, v in row.items() if k != "entry"}
+    memberships = defaultdict(dict)
+    for slug, source in sources["sources"].items():
+        snapshot = json.loads((archive / "snapshots" / f"{slug}.json").read_text())
+        if snapshot["id"] != source["id"]:
+            raise ValueError(f"{slug}: wrong source")
+        for identity, detail in histories(
+            snapshot, identities, sources["window_start"], sources["window_end"]
+        ):
+            memberships[identity][slug] = detail
+
+    ledger, excluded, unresolved = [], [], []
+    for identity, details in sorted(memberships.items()):
+        row = dict(
+            facts[identity],
+            sources=list(details),
+            source_count=len(details),
+            copies=max(d["max_copies"] for d in details.values()),
+            source_details=details,
+        )
+        if row["oracle_id"] is None:
+            unresolved.append(row)
+        elif "reason" in row:
+            excluded.append(row)
+        else:
+            ledger.append(row)
+    return ledger, excluded, unresolved
+
+
+def artifacts(archive, ledger, excluded, unresolved):
+    target = io.StringIO()
+    writer = csv.DictWriter(
+        target,
+        MEMBER_FIELDS,
+        extrasaction="ignore",
+        lineterminator="\n",
+        dialect="excel-tab",
+    )
+    writer.writeheader()
+    writer.writerows(
+        sorted(ledger, key=lambda row: (row["name"].casefold(), row["oracle_id"]))
+    )
+    return {
+        archive / "ledger.jsonl": json_lines(ledger),
+        archive / "excluded.jsonl": json_lines(excluded),
+        archive / "unresolved.jsonl": json_lines(unresolved),
+        archive.parents[1] / "targets/cube-staples.tsv": target.getvalue(),
+    }
+
+
+def machinery(row):
+    if row["layout"] != "normal":
+        return row["layout"]
+    types = row["type_line"].split(" — ")[0].split()
+    return types[-1].lower() if types else "unknown"
+
+
+def assignment(ledger, records, admitted):
+    if __package__:
+        from .coverage import first_owners
+    else:
+        from coverage import first_owners
+
+    owners = first_owners(records.members.items(), admitted)
+    totals = Counter()
+    groups = defaultdict(list)
+    for row in ledger:
+        oid = row["oracle_id"]
+        owner = owners[oid]
+        totals[owner] += 1
+        if owner == "cube-staples":
+            cohort = (
+                records.review[oid]["cohort"]
+                if oid in records.review
+                else f"derived/{machinery(row)}"
+            )
+            groups[row["source_count"], cohort].append(row["name"])
+    ordered = sorted(groups, key=lambda key: (-key[0], -len(groups[key]), key[1]))
+    return totals, {key: sorted(groups[key], key=str.casefold) for key in ordered}
+
+
+def report(archive):
+    if __package__:
+        from .printing_records import read_printings
+    else:
+        from printing_records import read_printings
+
+    ledger = [
+        json.loads(line) for line in (archive / "ledger.jsonl").read_text().splitlines()
+    ]
+    records = read_records(archive.parents[1])
+    totals, groups = assignment(
+        ledger, records, (p.oracle_id for p in read_printings().values())
+    )
+    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    print(f"## Coverage as of `{commit}`\n")
+    print(f"{totals['main']} admitted and {len(ledger) - totals['main']} missing.\n")
+    print("| coverage_owner | Cards |\n| --- | ---: |")
+    for slug in ("main", *records.members):
+        if totals[slug]:
+            print(f"| {slug} | {totals[slug]} |")
+    print("\n### Implementation order for cube-staples\n")
+    print(
+        "More sources first, then larger groups. Derived groups use layout or card type.\n"
+    )
+    print("| Sources | Cohort | Count | Cards |\n| ---: | --- | ---: | --- |")
+    for (count, cohort), names in groups.items():
+        print(f"| {count} | {cohort} | {len(names)} | {', '.join(names)} |")
+
+
+def check_bulk(bulk, sources, identities):
+    with bulk.open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    print(f"Bulk SHA-256 {digest} (pinned {sources['bulk']['sha256']})")
+    for row in resolve(set(identities), printings(bulk), sources["window_end"]):
+        previous = identities[row["entry"]]
+        if row != previous:
+            print("Drift", previous, "->", row)
+
+
+def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["fetch"])
-    parser.add_argument("--bulk", type=Path, required=True)
-    parser.add_argument("--archive", type=Path, default=ARCHIVE)
-    parser.add_argument("--window-start", default="2025-06-14")
-    parser.add_argument("--window-end", default="2026-12-14")
+    commands = parser.add_subparsers(dest="command", required=True)
+    for command in ("fetch", "build", "verify", "report"):
+        sub = commands.add_parser(command)
+        sub.add_argument("--archive", type=Path, default=ARCHIVE)
+        if command in ("fetch", "verify"):
+            sub.add_argument("--bulk", type=Path, required=command == "fetch")
+        if command == "fetch":
+            sub.add_argument("--window-start", default="2025-06-14")
+            sub.add_argument("--window-end", default="2026-12-14")
     args = parser.parse_args()
-    fetch(args.archive, args.bulk, args.window_start, args.window_end)
+    archive = args.archive
+    if args.command == "fetch":
+        return fetch(archive, args.bulk, args.window_start, args.window_end)
+    if args.command == "report":
+        return report(archive)
+    sources = json.loads((archive / "sources.json").read_text())
+    identities = {
+        row["entry"]: row
+        for row in map(
+            json.loads, (archive / "identities.jsonl").read_text().splitlines()
+        )
+    }
+    rows = inventory(archive, sources, identities)
+    for path, content in artifacts(archive, *rows).items():
+        if args.command == "build":
+            path.write_bytes(content.encode())
+        elif not path.exists() or path.read_bytes() != content.encode():
+            raise SystemExit(f"{path} differs from replay")
+    if args.command == "verify" and args.bulk:
+        check_bulk(args.bulk, sources, identities)
+    action = "verified" if args.command == "verify" else "built"
+    print(f"{action} {archive} ({sources['window_start']}..{sources['window_end']})")
+    print(f"  ledger.jsonl: {len(rows[0])} eligible paper Oracle IDs")
+    print(f"  excluded.jsonl: {len(rows[1])} excluded entries")
+    print(f"  unresolved.jsonl: {len(rows[2])} unresolved entries")
+    print(f"  targets/cube-staples.tsv: {len(rows[0])} rows")
+    print("OK")
+
+
+if __name__ == "__main__":
+    main()
