@@ -1427,10 +1427,12 @@ Permanent observations also read characteristics there
 by definition).
 
 Counter placement history checks creature status after counters are placed,
-including on entry (CR 122.6). When the battlefield and command zone have no
-static abilities and no continuous effects are active, the live object's types
-already match layer 4 (CR 613.1d). This lets a single effect put counters on
-many creatures without rebuilding the layer board for each history update.
+including on entry (CR 122.6). The board scan tracks whether battlefield
+or command-zone statics or active effects can add or remove the creature type
+(CR 613.1a, 613.1d). Copies can do either. History uses the live object's
+type when it cannot change in the relevant direction. For example, animating
+a land still lets a mass placement count printed creatures without rebuilding
+the layer board for each one.
 
 The cached raw layer board tracks discovered reads of mana pools and tapped
 state, including nested predicates and granted statics. Independent pool/tap

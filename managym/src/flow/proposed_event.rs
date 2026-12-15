@@ -5863,9 +5863,8 @@ impl Game {
         training: bool,
     ) {
         let object = self.permanent_object(permanent);
-        let is_creature = match object {
-            Some(id) if self.types_match_live_objects() => {
-                let creature = self.state[id].types.is_creature();
+        let is_creature = match object.map(|id| self.state[id].types.is_creature()) {
+            Some(creature) if !self.creature_type_can_change(creature) => {
                 debug_assert_eq!(creature, self.permanent_is_battlefield_creature(permanent));
                 creature
             }
@@ -6234,6 +6233,91 @@ mod tests {
         let history = &game.state.turn.history[0];
         assert_eq!(history.counters_put_on_creatures, 3);
         assert_eq!(history.plus_one_counters_put_on_creatures, 2);
+    }
+
+    #[test]
+    fn counter_history_on_an_anthem_board_only_needs_layers_for_the_animated_land() {
+        use crate::state::{
+            card::{StaticAbility, StaticContinuous, StaticScope},
+            effect::{EffectDuration, Modification},
+            predicate::CardPredicate,
+        };
+
+        let (mut game, ogre) = game_with_ogre();
+        let player = PlayerId(0);
+        let creature = game.permanent_object(ogre).unwrap();
+        game.state[creature]
+            .statics
+            .push(StaticAbility::Continuous(StaticContinuous {
+                scope: StaticScope::you_control(CardPredicate::creature()),
+                condition: None,
+                characteristic_defining: false,
+                modifications: vec![Modification::pump(1, 1)],
+            }));
+        let land = game
+            .scenario_force_battlefield(player, "Mountain", false)
+            .unwrap();
+        assert!(!game.creature_type_can_change(false));
+        game.apply_continuous(
+            None,
+            player,
+            [game.affected_permanent(land).unwrap()],
+            Modification::BecomeCreature,
+            EffectDuration::EndOfTurn,
+        );
+        assert!(!game.creature_type_can_change(true));
+        assert!(game.creature_type_can_change(false));
+        for target in [creature, game.permanent_object(land).unwrap()] {
+            assert!(game.commit_counter_change(
+                target,
+                CounterKind::Shield,
+                1,
+                Some(player),
+                false
+            ));
+        }
+        assert_eq!(game.state.turn.history[0].counters_put_on_creatures, 2);
+    }
+
+    #[test]
+    fn counter_history_excludes_creatures_that_lose_the_type_or_copy_a_land() {
+        use crate::state::{
+            card::CardType,
+            effect::{EffectDuration, Modification},
+        };
+
+        let (mut game, ogre) = game_with_ogre();
+        let player = PlayerId(0);
+        let target = game.permanent_object(ogre).unwrap();
+        let land = game
+            .scenario_force_battlefield(player, "Mountain", false)
+            .unwrap();
+        let mountain = game.copiable_values(game.permanent_object(land).unwrap());
+        for modification in [
+            Modification::RemoveTypes(vec![CardType::Creature]),
+            Modification::SetTypes {
+                types: vec![CardType::Artifact],
+                subtypes: vec![],
+            },
+            Modification::Copy(mountain.into()),
+        ] {
+            let mut case = game.fork_unobserved();
+            case.apply_continuous(
+                None,
+                player,
+                [case.affected_permanent(ogre).unwrap()],
+                modification,
+                EffectDuration::EndOfTurn,
+            );
+            assert!(case.commit_counter_change(
+                target,
+                CounterKind::Shield,
+                1,
+                Some(player),
+                false
+            ));
+            assert_eq!(case.state.turn.history[0].counters_put_on_creatures, 0);
+        }
     }
 
     #[test]

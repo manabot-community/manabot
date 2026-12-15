@@ -12,7 +12,7 @@ use crate::{
     state::{
         ability::Ability,
         card::{
-            Keyword, Keywords, PrintedCharacteristics, ReplacementEffect, StaticAbility,
+            CardType, Keyword, Keywords, PrintedCharacteristics, ReplacementEffect, StaticAbility,
             StaticScope,
         },
         effect::Modification,
@@ -96,20 +96,28 @@ fn replacement_features(effect: &ReplacementEffect) -> u16 {
 
 #[derive(Clone, Copy, Default)]
 pub(in crate::flow) struct BoardFeatures {
-    has_statics: bool,
     mechanics: u16,
     triggers: EventKinds,
 }
 
 impl BoardFeatures {
+    // Unlike BoardFeature::on_board, these describe possible changes across
+    // revisions, even when a conditional effect is currently inactive.
+    const ADDS_CREATURE_TYPE: u16 = 4096;
+    const REMOVES_CREATURE_TYPE: u16 = 8192;
+
     fn include(&mut self, other: Self) {
-        self.has_statics |= other.has_statics;
         self.mechanics |= other.mechanics;
         self.triggers = self.triggers | other.triggers;
     }
 
     fn include_modification<N>(&mut self, modification: &Modification<N>) {
         match modification {
+            m if m.grants_creature_type() => self.mechanics |= Self::ADDS_CREATURE_TYPE,
+            Modification::SetTypes { .. } => self.mechanics |= Self::REMOVES_CREATURE_TYPE,
+            Modification::RemoveTypes(types) if types.contains(&CardType::Creature) => {
+                self.mechanics |= Self::REMOVES_CREATURE_TYPE;
+            }
             Modification::Control => self.mechanics |= BoardFeature::Control as u16,
             Modification::SeesOpponentsHands | Modification::HandRevealed => {
                 self.mechanics |= BoardFeature::Visibility as u16
@@ -148,6 +156,9 @@ impl BoardFeatures {
             StaticAbility::LookAtLibraryTop | StaticAbility::RevealLibraryTop => {
                 self.mechanics |= BoardFeature::Visibility as u16
             }
+            StaticAbility::TypeGrant(grant) if grant.types.contains(&CardType::Creature) => {
+                self.mechanics |= Self::ADDS_CREATURE_TYPE;
+            }
             StaticAbility::KeywordGrant(grant) => {
                 if matches!(grant.scope, StaticScope::SpellsYouControl(_)) {
                     self.mechanics |= BoardFeature::SpellKeywordGrant as u16;
@@ -184,7 +195,6 @@ impl BoardFeatures {
 
 fn printed_features(face: &PrintedCharacteristics) -> BoardFeatures {
     let mut features = BoardFeatures {
-        has_statics: !face.statics.is_empty(),
         mechanics: keyword_features(face.keywords),
         triggers: EventKinds::NONE,
     };
@@ -237,10 +247,15 @@ impl Game {
         possible
     }
 
-    // Without static abilities or resolved effects, layer 4 has no type changes
-    // (CR 613.1d). Power/toughness counters themselves apply in layer 7c (CR 613.4c).
-    pub(in crate::flow) fn types_match_live_objects(&self) -> bool {
-        self.state.effects.is_empty() && !self.board_features().has_statics
+    // Copies (CR 613.1a) can change either way. Layer 4 (CR 613.1d)
+    // only matters if it can reverse the live object's creature status.
+    pub(in crate::flow) fn creature_type_can_change(&self, printed_creature: bool) -> bool {
+        let mask = if printed_creature {
+            BoardFeatures::REMOVES_CREATURE_TYPE
+        } else {
+            BoardFeatures::ADDS_CREATURE_TYPE
+        };
+        self.board_features().mechanics & mask != 0
     }
 
     pub(in crate::flow) fn possible_trigger_kinds(&self) -> EventKinds {
