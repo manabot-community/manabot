@@ -450,3 +450,35 @@ fn crucible_misthollow_griffin_casts_from_exile_at_normal_price() {
     settle(&mut s);
     assert!(permanent_of(&s, card).is_some());
 }
+
+/// Restoration Angel blinks a non-Angel creature you control: the returned
+/// card is a new object (counters gone), and Angels aren't offered.
+#[test]
+fn restoration_angel_blinks_a_non_angel_into_a_new_object() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        inspect::{card_of, counters, offered_targets, permanent_of, zone_of},
+        play::{cast, pay_rest, resolve_top, settle},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Restoration Angel", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 2);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let ogre_card = card_of(&s, ogre);
+    let angel = cast(&mut s, "Restoration Angel");
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    let angel_permanent = permanent_of(&s, angel).unwrap();
+    let offered = offered_targets(&s);
+    assert!(offered.contains(&Target::Permanent(ogre)));
+    assert!(!offered.contains(&Target::Permanent(angel_permanent)));
+    assert!(!offered.contains(&Target::Permanent(giant)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    let returned = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    assert_eq!(counters(&s, returned), 0, "a new object");
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
+}

@@ -679,3 +679,31 @@ fn sanguine_evangelist_battle_cry_and_bats_on_enter_and_death() {
     move_and_settle(&mut s, card, ZoneType::Graveyard);
     assert_eq!(s.battlefield_permanents_named(0, "Bat Token").len(), 2);
 }
+
+/// Pugnacious Hammerskull gets a stun counter only when it attacks without
+/// another Dinosaur on its side.
+#[test]
+fn pugnacious_hammerskull_stuns_itself_unless_another_dinosaur_is_present() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::counters_of,
+        play::{attack_with, settle},
+    };
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+
+    for partner in [false, true] {
+        let mut s = five_color_setup(&["Pugnacious Hammerskull", "Pugnacious Hammerskull"]);
+        let first = s.force_permanent_on_battlefield(0, "Pugnacious Hammerskull");
+        clear_summoning_sickness(&mut s, first);
+        if partner {
+            s.force_permanent_on_battlefield(0, "Pugnacious Hammerskull");
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, first);
+        settle(&mut s);
+        assert_eq!(
+            counters_of(&s, first, CounterKind::Stun),
+            i32::from(!partner)
+        );
+    }
+}

@@ -2973,6 +2973,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Flitterwing Nuisance",
             "Full Throttle",
             "Garruk, Curse Breaker",
+            "Geist of Saint Traft",
             "Hunter's Insight",
             "Jace, Reality Sculptor",
             "Kavaron Harrier",

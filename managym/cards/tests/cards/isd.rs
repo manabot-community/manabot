@@ -1250,3 +1250,30 @@ fn crucible_mayor_transforms_on_a_spellless_turn_and_makes_a_wolf() {
     assert_eq!(wolves.len(), 1);
     assert_eq!(s.game().characteristics(wolves[0]).pt(), (3, 3));
 }
+
+/// Geist of Saint Traft's Angel enters tapped and attacking and is exiled at
+/// end of combat.
+#[test]
+fn geist_of_saint_traft_angel_attacks_and_is_exiled_at_end_of_combat() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::tapped,
+        play::{attack_with, settle},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Geist of Saint Traft"]);
+    let geist = s.force_permanent_on_battlefield(0, "Geist of Saint Traft");
+    clear_summoning_sickness(&mut s, geist);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, geist);
+    settle(&mut s);
+    let angels = s.battlefield_permanents_named(0, "Angel Token");
+    assert_eq!(angels.len(), 1);
+    assert!(tapped(&s, angels[0]), "enters tapped");
+    assert_eq!(s.game().characteristics(angels[0]).power, 4);
+    s.advance_to_active_step(0, StepKind::Main);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Angel Token").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Geist of Saint Traft").len(), 1);
+}

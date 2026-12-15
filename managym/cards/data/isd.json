@@ -130,6 +130,42 @@
     "text_box": "Creatures you control enter as a copy of this creature."
   },
   {
+    "key": "isd.geist_of_saint_traft",
+    "scryfall_id": "35b57113-b39a-460b-b4aa-02606b40bbd0",
+    "name": "Geist of Saint Traft",
+    "mana_cost": "{1}{W}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Spirit", "Cleric"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["hexproof"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.angel_4_4_w_flying",
+              "count": 1,
+              "tapped_and_attacking": true
+            },
+            {
+              "effect": "CreateDelayedTrigger",
+              "event": {"Whenever": {"when": "BeginningOf", "step": "EndOfCombat"}},
+              "frequency": "Once",
+              "expiry": "Never",
+              "remember": "CreatedThisWay",
+              "program": [{"effect": "Move", "what": "Remembered", "to": "Exile"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Hexproof (This creature can't be the target of spells or abilities your opponents control.)\nWhenever this creature attacks, create a 4/4 white Angel creature token with flying that's tapped and attacking. Exile that token at end of combat."
+  },
+  {
     "key": "isd.heartless_summoning",
     "scryfall_id": "14f8f638-b7fc-4e38-8623-ce7d2ebc82e6",
     "name": "Heartless Summoning",

@@ -1764,3 +1764,32 @@ fn sorin_imperious_bloodlord_reflexive_trigger_with_an_illegal_target_gains_no_l
     resolve_everything(&mut s);
     assert_eq!(s.life(0), mine);
 }
+
+/// Nightpack Ambusher pumps other Wolves, not itself, and makes a Wolf at the
+/// end step only if you cast no spell that turn.
+#[test]
+fn nightpack_ambusher_pumps_other_wolves_and_makes_a_wolf_on_a_quiet_turn() {
+    use managym::flow::turn::StepKind;
+
+    for cast_spell in [false, true] {
+        let mut s = five_color_setup(&["Nightpack Ambusher", "Lupine Prototype", "Gray Ogre"]);
+        let ambusher = s.force_permanent_on_battlefield(0, "Nightpack Ambusher");
+        let prototype = s.force_permanent_on_battlefield(0, "Lupine Prototype");
+        assert_eq!(s.game().characteristics(ambusher).power, 4);
+        assert_eq!(s.game().characteristics(prototype).power, 6);
+        if cast_spell {
+            s.force_card_in_hand(0, "Gray Ogre");
+            s.set_player_mana_pool(0, "2R");
+            s.advance_to_active_step(0, StepKind::Main);
+            cast(&mut s, "Gray Ogre");
+            settle(&mut s);
+        }
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        let wolves = s.battlefield_permanents_named(0, "Wolf Token");
+        assert_eq!(wolves.len(), usize::from(!cast_spell));
+        for wolf in wolves {
+            assert_eq!(s.game().characteristics(wolf).power, 3);
+        }
+    }
+}

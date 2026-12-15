@@ -479,6 +479,45 @@
     "text_box": "Hexproof\nThis land enters tapped.\nWhen this land enters, sacrifice two lands.\n{T}: Add three mana of any one color."
   },
   {
+    "key": "m20.nightpack_ambusher",
+    "scryfall_id": "2c9b1f70-9861-4c66-a52f-c40002679e75",
+    "name": "Nightpack Ambusher",
+    "mana_cost": "{2}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Wolf"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "TurnHistory", "who": "You", "count": "SpellsCast"},
+            "op": "Eq",
+            "right": 0
+          },
+          "program": [{"effect": "CreateToken", "token": "token.wolf_2_2_g", "count": 1}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"any_of": [{"subtype": "Wolf"}, {"subtype": "Werewolf"}]},
+            "another": true
+          }
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      }
+    ],
+    "text_box": "Flash\nOther Wolves and Werewolves you control get +1/+1.\nAt the beginning of your end step, if you didn't cast a spell this turn, create a 2/2 green Wolf creature token."
+  },
+  {
     "key": "m20.rapacious_dragon",
     "scryfall_id": "2c9bf6d8-ebf6-40ff-858a-3483d19bb584",
     "name": "Rapacious Dragon",

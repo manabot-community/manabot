@@ -118,6 +118,51 @@
     "text_box": "Flash (You may cast this spell any time you could cast an instant.)\nWhen this creature enters, return up to one other target permanent you control to its owner's hand."
   },
   {
+    "key": "lci.pugnacious_hammerskull",
+    "scryfall_id": "632e5635-2e58-4dcc-9100-fc00e0fdb606",
+    "name": "Pugnacious Hammerskull",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Dinosaur"],
+    "power": 6,
+    "toughness": 6,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "While",
+            "holds": {
+              "if": "Compare",
+              "left": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature",
+                    "subtype": "Dinosaur"
+                  },
+                  "except": "This"
+                }
+              },
+              "op": "Eq",
+              "right": 0
+            },
+            "condition": {
+              "when": "Attacks",
+              "subject": "This",
+              "per": "Object",
+              "attackers": "Any"
+            }
+          },
+          "program": [{"effect": "PutCounters", "on": "This", "kind": "stun", "amount": 1}]
+        }
+      }
+    ],
+    "text_box": "Whenever this creature attacks while you don't control another Dinosaur, put a stun counter on it. (If a permanent with a stun counter would become untapped, remove one from it instead.)"
+  },
+  {
     "key": "lci.roaming_throne",
     "scryfall_id": "32fd8b7c-baf3-4d3d-be6f-044a917b11a0",
     "name": "Roaming Throne",
