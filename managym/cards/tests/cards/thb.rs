@@ -860,6 +860,17 @@ fn crucible_kroxa_loses_life_for_land_or_no_discard() {
 }
 
 #[test]
+fn two_dryads_of_the_ilysian_grove_stack_extra_land_plays() {
+    use crate::support::{game::five_color_setup, play::play_land};
+    let mut s = five_color_setup(&["Dryad of the Ilysian Grove", "Forest", "Swamp", "Island"]);
+    s.force_permanent_on_battlefield(0, "Dryad of the Ilysian Grove");
+    s.force_permanent_on_battlefield(0, "Dryad of the Ilysian Grove");
+    play_land(&mut s, "Forest");
+    play_land(&mut s, "Swamp");
+    play_land(&mut s, "Island");
+}
+
+#[test]
 fn dryad_of_the_ilysian_grove_makes_your_lands_every_basic_type_and_allows_two_land_plays() {
     use crate::support::{game::five_color_setup, play::play_land};
     let mut s = five_color_setup(&["Dryad of the Ilysian Grove", "Forest", "Swamp"]);
