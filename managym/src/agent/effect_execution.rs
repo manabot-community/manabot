@@ -638,6 +638,9 @@ impl<'a> Projection<'a> {
         if spell.flash_cleanup_sacrifice {
             self.field("sacrifice at next cleanup", &true);
         }
+        if let Some(recipient) = spell.gift_recipient {
+            self.field("gift recipient", &recipient);
+        }
         self.spell_modes(&spell.chosen_modes);
         self.division(&spell.answers.chosen, &spell.answers.divisions);
         self.field("target clauses", &spell.answers.clauses);

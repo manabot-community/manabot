@@ -6124,3 +6124,63 @@ def test_fae_of_wishes_sideboard_and_companion_reach_the_owner_text_only() -> No
     assert "outside the game" in owner_text
     assert companion in owner_text
     assert "Opt" in owner_text
+
+
+def test_expensive_taste_exiled_cards_are_face_down_to_their_owner() -> None:
+    """The caster sees the opponent's two exiled cards face down; their owner,
+    who cannot look at them, sees no face-down exile."""
+    env = priority_root(
+        ("Decadent Dragon",),
+        ("Swamp", "Swamp", "Swamp", "Island", "Mountain"),
+    )
+    caster = env.current_agent_index()
+    _choose(env, "Expensive Taste")
+    _choose(env, "Target Opponent")
+    _choose(env, "Pay the offered cost")
+    texts: dict[int, str] = {}
+    for _ in range(6):
+        actor = env.current_agent_index()
+        text = capture_text_decision(env).text
+        if "face down in exile" in text:
+            texts.setdefault(actor, text)
+        _choose(env, "Pass priority")
+    face_down = [
+        line
+        for line in texts[caster].splitlines()
+        if "; face down in exile (hidden from players who cannot look at it)" in line
+    ]
+    assert len(face_down) == 2
+    assert 1 - caster not in texts
+
+
+def test_fae_of_wishes_opponent_sees_the_companion_but_not_the_sideboard() -> None:
+    companion = "Jegantha, the Wellspring"
+    setup = managym.GameSetup(
+        [
+            managym.PlayerConfig(
+                "wisher",
+                {"Island": 39, "Fae of Wishes": 1},
+                {"Opt": 1, companion: 1},
+            ),
+            managym.PlayerConfig("other", {"Island": 40}),
+        ],
+        decklists="closed",
+        mana_payment=("manual", "manual"),
+    )
+    env = managym.Env(seed=71, skip_trivial=False)
+    env.reset(setup)
+    prompt = capture_text_decision(env)
+    [reveal] = [a for a in prompt.actions if f"Reveal {companion}" in a.description]
+    submit_response(env, prompt, reveal.reference)
+    for _ in range(40):
+        if env.current_agent_index() == 1:
+            break
+        decision = capture_text_decision(env)
+        keep = next(
+            a for a in decision.actions if "Pass" in a.description or "Keep" in a.description
+        )
+        submit_response(env, decision, keep.reference)
+    assert env.current_agent_index() == 1
+    opponent_text = capture_text_decision(env).text
+    assert companion in opponent_text
+    assert not re.search(r"\bOpt\b", opponent_text)

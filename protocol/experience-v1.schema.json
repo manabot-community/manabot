@@ -871,6 +871,10 @@
       "description": "A public permission to play a card in its current zone. Only set terms are present.",
       "type": "object",
       "properties": {
+        "adventure_only": {
+          "description": "CR 716.3a: it may be cast only as an Adventure.",
+          "type": "boolean"
+        },
         "after_turn": {
           "description": "Usable only on a turn numbered after this one.",
           "type": [
@@ -3921,6 +3925,17 @@
         "from_prepared": {
           "description": "A prepare spell, including copies of a prepare spell.",
           "type": "boolean"
+        },
+        "gift_recipient": {
+          "description": "The opponent who gets the promised gift (CR 702.174a).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SubjectRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "id": {
           "type": "integer",

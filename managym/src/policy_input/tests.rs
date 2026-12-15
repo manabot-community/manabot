@@ -1118,10 +1118,19 @@ fn input_expensive_taste_hides_the_face_down_exile_from_its_owner() {
         &mut game,
         |a| matches!(a, Action::ChooseTarget { target: Target::Player(p), .. } if *p == owner),
     );
-    while game.state.zones.zone_objects(ZoneType::Exile, owner).is_empty() {
+    while game
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, owner)
+        .is_empty()
+    {
         step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
     }
-    let exiled_objects = game.state.zones.zone_objects(ZoneType::Exile, owner).to_vec();
+    let exiled_objects = game
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, owner)
+        .to_vec();
     let definition = game.state[exiled_objects[0]].definition_id.0;
     let name = game.state[exiled_objects[0]].name.clone();
     let before = game.known_decklist(owner).unwrap();
@@ -1137,7 +1146,11 @@ fn input_expensive_taste_hides_the_face_down_exile_from_its_owner() {
                 .filter(|node| matches!(&node.data, NodeData::Object(data) if data.zone == ZoneType::Exile as i32 + 1))
                 .filter(|node| node.definition == Some(definition))
                 .collect();
-            assert_eq!(!exiled.is_empty(), visible, "{viewer:?} frames={card_frames}");
+            assert_eq!(
+                !exiled.is_empty(),
+                visible,
+                "{viewer:?} frames={card_frames}"
+            );
         }
         let view = Observation::for_player(&game, viewer);
         assert_eq!(
@@ -1162,13 +1175,18 @@ fn input_fae_of_wishes_projects_the_sideboard_and_revealed_companion() {
     let pack = default_content_pack();
     let fae = pack.definition_id("Fae of Wishes").unwrap();
     assert!(accesses_outside_game(fae));
-    assert!(!accesses_outside_game(pack.definition_id("Island").unwrap()));
-    let [opt, jegantha] = ["Opt", "Jegantha, the Wellspring"].map(|n| pack.definition_id(n).unwrap().0);
+    assert!(!accesses_outside_game(
+        pack.definition_id("Island").unwrap()
+    ));
+    let [opt, jegantha] =
+        ["Opt", "Jegantha, the Wellspring"].map(|n| pack.definition_id(n).unwrap().0);
 
     let deck = BTreeMap::from([("Island".to_owned(), 39), ("Fae of Wishes".to_owned(), 1)]);
     let mut setup = GameSetup::from(vec![
-        PlayerConfig::new("owner", deck)
-            .with_sideboard(BTreeMap::from([("Opt".into(), 1), ("Jegantha, the Wellspring".into(), 1)])),
+        PlayerConfig::new("owner", deck).with_sideboard(BTreeMap::from([
+            ("Opt".into(), 1),
+            ("Jegantha, the Wellspring".into(), 1),
+        ])),
         PlayerConfig::new("opponent", BTreeMap::from([("Island".to_owned(), 40)])),
     ]);
     setup.decklists = DecklistMode::Closed;
@@ -1176,7 +1194,9 @@ fn input_fae_of_wishes_projects_the_sideboard_and_revealed_companion() {
     let mut game = Game::new(setup, 71, false);
     step_offer(&mut game, |a| matches!(a, Action::SelectCard { .. }));
     game.keep_opening_hands();
-    let companion = game.state.players[owner.0].companion.expect("revealed companion");
+    let companion = game.state.players[owner.0]
+        .companion
+        .expect("revealed companion");
     let companion = companion.definition.0;
     assert_eq!(companion, jegantha);
 
@@ -1200,7 +1220,10 @@ fn input_fae_of_wishes_projects_the_sideboard_and_revealed_companion() {
         assert_eq!(outside(&game, opponent, card_frames, opt), 0);
         assert_eq!(outside(&game, opponent, card_frames, jegantha), 1);
     }
-    assert_eq!(game.known_decklist(opponent).unwrap().known_sideboard, before.known_sideboard);
+    assert_eq!(
+        game.known_decklist(opponent).unwrap().known_sideboard,
+        before.known_sideboard
+    );
 }
 
 #[test]

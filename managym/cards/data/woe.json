@@ -69,12 +69,13 @@
         "spell_effects": [
           {"effect": "MillCards", "count": 7},
           {
-            "effect": "SelectCards",
-            "from": "CardsThisWay",
-            "predicate": {"has_adventure": true},
-            "min": 99,
-            "max": 7,
-            "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+            "effect": "Move",
+            "what": {
+              "select": "Matching",
+              "of": "CardsThisWay",
+              "predicate": {"has_adventure": true}
+            },
+            "to": "Hand"
           }
         ],
         "text_box": "Mill seven cards. Then put all cards that have an Adventure from among the milled cards into your hand."
@@ -714,7 +715,12 @@
           "program": [
             {
               "effect": "GrantPlay",
-              "what": {"select": "Matching", "of": "This", "predicate": {}, "in_zone": "Graveyard", "owned_by": "You"},
+              "what": {
+                "select": "Matching",
+                "of": "This",
+                "in_zone": "Graveyard",
+                "owned_by": "You"
+              },
               "until": "ThroughYourNextTurn",
               "terms": {"face": "AdventureOnly"}
             }

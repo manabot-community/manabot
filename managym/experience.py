@@ -242,6 +242,7 @@ class LegacyCastPermissionView(ProtocolModel):
     )
     harmonize: bool = Field(default=False, exclude_if=lambda value: not value)
     on_adventure: bool = Field(default=False, exclude_if=lambda value: not value)
+    adventure_only: bool = Field(default=False, exclude_if=lambda value: not value)
     prepared: bool = Field(default=False, exclude_if=lambda value: not value)
     face_down: bool = Field(default=False, exclude_if=lambda value: not value)
     play_lands: bool = Field(default=False, exclude_if=lambda value: not value)

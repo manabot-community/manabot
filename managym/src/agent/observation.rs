@@ -352,7 +352,7 @@ pub struct CastPermissionData {
     pub plotted: bool,
     #[serde(default)]
     pub on_adventure: bool,
-    /// CR 716.2a: it may be cast only as an Adventure.
+    /// CR 716.3a: it may be cast only as an Adventure.
     #[serde(default)]
     pub adventure_only: bool,
     /// This exact exiled copy stays prepared while linked to its source.

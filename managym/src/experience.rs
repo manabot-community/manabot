@@ -307,7 +307,7 @@ pub struct LegacyCastPermissionView {
     pub harmonize: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub on_adventure: bool,
-    /// CR 716.2a: it may be cast only as an Adventure.
+    /// CR 716.3a: it may be cast only as an Adventure.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub adventure_only: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

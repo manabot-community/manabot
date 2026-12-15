@@ -868,6 +868,79 @@ fn seek_thrills_returns_only_adventurer_cards_from_the_milled_seven() {
     assert_eq!(zone_of(&s, milled[1]), Some(ZoneType::Graveyard));
 }
 
+/// Two milled Adventurers both return with no selection prompt: the spell
+/// puts "all cards" that have an Adventure into hand, so it never asks.
+#[test]
+fn seek_thrills_returns_every_milled_adventurer_without_a_prompt() {
+    use crate::support::{
+        game::{move_to_hand, pin_top, response_priority_setup},
+        inspect::zone_of,
+        play::cast_profile,
+    };
+    use managym::state::card::SpellProfile;
+
+    let mut s = response_priority_setup(&[
+        "Beluna Grandsquall",
+        "Bonecrusher Giant",
+        "Bramble Familiar",
+        "Gray Ogre",
+    ]);
+    s.set_player_mana_pool(0, "2GURR");
+    let milled = pin_top(
+        &mut s,
+        &[
+            "Bonecrusher Giant",
+            "Bramble Familiar",
+            "Gray Ogre",
+            "Island",
+            "Island",
+            "Island",
+            "Island",
+        ],
+    );
+    let beluna = move_to_hand(&mut s, "Beluna Grandsquall");
+    cast_profile(&mut s, beluna, SpellProfile::Adventure);
+    settle(&mut s);
+    assert!(!has_action(&s, |a| matches!(a, Action::SelectCard { .. })));
+    assert_eq!(zone_of(&s, milled[0]), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, milled[1]), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, milled[2]), Some(ZoneType::Graveyard));
+}
+
+/// CR 701.13c: a card Rest in Peace exiles instead of putting into the
+/// graveyard is still milled (it moved to a public zone), so Seek Thrills
+/// still returns it from exile.
+#[test]
+fn seek_thrills_returns_an_adventurer_that_rest_in_peace_exiled_while_milling() {
+    use crate::support::{
+        game::{move_to_hand, pin_top, response_priority_setup},
+        inspect::zone_of,
+        play::cast_profile,
+    };
+    use managym::state::card::SpellProfile;
+
+    let mut s =
+        response_priority_setup(&["Beluna Grandsquall", "Bonecrusher Giant", "Rest in Peace"]);
+    s.force_permanent_on_battlefield(1, "Rest in Peace");
+    s.set_player_mana_pool(0, "2GURR");
+    let milled = pin_top(
+        &mut s,
+        &[
+            "Bonecrusher Giant",
+            "Island",
+            "Island",
+            "Island",
+            "Island",
+            "Island",
+            "Island",
+        ],
+    );
+    let beluna = move_to_hand(&mut s, "Beluna Grandsquall");
+    cast_profile(&mut s, beluna, SpellProfile::Adventure);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, milled[0]), Some(ZoneType::Hand));
+}
+
 #[test]
 fn edgewall_inn_returns_an_adventurer_card_but_not_other_cards() {
     use crate::support::{
