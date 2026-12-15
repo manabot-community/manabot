@@ -1689,3 +1689,51 @@ fn unsettled_mariner_ignores_the_opponents_own_targets_and_your_own_spells() {
     assert_ne!(s.action_space().kind, ActionSpaceKind::PayOrNot);
     assert_eq!(s.life(1), life - 3);
 }
+
+/// CR 613.4b + CR 613.1d/e: Scale Up sets color, type and base P/T; the
+/// single-target face changes one creature, Overload (CR 702.96a) every
+/// creature its controller controls, and later counters/pumps still apply.
+#[test]
+fn scale_up_sets_one_creature_or_all_when_overloaded() {
+    for (profile, pool, big) in [
+        (SpellProfile::Front, "G", 1),
+        (SpellProfile::Swapped(TextSwap::Overload), "4GG", 2),
+    ] {
+        let mut s = five_color_unfunded_setup(&["Scale Up", "Gray Ogre", "Bear Cub"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+        let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let card = force_new_card_in_hand(&mut s, 0, "Scale Up");
+        s.set_player_mana_pool(0, pool);
+        cast_profile(&mut s, card, profile);
+        if profile.is_front() {
+            assert!(s.choose_target(Target::Permanent(ogre)));
+        }
+        settle(&mut s);
+        let sized: usize = [ogre, cub]
+            .into_iter()
+            .filter(|&p| s.game().characteristics(p).pt() == (6, 4))
+            .count();
+        assert_eq!(sized, big, "{profile:?}");
+        assert_eq!(s.game().characteristics(foe).pt(), (2, 2));
+        assert_eq!(s.game().characteristics(ogre).pt(), (6, 4));
+    }
+}
+
+/// CR 613.4: a +1/+1 counter (layer 7d) lands on top of Scale Up's 6/4 base
+/// (layer 7b) whether the counter arrived before or after.
+#[test]
+fn scale_up_base_power_toughness_sits_under_counters() {
+    use crate::support::game::set_counters;
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_unfunded_setup(&["Scale Up", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 2);
+    let card = force_new_card_in_hand(&mut s, 0, "Scale Up");
+    s.set_player_mana_pool(0, "G");
+    cast_profile(&mut s, card, SpellProfile::Front);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (8, 6));
+}

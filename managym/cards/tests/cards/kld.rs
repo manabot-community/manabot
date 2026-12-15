@@ -1677,3 +1677,30 @@ fn unlicensed_disintegration_fizzles_without_damage_when_its_target_is_gone() {
     assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
     s.assert_life(1, 20);
 }
+
+/// Torrential Gearhulk: the free cast of a graveyard instant resolves, and
+/// the spell is exiled instead of going to the graveyard.
+#[test]
+fn torrential_gearhulk_casts_a_graveyard_instant_and_exiles_it() {
+    use crate::support::game::plant_in_graveyard;
+    use crate::support::inspect::{now, zone_of};
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Torrential Gearhulk", "Lightning Bolt", "Gray Ogre"]);
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let gearhulk = crate::support::play::cast(&mut s, "Torrential Gearhulk");
+    let _ = gearhulk;
+    crate::support::play::pay_rest(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    // The enters trigger targets the graveyard instant, then offers the cast.
+    assert!(s.choose_target(Target::Object(bolt)));
+    crate::support::play::resolve_top(&mut s);
+    crate::support::play::choose(&mut s, |action| {
+        !matches!(action, managym::agent::action::Action::DeclineChoice { .. })
+    });
+    assert!(s.choose_target(Target::Permanent(foe)));
+    settle(&mut s);
+    assert!(s.game().state.permanents[foe].is_none());
+    assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Exile));
+}

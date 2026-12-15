@@ -1766,3 +1766,233 @@ fn edgewall_innkeeper_draws_for_creature_spells_that_have_an_adventure_only() {
     );
     assert_eq!(hand_after("Gray Ogre", SpellProfile::Front), -1);
 }
+
+#[test]
+fn faerie_guidemother_gift_exiles_on_an_adventure_and_the_creature_casts_from_exile() {
+    use crate::support::game::{five_color_setup, move_to_hand};
+    use crate::support::play::{cast_profile, pay_rest};
+    use managym::state::card::SpellProfile;
+
+    let mut s = five_color_setup(&["Faerie Guidemother", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = move_to_hand(&mut s, "Faerie Guidemother");
+    cast_profile(&mut s, card, SpellProfile::Adventure);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (4, 3));
+    assert!(s.game().characteristics(ogre).keywords.has(managym::state::card::Keyword::Flying));
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert!(castable(&mut s, card));
+    cast_card(&mut s, card);
+    pay_rest(&mut s);
+    settle(&mut s);
+    let guide = permanent_of(&s, card).expect("creature face on battlefield");
+    assert_eq!(s.game().characteristics(guide).pt(), (1, 1));
+}
+
+#[test]
+fn faerie_guidemother_countered_adventure_goes_to_the_graveyard_without_permission() {
+    use crate::support::game::{five_color_setup, move_from_library, move_to_hand};
+    use crate::support::inspect::now;
+    use crate::support::play::{cast_profile, pay_rest};
+    use managym::state::card::SpellProfile;
+
+    let mut s = five_color_setup(&["Faerie Guidemother", "Counterspell", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let counter = move_from_library(&mut s, 1, "Counterspell", ZoneType::Hand);
+    let card = move_to_hand(&mut s, "Faerie Guidemother");
+    cast_profile(&mut s, card, SpellProfile::Adventure);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_rest(&mut s);
+    s.pass_priority();
+    cast_card(&mut s, counter);
+    let spell = now(&s, card);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    assert!(!castable(&mut s, card));
+}
+
+#[test]
+fn faerie_guidemother_fizzled_adventure_goes_to_the_graveyard_without_permission() {
+    use crate::support::game::{five_color_setup, move_from_library, move_to_hand};
+    use crate::support::play::{cast_profile, pay_rest};
+    use managym::state::card::SpellProfile;
+
+    let mut s = five_color_setup(&["Faerie Guidemother", "Lightning Bolt", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = move_to_hand(&mut s, "Faerie Guidemother");
+    cast_profile(&mut s, card, SpellProfile::Adventure);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_rest(&mut s);
+    s.pass_priority();
+    let bolt = move_from_library(&mut s, 1, "Lightning Bolt", ZoneType::Hand);
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    assert!(!castable(&mut s, card));
+}
+
+#[test]
+fn lucky_clover_copies_an_adventure_without_a_cast_grant_for_the_creature() {
+    use crate::support::game::{five_color_setup, move_to_hand};
+    use crate::support::play::{cast_profile, pay_rest};
+    use managym::state::card::SpellProfile;
+
+    let mut s = five_color_setup(&["Faerie Guidemother", "Lucky Clover", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Lucky Clover");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = move_to_hand(&mut s, "Faerie Guidemother");
+    cast_profile(&mut s, card, SpellProfile::Adventure);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    // Original + copy both resolved: +2/+1 twice.
+    assert_eq!(s.game().characteristics(ogre).pt(), (6, 4));
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert_eq!(
+        s.zone_size(0, ZoneType::Exile),
+        1,
+        "the copy ceases to exist instead of lingering in exile"
+    );
+}
+
+#[test]
+fn lucky_clover_ignores_the_creature_face_of_an_adventurer() {
+    use crate::support::game::{five_color_setup, move_to_hand};
+    use crate::support::inspect::now;
+    use crate::support::play::{cast_profile, pay_rest};
+    use managym::state::card::SpellProfile;
+
+    let mut s = five_color_setup(&["Faerie Guidemother", "Lucky Clover"]);
+    s.force_permanent_on_battlefield(0, "Lucky Clover");
+    let card = move_to_hand(&mut s, "Faerie Guidemother");
+    cast_profile(&mut s, card, SpellProfile::Front);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        zone_of(&s, now(&s, card)),
+        Some(ZoneType::Battlefield),
+        "the creature spell resolves with no copy trigger in between"
+    );
+}
+
+#[test]
+fn fae_of_wishes_granted_fetches_a_noncreature_outside_the_game_and_exiles() {
+    use crate::support::game::{deck, Scenario};
+    use crate::support::inspect::{hand, offered_cards};
+    use crate::support::play::{cast_profile, pay_rest, resolve_top};
+    use managym::state::{
+        card::SpellProfile,
+        game_object::PlayerId,
+        player::{DecklistDisclosure, ManaPayment},
+    };
+
+    let mut s = Scenario::with_sideboards(
+        deck(&[("Island", 36), ("Fae of Wishes", 4)]),
+        deck(&[("Island", 40)]),
+        deck(&[("Opt", 1), ("Gray Ogre", 1)]),
+        deck(&[]),
+        71,
+    );
+    s.game_mut().state.disclosure = DecklistDisclosure::Closed;
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "3U");
+    let fae = force_new_card_in_hand(&mut s, 0, "Fae of Wishes");
+    cast_profile(&mut s, fae, SpellProfile::Adventure);
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    let names: Vec<_> = offered_cards(&s)
+        .into_iter()
+        .map(|c| s.game().state[c].name.clone())
+        .collect();
+    assert_eq!(names, ["Opt"]);
+    let opt = offered_cards(&s)[0];
+    select_card(&mut s, opt);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, opt), Some(ZoneType::Hand));
+    assert!(hand(&s, 0).contains(&opt));
+    let exiled: Vec<_> = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(0))
+        .iter()
+        .map(|&c| s.game().state[c].name.clone())
+        .collect();
+    assert_eq!(exiled, ["Fae of Wishes"]);
+}
+
+#[test]
+fn fae_of_wishes_granted_cannot_fetch_a_revealed_companion_creature() {
+    use crate::support::game::{deck, Scenario};
+    use crate::support::inspect::offered_cards;
+    use crate::support::play::{cast_profile, pay_rest, resolve_top};
+    use managym::state::{
+        card::SpellProfile,
+        game_object::PlayerId,
+        player::{DecklistDisclosure, ManaPayment},
+    };
+
+    let mut s = Scenario::opening_with_sideboards(
+        deck(&[("Island", 36), ("Fae of Wishes", 4)]),
+        deck(&[("Island", 40)]),
+        deck(&[("Jegantha, the Wellspring", 1), ("Opt", 1)]),
+        deck(&[]),
+        71,
+    );
+    s.game_mut().state.disclosure = DecklistDisclosure::Closed;
+    choose(&mut s, |action| matches!(action, Action::SelectCard { .. }));
+    s.keep_opening_hands();
+    let declared = s.game().state.players[0].companion.unwrap();
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "3U");
+    let fae = force_new_card_in_hand(&mut s, 0, "Fae of Wishes");
+    cast_profile(&mut s, fae, SpellProfile::Adventure);
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    let names: Vec<_> = offered_cards(&s)
+        .into_iter()
+        .map(|c| s.game().state[c].name.clone())
+        .collect();
+    assert_eq!(names, ["Opt"]);
+    choose(&mut s, |action| !matches!(action, Action::SelectCard { .. }));
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].companion, Some(declared));
+    let outside: Vec<_> =
+        managym::agent::observation::Observation::for_player(s.game(), PlayerId(0))
+            .agent_sideboard
+            .into_iter()
+            .map(|card| card.name)
+            .collect();
+    assert_eq!(outside, ["Jegantha, the Wellspring", "Opt"]);
+}
+
+#[test]
+fn fae_of_wishes_returns_to_hand_by_discarding_two_cards() {
+    use crate::support::game::{five_color_setup, move_to_hand};
+    use crate::support::inspect::hand;
+
+    let mut s = five_color_setup(&["Fae of Wishes", "Gray Ogre", "Opt"]);
+    let fae = s.force_permanent_on_battlefield(0, "Fae of Wishes");
+    let fae_card = crate::support::inspect::card_of(&s, fae);
+    move_to_hand(&mut s, "Gray Ogre");
+    move_to_hand(&mut s, "Opt");
+    let hand_before = hand(&s, 0).len();
+    activate(&mut s, fae, 0);
+    for _ in 0..2 {
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            choose(&mut s, |action| matches!(action, Action::SelectCard { .. }));
+        }
+    }
+    settle(&mut s);
+    assert_eq!(zone_of(&s, fae_card), Some(ZoneType::Hand));
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
+    assert_eq!(hand(&s, 0).len(), hand_before - 2 + 1);
+}

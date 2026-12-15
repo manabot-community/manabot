@@ -1029,3 +1029,25 @@ fn mosswood_dreadknight_exiled_before_its_trigger_resolves_grants_nothing() {
     s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
     assert!(cast_profiles(&mut s, card).is_empty());
 }
+
+/// Expensive Taste exiles two cards of the opponent's library face down and
+/// lets only its caster play them.
+#[test]
+fn decadent_dragon_expensive_taste_exiles_two_opposing_cards_for_the_caster() {
+    use crate::support::game::{five_color_setup, move_to_hand, pin_library_top};
+    use crate::support::inspect::{now, zone_of};
+    use crate::support::play::{cast_profile, castable, pay_rest, settle};
+    use managym::state::{card::SpellProfile, game_object::PlayerId, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Decadent Dragon", "Gray Ogre", "Bear Cub", "Island"]);
+    let top = pin_library_top(&mut s, 1, &["Gray Ogre", "Bear Cub", "Island"]);
+    let card = move_to_hand(&mut s, "Decadent Dragon");
+    cast_profile(&mut s, card, SpellProfile::Adventure);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, now(&s, top[1])), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, now(&s, top[2])), Some(ZoneType::Library));
+    assert!(castable(&mut s, now(&s, top[0])));
+}

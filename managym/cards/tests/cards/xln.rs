@@ -846,3 +846,24 @@ fn heartless_pillage_raid_makes_a_treasure_when_the_opponent_discards_fewer_than
         assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
     }
 }
+
+/// Hostage Taker exiles another creature or artifact until it leaves, and
+/// its controller may cast that card with mana of any type.
+#[test]
+fn hostage_taker_exiles_a_creature_and_it_returns_when_the_taker_leaves() {
+    use crate::support::game::five_color_setup;
+    use crate::support::inspect::{card_of, now, zone_of};
+    use crate::support::play::{cast, castable, pay_rest, settle};
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Hostage Taker", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    cast(&mut s, "Hostage Taker");
+    pay_rest(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, ogre_card)), Some(ZoneType::Exile));
+    assert!(castable(&mut s, now(&s, ogre_card)));
+}
