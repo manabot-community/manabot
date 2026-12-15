@@ -1653,7 +1653,7 @@ def test_discarded_graveyard_card_is_distinct_from_the_resolved_spell() -> None:
     assert not older_islanders.discarded_this_turn
 
 
-def test_a_transformed_cecil_token_copy_is_named_by_its_shown_face() -> None:
+def test_transformed_cecil_shows_its_new_face_and_keeps_entry_copy_timestamps() -> None:
     """Ember Island Production copies Cecil; the token attacks and transforms."""
     env = priority_root(
         ("Ember Island Production",), ("Island",) * 5 + ("Cecil, Dark Knight",)
@@ -1689,6 +1689,31 @@ def test_a_transformed_cecil_token_copy_is_named_by_its_shown_face() -> None:
         obs, *_ = env.step(index)
     else:
         pytest.fail("the token copy never transformed")
+
+    [cecil] = tokens.values()
+    assert cecil.timestamp is not None and cecil.timestamp > cecil.id
+    assert cecil.copy is not None and cecil.copy.exceptions
+    assert {effect.timestamp for effect in cecil.copy.exceptions} == {cecil.id}
+
+    names = definition_names(env)
+    transformed_once = [word("field", "transforms"), (TOKEN_KINDS["integer"], 1)]
+    for viewer in (0, 1):
+        data = serialize_observation(env.observation_for_player(viewer))
+        side = "agent" if viewer == owner else "opponent"
+        [row] = [p for p in data[side]["battlefield"] if p["id"] == cecil.id]
+        assert row["name"] == "Cecil, Redeemed Paladin"
+        assert {e["timestamp"] for e in row["copy_of"]["exceptions"]} == {cecil.id}
+
+        for card_frames in (False, True):
+            graph = _policy_input(env, viewer=viewer, card_frames=card_frames)
+            [transformed] = [
+                i
+                for i, node in enumerate(graph.nodes)
+                if transformed_once in node.programs
+            ]
+            fields = columns(graph, transformed)
+            assert fields["is_token"] and fields["power"] == fields["toughness"] == 4
+            assert printing(names, graph, transformed) == row["name"]
 
     decision = capture_text_decision(env)
     match = re.search(
