@@ -3528,11 +3528,19 @@ in the graveyard. Its ability then offers each eligible Swamp in the library,
 or the choice to finish without finding one.
 
 Varolz, the Scar-Striped grants Scavenge to creature cards in its controller's
-graveyard. During that player's main phase with an empty stack, a legal offer
-points to the graveyard card and shows its effective activation cost and the
-number of counters its current power would give. Exiling the card pays the
-cost. The stacked ability uses the card's last power in the graveyard and can
-resolve after Varolz leaves the battlefield (CR 702.97a).
+graveyard. Cards without a mana cost have no payable grant (CR 118.6).
+Printed and granted instances have separate offers and costs (CR 113.2c).
+At sorcery speed, each legal offer points to the card and shows its effective
+cost and current power, with negative power counted as zero (CR 107.1b).
+
+Targeting and payment prompts update the counter count as power changes.
+For example, sacrificing Dryad Arbor to Phyrexian Tower during payment can
+add a land to the graveyard and raise Tarmogoyf's count from one to two
+(CR 601.2g). Exile fixes the count at the card's last graveyard power
+(CR 601.2h, 608.2h, 702.97a). Both viewers see that count on the stack and
+in the continuation, even if Varolz leaves. An illegal target stops resolution
+and the card stays exiled (CR 608.2b). Unmodified printed abilities such as
+Cycling use their catalog program on the stack.
 
 When Katara, Water Tribe's Hope asks for X, the graph links the prompt to the
 announced ability and its source. Spells and abilities use the same X
