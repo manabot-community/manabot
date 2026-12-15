@@ -197,6 +197,7 @@ fn check_face(
         ("Reach", def.keywords.has(Keyword::Reach)),
         ("Fear", def.keywords.has(Keyword::Fear)),
         ("Aftermath", def.keywords.has(Keyword::Aftermath)),
+        ("Read Ahead", def.keywords.has(Keyword::ReadAhead)),
         (
             "Islandwalk",
             def.statics.iter().any(|a| {

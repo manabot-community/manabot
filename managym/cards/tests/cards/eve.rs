@@ -549,3 +549,102 @@ fn crucible_flickerwisp_returns_an_end_step_trigger_after_its_event() {
     assert_eq!(zone_of(&s, snack_card), Some(ZoneType::Battlefield));
     assert!(s.battlefield_permanents_named(0, "Food Token").is_empty());
 }
+
+/// Figure of Destiny rulings: the second and third abilities can be activated
+/// whatever its creature types are; each checks its own type on resolution.
+#[test]
+fn figure_of_destiny_later_abilities_activate_without_the_earlier_type_and_do_nothing() {
+    use crate::support::play::{activate, settle};
+    let mut s = crate::support::game::five_color_setup(&["Figure of Destiny"]);
+    s.set_player_mana_pool(0, "WWWWWWWWWWWWWWWWWWWW");
+    let figure = s.force_permanent_on_battlefield(0, "Figure of Destiny");
+    let pt = |s: &Scenario| s.game().characteristics(figure).pt();
+    activate(&mut s, figure, 1);
+    settle(&mut s);
+    assert_eq!(
+        pt(&s),
+        (1, 1),
+        "not a Spirit: the second ability does nothing"
+    );
+    activate(&mut s, figure, 2);
+    settle(&mut s);
+    assert_eq!(
+        pt(&s),
+        (1, 1),
+        "not a Warrior: the third ability does nothing"
+    );
+    assert!(!s.game().characteristics(figure).has_subtype("Warrior"));
+}
+
+/// Figure of Destiny ruling: its base-P/T effect overwrites earlier set-P/T
+/// effects but not ones that begin after it resolves (CR 613.7 timestamps).
+#[test]
+fn figure_of_destiny_overwrites_only_set_pt_effects_that_existed_before_it_resolved() {
+    use crate::support::play::{activate, settle};
+    use managym::state::effect::Modification;
+    let mut s = crate::support::game::five_color_setup(&["Figure of Destiny"]);
+    s.set_player_mana_pool(0, "WWWWWWWWWWWWWWWWWWWW");
+    let figure = s.force_permanent_on_battlefield(0, "Figure of Destiny");
+    let set = |s: &mut Scenario| {
+        until_end_of_turn(
+            s,
+            figure,
+            Modification::SetBasePt {
+                power: Some(5),
+                toughness: Some(5),
+            },
+        )
+    };
+    set(&mut s);
+    assert_eq!(s.game().characteristics(figure).pt(), (5, 5));
+    activate(&mut s, figure, 0);
+    settle(&mut s);
+    assert_eq!(
+        s.game().characteristics(figure).pt(),
+        (2, 2),
+        "the earlier set-P/T effect is overwritten"
+    );
+    set(&mut s);
+    assert_eq!(
+        s.game().characteristics(figure).pt(),
+        (5, 5),
+        "a later set-P/T effect overwrites Figure's"
+    );
+}
+
+#[test]
+fn figure_of_destiny_levels_up_in_order_and_keeps_granted_keywords_when_reset() {
+    use crate::support::play::{activate, settle};
+    let mut s = crate::support::game::five_color_setup(&["Figure of Destiny"]);
+    s.set_player_mana_pool(0, "WWWWWWWWWWWWWWWWWWWW");
+    let figure = s.force_permanent_on_battlefield(0, "Figure of Destiny");
+    let state = |s: &Scenario| {
+        let c = s.game().characteristics(figure);
+        (
+            c.pt(),
+            c.has_subtype("Spirit"),
+            c.has_subtype("Warrior"),
+            c.has_subtype("Avatar"),
+        )
+    };
+    assert_eq!(state(&s), ((1, 1), false, false, false));
+    activate(&mut s, figure, 0);
+    settle(&mut s);
+    assert_eq!(state(&s), ((2, 2), true, false, false));
+    activate(&mut s, figure, 1);
+    settle(&mut s);
+    assert_eq!(state(&s), ((4, 4), true, true, false));
+    activate(&mut s, figure, 2);
+    settle(&mut s);
+    assert_eq!(state(&s), ((8, 8), true, true, true));
+    let c = s.game().characteristics(figure);
+    assert!(c.keywords.has(managym::state::card::Keyword::Flying));
+    assert!(c.keywords.has(managym::state::card::Keyword::FirstStrike));
+    // CR 613.4b/613.1d: activating the first ability again resets types and base P/T only.
+    activate(&mut s, figure, 0);
+    settle(&mut s);
+    assert_eq!(state(&s), ((2, 2), true, false, false));
+    let c = s.game().characteristics(figure);
+    assert!(c.keywords.has(managym::state::card::Keyword::Flying));
+    assert!(c.keywords.has(managym::state::card::Keyword::FirstStrike));
+}

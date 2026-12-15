@@ -712,6 +712,10 @@ impl Game {
         !self.state.library_order_pins[player.0].contains(&object)
             && !known.public.contains_key(&position)
             && !known.own.contains_key(&position)
+            && !known
+                .opponent
+                .as_deref()
+                .is_some_and(|view| view.contains_key(&position))
             && !(position == 0 && self.looks_at_library_top(player))
     }
 

@@ -984,6 +984,7 @@ fn quiet_exile_departure_skips_a_card_a_waiting_trigger_will_return() {
         frequency: DelayedFrequency::Once,
         expiry: DelayedExpiry::Never,
         x: 0,
+        source_transforms: None,
     });
     let plain = game.move_object(outside_battlefield(&game, HERO, name), ZoneType::Exile);
     game.refresh_priority_actions(HERO);

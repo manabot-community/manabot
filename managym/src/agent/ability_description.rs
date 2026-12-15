@@ -1701,6 +1701,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             ),
         },
         Condition::Kicked => "it was kicked".into(),
+        Condition::OffspringPaid => "its offspring cost was paid".into(),
         Condition::GiftPromised => "its gift was promised".into(),
         Condition::PaidToward(Toward::Alternative) => {
             "it was cast using an alternative cost's payment".into()
@@ -2247,6 +2248,7 @@ fn relation_description(relation: Option<crate::state::ability::TargetRelation>)
                 clause + 1
             )
         }
+        Some(TargetRelation::OtherThanTargeted) => " other than that permanent".into(),
         Some(TargetRelation::OtherThanHost) => {
             " other than the enchanted or equipped permanent".into()
         }
@@ -5370,6 +5372,12 @@ fn modification_sentence(
         ),
         Modification::AddChosenCreatureType => {
             format!("{subject} {becomes} the chosen creature type{until}")
+        }
+        Modification::SetBasicLandType(subtype) => {
+            format!("{subject} {becomes} {subtype}{until}")
+        }
+        Modification::SetChosenBasicLandType => {
+            format!("{subject} {becomes} the chosen basic land type{until}")
         }
         Modification::NoManaCost => format!("{subject} {has} no mana cost{until}"),
         Modification::AddColors(colors) => format!(

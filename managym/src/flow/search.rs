@@ -79,6 +79,10 @@ impl Game {
                         && visible_tops[owner.0] != super::statics::LibraryTopAccess::Hidden)
                         || knowledge.public.contains_key(&rank)
                         || knowledge.own.contains_key(&rank)
+                        || knowledge
+                            .opponent
+                            .as_ref()
+                            .is_some_and(|seen| seen.contains_key(&rank))
                         || self.state.library_order_pins[owner.0].contains(object)
                         || fixed.contains(object);
                     (!pinned).then_some(index)

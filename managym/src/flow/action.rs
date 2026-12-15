@@ -603,6 +603,9 @@ impl Game {
                         | AdditionalCost::Optional(_)
                         | AdditionalCost::Pay(_)
                         | AdditionalCost::Replicate(_) => None,
+                        AdditionalCost::Offspring(cost) => {
+                            Some(format!("Offspring {}", payment_description(cost)))
+                        }
                     },
                 },
                 Some(PendingChoice::Pay { payment, .. }) => match &payment.owed[0] {

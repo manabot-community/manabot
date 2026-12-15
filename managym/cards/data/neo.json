@@ -94,6 +94,51 @@
     "text_box": "If a creature attacking causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time."
   },
   {
+    "key": "neo.kyodai_soul_of_kamigawa",
+    "scryfall_id": "cbbfd21e-96f1-4e5b-8546-73bb5a887b98",
+    "name": "Kyodai, Soul of Kamigawa",
+    "mana_cost": "{3}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Dragon", "Spirit"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["flying", "flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "source_relation": "Other"
+              },
+              "modification": {"AddKeywords": ["indestructible"]},
+              "duration": "WhileYouControlSource"
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{W}{U}{B}{R}{G}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"ModifyPt": {"power": 5, "toughness": 5}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Flash\nFlying\nWhen Kyodai enters, another target permanent gains indestructible for as long as you control Kyodai.\n{W}{U}{B}{R}{G}: Kyodai gets +5/+5 until end of turn."
+  },
+  {
     "key": "neo.mirrorshell_crab",
     "scryfall_id": "0394c8df-2e8a-4477-93b7-569934d7b936",
     "name": "Mirrorshell Crab",
