@@ -1466,7 +1466,8 @@ fn writhing_chrysalis_cast_trigger_resolves_after_the_spell_is_countered() {
         .battlefield_permanents_named(0, "Writhing Chrysalis")
         .is_empty());
     assert_eq!(
-        s.battlefield_permanents_named(0, "Eldrazi Spawn Token").len(),
+        s.battlefield_permanents_named(0, "Eldrazi Spawn Token")
+            .len(),
         2
     );
 }
@@ -1487,4 +1488,13 @@ fn disruptor_flute_taxes_and_locks_the_chosen_name_for_both_players() {
     );
     assert!(castable_with_pool(&mut s, "RRRR", bolt_card));
     assert!(offers_ability(&mut s, koi, 1), "other names are unaffected");
+}
+
+/// Writhing Chrysalis ruling 2024-06-07: devoid works in every zone, so the
+/// card is colorless in hand (CR 702.114a).
+#[test]
+fn writhing_chrysalis_is_colorless_in_hand() {
+    let pack = managym::cards::content_pack::default_content_pack();
+    let id = pack.definition_id("Writhing Chrysalis").unwrap();
+    assert!(pack.definition(id).unwrap().printed.colors().is_empty());
 }

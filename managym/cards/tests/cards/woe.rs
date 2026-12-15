@@ -835,3 +835,24 @@ fn restless_bivouac_animates_into_a_red_white_ox() {
 fn restless_bivouac_summoning_sickness_binds_once_it_is_a_creature() {
     crate::support::play::manland_summoning_sickness("Restless Bivouac", 0, "1WR");
 }
+
+/// Restless Bivouac ruling 2023-09-01: counters on it stay while it is not a
+/// creature and apply once it becomes one (CR 122.1a, 613.4c).
+#[test]
+fn restless_bivouac_keeps_counters_while_not_a_creature_and_applies_them_once_animated() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, set_counters},
+        inspect::counters,
+        play::animate_land,
+    };
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_setup(&["Restless Bivouac"]);
+    let land = s.force_permanent_on_battlefield(0, "Restless Bivouac");
+    clear_summoning_sickness(&mut s, land);
+    set_counters(&mut s, land, CounterKind::PlusOnePlusOne, 2);
+    assert!(!s.game().characteristics(land).is_creature());
+    assert_eq!(counters(&s, land), 2);
+    animate_land(&mut s, land, 0, "1WR");
+    assert_eq!(s.game().characteristics(land).pt(), (4, 4));
+}

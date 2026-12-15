@@ -1671,7 +1671,9 @@ fn sorin_imperious_bloodlord_second_plus_one_sacrifices_a_vampire_for_damage_and
     select_card(&mut s, hawk_object);
     assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
     resolve_everything(&mut s);
-    assert!(s.battlefield_permanents_named(0, "Vampire Nighthawk").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Vampire Nighthawk")
+        .is_empty());
     assert_eq!(s.life(1), theirs - 3);
     assert_eq!(s.life(0), mine + 3);
 }
@@ -1688,7 +1690,10 @@ fn sorin_imperious_bloodlord_second_plus_one_declined_does_nothing() {
     resolve_top(&mut s);
     choose(&mut s, |a| matches!(a, Action::Decline { .. }));
     resolve_everything(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Vampire Nighthawk").len(), 1);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Vampire Nighthawk").len(),
+        1
+    );
     assert_eq!((s.life(0), s.life(1)), (mine, theirs));
 }
 
@@ -1700,7 +1705,11 @@ fn sorin_imperious_bloodlord_minus_three_puts_a_vampire_from_hand_onto_the_battl
         game::force_new_card_in_hand,
         play::{activate, resolve_everything},
     };
-    let mut s = five_color_setup(&["Sorin, Imperious Bloodlord", "Vampire Nighthawk", "Gray Ogre"]);
+    let mut s = five_color_setup(&[
+        "Sorin, Imperious Bloodlord",
+        "Vampire Nighthawk",
+        "Gray Ogre",
+    ]);
     let sorin = s.force_permanent_on_battlefield(0, "Sorin, Imperious Bloodlord");
     crate::support::game::set_counters(
         &mut s,
@@ -1724,6 +1733,9 @@ fn sorin_imperious_bloodlord_minus_three_puts_a_vampire_from_hand_onto_the_battl
         matches!(a, managym::agent::action::Action::SelectCard { .. })
     });
     resolve_everything(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Vampire Nighthawk").len(), 1);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Vampire Nighthawk").len(),
+        1
+    );
     assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
 }

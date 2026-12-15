@@ -909,3 +909,13 @@ fn deaths_shadow_survives_at_negative_life_under_platinum_angel() {
     assert!(s.game().state.permanents[shadow].is_some());
     assert_eq!(s.game().characteristics(shadow).pt(), (13, 13));
 }
+
+/// Death's Shadow ruling 2020-08-07: its size-setting ability works only on the
+/// battlefield; elsewhere its power and toughness are 13.
+#[test]
+fn deaths_shadow_is_thirteen_thirteen_in_hand() {
+    let pack = managym::cards::content_pack::default_content_pack();
+    let id = pack.definition_id("Death's Shadow").unwrap();
+    let printed = &pack.definition(id).unwrap().printed;
+    assert_eq!((printed.power, printed.toughness), (Some(13), Some(13)));
+}

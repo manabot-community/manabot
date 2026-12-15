@@ -24,3 +24,4 @@
 {"card":"wwk.deaths_shadow","published_at":"2020-08-07","ruling_hash":"4c0399b3ab52","status":"out-of-scope","summary":"Team life total in Two-Headed Giant.","reason":"Two-Headed Giant."}
 {"card":"wwk.deaths_shadow","published_at":"2020-08-07","ruling_hash":"9cc3acf77fec","status":"tested","summary":"Negative life counts as 0 for X.","test":"cards::wwk::deaths_shadow_tracks_life_and_clamps_negative_life"}
 {"card":"wwk.deaths_shadow","published_at":"2020-08-07","ruling_hash":"b9dedac81af0","status":"tested","summary":"X follows life total changes.","test":"cards::wwk::deaths_shadow_tracks_life_and_clamps_negative_life"}
+{"card":"wwk.deaths_shadow","published_at":"2020-08-07","ruling_hash":"6b98da967eff","status":"tested","summary":"Death's Shadow is 13/13 outside the battlefield.","test":"cards::wwk::deaths_shadow_is_thirteen_thirteen_in_hand"}

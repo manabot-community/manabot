@@ -1015,3 +1015,31 @@ fn tezzerets_touch_overwrites_an_artifact_creatures_base_size() {
     set_counters(&mut s, ballista, CounterKind::PlusOnePlusOne, 3);
     assert_eq!(s.game().characteristics(ballista).pt(), (8, 8));
 }
+
+/// Tezzeret's Touch ruling 2017-02-09: an Equipment it enchants becomes a
+/// creature, so it becomes unattached (CR 301.5c) and cannot be re-equipped.
+#[test]
+fn tezzerets_touch_unattaches_an_equipment_that_becomes_a_creature() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::permanent,
+        play::{cast_card, equip_hammer, resolve_everything, spend_colorless},
+    };
+
+    let mut s = crate::support::game::five_color_unfunded_setup(&[
+        "Tezzeret's Touch",
+        "Colossus Hammer",
+        "Gray Ogre",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let hammer = s.force_permanent_on_battlefield(0, "Colossus Hammer");
+    equip_hammer(&mut s, hammer, ogre);
+    assert!(permanent(&s, hammer).attached_to.is_some());
+    s.set_player_mana_pool(0, "3UB");
+    let spell = move_to_hand(&mut s, "Tezzeret's Touch");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(hammer)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert!(permanent(&s, hammer).attached_to.is_none());
+}

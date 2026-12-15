@@ -103,3 +103,28 @@ fn ensoul_artifact_overwrites_base_size_and_keeps_counters() {
     set_counters(&mut s, ballista, CounterKind::PlusOnePlusOne, 2);
     assert_eq!(s.game().characteristics(ballista).pt(), (7, 7));
 }
+
+/// Ensoul Artifact ruling 2014-07-18: an Equipment that becomes an artifact
+/// creature becomes unattached (CR 301.5c).
+#[test]
+fn ensoul_artifact_unattaches_an_equipment_that_becomes_a_creature() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::permanent,
+        play::{cast_card, equip_hammer, settle, spend_colorless},
+    };
+    use managym::state::target::Target;
+
+    let mut s = five_color_unfunded_setup(&["Ensoul Artifact", "Colossus Hammer", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let hammer = s.force_permanent_on_battlefield(0, "Colossus Hammer");
+    equip_hammer(&mut s, hammer, ogre);
+    assert!(permanent(&s, hammer).attached_to.is_some());
+    s.set_player_mana_pool(0, "3UB");
+    let spell = move_to_hand(&mut s, "Ensoul Artifact");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(hammer)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(permanent(&s, hammer).attached_to.is_none());
+}
