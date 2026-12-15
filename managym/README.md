@@ -981,9 +981,11 @@ merge. When updating to a newer Comprehensive Rules edition,
 
 `semantic_conformance coverage` sweeps catalog cards in bounded seeded play,
 reports which printed abilities resolved, and records failure receipts for
-panics, timeouts, invariant breaks and `AgentError`s. The runner checks engine invariants after setup and after every command,
-with native trivial-decision skipping enabled. Run it in debug (without
-`--release`) so engine `debug_assert!` invariants stay live:
+panics, timeouts, invariant breaks, invalid ability attribution and
+`AgentError`s. The runner checks engine invariants and retained ability-count
+attribution after setup and after every command, with native trivial-decision
+skipping enabled. Run it in debug (without `--release`) so engine
+`debug_assert!` invariants stay live:
 
 ```bash
 cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- \
@@ -1092,7 +1094,18 @@ that ability's counts. Unused grants read `never_reached` for resolution or
 by kind and status. `never_reached_by_kind` and `stacked_never_resolved_by_kind`
 rank ability kinds by how many rows have that status, with sample cards; row
 counts live in `totals`. The CLI prints `resolved N/M rated` for the resolution-rated rows.
-An in-scope count without a rated printed row fails the run and names the key.
+
+After setup and after every command, each count eligible for the current card's
+rows (its front or back face, or a non-fixture meld result) is checked against
+that definition's rated printed rows. If a count maps to a listed or missing
+slot, that case fails at the offending step with an error naming
+`(definition, face, kind, printed_index)` and writes a `FailureReceipt` under
+`--failure-dir`. The unrated key stays out of card rows and `totals`, while
+rated counts earned earlier in the attempt still merge (matching panics,
+invariant breaks and `AgentError`s). The sweep skips that card's remaining
+attempts, continues running later cards, writes both `--report` and
+`--summary-md` with the failure and replay command, and exits non-zero. The
+report writer keeps the rated-row check as a final invariant guard.
 
 Every distinct failure writes one `FailureReceipt` JSON under `--failure-dir`
 (deduplicated by error string, keeping the shortest action tape). Coverage
@@ -1122,6 +1135,14 @@ cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance
   replay target/semantic-conformance/coverage-failures/<receipt>.json
 ```
 
+For an invalid-attribution receipt, replay reproduces the failure at the
+recorded step while the bug is present (or exits non-zero with
+`no longer reproduces` once fixed):
+
+```text
+reproduced failure at step <step>: coverage count has no rated printed row: (mh3.sink_into_stupor, Front, Replacement, 0)
+```
+
 Replay follows the recorded `action_tape` for every `FailureReceipt` (so
 coverage receipts keep reproducing even when selector heuristics change under
 the same `content_digest`). If the engine no longer offers a recorded action,
@@ -1131,6 +1152,10 @@ action space. It does not take another action. Timeout receipts report
 `reproduced` with the timed-out step and its measured time, or
 `no longer times out` with the slowest recorded step. Other failure receipts
 compare the original step, action tape, last matching checkpoint and error.
+Because a receipt does not name the card under test, replay checks every
+non-fixture `Card`, `BackFace` and `MeldResult` count rather than scoping to
+one card; if a case also produces an unrelated unrated count on a support card,
+replay reports a drifted reproduction showing both errors.
 
 ### Differential conformance checks
 
