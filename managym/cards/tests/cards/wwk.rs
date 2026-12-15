@@ -934,7 +934,11 @@ mod jace_the_mind_sculptor {
     const JACE: &str = "Jace, the Mind Sculptor";
 
     fn known(s: &Scenario, viewer: usize, of_agent: bool) -> Vec<u32> {
-        let obs = Observation::for_player(s.game(), PlayerId(viewer));
+        known_in(s.game(), viewer, of_agent)
+    }
+
+    fn known_in(game: &managym::Game, viewer: usize, of_agent: bool) -> Vec<u32> {
+        let obs = Observation::for_player(game, PlayerId(viewer));
         let data = if of_agent { &obs.agent } else { &obs.opponent };
         data.known_library.keys().copied().collect()
     }
@@ -998,6 +1002,45 @@ mod jace_the_mind_sculptor {
         assert_eq!(library_top(&s, 1), top[0]);
         assert_eq!(known(&s, 0, false), vec![0]);
         assert!(known(&s, 1, true).is_empty());
+    }
+
+    /// The looker keeps the looked-at top card through sampling; the owner's
+    /// own sample reshuffles that library without leaking or panicking.
+    #[test]
+    fn looked_card_survives_sampling_for_each_viewer() {
+        let mut s = five_color_setup(&[JACE, "Forest", "Swamp", "Gray Ogre"]);
+        let jace = enter_battlefield(&mut s, JACE);
+        let top = pin_library_top(&mut s, 1, &["Gray Ogre", "Forest", "Swamp"]);
+        let definition = s.game().state[top[0]].definition_id;
+        look_at_opponent(&mut s, jace);
+        let decline = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::Decline { .. }))
+            .expect("may decline");
+        s.step_action(decline);
+        settle(&mut s);
+        for seed in 0..4 {
+            let mut as_looker = s.game().clone();
+            as_looker.determinize(PlayerId(0), seed).unwrap();
+            assert_eq!(
+                as_looker.state[*as_looker
+                    .state
+                    .zones
+                    .zone_objects(ZoneType::Library, PlayerId(1))
+                    .last()
+                    .unwrap()]
+                .definition_id,
+                definition,
+                "the looker still knows the top card"
+            );
+            assert_eq!(known_in(&as_looker, 0, false), vec![0]);
+            let mut as_owner = s.game().clone();
+            as_owner.determinize(PlayerId(1), seed).unwrap();
+            assert!(known_in(&as_owner, 1, true).is_empty());
+            assert!(known_in(&as_owner, 1, false).is_empty());
+        }
     }
 
     #[test]

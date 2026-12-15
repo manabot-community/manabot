@@ -1587,3 +1587,61 @@ fn maha_sets_opponent_base_toughness_before_counters_and_spares_its_own_side() {
         "base 1 + counters"
     );
 }
+
+/// XMage `PawpatchRecruitTest::testCopiedTriggerAbility`: when Delney makes
+/// the trigger happen twice, each instance still excludes the creature that
+/// became the target (CR 603.2d, 115.1).
+#[test]
+fn pawpatch_recruit_extra_trigger_instances_each_exclude_the_targeted_creature() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::counters,
+        play::{cast_card, settle},
+    };
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_setup(&[
+        "Pawpatch Recruit",
+        "Delney, Streetwise Lookout",
+        "Gray Ogre",
+        "Gnarled Professor",
+        "Unsummon",
+        "Savor",
+    ]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let recruit = s.force_permanent_on_battlefield(0, "Pawpatch Recruit");
+    s.force_permanent_on_battlefield(0, "Delney, Streetwise Lookout");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let professor = s.force_permanent_on_battlefield(0, "Gnarled Professor");
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let bounce = force_new_card_in_hand(&mut s, 1, "Unsummon");
+    cast(&mut s, "Savor");
+    assert!(s.choose_target(Target::Permanent(foe)));
+    s.pass_priority();
+    s.set_player_mana_pool(1, "U");
+    cast_card(&mut s, bounce);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    while s.action_space().kind == managym::agent::action::ActionSpaceKind::OrderTriggers {
+        s.step_action(0);
+    }
+    for _ in 0..2 {
+        let offered: Vec<_> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::ChooseTarget { target, .. } => Some(*target),
+                _ => None,
+            })
+            .collect();
+        assert!(!offered.contains(&Target::Permanent(ogre)), "{offered:?}");
+        assert!(
+            offered.contains(&Target::Permanent(professor)),
+            "{offered:?}"
+        );
+        assert!(s.choose_target(Target::Permanent(professor)));
+    }
+    settle(&mut s);
+    assert_eq!(counters(&s, professor), 2);
+    assert_eq!(counters(&s, recruit), 0);
+}

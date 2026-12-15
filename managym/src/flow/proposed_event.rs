@@ -3330,7 +3330,8 @@ impl Game {
             });
         }
         let replacements = self.own_entry_replacements(entering);
-        if replacements.is_empty() {
+        let read_ahead = self.read_ahead_choice(entering);
+        if replacements.is_empty() && read_ahead.is_none() {
             return None;
         }
         if pending.entry_moved.is_none() {
@@ -3356,14 +3357,16 @@ impl Game {
         if entry.chosen.is_some() {
             return None;
         }
-        let (kind, look_at_opponent_hand) =
-            replacements.iter().find_map(|effect| match effect {
+        let (kind, look_at_opponent_hand) = replacements
+            .iter()
+            .find_map(|effect| match effect {
                 ReplacementEffect::AsEntersChoose {
                     kind,
                     look_at_opponent_hand,
                 } => Some((kind.clone(), *look_at_opponent_hand)),
                 _ => None,
-            })?;
+            })
+            .or(read_ahead.map(|kind| (kind, false)))?;
         Some(MemberQuestion {
             member,
             object: Some(object),
@@ -3374,6 +3377,27 @@ impl Game {
             .decision(self, player),
             look_at_opponent_hand,
         })
+    }
+
+    /// CR 702.155a: a Saga with read ahead chooses a chapter number from 1 to
+    /// its final chapter as it enters.
+    fn read_ahead_choice(&self, entering: &ProspectiveEntry<'_>) -> Option<crate::state::card::ValueChoiceKind> {
+        let face = self.battlefield_entry_face(entering.object, entering.entry)?;
+        if !face.is_saga() || !face.keywords.has(crate::state::card::Keyword::ReadAhead) {
+            return None;
+        }
+        let max = face
+            .abilities
+            .iter()
+            .filter_map(|ability| match ability {
+                crate::state::ability::Ability::Triggered {
+                    condition: crate::state::ability::TriggerCondition::Chapter { chapter },
+                    ..
+                } => Some(*chapter),
+                _ => None,
+            })
+            .max()?;
+        Some(crate::state::card::ValueChoiceKind::Number { min: 1, max })
     }
 
     /// The entry's own `AsEntersMove`.
