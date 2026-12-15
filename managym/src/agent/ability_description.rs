@@ -1694,6 +1694,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         },
         Condition::Kicked => "it was kicked".into(),
         Condition::GiftPromised => "its gift was promised".into(),
+        Condition::OffspringPaid => "its offspring cost was paid".into(),
         Condition::PaidToward(Toward::Alternative) => {
             "it was cast using an alternative cost's payment".into()
         }

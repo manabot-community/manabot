@@ -1,9 +1,9 @@
 //! Tests for cards filed in `src/blb.rs`, in card order.
 
 use crate::support::{
-    game::five_color_setup,
+    game::{five_color_setup, five_color_unfunded_setup},
     inspect::permanent_named,
-    play::{cast, cast_owned, settle, spend_colorless},
+    play::{cast, cast_owned, command, settle, spend_colorless},
 };
 use managym::state::card::ReplacementEffect;
 use managym::{agent::action::Action, state::game_object::Target};
@@ -1179,4 +1179,49 @@ fn mockingbird_may_decline_to_copy() {
     settle(&mut s);
     let permanent = permanent_of(&s, bird).expect("entered");
     assert_eq!(s.game().characteristics(permanent).name, "Mockingbird");
+}
+
+fn thundertrap_trainer_cast(pool: &str, offspring: bool) -> crate::support::game::Scenario {
+    let mut s = five_color_unfunded_setup(&["Thundertrap Trainer"]);
+    s.set_player_mana_pool(0, pool);
+    cast(&mut s, "Thundertrap Trainer");
+    if offspring {
+        command(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    } else {
+        command(&mut s, |a| matches!(a, Action::Decline { .. }));
+    }
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s
+}
+
+#[test]
+fn thundertrap_trainer_without_offspring_enters_alone() {
+    let s = thundertrap_trainer_cast("5U", false);
+    assert_eq!(s.battlefield_permanents_named(0, "Thundertrap Trainer").len(), 1);
+}
+
+#[test]
+fn thundertrap_trainer_offspring_adds_a_one_one_token_copy_for_four_more() {
+    let s = thundertrap_trainer_cast("5U", true);
+    let trainers = s.battlefield_permanents_named(0, "Thundertrap Trainer");
+    assert_eq!(trainers.len(), 2);
+    let mut sizes: Vec<_> = trainers
+        .iter()
+        .map(|&id| s.game().characteristics(id).pt())
+        .collect();
+    sizes.sort();
+    assert_eq!(sizes, [(1, 1), (1, 2)]);
+}
+
+#[test]
+fn thundertrap_trainer_offspring_needs_the_extra_four() {
+    let mut s = five_color_unfunded_setup(&["Thundertrap Trainer"]);
+    s.set_player_mana_pool(0, "1U");
+    cast(&mut s, "Thundertrap Trainer");
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::PayCost { .. })));
 }

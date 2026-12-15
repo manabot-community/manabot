@@ -23,6 +23,7 @@ pub enum AnnouncedPrintedCost {
     FlashSurcharge,
     Replicate,
     Entwine,
+    Offspring,
 }
 
 fn is_one(n: &u8) -> bool {
@@ -89,6 +90,7 @@ impl AnnouncedCosts {
             AdditionalCost::Gift(gift) => Kind::Gift(*gift),
             AdditionalCost::FlashSurcharge(_) => Kind::FlashSurcharge,
             AdditionalCost::Replicate(_) => Kind::Replicate,
+            AdditionalCost::Offspring(_) => Kind::Offspring,
         };
         self.record(AnnouncedCost::Printed { slot, kind, count });
     }
@@ -152,6 +154,11 @@ impl AnnouncedCosts {
 
     pub fn has_flash_surcharge(&self) -> bool {
         self.count(AnnouncedPrintedCost::FlashSurcharge) > 0
+    }
+
+    /// CR 702.175a: offspring was paid as the spell was cast.
+    pub fn offspring_paid(&self) -> bool {
+        self.count(AnnouncedPrintedCost::Offspring) > 0
     }
 
     pub fn replicate_count(&self) -> u8 {

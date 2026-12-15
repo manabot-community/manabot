@@ -4087,12 +4087,15 @@ pub enum CompanionCondition {
     NonlandsHaveParity(crate::permanent::Parity),
     NonlandsShareCardType,
     PermanentsHaveActivatedAbility,
+    /// Lutri (CR 702.139a): no two nonland cards share a name.
+    UniqueNonlandNames,
 }
 
 impl CompanionCondition {
     pub fn accepts<'a>(&self, deck: impl IntoIterator<Item = &'a PrintedCharacteristics>) -> bool {
         use crate::permanent::Parity;
 
+        let mut names = std::collections::HashSet::new();
         let mut shared = CardTypes::new(CardType::VARIANTS.iter().copied()).types;
         deck.into_iter().all(|card| {
             let value = card.mana_cost.as_ref().map_or(0, |cost| cost.mana_value);
@@ -4116,6 +4119,7 @@ impl CompanionCondition {
                     }
                     !shared.is_empty()
                 }
+                Self::UniqueNonlandNames => card.types.is_land() || names.insert(card.name.as_str()),
                 Self::PermanentsHaveActivatedAbility => {
                     !card.types.is_permanent()
                         || !card.activated_abilities.is_empty()
@@ -4508,6 +4512,11 @@ pub enum AdditionalCost {
     /// the gift was promised"); the opponent gets it before the spell's other
     /// effects as it resolves.
     Gift(GiftKind),
+    /// Offspring (CR 702.175): an optional additional cost. When the permanent
+    /// spell it was paid for enters, a trigger creates a 1/1 token copy.
+    /// Kept apart from kicker: it does not mark the spell kicked.
+    #[serde(serialize_with = "serialize_mana_bare")]
+    Offspring(PaymentCost),
 }
 
 /// An alternative cost of casting a spell (CR 118.9): paid rather than the
@@ -5539,6 +5548,7 @@ impl AdditionalCost {
             }) => Some(5),
             Self::Bargain => Some(6),
             Self::Gift(_) => Some(7),
+            Self::Offspring(_) => Some(9),
             Self::Kicker(_) | Self::Entwine(_) | Self::Optional(_) => Some(8),
             Self::Pay(_) | Self::Replicate(_) => None,
         }
@@ -5557,6 +5567,7 @@ impl AdditionalCost {
             | Self::Kicker(cost)
             | Self::Entwine(cost)
             | Self::Optional(cost)
+            | Self::Offspring(cost)
             | Self::FlashSurcharge(cost) => cost.may_spend_mana(),
             Self::Replicate(cost) => spends(cost),
             Self::Bargain | Self::Gift(_) => false,
@@ -5573,7 +5584,10 @@ impl AdditionalCost {
             | Self::Optional(_)
             | Self::Bargain
             | Self::Gift(_) => true,
-            Self::FlashSurcharge(_) | Self::Pay(_) | Self::Replicate(_) => false,
+            Self::FlashSurcharge(_)
+            | Self::Pay(_)
+            | Self::Replicate(_)
+            | Self::Offspring(_) => false,
         }
     }
 
@@ -5591,7 +5605,10 @@ impl AdditionalCost {
             Self::Optional(_) => ("cast with its optional cost paid", "optional cost"),
             Self::Bargain => ("bargained", "bargain"),
             Self::Gift(_) => ("cast with its gift promised", "gift"),
-            Self::FlashSurcharge(_) | Self::Pay(_) | Self::Replicate(_) => return None,
+            Self::FlashSurcharge(_)
+            | Self::Pay(_)
+            | Self::Replicate(_)
+            | Self::Offspring(_) => return None,
         })
     }
 

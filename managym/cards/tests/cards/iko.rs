@@ -10,7 +10,7 @@ use crate::support::{
         offered_targets, permanent_named, permanent_of, tapped, zone_of,
     },
     play::{
-        activate, activate_first, cast, choose, choose_mode, command, offers_ability, pass_until,
+        activate, activate_first, cast, choose, choose_mode, command, enter_and_settle, offers_ability, pass_until,
         play_and_settle, resolve_top, select_card, settle, spend_colorless, target_opponent,
     },
 };
@@ -2197,4 +2197,56 @@ mod triomes {
             );
         }
     }
+}
+
+fn lutri_companion_deck(duplicate_nonland: bool, sideboard_duplicate: bool) -> bool {
+    use managym::state::player::PlayerConfig;
+    let mut main: std::collections::BTreeMap<String, usize> =
+        [("Forest".into(), 12), ("Lightning Bolt".into(), 1)].into();
+    if duplicate_nonland {
+        main.insert("Lightning Bolt".into(), 2);
+    }
+    let mut side: std::collections::BTreeMap<String, usize> =
+        [("Lutri, the Spellchaser".into(), 1)].into();
+    if sideboard_duplicate {
+        side.insert("Lightning Bolt".into(), 3);
+    }
+    let game = managym::Game::new(
+        vec![
+            PlayerConfig::new("companion", main.into_iter().collect()).with_sideboard(side.into_iter().collect()),
+            PlayerConfig::new("opponent", [("Mountain".into(), 12)].into()),
+        ],
+        7,
+        false,
+    );
+    game.action_space().unwrap().actions.iter().any(|action| {
+        matches!(action, Action::SelectCard { object, .. } if game.state[*object].name == "Lutri, the Spellchaser")
+    })
+}
+
+#[test]
+fn lutri_companion_requires_unique_nonland_names_in_the_main_deck() {
+    assert!(lutri_companion_deck(false, false), "repeated lands are fine");
+    assert!(!lutri_companion_deck(true, false));
+    assert!(lutri_companion_deck(false, true), "sideboard is ignored");
+}
+
+#[test]
+fn lutri_copies_an_instant_or_sorcery_you_cast_with_it() {
+    let mut s = five_color_setup(&["Lutri, the Spellchaser", "Lightning Bolt"]);
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    cast(&mut s, "Lutri, the Spellchaser");
+    settle(&mut s);
+    assert_eq!(s.life(1), 14);
+}
+
+#[test]
+fn lutri_put_onto_the_battlefield_does_not_copy() {
+    let mut s = five_color_setup(&["Lutri, the Spellchaser", "Lightning Bolt"]);
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    enter_and_settle(&mut s, "Lutri, the Spellchaser");
+    settle(&mut s);
+    assert_eq!(s.life(1), 17);
 }

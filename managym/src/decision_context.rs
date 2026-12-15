@@ -798,6 +798,7 @@ impl Game {
                     format!("Choose whether to pay the kicker cost {}.", payment_description(cost))
                 }
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Kicker(_))) => "Choose whether to pay the kicker cost.".into(),
+                Some(CastCostPrompt::Additional(_, _, AdditionalCost::Offspring(_))) => "Choose whether to pay the offspring cost as you cast this spell.".into(),
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Optional(_))) => "Choose whether to pay the optional additional cost as you cast this spell.".into(),
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Pay(_) | AdditionalCost::Replicate(_))) => String::new(),
             },

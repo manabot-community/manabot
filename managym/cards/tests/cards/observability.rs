@@ -2080,6 +2080,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::Not(_) => "Condition::Not",
         Condition::Kicked => "Condition::Kicked",
         Condition::GiftPromised => "Condition::GiftPromised",
+        Condition::OffspringPaid => "Condition::OffspringPaid",
         Condition::PaidToward(_) => "Condition::PaidToward",
         Condition::CastWithKeyword(_) => "Condition::CastWithKeyword",
         Condition::AllTargetsLegal => "Condition::AllTargetsLegal",
@@ -2185,6 +2186,7 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::not(Condition::YourTurn),
         Condition::Kicked,
         Condition::GiftPromised,
+        Condition::OffspringPaid,
         Condition::PaidToward(managym::state::payment::Toward::Alternative),
         Condition::CastWithKeyword(managym::state::permission::PlayKeyword::Mayhem),
         Condition::AllTargetsLegal,
@@ -2652,6 +2654,13 @@ fn cost_seen(cost: &AdditionalCost) -> Witnessed {
             "hob",
             "bilbos_gambit_gift_order_uncounterable_return_and_prohibition",
         ),
+        AdditionalCost::Offspring(_) => witnessed(
+            "AdditionalCost::Offspring",
+            Seen::Actions("offspring is a cast choice when its cost is payable; paying it announces a printed cost that is not kicker"),
+            "Thundertrap Trainer",
+            "blb",
+            "thundertrap_trainer_offspring_adds_a_one_one_token_copy_for_four_more",
+        ),
         AdditionalCost::Bargain => witnessed(
             "AdditionalCost::Bargain",
             Seen::Actions("bargain is a cast choice when a permanent can be sacrificed; the sacrifice is an action and a receipt reference"),
@@ -2959,6 +2968,7 @@ fn cost_witnesses() -> Vec<AdditionalCost> {
         AdditionalCost::Bargain,
         AdditionalCost::Gift(GiftKind::Treasure),
         AdditionalCost::Gift(GiftKind::Card),
+        AdditionalCost::Offspring(PaymentCost::Mana(ManaCost::default())),
         AdditionalCost::Pay(PaymentCost::AnyOf(vec![
             PaymentCost::Reveal(CardPredicate::subtype("Merfolk")),
             PaymentCost::Mana(ManaCost::parse("{3}")),

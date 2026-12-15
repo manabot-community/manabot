@@ -3227,6 +3227,7 @@ impl Game {
             }
             Condition::Kicked => announced_costs().is_some_and(|costs| costs.has_optional_additional_cost()),
             Condition::GiftPromised => announced_costs().is_some_and(|costs| costs.gift_promised().is_some()),
+            Condition::OffspringPaid => announced_costs().is_some_and(|costs| costs.offspring_paid()),
             Condition::PaidToward(toward) => frame.map_or_else(
                 || {
                     source

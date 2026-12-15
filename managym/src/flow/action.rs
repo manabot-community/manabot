@@ -575,6 +575,7 @@ impl Game {
                         AdditionalCost::Bargain => {
                             Some("Bargain: sacrifice an artifact, enchantment or token".into())
                         }
+                        AdditionalCost::Offspring(_) => Some("Pay the offspring cost".into()),
                         AdditionalCost::Gift(gift) => {
                             Some(format!("Promise an opponent a gift: {}", gift.name()))
                         }

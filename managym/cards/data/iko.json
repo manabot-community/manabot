@@ -515,6 +515,45 @@
     "text_box": "Companion — Each permanent card in your starting deck has mana value 2 or less. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\nLifelink\nOnce during each of your turns, you may cast a permanent spell with mana value 2 or less from your graveyard."
   },
   {
+    "key": "iko.lutri_the_spellchaser",
+    "scryfall_id": "12c01a00-2128-4b6c-874f-a206eca3a756",
+    "name": "Lutri, the Spellchaser",
+    "mana_cost": "{1}{U/R}{U/R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elemental", "Otter"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["flash"],
+    "statics": [{"Companion": "UniqueNonlandNames"}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "WasCast",
+            "condition": {"when": "EntersTheBattlefield", "subject": "This"}
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Stack"],
+                  "whose": {"controlled_by": "You"},
+                  "card_types_any": ["Instant", "Sorcery"]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "CopySpell", "what": "Target", "targets": "MayChooseNew"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Companion — Each nonland card in your starting deck has a different name. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\nFlash\nWhen Lutri enters, if you cast it, copy target instant or sorcery spell you control. You may choose new targets for the copy."
+  },
+  {
     "key": "iko.obosh_the_preypiercer",
     "scryfall_id": "451507de-9c42-43ee-b9ba-1f69e9aa29d2",
     "name": "Obosh, the Preypiercer",
