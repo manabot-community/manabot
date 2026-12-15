@@ -129,6 +129,7 @@ impl Game {
                 stacked.x(),
                 stacked.spent(),
                 stacked.follows_departure(),
+                stacked.remembered(),
             ),
         };
         let original = stacked.targets();

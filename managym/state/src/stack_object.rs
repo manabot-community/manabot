@@ -773,6 +773,14 @@ impl StackObject {
         matches!(self, Self::TriggeredAbility(trigger) if trigger.follows_departure)
     }
 
+    /// The objects a triggered ability's event bound as "those" subjects.
+    pub fn remembered(&self) -> &[ObjectBinding] {
+        match self {
+            Self::TriggeredAbility(trigger) => &trigger.remembered,
+            Self::Spell(_) | Self::ActivatedAbility(_) => &[],
+        }
+    }
+
     /// The retained linked set an activated ability brought with it (CR 607.5).
     pub fn linked_set(&self) -> Option<super::ability::AbilitySet> {
         match self {

@@ -2509,6 +2509,7 @@ fn graveyard_target_power_uses_departed_and_pending_sources() {
         0,
         crate::state::payment::PaymentReceipt::none(),
         false,
+        &[],
     ));
     game.state.permanents[ogre]
         .as_mut()
@@ -2524,6 +2525,7 @@ fn graveyard_target_power_uses_departed_and_pending_sources() {
         0,
         crate::state::payment::PaymentReceipt::none(),
         false,
+        &[],
     ));
 
     let mut face = PrintedCharacteristics {

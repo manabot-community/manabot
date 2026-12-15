@@ -2165,6 +2165,7 @@ impl Game {
                             stacked.x(),
                             stacked.spent(),
                             stacked.follows_departure(),
+                            stacked.remembered(),
                         )
                     }),
                     division: divisions.get(index).copied().unwrap_or(0),
@@ -7744,6 +7745,7 @@ impl Game {
                 x,
                 spent,
                 follows_departure,
+                &[],
             ))
     }
 
@@ -7758,6 +7760,7 @@ impl Game {
         x: i32,
         spent: &PaymentReceipt,
         follows_departure: bool,
+        remembered: &[crate::state::binding::ObjectBinding],
     ) -> bool {
         self.target_clause_filter(
             requirement.into(),
@@ -7767,6 +7770,7 @@ impl Game {
             x,
             spent,
             follows_departure,
+            remembered,
         )(&target)
     }
 
@@ -7786,6 +7790,7 @@ impl Game {
             x,
             PaymentReceipt::none(),
             false,
+            &[],
         )(&target)
     }
 
@@ -7798,6 +7803,7 @@ impl Game {
         x: i32,
         spent: &'a PaymentReceipt,
         follows_departure: bool,
+        remembered: &'a [crate::state::binding::ObjectBinding],
     ) -> impl FnMut(&Target) -> bool + 'a {
         // Every candidate sees the same board. A later target choice or resolution
         // creates its own filter and reads the limit from that position.
@@ -7813,6 +7819,14 @@ impl Game {
             }
             if requirement.relation() == Some(crate::state::ability::TargetRelation::OtherThanHost)
                 && self.target_is_sources_host(target, source)
+            {
+                return false;
+            }
+            if requirement.relation()
+                == Some(crate::state::ability::TargetRelation::OtherThanTargeted)
+                && self
+                    .target_object(target)
+                    .is_some_and(|object| remembered.iter().any(|b| b.object == object))
             {
                 return false;
             }
