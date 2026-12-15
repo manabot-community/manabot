@@ -1,6 +1,8 @@
 //! One closed-decklist Pitfight game. The host supplies seats in play order.
 mod pool;
 
+pub use pool::{pool, PoolCard};
+
 use std::collections::{BTreeMap, HashSet};
 
 use crate::{
