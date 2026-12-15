@@ -37,7 +37,7 @@ from managym.academy.trace import (
 from managym.experience import PresentationEvent
 from managym.experience_projection import decision_surface_view, redact_observation
 from managym.recording import GameEnd, GameInputs, GameRecord, PlayerSetup
-from managym.replay import RecordedDecision, ReplayStop, walk
+from managym.replay import RecordedDecision, RecordWalker, ReplayStop
 
 # Native decision-context stages that continue announcing a spell, ability, or
 # choice-of-color mana tap (`managym/src/decision_context.rs`): the move is
@@ -240,6 +240,19 @@ def record_of(attempt: RetainedAttempt) -> GameRecord:
     )
 
 
+def walk_attempt(
+    attempt: RetainedAttempt, *, capture_cards: bool = False
+) -> RecordWalker:
+    """The one way a played game is re-executed: its record, opened from the
+    game's own setup (a Fight's starting format is not in the record)."""
+    config = GameConfig(**attempt.trace["config"])
+    return RecordWalker(
+        record_of(attempt),
+        capture_cards=capture_cards,
+        _setup=config.to_rust() if config.pitfight is not None else None,
+    )
+
+
 # What re-executing a played game raises where this build cannot: a row
 # without the inputs, another world or card set, a refused step.
 REEXECUTION_ERRORS = (KeyError, TypeError, ValueError, managym.AgentError)
@@ -296,7 +309,12 @@ class ReplayedViews:
         self.human_seat = human_seat
         self.seat_swaps: tuple[int, ...] = tuple(attempt.trace.get("seat_swaps") or ())
         self._swap_set = frozenset(self.seat_swaps)
-        self.complete = attempt.trace["end_reason"] == "game_over"
+        # Both hands show only after an authoritative end, and never for a
+        # Pitfight battle: its hand and face-down Upgrades stay private.
+        self.complete = (
+            attempt.trace["end_reason"] == "game_over"
+            and attempt.trace["config"].get("pitfight") is None
+        )
         self.build = recorded_build(attempt.world_json)
         self.person: list[dict[str, Any]] = []
         self.opponent: list[dict[str, Any]] = []
@@ -304,7 +322,7 @@ class ReplayedViews:
         self.stop: ReplayStop | None = None
         self._lock = RLock()
         try:
-            self._walker = walk(record_of(attempt))
+            self._walker = walk_attempt(attempt)
         except REEXECUTION_ERRORS as error:
             self._diverge(type(error).__name__)
         else:
@@ -908,9 +926,7 @@ class Recording:
                     self.track_revisions.get(viewer, []), revision
                 )
         raw_boards: list[WireStepBoard] = (
-            deepcopy(event.get("boards", []))
-            if position.kind == "consequences"
-            else []
+            deepcopy(event.get("boards", [])) if position.kind == "consequences" else []
         )
         if revealed_board is not None and raw_boards:
             before_hands = self._hands_before(position, viewer)

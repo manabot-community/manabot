@@ -36,6 +36,14 @@ def setup_draft(config: GameConfig) -> dict[str, Any]:
         "seed": str(config.seed) if config.seed_was_requested else None,
         "mirror": asdict(config.mirror) if config.mirror else None,
     }
+    if config.pitfight is not None:
+        # The person's own choice; the opponent's build stays on the server.
+        draft["pitfight"] = {
+            "scenario": config.pitfight.scenario,
+            "build": config.pitfight.build,
+            "hand": list(config.pitfight.hero["hand"]),
+            "basics": list(config.pitfight.hero["basics"]),
+        }
     if config.opponent and "sha256" in config.opponent:
         draft["opponent_sha256"] = config.opponent.get(
             "base_sha256", config.opponent["sha256"]
@@ -97,6 +105,8 @@ def continuation_config(
     resolved = dict(draft)
     if intent == "swap_sides":
         resolved["human_seat"] = 1 - draft.get("human_seat", 0)
+    if "pitfight" in overrides:
+        resolved.pop("pitfight", None)
     if "hero_deck" in overrides or "villain_deck" in overrides:
         resolved.pop("deck_import", None)
         resolved.pop("hero_deck_pool", None)

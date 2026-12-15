@@ -84,7 +84,6 @@ from managym.experience_projection import (
 )
 from managym.payment import preview_payment
 from managym.policy import PolicyRunner
-from managym.replay import walk
 from managym.search import (
     SearchConfig,
     SearchError,
@@ -144,6 +143,14 @@ from .opponent import (
     policy_registry,
     policy_settings_fit,
 )
+from .pitfight import (
+    PITFIGHT_DECK_NAME,
+    PitfightConfig,
+    fight_result,
+    pitfight_catalog,
+    resolve_pitfight_config,
+    validate_pitfight_draft,
+)
 from .play_protocol import (
     REQUEST_ADAPTER,
     REQUEST_TYPES,
@@ -162,7 +169,7 @@ from .play_protocol import (
     SwapSidesMessage,
 )
 from .presentation import PresentationProjector
-from .recording import Recording, person_board, read_cache, record_of, step_matches
+from .recording import Recording, person_board, read_cache, step_matches, walk_attempt
 from .step_boards import MAX_STEP_BOARDS, StepBoard, wire_boards
 from .trace import GameConfig, PlayedFrom, Trace, TraceEvent
 from .villain import build_villain_policy
@@ -218,7 +225,16 @@ CLOSED_DECK_NAME = "Closed decklist"
 DEFAULT_DECK = INTERACTIVE_DECK
 
 MAX_AUTOPLAY_STEPS = 1024
-VILLAIN_TYPES = {"passive", "random", "search", "policy"}
+VILLAIN_TYPES = {"passive", "random", "search", "policy", "heuristic"}
+# Opponents a Pitfight battle offers; `heuristic` is offered only here.
+PITFIGHT_VILLAIN_TYPES = {"heuristic", "random", "passive"}
+
+
+class DecisionLimit(RuntimeError):
+    """The opponent made `MAX_AUTOPLAY_STEPS` decisions in a row; the game
+    stops with no result (`decision_limit`)."""
+
+
 MAX_ACCEPTED_COMMANDS = 64
 MAX_PRESENTATION_EVENTS = 256
 MAX_UINT64 = 2**64 - 1
@@ -603,7 +619,23 @@ def _parse_game_config(config: Any) -> GameConfig:
     if not isinstance(data, dict):
         raise ValueError("new_game.config must be an object.")
 
-    villain_type = data.get("villain_type", "search")
+    pitfight = (
+        resolve_pitfight_config(data["pitfight"])
+        if data.get("pitfight") is not None
+        else None
+    )
+    villain_type = data.get("villain_type", "heuristic" if pitfight else "search")
+    if pitfight is not None and villain_type not in PITFIGHT_VILLAIN_TYPES:
+        raise ValueError(
+            "A Pitfight battle's opponent must be one of: "
+            + ", ".join(sorted(PITFIGHT_VILLAIN_TYPES))
+            + "."
+        )
+    if pitfight is None and villain_type == "heuristic":
+        raise ValueError(
+            "The built-in heuristic opponent plays Pitfight battles; "
+            "choose the registered heuristic policy for other games."
+        )
     if villain_type not in VILLAIN_TYPES:
         raise ValueError(
             "villain_type must be one of: " + ", ".join(sorted(VILLAIN_TYPES)) + "."
@@ -626,7 +658,11 @@ def _parse_game_config(config: Any) -> GameConfig:
         if not 0 <= seed < 2**64:
             raise ValueError("seed must be an unsigned 64-bit integer.")
 
-    decklists = data.get("decklists", "open")
+    decklists = data.get("decklists", "closed" if pitfight else "open")
+    if pitfight is not None:
+        return _pitfight_game_config(
+            data, pitfight, villain_type, seed, seed_value is not None, decklists
+        )
     if decklists not in ("open", "closed"):
         raise ValueError("decklists must be 'open' or 'closed'.")
     if decklists == "closed" and villain_type == "search":
@@ -760,6 +796,62 @@ def _parse_game_config(config: Any) -> GameConfig:
     if opponent is not None:
         policy_registry().admit(opponent.descriptor.id, parsed.to_rust())
     return parsed
+
+
+def _pitfight_game_config(
+    data: dict[str, Any],
+    pitfight: PitfightConfig,
+    villain_type: str,
+    seed: int | None,
+    seed_was_requested: bool,
+    decklists: Any,
+) -> GameConfig:
+    """A Fight owns both seats' cards: no decks, pools, imports or Search."""
+    allowed = {
+        "pitfight",
+        "villain_type",
+        "seed",
+        "human_seat",
+        "mana_floats",
+        "mana_payment",
+        "decklists",
+        "stops",
+        "stop_on_stack",
+        "auto_pass",
+        "hero_deck",
+        "villain_deck",
+        "villain_sims",
+        "open_hands",
+    }
+    unknown = sorted(
+        key for key, value in data.items() if key not in allowed and value is not None
+    )
+    if unknown:
+        raise ValueError("A Pitfight battle does not take: " + ", ".join(unknown) + ".")
+    if decklists != "closed":
+        raise ValueError("A Pitfight battle has closed decklists.")
+    if _parse_flag(data, "open_hands", False):
+        raise ValueError("A Pitfight battle keeps the opponent's hand hidden.")
+    for side in ("hero_deck", "villain_deck"):
+        if data.get(side) not in (None, PITFIGHT_DECK_NAME):
+            raise ValueError("A Pitfight battle's cards come from its builds.")
+    return GameConfig(
+        hero_deck={},
+        villain_deck={},
+        hero_deck_name=PITFIGHT_DECK_NAME,
+        villain_deck_name=PITFIGHT_DECK_NAME,
+        villain_type=villain_type,
+        human_seat=data.get("human_seat", 0),
+        mana_floats=data.get("mana_floats", "off"),
+        mana_payment=data.get("mana_payment", "manual"),
+        seed=seed,
+        seed_was_requested=seed_was_requested,
+        stops=_parse_stops(data.get("stops")),
+        stop_on_stack=_parse_flag(data, "stop_on_stack", True),
+        auto_pass=_parse_flag(data, "auto_pass", True),
+        decklists="closed",
+        pitfight=pitfight,
+    )
 
 
 def observe_policies(
@@ -1304,6 +1396,10 @@ class GameSession:
             raise ValueError(
                 "played_from_unavailable: A watched game has no seat of yours."
             )
+        if source["config"].get("pitfight") is not None:
+            raise ValueError(
+                "played_from_unavailable: A Pitfight battle is played from its start."
+            )
         events = source["events"]
         if (
             not 0 <= event < len(events)
@@ -1507,7 +1603,7 @@ class GameSession:
     def _warm_up_recurrent_policy(self, policy: PolicyRunner, seat: int) -> None:
         """Replay the live game's actions into a recurrent policy for `seat`."""
         assert self.trace is not None
-        walker = walk(record_of(self._active_attempt_snapshot()))
+        walker = walk_attempt(self._active_attempt_snapshot())
         observe_policies((policy,), walker.env, walker.observation)
         steps = iter(walker)
         for _ in self.trace.events:
@@ -1546,6 +1642,11 @@ class GameSession:
             raise ValueError("swap_unavailable: No active game.")
         if self.watch_mode:
             raise ValueError("swap_unavailable: Cannot swap sides in Watch mode.")
+        if self.trace.config.pitfight is not None:
+            raise ValueError(
+                "swap_unavailable: A Pitfight battle keeps each side's build; "
+                "swap play/draw after the result."
+            )
         if self.obs.game_over:
             raise ValueError("swap_unavailable: Game is already over.")
         if self.mirror_retry is not None:
@@ -2108,7 +2209,10 @@ class GameSession:
         steps = 0
         while not self.obs.game_over and not _is_hero_turn(self.obs, self.human_seat):
             if steps >= MAX_AUTOPLAY_STEPS:
-                raise RuntimeError("Villain auto-play exceeded safety step limit.")
+                raise DecisionLimit(
+                    f"The opponent made {MAX_AUTOPLAY_STEPS} decisions in a row; "
+                    "the game stopped with no result."
+                )
             steps += 1
 
             context = self._build_decision_context(self.obs, viewer=1 - self.human_seat)
@@ -2645,6 +2749,9 @@ class GameSession:
             else None,
             winner=self.env.winner_index() if self.obs.game_over else None,
             end_reason=end_reason if finished else self.trace.end_reason,
+            pitfight_result=fight_result(self.env)
+            if self.trace.config.pitfight is not None
+            else None,
             final_digest=None if self.watch_mode else self.env.state_digest(),
         )
         if finished:
@@ -2775,6 +2882,10 @@ class GameSession:
             raise ValueError("No active game session. Send new_game first.")
         if self.watch_mode:
             raise PlayRequestError("conflict", "A watched game has no seat of yours.")
+        if self.trace.config.pitfight is not None:
+            raise PlayRequestError(
+                "conflict", "A Pitfight battle keeps the opponent's hand hidden."
+            )
         self.open_hands = shown
         if not self.obs.game_over:
             self.trace.config = replace(self.trace.config, open_hands=shown)
@@ -2927,6 +3038,8 @@ def _opponent_label(config: GameConfig) -> str:
         return " · ".join(filter(None, (config.opponent["name"], kind)))
     if config.villain_type == "passive":
         return "Passive · scripted"
+    if config.villain_type == "heuristic":
+        return "Heuristic · scripted"
     return config.villain_type.capitalize()
 
 
@@ -2959,6 +3072,8 @@ def _reply(live: LiveGame, response: dict[str, Any]) -> dict[str, Any]:
         payload["setup"] = shown_setup(
             trace.config, game.obs is not None and game.obs.game_over
         )
+        if trace.config.pitfight is not None and game.env is not None:
+            payload["pitfight_result"] = fight_result(game.env)
     payload["decision_group"] = game.live_decision_group()
     if payload.get("type") in OPEN_HAND_REPLIES:
         payload["open_hand"] = game.open_hand()
@@ -3417,7 +3532,12 @@ async def play_socket(websocket: WebSocket) -> None:
             # The game broke: it is over, and the client must not resume it.
             error["game_stopped"] = True
             try:
-                end_game(running, end_reason="error")
+                end_game(
+                    running,
+                    end_reason="decision_limit"
+                    if isinstance(exc, DecisionLimit)
+                    else "error",
+                )
             except Exception:
                 logging.getLogger(__name__).exception("Failed to retain stopped game")
                 error["message"] = (
@@ -3791,6 +3911,13 @@ def get_recording_index(
         else payload.get("source_kind", opponent.get("source_kind")),
         "opponent": payload["config"].get("opponent"),
         "opponent_checkpoint": provenance,
+        # A Pitfight battle: the person's side and the engine's result only.
+        "pitfight": {
+            key: payload["config"]["pitfight"][key] for key in ("scenario", "build")
+        }
+        if payload["config"].get("pitfight") is not None
+        else None,
+        "pitfight_result": payload.get("pitfight_result") if finished else None,
         "watch": recording.watch,
         "track_history": recording.has_track_history(),
         **(
@@ -3852,6 +3979,18 @@ def _analysed_attempt(trace_id: str) -> tuple[AttemptStore, RetainedAttempt]:
     if attempt is None:
         raise HTTPException(404, "recording_not_found")
     return store, attempt
+
+
+@app.get("/api/pitfight/catalog")
+def get_pitfight_catalog() -> dict[str, Any]:
+    """The Pitfight pool, basics and preset sides a person may take."""
+    return pitfight_catalog()
+
+
+@app.post("/api/pitfight/validate")
+def post_pitfight_validate(draft: dict[str, Any]) -> dict[str, Any]:
+    """Check the person's own build; the opponent's build is never read."""
+    return validate_pitfight_draft(draft)
 
 
 @app.get("/api/traces/{trace_id}/analyses")

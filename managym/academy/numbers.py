@@ -12,9 +12,8 @@ to the game clears them.
 from pydantic import BaseModel, ConfigDict
 
 from managym.academy.attempts import RetainedAttempt
-from managym.academy.recording import REEXECUTION_ERRORS, record_of, step_matches
+from managym.academy.recording import REEXECUTION_ERRORS, step_matches, walk_attempt
 from managym.academy.trace import human_seat_at
-from managym.replay import walk
 from managym.statistics import Behaviour, BehaviourRow, Reduction, Totals, TotalsRow
 
 
@@ -55,7 +54,7 @@ def game_numbers(attempt: RetainedAttempt) -> GameNumbers | None:
     (another build or card set, or a divergence)."""
     trace = attempt.trace
     try:
-        walker = walk(record_of(attempt), capture_cards=True)
+        walker = walk_attempt(attempt, capture_cards=True)
     except REEXECUTION_ERRORS:
         return None
     reduction = Reduction([Behaviour(), Totals()])

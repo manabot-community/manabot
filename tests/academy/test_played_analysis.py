@@ -371,7 +371,7 @@ def test_following_an_analysis_does_not_re_execute_the_game(
     def walked(*_: object) -> None:
         raise AssertionError("the poll re-executed the game")
 
-    monkeypatch.setattr(analysis_module, "walk", walked)
+    monkeypatch.setattr(analysis_module, "walk_attempt", walked)
     monkeypatch.setattr(server, "policy_registry", walked)
     client = TestClient(server.app)
     (running,) = client.get(f"/api/traces/{trace_id}/analyses").json()["analyses"]
