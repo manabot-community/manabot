@@ -902,3 +902,55 @@ fn regal_bunnicorn_counts_nonland_permanents_you_control() {
     s.force_permanent_on_battlefield(1, "Savannah Lions");
     assert_eq!(s.game().characteristics(bunny).pt(), (2, 2));
 }
+
+#[test]
+fn tough_cookie_makes_food_and_animates_only_noncreature_artifacts_keeping_subtypes() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::permanent_named,
+        play::{enter_and_settle, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Tough Cookie", "Gray Ogre"]);
+    enter_and_settle(&mut s, "Tough Cookie");
+    let cookie = permanent_named(&s, "Tough Cookie");
+    let food = permanent_named(&s, "Food Token");
+    assert!(!s.game().characteristics(food).types.is_creature());
+    activate(&mut s, cookie, 0);
+    assert!(s.choose_target(Target::Permanent(food)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let c = s.game().characteristics(food);
+    assert!(c.types.is_creature() && c.types.is_artifact());
+    assert_eq!(c.pt(), (4, 4));
+    assert!(s.game().characteristics(food).has_subtype("Food"), "keeps Food");
+}
+
+#[test]
+fn sheltered_by_ghosts_exiles_until_it_leaves_and_grants_pump_lifelink_ward() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, permanent_named, zone_of},
+        play::{bolt, cast, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Sheltered by Ghosts", "Gray Ogre", "Savannah Lions", "Lightning Bolt"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let lions = s.force_permanent_on_battlefield(1, "Savannah Lions");
+    let lions_card = card_of(&s, lions);
+    cast(&mut s, "Sheltered by Ghosts");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(lions)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, lions_card), Some(ZoneType::Exile));
+    let c = s.game().characteristics(ogre);
+    assert_eq!(c.pt(), (3, 2));
+    assert!(c.keywords.has(Keyword::Lifelink));
+    assert!(c.static_abilities.iter().any(|a| matches!(a, managym::state::card::StaticAbility::Ward(_))), "ward {{2}} granted");
+    let aura = permanent_named(&s, "Sheltered by Ghosts");
+    let aura_card = card_of(&s, aura);
+    bolt(&mut s, ogre);
+    settle(&mut s);
+    assert_ne!(zone_of(&s, aura_card), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, lions_card), Some(ZoneType::Battlefield), "returns");
+}

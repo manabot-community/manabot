@@ -670,3 +670,21 @@ fn purphoros_tracks_devotion_when_control_changes() {
     s.advance_to_active_step(1, StepKind::Main);
     assert!(!purphoros_is_creature(&s, god));
 }
+
+#[test]
+fn dragon_mantle_draws_on_entry_and_gives_the_wearer_a_firebreathing_ability() {
+    use crate::support::{inspect::card_of, play::spend_colorless};
+    let mut s = five_color_setup(&["Dragon Mantle", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let hand = crate::support::inspect::hand(&s, 0).len();
+    cast(&mut s, "Dragon Mantle");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand + 1, "drew one");
+    let _ = card_of(&s, ogre);
+    s.set_player_mana_pool(0, "R");
+    activate(&mut s, ogre, 0);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (3, 2));
+}
