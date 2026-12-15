@@ -242,11 +242,11 @@ card judgment. `report` derives build and test status from the catalog and
 tests.
 
 - `targets.tsv` (`list`, `kind`, `label`) gives the delivery order for
-  `vow`, the Standard sets, the cubes (`elemental`, `crucible`, `gaelaria`),
-  and `arena`. Each set's `<set>-boosters` list follows the set; for uncollated
-  sets, Special Guests and bonus sheets follow in the order defined in
-  `scripts/cards/limited_sheets.py` (collated sets fold bonus sheets into
-  `<set>-boosters.tsv`).
+  `vow`, the Standard sets, the cube targets (`elemental`, `crucible`,
+  `cube-staples`, `gaelaria`), and `arena`. Each set's `<set>-boosters` list
+  follows the set; for uncollated sets, Special Guests and bonus sheets follow
+  in the order defined in `scripts/cards/limited_sheets.py` (collated sets fold
+  bonus sheets into `<set>-boosters.tsv`).
 - `targets/<list>.tsv` (`oracle_id`, `copies`, `name`, sorted by
   `(name.casefold(), oracle_id)`): Oracle membership for each set, booster,
   sheet and cube list. `refresh` derives `<set>-boosters.tsv` from
@@ -275,7 +275,10 @@ entries from `SHEETS` and delete any split `<set>-*.tsv` sheet lists;
 `refresh` derives `<set>-boosters.tsv` directly from the collation. Run
 `refresh` after adding a release, checking in a collation, or updating
 printings, and commit the regenerated files. Pass `--cube <list>=<path>` to
-replace a cube's membership from a plain-text export.
+replace a single-cube target's membership (`elemental`, `crucible`, `gaelaria`)
+from a plain-text export; `cube-staples` is built from its archived history
+with `scripts/cards/cube_staples.py` instead (see
+[Cube staples union](#cube-staples-union)).
 
 ```sh
 uv run python scripts/cards/coverage.py refresh \
@@ -283,6 +286,45 @@ uv run python scripts/cards/coverage.py refresh \
 uv run python scripts/cards/coverage.py refresh \
   --bulk .cache/scryfall/default-cards.jsonl.gz \
   --cube elemental=.cache/cubes/elemental.txt
+```
+
+### Cube staples union
+
+The [dated report](../../../../.lf/wave/coverage/research/cube-staples-2026-12/README.md)
+lists the five sources, gaps, exclusions and implementation order. Every paper
+Oracle ID seen on a mainboard during the window counts, even if removed.
+The target uses the highest simultaneous copy count in any one source.
+Earlier targets keep their assignments. Gaelaria remains a separate list for
+measuring playability.
+
+Run these commands offline without the native extension or a Scryfall download.
+
+```sh
+uv run --no-project python scripts/cards/cube_staples.py verify
+uv run --no-project python scripts/cards/cube_staples.py build
+uv run --no-project python scripts/cards/cube_staples.py report
+```
+
+- `verify` replays `sources.json`, `snapshots/` and `identities.jsonl` and compares
+  the target, `ledger.jsonl`, `excluded.jsonl` and `unresolved.jsonl` byte for byte.
+  Add `--bulk .cache/scryfall/default-cards.jsonl.gz` to report changes in
+  Scryfall identities and paper eligibility since capture.
+- `build` rewrites those four outputs. Each ledger row records paper printing
+  evidence and dated membership by source.
+- `report` reads the checkout's printing shards and target order. It ranks
+  missing cards by source count and group size, preserving reviewed cohorts
+  and grouping unreviewed cards by layout or type. For the live catalog use
+  `uv run python scripts/cards/coverage.py report --set cube-staples --missing`.
+
+For a new window, update `VINTAGE`, `POWERED` (including mirror dates) and the
+date limit in `fetch`. Keep the December archive frozen. Capture into a new
+directory and pass the same `--archive` to `build`, `verify` and `report`.
+
+```sh
+uv run --no-project python scripts/cards/cube_staples.py fetch \
+  --bulk .cache/scryfall/default-cards.jsonl.gz \
+  --archive .lf/wave/coverage/research/cube-staples-YYYY-MM \
+  --window-start YYYY-MM-DD --window-end YYYY-MM-DD
 ```
 
 ## Scryfall printing check
