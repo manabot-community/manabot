@@ -377,3 +377,41 @@ describe('dismissCommandRejection', () => {
     expect(store.errorMessage).toBe('WebSocket error. Trying to reconnect.');
   });
 });
+
+describe('Pitfight setup', () => {
+  it('sends only the Fight, its opponent and play settings', () => {
+    const store = createGameStore();
+    store.setOpponentChoice(policyChoice('a'.repeat(64)));
+    store.pitfight = { scenario: 'carryover', build: 'b', hand: null, basics: null };
+    store.turnOrder = 'draw';
+    const config = store.newGameConfig();
+    expect(config).toMatchObject({ pitfight: { scenario: 'carryover', build: 'b' }, villain_type: 'heuristic', human_seat: 1 });
+    for (const key of ['hero_deck', 'villain_deck', 'deck_import', 'decklists', 'open_hands', 'mirror', 'opponent_sha256']) expect(config).not.toHaveProperty(key);
+    expect(config.pitfight).not.toHaveProperty('hand');
+  });
+
+  it('opens a played Fight’s setup with its own cards and leaves the ordinary opponent alone', () => {
+    const store = createGameStore();
+    store.setOpponentChoice('passive');
+    store.decklists = 'open';
+    store.applySetupDraft({ human_seat: 0, villain_type: 'random', decklists: 'closed', pitfight: { scenario: 'round1', build: 'a', hand: ['Lightning Bolt', 'Mother of Runes', 'Mantis Rider'], basics: ['Mountain', 'Plains', 'Island'] } });
+    expect(store.pitfight).toEqual({ scenario: 'round1', build: 'a', hand: ['Lightning Bolt', 'Mother of Runes', 'Mantis Rider'], basics: ['Mountain', 'Plains', 'Island'] });
+    expect(store.pitfightOpponent).toBe('random');
+    expect(store.opponentChoice).toBe('passive');
+    expect(store.decklists).toBe('open');
+    expect(store.setupConfig().pitfight).toMatchObject({ hand: ['Lightning Bolt', 'Mother of Runes', 'Mantis Rider'] });
+    store.applySetupDraft({ villain_type: 'passive' });
+    expect(store.pitfight).toBeNull();
+  });
+
+  it('keeps a reply’s Fight result until the next game', () => {
+    const store = createGameStore();
+    const result = { outcome: { winner: 0 }, loss_reasons: [null, 'life_total'], surviving_treasures: [0, 0], revealed_upgrades: [[], []], final_poison: [0, 0] } as const;
+    store.applyGame({ game: 'g1', pitfight_result: structuredClone(result) as never });
+    expect(store.pitfightResult?.outcome).toEqual({ winner: 0 });
+    store.applyGame({ game: 'g1' });
+    expect(store.pitfightResult).not.toBeNull();
+    store.prepareForNewGame();
+    expect(store.pitfightResult).toBeNull();
+  });
+});

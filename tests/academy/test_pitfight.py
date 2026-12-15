@@ -108,6 +108,7 @@ def test_the_opponents_build_never_reaches_the_browser(
             assert opponent["zone_counts"]["COMMAND"] == 1
             assert not opponent.get("command")
             assert reply["setup"]["pitfight"]["build"] == "a"
+            assert frame["deck_names"]["hero"] == "Pitfight · Carryover"
             assert "villain" not in reply["setup"]["pitfight"]
             assert leaked(reply, HIDDEN_HAND + [HIDDEN_UPGRADE]) == []
             game_id = reply["game"]

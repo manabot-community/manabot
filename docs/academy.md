@@ -595,8 +595,8 @@ face-down card backs (count only) and stay hidden after the result.
 
 - **Bot decision limit:** If a bot takes `1024` consecutive decisions without
   handing priority back, the battle ends as **Stopped — no result**
-  (`decision_limit`, no winner or draw invented). The recording stays openable
-  in **Replay**, with **Rematch**, **Edit setup**, and **Review this battle**.
+  (`decision_limit`, no winner or draw invented). The notice links **Open its
+  Replay** and **Edit setup**.
   There is no total-decision cap while you are playing.
 - **History, Resume and Replay:** Pitfight battles appear in **History**
   (`/games`) labelled **Pitfight · Round 1** or **Pitfight · Carryover** with

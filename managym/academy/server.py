@@ -145,9 +145,11 @@ from .opponent import (
 )
 from .pitfight import (
     PITFIGHT_DECK_NAME,
+    PITFIGHT_HIDDEN_BUILD,
     PitfightConfig,
     fight_result,
     pitfight_catalog,
+    pitfight_label,
     resolve_pitfight_config,
     validate_pitfight_draft,
 )
@@ -1205,6 +1207,12 @@ class GameSession:
                 else config.villain_deck_name,
             ),
         }
+        if config.pitfight is not None:
+            # A Fight's decks read as History names them.
+            self.deck_names = {
+                "hero": pitfight_label(config.pitfight.scenario),
+                "villain": PITFIGHT_HIDDEN_BUILD,
+            }
         self.asset_pack = (
             dict(config.asset_pack)
             if config.asset_pack and not self.decklists_closed
