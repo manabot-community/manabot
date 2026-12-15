@@ -80,6 +80,29 @@
     "text_box": "Destroy all lands."
   },
   {
+    "key": "lea.badlands",
+    "scryfall_id": "717f6d10-9144-4ade-9ac6-a481cc66b875",
+    "name": "Badlands",
+    "types": ["Land"],
+    "subtypes": ["Swamp", "Mountain"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "({T}: Add {B} or {R}.)"
+  },
+  {
     "key": "lea.balance",
     "scryfall_id": "6f9ea46a-411f-40ce-a873-a905180093f4",
     "name": "Balance",
@@ -225,6 +248,29 @@
       }
     ],
     "text_box": "Each player chooses a number of lands they control equal to the number of lands controlled by the player who controls the fewest, then sacrifices the rest. Players discard cards and sacrifice creatures the same way."
+  },
+  {
+    "key": "lea.bayou",
+    "scryfall_id": "412ceddd-2b9a-4551-a6bf-ae2830a2010a",
+    "name": "Bayou",
+    "types": ["Land"],
+    "subtypes": ["Swamp", "Forest"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "({T}: Add {B} or {G}.)"
   },
   {
     "key": "lea.berserk",
@@ -647,6 +693,29 @@
     "text_box": "({T}: Add {W}.)"
   },
   {
+    "key": "lea.plateau",
+    "scryfall_id": "6eafa00b-c628-40f6-86eb-88e1361fc7a0",
+    "name": "Plateau",
+    "types": ["Land"],
+    "subtypes": ["Mountain", "Plains"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{W}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "({T}: Add {R} or {W}.)"
+  },
+  {
     "key": "lea.red_elemental_blast",
     "scryfall_id": "776ad9be-3309-4f1d-9f27-6219d9477662",
     "name": "Red Elemental Blast",
@@ -673,6 +742,29 @@
     "text_box": "Choose one —\n• Counter target blue spell.\n• Destroy target blue permanent."
   },
   {
+    "key": "lea.savannah",
+    "scryfall_id": "94f7e24c-2546-41b6-81ad-5e920b07e64e",
+    "name": "Savannah",
+    "types": ["Land"],
+    "subtypes": ["Forest", "Plains"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{G}"}],
+              [{"effect": "AddMana", "mana": "{W}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "({T}: Add {G} or {W}.)"
+  },
+  {
     "key": "lea.savannah_lions",
     "scryfall_id": "d05b92bd-797e-413f-a8b0-32e0937a1ee0",
     "name": "Savannah Lions",
@@ -681,6 +773,29 @@
     "subtypes": ["Cat"],
     "power": 2,
     "toughness": 1
+  },
+  {
+    "key": "lea.scrubland",
+    "scryfall_id": "bebe39d4-21fb-46a4-a1ec-b97102e46c15",
+    "name": "Scrubland",
+    "types": ["Land"],
+    "subtypes": ["Plains", "Swamp"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{B}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "({T}: Add {W} or {B}.)"
   },
   {
     "key": "lea.serra_angel",
@@ -831,6 +946,29 @@
       }
     ],
     "text_box": "({T}: Add {W} or {U}.)"
+  },
+  {
+    "key": "lea.underground_sea",
+    "scryfall_id": "ff76ac86-8a8a-47fe-9388-8950ca3e26c3",
+    "name": "Underground Sea",
+    "types": ["Land"],
+    "subtypes": ["Island", "Swamp"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "({T}: Add {U} or {B}.)"
   },
   {
     "key": "lea.unsummon",

@@ -2149,3 +2149,52 @@ fn lurrus_obeys_turn_timing_and_accepts_a_printed_alternative_cost() {
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(!can_cast(&s, ring));
 }
+
+mod triomes {
+    //! Triomes enter tapped, tap for any of their three colors, and cycle for {3} only from
+    //! hand (CR 614.1c, 305.6, 702.29a).
+    use crate::support::cards::{self as shared, Triome};
+
+    const LANDS: [Triome; 5] = [
+        ("Indatha Triome", ["Plains", "Swamp", "Forest"], "WBG"),
+        ("Ketria Triome", ["Forest", "Island", "Mountain"], "GUR"),
+        ("Raugrin Triome", ["Island", "Mountain", "Plains"], "URW"),
+        ("Savai Triome", ["Mountain", "Plains", "Swamp"], "RWB"),
+        ("Zagoth Triome", ["Swamp", "Forest", "Island"], "BGU"),
+    ];
+
+    #[test]
+    fn enter_tapped_tap_for_three_colors_and_are_nonbasic() {
+        shared::triomes_enter_tapped_and_tap_for_three_colors(&LANDS);
+    }
+
+    #[test]
+    fn cycle_for_three_from_hand_only() {
+        shared::triomes_cycle_for_three_from_hand_only(&LANDS);
+    }
+
+    #[test]
+    fn cycling_can_be_stifled() {
+        shared::triomes_cycling_can_be_stifled(&LANDS);
+    }
+
+    #[test]
+    fn cycling_discards_and_costs_less_under_zirda() {
+        shared::triomes_cycle_with_discard_triggers_and_zirda(&LANDS);
+    }
+
+    #[test]
+    fn become_mountains_under_magus_of_the_moon() {
+        shared::triomes_become_mountains_under_magus_of_the_moon(&LANDS);
+    }
+
+    #[test]
+    fn are_legal_zirda_companions() {
+        for (name, _, _) in LANDS {
+            assert!(
+                super::can_reveal_companion("Zirda, the Dawnwaker", name),
+                "{name}"
+            );
+        }
+    }
+}

@@ -645,3 +645,146 @@ fn vein_ripper_triggers_for_each_creature_in_a_wrath_including_itself() {
     s.assert_life(0, 26);
     s.assert_life(1, 14);
 }
+
+mod surveil_lands {
+    //! Surveil lands enter tapped and trigger surveil 1 (CR 614.1c, 603.6a, 701.25).
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, shorten_library},
+        inspect::{card_of, counters, library_top, permanent_named, tapped, zone_of},
+        play::{
+            choose, pass_until, play_and_settle, play_land, select_card, settle,
+            tapped_dual_land_pays_either_color,
+        },
+    };
+    use managym::{
+        agent::{
+            action::{Action, ActionSpaceKind},
+            observation::Observation,
+        },
+        state::{game_object::PlayerId, zone::ZoneType},
+    };
+
+    const LANDS: [(&str, [&str; 2], &str); 9] = [
+        ("Commercial District", ["Mountain", "Forest"], "RG"),
+        ("Elegant Parlor", ["Mountain", "Plains"], "RW"),
+        ("Hedge Maze", ["Forest", "Island"], "GU"),
+        ("Lush Portico", ["Forest", "Plains"], "GW"),
+        ("Meticulous Archive", ["Plains", "Island"], "WU"),
+        ("Raucous Theater", ["Swamp", "Mountain"], "BR"),
+        ("Shadowy Backstreet", ["Plains", "Swamp"], "WB"),
+        ("Thundering Falls", ["Island", "Mountain"], "UR"),
+        ("Underground Mortuary", ["Swamp", "Forest"], "BG"),
+    ];
+
+    #[test]
+    fn enter_tapped_surveil_and_tap_for_either_color() {
+        for (name, types, colors) in LANDS {
+            let mut s = five_color_setup(&[name]);
+            play_and_settle(&mut s, name);
+            let land = permanent_named(&s, name);
+            assert!(tapped(&s, land), "{name} enters tapped");
+            let characteristics = s.game().characteristics(land);
+            assert!(
+                types.iter().all(|t| characteristics.has_subtype(t)),
+                "{name}"
+            );
+            assert!(s.game().state[card_of(&s, land)].supertypes.is_empty());
+            crate::assert_surveil_one(&mut s);
+            tapped_dual_land_pays_either_color(name, colors, |s, _| settle(s));
+        }
+    }
+
+    #[test]
+    fn magus_of_the_moon_makes_it_an_untapped_mountain_without_surveilling() {
+        let mut s = five_color_setup(&["Hedge Maze", "Magus of the Moon"]);
+        s.force_permanent_on_battlefield(0, "Magus of the Moon");
+        settle(&mut s);
+        let land = play_land(&mut s, "Hedge Maze");
+        settle(&mut s);
+        assert!(!tapped(&s, land));
+        assert_ne!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        let characteristics = s.game().characteristics(land);
+        assert!(characteristics.has_subtype("Mountain"));
+        assert!(!characteristics.has_subtype("Island"));
+    }
+
+    /// CR 701.25d: surveilling with an empty library still counts as having surveilled, so
+    /// "whenever you surveil" abilities trigger (Phase `scry_surveil_empty_library`).
+    #[test]
+    fn surveil_with_an_empty_library_still_triggers_whenever_you_surveil() {
+        let mut s = five_color_setup(&["Hedge Maze", "Denzilore Fatehold"]);
+        let denzilore = s.force_permanent_on_battlefield(0, "Denzilore Fatehold");
+        let maze = force_new_card_in_hand(&mut s, 0, "Hedge Maze");
+        shorten_library(&mut s, 0, 0);
+        choose(
+            &mut s,
+            |a| matches!(a, Action::PlayLand { object, .. } if *object == maze),
+        );
+        settle(&mut s);
+        assert!(tapped(&s, permanent_named(&s, "Hedge Maze")));
+        assert_ne!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        assert_eq!(counters(&s, denzilore), 1);
+    }
+
+    /// The land is already on the battlefield, tapped, when the surveil trigger goes on the
+    /// stack; both players get priority before the controller looks at the top card
+    /// (CR 603.6a, 117.4).
+    #[test]
+    fn the_surveil_trigger_waits_on_the_stack_after_the_land_enters_tapped() {
+        let mut s = five_color_setup(&["Hedge Maze"]);
+        let land = play_land(&mut s, "Hedge Maze");
+        assert!(tapped(&s, land), "the land is already tapped");
+        assert_eq!(
+            s.game().state.stack_objects.len(),
+            1,
+            "the trigger is stacked"
+        );
+        assert_ne!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+        s.pass_priority();
+        assert_eq!(
+            s.action_space().player,
+            Some(PlayerId(1)),
+            "the opponent gets priority"
+        );
+        assert_ne!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        s.pass_priority();
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    }
+
+    /// Keeping the top card teaches only its controller where it is; binning it makes it public
+    /// in the graveyard and leaves nothing known about the library.
+    #[test]
+    fn the_kept_top_card_is_known_to_its_controller_only() {
+        let mut s = five_color_setup(&["Hedge Maze"]);
+        play_and_settle(&mut s, "Hedge Maze");
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let top = library_top(&s, 0);
+        let mut binned = s.clone();
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(library_top(&s, 0), top);
+        let mine = Observation::for_player(s.game(), PlayerId(0));
+        assert!(
+            mine.agent.known_library.contains_key(&0),
+            "the controller knows the top card"
+        );
+        let theirs = Observation::for_player(s.game(), PlayerId(1));
+        assert!(
+            theirs.opponent.known_library.is_empty(),
+            "the opponent learns nothing"
+        );
+
+        select_card(&mut binned, top);
+        settle(&mut binned);
+        assert_eq!(zone_of(&binned, top), Some(ZoneType::Graveyard));
+        let theirs = Observation::for_player(binned.game(), PlayerId(1));
+        assert!(theirs.opponent.known_library.is_empty());
+        let mine = Observation::for_player(binned.game(), PlayerId(0));
+        assert!(
+            !mine.agent.known_library.contains_key(&0),
+            "the binned card left the library"
+        );
+    }
+}

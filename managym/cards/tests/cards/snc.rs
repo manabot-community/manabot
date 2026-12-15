@@ -554,3 +554,50 @@ fn disciplined_duelist_enters_with_a_shield_counter() {
     let duelist = s.battlefield_permanents_named(0, "Disciplined Duelist")[0];
     assert_eq!(counters_of(&s, duelist, CounterKind::Shield), 1);
 }
+
+mod triomes {
+    //! Triomes enter tapped, tap for any of their three colors, and cycle for {3} only from
+    //! hand (CR 614.1c, 305.6, 702.29a).
+    use crate::support::cards::{self as shared, Triome};
+
+    const LANDS: [Triome; 5] = [
+        ("Jetmir's Garden", ["Mountain", "Forest", "Plains"], "RGW"),
+        ("Raffine's Tower", ["Plains", "Island", "Swamp"], "WUB"),
+        (
+            "Spara's Headquarters",
+            ["Forest", "Plains", "Island"],
+            "GWU",
+        ),
+        ("Xander's Lounge", ["Island", "Swamp", "Mountain"], "UBR"),
+        (
+            "Ziatora's Proving Ground",
+            ["Swamp", "Mountain", "Forest"],
+            "BRG",
+        ),
+    ];
+
+    #[test]
+    fn enter_tapped_tap_for_three_colors_and_are_nonbasic() {
+        shared::triomes_enter_tapped_and_tap_for_three_colors(&LANDS);
+    }
+
+    #[test]
+    fn cycle_for_three_from_hand_only() {
+        shared::triomes_cycle_for_three_from_hand_only(&LANDS);
+    }
+
+    #[test]
+    fn cycling_can_be_stifled() {
+        shared::triomes_cycling_can_be_stifled(&LANDS);
+    }
+
+    #[test]
+    fn cycling_discards_and_costs_less_under_zirda() {
+        shared::triomes_cycle_with_discard_triggers_and_zirda(&LANDS);
+    }
+
+    #[test]
+    fn become_mountains_under_magus_of_the_moon() {
+        shared::triomes_become_mountains_under_magus_of_the_moon(&LANDS);
+    }
+}

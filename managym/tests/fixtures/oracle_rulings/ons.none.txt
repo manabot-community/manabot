@@ -3,3 +3,8 @@ ons.glory_seeker
 ons.goblin_sharpshooter
 ons.gratuitous_violence
 ons.steely_resolve
+ons.bloodstained_mire
+ons.flooded_strand
+ons.polluted_delta
+ons.windswept_heath
+ons.wooded_foothills

@@ -377,44 +377,43 @@ def test_prefix_at_the_same_quota_cut_stays_playable(tmp_path: Path) -> None:
 
 
 def test_two_seat_exact_quota_refills_a_failure_from_the_whole_pool(
-    tmp_path: Path,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A failure's discarded rows are made up by the pool, not by one stream alone."""
-    num_envs, transitions = 4, 12
-    collector, agent, _ = _capacity_overflow_collector(
-        tmp_path, num_envs=num_envs, seed=11, threshold=0.9
+    """A failure's discarded rows are made up by the pool."""
+    num_envs, transitions, discarded = 4, 12, 8
+    agent = _agent()
+    policy = GameErrorPolicy(recover_capacity=True)
+    ledger, _ = open_ledger(tmp_path / "attempts.jsonl", policy)
+    collector = _two_seat_exact_collector(
+        agent,
+        num_envs=num_envs,
+        seed=11,
+        game_errors=policy,
+        record_attempt=lambda state, row: append_attempt(ledger, state, row, {}),
     )
     try:
-        most_discarded = 0
-        total_discarded = 0
-        total_idle = 0
-        for _ in range(12):
-            idle = collector.stats.idle_stream_steps
-            decisions = collector.stats.micro_steps
-            crashed = collector.game_error_state.crashed
-            batch = collect(collector, agent, transitions)
-            assert batch.actions.shape == (num_envs * transitions, 1)
-            selection = batch.observation_selection
-            assert selection is not None and len(selection) == batch.actions.size
-            assert batch.action_data.legal_counts.size == batch.actions.size
-            assert all(p is None for p in collector._pending)
-            # Every decision of a self-play stream is a learner row, so the
-            # surplus over the batch is what this update's failures discarded.
-            discarded = collector.stats.micro_steps - decisions - batch.actions.size
-            idle_delta = collector.stats.idle_stream_steps - idle
-            crashed_delta = collector.game_error_state.crashed - crashed
-            # Full rounds have zero idle steps; a partial round only occurs
-            # after a failure, and a second partial round only if a failure
-            # occurs inside one, bounding idle steps by one partial round per
-            # failure (0 when error-free, < num_envs on a single failure).
-            assert idle_delta <= crashed_delta * (num_envs - 1)
-            most_discarded = max(most_discarded, discarded)
-            total_discarded += discarded
-            total_idle += idle_delta
-        # A per-stream quota would idle peer streams for every row the failed
-        # stream had to catch up alone; pool refill keeps idle far below discard.
-        assert most_discarded >= 2 * num_envs
-        assert total_idle < total_discarded
+        summaries = collector._env.current_action_summaries
+
+        def overflow_once() -> list[tuple[int, str]]:
+            offers = summaries()
+            # Only the native count is synthetic. Collection still handles
+            # quarantine, discarding the game's rows and filling the quota.
+            if collector.stats.micro_steps == num_envs * discarded:
+                _, label = offers[0]
+                offers[0] = (agent.observation_space.settings.max_actions + 1, label)
+            return offers
+
+        monkeypatch.setattr(collector._env, "current_action_summaries", overflow_once)
+        batch = collect(collector, agent, transitions)
+        assert batch.actions.shape == (num_envs * transitions, 1)
+        selection = batch.observation_selection
+        assert selection is not None and len(selection) == batch.actions.size
+        assert batch.action_data.legal_counts.size == batch.actions.size
+        assert all(p is None for p in collector._pending)
+        assert collector.game_error_state.crashed == 1
+        assert collector.stats.micro_steps - batch.actions.size == discarded
+        # Eight replacement rows fill two full rounds across the pool.
+        assert collector.stats.idle_stream_steps == 0
     finally:
         close_collector(collector)
 
