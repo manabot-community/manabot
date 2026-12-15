@@ -856,7 +856,7 @@ fn hostage_taker_exiles_a_creature_and_it_returns_when_the_taker_leaves() {
     use crate::support::play::{cast, castable, pay_rest, settle};
     use managym::state::{game_object::Target, zone::ZoneType};
 
-    let mut s = five_color_setup(&["Hostage Taker", "Gray Ogre"]);
+    let mut s = five_color_setup(&["Hostage Taker", "Gray Ogre", "Lightning Bolt"]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let ogre_card = card_of(&s, ogre);
     cast(&mut s, "Hostage Taker");
@@ -865,5 +865,14 @@ fn hostage_taker_exiles_a_creature_and_it_returns_when_the_taker_leaves() {
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
     assert_eq!(zone_of(&s, now(&s, ogre_card)), Some(ZoneType::Exile));
-    assert!(castable(&mut s, now(&s, ogre_card)));
+    let exiled = now(&s, ogre_card);
+    assert!(castable(&mut s, exiled));
+    let taker = crate::support::inspect::permanent_named(&s, "Hostage Taker");
+    crate::support::play::bolt(&mut s, taker);
+    settle(&mut s);
+    assert_eq!(
+        zone_of(&s, now(&s, ogre_card)),
+        Some(ZoneType::Battlefield),
+        "the exiled creature returns when the Taker leaves"
+    );
 }

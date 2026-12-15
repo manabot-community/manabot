@@ -1049,5 +1049,6 @@ fn decadent_dragon_expensive_taste_exiles_two_opposing_cards_for_the_caster() {
     assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Exile));
     assert_eq!(zone_of(&s, now(&s, top[1])), Some(ZoneType::Exile));
     assert_eq!(zone_of(&s, now(&s, top[2])), Some(ZoneType::Library));
-    assert!(castable(&mut s, now(&s, top[0])));
+    let first = now(&s, top[0]);
+    assert!(castable(&mut s, first));
 }

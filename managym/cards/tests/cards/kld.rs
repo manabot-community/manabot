@@ -1694,10 +1694,10 @@ fn torrential_gearhulk_casts_a_graveyard_instant_and_exiles_it() {
     crate::support::play::pay_rest(&mut s);
     crate::support::play::resolve_top(&mut s);
     // The enters trigger targets the graveyard instant, then offers the cast.
-    assert!(s.choose_target(Target::Object(bolt)));
+    assert!(s.choose_target(Target::GraveyardCard(bolt)));
     crate::support::play::resolve_top(&mut s);
     crate::support::play::choose(&mut s, |action| {
-        !matches!(action, managym::agent::action::Action::DeclineChoice { .. })
+        !matches!(action, managym::agent::action::Action::Decline { .. })
     });
     assert!(s.choose_target(Target::Permanent(foe)));
     settle(&mut s);
