@@ -1789,8 +1789,19 @@ fn crabomination_enters_exiles_three_cards_from_the_target_opponent() {
         }
         s.pass_priority();
     }
-    settle(&mut s);
+    for _ in 0..6 {
+        if matches!(s.action_space().kind, managym::agent::action::ActionSpaceKind::LookAndSelect) {
+            break;
+        }
+        s.pass_priority();
+    }
     assert_eq!(library(&s, 1).len(), library_before - 1);
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, forest), Some(ZoneType::Exile));
+    // CR 608.2g: one spell from among the cards exiled this way is cast free;
+    // the exiled land stays exiled.
+    crate::support::play::choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    settle(&mut s);
+    assert_ne!(zone_of(&s, ogre), Some(ZoneType::Exile));
     assert_eq!(zone_of(&s, forest), Some(ZoneType::Exile));
 }

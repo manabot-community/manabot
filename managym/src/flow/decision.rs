@@ -2618,6 +2618,11 @@ impl Game {
                             parent.moved = frame.moved;
                             parent.moved_from = frame.moved_from;
                         }
+                        for binding in frame.remembered {
+                            if !parent.remembered.iter().any(|b| b.object == binding.object) {
+                                parent.remembered.push(binding);
+                            }
+                        }
                         if parent.iterating_colors {
                             parent.counters_put = frame.counters_put;
                             parent.counters_put_on = frame.counters_put_on;
