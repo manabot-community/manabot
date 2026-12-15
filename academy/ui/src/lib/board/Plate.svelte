@@ -167,7 +167,7 @@
   {#if companion}
     <div class="companion" bind:this={companionRow} data-testid="plate-companion">
       {#if companion.candidate}
-        <BoardCard name={companion.name} width={compact ? 28 : 44} shape="field" offered={companion.candidate} offers={companion.offers} {live} travel={false}
+        <BoardCard name={companion.name} width={compact ? 28 : 44} shape="field" bar="none" offered={companion.candidate} offers={companion.offers} {live} travel={false}
           onactivate={oncompanion} onpreview={oncompanionpreview} />
       {/if}
       <!-- The card is the one focus stop; a click on its line acts on the card. -->

@@ -170,3 +170,37 @@ test('a declared companion is a plate card both seats inspect, and taking it is 
   await expect(page.getByTestId('game-board')).toHaveAttribute('data-board', 'frame');
   await expect(yourCard).toHaveCount(0);
 });
+
+test('Living Wish offers the declared companion in the tray, not on the plate, and taking it clears the plate card', async ({ page }, testInfo) => {
+  test.setTimeout(180_000);
+  await track(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto(SETUP);
+  await expect(page.getByTestId('connection-badge')).toHaveText('connected');
+  const list = `10 Forest\n10 Living Wish\nSideboard\n1 ${KAHEERA}\n1 Plains`;
+  await importDecks(page, list, '20 Island');
+  await page.getByTestId('opponent-select').selectOption('passive');
+  await page.getByRole('button', { name: 'Start game', exact: true }).first().click();
+  const yourCompanion = page.locator('[data-plate-side=you]').getByTestId('plate-companion');
+  const yourCard = yourCompanion.getByTestId('board-card');
+
+  await playUntil(page, /Cast Living Wish/);
+  let revision = Number(await page.locator('main').getAttribute('data-frame-revision'));
+  await page.getByTestId('action-option').filter({ hasText: /Cast Living Wish/ }).first().click();
+  await expect.poll(async () => Number(await page.locator('main').getAttribute('data-frame-revision'))).toBeGreaterThan(revision);
+  await playUntil(page, /^(?!.*Put Kaheera).*Kaheera/);
+  // The Wish's choice sits in the tray beside Plains; the plate card stays inspect-only.
+  const tray = page.getByTestId('tray');
+  await expect(tray.locator(`[data-card-name="${KAHEERA}"]`)).toHaveCount(1);
+  await expect(tray.locator('[data-card-name="Plains"]')).toHaveCount(1);
+  await expect(yourCard).toHaveAttribute('data-offer-count', '0');
+  await expect(yourCompanion.locator('kbd')).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath('living-wish.png') });
+
+  revision = Number(await page.locator('main').getAttribute('data-frame-revision'));
+  await tray.locator(`[data-card-name="${KAHEERA}"]`).click();
+  await expect.poll(async () => Number(await page.locator('main').getAttribute('data-frame-revision'))).toBeGreaterThan(revision);
+  await expect(yourCard).toHaveCount(0);
+  await expect(yourCompanion.getByTestId('plate-companion-history')).toHaveText(`Declared companion: ${KAHEERA}`);
+});
