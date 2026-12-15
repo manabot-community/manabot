@@ -504,6 +504,32 @@ fn duskwatch_recruiter_transforms_by_last_turns_spells() {
     assert_eq!(s.game().state[card].name, "Duskwatch Recruiter");
 }
 
+/// Only a single player casting two or more spells in one turn flips the back
+/// face; the same player's single spell on each of two turns does not.
+#[test]
+fn krallenhorde_howler_stays_when_each_turn_had_only_one_spell() {
+    use crate::support::{game::force_new_card_in_hand, inspect::card_of, play::cast_card};
+    use managym::{
+        flow::turn::StepKind,
+        state::game_object::{PlayerId, Target},
+    };
+    let mut s = five_color_setup(&["Duskwatch Recruiter", "Lightning Bolt"]);
+    let recruiter = s.force_permanent_on_battlefield(0, "Duskwatch Recruiter");
+    let card = card_of(&s, recruiter);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    settle(&mut s);
+    assert_eq!(s.game().state[card].name, "Krallenhorde Howler");
+    s.advance_to_active_step(0, StepKind::Main);
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    settle(&mut s);
+    assert_eq!(s.game().state[card].name, "Krallenhorde Howler");
+}
+
 fn castable_with_pool_for(
     s: &mut crate::support::game::Scenario,
     player: usize,
