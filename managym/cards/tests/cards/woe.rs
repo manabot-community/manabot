@@ -1828,3 +1828,69 @@ fn lagoon_breach_lets_the_attackers_owner_choose_top_or_bottom() {
         assert_eq!(end, Some(&now(&s, ogre_card)));
     }
 }
+
+/// Divided counters: each target gets at least one, and when a target
+/// becomes illegal the original division still stands for the others.
+#[test]
+fn stolen_goodies_divides_at_cast_and_keeps_the_division_for_the_legal_targets() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::counters,
+        play::choose_mode,
+    };
+
+    for lose_first in [false, true] {
+        let mut s = five_color_setup(&["Picnic Ruiner", "Gray Ogre"]);
+        let first = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let second = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let first_card = card_of(&s, first);
+        cast_adventure(&mut s, "Picnic Ruiner");
+        assert!(s.choose_target(Target::Permanent(first)));
+        assert!(s.choose_target(Target::Permanent(second)));
+        // Three counters over two targets: the first takes 1 or 2, never 0 or 3.
+        assert_eq!(s.action_space().actions.len(), 2);
+        choose_mode(&mut s, 1);
+        pay_rest(&mut s);
+        if lose_first {
+            move_card(&mut s, first_card, ZoneType::Graveyard);
+        }
+        settle(&mut s);
+        assert_eq!(counters(&s, second), 2);
+        if !lose_first {
+            assert_eq!(counters(&s, first), 1);
+        }
+    }
+}
+
+#[test]
+fn grove_s_bounty_divides_x_at_cast_and_keeps_the_division_for_the_legal_targets() {
+    use crate::support::{
+        game::{five_color_setup, move_card, move_to_hand},
+        inspect::counters,
+        play::{cast_profile, choose_mode, spend_colorless},
+    };
+    use managym::state::card::SpellProfile;
+
+    for lose_first in [false, true] {
+        let mut s = five_color_setup(&["Elusive Otter", "Gray Ogre"]);
+        let first = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let second = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let first_card = card_of(&s, first);
+        let card = move_to_hand(&mut s, "Elusive Otter");
+        cast_profile(&mut s, card, SpellProfile::Adventure);
+        choose_mode(&mut s, 3);
+        assert!(s.choose_target(Target::Permanent(first)));
+        assert!(s.choose_target(Target::Permanent(second)));
+        assert_eq!(s.action_space().actions.len(), 2, "1 or 2 for the first");
+        choose_mode(&mut s, 1);
+        spend_colorless(&mut s);
+        if lose_first {
+            move_card(&mut s, first_card, ZoneType::Graveyard);
+        }
+        settle(&mut s);
+        assert_eq!(counters(&s, second), 2);
+        if !lose_first {
+            assert_eq!(counters(&s, first), 1);
+        }
+    }
+}
