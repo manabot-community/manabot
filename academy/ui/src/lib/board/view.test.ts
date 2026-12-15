@@ -2,9 +2,11 @@ import { readdirSync, readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 import { navigation } from '../../../tests/navigation';
+import { KAHEERA, PASS, companionFrame, takeCompanion } from '../../../tests/companion';
+import { cardRef } from '$lib/card-art';
 
 import type { CardState, ExperienceFrame, PermanentState } from '$lib/types';
-import { NO_RIBBON_OVERRIDES, fitRow, inspectableCards, footprint, handFan, handStrip, pileWidth, offerPlacements, possessive, ribbonIsOut, splitHalf, toggleRibbon, stackProvenance, stackAccessibleName, stackName, stackSubjectName, boardView, fieldItems, NO_VISIBLE_ZONE_CARDS, openZoneCards, unpilePlanned, type ZoneSelection, type PermanentItem, type PileShape, type BoardView } from './view';
+import { NO_RIBBON_OVERRIDES, fitRow, inspectableCards, footprint, handFan, handStrip, pileWidth, offerPlacements, possessive, ribbonIsOut, splitHalf, toggleRibbon, stackProvenance, stackAccessibleName, stackName, stackSubjectName, boardView, fieldItems, outsideCards, NO_VISIBLE_ZONE_CARDS, openZoneCards, unpilePlanned, type ZoneSelection, type PermanentItem, type PileShape, type BoardView } from './view';
 import { decidesBy, shortName } from '$lib/opponent-name';
 import { counterTerms, inspected, offeredCards, permissionTerms, stackInspection, type InspectBoard, type InspectSelection } from './inspect';
 import { subjectNamer } from './recent';
@@ -766,7 +768,7 @@ describe('the spell being cast', () => {
       cards: new Map([...inspectableCards([agent, opponent]), ...agent.hand, ...openHand].map(card => [card.id, card])),
       historyScope: 'replay:game:viewer:0|recorded',
       history: [],
-      offered: offeredCards(boardView(frame, PLAYERS).tray, []),
+      offered: offeredCards(outsideCards(boardView(frame, PLAYERS), true), []),
       ...shown,
     };
   }
@@ -1206,5 +1208,74 @@ describe('hand ribbon overrides', () => {
   it('an offer on a hand card holds the hand out whatever was asked', () => {
     const tucked = toggleRibbon(NO_RIBBON_OVERRIDES, 'you', 'a', true);
     expect(ribbonIsOut(tucked, 'you', 'a', { position: true, offered: true })).toBe(true);
+  });
+});
+
+describe('a declared companion', () => {
+  const kaheera = (frame: ExperienceFrame) => boardView(frame, PLAYERS);
+
+  it('draws the outside card beside its player, both seats, and nothing for a player with none', () => {
+    const view = kaheera(companionFrame({ opponentDeclared: true }));
+    expect(view.you.companion).toMatchObject({ name: KAHEERA, available: true, offers: [], candidate: { candidate_id: 9042 } });
+    expect(view.opponent.companion).toMatchObject({ name: KAHEERA, candidate: { candidate_id: 9052 } });
+    expect(kaheera(companionFrame()).opponent.companion).toBeNull();
+  });
+
+  it('puts taking it on the copy the offer names, not in the tray', () => {
+    const take = takeCompanion(2, 9043);
+    const view = kaheera(companionFrame({ offers: [PASS, take] }));
+    expect(view.you.companion?.candidate?.candidate_id).toBe(9043);
+    expect(view.you.companion?.offers.map(placed => [placed.offer.id, placed.number, placed.anchor])).toEqual([[2, 2, { kind: 'companion', id: 9043 }]]);
+    expect(view.tray).toEqual([]);
+    expect(offerPlacements(view).get(2)).toBe(1);
+  });
+
+  it('leaves other choices of the card where they were: a wish in the tray, the payment on the button', () => {
+    const wish = companionFrame({ offers: [
+      { ...takeCompanion(1, 9042), verb: 'choose', action_type: 'SELECT_CARD', label: `Select ${KAHEERA}` },
+      { ...takeCompanion(2, 9044), verb: 'choose', action_type: 'SELECT_CARD', label: 'Select Plains' },
+    ] });
+    wish.action_space = 'LOOK_AND_SELECT';
+    const chosen = kaheera(wish);
+    expect(chosen.tray.map(item => [item.name, item.candidate?.candidate_id])).toEqual([[KAHEERA, 9042], ['Plains', 9044]]);
+    expect(chosen.you.companion).toMatchObject({ candidate: { candidate_id: 9042 }, offers: [] });
+    const paying = kaheera(companionFrame({ offers: [{ ...takeCompanion(1, 9042), verb: 'pay', action_type: 'PAY_COST', label: 'Pay {3}' }] }));
+    expect(paying.buttons.map(placed => placed.offer.id)).toEqual([1]);
+    expect(paying.you.companion?.offers).toEqual([]);
+  });
+
+  it('once it has left, keeps the declaration and never draws a remaining copy as the companion', () => {
+    const view = kaheera(companionFrame({ available: false, offers: [PASS, takeCompanion(2, 9043)] }));
+    expect(view.you.companion).toEqual({ name: KAHEERA, available: false, candidate: null, offers: [] });
+    // An offer naming another copy is not the companion's: it stays in the tray.
+    expect(view.tray.map(item => item.candidate?.candidate_id)).toEqual([9043]);
+  });
+
+  it('draws the declaration alone when the frame shows no outside card, and nothing when the name is unknown', () => {
+    const frame = companionFrame();
+    frame.projection.agent.sideboard = [];
+    expect(kaheera(frame).you.companion).toEqual({ name: KAHEERA, available: true, candidate: null, offers: [] });
+    frame.projection.definition_names = {};
+    expect(kaheera(frame).you.companion).toBeNull();
+  });
+
+  it('resolves the plate card and a tray candidate to the same printed card', () => {
+    const [candidate] = companionFrame().projection.agent.sideboard!;
+    expect(cardRef(candidate.name, candidate)).toEqual({ of: 'card', target: KAHEERA });
+  });
+
+  it('inspects both seats\' companions while drawn, once each beside a tray offering the same card, and not once taken', () => {
+    const frame = companionFrame({ opponentDeclared: true });
+    const scope = `${frame.match_id}:${frame.projection.agent.player_index}`;
+    const pins: InspectSelection[] = [{ kind: 'offered', id: 9042, scope }, { kind: 'offered', id: 9052, scope }];
+    const board = (shown: ExperienceFrame, tray: boolean) =>
+      ({ scope, stack: [], permanents: new Map(), cards: new Map(), historyScope: '', history: [],
+        offered: offeredCards(outsideCards(kaheera(shown), tray), []) }) satisfies InspectBoard;
+    expect(pins.map(pin => inspected(pin, board(frame, false))?.name)).toEqual([KAHEERA, KAHEERA]);
+    expect(inspected(pins[0], board(frame, false))).toMatchObject({ text: expect.stringMatching(/^Companion/), artRef: { of: 'card', target: KAHEERA } });
+    const wish = companionFrame({ offers: [{ ...takeCompanion(1, 9042), verb: 'choose', action_type: 'SELECT_CARD' }] });
+    expect(board(wish, true).offered.filter(card => card.id === 9042)).toHaveLength(1);
+    expect(inspected(pins[0], board(companionFrame({ available: false }), false))).toBeNull();
+    expect(inspected(pins[0], { ...board(frame, false), scope: 'other' })).toBeNull();
   });
 });

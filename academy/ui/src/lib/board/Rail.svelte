@@ -207,6 +207,7 @@
     const anchor = placed.anchor;
     if (anchor.kind === 'player') return 'player';
     if (anchor.kind === 'tray') return 'tray';
+    if (anchor.kind === 'companion') return 'companion';
     return '';
   }
 

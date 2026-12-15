@@ -62,13 +62,17 @@
 <script lang="ts">
   /**
    * A player's plate: who they are, life, zones and floating mana. The plate
-   * is the player as a target, so offers on the player outline it.
+   * is the player as a target, so offers on the player outline it. A declared
+   * companion is a line beside it, with its card while it is outside the game.
    */
   import { floatingTotal, manaText, pooledManaTerms, spendPhrase, spendingText } from '$lib/mana';
   import { poolSymbols } from './payment';
   import Pips from './Pips.svelte';
+  import BoardCard from './BoardCard.svelte';
+  import ManaText from './ManaText.svelte';
+  import { offerText } from './prompt';
   import type { CardState } from '$lib/types';
-  import { zoneCards, type ListedZone, type PlacedOffer } from './view';
+  import { zoneCards, type CompanionItem, type ListedZone, type PlacedOffer } from './view';
 
   interface Props {
     player: PlayerState;
@@ -96,9 +100,13 @@
     onzone: (zone: ListedZone, element: HTMLElement) => void;
     ondeck?: () => void;
     deckOpen?: boolean;
+    /** The companion this player declared, and its card while it is outside the game. */
+    companion?: CompanionItem | null;
+    oncompanion?: (element: HTMLElement) => void;
+    oncompanionpreview?: (element: HTMLElement | null) => void;
   }
 
-  let { drop = false, player, name, definitionNames, caption, offers, live, damage = 0, stopLifeDelta = 0, choosing = false, handToggle = null, pointed = false, compact = false, side, onactivate, onzone, ondeck, deckOpen = false }: Props = $props();
+  let { drop = false, player, name, definitionNames, caption, offers, live, damage = 0, stopLifeDelta = 0, choosing = false, handToggle = null, pointed = false, compact = false, side, onactivate, onzone, ondeck, deckOpen = false, companion = null, oncompanion, oncompanionpreview }: Props = $props();
 
   // The hand's cards are on the board's edge ribbon; the plate counts them.
   type ZoneRow = { count: number | undefined } & (
@@ -113,9 +121,9 @@
   ]);
   const knownHand = $derived(Object.entries(side === 'opponent' ? player.known_hand ?? {} : {}).flatMap(([id, count]) =>
     definitionNames?.[id] && count > 0 ? [`${count} × ${definitionNames[id]}`] : []));
-  const companion = $derived(player.companion?.available
-    ? definitionNames?.[player.companion.definition_id]
-    : undefined);
+  const declared = $derived(companion && (companion.available ? `Companion · ${companion.name}` : `Declared companion: ${companion.name}`));
+  const taking = $derived(companion?.offers[0] ?? null);
+  const companionId = $props.id();
   const total = $derived(floatingTotal(player));
   const pool = $derived(total.some(Boolean) ? manaText(total) : null);
   // Mana that is not plain (restricted, with an effect when spent, or lasting
@@ -129,7 +137,7 @@
   const hasPlain = $derived(plain.some(Boolean));
   const counters = $derived(Object.entries(player.counters ?? {}).map(([kind, count]) => `${count} ${kind}`).join(', '));
   const statuses = $derived(playerEffectStatuses(player));
-  const label = $derived([name, `${player.life} life`, companion ? `Companion: ${companion}` : '', player.hexproof ? 'hexproof' : '', player.speed ? `speed ${player.speed}` : '', counters, ...statuses]
+  const label = $derived([name, `${player.life} life`, declared ?? '', player.hexproof ? 'hexproof' : '', player.speed ? `speed ${player.speed}` : '', counters, ...statuses]
     .filter(Boolean).join(', ') + (offers.length ? ` — ${offers.map(placed => `${placed.offer.label} (${placed.number})`).join('; ')}` : ''));
 </script>
 
@@ -148,7 +156,6 @@
   >
     <span class="type-title text-display block truncate">{name}</span>
     {#if caption}<span class="type-caption caption text-ink-2">{caption}</span>{/if}
-    {#if companion}<span class="type-caption">Companion · {companion}</span>{/if}
     {#if choosing}<span class="type-label choosing" data-testid="plate-choosing">Choosing…</span>{/if}
     <span class="life"><span class="numeral">{player.life}</span><span class="type-caption text-ink-2">life</span>
       {#if damage}{#key damage}<span class="dealt" data-testid="player-damage">−{damage}<span class="sr-only"> since your last move</span></span>{/key}{:else if stopLifeDelta !== 0}{#key stopLifeDelta}<span class="dealt" class:gain={stopLifeDelta > 0} data-testid="stop-delta" data-delta-kind={stopLifeDelta > 0 ? 'gain' : 'damage'}>{stopLifeDelta > 0 ? `+${stopLifeDelta}` : `−${Math.abs(stopLifeDelta)}`}</span>{/key}{/if}</span>
@@ -157,6 +164,20 @@
     {#if counters}<span class="type-caption">{counters}</span>{/if}
     {#each statuses as status (status)}<span class="type-caption effect-status">{status}</span>{/each}
   </button>
+  {#if companion}
+    <div class="companion" data-testid="plate-companion">
+      {#if companion.candidate}
+        <BoardCard id={companionId} name={companion.name} width={compact ? 28 : 44} shape="field" bar="none" offered={companion.candidate} offers={companion.offers} {live} travel={false}
+          onactivate={oncompanion} onpreview={oncompanionpreview} />
+        <label for={companionId} class="type-caption companion-line">
+          {#if taking}{#if live}<kbd>{taking.number}</kbd>{' '}{/if}<ManaText text={offerText(taking.offer)} size={12} />{:else}{declared}{/if}
+        </label>
+      {:else}
+        <span class="type-caption companion-line" class:history={!companion.available}
+          data-testid={companion.available ? undefined : 'plate-companion-history'}>{declared}</span>
+      {/if}
+    </div>
+  {/if}
   <ul class="zones">
     {#each zones as zone (zone.key)}
       {@const zoneLabel = zone.count == null ? zone.key : `${zone.key}: ${zone.count}`}
@@ -247,4 +268,8 @@
   /* A compact plate has no line to spare for an empty pool. */
   .plate.compact .pool.empty { display: none; }
   .pool-class.own-line { display: block; }
+  .companion { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .companion-line { min-width: 0; overflow-wrap: anywhere; }
+  label.companion-line { cursor: pointer; }
+  .companion-line.history { color: var(--text-secondary); }
 </style>
