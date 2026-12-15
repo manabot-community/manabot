@@ -43,4 +43,5 @@ cohorts! {
     crucible_setup => "crucible_setup.rs",
     crucible_selection => "crucible_selection.rs",
     cube_lands => "cube_lands.rs",
+    crucible_layers => "crucible_layers.rs",
 }
