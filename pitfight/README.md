@@ -7,7 +7,7 @@ Standalone WebAssembly and TypeScript bindings for 1v1 Pitfight (`managym::pitfi
 
 ## Quick start
 
-Install the archive in a TypeScript/Vite/Node project:
+Download and unzip the **pitfight-wasm-package** artifact from the Pitfight WASM workflow run. Verify the [checksum](#obtaining-and-verifying-the-archive) before installing in a TypeScript project.
 
 ```bash
 npm install ./managym-pitfight-wasm-0.4.0.tgz
@@ -17,10 +17,13 @@ Or unpack it directly for static HTTP hosting (no bundler or Rust required):
 
 ```bash
 tar -xzf managym-pitfight-wasm-0.4.0.tgz
-# Serve package/ over HTTP and open /example/index.html
+# Open http://127.0.0.1:8000/example/index.html and choose an offer.
+uv run --no-project python -m http.server 8000 --bind 127.0.0.1 --directory package
 ```
 
-Start a deterministic Round 1 (`stage: 3`) Fight from Pitfight card instances (`instanceId` + Scryfall printing `scryfallId`), read per-viewer state, apply a bound command, inspect terminal carryover, verify replay, and free WASM memory:
+The demo lets you inspect both hands. Use it only for trusted local play. See [online play](#trusted-local--puppet-demo-vs-competitive-online-multiplayer) before connecting players.
+
+In a browser, start a deterministic Round 1 (`stage: 3`) Fight from Pitfight card instances (`instanceId` + Scryfall printing `scryfallId`), read per-viewer state, apply bound commands, inspect terminal carryover, verify replay, and free WASM memory:
 
 ```ts
 import {
@@ -91,24 +94,27 @@ try {
   );
 
   // 4. Inspect legal offers for the current chooser and apply one bound command
-  const chooser = match.currentChooser()!;
-  const view = match.viewerState(chooser);
-  const decision = view.decision!;
-  const offer = decision.offers[0];
+  for (let step = 0; step < 512 && !match.isGameOver(); step++) {
+    const chooser = match.currentChooser()!;
+    const view = match.viewerState(chooser);
+    const decision = view.decision!;
+    // In a UI, use the clicked offer and the decision that rendered it.
+    const offer = decision.offers[0];
 
-  const { receipt } = match.applyCommand(chooser, {
-    commandId: `cmd-${decision.revision}`,
-    expectedRevision: decision.revision,
-    offerId: offer.id,
-    objectPreconditions: decision.objectCandidates.filter(
-      (c) => c.offerId === offer.id,
-    ),
-  });
-  console.log(
-    `applied offer ${offer.id} (${offer.label}): rev ${receipt.beforeRevision} -> ${receipt.afterRevision}`,
-  );
+    const { receipt } = match.applyCommand(chooser, {
+      commandId: `cmd-${decision.revision}`,
+      expectedRevision: decision.revision,
+      offerId: offer.id,
+      objectPreconditions: decision.objectCandidates.filter(
+        (c) => c.offerId === offer.id,
+      ),
+    });
+    console.log(
+      `applied offer ${offer.id} (${offer.label}): rev ${receipt.beforeRevision} -> ${receipt.afterRevision}`,
+    );
+  }
 
-  // 5. After reaching terminal state (match.isGameOver() === true), read carryover & replay
+  // 5. A host decision limit does not count as a draw.
   if (match.isGameOver()) {
     const result = match.result()!;
     console.log(result);
@@ -133,12 +139,12 @@ seat 1: life=10 chooser=0 hasDecision=false
 applied offer 0 (PriorityCastSpell): rev 1 -> 2
 ```
 
-When the Round 1 builds above are played to completion under the reference policy (`seed: 7n`), `match.result()` returns:
+When the Round 1 builds above are played to completion by always choosing the first offer (`seed: 7n`), `match.result()` returns:
 
 ```json
 {
-  "outcome": { "kind": "winner", "seat": 0 },
-  "lossReasons": [null, "life_total"],
+  "outcome": { "kind": "winner", "seat": 1 },
+  "lossReasons": ["life_total", null],
   "survivingTreasures": [1, 0],
   "revealedUpgrades": [[], []],
   "finalPoison": [0, 0]
@@ -194,7 +200,7 @@ const entry = resolvePitfightCard("09fd2d9c-1793-4beb-a3fb-7a869f660cd4");
 const pool = listPitfightPool(); // 250 entries: { oracleId, name, faces }
 ```
 
-If a newly released reprint printing UUID is not yet in the bundled table, pass an optional `printingMap` (`Record<string, string>` mapping lowercase `scryfallId` -> `oracleId`) to `PitfightMatch.create`, `PitfightMatch.fromReplayJson`, or `resolvePitfightCard`. The resolver checks `printingMap` first and then the bundled table, and still requires the resolved `oracleId` to belong to the pinned Crucible pool, base Upgrades, or basic lands.
+If a newly released reprint printing UUID is not yet in the bundled table, pass an optional `printingMap` (`Record<string, string>` mapping lowercase `scryfallId` -> `oracleId`) to `PitfightMatch.create`, `PitfightMatch.fromReplayJson`, or `resolvePitfightCard`. Only the trusted host should supply this map because it can override bundled entries. The resolver checks `printingMap` first and then the bundled table, and still requires the resolved `oracleId` to belong to the pinned Crucible pool, base Upgrades, or basic lands.
 
 ### Basics and Upgrades
 
@@ -250,7 +256,7 @@ Each entry is `{ instanceId, scryfallId, seat, section, index }`, where `scryfal
 - **Competitive online multiplayer (`pitfightmtg.com`):** Run the exact same `managym-pitfight-wasm` package inside a trusted host (Node.js server or edge Worker):
   1. Host creates `PitfightMatch` with both players' submitted builds and a server-owned `seed`.
   2. Host sends **only** `match.viewerState(0)` to seat 0's browser and **only** `match.viewerState(1)` to seat 1's browser.
-  3. When seat `s` submits a command, the host calls `match.applyCommand(s, command)` — never trusting the client's claimed seat or revision.
+  3. When seat `s` submits a command, the host calls `match.applyCommand(s, command)` — deriving the seat from the authenticated session and passing the original revision and ordered object preconditions unchanged.
   4. On success, the host sends fresh `match.viewerState(0)` and `match.viewerState(1)` payloads to their respective browsers (and `match.result()` once `match.isGameOver()` is `true`).
   5. **Never transmit** the opposing build, match `seed`, `stateDigest()`, `exportReplayJson()`, or unrevealed Upgrade targets to opposing browsers.
 
@@ -261,7 +267,7 @@ Set a host decision limit (for example, 512 decisions) and keep it distinct from
 ## Deterministic seeds, replays, and cleanup
 
 - **Exact 64-bit seeds:** `seed` accepts `bigint`, `number`, or base-10 unsigned integer `string` in `[0, 2^64 - 1]`. Passing a JS `number` outside `[0, Number.MAX_SAFE_INTEGER]` (or negative / `NaN` / fractional) fails closed with `invalid_seed`. Use `bigint` (e.g. `9007199254740993n`) or `string` for seeds above `2^53 - 1`. All randomness comes strictly from this seed; no ambient RNG is used.
-- **Interchangeable replays:** `match.exportReplayJson()` emits a standard `managym-snapshot-v1` JSON string identical to native `managym` (host-only; contains both private builds and the seed). Pass the raw string directly to `PitfightMatch.fromReplayJson(replayJson, builds, printingMap?)` — do **not** run it through JS `JSON.parse` / `JSON.stringify`, which silently rounds 64-bit seeds above `2^53 - 1`. `fromReplayJson` verifies that `builds` match the replay's `format` start exactly and re-attaches `instanceId` / `scryfallId` labels so `visibleInstances` and `revealedUpgrades` match the live game.
+- **Interchangeable replays:** `match.exportReplayJson()` emits a standard `managym-snapshot-v1` JSON string identical to native `managym` (host-only; contains both private builds and the seed). Pass the raw string directly to `PitfightMatch.fromReplayJson(replayJson, builds, printingMap?)` — do **not** run it through JS `JSON.parse` / `JSON.stringify`, which silently rounds 64-bit seeds above `2^53 - 1`. `fromReplayJson` checks the resolved engine builds against the replay start. Keep the original builds alongside the replay because the snapshot cannot authenticate instance labels or distinguish equivalent reprints. The loader re-attaches `instanceId` / `scryfallId` labels so `visibleInstances` and `revealedUpgrades` match the live game.
 - **Deterministic cleanup:** `PitfightMatch` owns WASM linear memory. Call `match.dispose()` when finished (idempotent), or use `using match = PitfightMatch.create(...)` via `[Symbol.dispose]()`. Calling any method on a disposed match throws `PitfightError` (`code: "disposed"`).
 
 ## API reference
@@ -359,17 +365,21 @@ When hosting the unpacked files or bundled `.wasm` behind a CDN or static web se
 Prerequisites: Rust toolchain with `wasm32-unknown-unknown` target (`rustup target add wasm32-unknown-unknown`), `wasm-bindgen-cli` (`0.2.130`), and Node.js 24.2+ with npm. The lockfile pins TypeScript and Binaryen.
 
 ```bash
-git checkout <release-tag>
+# Set RELEASE_TAG to a tag containing pitfight/ in a clean checkout.
+git checkout --detach "${RELEASE_TAG:?set RELEASE_TAG}"
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --locked --version 0.2.130
 npm ci --prefix pitfight
 
 # Run Rust unit tests for the binding and printing map
-cargo test --manifest-path pitfight/Cargo.toml
+cargo test --locked --manifest-path pitfight/Cargo.toml --lib
 
 # Build dist/managym-pitfight-wasm-0.4.0.tgz (prints SHA-256, raw/gzip/brotli sizes, and manifest)
 node pitfight/scripts/build.mjs
 
 # Verify the exact unpacked archive outside the repo in headless Chromium and Node
-node pitfight/tests/browser_test.mjs --archive pitfight/dist/managym-pitfight-wasm-0.4.0.tgz
+pitfight/node_modules/.bin/playwright-core install --with-deps chromium --only-shell
+node pitfight/tests/browser_test.mjs --archive pitfight/dist/managym-pitfight-wasm-*.tgz
 ```
 
 ## Licence
