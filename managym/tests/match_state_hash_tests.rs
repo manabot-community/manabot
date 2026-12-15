@@ -683,3 +683,37 @@ fn trigger_occurrence_preserves_pending_and_stacked_key_order() {
         r#"{"triggering_amount":3,"triggering_modes":2,"id":5,"controller":1,"source_lki":null,"ability_index":2,"targets":[],"target_req_indices":[],"context":null,"chosen_modes":[9],"inline_effects":null}"#
     );
 }
+
+#[test]
+fn token_copy_hash_distinguishes_two_identical_faces_from_one() {
+    use managym::flow::zones::TransformCause;
+    use managym::state::game_object::{CopiableValues, Object, TransformingFaces};
+    let player = PlayerId(0);
+    let pack = default_content_pack();
+    let mut game = make_game(7078);
+    let token = game.create_token("token.zombie", player).unwrap();
+    let object = game.permanent_object(token).unwrap();
+    let id = game.state[object].id;
+    let donor = pack.instantiate("Stitched Assistant", player, id).unwrap();
+    let mut source = pack.instantiate("Clone", player, id).unwrap();
+    source.become_copy_of(&donor, &[]);
+    // Change only the face pair a Delver copy would supply in place of Clone.
+    let mut values = CopiableValues {
+        definition_id: Some(source.definition_id),
+        definition: pack.object_row(&source),
+        copy: source.copy().cloned(),
+        faces: None,
+        copy_overrides_faces: false,
+    };
+    game.state[object] = Object::token_with_copiable_values(id, player, &values, &[]);
+    assert!(!game.can_transform(token, TransformCause::Instruction));
+    let single = game.state.deterministic_hash();
+    values.faces = Some(TransformingFaces::both(
+        (source.definition_id, source.copiable_definition()),
+        false,
+    ));
+    values.copy_overrides_faces = true;
+    game.state[object] = Object::token_with_copiable_values(id, player, &values, &[]);
+    assert!(game.can_transform(token, TransformCause::Instruction));
+    assert_ne!(single, game.state.deterministic_hash());
+}
