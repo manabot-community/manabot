@@ -166,6 +166,29 @@
     "text_box": "Each player can't cast more than one noncreature spell each turn."
   },
   {
+    "key": "eld.edgewall_innkeeper",
+    "scryfall_id": "7c5d0560-f9e6-4c70-8cce-cae61e4e74bc",
+    "name": "Edgewall Innkeeper",
+    "mana_cost": "{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Peasant"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"has_adventure": true, "card_type": "Creature"}
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Whenever you cast a creature spell that has an Adventure, draw a card. (It doesn't need to have gone on the adventure first.)"
+  },
+  {
     "key": "eld.embercleave",
     "scryfall_id": "aaae15dd-11b6-4421-99e9-365c7fe4a5d6",
     "name": "Embercleave",

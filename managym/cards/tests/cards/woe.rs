@@ -806,3 +806,74 @@ fn crucible_werefox_departing_before_its_trigger_leaves_the_target_in_play() {
     settle(&mut s);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
 }
+
+#[test]
+fn beluna_discounts_only_permanent_spells_that_have_an_adventure() {
+    use crate::support::{
+        game::{move_to_hand, response_priority_setup},
+        play::cast_profiles,
+    };
+    use managym::state::card::SpellProfile;
+
+    // One Mountain plus one floating mana: two mana in total.
+    let offered = |beluna: bool, name: &str| {
+        let mut s = response_priority_setup(&["Beluna Grandsquall", name]);
+        if beluna {
+            s.force_permanent_on_battlefield(0, "Beluna Grandsquall");
+        }
+        s.set_player_mana_pool(0, "R");
+        let card = move_to_hand(&mut s, name);
+        cast_profiles(&mut s, card)
+    };
+    assert!(!offered(false, "Bonecrusher Giant").contains(&SpellProfile::Front));
+    let discounted = offered(true, "Bonecrusher Giant");
+    assert!(discounted.contains(&SpellProfile::Front));
+    assert!(discounted.contains(&SpellProfile::Adventure), "Stomp costs {{1}}{{R}} regardless");
+    assert!(!offered(true, "Gray Ogre").contains(&SpellProfile::Front), "no Adventure, no discount");
+}
+
+#[test]
+fn seek_thrills_returns_only_adventurer_cards_from_the_milled_seven() {
+    use crate::support::{
+        game::{move_to_hand, pin_top, response_priority_setup},
+        inspect::zone_of,
+        play::cast_profile,
+    };
+    use managym::state::card::SpellProfile;
+
+    let mut s =
+        response_priority_setup(&["Beluna Grandsquall", "Bonecrusher Giant", "Gray Ogre"]);
+    s.set_player_mana_pool(0, "2GURR");
+    let milled = pin_top(
+        &mut s,
+        &["Bonecrusher Giant", "Gray Ogre", "Island", "Island", "Island", "Island", "Island"],
+    );
+    let beluna = move_to_hand(&mut s, "Beluna Grandsquall");
+    cast_profile(&mut s, beluna, SpellProfile::Adventure);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, milled[0]), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, milled[1]), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn edgewall_inn_returns_an_adventurer_card_but_not_other_cards() {
+    use crate::support::{
+        game::{five_color_setup, move_card, move_from_library},
+        inspect::{offered_targets, zone_of},
+        play::activate,
+    };
+
+    let mut s = five_color_setup(&["Edgewall Inn", "Bonecrusher Giant", "Gray Ogre"]);
+    let inn = s.force_permanent_on_battlefield(0, "Edgewall Inn");
+    let giant = move_from_library(&mut s, 0, "Bonecrusher Giant", ZoneType::Graveyard);
+    let bears = move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+    activate(&mut s, inn, 1);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    let offered = offered_targets(&s);
+    assert!(offered.contains(&Target::GraveyardCard(giant)));
+    assert!(!offered.contains(&Target::GraveyardCard(bears)));
+    assert!(s.choose_target(Target::GraveyardCard(giant)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Hand));
+    let _ = move_card;
+}

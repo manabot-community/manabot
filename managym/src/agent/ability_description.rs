@@ -1837,6 +1837,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         min_colors,
         has_mana_symbol,
         has_x_in_mana_cost,
+        has_adventure,
         no_abilities,
         play_keyword,
         cast_with,
@@ -2036,6 +2037,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     }
     if *has_x_in_mana_cost {
         terms.push("with {X} in its mana cost".into());
+    }
+    if *has_adventure {
+        terms.push("that has an Adventure".into());
     }
     if let Some(color) = has_mana_symbol {
         terms.push(format!(

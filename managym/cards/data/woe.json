@@ -29,6 +29,96 @@
     "text_box": "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nTarget creature gets +2/+2 until end of turn. If this spell was bargained, that creature also gains flying and lifelink until end of turn."
   },
   {
+    "key": "woe.beluna_grandsquall",
+    "scryfall_id": "3f5acc0d-33a6-476f-95ca-a1ad788334dd",
+    "name": "Beluna Grandsquall",
+    "mana_cost": "{U}{R}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Giant", "Noble"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["trample"],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": {
+          "subject": "Spells",
+          "predicate": {
+            "has_adventure": true,
+            "card_types_any": [
+              "Artifact",
+              "Battle",
+              "Creature",
+              "Enchantment",
+              "Land",
+              "Planeswalker"
+            ]
+          },
+          "origin": "Any"
+        },
+        "change": {"Reduce": {"amount": {"Generic": 1}}}
+      }
+    ],
+    "inset": {
+      "Adventure": {
+        "name": "Seek Thrills",
+        "mana_cost": "{2}{U}{R}{G}",
+        "types": ["Instant"],
+        "subtypes": ["Adventure"],
+        "spell_effects": [
+          {"effect": "MillCards", "count": 7},
+          {
+            "effect": "SelectCards",
+            "from": "CardsThisWay",
+            "predicate": {"has_adventure": true},
+            "min": 99,
+            "max": 7,
+            "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+          }
+        ],
+        "text_box": "Mill seven cards. Then put all cards that have an Adventure from among the milled cards into your hand."
+      }
+    },
+    "text_box": "Trample\nPermanent spells you cast that have an Adventure cost {1} less to cast."
+  },
+  {
+    "key": "woe.edgewall_inn",
+    "scryfall_id": "ec435e54-628a-43bd-8804-cbc37e375bce",
+    "name": "Edgewall Inn",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddOneColorManaValue", "amount": 1, "chosen_color": true}]
+      },
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{3}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "has_adventure": true},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersTapped", "on": "This"},
+      {"replace": "AsEntersChoose", "kind": "Color"}
+    ],
+    "text_box": "This land enters tapped.\nAs this land enters, choose a color.\n{T}: Add one mana of the chosen color.\n{3}, {T}, Sacrifice this land: Return target card that has an Adventure from your graveyard to your hand."
+  },
+  {
     "key": "woe.mocking_sprite",
     "scryfall_id": "e595014d-4ff4-4561-b7f2-a9bd56300b01",
     "name": "Mocking Sprite",

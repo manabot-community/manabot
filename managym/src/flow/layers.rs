@@ -5427,6 +5427,14 @@ impl DerivedStatus<'_> {
         }
     }
 
+    fn has_adventure(&self) -> bool {
+        match self {
+            Self::Entering { entry, .. } => entry.record.has_adventure(),
+            Self::Live { game, object, .. } => game.copiable_printed(*object).has_adventure(),
+            Self::Departed { facts, .. } => facts.has_adventure,
+        }
+    }
+
     fn mana_cost(&self) -> Option<&ManaCost> {
         match self {
             Self::Entering { entry, .. } => entry.record.mana_cost.as_ref(),
@@ -5640,6 +5648,7 @@ impl CharacteristicView<'_> {
                 && (p.colors_any.is_empty() || p.colors_any.iter().any(|c| self.colors.contains(c)))
                 && p.min_colors
                     .is_none_or(|min| self.colors.len() >= usize::from(min))
+                && (!p.has_adventure || self.derived.has_adventure())
                 && p.matches_mana_symbols(|| self.derived.mana_cost())
                 && p.min_power.is_none_or(|min| self.power >= min)
                 && p.min_toughness

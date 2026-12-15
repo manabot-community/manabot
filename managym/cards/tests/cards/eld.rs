@@ -1739,3 +1739,27 @@ fn crucible_thranduils_decree_counters_stomp_as_an_instant() {
     assert!(current_object(&s, giant).types.is_creature());
     s.assert_life(1, 20);
 }
+
+#[test]
+fn edgewall_innkeeper_draws_for_creature_spells_that_have_an_adventure_only() {
+    use crate::support::{
+        game::{move_to_hand, response_priority_setup},
+        play::cast_profile,
+    };
+    use managym::state::card::SpellProfile;
+
+    let hand_after = |name: &str, profile: SpellProfile| {
+        let mut s = response_priority_setup(&["Edgewall Innkeeper", name, "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Edgewall Innkeeper");
+        s.set_player_mana_pool(0, "2UURR");
+        let card = move_to_hand(&mut s, name);
+        let before = s.zone_size(0, ZoneType::Hand);
+        cast_profile(&mut s, card, profile);
+        settle(&mut s);
+        s.zone_size(0, ZoneType::Hand) as i32 - before as i32
+    };
+    // The cast card leaves the hand; only the creature spell draws.
+    assert_eq!(hand_after("Most Decrepit Old Bird", SpellProfile::Front), 0);
+    assert_eq!(hand_after("Most Decrepit Old Bird", SpellProfile::Adventure), -1);
+    assert_eq!(hand_after("Gray Ogre", SpellProfile::Front), -1);
+}

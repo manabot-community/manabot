@@ -5760,6 +5760,11 @@ impl PrintedCharacteristics {
         })
     }
 
+    /// This face carries an Adventure's alternative characteristics (CR 716.2).
+    pub fn has_adventure(&self) -> bool {
+        matches!(self.inset, Some(InsetSpell::Adventure(_)))
+    }
+
     pub fn has_abilities(&self) -> bool {
         let Self {
             loyalty: _,

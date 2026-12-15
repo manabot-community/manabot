@@ -1164,6 +1164,7 @@ fn observed_predicate_atoms(
         min_colors,
         has_mana_symbol,
         has_x_in_mana_cost,
+        has_adventure,
         no_abilities,
         play_keyword,
         cast_with,
@@ -1205,6 +1206,7 @@ fn observed_predicate_atoms(
         || min_colors.is_some()
         || has_mana_symbol.is_some()
         || *has_x_in_mana_cost
+        || *has_adventure
         || *no_abilities
         || play_keyword.is_some()
         || cast_with.is_some()
@@ -1242,6 +1244,7 @@ fn observed_predicate_atoms(
             && !from_battlefield_this_turn
             && !put_into_graveyard_this_turn
             && !warped
+            && !has_adventure
             && supertype.is_none()
             && min_power.is_none()
             && max_power.is_none()
