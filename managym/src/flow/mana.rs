@@ -4204,13 +4204,11 @@ impl Game {
             Effect::AddOneColorManaValue {
                 amount,
                 chosen_color,
-                creature_purposes,
                 restriction,
                 spend_effect,
             } => Some(crate::state::card::materialize_one_color_mana(
                 self.effect_value(amount, frame),
                 *chosen_color,
-                creature_purposes,
                 restriction.as_ref(),
                 spend_effect.as_ref(),
                 chosen,

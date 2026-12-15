@@ -3155,7 +3155,12 @@
           {
             "effect": "AddOneColorManaValue",
             "amount": 1,
-            "creature_purposes": ["CastSpell", "ActivateSource"]
+            "restriction": {
+              "Only": [
+                {"Spell": {"source_relation": "ChosenSubtype"}},
+                {"Activated": {"source": {"source_relation": "ChosenSubtype"}}}
+              ]
+            }
           }
         ]
       }

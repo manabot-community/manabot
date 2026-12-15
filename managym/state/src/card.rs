@@ -2207,46 +2207,16 @@ fn mana_ability_follows_cr_605_1a_not_what_the_payment_engine_runs() {
 pub fn materialize_one_color_mana(
     amount: i32,
     chosen_color: bool,
-    creature_purposes: &[crate::mana::CreatureManaPurpose],
     restriction: Option<&crate::mana::ManaRestriction>,
     spend_effect: Option<&crate::mana::SpendEffect>,
     chosen: Option<&crate::permanent::ValueChoice>,
 ) -> Effect {
-    use crate::{
-        mana::{ManaClass, ManaRestriction, SpendPredicate},
-        permanent::ValueChoice,
-    };
+    use crate::{mana::ManaClass, permanent::ValueChoice};
     let amount = amount.max(0) as usize;
     if amount == 0 {
         return Effect::add_mana(Mana::default());
     }
-    let chosen_type = (!creature_purposes.is_empty()).then(|| {
-        let mut purposes = BTreeSet::new();
-        if let Some(ValueChoice::CreatureType(t)) = chosen {
-            let creature_of_type = || CardPredicate {
-                card_type: Some(CardType::Creature),
-                ..CardPredicate::subtype(t)
-            };
-            for p in creature_purposes {
-                purposes.insert(match p {
-                    crate::mana::CreatureManaPurpose::Cast => {
-                        SpendPredicate::Spell(creature_of_type())
-                    }
-                    crate::mana::CreatureManaPurpose::Activate => {
-                        SpendPredicate::activated(creature_of_type())
-                    }
-                    crate::mana::CreatureManaPurpose::CastSpell => {
-                        SpendPredicate::Spell(CardPredicate::subtype(t))
-                    }
-                    crate::mana::CreatureManaPurpose::ActivateSource => {
-                        SpendPredicate::activated(CardPredicate::subtype(t))
-                    }
-                });
-            }
-        }
-        ManaRestriction::only_predicates(purposes)
-    });
-    let restriction = chosen_type.or_else(|| restriction.cloned());
+    let restriction = restriction.map(|r| r.bind_chosen_subtype(chosen));
     let output = |color: Color| {
         let mut amounts = [0; 6];
         amounts[color as usize] = amount.min(u8::MAX as usize) as u8;
@@ -2810,7 +2780,6 @@ impl ActivatedAbilityDefinition {
             Effect::AddOneColorManaValue {
                 amount: EffectValue::Fixed(amount),
                 chosen_color,
-                creature_purposes,
                 restriction,
                 spend_effect,
             },
@@ -2822,7 +2791,6 @@ impl ActivatedAbilityDefinition {
         let output = materialize_one_color_mana(
             *amount,
             *chosen_color,
-            creature_purposes,
             restriction.as_ref(),
             spend_effect.as_ref(),
             chosen,

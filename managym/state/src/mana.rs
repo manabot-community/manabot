@@ -9,7 +9,8 @@ use crate::{
     card::{CardType, CardTypes, Keyword, PrintedCharacteristics},
     game_object::ObjectKind,
     payment::{ManaOrigin, SpentMana},
-    predicate::CardPredicate,
+    permanent::ValueChoice,
+    predicate::{CardPredicate, SourceRelation},
     zone::ZoneType,
 };
 
@@ -178,26 +179,6 @@ impl ManaTypeSet {
 
 pub type Colors = BTreeSet<Color>;
 
-#[derive(
-    managym_state_derive::Authoring,
-    managym_state_derive::CatalogBin,
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    serde::Serialize,
-    crate::walk::Walk,
-)]
-pub enum CreatureManaPurpose {
-    Cast,
-    Activate,
-    /// "Cast a spell of the chosen type" (CR 106.6), creature or not.
-    CastSpell,
-    /// "Activate an ability of a source of the chosen type", creature or not.
-    ActivateSource,
-}
-
 /// One purpose mana may be spent on (CR 106.6), as a restriction names it.
 /// Subtypes are printed names from any vocabulary; none is privileged.
 #[derive(
@@ -230,6 +211,34 @@ pub enum SpendPredicate {
 }
 
 impl SpendPredicate {
+    pub(crate) fn predicate(&self) -> &CardPredicate {
+        match self {
+            Self::Spell(spell) => spell,
+            Self::Activated { source, .. } => source,
+        }
+    }
+
+    pub(crate) fn reads_chosen_subtype(&self) -> bool {
+        self.predicate().source_relation == Some(SourceRelation::ChosenSubtype)
+    }
+
+    fn bind_chosen_subtype(&self, chosen: Option<&ValueChoice>) -> Option<Self> {
+        if !self.reads_chosen_subtype() {
+            return Some(self.clone());
+        }
+        let bound = self.predicate().bind_chosen_subtype(chosen)?;
+        Some(match self {
+            Self::Spell(_) => Self::Spell(bound),
+            Self::Activated {
+                equip, permanent, ..
+            } => Self::Activated {
+                source: bound,
+                equip: *equip,
+                permanent: *permanent,
+            },
+        })
+    }
+
     pub fn activated(source: CardPredicate) -> Self {
         assert!(
             source.only_types_subtypes_and_colors(),
@@ -251,6 +260,10 @@ impl SpendPredicate {
     }
 
     pub fn matches(&self, context: &SpendingContext) -> bool {
+        // Pooled mana has no source choice to consult (CR 106.6).
+        if self.reads_chosen_subtype() {
+            return false;
+        }
         match (self, context) {
             (
                 Self::Spell(predicate),
@@ -407,6 +420,23 @@ pub enum ManaRestriction {
 }
 
 impl ManaRestriction {
+    pub(crate) fn reads_chosen_subtype(&self) -> bool {
+        self.predicates().any(SpendPredicate::reads_chosen_subtype)
+    }
+
+    /// CR 106.6, 607.2d. Without a choice only fixed purposes survive.
+    /// An empty Only still produces mana, usable for no purpose.
+    pub(crate) fn bind_chosen_subtype(&self, chosen: Option<&ValueChoice>) -> Self {
+        if !self.reads_chosen_subtype() {
+            return self.clone();
+        }
+        Self::only_predicates(
+            self.predicates()
+                .filter_map(|p| p.bind_chosen_subtype(chosen))
+                .collect(),
+        )
+    }
+
     /// Spend only on one of `predicates`.
     pub fn only_predicates(predicates: BTreeSet<SpendPredicate>) -> Self {
         Self::Only(SpendPredicates::new(predicates))
@@ -515,9 +545,8 @@ impl ManaRestriction {
         if !sources.is_empty() {
             parts.push(format!("abilities of {} sources", sources.join(" or ")));
         }
-        // The noun a restriction names, with its adjectives; `plural` is for
-        // permanents named without "sources" ("abilities of artifacts").
-        let subject = |predicate: &CardPredicate, plural: bool| {
+        let subject = |predicate: &CardPredicate, noun: &str| {
+            let chosen = predicate.source_relation == Some(SourceRelation::ChosenSubtype);
             let mut words = Vec::new();
             if predicate.none_of == CardPredicate::colorless().none_of {
                 words.push("colorless".to_string());
@@ -532,14 +561,22 @@ impl ManaRestriction {
                 .chain(&predicate.card_types_any)
                 .map(|kind| format!("{kind:?}").to_lowercase())
                 .collect();
-            if plural {
+            if noun.is_empty() {
                 kinds.iter_mut().for_each(|kind| kind.push('s'));
             }
             if !kinds.is_empty() {
                 words.push(kinds.join(" or "));
             }
-            if words.is_empty() {
+            if words.is_empty() && !chosen {
                 words.push("matching".into());
+            }
+            if !noun.is_empty() {
+                words.push(noun.into());
+            } else if words.is_empty() {
+                words.push("permanents".into());
+            }
+            if chosen {
+                words.push("of the chosen type".into());
             }
             words.join(" ")
         };
@@ -549,7 +586,7 @@ impl ManaRestriction {
                     "noncreature spells".into()
                 }
                 SpendPredicate::Spell(predicate) if predicate.sole_subtype().is_none() => {
-                    format!("{} spells", subject(predicate, false))
+                    subject(predicate, "spells")
                 }
                 SpendPredicate::Activated {
                     source,
@@ -561,14 +598,14 @@ impl ManaRestriction {
                     equip: true,
                     ..
                 } => {
-                    format!("equip abilities of {} sources", subject(source, false))
+                    format!("equip abilities of {}", subject(source, "sources"))
                 }
                 SpendPredicate::Activated {
                     source,
                     equip: false,
                     permanent: true,
                 } => {
-                    format!("abilities of {}", subject(source, true))
+                    format!("abilities of {}", subject(source, ""))
                 }
                 SpendPredicate::Activated {
                     source,
@@ -580,7 +617,7 @@ impl ManaRestriction {
                     equip: false,
                     ..
                 } if source.sole_subtype().is_none() => {
-                    format!("abilities of {} sources", subject(source, false))
+                    format!("abilities of {}", subject(source, "sources"))
                 }
                 _ => continue,
             };
@@ -2720,6 +2757,61 @@ mod tests {
         assert_eq!(choices[0].unit, ordinary);
         assert_eq!(choices[0].remaining.generic_requirement(), 0);
         assert_eq!(choices[0].remaining.any_mana, 1);
+    }
+
+    #[test]
+    fn chosen_subtype_spending_binds_each_purpose_and_preserves_fixed_alternatives() {
+        use crate::{permanent::ValueChoice, predicate::SourceRelation};
+
+        let elf = ValueChoice::CreatureType("Elf".into());
+        let cast = SpendingContext::cast(["Elf"], [CardType::Creature]);
+        let ability = SpendingContext::ability(["Elf"]);
+        for (base, description) in [
+            (CardPredicate::default(), "spells of the chosen type or abilities of sources of the chosen type"),
+            (CardPredicate::card_type(CardType::Creature), "creature spells of the chosen type or abilities of creature sources of the chosen type"),
+        ] {
+            let chosen = base.clone().with_source(SourceRelation::ChosenSubtype);
+            let restriction = ManaRestriction::only_predicates([
+                SpendPredicate::Spell(chosen.clone()),
+                SpendPredicate::Activated { source: chosen, equip: false, permanent: false },
+            ].into());
+            assert_eq!(restriction.describe(), description);
+            assert!(!restriction.allows(&cast));
+            assert!(!restriction.allows(&ability));
+            let bound = CardPredicate { subtype: Some("Elf".into()), ..base };
+            assert_eq!(restriction.bind_chosen_subtype(Some(&elf)), ManaRestriction::only_predicates([
+                SpendPredicate::Spell(bound.clone()), SpendPredicate::activated(bound),
+            ].into()));
+            for missing in [None, Some(&ValueChoice::Number(1))] {
+                let empty = restriction.bind_chosen_subtype(missing);
+                assert_eq!(empty.describe(), "no eligible purpose");
+                assert!(!empty.allows(&cast));
+                assert!(!empty.allows(&ability));
+            }
+        }
+
+        let fixed = ManaRestriction::spell(["Angel"]);
+        let mixed = ManaRestriction::only_predicates(
+            [
+                SpendPredicate::Spell(CardPredicate::subtype("Angel")),
+                SpendPredicate::Spell(
+                    CardPredicate::default().with_source(SourceRelation::ChosenSubtype),
+                ),
+            ]
+            .into(),
+        );
+        assert_eq!(mixed.bind_chosen_subtype(None), fixed);
+        assert_eq!(
+            mixed.bind_chosen_subtype(Some(&elf)),
+            ManaRestriction::spell(["Angel", "Elf"])
+        );
+        let ManaRestriction::Only(original) = &fixed else {
+            unreachable!()
+        };
+        let ManaRestriction::Only(copy) = fixed.bind_chosen_subtype(Some(&elf)) else {
+            unreachable!()
+        };
+        assert!(std::sync::Arc::ptr_eq(&original.0, &copy.0));
     }
 
     #[test]

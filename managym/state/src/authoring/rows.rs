@@ -4,12 +4,12 @@ use std::any::Any;
 
 use super::{Authoring, AuthoringError, Fields, Json, Object, Path};
 use crate::{
-    ability::CastWindow,
+    ability::{CastWindow, Effect},
     card::{
         CardDefinition, EmblemDefinition, MeldResultDefinition, PrintedCharacteristics,
         StaticAbility, StaticContinuous, StaticScope, TokenDefinition,
     },
-    mana::{Mana, ManaRestriction, SpendPredicate},
+    mana::{Mana, ManaClass, ManaRestriction, SpendPredicate},
     walk::{Visitor, Walk},
 };
 
@@ -166,11 +166,30 @@ fn faces(face: &PrintedCharacteristics) -> Result<(), String> {
                             || classes.windows(2).any(|pair| pair[0].0 >= pair[1].0)
                     })
                     .then_some("mana classes are sorted, distinct and nonempty")
-            } else if let Some(SpendPredicate::Activated { source, .. }) =
-                node.downcast_ref::<SpendPredicate>()
+            } else if let Some(restriction) = node
+                .downcast_ref::<ManaClass>()
+                .and_then(|class| class.restriction.as_ref())
+                .or_else(|| match node.downcast_ref::<Effect>() {
+                    Some(Effect::AddManaCombination { restriction, .. }) => restriction.as_ref(),
+                    _ => None,
+                })
             {
-                (!source.only_types_subtypes_and_colors())
-                    .then_some("activation spending reads only card types and subtypes")
+                restriction
+                    .reads_chosen_subtype()
+                    .then_some("ChosenSubtype spending requires AddOneColorManaValue")
+            } else if let Some(purpose) = node.downcast_ref::<SpendPredicate>() {
+                if purpose.reads_chosen_subtype() && purpose.predicate().subtype.is_some() {
+                    Some("ChosenSubtype spending cannot specify subtype")
+                } else if let SpendPredicate::Activated { source, .. } = purpose {
+                    let mut source = source.clone();
+                    if purpose.reads_chosen_subtype() {
+                        source.source_relation = None;
+                    }
+                    (!source.only_types_subtypes_and_colors())
+                        .then_some("activation spending reads only card types, subtypes and colors")
+                } else {
+                    None
+                }
             } else if let Some(ManaRestriction::Only(purposes)) =
                 node.downcast_ref::<ManaRestriction>()
             {
