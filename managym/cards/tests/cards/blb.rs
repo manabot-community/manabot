@@ -1404,3 +1404,19 @@ fn thundertrap_trainer_offspring_needs_the_extra_four() {
         .iter()
         .any(|a| matches!(a, Action::PayCost { .. })));
 }
+
+/// The offspring cost is paid at most once: one extra token however much mana is left.
+#[test]
+fn thundertrap_trainer_offspring_is_paid_only_once() {
+    let mut s = five_color_unfunded_setup(&["Thundertrap Trainer"]);
+    s.set_player_mana_pool(0, "9U");
+    cast(&mut s, "Thundertrap Trainer");
+    command(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Thundertrap Trainer")
+            .len(),
+        2
+    );
+}

@@ -1738,3 +1738,23 @@ fn oust_puts_a_creature_second_from_the_top_and_its_controller_gains_life() {
     s.assert_life(1, 23);
     s.assert_life(0, 20);
 }
+
+/// An illegal target on resolution means Oust does not resolve: no one gains life.
+#[test]
+fn oust_with_an_illegal_target_gains_no_life() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Oust", "Gray Ogre", "Lightning Bolt"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "RW");
+    cast(&mut s, "Oust");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    s.assert_life(1, 20);
+}

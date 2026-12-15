@@ -440,4 +440,30 @@ mod chain_lightning {
         pay(&mut s);
         assert!(s.choose_target(Target::Player(PlayerId(0))));
     }
+
+    /// An illegal target on resolution means the spell does not resolve, so
+    /// no copy is offered.
+    #[test]
+    fn an_illegal_target_gets_no_copy_offer() {
+        let mut s = five_color_setup(&["Chain Lightning", "Gray Ogre", "Lightning Bolt"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.set_player_mana_pool(0, "RR");
+        let chain = move_to_hand(&mut s, "Chain Lightning");
+        cast_card(&mut s, chain);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        let bolt = move_to_hand(&mut s, "Lightning Bolt");
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        s.pass_priority();
+        s.pass_priority();
+        s.pass_priority();
+        s.pass_priority();
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+        assert!(!s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PayCost { .. })));
+        assert!(s.game().state.stack_objects.is_empty());
+    }
 }
