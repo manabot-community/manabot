@@ -965,6 +965,51 @@ fn goldspan_dragon_makes_treasures_pay_two_mana_of_one_color() {
     );
 }
 
+/// Goldspan Dragon: attacking makes a Treasure (CR 603.2), and with the Dragon
+/// out that Treasure is sacrificed for two mana of one color (CR 106.1), which
+/// pays Counterspell's {U}{U} so the spell resolves and counters Lightning Bolt.
+#[test]
+fn goldspan_dragon_attack_treasure_is_sacrificed_to_pay_for_a_resolving_spell() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{top_spell, zone_of},
+        play::{attack_with, cast_card, pay_rest, resolve_top},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::Target, zone::ZoneType},
+    };
+
+    let mut s = five_color_unfunded_setup(&["Goldspan Dragon", "Lightning Bolt", "Counterspell"]);
+    let dragon = s.force_permanent_on_battlefield(0, "Goldspan Dragon");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, dragon);
+    resolve_top(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Treasure Token").len(),
+        1,
+        "attacking made exactly one Treasure"
+    );
+
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+    pay_rest(&mut s);
+    let bolt_spell = top_spell(&s).object;
+
+    let counter = force_new_card_in_hand(&mut s, 0, "Counterspell");
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(bolt_spell)));
+    pay_rest(&mut s);
+    assert!(
+        s.battlefield_permanents_named(0, "Treasure Token").is_empty(),
+        "the Treasure was sacrificed for the {{U}}{{U}}"
+    );
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, bolt_spell), Some(ZoneType::Graveyard));
+}
+
 /// Goldspan Dragon ruling 2021-02-05: the becomes-the-target trigger resolves
 /// before the spell, even if that spell is then countered (CR 603.3b, 608.2b).
 #[test]

@@ -494,6 +494,32 @@ fn delney_doubles_entry_triggers_of_small_creatures_only() {
     s.assert_life(1, 17);
 }
 
+/// Delney's extra instance is a separate triggered ability (CR 603.2d, 603.3c):
+/// a modal creature chooses its modes for each instance independently, so one
+/// can gain life while the other scries, or both can gain life.
+#[test]
+fn delney_lets_each_modal_instance_choose_its_own_mode() {
+    use crate::support::{
+        game::enters_battlefield_with_triggers,
+        play::{choose_mode, pass_until, settle},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    for (second, life) in [(0, 23), (1, 26)] {
+        let mut s = five_color_setup(&["Delney, Streetwise Lookout", "Charming Prince"]);
+        s.force_permanent_on_battlefield(0, "Delney, Streetwise Lookout");
+        enters_battlefield_with_triggers(&mut s, 0, "Charming Prince");
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 1);
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, second);
+        if second == 0 {
+            pass_until(&mut s, ActionSpaceKind::Scry);
+        }
+        settle(&mut s);
+        s.assert_life(0, life);
+    }
+}
+
 /// Delney reads a creature's power as the entry happens (CR 603.2d): a
 /// manifested 3-power card enters as a face-down 2/2, so Ardent triggers
 /// twice, where the same card entering face up triggers once.
