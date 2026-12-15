@@ -3246,6 +3246,65 @@ pub(crate) fn check_execution_choice(
     input
 }
 
+#[test]
+fn stargaze_policy_shows_only_the_inspected_prefix_to_the_caster() {
+    use crate::flow::game::CastChoices;
+
+    let player = PlayerId(0);
+    for (n, x) in [(2, 3), (3, 2), (5, 2)] {
+        let mut game = priority_fixture(&["Stargaze", "Plains", "Forest", "Mountain", "Swamp"]);
+        let spell = hand_card(&mut game, player, "Stargaze");
+        let mut top = Vec::new();
+        for id in game.library_from_top(player).collect::<Vec<_>>() {
+            let definition = game.state[id].definition_id.0;
+            if top.len() < n && !top.contains(&definition) {
+                top.push(definition);
+            } else {
+                game.move_object(id, ZoneType::Exile);
+            }
+        }
+        game.announce_spell_on_stack(
+            player,
+            spell,
+            CastChoices {
+                x,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        game.resolve_top_of_stack();
+        game.publish_action_space(game.suspended_decision_action_space().unwrap());
+        step_offer(&mut game, |a| matches!(a, Action::SelectCard { .. }));
+
+        top.truncate(2 * usize::from(x));
+        for viewer in [player, PlayerId(1)] {
+            let expected = if viewer == player {
+                top.as_slice()
+            } else {
+                &[]
+            };
+            for frames in [false, true] {
+                let input = project_for_player(&game, viewer, 64, frames)
+                    .unwrap()
+                    .admit()
+                    .unwrap();
+                let inspected: Vec<_> = answers(&input, "looked")
+                    .map(|edge| (edge.slot, input.nodes[edge.target].definition.unwrap()))
+                    .collect();
+                assert_eq!(
+                    inspected,
+                    expected.iter().copied().enumerate().collect::<Vec<_>>()
+                );
+                let visible = input.nodes.iter().filter(|node| {
+                    matches!(&node.data, NodeData::Object(row) if row.zone == ZoneType::Library as i32 + 1)
+                        && node.definition.is_some()
+                }).count();
+                assert_eq!(visible, expected.len());
+            }
+        }
+    }
+}
+
 /// A selection from cards already looked at or revealed in the same
 /// instruction shows those cards as the chooser's inspected pool, as a
 /// `LibraryTop` look does.

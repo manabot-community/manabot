@@ -1,12 +1,22 @@
 //! Tests for cards filed in `src/blb.rs`, in card order.
 
 use crate::support::{
-    game::five_color_setup,
-    inspect::permanent_named,
-    play::{cast, cast_owned, settle, spend_colorless},
+    game::{five_color_setup, move_card, move_to_hand, pin_top, response_priority_setup, Scenario},
+    inspect::{counters, library, permanent_named, zone_of},
+    play::{
+        cast, cast_card, cast_owned, choose_mode, resolve_top, select_card, selection_command,
+        settle, spend_colorless,
+    },
 };
-use managym::state::card::ReplacementEffect;
-use managym::{agent::action::Action, state::game_object::Target};
+use managym::{
+    agent::{action::Action, observation::Observation},
+    flow::event::GameEvent,
+    state::{
+        card::ReplacementEffect,
+        game_object::{ObjectId, PlayerId, Target},
+        zone::ZoneType,
+    },
+};
 
 #[test]
 fn savor_makes_food_with_a_real_tap_cost_and_cindermaw_prevents_its_life_gain() {
@@ -876,10 +886,6 @@ fn repel_calamity_destroys_a_creature_with_power_or_toughness_four_or_more() {
 
 #[test]
 fn stargaze_takes_x_of_the_top_two_x_and_mills_the_rest_for_x_life() {
-    use crate::support::{
-        game::pin_top,
-        play::{choose_mode, select_card},
-    };
     let mut s = five_color_setup(&["Stargaze", "Craw Wurm", "Gray Ogre"]);
     let top = pin_top(&mut s, &["Craw Wurm", "Gray Ogre"]);
     cast_owned(&mut s, "Stargaze");
@@ -896,6 +902,179 @@ fn stargaze_takes_x_of_the_top_two_x_and_mills_the_rest_for_x_life() {
         Some(managym::state::zone::ZoneType::Graveyard)
     );
     assert_eq!(s.life(0), 19);
+}
+
+fn cast_stargaze(n: usize, x: usize, life: i32, skip: bool) -> (Scenario, Vec<ObjectId>) {
+    let mut s = response_priority_setup(&["Stargaze", "Clinquant Skymage"]);
+    s.game_mut().skip_trivial = skip;
+    s.game_mut().scenario_set_life(PlayerId(0), life);
+    s.force_permanent_on_battlefield(0, "Clinquant Skymage");
+    let spell = move_to_hand(&mut s, "Stargaze");
+    let top = pin_top(
+        &mut s,
+        &["Island", "Forest", "Plains", "Mountain", "Swamp"][..n],
+    );
+    for id in library(&s, 0).into_iter().rev().skip(n) {
+        move_card(&mut s, id, ZoneType::Exile);
+    }
+    cast_card(&mut s, spell);
+    choose_mode(&mut s, x);
+    spend_colorless(&mut s);
+    s.drain_events();
+    resolve_top(&mut s);
+    (s, top)
+}
+
+fn assert_stargaze_choices(s: &Scenario, available: &[ObjectId]) {
+    let actions: Vec<_> = available
+        .iter()
+        .map(|&object| Action::SelectCard {
+            player: PlayerId(0),
+            object,
+        })
+        .collect();
+    assert_eq!(s.action_space().actions, actions);
+}
+
+fn assert_stargaze_result(s: &mut Scenario, life: i32, x: u32) {
+    assert!(s.game().state.suspended_decision.is_none());
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(s.life(0), life - x as i32);
+    assert_eq!(s.game().state.turn.history[0].life_lost, x);
+    assert_eq!(s.game().is_game_over(), life == x as i32);
+    assert!(Observation::for_player(s.game(), PlayerId(1))
+        .opponent
+        .known_hand
+        .is_empty());
+    for event in s.drain_events() {
+        match event {
+            GameEvent::CardRevealed { .. } | GameEvent::LibrarySearched { .. } => {
+                panic!("{event:?}")
+            }
+            GameEvent::LifeChanged { .. } => assert_ne!(x, 0),
+            _ => {}
+        }
+    }
+}
+
+// CR 609.3, 121.5, 704.5a–b. Putting every available card in hand isn't a draw.
+#[test]
+fn stargaze_puts_a_library_shorter_than_x_all_into_hand_for_x_life() {
+    for (n, x, life, first) in [
+        (2, 3, 20, 0),
+        (2, 3, 20, 1),
+        (2, 2, 20, 0),
+        (1, 3, 20, 0),
+        (0, 3, 20, 0),
+        (1, 3, 3, 0),
+    ] {
+        for skip in [false, true] {
+            let (mut s, top) = cast_stargaze(n, x, life, skip);
+            let mut remaining = top.clone();
+            if n == 2 {
+                assert_stargaze_choices(&s, &remaining);
+                select_card(&mut s, remaining.remove(first));
+            }
+            if !skip && n > 0 {
+                assert_stargaze_choices(&s, &remaining);
+                select_card(&mut s, remaining[0]);
+            }
+            assert_stargaze_result(&mut s, life, x as u32);
+            assert!(library(&s, 0).is_empty());
+            for id in top {
+                assert_eq!(zone_of(&s, id), Some(ZoneType::Hand));
+            }
+            assert_eq!(counters(&s, permanent_named(&s, "Clinquant Skymage")), 0);
+        }
+    }
+}
+
+// CR 608.2c, 609.3. Look through the last available card, stopping at twice X.
+#[test]
+fn stargaze_looks_at_a_whole_library_shorter_than_twice_x_for_x_life() {
+    for n in 3..=5 {
+        let (mut s, top) = cast_stargaze(n, 2, 20, false);
+        let mut remaining = top[..n.min(4)].to_vec();
+        for index in [2, 0] {
+            assert_stargaze_choices(&s, &remaining);
+            select_card(&mut s, remaining.remove(index));
+        }
+        assert_stargaze_result(&mut s, 20, 2);
+        for id in [top[2], top[0]] {
+            assert_eq!(zone_of(&s, id), Some(ZoneType::Hand));
+        }
+        let other = Observation::for_player(s.game(), PlayerId(1));
+        for id in remaining {
+            assert_eq!(zone_of(&s, id), Some(ZoneType::Graveyard));
+            let current = crate::support::inspect::now(&s, id);
+            assert!(other
+                .opponent_cards
+                .iter()
+                .any(|c| c.zone == ZoneType::Graveyard
+                    && c.id == s.game().state[current].id.0 as i32));
+        }
+        assert_eq!(library(&s, 0), &top[n.min(4)..]);
+    }
+}
+
+// CR 107.3a, 119.3.
+#[test]
+fn stargaze_for_zero_touches_nothing_and_loses_no_life() {
+    for n in [0, 3] {
+        let (mut s, mut top) = cast_stargaze(n, 0, 20, false);
+        assert_stargaze_result(&mut s, 20, 0);
+        top.reverse();
+        assert_eq!(library(&s, 0), top);
+    }
+}
+
+#[test]
+fn stargaze_look_stays_private_across_views_and_replay() {
+    for (n, x) in [(2, 3), (3, 2), (5, 2)] {
+        let (mut s, top) = cast_stargaze(n, x, 20, false);
+        select_card(&mut s, top[1]);
+        let looked = &top[..n.min(2 * x)];
+        let mine = Observation::for_player(s.game(), PlayerId(0));
+        let visible: Vec<_> = mine
+            .agent_cards
+            .iter()
+            .filter(|c| c.zone == ZoneType::Library)
+            .map(|c| c.id)
+            .collect();
+        assert_eq!(visible.len(), looked.len());
+        for (position, &id) in looked.iter().enumerate() {
+            let card = &s.game().state[id];
+            assert!(visible.contains(&(card.id.0 as i32)));
+            assert_eq!(
+                mine.agent.known_library[&(position as u32)],
+                card.definition_id.0
+            );
+        }
+        assert_eq!(mine.agent.known_library.len(), looked.len());
+        let mut sampled = s.game().clone();
+        sampled.determinize(PlayerId(1), 4012).unwrap();
+        for game in [s.game(), &sampled] {
+            let other = Observation::for_player(game, PlayerId(1));
+            assert!(other.opponent.known_library.is_empty());
+            assert!(!other
+                .opponent_cards
+                .iter()
+                .any(|c| c.zone == ZoneType::Library));
+            assert!(game
+                .state
+                .suspended_decision
+                .as_ref()
+                .unwrap()
+                .decision
+                .publicly_revealed()
+                .is_empty());
+        }
+        let command = selection_command(&s, top[0]);
+        s.assert_exact_restore(|s| {
+            s.game_mut().execute_semantic_command(&command).unwrap();
+        });
+        assert_eq!(s.life(0), 20 - x as i32);
+    }
 }
 
 /// Cast Cruelclaw's Heist at the opponent, promising the gift or not, and
