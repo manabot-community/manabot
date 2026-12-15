@@ -1,4 +1,4 @@
-"""Enforce Etude Design System zero-slop rules and WCAG 2.1 AA contrast across Day and Evening rooms."""
+"""Enforce zero-slop rules and WCAG 2.1 AA contrast for manabot.gg."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ import re
 
 SITE_DIR = Path(__file__).resolve().parent.parent
 SITE_CSS = SITE_DIR / "static" / "site.css"
+SITE_HTML = SITE_DIR / "index.html"
 
 _COLOUR_LITERAL = re.compile(
     r"#[0-9a-fA-F]{3,8}\b"
@@ -125,18 +126,16 @@ def test_site_css_obeys_zero_slop_rules() -> None:
     assert not findings, "Design violations in site.css:\n" + "\n".join(findings)
 
 
-def test_day_and_evening_rooms_meet_wcag_aa_contrast() -> None:
+def test_palette_meets_wcag_aa_contrast() -> None:
     css = SITE_CSS.read_text(encoding="utf-8")
-    rooms: dict[str, dict[str, str]] = {"light": {}, "dark": {}}
+    tokens: dict[str, str] = {}
 
     for decl in _declarations(css):
         if not decl.property.startswith("--"):
             continue
         for sel in decl.selectors:
-            if ":root[data-theme='dark']" in sel:
-                rooms["dark"][decl.property] = decl.value
-            elif ":root" in sel:
-                rooms["light"][decl.property] = decl.value
+            if ":root" in sel:
+                tokens[decl.property] = decl.value
 
     pairs = [
         ("--pine-ink", "--pine"),
@@ -155,18 +154,23 @@ def test_day_and_evening_rooms_meet_wcag_aa_contrast() -> None:
         ("--accent-ink", "--page"),
         ("--accent-ink", "--surface"),
         ("--on-accent", "--accent"),
-        ("--brass", "--page"),
-        ("--brass", "--surface"),
     ]
 
     failures: list[str] = []
-    for mode, tokens in sorted(rooms.items()):
-        for fg_key, bg_key in pairs:
-            ratio = _contrast(tokens[fg_key], tokens[bg_key])
-            if ratio < 4.5:
-                failures.append(
-                    f"[{mode}] {fg_key} ({tokens[fg_key]}) on {bg_key} ({tokens[bg_key]}): "
-                    f"{ratio:.2f}:1 < 4.5:1"
-                )
+    for fg_key, bg_key in pairs:
+        ratio = _contrast(tokens[fg_key], tokens[bg_key])
+        if ratio < 4.5:
+            failures.append(
+                f"{fg_key} ({tokens[fg_key]}) on {bg_key} ({tokens[bg_key]}): "
+                f"{ratio:.2f}:1 < 4.5:1"
+            )
 
     assert not failures, "WCAG AA contrast failures:\n" + "\n".join(failures)
+
+
+def test_homepage_avoids_theme_toggle_and_slop_tells() -> None:
+    html = SITE_HTML.read_text(encoding="utf-8")
+    assert "data-theme-pick" not in html
+    assert "Evening" not in html
+    assert "↗" not in html
+    assert "→" not in html
