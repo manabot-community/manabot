@@ -81,7 +81,7 @@ pub fn collations() -> &'static [SetCollation] {
         let keys = keys_by_oracle_id();
         SOURCES
             .iter()
-            .map(|&(set, text)| parse(set, text, &keys))
+            .map(|&(set, text)| parse(set, text, keys))
             .collect()
     })
 }

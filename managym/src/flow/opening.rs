@@ -276,6 +276,29 @@ impl Game {
             })
     }
 
+    /// CR 103.6 starts after both hands are final, including a fixed deal.
+    pub(super) fn advance_opening_actions(&mut self, mut opening: OpeningHands) {
+        opening.kept = [true; 2];
+        if opening.stage != Stage::Enter {
+            opening.stage = Stage::Enter;
+            opening.seat = 0;
+        }
+        while opening.seat < 2
+            && self
+                .opening_card_actions(&opening, PlayerId(usize::from(opening.seat)))
+                .next()
+                .is_none()
+        {
+            opening.seat += 1;
+        }
+        if opening.seat == 2 {
+            self.state.procedure = GameProcedure::Playing;
+            self.state.turn.turn_number = 1;
+        } else {
+            self.state.procedure = GameProcedure::OpeningHands(opening);
+        }
+    }
+
     pub(super) fn begin_companion_selection(
         &mut self,
         capture: Option<CaptureMode>,
@@ -389,7 +412,7 @@ impl Game {
                     self.state.procedure = GameProcedure::OpeningHands(opening);
                 } else {
                     self.state.procedure = GameProcedure::OpeningHands(OpeningHands::default());
-                    self.deal_opening_hands(opening.capture, opening.statistics);
+                    self.deal_opening_hands(opening.capture, opening.statistics)?;
                 }
                 return Ok(());
             }
@@ -489,24 +512,7 @@ impl Game {
             OpeningChoice::Finish => opening.seat += 1,
         }
         if opening.kept == [true; 2] {
-            if opening.stage != Stage::Enter {
-                opening.stage = Stage::Enter;
-                opening.seat = 0;
-            }
-            while opening.seat < 2
-                && self
-                    .opening_card_actions(&opening, PlayerId(usize::from(opening.seat)))
-                    .next()
-                    .is_none()
-            {
-                opening.seat += 1;
-            }
-            if opening.seat == 2 {
-                self.state.procedure = GameProcedure::Playing;
-                self.state.turn.turn_number = 1;
-            } else {
-                self.state.procedure = GameProcedure::OpeningHands(opening);
-            }
+            self.advance_opening_actions(opening);
             return Ok(());
         }
         if seat == 0 && !opening.kept[1] {

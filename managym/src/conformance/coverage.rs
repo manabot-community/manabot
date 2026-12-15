@@ -10,7 +10,7 @@ use serde::Serialize;
 
 use super::{
     atomic_write, atomic_write_json,
-    bounded::{case_clock, run_case, Actions, Case, PermanentCounters},
+    bounded::{case_clock, run_case, Actions, Case, Execution, PermanentCounters},
     FailureReceipt, Start,
 };
 use crate::{
@@ -31,8 +31,8 @@ use crate::{
             SpellTargetFilter, TriggerCondition, TriggerSubject, TurnCount, TurnStep,
         },
         card::{
-            AbilityRating, CardDefId, CardType, InsetSpell, Keyword, PrintedCharacteristics,
-            ReplacementEffect, StaticAbility, StaticScope, ValueChoiceKind,
+            AbilityRating, ActivationZone, CardDefId, CardType, InsetSpell, Keyword,
+            PrintedCharacteristics, ReplacementEffect, StaticAbility, StaticScope, ValueChoiceKind,
         },
         effect::Modification,
         game_object::{ObjectKind, PermanentId, PlayerId, Target},
@@ -70,9 +70,54 @@ struct Definition {
     front: CardDefId,
 }
 
+impl Definition {
+    fn lookup(id: CardDefId, target: Option<CardDefId>) -> Option<Self> {
+        let pack = default_content_pack();
+        let row = pack.row(id)?;
+        if row.fixture {
+            return None;
+        }
+        let face = match row.kind {
+            DefinitionKind::Card => Face::Front,
+            DefinitionKind::BackFace => Face::Back,
+            DefinitionKind::MeldResult => Face::Meld,
+            _ => return None,
+        };
+        let front = pack.card_of_face(id);
+        // Support cards earn counts only in their own games. Meld results
+        // have no game of their own. Inventory and replay have no target.
+        if face != Face::Meld && target.is_some_and(|id| id != front) {
+            return None;
+        }
+        let printing = pack.definition(front)?;
+        Some(Self {
+            id,
+            key: if printing.key.is_empty() {
+                printing.registry_name()
+            } else {
+                printing.key
+            },
+            face,
+            front,
+            name: row.definition.registry_name(),
+        })
+    }
+
+    fn check_count(&self, key: CoverageKey) -> Result<(), String> {
+        if printed_abilities(self.id)
+            .any(|(printed, rating)| printed == key && rating != AbilityRating::Listed)
+        {
+            return Ok(());
+        }
+        Err(format!(
+            "coverage count has no rated printed row: ({}, {:?}, {:?}, {})",
+            self.key, self.face, key.1, key.2
+        ))
+    }
+}
+
 fn inventory(scope: CoverageScope<'_>) -> Result<Vec<Definition>, String> {
     let pack = default_content_pack();
-    let mut definitions = Vec::new();
     let (all, input, label, example) = match scope {
         CoverageScope::Sets(input) => (
             input == "all",
@@ -101,33 +146,14 @@ fn inventory(scope: CoverageScope<'_>) -> Result<Vec<Definition>, String> {
         }
         CoverageScope::Sets(_) => BTreeSet::new(),
     };
-    for (id, row) in pack.rows() {
-        let face = match row.kind {
-            DefinitionKind::Card => Face::Front,
-            DefinitionKind::BackFace => Face::Back,
-            DefinitionKind::MeldResult => Face::Meld,
-            _ => continue,
-        };
-        if row.fixture {
-            continue;
-        }
-        let front = pack.card_of_face(id);
-        let printing = pack.definition(front).unwrap();
-        let key = printing.key;
-        if all || (!key.is_empty() && selected.contains(key)) {
-            definitions.push(Definition {
-                id,
-                key: if key.is_empty() {
-                    printing.registry_name()
-                } else {
-                    key
-                },
-                face,
-                front,
-                name: row.definition.registry_name(),
-            });
-        }
-    }
+    let definitions: Vec<_> = pack
+        .rows()
+        .filter_map(|(id, _)| Definition::lookup(id, None))
+        .filter(|row| {
+            let key = pack.definition(row.front).unwrap().key;
+            all || (!key.is_empty() && selected.contains(key))
+        })
+        .collect();
     if let CoverageScope::Cards(_) = scope {
         let found: BTreeSet<_> = definitions.iter().map(|row| row.key).collect();
         if let Some(missing) = requested.difference(&found).next() {
@@ -159,13 +185,19 @@ fn seat(
     hand: &[&str],
     battlefield: &[&str],
     graveyard: &[&str],
+    exile: Option<&str>,
 ) -> PlayerConfig {
     let mut cards = BASIC_LANDS
         .map(|land| (land.to_owned(), 12))
         .into_iter()
         .collect::<BTreeMap<_, _>>();
     let mut nonbasics = 0;
-    for &name in hand.iter().chain(battlefield).chain(graveyard) {
+    for &name in hand
+        .iter()
+        .chain(battlefield)
+        .chain(graveyard)
+        .chain(exile.iter())
+    {
         if !BASIC_LANDS.contains(&name) {
             *cards
                 .get_mut(BASIC_LANDS[nonbasics % BASIC_LANDS.len()])
@@ -199,10 +231,16 @@ fn seat(
         zone: None,
         to: CardDestination::Graveyard,
     }));
+    edits.extend(exile.map(|name| GameStateEdit::MoveCard {
+        player,
+        name: name.into(),
+        zone: None,
+        to: CardDestination::Exile,
+    }));
     PlayerConfig::new(label, cards).submit_to_world()
 }
 
-fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Start {
+fn start_for(id: CardDefId, followup: Option<(ActivationZone, &Exercise<'_>)>) -> Start {
     let pack = default_content_pack();
     let printed = pack.definition(id).unwrap();
     let target = printed.registry_name();
@@ -219,14 +257,17 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Star
     let mut edits = Vec::new();
     let mut battlefield = BASIC_LANDS.repeat(4);
     battlefield.extend(support(&["Three Tree Mascot", "Chameleon Colossus"]));
-    let origin = followup.map_or(ZoneType::Hand, |(zone, _)| zone);
+    let origin = followup.map_or(ActivationZone::Hand, |(zone, _)| zone);
     let mut hand = Vec::new();
     let mut graveyard = Vec::new();
+    let mut exile = None;
     match origin {
-        ZoneType::Hand => hand.push(target),
-        ZoneType::Battlefield => battlefield.push(target),
-        ZoneType::Graveyard => graveyard.push(target),
-        _ => unreachable!("coverage start origin"),
+        ActivationZone::Hand => hand.push(target),
+        ActivationZone::Battlefield => battlefield.push(target),
+        ActivationZone::Graveyard => graveyard.push(target),
+        // Suspending through the special action also puts on the time counters.
+        ActivationZone::Exile if printed.suspend().is_some() => hand.push(target),
+        ActivationZone::Exile => exile = Some(target),
     }
     hand.extend(support(&SUPPORT_SPELLS));
     let mut opponent_hand = support(
@@ -284,8 +325,12 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Star
     }
     let mut tapped_blockers = false;
     let mut sacrifice_outlet = false;
-    if let Some((origin @ (ZoneType::Battlefield | ZoneType::Graveyard), wanted)) = followup {
-        let starts_on_board = origin == ZoneType::Battlefield;
+    if let Some((
+        origin @ (ActivationZone::Battlefield | ActivationZone::Graveyard | ActivationZone::Exile),
+        wanted,
+    )) = followup
+    {
+        let starts_on_board = origin == ActivationZone::Battlefield;
         let mut fodder = false;
         let mut creature_deaths = 0;
         let mut tokens = BTreeMap::new();
@@ -384,11 +429,12 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Star
                 }),
         );
     }
-    let opponent_lands = BASIC_LANDS.repeat(if matches!(followup, Some((ZoneType::Hand, _))) {
-        2
-    } else {
-        1
-    });
+    let opponent_lands =
+        BASIC_LANDS.repeat(if matches!(followup, Some((ActivationZone::Hand, _))) {
+            2
+        } else {
+            1
+        });
     let mut opponent_board = support(
         &[
             opponent_lands.as_slice(),
@@ -435,6 +481,7 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Star
         &hand,
         &battlefield,
         &graveyard,
+        exile,
     );
     let opponent = seat(
         &mut edits,
@@ -443,6 +490,7 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Star
         &opponent_hand,
         &opponent_board,
         &support(&["Savannah Lions", "Divination", "Unsummon"]),
+        None,
     );
     if tapped_blockers {
         for edit in &mut edits {
@@ -1824,7 +1872,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
     needs
 }
 
-fn followup_origin(front: CardDefId, key: CoverageKey, needs: &[Need]) -> ZoneType {
+fn followup_origin(front: CardDefId, key: CoverageKey, needs: &[Need]) -> ActivationZone {
     let CoverageKey(face, kind, index) = key;
     let pack = default_content_pack();
     let card = pack.definition(front).unwrap();
@@ -1834,52 +1882,52 @@ fn followup_origin(front: CardDefId, key: CoverageKey, needs: &[Need]) -> ZoneTy
     };
     let can_stage_permanent = card.types.is_permanent() && !card.has_subtype("Aura");
     if needs.contains(&Need::EnterAtNight) {
-        return ZoneType::Hand;
+        return ActivationZone::Hand;
     }
     if face != front {
         if card.modal_back {
-            return ZoneType::Hand;
+            return ActivationZone::Hand;
         }
         if pack.back_face_row(front).is_some_and(|(id, _)| id == face)
             && (card.casts_back_face() || card.types.is_instant_or_sorcery())
             && casts_from_graveyard()
         {
-            return ZoneType::Graveyard;
+            return ActivationZone::Graveyard;
         }
         return if can_stage_permanent {
-            ZoneType::Battlefield
+            ActivationZone::Battlefield
         } else {
-            ZoneType::Hand
+            ActivationZone::Hand
         };
     }
     match kind {
         AbilityKind::Activated => {
-            let zone = card.activated_abilities[index].zone.zone();
-            if zone != ZoneType::Battlefield {
+            let zone = card.activated_abilities[index].zone;
+            if zone != ActivationZone::Battlefield {
                 return zone;
             }
         }
         AbilityKind::Spell => {
             if casts_from_graveyard() {
-                return ZoneType::Graveyard;
+                return ActivationZone::Graveyard;
             }
-            return ZoneType::Hand;
+            return ActivationZone::Hand;
         }
         _ => {}
     }
     if needs.contains(&Need::StartInGraveyard) {
-        return ZoneType::Graveyard;
+        return ActivationZone::Graveyard;
     }
     if !can_stage_permanent || needs.contains(&Need::StartInHand) {
-        ZoneType::Hand
+        ActivationZone::Hand
     } else {
-        ZoneType::Battlefield
+        ActivationZone::Battlefield
     }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Followup {
-    From(ZoneType),
+    From(ActivationZone),
     Inset,
 }
 
@@ -1892,10 +1940,10 @@ impl Followup {
         }
     }
 
-    fn origin(self) -> ZoneType {
+    fn origin(self) -> ActivationZone {
         match self {
             Self::From(zone) => zone,
-            Self::Inset => ZoneType::Hand,
+            Self::Inset => ActivationZone::Hand,
         }
     }
 }
@@ -1981,6 +2029,23 @@ fn printed_abilities(id: CardDefId) -> impl Iterator<Item = (CoverageKey, Abilit
         })
 }
 
+pub(super) fn validate_counts(
+    counts: &BTreeMap<CoverageKey, AbilityCounts>,
+    seen: &mut BTreeSet<CoverageKey>,
+    target: Option<CardDefId>,
+) -> Result<(), String> {
+    // The sink only adds keys and increments counters.
+    if seen.len() == counts.len() {
+        return Ok(());
+    }
+    for &key in counts.keys().filter(|&&key| seen.insert(key)) {
+        if let Some(definition) = Definition::lookup(key.0, target) {
+            definition.check_count(key)?;
+        }
+    }
+    Ok(())
+}
+
 fn card_row<'a>(
     definition: &'a Definition,
     counts: &BTreeMap<CoverageKey, AbilityCounts>,
@@ -2004,17 +2069,8 @@ fn card_row<'a>(
             }
         })
         .collect();
-    if let Some((CoverageKey(_, kind, index), _)) =
-        definition_counts(counts, definition.id).find(|(CoverageKey(_, kind, index), _)| {
-            !abilities
-                .iter()
-                .any(|row| row.kind == *kind && row.printed_index == *index && row.counts.is_some())
-        })
-    {
-        return Err(format!(
-            "coverage count has no rated printed row: ({}, {:?}, {kind:?}, {index})",
-            definition.key, definition.face
-        ));
+    for (&key, _) in definition_counts(counts, definition.id) {
+        definition.check_count(key)?;
     }
     Ok(CardRow {
         definition: definition.key,
@@ -2350,7 +2406,7 @@ pub fn coverage(
         summary_md_path,
         failure_directory,
         case_clock,
-        || {},
+        |_| {},
     )
 }
 
@@ -2363,7 +2419,7 @@ fn coverage_with(
     summary_md_path: Option<&Path>,
     failure_directory: &Path,
     clock: impl Fn() -> std::time::Duration + Sync,
-    mut after_step: impl FnMut(),
+    mut after_step: impl FnMut(&mut Execution),
 ) -> Result<CoverageSummary, String> {
     if !(1..=2_000).contains(&max_commands) || case_timeout_ms == 0 {
         return Err(
@@ -2417,9 +2473,15 @@ fn coverage_with(
             .collect();
         let attempts = [
             Attempt::First,
-            Attempt::Shared(Followup::From(ZoneType::Battlefield), 0xc8d2_487a_5b56_cb29),
-            Attempt::Shared(Followup::From(ZoneType::Graveyard), 0x8332_59ff_6187_c9f1),
-            Attempt::Shared(Followup::From(ZoneType::Hand), 0xd1a9_96aa_45ab_201d),
+            Attempt::Shared(
+                Followup::From(ActivationZone::Battlefield),
+                0xc8d2_487a_5b56_cb29,
+            ),
+            Attempt::Shared(
+                Followup::From(ActivationZone::Graveyard),
+                0x8332_59ff_6187_c9f1,
+            ),
+            Attempt::Shared(Followup::From(ActivationZone::Hand), 0xd1a9_96aa_45ab_201d),
             Attempt::Shared(Followup::Inset, 0x3f51_7eab_bae6_f80f),
         ]
         .into_iter()
@@ -2456,7 +2518,7 @@ fn coverage_with(
             };
             // The same walker can activate only once per turn. Two
             // round trips through priority can take more than half the cap.
-            let needs_extra_turns = origin == Some(ZoneType::Battlefield)
+            let needs_extra_turns = origin == Some(ActivationZone::Battlefield)
                 && (targets
                     .values()
                     .flat_map(|needs| *needs)
@@ -2483,6 +2545,7 @@ fn coverage_with(
             );
             let outcome = run_case(
                 case,
+                Some(id),
                 Actions::Choose(&mut |game, space, rng| {
                     choose(game, space, rng, id, targets, origin)
                 }),
@@ -2492,21 +2555,20 @@ fn coverage_with(
                         .write_report(Some((key, receipt)))
                         .map(|_| String::new())
                 },
-                |_| after_step(),
+                &mut after_step,
             );
             sweep.commands += outcome.commands;
             for (ability, count) in outcome.counts {
-                // A fixture card can act in other cards' games. Its own row must
-                // read the same in every scope. Meld results have no game of their own.
-                if pack.card_of_face(ability.0) == id
-                    || pack
-                        .row(ability.0)
-                        .is_some_and(|row| row.kind == DefinitionKind::MeldResult)
-                {
-                    sweep.counts.entry(ability).or_default().accumulate(count);
-                    if count.resolved > 0 {
-                        wanted.remove(&ability);
-                    }
+                let Some(row) = Definition::lookup(ability.0, Some(id)) else {
+                    continue;
+                };
+                // Only a failed step can leave unchecked counts in the sink.
+                if outcome.failure.is_some() && row.check_count(ability).is_err() {
+                    continue;
+                }
+                sweep.counts.entry(ability).or_default().accumulate(count);
+                if count.resolved > 0 {
+                    wanted.remove(&ability);
                 }
             }
             if let Some(receipt) = outcome.failure {
@@ -2521,9 +2583,9 @@ fn coverage_with(
 
 #[cfg(test)]
 mod tests {
-    use super::super::bounded::{replay_failure_with, Execution, DEFAULT_CASE_TIMEOUT_MS};
+    use super::super::bounded::{replay_failure_with, DEFAULT_CASE_TIMEOUT_MS};
     use super::*;
-    use crate::agent::action::Action;
+    use crate::{agent::action::Action, flow::ability_coverage::AbilityCoverageSink};
     use std::{
         sync::atomic::{AtomicU64, Ordering},
         time::Duration,
@@ -2559,7 +2621,7 @@ mod tests {
             CoverageKey(front, AbilityKind::Triggered, 0),
             needs.as_slice(),
         )]);
-        let start = start_for(front, Some((ZoneType::Battlefield, &wanted)));
+        let start = start_for(front, Some((ActivationZone::Battlefield, &wanted)));
         let seats: Vec<_> = start
             .edits
             .iter()
@@ -2579,7 +2641,7 @@ mod tests {
     #[test]
     fn followup_starts_resolve_the_programs_that_require_their_origin() {
         use AbilityKind::{Activated, Spell, Static, Triggered};
-        use ZoneType::{Battlefield, Graveyard, Hand};
+        use ActivationZone::{Battlefield, Exile, Graveyard, Hand};
 
         let pack = default_content_pack();
         for (card, is_back, kind, index, origin) in [
@@ -2591,6 +2653,7 @@ mod tests {
             ("Grim Repriser", false, Activated, 0, Graveyard),
             ("Proctor of Potential", false, Activated, 0, Graveyard),
             ("Falkenrath Forebear", false, Activated, 0, Graveyard),
+            ("Greater Gargadon", false, Activated, 0, Exile),
             ("Counterspell", false, Spell, 0, Hand),
             ("Mossborn Hydra", false, Triggered, 0, Battlefield),
             ("Drake Hatcher", false, Triggered, 1, Battlefield),
@@ -2660,6 +2723,7 @@ mod tests {
                     DEFAULT_CASE_TIMEOUT_MS,
                     false,
                 ),
+                Some(id),
                 Actions::Choose(&mut |game, space, rng| {
                     choose(game, space, rng, id, &wanted, Some(origin))
                 }),
@@ -2703,7 +2767,7 @@ mod tests {
                 chapter_one,
             ),
         ] {
-            let origin = ZoneType::Battlefield;
+            let origin = ActivationZone::Battlefield;
             let start = start_for(front, Some((origin, &wanted)));
             assert!(start
                 .post_counters
@@ -2718,6 +2782,7 @@ mod tests {
                     DEFAULT_CASE_TIMEOUT_MS,
                     false,
                 ),
+                Some(front),
                 Actions::Choose(&mut |game, space, rng| {
                     choose(game, space, rng, front, &wanted, Some(origin))
                 }),
@@ -2784,7 +2849,7 @@ mod tests {
         front: CardDefId,
         key: CoverageKey,
         setup: &[Need],
-        origin: ZoneType,
+        origin: ActivationZone,
     ) -> AbilityCounts {
         assert_eq!(
             Followup::for_ability(front, key, setup).origin(),
@@ -2801,6 +2866,7 @@ mod tests {
                 DEFAULT_CASE_TIMEOUT_MS,
                 false,
             ),
+            Some(front),
             Actions::Choose(&mut |game, space, rng| {
                 choose(game, space, rng, front, &wanted, Some(origin))
             }),
@@ -2818,11 +2884,15 @@ mod tests {
     #[test]
     fn werewolf_followups_reach_night_entry_and_upkeep_transforms() {
         let cards = [
-            ("vow.infestation_expert", 0, ZoneType::Hand),
-            ("dka.afflicted_deserter", 1, ZoneType::Battlefield),
-            ("dka.huntmaster_of_the_fells", 1, ZoneType::Battlefield),
-            ("isd.instigator_gang", 0, ZoneType::Battlefield),
-            ("isd.village_ironsmith", 0, ZoneType::Battlefield),
+            ("vow.infestation_expert", 0, ActivationZone::Hand),
+            ("dka.afflicted_deserter", 1, ActivationZone::Battlefield),
+            (
+                "dka.huntmaster_of_the_fells",
+                1,
+                ActivationZone::Battlefield,
+            ),
+            ("isd.instigator_gang", 0, ActivationZone::Battlefield),
+            ("isd.village_ironsmith", 0, ActivationZone::Battlefield),
         ];
         let pack = default_content_pack();
         for (card, index, origin) in cards {
@@ -2944,14 +3014,21 @@ mod tests {
     #[test]
     fn mana_grant_followups_resolve_the_grantors_printed_slot() {
         for (card, slot, origin) in [
-            ("spm.multiversal_passage", 0, ZoneType::Hand),
-            ("mkm.leyline_of_the_guildpact", 2, ZoneType::Battlefield),
+            ("spm.multiversal_passage", 0, ActivationZone::Hand),
+            (
+                "mkm.leyline_of_the_guildpact",
+                2,
+                ActivationZone::Battlefield,
+            ),
         ] {
             let id = inventory(CoverageScope::Cards(card)).unwrap()[0].id;
             let key = CoverageKey(id, AbilityKind::Static, slot);
             let needs = needs(id, key);
             assert!(needs.contains(&Need::FloatMana));
-            assert_eq!(needs.contains(&Need::StartInHand), origin == ZoneType::Hand);
+            assert_eq!(
+                needs.contains(&Need::StartInHand),
+                origin == ActivationZone::Hand
+            );
             let count = solo_followup_counts(card, id, key, &needs, origin);
             assert_eq!((count.stacked, count.resolved), (1, 1), "{card}");
         }
@@ -2991,6 +3068,7 @@ mod tests {
                 DEFAULT_CASE_TIMEOUT_MS,
                 false,
             ),
+            Some(id),
             Actions::Choose(&mut |game, space, rng| {
                 let index = choose(game, space, rng, id, &wanted, None)?;
                 let is_wanted =
@@ -3031,6 +3109,7 @@ mod tests {
                 DEFAULT_CASE_TIMEOUT_MS,
                 false,
             ),
+            Some(id),
             Actions::Choose(&mut |game, space, rng| choose(game, space, rng, id, &wanted, None)),
             case_clock,
             |_, _| Err("unexpected timeout".into()),
@@ -3064,6 +3143,7 @@ mod tests {
         let fail = |_: &FailureReceipt, _: Duration| Err("unexpected timeout".into());
         let recorded = run_case(
             case.clone(),
+            Some(id),
             Actions::Choose(&mut |game, space, rng| choose(game, space, rng, id, &wanted, None)),
             case_clock,
             fail,
@@ -3073,6 +3153,7 @@ mod tests {
         .unwrap();
         let other = run_case(
             case,
+            Some(id),
             Actions::Choose(&mut |_, space, _| {
                 space
                     .actions
@@ -3103,6 +3184,24 @@ mod tests {
     }
 
     #[test]
+    fn coverage_credits_the_modal_back_face_for_its_entry_replacement() {
+        let root = std::env::temp_dir().join(format!("coverage-modal-{}", std::process::id()));
+        let summary = coverage(
+            CoverageScope::Cards("mh3.sink_into_stupor"),
+            24301,
+            128,
+            DEFAULT_CASE_TIMEOUT_MS,
+            &root.join("coverage.json"),
+            None,
+            &root,
+        )
+        .unwrap();
+        std::fs::remove_dir_all(root).unwrap();
+        assert_eq!(summary.failures, 0, "{summary}");
+        assert_eq!(summary.applied, 1, "{summary}");
+    }
+
+    #[test]
     fn coverage_rejects_counts_on_listed_or_missing_slots() {
         let rows = inventory(CoverageScope::Cards("mkm.leyline_of_the_guildpact")).unwrap();
         let definition = &rows[0];
@@ -3128,6 +3227,137 @@ mod tests {
         );
     }
 
+    fn coverage_sink(execution: &mut Execution) -> &mut AbilityCoverageSink {
+        let Execution::Native(game) = execution else {
+            unreachable!()
+        };
+        game.ability_coverage.as_deref_mut().unwrap()
+    }
+
+    #[test]
+    fn invalid_attribution_preserves_reports_and_replays_the_failing_step() {
+        let root =
+            std::env::temp_dir().join(format!("coverage-attribution-{}", std::process::id()));
+        let report_path = root.join("coverage.json");
+        let summary_path = root.join("summary.md");
+        let front = default_content_pack()
+            .definition_id("Sink into Stupor")
+            .unwrap();
+        let invalid = CoverageKey(front, AbilityKind::Replacement, 0);
+        let error = "coverage count has no rated printed row: (mh3.sink_into_stupor, Front, Replacement, 0)";
+        // Leave the same bad key in Zombify's game to check cross-card isolation.
+        let inject =
+            |execution: &mut Execution| coverage_sink(execution).count(invalid).applied += 1;
+        let summary = coverage_with(
+            CoverageScope::Cards("mh3.sink_into_stupor,ody.zombify"),
+            24301,
+            128,
+            DEFAULT_CASE_TIMEOUT_MS,
+            &report_path,
+            Some(&summary_path),
+            &root.join("failures"),
+            case_clock,
+            inject,
+        )
+        .unwrap();
+        assert_eq!(summary.cases, 2);
+        assert_eq!(summary.failures, 1);
+        assert_eq!(summary.applied, 0);
+        let report: serde_json::Value = super::super::load_json(&report_path).unwrap();
+        assert_eq!(report["failures"].as_array().unwrap().len(), 1);
+        let failure = &report["failures"][0];
+        assert_eq!(failure["error"], error);
+        let path = Path::new(failure["receipt"].as_str().unwrap());
+        let receipt: FailureReceipt = super::super::load_json(path).unwrap();
+        assert_eq!(receipt.error, error);
+        assert_eq!(receipt.failing_step, 0);
+        assert_eq!(receipt.action_tape.len(), 1);
+        assert!(receipt.last_matching_checkpoint.is_some());
+        let cards = report["cards"].as_array().unwrap();
+        let healthy = cards.last().unwrap();
+        assert_eq!(healthy["definition"], "ody.zombify");
+        let spell = &healthy["abilities"][0];
+        assert_eq!(spell["status"], "resolved");
+        assert!(spell["counts"]["resolved"].as_u64().unwrap() > 0);
+        assert_eq!(report["totals"]["spell"]["resolved"], 1);
+        // Only the back face has a printed replacement.
+        assert_eq!(
+            report["totals"]["replacement"],
+            serde_json::json!({"never_applied": 1})
+        );
+        let markdown = std::fs::read_to_string(summary_path).unwrap();
+        assert!(markdown.contains(error));
+        assert!(markdown.contains(&format!(
+            "{REPLAY_COMMAND} {}",
+            shell_quote(path.to_str().unwrap())
+        )));
+        assert_eq!(
+            replay_failure_with(path, &receipt, case_clock, inject).unwrap(),
+            format!("reproduced failure at step 0: {error}")
+        );
+        assert!(
+            super::super::bounded::replay_failure_receipt(path, &receipt)
+                .unwrap_err()
+                .contains("no longer reproduces")
+        );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn invalid_attribution_on_a_meld_result_fails_in_another_cards_game() {
+        let target = default_content_pack().definition_id("Zombify").unwrap();
+        let meld = inventory(CoverageScope::Sets("all"))
+            .unwrap()
+            .into_iter()
+            .find(|row| row.face == Face::Meld)
+            .unwrap();
+        let invalid = CoverageKey(meld.id, AbilityKind::Triggered, 100);
+        let counts = BTreeMap::from([(invalid, AbilityCounts::default())]);
+        assert_eq!(
+            validate_counts(&counts, &mut BTreeSet::new(), Some(target)).unwrap_err(),
+            format!(
+                "coverage count has no rated printed row: ({}, Meld, Triggered, 100)",
+                meld.key
+            )
+        );
+    }
+
+    #[test]
+    fn coverage_keeps_rated_counts_when_a_step_panics() {
+        let root = std::env::temp_dir().join(format!("coverage-panic-{}", std::process::id()));
+        let id = default_content_pack().definition_id("Zombify").unwrap();
+        let spell = CoverageKey(id, AbilityKind::Spell, 0);
+        let report_path = root.join("coverage.json");
+        let summary = coverage_with(
+            CoverageScope::Cards("ody.zombify"),
+            24301,
+            128,
+            DEFAULT_CASE_TIMEOUT_MS,
+            &report_path,
+            None,
+            &root,
+            case_clock,
+            |execution| {
+                let sink = coverage_sink(execution);
+                if sink
+                    .counts
+                    .get(&spell)
+                    .is_some_and(|count| count.resolved > 0)
+                {
+                    sink.count(CoverageKey(id, AbilityKind::Replacement, 0))
+                        .applied += 1;
+                    panic!("after resolution");
+                }
+            },
+        )
+        .unwrap();
+        assert_eq!(summary.resolved, 1);
+        assert_eq!(summary.failures, 1);
+        let report: serde_json::Value = super::super::load_json(&report_path).unwrap();
+        assert_eq!(report["failures"][0]["error"], "panic: after resolution");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn coverage_writes_a_summary_with_a_quoted_replay_for_a_failed_case() {
         let root = std::env::temp_dir().join(format!("coverage-failure-{}", std::process::id()));
@@ -3143,7 +3373,7 @@ mod tests {
             Some(&summary_path),
             &failure_dir,
             || Duration::ZERO,
-            || panic!("failed with ``code``\r\n@someone <img>"),
+            |_| panic!("failed with ``code``\r\n@someone <img>"),
         )
         .unwrap();
         assert_eq!(summary.failures, 1);
@@ -3174,7 +3404,7 @@ mod tests {
             Some(&root.join("summary.md")),
             &root.join("failures"),
             || Duration::from_millis(cpu_ms.load(Ordering::Relaxed)),
-            || {
+            |_| {
                 steps += 1;
                 if steps == 2 {
                     cpu_ms.store(1_500, Ordering::Relaxed);

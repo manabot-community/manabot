@@ -487,6 +487,8 @@ impl Game {
                 Some(format!("Tap {name} for {}", mana_description(&output)))
             }
             Action::PayLifeToAddMana { .. } => Some("Pay 1 life: Add {C}".into()),
+            Action::TurnFaceUp { object, .. } if self.state.zones.zone_of(*object) == Some(ZoneType::Command) =>
+                Some(format!("Turn {} face up", self.agenda_label(*object)?)),
             Action::TurnFaceUp { object, .. } => Some(format!(
                 "Turn {} face up for {}",
                 self.state[*object].retained_base().1.name,
@@ -1556,6 +1558,17 @@ impl Game {
         let mut floats = Vec::new();
         self.append_priority_activations(player, mode, lock, &board, &mut actions, &mut floats);
         actions.extend(card_activations);
+        // CR 116.2g, 702.106a — reveal at priority without paying mana.
+        for &object in self
+            .state
+            .zones
+            .zone_objects(ZoneType::Command, player)
+            .iter()
+        {
+            if self.state[object].is_face_down() {
+                actions.push(Action::TurnFaceUp { player, object });
+            }
+        }
         if let Some(object) = self.take_companion_offer(player) {
             actions.push(Action::TakeCompanion { player, object });
         }
@@ -2470,6 +2483,15 @@ impl Game {
             } => self.activate_card_ability_action(*player, *object, *ability_index),
             Action::TurnFaceUp { player, object } => {
                 use super::decision::FrameCompletion;
+                if self.state.zones.holder_in(*object, ZoneType::Command) == Some(*player) {
+                    if self.state.priority.holder != *player || !self.state[*object].turn_face_up()
+                    {
+                        return Err(AgentError("cannot reveal this command object".into()));
+                    }
+                    self.state.invalidate_all();
+                    self.state.priority_mut().on_non_pass_action();
+                    return Ok(());
+                }
                 let permanent = self
                     .lookup_current_permanent(*object)
                     .map_err(|_| AgentError("face-down permanent has departed".into()))?;

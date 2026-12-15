@@ -2790,12 +2790,11 @@ pub enum Aggregate {
     MostCommon,
 }
 
-// Colors and basic land types fit in one word. Subtype sets use the
-// subtype table's index space, including categories with more than 32 names.
-/// The `SelectCards` minimum that no selection reaches: choose exactly `max`
-/// ("reveals X cards").
+/// Use the evaluated maximum as the required count, even when it exceeds 99.
 pub const SELECT_EXACTLY_MAX: usize = 99;
 
+// Colors and basic land types fit in one word. Subtype sets use the
+// subtype table's index space, including categories with more than 32 names.
 const fn property_set_words() -> usize {
     let count = crate::subtype::SUBTYPES.len();
     let count = if Keyword::ALL.len() > count {
@@ -4932,7 +4931,7 @@ pub enum Effect {
         /// selection is made, in place of `slots`.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         slot_per_color: bool,
-        /// Clamped to `max`, so [`SELECT_EXACTLY_MAX`] says "exactly `max`".
+        /// Minimum count, or [`SELECT_EXACTLY_MAX`] for a dynamic exact count.
         min: usize,
         max: EffectValue,
         #[serde(skip_serializing_if = "std::ops::Not::not")]

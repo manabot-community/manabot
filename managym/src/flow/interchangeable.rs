@@ -301,6 +301,7 @@ impl<'a> ReferenceCensus<'a> {
     fn walk_game_state(&mut self, state: &GameState) {
         let GameState {
             procedure,
+            format: _,     // immutable starting rules without object ids
             disclosure: _, // decklist visibility enum, no ids
             cards: _,      // immutable physical card roster
             objects: _,    // object storage
@@ -1221,6 +1222,7 @@ impl<'a> ReferenceCensus<'a> {
             } => self.mark_object(*object),
             GameEvent::ExiledCardPlayed { player: _, exiled } => self.mark_object(*exiled),
             GameEvent::LandPlayed { land, .. } => self.mark_object(*land),
+            GameEvent::LandPlayedOutsideHand { .. } => {}
             GameEvent::CombatDamageTotals { dealt } => {
                 for &(object, _) in dealt {
                     self.mark_object(object);

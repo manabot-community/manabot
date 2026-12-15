@@ -4995,6 +4995,45 @@ fn suspended_each_player_mill_samples_only_before_the_unseen_mover() {
 }
 
 #[test]
+fn select_exactly_max_requires_all_x_above_sentinel() {
+    use crate::{flow::decision::EffectFrame, state::ability::SELECT_EXACTLY_MAX};
+
+    let player = PlayerId(0);
+    let mut game = Game::new(
+        ["p0", "p1"]
+            .map(|name| PlayerConfig::new(name, BTreeMap::from([("Island".into(), 108)])))
+            .to_vec(),
+        6093,
+        false,
+    );
+    game.keep_opening_hands();
+    assert_eq!(game.library_from_top(player).count(), 101);
+    let select = Effect::select_cards(
+        ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(101))),
+        CardPredicate::default(),
+        SELECT_EXACTLY_MAX,
+        100.into(),
+        vec![Effect::put_in_hand_unrevealed(ObjectSelector::Selected)],
+        vec![],
+    );
+    game.run_frame(EffectFrame::new(player, vec![select]));
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+    for _ in 0..99 {
+        game.step(0).unwrap();
+    }
+    let actions = &game.action_space().unwrap().actions;
+    assert!(
+        matches!(
+            actions.as_slice(),
+            [Action::SelectCard { .. }, Action::SelectCard { .. }]
+        ),
+        "{actions:?}"
+    );
+    game.step(0).unwrap();
+    assert_eq!(game.library_from_top(player).count(), 1);
+}
+
+#[test]
 fn selected_cards_bind_exact_objects_and_keep_the_callers_mill_result() {
     for player in [PlayerId(0), PlayerId(1)] {
         let (mut game, _, _) = fixture(player);

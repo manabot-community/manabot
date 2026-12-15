@@ -5,13 +5,17 @@ from contextlib import closing, nullcontext
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
+import signal
+import subprocess
 from typing import Literal
 
 from etude.experiment import observe
 import numpy as np
 import pytest
 import torch
+import yaml
 
 from experiments import belief
 from manabot.backends.torch.policy import Policy
@@ -53,6 +57,7 @@ from manabot.training.rollout.selection_data import (
     replay_selection_game,
     selection_prediction,
 )
+from manabot.verify.learning_regression import BaselineReport
 import managym
 from managym.decision import Observation
 from tests.fixtures.training_records import recording
@@ -75,6 +80,60 @@ def test_baseline_and_local_share_the_policy_and_scale_decision_horizons() -> No
     )
     assert half.learning.decision_schedule == LearnerDecisionSchedule(
         transitions=54_558
+    )
+
+
+def test_nightly_baseline_produces_the_paired_deal_report(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = Path(__file__).resolve().parents[2]
+    workflow = yaml.safe_load((root / ".github/workflows/baseline.yml").read_text())
+    training = next(
+        step["run"]
+        for step in workflow["jobs"]["train"]["steps"]
+        if step.get("name") == "Ordinary baseline training"
+    )
+    home = tmp_path / ".runs/baseline"
+    env = {
+        **os.environ,
+        "UV_PROJECT": str(root),
+        "PYTHONPATH": str(root),
+        "ETUDE_HOME": str(home),
+        "BASELINE_SEED": "197",
+        "BASELINE_STEPS": "1",
+        "BASELINE_TRAIN_SECONDS": "90",
+        "GITHUB_STEP_SUMMARY": str(tmp_path / "summary.md"),
+    }
+    env.pop("ETUDE_SERVER_URL", None)
+    env.pop("ETUDE_SERVER_KEY", None)
+    with subprocess.Popen(
+        ["bash", "-eo", "pipefail", "-c", training],
+        cwd=tmp_path,
+        env=env,
+        start_new_session=True,
+    ) as process:
+        try:
+            assert process.wait(timeout=100) == 0
+        finally:
+            if process.poll() is None:
+                os.killpg(process.pid, signal.SIGKILL)
+
+    monkeypatch.setattr(baseline, "BASELINE_DEALS", (1_915_100_000, 1_915_100_001))
+    out = home / "track/baseline/baseline@197/out"
+    threads = torch.get_num_threads()
+    report = baseline.evaluate(
+        baseline.BaselineConfig(updates=1, device="cpu"), out, seed=197
+    )
+    assert torch.get_num_threads() == threads
+    assert report.software == "passed", report.error
+    assert report.learning.verdict == "inconclusive"
+    assert len(report.paired) == 2
+    assert all(len(deal.legs) == 4 for deal in report.paired)
+    assert [policy.updates for policy in report.policies] == [0, 1]
+    assert sum(item.retained for item in report.exposure) > 0
+    assert (
+        BaselineReport.model_validate_json((out / "learning.json").read_text())
+        == report
     )
 
 

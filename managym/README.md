@@ -235,8 +235,12 @@ are in the [README](../README.md#contracts-the-code-enforces).
    collation; `mod.rs` owns the card axis and shared rule, `limited.rs`
    provides `CardPool`, `Limited` and `LimitedBuild`, `constructed.rs` provides
    `Constructed`, and `collation.rs` provides `BoosterCollation`
-6. **`src/infra/`**: Logging and profiler infrastructure
-7. **`src/extension.rs`** (root `Cargo.toml`): the `managym` crate (`cdylib` +
+6. **`src/crucible/`**: Isolated internal (`#[doc(hidden)]`) headless 1v1
+   Crucible Fight setup and result reader over `Env`, backed by the pinned
+   250-card pool (`examples/crucible_fight.rs`; see
+   [the Crucible guide](src/crucible/README.md))
+7. **`src/infra/`**: Logging and profiler infrastructure
+8. **`src/extension.rs`** (root `Cargo.toml`): the `managym` crate (`cdylib` +
    `rlib`), binaries, examples and integration tests that re-export `managym-engine`
    and link `managym-cards`. The `python` feature builds the extension and
    private policy input in place from **`src/python/`** and **`src/policy_input/`**.
@@ -981,9 +985,10 @@ merge. When updating to a newer Comprehensive Rules edition,
 
 `semantic_conformance coverage` sweeps catalog cards in bounded seeded play,
 reports which printed abilities resolved, and records failure receipts for
-panics, timeouts, invariant breaks and `AgentError`s. The runner checks engine invariants after setup and after every command,
-with native trivial-decision skipping enabled. Run it in debug (without
-`--release`) so engine `debug_assert!` invariants stay live:
+panics, timeouts, invariant breaks, invalid ability attribution and
+`AgentError`s. With native trivial-decision skipping enabled, the runner checks
+engine invariants and new ability counts after setup and each command.
+Run it in debug (without `--release`) so engine `debug_assert!` invariants stay live.
 
 ```bash
 cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- \
@@ -1092,7 +1097,13 @@ that ability's counts. Unused grants read `never_reached` for resolution or
 by kind and status. `never_reached_by_kind` and `stacked_never_resolved_by_kind`
 rank ability kinds by how many rows have that status, with sample cards; row
 counts live in `totals`. The CLI prints `resolved N/M rated` for the resolution-rated rows.
-An in-scope count without a rated printed row fails the run and names the key.
+
+The sweep counts both faces of the card under test and any non-fixture
+meld result. A count for a missing or listed-only slot fails the case at
+that step. The error names `(definition, face, kind, printed_index)`.
+The sweep keeps rated counts from the failed attempt, skips the card's
+remaining attempts and continues with the next card. The report writer
+checks every retained count against the rated printed rows again.
 
 Every distinct failure writes one `FailureReceipt` JSON under `--failure-dir`
 (deduplicated by error string, keeping the shortest action tape). Coverage
@@ -1131,6 +1142,12 @@ action space. It does not take another action. Timeout receipts report
 `reproduced` with the timed-out step and its measured time, or
 `no longer times out` with the slowest recorded step. Other failure receipts
 compare the original step, action tape, last matching checkpoint and error.
+
+For invalid attribution, replay reports the offending key and step while
+the bug persists and exits non-zero with `no longer reproduces` after a fix.
+Receipts omit the card under test, so replay checks all non-fixture cards,
+back faces and meld results. If an unrelated support card fails that check
+first, replay reports `failure reproduction drifted` with both errors.
 
 ### Differential conformance checks
 

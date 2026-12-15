@@ -16,7 +16,7 @@ use crate::{
     },
     state::{
         game_object::{Card, CardId, CardVec, IdGenerator, ObjectVec, PermanentVec, PlayerId},
-        player::{DecklistDisclosure, GameSetup, Player},
+        player::{DecklistDisclosure, GameSetup, Player, SeatStart},
         zone::{ZoneManager, ZoneType},
     },
 };
@@ -65,7 +65,7 @@ impl Game {
         let mut game = Self::undealt(player_configs, seed, skip_trivial);
 
         if !game.begin_companion_selection(capture, statistics) {
-            game.deal_opening_hands(capture, statistics);
+            game.deal_opening_hands(capture, statistics)?;
         }
         #[cfg(test)]
         if FAIL_CONSTRUCTION.get() == Some(seed) {
@@ -76,23 +76,34 @@ impl Game {
         Ok(game)
     }
 
-    pub(super) fn deal_opening_hands(&mut self, capture: Option<CaptureMode>, statistics: bool) {
+    pub(super) fn deal_opening_hands(
+        &mut self,
+        capture: Option<CaptureMode>,
+        statistics: bool,
+    ) -> Result<(), AgentError> {
         let game = self;
-        for player in [PlayerId(0), PlayerId(1)] {
-            // Use the original, eventless opening draw (CR 103.3, 103.5).
-            let state = &mut *game.state;
-            state
-                .zones
-                .shuffle(ZoneType::Library, player, &mut state.rng);
-            for _ in 0..7 {
-                if let Some(object) = state.zones.top(ZoneType::Library, player) {
-                    state
-                        .zones
-                        .place(&state.objects, object, player, ZoneType::Hand);
+        game.state.turn.turn_number = 0;
+        if let Some(format) = game.state.format.clone() {
+            for (index, start) in format.seats.iter().enumerate() {
+                game.deal_fixed_hand(PlayerId(index), start)?;
+            }
+            game.advance_opening_actions(Default::default());
+        } else {
+            for player in [PlayerId(0), PlayerId(1)] {
+                // Use the original, eventless opening draw (CR 103.3, 103.5).
+                let state = &mut *game.state;
+                state
+                    .zones
+                    .shuffle(ZoneType::Library, player, &mut state.rng);
+                for _ in 0..7 {
+                    if let Some(object) = state.zones.top(ZoneType::Library, player) {
+                        state
+                            .zones
+                            .place(&state.objects, object, player, ZoneType::Hand);
+                    }
                 }
             }
         }
-        game.state.turn.turn_number = 0;
         if capture.is_some() || statistics {
             let initial = snapshots(game);
             if statistics {
@@ -104,6 +115,53 @@ impl Game {
                 initial.into_iter().map(|card| (card.copy, card)).collect(),
             ));
         }
+        Ok(())
+    }
+
+    fn deal_fixed_hand(&mut self, player: PlayerId, start: &SeatStart) -> Result<(), AgentError> {
+        // Initial placement has no preceding game state or entry events.
+        for item in &start.command {
+            let id = self.state.id_gen_mut().next_id();
+            let mut emblem = default_content_pack()
+                .instantiate_emblem(&item.key, player, id)
+                .ok_or_else(|| AgentError(format!("unknown starting emblem {}", item.key)))?;
+            emblem.set_emblem_choice(crate::state::permanent::ValueChoice::CardName(
+                item.chosen_name.clone(),
+            ));
+            if item.face_down {
+                emblem.turn_face_down(Default::default());
+            }
+            let object = self.add_object(emblem);
+            self.state.place_object(object, player, ZoneType::Command);
+        }
+        for name in &start.battlefield {
+            let object = self
+                .state
+                .zones
+                .zone_objects(ZoneType::Library, player)
+                .iter()
+                .copied()
+                .find(|&id| self.state[id].retained_base().1.name == *name)
+                .ok_or_else(|| AgentError(format!("missing starting permanent {name}")))?;
+            self.state
+                .place_object(object, player, ZoneType::Battlefield);
+            self.install_permanent(object, player, Default::default(), 0, false);
+        }
+        for key in &start.tokens {
+            if default_content_pack().token_id(key).is_none() {
+                return Err(AgentError(format!("unknown starting token {key}")));
+            }
+            let object = self
+                .prepare_token(key, player, None)
+                .ok_or_else(|| AgentError(format!("cannot create starting token {key}")))?;
+            self.state
+                .place_object(object, player, ZoneType::Battlefield);
+            self.install_permanent(object, player, Default::default(), 0, false);
+        }
+        while let Some(object) = self.state.zones.top(ZoneType::Library, player) {
+            self.state.place_object(object, player, ZoneType::Hand);
+        }
+        Ok(())
     }
 
     /// Shared roster allocation before an opening deal or position injection.
@@ -118,6 +176,16 @@ impl Game {
             Player::new(id_gen.next_id(), 0, player_configs[0].name.clone()),
             Player::new(id_gen.next_id(), 1, player_configs[1].name.clone()),
         ];
+
+        if let Some(format) = &player_configs.format {
+            for (player, start) in players.iter_mut().zip(&format.seats) {
+                player.starting_life = format.starting_life;
+                player.life = player.starting_life;
+                for &(kind, count) in &start.counters {
+                    player.counters.change(kind, i32::from(count));
+                }
+            }
+        }
 
         let mut cards = Vec::new();
         let mut objects = ObjectVec::default();
@@ -144,7 +212,12 @@ impl Game {
                     );
                     std::iter::repeat_n(name.as_str(), qty)
                 });
-                *roster = allocate_roster(names, disclosure, seed, stream as u64, |name| {
+                let start = player_configs
+                    .format
+                    .as_ref()
+                    .filter(|_| !sideboard)
+                    .map(|format| &format.seats[seat]);
+                *roster = allocate_roster(names, disclosure, seed, stream as u64, start, |name| {
                     let object = content
                         .instantiate(name, PlayerId(seat), id_gen.next_id())
                         .unwrap_or_else(|| {
@@ -202,6 +275,7 @@ impl Game {
                 spell_lki: Default::default(),
                 players,
                 disclosure,
+                format: player_configs.format.clone(),
                 zones,
                 library_order_pins: Default::default(),
                 library_top_exposure: None,
@@ -263,6 +337,7 @@ fn allocate_roster<'a>(
     disclosure: DecklistDisclosure,
     seed: u64,
     stream: u64,
+    start: Option<&SeatStart>,
     mut allocate: impl FnMut(&'a str) -> CardId,
 ) -> Vec<CardId> {
     if disclosure.is_open() {
@@ -270,6 +345,12 @@ fn allocate_roster<'a>(
     }
 
     let mut copies: Vec<_> = names.enumerate().collect();
+    if let Some(start) = start {
+        // A card may become public much later. Assign shuffled IDs by
+        // submitted slot so replacing a hidden neighbor cannot change the
+        // ID revealed on cast. Preserve canonical indices for the deal.
+        copies.sort_by_key(|&(_, name)| start.hand_order.iter().position(|card| card == name));
+    }
     let mut rng = ChaCha8Rng::seed_from_u64(seed ^ u64::from_be_bytes(*b"cardslot"));
     rng.set_stream(stream);
     copies.shuffle(&mut rng);
