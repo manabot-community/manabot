@@ -595,11 +595,15 @@ impl Game {
             // opponent privately saw of it no longer names these cards.
             self.state.known_library_mut(viewer).opponent = None;
             let public = self.state.players[opponent.0].known_library.public.clone();
+            // What the viewer privately saw of the opponent's library stays
+            // pinned: the sampling did not reshuffle that library.
+            let seen = self.state.players[opponent.0].known_library.opponent.clone();
             // Rebind surviving facts to the sampled physical witnesses. The
             // displaced opponent's private placements belong to the old deal.
             if self.hypothesized_for.matches(viewer)
                 || !self.state.library_order_pins[opponent.0].is_empty()
                 || !public.is_empty()
+                || seen.is_some()
             {
                 let mut pins = self.pinned_objects(viewer);
                 pins.retain(|object| {
@@ -619,7 +623,11 @@ impl Game {
                 pins.extend(
                     self.library_from_top(opponent)
                         .enumerate()
-                        .filter_map(|(rank, object)| public.contains_key(&rank).then_some(object)),
+                        .filter_map(|(rank, object)| {
+                            (public.contains_key(&rank)
+                                || seen.as_ref().is_some_and(|seen| seen.contains_key(&rank)))
+                            .then_some(object)
+                        }),
                 );
                 *self.state.library_order_pins_mut(opponent) = pins.into_iter().collect();
             }

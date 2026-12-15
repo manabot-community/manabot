@@ -1043,6 +1043,36 @@ mod jace_the_mind_sculptor {
         }
     }
 
+    /// What Jace's controller privately saw stays in place through sampling
+    /// and a later shuffle of unseen positions.
+    #[test]
+    fn looked_card_survives_determinize_then_shuffle_unseen_libraries() {
+        let mut s = five_color_setup(&[JACE, "Forest", "Swamp", "Gray Ogre"]);
+        let jace = enter_battlefield(&mut s, JACE);
+        let top = pin_library_top(&mut s, 1, &["Gray Ogre", "Forest", "Swamp"]);
+        let definition = s.game().state[top[0]].definition_id;
+        look_at_opponent(&mut s, jace);
+        let decline = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::Decline { .. }))
+            .expect("may decline");
+        s.step_action(decline);
+        settle(&mut s);
+        for seed in 0..4 {
+            let mut game = s.game().clone();
+            game.determinize(PlayerId(0), seed).unwrap();
+            game.shuffle_unseen_libraries(seed + 100);
+            let library = game.state.zones.zone_objects(ZoneType::Library, PlayerId(1));
+            assert_eq!(
+                game.state[*library.last().unwrap()].definition_id,
+                definition,
+                "the looked-at top card is not shuffled away"
+            );
+        }
+    }
+
     #[test]
     fn plus_two_on_yourself_is_an_ordinary_own_look() {
         let mut s = five_color_setup(&[JACE, "Forest", "Gray Ogre"]);
