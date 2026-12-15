@@ -1128,6 +1128,34 @@ fn elsewhere_flask_turns_each_land_you_control_into_the_chosen_basic_until_end_o
     assert!(s.game().characteristics(forest).has_subtype("Forest"));
 }
 
+/// Elsewhere Flask on a nonbasic utility land: Mutavault loses its animation
+/// ability and becomes a Swamp (CR 305.7); a land that enters afterwards is
+/// outside the affected set (CR 611.2c).
+#[test]
+fn elsewhere_flask_strips_mutavaults_ability_but_not_later_lands() {
+    use crate::support::{
+        inspect::can_activate,
+        play::{choose_entry_value, resolve_top},
+    };
+    let mut s = five_color_setup(&["Elsewhere Flask", "Mutavault", "Forest"]);
+    let vault = s.force_permanent_on_battlefield(0, "Mutavault");
+    let flask = s.force_permanent_on_battlefield(0, "Elsewhere Flask");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.set_player_mana_pool(0, "1");
+    assert!(can_activate(&s, vault), "Mutavault animates before the Flask");
+    activate(&mut s, flask, 0);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Swamp");
+    settle(&mut s);
+    assert!(s.game().characteristics(vault).has_subtype("Swamp"));
+    s.set_player_mana_pool(0, "1");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, vault), "the animation ability is gone");
+    let later = s.force_permanent_on_battlefield(0, "Forest");
+    assert!(s.game().characteristics(later).has_subtype("Forest"));
+    assert!(!s.game().characteristics(later).has_subtype("Swamp"));
+}
+
 /// Ruling 2008-05-01: becoming a Swamp changes the land type only; the land
 /// keeps its name (CR 305.7).
 #[test]

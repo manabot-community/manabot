@@ -1004,6 +1004,44 @@ mod jace_the_mind_sculptor {
         assert!(known(&s, 1, true).is_empty());
     }
 
+    /// The owner shuffling their library ends the looker's top-card
+    /// knowledge, while the looker's known decklist still remembers the card.
+    #[test]
+    fn plus_two_knowledge_clears_when_the_owner_shuffles_but_the_decklist_remembers() {
+        use crate::support::{
+            inspect::library_card,
+            play::{activate, pass_until, select_card},
+        };
+        let mut s = five_color_setup(&[JACE, "Forest", "Swamp", "Gray Ogre", "Evolving Wilds"]);
+        let jace = enter_battlefield(&mut s, JACE);
+        let top = pin_library_top(&mut s, 1, &["Gray Ogre", "Forest", "Swamp"]);
+        look_at_opponent(&mut s, jace);
+        let decline = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::Decline { .. }))
+            .expect("may decline");
+        s.step_action(decline);
+        settle(&mut s);
+        assert_eq!(known(&s, 0, false), vec![0]);
+        let wilds = s.force_permanent_on_battlefield(1, "Evolving Wilds");
+        s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
+        activate(&mut s, wilds, 0);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let forest = library_card(&s, 1, "Forest");
+        select_card(&mut s, forest);
+        settle(&mut s);
+        assert!(known(&s, 0, false).is_empty(), "the shuffle retires the look");
+        let name = s.game().state[top[0]].name.clone();
+        assert!(s
+            .game()
+            .known_decklist(PlayerId(0))
+            .unwrap()
+            .known_main
+            .contains_key(&name));
+    }
+
     /// The looker keeps the looked-at top card through sampling; the owner's
     /// own sample reshuffles that library without leaking or panicking.
     #[test]

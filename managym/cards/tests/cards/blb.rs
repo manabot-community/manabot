@@ -1283,6 +1283,48 @@ fn pawpatch_recruit_never_targets_the_creature_that_became_the_target() {
     assert_eq!(counters(&s, recruit), 0);
 }
 
+/// XMage `PawpatchRecruitTest::testCopiedTriggerAbility`: one opposing spell
+/// targeting two of your creatures triggers Pawpatch Recruit once per target,
+/// each excluding its own creature.
+#[test]
+fn pawpatch_recruit_triggers_once_for_each_creature_a_spell_targets() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::counters,
+        play::{cast_card, settle},
+    };
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_setup(&[
+        "Pawpatch Recruit",
+        "Gray Ogre",
+        "Gnarled Professor",
+        "Twin Bolt",
+        "Savor",
+    ]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let recruit = s.force_permanent_on_battlefield(0, "Pawpatch Recruit");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let professor = s.force_permanent_on_battlefield(0, "Gnarled Professor");
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let arc = force_new_card_in_hand(&mut s, 1, "Twin Bolt");
+    cast(&mut s, "Savor");
+    assert!(s.choose_target(Target::Permanent(foe)));
+    s.pass_priority();
+    s.set_player_mana_pool(1, "1R");
+    cast_card(&mut s, arc);
+    assert!(s.choose_target(Target::Permanent(recruit)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    let order = s.action_space();
+    assert_eq!(order.kind, managym::agent::action::ActionSpaceKind::OrderTriggers);
+    assert_eq!(order.actions.len(), 2, "one trigger per targeted creature");
+    s.step_action(0);
+    while s.choose_target(Target::Permanent(professor)) {}
+    assert_eq!(s.game().state.stack_objects.len(), 4, "Savor, Twin Bolt, two triggers");
+    settle(&mut s);
+    assert_eq!(counters(&s, professor), 2);
+}
+
 /// Pawpatch Recruit ruling: with no other creature to receive the counter,
 /// the trigger has no legal target and is removed from the stack.
 #[test]

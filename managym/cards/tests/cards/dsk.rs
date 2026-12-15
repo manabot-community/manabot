@@ -1146,8 +1146,7 @@ mod nowhere_to_run {
             .has(Keyword::Hexproof));
     }
 
-    /// The Run's own ETB trigger may target the hexproof creature it exposes
-    ///.
+    /// The Run's own ETB trigger may target the hexproof creature it exposes.
     #[test]
     fn its_enter_trigger_can_target_an_opposing_hexproof_creature() {
         use crate::support::play::spend_colorless;
