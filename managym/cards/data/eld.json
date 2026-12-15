@@ -1,5 +1,47 @@
 [
   {
+    "key": "eld.animating_faerie",
+    "scryfall_id": "32158458-42eb-41bc-a15a-11af28463eb0",
+    "name": "Animating Faerie",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Faerie"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flying"],
+    "inset": {
+      "Adventure": {
+        "name": "Bring to Life",
+        "mana_cost": "{2}{U}",
+        "types": ["Sorcery"],
+        "subtypes": ["Adventure"],
+        "spell_effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "none_of": [{"card_type": "Creature"}],
+              "card_type": "Artifact"
+            },
+            "modification": "BecomeCreature",
+            "duration": "Indefinite"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"SetBasePt": {"power": 0, "toughness": 0}},
+            "duration": "Indefinite"
+          },
+          {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 4}
+        ],
+        "text_box": "Target noncreature artifact you control becomes a 0/0 artifact creature. Put four +1/+1 counters on it. (Then exile this card. You may cast the creature later from exile.)"
+      }
+    },
+    "text_box": "Flying"
+  },
+  {
     "key": "eld.bake_into_a_pie",
     "scryfall_id": "42a4d090-1bb7-4334-ab22-e2527391e79b",
     "name": "Bake into a Pie",

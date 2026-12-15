@@ -954,3 +954,34 @@ fn sheltered_by_ghosts_exiles_until_it_leaves_and_grants_pump_lifelink_ward() {
     assert_ne!(zone_of(&s, aura_card), Some(ZoneType::Battlefield));
     assert_eq!(zone_of(&s, lions_card), Some(ZoneType::Battlefield), "returns");
 }
+
+#[test]
+fn heartflame_duelist_gives_instants_and_sorceries_lifelink_and_slash_hits_any_target() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast_profile, settle},
+    };
+    use managym::state::card::SpellProfile;
+    let mut s = five_color_setup(&["Heartflame Duelist", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Heartflame Duelist");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    s.assert_life(1, 17);
+    s.assert_life(0, 23);
+    // Heartflame Slash is an Instant spell, but only a Duelist on the battlefield grants lifelink.
+    for (duelist_in_play, life) in [(false, 20), (true, 23)] {
+        let mut s = five_color_setup(&["Heartflame Duelist"]);
+        if duelist_in_play {
+            s.force_permanent_on_battlefield(0, "Heartflame Duelist");
+        }
+        let duelist = force_new_card_in_hand(&mut s, 0, "Heartflame Duelist");
+        cast_profile(&mut s, duelist, SpellProfile::Adventure);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        s.assert_life(1, 17);
+        s.assert_life(0, life);
+        assert_eq!(crate::support::inspect::zone_of(&s, now(&s, duelist)), Some(ZoneType::Exile));
+    }
+}

@@ -1652,3 +1652,44 @@ fn galazeth_prismari_artifacts_tap_for_mana_only_for_instants_and_sorceries() {
     assert!(castable_with_pool(&mut s, "", bolt));
     assert!(!castable_with_pool(&mut s, "", elves));
 }
+
+#[test]
+fn magma_opus_divides_damage_taps_two_permanents_and_makes_a_token_and_draws() {
+    use crate::support::{game::force_new_card_in_hand, inspect::permanent_named, play::{cast_card, choose}};
+    let mut s = five_color_setup(&["Magma Opus", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let hand_before = hand(&s, 0).len();
+    let opus = force_new_card_in_hand(&mut s, 0, "Magma Opus");
+    cast_card(&mut s, opus);
+    // Divided damage: 3 to the opponent, 1 to the Giant (which is also tapped below).
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert!(s.choose_target(Target::Permanent(giant)));
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 3, .. }));
+    assert!(s.choose_target(Target::Permanent(giant)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    crate::support::play::pay_rest(&mut s);
+    settle(&mut s);
+    assert!(crate::support::inspect::tapped(&s, ogre) && crate::support::inspect::tapped(&s, giant));
+    let token = permanent_named(&s, "Elemental Token");
+    let c = s.game().characteristics(token);
+    assert_eq!(c.pt(), (4, 4));
+    assert_eq!(c.colors.len(), 2);
+    assert_eq!(hand(&s, 0).len(), hand_before + 2);
+    s.assert_life(1, 17);
+    assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 1);
+}
+
+#[test]
+fn magma_opus_discards_from_hand_for_a_treasure() {
+    use crate::support::{game::force_new_card_in_hand, inspect::permanent_named, play::activate_card};
+    let mut s = five_color_setup(&["Magma Opus"]);
+    let opus = force_new_card_in_hand(&mut s, 0, "Magma Opus");
+    activate_card(&mut s, opus, 0);
+    crate::support::play::spend_named(&mut s, |l| l.starts_with("Spend {U}"));
+    crate::support::play::spend_named(&mut s, |l| l.starts_with("Spend {U}"));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, opus)), Some(ZoneType::Graveyard));
+    permanent_named(&s, "Treasure Token");
+}

@@ -244,6 +244,70 @@
     "text_box": "Explosive Shot deals 4 damage to target creature."
   },
   {
+    "key": "tle.fang_rokus_companion",
+    "scryfall_id": "1280d51a-f4a9-4021-b229-8d9af701318c",
+    "name": "Fang, Roku's Companion",
+    "mana_cost": "{3}{R}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Dragon"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "supertype": "legendary",
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1,
+                "another": true
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {
+                    "ModifyPt": {
+                      "power": {"value": "Property", "of": "This", "property": "Power"},
+                      "toughness": 0
+                    }
+                  },
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "intervening_if": {"if": "SourceMatches", "none_of": [{"subtype": "Spirit"}]},
+          "program": [
+            {"effect": "Move", "what": "This", "to": "Battlefield"},
+            {
+              "effect": "ApplyContinuous",
+              "affected": "Moved",
+              "modification": {"AddSubtypes": ["Spirit"]},
+              "duration": "Indefinite"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhenever Fang attacks, another target legendary creature you control gets +X/+0 until end of turn, where X is Fang's power.\nWhen Fang dies, if he wasn't a Spirit, return this card to the battlefield under your control. He's a Spirit in addition to his other types."
+  },
+  {
     "key": "tle.fire_nation_ambushers",
     "scryfall_id": "a20aaa6c-7032-43c1-9e7c-57cf8c8ecfd4",
     "name": "Fire Nation Ambushers",

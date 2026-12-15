@@ -1677,3 +1677,29 @@ fn unlicensed_disintegration_fizzles_without_damage_when_its_target_is_gone() {
     assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
     s.assert_life(1, 20);
 }
+
+#[test]
+fn verdurous_gearhulk_distributes_four_counters_among_targets_it_may_include_itself_in() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup},
+        inspect::counters_of,
+        play::{choose, pass_until},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{game_object::Target, permanent::CounterKind},
+    };
+    let mut s = five_color_setup(&["Verdurous Gearhulk", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let gearhulk = enter_battlefield(&mut s, "Verdurous Gearhulk");
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(gearhulk)));
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 2, .. }));
+    settle(&mut s);
+    let total = counters_of(&s, ogre, CounterKind::PlusOnePlusOne)
+        + counters_of(&s, gearhulk, CounterKind::PlusOnePlusOne);
+    assert_eq!(total, 4);
+    assert!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne) >= 1);
+    assert!(counters_of(&s, gearhulk, CounterKind::PlusOnePlusOne) >= 1);
+}

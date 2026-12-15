@@ -29,6 +29,45 @@
     "text_box": "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nTarget creature gets +2/+2 until end of turn. If this spell was bargained, that creature also gains flying and lifelink until end of turn."
   },
   {
+    "key": "woe.heartflame_duelist",
+    "scryfall_id": "811b283f-22f3-47b1-a802-11dc8c25d0ee",
+    "name": "Heartflame Duelist",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Knight"],
+    "power": 3,
+    "toughness": 1,
+    "statics": [
+      {
+        "static": "KeywordGrant",
+        "scope": {"SpellsYouControl": {"card_types_any": ["Instant", "Sorcery"]}},
+        "keywords": ["lifelink"]
+      }
+    ],
+    "inset": {
+      "Adventure": {
+        "name": "Heartflame Slash",
+        "mana_cost": "{2}{R}",
+        "types": ["Instant"],
+        "subtypes": ["Adventure"],
+        "spell_effects": [
+          {
+            "effect": "DealDamage",
+            "amount": 3,
+            "what": {
+              "select": "Target",
+              "players": "AnyPlayer",
+              "zones": ["Battlefield"],
+              "card_types_any": ["Creature", "Planeswalker", "Battle"]
+            }
+          }
+        ],
+        "text_box": "Heartflame Slash deals 3 damage to any target. (Then exile this card. You may cast the creature later from exile.)"
+      }
+    },
+    "text_box": "Instant and sorcery spells you control have lifelink."
+  },
+  {
     "key": "woe.mocking_sprite",
     "scryfall_id": "e595014d-4ff4-4561-b7f2-a9bd56300b01",
     "name": "Mocking Sprite",

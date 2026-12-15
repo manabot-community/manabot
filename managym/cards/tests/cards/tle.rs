@@ -1108,3 +1108,34 @@ mod founding_of_omashu {
         assert!(s.battlefield_permanents_named(0, "Founding of Omashu").is_empty());
     }
 }
+
+#[test]
+fn fang_pumps_another_legendary_on_attack_and_returns_once_as_a_spirit() {
+    use crate::support::play::{bolt, attack_with};
+    let mut s = five_color_setup(&["Fang, Roku's Companion", "Nog, Ambitious Cadet", "Lightning Bolt"]);
+    let nog = s.force_permanent_on_battlefield(0, "Nog, Ambitious Cadet");
+    let fang = enter_battlefield(&mut s, "Fang, Roku's Companion");
+    clear_summoning_sickness(&mut s, fang);
+    clear_summoning_sickness(&mut s, nog);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, fang);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert_eq!(offered_targets(&s), vec![Target::Permanent(nog)], "another legendary only");
+    assert!(s.choose_target(Target::Permanent(nog)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(nog).pt(), (6, 2), "+X/+0 where X is Fang's power");
+    // Dies once: returns as a Spirit. Dies again: stays dead.
+    let mut s = five_color_setup(&["Fang, Roku's Companion", "Lightning Bolt"]);
+    let fang = s.force_permanent_on_battlefield(0, "Fang, Roku's Companion");
+    let card = card_of(&s, fang);
+    bolt(&mut s, fang);
+    bolt(&mut s, fang);
+    settle(&mut s);
+    let back = permanent_of(&s, now(&s, card)).expect("returned to the battlefield");
+    assert!(s.game().characteristics(back).has_subtype("Spirit"));
+    assert!(s.game().characteristics(back).has_subtype("Dragon"));
+    bolt(&mut s, back);
+    bolt(&mut s, back);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Graveyard));
+}

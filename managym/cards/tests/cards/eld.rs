@@ -1769,3 +1769,27 @@ fn mystic_sanctuary_enters_tapped_without_three_other_islands_and_untapped_retur
     settle(&mut s);
     assert_eq!(library_top(&s, 0), now(&s, bolt));
 }
+
+#[test]
+fn animating_faerie_bring_to_life_makes_a_noncreature_artifact_a_four_counter_creature() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        inspect::counters_of,
+        play::{cast_profile, settle},
+    };
+    use managym::state::card::SpellProfile;
+    let mut s = five_color_setup(&["Animating Faerie", "Sol Ring", "Gray Ogre"]);
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let faerie = move_to_hand(&mut s, "Animating Faerie");
+    cast_profile(&mut s, faerie, SpellProfile::Adventure);
+    let offered = crate::support::inspect::offered_targets(&s);
+    assert!(offered.contains(&Target::Permanent(ring)));
+    assert!(!offered.contains(&Target::Permanent(ogre)), "creatures are not noncreature artifacts");
+    assert!(s.choose_target(Target::Permanent(ring)));
+    settle(&mut s);
+    let c = s.game().characteristics(ring);
+    assert!(c.types.is_creature() && c.types.is_artifact());
+    assert_eq!(c.pt(), (4, 4));
+    assert_eq!(counters_of(&s, ring, CounterKind::PlusOnePlusOne), 4);
+}
