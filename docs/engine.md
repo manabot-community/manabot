@@ -3394,13 +3394,11 @@ equip ability (CR 702.6a).
 ```
 
 Use `{"Activated": {"source": <predicate>}}` for abilities of matching sources.
-Row validation
-([`rows.rs`](../managym/state/src/authoring/rows.rs)) rejects any
-`SpendPredicate::Activated` source predicate that reads fields beyond the card
-types, subtypes, and colors captured at activation (plus an optional top-level
-`"source_relation": "ChosenSubtype"` when `"subtype"` is omitted), and rejects
-an empty `ManaRestriction::Only` list. Cargo Ship uses `{"card_type": "Artifact"}`
-for both `Spell` and `Activated` spending. [Card definitions](../managym/cards/data/fin.json)
+[Row validation](../managym/state/src/authoring/rows.rs) requires a nonempty
+`Only` list. After binding, an activation predicate can read only the card
+types, subtypes, and colors captured at activation.
+[Cargo Ship](../managym/cards/data/fin.json) uses `{"card_type": "Artifact"}`
+for both `Spell` and `Activated` spending.
 
 For subtype restrictions, list `{"Spell": {"subtype": "Angel"}}` or both
 `{"Spell": {"subtype": "Ally"}}` and `{"Activated": {"source": {"subtype": "Ally"}}}`
@@ -3414,13 +3412,11 @@ Use `"CannotPayGeneric"` for mana that can pay specific mana symbols only
 half of a monocolored hybrid symbol. A spending permission can relax the
 colors accepted by a symbol while preserving its nongeneric requirement.
 
-`AddOneColorManaValue` carries every CR 106.6 spending restriction on
-`restriction`—fixed predicates (such as Woodland Weavemaster's Elf spells and
-Elf sources) and predicates bound to the source's chosen creature type—alongside
-an optional `spend_effect`. To bind to the source's `EntryChoice::CreatureType`,
-set top-level `"source_relation": "ChosenSubtype"` (with `"subtype"` omitted) on
-a `Spell` or `Activated` predicate. Cavern of Souls pairs that with
-`"spend_effect": "SpellCantBeCountered"`:
+`AddOneColorManaValue.restriction` accepts both fixed predicates and predicates
+that use the source's chosen creature type (CR 106.6). Only this effect can
+bind `ChosenSubtype`. Set `"source_relation": "ChosenSubtype"` on the `Spell`
+predicate or `Activated.source` and omit `subtype`. Cavern of Souls also
+attaches a `spend_effect` to the mana.
 
 ```json
 {
@@ -3435,23 +3431,17 @@ a `Spell` or `Activated` predicate. Cavern of Souls pairs that with
 }
 ```
 
-When Cavern of Souls enters naming Elf and activates this ability, binding
-replaces `"source_relation": "ChosenSubtype"` with `"subtype": "Elf"`, adding
-one mana of any color spendable only to cast an Elf creature spell and attaching
-`SpellCantBeCountered` to the spell's payment receipt (including when the mana
-pays an additional cost). Secluded Courtyard adds
-`{"Activated": {"source": {"source_relation": "ChosenSubtype", "card_type": "Creature"}}}`
-to the same `Only` list, and Eclipsed Realms omits `"card_type": "Creature"` on
-both predicates so noncreature spells and sources of the chosen type qualify.
+If Cavern of Souls names Elf, binding replaces the relation with
+`"subtype": "Elf"`. The mana can pay only for Elf creature spells. The
+spell's payment receipt carries the protection even for additional costs.
 
-Fixed and chosen-type predicates can appear together in one `Only` list; if the
-source has no chosen creature type (for example, when its entry choice was
-suppressed, CR 607.2d), binding drops only the chosen-type predicates—fixed
-predicates remain spendable, while an all-chosen restriction produces mana
-spendable for no eligible purpose. Row validation accepts `"ChosenSubtype"`
-spend predicates only inside `AddOneColorManaValue.restriction` (not static
-`Mana` or `AddManaCombination.restriction`) and rejects setting `"subtype"`
-alongside `"source_relation": "ChosenSubtype"`.
+Secluded Courtyard adds the same predicate under `Activated.source`.
+Eclipsed Realms omits `"card_type": "Creature"` from both predicates, so
+noncreature spells and sources of the chosen type also qualify.
+
+If the entry choice was suppressed (CR 607.2d), binding drops only the
+chosen-type predicates. Fixed alternatives still apply. If none remain,
+the ability produces mana that cannot be spent.
 
 ### Mana producers in payment receipts
 

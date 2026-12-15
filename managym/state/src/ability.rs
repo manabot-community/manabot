@@ -7172,11 +7172,11 @@ impl Effect {
                 restriction,
                 ..
             } => {
-                (*chosen_color
-                    || restriction
-                        .as_ref()
-                        .is_some_and(crate::mana::ManaRestriction::reads_chosen_subtype))
-                    && read == ContextRead::SourceRecordedState
+                read == ContextRead::SourceRecordedState
+                    && (*chosen_color
+                        || restriction
+                            .as_ref()
+                            .is_some_and(crate::mana::ManaRestriction::reads_chosen_subtype))
             }
             Self::TargetClause { requirement, .. } => requirement.reads(read),
             Self::OptionalPayment { cost, .. } => cost.reads(read),

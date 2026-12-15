@@ -211,22 +211,16 @@ pub enum SpendPredicate {
 }
 
 impl SpendPredicate {
-    pub(crate) fn predicate(&self) -> &CardPredicate {
-        match self {
-            Self::Spell(spell) => spell,
-            Self::Activated { source, .. } => source,
-        }
-    }
-
-    pub(crate) fn reads_chosen_subtype(&self) -> bool {
-        self.predicate().source_relation == Some(SourceRelation::ChosenSubtype)
+    pub(crate) fn chosen_subtype_predicate(&self) -> Option<&CardPredicate> {
+        let (Self::Spell(source) | Self::Activated { source, .. }) = self;
+        (source.source_relation == Some(SourceRelation::ChosenSubtype)).then_some(source)
     }
 
     fn bind_chosen_subtype(&self, chosen: Option<&ValueChoice>) -> Option<Self> {
-        if !self.reads_chosen_subtype() {
+        let Some(predicate) = self.chosen_subtype_predicate() else {
             return Some(self.clone());
-        }
-        let bound = self.predicate().bind_chosen_subtype(chosen)?;
+        };
+        let bound = predicate.bind_chosen_subtype(chosen)?;
         Some(match self {
             Self::Spell(_) => Self::Spell(bound),
             Self::Activated {
@@ -261,7 +255,7 @@ impl SpendPredicate {
 
     pub fn matches(&self, context: &SpendingContext) -> bool {
         // Pooled mana has no source choice to consult (CR 106.6).
-        if self.reads_chosen_subtype() {
+        if self.chosen_subtype_predicate().is_some() {
             return false;
         }
         match (self, context) {
@@ -421,7 +415,8 @@ pub enum ManaRestriction {
 
 impl ManaRestriction {
     pub(crate) fn reads_chosen_subtype(&self) -> bool {
-        self.predicates().any(SpendPredicate::reads_chosen_subtype)
+        self.predicates()
+            .any(|p| p.chosen_subtype_predicate().is_some())
     }
 
     /// CR 106.6, 607.2d. Without a choice only fixed purposes survive.
@@ -592,31 +587,24 @@ impl ManaRestriction {
                     source,
                     equip: true,
                     ..
-                } if source.is_default() => "equip abilities".into(),
-                SpendPredicate::Activated {
-                    source,
-                    equip: true,
-                    ..
                 } => {
-                    format!("equip abilities of {}", subject(source, "sources"))
+                    if source.is_default() {
+                        "equip abilities".into()
+                    } else {
+                        format!("equip abilities of {}", subject(source, "sources"))
+                    }
                 }
                 SpendPredicate::Activated {
                     source,
-                    equip: false,
                     permanent: true,
+                    ..
                 } => {
                     format!("abilities of {}", subject(source, ""))
                 }
-                SpendPredicate::Activated {
-                    source,
-                    equip: false,
-                    ..
-                } if source.is_default() => "activated abilities".into(),
-                SpendPredicate::Activated {
-                    source,
-                    equip: false,
-                    ..
-                } if source.sole_subtype().is_none() => {
+                SpendPredicate::Activated { source, .. } if source.is_default() => {
+                    "activated abilities".into()
+                }
+                SpendPredicate::Activated { source, .. } if source.sole_subtype().is_none() => {
                     format!("abilities of {}", subject(source, "sources"))
                 }
                 _ => continue,
@@ -2760,7 +2748,7 @@ mod tests {
     }
 
     #[test]
-    fn chosen_subtype_spending_binds_each_purpose_and_preserves_fixed_alternatives() {
+    fn chosen_subtype_spending_binds_spells_and_abilities() {
         use crate::{permanent::ValueChoice, predicate::SourceRelation};
 
         let elf = ValueChoice::CreatureType("Elf".into());
@@ -2789,7 +2777,13 @@ mod tests {
                 assert!(!empty.allows(&ability));
             }
         }
+    }
 
+    #[test]
+    fn chosen_subtype_spending_keeps_fixed_alternatives() {
+        use crate::{permanent::ValueChoice, predicate::SourceRelation};
+
+        let elf = ValueChoice::CreatureType("Elf".into());
         let fixed = ManaRestriction::spell(["Angel"]);
         let mixed = ManaRestriction::only_predicates(
             [

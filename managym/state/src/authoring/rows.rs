@@ -178,18 +178,7 @@ fn faces(face: &PrintedCharacteristics) -> Result<(), String> {
                     .reads_chosen_subtype()
                     .then_some("ChosenSubtype spending requires AddOneColorManaValue")
             } else if let Some(purpose) = node.downcast_ref::<SpendPredicate>() {
-                if purpose.reads_chosen_subtype() && purpose.predicate().subtype.is_some() {
-                    Some("ChosenSubtype spending cannot specify subtype")
-                } else if let SpendPredicate::Activated { source, .. } = purpose {
-                    let mut source = source.clone();
-                    if purpose.reads_chosen_subtype() {
-                        source.source_relation = None;
-                    }
-                    (!source.only_types_subtypes_and_colors())
-                        .then_some("activation spending reads only card types, subtypes and colors")
-                } else {
-                    None
-                }
+                spending_error(purpose)
             } else if let Some(ManaRestriction::Only(purposes)) =
                 node.downcast_ref::<ManaRestriction>()
             {
@@ -206,4 +195,21 @@ fn faces(face: &PrintedCharacteristics) -> Result<(), String> {
     let mut rules = Rules::default();
     face.walk(&mut rules);
     rules.0.map_or(Ok(()), |message| Err(message.into()))
+}
+
+fn spending_error(purpose: &SpendPredicate) -> Option<&'static str> {
+    let chosen = purpose.chosen_subtype_predicate();
+    if chosen.is_some_and(|predicate| predicate.subtype.is_some()) {
+        return Some("ChosenSubtype spending cannot specify subtype");
+    }
+    let SpendPredicate::Activated { source, .. } = purpose else {
+        return None;
+    };
+    let fixed = chosen.map(|predicate| crate::predicate::CardPredicate {
+        source_relation: None,
+        ..predicate.clone()
+    });
+    let source = fixed.as_ref().unwrap_or(source);
+    (!source.only_types_subtypes_and_colors())
+        .then_some("activation spending reads only card types, subtypes and colors")
 }
