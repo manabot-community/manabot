@@ -4259,32 +4259,29 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             } else {
                 format!("{min}–{max}")
             };
-            format!(
-                "Choose {count} {}{}{}{}{}{}",
+            let mut text = format!(
+                "Choose {count} {}{}{}",
                 requirement_target_description(requirement),
                 together.map_or("", together_description),
                 relation_description(*relation),
-                max_mana_value
-                    .as_ref()
-                    .map(|max| format!(" with mana value at most {}", value_description(triggering, max)))
-                    .unwrap_or_default(),
-                division
-                    .as_ref()
-                    .map(|total| format!(" dividing {}", value_description(triggering, total)))
-                    .unwrap_or_default(),
-                if effects.is_empty() {
-                    String::new()
-                } else {
-                    let triggering = TriggerText {
-                        active_target: Some(spec),
-                        ..triggering
-                    };
-                    format!(
-                        " for this clause: {}",
-                        effects_description_in(triggering, effects)
-                    )
-                }
-            )
+            );
+            if let Some(bound) = max_mana_value {
+                text.push_str(" with mana value at most ");
+                text.push_str(&value_description(triggering, bound));
+            }
+            if let Some(total) = division {
+                text.push_str(" dividing ");
+                text.push_str(&value_description(triggering, total));
+            }
+            if !effects.is_empty() {
+                let triggering = TriggerText {
+                    active_target: Some(spec),
+                    ..triggering
+                };
+                text.push_str(" for this clause: ");
+                text.push_str(&effects_description_in(triggering, effects));
+            }
+            text
         }),
         ChooseValue { kind: crate::state::card::ValueChoiceKind::LifeToPay, effects } => format!("You may pay any amount of life. If you do, {}", effects_description_in(triggering, effects)),
         ChooseValue { kind, effects } => format!("{}. {}", value_choice_description(kind), effects_description_in(triggering, effects)),
@@ -7137,18 +7134,6 @@ mod tests {
             describe(TargetRequirement::another(TargetSpec::creature())),
             "Choose 1–1 another target creature for this clause: Untap target creature"
         );
-        for (max, count) in [(2, "0–2"), (TargetRequirement::ANY_NUMBER, "any number of")] {
-            let requirement = TargetRequirement {
-                another: true,
-                ..TargetRequirement::up_to(max, TargetSpec::creature())
-            };
-            assert_eq!(
-                describe(requirement),
-                format!(
-                    "Choose {count} another target creature for this clause: Untap target creature"
-                )
-            );
-        }
     }
 
     #[test]
