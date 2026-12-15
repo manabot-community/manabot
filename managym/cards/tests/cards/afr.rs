@@ -790,3 +790,50 @@ fn ranger_class_level_three_shows_the_top_card_to_its_controller_and_pays_additi
         "the discard additional cost was paid"
     );
 }
+
+#[test]
+fn ranger_class_level_three_new_top_stays_hidden_until_the_cast_finishes() {
+    use crate::support::{
+        game::{move_to_hand, pin_library_top},
+        inspect::card_of,
+        play::{activate, cast_card},
+    };
+    use managym::agent::observation::Observation;
+    use managym::state::game_object::PlayerId;
+    let mut s = five_color_setup(&["Ranger Class", "Lesser Masticore", "Gray Ogre", "Bear Cub"]);
+    enter_and_settle(&mut s, "Ranger Class");
+    let class = permanent_named(&s, "Ranger Class");
+    let [masticore, _] = pin_library_top(&mut s, 0, &["Lesser Masticore", "Bear Cub"])[..] else {
+        unreachable!()
+    };
+    for (index, mana) in [(0, "1G"), (1, "3G")] {
+        s.set_player_mana_pool(0, mana);
+        activate(&mut s, class, index);
+        settle(&mut s);
+    }
+    assert_eq!(s.game().class_level(card_of(&s, class)), 3);
+    move_to_hand(&mut s, "Gray Ogre");
+    move_to_hand(&mut s, "Gray Ogre");
+    s.set_player_mana_pool(0, "4");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, masticore);
+    // The additional discard is still being chosen: the cast is unfinished
+    // and the Bears now on top must not be shown (Ranger Class ruling).
+    let own = Observation::for_player(s.game(), PlayerId(0));
+    assert!(
+        own.agent.known_library.is_empty(),
+        "new top card hidden mid-cast, saw {:?}",
+        own.agent.known_library
+    );
+    settle(&mut s);
+    assert_eq!(
+        Observation::for_player(s.game(), PlayerId(0))
+            .agent
+            .known_library
+            .keys()
+            .copied()
+            .collect::<Vec<_>>(),
+        [0],
+        "the new top is visible once the cast finishes"
+    );
+}
