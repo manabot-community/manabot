@@ -3397,9 +3397,10 @@ Use `{"Activated": {"source": <predicate>}}` for abilities of matching sources.
 Row validation
 ([`rows.rs`](../managym/state/src/authoring/rows.rs)) rejects any
 `SpendPredicate::Activated` source predicate that reads fields beyond the card
-types and subtypes captured at activation, and rejects an empty
-`ManaRestriction::Only` list. Cargo Ship uses `{"card_type": "Artifact"}` for
-both `Spell` and `Activated` spending. [Card definitions](../managym/cards/data/fin.json)
+types, subtypes, and colors captured at activation (plus an optional top-level
+`"source_relation": "ChosenSubtype"` when `"subtype"` is omitted), and rejects
+an empty `ManaRestriction::Only` list. Cargo Ship uses `{"card_type": "Artifact"}`
+for both `Spell` and `Activated` spending. [Card definitions](../managym/cards/data/fin.json)
 
 For subtype restrictions, list `{"Spell": {"subtype": "Angel"}}` or both
 `{"Spell": {"subtype": "Ally"}}` and `{"Activated": {"source": {"subtype": "Ally"}}}`
@@ -3413,11 +3414,44 @@ Use `"CannotPayGeneric"` for mana that can pay specific mana symbols only
 half of a monocolored hybrid symbol. A spending permission can relax the
 colors accepted by a symbol while preserving its nongeneric requirement.
 
-`AddOneColorManaValue` can bind a spending restriction to the source's
-chosen creature type and attach a `spend_effect` to the mana it produces
-(CR 106.6). Cavern of Souls uses `creature_purposes: ["Cast"]` with
-`spend_effect: "SpellCantBeCountered"`. The spell's payment receipt
-carries the protection, including when the mana pays an additional cost.
+`AddOneColorManaValue` carries every CR 106.6 spending restriction on
+`restriction`—fixed predicates (such as Woodland Weavemaster's Elf spells and
+Elf sources) and predicates bound to the source's chosen creature type—alongside
+an optional `spend_effect`. To bind to the source's `EntryChoice::CreatureType`,
+set top-level `"source_relation": "ChosenSubtype"` (with `"subtype"` omitted) on
+a `Spell` or `Activated` predicate. Cavern of Souls pairs that with
+`"spend_effect": "SpellCantBeCountered"`:
+
+```json
+{
+  "effect": "AddOneColorManaValue",
+  "amount": 1,
+  "restriction": {
+    "Only": [
+      {"Spell": {"source_relation": "ChosenSubtype", "card_type": "Creature"}}
+    ]
+  },
+  "spend_effect": "SpellCantBeCountered"
+}
+```
+
+When Cavern of Souls enters naming Elf and activates this ability, binding
+replaces `"source_relation": "ChosenSubtype"` with `"subtype": "Elf"`, adding
+one mana of any color spendable only to cast an Elf creature spell and attaching
+`SpellCantBeCountered` to the spell's payment receipt (including when the mana
+pays an additional cost). Secluded Courtyard adds
+`{"Activated": {"source": {"source_relation": "ChosenSubtype", "card_type": "Creature"}}}`
+to the same `Only` list, and Eclipsed Realms omits `"card_type": "Creature"` on
+both predicates so noncreature spells and sources of the chosen type qualify.
+
+Fixed and chosen-type predicates can appear together in one `Only` list; if the
+source has no chosen creature type (for example, when its entry choice was
+suppressed, CR 607.2d), binding drops only the chosen-type predicates—fixed
+predicates remain spendable, while an all-chosen restriction produces mana
+spendable for no eligible purpose. Row validation accepts `"ChosenSubtype"`
+spend predicates only inside `AddOneColorManaValue.restriction` (not static
+`Mana` or `AddManaCombination.restriction`) and rejects setting `"subtype"`
+alongside `"source_relation": "ChosenSubtype"`.
 
 ### Mana producers in payment receipts
 
