@@ -1170,6 +1170,12 @@
           "format": "uint32",
           "minimum": 0
         },
+        "cant_be_targeted_by": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "cast_with": {
           "description": "The keyword whose alternative cost paid for the cast, such as `Sneak`.",
           "type": [
@@ -1372,12 +1378,6 @@
         "has_dealt_damage_this_turn": {
           "description": "It dealt damage as a source this turn.",
           "type": "boolean"
-        },
-        "cant_be_targeted_by": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
         },
         "hexproof_from": {
           "type": "array",
