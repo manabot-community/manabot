@@ -1366,6 +1366,58 @@ fn pawpatch_recruit_trigger_is_removed_when_the_targeted_creature_is_alone() {
     assert!(s.game().state.stack_objects.is_empty());
 }
 
+/// Pawpatch Recruit ruling: a spell that targets a single creature you control
+/// more than once (Magma Opus damage and tap) triggers it only once.
+#[test]
+fn pawpatch_recruit_triggers_once_when_one_spell_targets_a_creature_twice() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::counters,
+        play::{cast_card, choose, settle},
+    };
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_setup(&[
+        "Pawpatch Recruit",
+        "Gray Ogre",
+        "Hill Giant",
+        "Magma Opus",
+        "Savor",
+    ]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let recruit = s.force_permanent_on_battlefield(0, "Pawpatch Recruit");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let opus = force_new_card_in_hand(&mut s, 1, "Magma Opus");
+    cast(&mut s, "Savor");
+    assert!(s.choose_target(Target::Permanent(foe)));
+    s.pass_priority();
+    s.set_player_mana_pool(1, "7UR");
+    cast_card(&mut s, opus);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    assert!(s.choose_target(Target::Permanent(recruit)));
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 3, .. }));
+    assert!(s.choose_target(Target::Permanent(recruit)));
+    assert!(s.choose_target(Target::Permanent(foe)));
+    crate::support::play::pay_rest(&mut s);
+    // The Giant (damage) and the Recruit (damage and tap) each trigger once.
+    let order = s.action_space();
+    assert_eq!(
+        order.kind,
+        managym::agent::action::ActionSpaceKind::OrderTriggers
+    );
+    assert_eq!(
+        order.actions.len(),
+        2,
+        "Recruit is targeted twice, triggers once"
+    );
+    s.step_action(0);
+    while s.choose_target(Target::Permanent(giant)) {}
+    settle(&mut s);
+    assert_eq!(counters(&s, giant), 1);
+}
+
 fn class_level(
     s: &crate::support::game::Scenario,
     class: managym::state::game_object::PermanentId,
