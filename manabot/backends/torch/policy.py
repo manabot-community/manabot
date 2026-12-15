@@ -7,18 +7,26 @@ offered edges and the critic reads the board, viewer, and turn.
 
 from collections.abc import Callable, Sequence
 from contextlib import nullcontext
-from dataclasses import asdict
+from dataclasses import asdict, fields
+from functools import cache
 from math import sqrt
 from typing import NamedTuple, Self, overload
 
 import numpy as np
 import torch
 from torch import Tensor, nn
+from torch.fx.experimental.dynamic_spec import (
+    STATIC,
+    ObjectSpec,
+    SeqSpec,
+    ShapesSpec,
+    ShapeVar,
+    TensorSpec,
+)
 from torch.nn import functional as F
 
 from manabot.backends.torch.arrays import from_numpy, on_device, to_numpy
 from manabot.backends.torch.compile import compilation_allowed, run_compiled_forward
-from manabot.backends.torch.compile_cache import cache_key
 from manabot.backends.torch.packed_gru import packed_gru
 from manabot.backends.torch.precision import forward_precision
 from manabot.infra.profiler import Profiler
@@ -43,6 +51,82 @@ from manabot.sim.registration import EvalPrecision
 from managym._managym import _PolicyInput
 
 __all__ = ["Policy"]
+
+
+# Specs key compiled handles by identity. Specialize only the sequence-count
+# branch in attend_packed, keeping all other packed lengths independent.
+@cache
+def _program_shapes_spec(*, single: bool) -> ShapesSpec:
+    words = TensorSpec([ShapeVar("words", min=1)])
+    gather = TensorSpec([ShapeVar("gather", min=1)])
+    return ShapesSpec(
+        {
+            "words": words,
+            "numbers": words,
+            "gather": gather,
+            "positions": gather,
+            "offsets": TensorSpec([2 if single else ShapeVar("offsets", min=3)]),
+            "max_length": ShapeVar("max_length", min=1),
+        }
+    )
+
+
+@cache
+def _board_shapes_spec(num_kinds: int, *, single: bool | None) -> ShapesSpec:
+    assumptions = []
+    if single is None:
+        # Depth-zero boards never read offsets, so no relation can bind them.
+        offsets = ShapeVar("offsets", min=2)
+        batch = ShapeVar("batch", min=1)
+    elif single:
+        offsets, batch = 2, 1
+    else:
+        # Attention reads offsets before the readout binds the batch size.
+        offsets = ShapeVar("offsets", min=3)
+        batch = ShapeVar("batch", min=2)
+        assumptions = [offsets == batch + 1]
+
+    nodes = TensorSpec([ShapeVar("nodes", min=1)])
+    text = TensorSpec([ShapeVar("text")])
+    edges = TensorSpec([ShapeVar("edges")])
+    # Even an empty column matrix shares its row count with its destinations.
+    rows = [ShapeVar(f"kind_{k}") for k in range(num_kinds)]
+    graph = ObjectSpec(
+        {
+            "node_text": text,
+            "text_node": text,
+            "node_kind": nodes,
+            "node_count": nodes,
+            "node_card": nodes,
+            "node_games": nodes,
+            "value_nodes": SeqSpec([TensorSpec([r]) for r in rows]),
+            "node_values": SeqSpec([TensorSpec([r, STATIC]) for r in rows]),
+            "edge_source": edges,
+            "edge_target": edges,
+            "edge_span": edges,
+            "edge_label": edges,
+            "edge_literal": edges,
+            "edge_kind": edges,
+            "edge_slot": edges,
+            "edge_offered": edges,
+            "offer_edges": TensorSpec([ShapeVar("offers")]),
+            "node_offsets": TensorSpec([offsets]),
+            "viewer_players": TensorSpec([batch]),
+            "turns": TensorSpec([batch]),
+        }
+    )
+    # Only the MPS path uses host lengths. Unspecified tensors default to static.
+    expected = {field.name for field in fields(InputBatch)} - {"node_lengths"}
+    if mismatch := expected.symmetric_difference(graph):
+        raise ValueError(f"InputBatch shape spec mismatch: {sorted(mismatch)}")
+    return ShapesSpec(
+        {
+            "graph": graph,
+            "programs": TensorSpec([ShapeVar("programs", min=1), STATIC]),
+            "max_nodes": ShapeVar("max_nodes", min=1),
+        },
+        assumptions=assumptions,
+    )
 
 
 def layer_init(
@@ -468,7 +552,6 @@ class BoardEncoder(nn.Module):
     def _run_compiled_program_tokens(
         self, table: ProgramTable[Tensor], schedule: JaggedPrograms[Tensor]
     ) -> Tensor:
-        grad_enabled = torch.is_grad_enabled()
         return run_compiled_forward(
             self,
             BoardEncoder._encode_jagged_program_tokens,
@@ -478,9 +561,7 @@ class BoardEncoder(nn.Module):
             schedule.offsets,
             schedule.positions,
             max(schedule.lengths),
-            device=table.words.device,
-            grad_enabled=grad_enabled,
-            make_key=lambda: cache_key(self, table.words.device),
+            dynamic_shapes=_program_shapes_spec(single=schedule.offsets.shape[0] == 2),
         )
 
     @staticmethod
@@ -862,25 +943,16 @@ class Inference(CardRulesCache[Policy]):
     def score_board(
         self, graph: InputBatch[Tensor], programs: Tensor, max_nodes: int
     ) -> tuple[Tensor, Tensor]:
-        from torch._dynamo.decorators import mark_unbacked
-
-        # A kind may have no rows, one row, or many. Its features and scatter
-        # destinations share a runtime size so Dynamo needn't specialize 0/1.
-        for kind, (values, nodes) in enumerate(
-            zip(graph.node_values, graph.value_nodes, strict=True)
-        ):
-            rows = f"column_rows_{kind}"
-            mark_unbacked(values, 0, shape_id=rows)
-            mark_unbacked(nodes, 0, shape_id=rows)
         return run_compiled_forward(
             self.policy,
             Policy._score_board,
             graph,
             programs,
             max_nodes,
-            device=programs.device,
-            grad_enabled=False,
-            make_key=lambda: cache_key(self.policy, programs.device),
+            dynamic_shapes=_board_shapes_spec(
+                len(self.policy.columns),
+                single=graph.node_offsets.shape[0] == 2 if self.policy.blocks else None,
+            ),
         )
 
     @torch.no_grad()
