@@ -422,7 +422,11 @@ fn agendas_enable_and_modify_only_the_named_creature() {
         agenda(UnexpectedPotential, name),
         agenda(ImmediateAction, name),
         agenda(MuzziosPreparations, name),
-        agenda(MuzziosPreparations, "Carnage Tyrant"),
+        CrucibleUpgrade {
+            revealed: true,
+            ..agenda(MuzziosPreparations, "Carnage Tyrant")
+        },
+        agenda(MuzziosPreparations, name),
     ];
     build.upgrades[0].revealed = true;
     let mut env = Env::new(7, true, false);
@@ -480,4 +484,101 @@ fn agendas_enable_and_modify_only_the_named_creature() {
         }
     }
     panic!("creature did not resolve");
+}
+
+#[test]
+fn carryover_reports_only_public_upgrades_after_replay() {
+    use managym::{agent::RestoreOptions, crucible::RevealedUpgrade};
+    use UpgradeKind::*;
+    let mut f = fight();
+    let carried = CrucibleUpgrade {
+        revealed: true,
+        ..agenda(MuzziosPreparations, "Mantis Rider")
+    };
+    f.builds[1].upgrades = vec![carried, agenda(BragosFavor, "Oblivion")];
+    f.builds[0].upgrades = vec![
+        agenda(ImmediateAction, "Bonecrusher Giant"),
+        agenda(UnexpectedPotential, "Stomp"),
+    ];
+    let mut env = Env::new(7, true, false);
+    env.reset(f.setup().unwrap()).unwrap();
+    choose(&mut env, |o| {
+        o.label.contains("Immediate Action (Bonecrusher Giant)")
+    });
+    play(&mut env);
+    let result = CrucibleFightResult::read(&env).unwrap();
+    assert_eq!(
+        result.revealed_upgrades,
+        [
+            vec![RevealedUpgrade {
+                kind: ImmediateAction,
+                chosen_name: "Bonecrusher Giant".into()
+            }],
+            vec![RevealedUpgrade {
+                kind: MuzziosPreparations,
+                chosen_name: "Mantis Rider".into()
+            }],
+        ]
+    );
+    let json = env.snapshot().unwrap().to_replay_json().unwrap();
+    let replay = GameSnapshot::from_replay_json(&json).unwrap();
+    let restored = replay.restore(RestoreOptions::exact(None)).unwrap();
+    assert_eq!(CrucibleFightResult::read(&restored), Some(result));
+}
+
+#[test]
+fn carryover_poison_controls_bring_the_ending_payment() {
+    use managym::agent::action::ActionSpaceKind;
+    for poison in [2, 3] {
+        let mut f = fight();
+        // Leave exactly two lands to pay. Only the spell controller's poison counts.
+        f.builds[0].hand = [
+            "Mother of Runes",
+            "Captain Lannery Storm",
+            "Wurmcoil Engine",
+        ]
+        .map(String::from)
+        .into();
+        f.builds[0].treasures = 0;
+        f.builds[0].poison = poison;
+        f.builds[1].poison = 3;
+        f.builds[1].hand[0] = "Bring the Ending".into();
+        f.builds[1].basics = [Island; 3];
+        let mut env = Env::new(7, true, false);
+        env.reset(f.setup().unwrap()).unwrap();
+        for name in ["Mother of Runes", "Bring the Ending"] {
+            choose(&mut env, |o| {
+                o.public_commitment == Some(Commit::Cast { card: name.into() })
+            });
+        }
+        if env.current_agent_index() == Some(1)
+            && env.action_space_kind() == Some(ActionSpaceKind::PayOrNot)
+        {
+            choose(&mut env, |o| o.verb == DecisionVerb::PayCost);
+        }
+        assert_eq!(
+            env.action_space_kind() == Some(ActionSpaceKind::PayOrNot),
+            poison == 2
+        );
+        if poison == 2 {
+            assert_eq!(env.current_agent_index(), Some(0));
+            choose(&mut env, |o| o.verb == DecisionVerb::PayCost);
+        }
+        let board = env.observation_for_player(0).unwrap();
+        assert_eq!(
+            board
+                .agent_permanents
+                .iter()
+                .any(|p| p.characteristics.name == "Mother of Runes"),
+            poison == 2
+        );
+        assert_eq!(
+            board
+                .agent_cards
+                .iter()
+                .any(|c| c.zone == ZoneType::Graveyard
+                    && c.characteristics.name == "Mother of Runes"),
+            poison == 3
+        );
+    }
 }
