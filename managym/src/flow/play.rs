@@ -1615,7 +1615,10 @@ impl Game {
         }
         self.start_public_land_play(player, object);
         self.state.record_land_play();
-        if from != Some(ZoneType::Hand) || self.state[object].owner != player {
+        if from != Some(ZoneType::Hand) || controller.is_some() {
+            self.state
+                .events_mut()
+                .push(GameEvent::LandPlayedOutsideHand { player });
             super::turn::saturating_bump(
                 &mut self
                     .state

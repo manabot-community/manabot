@@ -171,29 +171,23 @@ impl HistoryFold {
                 spend_after,
                 ..
             } => {
-                let (profile, spent, outside_hand) = game
+                let (profile, spent, from) = game
                     .spell_on_stack(object_id)
-                    .map(|spell| {
-                        (
-                            spell.profile,
-                            spell.spent.total(),
-                            spell.cast_from != Some(ZoneType::Hand),
-                        )
-                    })
+                    .map(|spell| (spell.profile, spell.spent.total(), spell.cast_from))
                     .or_else(|| {
-                        game.state.spell_lki.get(&object_id).map(|spell| {
-                            (
-                                spell.profile,
-                                spell.spent.total(),
-                                spell.cast_from != Some(ZoneType::Hand),
-                            )
-                        })
+                        game.state
+                            .spell_lki
+                            .get(&object_id)
+                            .map(|spell| (spell.profile, spell.spent.total(), spell.cast_from))
                     })
                     .ok_or_else(|| format!("missing cast spell {object_id:?}"))?;
                 let running = &mut history[caster.0].mana_spent_casting;
                 equal("SpellCast.spend_before", running, &spend_before)?;
                 *running = running.saturating_add(u32::from(spent));
                 equal("SpellCast.spend_after", running, &spend_after)?;
+                // Ownership is stable across appearances, including after the spell resolves.
+                let owner = game.state.objects[object_id.slot()].owner;
+                let outside_hand = from != Some(ZoneType::Hand) || owner != caster;
                 history[caster.0].plays_outside_hand += u16::from(outside_hand);
                 let ordinal = self.turn.casts.iter().map(Vec::len).sum::<usize>() as u16;
                 self.turn.casts[caster.0].push(RecordedCast {
@@ -203,8 +197,8 @@ impl HistoryFold {
                     ordinal,
                 });
             }
-            GameEvent::LandPlayed { player, from, .. } => {
-                history[player.0].plays_outside_hand += u16::from(from != Some(ZoneType::Hand));
+            GameEvent::LandPlayedOutsideHand { player } => {
+                history[player.0].plays_outside_hand += 1;
             }
             GameEvent::CardMoved {
                 object_id,
@@ -504,72 +498,66 @@ impl TurnHistory {
         history: &[PlayerTurnHistory; 2],
         casts: &[Vec<RecordedCast>; 2],
     ) -> Result<(), String> {
-        for (seat, mut actual) in history.iter().copied().enumerate() {
-            // Exhaustive so a new field has to choose ledger-backed,
-            // bound-only (event-time types absent), or not in the ledger.
-            let PlayerTurnHistory {
-                attacked: _,
-                permanents_sacrificed: _,
-                cards_drawn: _,
-                bent: _,
-                life_lost: _,
-                life_gains: _,
-                mana_spent_casting: _,
-                life_gained: _,
-                creatures_died: _,
-                nontoken_creatures_died: _,
-                permanents_left: _,
-                nonland_permanents_left: _,
-                loyalty_abilities_activated: _,
-                cards_discarded: _,
-                cards_from_library_to_graveyard: _,
-                scried: _,
-                surveilled: _,
-                searched_library: _,
-                noncombat_damage_taken: _,
-                proliferated: _,
-                combat_damage_taken: _,
-                max_attack_batch_power: _,
-                combat_phases: _,
-                end_steps: _,
-                flipped_coin: _,
-                plays_outside_hand: _,
-                cards_left_graveyard: _,
-                cards_put_into_exile: _,
-                tokens_created: _,
-                dilemmas_faced: _,
-                permanents_returned_to_hand: _,
-                // Bound-only.
-                land_entered,
-                plus_one_counters_put_on_creatures,
-                counters_put_on_creatures,
-                // Not in the ledger. Neither are TurnState's crewed_this_turn and lands_played.
-                speed_trigger_fired: _,
-                warped_this_turn: _,
-                exhaust_abilities_activated: _,
-                equip_abilities_activated: _,
-            } = actual;
-            if land_entered && !self.entry_seen[seat] {
+        for (seat, actual) in history.iter().enumerate() {
+            if actual.land_entered && !self.entry_seen[seat] {
                 return Err(format!(
                     "history[{seat}].land_entered without a battlefield entry"
                 ));
             }
-            if plus_one_counters_put_on_creatures > self.plus_one_counters[seat] {
+            if actual.plus_one_counters_put_on_creatures > self.plus_one_counters[seat] {
                 return Err(format!(
                     "history[{seat}].plus_one_counters_put_on_creatures exceeds ledger placements"
                 ));
             }
-            if counters_put_on_creatures > self.counters[seat] {
+            if actual.counters_put_on_creatures > self.counters[seat] {
                 return Err(format!(
                     "history[{seat}].counters_put_on_creatures exceeds ledger placements"
                 ));
             }
-            actual.land_entered = false;
-            actual.counters_put_on_creatures = 0;
-            actual.plus_one_counters_put_on_creatures = 0;
-            actual.warped_this_turn = false;
-            actual.exhaust_abilities_activated = 0;
-            actual.equip_abilities_activated = 0;
+            // This exhaustive projection defines which fields can be reconstructed
+            // from the ledger. Fields checked only by bounds or absent from the
+            // ledger are projected to their fold defaults here.
+            let actual = PlayerTurnHistory {
+                attacked: actual.attacked,
+                permanents_sacrificed: actual.permanents_sacrificed,
+                cards_drawn: actual.cards_drawn,
+                bent: actual.bent,
+                life_lost: actual.life_lost,
+                life_gains: actual.life_gains,
+                mana_spent_casting: actual.mana_spent_casting,
+                life_gained: actual.life_gained,
+                creatures_died: actual.creatures_died,
+                nontoken_creatures_died: actual.nontoken_creatures_died,
+                permanents_left: actual.permanents_left,
+                nonland_permanents_left: actual.nonland_permanents_left,
+                loyalty_abilities_activated: actual.loyalty_abilities_activated,
+                cards_discarded: actual.cards_discarded,
+                cards_from_library_to_graveyard: actual.cards_from_library_to_graveyard,
+                scried: actual.scried,
+                surveilled: actual.surveilled,
+                searched_library: actual.searched_library,
+                noncombat_damage_taken: actual.noncombat_damage_taken,
+                proliferated: actual.proliferated,
+                combat_damage_taken: actual.combat_damage_taken,
+                max_attack_batch_power: actual.max_attack_batch_power,
+                combat_phases: actual.combat_phases,
+                end_steps: actual.end_steps,
+                flipped_coin: actual.flipped_coin,
+                plays_outside_hand: actual.plays_outside_hand,
+                cards_left_graveyard: actual.cards_left_graveyard,
+                cards_put_into_exile: actual.cards_put_into_exile,
+                tokens_created: actual.tokens_created,
+                dilemmas_faced: actual.dilemmas_faced,
+                permanents_returned_to_hand: actual.permanents_returned_to_hand,
+                land_entered: false,
+                plus_one_counters_put_on_creatures: 0,
+                counters_put_on_creatures: 0,
+                // Speed trigger state is a latch, set when the ability is queued.
+                speed_trigger_fired: false,
+                warped_this_turn: false,
+                exhaust_abilities_activated: 0,
+                equip_abilities_activated: 0,
+            };
             equal(&format!("history[{seat}]"), &self.players[seat], &actual)?;
         }
         equal("casts", &self.casts, casts)
@@ -908,6 +896,17 @@ mod tests {
             altered.state.events.push(event);
             mismatch(&altered, &baseline, error);
         }
+    }
+
+    #[test]
+    fn speed_trigger_latch_is_absent_from_the_ledger() {
+        let (mut game, baseline) = board();
+        let active = game.active_player();
+        game.set_player_speed(active, 1);
+        assert!(game.change_life(PlayerId(1 - active.0), -1));
+        game.process_game_events();
+        assert!(game.state.turn.history[active.0].speed_trigger_fired);
+        check_history_views(&game, &baseline).unwrap();
     }
 
     #[test]
