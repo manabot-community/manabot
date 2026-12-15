@@ -4,7 +4,7 @@ use crate::state::ability::Modes;
 use crate::state::ability::PaymentCost;
 use crate::state::ability::TriggerCondition;
 use crate::state::ability::TurnStep;
-use crate::state::ability::{EntersUnder, InlineTrigger, Program, TriggerCarrier};
+use crate::state::ability::{InlineTrigger, Program, TriggerCarrier};
 use crate::state::stack_object::TargetAnswers;
 use std::collections::BTreeMap;
 
@@ -1691,7 +1691,7 @@ fn trigger_order_descriptions_use_exact_ability_and_delayed_payload() {
             tapped: true,
             transformed: false,
             attacking: false,
-            under: Some(EntersUnder::Owner),
+            under: None,
             with_counters: Vec::new(),
             entry_modifications: Vec::new(),
             linked: None,

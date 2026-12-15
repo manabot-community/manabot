@@ -2773,8 +2773,7 @@ fn move_description(
     with_counters: &[EntryCounters],
     linked: Option<LinkedExile>,
 ) -> String {
-    // A card returning itself (Earthbend, flicker) reads as a return; its
-    // owner's control is the natural reading and goes unsaid.
+    // For self-returns such as flicker, leave the owner's control implicit.
     let returns_itself = matches!(what, ObjectSelector::This);
     // Moved unmarked, another player's card enters under your control
     // (CR 110.2a), which its owner's graveyard doesn't suggest.
