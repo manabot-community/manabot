@@ -1134,6 +1134,58 @@ mod nowhere_to_run {
     }
 
     #[test]
+    fn hexproof_is_kept_while_nowhere_to_run_is_out() {
+        use managym::state::card::Keyword;
+        let mut s = five_color_setup(&["Nowhere to Run", "Slippery Bogle"]);
+        s.force_permanent_on_battlefield(0, "Nowhere to Run");
+        let foe = s.force_permanent_on_battlefield(1, "Slippery Bogle");
+        assert!(s
+            .game()
+            .characteristics(foe)
+            .keywords
+            .has(Keyword::Hexproof));
+    }
+
+    /// Shroud (CR 702.18) is not hexproof: the Run does not lift it.
+    #[test]
+    fn real_shroud_still_cannot_be_targeted() {
+        use crate::support::play::{choose_entry_value, resolve_top, spend_colorless};
+        let mut s = five_color_setup(&[
+            "Lightning Bolt",
+            "Nowhere to Run",
+            "Steely Resolve",
+            "Gray Ogre",
+        ]);
+        s.force_permanent_on_battlefield(0, "Nowhere to Run");
+        let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Steely Resolve");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        choose_entry_value(&mut s, "Ogre");
+        settle(&mut s);
+        cast(&mut s, "Lightning Bolt");
+        assert!(!offered_targets(&s).contains(&Target::Permanent(foe)));
+    }
+
+    /// Protection (CR 702.16) is not hexproof: the Run does not lift it.
+    #[test]
+    fn real_protection_still_cannot_be_targeted() {
+        let mut s = five_color_setup(&[
+            "Unsummon",
+            "Nowhere to Run",
+            "Great Sable Stag",
+            "Gray Ogre",
+        ]);
+        s.force_permanent_on_battlefield(0, "Nowhere to Run");
+        let other = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let foe = s.force_permanent_on_battlefield(1, "Great Sable Stag");
+        cast(&mut s, "Unsummon");
+        let offered = offered_targets(&s);
+        assert!(offered.contains(&Target::Permanent(other)));
+        assert!(!offered.contains(&Target::Permanent(foe)));
+    }
+
+    #[test]
     fn leaving_in_response_makes_the_hexproof_target_illegal() {
         let mut s = five_color_setup(&[
             "Lightning Bolt",
