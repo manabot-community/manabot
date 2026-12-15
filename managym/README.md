@@ -1699,7 +1699,9 @@ tap before the sacrifice and rejecting the reverse order. The board profile
 tracks these departure reads for mana abilities whose output or activation
 condition depends only on controlled-permanent count thresholds over types,
 subtypes, supertypes, or colors (plus whether the source entered this turn, as
-on Dark Fortress, and boolean combinations of those checks). Departures
+on Dark Fortress, and boolean combinations of those checks). A fixed amount
+of mana in any combination of listed colors, as on Cascading Cataracts, also
+stays available in the same combinations when another land leaves. Departures
 matching any tracked predicate (using layered characteristics and controller),
 departures that supply payment rules, and abilities with other conditions—such
 as Fanatic of Rhonas's power check or graveyard reads—remain on exact coupled

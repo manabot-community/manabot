@@ -455,6 +455,63 @@ fn counted_land_fixtures_use_distinct_simple_mana_lands() {
 }
 
 #[test]
+fn land_names_priority_search_bounds_coupled_forks() {
+    use super::benchmark_payments;
+
+    // Retain the mixed lands from #983 independently of the name-counting fixture.
+    let mut recipe = Recipe {
+        state: "trk-land-names".into(),
+        size: 10,
+        seats: Default::default(),
+    };
+    let [own, opponent] = &mut recipe.seats;
+    own.add("Pah-Wraith", recipe.size);
+    for name in [
+        "Captain Pike, Fullness of Time",
+        "Ancient Tomb",
+        "Arid Mesa",
+        "Artificial Anomaly",
+        "Avengers Tower",
+        "Badlands",
+        "Baxter Building",
+        "Bayou",
+        "Bleachbone Verge",
+        "Blinkmoth Nexus",
+        "Bloodstained Mire",
+        "Bonders' Enclave",
+        "Capital City",
+        "Cascading Cataracts",
+        "Castle Doom",
+        "Command Beacon",
+        "Crawling Barrens",
+        "Cryptic Caves",
+        "Crystal Quarry",
+        "Crystal Vein",
+        "Daily Bugle Building",
+    ] {
+        own.add(name, 1);
+    }
+    opponent.add("Gray Ogre", 2);
+    for seat in [own, opponent] {
+        seat.add("Mountain", 1);
+        seat.hand.push("Lightning Bolt".into());
+    }
+
+    let mut env = super::build(&recipe);
+    assert_eq!(env.action_space_kind(), Some(ActionSpaceKind::Priority));
+    assert!(actions(&mut env).len() > 1);
+    benchmark_payments::clear_cache(env.fixture_game_mut());
+    benchmark_payments::reset();
+    let scores = env.flat_mc_scores(4, 1, 23, 4).unwrap();
+    let forks = benchmark_payments::snapshot().coupled_forks;
+    assert!(scores.simulations > 0);
+    assert!(
+        forks <= 30_000,
+        "priority search used {forks} coupled forks"
+    );
+}
+
+#[test]
 fn reaches_trk_fourth_decisions_at_each_size() {
     for state in STATES {
         for &size in state.sizes {
