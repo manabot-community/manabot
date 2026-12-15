@@ -27,7 +27,7 @@ use crate::allocator::immortal;
 use crate::state::{
     ability::{Ability, PaymentCost},
     card::{
-        AdditionalCost, CardDefId, CardDefinition, CardSets, EmblemDefinition,
+        AdditionalCost, CardDefId, CardDefinition, CardSets, EmblemDefinition, InsetSpell,
         MeldResultDefinition, ObjectDefinition, PrintedCharacteristics, SpellProfile,
         StaticAbility, TokenDefinition,
     },
@@ -181,8 +181,7 @@ pub(crate) fn spent_mana_read(id: CardDefId) -> Option<SpentManaRead> {
 pub fn shows_prototype(id: CardDefId, cost: Option<&crate::state::mana::ManaCost>) -> bool {
     default_content_pack()
         .definition(id)
-        .and_then(|row| row.printed.inset_definition(SpellProfile::Prototype))
-        .is_some_and(|prototype| prototype.mana_cost.as_ref() == cost)
+        .is_some_and(|row| matches!(&row.printed.inset, Some(InsetSpell::Prototype(prototype)) if prototype.mana_cost.as_ref() == cost))
 }
 
 /// The printed face used to announce, pay for or stack `object` under `profile`.
@@ -754,6 +753,16 @@ impl ContentPack {
             .and_then(|id| self.definition(id))
             .map_or(key, |token| token.name.as_str());
         token_noun(name)
+    }
+
+    pub(crate) fn back_face_up(&self, object: &Object) -> Option<bool> {
+        if object.is_face_down() {
+            return None;
+        }
+        match object.form {
+            Some(_) => object.form_faces().map(|faces| faces.back_up),
+            None => self.back_face_row(object.definition_id).map(|_| false),
+        }
     }
 
     /// The raw faces `object` transforms between (CR 712.7): a
