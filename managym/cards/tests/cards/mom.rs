@@ -224,3 +224,50 @@ fn temporal_cleansing_puts_both_halves_of_a_melded_permanent_together() {
         assert_eq!(names, ["Graf Rats", "Midnight Scavengers"]);
     }
 }
+
+/// Ghalta and Mavren: "whenever you attack" offers two modes. The Dinosaur
+/// enters tapped and attacking sized by the greatest power among the other
+/// attackers (0/0 and dead when it attacks alone); the Vampires number the
+/// other attackers.
+#[test]
+fn ghalta_and_mavren_modes_read_the_other_attackers() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::tapped,
+        play::{attack_with_group, choose_mode, settle},
+    };
+    use managym::flow::turn::StepKind;
+
+    let attack = |mode: usize, with_ogre: bool| {
+        let mut s = five_color_setup(&["Ghalta and Mavren", "Gray Ogre"]);
+        let ghalta = s.force_permanent_on_battlefield(0, "Ghalta and Mavren");
+        clear_summoning_sickness(&mut s, ghalta);
+        let mut attackers = vec![ghalta];
+        if with_ogre {
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            clear_summoning_sickness(&mut s, ogre);
+            attackers.push(ogre);
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &attackers);
+        choose_mode(&mut s, mode);
+        settle(&mut s);
+        s
+    };
+
+    let s = attack(0, true);
+    let dinosaurs = s.battlefield_permanents_named(0, "Dinosaur Token");
+    assert_eq!(dinosaurs.len(), 1);
+    assert!(tapped(&s, dinosaurs[0]));
+    assert_eq!(s.game().characteristics(dinosaurs[0]).pt(), (2, 2));
+
+    let s = attack(0, false);
+    assert!(s.battlefield_permanents_named(0, "Dinosaur Token").is_empty());
+
+    let s = attack(1, true);
+    let vampires = s.battlefield_permanents_named(0, "Vampire Token");
+    assert_eq!(vampires.len(), 1);
+
+    let s = attack(1, false);
+    assert!(s.battlefield_permanents_named(0, "Vampire Token").is_empty());
+}
