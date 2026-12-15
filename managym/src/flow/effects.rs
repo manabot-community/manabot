@@ -481,13 +481,19 @@ impl Game {
             Some((effect.timestamp, change))
         }));
         changes.sort_by_key(|&(timestamp, _)| timestamp);
-        let maximum = changes
-            .into_iter()
-            .fold(Some(7_i64), |maximum, (_, change)| match change {
+        let maximum = changes.into_iter().fold(
+            Some(
+                self.state
+                    .format
+                    .as_ref()
+                    .map_or(7_i64, |rules| rules.max_hand_size.into()),
+            ),
+            |maximum, (_, change)| match change {
                 MaxHandSize::Set(size) => Some(i64::from(size)),
                 MaxHandSize::Adjust(delta) => maximum.map(|size| size + i64::from(delta)),
                 MaxHandSize::Unlimited => None,
-            });
+            },
+        );
         maximum.map(|size| size.max(0) as usize)
     }
 

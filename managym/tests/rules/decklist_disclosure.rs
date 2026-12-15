@@ -24,6 +24,7 @@ use managym::{
 fn configs(disclosure: DecklistDisclosure) -> GameSetup {
     let pack = authored_setup("two_deck").unwrap();
     GameSetup {
+        format: None,
         players: ["ur_lessons", "gw_allies"]
             .iter()
             .map(|key| pack.player_config(key, key).unwrap())

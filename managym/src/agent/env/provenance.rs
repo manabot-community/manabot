@@ -227,6 +227,7 @@ mod seats {
             return Err(D::Error::custom("inconsistent seat disclosure"));
         }
         Ok(Arc::new(GameSetup {
+            format: None,
             decklists: seats[0].disclosure.into(),
             mana_floats: seats.each_ref().map(|s| s.mana_floats),
             mana_payment: seats.each_ref().map(|s| s.mana_payment),

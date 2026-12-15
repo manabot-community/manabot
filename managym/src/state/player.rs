@@ -268,9 +268,29 @@ impl ManaFloats {
     }
 }
 
+/// A preselected start. Main-deck cards outside the initial battlefield
+/// form the opening hand, with no shuffle or mulligan (CR 103.5).
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FormatRules {
+    pub starting_life: i32,
+    pub max_hand_size: u8,
+    pub empty_library_loss: bool,
+    pub seats: [SeatStart; 2],
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SeatStart {
+    pub battlefield: Vec<String>,
+    pub tokens: Vec<String>,
+    pub counters: Vec<(super::permanent::CounterKind, u8)>,
+}
+
 /// Complete root setup; disclosure belongs to the game, never a seat.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GameSetup {
+    pub format: Option<Arc<FormatRules>>,
     pub players: Vec<PlayerConfig>,
     pub decklists: DecklistMode,
     pub mana_floats: [ManaFloats; 2],
@@ -281,6 +301,7 @@ impl From<Vec<PlayerConfig>> for GameSetup {
     fn from(players: Vec<PlayerConfig>) -> Self {
         Self {
             players,
+            format: None,
             decklists: DecklistMode::Open,
             mana_floats: [ManaFloats::Off; 2],
             mana_payment: [ManaPayment::Manual; 2],

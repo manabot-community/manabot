@@ -7,8 +7,12 @@ game state, legal decisions, forced-choice skipping, viewer-safe observations an
 `PolicyInput`s, and deterministic `GameSnapshot` replay, then reads the terminal
 result and carryover values for the next round.
 
-It adds no Python public API, no second simulator or replay format, and zero
-overhead on ordinary Magic games.
+The embedding API is internal to Rust. Ordinary games omit the format from
+replay and state digests.
+
+The runnable scenarios support preselected hands, basic lands, sideboards,
+Treasures and poison. Hidden Agenda Upgrades described below are planned and
+are not yet accepted by the Rust setup.
 
 ## Run the headless example
 
@@ -18,8 +22,7 @@ Default Round 1 (Stage 3, 3-card hands, no carryover):
 cargo run --manifest-path managym/Cargo.toml --example crucible_fight
 ```
 
-Carryover scenario (Stage 4, 4-card hands, carried Treasures, carried poison, and
-Hidden Agenda Upgrades):
+Carryover scenario (Stage 4, 4-card hands, carried Treasures, and carried poison):
 
 ```bash
 cargo run --manifest-path managym/Cargo.toml --example crucible_fight -- --scenario carryover
@@ -29,21 +32,20 @@ Representative output (Round 1):
 
 ```text
 scenario: round1 (stage=3)
-seat 0 view: life=10 poison=0 hand=3 opp_hand=3 (hidden) opp_sideboard=hidden opp_unrevealed_upgrades=0
-seat 1 view: life=10 poison=0 hand=3 opp_hand=3 (hidden) opp_sideboard=hidden opp_unrevealed_upgrades=0
-...
-terminal: Winner(seat 0)
-loss_reasons: [None, Some("life")]
-surviving_treasures: [0, 0]
-revealed_upgrades: [[], []]
+seat 0 view: life=10 poison=0 hand=3 opp_hand=3 (hidden)
+seat 1 view: life=10 poison=0 hand=3 opp_hand=3 (hidden)
+terminal: Winner(0)
+loss_reasons: [None, Some("life_total")]
+surviving_treasures: [1, 0]
 final_poison: [0, 0]
 replay: ok (state_digest matched live)
 ```
 
-In the `--scenario carryover` run, seat views redact the opponent's hidden hand,
-sideboard, and face-down Upgrades (showing only face-down count, never identity or
-chosen name), and the terminal summary reports each seat's surviving Treasure token
-count, final poison counters, and only the Upgrades that were face up at game end.
+The carryover scenario reports each seat's surviving Treasure token count and
+final poison counters. Replay JSON contains both private builds and belongs
+only on the host. The example stops with an error after 512 decisions.
+With no empty-library loss, two policies can keep declining attacks indefinitely.
+The host should distinguish its own decision limit from a rules draw.
 
 ## Embed a Fight in Rust
 
@@ -53,10 +55,9 @@ reads `CrucibleFightResult` once `env.is_game_over()` is true:
 
 ```rust
 use managym::{
-    agent::{env::GameSnapshot, heuristic::Heuristic},
+    agent::{GameSnapshot, heuristic::Heuristic},
     crucible::{
         BasicLand, CrucibleFight, CrucibleFightResult, CrucibleSeatBuild,
-        CrucibleUpgrade, UpgradeKind,
     },
     Env,
 };
@@ -77,7 +78,6 @@ let fight = CrucibleFight {
             ],
             treasures: 0,
             poison: 0,
-            upgrades: vec![],
         },
         CrucibleSeatBuild {
             hand: vec![
@@ -89,11 +89,6 @@ let fight = CrucibleFight {
             sideboard: vec!["Dovin's Veto".into()],
             treasures: 1,
             poison: 2,
-            upgrades: vec![CrucibleUpgrade {
-                kind: UpgradeKind::ImmediateAction,
-                chosen_name: "Mantis Rider".into(),
-                revealed: false,
-            }],
         },
     ],
 };
@@ -124,7 +119,7 @@ assert_eq!(replayed.state_digest(), env.state_digest()?);
   (`"Bonecrusher Giant"`, `"Consign // Oblivion"`), or its Scryfall pool name
   (`"Bonecrusher Giant // Stomp"`). All three resolve to the same pinned Oracle
   identity for validation and duplicate detection.
-- **`CrucibleUpgrade.chosen_name`** names a single card face from the pinned pool
+- **`CrucibleUpgrade.chosen_name` (planned)** names a single card face from the pinned pool
   per CR 201.4f (`"Bonecrusher Giant"`, `"Stomp"`, `"Consign"`, `"Oblivion"`),
   matching `NameVocabulary` and `SourceRelation::ChosenName`. Combined `"A // B"`
   strings are rejected so an Upgrade never silently fails to match spells or
@@ -137,7 +132,7 @@ assert_eq!(replayed.state_digest(), env.state_digest()?);
     `ObjectKind::Token` permanents with subtype `Treasure` controlled by each seat
     at game end (including animated Treasure tokens; excluding non-token cards like
     `Treasure Vault`)
-  - `revealed_upgrades`: `[Vec<RevealedUpgrade>; 2]` — `{ kind, chosen_name }` for
+  - Planned `revealed_upgrades`: `[Vec<RevealedUpgrade>; 2]` — `{ kind, chosen_name }` for
     each face-up Upgrade at game end (previously revealed or revealed during this
     Fight), never exposing unrevealed Upgrades
   - `final_poison`: `[u32; 2]` — each seat's poison counter total at game end
@@ -158,7 +153,7 @@ Primary sources:
 
 Inside a Fight, `managym` enforces:
 
-- **Pinned 250-card pool:** resolved by Oracle ID via `managym_cards::printings::key_by_oracle_id`.
+- **Pinned 250-card pool:** resolved by Oracle ID via `CardSets::key_by_oracle_id`.
 - **Starting life:** `10` (CR 103.4 override).
 - **Starting battlefield:** each seat's 3 chosen basic lands (`Plains`, `Island`,
   `Swamp`, `Mountain`, `Forest`; repeats allowed) plus carried-over `treasures` as
@@ -180,7 +175,7 @@ Inside a Fight, `managym` enforces:
 - **Sideboard:** unused pool cards live outside the game (`Player.sideboard`, CR
   400.11) for Wishes (`Living Wish`, `Cunning Wish`) and Companions (`Jegantha`,
   `Kaheera`, `Lurrus`, `Obosh`, `Umori`, `Zirda`).
-- **Base Upgrades:** the four Hidden Agenda Conspiracies (`Brago's Favor`,
+- **Base Upgrades (planned):** the four Hidden Agenda Conspiracies (`Brago's Favor`,
   `Muzzio's Preparations`, `Immediate Action`, `Unexpected Potential`) start in
   `ZoneType::Command` with their `chosen_name`. Face-down Upgrades (`revealed: false`)
   are inactive and visible only to their owner; turning one face up is a zero-cost
@@ -219,7 +214,7 @@ Inside a Fight, `managym` enforces:
 
 ## Validation, privacy, and replay
 
-`CrucibleFight::setup()` treats all inputs as untrusted and returns `Err(CrucibleError)`
+`CrucibleFight::setup()` treats all inputs as untrusted and returns `Err(AgentError)`
 without panicking when:
 
 - `stage` is outside `3..=7`
@@ -228,7 +223,7 @@ without panicking when:
 - any `hand` or `sideboard` card is missing from the pinned 250-card pool or unsupported
 - any card appears more than once across a seat's `hand` + `sideboard` (singleton
   enforced per seat; cross-seat draft uniqueness belongs to the host)
-- any `CrucibleUpgrade.chosen_name` is not a legal single card/face name in the
+- (planned) any `CrucibleUpgrade.chosen_name` is not a legal single card/face name in the
   pinned pool
 
 **Viewer privacy:** Every per-viewer surface (`Observation`, `DecisionView`, text

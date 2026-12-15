@@ -93,7 +93,7 @@ extern "Rust" {
     fn managym_card_sets() -> CardSets;
 }
 
-fn card_sets() -> CardSets {
+pub(crate) fn card_sets() -> CardSets {
     // SAFETY: managym-cards supplies this symbol with the same Rust ABI and
     // CardSets type from managym-state. The final binary links that provider.
     unsafe { managym_card_sets() }
