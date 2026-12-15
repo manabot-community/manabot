@@ -1096,3 +1096,34 @@ fn goldspan_dragon_triggers_once_for_a_spell_targeting_it_twice() {
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
 }
+
+/// Esika's Chariot makes two Cats when it enters; once crewed by them, its
+/// attack trigger copies a token you control.
+#[test]
+fn esikas_chariot_makes_cats_and_copies_a_token_when_it_attacks() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::{card_of, permanent_named},
+        play::{attack_with, cast, pay_rest, select_card},
+    };
+    let mut s = five_color_setup(&["Esika's Chariot"]);
+    cast(&mut s, "Esika's Chariot");
+    pay_rest(&mut s);
+    settle(&mut s);
+    let cats = s.battlefield_permanents_named(0, "Cat Token");
+    assert_eq!(cats.len(), 2);
+    let chariot = permanent_named(&s, "Esika's Chariot");
+    clear_summoning_sickness(&mut s, chariot);
+    activate(&mut s, chariot, 0);
+    for cat in &cats {
+        let card = card_of(&s, *cat);
+        select_card(&mut s, card);
+    }
+    settle(&mut s);
+    assert!(s.game().characteristics(chariot).is_creature());
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, chariot);
+    assert!(s.choose_target(Target::Permanent(cats[0])));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Cat Token").len(), 3);
+}

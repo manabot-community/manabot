@@ -1434,6 +1434,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             with_indefinite_article(&predicate_description(spell, "spell"))
         ),
         Condition::FirstSpellOfGame => "this spell is the first spell you've cast this game".into(),
+        Condition::NoSpellCastThisGame => "you haven't cast a spell this game".into(),
         Condition::CastAnotherThisTurn(predicate) => format!(
             "you've cast another {} this turn",
             predicate_description(predicate, "spell")

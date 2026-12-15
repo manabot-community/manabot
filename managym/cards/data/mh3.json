@@ -544,6 +544,38 @@
     "text_box": "Nonbasic lands are Islands."
   },
   {
+    "key": "mh3.malevolent_rumble",
+    "scryfall_id": "a178cfe8-f9fa-4255-88d0-54a0bed079f5",
+    "name": "Malevolent Rumble",
+    "mana_cost": "{1}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "Reveal", "what": {"LibraryTop": 4}},
+      {
+        "effect": "SelectCards",
+        "from": {"LibraryTop": 4},
+        "predicate": {
+          "card_types_any": [
+            "Artifact",
+            "Battle",
+            "Creature",
+            "Enchantment",
+            "Land",
+            "Planeswalker"
+          ]
+        },
+        "max": 1,
+        "effects": [
+          {"effect": "Move", "what": "Selected", "to": "Hand"},
+          {"effect": "Move", "what": "Unselected", "to": "Graveyard"}
+        ],
+        "if_declined": [{"effect": "Move", "what": "Unselected", "to": "Graveyard"}]
+      },
+      {"effect": "CreateToken", "token": "token.eldrazi_spawn", "count": 1}
+    ],
+    "text_box": "Reveal the top four cards of your library. You may put a permanent card from among them into your hand. Put the rest into your graveyard. Create a 0/1 colorless Eldrazi Spawn creature token with \"Sacrifice this token: Add {C}.\""
+  },
+  {
     "key": "mh3.marionette_apprentice",
     "scryfall_id": "d16f8670-f038-400a-83e7-a53a7f8c47ac",
     "name": "Marionette Apprentice",

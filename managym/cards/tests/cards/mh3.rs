@@ -1935,3 +1935,39 @@ fn six_grants_retrace_to_permanent_cards_only_during_your_turn() {
         |a| matches!(a, Action::CastSpell { object, .. } if *object == ogre)
     ));
 }
+
+/// Malevolent Rumble reveals four cards, puts a permanent card among them into
+/// your hand and the rest into the graveyard, then creates an Eldrazi Spawn.
+#[test]
+fn malevolent_rumble_takes_a_permanent_and_mills_the_rest_before_the_spawn() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        inspect::zone_of,
+        play::{cast, pass_until, pay_rest, select_card, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+    let mut s = five_color_setup(&[
+        "Malevolent Rumble",
+        "Gray Ogre",
+        "Lightning Bolt",
+        "Giant Growth",
+    ]);
+    let top = pin_top(
+        &mut s,
+        &["Lightning Bolt", "Gray Ogre", "Giant Growth", "Forest"],
+    );
+    cast(&mut s, "Malevolent Rumble");
+    pay_rest(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, top[1]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Hand));
+    for rest in [top[0], top[2], top[3]] {
+        assert_eq!(zone_of(&s, rest), Some(ZoneType::Graveyard));
+    }
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Eldrazi Spawn Token")
+            .len(),
+        1
+    );
+}

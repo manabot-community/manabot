@@ -1155,3 +1155,33 @@ fn overlord_impending_counts_down_on_its_controllers_end_step() {
     let view = s.game().characteristics(overlord);
     assert!(view.is_creature() && view.has_subtype("Avatar"));
 }
+
+/// Floodpits Drowner taps and stuns an opponent's creature on entering; its
+/// activation shuffles itself and a stunned creature into their owners' libraries.
+#[test]
+fn floodpits_drowner_stuns_then_shuffles_itself_and_the_stunned_creature_away() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::{counters_of, permanent_named, tapped},
+        play::{activate, enter_and_settle, pay_rest},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Floodpits Drowner", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    crate::support::play::enter_until_target(&mut s, "Floodpits Drowner");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(tapped(&s, ogre));
+    assert_eq!(counters_of(&s, ogre, CounterKind::Stun), 1);
+    let drowner = permanent_named(&s, "Floodpits Drowner");
+    clear_summoning_sickness(&mut s, drowner);
+    activate(&mut s, drowner, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Floodpits Drowner")
+        .is_empty());
+    let _ = enter_and_settle;
+}

@@ -3102,6 +3102,12 @@ impl Game {
                             == Some(spell)
                     })
             }
+            Condition::NoSpellCastThisGame => {
+                let casts = &self.state.turn.casts;
+                !casts.cast_in_earlier_turn[controller.0]
+                    && casts.unidentified[controller.0] == 0
+                    && casts.this_turn[controller.0].is_empty()
+            }
             Condition::CastAnotherThisTurn(predicate) => self.state.turn.casts.this_turn
                 [controller.0]
                 .iter()

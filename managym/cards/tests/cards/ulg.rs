@@ -586,3 +586,27 @@ fn miscalculation_counters_unless_two_is_paid() {
         ActionType::DeclineChoice
     );
 }
+
+/// Unearth returns only a creature card with mana value 3 or less from its
+/// controller's graveyard (a card in the graveyard has X = 0).
+#[test]
+fn unearth_returns_a_cheap_creature_card_from_your_graveyard() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{offered_targets, permanent_of},
+        play::{cast, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Unearth", "Gray Ogre", "Serra Angel"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let angel = plant_in_graveyard(&mut s, 0, "Serra Angel");
+    let foe = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    cast(&mut s, "Unearth");
+    let offered = offered_targets(&s);
+    assert!(offered.contains(&Target::GraveyardCard(ogre)));
+    assert!(!offered.contains(&Target::GraveyardCard(angel)));
+    assert!(!offered.contains(&Target::GraveyardCard(foe)));
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    settle(&mut s);
+    assert!(permanent_of(&s, ogre).is_some());
+}

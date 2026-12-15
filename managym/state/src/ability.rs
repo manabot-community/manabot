@@ -1134,6 +1134,10 @@ pub enum Condition {
     /// itself so a later response cast changes nothing. A copy was never
     /// cast (CR 707.10), so it is not.
     FirstSpellOfGame,
+    /// "If you haven't cast a spell this game" (CR 601.2b): asked of a spell
+    /// not yet cast, so an alternative cost can require that the cast it
+    /// announces will be its controller's first.
+    NoSpellCastThisGame,
     /// "if you've cast another [predicate] spell this turn": a recorded cast
     /// other than the resolving spell. A copy of a spell was never cast (CR
     /// 707.10), so for a copy the original counts.
@@ -1855,6 +1859,7 @@ impl Condition {
             | Self::CastThisTurn { .. }
             | Self::CastAnotherThisTurn(_)
             | Self::FirstSpellOfGame
+            | Self::NoSpellCastThisGame
             | Self::BentAllFourThisTurn
             | Self::PerformedThisTurn { .. }
             | Self::DealtCombatDamageBy { .. }
@@ -1961,6 +1966,7 @@ impl Condition {
             | Self::PerformedThisTurn { .. }
             | Self::PermanentLeftThisTurn { .. }
             | Self::WarpedThisTurn { .. }
+            | Self::NoSpellCastThisGame
             | Self::BentAllFourThisTurn => Needs::default(),
         }
     }

@@ -1387,7 +1387,9 @@ impl ReadSet {
             Condition::FirstOfTurn(crate::state::ability::TurnOccurrence::Upkeep) => {
                 self.state.step = true
             }
-            Condition::FirstSpellOfGame => self.condition_history(condition),
+            Condition::FirstSpellOfGame | Condition::NoSpellCastThisGame => {
+                self.condition_history(condition)
+            }
             Condition::BentAllFourThisTurn
             | Condition::PermanentLeftThisTurn { .. }
             | Condition::WarpedThisTurn { .. }

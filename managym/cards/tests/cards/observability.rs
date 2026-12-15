@@ -2078,6 +2078,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::CastThisTurn { .. } => "Condition::CastThisTurn",
         Condition::CastAnotherThisTurn(_) => "Condition::CastAnotherThisTurn",
         Condition::FirstSpellOfGame => "Condition::FirstSpellOfGame",
+        Condition::NoSpellCastThisGame => "Condition::NoSpellCastThisGame",
         Condition::AllOf(_) => "Condition::AllOf",
         Condition::Compare { .. } => "Condition::Compare",
         Condition::PerformedThisTurn { .. } => "Condition::PerformedThisTurn",
@@ -2164,6 +2165,7 @@ fn condition_witnesses() -> Vec<Condition> {
         },
         Condition::CastAnotherThisTurn(CardPredicate::default()),
         Condition::FirstSpellOfGame,
+        Condition::NoSpellCastThisGame,
         Condition::BentAllFourThisTurn,
         Condition::AllOf(vec![Condition::YourTurn]),
         Condition::Compare {

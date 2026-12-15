@@ -700,3 +700,48 @@ fn pugnacious_hammerskull_stuns_itself_unless_another_dinosaur_is_present() {
         );
     }
 }
+
+/// Inti: discarding on attack puts a +1/+1 counter and trample on an
+/// attacker (CR 603.12), and any discard exiles the top card, playable until
+/// your next end step.
+#[test]
+fn inti_discards_for_a_counter_and_exiles_the_top_card_for_each_discard() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, force_new_card_in_hand},
+        inspect::{counters_of, keywords, zone_of},
+        play::{attack_with, choose, select_card, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{card::Keyword, game_object::Target, permanent::CounterKind, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Inti, Seneschal of the Sun", "Gray Ogre"]);
+    let inti = s.force_permanent_on_battlefield(0, "Inti, Seneschal of the Sun");
+    clear_summoning_sickness(&mut s, inti);
+    let fodder = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, inti);
+    for _ in 0..30 {
+        if counters_of(&s, inti, CounterKind::PlusOnePlusOne) == 1 {
+            break;
+        }
+        match s.action_space().kind {
+            ActionSpaceKind::ChooseTarget => assert!(s.choose_target(Target::Permanent(inti))),
+            ActionSpaceKind::PayOrNot => choose(&mut s, |a| matches!(a, Action::PayCost { .. })),
+            ActionSpaceKind::OrderTriggers => s.step_action(0),
+            ActionSpaceKind::Priority => s.pass_priority(),
+            _ => select_card(&mut s, fodder),
+        }
+    }
+    settle(&mut s);
+    assert_eq!(zone_of(&s, fodder), Some(ZoneType::Graveyard));
+    assert_eq!(counters_of(&s, inti, CounterKind::PlusOnePlusOne), 1);
+    assert!(keywords(&s, inti).has(Keyword::Trample));
+    let exiled = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, managym::state::game_object::PlayerId(0));
+    assert_eq!(exiled.len(), 1);
+}

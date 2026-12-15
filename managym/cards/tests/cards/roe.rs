@@ -1682,3 +1682,59 @@ fn devastating_summons_zero_lands_creates_two_tokens_that_die() {
         assert_eq!(s.life(1), 16);
     }
 }
+
+/// Inquisition of Kozilek offers only nonland cards with mana value 3 or less.
+#[test]
+fn inquisition_of_kozilek_offers_only_cheap_nonland_cards() {
+    use crate::support::{
+        game::{clear_hand, five_color_setup, force_new_card_in_hand},
+        inspect::{offered_cards, zone_of},
+        play::{cast, pass_until, select_card, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+    let mut s = five_color_setup(&["Inquisition of Kozilek", "Gray Ogre", "Serra Angel"]);
+    clear_hand(&mut s, 1);
+    let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    let angel = force_new_card_in_hand(&mut s, 1, "Serra Angel");
+    force_new_card_in_hand(&mut s, 1, "Forest");
+    cast(&mut s, "Inquisition of Kozilek");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Discard);
+    assert_eq!(offered_cards(&s), vec![ogre]);
+    select_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, angel), Some(ZoneType::Hand));
+    s.assert_life(0, 20);
+}
+
+/// Oust puts the creature second from the top of its owner's library (CR
+/// 401.5) and its controller, not its owner, gains 3 life.
+#[test]
+fn oust_puts_a_creature_second_from_the_top_and_its_controller_gains_life() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, library, now},
+        play::{cast, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Oust", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    let before = library(&s, 1).len();
+    cast(&mut s, "Oust");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let cards = library(&s, 1);
+    assert_eq!(cards.len(), before + 1);
+    assert_eq!(cards[cards.len() - 2], now(&s, card));
+    s.assert_life(1, 23);
+    s.assert_life(0, 20);
+}

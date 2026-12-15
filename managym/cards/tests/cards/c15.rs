@@ -461,3 +461,37 @@ fn mystic_confluence_copy_keeps_modes_and_resolves_targets_before_drawing() {
     assert_eq!(hand_moves[2].0, Some(ZoneType::Library));
     assert_eq!(s.game().state.stack_objects.len(), 1);
 }
+
+/// Fiery Confluence repeats modes: two 1-damage sweeps and one 2-damage hit
+/// resolve in sequence, and a repeated artifact mode takes a target each time.
+#[test]
+fn fiery_confluence_repeats_modes_and_targets_each_artifact_mode() {
+    use crate::support::game::five_color_unfunded_setup;
+    use managym::state::game_object::Target;
+    let mut s = five_color_unfunded_setup(&["Fiery Confluence", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "2RR");
+    cast(&mut s, "Fiery Confluence");
+    for mode in [0, 0, 1] {
+        choose_mode(&mut s, mode);
+    }
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    s.assert_life(1, 18);
+
+    let mut s = five_color_unfunded_setup(&["Fiery Confluence", "Sol Ring"]);
+    let first = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let second = s.force_permanent_on_battlefield(1, "Sol Ring");
+    s.set_player_mana_pool(0, "2RR");
+    cast(&mut s, "Fiery Confluence");
+    for mode in [1, 2, 2] {
+        choose_mode(&mut s, mode);
+    }
+    assert!(s.choose_target(Target::Permanent(first)));
+    assert!(s.choose_target(Target::Permanent(second)));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Sol Ring").is_empty());
+    s.assert_life(1, 18);
+}

@@ -1781,3 +1781,100 @@ fn lose_focus_replicates_and_each_copy_counters_unless_paid() {
     s.assert_life(1, 20);
     assert_eq!(s.game().state.turn.casts.this_turn[0].len(), 2);
 }
+
+/// Endurance's enter trigger puts all of one player's graveyard on the bottom
+/// of their library (CR 401.4); nothing is chosen when no player is targeted.
+#[test]
+fn endurance_puts_a_graveyard_on_the_bottom_of_its_owners_library() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{library, zone_of},
+        play::{cast, pay_rest, settle_targeting_opponent},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Endurance", "Gray Ogre", "Hill Giant"]);
+    let ogre = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    let giant = plant_in_graveyard(&mut s, 1, "Hill Giant");
+    let before = library(&s, 1).len();
+    cast(&mut s, "Endurance");
+    pay_rest(&mut s);
+    settle_targeting_opponent(&mut s);
+    assert_ne!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    assert_ne!(zone_of(&s, giant), Some(ZoneType::Graveyard));
+    let cards = library(&s, 1);
+    assert_eq!(cards.len(), before + 2);
+    let mut bottom: Vec<_> = cards[..2]
+        .iter()
+        .map(|id| s.game().state[*id].name.clone())
+        .collect();
+    bottom.sort();
+    assert_eq!(bottom, ["Gray Ogre", "Hill Giant"]);
+}
+
+/// Evoked Grief (CR 702.74a) exiles a black card instead of paying, its enter
+/// trigger discards the chosen nonland card from the revealed hand, and it is
+/// then sacrificed.
+#[test]
+fn grief_evoked_discards_a_chosen_nonland_card_and_is_sacrificed() {
+    use crate::support::{
+        game::{clear_hand, five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{offered_cards, zone_of},
+        play::{cast_card, pass_until, resolve_top, select_card, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{game_object::Target, zone::ZoneType},
+    };
+    let mut s = five_color_unfunded_setup(&["Grief", "Gray Ogre", "Dark Ritual"]);
+    clear_hand(&mut s, 1);
+    let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    let forest = force_new_card_in_hand(&mut s, 1, "Forest");
+    let grief = force_new_card_in_hand(&mut s, 0, "Grief");
+    let pitched = force_new_card_in_hand(&mut s, 0, "Dark Ritual");
+    cast_card(&mut s, grief);
+    select_card(&mut s, pitched);
+    assert_eq!(zone_of(&s, pitched), Some(ZoneType::Exile));
+    resolve_top(&mut s);
+    for _ in 0..6 {
+        match s.action_space().kind {
+            ActionSpaceKind::Discard => break,
+            ActionSpaceKind::ChooseTarget => {
+                assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+            }
+            ActionSpaceKind::OrderTriggers => s.step_action(0),
+            _ => pass_until(&mut s, ActionSpaceKind::Discard),
+        }
+    }
+    assert_eq!(offered_cards(&s), vec![ogre]);
+    select_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, forest), Some(ZoneType::Hand));
+    assert!(s.battlefield_permanents_named(0, "Grief").is_empty());
+}
+
+/// Subtlety answers a creature spell on the stack: its owner puts the spell
+/// on the top of their library, and the spell never resolves.
+#[test]
+fn subtlety_puts_a_creature_spell_on_top_of_its_owners_library() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{library_top, now, stack_spell_card},
+        play::{cast, choose_mode, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_unfunded_setup(&["Subtlety", "Gray Ogre"]);
+    s.set_player_mana_pool(0, "2R");
+    cast(&mut s, "Gray Ogre");
+    let ogre = stack_spell_card(&s, "Gray Ogre");
+    s.set_player_mana_pool(0, "2UU");
+    cast(&mut s, "Subtlety");
+    crate::support::play::resolve_top(&mut s);
+    assert!(s.choose_target(Target::StackSpell(ogre)));
+    crate::support::play::resolve_top(&mut s);
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert_eq!(library_top(&s, 0), now(&s, ogre));
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Subtlety").len(), 1);
+}
