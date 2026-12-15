@@ -2,6 +2,7 @@ mod permanent;
 pub use permanent::{CharacteristicsData, PermanentData};
 
 use crate::cards::names::NameOption;
+use crate::fast_hash::FastHashMap;
 use crate::flow::decision::{SelectionDomain, SelectionOrigin};
 use crate::permanent_details::projected_activations;
 use crate::state::card::SpellProfile;
@@ -41,7 +42,7 @@ use crate::{
     },
 };
 use smallvec::{smallvec, SmallVec};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 use std::sync::{Arc, LazyLock};
 
 use crate::state::player::is_zero_speed;
@@ -1533,11 +1534,14 @@ struct CombatRow {
 }
 
 impl CombatRow {
-    fn project(game: &Game) -> HashMap<PermanentId, Self> {
-        let mut rows = HashMap::<PermanentId, Self>::new();
+    fn project(game: &Game) -> FastHashMap<PermanentId, Self> {
         let Some(combat) = &game.state.combat else {
-            return rows;
+            return FastHashMap::default();
         };
+        // Typically one blocker per blocked attacker. Empty attacker lists
+        // need no space, even on a wide battlefield before declarations.
+        let mut rows = FastHashMap::<PermanentId, Self>::default();
+        rows.reserve(2 * combat.blocked.len() + combat.first_strikers.len());
         // Blocked history survives the last blocker leaving combat (CR 509.1h).
         for &id in &combat.blocked {
             rows.entry(id).or_default().blocked = true;
@@ -2151,7 +2155,11 @@ impl Observation {
                 permanent,
                 &characteristics,
                 viewer,
-                combat.get(&perm_id).copied().unwrap_or_default(),
+                if combat.is_empty() {
+                    CombatRow::default()
+                } else {
+                    combat.get(&perm_id).copied().unwrap_or_default()
+                },
                 cant_be_blocked(perm_id),
                 &mut limits[permanent.controller.0],
             ));
