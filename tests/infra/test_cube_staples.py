@@ -269,3 +269,58 @@ def test_committed_union_reproduces_offline():
     assert fountain["copies"] == fountain["source_details"]["samp"]["max_copies"] == 3
     assert {r["reason"] for r in excluded} == {"digital_only", "nondeck_layout"}
     assert [r["entry"] for r in unresolved] == ["4a8bdef0-c50c-4a30-81bc-507a8289a81b2"]
+
+
+def test_partial_removal_preserves_reprint_and_peak():
+    from scripts.cards.cube_staples import histories
+
+    snapshot = dict(
+        board=["new"],
+        events=[
+            dict(at="2026-01-02", id="remove", removed=["old"], added=[]),
+            dict(at="2026-01-01", id="add", removed=[], added=["new"]),
+        ],
+    )
+    identities = {entry: {"oracle_id": "same"} for entry in ("old", "new")}
+    details = dict(histories(snapshot, identities, "2025-06-14", "2026-12-14"))
+    assert set(details) == {"same"}
+    assert details["same"]["max_copies"] == 2
+    assert details["same"]["present_at_open"]
+    assert details["same"]["present_at_close"]
+    assert not details["same"]["removed_only"]
+
+
+def test_assignment_preserves_prior_owners_and_ranks_singletons():
+    from scripts.cards.coverage_records import Records
+    from scripts.cards.cube_staples import assignment
+
+    cards = "abcdefgh"
+    members = {
+        slug: dict.fromkeys(cards[:n], "")
+        for n, slug in enumerate(["vow", "fdn", "elemental", "crucible"], 2)
+    }
+    members["cube-staples"] = dict.fromkeys(cards, "")
+    records = Records([], members, {"f": {"cohort": "payment"}})
+    ledger = [
+        dict(
+            oracle_id=oid,
+            name=oid,
+            source_count=2 if oid == "f" else 1,
+            layout="normal",
+            type_line="Instant",
+        )
+        for oid in cards
+    ]
+    totals, groups = assignment(ledger, records, ["a"])
+    assert totals == {
+        "main": 1,
+        "vow": 1,
+        "fdn": 1,
+        "elemental": 1,
+        "crucible": 1,
+        "cube-staples": 3,
+    }
+    assert list(groups.items()) == [
+        ((2, "payment"), ["f"]),
+        ((1, "derived/instant"), ["g", "h"]),
+    ]
