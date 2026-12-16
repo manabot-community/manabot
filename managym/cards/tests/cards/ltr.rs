@@ -426,7 +426,10 @@ fn two_gandalfs_trigger_an_ability_three_times() {
     cast(&mut s, "Lightning Bolt");
     assert!(s.choose_target(Target::Permanent(target)));
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Gandalf the White").len(), 2);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Gandalf the White").len(),
+        2
+    );
     assert_eq!(s.life(1), 17);
     assert_eq!(s.life(0), 23);
 }
