@@ -342,3 +342,8 @@ Below-bar items for `ship-review` or later Tasks (no current card exercises them
 - Committed: targets 1–4 code fixes (hand-exile draws ride suspended frame batch + Exile-arrival check, draw_for_hand_exiles deleted; Explore moves_library_card=true, resolves `what`, nothing on empty, explorer's controller via RestoreController; Torch bound to DamagedThisWay; caster-owner check for CastOrigin Graveyard/YourGraveyardOrExile; Plot label uses `player`); target 5 lci rulings reclassified with repeated-Map-explore witness.
 - Known gap: Explore with >1 explorer still uses the first only (no per-object selector); no current card needs it.
 - Remaining (next pass): fastland simultaneous-entry ruling 4c6061d38221 (kld.rs witness, Genesis Wave) + reclassify; tests from targets 1 (a–c), 2 (b,c), 3 (a–d, prevention), 4 (Doc opp graveyard/exile, PolicyInput plot pips, cr_601 test), 6 (Curator, FOMO, Pixie, Verge). Then rerun handoff checks (coverage report, catalog, conformance, pinned pilot, public_api).
+
+## Pass 10 status
+- Fastland ruling 4c6061d38221 stays `needs`: no admitted effect puts several lands onto the battlefield untapped at once (Splendid Reclamation returns tapped, so it cannot witness the count). Leave classified `needs` with `simultaneous-land-entry`.
+- Deadly Cover-Up already has library-only-draws-nothing, decline, below-total and copy tests in mkm.rs; the draw-replacement and empty-graveyard batch-trigger tests are still open.
+- Still open: Explore empty selector, Get Lost indestructible/fizzle, Torch prevention/cleanup/bounce/retarget, Doc Aurlock opp graveyard/exile + PolicyInput plot pips + cr_601, Curator/FOMO/Pixie/Verges tests; then rerun handoff checks.
