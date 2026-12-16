@@ -1745,6 +1745,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         }
         Condition::SourceUnprepared => "this is unprepared".into(),
         Condition::SourceHarnessed => "this is harnessed".into(),
+        Condition::SourceSolved => "this Case is solved".into(),
         Condition::SourceTapped => "this is tapped".into(),
         Condition::SourceSuspended => "this card is suspended".into(),
         Condition::SourceOnBattlefield => "this is on the battlefield".into(),
@@ -4243,6 +4244,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         SetClassLevel(level) => format!("Level {level}"),
         Suspect { what } => format!("Suspect {}", selector_description(triggering, what)),
         Harness { what } => format!("Harness {}", selector_description(triggering, what)),
+        Solve { what } => format!("Solve {}", selector_description(triggering, what)),
         PhaseOut { what } => format!("Phase out {}", selector_description(triggering, what)),
         Tap { what } => format!("Tap {}", selector_description(triggering, what)),
         Unattach { what } => format!("Unattach {}", selector_description(triggering, what)),

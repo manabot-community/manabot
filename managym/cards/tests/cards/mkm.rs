@@ -1049,3 +1049,94 @@ mod surveil_lands {
         );
     }
 }
+
+/// Put `count` creatures onto the battlefield, resolving each Case trigger.
+fn enter_creatures(s: &mut Scenario, count: usize) {
+    use crate::support::play::enter_and_settle;
+    for i in 0..count {
+        enter_and_settle(
+            s,
+            if i % 2 == 0 {
+                "Gray Ogre"
+            } else {
+                "Hill Giant"
+            },
+        );
+    }
+}
+
+fn is_solved(s: &Scenario, case: managym::state::game_object::PermanentId) -> bool {
+    use managym::state::permanent::Designation;
+    s.game().state.permanents[case]
+        .as_ref()
+        .unwrap()
+        .has_designation(Designation::Solved)
+}
+
+/// CR 720.3a: "To solve" is checked at the beginning of your end step, and
+/// the Case solves only when five life was gained this turn; the solved
+/// Case then stays solved on later turns (CR 720.3b).
+#[test]
+fn case_of_the_uneaten_feast_solves_at_the_end_step_after_five_life() {
+    for (creatures, solves) in [(4, false), (5, true)] {
+        let mut s = five_color_setup(&["Case of the Uneaten Feast", "Gray Ogre", "Hill Giant"]);
+        let case = s.force_permanent_on_battlefield(0, "Case of the Uneaten Feast");
+        enter_creatures(&mut s, creatures);
+        assert_eq!(s.life(0), 20 + creatures as i32);
+        assert!(!is_solved(&s, case));
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(is_solved(&s, case), solves, "{creatures} creatures");
+        if solves {
+            s.advance_to_active_step(0, StepKind::Upkeep);
+            s.advance_to_active_step(0, StepKind::End);
+            settle(&mut s);
+            assert!(is_solved(&s, case), "stays solved with no life gained");
+        }
+    }
+}
+
+/// CR 720.3a: the opponent's end step does not solve the Case.
+#[test]
+fn case_of_the_uneaten_feast_does_not_solve_on_the_opponents_turn() {
+    let mut s = five_color_setup(&["Case of the Uneaten Feast", "Gray Ogre", "Hill Giant"]);
+    let case = s.force_permanent_on_battlefield(0, "Case of the Uneaten Feast");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    enter_creatures(&mut s, 5);
+    s.advance_to_active_step(1, StepKind::End);
+    settle(&mut s);
+    assert!(!is_solved(&s, case));
+}
+
+/// CR 702.169: the Solved ability is offered only once solved, and gives
+/// creature cards already in the graveyard a cast permission until end of
+/// turn (CR 611.2c): one that arrives afterwards gets none.
+#[test]
+fn case_of_the_uneaten_feast_grants_casting_to_the_creature_cards_present() {
+    use crate::support::play::{castable, offers_ability};
+    let mut s = five_color_setup(&[
+        "Case of the Uneaten Feast",
+        "Gray Ogre",
+        "Hill Giant",
+        "Lightning Bolt",
+    ]);
+    let case = s.force_permanent_on_battlefield(0, "Case of the Uneaten Feast");
+    s.force_permanent_on_battlefield(0, "Plains");
+    let early = crate::support::game::plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    assert!(!offers_ability(&mut s, case, 0), "unsolved Case");
+    s.game_mut().state.permanents[case]
+        .as_mut()
+        .unwrap()
+        .set_designation(managym::state::permanent::Designation::Solved, true);
+    assert!(offers_ability(&mut s, case, 0), "solved Case");
+    assert!(!castable(&mut s, early), "no permission before activation");
+    activate(&mut s, case, 0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, early), Some(ZoneType::Graveyard));
+    assert!(castable(&mut s, early), "present creature card");
+    let late = crate::support::game::plant_in_graveyard(&mut s, 0, "Hill Giant");
+    assert!(!castable(&mut s, late), "arrived after resolution");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!castable(&mut s, early), "expires at end of turn");
+}

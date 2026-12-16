@@ -1258,6 +1258,8 @@ pub enum Condition {
     SourceUnprepared,
     /// "∞ —": the source is harnessed (CR 702.186a).
     SourceHarnessed,
+    /// "Solved —": the source Case is solved (CR 720.3b, 702.169).
+    SourceSolved,
     /// "while saddled": the source Mount is saddled (CR 702.171b).
     SourceSaddled,
     /// "This Class is level N" exactly (CR 717.2d); a Class with no level
@@ -1857,6 +1859,7 @@ impl Condition {
             | Self::SourceAttacking => read == ContextRead::SourceObject,
             Self::SourceUnprepared
             | Self::SourceHarnessed
+            | Self::SourceSolved
             | Self::SourceSaddled
             | Self::SourceClassLevel(_)
             | Self::SourceClassLevelAtLeast(_)
@@ -1922,6 +1925,7 @@ impl Condition {
             | Self::OwnsMeldPair { .. }
             | Self::SourceUnprepared
             | Self::SourceHarnessed
+            | Self::SourceSolved
             | Self::SourceTapped
             | Self::SourceOnBattlefield
             | Self::SourceSuspended
@@ -4791,6 +4795,11 @@ pub enum Effect {
     Harness {
         what: ObjectSelector,
     },
+    /// Each Case `what` names becomes solved (CR 720.3a); one already
+    /// solved stays so.
+    Solve {
+        what: ObjectSelector,
+    },
     /// Suspect each permanent `what` names (CR 701.60a): it gains menace and
     /// can't block; one already suspected stays so.
     Suspect {
@@ -7292,6 +7301,7 @@ impl Effect {
             | Self::Unprepare { .. }
             | Self::Unattach { .. }
             | Self::Harness { .. }
+            | Self::Solve { .. }
             | Self::Suspect { .. }
             | Self::PhaseOut { .. }
             | Self::Untap { .. }
@@ -7467,6 +7477,7 @@ impl Effect {
             | Self::Unattach { .. }
             | Self::SetClassLevel(_)
             | Self::Harness { .. }
+            | Self::Solve { .. }
             | Self::Suspect { .. }
             | Self::PhaseOut { .. }
             | Self::Untap { .. }
@@ -7649,6 +7660,7 @@ impl Effect {
             | Self::Unattach { .. }
             | Self::SetClassLevel(_)
             | Self::Harness { .. }
+            | Self::Solve { .. }
             | Self::Suspect { .. }
             | Self::PhaseOut { .. }
             | Self::Untap { .. }
@@ -7805,6 +7817,7 @@ impl Effect {
             | Effect::Prepare { what: selector }
             | Effect::Unprepare { what: selector }
             | Effect::Harness { what: selector }
+            | Effect::Solve { what: selector }
             | Effect::Suspect { what: selector }
             | Effect::PhaseOut { what: selector }
             | Effect::Tap { what: selector }
@@ -7976,6 +7989,7 @@ impl Effect {
             | Self::Unattach { .. }
             | Self::SetClassLevel(_)
             | Self::Harness { .. }
+            | Self::Solve { .. }
             | Self::Suspect { .. }
             | Self::PhaseOut { .. }
             | Self::Untap { .. }
@@ -8274,6 +8288,7 @@ impl Effect {
             | Self::Unattach { .. }
             | Self::SetClassLevel(_)
             | Self::Harness { .. }
+            | Self::Solve { .. }
             | Self::Suspect { .. }
             | Self::PhaseOut { .. }
             | Self::Untap { .. }

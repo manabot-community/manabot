@@ -1391,7 +1391,10 @@ fn overlord_of_the_balemurk_impending_is_no_creature_until_its_counters_run_out(
         let permanent = s.battlefield_permanents_named(0, "Overlord of the Balemurk")[0];
         let time = counters_of(&s, permanent, CounterKind::Time);
         let creature = s.game().characteristics(permanent).is_creature();
-        assert_eq!((time, creature), if impending { (5, false) } else { (0, true) });
+        assert_eq!(
+            (time, creature),
+            if impending { (5, false) } else { (0, true) }
+        );
         if impending {
             for expected in (0..5).rev() {
                 s.advance_to_active_step(0, StepKind::End);

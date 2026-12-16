@@ -772,7 +772,11 @@ fn explore_nonland_may_put_the_card_into_the_graveyard() {
 fn amalia_explores_on_lifegain_and_wipes_others_at_exactly_twenty_power() {
     use crate::support::game::{pin_top, set_counters};
     use crate::support::play::enter_and_settle;
-    let mut s = five_color_setup(&["Amalia Benavides Aguirre", "Gray Ogre", "Prosperous Innkeeper"]);
+    let mut s = five_color_setup(&[
+        "Amalia Benavides Aguirre",
+        "Gray Ogre",
+        "Prosperous Innkeeper",
+    ]);
     let amalia = enter_and_settle(&mut s, "Amalia Benavides Aguirre");
     let amalia = permanent_of(&s, amalia).unwrap();
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
@@ -792,7 +796,11 @@ fn amalia_explores_on_lifegain_and_wipes_others_at_exactly_twenty_power() {
 fn amalia_does_not_wipe_above_twenty_power() {
     use crate::support::game::{pin_top, set_counters};
     use crate::support::play::enter_and_settle;
-    let mut s = five_color_setup(&["Amalia Benavides Aguirre", "Gray Ogre", "Prosperous Innkeeper"]);
+    let mut s = five_color_setup(&[
+        "Amalia Benavides Aguirre",
+        "Gray Ogre",
+        "Prosperous Innkeeper",
+    ]);
     let amalia = enter_and_settle(&mut s, "Amalia Benavides Aguirre");
     let amalia = permanent_of(&s, amalia).unwrap();
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
