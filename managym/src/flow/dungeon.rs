@@ -43,7 +43,8 @@ fn on_target(modification: Modification<EffectValue>) -> Effect {
 }
 
 /// The instructions a room's ability performs (CR 309.4). Rooms whose
-/// abilities choose targets or bind later choices have no program yet.
+/// abilities make "unless" choices (Veils of Fear, Oubliette, Sandfall Cell)
+/// or bind later choices (Runestone Caverns, Mad Wizard's Lair) have no program yet.
 pub(crate) fn room_program(dungeon: DungeonId, room: u8) -> Vec<Effect> {
     use DungeonId::*;
     match (dungeon, room) {
@@ -81,6 +82,7 @@ pub(crate) fn room_program(dungeon: DungeonId, room: u8) -> Vec<Effect> {
             player: PlayerSelector::EachPlayer,
             amount: EffectValue::Fixed(1),
         }],
+        (TombOfAnnihilation, 4) => vec![token("token.the_atropal")],
         _ => Vec::new(),
     }
 }

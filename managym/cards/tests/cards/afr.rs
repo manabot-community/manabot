@@ -911,4 +911,21 @@ mod nadaar {
         settle(&mut s);
         assert_eq!(power_of(&s, "Gray Ogre"), 3);
     }
+    /// CR 309.4: Cradle of the Death God creates The Atropal, then the
+    /// bottommost room completes the dungeon (CR 704.5t).
+    #[test]
+    fn cradle_of_the_death_god_creates_the_atropal_and_completes() {
+        let mut s = five_color_setup(&["Nadaar, Selfless Paladin"]);
+        s.game_mut().scenario_set_dungeon(
+            PlayerId(0),
+            PlayerDungeon {
+                current: Some((DungeonId::TombOfAnnihilation, 2)),
+                completed: 0,
+            },
+        );
+        enter_and_settle(&mut s, "Nadaar, Selfless Paladin");
+        assert!(marker(&s).has_completed(DungeonId::TombOfAnnihilation));
+        let atropal = permanent_named(&s, "The Atropal");
+        assert_eq!(s.game().characteristics(atropal).power, 4);
+    }
 }
