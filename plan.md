@@ -245,22 +245,43 @@ For `card-perf` (`bench_states` across sizes `4, 8, 16` + non-mechanic `bench_st
 
 ## Review targets
 
-1. **Fix `blb.starscape_cleric` Offspring ruling rows in `managym/tests/fixtures/oracle_rulings/blb.jsonl` (fixes `oracle_rulings` failure):** Merging `b9700ccbfd` renamed `cards::blb::darkstar_augur_offspring_makes_a_one_one_token_copy_only_when_paid` to `cards::blb::offspring_requires_payment_and_the_ability_on_entry` and cleared `182a9bac1c5c` (`static-ability-loss-on-entry`) to `tested`. Update both `blb.jsonl:122` (`182a9bac1c5c`) and `blb.jsonl:123` (`467f6ba2c297`) for `blb.starscape_cleric` to `"status":"tested","test":"cards::blb::offspring_requires_payment_and_the_ability_on_entry"` (and optionally add `("Starscape Cleric", ...)` to `offspring_requires_payment_and_the_ability_on_entry` in `managym/cards/tests/cards/blb.rs:1380`). Verify `(cd managym && CARGO_BUILD_JOBS=2 cargo test --test rules_tests oracle_rulings)` passes.
-2. **Bind each resolved explorer `ObjectId` in `Effect::Explore` (`managym/src/flow/resolution.rs:5655`) and witness Amalia control change / LKI (`managym/cards/tests/cards/lci.rs`):** Instead of discarding `explorers` into `controllers` and calling `Effect::put_counters(what.clone(), ...)` (which puts counters on *all* matching objects for every nonland reveal and breaks controller-relative selectors after `resolve_for`), run each resolved `explorer: ObjectId` in a child scope (e.g., `FrameCompletion::Explore` mirroring `Connive` in `decision.rs:2462-2515` with `resolve_for(controller)` + `remember_exact(explorer)` + `PutCounters(ObjectSelector::Remembered)`, re-reading live/LKI controller per step so APNAP and mid-resolution control changes hold). Add a witness in `managym/cards/tests/cards/lci.rs` using `High Fae Trickster` + `Act of Treason` (the pattern in `trk.rs:9167`) where P1 steals `Amalia Benavides Aguirre` while her lifegain trigger is on the stack — both still live and stolen-then-bolted (LKI) — asserting P1's library explores (land to P1's hand / counter on Amalia when live and none when departed) and P0's library is untouched.
-3. **Rebuild extension and record green handoff checks at HEAD:** Rebuild `managym/_managym*.so` via `uv run python scripts/build_managym_extension.py` after the Rust edit, run `cargo test --test rules_tests oracle_rulings`, affected card roots (`a_c` `blb::`, `h_l` `lci::`, `s_z` `trk::janeway_`), `observability`, `catalog`, `rulings_census.py`, `judge_qa_census.py check`, `test_check_scryfall.py`, and `test_pinned_pilot.py`, and record the final passing HEAD SHA under `## Handoff checks`.
+None remaining from pass 5. Compression uses the existing child scope for Explore and shares the spell keyword source scan.
 
 ## Deferred findings
 
-- **Factor shared `SpellsYouControl` static scan between `spell_keywords` and `spell_storm_instances` (`managym/src/flow/statics.rs:2423-2476`):** Below-bar DRY cleanup; refactor on next touch.
+- All catalog Explore instructions name a single permanent. The two-controller test covers distinct counters, APNAP order and replay. Choosing the order among several explorers controlled by one player remains outside this batch. The stolen Amalia test changes control before triggering, not during resolution.
 - **`GameEvent::Explored`:** No catalog card triggers on explore yet; add when the first `TriggerCondition::Explores` card is authored.
-- **Academy `vitest` (`academy/ui/src/lib/board/badges.test.ts`):** Deferred to CI (`academy/ui/node_modules` is not installed in this checkout).
 - **`mkm.jsonl` `cdbbf6893f0c` (non-monotonic `To solve` resolution-time recheck):** `Case of the Uneaten Feast`'s `LifeGained >= 5` is monotonic within a turn; revisit when a non-monotonic Case is authored.
 - **`blb.starscape_cleric` inherited Offspring self-reference `needs` (`610998937818`):** Shared with `blb.darkstar_augur` (`offspring-self-reference-card`); separate outcome.
 - **`dsk.kaito_bane_of_nightmares` multiplayer ruling (`7acadbcd75a4`):** Properly scoped to 2-player games; separate outcome if multiplayer is added.
 
 ## Handoff checks
 
-Tested at 0b24cbf307 (pass 14): catalog format (committed reformat of explore defs), coverage.py --batch exit 0 (20/20), rulings census 0 missing, conformance/printings/catalog/oracle_rulings/mechanic_rulings/cr_citations/state_edit green, per-set card roots (big,blb,dsk,kld,lci,mkm,otj) green, test_check_scryfall + card_coverage_audit + pinned_pilot + public_api green. vitest badges.test.ts deferred to CI (no node_modules). Nextest record_vocabulary/effect_execution run not repeated this pass.
+Tested commit `3ae53119a42c3bd69d512f18917bf9a1b814a519` (compress). The detailed pass log below records prior revisions.
+
+- Rebuilt and atomically installed the CPython 3.13 extension with `scripts/build_managym_extension.py`. Refreshed printings and the offline Scryfall snapshot (5,194 printings in 255 sets). Neither changed tracked data.
+- All 194 focused card tests passed after the Map fixture paid its generic mana explicitly. The first attempt stopped at a pending mana choice. The Gift copy witness uses Fork and checks the Fish before the original fizzles. The Overlord timing test now funds the spell during combat.
+- 59 focused engine tests passed including state_edit (26), record_vocabulary, effect_execution, keyword grants, nested frames, projected runtime effects, Connive and two-controller Explore.
+- Rust handoff passed under the native build lock with two build jobs and two test threads. Conformance 6, printings 4, catalog 57, observability 114, Oracle rulings 1, mechanic rulings 2, CR citations 3.
+- Python handoff passed. Scryfall and coverage audit 80, text observation labels and fields 20, input readings 5. Public API matches tests/public_api.json.
+- Batch report passed for all 20 assigned cards across five slices, 0 blocked, 0 problems. The unrelated TRK trophy corpus notice is informational.
+- Rulings snapshot `2026-12-15T22:00:32.554+00:00` covered 4,995 cards with 11,397 tested, 0 ignored, 145 needs, 452 out of scope. No missing rulings, missing zero-ruling cards or stale rows. Judge Q&A had no missing or stale ledger rows.
+- Academy badges passed 30 tests with `npm test -- src/lib/board/badges.test.ts --maxWorkers=1 --minWorkers=1` after an offline install. Vite warned about the missing generated .svelte-kit/tsconfig.json.
+- Card test discovery passed under the native build lock. I interrupted the initial unlocked invocation when I saw that discovery runs Cargo. Existing unused-import warnings were confined to unrelated test files.
+- Logs are local in .lf/scratch/compress-*.log.
+
+## Previous handoff (review pass 5)
+
+Verified at `8b4aaea85b` (review pass 5):
+- Extension `managym/_managym.cpython-313-darwin.so` rebuilt at `8b4aaea85b`.
+- `coverage.py report --batch .lf/scratch/batch.tsv` exits 0 (20/20 ready, 0 problems).
+- `scripts/rulings_census.py`: 0 missing rulings, 0 missing zero-ruling cards, 0 stale rows (11,397 tested, 0 ignored, 145 needs, 452 out-of-scope across 4,995 cards).
+- `scripts/judge_qa_census.py check`: 0 missing ledger rows, 0 stale ledger rows.
+- `scripts/public_api.py check`: matches `tests/public_api.json`.
+- `scripts/card_tests.py`: passes.
+- Rust: `oracle_rulings` (1/1), `mechanic_rulings` (2/2), `cr_citations` (3/3), `conformance_tests` (6/6), `printings::` (4/4), `catalog` (pass), `observability` (114/114), `state_edit` (26/26), `record_vocabulary` (4/4), `effect_execution` (24/24), `a_c blb::` (65/65), `h_l lci::` (41/41), `s_z trk::janeway_` (pass).
+- Python pytest (133/133): `test_check_scryfall.py`, `test_card_coverage_audit.py`, `test_input_readings.py`, `test_admission.py`, `test_pinned_pilot.py`, `test_policy_programs.py`, `test_text_observation.py -k "label or every_observed_field"`.
+- Deferred to CI: `academy/ui/src/lib/board/badges.test.ts` (vitest; no `academy/ui/node_modules`).
 
 ## Pass log
 - slice-2-impending built (commit above): Overlord of the Balemurk, PlayKeyword/AlternativeCost::Impending, entry_condition fix. Tested hard vs impending cast + end-step counter removal. NOT yet tested: stack-copy of impending spell (CR 707.10), clone-on-battlefield (ruling #5), Hexmage/Solemnity scenarios, ETB mill+return witness. Add in final slice with rulings census. Printings refresh/coverage.py still deferred.

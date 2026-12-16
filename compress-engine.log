@@ -1,0 +1,66 @@
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.03s
+     Running unittests lib.rs (target/debug/deps/managym_engine-bd7f128b17b1b4f5)
+
+running 59 tests
+test agent::effect_execution::tests::an_entry_face_reads_and_records_only_its_own_form ... ok
+test agent::effect_execution::tests::choose_object_note_is_card_text ... ok
+test agent::effect_execution::tests::cost_notes_keep_predicates_and_counter_kinds ... ok
+test agent::effect_execution::tests::cycling_completion_has_catalog_tokens ... ok
+test agent::continuation::tests::nested_resolution_rows_keep_their_own_program_and_context ... ok
+test agent::effect_execution::tests::departed_permanent_with_granted_trigger_reads_as_text ... ok
+test agent::effect_execution::tests::entry_attachment_uses_a_visible_reference ... ok
+test agent::effect_execution::tests::fallback_copy_encodes_only_exceptions_still_to_apply ... ok
+test agent::effect_execution::tests::last_known_cast_caller_and_announcement_each_describe_departed_objects ... ok
+test agent::effect_execution::tests::last_known_characteristics_match_a_fresh_projection_in_both_forks ... ok
+test agent::effect_execution::tests::last_known_copiable_forms_without_catalog_faces_keep_the_full_definition ... ok
+test agent::effect_execution::tests::last_known_damage_trigger_projects_its_amount_and_departed_source_together ... ok
+test agent::effect_execution::tests::double_faced_copy_rows_only_name_an_exposed_back_face ... ok
+test agent::effect_execution::tests::last_known_token_copy_reuses_the_departed_reference_and_keeps_exceptions ... ok
+test agent::effect_execution::tests::pending_token_copy_of_a_melded_permanent_references_the_catalog ... ok
+test agent::effect_execution::tests::pending_token_copy_keeps_catalog_faces_and_applies_new_exceptions_after_inherited_ones ... ok
+test agent::effect_execution::tests::reserved_counter_removals_report_commitment_without_a_zone_change ... ok
+test agent::effect_execution::tests::resolution_payment_branch_reads_the_resolvers_receipt ... ok
+test agent::effect_execution::tests::resolution_payment_projects_selected_objects_as_joins ... ok
+test agent::effect_execution::tests::suspended_chosen_instruction_keeps_the_departed_payers_snapshot ... ok
+test agent::effect_execution::tests::suspended_exile_named_retains_only_catalog_names_in_tokens ... ok
+test agent::effect_execution::tests::token_copy_keeps_both_faces_after_the_source_copy_expires ... ok
+test agent::env::state_edit_tests::game_state_edits_clear_pre_edit_decline_suppression_without_reprompting ... ok
+test agent::env::state_edit_tests::game_state_edits_keep_the_focal_blocker_and_only_prompt_new_declarers ... ok
+test agent::env::state_edit_tests::game_state_edits_refresh_priority_without_running_sbas ... ok
+test agent::effect_execution::tests::pending_token_copy_of_an_overridden_manifest_admits_both_viewers ... ok
+test agent::record_vocabulary::tests::play_grant_conditions_are_found_at_any_depth ... ok
+test agent::record_vocabulary::tests::record_names_are_unambiguous_within_a_namespace ... ok
+test agent::env::state_edit_tests::game_state_edits_replay_a_cold_branch_and_its_next_command ... ok
+test agent::record_vocabulary::tests::shroud_fact_shares_the_keyword_token ... ok
+test flow::resolution::resolution_tests::each_explorer_gets_its_own_counter_and_controller_choice ... ok
+test flow::resolution::resolution_tests::effect_execution_inputs_separate_results_iteration_and_completion ... ok
+test agent::record_vocabulary::tests::seeded_tla_game_encodes_hybrid_payments ... ok
+test flow::state_edit::tests::automatic_source_replaces_a_hand_card_quietly_without_using_marked_library_cards ... ok
+test flow::resolution::resolution_tests::simultaneous_connives_finish_one_at_a_time_in_apnap_order ... ok
+test flow::state_edit::tests::automatic_source_still_moves_the_card_with_an_empty_library ... ok
+test flow::state_edit::tests::battlefield_edit_accepts_fixture_fronts_only ... ok
+test flow::state_edit::tests::automatic_source_uses_all_six_tiers_and_preserves_the_known_hand_minimum ... ok
+test flow::state_edit::tests::bottoming_a_melded_permanent_places_both_physical_cards ... ok
+test flow::state_edit::tests::card_edits_move_a_known_library_card_to_hand_or_graveyard ... ok
+test flow::state_edit::tests::clear_hand_and_move_card_preserve_library_and_hand_invariants ... ok
+test flow::state_edit::tests::library_bottom_keeps_existing_knowledge_and_pins_the_card ... ok
+test flow::state_edit::tests::quiet_entry_installs_static_abilities_and_intrinsic_counters ... ok
+test flow::state_edit::tests::hand_refill_leaves_the_last_library_card_available_to_later_edits ... ok
+test flow::state_edit::tests::quiet_entry_preserves_hand_and_library_knowledge_and_retires_history_links ... ok
+test flow::state_edit::tests::quiet_exile_departure_ignores_a_grant_whose_source_left ... ok
+test flow::state_edit::tests::quiet_exile_departure_prefers_a_copy_without_grants_or_counters ... ok
+test flow::state_edit::tests::quiet_exile_departure_prefers_unlinked_cards_and_clears_consumed_links ... ok
+test flow::state_edit::tests::quiet_exile_departure_skips_a_card_a_waiting_trigger_will_return ... ok
+test flow::state_edit::tests::quiet_entry_refuses_invalid_batches_without_publishing_changes ... ok
+test flow::state_edit::tests::quiet_move_preserves_exile_cards_and_defers_an_unattached_aura ... ok
+test flow::state_edit::tests::quiet_move_retires_combatants_and_defenders ... ok
+test flow::state_edit::tests::quiet_graveyard_move_keeps_a_full_history_without_firing_death_triggers ... ok
+test flow::state_edit::tests::quiet_removal_keeps_a_token_copys_mana_value ... ok
+test flow::state_edit::tests::quiet_token_records_its_later_sacrifice_resolution ... ok
+test flow::state_edit::tests::scalar_edits_preserve_turn_facts_and_validate_the_entire_batch ... ok
+test flow::statics::cache_tests::keyword_grants_survive_draw_and_announcement ... ok
+test policy_input::instructions::effect_execution_borrowed_abilities_bind_the_exiled_printing ... ok
+test policy_input::prepare::tests::prepares_projected_runtime_effects_in_both_card_layouts ... ok
+
+test result: ok. 59 passed; 0 failed; 0 ignored; 0 measured; 1358 filtered out; finished in 0.25s
+

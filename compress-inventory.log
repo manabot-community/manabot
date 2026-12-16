@@ -1,0 +1,45 @@
+   Compiling managym v0.4.0 (/Users/jack/.lf/workspaces/manabot-c912e343/73728a-standard-staples-batch/managym)
+   Compiling managym-cards v0.4.0 (/Users/jack/.lf/workspaces/manabot-c912e343/73728a-standard-staples-batch/managym/cards)
+warning: unused import: `castable`
+   --> cards/tests/cards/nec.rs:190:43
+    |
+190 |     use crate::support::play::{cast_card, castable, settle};
+    |                                           ^^^^^^^^
+    |
+    = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused imports: `cast`, `settle`, and `spend_colorless`
+   --> cards/tests/cards/one.rs:673:32
+    |
+673 |     use crate::support::play::{cast, cast_card, settle, spend_colorless};
+    |                                ^^^^             ^^^^^^  ^^^^^^^^^^^^^^^
+
+warning: `managym-cards` (test "n_r") generated 2 warnings (run `cargo fix --test "n_r" -p managym-cards` to apply 2 suggestions)
+warning: unused import: `game_object::PlayerId`
+   --> cards/tests/cards/m20.rs:187:17
+    |
+187 |         state::{game_object::PlayerId, permanent::CounterKind, player::ManaPayment},
+    |                 ^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `game_object::PlayerId`
+   --> cards/tests/cards/m20.rs:224:17
+    |
+224 |         state::{game_object::PlayerId, player::ManaPayment, zone::ZoneType},
+    |                 ^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `managym::state::game_object::PlayerId`
+    --> cards/tests/cards/m20.rs:1051:9
+     |
+1051 |     use managym::state::game_object::PlayerId;
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `top_spell`
+    --> cards/tests/cards/mh3.rs:1451:24
+     |
+1451 |         inspect::{now, top_spell},
+     |                        ^^^^^^^^^
+
+warning: `managym-cards` (test "m") generated 4 warnings (run `cargo fix --test "m" -p managym-cards` to apply 4 suggestions)
+    Finished `test` profile [optimized + debuginfo] target(s) in 49.77s

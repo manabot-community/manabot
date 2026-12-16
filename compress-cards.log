@@ -1,0 +1,280 @@
+warning: unused import: `game_object::PlayerId`
+   --> cards/tests/cards/m20.rs:187:17
+    |
+187 |         state::{game_object::PlayerId, permanent::CounterKind, player::ManaPayment},
+    |                 ^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `game_object::PlayerId`
+   --> cards/tests/cards/m20.rs:224:17
+    |
+224 |         state::{game_object::PlayerId, player::ManaPayment, zone::ZoneType},
+    |                 ^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `managym::state::game_object::PlayerId`
+    --> cards/tests/cards/m20.rs:1051:9
+     |
+1051 |     use managym::state::game_object::PlayerId;
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `top_spell`
+    --> cards/tests/cards/mh3.rs:1451:24
+     |
+1451 |         inspect::{now, top_spell},
+     |                        ^^^^^^^^^
+
+warning: `managym-cards` (test "m") generated 4 warnings (run `cargo fix --test "m" -p managym-cards` to apply 4 suggestions)
+   Compiling managym-cards v0.4.0 (/Users/jack/.lf/workspaces/manabot-c912e343/73728a-standard-staples-batch/managym/cards)
+warning: unused import: `castable`
+   --> cards/tests/cards/nec.rs:190:43
+    |
+190 |     use crate::support::play::{cast_card, castable, settle};
+    |                                           ^^^^^^^^
+    |
+    = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused imports: `cast`, `settle`, and `spend_colorless`
+   --> cards/tests/cards/one.rs:673:32
+    |
+673 |     use crate::support::play::{cast, cast_card, settle, spend_colorless};
+    |                                ^^^^             ^^^^^^  ^^^^^^^^^^^^^^^
+
+warning: `managym-cards` (test "n_r") generated 2 warnings (run `cargo fix --test "n_r" -p managym-cards` to apply 2 suggestions)
+    Finished `test` profile [optimized + debuginfo] target(s) in 3.39s
+     Running tests/a_c.rs (target/debug/deps/a_c-cb826277a440562d)
+
+running 67 tests
+test big::harvester_of_misery_discards_itself_from_hand_for_minus_two ... ok
+test big::harvester_of_misery_shrinks_only_creatures_already_present ... ok
+test blb::bandits_talent_level_three_draws_an_extra_card_when_the_opponent_has_one_or_fewer ... ok
+test blb::bakersbane_duo_triggers_once_per_listener_at_committed_spell_payment ... ok
+test blb::bandits_talent_opponent_discards_one_nonland_or_two_cards ... ok
+test blb::cr_700_14_bark_knuckle_boxer_expends_across_spells ... ok
+test blb::cruelclaws_heist_countered_gives_no_gift ... ok
+test blb::bandits_talent_level_two_drains_an_opponent_with_one_or_fewer_cards_at_their_upkeep ... ok
+test blb::cruelclaws_heist_exiled_adventurer_keeps_its_timing_and_casts_either_face ... ok
+test blb::cruelclaws_heist_forked_by_the_gift_recipient_draws_for_the_promised_player ... ok
+test blb::cruelclaws_heist_with_only_lands_exiles_nothing ... ok
+test blb::cruelclaws_heist_without_the_gift_exiles_with_no_permission ... ok
+test blb::darkstar_augur_countered_with_offspring_paid_makes_no_token ... ok
+test blb::darkstar_augur_offspring_token_enters_without_being_cast ... ok
+test blb::darkstar_augur_token_copies_what_the_original_is_copying_and_its_enters_trigger_fires ... ok
+test blb::darkstar_augur_token_is_made_even_if_the_original_dies_first ... ok
+test blb::diresight_surveils_two_draws_two_and_loses_two_life ... ok
+test blb::expend_counts_final_payment_instead_of_mana_value ... ok
+test blb::cruelclaws_heist_gift_draws_first_then_exiles_a_castable_card ... ok
+test blb::feed_the_cycle_forages_a_food_token_and_delves_another_card ... ok
+test blb::feed_the_cycle_delves_its_food_only_if_it_reaches_the_payers_graveyard ... ok
+test blb::hop_to_it_creates_three_rabbits_in_one_batch ... ok
+test blb::hunters_talent_bites_on_entering_and_draws_at_the_end_step_only_with_a_four_power_creature ... ok
+test blb::hunters_talent_deals_no_damage_when_its_creature_is_gone_on_resolution ... ok
+test blb::feed_the_cycle_forages_with_a_food_or_three_cards_or_pays_black ... ok
+test blb::into_the_flood_maw_countered_gives_no_fish ... ok
+test blb::hunters_talent_level_three_draws_at_the_end_step_with_a_four_power_creature ... ok
+test blb::into_the_flood_maw_gift_gives_a_tapped_fish_and_bounces_any_nonland_permanent ... ok
+test blb::into_the_flood_maw_spell_copy_keeps_the_promised_gift ... ok
+test blb::into_the_flood_maw_without_the_gift_bounces_only_a_creature ... ok
+test blb::long_rivers_pull_counters_a_noncreature_spell_only_with_the_gift ... ok
+test blb::long_rivers_pull_without_the_gift_counters_a_creature_spell ... ok
+test blb::lunar_convocation_checks_life_history_when_the_end_step_begins ... ok
+test blb::lunar_convocation_ignores_gain_and_loss_that_first_happen_during_the_end_step ... ok
+test blb::maha_sets_opponent_base_toughness_before_counters_and_spares_its_own_side ... ok
+test blb::mockingbird_copies_only_creatures_within_the_mana_spent ... ok
+test blb::lunar_convocation_counts_equal_gain_and_loss_then_resets ... ok
+test blb::mockingbird_may_decline_to_copy ... ok
+test blb::mockingbird_put_onto_the_battlefield_uncast_copies_nothing ... ok
+test blb::pawpatch_recruit_extra_trigger_instances_each_exclude_the_targeted_creature ... ok
+test blb::pawpatch_recruit_never_targets_the_creature_that_became_the_target ... ok
+test blb::pawpatch_recruit_trigger_is_removed_when_the_targeted_creature_is_alone ... ok
+test blb::pawpatch_recruit_trigger_resolves_before_the_spell_that_caused_it ... ok
+test blb::pawpatch_recruit_triggers_once_for_each_creature_a_spell_targets ... ok
+test blb::pawpatch_recruit_triggers_once_when_one_spell_targets_a_creature_twice ... ok
+test blb::ral_emblem_grants_storm_and_stacks_with_printed_storm ... ok
+test blb::ral_minus_three_draws_three_then_discards_two ... ok
+test blb::ral_plus_one_creates_an_otter_with_prowess ... ok
+test blb::ral_trigger_resolves_before_its_spell_even_when_the_spell_is_countered ... ok
+test blb::repel_calamity_destroys_a_creature_with_power_or_toughness_four_or_more ... ok
+test blb::savor_makes_food_with_a_real_tap_cost_and_cindermaw_prevents_its_life_gain ... ok
+test blb::savor_makes_no_food_if_its_only_target_leaves_in_response ... ok
+test blb::scavengers_talent_level_three_sacrifices_three_others_and_returns_a_creature_with_finality ... ok
+test blb::scavengers_talent_makes_one_food_per_turn_and_mills_on_sacrifice_at_level_two ... ok
+test blb::scavengers_talent_mill_resolves_before_the_ability_that_sacrificed ... ok
+test blb::stargaze_for_zero_touches_nothing_and_loses_no_life ... ok
+test blb::offspring_requires_payment_and_the_ability_on_entry ... ok
+test blb::stargaze_looks_at_a_whole_library_shorter_than_twice_x_for_x_life ... ok
+test blb::stargaze_puts_a_library_shorter_than_x_all_into_hand_for_x_life ... ok
+test blb::stargaze_takes_x_of_the_top_two_x_and_mills_the_rest_for_x_life ... ok
+test blb::starscape_cleric_offspring_copy_drains_per_life_gain_and_cannot_block ... ok
+test blb::stormchasers_talent_level_three_otter_arrives_before_the_spell_resolves ... ok
+test blb::stormchasers_talent_otter_then_recovers_a_spell_at_two_and_makes_otters_at_three ... ok
+test blb::three_tree_mascot_applies_changeling_before_type_and_ability_changes ... ok
+test blb::three_tree_mascot_changeling_and_once_per_turn_mana ... ok
+test blb::two_ral_emblems_give_a_spell_two_instances_of_storm ... ok
+test blb::stargaze_look_stays_private_across_views_and_replay ... ok
+
+test result: ok. 67 passed; 0 failed; 0 ignored; 0 measured; 460 filtered out; finished in 0.16s
+
+     Running tests/d_g.rs (target/debug/deps/d_g-a4301636e7127f9d)
+
+running 63 tests
+test dsk::a_face_down_attacker_deals_damage_without_naming_its_card ... ok
+test dsk::a_clone_of_a_manifest_is_nameless_but_not_face_down ... ok
+test dsk::a_face_down_permanent_bounced_to_hand_hides_the_arriving_slot ... ok
+test dsk::a_face_down_creature_trading_in_combat_names_only_its_permanent ... ok
+test dsk::a_named_manifest_is_still_face_down ... ok
+test dsk::bouncing_a_manifest_reveals_its_printing_to_the_opponent ... ok
+test dsk::enduring_curiosity_draws_when_a_creature_you_control_connects ... ok
+test dsk::enduring_curiosity_nontoken_copy_returns_as_an_enchantment ... ok
+test dsk::enduring_curiosity_returns_once_as_an_enchantment_then_stays_dead ... ok
+test dsk::enduring_curiosity_token_copy_does_not_return_when_it_dies ... ok
+test dsk::enduring_vitality_returns_once_as_a_noncreature_enchantment ... ok
+test dsk::enduring_vitality_token_copy_does_not_return_when_it_dies ... ok
+test dsk::floodpits_drowner_enters_tapping_and_stunning_an_opponents_creature ... ok
+test dsk::floodpits_drowner_gone_before_resolution_still_shuffles_the_target ... ok
+test dsk::floodpits_drowner_shuffles_itself_and_the_stunned_creature_into_their_owners_libraries ... ok
+test dsk::floodpits_drowner_stays_when_its_target_is_gone ... ok
+test dsk::both_samplers_deal_the_hidden_manifest_under_a_pending_bolt ... ok
+test dsk::kaito_creature_damage_removes_no_loyalty ... ok
+test dsk::kaito_is_a_creature_only_on_your_turn_with_loyalty_counters ... ok
+test dsk::kaito_minus_two_taps_and_stuns ... ok
+test dsk::kaito_ninjutsu_at_end_of_combat_deals_no_damage ... ok
+test dsk::kaito_ninjutsu_deals_combat_damage_and_keeps_his_loyalty ... ok
+test dsk::kaito_ninjutsu_enters_attacking_as_a_creature_with_loyalty ... ok
+test dsk::kaito_ninjutsu_in_the_first_strike_step_deals_regular_damage ... ok
+test dsk::kaito_ninjutsu_is_not_a_declared_attacker_and_needs_him_in_hand ... ok
+test dsk::kaito_ninjutsu_is_offered_only_after_blockers_are_declared ... ok
+test dsk::kaito_plus_one_emblem_buffs_ninjas_including_himself ... ok
+test dsk::kaito_with_no_loyalty_dies_on_either_turn ... ok
+test dsk::kaito_zero_draws_only_if_an_opponent_lost_life_this_turn ... ok
+test dsk::kaito_zero_draws_when_the_opponent_gained_and_lost_life_in_the_same_turn ... ok
+test dsk::labels_name_a_face_down_manifest_and_a_witness_protected_creature ... ok
+test dsk::manifest_dread_hides_the_printing_at_opponent_priority ... ok
+test dsk::manifest_dread_resolves_with_one_or_zero_library_cards ... ok
+test dsk::manifest_dread_restores_both_private_commands ... ok
+test dsk::manifested_cecil_reveals_in_place_between_two_ember_island_copies ... ok
+test dsk::nameless_manifests_do_not_share_a_name ... ok
+test dsk::nowhere_to_run::hexproof_is_kept_while_nowhere_to_run_is_out ... ok
+test dsk::nowhere_to_run::its_enter_trigger_can_target_an_opposing_hexproof_creature ... ok
+test dsk::nowhere_to_run::leaving_does_not_trigger_ward_for_a_spell_already_on_the_stack ... ok
+test dsk::nowhere_to_run::leaving_in_response_makes_the_hexproof_target_illegal ... ok
+test dsk::nowhere_to_run::opposing_hexproof_creatures_become_targetable_but_keep_hexproof ... ok
+test dsk::nowhere_to_run::opposing_hexproof_from_instants_allows_bolt_only_with_nowhere ... ok
+test dsk::nowhere_to_run::own_creatures_and_shroud_are_untouched ... ok
+test dsk::nowhere_to_run::real_protection_still_cannot_be_targeted ... ok
+test dsk::nowhere_to_run::real_shroud_still_cannot_be_targeted ... ok
+test dsk::nowhere_to_run::ward_does_not_trigger_on_opposing_creatures ... ok
+test dsk::overlord_of_the_balemurk_attack_trigger_never_returns_an_avatar ... ok
+test dsk::overlord_of_the_balemurk_copy_of_an_impending_permanent_is_a_creature ... ok
+test dsk::overlord_of_the_balemurk_copy_of_an_impending_spell_enters_with_time_counters ... ok
+test dsk::overlord_of_the_balemurk_impending_is_a_creature_spell_on_the_stack ... ok
+test dsk::overlord_of_the_balemurk_impending_is_no_creature_until_its_counters_run_out ... ok
+test dsk::overlord_of_the_balemurk_impending_keeps_its_counters_on_the_opponents_end_step ... ok
+test dsk::overlord_of_the_balemurk_is_a_creature_exactly_while_it_has_no_time_counters ... ok
+test dsk::overlord_of_the_balemurk_returns_any_graveyard_card_not_just_milled_ones ... ok
+test dsk::sheltered_by_ghosts_exiles_until_it_leaves_and_grants_pump_lifelink_ward ... ok
+test dsk::split_up_destroys_only_the_chosen_tapped_or_untapped_cohort ... ok
+test dsk::swapped_hidden_manifests_hash_apart_and_look_alike ... ok
+test dsk::turn_up_shows_the_creature_while_its_controller_chooses_mana ... ok
+test dsk::turning_a_manifest_face_up_can_invalidate_a_spell_target ... ok
+test dsk::turning_a_manifest_face_up_keeps_attachments_and_tap_state_without_entering ... ok
+test dsk::two_generations_copy_only_the_manifested_face ... ok
+test dsk::verges_pay_their_second_color_only_with_a_matching_land_type ... ok
+test dsk::granted_triggers_of_a_dead_manifest_stack_and_counter_without_its_printing ... ok
+
+test result: ok. 63 passed; 0 failed; 0 ignored; 0 measured; 1648 filtered out; finished in 0.15s
+
+     Running tests/h_l.rs (target/debug/deps/h_l-342d8f5a82901459)
+
+running 43 tests
+test kld::fast_lands_do_not_count_their_simultaneous_entrants ... ok
+test lci::a_map_token_explores_only_at_sorcery_speed ... ok
+test lci::a_map_whose_target_left_the_battlefield_does_not_explore ... ok
+test lci::a_stolen_amalia_explores_for_her_new_controller ... ok
+test lci::amalia_checks_last_known_power_once_as_the_ability_resolves ... ok
+test lci::amalia_does_not_wipe_above_twenty_power ... ok
+test lci::amalia_explores_on_lifegain_and_wipes_others_at_exactly_twenty_power ... ok
+test lci::bitter_triumph_pays_three_life_when_the_hand_has_nothing_to_discard ... ok
+test kld::fast_lands_enter_untapped_with_two_or_fewer_other_lands_and_pay_either_color ... ok
+test lci::eaten_by_piranhas_makes_a_black_skeleton_without_its_other_types ... ok
+test lci::eaten_by_piranhas_base_setter_respects_other_power_toughness_layers ... ok
+test lci::eaten_by_piranhas_strips_an_animated_vehicles_artifact_subtype ... ok
+test lci::echoing_deeps_copy_triggers_the_lands_enters_ability ... ok
+test lci::echoing_deeps_declining_the_copy_enters_untapped ... ok
+test lci::echoing_deeps_enters_tapped_as_a_cave_copy_from_either_graveyard ... ok
+test lci::eaten_by_piranhas_stops_a_hasty_creature_attacking_the_turn_it_entered ... ok
+test lci::echoing_deeps_offers_nothing_without_a_land_card ... ok
+test lci::explore_nonland_adds_a_counter_and_may_leave_the_card_on_top ... ok
+test lci::explore_nonland_may_put_the_card_into_the_graveyard ... ok
+test lci::foundations_5f_eaten_by_piranhas ... ok
+test lci::foundations_5f_mischievous_pup ... ok
+test lci::exploring_twice_reveals_the_card_left_on_top_again ... ok
+test lci::helping_hand_returns_a_cheap_creature_tapped_and_ignores_expensive_ones ... ok
+test lci::greedy_freebooter_scries_one_and_makes_a_treasure_when_it_dies ... ok
+test lci::pugnacious_hammerskull_stuns_itself_unless_another_dinosaur_is_present ... ok
+test lci::roaming_throne_doubles_a_dies_trigger_when_both_die_together ... ok
+test lci::roaming_throne_chooses_targets_separately_for_each_trigger ... ok
+test lci::roaming_throne_doubles_triggers_of_other_creatures_of_the_chosen_type ... ok
+test lci::sanguine_evangelist_battle_cry_and_bats_on_enter_and_death ... ok
+test lci::roaming_throne_doubles_a_triggered_mana_ability_of_the_chosen_type ... ok
+test lci::self_reflection_copies_your_creature_and_flashback_exiles_it ... ok
+test lci::sentinel_of_the_nameless_city_creates_a_map_on_entering ... ok
+test lci::sentinel_of_the_nameless_city_creates_a_map_when_it_attacks ... ok
+test lci::spyglass_siren_creates_a_map_and_a_land_explored_goes_to_hand ... ok
+test lci::sunken_citadel_enters_tapped_and_adds_two_only_for_land_abilities ... ok
+test lci::sunken_citadel_two_mana_can_pay_two_land_abilities ... ok
+test lci::sunken_citadel_two_mana_pays_a_land_card_in_hand ... ok
+test lci::tishanas_tidebinder_counters_a_trigger_and_strips_its_source ... ok
+test lci::tishanas_tidebinder_declining_its_target_counters_nothing ... ok
+test lci::tishanas_tidebinder_leaves_a_countered_enchantments_abilities_alone ... ok
+test lci::tishanas_tidebinder_leaving_first_still_counters_but_strips_nothing ... ok
+test lci::tishanas_tidebinder_source_keeps_an_ability_gained_afterwards ... ok
+test lci::self_reflection_copies_values_and_replays_entry ... ok
+
+test result: ok. 43 passed; 0 failed; 0 ignored; 0 measured; 448 filtered out; finished in 0.14s
+
+     Running tests/m.rs (target/debug/deps/m-ec02119d9b9f6ace)
+
+running 6 tests
+test mkm::a_solved_case_that_leaves_the_battlefield_returns_unsolved ... ok
+test mkm::case_of_the_uneaten_feast_does_not_solve_on_the_opponents_turn ... ok
+test mkm::a_static_gated_on_a_solved_case_applies_only_while_solved ... ok
+test mkm::case_of_the_uneaten_feast_grants_casting_to_the_creature_cards_present ... ok
+test mkm::case_of_the_uneaten_feast_keeps_its_abilities_and_solved_is_not_copiable ... ok
+test mkm::case_of_the_uneaten_feast_solves_at_the_end_step_after_five_life ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 987 filtered out; finished in 0.03s
+
+     Running tests/n_r.rs (target/debug/deps/n_r-22b29ffaa52fc79c)
+
+running 4 tests
+test otj::lively_dirge_both_modes_tutor_then_reanimate_in_one_resolution ... ok
+test otj::lively_dirge_counts_x_as_zero_for_cards_in_the_graveyard ... ok
+test otj::lively_dirge_search_mode_puts_the_card_into_the_graveyard ... ok
+test otj::lively_dirge_return_mode_respects_the_total_mana_value_budget ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 455 filtered out; finished in 0.03s
+
+     Running tests/s_z.rs (target/debug/deps/s_z-4f021b244968f882)
+
+running 7 tests
+test trk::janeway_explores_a_land_into_her_hand_without_a_counter ... ok
+test trk::janeway_explore_with_an_empty_library_still_adds_the_counter ... ok
+test trk::janeway_explores_each_creature_that_enters_and_may_bin_a_nonland ... ok
+test trk::janeway_explores_after_the_creature_leaves ... ok
+test trk::janeway_ignores_a_noncreature_entering ... ok
+test trk::janeway_explores_with_a_creature_turned_into_a_land ... ok
+test trk::janeway_lets_you_play_a_second_land ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 1744 filtered out; finished in 0.03s
+
+     Running tests/sos.rs (target/debug/deps/sos-ba6d9774df83995e)
+
+running 4 tests
+test sos::prismari_granted_spell_storm_copies_outlive_their_countered_original ... ok
+test sos::prismari_granted_spell_storm_survives_a_counter_and_retargets_each_copy ... ok
+test sos::two_prismaris_each_grant_a_separate_storm ... ok
+test sos::prismari_granted_spell_storm_counts_every_earlier_spell_but_no_copies ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 312 filtered out; finished in 0.13s
+
