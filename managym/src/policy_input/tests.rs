@@ -7581,3 +7581,89 @@ fn glimpse_of_nature_keeps_its_source_through_ordering_and_stacking() {
         );
     }
 }
+
+#[test]
+fn open_decklists_keep_hidden_agendas_private_until_reveal() {
+    use crate::{state::player::StartingCommandCard, Env};
+
+    let start = |name: &str, chosen: &str| {
+        let seat = |name| PlayerConfig::new(name, [("Plains".into(), 12)].into());
+        let mut env = Env::new(7, true, false);
+        env.reset(vec![
+            seat("owner").with_command(vec![StartingCommandCard {
+                name: name.into(),
+                chosen_name: Some(chosen.into()),
+                face_down: true,
+            }]),
+            seat("opponent"),
+        ])
+        .unwrap();
+        env.step(0).unwrap();
+        env.step(0).unwrap();
+        env
+    };
+    let mut first = start("Immediate Action", "Stomp");
+    let graph = |env: &Env, seat, frames| {
+        project_for_player(env.game.as_ref().unwrap(), PlayerId(seat), 64, frames)
+            .unwrap()
+            .admit()
+            .unwrap()
+    };
+    for other in [
+        start("Brago's Favor", "Stomp"),
+        start("Immediate Action", "Oblivion"),
+    ] {
+        assert_ne!(first.state_digest().unwrap(), other.state_digest().unwrap());
+        let json = |env: &Env| {
+            env.observation_for_player(1)
+                .unwrap()
+                .to_json_with_history()
+        };
+        assert_eq!(json(&first), json(&other));
+        let view = |env: &Env| format!("{:?}", env.decision_view(1).unwrap());
+        assert_eq!(view(&first), view(&other));
+        for frames in [false, true] {
+            assert!(graph(&first, 1, frames) == graph(&other, 1, frames));
+            assert!(graph(&first, 0, frames) != graph(&other, 0, frames));
+        }
+    }
+
+    let pack = default_content_pack();
+    let definition = pack.definition_id("Immediate Action").unwrap().0;
+    let chosen = replacements::name_word("Stomp", &pack.name_candidates());
+    for revealed in [false, true] {
+        if revealed {
+            let game = first.game.as_ref().unwrap();
+            let index = game
+                .action_space()
+                .unwrap()
+                .actions
+                .iter()
+                .position(|a| matches!(a, Action::TurnFaceUp { .. }))
+                .unwrap();
+            first.step(index as i64).unwrap();
+        }
+        for seat in 0..2 {
+            for frames in [false, true] {
+                let input = graph(&first, seat, frames);
+                let card = input
+                    .nodes
+                    .iter()
+                    .find(|node| node.definition == Some(definition));
+                assert_eq!(card.is_some(), seat == 0 || revealed);
+                if let Some(card) = card {
+                    let NodeData::Object(row) = &card.data else {
+                        panic!("expected a card")
+                    };
+                    assert_eq!(row.zone, ZoneType::Command as i32 + 1);
+                    assert_eq!(row.face_down, i32::from(!revealed));
+                    assert_eq!(row.is_token, 0);
+                    assert!(card
+                        .programs
+                        .iter()
+                        .any(|program| program.contains(&chosen)));
+                }
+            }
+        }
+    }
+}

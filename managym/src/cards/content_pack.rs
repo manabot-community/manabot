@@ -238,7 +238,9 @@ impl ContentPack {
                     DefinitionKind::Card | DefinitionKind::MeldResult => !row.fixture,
                     DefinitionKind::Token | DefinitionKind::Emblem => false,
                 };
-                if !nameable {
+                // Preserve name indices. CR 315.3 keeps conspiracies out of
+                // every zone where the chosen name can match.
+                if !nameable || row.definition.types.is_conspiracy() {
                     continue;
                 }
                 let card = &row.definition;

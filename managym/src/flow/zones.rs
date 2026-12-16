@@ -865,11 +865,6 @@ impl Game {
         object
     }
 
-    /// CR 114.4. Only emblems in the command zone contribute these abilities.
-    pub(crate) fn emblems(&self) -> impl Iterator<Item = (PlayerId, ObjectId)> + '_ {
-        self.functioning_command_objects(None)
-    }
-
     pub(crate) fn prepare_token(
         &mut self,
         key: &str,
@@ -1515,6 +1510,9 @@ impl Game {
         entry: &ZoneEntry,
     ) -> Option<&PrintedCharacteristics> {
         let object = self.state.entry_object(object);
+        if object.is_conspiracy_card() {
+            return None;
+        }
         let face: &PrintedCharacteristics = match entry.face {
             EntryFace::FaceDown => PrintedCharacteristics::face_down(),
             _ if entry.entry_copy => object,
