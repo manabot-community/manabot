@@ -658,3 +658,22 @@ fn decayed_zombie_cannot_block() {
     assert!(s.life(0) < life, "the Zombie could not block the Ogre");
     assert!(s.battlefield_permanents_named(0, "Zombie Token").contains(&zombie));
 }
+
+/// Ruling: decayed grants no haste, so a Zombie made at Jadar's end step
+/// cannot attack that turn but can on its controller's next turn (CR 302.6).
+#[test]
+fn decayed_zombie_made_at_end_step_attacks_only_on_the_next_turn() {
+    use crate::support::play::enter_and_settle;
+    use managym::{agent::action::Action, flow::turn::StepKind};
+    let mut s = five_color_setup(&["Jadar, Ghoulcaller of Nephalia"]);
+    enter_and_settle(&mut s, "Jadar, Ghoulcaller of Nephalia");
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    let zombie = s.battlefield_permanents_named(0, "Zombie Token")[0];
+    assert!(s.game().state.permanents[zombie].as_ref().unwrap().without_continuous_control);
+    s.advance_to_active_step(1, StepKind::End);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    assert!(s.action_space().actions.iter().any(|a| {
+        matches!(a, Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == zombie)
+    }));
+}

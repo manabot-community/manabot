@@ -2666,3 +2666,19 @@ fn lovestruck_beast_stays_attacking_after_the_one_one_leaves() {
     let combat = s.game().state.combat.as_ref().unwrap();
     assert!(combat.attackers().any(|id| id == beast));
 }
+
+/// Ruling: Lovestruck Beast shrunk to 1/1 is itself a 1/1 creature, so it may
+/// attack with no other 1/1 around (CR 508.1c).
+#[test]
+fn lovestruck_beast_reduced_to_one_one_can_attack_alone() {
+    use crate::support::game::{clear_summoning_sickness, set_counters};
+    use managym::{agent::action::Action, flow::turn::StepKind, state::permanent::CounterKind};
+    let mut s = five_color_setup(&["Lovestruck Beast"]);
+    let beast = s.force_permanent_on_battlefield(0, "Lovestruck Beast");
+    clear_summoning_sickness(&mut s, beast);
+    set_counters(&mut s, beast, CounterKind::MinusOneMinusOne, 4);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    assert!(s.action_space().actions.iter().any(|a| {
+        matches!(a, Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == beast)
+    }));
+}
