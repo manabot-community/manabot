@@ -37,11 +37,13 @@ from manabot.training.updates.damped_policy import (
     update_damped_iteration,
 )
 from manabot.training.updates.search_target import (
+    ReplayTarget,
     SearchAuxBatch,
     SearchTarget,
     SearchTargetBuffer,
     SearchTargetLearning,
     accumulate_search_aux_loss,
+    assess_target,
     distillation_policy,
     frozen_trunk,
     search_target_loss,
@@ -83,9 +85,8 @@ def replay_roots(batch: RolloutBatch) -> list[SearchTarget]:
             observation=row,
             prior=np.array([0.99, 0.01] + [0.0] * (row.action_count - 2)),
             actions=[0, 1],
-            values=np.array([[0.0, 0.2], [0.1, 0.3]]),
+            values=np.array([[0.0, 0.4], [0.1, 0.5]]) + i / 100,
             raw_value=0.0,
-            viewer=row.viewer,
             played_action=1,
             decision_index=i,
             outcome=1,
@@ -99,17 +100,26 @@ def test_replay_retains_only_recent_decisions_without_pinning_the_wave() -> None
     _, batch = rollout_batch(4, 4, closure="exact-quota")
     roots = replay_roots(batch)
     buffer = SearchTargetBuffer(
-        SearchTargetLearning(), weight=0.05, capacity=3, max_age_updates=3
+        SearchTargetLearning(outcome_blend=0.25),
+        weight=0.05,
+        capacity=3,
+        max_age_updates=3,
     )
     rng = np.random.default_rng(7)
     assert buffer.sample(2, update=1, rng=rng) is None
-    buffer.push(roots[:2], update=1)
-    buffer.push(roots[2:4], update=3)
+    labels = [assess_target(t, buffer.learning) for t in roots[:4]]
+    buffer.push(labels[:2], update=1)
+    buffer.push(labels[2:4], update=3)
     sample = buffer.sample(4, update=4, rng=rng)
     assert sample is not None
-    assert sorted(t.decision_index for t in sample.targets) == [
-        t.decision_index for t in roots[1:4]
-    ]
+    np.testing.assert_allclose(
+        sorted(t.q.tolist() for t in sample.targets),
+        [t.values.mean(0) for t in roots[1:4]],
+    )
+    np.testing.assert_allclose(
+        sorted(t.value for t in sample.targets),
+        sorted(0.25 + 0.75 * label.value for label in labels[1:]),
+    )
     assert any(len(t.observation.batch.inputs) > 1 for t in roots)
     assert all(len(t.observation.batch.inputs) == 1 for t in sample.targets)
     assert buffer.size(5) == 2
@@ -127,12 +137,10 @@ def test_joint_step_matches_the_gradient_of_the_weighted_loss(
         min_advantage=0,
         max_grad_norm=1e4,
     )
-    aux = SearchAuxBatch(
-        replay_roots(batch)[:3],
-        SearchTargetLearning(tau=0, freeze_trunk=freeze, target_alpha=0.01),
-        weight=0.075,
-    )
-    assert len(aux.targets) == 3
+    roots = replay_roots(batch)[:3]
+    aux = SearchTargetLearning(tau=0, freeze_trunk=freeze, target_alpha=0.01)
+    weight = 0.075
+    assert len(roots) == 3
     expected = Learner(deepcopy(agent), "cpu", minibatch_rows=16)
     actual = Learner(agent, "cpu", minibatch_rows=16, execution_rows=chunk)
     step = expected.step
@@ -141,13 +149,13 @@ def test_joint_step_matches_the_gradient_of_the_weighted_loss(
         # Reference: one graph and a single backward on the sum of both means.
         with frozen_trunk(expected.agent, enabled=freeze):
             rows = PolicyRows(
-                tuple(t.observation for t in aux.targets),
+                tuple(t.observation for t in roots),
                 batch.observation_selection.action_capacity,
             )
             inputs = on_device(expected.agent.prepare(rows), expected.device)
             logits, values = expected.agent.forward_distribution(inputs)
             labels = torch.zeros_like(logits)
-            for i, target in enumerate(aux.targets):
+            for i, target in enumerate(roots):
                 n = target.observation.action_count
                 prior = logits[i, :n].detach().double().softmax(0).numpy()
                 labels[i, :n] = torch.from_numpy(
@@ -155,8 +163,8 @@ def test_joint_step_matches_the_gradient_of_the_weighted_loss(
                         prior,
                         target.actions,
                         target.values.mean(0),
-                        alpha=aux.learning.target_alpha,
-                        beta=aux.learning.target_beta,
+                        alpha=aux.target_alpha,
+                        beta=aux.target_beta,
                     )
                 )
             extra, _, _ = search_target_loss(
@@ -166,16 +174,14 @@ def test_joint_step_matches_the_gradient_of_the_weighted_loss(
                 labels,
                 torch.ones(3),
                 None,
-                aux.learning,
+                aux,
             )
-        return step(loss + aux.weight * extra, *args, **kwargs)
+        return step(loss + weight * extra, *args, **kwargs)
 
     monkeypatch.setattr(expected, "step", combined)
     update_damped_iteration(expected, batch, learning, 2)
-    buffer = SearchTargetBuffer(
-        aux.learning, weight=aux.weight, capacity=3, max_age_updates=2
-    )
-    buffer.push(aux.targets, update=1)
+    buffer = SearchTargetBuffer(aux, weight=weight, capacity=3, max_age_updates=2)
+    buffer.push([assess_target(t, aux) for t in roots], update=1)
     rng = np.random.default_rng(29)
     metrics = update_damped_iteration(
         actual,
@@ -200,7 +206,7 @@ def test_joint_step_matches_the_gradient_of_the_weighted_loss(
 def test_tied_replay_scores_exert_no_pull_to_the_old_prior(shaping) -> None:
     agent, batch = rollout_batch(2, 2, closure="exact-quota")
     learner = Learner(agent, "cpu", minibatch_rows=4)
-    root = replace(replay_roots(batch)[0], values=np.zeros((2, 2)))
+    root = ReplayTarget(replay_roots(batch)[0].observation, [0, 1], np.zeros(2), None)
     learning = SearchTargetLearning(
         target_shaping=shaping, value_coef=0, tau=0, logit_z_loss=0
     )
@@ -212,7 +218,9 @@ def test_tied_replay_scores_exert_no_pull_to_the_old_prior(shaping) -> None:
 def test_nonfinite_replay_discards_rl_gradients_before_adam() -> None:
     agent, batch = rollout_batch(2, 2, closure="exact-quota")
     learner = Learner(agent, "cpu", minibatch_rows=4)
-    root = replace(replay_roots(batch)[0], values=np.full((2, 2), np.nan))
+    root = ReplayTarget(
+        replay_roots(batch)[0].observation, [0, 1], np.full(2, np.nan), 1.0
+    )
     aux = SearchAuxBatch([root], SearchTargetLearning(), 0.05)
     learning = DampedPolicyLearning(
         gradient="damped_policy", advantage_quantile=0, min_advantage=0

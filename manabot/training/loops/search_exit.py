@@ -62,9 +62,9 @@ from manabot.training.updates.search_target import (
     SearchTarget,
     SearchTargetBuffer,
     SearchTargetLearning,
-    partition_search_targets,
+    assess_target,
+    label_quality,
     search_policy,
-    search_target_quality,
     update_search_target_iteration,
 )
 import managym
@@ -286,13 +286,6 @@ class SelectedRoot:
 
 
 @dataclass(frozen=True)
-class SelectedAnchor:
-    slot: int
-    observation: PolicyRow
-    prior: FloatArray
-
-
-@dataclass(frozen=True)
 class SearchSelection:
     actions: list[int]
     roots: list[SelectedRoot]
@@ -300,7 +293,7 @@ class SearchSelection:
     gate_skipped: int
     prefix_overflows: int
     unreadable: dict[int, ReadFailure]  # decisions the engine refused
-    anchors: list[SelectedAnchor] = field(default_factory=list)
+    anchors: dict[int, AnchorTarget] = field(default_factory=dict)
 
 
 def evaluate_search_batch(
@@ -383,13 +376,13 @@ def select_search_roots(
     collect_anchors = (
         settings.aux_distillation is None and settings.unsearched_anchor_ratio > 0
     )
-    anchors: list[SelectedAnchor] = []
+    anchors: dict[int, AnchorTarget] = {}
     for row, (slot, prior) in enumerate(zip(live, priors, strict=True)):
         actions[slot] = int(rng.choice(len(prior), p=prior))
         _, retained = restrict_prior(prior, teacher.prior_floor)
         if len(retained) < 2 or prior.max() >= 0.98:
             if collect_anchors and len(prior) >= 2:
-                anchors.append(SelectedAnchor(slot, batch.inputs[row], prior.copy()))
+                anchors[slot] = AnchorTarget(prior.copy(), batch.inputs[row])
             continue
         contested += 1
         if rng.random() < settings.search_probability:
@@ -425,11 +418,9 @@ def select_search_roots(
                 )
                 if gate(bucket):
                     roots.append(replace(candidate, bucket=bucket))
-                elif collect_anchors and len(candidate.prior) >= 2:
-                    anchors.append(
-                        SelectedAnchor(
-                            candidate.slot, candidate.observation, candidate.prior
-                        )
+                elif collect_anchors:
+                    anchors[candidate.slot] = AnchorTarget(
+                        candidate.prior, candidate.observation
                     )
     return SearchSelection(
         actions,
@@ -617,6 +608,17 @@ def search_game_outcome(
     return None
 
 
+def _completed[T: (SearchTarget, AnchorTarget)](
+    pending: Sequence[T], winner: int
+) -> list[T]:
+    return [
+        replace(
+            t, outcome=0 if winner < 0 else 1 if winner == t.observation.viewer else -1
+        )
+        for t in pending
+    ]
+
+
 @torch.no_grad()
 def collect_search_targets(
     settings: SearchExit,
@@ -701,57 +703,43 @@ def collect_search_targets(
                 root_overflows += selected.prefix_overflows
                 fallbacks += len(selected.roots) - len(roots)
                 searched += len(roots)
-                if roots:
-                    for item, result in zip(roots, scores, strict=True):
-                        decision, root = item.decision, item.root
-                        game = traces[decision.slot]
-                        policy = search_policy(
-                            decision.prior,
-                            decision.actions,
-                            result.pooled,
-                            alpha=teacher.alpha,
-                            beta=teacher.beta,
+                for item, result in zip(roots, scores, strict=True):
+                    decision = item.decision
+                    game = traces[decision.slot]
+                    policy = search_policy(
+                        decision.prior,
+                        decision.actions,
+                        result.pooled,
+                        alpha=teacher.alpha,
+                        beta=teacher.beta,
+                    )
+                    action = decision.actions[int(rng.choice(len(policy), p=policy))]
+                    actions[decision.slot] = action
+                    game.pending.append(
+                        SearchTarget(
+                            prior=decision.prior,
+                            actions=decision.actions,
+                            values=result.values,
+                            raw_value=decision.raw_value,
+                            observation=decision.observation,
+                            played_action=action,
+                            decision_index=len(game.actions),
                         )
-                        action = decision.actions[
-                            int(rng.choice(len(policy), p=policy))
-                        ]
-                        actions[decision.slot] = action
-                        game.pending.append(
-                            SearchTarget(
-                                prior=decision.prior,
-                                actions=decision.actions,
-                                values=result.values,
-                                raw_value=decision.raw_value,
-                                observation=decision.observation,
-                                viewer=root.viewer,
-                                played_action=action,
-                                decision_index=len(game.actions),
-                            )
+                    )
+                    searched_overflows += decision.prefix_overflow
+                    rollout_overflows += result.truncated_decisions
+                    rollouts += result.values.size
+                    capped = ~result.terminal
+                    if teacher.turn_horizon is not None:
+                        capped &= result.leaf_turns < _turn_limit(
+                            decision, teacher.turn_horizon
                         )
-                        searched_overflows += decision.prefix_overflow
-                        rollout_overflows += result.truncated_decisions
-                        rollouts += result.values.size
-                        capped = ~result.terminal
-                        if teacher.turn_horizon is not None:
-                            capped &= result.leaf_turns < _turn_limit(
-                                decision, teacher.turn_horizon
-                            )
-                        depth_capped += int(np.count_nonzero(capped))
+                    depth_capped += int(np.count_nonzero(capped))
 
                 with profiler.track("live_step"):
                     actors = vector.current_agent_indices()
-                    if selected.anchors:
-                        for anchor in selected.anchors:
-                            game = traces[anchor.slot]
-                            game.pending_anchors.append(
-                                AnchorTarget(
-                                    prior=anchor.prior,
-                                    observation=anchor.observation,
-                                    viewer=actors[anchor.slot],
-                                    played_action=actions[anchor.slot],
-                                    decision_index=len(game.actions),
-                                )
-                            )
+                    for slot, anchor in selected.anchors.items():
+                        traces[slot].pending_anchors.append(anchor)
                     infos = step_search_games(base, vector, actions, active)
                 decisions += len(live)
                 finished = []
@@ -780,29 +768,8 @@ def collect_search_targets(
                         root_position_sum += sum(
                             target.decision_index for target in game.pending
                         ) / len(game.actions)
-                        winner = winners[slot]
-                        targets.extend(
-                            replace(
-                                target,
-                                outcome=0
-                                if winner < 0
-                                else 1
-                                if winner == target.viewer
-                                else -1,
-                            )
-                            for target in game.pending
-                        )
-                        anchors.extend(
-                            replace(
-                                anchor,
-                                outcome=0
-                                if winner < 0
-                                else 1
-                                if winner == anchor.viewer
-                                else -1,
-                            )
-                            for anchor in game.pending_anchors
-                        )
+                        targets.extend(_completed(game.pending, winners[slot]))
+                        anchors.extend(_completed(game.pending_anchors, winners[slot]))
                         # Refill only streams that moved the quota. A generation
                         # with no usable labels drains its initial cohort.
                         if game.pending:
@@ -881,12 +848,14 @@ def search_exit_step(
     started = perf_counter()
     targets = collection.targets
     target_learning = settings.target_learning
-    retained, gated = partition_search_targets(targets, target_learning)
+    labels = [assess_target(t, target_learning) for t in targets]
+    retained = [label for label in labels if label.retained]
     selected_anchors: Sequence[AnchorTarget] = ()
     metrics = {}
     if buffer is not None:
         buffer.push(retained, update=counts.updates + 1)
     elif retained:
+        gated = [label.target for label in labels if not label.retained]
         limit = round(settings.unsearched_anchor_ratio * len(targets))
         if limit >= len(collection.anchors):
             selected_anchors = collection.anchors
@@ -921,7 +890,7 @@ def search_exit_step(
     counts.training_seconds += active_seconds
     counts.updates += 1
     if buffer is None:
-        counts.learner_transitions += len(collection.targets) + len(selected_anchors)
+        counts.learner_transitions += len(targets) + len(selected_anchors)
     counts.games += collection.games
     counts.environment_decisions += collection.decisions
     row = (
@@ -932,7 +901,7 @@ def search_exit_step(
         | {
             "exit/roots": len(targets),
             "exit/disagreement_retained": len(retained),
-            "exit/disagreement_gated": len(gated),
+            "exit/disagreement_gated": len(targets) - len(retained),
             "exit/disagreement_rate": len(retained) / len(targets) if targets else 0.0,
             "exit/anchors": len(selected_anchors),
             "exit/anchor_candidates": len(collection.anchors),
@@ -959,12 +928,8 @@ def search_exit_step(
         row["perf/card_vector_cache_misses"] = collection.card_vector_misses
     runtime.reset_peak_memory(base.device)
     if targets:
-        quality = search_target_quality(
-            collection.targets,
-            alpha=target_learning.target_alpha,
-            target_beta=target_learning.target_beta,
-            entropy_betas=label_entropy_betas,
-            shaping=target_learning.target_shaping,
+        quality = label_quality(
+            labels, target_learning.target_alpha, label_entropy_betas
         )
         attempts = collection.searched + collection.fallbacks
         selected = attempts + collection.gate_skipped
@@ -974,8 +939,7 @@ def search_exit_step(
                 quality["reproducible_overrides"] / active_seconds
             ),
             "labels/rollouts_per_root": (
-                sum(target.values.size for target in collection.targets)
-                / len(collection.targets)
+                sum(target.values.size for target in targets) / len(targets)
             ),
             "throughput/search_skip_rate": 1 - selected / collection.contested,
             "throughput/gate_skip_rate": collection.gate_skipped / selected,
@@ -986,9 +950,7 @@ def search_exit_step(
             ),
             "throughput/decisions_per_second": collection.decisions / active_seconds,
             "throughput/games_per_hour": 3600 * collection.games / active_seconds,
-            "throughput/roots_per_game": len(collection.targets) / collection.games,
-            "labels/mean_root_position": (
-                collection.root_position_sum / len(collection.targets)
-            ),
+            "throughput/roots_per_game": len(targets) / collection.games,
+            "labels/mean_root_position": collection.root_position_sum / len(targets),
         }
     return row, collection.game_errors

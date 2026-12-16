@@ -12,31 +12,31 @@ use rand::{
     SeedableRng,
 };
 use rand_chacha::ChaCha8Rng;
-use std::{collections::BTreeMap, sync::Arc};
+use std::{
+    collections::{btree_map::Entry, BTreeMap},
+    sync::Arc,
+};
 
 const DEAL_RETRIES: u64 = 4;
 
-fn log_choose(n: usize, k: usize) -> Option<f64> {
-    let remaining = n.checked_sub(k)?;
-    Some(
-        (1..=k.min(remaining))
-            .map(|i| (((n + 1 - i) as f64) / i as f64).ln())
-            .sum(),
-    )
-}
-
-// Treat revealed copies as draws without replacement, separately for
-// the main deck and sideboard. Missing copies rule out the hypothesis.
-fn log_likelihood(
+// Public section sizes must match, so the hypergeometric denominator
+// cancels. Each revealed count k contributes log C(copies, k).
+fn section_log_weight(
     counts: &BTreeMap<String, usize>,
     seen: &BTreeMap<String, usize>,
     size: usize,
 ) -> Option<f64> {
-    let mut score = -log_choose(size, seen.values().sum())?;
-    for (name, &k) in seen {
-        score += log_choose(*counts.get(name)?, k)?;
+    if counts.values().sum::<usize>() != size {
+        return None;
     }
-    Some(score)
+    let mut weight = 0.0;
+    for (name, &k) in seen {
+        let n = *counts.get(name)?;
+        for i in 1..=k.min(n.checked_sub(k)?) {
+            weight += (((n + 1 - i) as f64) / i as f64).ln();
+        }
+    }
+    Some(weight)
 }
 
 fn deck_draw(decks: &[(&Deck, f64)]) -> Option<WeightedIndex<f64>> {
@@ -69,15 +69,12 @@ impl RootRoster {
             .zip(prior)
             .filter_map(|(player, mass)| {
                 let deck = &player.deck;
-                if mass == 0.0
-                    || deck.main.values().sum::<usize>() != known.main_size
-                    || deck.sideboard.values().sum::<usize>() != known.sideboard_size
-                {
+                if mass == 0.0 {
                     return None;
                 }
                 let score = mass.ln()
-                    + log_likelihood(&deck.main, &known.known_main, known.main_size)?
-                    + log_likelihood(
+                    + section_log_weight(&deck.main, &known.known_main, known.main_size)?
+                    + section_log_weight(
                         &deck.sideboard,
                         &known.known_sideboard,
                         known.sideboard_size,
@@ -111,11 +108,12 @@ impl RootRoster {
             let mut rng = ChaCha8Rng::seed_from_u64(mix_seed(seed, hypothesis_seed));
             let hidden = loop {
                 let deck = decks[draw.sample(&mut rng)].0;
-                if let Some(hidden) = hypotheses.get(deck) {
-                    break hidden;
-                }
+                let entry = match hypotheses.entry(deck) {
+                    Entry::Occupied(entry) => break entry.into_mut(),
+                    Entry::Vacant(entry) => entry,
+                };
                 match deal(env, &known, deck, hypothesis_seed) {
-                    Ok(hidden) => break hypotheses.entry(deck).or_insert(hidden),
+                    Ok(hidden) => break entry.insert(hidden),
                     Err(
                         HypothesisError::InfeasibleHypothesis | HypothesisError::InvalidDeck(_),
                     ) => {
@@ -128,18 +126,14 @@ impl RootRoster {
                 }
             };
             let mut world = hidden.fork().ok()?;
-            for attempt in 0..=DEAL_RETRIES {
-                let world_seed = if attempt == 0 {
-                    seed
-                } else {
-                    mix_seed(seed, attempt)
-                };
-                match world.determinize_checked(viewer, world_seed) {
-                    Ok(()) => break,
-                    Err(DeterminizeError::Exhausted(_)) if attempt < DEAL_RETRIES => continue,
-                    Err(_) => return None,
+            let mut result = world.determinize_checked(viewer, seed);
+            for retry in 1..=DEAL_RETRIES {
+                if !matches!(result, Err(DeterminizeError::Exhausted(_))) {
+                    break;
                 }
+                result = world.determinize_checked(viewer, mix_seed(seed, retry));
             }
+            result.ok()?;
             let frame = world.semantic_decision_frame().ok()?;
             if frame.actor != live.actor
                 || frame.offers != live.offers
@@ -251,20 +245,13 @@ mod tests {
         let decks = roster.posterior(None, 0, &known).unwrap();
         assert_eq!(decks.len(), 2);
         assert!(((decks[1].1 - decks[0].1).exp() - 3.0).abs() < 1e-12);
-        known.known_main.insert("Island".into(), 1);
+        known.known_main.insert("Forest".into(), 2);
+        let decks = roster.posterior(None, 0, &known).unwrap();
+        let odds = (30.0 * 29.0) / (10.0 * 9.0);
+        assert!(((decks[1].1 - decks[0].1).exp() - odds).abs() < 1e-12);
+        known.known_main.insert("Forest".into(), 11);
+        assert_eq!(roster.posterior(None, 0, &known).unwrap().len(), 1);
+        known.main_size = 60;
         assert!(roster.posterior(None, 0, &known).unwrap().is_empty());
-    }
-
-    #[test]
-    fn sample_closed_deck_worlds_likelihood_accounts_for_deck_size_and_copies() {
-        let seen = BTreeMap::from([("Mountain".into(), 2)]);
-        for n in [40, 60] {
-            let mut counts = BTreeMap::from([("Mountain".into(), n / 2), ("Forest".into(), n / 2)]);
-            let probability = log_likelihood(&counts, &seen, n).unwrap().exp();
-            let expected = 0.5 * (n / 2 - 1) as f64 / (n - 1) as f64;
-            assert!((probability - expected).abs() < 1e-12);
-            counts.insert("Mountain".into(), 1);
-            assert_eq!(log_likelihood(&counts, &seen, n), None);
-        }
     }
 }
