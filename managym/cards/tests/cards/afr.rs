@@ -928,4 +928,40 @@ mod nadaar {
         let atropal = permanent_named(&s, "The Atropal");
         assert_eq!(s.game().characteristics(atropal).power, 5);
     }
+
+    fn set_marker(s: &mut crate::support::game::Scenario, room: u8) {
+        s.game_mut().scenario_set_dungeon(
+            PlayerId(0),
+            PlayerDungeon {
+                current: Some((DungeonId::TombOfAnnihilation, room)),
+                completed: 0,
+            },
+        );
+    }
+
+    /// CR 309.4: Veils of Fear makes a player with no card to discard lose
+    /// 2 life; both players are affected.
+    #[test]
+    fn veils_of_fear_costs_each_player_with_an_empty_hand_two_life() {
+        let mut s = five_color_setup(&["Nadaar, Selfless Paladin"]);
+        crate::support::game::clear_hand(&mut s, 0);
+        crate::support::game::clear_hand(&mut s, 1);
+        set_marker(&mut s, 0);
+        enter_and_settle(&mut s, "Nadaar, Selfless Paladin");
+        assert_eq!(marker(&s).current, Some((DungeonId::TombOfAnnihilation, 1)));
+        s.assert_life(0, 18);
+        s.assert_life(1, 18);
+    }
+
+    /// CR 309.4: Sandfall Cell charges 2 life only to a player who sacrifices
+    /// nothing; the opponent here controls no artifact, creature or land.
+    #[test]
+    fn sandfall_cell_costs_a_player_with_nothing_to_sacrifice_two_life() {
+        let mut s = five_color_setup(&["Nadaar, Selfless Paladin"]);
+        set_marker(&mut s, 1);
+        enter_and_settle(&mut s, "Nadaar, Selfless Paladin");
+        settle(&mut s);
+        assert_eq!(marker(&s).current, Some((DungeonId::TombOfAnnihilation, 3)));
+        s.assert_life(1, 18);
+    }
 }

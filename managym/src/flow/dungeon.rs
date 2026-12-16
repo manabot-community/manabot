@@ -4,9 +4,11 @@ use crate::flow::decision::{Decision, EffectFrame};
 use crate::flow::game::Game;
 use crate::state::stack_object::StackObject;
 use crate::state::ability::{
-    Effect, EffectValue, InlineTrigger, ObjectSelector, PlayerSelector,
+    Condition, Effect, EffectValue, InlineTrigger, ObjectSelector, PlayerQuantity, PlayerSelector,
     TargetSpec, TriggerCarrier,
 };
+use crate::state::card::CardType;
+use crate::state::predicate::CardPredicate;
 use crate::state::card::{Restriction, StaticAbility, StaticRestriction, StaticScope};
 use crate::state::effect::{EffectDuration, Modification};
 use crate::state::permanent::CounterKind;
@@ -42,9 +44,29 @@ fn on_target(modification: Modification<EffectValue>) -> Effect {
     }
 }
 
-/// The instructions a room's ability performs (CR 309.4). Rooms whose
-/// abilities make "unless" choices (Veils of Fear, Oubliette, Sandfall Cell)
-/// or bind later choices (Runestone Caverns, Mad Wizard's Lair) have no program yet.
+fn each_player(effects: Vec<Effect>) -> Effect {
+    Effect::ForPlayer {
+        player: PlayerSelector::EachPlayer,
+        effects,
+    }
+}
+
+fn lose_life(amount: i32) -> Effect {
+    Effect::LoseLife {
+        player: PlayerSelector::You,
+        amount: EffectValue::Fixed(amount),
+    }
+}
+
+fn artifact_creature_or_land() -> CardPredicate {
+    CardPredicate {
+        card_types_any: vec![CardType::Artifact, CardType::Creature, CardType::Land],
+        ..Default::default()
+    }
+}
+
+/// The instructions a room's ability performs (CR 309.4). Rooms that bind
+/// later choices (Runestone Caverns, Mad Wizard's Lair) have no program yet.
 pub(crate) fn room_program(dungeon: DungeonId, room: u8) -> Vec<Effect> {
     use DungeonId::*;
     match (dungeon, room) {
@@ -82,6 +104,31 @@ pub(crate) fn room_program(dungeon: DungeonId, room: u8) -> Vec<Effect> {
             player: PlayerSelector::EachPlayer,
             amount: EffectValue::Fixed(1),
         }],
+        // "Each player loses 2 life unless they discard a card."
+        (TombOfAnnihilation, 1) => vec![each_player(vec![Effect::If {
+            condition: Box::new(Condition::at_least(
+                EffectValue::player(PlayerSelector::You, PlayerQuantity::CardsInHand),
+                1,
+            )),
+            then: vec![Effect::ChooseOne {
+                options: vec![vec![Effect::discard()], vec![lose_life(2)]],
+            }],
+            otherwise: vec![lose_life(2)],
+        }])],
+        // "Each player discards a card and sacrifices an artifact, creature, or land."
+        (TombOfAnnihilation, 2) => vec![each_player(vec![
+            Effect::discard(),
+            Effect::sacrifice(artifact_creature_or_land()),
+        ])],
+        // "Each player loses 2 life unless they sacrifice an artifact, creature, or land."
+        (TombOfAnnihilation, 3) => vec![each_player(vec![
+            Effect::may_sacrifice(artifact_creature_or_land(), false),
+            Effect::If {
+                condition: Box::new(Condition::not(Condition::Moved)),
+                then: vec![lose_life(2)],
+                otherwise: Vec::new(),
+            },
+        ])],
         (TombOfAnnihilation, 4) => vec![token("token.the_atropal")],
         _ => Vec::new(),
     }
