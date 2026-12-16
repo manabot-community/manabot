@@ -1005,4 +1005,109 @@ mod nadaar {
             hand + 3
         );
     }
+
+    /// Put Nadaar onto the battlefield and stop at the venture's choice.
+    fn enter_until_venture_choice(s: &mut crate::support::game::Scenario) {
+        use crate::support::play::pass_until;
+        use managym::agent::action::ActionSpaceKind;
+        let nadaar = library_card(s, 0, "Nadaar, Selfless Paladin");
+        move_card(s, nadaar, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(s, ActionSpaceKind::Modal);
+    }
+
+    /// CR 701.49a: with no dungeon in the command zone the player chooses any
+    /// dungeon and puts their marker on its first room.
+    #[test]
+    fn first_venture_chooses_any_dungeon_and_enters_its_first_room() {
+        let mut s = five_color_setup(&["Nadaar, Selfless Paladin"]);
+        enter_until_venture_choice(&mut s);
+        assert_eq!(s.action_space().actions.len(), 3);
+        choose_mode(&mut s, 1);
+        assert_eq!(marker(&s).current, Some((DungeonId::DungeonOfTheMadMage, 0)));
+    }
+
+    /// CR 701.49b: a player in a dungeon moves only to a room its arrows
+    /// lead to: never backwards, sideways or into a second dungeon.
+    #[test]
+    fn later_venture_offers_only_the_rooms_below_the_marker() {
+        let mut s = five_color_setup(&["Nadaar, Selfless Paladin"]);
+        s.game_mut().scenario_set_dungeon(
+            PlayerId(0),
+            PlayerDungeon {
+                current: Some((DungeonId::LostMineOfPhandelver, 1)),
+                completed: 0,
+            },
+        );
+        enter_until_venture_choice(&mut s);
+        assert_eq!(s.action_space().actions.len(), 2);
+        choose_mode(&mut s, 1);
+        assert_eq!(marker(&s).current, Some((DungeonId::LostMineOfPhandelver, 4)));
+    }
+
+    /// CR 704.5t: the dungeon leaves the command zone as a state-based action,
+    /// once the bottommost room's ability has resolved, and Nadaar counts it
+    /// as completed even though it was not on the battlefield before.
+    #[test]
+    fn completed_dungeon_is_removed_after_its_last_room_ability_resolves() {
+        let mut s = five_color_setup(&["Nadaar, Selfless Paladin", "Gray Ogre"]);
+        enter_and_settle(&mut s, "Gray Ogre");
+        s.game_mut().scenario_set_dungeon(
+            PlayerId(0),
+            PlayerDungeon {
+                current: Some((DungeonId::LostMineOfPhandelver, 4)),
+                completed: 0,
+            },
+        );
+        let nadaar = library_card(&s, 0, "Nadaar, Selfless Paladin");
+        move_card(&mut s, nadaar, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        for _ in 0..10 {
+            if marker(&s).current == Some((DungeonId::LostMineOfPhandelver, 6)) {
+                break;
+            }
+            s.step_action(0);
+        }
+        assert_eq!(marker(&s).current, Some((DungeonId::LostMineOfPhandelver, 6)));
+        assert!(!marker(&s).has_completed(DungeonId::LostMineOfPhandelver));
+        assert_eq!(power_of(&s, "Gray Ogre"), 2, "not completed while its ability waits");
+        settle(&mut s);
+        assert_eq!(marker(&s).current, None);
+        assert!(marker(&s).has_completed(DungeonId::LostMineOfPhandelver));
+        assert_eq!(power_of(&s, "Gray Ogre"), 3);
+    }
+
+    /// CR 701.49a: a player who completed a dungeon may choose it again.
+    #[test]
+    fn venture_after_completing_offers_every_dungeon_again() {
+        let mut s = five_color_setup(&["Nadaar, Selfless Paladin"]);
+        s.game_mut().scenario_set_dungeon(
+            PlayerId(0),
+            PlayerDungeon {
+                current: None,
+                completed: 1 << DungeonId::LostMineOfPhandelver as u8,
+            },
+        );
+        enter_until_venture_choice(&mut s);
+        assert_eq!(s.action_space().actions.len(), 3);
+        choose_mode(&mut s, 0);
+        let dungeon = marker(&s);
+        assert_eq!(dungeon.current, Some((DungeonId::LostMineOfPhandelver, 0)));
+        assert!(dungeon.has_completed(DungeonId::LostMineOfPhandelver));
+    }
+
+    /// CR 701.49b, 309.4: the room is chosen while the venture resolves, so
+    /// its ability goes on the stack with no player able to respond first.
+    #[test]
+    fn entered_room_ability_triggers_straight_after_the_choice() {
+        let mut s = five_color_setup(&["Nadaar, Selfless Paladin"]);
+        enter_until_venture_choice(&mut s);
+        let life = s.game().state.players[0].life;
+        choose_mode(&mut s, 1);
+        assert_eq!(marker(&s).current, Some((DungeonId::DungeonOfTheMadMage, 0)));
+        assert_eq!(s.game().state.players[0].life, life, "Yawning Portal has not resolved");
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        settle(&mut s);
+        assert_eq!(s.game().state.players[0].life, life + 1);
+    }
 }
