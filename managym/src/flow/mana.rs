@@ -6011,7 +6011,7 @@ impl Game {
             Some(Decision::ManaUpfront {
                 departure_remaining,
                 ..
-            }) if *departure_remaining > 0
+            }) if *departure_remaining > 0 && space.actions.len() > 1
         );
         if helped || owes_objects {
             return Ok(None);
