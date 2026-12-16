@@ -1,0 +1,10 @@
+rulings snapshot: 2026-12-15T22:00:32.554+00:00
+scope: lci, blb, woe, dsk, otj (134 cards: 98 with 713 rulings, 36 with none)
+ledger rows: 583 tested, 0 ignored, 17 needs, 26 out-of-scope
+missing rulings: 87
+missing zero-ruling cards: 4
+blb.eddymurk_crab
+blb.rockface_village
+dsk.chainsaw
+otj.lavaspur_boots
+stale rows: 0
