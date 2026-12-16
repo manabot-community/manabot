@@ -5735,7 +5735,15 @@ impl Game {
                     .map(|player| (player, count))
                     .collect();
                 frame.cards_drawn = 0;
-                frame.moved.clear();
+                // Only the drawing players' earlier cards are superseded; other
+                // players' shuffled cards stay bound for their own draws.
+                let drawers: Vec<_> = instruction.iter().map(|(player, _)| *player).collect();
+                let mut moved = std::mem::take(&mut frame.moved);
+                moved.retain(|&id| {
+                    self.object_owner(id)
+                        .is_some_and(|owner| !drawers.contains(&owner))
+                });
+                frame.moved = moved;
                 frame.batch = Some(self.draw_instruction(frame, instruction, false));
                 None
             }
