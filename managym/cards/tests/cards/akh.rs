@@ -633,6 +633,49 @@ mod glorybringer {
         assert!(!tapped(&s, permanent_named(&s, "Glorybringer")));
     }
 
+    /// A recorded exerting-attack Command replays across a cold snapshot
+    /// restore and an in-memory fork to the same state digest, and the
+    /// exerted declaration differs from another offer.
+    #[test]
+    fn recorded_exert_command_replays_across_cold_restore_and_fork() {
+        use managym::decision::Command;
+        let (mut s, _dragon) = setup();
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let snapshot = s.snapshot();
+        let mut env = snapshot.restore(Default::default()).unwrap();
+        let mut cold = snapshot.restore(Default::default()).unwrap();
+        let mut fork = env.fork().unwrap();
+        let frame = env.semantic_decision_frame().unwrap();
+        let command_for = |suffix: &str| {
+            let offer = frame
+                .offers
+                .iter()
+                .find(|o| o.label.ends_with(suffix))
+                .unwrap_or_else(|| panic!("no offer ending {suffix}: {:?}", frame.offers.iter().map(|o| o.label.clone()).collect::<Vec<_>>()));
+            Command {
+                command_id: suffix.into(),
+                expected_revision: frame.revision,
+                offer_id: offer.id.0,
+                object_preconditions: vec![],
+            }
+        };
+        let exert = command_for("with Glorybringer (exert)");
+        let recorded = serde_json::to_string(&exert).unwrap();
+        env.execute_semantic_command(&exert).unwrap();
+        cold.execute_semantic_command(&serde_json::from_str(&recorded).unwrap())
+            .unwrap();
+        fork.execute_semantic_command(&exert).unwrap();
+        let digest = env.state_digest().unwrap();
+        assert_eq!(cold.state_digest().unwrap(), digest);
+        assert_eq!(fork.state_digest().unwrap(), digest);
+
+        let mut plain = snapshot.restore(Default::default()).unwrap();
+        plain
+            .execute_semantic_command(&command_for("DeclareAttacker"))
+            .unwrap();
+        assert_ne!(plain.state_digest().unwrap(), digest);
+    }
+
     /// Attacking without exert queues no trigger and untaps normally.
     #[test]
     fn declining_to_exert_deals_no_damage_and_untaps_normally() {
