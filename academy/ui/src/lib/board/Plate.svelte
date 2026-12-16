@@ -67,6 +67,7 @@
    */
   import { floatingTotal, manaText, pooledManaTerms, spendPhrase, spendingText } from '$lib/mana';
   import { poolSymbols } from './payment';
+  import { CARD_BACK_URL } from '$lib/card-art';
   import Pips from './Pips.svelte';
   import BoardCard from './BoardCard.svelte';
   import ManaText from './ManaText.svelte';
@@ -108,6 +109,11 @@
 
   let { drop = false, player, name, definitionNames, caption, offers, live, damage = 0, stopLifeDelta = 0, choosing = false, handToggle = null, pointed = false, compact = false, side, onactivate, onzone, ondeck, deckOpen = false, companion = null, oncompanion, oncompanionpreview }: Props = $props();
 
+  // The command zone (emblems, Pitfight Upgrades) is counted with what this
+  // viewer cannot see in it: an opponent's face-down card is a back, never a name.
+  const commandCount = $derived(player.zone_counts.COMMAND ?? player.command?.length ?? 0);
+  const unseen = $derived(Math.max(0, commandCount - (player.command?.length ?? 0)));
+  const ownFaceDown = $derived((player.command ?? []).filter(card => card.face_down).length);
   // The hand's cards are on the board's edge ribbon; the plate counts them.
   type ZoneRow = { count: number | undefined } & (
     { key: 'Hand' | 'Library'; cards: null } | { key: ListedZone; cards: CardState[] }
@@ -116,7 +122,7 @@
     { key: 'Hand', count: player.zone_counts.HAND, cards: null },
     { key: 'Library', count: player.zone_counts.LIBRARY, cards: null },
     { key: 'Graveyard', count: player.zone_counts.GRAVEYARD, cards: zoneCards(player, 'Graveyard') },
-    ...(player.command?.length ? [{ key: 'Emblems' as const, count: player.command.length, cards: zoneCards(player, 'Emblems') }] : []),
+    ...(commandCount ? [{ key: 'Command' as const, count: commandCount, cards: zoneCards(player, 'Command') }] : []),
     { key: 'Exile', count: player.zone_counts.EXILE, cards: zoneCards(player, 'Exile') },
   ]);
   const knownHand = $derived(Object.entries(side === 'opponent' ? player.known_hand ?? {} : {}).flatMap(([id, count]) =>
@@ -199,12 +205,18 @@
             aria-label={`${zoneLabel}. Toggle deck tracker`}>
             <span>{zone.key}</span><b>{zone.count}</b>
           </button>
+        {:else if zone.key === 'Command' && unseen}
+          <span>{zone.key}</span>
+          <span class="face-down" data-testid="plate-face-down" role="img" aria-label={`${unseen} face-down ${unseen === 1 ? 'card' : 'cards'} in the command zone`}>
+            {#each Array.from({ length: unseen }) as _, index (index)}<span class="command-back" style:background-image={`url('${CARD_BACK_URL}')`}></span>{/each}
+          </span><b>{zone.count}</b>
         {:else}
           <span>{zone.key}</span><b>{zone.count}</b>
         {/if}
       </li>
     {/each}
   </ul>
+  {#if ownFaceDown}<p class="type-caption text-ink-2" data-testid="plate-own-face-down">{ownFaceDown} face down — only you see {ownFaceDown === 1 ? 'it' : 'them'}</p>{/if}
   {#if knownHand.length}
     <details class="type-caption"><summary>Known hand cards</summary><ul>{#each knownHand as card}<li>{card}</li>{/each}</ul></details>
   {/if}
@@ -268,6 +280,12 @@
   /* A compact plate has no line to spare for an empty pool. */
   .plate.compact .pool.empty { display: none; }
   .pool-class.own-line { display: block; }
+  .face-down { display: flex; align-items: center; gap: 3px; margin-left: auto; }
+  .command-back {
+    width: 22px; height: 31px; flex: none; border: 1px solid var(--border-strong); border-radius: var(--radius-card);
+    background: var(--bg-surface) center / cover no-repeat;
+    box-shadow: inset 0 0 0 2px var(--bg-surface), inset 0 0 0 3px var(--border-strong);
+  }
   .companion { display: flex; align-items: center; gap: 6px; min-width: 0; }
   .companion-line { min-width: 0; overflow-wrap: anywhere; }
   label.companion-line { cursor: pointer; }

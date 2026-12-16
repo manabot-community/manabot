@@ -28,6 +28,7 @@ struct Pool {
     cards: Vec<PoolCard>,
     aliases: HashMap<&'static str, &'static str>,
     faces: HashSet<&'static str>,
+    names: Vec<&'static str>,
 }
 
 static POOL: LazyLock<Pool> = LazyLock::new(|| {
@@ -52,12 +53,19 @@ static POOL: LazyLock<Pool> = LazyLock::new(|| {
         };
         pool.faces.extend(card.faces());
         pool.cards.push(card);
+        pool.names.push(printed);
         for alias in [oracle, name, printed] {
             pool.aliases.insert(alias, printed);
         }
     }
+    pool.names.sort_unstable();
     pool
 });
+
+/// Printed names of every card in the pool, sorted.
+pub fn names() -> &'static [&'static str] {
+    &POOL.names
+}
 
 pub(super) fn resolve(alias: &str) -> Option<&'static str> {
     POOL.aliases.get(alias).copied()

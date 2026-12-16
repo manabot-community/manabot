@@ -1,6 +1,3 @@
-#[path = "pitfight/sample.rs"]
-mod sample;
-
 use managym::{
     agent::{heuristic::Heuristic, GameSnapshot, RestoreOptions},
     pitfight,
@@ -25,14 +22,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 fn run(carry: bool) -> Result<(), Box<dyn std::error::Error>> {
-    let fight = sample::fight(carry);
+    let name = if carry { "carryover" } else { "round1" };
+    let fight = pitfight::preset(name).ok_or("unknown preset")?;
     let mut env = Env::new(7, true, false);
     env.reset(fight.setup()?)?;
-    println!(
-        "pitfight: {} (stage={})",
-        if carry { "carryover" } else { "round1" },
-        fight.stage
-    );
+    println!("pitfight: {name} (stage={})", fight.stage);
     for seat in 0..2 {
         let board = env.observation_for_player(seat)?;
         let hand = ZoneType::Hand as usize;

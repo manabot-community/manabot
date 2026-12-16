@@ -25,7 +25,7 @@ from managym.academy.analysis import (
 )
 from managym.academy.attempts import AttemptStore, RetainedAttempt
 from managym.academy.opponent import set_policy_registry
-from managym.academy.recording import record_of
+from managym.academy.recording import walk_attempt
 from managym.academy.trace import academy_actions
 from managym.policy import (
     PolicyDecision,
@@ -35,7 +35,6 @@ from managym.policy import (
     PolicyView,
     ValueEstimate,
 )
-from managym.replay import walk
 from managym.search import SearchConfig, search_descriptor
 from tests.academy.socket_messages import settled_message
 from tests.academy.test_played_replay import BOLT, play
@@ -371,7 +370,7 @@ def test_following_an_analysis_does_not_re_execute_the_game(
     def walked(*_: object) -> None:
         raise AssertionError("the poll re-executed the game")
 
-    monkeypatch.setattr(analysis_module, "walk", walked)
+    monkeypatch.setattr(analysis_module, "walk_attempt", walked)
     monkeypatch.setattr(server, "policy_registry", walked)
     client = TestClient(server.app)
     (running,) = client.get(f"/api/traces/{trace_id}/analyses").json()["analyses"]
@@ -438,7 +437,7 @@ def test_see_its_line_plays_the_policys_first_choice_on_from_a_decision(
     body = line.json()
     first = len(decision["annotation"]["probabilities"]) - 1
     assert body["offer"] == first
-    walker = walk(record_of(attempt))
+    walker = walk_attempt(attempt)
     steps = iter(walker)
     for _ in range(decision["event"]):
         next(steps)

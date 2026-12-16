@@ -1,6 +1,6 @@
 """Analysis: what a policy would have done at one seat's decisions of a played game.
 
-An analysis re-executes a finished or stopped Play game (`record_of`) with a
+An analysis re-executes a finished or stopped Play game (`walk_attempt`) with a
 `PolicyRunner` in one seat. At each of that seat's deliberate decisions the
 runner reads the seat's own observation, its probabilities and value are kept
 (`AnalysedDecision`), its sampled action is discarded, and the walk applies the
@@ -49,9 +49,9 @@ from managym.academy.opponent import Opponent, policy_registry
 from managym.academy.recording import (
     REEXECUTION_ERRORS,
     acting_seat,
-    record_of,
     recorded_build,
     step_matches,
+    walk_attempt,
 )
 from managym.academy.trace import GameConfig, academy_actions, human_seat_at
 from managym.bots import BotPolicy, choose_bot
@@ -63,7 +63,7 @@ from managym.policy import (
     SearchPolicySession,
 )
 from managym.recording import DecisionAnnotation
-from managym.replay import RecordWalker, walk
+from managym.replay import RecordWalker
 
 
 class AnalysedDecision(BaseModel):
@@ -113,7 +113,7 @@ def analysed_events(trace: dict[str, Any], seat: int | None = None) -> list[int]
 def open_walk(attempt: RetainedAttempt) -> RecordWalker:
     """A walk of the played game; AnalysisStop if this build cannot re-execute it."""
     try:
-        return walk(record_of(attempt))
+        return walk_attempt(attempt)
     except REEXECUTION_ERRORS as error:
         raise AnalysisStop(f"This game cannot be re-executed here: {error}") from None
 
@@ -409,6 +409,10 @@ def analysing_policies(
     decks and giving probabilities, without search. The default is the
     opponent's own policy when it is one of them, otherwise Academy's
     recommended policy (the one Setup offers first) when it is."""
+    if config.pitfight is not None:
+        return AnalysisChoices(
+            [], None, "No policy is trained to read a Pitfight battle."
+        )
     admitted = admissions.admitted(config.to_rust())
     policies = [
         {"sha256": descriptor.id, "name": Opponent(descriptor).name}
