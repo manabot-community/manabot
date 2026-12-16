@@ -463,6 +463,7 @@ fn restricted_trigger_rejects_low_value_spell_and_counters_legal_spell() {
                 ..Default::default()
             })),
             exile_if: None,
+            to: None,
         }],
         0,
     ));
@@ -496,6 +497,7 @@ fn departed_only_target_prevents_even_untargeted_gain_life() {
                     ..Default::default()
                 })),
                 exile_if: None,
+                to: None,
             },
             Effect::gain_life(7),
         ],
@@ -529,6 +531,7 @@ fn recast_spell_resolves_before_the_old_targeted_ability() {
                     ..Default::default()
                 })),
                 exile_if: None,
+                to: None,
             },
             Effect::gain_life(7),
         ],

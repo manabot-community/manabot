@@ -1119,7 +1119,7 @@ fn ajani_single_faced_clone_stays_exiled() {
     settle(&mut s);
 
     let cat = s.battlefield_permanents_named(1, "Cat Warrior Token")[0];
-    let bolt = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
     cast_card(&mut s, bolt);
     assert!(s.choose_target(Target::Permanent(cat)));
     resolve_top(&mut s);
@@ -1590,9 +1590,6 @@ fn springheart_nantuko_bestowed_is_an_aura_that_pumps_its_host() {
     settle(&mut s);
 
     let nantuko = permanent_named(&s, "Springheart Nantuko");
-    {
-        let p = s.game().state.permanents[nantuko].as_ref().unwrap();
-    }
     let view = s.game().characteristics(nantuko);
     assert!(!view.is_creature());
     assert!(view.has_subtype("Aura") && !view.has_subtype("Insect"));

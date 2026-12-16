@@ -6492,6 +6492,7 @@ mod tests {
                 ..TargetSpec::ability_matching(StackAbilityKind::Triggered)
             }),
             exile_if: None,
+            to: None,
         };
         let mind_twist = Effect::discard_at_random(
             ObjectSelector::ZoneOf {
@@ -7188,6 +7189,7 @@ mod tests {
                     library_end: None,
                     attacking_player: None,
                     attach_to: None,
+                    library_depth: None,
                 },
             ]),
             "Exile target creature you control. Put it onto the battlefield under its owner's control"
