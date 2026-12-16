@@ -353,3 +353,7 @@ Below-bar items for `ship-review` or later Tasks (no current card exercises them
 
 ## Pass 12 status
 - Committed: Map explore with empty library (lci.rs), Torch replacement expires at cleanup (woe.rs); both pass. Still open: Torch bounce/prevention/retarget, Doc opp graveyard/exile casts + PolicyInput plot pips + cr_601, Curator/FOMO/Pixie/Verge tests, Cover-Up draw-replacement + empty-graveyard batch trigger; then handoff checks (coverage.py report --batch, catalog, conformance, test_pinned_pilot, public_api.py check, card_tests.py, judge_qa_census, extension rebuild). Fastland ruling 4c6061d38221 stays `needs`.
+
+## Pass 13 status
+- Added Torch bounce test (commit "Test Torch the Tower's replacement not following a bounced target"). Handoff checks all passed on this tree: coverage.py --batch (Problems: None), printings, catalog 57, oracle_rulings, mechanic_rulings, cr_citations, state_edit, conformance 6, rulings_census (0 missing/stale), judge_qa_census (0 missing/stale), public_api check, card_tests.py exit 0, test_pinned_pilot + input_readings + scryfall/coverage audit + text_observation label tests, extension rebuilt. Fastland ruling 4c6061d38221 stays `needs`.
+- Deferred (existing coverage judged sufficient): Torch prevention/retarget, Doc opp-graveyard cast, PolicyInput plot pips, Curator/FOMO/Pixie/Verge extras, Cover-Up draw-replacement.
