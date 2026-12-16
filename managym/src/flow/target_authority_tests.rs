@@ -1283,7 +1283,7 @@ fn ward_triggers_on_announcement_and_retarget_only() {
             assert!(branch.state.pending_triggers.is_empty());
             let ability = branch.state.stack_objects.last().unwrap().as_target();
             assert!(branch
-                .next_retarget(
+                .finish_retarget(
                     caster,
                     Retargeted::Stack(ability),
                     vec![Target::Permanent(warded)],
@@ -2395,14 +2395,18 @@ fn copy_targets_change_as_one_assignment() {
     assert_eq!(game.retarget_offer(&object, &[], true), (vec![b], true));
     assert_eq!(game.retarget_offer(&object, &[b], true), (vec![a], false));
     assert_eq!(game.retarget_offer(&object, &[a], true), (vec![], true));
-    let Some(Decision::Retarget { object, .. }) =
-        game.next_retarget(PlayerId(0), object, vec![b], true)
+    let chosen = game.advance_retarget(&object, &[], Some(b), true).unwrap();
+    let Some(Decision::Retarget { object, chosen, .. }) =
+        game.finish_retarget(PlayerId(0), object, chosen, true)
     else {
         panic!("expected second target");
     };
     assert_eq!(game.state.stack_objects, before_copy);
+    let swapped = game
+        .advance_retarget(&object, &chosen, Some(a), true)
+        .unwrap();
     assert!(game
-        .next_retarget(PlayerId(0), object, vec![b, a], true)
+        .finish_retarget(PlayerId(0), object, swapped, true)
         .is_none());
     let (copy, previous) = game.state.stack_objects.split_last().unwrap();
     assert_eq!(previous, before_copy);
@@ -2454,7 +2458,7 @@ fn graveyard_target_rechecks_live_source_power_for_retarget_and_resolution() {
     assert!(game.flush_triggers().is_none());
     let stack = game.state.stack_objects.last().unwrap().as_target();
     assert!(game
-        .next_retarget(player, Retargeted::Stack(stack), Vec::new(), true)
+        .start_retarget(player, Retargeted::Stack(stack), true)
         .is_some());
     assert_eq!(
         game.retarget_offer(&Retargeted::Stack(stack), &[], true).0,
@@ -2626,7 +2630,7 @@ fn announced_x_bounds_target_offers_copies_retargeting_and_resolution() {
     };
     assert_eq!(game.retarget_offer(&object, &[], true), (vec![other], true));
     assert!(game
-        .next_retarget(player, object, vec![other], true)
+        .finish_retarget(player, object, vec![other], true)
         .is_none());
     game.resolve_top_of_stack();
     assert_eq!(
@@ -2666,7 +2670,7 @@ fn retargeting_notifies_only_permanents_new_to_the_full_assignment() {
     game.drain_events();
 
     assert!(game
-        .next_retarget(player, Retargeted::Stack(ability), vec![first, first], true)
+        .finish_retarget(player, Retargeted::Stack(ability), vec![first, first], true)
         .is_none());
     assert_eq!(
         game.state.stack_objects.last().unwrap().targets(),
@@ -2679,7 +2683,7 @@ fn retargeting_notifies_only_permanents_new_to_the_full_assignment() {
 
     let new = Target::Permanent(third);
     assert!(game
-        .next_retarget(player, Retargeted::Stack(ability), vec![new, new], true)
+        .finish_retarget(player, Retargeted::Stack(ability), vec![new, new], true)
         .is_none());
     assert_eq!(
         game.state.stack_objects.last().unwrap().targets(),
@@ -2898,6 +2902,63 @@ fn divided_spell_finishes_shares_then_skips_an_empty_optional_clause() {
         [Target::Permanent(first), Target::Permanent(second)]
     );
     assert_eq!(stacked.target_divisions(), [2, 1]);
+
+    // CR 115.7e, 707.10: the copy can swap recipients without moving shares.
+    use crate::flow::{decision::Decision, event::GameEvent};
+    let original = stacked.as_target();
+    let third = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let [a, b, c] = [first, second, third].map(Target::Permanent);
+    game.drain_events();
+    let Some(Decision::Retarget { object, .. }) =
+        game.choose_copy_targets(original, player, &[], None)
+    else {
+        panic!("expected pending copy");
+    };
+    assert_eq!(game.retarget_offer(&object, &[], true), (vec![b, c], true));
+    assert_eq!(
+        game.retarget_offer(&object, &[b], true),
+        (vec![a, c], false)
+    );
+    assert_eq!(game.retarget_offer(&object, &[a], true), (vec![c], true));
+    assert_eq!(game.advance_retarget(&object, &[], Some(a), true), None);
+    assert_eq!(game.advance_retarget(&object, &[a], Some(a), true), None);
+    assert_eq!(game.advance_retarget(&object, &[], None, false), None);
+    assert_eq!(game.advance_retarget(&object, &[], Some(b), false), None);
+    assert_eq!(
+        game.advance_retarget(&object, &[], Some(c), false),
+        Some(vec![c, b])
+    );
+    let chosen = game.advance_retarget(&object, &[], Some(b), true).unwrap();
+    assert_eq!(chosen, [b]);
+    assert_eq!(game.advance_retarget(&object, &chosen, None, true), None);
+    let swapped = game
+        .advance_retarget(&object, &chosen, Some(a), true)
+        .unwrap();
+    assert!(game
+        .finish_retarget(player, object, swapped, true)
+        .is_none());
+    let copy = game.state.stack_objects.last().unwrap();
+    assert_eq!(copy.targets(), [b, a]);
+    assert_eq!(copy.target_divisions(), [2, 1]);
+    let copied = copy.as_target();
+    assert_ne!(copied, original);
+    let notified: Vec<_> = game
+        .drain_events()
+        .into_iter()
+        .filter_map(|event| match event {
+            GameEvent::PermanentTargeted { permanent, by, .. } => Some((permanent, by)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(notified, [(second, copied), (first, copied)]);
+
+    grant_keyword(&mut game, first, Keyword::Shroud);
+    let live = Retargeted::Stack(original);
+    assert_eq!(game.advance_retarget(&live, &[], None, true), Some(vec![a]));
+    assert_eq!(game.advance_retarget(&live, &[b], Some(a), true), None);
+    assert_eq!(game.retarget_offer(&live, &[b], true), (vec![c], false));
 }
 
 #[test]

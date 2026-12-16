@@ -2,9 +2,9 @@
   <title>Manabot Mark</title>
   <defs>
     <radialGradient id="mb-bg" cx="44%" cy="32%" r="72%">
-      <stop offset="0%" stop-color="#1f3a25"/>
-      <stop offset="62%" stop-color="#132517"/>
-      <stop offset="100%" stop-color="#0a150d"/>
+      <stop offset="0%" stop-color="#332147"/>
+      <stop offset="62%" stop-color="#1d122b"/>
+      <stop offset="100%" stop-color="#0e0817"/>
     </radialGradient>
     <linearGradient id="mb-left" x1="15%" y1="5%" x2="90%" y2="95%">
       <stop offset="0%" stop-color="#f5f8fa"/>
@@ -17,45 +17,48 @@
       <stop offset="100%" stop-color="#68727d"/>
     </linearGradient>
     <linearGradient id="mb-visor" x1="50%" y1="0%" x2="50%" y2="100%">
-      <stop offset="0%" stop-color="#071009"/>
-      <stop offset="58%" stop-color="#0f1f13"/>
-      <stop offset="100%" stop-color="#172c1c"/>
+      <stop offset="0%" stop-color="#0b0613"/>
+      <stop offset="58%" stop-color="#160e22"/>
+      <stop offset="100%" stop-color="#231736"/>
     </linearGradient>
-    <radialGradient id="mb-glow" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#f8e7b5" stop-opacity="0.46"/>
-      <stop offset="55%" stop-color="#c9ae68" stop-opacity="0.16"/>
-      <stop offset="100%" stop-color="#c9ae68" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="mb-eye-l" cx="45%" cy="30%" r="70%">
-      <stop offset="0%" stop-color="#fff4cf"/>
-      <stop offset="100%" stop-color="#dfc274"/>
-    </radialGradient>
-    <radialGradient id="mb-eye-r" cx="45%" cy="30%" r="70%">
-      <stop offset="0%" stop-color="#f6e3aa"/>
-      <stop offset="100%" stop-color="#c9a854"/>
-    </radialGradient>
+    <linearGradient id="mb-wubrg" x1="330" y1="512" x2="694" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f5e9c2"/>
+      <stop offset="26%" stop-color="#8ec0ec"/>
+      <stop offset="50%" stop-color="#b49ad6"/>
+      <stop offset="75%" stop-color="#e89472"/>
+      <stop offset="100%" stop-color="#7ec98b"/>
+    </linearGradient>
+    <linearGradient id="mb-vglow" x1="250" y1="512" x2="774" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f5e9c2" stop-opacity="0.34"/>
+      <stop offset="26%" stop-color="#8ec0ec" stop-opacity="0.34"/>
+      <stop offset="50%" stop-color="#b49ad6" stop-opacity="0.28"/>
+      <stop offset="75%" stop-color="#e89472" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#7ec98b" stop-opacity="0.34"/>
+    </linearGradient>
     <clipPath id="mb-visor-clip">
       <path d="M348.8528 384L675.1472 384A60 60 0 0 1 717.5736 401.5736L766.4264 450.4264A60 60 0 0 1 784 492.8528L784 531.1472A60 60 0 0 1 766.4264 573.5736L717.5736 622.4264A60 60 0 0 1 675.1472 640L348.8528 640A60 60 0 0 1 306.4264 622.4264L257.5736 573.5736A60 60 0 0 1 240 531.1472L240 492.8528A60 60 0 0 1 257.5736 450.4264L306.4264 401.5736A60 60 0 0 1 348.8528 384Z"/>
     </clipPath>
     <filter id="mb-drop" x="-15%" y="-15%" width="130%" height="135%">
-      <feDropShadow dx="6" dy="22" stdDeviation="24" flood-color="#040a05" flood-opacity="0.58"/>
+      <feDropShadow dx="6" dy="22" stdDeviation="24" flood-color="#05020a" flood-opacity="0.62"/>
     </filter>
-    <filter id="mb-eyeglow" x="-40%" y="-40%" width="180%" height="180%">
-      <feGaussianBlur stdDeviation="11" result="b"/>
+    <filter id="mb-eyeglow" x="-45%" y="-45%" width="190%" height="190%">
+      <feGaussianBlur stdDeviation="12" result="b"/>
       <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="mb-softblur" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="34"/>
     </filter>
   </defs>
   <g>
     <path fill="url(#mb-visor)" d="M348.8528 384L675.1472 384A60 60 0 0 1 717.5736 401.5736L766.4264 450.4264A60 60 0 0 1 784 492.8528L784 531.1472A60 60 0 0 1 766.4264 573.5736L717.5736 622.4264A60 60 0 0 1 675.1472 640L348.8528 640A60 60 0 0 1 306.4264 622.4264L257.5736 573.5736A60 60 0 0 1 240 531.1472L240 492.8528A60 60 0 0 1 257.5736 450.4264L306.4264 401.5736A60 60 0 0 1 348.8528 384Z"/>
     <g clip-path="url(#mb-visor-clip)">
-      <ellipse cx="384" cy="512" rx="148" ry="132" fill="url(#mb-glow)"/>
-      <ellipse cx="640" cy="512" rx="148" ry="132" fill="url(#mb-glow)"/>
+      <rect x="270" y="420" width="484" height="184" rx="92" fill="url(#mb-vglow)" filter="url(#mb-softblur)"/>
     </g>
     <path fill="url(#mb-left)" stroke="#ffffff" stroke-opacity="0.68" stroke-width="6" stroke-linejoin="round" d="M480 113.3901L480 384L348.8528 384A60 60 0 0 0 306.4264 401.5736L257.5736 450.4264A60 60 0 0 0 240 492.8528L240 531.1472A60 60 0 0 0 257.5736 573.5736L306.4264 622.4264A60 60 0 0 0 348.8528 640L480 640L480 877.8707L318.8336 877.8707A88 88 0 0 1 235.1406 817.0642L115.7572 449.6399A88 88 0 0 1 147.7251 351.2529L460.2749 124.1722A88 88 0 0 1 480 113.3901Z"/>
     <path fill="url(#mb-right)" stroke="#e3ebf2" stroke-opacity="0.30" stroke-width="6" stroke-linejoin="round" d="M544 113.3901A88 88 0 0 1 563.7251 124.1722L876.2749 351.2529A88 88 0 0 1 908.2428 449.6399L788.8594 817.0642A88 88 0 0 1 705.1664 877.8707L544 877.8707L544 640L675.1472 640A60 60 0 0 0 717.5736 622.4264L766.4264 573.5736A60 60 0 0 0 784 531.1472L784 492.8528A60 60 0 0 0 766.4264 450.4264L717.5736 401.5736A60 60 0 0 0 675.1472 384L544 384Z"/>
     <g filter="url(#mb-eyeglow)">
-      <rect fill="url(#mb-eye-l)" x="330" y="434" width="108" height="156" rx="54"/>
-      <rect fill="url(#mb-eye-r)" x="586" y="434" width="108" height="156" rx="54"/>
+      <rect fill="url(#mb-wubrg)" x="330" y="434" width="108" height="156" rx="54"/>
+      <rect fill="url(#mb-wubrg)" x="586" y="434" width="108" height="156" rx="54"/>
     </g>
   </g>
 </svg>
