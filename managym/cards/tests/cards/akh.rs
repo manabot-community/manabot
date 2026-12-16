@@ -651,7 +651,16 @@ mod glorybringer {
                 .offers
                 .iter()
                 .find(|o| o.label.ends_with(suffix))
-                .unwrap_or_else(|| panic!("no offer ending {suffix}: {:?}", frame.offers.iter().map(|o| o.label.clone()).collect::<Vec<_>>()));
+                .unwrap_or_else(|| {
+                    panic!(
+                        "no offer ending {suffix}: {:?}",
+                        frame
+                            .offers
+                            .iter()
+                            .map(|o| o.label.clone())
+                            .collect::<Vec<_>>()
+                    )
+                });
             Command {
                 command_id: suffix.into(),
                 expected_revision: frame.revision,
