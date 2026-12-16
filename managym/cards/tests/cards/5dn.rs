@@ -152,8 +152,8 @@ fn krark_clan_ironworks_sacrifice_is_chosen_under_automatic_payment() {
         put_onto_battlefield(&mut s, 0, name);
     }
     s.game_mut().scenario_refresh_priority().unwrap();
-    let sphere = move_to_hand(&mut s, "Wurmcoil Engine");
-    cast_card(&mut s, sphere);
+    let wurmcoil = move_to_hand(&mut s, "Wurmcoil Engine");
+    cast_card(&mut s, wurmcoil);
     assert_eq!(
         s.action_space().kind,
         managym::agent::action::ActionSpaceKind::LookAndSelect,
@@ -169,9 +169,9 @@ fn krark_clan_ironworks_sacrifice_is_chosen_under_automatic_payment() {
 
 /// Scenario 1: with `{1}` already covered by Mox Opal, Krark-Clan Ironworks is
 /// still offered, so the chosen sacrifices (Myr Retriever, Mox Opal, Scrap
-/// Trawler) resolve in order, one mana each time, before the cost is paid
+/// Trawler) resolve in order, two mana each time, before the cost is paid
 /// (CR 601.2g-h, CR 605.3b). The triggers wait for priority (CR 603.3), and
-/// Sphere's ability sits beneath them.
+/// the Sphere spell sits beneath them.
 #[test]
 fn krark_clan_ironworks_sacrifices_in_a_chosen_order_during_one_payment() {
     use crate::support::{
@@ -222,7 +222,7 @@ fn krark_clan_ironworks_sacrifices_in_a_chosen_order_during_one_payment() {
     crate::support::play::choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     // Four triggers total: one Myr Retriever plus three Scrap Trawler (one per
     // departed artifact). Opal's mana value 0 leaves its Trawler trigger without
-    // a legal target, so it is removed at targeting; the other four wait to be ordered.
+    // a legal target, so it is removed at targeting; the other three choose targets.
     crate::support::play::choose_mode(&mut s, 0);
     assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
     assert_eq!(s.action_space().actions.len(), 4);
@@ -258,11 +258,6 @@ fn krark_clan_ironworks_sacrifices_in_a_chosen_order_during_one_payment() {
     prompts.sort_by_key(|v| format!("{v:?}"));
     expected.sort_by_key(|v| format!("{v:?}"));
     assert_eq!(prompts, expected);
-    let targeted = prompts.len();
-    assert!(
-        targeted >= 3,
-        "each live trigger chose a target: {targeted}"
-    );
     assert!(s.game().state.stack_objects.is_empty());
     assert_eq!(zone_of(&s, sphere), Some(ZoneType::Battlefield));
 }
@@ -356,8 +351,11 @@ fn krark_clan_ironworks_sacrifices_across_separate_priority_see_the_graveyard_so
 fn krark_clan_ironworks_loop_returns_the_engine_for_a_card_each_iteration() {
     use crate::support::{
         game::{five_color_unfunded_setup, put_onto_battlefield},
-        inspect::{card_of, offered_targets, permanent_named, zone_of},
-        play::{activate, cast_card, choose, choose_mode, pay_rest, select_card, tap_for_mana},
+        inspect::{card_of, library, now, offered_targets, permanent_named, zone_of},
+        play::{
+            activate, cast_card, choose, choose_mode, pay_rest, resolve_everything, select_card,
+            tap_for_mana,
+        },
     };
     use managym::{
         agent::action::{Action, ActionSpaceKind},
@@ -377,53 +375,18 @@ fn krark_clan_ironworks_loop_returns_the_engine_for_a_card_each_iteration() {
         "Scrap Trawler",
         "Myr Retriever",
     ]);
-    for (name, _) in ENGINE {
-        put_onto_battlefield(&mut s, 0, name);
-    }
+    // Highest mana value first. Follow these exact cards through each zone change.
+    let pieces = ENGINE.map(|(name, cost)| {
+        let id = put_onto_battlefield(&mut s, 0, name);
+        (card_of(&s, id), cost)
+    });
     put_onto_battlefield(&mut s, 0, "Scrap Trawler");
     s.game_mut().scenario_refresh_priority().unwrap();
 
-    let library_size = |s: &crate::support::game::Scenario| {
-        s.game()
-            .state
-            .latest_objects()
-            .filter(|(i, c)| {
-                c.owner == managym::state::game_object::PlayerId(0)
-                    && s.game().state.zones.zone_of(*i) == Some(ZoneType::Library)
-            })
-            .count()
-    };
     let pool = |s: &crate::support::game::Scenario| s.game().state.players[0].mana_pool.total();
-    let in_hand = |s: &crate::support::game::Scenario, name: &str| {
-        s.game()
-            .state
-            .latest_objects()
-            .find_map(|(i, c)| {
-                (c.name == name
-                    && c.owner == managym::state::game_object::PlayerId(0)
-                    && s.game().state.zones.zone_of(i) == Some(ZoneType::Hand))
-                .then_some(i)
-            })
-            .unwrap_or_else(|| panic!("{name} is not in hand"))
-    };
-    let mv_of = |s: &crate::support::game::Scenario, target: Target| match target {
-        Target::GraveyardCard(id) => {
-            let name = &s
-                .game()
-                .state
-                .latest_objects()
-                .find(|(i, _)| *i == id)
-                .unwrap()
-                .1
-                .name;
-            ENGINE.iter().find(|(n, _)| name == n).map(|(_, mv)| *mv)
-        }
-        _ => None,
-    };
-
     let mut sphere_object = card_of(&s, permanent_named(&s, "Chromatic Sphere"));
     for iteration in 0..2 {
-        let library = library_size(&s);
+        let before_draw = library(&s, 0).len();
         let opal = permanent_named(&s, "Mox Opal");
         let kci = permanent_named(&s, "Krark-Clan Ironworks");
         let sacrifices = ["Mox Opal", "Myr Retriever", "Krark-Clan Ironworks"]
@@ -454,14 +417,15 @@ fn krark_clan_ironworks_loop_returns_the_engine_for_a_card_each_iteration() {
             "iteration {iteration}: Sphere's {{1}} was spent"
         );
 
+        let targets = pieces.map(|(card, _)| Target::GraveyardCard(now(&s, card)));
         let mut chosen = Vec::new();
         for _ in 0..60 {
             match s.action_space().kind {
                 ActionSpaceKind::ChooseTarget => {
-                    let pick = offered_targets(&s)
+                    let offered = offered_targets(&s);
+                    let pick = targets
                         .into_iter()
-                        .filter(|t| !chosen.contains(t))
-                        .max_by_key(|t| mv_of(&s, *t))
+                        .find(|t| offered.contains(t) && !chosen.contains(t))
                         .expect("a fresh target is offered");
                     assert!(s.choose_target(pick));
                     chosen.push(pick);
@@ -475,26 +439,20 @@ fn krark_clan_ironworks_loop_returns_the_engine_for_a_card_each_iteration() {
         assert!(s.game().state.stack_objects.is_empty());
         assert_eq!(pool(&s), 7, "iteration {iteration}: Sphere's mana arrived");
         assert_eq!(
-            library_size(&s),
-            library - 1,
+            library(&s, 0).len(),
+            before_draw - 1,
             "iteration {iteration}: one draw"
         );
-        for (name, _) in ENGINE {
-            in_hand(&s, name);
-        }
-
-        for (name, cost) in ENGINE {
+        assert_eq!(chosen.len(), pieces.len());
+        for (card, cost) in pieces {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
             let before = pool(&s);
-            let card = in_hand(&s, name);
-            cast_card(&mut s, card);
+            let current = now(&s, card);
+            cast_card(&mut s, current);
             pay_rest(&mut s);
-            for _ in 0..8 {
-                if s.game().state.stack_objects.is_empty() {
-                    break;
-                }
-                s.pass_priority();
-            }
-            assert_eq!(pool(&s), before - u16::from(cost), "{name} cost {cost}");
+            resolve_everything(&mut s);
+            assert_eq!(pool(&s), before - u16::from(cost));
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
         }
         assert_eq!(pool(&s), 0);
         let fresh = card_of(&s, permanent_named(&s, "Chromatic Sphere"));
@@ -502,14 +460,7 @@ fn krark_clan_ironworks_loop_returns_the_engine_for_a_card_each_iteration() {
         sphere_object = fresh;
         assert_eq!(zone_of(&s, fresh), Some(ZoneType::Battlefield));
     }
-    for name in [
-        "Scrap Trawler",
-        "Mox Opal",
-        "Krark-Clan Ironworks",
-        "Myr Retriever",
-    ] {
-        permanent_named(&s, name);
-    }
+    permanent_named(&s, "Scrap Trawler");
 }
 
 /// Krark-Clan Ironworks is a sacrifice supply, not a source (CR 605.1, CR 118.3):
