@@ -255,6 +255,30 @@ fn gandalf_doubles_a_trigger_for_an_opponents_legendary_creature_leaving() {
     assert_eq!(s.life(0), 22);
 }
 
+/// Gandalf the White: a watcher that leaves in the same batch as Gandalf and
+/// the creature it watches still sees Gandalf's doubling, read from the board
+/// before the batch (CR 603.2d, 603.10a).
+#[test]
+fn gandalf_doubles_a_departing_watchers_trigger_when_gandalf_leaves_with_it() {
+    let mut s = five_color_setup(&[
+        "Gandalf the White",
+        "Sephiroth, Fabled SOLDIER",
+        "Yargle, Glutton of Urborg",
+        "Crux of Fate",
+    ]);
+    s.force_permanent_on_battlefield(0, "Gandalf the White");
+    s.force_permanent_on_battlefield(0, "Sephiroth, Fabled SOLDIER");
+    s.force_permanent_on_battlefield(1, "Yargle, Glutton of Urborg");
+    crate::support::play::cast_owned(&mut s, "Crux of Fate");
+    crate::support::play::choose_mode(&mut s, 1);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Gandalf the White").is_empty());
+    assert!(s.battlefield_permanents_named(0, "Sephiroth, Fabled SOLDIER").is_empty());
+    // Gandalf and Yargle die, each drained twice.
+    assert_eq!(s.life(1), 16);
+    assert_eq!(s.life(0), 24);
+}
+
 /// Gandalf the White: the doubled trigger is two separate instances, each
 /// choosing its own target as it is put on the stack (CR 603.3d).
 #[test]

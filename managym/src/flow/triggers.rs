@@ -223,6 +223,18 @@ pub(crate) struct TriggerSourceSnapshot {
     /// triggers fire (CR 603.2d, 603.10a). `None`: the current board answers.
     #[serde(skip)]
     additional_triggers: Option<AdditionalTriggerCounts>,
+    /// Covering "enters or leaves" statics on the board before the event, for
+    /// a source that departs in it, since the live board no longer covers a
+    /// departed source (CR 603.2d, 603.10a). `None`: the current board answers.
+    #[serde(skip)]
+    transition_grantors: Option<Arc<[TransitionGrantor]>>,
+}
+
+/// A "triggers an additional time" static captured with its grantor.
+#[derive(Clone)]
+pub(crate) struct TransitionGrantor {
+    grantor: super::functioning_abilities::StaticSource,
+    additional: crate::state::card::AdditionalTriggers,
 }
 
 /// CR 603.10a. Keep the original position among observers so matching a
@@ -349,6 +361,7 @@ impl From<PermanentLki> for TriggerSourceSnapshot {
             live: None,
             discarded: false,
             additional_triggers: None,
+            transition_grantors: None,
         }
     }
 }
@@ -696,6 +709,7 @@ impl TriggerSourceEntry {
                     }),
                     discarded: false,
                     additional_triggers: None,
+            transition_grantors: None,
                 }
             }
             TriggerLocation::Command(controller) => TriggerSourceSnapshot {
@@ -706,6 +720,7 @@ impl TriggerSourceEntry {
                 live: None,
                 discarded: false,
                 additional_triggers: None,
+            transition_grantors: None,
             },
         }
     }
@@ -2850,7 +2865,13 @@ impl Game {
         member: &TriggerMember,
     ) -> usize {
         use crate::state::card::AdditionalTriggerEvent;
-        if !self.layer_board().static_kinds.trigger_doubler {
+        // The board after the event may have lost its doublers, so a source
+        // captured before it answers for itself.
+        let captured = source
+            .transition_grantors
+            .as_deref()
+            .is_some_and(|grantors| !grantors.is_empty());
+        if !captured && !self.layer_board().static_kinds.trigger_doubler {
             return 0;
         }
         let events = match event {
@@ -2902,7 +2923,8 @@ impl Game {
             return 0;
         }
         let mut times = 0;
-        self.for_each_covering_additional_trigger(source, |grantor, additional| {
+        let mut count = |grantor: &super::functioning_abilities::StaticSource,
+                         additional: &crate::state::card::AdditionalTriggers| {
             let (scope, leaves) = match &additional.on {
                 Some(AdditionalTriggerEvent::Enters(scope)) => (scope, false),
                 Some(AdditionalTriggerEvent::EntersOrLeaves(scope)) => (scope, true),
@@ -2926,7 +2948,13 @@ impl Game {
                     )
             });
             times += usize::from(covered);
-        });
+        };
+        match &source.transition_grantors {
+            Some(captured) => captured
+                .iter()
+                .for_each(|entry| count(&entry.grantor, &entry.additional)),
+            None => self.for_each_covering_additional_trigger(source, count),
+        }
         times
     }
 
@@ -2997,8 +3025,32 @@ impl Game {
             live: None,
             discarded: false,
             additional_triggers: None,
+            transition_grantors: None,
         };
         usize::from(self.with_static_trigger_counts(&source, counts).any)
+    }
+
+    fn captured_transition_grantors(
+        &self,
+        source: &TriggerSourceSnapshot,
+    ) -> Option<Arc<[TransitionGrantor]>> {
+        use crate::state::card::AdditionalTriggerEvent;
+        if !self.layer_board().static_kinds.trigger_doubler {
+            return None;
+        }
+        let mut captured = Vec::new();
+        self.for_each_covering_additional_trigger(source, |grantor, additional| {
+            if matches!(
+                additional.on,
+                Some(AdditionalTriggerEvent::Enters(_) | AdditionalTriggerEvent::EntersOrLeaves(_))
+            ) {
+                captured.push(TransitionGrantor {
+                    grantor: grantor.clone(),
+                    additional: additional.clone(),
+                });
+            }
+        });
+        Some(captured.into())
     }
 
     fn current_additional_trigger_counts(
@@ -3912,6 +3964,7 @@ impl Game {
             source.lki = source.fired_lki(self);
             source.live = None;
             source.additional_triggers = Some(self.current_additional_trigger_counts(source));
+            source.transition_grantors = self.captured_transition_grantors(source);
         }
         sources
     }
@@ -4191,6 +4244,7 @@ impl Game {
                         live: None,
                         discarded: false,
                         additional_triggers: None,
+            transition_grantors: None,
                     });
                 }
             }
@@ -4213,6 +4267,7 @@ impl Game {
                 live: None,
                 discarded: true,
                 additional_triggers: None,
+            transition_grantors: None,
             };
             if let Err(index) = sources.binary_search_by_key(object_id, |source| source.object) {
                 sources.insert(index, source);
