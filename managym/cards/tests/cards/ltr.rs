@@ -163,3 +163,34 @@ mod the_bath_song {
         assert!(s.game().state.players[0].mana_pool.mana().total() == 0);
     }
 }
+
+/// Bill the Pony: sacrificing a Food makes the target assign combat damage by
+/// toughness, even when toughness is lower than power (CR 510.1a).
+#[test]
+fn bill_the_pony_assigns_toughness_even_when_lower_than_power() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{activate_named, attack_with, enter_and_settle},
+    };
+    use managym::flow::turn::StepKind;
+    for (name, expected) in [("Savannah Lions", 1), ("Bill the Pony", 4)] {
+        let mut s = five_color_setup(&["Bill the Pony", "Savannah Lions"]);
+        enter_and_settle(&mut s, "Bill the Pony");
+        let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+        assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 2);
+        let target = if name == "Bill the Pony" {
+            crate::support::inspect::permanent_named(&s, "Bill the Pony")
+        } else {
+            lions
+        };
+        activate_named(&mut s, "Bill the Pony", 0);
+        assert!(s.choose_target(Target::Permanent(target)));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+        clear_summoning_sickness(&mut s, target);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, target);
+        s.advance_to_active_step(0, StepKind::End);
+        s.assert_life(1, 20 - expected);
+    }
+}

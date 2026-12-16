@@ -195,3 +195,32 @@ fn frontline_heroism_copies_an_aura_spell_without_doubling_the_aura_token() {
         Some(card_of(&s, ogre))
     );
 }
+
+/// Plagon draws for each creature with toughness greater than power, and its
+/// ability makes a 2/1 assign combat damage equal to its toughness (CR 510.1a).
+#[test]
+fn plagon_counts_toughness_heavy_creatures_and_assigns_by_toughness() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::hand,
+        play::{activate_named, attack_with, enter_and_settle},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Plagon, Lord of the Beach", "Savannah Lions", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Savannah Lions");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let before = hand(&s, 0).len();
+    enter_and_settle(&mut s, "Plagon, Lord of the Beach");
+    // Plagon itself (0/3) is the only creature with toughness above power.
+    assert_eq!(hand(&s, 0).len(), before + 1);
+    let lions = s.battlefield_permanents_named(0, "Savannah Lions")[0];
+    s.set_player_mana_pool(0, "W");
+    activate_named(&mut s, "Plagon, Lord of the Beach", 0);
+    assert!(s.choose_target(Target::Permanent(lions)));
+    settle(&mut s);
+    clear_summoning_sickness(&mut s, lions);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, lions);
+    s.advance_to_active_step(0, StepKind::End);
+    s.assert_life(1, 20 - 1);
+}

@@ -7360,6 +7360,10 @@ fn creature_rule_description(rule: crate::state::card::CreatureRule, singular: b
             "{} combat damage equal to toughness rather than power when toughness is greater",
             verb("assigns", "assign")
         ),
+        CreatureRule::AssignDamageWithToughness => format!(
+            "{} combat damage equal to toughness rather than power",
+            verb("assigns", "assign")
+        ),
         CreatureRule::AssignDamageWithAbsolutePower => format!(
             "{} combat damage equal to the absolute value of negative power",
             verb("assigns", "assign")

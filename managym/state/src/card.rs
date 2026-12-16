@@ -3700,6 +3700,9 @@ impl SourceQuality {
 pub enum CreatureRule {
     AttacksDespiteDefender,
     AssignDamageWithToughnessWhenGreater,
+    /// "Assigns combat damage equal to its toughness rather than its power"
+    /// (CR 510.1a), even when toughness is the smaller number.
+    AssignDamageWithToughness,
     AssignDamageWithAbsolutePower,
     StationWithToughnessWhenGreater,
     /// "Saddles Mounts and crews Vehicles using its toughness rather than its power."
