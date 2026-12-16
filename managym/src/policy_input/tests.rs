@@ -7831,9 +7831,15 @@ fn krark_clan_ironworks_sacrifice_sequence_reads_the_same_at_every_decision() {
     ];
     let mut game = priority_fixture(&names);
     game.mana_payment[me.0] = ManaPayment::Manual;
-    for name in &names[..4] {
-        game.scenario_force_battlefield(me, name, true).unwrap();
-    }
+    let board: Vec<_> = names[..4]
+        .iter()
+        .map(|name| game.scenario_force_battlefield(me, name, true).unwrap())
+        .collect();
+    let (opal, kci, retriever, trawler) = (board[0], board[1], board[2], board[3]);
+    // The intentional order: Myr Retriever, Mox Opal, Scrap Trawler, then
+    // Krark-Clan Ironworks itself: four departure triggers to order.
+    let sacrifices = [retriever, opal, trawler, kci];
+    let mut chosen = 0;
     hand_card(&mut game, me, "Chromatic Sphere");
     game.refresh_priority_actions(me);
     step_offer(&mut game, |a| matches!(a, Action::CastSpell { .. }));
@@ -7847,12 +7853,20 @@ fn krark_clan_ironworks_sacrifice_sequence_reads_the_same_at_every_decision() {
         check_views(&game, |_| {});
         let fork = game.fork_unobserved();
         assert_eq!(fork.action_space().unwrap().actions, space.actions);
-        // Prefer sacrificing; otherwise take the first offer that makes progress.
+        // Sacrifice in the intentional order; otherwise take the first offer
+        // that makes progress.
         let slot = space
             .actions
             .iter()
-            .position(|a| matches!(a, Action::ActivateAbility { .. }))
+            .position(|a| match a {
+                Action::SelectCard { object, .. } => sacrifices.get(chosen).and_then(|p| game.permanent_object(*p)) == Some(*object),
+                Action::ActivateAbility { permanent, .. } => *permanent == kci,
+                _ => false,
+            })
             .unwrap_or(0);
+        if matches!(space.actions[slot], Action::SelectCard { .. }) {
+            chosen += 1;
+        }
         game.step(slot).unwrap();
     }
     let space = game.action_space().unwrap();
@@ -7862,7 +7876,9 @@ fn krark_clan_ironworks_sacrifice_sequence_reads_the_same_at_every_decision() {
         "{}",
         trace.join("\n")
     );
-    // Departure triggers wait to be ordered; both viewers and layouts agree.
+    assert_eq!(chosen, 4, "{}", trace.join("\n"));
+    // Four departure triggers wait to be ordered; both viewers and layouts agree.
+    assert_eq!(space.actions.len(), 4, "{:?}", space.actions);
     check_views(&game, |_| {});
     for first in 0..space.actions.len() {
         let mut branch = game.fork_unobserved();

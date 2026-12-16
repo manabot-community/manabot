@@ -154,12 +154,17 @@ fn krark_clan_ironworks_sacrifice_is_chosen_under_automatic_payment() {
     s.game_mut().scenario_refresh_priority().unwrap();
     let sphere = move_to_hand(&mut s, "Wurmcoil Engine");
     cast_card(&mut s, sphere);
-    assert_ne!(
+    assert_eq!(
         s.action_space().kind,
-        managym::agent::action::ActionSpaceKind::Priority,
+        managym::agent::action::ActionSpaceKind::LookAndSelect,
         "the artifact to sacrifice must be the player's pick: {:?}",
         s.action_space()
     );
+    assert!(s
+        .action_space()
+        .actions
+        .iter()
+        .all(|a| matches!(a, managym::agent::action::Action::SelectCard { .. })));
 }
 
 /// Scenario 1: with `{1}` already covered by Mox Opal, Krark-Clan Ironworks is
