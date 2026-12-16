@@ -6145,8 +6145,6 @@ mod devotion_tests {
         }
     }
 
-    // A Control modification itself reads CONTROL, so a layer 2 control
-    // test alone cannot detect a missing dependency in the value reader.
     #[test]
     fn damage_dealt_this_turn_reads_the_damage_log() {
         let mut reads = ReadSet::default();
@@ -6158,6 +6156,8 @@ mod devotion_tests {
         assert!(reads.state.history.reads(HistoryReads::DAMAGE_DEALT_LOG));
     }
 
+    // A Control modification itself reads CONTROL, so a layer 2 control
+    // test alone cannot detect a missing dependency in the value reader.
     #[test]
     fn devotion_depends_on_control() {
         let mut reads = ReadSet::default();

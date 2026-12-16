@@ -2020,22 +2020,7 @@ impl Observation {
                     (definition, facts.is_legendary)
                 })
                 .collect(),
-            damage_dealt_this_turn: {
-                let mut dealt = std::collections::BTreeMap::new();
-                for damage in game
-                    .state
-                    .turn
-                    .damage_dealt_this_turn
-                    .iter()
-                    .filter(|damage| damage.controller == player)
-                {
-                    *dealt.entry((damage.combat, damage.colors)).or_insert(0u32) += damage.amount;
-                }
-                dealt
-                    .into_iter()
-                    .map(|((combat, colors), amount)| (combat, colors, amount))
-                    .collect()
-            },
+            damage_dealt_this_turn: game.state.turn.damage_totals(player).collect(),
             hand_only_until: game
                 .hand_only_until(player)
                 .map(|until| game.state.players[until.0].id.0 as i32),
@@ -2369,14 +2354,6 @@ impl Observation {
                 kinds.push(kind.name().to_string());
             }
         }
-        let (targeted_by_controller, targeted_by_opponent) = if turn.targeted_this_turn.is_empty() {
-            (false, false)
-        } else {
-            (
-                turn.targeted_by(permanent.object, permanent.controller),
-                turn.targeted_by(permanent.object, PlayerId(1 - permanent.controller.0)),
-            )
-        };
         permanent::PermanentData {
             chosen: match permanent.chosen.as_deref() {
                 Some(crate::state::permanent::ValueChoice::Objects(_)) => None,
@@ -2481,8 +2458,9 @@ impl Observation {
             },
             counters_put_this_turn,
             opponent_counters_put_this_turn,
-            targeted_this_turn: targeted_by_controller,
-            opponent_targeted_this_turn: targeted_by_opponent,
+            targeted_this_turn: turn.targeted_by(permanent.object, permanent.controller),
+            opponent_targeted_this_turn: turn
+                .targeted_by(permanent.object, PlayerId(1 - permanent.controller.0)),
             // An enchanted player is named by its player id, which shares
             // the object reference space (CR 303.4, 702.5d).
             attached_to: permanent

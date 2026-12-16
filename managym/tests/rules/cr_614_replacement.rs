@@ -136,7 +136,9 @@ fn cr_614_damage_floor_raises_only_damage_below_it() {
     for (floor, life) in [(5, 15), (3, 17), (2, 17)] {
         let (after, events) = resolve_bolt_with_drivers(
             614_020 + floor as u64,
-            &[Some(DamageTransform::at_least(EffectValue::Fixed(floor)))],
+            &[Some(DamageTransform::AtLeast(Box::new(
+                EffectValue::Fixed(floor),
+            )))],
             PlayerId(0),
             None,
         );
@@ -155,7 +157,7 @@ fn cr_616_damage_floor_order_matters_with_prevention() {
     use managym::state::ability::EffectValue;
 
     let drivers = &[
-        Some(DamageTransform::at_least(EffectValue::Fixed(5))),
+        Some(DamageTransform::AtLeast(Box::new(EffectValue::Fixed(5)))),
         Some(DamageTransform::Prevent(1)),
     ];
     let (floor_first, _) = resolve_bolt_with_drivers(

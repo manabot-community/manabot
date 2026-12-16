@@ -1187,10 +1187,6 @@ impl DamageTransform {
         Self::Add(Box::new(amount))
     }
 
-    pub fn at_least(floor: EffectValue) -> Self {
-        Self::AtLeast(Box::new(floor))
-    }
-
     /// Whether this is a prevention effect (CR 615.1), which can't apply
     /// while damage can't be prevented (CR 615.12).
     pub fn prevents(&self) -> bool {

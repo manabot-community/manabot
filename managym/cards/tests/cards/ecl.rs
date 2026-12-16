@@ -6406,7 +6406,7 @@ fn brigids_command_pumps_then_fights() {
 /// different creatures does not.
 #[test]
 fn leyline_of_resonance_counts_one_creature_targeted_twice_as_single() {
-    for (same, copied) in [(false, false), (true, true)] {
+    for same in [false, true] {
         let mut s = five_color_setup(&[
             "Leyline of Resonance",
             "Brigid's Command",
@@ -6426,7 +6426,7 @@ fn leyline_of_resonance_counts_one_creature_targeted_twice_as_single() {
             &[Target::Permanent(first), Target::Permanent(second)],
         );
         let stacked = s.game().state.stack_objects.len();
-        assert_eq!(stacked, if copied { 2 } else { 1 }, "same={same}");
+        assert_eq!(stacked, if same { 2 } else { 1 }, "same={same}");
     }
 }
 

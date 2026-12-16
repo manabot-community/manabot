@@ -4446,12 +4446,13 @@ impl Game {
                     prior_targeters,
                 },
             ) => {
+                let first = if by.is_any() {
+                    *prior_targeters == 0
+                } else {
+                    prior_targeters & (1 << by_controller.0) == 0
+                };
                 by.includes(source_controller, *by_controller)
-                    && (!*first_this_turn
-                        || [PlayerId(0), PlayerId(1)].into_iter().all(|seat| {
-                            !by.includes(source_controller, seat)
-                                || prior_targeters & (1 << seat.0) == 0
-                        }))
+                    && (!first_this_turn || first)
                     && self.targeting_object_matches(
                         targeting,
                         *abilities_only,

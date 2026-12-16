@@ -242,7 +242,7 @@ describe('the command zone', () => {
   });
 });
 
-it('lists the damage a player\'s sources dealt this turn and omits it when none was', () => {
+it('shows damage by source color and kind in the plate and its accessible name', () => {
   const player: PlayerState = {
     id: 0, player_index: 0, is_active: true, is_agent: true, life: 20,
     hand: [], library_count: 30, zone_counts: {}, graveyard: [], exile: [], stack: [], battlefield: [],
@@ -253,9 +253,11 @@ it('lists the damage a player\'s sources dealt this turn and omits it when none 
     onactivate: () => {}, onzone: () => {},
   };
   const { body } = render(Plate, { props });
-  expect(body).toContain('>Sources dealt 4 noncombat damage this turn (red then).</span>');
-  expect(body).toContain('>Sources dealt 2 combat damage this turn (colorless then).</span>');
-  expect(body).toContain('Sources dealt 4 noncombat damage this turn (red then).,');
+  const red = 'Red sources dealt 4 noncombat damage this turn';
+  const colorless = 'Colorless sources dealt 2 combat damage this turn';
+  expect(body).toContain(`>${red}</span>`);
+  expect(body).toContain(`>${colorless}</span>`);
+  expect(body).toContain(`aria-label="You, 20 life, ${red}, ${colorless}"`);
   expect(render(Plate, { props: { ...props, player: { ...player, damage_dealt_this_turn: [] } } }).body)
-    .not.toContain('player-damage-dealt');
+    .not.toContain('sources dealt');
 });

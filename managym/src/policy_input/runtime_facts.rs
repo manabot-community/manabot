@@ -19,6 +19,7 @@ use crate::{
         },
         card::{CardDefId, CardType},
         game_object::{ObjectId, PermanentId, PlayerId, PublicId, Target},
+        mana::{Color, Colors},
         permanent::{ActivationLimits, PermanentHistoryFlag},
         stack_object::StackObject,
         zone::ZoneType,
@@ -166,26 +167,17 @@ pub(super) fn player_programs(
         programs.extend(hits);
     }
     if reads.reads(HistoryReads::DAMAGE_DEALT_LOG) {
-        let mut dealt = std::collections::BTreeMap::new();
-        for damage in turn
-            .damage_dealt_this_turn
-            .iter()
-            .filter(|damage| damage.controller == seat)
-        {
-            *dealt.entry((damage.combat, damage.colors)).or_insert(0i32) += damage.amount as i32;
-        }
-        for ((combat, colors), amount) in dealt {
-            let colors: crate::state::mana::Colors = crate::state::mana::Color::COLORS
-                .iter()
-                .copied()
-                .filter(|color| colors & color.bit() != 0)
+        for (combat, bits, amount) in turn.damage_totals(seat) {
+            let colors: Colors = Color::COLORS
+                .into_iter()
+                .filter(|color| bits & color.bit() != 0)
                 .collect();
             let kind = if combat {
                 DamageKind::Combat
             } else {
                 DamageKind::Noncombat
             };
-            let mut text = fact(TextTerm::DamageDealtThisTurn, number(amount));
+            let mut text = fact(TextTerm::DamageDealtThisTurn, number(amount as i32));
             text.extend(program(&(kind, &colors))?);
             programs.push(text);
         }

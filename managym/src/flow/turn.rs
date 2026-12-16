@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeMap,
     ops::{Bound, RangeBounds},
     sync::Arc,
 };
@@ -905,6 +906,19 @@ impl TurnState {
             .map_or(0, |histories| histories[player.0].noncombat_damage_taken)
     }
 
+    /// Total damage by combat status and source colors at the time it was dealt.
+    pub(crate) fn damage_totals(&self, player: PlayerId) -> impl Iterator<Item = (bool, u8, u32)> {
+        let mut totals = BTreeMap::new();
+        for damage in &self.damage_dealt_this_turn {
+            if damage.controller == player {
+                *totals.entry((damage.combat, damage.colors)).or_insert(0) += damage.amount;
+            }
+        }
+        totals
+            .into_iter()
+            .map(|((combat, colors), amount)| (combat, colors, amount))
+    }
+
     pub fn attack_count(&self, object: ObjectId) -> u32 {
         self.attacks_this_turn
             .binary_search_by_key(&object, |entry| entry.0)
@@ -962,11 +976,18 @@ impl TurnState {
         let start = self
             .targeted_this_turn
             .partition_point(|&(obj, _)| obj < object);
-        let prior = self.targeted_this_turn[start..]
-            .iter()
-            .take_while(|&&(obj, _)| obj == object)
-            .fold(0u8, |mask, &(_, seat)| mask | 1 << seat.0);
-        if let Err(index) = self.targeted_this_turn.binary_search(&(object, by)) {
+        let mut prior = 0;
+        let mut index = start;
+        for &(obj, seat) in &self.targeted_this_turn[start..] {
+            if obj != object {
+                break;
+            }
+            prior |= 1 << seat.0;
+            if seat < by {
+                index += 1;
+            }
+        }
+        if prior & (1 << by.0) == 0 {
             self.targeted_this_turn.insert(index, (object, by));
         }
         prior

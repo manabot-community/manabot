@@ -122,7 +122,7 @@ impl EffectFrame {
 #[derive(Clone, Copy)]
 pub(crate) struct TargetingSource {
     pub(super) controller: PlayerId,
-    colors: u8,
+    pub(super) colors: u8,
     types: u16,
     subtypes: SubtypeSet,
     /// The source is an ability, not a spell (CR 115.9, 113.3).
@@ -664,19 +664,17 @@ impl<'a> GameValueEnv<'a> {
 
 impl ValueEnv for GameValueEnv<'_> {
     fn bindings(&self) -> ValueNeeds {
+        let affected = self.affected_object.is_some() || self.affected_player.is_some();
         if self.frame.is_some() {
-            return if self.affected_object.is_some() || self.affected_player.is_some() {
-                ValueNeeds::RESOLUTION.union(ValueNeeds::AFFECTED)
-            } else {
-                ValueNeeds::RESOLUTION
+            return ValueNeeds {
+                affected,
+                ..ValueNeeds::RESOLUTION
             };
         }
         ValueNeeds {
             source: self.source.is_some(),
             triggering: self.triggering.is_some(),
-            affected: self.affected_printing.is_some()
-                || self.affected_object.is_some()
-                || self.affected_player.is_some(),
+            affected: self.affected_printing.is_some() || affected,
             cast_spell: self.cast_spell.is_some(),
             frame: false,
         }
@@ -5189,16 +5187,24 @@ impl Game {
                     } else {
                         let recipients =
                             recipients.get_or_insert_with(|| self.resolve_affected(what, frame));
-                        // CR 608.2c: each recipient's amount is read before any
-                        // of the damage is dealt, so the batch is simultaneous.
-                        for &affected in recipients.iter() {
-                            let player = match affected {
+                        // CR 608.2c: only a player-relative amount varies within the batch.
+                        if recipients.len() > 1 && !amount.needs().affected {
+                            let shared = eval_amount(None, affected_object, None);
+                            events.extend(
+                                recipients
+                                    .iter()
+                                    .map(|&target| damage(source, target, shared)),
+                            );
+                            return;
+                        }
+                        for &target in recipients.iter() {
+                            let player = match target {
                                 Affected::Player(player) => Some(player),
                                 _ => None,
                             };
                             events.push(damage(
                                 source,
-                                affected,
+                                target,
                                 eval_amount(None, affected_object, player),
                             ));
                         }

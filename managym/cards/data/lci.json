@@ -233,7 +233,7 @@
         "source": {
           "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"colors_any": ["Red"]}}
         },
-        "recipient": {"Matching": {"players": "Opponent", "whose": {"controlled_by": "Opponent"}}},
+        "recipient": {"Matching": {"players": "Opponent"}},
         "kind": "Noncombat",
         "transform": {"AtLeast": {"value": "Property", "of": "This", "property": "Power"}}
       }

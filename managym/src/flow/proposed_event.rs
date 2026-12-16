@@ -5118,9 +5118,8 @@ impl Game {
     ) -> bool {
         let kind = match transform {
             DamageTransform::AtLeast(floor) => {
-                return amount > 0
-                    && amount
-                        < self.bound_value(floor, controller, Some(replacement_source), None);
+                return amount
+                    < self.bound_value(floor, controller, Some(replacement_source), None);
             }
             DamageTransform::PreventAndRemoveCounters { kind, .. } => kind,
             DamageTransform::RedirectToSource => {
@@ -5465,6 +5464,19 @@ impl Game {
         }
     }
 
+    fn damage_replacement_value(
+        &self,
+        candidate: &ReplacementCandidate,
+        value: &EffectValue,
+    ) -> i32 {
+        let source = candidate.source();
+        let controller = candidate
+            .effect_controller
+            .or_else(|| self.source_controller(source))
+            .unwrap_or(PlayerId(0));
+        self.bound_value(value, controller, Some(source), None)
+    }
+
     /// Automatic and player-chosen replacements consume their identity together
     /// with the transformation, so neither path can offer it a second time.
     fn apply_replacement(&mut self, pending: &mut PendingEvent, candidate: &ReplacementCandidate) {
@@ -5753,30 +5765,15 @@ impl Game {
                 }
                 DamageTransform::Double => *amount = amount.saturating_mul(2),
                 DamageTransform::Triple => *amount = amount.saturating_mul(3),
+                // Damage reduced to zero is no longer dealt (CR 120.8).
+                DamageTransform::AtLeast(_) | DamageTransform::Add(_) if *amount <= 0 => {}
                 DamageTransform::AtLeast(floor) => {
-                    let source = candidate.identity.source;
-                    let controller = candidate
-                        .effect_controller
-                        .or_else(|| self.source_controller(source))
-                        .unwrap_or(PlayerId(0));
-                    let floor = self.bound_value(floor, controller, Some(source), None);
-                    if *amount > 0 && *amount < floor {
-                        *amount = floor;
-                    }
+                    *amount = (*amount).max(self.damage_replacement_value(candidate, floor));
                 }
-                // Damage reduced to zero is no longer dealt (release notes).
-                DamageTransform::Add(additional) if *amount > 0 => {
-                    let source = candidate.identity.source;
-                    let controller = candidate
-                        .effect_controller
-                        .or_else(|| self.source_controller(source))
-                        .unwrap_or(PlayerId(0));
-                    let added = self
-                        .bound_value(additional, controller, Some(source), None)
-                        .max(0);
+                DamageTransform::Add(additional) => {
+                    let added = self.damage_replacement_value(candidate, additional).max(0);
                     *amount = amount.saturating_add(added);
                 }
-                DamageTransform::Add(_) => {}
                 DamageTransform::HealPriorDamage => {
                     if let ProposedDamageTarget::Object(object) = *target {
                         pending.heal_prior = Some(object);

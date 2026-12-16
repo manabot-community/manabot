@@ -18,7 +18,7 @@ use managym::state::{
 use managym::{
     agent::action::{Action, ActionSpaceKind},
     state::{
-        game_object::{ObjectId, PermanentId},
+        game_object::{ObjectId, PermanentId, PlayerId},
         permanent::CounterKind,
     },
 };
@@ -701,52 +701,24 @@ fn pugnacious_hammerskull_stuns_itself_unless_another_dinosaur_is_present() {
     }
 }
 
+const OJER: &str = "Ojer Axonil, Deepest Might";
+
+fn temple_can_transform(s: &mut Scenario, temple: PermanentId) -> bool {
+    s.set_player_mana_pool(0, "2R");
+    crate::support::play::offers_ability(s, temple, 1)
+}
+
 /// Ojer Axonil raises red noncombat damage to an opponent below its power
 /// (CR 614.1a); its transformed Temple of Power counts the damage actually
 /// dealt (CR 120.2) and only offers its transform from 4 noncombat damage.
 #[test]
 fn ojer_axonil_floors_red_damage_and_temple_of_power_counts_it() {
-    use crate::support::play::{offers_ability, resolve_top, target_opponent};
-    use managym::flow::zones::TransformCause;
-    let name = "Ojer Axonil, Deepest Might";
-    let mut s = five_color_setup(&[name, "Lightning Bolt"]);
-    let ojer = s.force_permanent_on_battlefield(0, name);
-    cast(&mut s, "Lightning Bolt");
-    target_opponent(&mut s);
-    resolve_top(&mut s);
+    let mut s = five_color_setup(&[OJER, "Lightning Bolt"]);
+    let ojer = s.force_permanent_on_battlefield(0, OJER);
+    ojer_strike(&mut s, "Lightning Bolt", Target::Player(PlayerId(1)));
     assert_eq!(s.life(1), 16, "3 damage is raised to Ojer's power 4");
-
-    s.game_mut()
-        .transform_permanent(ojer, TransformCause::Instruction);
-    s.set_player_mana_pool(0, "2R");
-    assert!(
-        offers_ability(&mut s, ojer, 1),
-        "4 red noncombat damage dealt"
-    );
-}
-
-/// Below the threshold the Temple offers no transform; the sum over several
-/// sources reaches it (rulings `d5e0be0d498a`).
-#[test]
-fn temple_of_power_needs_four_red_noncombat_damage() {
-    use crate::support::play::{offers_ability, resolve_top, target_opponent};
-    use managym::flow::zones::TransformCause;
-    let name = "Ojer Axonil, Deepest Might";
-    let mut s = five_color_setup(&[name, "Lightning Bolt"]);
-    let ojer = s.force_permanent_on_battlefield(0, name);
-    s.game_mut()
-        .transform_permanent(ojer, TransformCause::Instruction);
-    cast(&mut s, "Lightning Bolt");
-    target_opponent(&mut s);
-    resolve_top(&mut s);
-    assert_eq!(s.life(1), 17);
-    s.set_player_mana_pool(0, "2R");
-    assert!(!offers_ability(&mut s, ojer, 1), "only 3 damage dealt");
-    cast(&mut s, "Lightning Bolt");
-    target_opponent(&mut s);
-    resolve_top(&mut s);
-    s.set_player_mana_pool(0, "2R");
-    assert!(offers_ability(&mut s, ojer, 1), "3 + 3 damage dealt");
+    flip_to_temple(&mut s, ojer);
+    assert!(temple_can_transform(&mut s, ojer));
 }
 
 /// Cast `spell` from player 0's library at `target` and let it resolve.
@@ -756,10 +728,6 @@ fn ojer_strike(s: &mut Scenario, spell: &str, target: Target) {
     cast(s, spell);
     assert!(s.choose_target(target));
     resolve_top(s);
-}
-
-fn ojer_seat(s: &mut Scenario, seat: usize) -> PermanentId {
-    s.force_permanent_on_battlefield(seat, "Ojer Axonil, Deepest Might")
 }
 
 fn flip_to_temple(s: &mut Scenario, ojer: PermanentId) {
@@ -773,18 +741,16 @@ fn flip_to_temple(s: &mut Scenario, ojer: PermanentId) {
 #[test]
 fn ojer_axonil_floor_spares_own_face_foreign_sources_and_creatures() {
     use crate::support::inspect::permanent;
-    use managym::state::game_object::PlayerId;
-    let name = "Ojer Axonil, Deepest Might";
-    let mut s = five_color_setup(&[name, "Lightning Bolt"]);
-    ojer_seat(&mut s, 0);
-    let rival = ojer_seat(&mut s, 1);
+    let mut s = five_color_setup(&[OJER, "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, OJER);
+    let rival = s.force_permanent_on_battlefield(1, OJER);
     ojer_strike(&mut s, "Lightning Bolt", Target::Player(PlayerId(0)));
     assert_eq!(s.life(0), 17, "the controller's own face keeps 3");
     ojer_strike(&mut s, "Lightning Bolt", Target::Permanent(rival));
     assert_eq!(permanent(&s, rival).damage, 3, "a creature keeps 3");
 
-    let mut t = five_color_setup(&[name, "Lightning Bolt"]);
-    ojer_seat(&mut t, 1);
+    let mut t = five_color_setup(&[OJER, "Lightning Bolt"]);
+    t.force_permanent_on_battlefield(1, OJER);
     ojer_strike(&mut t, "Lightning Bolt", Target::Player(PlayerId(1)));
     assert_eq!(
         t.life(1),
@@ -798,21 +764,17 @@ fn ojer_axonil_floor_spares_own_face_foreign_sources_and_creatures() {
 /// clears at the turn rollover (CR 120.2, CR 614.1a).
 #[test]
 fn ojer_axonil_ignores_black_damage_and_the_count_clears_each_turn() {
-    use crate::support::play::{offers_ability, resolve_top};
+    use crate::support::play::resolve_top;
     use managym::agent::observation::Observation;
     use managym::flow::turn::StepKind;
-    use managym::state::game_object::PlayerId;
-    let name = "Ojer Axonil, Deepest Might";
-    let mut s = five_color_setup(&[name, "Ozai's Cruelty", "Lightning Bolt"]);
-    let ojer = ojer_seat(&mut s, 0);
-    flip_to_temple(&mut s, ojer);
+    let mut s = five_color_setup(&[OJER, "Ozai's Cruelty", "Lightning Bolt"]);
+    let ojer = s.force_permanent_on_battlefield(0, OJER);
     s.set_player_mana_pool(0, "2B");
     cast(&mut s, "Ozai's Cruelty");
     assert!(s.choose_target(Target::Player(PlayerId(1))));
     resolve_top(&mut s);
     assert_eq!(s.life(1), 18, "black damage is not raised to 4");
-    s.set_player_mana_pool(0, "2R");
-    assert!(!offers_ability(&mut s, ojer, 1), "2 black damage dealt");
+    flip_to_temple(&mut s, ojer);
     let seen = Observation::for_player(s.game(), PlayerId(0)).agent;
     assert_eq!(
         seen.damage_dealt_this_turn,
@@ -824,6 +786,10 @@ fn ojer_axonil_ignores_black_damage_and_the_count_clears_each_turn() {
     assert_eq!(
         seen.damage_dealt_this_turn,
         [(false, Color::Black.bit(), 2), (false, Color::Red.bit(), 3)]
+    );
+    assert!(
+        !temple_can_transform(&mut s, ojer),
+        "only 3 of 5 damage was red"
     );
     let theirs = Observation::for_player(s.game(), PlayerId(1)).agent;
     assert!(theirs.damage_dealt_this_turn.is_empty());
@@ -842,11 +808,10 @@ fn ojer_axonil_ignores_black_damage_and_the_count_clears_each_turn() {
 #[test]
 fn temple_of_power_ignores_combat_damage() {
     use crate::support::game::clear_summoning_sickness;
-    use crate::support::play::{attack_with, offers_ability};
+    use crate::support::play::attack_with;
     use managym::flow::turn::StepKind;
-    let name = "Ojer Axonil, Deepest Might";
-    let mut s = five_color_setup(&[name, "Fire Elemental"]);
-    let ojer = ojer_seat(&mut s, 0);
+    let mut s = five_color_setup(&[OJER, "Fire Elemental"]);
+    let ojer = s.force_permanent_on_battlefield(0, OJER);
     flip_to_temple(&mut s, ojer);
     let attacker = s.force_permanent_on_battlefield(0, "Fire Elemental");
     clear_summoning_sickness(&mut s, attacker);
@@ -854,20 +819,17 @@ fn temple_of_power_ignores_combat_damage() {
     attack_with(&mut s, attacker);
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     assert_eq!(s.life(1), 15, "combat damage is not floored or reduced");
-    s.set_player_mana_pool(0, "2R");
-    assert!(!offers_ability(&mut s, ojer, 1), "5 combat damage dealt");
+    assert!(!temple_can_transform(&mut s, ojer), "5 combat damage dealt");
 }
 
 /// Damage prevented to 0 was not dealt, so it never reaches the Temple's count.
 #[test]
 fn temple_of_power_ignores_prevented_damage() {
     use crate::support::game::{protection, until_end_of_turn};
-    use crate::support::play::offers_ability;
-    use managym::state::card::SourceQuality;
-    let name = "Ojer Axonil, Deepest Might";
     use crate::support::play::resolve_top;
-    let mut s = five_color_setup(&[name, "Pyroclasm", "Gray Ogre"]);
-    let ojer = ojer_seat(&mut s, 0);
+    use managym::state::card::SourceQuality;
+    let mut s = five_color_setup(&[OJER, "Pyroclasm", "Gray Ogre"]);
+    let ojer = s.force_permanent_on_battlefield(0, OJER);
     flip_to_temple(&mut s, ojer);
     let ward = s.force_permanent_on_battlefield(1, "Gray Ogre");
     until_end_of_turn(&mut s, ward, protection(SourceQuality::Color(Color::Red)));
@@ -877,8 +839,7 @@ fn temple_of_power_ignores_prevented_damage() {
         resolve_top(&mut s);
     }
     assert_eq!(crate::support::inspect::permanent(&s, ward).damage, 0);
-    s.set_player_mana_pool(0, "2R");
-    assert!(!offers_ability(&mut s, ojer, 1), "4 damage prevented");
+    assert!(!temple_can_transform(&mut s, ojer), "4 damage prevented");
 }
 
 /// The damage counts after its source died (ruling `ea89c3004017`), and
@@ -886,11 +847,9 @@ fn temple_of_power_ignores_prevented_damage() {
 #[test]
 fn temple_of_power_counts_damage_from_a_source_that_died() {
     use crate::support::inspect::permanent_named;
-    use crate::support::play::{enter_until_target, offers_ability};
-    use managym::state::game_object::PlayerId;
-    let name = "Ojer Axonil, Deepest Might";
-    let mut s = five_color_setup(&[name, "Viashino Pyromancer", "Lightning Bolt"]);
-    let ojer = ojer_seat(&mut s, 0);
+    use crate::support::play::enter_until_target;
+    let mut s = five_color_setup(&[OJER, "Viashino Pyromancer", "Lightning Bolt"]);
+    let ojer = s.force_permanent_on_battlefield(0, OJER);
     enter_until_target(&mut s, "Viashino Pyromancer");
     assert!(s.choose_target(Target::Player(PlayerId(1))));
     settle(&mut s);
@@ -901,9 +860,8 @@ fn temple_of_power_counts_damage_from_a_source_that_died() {
         .battlefield_permanents_named(0, "Viashino Pyromancer")
         .is_empty());
     flip_to_temple(&mut s, ojer);
-    s.set_player_mana_pool(0, "2R");
     assert!(
-        offers_ability(&mut s, ojer, 1),
+        temple_can_transform(&mut s, ojer),
         "source gone, damage counts"
     );
 }
@@ -912,27 +870,27 @@ fn temple_of_power_counts_damage_from_a_source_that_died() {
 /// creatures offer the transform, one does not.
 #[test]
 fn temple_of_power_sums_damage_across_sources() {
-    use crate::support::play::offers_ability;
-    let name = "Ojer Axonil, Deepest Might";
-    let mut s = five_color_setup(&[name, "Shock", "Fire Elemental"]);
-    let ojer = ojer_seat(&mut s, 0);
+    let mut s = five_color_setup(&[OJER, "Shock", "Fire Elemental"]);
+    let ojer = s.force_permanent_on_battlefield(0, OJER);
     flip_to_temple(&mut s, ojer);
     let victim = s.force_permanent_on_battlefield(1, "Fire Elemental");
     ojer_strike(&mut s, "Shock", Target::Permanent(victim));
-    s.set_player_mana_pool(0, "2R");
-    assert!(!offers_ability(&mut s, ojer, 1), "2 damage dealt");
+    assert!(!temple_can_transform(&mut s, ojer), "2 damage dealt");
     ojer_strike(&mut s, "Shock", Target::Permanent(victim));
-    s.set_player_mana_pool(0, "2R");
-    assert!(offers_ability(&mut s, ojer, 1), "2 + 2 damage dealt");
+    assert!(temple_can_transform(&mut s, ojer), "2 + 2 damage dealt");
+    let view = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+    assert_eq!(
+        view.agent.damage_dealt_this_turn,
+        [(false, Color::Red.bit(), 4)]
+    );
 }
 
 /// "When Ojer Axonil dies, return it ... tapped and transformed".
 #[test]
 fn ojer_axonil_returns_tapped_and_transformed_when_it_dies() {
     use crate::support::inspect::permanent_named;
-    let name = "Ojer Axonil, Deepest Might";
-    let mut s = five_color_setup(&[name, "Lightning Bolt"]);
-    let ojer = ojer_seat(&mut s, 0);
+    let mut s = five_color_setup(&[OJER, "Lightning Bolt"]);
+    let ojer = s.force_permanent_on_battlefield(0, OJER);
     ojer_strike(&mut s, "Lightning Bolt", Target::Permanent(ojer));
     ojer_strike(&mut s, "Lightning Bolt", Target::Permanent(ojer));
     settle(&mut s);
@@ -945,15 +903,14 @@ fn ojer_axonil_returns_tapped_and_transformed_when_it_dies() {
 #[test]
 fn ojer_axonil_copy_stays_in_the_graveyard() {
     use crate::support::play::cast_clone_as;
-    let name = "Ojer Axonil, Deepest Might";
-    let mut s = five_color_setup(&[name, "Clone", "Lightning Bolt"]);
-    let ojer = ojer_seat(&mut s, 1);
+    let mut s = five_color_setup(&[OJER, "Clone", "Lightning Bolt"]);
+    let ojer = s.force_permanent_on_battlefield(1, OJER);
     cast_clone_as(&mut s, ojer);
-    let copy = s.battlefield_permanents_named(0, name)[0];
+    let copy = s.battlefield_permanents_named(0, OJER)[0];
     ojer_strike(&mut s, "Lightning Bolt", Target::Permanent(copy));
     ojer_strike(&mut s, "Lightning Bolt", Target::Permanent(copy));
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(0, name).is_empty());
+    assert!(s.battlefield_permanents_named(0, OJER).is_empty());
     assert!(s
         .battlefield_permanents_named(0, "Temple of Power")
         .is_empty());
@@ -965,17 +922,13 @@ fn ojer_axonil_copy_stays_in_the_graveyard() {
 #[test]
 fn ojer_axonil_floors_each_divided_portion_after_the_division() {
     use crate::support::play::{spend_colorless, target_opponent};
-    let name = "Ojer Axonil, Deepest Might";
-    let mut s = five_color_setup(&[name, "Twin Bolt", "Hill Giant"]);
-    ojer_seat(&mut s, 0);
+    let mut s = five_color_setup(&[OJER, "Twin Bolt", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, OJER);
     let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
     s.set_player_mana_pool(0, "1R");
     cast(&mut s, "Twin Bolt");
     target_opponent(&mut s);
-    choose(
-        &mut s,
-        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == giant),
-    );
+    assert!(s.choose_target(Target::Permanent(giant)));
     spend_colorless(&mut s);
     settle(&mut s);
     assert_eq!(s.life(1), 16, "1 damage is raised to power 4");
@@ -991,18 +944,13 @@ fn ojer_axonil_floors_each_divided_portion_after_the_division() {
 #[test]
 fn ojer_axonil_shrunk_before_the_damage_no_longer_floors_it() {
     use crate::support::play::resolve_top;
-    let name = "Ojer Axonil, Deepest Might";
-    let mut s = five_color_setup(&[name, "Moment of Craving", "Lightning Bolt"]);
-    let ojer = ojer_seat(&mut s, 0);
+    let mut s = five_color_setup(&[OJER, "Moment of Craving", "Lightning Bolt"]);
+    let ojer = s.force_permanent_on_battlefield(0, OJER);
     s.set_player_mana_pool(0, "1B");
     cast(&mut s, "Moment of Craving");
     assert!(s.choose_target(Target::Permanent(ojer)));
     resolve_top(&mut s);
-    ojer_strike(
-        &mut s,
-        "Lightning Bolt",
-        Target::Player(managym::state::game_object::PlayerId(1)),
-    );
+    ojer_strike(&mut s, "Lightning Bolt", Target::Player(PlayerId(1)));
     assert_eq!(s.life(1), 17, "power 2 is below 3: no replacement");
 }
 
@@ -1011,18 +959,13 @@ fn ojer_axonil_shrunk_before_the_damage_no_longer_floors_it() {
 #[test]
 fn ojer_axonil_floor_follows_its_current_power() {
     use crate::support::play::resolve_top;
-    let name = "Ojer Axonil, Deepest Might";
-    let mut s = five_color_setup(&[name, "Giant Growth", "Lightning Bolt"]);
-    let ojer = ojer_seat(&mut s, 0);
+    let mut s = five_color_setup(&[OJER, "Giant Growth", "Lightning Bolt"]);
+    let ojer = s.force_permanent_on_battlefield(0, OJER);
     s.set_player_mana_pool(0, "G");
     cast(&mut s, "Giant Growth");
     assert!(s.choose_target(Target::Permanent(ojer)));
     resolve_top(&mut s);
-    ojer_strike(
-        &mut s,
-        "Lightning Bolt",
-        Target::Player(managym::state::game_object::PlayerId(1)),
-    );
+    ojer_strike(&mut s, "Lightning Bolt", Target::Player(PlayerId(1)));
     assert_eq!(s.life(1), 13, "3 damage is raised to 7");
 }
 
@@ -1031,18 +974,14 @@ fn ojer_axonil_floor_follows_its_current_power() {
 #[test]
 fn ojer_axonil_floor_orders_against_torbran() {
     use crate::support::play::choose_replacement;
-    use managym::state::game_object::PlayerId;
-    let name = "Ojer Axonil, Deepest Might";
     let mut lives = Vec::new();
     for pick in 0..2 {
-        let mut s = five_color_setup(&[name, "Torbran, Thane of Red Fell", "Lightning Bolt"]);
-        ojer_seat(&mut s, 0);
+        let mut s = five_color_setup(&[OJER, "Torbran, Thane of Red Fell", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, OJER);
         s.force_permanent_on_battlefield(0, "Torbran, Thane of Red Fell");
         s.set_player_mana_pool(0, "2R");
         cast(&mut s, "Lightning Bolt");
         assert!(s.choose_target(Target::Player(PlayerId(1))));
-        s.pass_priority();
-        s.pass_priority();
         choose_replacement(&mut s, pick);
         settle(&mut s);
         lives.push(s.life(1));
@@ -1077,15 +1016,11 @@ fn preacher_attack(you: i32, opponent: i32, at_walker: bool) -> (Scenario, usize
     match walker {
         None => attack_with(&mut s, preacher),
         Some(object) => {
-            let index = s
-                .action_space()
-                .actions
-                .iter()
-                .position(|a| {
-                    matches!(a, Action::DeclareAttacker { permanent, attack: Some(AttackTarget::Permanent(o)), .. } if *permanent == preacher && *o == object)
-                })
-                .expect("Preacher can attack the planeswalker");
-            s.step_action(index);
+            choose(&mut s, |a| {
+                matches!(a, Action::DeclareAttacker {
+                    permanent, attack: Some(AttackTarget::Permanent(o)), ..
+                } if *permanent == preacher && *o == object)
+            });
         }
     }
     settle(&mut s);
@@ -1156,14 +1091,7 @@ fn preacher_of_the_schism_triggers_stay_once_put_on_the_stack() {
 
 const INTI: &str = "Inti, Seneschal of the Sun";
 
-fn order_triggers(s: &mut Scenario) {
-    while s.action_space().kind == ActionSpaceKind::OrderTriggers {
-        s.step_action(0);
-    }
-}
-
 fn offers_land(s: &Scenario, card: ObjectId) -> bool {
-    use crate::support::inspect::now;
     let card = now(s, card);
     s.action_space()
         .actions
@@ -1172,13 +1100,14 @@ fn offers_land(s: &Scenario, card: ObjectId) -> bool {
 }
 
 /// Inti attacks beside a Gray Ogre with `Mountain` in hand and on top of the
-/// library; both attackers are declared and the first trigger is resolving.
-fn inti_attack() -> (Scenario, PermanentId, PermanentId, ObjectId, ObjectId) {
+/// library. Pay the discard to reach the reflexive target choice.
+fn inti_attack() -> (Scenario, PermanentId, PermanentId, ObjectId) {
     use crate::support::{
         game::{clear_summoning_sickness, pin_top},
-        play::attack_with_group,
+        inspect::zone_of,
+        play::{attack_with_group, pass_until, select_card},
     };
-    use managym::flow::turn::StepKind;
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
     let mut s = five_color_setup(&[INTI, "Gray Ogre", "Mountain"]);
     let inti = s.force_permanent_on_battlefield(0, INTI);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
@@ -1188,7 +1117,11 @@ fn inti_attack() -> (Scenario, PermanentId, PermanentId, ObjectId, ObjectId) {
     let top = pin_top(&mut s, &["Mountain"])[0];
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with_group(&mut s, &[inti, ogre]);
-    (s, inti, ogre, discarded, top)
+    pass_until(&mut s, ActionSpaceKind::Discard);
+    select_card(&mut s, discarded);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert_eq!(zone_of(&s, discarded), Some(ZoneType::Graveyard));
+    (s, inti, ogre, top)
 }
 
 /// Ruling `cbe627c1ff54`: the reflexive trigger's target is chosen only after
@@ -1197,18 +1130,7 @@ fn inti_attack() -> (Scenario, PermanentId, PermanentId, ObjectId, ObjectId) {
 fn inti_discarding_on_attack_pumps_the_target_chosen_afterwards() {
     use crate::support::inspect::{offered_targets, zone_of};
     use managym::state::zone::ZoneType;
-    let (mut s, inti, ogre, discarded, top) = inti_attack();
-    let mut guard = 0;
-    while s.action_space().kind != ActionSpaceKind::Discard {
-        s.pass_priority();
-        guard += 1;
-        assert!(guard < 4, "the discard is offered with the trigger");
-    }
-    assert_eq!(zone_of(&s, discarded), Some(ZoneType::Hand));
-    crate::support::play::select_card(&mut s, discarded);
-    order_triggers(&mut s);
-    // Both reflexive and discard triggers are now put on the stack; the
-    // pump's target is picked only now.
+    let (mut s, inti, ogre, top) = inti_attack();
     let offered = offered_targets(&s);
     assert!(offered.contains(&Target::Permanent(inti)));
     assert!(offered.contains(&Target::Permanent(ogre)));
@@ -1221,7 +1143,6 @@ fn inti_discarding_on_attack_pumps_the_target_chosen_afterwards() {
         .characteristics(ogre)
         .keywords
         .has(Keyword::Trample));
-    assert_eq!(zone_of(&s, discarded), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, top), Some(ZoneType::Exile));
 }
 
@@ -1230,49 +1151,26 @@ fn inti_discarding_on_attack_pumps_the_target_chosen_afterwards() {
 #[test]
 fn inti_exiled_land_is_playable_only_until_your_next_end_step() {
     use managym::flow::turn::{PhaseKind, StepKind};
-    let (mut s, inti, _ogre, discarded, top) = inti_attack();
-    while s.action_space().kind != ActionSpaceKind::Discard {
-        s.pass_priority();
-    }
-    crate::support::play::select_card(&mut s, discarded);
-    order_triggers(&mut s);
+    let (mut s, inti, _, top) = inti_attack();
     assert!(s.choose_target(Target::Permanent(inti)));
     settle(&mut s);
     assert!(!offers_land(&s, top), "not a land drop during combat");
     s.advance_to_phase(PhaseKind::PostcombatMain);
     assert!(offers_land(&s, top));
     s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
     assert!(!offers_land(&s, top), "expired at the end step");
 }
 
 /// Discarding two cards at once exiles only one card (one batch).
 #[test]
 fn inti_exiles_one_card_for_a_simultaneous_discard() {
-    use crate::support::{
-        game::pin_top,
-        inspect::zone_of,
-        play::{cast, select_card},
-    };
+    use crate::support::{game::pin_top, inspect::zone_of};
     use managym::state::zone::ZoneType;
     let mut s = five_color_setup(&[INTI, "Kiora, the Rising Tide"]);
     s.force_permanent_on_battlefield(0, INTI);
     let top = pin_top(&mut s, &["Mountain", "Mountain", "Mountain"]);
     cast(&mut s, "Kiora, the Rising Tide");
-    settle(&mut s);
-    let mut guard = 0;
-    while s.action_space().kind == ActionSpaceKind::Discard && guard < 2 {
-        let card = s
-            .action_space()
-            .actions
-            .iter()
-            .find_map(|a| match a {
-                Action::SelectCard { object, .. } => Some(*object),
-                _ => None,
-            })
-            .expect("a card to discard");
-        select_card(&mut s, card);
-        guard += 1;
-    }
     settle(&mut s);
     let exiled = top
         .iter()

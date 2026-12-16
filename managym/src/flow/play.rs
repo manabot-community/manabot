@@ -4238,6 +4238,9 @@ impl Game {
         by: Target,
         by_controller: PlayerId,
     ) {
+        let track = self
+            .pool_history_reads
+            .reads(HistoryReads::TARGETED_THIS_TURN);
         let mut notified = std::collections::HashSet::new();
         for target in targets {
             if !notified.insert(*target) {
@@ -4245,15 +4248,12 @@ impl Game {
             }
             match *target {
                 Target::Permanent(permanent) => {
-                    let prior_targeters = match self.permanent_object(permanent) {
-                        Some(object)
-                            if self
-                                .pool_history_reads
-                                .reads(HistoryReads::TARGETED_THIS_TURN) =>
-                        {
+                    let prior_targeters = if track {
+                        self.permanent_object(permanent).map_or(0, |object| {
                             self.state.record_targeted(object, by_controller)
-                        }
-                        _ => 0,
+                        })
+                    } else {
+                        0
                     };
                     self.emit(GameEvent::PermanentTargeted {
                         permanent,

@@ -1385,29 +1385,13 @@ mod chainsaw {
         assert_eq!(counters_of(&s, saw, CounterKind::Rev), 1);
     }
 
-    /// CR 603.2c: simultaneous deaths are one "one or more" event.
+    /// CR 603.2c: simultaneous deaths add one rev counter, worth +1/+0.
     #[test]
-    fn simultaneous_deaths_add_one_counter() {
+    fn equipped_creature_gets_power_for_each_rev_counter() {
+        use crate::support::play::{activate, spend_colorless};
         let mut s = five_color_setup(&["Pyroclasm", "Gray Ogre", NAME]);
         let saw = s.force_permanent_on_battlefield(0, NAME);
         s.force_permanent_on_battlefield(0, "Gray Ogre");
-        s.force_permanent_on_battlefield(1, "Gray Ogre");
-        cast(&mut s, "Pyroclasm");
-        settle(&mut s);
-        assert_eq!(counters_of(&s, saw, CounterKind::Rev), 1);
-    }
-
-    /// Equipped creature gets +X/+0, X being the Equipment's rev counters.
-    #[test]
-    fn equipped_creature_gets_power_for_each_rev_counter() {
-        use crate::support::{
-            inspect::observed,
-            play::{activate, spend_colorless},
-        };
-        let mut s = five_color_setup(&["Pyroclasm", "Gray Ogre", NAME]);
-        let saw = s.force_permanent_on_battlefield(0, NAME);
-        let bearer = s.force_permanent_on_battlefield(0, "Gray Ogre");
-        let base = observed(&s, bearer).power;
         s.force_permanent_on_battlefield(1, "Gray Ogre");
         cast(&mut s, "Pyroclasm");
         settle(&mut s);
@@ -1418,9 +1402,7 @@ mod chainsaw {
         assert!(s.choose_target(Target::Permanent(bearer)));
         spend_colorless(&mut s);
         settle(&mut s);
-        let seen = observed(&s, bearer);
-        assert_eq!(seen.power, base + 1);
-        assert_eq!(seen.toughness, 2, "+X/+0 leaves toughness alone");
+        assert_eq!(s.game().characteristics(bearer).pt(), (3, 2));
     }
 }
 
@@ -1489,27 +1471,26 @@ mod standard_staples {
         assert!(view.opponent_permanents[0].face_down);
     }
 
-    /// The copy of a single-creature spell is offered new targets; a spell that also
-    /// targets an opponent's creature is not copied.
+    /// The original triggers prowess once. The copy is never cast.
     #[test]
     fn leyline_of_resonance_copies_only_single_creature_spells_you_control() {
-        let mut s = five_color_setup(&["Leyline of Resonance", "Turn Inside Out", "Gray Ogre"]);
-        s.force_permanent_on_battlefield(0, "Leyline of Resonance");
-        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-        cast(&mut s, "Turn Inside Out");
-        assert!(s.choose_target(Target::Permanent(ogre)));
-        pay_rest(&mut s);
-        resolve_everything(&mut s);
-        assert_eq!(observed(&s, ogre).characteristics.power, 8);
-
-        let mut s = five_color_setup(&["Leyline of Resonance", "Turn Inside Out", "Gray Ogre"]);
-        s.force_permanent_on_battlefield(0, "Leyline of Resonance");
-        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
-        cast(&mut s, "Turn Inside Out");
-        assert!(s.choose_target(Target::Permanent(theirs)));
-        pay_rest(&mut s);
-        resolve_everything(&mut s);
-        assert_eq!(observed(&s, theirs).characteristics.power, 5);
+        for (controller, power) in [(0, 8), (1, 5)] {
+            let mut s = five_color_setup(&[
+                "Leyline of Resonance",
+                "Turn Inside Out",
+                "Gray Ogre",
+                "Emberheart Challenger",
+            ]);
+            s.force_permanent_on_battlefield(0, "Leyline of Resonance");
+            let challenger = s.force_permanent_on_battlefield(0, "Emberheart Challenger");
+            let ogre = s.force_permanent_on_battlefield(controller, "Gray Ogre");
+            cast(&mut s, "Turn Inside Out");
+            assert!(s.choose_target(Target::Permanent(ogre)));
+            pay_rest(&mut s);
+            settle(&mut s);
+            assert_eq!(observed(&s, ogre).power, power);
+            assert_eq!(observed(&s, challenger).power, 3);
+        }
     }
 
     /// Rulings `5a00b6d74647`: the copy may keep the original target or take a
@@ -1530,13 +1511,9 @@ mod standard_staples {
             let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
             cast(&mut s, "Giant Growth");
             assert!(s.choose_target(Target::Permanent(ogre)));
-            s.pass_priority();
-            s.pass_priority();
+            crate::support::play::resolve_top(&mut s);
             if retarget {
-                choose(
-                    &mut s,
-                    |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == giant),
-                );
+                assert!(s.choose_target(Target::Permanent(giant)));
             } else {
                 choose(&mut s, |a| matches!(a, Action::Decline { .. }));
             }
@@ -1573,7 +1550,6 @@ mod standard_staples {
             .has(Keyword::FirstStrike));
         settle(&mut s);
         s.assert_life(1, 19);
-        let _ = (force_new_card_in_hand, cast_card);
     }
 
     /// A tutor puts a card into hand without drawing it, so Razorkin stays
@@ -1587,7 +1563,6 @@ mod standard_staples {
         let after_draw = s.game().state.players[1].life;
         s.set_player_mana_pool(1, "2W");
         let tutor = force_new_card_in_hand(&mut s, 1, "Idyllic Tutor");
-        s.game_mut().scenario_refresh_priority().unwrap();
         cast_card(&mut s, tutor);
         pay_rest(&mut s);
         crate::support::play::resolve_top(&mut s);
@@ -1610,7 +1585,6 @@ mod standard_staples {
         s.advance_to_active_step(1, StepKind::Main);
         s.set_player_mana_pool(1, "2R");
         let treason = force_new_card_in_hand(&mut s, 1, "Act of Treason");
-        s.game_mut().scenario_refresh_priority().unwrap();
         cast_card(&mut s, treason);
         assert!(s.choose_target(Target::Permanent(ogre)));
         pay_rest(&mut s);
@@ -1619,17 +1593,10 @@ mod standard_staples {
             crate::support::inspect::permanent(&s, ogre).controller,
             PlayerId(1)
         );
-        s.advance_until(
-            |s| {
-                s.action_space().kind == managym::agent::action::ActionSpaceKind::Priority
-                    && s.action_space().player == Some(PlayerId(0))
-            },
-            "no priority".into(),
-        );
+        s.pass_priority();
         s.set_player_mana_pool(0, "2UUU");
         let ogre_card = card_of(&s, ogre);
         let get_out = force_new_card_in_hand(&mut s, 0, "Get Out");
-        s.game_mut().scenario_refresh_priority().unwrap();
         cast_card(&mut s, get_out);
         choose_mode(&mut s, 1);
         assert!(s.choose_target(Target::Permanent(ogre)));

@@ -2203,8 +2203,8 @@ fn scavengers_talent_mill_resolves_before_the_ability_that_sacrificed() {
 mod emberheart_challenger {
     use crate::support::{
         game::{five_color_setup, force_new_card_in_hand, pin_top, Scenario},
-        inspect::{top_spell, zone_of},
-        play::{cast, cast_card, settle},
+        inspect::{observed, permanent, top_spell, zone_of},
+        play::{cast, cast_card, pass_until, resolve_top, settle},
     };
     use managym::{
         agent::action::ActionSpaceKind,
@@ -2217,13 +2217,11 @@ mod emberheart_challenger {
 
     const NAME: &str = "Emberheart Challenger";
 
-    /// Seat 0 controls the Challenger; the two pinned top cards stand for
-    /// "exile the top card" of seat 0's library.
     fn setup() -> (Scenario, PermanentId, Vec<ObjectId>) {
         let mut s = five_color_setup(&[
             NAME,
             "Giant Growth",
-            "Act of Treason",
+            "Ephemerate",
             "Redirect",
             "Gray Ogre",
             "Craw Wurm",
@@ -2254,7 +2252,6 @@ mod emberheart_challenger {
             "no priority".into(),
         );
         let card = force_new_card_in_hand(s, player, name);
-        s.game_mut().scenario_refresh_priority().unwrap();
         cast_card(s, card);
         assert!(s.choose_target(Target::Permanent(target)));
     }
@@ -2267,21 +2264,11 @@ mod emberheart_challenger {
         pump(&mut s, challenger);
         assert!(exiled(&s, top[0]), "first targeting exiles the top card");
         pump(&mut s, challenger);
-        assert!(
-            !exiled(&s, top[1]),
-            "second targeting this turn does nothing"
-        );
         assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Library));
-    }
-
-    /// Prowess: a noncreature spell cast adds +1/+1 on top of Giant Growth.
-    #[test]
-    fn prowess_grows_it_for_each_noncreature_spell() {
-        let (mut s, challenger, _top) = setup();
-        pump(&mut s, challenger);
         assert_eq!(
-            crate::support::inspect::observed(&s, challenger).power,
-            2 + 3 + 1
+            observed(&s, challenger).power,
+            2 + 2 * (3 + 1),
+            "prowess still triggers twice"
         );
     }
 
@@ -2299,42 +2286,21 @@ mod emberheart_challenger {
         assert!(exiled(&s, top[2]));
     }
 
-    /// An opponent's spell never triggers Valiant and does not use up the
-    /// first time for its controller.
-    #[test]
-    fn an_opponents_targeting_neither_triggers_nor_counts() {
-        let (mut s, challenger, top) = setup();
-        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-        cast(&mut s, "Giant Growth");
-        assert!(s.choose_target(Target::Permanent(ogre)));
-        respond_at(&mut s, 1, "Giant Growth", challenger);
-        settle(&mut s);
-        assert!(!exiled(&s, top[0]), "an opponent's spell does not trigger");
-        pump(&mut s, challenger);
-        assert!(
-            exiled(&s, top[0]),
-            "its controller's first targeting still does"
-        );
-    }
-
     /// Ruling: Valiant triggers and resolves before the spell that caused it.
     #[test]
     fn valiant_resolves_before_the_spell_that_targeted() {
         let (mut s, challenger, top) = setup();
         cast(&mut s, "Giant Growth");
         assert!(s.choose_target(Target::Permanent(challenger)));
-        while s.action_space().kind == ActionSpaceKind::OrderTriggers {
-            s.step_action(0);
-        }
+        pass_until(&mut s, ActionSpaceKind::Priority);
         assert_eq!(
             s.game().state.stack_objects.len(),
             3,
             "spell, Valiant and prowess"
         );
         assert!(!exiled(&s, top[0]));
-        for _ in 0..4 {
-            s.pass_priority();
-        }
+        resolve_top(&mut s);
+        resolve_top(&mut s);
         assert!(exiled(&s, top[0]));
         assert_eq!(top_spell(&s).controller, PlayerId(0), "Giant Growth waits");
         assert_eq!(s.game().characteristics(challenger).pt(), (3, 3));
@@ -2342,72 +2308,27 @@ mod emberheart_challenger {
         assert_eq!(s.game().characteristics(challenger).pt(), (6, 6));
     }
 
-    /// XMage ValiantTest: targeting recorded before a control change counts
-    /// for the new controller, so stealing then targeting does not trigger.
+    /// Act of Treason targets before control changes. Insurrection lets
+    /// both controllers trigger Valiant in the same turn.
     #[test]
     fn the_new_controllers_earlier_targeting_counts() {
-        let mut s = five_color_setup(&[
-            NAME,
-            "Giant Growth",
-            "Act of Treason",
-            "Gray Ogre",
-            "Craw Wurm",
-        ]);
-        let challenger = s.force_permanent_on_battlefield(1, NAME);
-        let top = pin_top(&mut s, &["Craw Wurm", "Gray Ogre"]);
-        cast(&mut s, "Act of Treason");
-        assert!(s.choose_target(Target::Permanent(challenger)));
-        settle(&mut s);
-        assert_eq!(
-            s.game().state.permanents[challenger]
-                .as_ref()
-                .unwrap()
-                .controller,
-            PlayerId(0)
-        );
-        assert!(
-            !exiled(&s, top[0]),
-            "seat 0 targeted a creature seat 1 controlled"
-        );
-        pump(&mut s, challenger);
-        assert!(!exiled(&s, top[0]), "seat 0 already targeted it this turn");
-    }
-
-    fn exiled_from(s: &Scenario, seat: usize) -> usize {
-        s.game()
-            .state
-            .zones
-            .zone_objects(ZoneType::Exile, PlayerId(seat))
-            .len()
-    }
-
-    /// XMage ValiantTest: the previous controller's trigger does not reset the
-    /// count; the thief's Act of Treason is already its first targeting, so
-    /// neither it nor the thief's later spell triggers Valiant.
-    #[test]
-    fn a_thiefs_act_of_treason_is_its_first_targeting_so_the_follow_up_does_not_trigger() {
-        let (mut s, challenger, top) = setup();
-        pump(&mut s, challenger);
-        assert!(exiled(&s, top[0]), "the first controller's targeting");
-        s.advance_to_active_step(1, StepKind::Main);
-        s.set_player_mana_pool(1, "2R");
-        let treason = force_new_card_in_hand(&mut s, 1, "Act of Treason");
-        s.game_mut().scenario_refresh_priority().unwrap();
-        cast_card(&mut s, treason);
-        assert!(s.choose_target(Target::Permanent(challenger)));
-        settle(&mut s);
-        assert_eq!(exiled_from(&s, 1), 0, "the thief's spell never triggers");
-        s.set_player_mana_pool(1, "1G");
-        let growth = force_new_card_in_hand(&mut s, 1, "Giant Growth");
-        s.game_mut().scenario_refresh_priority().unwrap();
-        cast_card(&mut s, growth);
-        assert!(s.choose_target(Target::Permanent(challenger)));
-        settle(&mut s);
-        assert_eq!(
-            exiled_from(&s, 1),
-            0,
-            "Act of Treason was the first targeting"
-        );
+        for (theft, targets) in [("Act of Treason", true), ("Insurrection", false)] {
+            let mut s = five_color_setup(&[NAME, "Giant Growth", theft, "Craw Wurm"]);
+            let challenger = s.force_permanent_on_battlefield(1, NAME);
+            let top = pin_top(&mut s, &["Craw Wurm"])[0];
+            cast(&mut s, theft);
+            if targets {
+                assert!(s.choose_target(Target::Permanent(challenger)));
+            }
+            crate::support::play::pay_rest(&mut s);
+            respond_at(&mut s, 1, "Giant Growth", challenger);
+            settle(&mut s);
+            s.assert_zone_size(1, ZoneType::Exile, 1);
+            assert_eq!(permanent(&s, challenger).controller, PlayerId(0));
+            assert!(!exiled(&s, top));
+            pump(&mut s, challenger);
+            assert_eq!(exiled(&s, top), !targets, "{theft}");
+        }
     }
 
     /// XMage ValiantTest: targeting while the Challenger has lost its
@@ -2429,7 +2350,6 @@ mod emberheart_challenger {
         s.advance_to_active_step(1, StepKind::Main);
         let aura = force_new_card_in_hand(&mut s, 1, "Witness Protection");
         s.set_player_mana_pool(1, "U");
-        s.game_mut().scenario_refresh_priority().unwrap();
         cast_card(&mut s, aura);
         assert!(s.choose_target(Target::Permanent(challenger)));
         settle(&mut s);
@@ -2441,7 +2361,6 @@ mod emberheart_challenger {
         let respond = |s: &mut Scenario, spell: &str, target: PermanentId| {
             s.set_player_mana_pool(1, "1G");
             let card = force_new_card_in_hand(s, 1, "Giant Growth");
-            s.game_mut().scenario_refresh_priority().unwrap();
             cast_card(s, card);
             assert!(s.choose_target(Target::Permanent(ogre)));
             s.set_player_mana_pool(0, "1W1G");
@@ -2467,22 +2386,14 @@ mod emberheart_challenger {
         let challenger = s.force_permanent_on_battlefield(0, NAME);
         let ballista = s.force_permanent_on_battlefield(1, "Walking Ballista");
         set_counters(&mut s, ballista, CounterKind::PlusOnePlusOne, 2);
-        let top = pin_top(&mut s, &["Craw Wurm", "Craw Wurm"]);
-        cast(&mut s, "Giant Growth");
-        assert!(s.choose_target(Target::Permanent(challenger)));
-        // The opponent answers with the Ballista while the pump is on the stack.
-        s.advance_until(
-            |s| {
-                s.action_space().kind == ActionSpaceKind::Priority
-                    && s.action_space().player == Some(PlayerId(1))
-            },
-            "no priority".into(),
-        );
+        let top = pin_top(&mut s, &["Craw Wurm"])[0];
+        s.pass_priority();
         activate(&mut s, ballista, 1);
         assert!(s.choose_target(Target::Permanent(challenger)));
         settle(&mut s);
-        assert_eq!(exiled_from(&s, 1), 0);
-        assert!(exiled(&s, top[0]), "the controller's own spell triggered");
+        assert!(!exiled(&s, top));
+        pump(&mut s, challenger);
+        assert!(exiled(&s, top), "the controller's own spell triggered");
     }
 
     /// Ruling: a spell retargeted at the creature is a new targeting.
@@ -2494,10 +2405,7 @@ mod emberheart_challenger {
         assert!(s.choose_target(Target::Permanent(ogre)));
         cast(&mut s, "Redirect");
         assert!(s.choose_target(Target::StackSpell(growth)));
-        s.advance_until(
-            |s| s.action_space().kind == ActionSpaceKind::ChooseTarget,
-            "no new target".into(),
-        );
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
         assert!(s.choose_target(Target::Permanent(challenger)));
         settle(&mut s);
         assert!(exiled(&s, top[0]));
@@ -2508,8 +2416,6 @@ mod emberheart_challenger {
     /// targeted yet this turn.
     #[test]
     fn a_copy_given_it_as_a_new_target_triggers_valiant() {
-        use crate::support::play::choose;
-        use managym::agent::action::Action;
         let mut s = five_color_setup(&[
             NAME,
             "Leyline of Resonance",
@@ -2523,17 +2429,8 @@ mod emberheart_challenger {
         let top = pin_top(&mut s, &["Craw Wurm", "Gray Ogre"]);
         cast(&mut s, "Giant Growth");
         assert!(s.choose_target(Target::Permanent(ogre)));
-        while s.action_space().kind == ActionSpaceKind::OrderTriggers {
-            s.step_action(0);
-        }
-        s.advance_until(
-            |s| s.action_space().kind == ActionSpaceKind::ChooseTarget,
-            "no new target".into(),
-        );
-        choose(
-            &mut s,
-            |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == challenger),
-        );
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(challenger)));
         settle(&mut s);
         assert!(exiled(&s, top[0]), "the copy's new target triggers Valiant");
     }
@@ -2542,10 +2439,7 @@ mod emberheart_challenger {
     /// targeting it again triggers Valiant again within the same turn.
     #[test]
     fn a_blinked_challenger_triggers_again() {
-        let mut s =
-            five_color_setup(&[NAME, "Giant Growth", "Ephemerate", "Gray Ogre", "Craw Wurm"]);
-        let challenger = s.force_permanent_on_battlefield(0, NAME);
-        let top = pin_top(&mut s, &["Craw Wurm", "Gray Ogre", "Craw Wurm"]);
+        let (mut s, challenger, top) = setup();
         pump(&mut s, challenger);
         assert!(exiled(&s, top[0]));
         cast(&mut s, "Ephemerate");
@@ -2562,12 +2456,9 @@ mod emberheart_challenger {
     /// opponent (CR 115.1).
     #[test]
     fn targeting_history_is_observed_per_seat() {
-        use crate::support::inspect::visible_permanent;
-        use managym::agent::observation::Observation;
-        let (mut s, challenger, _) = setup();
+        let (mut s, challenger, top) = setup();
         let seen = |s: &Scenario| {
-            let view = Observation::for_player(s.game(), PlayerId(0));
-            let p = visible_permanent(s.game(), &view, challenger);
+            let p = observed(s, challenger);
             (p.targeted_this_turn, p.opponent_targeted_this_turn)
         };
         assert_eq!(seen(&s), (false, false));
@@ -2577,8 +2468,16 @@ mod emberheart_challenger {
         respond_at(&mut s, 1, "Giant Growth", challenger);
         assert_eq!(seen(&s), (false, true));
         settle(&mut s);
+        assert!(
+            !exiled(&s, top[0]),
+            "an opponent's spell does not trigger Valiant"
+        );
         pump(&mut s, challenger);
         assert_eq!(seen(&s), (true, true));
+        assert!(
+            exiled(&s, top[0]),
+            "the controller's first targeting still triggers"
+        );
     }
 }
 
@@ -2627,7 +2526,10 @@ mod sunspine_lynx {
                 if lynx { mine } else { mine + 2 },
                 "lynx: {lynx}"
             );
-            let _ = card;
+            assert!(
+                s.game().lookup_current_permanent(card).is_err(),
+                "the Ogre still dies"
+            );
         }
     }
 
@@ -2746,6 +2648,7 @@ fn hired_claw_pumps_once_after_the_opponent_lost_life_even_if_they_gain_it_back(
     spend_colorless(&mut s);
     settle(&mut s);
     assert_eq!(counters(&s, claw), 1);
+    s.set_player_mana_pool(0, "1R");
     assert!(!offers_ability(&mut s, claw, 0), "once each turn");
 }
 
@@ -2757,7 +2660,7 @@ const MOUSE: &str = "Manifold Mouse";
 fn manifold_mouse_grants_double_strike_or_trample_chosen_on_resolution() {
     use crate::support::{
         game::{five_color_unfunded_setup, force_new_card_in_hand},
-        play::{cast_card, choose, settle},
+        play::{choose, pass_until},
     };
     use managym::{
         agent::action::ActionSpaceKind, flow::turn::StepKind, state::card::Keyword,
@@ -2773,32 +2676,25 @@ fn manifold_mouse_grants_double_strike_or_trample_chosen_on_resolution() {
     let mice = s.battlefield_permanents_named(0, MOUSE);
     assert_eq!(mice.len(), 2);
     s.advance_to_step(StepKind::BeginningOfCombat);
-    for _ in 0..8 {
-        match s.action_space().kind {
-            ActionSpaceKind::OrderTriggers => s.step_action(0),
-            ActionSpaceKind::ChooseTarget => {
-                let mouse = mice[0];
-                assert!(s.choose_target(Target::Permanent(mouse)));
-            }
-            ActionSpaceKind::Modal => choose_mode(&mut s, 1),
-            ActionSpaceKind::Priority => s.pass_priority(),
-            _ => break,
-        }
-        if s.current_step() != StepKind::BeginningOfCombat {
-            break;
-        }
+    for &mouse in &mice {
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(mouse)));
     }
-    let granted: Vec<_> = mice
-        .iter()
-        .map(|&m| {
-            let k = s.game().characteristics(m).keywords;
-            (k.has(Keyword::DoubleStrike), k.has(Keyword::Trample))
-        })
-        .collect();
-    assert!(
-        granted.contains(&(false, true)),
-        "second choice is trample: {granted:?}"
-    );
+    for mode in [0, 1] {
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, mode);
+    }
+    settle(&mut s);
+    assert!(s
+        .game()
+        .characteristics(mice[1])
+        .keywords
+        .has(Keyword::DoubleStrike));
+    assert!(s
+        .game()
+        .characteristics(mice[0])
+        .keywords
+        .has(Keyword::Trample));
 }
 
 /// Rockface Village's restricted {R} pays for creature spells only; it can

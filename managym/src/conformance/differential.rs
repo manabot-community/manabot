@@ -753,15 +753,8 @@ mod tests {
         game.pool_history_reads = HistoryReads::DAMAGE_DEALT_LOG;
         deal(&mut game, knight, 1, false);
         deal(&mut game, elves, 0, true);
-        let log: Vec<_> = game
-            .state
-            .turn
-            .damage_dealt_this_turn
-            .iter()
-            .copied()
-            .collect();
         assert_eq!(
-            log,
+            game.state.turn.damage_dealt_this_turn.as_slice(),
             [
                 RecordedDamageDealt {
                     controller: PlayerId(0),
