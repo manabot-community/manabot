@@ -1,0 +1,238 @@
+<header>
+  <h1>Concept &amp; Card Review — Standard Staples Batch 2 (Task 73728a)</h1>
+  <p>
+    <strong>Area &amp; setup:</strong> 20 Standard maindeck staples (<code>big</code>, <code>blb</code>,
+    <code>dsk</code>, <code>kld</code>, <code>lci</code>, <code>mkm</code>, <code>otj</code>), two emblems
+    (<code>emblem.ral_crackling_wit</code>, <code>emblem.kaito_bane_of_nightmares</code>), one predefined token
+    (<code>token.map</code>), and five shared rules mechanisms serving Managym self-play,
+    <code>PolicyInput</code>, LLM <code>text_observation</code>, and local Academy browser play.
+  </p>
+  <p>
+    <strong>Decision (pass 1):</strong> <code>iterate</code> — six concrete review targets block the intended
+    outcome (a split Explore representation with an empty-library phantom prompt, a Storm multiplicity collapse,
+    a split <code>SpellEntry::cast_keyword</code> reader with missing Academy projection and untested stack-copy
+    branch, duplicate <code>ZoneMove</code> events in <code>ShuffleIntoLibrary</code>, misclassified Oracle rulings
+    in <code>blb.jsonl</code>/<code>lci.jsonl</code>, and missing CR/engine test witnesses).
+  </p>
+</header>
+
+<section>
+  <h2>Domain vs. Code Concepts</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>CR Concept</th>
+        <th>Code Owner</th>
+        <th>Alignment</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Explore</strong> (<code>CR 701.44</code>) &amp; Map token (<code>CR 111.10s</code>)</td>
+        <td>None — three hand-inlined JSON macros in <code>lci.json</code>, <code>tokens.json</code>, and <code>trk.json</code></td>
+        <td><strong>Mismatch (this work):</strong> splits one keyword action across two reveal forms (<code>RevealLibraryTop</code> vs <code>Reveal { LibraryTop: 1 }</code>), emits a phantom <code>Modal</code> prompt on an empty library (<code>CR 701.44b</code>), hides the revealed card behind generic <code>ChooseOption</code> text, and emits no <code>GameEvent::Explored</code>.</td>
+      </tr>
+      <tr>
+        <td><strong>Storm multiplicity</strong> (<code>CR 702.40b</code>)</td>
+        <td><code>Game::spell_storm_instances</code> (<code>statics.rs:2446</code>) + <code>emblem.ral_crackling_wit</code></td>
+        <td><strong>Partial mismatch (this work):</strong> counts each static <code>KeywordGrant</code> separately, but unions printed Storm, mana-granted Storm, and all <code>Modification::AddKeywords</code> records into one bitset <code>own</code> before counting, collapsing multiple own/gained Storm instances into 1; also duplicates <code>spell_keywords</code>.</td>
+      </tr>
+      <tr>
+        <td><strong>Impending</strong> (<code>CR 702.176a</code>) &amp; spell copies (<code>CR 707.10</code>)</td>
+        <td><code>PlayKeyword::Impending</code>, <code>AlternativeCost::Impending</code>, <code>SpellEntry.cast_keyword</code></td>
+        <td><strong>Partial mismatch (this work):</strong> core alternative cost, entry replacement, static, and end-step trigger align cleanly, but <code>DerivedStatus::cast_with</code> (<code>layers.rs:5591</code>) still reads <code>spell?.payment</code> instead of <code>spell?.cast_keyword</code>, the new <code>proposed_event.rs:5382</code> copy branch is untested, and Academy <code>badges.ts</code> does not project <code>PermanentState.cast_with</code>.</td>
+      </tr>
+      <tr>
+        <td><strong>Case &amp; Solved</strong> (<code>CR 720.3</code>, <code>CR 702.169</code>)</td>
+        <td><code>Designation::Solved</code>, <code>Effect::Solve</code>, <code>Condition::SourceSolved</code>, <code>TextTerm::Solved</code></td>
+        <td><strong>Aligned (test gap):</strong> compact 1-byte bitfield on <code>Permanent</code>, non-copiable, zero overhead, projects cleanly across <code>Observation</code>, <code>PolicyInput</code>, <code>text_observation</code>, and Academy <code>badges.ts</code>. Needs a test exercising <code>Condition::SourceSolved</code> on a static ability (<code>layers.rs:4103</code>) and zone-leave reset.</td>
+      </tr>
+      <tr>
+        <td><strong>Gift a tapped Fish</strong> (<code>CR 702.174f, j, m</code>)</td>
+        <td><code>GiftKind::TappedFish</code> + <code>WhenKicked::Instead</code></td>
+        <td><strong>Aligned (ruling ledger defect):</strong> engine and card definitions match the CR cleanly, but <code>blb.jsonl</code> wrongly marks gift-conditional targeting (<code data-no-check>da24d7410b25</code>) as <code>out-of-scope</code> with copy-pasted <code>Cruelclaw's Heist</code> / <code>Bilbo's Gambit</code> text.</td>
+      </tr>
+      <tr>
+        <td><strong>Multi-owner shuffle</strong> (<code>CR 701.24</code>, <code>dsk.floodpits_drowner</code>)</td>
+        <td><code>Effect::ShuffleIntoLibrary</code> (<code>resolution.rs:5292</code>)</td>
+        <td><strong>Mismatch (this work):</strong> when <code>players.len() &gt; 1</code>, the loop selects <code>Union([This, Target])</code> once per owner without deduplication, proposing duplicate <code>ZoneMove</code> events for both permanents in one batch.</td>
+      </tr>
+      <tr>
+        <td><strong>Composing staples</strong> (Kaito, Enduring Curiosity, Lively Dirge, Starscape Cleric, Harvester, Shoot the Sheriff, fast lands, Verges, Greedy Freebooter)</td>
+        <td>Existing primitives (<code>SetTypes</code>, <code>ninjutsu</code>, <code>Modes</code>, <code>EntersTappedUnless</code>, <code>ActivationRestrictions</code>)</td>
+        <td><strong>Aligned (witness gaps):</strong> card JSONs match Oracle text; Kaito's gain+loss draw ruling, loyalty-0 SBA death, Lively Dirge's 3+3 MV-budget rejection, and Sentinel's attack trigger need real witnesses.</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>Review Targets Status</h2>
+  <p>
+    No prior <code>## Review targets</code> existed in <code>.lf/scratch/plan.md</code> (decision pass 1).
+    This review records six concrete targets under <code>## Review targets</code> in <code>plan.md</code>
+    and moves below-bar items to <code>## Deferred findings</code>.
+  </p>
+  <p>
+    <strong>Cross-consumer &amp; handoff verification run at HEAD:</strong>
+    <code>coverage.py report --batch .lf/scratch/batch.tsv</code> passes (20/20 ready, 0 blocked);
+    <code>rulings_census.py</code> across all 7 sets reports 478 rulings (421 tested, 0 ignored, 14 needs, 43 out-of-scope, 0 missing/stale);
+    <code>judge_qa_census.py check</code> reports 56 in-scope mined (0 missing/stale);
+    <code>public_api.py check</code>, <code>conformance_tests</code>, <code>oracle_rulings</code>, <code>cr_citations</code>,
+    <code>printings::</code>, <code>catalog</code>, <code>state_edit</code>, <code>observability</code>,
+    <code>record_vocabulary</code>, <code>test_pinned_pilot.py</code>, and all 7 affected card test suites pass.
+    (Academy <code>vitest</code> is not on PATH in this environment; verified <code>badges.ts</code> and <code>view.ts</code> directly.)
+  </p>
+</section>
+
+<section>
+  <h2>Biggest Mismatch: Explore (<code>CR 701.44</code>) Has No Single Engine Owner</h2>
+  <p>
+    <code>plan.md</code> §1 designed <code>Effect::Explore { what: ObjectSelector }</code> (mirroring
+    <code>Effect::Connive { what }</code>) with <code>Decision::SelectObjects</code> over the revealed top card.
+    Slice 1 instead copy-pasted a 15-line AST macro into <code>lci.json</code> and <code>tokens.json</code>,
+    creating a third variant alongside <code>trk.json</code>'s <code>Captain Janeway</code>.
+  </p>
+  <p>
+    Because <code>Effect::May</code> routes through <code>Game::choose_option</code>, whose <code>can_choose</code>
+    only guards <code>ChooseObject</code> and <code>MillCards</code>, exploring with an <strong>empty library</strong>
+    still suspends on a phantom two-option <code>Modal</code> prompt (<code>"Put the top card of your library into your graveyard"</code>
+    / <code>"Decline"</code>) — violating <code>CR 701.44b</code>. On a nonland reveal, the <code>ChooseOption</code>
+    prompt hides the revealed card behind generic text and emits <code>AskTerm::ChooseOne</code> instead of a card-bound
+    <code>Decision::SelectObjects</code> edge.
+  </p>
+
+  <lf-component name="before-after">
+    <div slot="before">
+      <h4>Current: duplicated JSON macro + phantom empty-library <code>May</code></h4>
+      <lf-diff path="managym/cards/data/lci.json" lines="15-36">
+        <lf-note line="18">Uses <code>Reveal { LibraryTop: 1 }</code> while <code>trk.captain_janeway</code> uses <code>"RevealLibraryTop"</code> — two spellings of CR 701.44.</lf-note>
+        <lf-note line="25"><code>Effect::May</code> on <code>Move { LibraryTop: 1 }</code> always passes <code>can_choose</code>, prompting a bogus Modal choice when the library is empty.</lf-note>
+      </lf-diff>
+      <lf-file path="managym/src/flow/resolution.rs" lines="2517-2555">
+        <lf-note line="2544">Only <code>ChooseObject</code> and <code>MillCards</code> are gated here; <code>Effect::Move</code> returns <code>true</code> even with 0 cards in library.</lf-note>
+      </lf-file>
+    </div>
+    <div slot="after">
+      <h4>Proposed: single-owner <code>Effect::Explore { what }</code> mirroring <code>Effect::Connive</code></h4>
+      <lf-file path="managym/src/flow/resolution.rs" lines="5631-5650">
+        <lf-note line="5631"><code>Effect::Explore { what }</code> follows this exact shape: deduplicated explorer list, LKI controller for departed explorers (CR 701.44c), counter first, then <code>Decision::SelectObjects</code> (<code>SelectionDomain::LibraryTop</code>, <code>min: 0</code>, <code>max: 1</code>) only when a nonland card was actually revealed.</lf-note>
+      </lf-file>
+      <pre><code>// Proposed catalog representation for Amalia, token.map, and Captain Janeway:
+// Amalia:   {"effect": "Explore", "what": "This"}
+// Map:      {"effect": "Explore", "what": "Target"}
+// Janeway:  {"effect": "Explore", "what": "Triggering"}</code></pre>
+    </div>
+  </lf-component>
+</section>
+
+<section>
+  <h2>Other Code Excerpts for Findings</h2>
+
+  <h3>Storm multiplicity collapse (<code>CR 702.40b</code>)</h3>
+  <lf-diff path="managym/src/flow/statics.rs" lines="2443-2480">
+    <lf-note line="2457">Unioning printed Storm, mana-granted Storm, and all <code>Modification::AddKeywords</code> records into <code>own</code> collapses multiple own/gained Storm instances into 1 instead of counting each separately per CR 702.40b.</lf-note>
+  </lf-diff>
+
+  <h3>Split <code>SpellEntry::cast_keyword</code> reader (<code>CR 707.10</code>)</h3>
+  <lf-file path="managym/src/flow/layers.rs" lines="5583-5593">
+    <lf-note line="5591">Reads <code>spell?.payment.as_ref()?.cast_keyword()</code> instead of <code>spell?.cast_keyword</code>; returns <code>None</code> for a stack copy of an impending spell whose <code>payment</code> is <code>None</code>.</lf-note>
+  </lf-file>
+
+  <h3>Duplicate <code>ZoneMove</code> events in <code>Effect::ShuffleIntoLibrary</code></h3>
+  <lf-file path="managym/src/flow/resolution.rs" lines="5292-5314">
+    <lf-note line="5301">When <code>Floodpits Drowner</code> and its stunned target have different owners (<code>players.len() == 2</code>), <code>self.select(Union([This, Target]), frame)</code> runs twice and appends both permanents twice into <code>events</code>.</lf-note>
+  </lf-file>
+
+  <h3>Misclassified / copy-pasted Oracle rulings</h3>
+  <lf-diff path="managym/tests/fixtures/oracle_rulings/blb.jsonl" lines="101-116">
+    <lf-note line="107"><code data-no-check>da24d7410b25</code> (gift-conditional targets) is marked <code>out-of-scope</code> with reason <code>"Cruelclaw's Heist has no gift-conditional targets"</code> on <code>Into the Flood Maw</code> (and repeated on <code>Long River's Pull</code>), even though both cards have gift-conditional targets.</lf-note>
+  </lf-diff>
+  <lf-diff path="managym/tests/fixtures/oracle_rulings/lci.jsonl" lines="27-35">
+    <lf-note line="28"><code data-no-check>274d6b3a133e</code> (noncreature permanents can explore) is marked <code>out-of-scope</code> claiming no card in the pool makes a noncreature explore, even though <code>cards::trk::janeway_explores_with_a_creature_turned_into_a_land</code> already tests it.</lf-note>
+  </lf-diff>
+</section>
+
+<section>
+  <h2>Findings &amp; Disposition</h2>
+
+  <lf-component name="decision" id="f1" title="Unify Explore (CR 701.44) into Effect::Explore + SelectObjects" recommendation="Fix here">
+    <p><strong>Scope:</strong> <em>this work</em> (medium cost; additive AST variant, zero frozen-vocabulary or public-API break).</p>
+    <p>
+      Add <code>Effect::Explore { what: ObjectSelector }</code>, <code>GameEvent::Explored</code>, and
+      <code>FrameCompletion::Explore</code> (mirroring <code>Effect::Connive</code>). Reveal top card with
+      <code>reveal_library_objects</code>; on land move to hand; on empty library put +1/+1 counter and emit
+      no graveyard prompt (<code>CR 701.44b</code>); on nonland put +1/+1 counter then prompt via
+      <code>Decision::SelectObjects</code> (<code>SelectionDomain::LibraryTop</code>, <code>min: 0</code>,
+      <code>max: 1</code>) so <code>PolicyInput</code>, <code>text_observation</code>, and Academy bind the
+      revealed card. Migrate <code>lci.amalia_benavides_aguirre</code>, <code>token.map</code>, and
+      <code>trk.captain_janeway</code>, delete <code>settle_to_choice</code> from <code>lci.rs</code>, and
+      assert empty-library explore presents no modal choice.
+    </p>
+  </lf-component>
+
+  <lf-component name="decision" id="f2" title="Count every Storm instance separately in spell_storm_instances (CR 702.40b)" recommendation="Fix here">
+    <p><strong>Scope:</strong> <em>this work</em> (small cost).</p>
+    <p>
+      In <code>managym/src/flow/statics.rs:2446</code>, count printed Storm, mana-granted Storm, each
+      <code>Modification::AddKeywords</code> record containing Storm, and each matching
+      <code>StaticAbility::KeywordGrant</code> separately; factor the shared <code>SpellsYouControl</code>
+      static filter with <code>spell_keywords</code>. Add a test in <code>blb.rs</code> with two
+      <code>emblem.ral_crackling_wit</code> emblems plus tests for Ral's <code>+1</code> and <code>-3</code>.
+    </p>
+  </lf-component>
+
+  <lf-component name="decision" id="f3" title="Unify cast_keyword lookup in layers.rs, test Impending stack copies &amp; project cast_with in Academy" recommendation="Fix here">
+    <p><strong>Scope:</strong> <em>this work</em> (small cost).</p>
+    <p>
+      Change <code>managym/src/flow/layers.rs:5591</code> to return <code>spell?.cast_keyword</code> so
+      <code>CardPredicate.cast_with</code> agrees with <code>SpellEntry::was_cast_with</code> on stack copies
+      (<code>CR 707.10</code>). Add directed <code>dsk.rs</code> tests for: stack copy of impending Overlord
+      (exercising <code>proposed_event.rs:5382</code>), entry counter prevention / early counter removal /
+      re-adding a time counter (XMage <code>ImpendingTest</code> + <code>CR 702.176a</code>), opponent's end
+      step no-op, and Overlord's attack trigger + Avatar exclusion. Project <code>PermanentState.cast_with</code>
+      in <code>academy/ui/src/lib/board/badges.ts</code> with a unit test in <code>badges.test.ts</code>.
+    </p>
+  </lf-component>
+
+  <lf-component name="decision" id="f4" title="Deduplicate objects in Effect::ShuffleIntoLibrary for multi-owner selectors" recommendation="Fix here">
+    <p><strong>Scope:</strong> <em>this work</em> (small cost).</p>
+    <p>
+      Deduplicate <code>objects</code> in <code>managym/src/flow/resolution.rs:5300-5312</code> so
+      <code>Floodpits Drowner</code> targeting an opponent-owned creature proposes one <code>ZoneMove</code>
+      per permanent instead of two. Add a test verifying Floodpits Drowner with a leave-the-battlefield
+      replacement or stolen ownership shuffles cleanly without duplicate proposals.
+    </p>
+  </lf-component>
+
+  <lf-component name="decision" id="f5" title="Fix misclassified &amp; copy-pasted Oracle rulings in blb.jsonl and lci.jsonl" recommendation="Fix here">
+    <p><strong>Scope:</strong> <em>this work</em> (small cost).</p>
+    <p>
+      In <code>blb.jsonl</code>, classify <code data-no-check>da24d7410b25</code> as <code>tested</code> on
+      both <code>blb.into_the_flood_maw</code> and <code>blb.long_rivers_pull</code>, replace copy-pasted
+      <code>Bilbo's Gambit</code>/<code>Cruelclaw's Heist</code> summaries and reasons with accurate text, and
+      add a witness copying a gifted <code>Into the Flood Maw</code>/<code>Long River's Pull</code>
+      (<code data-no-check>e5b49e1a42c7</code>) plus an optional-gift cast when both creature and noncreature
+      targets exist. In <code>lci.jsonl</code>, classify <code data-no-check>274d6b3a133e</code> (noncreature
+      exploring) as <code>tested</code> using the real <code>Imprisoned in the Moon</code> noncreature explore witness.
+    </p>
+  </lf-component>
+
+  <lf-component name="decision" id="f6" title="Close missing CR &amp; engine test witnesses across Case, Kaito, Lively Dirge, Sentinel/Map" recommendation="Fix here">
+    <p><strong>Scope:</strong> <em>this work</em> (small cost).</p>
+    <ul>
+      <li><code>mkm.rs</code>: test <code>Condition::SourceSolved</code> on a static ability (<code>layers.rs:4103</code> currently has 0 coverage) and zone-leave resetting <code>Designation::Solved</code> (<code>CR 720.3b</code>, <code>CR 400.7</code>).</li>
+      <li><code>dsk.rs</code> (Kaito): witness opponent gaining AND losing life in the same turn (ruling <code data-no-check>729d0249ea9c</code>), and run SBAs after loyalty reaches 0 to verify <code>CR 704.5i</code>.</li>
+      <li><code>otj.rs</code> (Lively Dirge): test two 3-MV creatures in graveyard so the second is actually excluded by the MV-4 cap (matching the test's own doc comment).</li>
+      <li><code>lci.rs</code> (Sentinel &amp; Map): test Sentinel's attack trigger creating a Map token, plus Map's sorcery-speed restriction and fizzle when its target leaves or ceases to be a creature.</li>
+    </ul>
+  </lf-component>
+
+  <h3>Deferred / Separate Outcomes &amp; Notes</h3>
+  <ul>
+    <li><strong>Non-monotonic <code>To solve</code> resolution-time recheck (<code data-no-check>cdbbf6893f0c</code>):</strong> <em>separate outcome</em> — <code>Case of the Uneaten Feast</code>'s <code>LifeGained &gt;= 5</code> is monotonic within a turn; reclassify when a non-monotonic Case is authored.</li>
+    <li><strong><code>Starscape Cleric</code> inherited Offspring <code>needs</code> (<code data-no-check>182a9bac1c5c</code>, <code data-no-check>610998937818</code>):</strong> <em>separate outcome</em> — shared with <code>blb.darkstar_augur</code>; resolves when static-ability-loss-on-entry / self-reference-card support lands.</li>
+    <li><strong>Kaito multiplayer life-loss draw (<code data-no-check>7acadbcd75a4</code>):</strong> <em>separate outcome</em> — properly scoped to 2-player games.</li>
+    <li><strong>Note — Verge mana abilities:</strong> <code>dsk.blazemire_verge</code> and <code>dsk.thornspire_verge</code> match the five existing <code>dft</code> Verges; verified separate <code>{T}</code> mana abilities are mutually exclusive in the mana solver.</li>
+  </ul>
+</section>

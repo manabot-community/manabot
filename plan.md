@@ -243,6 +243,26 @@ For `card-perf` (`bench_states` across sizes `4, 8, 16` + non-mechanic `bench_st
 4. **Impending layer-4 board** — **Cards:** `N` impending-cast `Overlord of the Balemurk` permanents with time counters. **Step:** layer rebuild (`CastWithKeyword(Impending)` + `Counters(Time) >= 1` → `RemoveTypes([Creature])`) and end-step counter removal triggers. **Growth axis:** `N` impending permanents on battlefield.
 5. **Non-mechanic baseline guard** — ordinary boards without Explore, Impending, Case, or `BoardFeature::SpellKeywordGrant` must short-circuit all new paths with zero extra layer rebuilds or static scans.
 
+## Review targets
+
+1. **Unify Explore (`CR 701.44`) under `Effect::Explore { what: ObjectSelector }` + `SelectObjects`:** Add `Effect::Explore`, `GameEvent::Explored`, and `FrameCompletion::Explore` (mirroring `Effect::Connive`) so counter placement happens before the optional graveyard move, nonland reveals prompt via `Decision::SelectObjects` (`SelectionDomain::LibraryTop`, `min: 0`, `max: 1`) binding the revealed card in `PolicyInput`/`text_observation`/`Academy`, and empty-library explores add the +1/+1 counter with **zero** graveyard/modal prompt (`CR 701.44b`). Migrate `lci.amalia_benavides_aguirre`, `token.map`, and `trk.captain_janeway` off the duplicated 15-line JSON macros, remove `settle_to_choice` from `lci.rs`, and update `trk.rs`/`lci.rs` tests to assert no prompt on empty library and `LookAndSelect` on nonland reveals.
+2. **Fix Storm multiplicity collapse (`CR 702.40b`) in `Game::spell_storm_instances`:** In `managym/src/flow/statics.rs:2446`, count printed Storm, mana-granted Storm, each `Modification::AddKeywords` record containing Storm, and each matching `StaticAbility::KeywordGrant` separately (sharing the `SpellsYouControl` static scan with `spell_keywords`). Add directed `blb.rs` tests for two `emblem.ral_crackling_wit` emblems triggering Storm twice and for Ral's `+1` and `-3` loyalty abilities.
+3. **Unify `SpellEntry::cast_keyword` lookup, test Impending stack copies, and project `cast_with` in Academy:** Change `managym/src/flow/layers.rs:5591` (`DerivedStatus::cast_with`) to return `spell?.cast_keyword` so `CardPredicate.cast_with` matches `SpellEntry::was_cast_with` on stack copies (`CR 707.10`). Add `dsk.rs` tests for: stack copy of an impending Overlord (exercising `proposed_event.rs:5382`), entry counter prevention / early counter removal / re-adding a time counter (XMage `ImpendingTest` + `CR 702.176a`), opponent's end step no-op, and Overlord's attack trigger + Avatar exclusion. Render `PermanentState.cast_with` in `academy/ui/src/lib/board/badges.ts` with a unit test in `badges.test.ts`.
+4. **Deduplicate `Effect::ShuffleIntoLibrary` objects for multi-owner selectors:** In `managym/src/flow/resolution.rs:5300-5312`, deduplicate `objects` before building `ZoneMove` proposals so `dsk.floodpits_drowner` targeting an opponent-owned creature proposes one move per permanent instead of two; add a witness exercising a leave-the-battlefield replacement or stolen ownership.
+5. **Fix misclassified and copy-pasted Oracle rulings in `blb.jsonl` and `lci.jsonl`:** In `blb.jsonl`, reclassify `da24d7410b25` (gift-conditional targets) from `out-of-scope` to `tested` on `blb.into_the_flood_maw` and `blb.long_rivers_pull`, replace copy-pasted `Bilbo's Gambit`/`Cruelclaw's Heist` summaries and reasons with card-accurate text, and add witnesses for copying a gifted spell (`e5b49e1a42c7`) and choosing the optional gift when both creature and noncreature targets exist. In `lci.jsonl`, reclassify `274d6b3a133e` (noncreature permanents can explore) from `out-of-scope` to `tested` pointing at a real noncreature explore witness (`Imprisoned in the Moon`).
+6. **Close missing CR & card test witnesses:**
+   - `mkm.rs`: test `Condition::SourceSolved` on a static ability (`layers.rs:4103` currently has 0 test coverage) and zone-leave resetting `Designation::Solved` (`CR 720.3b`, `CR 400.7`).
+   - `dsk.rs` (Kaito): witness opponent gaining and losing life in the same turn (ruling `729d0249ea9c`) and running SBAs after loyalty reaches 0 (`CR 704.5i`).
+   - `otj.rs` (Lively Dirge): test two 3-MV creatures in graveyard so the second is rejected once the first is picked.
+   - `lci.rs` (Sentinel & Map): test Sentinel's attack trigger creating a Map token, plus Map's sorcery-speed restriction and fizzle when its target leaves or becomes noncreature.
+   - Re-run catalog format, extension rebuild, and all handoff checks after these fixes and record the tested commit SHA under `## Handoff checks`.
+
+## Deferred findings
+
+- **`mkm.jsonl` `cdbbf6893f0c` (non-monotonic `To solve` resolution-time recheck):** `Case of the Uneaten Feast`'s `LifeGained >= 5` is monotonic within a turn; revisit when a non-monotonic Case is authored.
+- **`blb.starscape_cleric` inherited Offspring `needs` (`182a9bac1c5c`, `610998937818`):** Shared with `blb.darkstar_augur` (`static-ability-loss-on-entry`, `offspring-self-reference-card`); separate outcome.
+- **`dsk.kaito_bane_of_nightmares` multiplayer ruling (`7acadbcd75a4`):** Properly scoped to 2-player games; separate outcome if multiplayer is added.
+
 ## Handoff checks
 
 _To be populated with tested commit SHA and command results by `card-implement` on the final slice._
