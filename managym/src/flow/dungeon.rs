@@ -138,10 +138,10 @@ pub(crate) fn room_program(dungeon: DungeonId, room: u8) -> Vec<Effect> {
         (DungeonOfTheMadMage, 8) => vec![
             Effect::draw_cards(EffectValue::Fixed(3)),
             Effect::Reveal {
-                what: ObjectSelector::CardsThisWay,
+                what: ObjectSelector::Moved,
             },
             Effect::MayCast(Box::new(
-                CastWindow::new(CastFrom::Objects(ObjectSelector::CardsThisWay)).free(),
+                CastWindow::new(CastFrom::Objects(ObjectSelector::Moved)).free(),
             )),
         ],
         (TombOfAnnihilation, 4) => vec![token("token.the_atropal")],
