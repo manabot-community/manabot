@@ -110,7 +110,7 @@
           "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
           "program": [
             {"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"},
-            {"effect": "GrantPlay", "what": "Moved", "until": "ThisTurn"}
+            {"effect": "GrantPlay", "what": "Moved", "until": "ThisTurn", "terms": {"play_lands": true}}
           ]
         }
       },
