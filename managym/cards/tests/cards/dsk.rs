@@ -1396,4 +1396,30 @@ mod chainsaw {
         settle(&mut s);
         assert_eq!(counters_of(&s, saw, CounterKind::Rev), 1);
     }
+
+    /// Equipped creature gets +X/+0, X being the Equipment's rev counters.
+    #[test]
+    fn equipped_creature_gets_power_for_each_rev_counter() {
+        use crate::support::{
+            inspect::observed,
+            play::{activate, spend_colorless},
+        };
+        let mut s = five_color_setup(&["Pyroclasm", "Gray Ogre", NAME]);
+        let saw = s.force_permanent_on_battlefield(0, NAME);
+        let bearer = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let base = observed(&s, bearer).power;
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Pyroclasm");
+        settle(&mut s);
+        assert_eq!(counters_of(&s, saw, CounterKind::Rev), 1);
+        let bearer = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.set_player_mana_pool(0, "3");
+        activate(&mut s, saw, 0);
+        assert!(s.choose_target(Target::Permanent(bearer)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        let seen = observed(&s, bearer);
+        assert_eq!(seen.power, base + 1);
+        assert_eq!(seen.toughness, 2, "+X/+0 leaves toughness alone");
+    }
 }

@@ -2423,6 +2423,27 @@ mod sunspine_lynx {
         assert_eq!(s.life(1), theirs - 2, "two nonbasic lands");
     }
 
+    /// Players can't gain life while the Lynx is on the battlefield; a spell
+    /// that also does something else still does it.
+    #[test]
+    fn stops_life_gain_but_not_the_rest_of_the_spell() {
+        for lynx in [false, true] {
+            let mut s = five_color_setup(&[NAME, "Moment of Craving", "Gray Ogre"]);
+            if lynx {
+                s.force_permanent_on_battlefield(1, NAME);
+            }
+            let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            let card = s.game().permanent_object(ogre).unwrap();
+            let mine = s.life(0);
+            s.set_player_mana_pool(0, "1B");
+            cast(&mut s, "Moment of Craving");
+            assert!(s.choose_target(managym::state::game_object::Target::Permanent(ogre)));
+            resolve_top(&mut s);
+            assert_eq!(s.life(0), if lynx { mine } else { mine + 2 }, "lynx: {lynx}");
+            let _ = card;
+        }
+    }
+
     #[test]
     fn basic_lands_deal_nothing() {
         let mut s = five_color_setup(&[NAME]);
