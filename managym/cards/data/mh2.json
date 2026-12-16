@@ -18,6 +18,31 @@
     "text_box": "If you would create a Clue, Food, or Treasure token, instead create one of each."
   },
   {
+    "key": "mh2.bone_shards",
+    "scryfall_id": "1ee98955-4c47-4d45-9377-608dfa755337",
+    "name": "Bone Shards",
+    "mana_cost": "{B}",
+    "types": ["Sorcery"],
+    "additional_costs": [
+      {
+        "Pay": {
+          "AnyOf": [{"cost": "Sacrifice", "predicate": {"card_type": "Creature"}}, "Discard"]
+        }
+      }
+    ],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker"]
+        }
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, sacrifice a creature or discard a card.\nDestroy target creature or planeswalker."
+  },
+  {
     "key": "mh2.carth_the_lion",
     "scryfall_id": "e09e9b65-ff0e-4efe-b96a-ede69c96e2ea",
     "name": "Carth the Lion",

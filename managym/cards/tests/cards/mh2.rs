@@ -2351,3 +2351,97 @@ mod delirium {
         }
     }
 }
+
+/// Cast Bone Shards at an opposing Hill Giant with the given extra cards in
+/// hand and creatures on the battlefield; stops at the additional-cost choice.
+fn bone_shards_at_giant(
+    hand: &[&str],
+    creatures: usize,
+) -> (
+    crate::support::game::Scenario,
+    managym::state::game_object::PermanentId,
+) {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::cast_card,
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_unfunded_setup(&["Bone Shards", "Gray Ogre", "Hill Giant"]);
+    for _ in 0..creatures {
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+    }
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    for name in hand {
+        force_new_card_in_hand(&mut s, 0, name);
+    }
+    s.set_player_mana_pool(0, "B");
+    let shards = force_new_card_in_hand(&mut s, 0, "Bone Shards");
+    cast_card(&mut s, shards);
+    // A lone legal target is chosen for the player.
+    if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(giant)));
+    }
+    (s, giant)
+}
+
+fn cost_offers(s: &crate::support::game::Scenario) -> Vec<String> {
+    s.game()
+        .semantic_decision_frame()
+        .unwrap()
+        .offers
+        .iter()
+        .map(|o| o.label.clone())
+        .collect()
+}
+
+/// The additional cost is exactly one of sacrificing a creature or discarding
+/// a card (CR 601.2b); the spell itself is on the stack, so it cannot be the
+/// discarded card, and an empty hand leaves only the sacrifice.
+#[test]
+fn bone_shards_requires_exactly_one_additional_cost() {
+    use crate::support::play::settle;
+    let (s, _) = bone_shards_at_giant(&[], 1);
+    assert_eq!(cost_offers(&s), ["Sacrifice Gray Ogre"]);
+    let (s, _) = bone_shards_at_giant(&["Hill Giant"], 0);
+    assert_eq!(
+        cost_offers(&s),
+        ["SelectCard"],
+        "the discard, nothing to sacrifice"
+    );
+    let (mut s, giant) = bone_shards_at_giant(&["Hill Giant"], 1);
+    let offers = cost_offers(&s);
+    assert!(
+        offers.iter().any(|o| o.starts_with("Sacrifice")),
+        "{offers:?}"
+    );
+    assert!(
+        offers.iter().any(|o| o.starts_with("Discard")),
+        "{offers:?}"
+    );
+    let discard = offers
+        .iter()
+        .position(|o| o.starts_with("Discard"))
+        .unwrap();
+    s.step_action(discard);
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(giant)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+}
+
+/// Both costs are paid during casting (CR 601.2g-h): the sacrificed creature
+/// is already in the graveyard while Bone Shards waits on the stack.
+#[test]
+fn bone_shards_additional_cost_cannot_be_responded_to() {
+    use crate::support::play::settle;
+    let (mut s, _) = bone_shards_at_giant(&[], 1);
+    s.step_action(0);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert_eq!(
+        s.battlefield_permanents_named(1, "Hill Giant").len(),
+        1,
+        "still waiting on the stack"
+    );
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+}

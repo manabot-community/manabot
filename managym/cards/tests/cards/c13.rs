@@ -264,3 +264,46 @@ mod unexpectedly_absent {
         assert_eq!(names[0], "Gray Ogre");
     }
 }
+
+/// Toxic Deluge: X life is paid as the spell is cast, then every creature
+/// (yours included) gets -X/-X until end of turn; one entering later is
+/// unaffected (CR 611.2c).
+#[test]
+fn toxic_deluge_pays_x_life_and_shrinks_only_creatures_present_at_resolution() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::pt_modifications,
+        play::{cast, choose_mode, settle},
+    };
+    let mut s = five_color_unfunded_setup(&["Toxic Deluge", "Gray Ogre", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.set_player_mana_pool(0, "2B");
+    cast(&mut s, "Toxic Deluge");
+    choose_mode(&mut s, 2);
+    s.assert_life(0, 18);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    assert_eq!(pt_modifications(&s, giant), (-2, -2));
+    let late = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    assert_eq!(pt_modifications(&s, late), (0, 0));
+}
+
+/// X may be 0 and may be the controller's whole life total (CR 118.4).
+#[test]
+fn toxic_deluge_offers_every_x_up_to_the_life_total() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::mode_labels,
+        play::{cast, choose_mode, settle},
+    };
+    let mut s = five_color_unfunded_setup(&["Toxic Deluge"]);
+    s.set_player_mana_pool(0, "2B");
+    cast(&mut s, "Toxic Deluge");
+    assert_eq!(mode_labels(&s).len(), 21, "X from 0 through 20");
+    choose_mode(&mut s, 20);
+    s.assert_life(0, 0);
+    settle(&mut s);
+}
