@@ -1274,3 +1274,31 @@ fn deadly_cover_up_exiles_a_named_card_and_draws_for_the_hand_exiled() {
     // Two hand copies left the hand; two cards were drawn.
     assert_eq!(s.zone_size(1, ZoneType::Hand), hand_before - 2 + 2);
 }
+
+/// The owner draws one card per card exiled from hand: exiling only the
+/// library copy draws none.
+#[test]
+fn deadly_cover_up_library_only_exile_draws_nothing() {
+    use crate::support::game::plant_in_graveyard;
+    let mut s = evidence_setup();
+    let a = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let b = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let giant_card = crate::support::inspect::card_of(&s, giant);
+    let in_library = crate::support::inspect::library_card(&s, 1, "Hill Giant");
+    let hand_before = s.zone_size(1, ZoneType::Hand);
+    cast_deadly_cover_up(&mut s);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    select_card(&mut s, a);
+    select_card(&mut s, b);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    let exiled_target = now(&s, giant_card);
+    select_card(&mut s, exiled_target);
+    select_card(&mut s, in_library);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, in_library)), Some(ZoneType::Exile));
+    assert_eq!(s.zone_size(1, ZoneType::Hand), hand_before);
+}
