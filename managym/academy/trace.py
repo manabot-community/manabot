@@ -131,7 +131,10 @@ class GameConfig:
         """Order human/opponent setup roles by their recorded native seats."""
         if fight := self.pitfight:
             return PitfightSetup(
-                {"stage": fight.stage, "builds": self.by_seat(fight.hero, fight.villain)},
+                {
+                    "stage": fight.stage,
+                    "builds": self.by_seat(fight.hero, fight.villain),
+                },
                 mana_payment=self.by_seat(self.mana_payment, "manual"),
                 mana_floats=self.by_seat(self.mana_floats, "off"),
             )

@@ -304,12 +304,7 @@ class ReplayedViews:
         self.human_seat = human_seat
         self.seat_swaps: tuple[int, ...] = tuple(attempt.trace.get("seat_swaps") or ())
         self._swap_set = frozenset(self.seat_swaps)
-        # Both hands show only after an authoritative end, and never for a
-        # Pitfight battle: its hand and face-down Upgrades stay private.
-        self.can_reveal = (
-            attempt.trace["end_reason"] == "game_over"
-            and attempt.trace["config"].get("pitfight") is None
-        )
+        self.can_reveal = False
         self.build = recorded_build(attempt.world_json)
         self.person: list[dict[str, Any]] = []
         self.opponent: list[dict[str, Any]] = []
@@ -317,10 +312,16 @@ class ReplayedViews:
         self.stop: ReplayStop | None = None
         self._lock = RLock()
         try:
+            config = GameConfig(**attempt.trace["config"])
             self._walker = walk_attempt(attempt)
         except REEXECUTION_ERRORS as error:
             self._diverge(type(error).__name__)
         else:
+            # Both hands show only after an authoritative end, and never for a
+            # Pitfight battle: its hand and face-down Upgrades stay private.
+            self.can_reveal = (
+                attempt.trace["end_reason"] == "game_over" and config.pitfight is None
+            )
             self._decisions = self._walker.run(before=self._verify_decision)
 
     def _seat_at(self, index: int | None) -> int:
