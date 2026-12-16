@@ -631,6 +631,16 @@ def _serialize_player(
         **({"no_maximum_hand_size": True} if player.no_maximum_hand_size else {}),
         **({"enduring_story": True} if player.enduring_story else {}),
         **({"speed": player.speed} if player.speed else {}),
+        **(
+            {"venture_marker": tuple(player.venture_marker)}
+            if player.venture_marker is not None
+            else {}
+        ),
+        **(
+            {"completed_dungeons": player.completed_dungeons}
+            if player.completed_dungeons
+            else {}
+        ),
         **({"effects": _effects(player.effects)} if player.effects else {}),
         "hand": grouped_cards["HAND"],
         "graveyard": grouped_cards["GRAVEYARD"],

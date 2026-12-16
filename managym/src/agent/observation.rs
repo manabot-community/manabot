@@ -144,6 +144,13 @@ pub struct PlayerData {
     /// Speed (CR 702.179): `0` is no speed, otherwise `1..=4`.
     #[serde(default, skip_serializing_if = "is_zero_speed")]
     pub speed: u8,
+    /// CR 309.7 / 701.49: the dungeon this player's venture marker is in and
+    /// its room index (`DungeonId` ordinal, room index in that dungeon).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub venture_marker: Option<(u8, u8)>,
+    /// CR 309.7: bit per `DungeonId` ordinal this player has completed.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub completed_dungeons: u8,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hexproof: bool,
     pub known_hand: BTreeMap<u32, u32>,
@@ -2033,6 +2040,11 @@ impl Observation {
                 && game.maximum_hand_size(player).is_none(),
             enduring_story: game.state.players[player.0].enduring_story,
             speed: game.state.players[player.0].speed,
+            venture_marker: game.state.players[player.0]
+                .dungeon
+                .current
+                .map(|(dungeon, room)| (dungeon as u8, room)),
+            completed_dungeons: game.state.players[player.0].dungeon.completed,
             known_library: viewer
                 .into_iter()
                 .flat_map(|viewer| game.library_facts(player, viewer))

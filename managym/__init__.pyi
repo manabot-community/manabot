@@ -932,6 +932,8 @@ class Player:
     no_maximum_hand_size: bool
     enduring_story: bool
     speed: int
+    venture_marker: Optional[tuple[int, int]]
+    completed_dungeons: int
     # What this player has done this turn.
     turn_history: PlayerTurnHistory
     noncombat_damage_taken_last_turn: int
@@ -978,6 +980,7 @@ class PlayerTurnHistory:
     mana_spent_casting: int
     life_gained: int
     creatures_died: int
+    creatures_left: int
     nontoken_creatures_died: int
     permanents_left: int
     nonland_permanents_left: int

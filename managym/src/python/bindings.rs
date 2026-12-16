@@ -1030,6 +1030,12 @@ pub struct PyPlayer {
     pub enduring_story: bool,
     #[pyo3(get, set)]
     pub speed: u8,
+    /// (dungeon ordinal, room index) of the venture marker (CR 309.7).
+    #[pyo3(get, set)]
+    pub venture_marker: Option<(u8, u8)>,
+    /// Bit per dungeon ordinal this player has completed (CR 309.7).
+    #[pyo3(get, set)]
+    pub completed_dungeons: u8,
     #[pyo3(get, set)]
     pub hexproof: bool,
     #[pyo3(get, set)]
@@ -1311,6 +1317,8 @@ impl From<PlayerData> for PyPlayer {
             no_maximum_hand_size: value.no_maximum_hand_size,
             enduring_story: value.enduring_story,
             speed: value.speed,
+            venture_marker: value.venture_marker,
+            completed_dungeons: value.completed_dungeons,
             combat_mana: value.combat_mana,
             mana: value.mana,
             lesson_mana: value.lesson_mana,
@@ -1367,6 +1375,8 @@ impl From<PyPlayer> for PlayerData {
             no_maximum_hand_size: value.no_maximum_hand_size,
             enduring_story: value.enduring_story,
             speed: value.speed,
+            venture_marker: value.venture_marker,
+            completed_dungeons: value.completed_dungeons,
             combat_mana: value.combat_mana,
             mana: value.mana,
             lesson_mana: value.lesson_mana,

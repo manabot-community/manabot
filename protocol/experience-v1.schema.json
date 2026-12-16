@@ -1655,6 +1655,13 @@
             }
           ]
         },
+        "completed_dungeons": {
+          "description": "CR 309.7: bit per dungeon ordinal this player has completed.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
         "counters": {
           "type": "object",
           "additionalProperties": {
@@ -1923,6 +1930,29 @@
             "format": "uint32",
             "minimum": 0
           }
+        },
+        "venture_marker": {
+          "description": "CR 309.7: (dungeon ordinal, room index) of the venture marker.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            },
+            {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          ]
         },
         "zone_counts": {
           "type": "object",

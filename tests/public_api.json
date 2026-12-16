@@ -3035,6 +3035,9 @@
           "companion": {
             "kind": "attribute"
           },
+          "completed_dungeons": {
+            "kind": "attribute"
+          },
           "counters": {
             "kind": "attribute"
           },
@@ -3129,6 +3132,9 @@
             "kind": "attribute"
           },
           "unseen_counts": {
+            "kind": "attribute"
+          },
+          "venture_marker": {
             "kind": "attribute"
           },
           "zone_counts": {

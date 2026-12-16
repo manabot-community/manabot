@@ -351,6 +351,10 @@ export interface PlayerState {
   enduring_story?: boolean;
   /** Speed (CR 702.179); absent means no speed. */
   speed?: number;
+  /** Venture marker as [dungeon ordinal, room index] (CR 309.7); absent means none. */
+  venture_marker?: [number, number];
+  /** Bit per dungeon ordinal this player has completed (CR 309.7). */
+  completed_dungeons?: number;
   counters?: Record<string, number>;
   combat_mana?: number;
   inspected?: CardState[];

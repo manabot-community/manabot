@@ -51,6 +51,12 @@ _SOURCE_CARD_TYPES = frozenset(
         "sorcery",
     )
 )
+# Ordinals of managym `DungeonId` (CR 309.2a).
+_DUNGEON_NAMES = (
+    "Lost Mine of Phandelver",
+    "Dungeon of the Mad Mage",
+    "Tomb of Annihilation",
+)
 _PHASES = ("beginning", "first main", "combat", "second main", "ending")
 _STEPS = (
     "untap",
@@ -1277,6 +1283,19 @@ class _Renderer:
                 lines.append("Has an enduring story for the rest of the game.")
             if player.speed:
                 lines.append(f"Has speed {player.speed}.")
+            if player.venture_marker is not None:
+                dungeon, room = player.venture_marker
+                lines.append(
+                    f"Venture marker is in room {room} of "
+                    f"{_DUNGEON_NAMES[dungeon]}."
+                )
+            if player.completed_dungeons:
+                names = ", ".join(
+                    name
+                    for bit, name in enumerate(_DUNGEON_NAMES)
+                    if player.completed_dungeons >> bit & 1
+                )
+                lines.append(f"Has completed {names}.")
             if player.keeps_red_mana:
                 lines.append("Keeps unspent red mana until end of turn.")
             if damage := player.noncombat_damage_taken_last_turn:

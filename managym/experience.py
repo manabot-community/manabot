@@ -705,6 +705,10 @@ class LegacyPlayerView(ProtocolModel):
     )
     enduring_story: bool = Field(default=False, exclude_if=lambda value: not value)
     speed: UInt8 = Field(default=0, exclude_if=lambda value: not value)
+    venture_marker: tuple[UInt8, UInt8] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    completed_dungeons: UInt8 = Field(default=0, exclude_if=lambda value: not value)
     combat_mana: Int32 | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
@@ -774,6 +778,10 @@ class LegacyPlayerView(ProtocolModel):
     )
     enduring_story: bool = Field(default=False, exclude_if=lambda value: not value)
     speed: UInt8 = Field(default=0, exclude_if=lambda value: not value)
+    venture_marker: tuple[UInt8, UInt8] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    completed_dungeons: UInt8 = Field(default=0, exclude_if=lambda value: not value)
     effects: list[ContinuousEffectView] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )
