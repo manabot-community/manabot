@@ -209,12 +209,11 @@ fn krark_clan_ironworks_sacrifices_in_a_chosen_order_during_one_payment() {
         assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
     }
     assert_eq!(s.game().state.players[0].mana_pool.total(), 7);
-    assert!(
-        s.action_space()
-            .actions
-            .iter()
-            .any(|a| matches!(a, Action::PayCost { .. }))
-    );
+    assert!(s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::PayCost { .. })));
     crate::support::play::choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     // Four triggers total: one Myr Retriever plus three Scrap Trawler (one per
     // departed artifact). Opal's mana value 0 leaves its Trawler trigger without
@@ -255,9 +254,91 @@ fn krark_clan_ironworks_sacrifices_in_a_chosen_order_during_one_payment() {
     expected.sort_by_key(|v| format!("{v:?}"));
     assert_eq!(prompts, expected);
     let targeted = prompts.len();
-    assert!(targeted >= 3, "each live trigger chose a target: {targeted}");
+    assert!(
+        targeted >= 3,
+        "each live trigger chose a target: {targeted}"
+    );
     assert!(s.game().state.stack_objects.is_empty());
     assert_eq!(zone_of(&s, sphere), Some(ZoneType::Battlefield));
+}
+
+/// Contrast to Scenario 1: sacrificed in separate payments (separate priority
+/// actions), each departure's triggers are put on the stack before the next
+/// sacrifice (CR 603.3), so Myr Retriever cannot target the still-present
+/// Scrap Trawler, and a sacrificed artifact is gone from the next choice
+/// (CR 701.21a).
+#[test]
+fn krark_clan_ironworks_sacrifices_across_separate_priority_see_the_graveyard_so_far() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand, put_onto_battlefield},
+        inspect::{card_of, now, offered_targets, permanent_named, zone_of},
+        play::{activate, cast_card, choose, choose_mode, select_card},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{game_object::Target, zone::ZoneType},
+    };
+
+    let mut s = five_color_unfunded_setup(&[
+        "Krark-Clan Ironworks",
+        "Scrap Trawler",
+        "Myr Retriever",
+        "Chromatic Sphere",
+        "Sol Ring",
+    ]);
+    for name in ["Krark-Clan Ironworks", "Scrap Trawler", "Myr Retriever"] {
+        put_onto_battlefield(&mut s, 0, name);
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let kci = permanent_named(&s, "Krark-Clan Ironworks");
+    let [retriever, trawler] =
+        ["Myr Retriever", "Scrap Trawler"].map(|name| card_of(&s, permanent_named(&s, name)));
+
+    // First payment: Retriever departs; no artifact card is in the graveyard,
+    // and the still-present Trawler is not a legal target.
+    let sphere = move_to_hand(&mut s, "Chromatic Sphere");
+    cast_card(&mut s, sphere);
+    activate(&mut s, kci, 0);
+    select_card(&mut s, retriever);
+    choose_mode(&mut s, 0);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    for _ in 0..8 {
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            panic!("Retriever must have no target: {:?}", offered_targets(&s));
+        }
+        if s.game().state.stack_objects.is_empty() {
+            break;
+        }
+        if s.action_space().kind == ActionSpaceKind::OrderTriggers {
+            s.step_action(0);
+            continue;
+        }
+        s.pass_priority();
+    }
+    assert_eq!(zone_of(&s, retriever), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, trawler), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, sphere), Some(ZoneType::Battlefield));
+
+    // Second payment: Trawler departs and now sees Retriever (MV 2) in the
+    // graveyard; Retriever cannot be sacrificed again.
+    let ring = move_to_hand(&mut s, "Sol Ring");
+    cast_card(&mut s, ring);
+    activate(&mut s, kci, 0);
+    assert!(
+        !s.action_space().actions.iter().any(|a| matches!(
+            a, Action::SelectCard { object, .. } if *object == now(&s, retriever)
+        )),
+        "a sacrificed artifact is not offered again"
+    );
+    select_card(&mut s, trawler);
+    choose_mode(&mut s, 0);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert_eq!(
+        offered_targets(&s),
+        vec![Target::GraveyardCard(now(&s, retriever))]
+    );
 }
 
 /// Scenario 2: Chromatic Sphere's ability uses the stack (CR 605.1a), so the
@@ -350,7 +431,11 @@ fn krark_clan_ironworks_loop_returns_the_engine_for_a_card_each_iteration() {
             select_card(&mut s, object);
             choose_mode(&mut s, 0);
         }
-        assert_eq!(pool(&s), 7, "iteration {iteration}: Opal and three sacrifices");
+        assert_eq!(
+            pool(&s),
+            7,
+            "iteration {iteration}: Opal and three sacrifices"
+        );
         // With Ironworks gone nothing is left to activate, so the engine asks
         // which unit of mana pays `{1}` instead of offering PayCost.
         if s.action_space().kind == ActionSpaceKind::PayOrNot {
@@ -358,7 +443,11 @@ fn krark_clan_ironworks_loop_returns_the_engine_for_a_card_each_iteration() {
         }
         assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
         choose_mode(&mut s, 0);
-        assert_eq!(pool(&s), 6, "iteration {iteration}: Sphere's {{1}} was spent");
+        assert_eq!(
+            pool(&s),
+            6,
+            "iteration {iteration}: Sphere's {{1}} was spent"
+        );
 
         let mut chosen = Vec::new();
         for _ in 0..60 {
@@ -380,7 +469,11 @@ fn krark_clan_ironworks_loop_returns_the_engine_for_a_card_each_iteration() {
         }
         assert!(s.game().state.stack_objects.is_empty());
         assert_eq!(pool(&s), 7, "iteration {iteration}: Sphere's mana arrived");
-        assert_eq!(library_size(&s), library - 1, "iteration {iteration}: one draw");
+        assert_eq!(
+            library_size(&s),
+            library - 1,
+            "iteration {iteration}: one draw"
+        );
         for (name, _) in ENGINE {
             in_hand(&s, name);
         }
@@ -404,7 +497,12 @@ fn krark_clan_ironworks_loop_returns_the_engine_for_a_card_each_iteration() {
         sphere_object = fresh;
         assert_eq!(zone_of(&s, fresh), Some(ZoneType::Battlefield));
     }
-    for name in ["Scrap Trawler", "Mox Opal", "Krark-Clan Ironworks", "Myr Retriever"] {
+    for name in [
+        "Scrap Trawler",
+        "Mox Opal",
+        "Krark-Clan Ironworks",
+        "Myr Retriever",
+    ] {
         permanent_named(&s, name);
     }
 }
