@@ -4491,6 +4491,10 @@ impl Game {
             }
             Effect::Discard { who, count } => {
                 frame.this_way.clear();
+                // Drawn cards stay bound only until the discard; a stale
+                // binding would make identical hand cards distinguishable.
+                frame.moved.clear();
+                frame.moved_from = Default::default();
                 let count = self.effect_value(count, frame);
                 if count <= 0 {
                     return None;
