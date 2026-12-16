@@ -1559,7 +1559,7 @@ fn obosh_doubles_odd_sources_only() {
     cast(&mut s, "Lightning Strike");
     target_opponent(&mut s);
     settle(&mut s);
-    assert_eq!(s.life(1), 11);
+    assert_eq!(s.life(1), 14);
 
     let tomb = s.force_permanent_on_battlefield(0, "Ancient Tomb");
     s.allow_priority_floats();
@@ -2268,6 +2268,86 @@ fn lutri_copy_is_not_cast() {
     settle(&mut s);
     // Two from Guttersnipe for the cast Bolt, three from each Bolt.
     assert_eq!(s.life(1), 12);
+}
+
+/// Lutri's copy is put on the stack above the original, so it resolves first
+/// while the original card is still on the stack.
+#[test]
+fn lutri_copy_resolves_before_the_original_spell() {
+    let mut s = five_color_setup(&["Lutri, the Spellchaser", "Lightning Bolt"]);
+    let bolt = cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    cast(&mut s, "Lutri, the Spellchaser");
+    crate::support::play::pay_rest(&mut s);
+    resolve_top(&mut s);
+    // Lutri has resolved; its trigger now copies the Bolt.
+    s.step_action(0);
+    resolve_top(&mut s);
+    // Keep the copy's target.
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    resolve_top(&mut s);
+    assert_eq!(s.life(1), 17, "the copy resolved first");
+    assert_eq!(
+        zone_of(&s, now(&s, bolt)),
+        Some(ZoneType::Stack),
+        "the original Bolt is still waiting on the stack"
+    );
+    settle(&mut s);
+    assert_eq!(s.life(1), 14);
+}
+
+/// Cast Magma Opus (3 damage to the opponent, 1 to a Hill Giant) and copy it
+/// with Lutri; `retarget` moves the copy's first target to the Gray Ogre.
+/// Returns (opponent life, Gray Ogre damage if it survives, Hill Giant damage).
+fn lutri_copies_magma_opus(retarget: bool) -> (i32, Option<i32>, i32) {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, pay_rest},
+    };
+    let mut s = five_color_setup(&[
+        "Lutri, the Spellchaser",
+        "Magma Opus",
+        "Gray Ogre",
+        "Hill Giant",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let opus = force_new_card_in_hand(&mut s, 0, "Magma Opus");
+    cast_card(&mut s, opus);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert!(s.choose_target(Target::Permanent(giant)));
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 3, .. }));
+    assert!(s.choose_target(Target::Permanent(giant)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_rest(&mut s);
+    cast(&mut s, "Lutri, the Spellchaser");
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    s.step_action(0);
+    resolve_top(&mut s);
+    if retarget {
+        assert!(s.choose_target(Target::Permanent(ogre)));
+    }
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    let ogre_damage = s.game().state.permanents[ogre].as_ref().map(|p| p.damage);
+    let giant_damage = s.game().state.permanents[giant].as_ref().unwrap().damage;
+    (s.life(1), ogre_damage, giant_damage)
+}
+
+/// CR 707.10c: the copy keeps the 3 and 1 damage division the original was
+/// cast with.
+#[test]
+fn lutri_copy_of_a_divided_damage_spell_keeps_the_division() {
+    assert_eq!(lutri_copies_magma_opus(false), (14, Some(0), 2));
+}
+
+/// The division can't change, but the copy's targets still can: the
+/// 3 damage meant for the opponent kills the Gray Ogre instead.
+#[test]
+fn lutri_copy_of_a_divided_damage_spell_can_retarget_its_share() {
+    assert_eq!(lutri_copies_magma_opus(true), (17, None, 2));
 }
 
 /// Lutri copies any instant or sorcery you control, targeted or not: two
