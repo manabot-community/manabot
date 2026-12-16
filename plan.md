@@ -69,11 +69,7 @@ Pass 1 complete in `38df5e0008` — native roster posterior, public sizes, two-t
 
 Pass 2 complete in `9d7cc42cbf` — hybrid critic supervision, frozen trunk, sharper targets and cross-fitted gating. 19 focused CPU tests passed plus Ruff. Reuse `partition_search_targets(targets, learning)`, `_distillation_rows` and `_chunk_loss` for pass 3 and apply gating once. Just 1 of 204 roots passed on the tiny seeded fixture, so plant scores for nonempty buffer tests. Unsearched anchor quota still uses all completed search roots.
 
-### Pass 3 — Aux distillation on the existing cadence, docs & `$0` verification
-1. `search_target.py`: `SearchTargetBuffer` (bounded FIFO of retained `SearchTarget`s, `max_age_updates` eviction, uniform sampling; no lock, no anchors) and `accumulate_search_aux_loss`, which builds the mirror target from the **current detached policy** (`π_now · exp(Q/β)` on the scored actions, or the argmax), applies `frozen_trunk`, checks finiteness, scales by `aux_weight * chunk_share`, and calls `learner.accumulate(..., first=False)`.
-2. `search_exit.py`: `AuxDistillation(weight, capacity, max_age_updates)`; `SearchExit.aux_distillation` requires `hybrid_rl_steps > 0`.
-3. `damped_policy.py` + `self_play.py`: wire as in the surfaces table.
-4. Docs + tests (buffer capacity/FIFO/staleness; joint gradient equals `∇(L_RL + w·L_ExIt)`; aux rows whose scored actions tie produce zero policy gradient; periodic training end to end; resume neither crashes nor shifts the generation schedule) and the full local checklist, running `etude check` on all four frozen experiment files.
+Pass 3 complete in `45982dbf99` and `33f9bf7453` — bounded auxiliary replay, joint gradients, numerical rejection, cadence and cold resume. 95 focused CPU checks plus 2 gradient rejection cases passed (peak RSS 1.11 GiB), Ruff clean and offline Etude checks passed on all four frozen files. Defaults are 0.05 weight, 4096 roots and 32 updates. Only RL advances learner transitions in auxiliary mode. Search remains periodic and synchronous, with no measured throughput claim.
 
 ## Review targets
 
@@ -99,7 +95,3 @@ Added by the plan-stage concept review; each is a checkable behavior for the bui
 ## Docs written
 
 - `docs/training-loop.md` (`## Search Expert Iteration (ExIt)` updated in place ahead of implementation).
-
-### Open questions surfaced while writing docs
-
-1. **`AuxDistillation` defaults and per-minibatch sample size:** `AuxDistillation(weight, capacity, max_age_updates)` fixes `capacity=4096` and has no separate batch-size field. Confirm default values for `weight` and `max_age_updates`, and whether each RL minibatch draws `min(minibatch_rows, len(buffer))` roots uniformly without replacement (or another draw rule).

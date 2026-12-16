@@ -32,3 +32,9 @@ Revised by the plan-stage concept review (2026-12-15); see `.lf/scratch/concept-
 - Keep the unsearched anchor quota proportional to all completed search roots. Gated rows already count toward those roots. Report unsearched anchors separately as before, and count only retained roots for retained throughput.
 - Split argmax ties in proportion to the scored prior, the pure mirror limit. Equal Qs then preserve the prior. Apply the selected shaping to both halves and the pooled label.
 - Pass SearchTargetLearning to partition_search_targets so the gain threshold and shaping settings always travel together.
+
+## Pass 3 implementation
+
+- Use auxiliary weight 0.05, capacity 4096 and maximum age 32 updates. Sample up to the trained RL row count without replacement per logical minibatch. These are starting values, not measured optima.
+- Auxiliary search collects teacher data only. Leave the damped learner transition clock and warmup to RL, count replay exposures separately and retain the existing update cadence. Resume cold with the saved RNG.
+- A PolicyRow references the whole wave. Copy only its native table segments into replay, so sparse overrides do not pin unrelated games.
