@@ -184,7 +184,11 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             "Each {} you control has ‘{{T}}: Add one mana of any color’",
             predicate_description(predicate, "permanent")
         ),
-        StaticAbility::HasActivatedAbilitiesOf { source, predicate } => {
+        StaticAbility::HasActivatedAbilitiesOf {
+            source,
+            predicate,
+            scope,
+        } => {
             let cards = predicate_description(predicate, "cards");
             let source = match source {
                 InheritedAbilitySource::ExiledWithSource => "exiled with it",
@@ -194,7 +198,8 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
                 }
                 InheritedAbilitySource::Graveyard(Actor::AnyPlayer) => "in all graveyards",
             };
-            format!("This has all activated abilities of all {cards} {source}")
+            let subject = capitalized(scope_subject(scope).0);
+            format!("{subject} has all activated abilities of all {cards} {source}")
         }
         StaticAbility::BlockRestriction(restriction) => modification_sentence(
             TriggerText::symbolic("permanent"),

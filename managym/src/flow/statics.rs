@@ -853,6 +853,14 @@ impl LayerBoard {
                 .play_rules
                 .iter()
                 .any(|rules| rules.has_activation_price_modifiers())
+            || (0..2).any(|seat| self.spends_any_color_to_activate(seat))
+    }
+
+    /// CR 106.1b: a static lets this player spend any color on activations.
+    fn spends_any_color_to_activate(&self, seat: usize) -> bool {
+        self.player_modifications[seat]
+            .iter()
+            .any(|rule| matches!(rule.modification, Modification::SpendAnyColorToActivate(_)))
     }
 
     /// Conditional activation rules can read state outside the layer plan.
@@ -865,7 +873,9 @@ impl LayerBoard {
 
     #[inline]
     fn needs_finalization_for(&self, player: PlayerId) -> bool {
-        self.dynamic_activations || self.play_rules[player.0].has_activation_price_modifiers()
+        self.dynamic_activations
+            || self.play_rules[player.0].has_activation_price_modifiers()
+            || self.spends_any_color_to_activate(player.0)
     }
 }
 
@@ -1854,9 +1864,7 @@ impl Game {
             return view;
         };
         let board = self.layer_board();
-        if !board.play_rules[permanent.controller.0].has_activation_price_modifiers()
-            && !view.has_dynamic_activations()
-        {
+        if !board.needs_finalization_for(permanent.controller) && !view.has_dynamic_activations() {
             return view;
         }
 

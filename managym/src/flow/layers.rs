@@ -5245,8 +5245,12 @@ fn build_source_plan(
                 Modification::GrantActivated(Box::new(tap_for_mana(Effect::any_color_mana()))),
             );
         }
-        StaticAbility::HasActivatedAbilitiesOf { source, predicate } => {
-            plan.scope = StaticScope::This;
+        StaticAbility::HasActivatedAbilitiesOf {
+            source,
+            predicate,
+            scope,
+        } => {
+            plan.scope = scope.clone();
             plan.parts.push((
                 Layer::Ability,
                 Operation::InheritedActivated {

@@ -759,7 +759,26 @@ impl Game {
         let own = self
             .own_activation_reductions(player, object, ability)
             .map(|(cost, floor)| ActivationPrice::Reduce(cost, floor));
-        apply_activation_prices(cost, power_up.into_iter().chain(own).chain(battlefield))
+        let cost =
+            apply_activation_prices(cost, power_up.into_iter().chain(own).chain(battlefield));
+        // CR 601.2h: spending permissions apply to the settled total.
+        let any_color = board.player_modifications[player.0].iter().any(|rule| {
+            let Modification::SpendAnyColorToActivate(sources) = &rule.modification else {
+                return false;
+            };
+            rule.applies(self) && {
+                let asker =
+                    self.object_predicate_source(Asker::Source(rule.source), sources, |id| {
+                        Some(board.view(id))
+                    });
+                matches_view(self, id, sources, board.view(id), asker)
+            }
+        });
+        if any_color {
+            cost.spent_as(ManaSpending::AnyColor)
+        } else {
+            cost
+        }
     }
 
     pub(crate) fn activation_priced_by_targets(

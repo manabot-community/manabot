@@ -5643,6 +5643,10 @@ fn modification_sentence(
             "{subject} may spend mana as though it were mana of any color to cast {}{until}",
             predicate_description(spells, "spells")
         ),
+        Modification::SpendAnyColorToActivate(sources) => format!(
+            "{subject} may spend mana as though it were mana of any color to activate abilities of {}{until}",
+            predicate_description(sources, "permanents")
+        ),
         Modification::SpendAnyManaToCast(spells) => format!(
             "{subject} may spend mana as though it were mana of any type to cast {}{until}",
             predicate_description(spells, "spells")

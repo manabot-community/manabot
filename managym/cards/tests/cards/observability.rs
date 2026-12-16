@@ -385,6 +385,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (true, Modification::PayLifeForMana(Color::Black)),
         (true, Modification::SpendAnyManaToCast(Box::default())),
         (true, Modification::SpendAnyColorToCast(Box::default())),
+        (true, Modification::SpendAnyColorToActivate(Box::default())),
         (true, Modification::CantLoseAndOpponentsCantWin),
         (true, Modification::DamageLifeFloor),
         (true, Modification::CantActivatePowerUp),
@@ -2839,10 +2840,12 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::HasActivatedAbilitiesOf {
             source: InheritedAbilitySource::ExiledWithSource,
             predicate: creature(),
+            scope: StaticScope::This,
         },
         StaticAbility::HasActivatedAbilitiesOf {
             source: InheritedAbilitySource::Graveyard(Actor::You),
             predicate: CardPredicate::subtype("Elf"),
+            scope: StaticScope::This,
         },
         StaticAbility::BlockRestriction(BlockRestriction::CantBlock(creature())),
         StaticAbility::BlockRestriction(BlockRestriction::CantBeBlockedBy(creature())),

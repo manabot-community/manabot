@@ -826,6 +826,10 @@ impl StaticScope {
         }
     }
 
+    pub fn is_this(&self) -> bool {
+        matches!(self, Self::This)
+    }
+
     pub fn all(predicate: CardPredicate) -> Self {
         Self::matching(Whose::ANY, predicate, false)
     }
@@ -3963,6 +3967,11 @@ pub enum StaticAbility {
     HasActivatedAbilitiesOf {
         source: InheritedAbilitySource,
         predicate: CardPredicate,
+        /// The permanents that acquire the abilities (Agatha's Soul
+        /// Cauldron: "creatures you control with +1/+1 counters on them").
+        #[author(default = StaticScope::This)]
+        #[serde(skip_serializing_if = "StaticScope::is_this")]
+        scope: StaticScope,
     },
     /// A blocking restriction on this creature (CR 509.1b).
     BlockRestriction(BlockRestriction),
