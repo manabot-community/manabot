@@ -3556,6 +3556,33 @@ impl PaymentModel<'_> {
         }
     }
 
+    // CR 601.2g–h, 602.2b. For a lone mana spend, an inert source
+    // can matter only if a mana ability can choose it as a cost.
+    // Keep the ordered sources shared and the full spending purpose
+    // in the cache key. Verification always applies the reservation.
+    fn can_ignore_reservation(&self, query: &PaymentQuery<'_>, obligations: &[Obligation]) -> bool {
+        let [Some(SourceReservation::Owed { permanent, .. }), None] = query.reservations else {
+            return false;
+        };
+        let [Obligation::Pay {
+            taps: Taps::None, ..
+        }] = obligations
+        else {
+            return false;
+        };
+        self.coupled.is_none()
+            && query.pin.is_none()
+            && query.counted.is_none()
+            && self.sources.iter().all(|source| {
+                (source.permanent != permanent
+                    || source.fixed.is_none() && source.abilities.is_empty())
+                    && source
+                        .abilities
+                        .iter()
+                        .all(|ability| ability.chosen.is_none())
+            })
+    }
+
     fn exact_payable(
         &self,
         query: &PaymentQuery<'_>,
@@ -3563,10 +3590,19 @@ impl PaymentModel<'_> {
         activated: Option<(PinnedActivation, &ManaSource, &ManaActivation)>,
         verify: bool,
     ) -> bool {
-        let mut model = self.clone();
-        for reservation in query.reservations.into_iter().flatten() {
-            model.reserve(reservation);
-        }
+        let reserved_model = || {
+            let mut model = self.clone();
+            for reservation in query.reservations.into_iter().flatten() {
+                model.reserve(reservation);
+            }
+            model
+        };
+        let share = !verify && self.can_ignore_reservation(query, obligations);
+        let mut model = if share {
+            self.clone()
+        } else {
+            reserved_model()
+        };
         if let Some((pin, source, ability)) = activated {
             if let Some(coupled) = &model.coupled {
                 return coupled.payable_after(
@@ -3678,6 +3714,13 @@ impl PaymentModel<'_> {
             let path = model.cached_search(query.pool.clone(), obligations.to_vec(), query.policy);
             #[cfg(feature = "benchmark")]
             crate::benchmark_payments::end_plan(&path);
+            #[cfg(debug_assertions)]
+            if share {
+                debug_assert_eq!(
+                    path,
+                    reserved_model().search(query.pool.clone(), obligations.to_vec(), query.policy)
+                );
+            }
             path.is_some()
         };
         let Some(counted) = query.counted else {
