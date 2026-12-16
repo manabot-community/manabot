@@ -2358,6 +2358,32 @@ fn torch_the_tower_replacement_expires_at_cleanup() {
     assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Graveyard));
 }
 
+/// Torch the Tower exiles only creatures it damaged this way: damage that
+/// Anti-Venom prevents leaves it a plain creature that dies to the graveyard.
+#[test]
+fn torch_the_tower_does_not_exile_a_target_whose_damage_was_prevented() {
+    let mut s = five_color_unfunded_setup(&[
+        "Torch the Tower",
+        "Anti-Venom, Horrifying Healer",
+        "Bilbo's Deadly Slice",
+    ]);
+    let venom = s.force_permanent_on_battlefield(1, "Anti-Venom, Horrifying Healer");
+    let venom_card = card_of(&s, venom);
+    let torch = force_new_card_in_hand(&mut s, 0, "Torch the Tower");
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, torch);
+    assert!(s.choose_target(Target::Permanent(venom)));
+    settle(&mut s);
+    assert_eq!(s.game().state.permanents[venom].as_ref().unwrap().damage, 0);
+    let slice = force_new_card_in_hand(&mut s, 0, "Bilbo's Deadly Slice");
+    s.set_player_mana_pool(0, "3BBRRWU");
+    cast_card(&mut s, slice);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(venom)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, venom_card), Some(ZoneType::Graveyard));
+}
+
 /// CR 400.7: a creature Torch the Tower damaged and that was then bounced is a
 /// new object; its later death this turn is not replaced by exile.
 #[test]
