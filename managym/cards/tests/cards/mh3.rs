@@ -716,7 +716,7 @@ fn marionette_apprentice_fabricate_resolves_after_entry_and_uses_its_controller(
         assert_eq!(s.game().state.stack_objects.len(), 1);
         if depart {
             let object = card_of(&s, apprentice);
-            move_card(&mut s, object, ZoneType::Graveyard);
+            crate::support::game::move_card(&mut s, object, managym::state::zone::ZoneType::Graveyard);
         }
         if prohibit {
             until_end_of_turn(
@@ -760,7 +760,7 @@ fn marionette_apprentice_counts_artifact_creatures_once_and_other_artifacts_too(
     ] {
         let permanent = s.force_permanent_on_battlefield(seat, name);
         let object = card_of(&s, permanent);
-        move_card(&mut s, object, ZoneType::Graveyard);
+        crate::support::game::move_card(&mut s, object, managym::state::zone::ZoneType::Graveyard);
         stack_departures(&mut s);
         settle(&mut s);
         s.assert_life(1, expected_life);
@@ -2389,6 +2389,61 @@ mod nadu_winged_wisdom {
         assert_eq!(s.game().state.stack_objects.len(), 5, "3 spells, 2 triggers");
         settle(&mut s);
         assert_eq!(forests(&s), before + 2);
+    }
+
+    /// Ruling 2024-06-07: a Nadu that leaves and returns grants a new
+    /// ability, so each creature's quota starts over.
+    #[test]
+    fn a_returning_nadu_grants_a_fresh_ability() {
+        let (mut s, nadu, ogre) = board();
+        pin_library_top(&mut s, 0, &["Forest", "Forest", "Forest", "Forest", "Forest"]);
+        let before = forests(&s);
+        for _ in 0..3 {
+            target_with_growth(&mut s, ogre);
+            settle(&mut s);
+        }
+        assert_eq!(forests(&s), before + 2);
+        flicker_permanent(&mut s, nadu); // Nadu's own quota: 1 trigger
+        settle(&mut s);
+        assert_eq!(forests(&s), before + 3);
+        let ogre = permanent_named(&s, "Gray Ogre");
+        for _ in 0..3 {
+            target_with_growth(&mut s, ogre);
+            settle(&mut s);
+        }
+        assert_eq!(forests(&s), before + 5, "the new Nadu's ability triggers twice more");
+    }
+
+    /// Ruling 2024-06-07: a creature that gains the ability after becoming
+    /// the target does not trigger it.
+    #[test]
+    fn nadu_entering_after_the_target_was_chosen_does_not_trigger() {
+        let mut s = five_color_setup_counts(&[
+            ("Nadu, Winged Wisdom", 4),
+            ("Giant Growth", 8),
+            ("Gray Ogre", 4),
+        ]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        pin_library_top(&mut s, 0, &["Forest"]);
+        let before = forests(&s);
+        target_with_growth(&mut s, ogre);
+        crate::support::game::put_onto_battlefield(&mut s, 0, "Nadu, Winged Wisdom");
+        settle(&mut s);
+        assert_eq!(forests(&s), before);
+    }
+
+    /// Ruling 2024-06-07: triggers already on the stack resolve as normal
+    /// after Nadu leaves.
+    #[test]
+    fn triggers_resolve_after_nadu_leaves() {
+        let (mut s, nadu, ogre) = board();
+        pin_library_top(&mut s, 0, &["Forest"]);
+        let before = forests(&s);
+        target_with_growth(&mut s, ogre);
+        let object = crate::support::inspect::card_of(&s, nadu);
+        crate::support::game::move_card(&mut s, object, managym::state::zone::ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(forests(&s), before + 1);
     }
 
     /// CR 400.7: a flickered creature is a new object with a new quota.
