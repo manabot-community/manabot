@@ -677,6 +677,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, DamageTransform;
         Double,
         Triple,
+        AtLeast(Box::new(EffectValue::Fixed(1))),
         Add(Box::new(EffectValue::Fixed(1))),
         Prevent(1),
         PreventAll,
