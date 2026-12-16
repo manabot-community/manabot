@@ -1984,6 +1984,30 @@ fn six_grants_retrace_to_permanent_cards_only_during_your_turn() {
     ));
 }
 
+/// Six: "Whenever Six attacks, mill three cards. You may put a land card from
+/// among them into your hand."
+#[test]
+fn six_attack_mills_three_and_may_take_a_land_among_them() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, pin_top},
+        inspect::zone_of,
+        play::{attack_with, pass_until, select_card, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+    let mut s = five_color_setup(&["Six", "Gray Ogre", "Forest", "Lightning Bolt"]);
+    let six = s.force_permanent_on_battlefield(0, "Six");
+    clear_summoning_sickness(&mut s, six);
+    let top = pin_top(&mut s, &["Gray Ogre", "Forest", "Lightning Bolt"]);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, six);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, top[1]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, top[2]), Some(ZoneType::Graveyard));
+}
+
 /// A retrace spell that is countered goes back to the graveyard and may be
 /// cast again by discarding another land.
 #[test]
