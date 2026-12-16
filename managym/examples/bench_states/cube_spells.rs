@@ -40,7 +40,7 @@ pub(super) const STATES: &[State] = &[
     ),
     State::new(
         "pest-deaths",
-        "Pyroclasm kills 2N Pests, with superlinear mass death cost",
+        "Pyroclasm kills 2N Pests with individual life gain triggers",
     ),
     State::new(
         "six-retrace",
