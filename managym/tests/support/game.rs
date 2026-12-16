@@ -100,8 +100,12 @@ impl Scenario {
     ) -> Self {
         let p0 = PlayerConfig::new("p0", player0_deck);
         let p1 = PlayerConfig::new("p1", player1_deck);
-        Scenario {
-            game: Game::new(vec![p0, p1], seed, false),
+        Self::opening_with_players([p0, p1], seed)
+    }
+
+    pub fn opening_with_players(players: [PlayerConfig; 2], seed: u64) -> Self {
+        Self {
+            game: Game::new(Vec::from(players), seed, false),
         }
     }
 
@@ -114,16 +118,13 @@ impl Scenario {
         player1_sideboard: BTreeMap<String, usize>,
         seed: u64,
     ) -> Self {
-        Self {
-            game: Game::new(
-                vec![
-                    PlayerConfig::new("p0", player0_deck).with_sideboard(player0_sideboard),
-                    PlayerConfig::new("p1", player1_deck).with_sideboard(player1_sideboard),
-                ],
-                seed,
-                false,
-            ),
-        }
+        Self::opening_with_players(
+            [
+                PlayerConfig::new("p0", player0_deck).with_sideboard(player0_sideboard),
+                PlayerConfig::new("p1", player1_deck).with_sideboard(player1_sideboard),
+            ],
+            seed,
+        )
     }
 
     pub fn with_sideboards(

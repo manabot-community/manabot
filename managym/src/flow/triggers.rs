@@ -2859,7 +2859,8 @@ impl Game {
         let permanent = self.lookup_current_permanent(source.object).ok();
         let emblem = permanent.is_none()
             && source.lki.is_none()
-            && self.state.zones.zone_of(source.object) == Some(ZoneType::Command);
+            && self.state.zones.zone_of(source.object) == Some(ZoneType::Command)
+            && self.state[source.object].kind() == crate::state::game_object::ObjectKind::Emblem;
         if permanent.is_none() && !emblem {
             return;
         }

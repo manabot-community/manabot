@@ -273,7 +273,7 @@ the learning catalog (`src/cards/tokens.rs`, `managym.catalog_tokens`)
 derives printed policy tokens from it. `managym.runtime_tokens` adds symbols
 that appear during play. See [program-token vocabulary](../docs/engine.md#program-token-vocabulary).
 `src/cards/pool.rs` marks non-fixture `DefinitionKind::Card` rows eligible for
-deck entry. `src/world.rs` filters the pool by set. Known rules bugs are
+deck entry, excluding `Conspiracy` cards (CR 315.1, 315.3). `src/world.rs` filters the pool by set. Known rules bugs are
 tracked as Tasks without revoking playability. Keep
 decklist data separate from card behavior; see
 [the content contract](../content/semantic/README.md).

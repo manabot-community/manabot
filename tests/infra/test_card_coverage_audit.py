@@ -885,7 +885,7 @@ def test_refresh_printings_joins_oracle_ids_reprints_and_uncollated_boosters(
 
     monkeypatch.setattr(limited_sheets, "SHEETS", sheets)
     definitions = [
-        {"key": key, "scryfall_id": row["id"], "eligibility": "eligible"}
+        {"key": key, "scryfall_id": row["id"], "kind": "card", "fixture": False}
         for key, row in zip(
             ("fin.hero", "bro.artificer", "brr.artifact"), cards, strict=True
         )
@@ -916,7 +916,9 @@ def test_refresh_printings_joins_oracle_ids_reprints_and_uncollated_boosters(
         {
             "key": "bro.ancestor",
             "scryfall_id": ancestor["id"],
-            "eligibility": "eligible",
+            "kind": "card",
+            "fixture": False,
+            "eligibility": "unsupported",
         }
     )
     before = (out / "bro.tsv").read_text()
