@@ -7801,6 +7801,11 @@ impl Game {
         };
         let pool = self.pooled_mana(player);
         let resources = model.resources();
+        let funded = selected.is_none()
+            && model
+                .coupled
+                .as_ref()
+                .is_some_and(|payment| payment.choice_funds_payment(&pool, &obligations));
         // Share only feasibility within this menu. A submitted object always
         // gets its own pinned search, even if another choice was equivalent.
         let mut classes =
@@ -7820,6 +7825,10 @@ impl Game {
                         ..PaymentQuery::new(&pool, &obligations)
                     })
                 };
+                if funded {
+                    debug_assert!(probe());
+                    return true;
+                }
                 let Some(classes) = &mut classes else {
                     return probe();
                 };

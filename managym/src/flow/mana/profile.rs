@@ -25,7 +25,7 @@ pub(in crate::flow) struct BoardArithmeticProfile {
     untracked_abilities: bool,
     damage_replacements: bool,
     life_replacements: bool,
-    counter_or_zone_replacements: bool,
+    pub(super) counter_or_zone_replacements: bool,
     /// A functioning printed skip replacement may exist (CR 614.10). Not a
     /// payment fact: this walk already sees every printed replacement, so step
     /// transitions need no battlefield scan of their own.
