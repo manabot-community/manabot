@@ -266,7 +266,7 @@ def test_probe_times_the_cheapest_near_best_qualifier_at_the_incumbent_beta(
 
 
 def test_probe_pairs_by_game_and_counts_gate_skips_as_zero_gain() -> None:
-    incumbent = search_exit.SearchTeacher(rollouts=4)
+    incumbent = search_exit.SearchTeacher(rollouts=4, turn_horizon=None)
     finalist = search_exit.SearchTeacher(
         worlds=2, turn_horizon=1, gate="no_mana_payment"
     )
@@ -379,6 +379,7 @@ def test_etude_declares_paired_deals_on_the_matched_saves() -> None:
             "params": {
                 "beta": 0.02,
                 "depth": 12,
+                "turns": 2,
                 "gate": "all",
                 "rollout_mana_payment": "manual",
             },

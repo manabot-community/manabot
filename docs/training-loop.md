@@ -663,20 +663,20 @@ cross-fitting. Live games use closed decklists with `mana_payment=("manual", "ma
 rollouts default to `rollout_mana_payment="auto"` (override to `"manual"` or
 `None` to keep manual payment in rollouts).
 
-Closed-deck determinization never reads the opponent's true hidden decklist:
+The teacher samples hidden worlds from the chooser's evidence.
 
-- On a training deck roster (`deck_source` set), native determinization reads
-  only the viewer's own roster entry and the viewer's `known_decklist`
-  (publicly revealed opponent cards). It computes the Bayes posterior over the
-  vector environment's `RootRoster` using the roster's exact conditional
-  opponent prior (`distinct` pairs, groups, `group_weights`, `same_group_prob`)
-  and the hypergeometric draw likelihood
-  `Σ log C(d_c, k_c) − log C(N, K)` (normalizing for unequal deck sizes,
-  treating revealed cards as random draws).
+- On a training deck roster (`deck_source` set), native determinization uses
+  the viewer's own roster entry and `known_decklist`. It excludes decks with
+  incompatible main-deck or sideboard sizes. The opponent prior follows the
+  vector environment's `RootRoster` pairing rules (`distinct` pairs, groups,
+  `group_weights`, `same_group_prob`). The posterior treats revealed cards as
+  random draws without replacement, applying the log likelihood
+  `Σ log C(d_c, k_c) − log C(N, K)` separately to each section.
 - Each world draws an opponent deck from that posterior and deals the hidden
   opponent hand and library via `hypothesize_decklist`, grouping duplicate deck
   draws, dropping infeasible hypotheses, and retrying exhausted deals up to
-  four times.
+  four times. Detached hypotheses replace the opponent name because training
+  rosters can use the submitted deck hash as the name.
 - On a fixed match without a roster (`deck_source=None`), the matchup is public,
   so the posterior is a point mass on the configured opponent deck while hands
   and library order remain hidden.

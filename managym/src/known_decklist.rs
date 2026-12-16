@@ -684,6 +684,9 @@ impl Game {
 
     fn scrub_hypothesis(&mut self, known: &KnownDecklist, fingerprint: Option<&str>, seed: u64) {
         self.hypothesized_for = HypothesisSeat::from_player(known.viewer);
+        // Training rosters name seats by submitted deck hash. That label would
+        // identify the original deck in snapshots and terminal winner info.
+        self.state.players[known.opponent.0].name = "opponent".into();
         self.decision_memory[known.opponent.0] = Default::default();
         *self.payment_cache.get_mut() = Default::default();
         self.semantic_object_candidates

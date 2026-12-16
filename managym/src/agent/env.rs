@@ -264,7 +264,7 @@ pub(crate) struct GameRecording {
     exposure: Option<String>,
 }
 
-#[cfg(feature = "python")]
+#[cfg(any(feature = "python", test))]
 #[doc(hidden)]
 pub struct ClosedDeckWorlds {
     pub viewer: usize,
@@ -1434,47 +1434,6 @@ impl Env {
         branch.reset_seed = seed;
         branch.seed = seed;
         Ok(branch)
-    }
-
-    #[cfg(feature = "python")]
-    pub(super) fn sample_closed_deck_worlds(
-        &self,
-        deck: &Deck,
-        hypothesis_seed: u64,
-        world_seeds: &[u64],
-    ) -> Option<ClosedDeckWorlds> {
-        let game = self.game.as_ref()?;
-        if game.is_game_over() {
-            return None;
-        }
-        // Reading offers for search must not issue object candidate addresses
-        // on the live game. Only the detached worlds need semantic frames.
-        let live = game.decision_projection(game.action_space()?).ok()?;
-        let viewer = usize::from(live.actor);
-        let hidden = self
-            .hypothesize_decklist(&self.known_decklist(viewer).ok()?, deck, hypothesis_seed)
-            .ok()?;
-        let frame = hidden.semantic_decision_frame().ok()?;
-        if frame.actor != live.actor || frame.offers != live.offers {
-            return None;
-        }
-        let viewer_hash = hidden.semantic_viewer_state_hash(viewer).ok()?;
-        let mut worlds = Vec::with_capacity(world_seeds.len());
-        for &seed in world_seeds {
-            let mut world = hidden.fork().ok()?;
-            world.determinize_checked(viewer, seed).ok()?;
-            if world.semantic_viewer_state_hash(viewer).ok()? != viewer_hash
-                || world.semantic_decision_frame().ok()?.offers != frame.offers
-            {
-                return None;
-            }
-            worlds.push(Arc::new(world.snapshot().ok()?));
-        }
-        Some(ClosedDeckWorlds {
-            viewer,
-            offer_count: frame.offers.len(),
-            snapshots: worlds,
-        })
     }
 
     /// Direct sampled-hand materialization; never enumerates possible worlds.

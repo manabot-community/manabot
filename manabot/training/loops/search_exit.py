@@ -1,7 +1,7 @@
 """Train on closed-deck Expert Iteration targets, optionally interleaved with RL.
 
-Only the teacher receives the opponent's submitted deck. The student and the
-rollout policy both see ordinary acting-viewer observations.
+The teacher samples hidden worlds from the match distribution conditioned on
+the chooser's evidence. Rollouts use ordinary acting-viewer observations.
 """
 
 from collections.abc import Callable, Sequence
@@ -88,8 +88,8 @@ class SearchTeacher(SearchBudget, BaseModel):
 
     rollouts: int | None = Field(default=None, ge=1, strict=True)
     worlds: int | None = Field(default=2, ge=1, strict=True)
-    depth: int = Field(default=2, ge=1)
-    turn_horizon: int | None = Field(default=None, ge=1)
+    depth: int = Field(default=96, ge=1)
+    turn_horizon: int | None = Field(default=2, ge=1)
     gate: str = "all"
     prior_floor: float = Field(default=0.01, ge=0, le=1)
     alpha: float = Field(default=0.02, ge=0)
@@ -182,6 +182,7 @@ class SearchCollection:
     root_prefix_overflows: int
     searched_prefix_overflows: int
     rollout_truncated_decisions: int
+    depth_capped_fraction: float
     root_position_sum: float
     game_errors: GameErrorState
     phases: dict[str, float]
@@ -442,18 +443,12 @@ def determinize_search_roots(
         return []
     roots = []
     with profiler.track("determinization"):
-        actors = vector.current_agent_indices()
         requests = []
         for decision in selected:
-            slot = decision.slot
-            viewer = actors[slot]
-            if viewer not in (0, 1):
-                raise managym.AgentError(f"selected slot {slot} has no current actor")
             world_rng = np.random.default_rng(decision.seed ^ _WORLD_SEED_SALT)
             requests.append(
                 (
-                    slot,
-                    traces[slot].setup[1 - viewer].deck,
+                    decision.slot,
                     decision.seed,
                     world_rng.integers(
                         0, 2**63, size=world_count(len(decision.actions))
@@ -482,6 +477,11 @@ def determinize_search_roots(
     return roots
 
 
+def _turn_limit(decision: SelectedRoot, horizon: int) -> int:
+    assert decision.bucket is not None
+    return decision.bucket.turn_number + horizon
+
+
 def score_search_roots(
     base: SelfPlay,
     teacher: SearchTeacher,
@@ -498,11 +498,7 @@ def score_search_roots(
         return []
     limits = None
     if teacher.turn_horizon is not None:
-        limits = []
-        for item in roots:
-            bucket = item.decision.bucket
-            assert bucket is not None
-            limits.append(bucket.turn_number + teacher.turn_horizon)
+        limits = [_turn_limit(item.decision, teacher.turn_horizon) for item in roots]
 
     # Keep each root's worlds together for split-half targets. The locked
     # teacher fits a single root under this budget at the recipe's action cap.
@@ -627,6 +623,7 @@ def collect_search_targets(
     anchors: list[AnchorTarget] = []
     games = decisions = contested = searched = fallbacks = 0
     gate_skipped = root_overflows = searched_overflows = rollout_overflows = 0
+    depth_capped = rollouts = 0
     root_position_sum = 0.0
 
     with profiler.track("collection"):
@@ -716,6 +713,13 @@ def collect_search_targets(
                         )
                         searched_overflows += decision.prefix_overflow
                         rollout_overflows += result.truncated_decisions
+                        rollouts += result.values.size
+                        capped = ~result.terminal
+                        if teacher.turn_horizon is not None:
+                            capped &= result.leaf_turns < _turn_limit(
+                                decision, teacher.turn_horizon
+                            )
+                        depth_capped += int(np.count_nonzero(capped))
 
                 with profiler.track("live_step"):
                     actors = vector.current_agent_indices()
@@ -818,6 +822,7 @@ def collect_search_targets(
         root_overflows,
         searched_overflows,
         rollout_overflows,
+        depth_capped / rollouts if rollouts else 0.0,
         root_position_sum,
         errors,
         profiler.flame_seconds(),
@@ -921,6 +926,7 @@ def search_exit_step(
             "exit/root_prefix_overflows": collection.root_prefix_overflows,
             "exit/searched_prefix_overflows": collection.searched_prefix_overflows,
             "exit/rollout_truncated_decisions": collection.rollout_truncated_decisions,
+            "exit/depth_capped_fraction": collection.depth_capped_fraction,
             "exit/games": collection.games,
         }
     )

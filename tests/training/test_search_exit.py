@@ -2,6 +2,8 @@
 
 from contextlib import closing, nullcontext
 from copy import deepcopy
+from dataclasses import replace
+from functools import partial
 from itertools import islice
 from math import ceil
 from pathlib import Path
@@ -15,7 +17,7 @@ import torch
 
 from manabot.backends.torch.arrays import on_device
 from manabot.backends.torch.checkpoint import load_policy
-from manabot.backends.torch.policy import Policy
+from manabot.backends.torch.policy import Policy, fixed_inference
 from manabot.backends.torch.rl import NumericalError
 from manabot.env.decision_settings import DecisionSettings
 from manabot.env.match import Match
@@ -63,6 +65,7 @@ from manabot.training.updates.search_target import (
     search_target_quality,
     update_search_target_iteration,
 )
+from manabot.verify.text_observation import keep_opening_hands
 import managym
 from managym.decision import DecisionFrame
 from managym.search import Root, physical_search_worlds
@@ -180,9 +183,82 @@ def test_mana_payment_is_gated_before_world_sampling() -> None:
     )
     assert len(drawn.root.worlds) == 3
     tracked.decision_observations.assert_called_once_with([True, True])
-    [(slot, _, _, _)] = tracked._sample_closed_deck_worlds.call_args.args[0]
+    [(slot, _, _)] = tracked._sample_closed_deck_worlds.call_args.args[0]
     assert slot == 1
     tracked.snapshot_slots.assert_not_called()
+
+
+def test_default_teacher_sees_the_reply_without_seeing_the_hidden_deck() -> None:
+    teacher = exit_loop.SearchTeacher()
+    assert teacher.turn_horizon == 2 and teacher.depth == 96
+    ex = settings().model_copy(update={"teacher": teacher})
+    roster = [
+        managym.Deck({land: 40}).player() for land in ("Forest", "Mountain", "Swamp")
+    ]
+    vector = managym.VectorEnv(2, threads=2)
+    vector.set_step_outcomes(step_buffers(2))
+    vector.set_training_decks(roster, distinct=True)
+    # Seed 3 deals Forest to seat zero. Hold that draw and the shuffle fixed
+    # while substituting the other possible opponent in the second slot.
+    vector.reset_each_into_buffers(
+        [managym.GameSetup(roster[:2], decklists="closed")] * 2, seeds=[3, 3]
+    )
+    assert vector.current_player_configs()[0][0].deck == roster[0].deck
+    games = []
+    for opponent in roster[1:]:
+        game = managym.Env(seed=3)
+        opening, _ = game.reset(
+            managym.GameSetup([roster[0], opponent], decklists="closed")
+        )
+        keep_opening_hands(game, opening)
+        games.append(game)
+    left, right = games
+    assert left.hand_snapshot(1).cards != right.hand_snapshot(1).cards
+    assert left.semantic_observation_json(0) == right.semantic_observation_json(0)
+    vector.load_slots_into_buffers(
+        [managym.SlotLoad.snapshot(i, game.snapshot()) for i, game in enumerate(games)]
+    )
+    profiler = Profiler()
+    with device_settings(ex.self_play):
+        learner, _ = create(ex.self_play, seed=17)
+        space = learner.agent.observation_space
+        with closing(
+            fixed_inference(learner.agent, learner.device, learner.precision)
+        ) as inference:
+            evaluate = partial(
+                exit_loop.evaluate_search_batch, learner, inference, profiler
+            )
+            selected = exit_loop.select_search_roots(
+                ex,
+                vector,
+                [True, True],
+                space,
+                evaluate,
+                np.random.default_rng(17),
+                profiler,
+            )
+            first, second = selected.roots
+            assert first.bucket is not None and first.bucket.turn_number == 1
+            roots = exit_loop.determinize_search_roots(
+                vector,
+                [],
+                [first, replace(second, seed=first.seed)],
+                teacher.world_count,
+                profiler,
+                lambda: None,
+            )
+            a, b = roots
+            assert [w.state_digest for w in a.root.worlds] == [
+                w.state_digest for w in b.root.worlds
+            ]
+            scores = exit_loop.score_search_roots(
+                ex.self_play, teacher, roots, evaluate, space, profiler, lambda: None
+            )
+    np.testing.assert_array_equal(scores[0].values, scores[1].values)
+    for score in scores:
+        assert not score.terminal.any()
+        assert (score.leaf_turns == 3).all()
+        assert (score.commands < teacher.depth).all()
 
 
 def test_native_sampling_matches_python_on_overflow_and_fallback() -> None:
@@ -207,23 +283,23 @@ def test_native_sampling_matches_python_on_overflow_and_fallback() -> None:
     space = PolicySpace(DecisionSettings(max_actions=2, action_overflow="first-legal"))
     vector = managym.VectorEnv(6, threads=2)
     vector.set_step_outcomes(step_buffers(6))
-    vector.reset_all_into_buffers(setup)
+    # Slot 4's configured fixed matchup cannot explain the loaded snapshot.
+    setups = [setup] * 6
+    setups[4] = managym.GameSetup(
+        [managym.PlayerConfig(name, {"Forest": 40}) for name in ("a", "b")],
+        decklists="closed",
+    )
+    vector.reset_each_into_buffers(setups)
     vector.load_slots_into_buffers(
         [
             managym.SlotLoad.snapshot(slot, root)
-            for slot, root in ((5, rich), (1, opening))
+            for slot, root in ((5, rich), (4, opening), (1, opening))
         ]
     )
     digests = vector.state_digests()
     assert engine.action_count() > 2
     batch = space.read(vector, [True] * 6, "first-legal")
     assert batch.action_counts[5] == 2
-    traces = [exit_loop.GameTrace(setup, 42) for _ in range(6)]
-    impossible = managym.GameSetup(
-        [managym.PlayerConfig(name, {"Forest": 1}) for name in ("a", "b")],
-        decklists="closed",
-    )
-    traces[4] = exit_loop.GameTrace(impossible, 42)
     selected = [
         exit_loop.SelectedRoot(
             slot,
@@ -239,7 +315,7 @@ def test_native_sampling_matches_python_on_overflow_and_fallback() -> None:
     ]
 
     drawn = exit_loop.determinize_search_roots(
-        vector, traces, selected, lambda count: 3, Profiler(), lambda: None
+        vector, [], selected, lambda count: 3, Profiler(), lambda: None
     )
     assert [sample.decision.slot for sample in drawn] == [5, 1]
     for sample, snapshot in zip(drawn, (rich, opening), strict=True):
@@ -267,9 +343,9 @@ def test_native_sampling_matches_python_on_overflow_and_fallback() -> None:
         ]
     assert vector.state_digests() == digests
     with pytest.raises(managym.AgentError, match="invalid or duplicate slot"):
-        vector._sample_closed_deck_worlds([(6, setup[0].deck, 0, [1, 2])])
+        vector._sample_closed_deck_worlds([(6, 0, [1, 2])])
     with pytest.raises(managym.AgentError, match="reset"):
-        managym.VectorEnv(1)._sample_closed_deck_worlds([(0, setup[0].deck, 0, [1, 2])])
+        managym.VectorEnv(1)._sample_closed_deck_worlds([(0, 0, [1, 2])])
 
 
 def test_search_forward_validates_unclipped_scores_in_one_readback(
@@ -357,6 +433,7 @@ def test_zero_label_generation_finishes_without_adam_or_ema(
     )
     assert errors.completed == row["exit/games"] == ex.search_streams
     assert row["exit/roots"] == row["exit/searched"] == 0
+    assert row["exit/depth_capped_fraction"] == 0
     assert not any(key.startswith(("labels/", "exit/loss")) for key in row)
 
 
@@ -470,6 +547,7 @@ def test_real_closed_deck_rollouts_learn_and_reopen(
         )
         assert max(calls) == 2
         assert collection.fallbacks == 1
+        assert 0 < collection.depth_capped_fraction <= 1
         assert attempted == collection.searched + 1
         assert collection.games == 2
         assert collection.game_errors.completed == 2

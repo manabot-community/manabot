@@ -29,7 +29,7 @@ use crate::{
         convert::{info_dict_to_pydict, require_numpy_array},
         snapshot_bindings::{PyGameSnapshot, PyRestoreOptions, PySnapshotMetadata},
     },
-    state::{deck::Deck, player::PlayerConfig},
+    state::player::PlayerConfig,
 };
 
 type PyResetResult = (PyObservation, PyObject);
@@ -381,7 +381,7 @@ impl PyVectorEnv {
     fn _sample_closed_deck_worlds(
         &mut self,
         py: Python<'_>,
-        requests: Vec<(usize, Deck, u64, Vec<u64>)>,
+        requests: Vec<(usize, u64, Vec<u64>)>,
     ) -> PyResult<Vec<Option<PyClosedDeckWorlds>>> {
         let rows = py
             .allow_threads(|| self.inner.sample_closed_deck_worlds(&requests))

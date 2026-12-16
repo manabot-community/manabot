@@ -3,6 +3,8 @@
 use crate::state::player::{ManaFloats, ManaPayment};
 use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
+#[cfg(any(feature = "python", test))]
+mod closed_deck;
 mod slots;
 #[cfg(feature = "python")]
 pub use slots::SlotLoadError;
@@ -113,6 +115,34 @@ impl RootRoster {
         let first = rng.gen_range(0..self.players.len());
         let second = rng.gen_range(0..self.players.len() - 1);
         (first, second + usize::from(second >= first))
+    }
+
+    // All pair laws are exchangeable. Conditioning on either seat gives
+    // the same mixture of an independent draw and a within-group draw.
+    #[cfg(any(feature = "python", test))]
+    fn opponent_prior(&self, own: usize) -> Vec<f64> {
+        let n = self.players.len();
+        if self.groups.is_empty() {
+            let mut prior = vec![1.0 / (n - usize::from(self.distinct)) as f64; n];
+            if self.distinct {
+                prior[own] = 0.0;
+            }
+            return prior;
+        }
+        let mut prior = vec![0.0; n];
+        for (i, group) in self.groups.iter().enumerate() {
+            let weight = self
+                .group_weights
+                .get(i)
+                .copied()
+                .unwrap_or(1.0 / self.groups.len() as f64);
+            let mut mass = weight * (1.0 - self.same_group_prob);
+            if group.contains(&own) {
+                mass += self.same_group_prob;
+            }
+            prior[group.clone()].fill(mass / group.len() as f64);
+        }
+        prior
     }
 
     fn draw_group(&self, rng: &mut ChaCha8Rng) -> usize {
