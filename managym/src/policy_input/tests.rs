@@ -6751,6 +6751,14 @@ fn prosper_preserves_mastery_copy_offers_in_both_policy_layouts() {
         |a| matches!(a, Action::ChooseTarget { target, .. } if *target == Target::Player(PlayerId(1))),
     );
     check_offers(&game);
+    let origin = fact(TextTerm::CastFrom, program(&ZoneType::Exile).unwrap());
+    for card_frames in [false, true] {
+        let input = admitted_input(&game, card_frames);
+        assert!(input.nodes.iter().any(|node| {
+            matches!(&node.data, NodeData::Object(data) if data.stack_depth > 0 && data.is_copy == 1)
+                && node.programs.contains(&origin)
+        }));
+    }
 }
 
 fn check_public_grant(

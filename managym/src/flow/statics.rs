@@ -3209,7 +3209,7 @@ impl Game {
             Condition::CastFrom { zone, owner } => {
                 source.is_some_and(|object| match self.spell_on_stack(object) {
                     Some(spell) => {
-                        self.state[spell.object].is_card()
+                        self.spell_was_cast(spell)
                             && spell.controller == controller
                             && self.cast_from_matches(
                                 spell.object,

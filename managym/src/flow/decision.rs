@@ -2792,29 +2792,20 @@ impl Game {
                         // has already left the stack (CR 608.2n); the entry
                         // batch always moves a card still on it.
                         if self.state.zones.zone_of(object) == Some(ZoneType::Stack) {
-                            let (profile, cast_from, extra_entry_counters, sneak_defender, sneaked) = {
-                                let spell = self
-                                    .spell_on_stack(object)
-                                    .expect("resolving spell on stack");
-                                (
-                                    spell.profile,
-                                    self.state[object]
-                                        .is_card()
-                                        .then_some(spell.cast_from)
-                                        .flatten(),
-                                    spell.extra_entry_counters.clone(),
-                                    spell.sneak_defender,
-                                    spell.spent.was_cast_with(
-                                        crate::state::permission::PlayKeyword::Sneak,
-                                    ),
-                                )
-                            };
+                            let stack_spell = self
+                                .spell_on_stack(object)
+                                .expect("resolving spell on stack");
+                            let profile = stack_spell.profile;
+                            let cast_from = stack_spell.cast_from;
                             let (to, entry) = if self.state[object].types.is_permanent() {
+                                let sneaked = stack_spell
+                                    .spent
+                                    .was_cast_with(crate::state::permission::PlayKeyword::Sneak);
                                 let spell = SpellEntry {
                                     announced_costs: frame.announced_costs.clone(),
                                     x: frame.x.try_into().expect("spell X fits in cast units"),
-                                    payment: self.state[object]
-                                        .is_card()
+                                    payment: self
+                                        .spell_was_cast(stack_spell)
                                         .then(|| frame.spent.clone()),
                                     cast_from,
                                     cast_keyword: frame.spent.cast_keyword(),
@@ -2828,18 +2819,20 @@ impl Game {
                                         // the returned creature's defender if it is
                                         // still there to be attacked.
                                         tapped: sneaked,
-                                        attack_target: sneak_defender.filter(|&defender| {
-                                            self.state.combat.is_some()
-                                                && self.is_active_player(frame.controller)
-                                                && self
-                                                    .attack_targets(frame.controller)
-                                                    .any(|target| target == defender)
-                                        }),
+                                        attack_target: stack_spell.sneak_defender.filter(
+                                            |&defender| {
+                                                self.state.combat.is_some()
+                                                    && self.is_active_player(frame.controller)
+                                                    && self
+                                                        .attack_targets(frame.controller)
+                                                        .any(|target| target == defender)
+                                            },
+                                        ),
                                         face: EntryFace::played_as(profile, &self.state[object]),
                                         ..ZoneEntry::from_spell(
                                             frame.controller,
                                             spell,
-                                            extra_entry_counters.as_deref(),
+                                            stack_spell.extra_entry_counters.as_deref(),
                                         )
                                     },
                                 )

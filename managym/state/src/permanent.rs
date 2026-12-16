@@ -396,7 +396,7 @@ pub struct SpellEntry {
     pub x: u8,
     pub payment: Option<crate::payment::PaymentReceipt>,
     /// Where the spell was cast from, kept after it resolves (CR 400.7d).
-    /// `None` for a spell copy.
+    /// `None` for a stack copy or a cast from outside the game.
     pub cast_from: Option<crate::zone::ZoneType>,
     /// The keyword whose cost paid for the cast (CR 118.9). A spell copy was
     /// never cast and keeps no payment, but still copies this choice
