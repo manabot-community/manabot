@@ -819,6 +819,11 @@ fn temple_of_power_ignores_combat_damage() {
     attack_with(&mut s, attacker);
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     assert_eq!(s.life(1), 15, "combat damage is not floored or reduced");
+    let view = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+    assert_eq!(
+        view.agent.damage_dealt_this_turn,
+        [(true, Color::Red.bit(), 5)]
+    );
     assert!(!temple_can_transform(&mut s, ojer), "5 combat damage dealt");
 }
 
