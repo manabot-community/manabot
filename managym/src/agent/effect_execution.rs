@@ -322,6 +322,8 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "target eligibility",
     "this way",
     "token definition",
+    "added token definition",
+    "added tokens",
     "triggering player",
     "turn action",
     "zone move",

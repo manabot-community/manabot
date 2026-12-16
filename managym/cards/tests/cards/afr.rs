@@ -623,3 +623,217 @@ fn prosperous_innkeeper_makes_a_treasure_and_gains_life_for_other_creatures() {
     s.assert_life(0, 20);
     crate::support::cards::gains_life_when_another_creature_enters("Prosperous Innkeeper");
 }
+
+#[test]
+fn ranger_class_wolf_then_counters_on_attack_then_casts_creatures_from_the_top() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup, pin_top},
+        inspect::{card_of, counters},
+        play::{activate, attack_with},
+    };
+    let mut s = combat_priority_setup(&["Ranger Class", "Gray Ogre"]);
+    let class = s.force_permanent_on_battlefield(0, "Ranger Class");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let level = |s: &crate::support::game::Scenario| s.game().class_level(card_of(s, class));
+    s.set_player_mana_pool(0, "1G");
+    activate(&mut s, class, 0);
+    settle(&mut s);
+    assert_eq!(level(&s), 2);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(counters(&s, ogre), 1);
+    let top = pin_top(&mut s, &["Gray Ogre"])[0];
+    assert!(
+        !can_cast(&mut s, top),
+        "level 2 grants no top-of-library casting"
+    );
+}
+
+#[test]
+fn ranger_class_level_three_casts_creature_spells_from_the_top_and_keeps_wolf_and_attack_benefit() {
+    use crate::support::{game::pin_top, inspect::card_of, play::activate};
+    let mut s = five_color_setup(&["Ranger Class", "Gray Ogre"]);
+    enter_and_settle(&mut s, "Ranger Class");
+    let class = permanent_named(&s, "Ranger Class");
+    assert_eq!(s.battlefield_permanents_named(0, "Wolf Token").len(), 1);
+    let top = pin_top(&mut s, &["Gray Ogre"])[0];
+    s.set_player_mana_pool(0, "3R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&mut s, top), "level 1 cannot cast from the top");
+    for (index, mana) in [(0, "1G"), (1, "3G")] {
+        s.set_player_mana_pool(0, mana);
+        activate(&mut s, class, index);
+        settle(&mut s);
+    }
+    assert_eq!(s.game().class_level(card_of(&s, class)), 3);
+    s.set_player_mana_pool(0, "3R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        can_cast(&mut s, top),
+        "level 3 casts creature spells from the top"
+    );
+    let noncreature = pin_top(&mut s, &["Ranger Class"])[0];
+    assert!(!can_cast(&mut s, noncreature), "only creature spells");
+}
+
+#[test]
+fn ranger_class_level_two_triggers_once_per_combat_however_many_creatures_attack() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        inspect::counters,
+        play::{activate, attack_with_group},
+    };
+    let mut s = combat_priority_setup(&["Ranger Class", "Gray Ogre"]);
+    let class = s.force_permanent_on_battlefield(0, "Ranger Class");
+    let first = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let second = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    for ogre in [first, second] {
+        clear_summoning_sickness(&mut s, ogre);
+    }
+    s.set_player_mana_pool(0, "1G");
+    activate(&mut s, class, 0);
+    settle(&mut s);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[first, second]);
+    settle(&mut s);
+    assert_eq!(counters(&s, first) + counters(&s, second), 1);
+}
+
+/// Ranger Class rulings: the level 3 permission only adds a place to cast from.
+/// Timing and the full cost are unchanged (CR 601.2f, 117.1a), and the top card
+/// stays in the library until the cast is announced.
+#[test]
+fn ranger_class_level_three_top_cast_keeps_sorcery_timing_and_full_cost() {
+    use crate::support::{game::pin_top, inspect::card_of, play::activate};
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Ranger Class", "Gray Ogre"]);
+    enter_and_settle(&mut s, "Ranger Class");
+    let class = permanent_named(&s, "Ranger Class");
+    for (index, mana) in [(0, "1G"), (1, "3G")] {
+        s.set_player_mana_pool(0, mana);
+        activate(&mut s, class, index);
+        settle(&mut s);
+    }
+    assert_eq!(s.game().class_level(card_of(&s, class)), 3);
+    let top = pin_top(&mut s, &["Gray Ogre"])[0];
+    // Gray Ogre costs {2}{R}: two mana is not enough.
+    s.set_player_mana_pool(0, "1R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !can_cast(&mut s, top),
+        "the top card still costs its full mana cost"
+    );
+    s.set_player_mana_pool(0, "2R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&mut s, top));
+    // Outside a main phase the creature spell is not castable from the top.
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    let top = pin_top(&mut s, &["Gray Ogre"])[0];
+    s.set_player_mana_pool(0, "2R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&mut s, top), "no flash: still sorcery timing");
+}
+
+/// Ranger Class rulings: at level 3 the controller sees the top card, and a
+/// creature cast from there still pays its additional cost (CR 601.2b, 601.2f).
+#[test]
+fn ranger_class_level_three_shows_the_top_card_to_its_controller_and_pays_additional_costs() {
+    use crate::support::{
+        game::{move_to_hand, pin_library_top},
+        inspect::{card_of, now},
+        play::{activate, cast_card},
+    };
+    use managym::agent::observation::Observation;
+    use managym::state::game_object::PlayerId;
+    let mut s = five_color_setup(&["Ranger Class", "Lesser Masticore", "Gray Ogre"]);
+    enter_and_settle(&mut s, "Ranger Class");
+    let class = permanent_named(&s, "Ranger Class");
+    let [masticore] = pin_library_top(&mut s, 0, &["Lesser Masticore"])[..] else {
+        unreachable!()
+    };
+    assert!(
+        Observation::for_player(s.game(), PlayerId(0))
+            .agent
+            .known_library
+            .is_empty(),
+        "level 1 shows no top card"
+    );
+    for (index, mana) in [(0, "1G"), (1, "3G")] {
+        s.set_player_mana_pool(0, mana);
+        activate(&mut s, class, index);
+        settle(&mut s);
+    }
+    assert_eq!(s.game().class_level(card_of(&s, class)), 3);
+    let own = Observation::for_player(s.game(), PlayerId(0));
+    assert_eq!(
+        own.agent.known_library.keys().copied().collect::<Vec<_>>(),
+        [0]
+    );
+    assert!(Observation::for_player(s.game(), PlayerId(1))
+        .opponent
+        .known_library
+        .is_empty());
+    let ogre = move_to_hand(&mut s, "Gray Ogre");
+    s.set_player_mana_pool(0, "4");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, masticore);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Lesser Masticore").len(),
+        1
+    );
+    assert_eq!(
+        zone_of(&s, now(&s, ogre)),
+        Some(ZoneType::Graveyard),
+        "the discard additional cost was paid"
+    );
+}
+
+#[test]
+fn ranger_class_level_three_new_top_stays_hidden_until_the_cast_finishes() {
+    use crate::support::{
+        game::{move_to_hand, pin_library_top},
+        inspect::card_of,
+        play::{activate, cast_card},
+    };
+    use managym::agent::observation::Observation;
+    use managym::state::game_object::PlayerId;
+    let mut s = five_color_setup(&["Ranger Class", "Lesser Masticore", "Gray Ogre", "Bear Cub"]);
+    enter_and_settle(&mut s, "Ranger Class");
+    let class = permanent_named(&s, "Ranger Class");
+    let [masticore, _] = pin_library_top(&mut s, 0, &["Lesser Masticore", "Bear Cub"])[..] else {
+        unreachable!()
+    };
+    for (index, mana) in [(0, "1G"), (1, "3G")] {
+        s.set_player_mana_pool(0, mana);
+        activate(&mut s, class, index);
+        settle(&mut s);
+    }
+    assert_eq!(s.game().class_level(card_of(&s, class)), 3);
+    move_to_hand(&mut s, "Gray Ogre");
+    move_to_hand(&mut s, "Gray Ogre");
+    s.set_player_mana_pool(0, "4");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, masticore);
+    // The additional discard is still being chosen: the cast is unfinished
+    // and the Bears now on top must not be shown (Ranger Class ruling).
+    let own = Observation::for_player(s.game(), PlayerId(0));
+    assert!(
+        own.agent.known_library.is_empty(),
+        "new top card hidden mid-cast, saw {:?}",
+        own.agent.known_library
+    );
+    settle(&mut s);
+    assert_eq!(
+        Observation::for_player(s.game(), PlayerId(0))
+            .agent
+            .known_library
+            .keys()
+            .copied()
+            .collect::<Vec<_>>(),
+        [0],
+        "the new top is visible once the cast finishes"
+    );
+}

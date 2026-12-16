@@ -886,6 +886,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         SetChosenColor,
         AddChosenColor,
         AddChosenCreatureType,
+        SetBasicLandType("Swamp".into()),
+        SetChosenBasicLandType,
         GrantEmbalm,
         TriggersAdditionalTime,
         NoManaCost,
@@ -1007,6 +1009,14 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             optional: true,
         },
     );
+    register_rules(
+        out,
+        &ReplacementEffect::ReplaceTokenCreation {
+            predicate: creature(),
+            with: TokenReplacement::Each(vec!["token.clue".into(), "token.food".into()]),
+            optional: false,
+        },
+    );
 
     register_rules(out, &CastChoices::default());
     register_rules(
@@ -1035,6 +1045,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                     FlashSurcharge,
                     Replicate,
                     Entwine,
+                    Offspring,
                     Gift(crate::state::card::GiftKind::Card),
                 ]
                 .into_iter()

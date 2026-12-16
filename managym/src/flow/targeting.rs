@@ -163,6 +163,8 @@ struct TargetContext<'a> {
     kicked: bool,
     follows_departure: bool,
     producer: TargetProducer<'a>,
+    /// The trigger occurrence's remembered subjects (`OtherThanTargeted`).
+    remembered: &'a [crate::state::binding::ObjectBinding],
 }
 
 impl<'a> TargetContext<'a> {
@@ -176,6 +178,7 @@ impl<'a> TargetContext<'a> {
             kicked: cast.announced_costs.has_optional_additional_cost(),
             follows_departure: false,
             producer: TargetProducer::Spell { object, cast },
+            remembered: &[],
         }
     }
 
@@ -189,6 +192,7 @@ impl<'a> TargetContext<'a> {
             kicked: trigger.announced_costs.has_optional_additional_cost(),
             follows_departure: trigger.follows_departure,
             producer: TargetProducer::Trigger,
+            remembered: &trigger.remembered,
         }
     }
 
@@ -292,6 +296,7 @@ impl Game {
                 index,
                 ability,
             },
+            remembered: &[],
         }
     }
 
@@ -437,6 +442,13 @@ impl Game {
                 && clause.relation() == Some(TargetRelation::OtherThanHost));
         let mut eligible = raw(clause).filter(|&target| {
             if !host_funded(target) {
+                return false;
+            }
+            if clause.relation() == Some(TargetRelation::OtherThanTargeted)
+                && self
+                    .target_object(target)
+                    .is_some_and(|object| context.remembered.iter().any(|b| b.object == object))
+            {
                 return false;
             }
             can_add(target)
@@ -1177,7 +1189,7 @@ impl Game {
             TargetRelation::DistinctFromEarlier => {
                 others.all(|(other, chosen)| other >= clause || chosen != target)
             }
-            TargetRelation::OtherThanHost => true,
+            TargetRelation::OtherThanHost | TargetRelation::OtherThanTargeted => true,
             TargetRelation::AttachedToEarlier(host) => others
                 .filter(|(other, _)| *other == host)
                 .any(|(_, chosen)| self.target_attached_to(target, chosen)),
@@ -1254,7 +1266,8 @@ impl Game {
                             | TargetRelation::OwnedByEarlier(host)
                             | TargetRelation::OwnedByControllerOf(host),
                         ) => host == clause,
-                        Some(TargetRelation::OtherThanHost) | None => false,
+                        Some(TargetRelation::OtherThanHost | TargetRelation::OtherThanTargeted)
+                        | None => false,
                     }
             })
             .all(|(index, later)| {

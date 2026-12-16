@@ -36,6 +36,8 @@ pub(in crate::flow) enum BoardFeature {
     MayNotUntap = 512,
     SpellKeywordGrant = 1024,
     SearchControl = 2048,
+    IgnoreHexproof = 16384,
+    SuppressWardTriggers = 32768,
 }
 
 impl BoardFeature {
@@ -48,6 +50,8 @@ impl BoardFeature {
             Self::MayNotUntap => board.static_kinds.may_not_untap,
             Self::SpellKeywordGrant => board.static_kinds.spell_keyword_grant,
             Self::AttackTax => board.static_kinds.attack_tax,
+            Self::IgnoreHexproof => board.static_kinds.ignore_hexproof,
+            Self::SuppressWardTriggers => board.static_kinds.suppress_ward_triggers,
             Self::SuppressEnters => board.static_kinds.entry_trigger_suppression,
             Self::Restriction => board.restriction_bits != 0,
             Self::GlobalColors => board.global_added_colors != 0,
@@ -184,6 +188,12 @@ impl BoardFeatures {
             StaticAbility::TriggeredGrant(grant) => self.include_trigger(&grant.ability),
             StaticAbility::MayNotUntap => self.mechanics |= BoardFeature::MayNotUntap as u16,
             StaticAbility::AttackTax { .. } => self.mechanics |= BoardFeature::AttackTax as u16,
+            StaticAbility::IgnoreHexproof(_) => {
+                self.mechanics |= BoardFeature::IgnoreHexproof as u16
+            }
+            StaticAbility::SuppressWardTriggers(_) => {
+                self.mechanics |= BoardFeature::SuppressWardTriggers as u16
+            }
             StaticAbility::SuppressEntersTriggers(_) => {
                 self.mechanics |= BoardFeature::SuppressEnters as u16
             }

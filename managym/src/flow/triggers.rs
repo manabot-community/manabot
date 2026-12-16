@@ -1552,6 +1552,18 @@ impl Game {
                         if !accepts(leaf) || once && emitted {
                             return;
                         }
+                        if let GameEvent::PermanentTargeted {
+                            permanent,
+                            by_controller,
+                            ..
+                        } = event
+                        {
+                            if ability.is_ward()
+                                && self.ward_triggers_suppressed(*permanent, *by_controller)
+                            {
+                                return;
+                            }
+                        }
                         let context = self.trigger_context(
                             leaf,
                             rule.reads(ContextRead::TriggeringObject),
@@ -1657,6 +1669,18 @@ impl Game {
                         if self.permanent_matches_predicate(id, predicate, Asker::Source(source.object)))
                     })
                 })
+    }
+
+    /// CR 702.21a, 603.2: a `SuppressWardTriggers` static of the targeting
+    /// player keeps the targeted permanent's ward from triggering.
+    fn ward_triggers_suppressed(&self, id: PermanentId, by_controller: PlayerId) -> bool {
+        self.may_have_board_feature(BoardFeature::SuppressWardTriggers)
+            && self.with_layer_board(|board| {
+                self.has_functioning_static_on_board(board, Some(by_controller), |holder, ability| {
+                    matches!(ability, StaticAbility::SuppressWardTriggers(predicate)
+                        if self.permanent_matches_predicate_on_board(id, predicate, Asker::Source(holder.object), board))
+                })
+            })
     }
 
     fn check_triggers_for_event(
@@ -2378,44 +2402,32 @@ impl Game {
                     .collect()
             }
             TriggerMember::Cards(cards) => cards.clone(),
-            // CR 120.3: the permanent a damage trigger's event damaged.
-            TriggerMember::Event
-                if matches!(
-                    event,
-                    GameEvent::DamageDealt {
-                        target: DamageTarget::Permanent(_),
-                        ..
-                    }
-                ) =>
-            {
-                let GameEvent::DamageDealt {
+            TriggerMember::Event => match event {
+                GameEvent::DamageDealt {
                     target: DamageTarget::Permanent(id),
                     ..
-                } = event
-                else {
-                    return Vec::new();
-                };
-                self.permanent_object(*id)
+                } => self
+                    .permanent_object(*id)
                     .or_else(|| self.departed_permanent_lki(*id).map(|lki| lki.object))
                     .into_iter()
-                    .collect()
-            }
-            // CR 603.2, 707.10d: remember the cast occurrence, even if the
-            // live spell is later redirected.
-            TriggerMember::Event => {
-                let GameEvent::SpellCast { targets, .. } = event else {
-                    return Vec::new();
-                };
-                let mut objects = Vec::new();
-                for target in targets {
-                    if let Some(object) = self.target_object(*target) {
-                        if !objects.contains(&object) {
-                            objects.push(object);
+                    .collect(),
+                GameEvent::PermanentTargeted { permanent, .. } => {
+                    self.permanent_object(*permanent).into_iter().collect()
+                }
+                // CR 603.2, 707.10d: remember the cast occurrence even if redirected.
+                GameEvent::SpellCast { targets, .. } => {
+                    let mut objects = Vec::new();
+                    for target in targets {
+                        if let Some(object) = self.target_object(*target) {
+                            if !objects.contains(&object) {
+                                objects.push(object);
+                            }
                         }
                     }
+                    objects
                 }
-                objects
-            }
+                _ => return Vec::new(),
+            },
             _ => return Vec::new(),
         };
         objects
@@ -3020,6 +3032,10 @@ impl Game {
             spell.or(context),
         );
         pending.departed = trigger.departed.clone();
+        if let (Some(transforms), Some(lki)) = (trigger.source_transforms, &mut pending.source_lki)
+        {
+            Arc::make_mut(lki).transforms = transforms;
+        }
         pending.player = player;
         pending.remembered = trigger.remembered.clone();
         pending.x = trigger.x;
@@ -4533,8 +4549,12 @@ impl Game {
             ) => {
                 let threshold = i32::from(*chapter);
                 self.state.permanent_of(source_object) == Some(*permanent)
-                    && total - count < threshold
-                    && threshold <= *total
+                    && if self.read_ahead_entry_turn(*permanent) {
+                        // CR 702.155a
+                        threshold == *total && *count > 0
+                    } else {
+                        total - count < threshold && threshold <= *total
+                    }
             }
             (
                 TriggerCondition::Trains { subject },
@@ -5348,3 +5368,16 @@ mod target_authority_tests;
 #[cfg(test)]
 #[path = "trigger_filter_tests.rs"]
 mod trigger_filter_tests;
+
+impl Game {
+    /// CR 702.155a: a Saga with read ahead that entered this turn.
+    fn read_ahead_entry_turn(&self, permanent: PermanentId) -> bool {
+        self.state.permanents[permanent]
+            .as_ref()
+            .is_some_and(|saga| saga.entered_this_turn(self.state.turn.turn_number))
+            && self
+                .characteristics(permanent)
+                .keywords
+                .has(crate::state::card::Keyword::ReadAhead)
+    }
+}

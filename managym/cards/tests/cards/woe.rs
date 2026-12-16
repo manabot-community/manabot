@@ -2121,3 +2121,106 @@ fn restless_bivouac_attack_trigger_fires_when_another_effect_animates_it() {
     }
     assert_eq!(counters(&s, land), 2, "the attack trigger added a counter");
 }
+
+#[test]
+fn regal_bunnicorn_counts_nonland_permanents_you_control() {
+    let mut s = five_color_unfunded_setup(&["Regal Bunnicorn", "Gray Ogre", "Savannah Lions"]);
+    let bunny = s.force_permanent_on_battlefield(0, "Regal Bunnicorn");
+    assert_eq!(s.game().characteristics(bunny).pt(), (1, 1), "itself only");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Savannah Lions");
+    assert_eq!(s.game().characteristics(bunny).pt(), (2, 2));
+}
+
+/// Ruling: the characteristic-defining ability functions in all zones (CR 604.3).
+#[test]
+fn regal_bunnicorn_power_toughness_is_defined_in_hand() {
+    let mut s = five_color_unfunded_setup(&["Regal Bunnicorn", "Gray Ogre"]);
+    let in_hand = force_new_card_in_hand(&mut s, 0, "Regal Bunnicorn");
+    assert_eq!(s.game().object_pt(in_hand), (0, 0), "no nonland permanents");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert_eq!(s.game().object_pt(in_hand), (1, 1));
+}
+
+#[test]
+fn tough_cookie_makes_food_and_animates_only_noncreature_artifacts_keeping_subtypes() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::permanent_named,
+        play::{enter_and_settle, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Tough Cookie", "Gray Ogre"]);
+    enter_and_settle(&mut s, "Tough Cookie");
+    let cookie = permanent_named(&s, "Tough Cookie");
+    let food = permanent_named(&s, "Food Token");
+    assert!(!s.game().characteristics(food).types.is_creature());
+    activate(&mut s, cookie, 0);
+    assert!(s.choose_target(Target::Permanent(food)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let c = s.game().characteristics(food);
+    assert!(c.types.is_creature() && c.types.is_artifact());
+    assert_eq!(c.pt(), (4, 4));
+    assert!(
+        s.game().characteristics(food).has_subtype("Food"),
+        "keeps Food"
+    );
+}
+
+/// Heartflame Duelist ruling: a fight spell instructs creatures to deal the
+/// damage, so the spell itself gains no life from the Duelist's lifelink.
+#[test]
+fn heartflame_duelist_grants_no_life_from_a_fight_spell() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::permanent,
+        play::{cast, choose_mode, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Bushwhack", "Gray Ogre", "Hill Giant", "Heartflame Duelist"]);
+    s.force_permanent_on_battlefield(0, "Heartflame Duelist");
+    let ally = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let enemy = s.force_permanent_on_battlefield(1, "Hill Giant");
+    cast(&mut s, "Bushwhack");
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::Permanent(ally)));
+    assert!(s.choose_target(Target::Permanent(enemy)));
+    settle(&mut s);
+    assert_eq!(permanent(&s, enemy).damage, 2, "the fight happened");
+    s.assert_life(0, 20);
+    s.assert_life(1, 20);
+}
+
+#[test]
+fn heartflame_duelist_gives_instants_and_sorceries_lifelink_and_slash_hits_any_target() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast_profile, settle},
+    };
+    use managym::state::card::SpellProfile;
+    let mut s = five_color_setup(&["Heartflame Duelist", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Heartflame Duelist");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    s.assert_life(1, 17);
+    s.assert_life(0, 23);
+    // Heartflame Slash is an Instant spell, but only a Duelist on the battlefield grants lifelink.
+    for (duelist_in_play, life) in [(false, 20), (true, 23)] {
+        let mut s = five_color_setup(&["Heartflame Duelist"]);
+        if duelist_in_play {
+            s.force_permanent_on_battlefield(0, "Heartflame Duelist");
+        }
+        let duelist = force_new_card_in_hand(&mut s, 0, "Heartflame Duelist");
+        cast_profile(&mut s, duelist, SpellProfile::Adventure);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        s.assert_life(1, 17);
+        s.assert_life(0, life);
+        assert_eq!(
+            crate::support::inspect::zone_of(&s, now(&s, duelist)),
+            Some(ZoneType::Exile)
+        );
+    }
+}
