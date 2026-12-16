@@ -732,3 +732,88 @@ fn restless_reef_animates_into_a_deathtouch_shark_and_mills_four() {
     settle(&mut s);
     assert_eq!(library(&s, 1).len(), before - 4);
 }
+
+/// Pit of Offerings enters tapped and exiles up to three target cards from
+/// any graveyards (never a fourth); `{T}` then adds one color of the cards
+/// it exiled (CR 607.2a), and nothing for colorless cards.
+#[test]
+fn pit_of_offerings_exiles_up_to_three_and_adds_their_colors() {
+    use crate::support::{
+        game::{clear_hand, enters_battlefield_with_triggers, five_color_unfunded_setup},
+        inspect::zone_of,
+        play::{activate, choose_mode, offers_ability, pass_until},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s =
+        five_color_unfunded_setup(&["Pit of Offerings", "Gray Ogre", "Serra Angel", "Plains"]);
+    s.allow_priority_floats();
+    clear_hand(&mut s, 0);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let angel = plant_in_graveyard(&mut s, 1, "Serra Angel");
+    let plains = plant_in_graveyard(&mut s, 0, "Plains");
+    let spare = plant_in_graveyard(&mut s, 1, "Plains");
+    let pit = enters_battlefield_with_triggers(&mut s, 0, "Pit of Offerings");
+    assert!(tapped(&s, pit));
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    for card in [ogre, angel, plains] {
+        assert!(s.choose_target(Target::GraveyardCard(card)));
+    }
+    assert_ne!(
+        s.action_space().kind,
+        ActionSpaceKind::ChooseTarget,
+        "a fourth target is never offered"
+    );
+    settle(&mut s);
+    for card in [ogre, angel, plains] {
+        assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
+    }
+    assert_eq!(zone_of(&s, spare), Some(ZoneType::Graveyard));
+    s.game_mut().state.permanents[pit].as_mut().unwrap().tapped = false;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(offers_ability(&mut s, pit, 0));
+    activate(&mut s, pit, 0);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    assert_eq!(s.action_space().actions.len(), 2, "exactly red and white");
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    let pool = s.game().state.players[0].mana_pool.mana().clone();
+    assert!(
+        pool == managym::state::mana::Mana::parse("R")
+            || pool == managym::state::mana::Mana::parse("W"),
+        "one mana of an exiled card's color, got {pool:?}"
+    );
+}
+
+/// Exiling only a colorless card leaves the color ability with nothing to
+/// add: it never adds `{C}`.
+#[test]
+fn pit_of_offerings_with_only_colorless_exiled_adds_no_colored_mana() {
+    use crate::support::{
+        game::{clear_hand, enters_battlefield_with_triggers, five_color_unfunded_setup},
+        inspect::zone_of,
+        play::{activate, offers_ability, pass_until},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_unfunded_setup(&["Pit of Offerings", "Plains"]);
+    s.allow_priority_floats();
+    clear_hand(&mut s, 0);
+    let plains = plant_in_graveyard(&mut s, 0, "Plains");
+    let pit = enters_battlefield_with_triggers(&mut s, 0, "Pit of Offerings");
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::GraveyardCard(plains)));
+    settle(&mut s);
+    s.game_mut().state.permanents[pit].as_mut().unwrap().tapped = false;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(zone_of(&s, now(&s, plains)), Some(ZoneType::Exile));
+    if offers_ability(&mut s, pit, 0) {
+        activate(&mut s, pit, 0);
+        settle(&mut s);
+    }
+    assert_eq!(
+        s.game().state.players[0].mana_pool.total(),
+        0,
+        "a colorless exiled card adds no mana, not even {{C}}"
+    );
+}

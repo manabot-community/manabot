@@ -2239,11 +2239,7 @@ fn fountainport_makes_tokens_and_draws_by_sacrificing_one() {
 /// trampler once four card types are among the cards exiled with it.
 #[test]
 fn keen_eyed_curator_grows_at_four_card_types_among_its_exiled_cards() {
-    use crate::support::{
-        game::plant_in_graveyard,
-        inspect::now,
-        play::activate,
-    };
+    use crate::support::{game::plant_in_graveyard, inspect::now, play::activate};
     use managym::state::card::Keyword;
 
     let mut s = five_color_setup(&[
