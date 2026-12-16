@@ -981,7 +981,8 @@ impl Game {
         let board = self.layer_board();
         let modifiers = &board.play_rules[player.0].plot_cost_modifiers;
         Some(modifiers.iter().fold(printed, |cost, source| {
-            let applies = self.modifier_condition(&source.modifier, source.controller, Some(source.object));
+            let applies =
+                self.modifier_condition(&source.modifier, source.controller, Some(source.object));
             match (&source.modifier.change, applies) {
                 (CostChange::Reduce { amount, .. }, true) => {
                     let amount = mana_amount(amount, |value| match value {

@@ -878,9 +878,8 @@ fn map_token_explores_a_target_creature() {
         pass_until(&mut s, ActionSpaceKind::ChooseTarget);
         assert!(s.choose_target(Target::Permanent(ogre)));
         spend_colorless(&mut s);
-        let counters = |s: &crate::support::game::Scenario| {
-            counters_of(s, ogre, CounterKind::PlusOnePlusOne)
-        };
+        let counters =
+            |s: &crate::support::game::Scenario| counters_of(s, ogre, CounterKind::PlusOnePlusOne);
         match case {
             "land" => {
                 settle(&mut s);
@@ -937,7 +936,10 @@ fn map_token_activates_only_at_sorcery_speed() {
         |s| s.active_player() == 1 && s.current_step() == managym::flow::turn::StepKind::Main,
         "failed to reach the opponent's main phase".into(),
     );
-    assert!(!offers_ability(&mut s, map, 0), "not on the opponent's turn");
+    assert!(
+        !offers_ability(&mut s, map, 0),
+        "not on the opponent's turn"
+    );
 }
 
 /// Restless Anchorage animates into a white and blue 2/3 flying Bird that is

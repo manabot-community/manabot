@@ -186,7 +186,9 @@ impl BoardArithmeticProfile {
                         ..
                     } => (Some(source), *non_mana || never_mana(ability)),
                     CostSubject::ThisActivated { ability } => (None, never_mana(ability)),
-                    CostSubject::This | CostSubject::Spells { .. } | CostSubject::Plot => return None,
+                    CostSubject::This | CostSubject::Spells { .. } | CostSubject::Plot => {
+                        return None
+                    }
                 };
                 if matches!(modifier.change, CostChange::Loyalty(_)) {
                     return None;

@@ -2144,6 +2144,7 @@ fn unsupported_cost_modifications(definition: &PrintedCharacteristics) -> Vec<St
         let spells = subject.get("Spells").is_some();
         let activated = subject.get("Activated").or(subject.get("ThisActivated"));
         let equip = activated.is_some_and(|subject| subject["ability"] == "Equip");
+        let plot = subject == "Plot";
         let target = modifier.get("target");
         let matching = target.is_some_and(|target| target.get("Matching").is_some());
         let change = &modifier["change"];
@@ -2155,6 +2156,7 @@ fn unsupported_cost_modifications(definition: &PrintedCharacteristics) -> Vec<St
             let generic = reduce["amount"].get("Generic").is_some();
             let floor = reduce.get("minimum_mana").is_some();
             return match (own, spells, activated.is_some(), target) {
+                _ if plot => target.is_none() && generic,
                 (true, _, _, None) | (false, false, true, None) => generic || !floor,
                 (false, true, _, None) => !floor,
                 (true, _, _, Some(_)) => matching && if own_ability { generic } else { !floor },

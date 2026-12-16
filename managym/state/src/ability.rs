@@ -1842,9 +1842,7 @@ impl Condition {
             | Self::OffspringPaid
             | Self::GiftPromised
             | Self::Bargained
-            | Self::EvidenceCollected => {
-                read == ContextRead::SourceCastPayment
-            }
+            | Self::EvidenceCollected => read == ContextRead::SourceCastPayment,
             Self::SpellManaFrom(_) => matches!(
                 read,
                 ContextRead::SourceCastPayment | ContextRead::SpellManaSources

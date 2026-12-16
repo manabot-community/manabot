@@ -1215,7 +1215,10 @@ fn deadly_cover_up_collects_evidence_with_overshoot_or_not_at_all() {
     assert!(!has_action(&s, |a| matches!(a, Action::PayCost { .. })));
     select_card(&mut s, ogre); // 7: overshoot is legal
     assert!(has_action(&s, |a| matches!(a, Action::PayCost { .. })));
-    assert!(offered_cards(&s).len() == 1, "the 0-value Forest may be added");
+    assert!(
+        offered_cards(&s).len() == 1,
+        "the 0-value Forest may be added"
+    );
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     pay_rest(&mut s);
     let ogre = now(&s, ogre);

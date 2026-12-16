@@ -490,7 +490,9 @@ impl<'a> GameValueEnv<'a> {
                     None => self.source.map(|source| game.linked_to_printed(source)),
                 };
                 if let Some(linked) = linked {
-                    game.state.exiled_with(linked).for_each(|object| visit(object, None));
+                    game.state
+                        .exiled_with(linked)
+                        .for_each(|object| visit(object, None));
                 }
             }
             ObjectSelector::Each {

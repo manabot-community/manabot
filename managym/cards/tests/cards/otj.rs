@@ -1594,8 +1594,14 @@ fn two_doc_aurlocks_stack_their_reductions() {
     settle(&mut s);
     assert_eq!(zone_of(&s, draw), Some(ZoneType::Graveyard));
     s.set_player_mana_pool(0, "U");
-    assert!(!castable(&mut s, draw), "one Doc leaves the tax's {{2}} unpaid");
+    assert!(
+        !castable(&mut s, draw),
+        "one Doc leaves the tax's {{2}} unpaid"
+    );
     s.force_permanent_on_battlefield(0, "Doc Aurlock, Grizzled Genius");
     s.set_player_mana_pool(0, "U");
-    assert!(castable(&mut s, draw), "two Docs cancel flashback's generic and the tax");
+    assert!(
+        castable(&mut s, draw),
+        "two Docs cancel flashback's generic and the tax"
+    );
 }

@@ -3,8 +3,8 @@ use super::card::{AbilityGrant, CardDefId};
 use super::game_object::{
     AbilitySource, Exact, ObjectId, PermanentLki, PlayerId, PublicId, Target,
 };
-use crate::binding::ObjectBinding;
 use crate::ability::PaymentCost;
+use crate::binding::ObjectBinding;
 use crate::card::{AdditionalCost, GiftKind, PrintedCharacteristics, SpellProfile};
 use crate::payment::PaymentReceipt;
 
@@ -174,8 +174,12 @@ impl AnnouncedCosts {
     /// Legacy catalog conditions and observation fields use one bit.
     pub fn has_optional_additional_cost(&self) -> bool {
         use AnnouncedPrintedCost::*;
-        self.printed()
-            .any(|(_, kind, _)| matches!(kind, Kicker | Entwine | Optional | Bargain | CollectEvidence | Gift(_)))
+        self.printed().any(|(_, kind, _)| {
+            matches!(
+                kind,
+                Kicker | Entwine | Optional | Bargain | CollectEvidence | Gift(_)
+            )
+        })
     }
 
     pub fn record(&mut self, cost: AnnouncedCost) {
