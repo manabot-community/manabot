@@ -182,8 +182,8 @@ def _serialize_object(card: managym.Card | managym.StackObject) -> dict[str, Any
             details["counters"] = {kind: int(n) for kind, n in card.counters.items()}
         if card.chosen_creature_type:
             details["chosen_creature_type"] = card.chosen_creature_type
-        if card.chosen:
-            details["chosen"] = card.chosen
+        if choice := card.chosen:
+            details["chosen"] = choice
     if characteristics.printed_loyalty is not None:
         details["printed_loyalty"] = characteristics.printed_loyalty
     if announced_x is not None:

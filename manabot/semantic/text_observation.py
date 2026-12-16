@@ -1380,10 +1380,8 @@ class _Renderer:
                 optional += f"; {kind.replace('_', ' ')} counters {count}"
             for permission in card.cast_permissions:
                 optional += "; " + self._cast_permission(permission, int(card.zone))
-            if card.chosen_creature_type:
-                optional += f"; chosen {card.chosen_creature_type}"
-            if card.chosen:
-                optional += f"; chosen {card.chosen}"
+            if choice := card.chosen or card.chosen_creature_type:
+                optional += f"; chosen {choice}"
             if card.colors:
                 optional += "; " + _colors(card.colors, card.color_sources)
             if card.zone == ZoneEnum.COMMAND:

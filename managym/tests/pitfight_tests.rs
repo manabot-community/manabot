@@ -8,7 +8,7 @@ use managym::{
     },
     flow::turn::StepKind,
     pitfight::{self, BasicLand::*, UpgradeKind},
-    state::{card::Keyword, game_object::PlayerId, zone::ZoneType},
+    state::{card::Keyword, game_object::PlayerId, permanent::ValueChoice, zone::ZoneType},
     Env, Game, PlayerConfig,
 };
 
@@ -216,7 +216,7 @@ fn hidden_agenda_in_an_ordinary_game_is_revealed_at_end_without_turning_face_up(
         .unwrap();
     assert!(card.face_down);
     assert_eq!(card.characteristics.name, "Immediate Action");
-    assert_eq!(card.chosen.as_deref(), Some("Plains"));
+    assert_eq!(card.chosen, Some(ValueChoice::CardName("Plains".into())));
     replay(&env);
 }
 
@@ -506,7 +506,7 @@ fn check_agenda(env: &Env, name: &str, revealed: bool) {
         .unwrap();
     let (name, choice) = name.strip_suffix(')').unwrap().split_once(" (").unwrap();
     assert_eq!(card.characteristics.name, name);
-    assert_eq!(card.chosen.as_deref(), Some(choice));
+    assert_eq!(card.chosen, Some(ValueChoice::CardName(choice.into())));
     assert!(card.characteristics.card_types.is_conspiracy);
     assert!(!card.is_token);
     assert_eq!(card.face_down, !revealed);
@@ -518,9 +518,9 @@ fn check_agenda(env: &Env, name: &str, revealed: bool) {
         public.map(|c| (
             c.characteristics.name.as_str(),
             c.face_down,
-            c.chosen.as_deref()
+            c.chosen.as_ref()
         )),
-        revealed.then_some((name, false, Some(choice)))
+        revealed.then_some((name, false, card.chosen.as_ref()))
     );
 }
 

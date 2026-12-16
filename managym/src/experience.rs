@@ -253,6 +253,7 @@ pub struct LegacyCardView {
     /// The creature type an emblem was created with.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chosen_creature_type: Option<String>,
+    /// Choice rendered like a permanent’s choice, such as “card name Gray Ogre”.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chosen: Option<String>,
     /// The mana cost of an active prototype face (CR 719.3b).

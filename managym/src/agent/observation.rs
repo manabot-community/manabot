@@ -495,8 +495,8 @@ pub struct CardData {
     pub counters: BTreeMap<String, i32>,
     /// The creature type an emblem was created with (CR 114.1).
     pub chosen_creature_type: Option<String>,
-    /// Card name secretly chosen for Hidden Agenda (CR 702.106a).
-    pub chosen: Option<String>,
+    /// Choice bound to a visible command-zone object (CR 114.1, 702.106a).
+    pub chosen: Option<ValueChoice>,
     /// Effective colors when a global effect adds one (Painter's Servant,
     /// CR 613.1e); the printed colors stand otherwise.
     pub colors: Option<Vec<String>>,
@@ -2647,11 +2647,11 @@ impl Observation {
             discarded_this_turn: card.arrival == Some(GraveyardArrival::Discarded),
             drawn_this_turn,
             counters: card.counters,
-            chosen_creature_type: card.chosen_creature_type,
-            chosen: match game.state[id].chosen_value() {
-                Some(crate::state::permanent::ValueChoice::CardName(name)) => Some(name.clone()),
+            chosen_creature_type: match &card.chosen {
+                Some(ValueChoice::CreatureType(name)) => Some(name.clone()),
                 _ => None,
             },
+            chosen: card.chosen,
             colors,
             color_sources,
         }
@@ -4439,7 +4439,7 @@ struct VisibleCard {
     cast_permissions: Vec<CastPermissionData>,
     arrival: Option<GraveyardArrival>,
     counters: BTreeMap<String, i32>,
-    chosen_creature_type: Option<String>,
+    chosen: Option<ValueChoice>,
     color_override: u8,
 }
 
@@ -4448,12 +4448,7 @@ impl VisibleCard {
         let object = &game.state[object_id];
         Self {
             color_override: game.color_override_bits(object_id, added_colors),
-            chosen_creature_type: match object.chosen_value() {
-                Some(crate::state::permanent::ValueChoice::CreatureType(name)) => {
-                    Some(name.clone())
-                }
-                _ => None,
-            },
+            chosen: object.chosen_value().cloned(),
             is_lesson: object.has_subtype("Lesson"),
             power_toughness: game.object_pt(object_id),
             id: object.id.0 as i32,

@@ -1058,7 +1058,7 @@ pub(super) struct WireCardData {
     #[serde(default)]
     pub chosen_creature_type: Option<String>,
     #[serde(default)]
-    pub chosen: Option<String>,
+    pub chosen: Option<crate::state::permanent::ValueChoice>,
     #[serde(default)]
     pub colors: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

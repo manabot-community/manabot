@@ -90,7 +90,8 @@ ordinary game.
   observations (`Observation`, `DecisionView`, `Experience`), a visible Upgrade
   keeps its printed card name (such as `"Immediate Action"`), sets
   `characteristics.card_types.is_conspiracy = true` and `is_token = false`, and
-  reports its named card on `card.chosen` (such as `"Great Sable Stag"`). The
+  reports its named card on `card.chosen` (`ValueChoice::CardName` in Rust,
+  `"card name Great Sable Stag"` in Python). The
   `Action::TurnFaceUp` offer label pairs both (`Immediate Action (Great Sable Stag)`).
 - **`pitfight::Upgrade.chosen_name`** names a single card face from the pinned
   Crucible pool per CR 201.4f (`"Bonecrusher Giant"`, `"Stomp"`, `"Consign"`,

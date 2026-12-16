@@ -2918,7 +2918,7 @@ required:
 ```rust
 use std::collections::BTreeMap;
 use managym::{
-    state::{player::StartingCommandCard, zone::ZoneType},
+    state::{permanent::ValueChoice, player::StartingCommandCard, zone::ZoneType},
     Env, PlayerConfig,
 };
 
@@ -2945,7 +2945,7 @@ let card = owner
 assert_eq!(card.characteristics.name, "Immediate Action");
 assert!(card.characteristics.card_types.is_conspiracy);
 assert!(!card.is_token && card.face_down);
-assert_eq!(card.chosen.as_deref(), Some("Gray Ogre"));
+assert_eq!(card.chosen, Some(ValueChoice::CardName("Gray Ogre".into())));
 
 let opp = env.observation_for_player(1)?;
 assert_eq!(opp.opponent.zone_counts[ZoneType::Command as usize], 1);
@@ -2974,8 +2974,9 @@ Conspiracy without `HiddenAgenda` supplies `chosen_name: Some(_)` or
   While face down, only the owner sees the card's printed characteristics
   (`characteristics.name`, `characteristics.card_types.is_conspiracy`, `chosen`)
   and `Action::TurnFaceUp` offer label (`Immediate Action (Gray Ogre)`).
-  Opponents see only the command-zone count (and an anonymous `card_count` node
-  in `PolicyInput`), even under `DecklistMode::Open`. `CardTypeData.is_conspiracy`
+  Python and Experience render the choice as `"card name Gray Ogre"`, just as
+  they do for a permanent. Opponents see only the command-zone count (and an
+  anonymous `card_count` node in `PolicyInput`), even under `DecklistMode::Open`. `CardTypeData.is_conspiracy`
   (omitted in JSON when false) and `CardData.chosen` (omitted when `None`)
   project uniformly across `Observation`, Python `PyCardTypes`/`PyCard`,
   `Experience` v1 (`LegacyCardTypesView`/`LegacyCardView`), `text_observation`,

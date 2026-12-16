@@ -1660,6 +1660,27 @@ impl PyObservationCharacteristics {
     }
 }
 
+fn render_choice(choice: &crate::state::permanent::ValueChoice) -> String {
+    use crate::state::permanent::ValueChoice;
+    match choice {
+        ValueChoice::Color(c) => format!("color {c:?}"),
+        ValueChoice::CreatureType(s) => format!("creature type {s}"),
+        ValueChoice::CardName(s) => format!("card name {s}"),
+        ValueChoice::CardType(t) => format!("card type {t:?}"),
+        ValueChoice::BasicLandType(s) => format!("basic land type {s}"),
+        ValueChoice::Opponent(player) => format!("opponent (seat {})", player.0 + 1),
+        ValueChoice::Player(player) => format!("player (seat {})", player.0 + 1),
+        ValueChoice::Number(number) => format!("number {number}"),
+        ValueChoice::AnchorWord(word) => word.clone(),
+        // Never projected here: see `chosen_permanents`.
+        ValueChoice::Objects(_) => "creatures".into(),
+        ValueChoice::Parity(parity) => match parity {
+            crate::state::permanent::Parity::Odd => "odd".into(),
+            crate::state::permanent::Parity::Even => "even".into(),
+        },
+    }
+}
+
 #[pyclass(name = "Card")]
 #[derive(Clone)]
 pub struct PyCard {
@@ -1778,7 +1799,7 @@ impl PyCard {
     }
     #[getter]
     fn chosen(&self) -> Option<String> {
-        self.data.chosen.clone()
+        self.data.chosen.as_ref().map(render_choice)
     }
     /// Effective colors when a global effect adds one (CR 613.1e).
     #[getter]
@@ -2196,24 +2217,7 @@ impl PyPermanent {
     }
     #[getter]
     fn chosen(&self) -> Option<String> {
-        use crate::state::permanent::ValueChoice;
-        self.data.chosen.as_ref().map(|choice| match choice {
-            ValueChoice::Color(c) => format!("color {c:?}"),
-            ValueChoice::CreatureType(s) => format!("creature type {s}"),
-            ValueChoice::CardName(s) => format!("card name {s}"),
-            ValueChoice::CardType(t) => format!("card type {t:?}"),
-            ValueChoice::BasicLandType(s) => format!("basic land type {s}"),
-            ValueChoice::Opponent(player) => format!("opponent (seat {})", player.0 + 1),
-            ValueChoice::Player(player) => format!("player (seat {})", player.0 + 1),
-            ValueChoice::Number(number) => format!("number {number}"),
-            ValueChoice::AnchorWord(word) => word.clone(),
-            // Never projected here: see `chosen_permanents`.
-            ValueChoice::Objects(_) => "creatures".into(),
-            ValueChoice::Parity(parity) => match parity {
-                crate::state::permanent::Parity::Odd => "odd".into(),
-                crate::state::permanent::Parity::Even => "even".into(),
-            },
-        })
+        self.data.chosen.as_ref().map(render_choice)
     }
     #[getter]
     fn temp_subtypes(&self) -> Vec<String> {

@@ -373,6 +373,7 @@ class LegacyCardView(ProtocolModel):
     counters: dict[str, Int32] = Field(
         default_factory=dict, exclude_if=lambda value: not value
     )
+    # Choice rendered like a permanent’s choice, such as “card name Gray Ogre”.
     chosen: str | None = Field(default=None, exclude_if=lambda value: value is None)
     chosen_creature_type: str | None = Field(
         default=None, exclude_if=lambda value: value is None

@@ -47,6 +47,7 @@ export interface CardState {
   counters?: Record<string, number>;
   /** The creature type an emblem was created with. */
   chosen_creature_type?: string | null;
+  /** Choice rendered like a permanent’s choice, such as “card name Gray Ogre”. */
   chosen?: string | null;
   /** Effective colors when a global effect adds one (Painter's Servant). */
   colors?: string[] | null;

@@ -403,7 +403,12 @@ impl<'a> CanonicalMatchState<'a> {
         let objects = objects
             .iter()
             .map(|object| CanonicalCard {
-                chosen: object.chosen_value(),
+                // v61 omitted emblem choices. Preserve existing replay digests.
+                chosen: if object.is_card() {
+                    object.chosen_value()
+                } else {
+                    None
+                },
                 copied_characteristics: (!object.is_card()).then(|| content.object_row(object)),
                 copy: object
                     .copy()
