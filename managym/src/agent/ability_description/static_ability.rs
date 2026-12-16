@@ -451,9 +451,11 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
                     format!("have web-slinging {}", cost_description(cost))
                 }
                 AlternativeCost::Bestow(cost) => format!("have bestow {}", cost_description(cost)),
-                AlternativeCost::Emerge { cost, .. } => {
-                    format!("have emerge {}", cost_description(cost))
-                }
+                AlternativeCost::Emerge { cost, from } => format!(
+                    "have emerge {} from {}",
+                    cost_description(cost),
+                    with_indefinite_article(&predicate_description(from, "permanent"))
+                ),
                 AlternativeCost::Impending(cost) => {
                     format!("have impending {}", cost_description(cost))
                 }

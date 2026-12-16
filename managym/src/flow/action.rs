@@ -8,7 +8,7 @@ use crate::agent::ability_description::{
     activated_ability_description, capitalized, cost_description, counter_description,
     effects_description, effects_description_for, flash_surcharge_description,
     mana_choices_description, mana_description, payment_description, printed_cost_description,
-    program_description, token_creation_description, zone_phrase, zone_word, TriggerDescriptions,
+    predicate_description, program_description, token_creation_description, with_indefinite_article, zone_phrase, zone_word, TriggerDescriptions,
 };
 use crate::flow::decision_group::LibraryEnd as OrderedEnd;
 use crate::flow::play::CastCostPrompt;
@@ -567,9 +567,11 @@ impl Game {
                             "Sneak {}: return an unblocked attacker you control",
                             cost_description(cost)
                         ),
-                        AlternativeCost::Emerge { cost, .. } => {
-                            format!("Emerge {}: sacrifice a permanent", cost_description(cost))
-                        }
+                        AlternativeCost::Emerge { cost, from } => format!(
+                            "Emerge {}: sacrifice {}",
+                            cost_description(cost),
+                            with_indefinite_article(&predicate_description(from, "permanent"))
+                        ),
                         AlternativeCost::Impending(cost) => {
                             format!("Impending {}", cost_description(cost))
                         }
@@ -640,16 +642,19 @@ impl Game {
                     self.pending_choice,
                     Some(PendingChoice::HarmonizeTap { .. })
                 ) {
-                    let Some(PendingChoice::HarmonizeTap { object, cast, .. }) = &self.pending_choice
-                    else {
-                        return None;
-                    };
-                    let reduction = self.harmonize_reduction(*object, cast, *object_id);
-                    return Some(if self.cast_emerge_from(*object, cast).is_some() {
-                        format!("Sacrifice {name} to emerge (reduce by {{{reduction}}})")
-                    } else {
-                        format!("Tap {name} for harmonize (reduce by {{{reduction}}})")
-                    });
+                    let reduction = self.harmonize_reduction(*object_id);
+                    return Some(format!(
+                        "Tap {name} for harmonize (reduce by {{{reduction}}})"
+                    ));
+                }
+                if matches!(
+                    self.pending_choice,
+                    Some(PendingChoice::EmergeSacrifice { .. })
+                ) {
+                    let reduction = self.object_mana_value(*object_id);
+                    return Some(format!(
+                        "Sacrifice {name} to emerge (reduce by {{{reduction}}})"
+                    ));
                 }
                 if matches!(
                     self.pending_choice,
@@ -2231,6 +2236,23 @@ impl Game {
                     .collect(),
                 focus: vec![self.state[object].id],
             }),
+            PendingChoice::EmergeSacrifice {
+                player,
+                object,
+                cast,
+            } => Some(ActionSpace {
+                player: Some(*player),
+                kind: ActionSpaceKind::PayOrNot,
+                actions: self
+                    .emerge_options(*player, *object, cast)
+                    .into_iter()
+                    .map(|object| Action::SelectCard {
+                        player: *player,
+                        object,
+                    })
+                    .collect(),
+                focus: vec![self.state[object].id],
+            }),
             PendingChoice::HarmonizeTap {
                 player,
                 object,
@@ -2739,6 +2761,14 @@ impl Game {
                 ) =>
             {
                 self.harmonize_tap_action(*player, Some(*object))
+            }
+            Action::SelectCard { player, object }
+                if matches!(
+                    self.pending_choice,
+                    Some(PendingChoice::EmergeSacrifice { .. })
+                ) =>
+            {
+                self.emerge_sacrifice_action(*player, *object)
             }
             Action::SelectCard { player, object }
                 if self.state.suspended_decision.is_none() && self.paying().is_some() =>

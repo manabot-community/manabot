@@ -2972,13 +2972,12 @@ impl Game {
         // CR 702.180b: the creature chosen at announcement taps with the
         // other chosen costs, and is reserved from mana abilities until then.
         // CR 702.119a: the permanent chosen to emerge is sacrificed instead.
-        if let Operation::Spell { object, cast, .. } = &operation {
+        if let Operation::Spell { cast, .. } = &operation {
             if let Some(creature) = cast.harmonize.creature() {
-                if self.cast_emerge_from(*object, cast).is_some() {
-                    receipt.contribute(creature, How::Sacrificed, Toward::Emerge);
-                } else {
-                    receipt.contribute(creature, How::Tapped, Toward::Harmonize);
-                }
+                receipt.contribute(creature, How::Tapped, Toward::Harmonize);
+            }
+            if let Some(permanent) = cast.emerge {
+                receipt.contribute(permanent, How::Sacrificed, Toward::Emerge);
             }
         }
         self.advance_payment(

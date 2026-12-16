@@ -1025,6 +1025,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         out,
         &CastChoices {
             harmonize: HarmonizeTap::Declined,
+            emerge: None,
             leave_stack: LeaveStack::ExileInsteadOfGraveyard,
             profile: SpellProfile::Omen,
             // Projection clears the route; this retains the original route keys.

@@ -1887,8 +1887,11 @@ impl Game {
         cast: &CastChoices,
         targets: Option<&[Target]>,
     ) -> Option<ManaCost> {
-        if cast.harmonize.is_unchosen() && self.cast_harmonizes(object, cast) {
+        if cast.harmonize.is_unchosen() && self.cast_harmonizes_by_permission(object, cast) {
             return self.payable_harmonize_cost(player, object, cast, targets);
+        }
+        if cast.emerge.is_none() && self.cast_emerge_from(object, cast).is_some() {
+            return self.payable_emerge_cost(player, object, cast, targets);
         }
         let moves = cast
             .origin
@@ -1937,6 +1940,30 @@ impl Game {
         announced.payable_spell_cost(player, spell, &cast, targets)
     }
 
+    /// The first payable cost of an emerge cast whose sacrifice is
+    /// unannounced: each permanent in turn (CR 702.119a).
+    fn payable_emerge_cost(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: &CastChoices,
+        targets: Option<&[Target]>,
+    ) -> Option<ManaCost> {
+        // CR 601.2f: a mana value read with the card on the stack.
+        if cast.origin.is_none() && self.spell_cost_reads_cast_move(player, object) == Some(true) {
+            return self.payable_announced_cost(player, object, cast, targets);
+        }
+        self.emerge_candidates(player, object, cast)
+            .into_iter()
+            .find_map(|permanent| {
+                let sacrificing = CastChoices {
+                    emerge: Some(permanent),
+                    ..cast.clone()
+                };
+                self.payable_spell_cost(player, object, &sacrificing, targets)
+            })
+    }
+
     /// The first payable cost of a harmonize cast whose tap is unannounced:
     /// without a tap, then tapping each creature in turn.
     fn payable_harmonize_cost(
@@ -1979,12 +2006,7 @@ impl Game {
             }
             creatures.iter().find_map(first)
         };
-        // Emerge always sacrifices: there is no declined choice.
-        let cost = if self.cast_emerge_from(object, cast).is_some() {
-            with_tap()
-        } else {
-            tapping(HarmonizeTap::Declined).or_else(with_tap)
-        };
+        let cost = tapping(HarmonizeTap::Declined).or_else(with_tap);
         debug_assert!(
             cast.origin.is_some()
                 || cost == self.payable_announced_cost(player, object, cast, targets),
@@ -2243,15 +2265,15 @@ impl Game {
             _ => None,
         });
         // CR 702.180b: the creature tapped to harmonize can't also make mana.
-        let announced = cast
+        let harmonizer = cast
             .harmonize
             .creature()
             .and_then(|creature| self.state.permanent_of(creature));
         // CR 702.119a: the permanent chosen to emerge is sacrificed at CR
         // 601.2h, after mana abilities (CR 601.2g) may have tapped it.
-        let emerging = self.cast_emerge_from(object, cast).is_some();
-        let harmonizer = announced.filter(|_| !emerging);
-        let emerged = announced.filter(|_| emerging);
+        let emerged = cast
+            .emerge
+            .and_then(|permanent| self.state.permanent_of(permanent));
         // A creature tapped to conspire can't also tap for the mana.
         let taps = extra.iter().find_map(|component| match component {
             CostComponent::Tap(cost, Toward::Conspire) => Some((
@@ -3383,7 +3405,21 @@ impl Game {
         object: ObjectId,
         mut cast: CastChoices,
     ) -> Result<(), AgentError> {
-        if cast.harmonize.is_unchosen() && self.cast_harmonizes(object, &cast) {
+        if cast.emerge.is_none() && self.cast_emerge_from(object, &cast).is_some() {
+            match self.emerge_options(player, object, &cast).as_slice() {
+                [] => return Err(AgentError("no payable emerge cost".into())),
+                &[permanent] => cast.emerge = Some(permanent),
+                _ => {
+                    self.pending_choice = Some(PendingChoice::EmergeSacrifice {
+                        player,
+                        object,
+                        cast,
+                    });
+                    return Ok(());
+                }
+            }
+        }
+        if cast.harmonize.is_unchosen() && self.cast_harmonizes_by_permission(object, &cast) {
             match self.harmonize_options(player, object, &cast).as_slice() {
                 [] => return Err(AgentError("no payable harmonize cost".into())),
                 &[harmonize] => cast.harmonize = harmonize,
@@ -3475,22 +3511,6 @@ impl Game {
         object: ObjectId,
         cast: &CastChoices,
     ) -> Vec<HarmonizeCreature> {
-        if let Some(from) = self.cast_emerge_from(object, cast) {
-            // CR 702.119a: any permanent that may be sacrificed; its mana value
-            // is the generic mana it pays (CR 702.119b).
-            return self
-                .cost_candidates(player, How::Sacrificed, &from, Asker::Source(object))
-                .map(|id| {
-                    let permanent = self.live_permanent(id).object;
-                    HarmonizeCreature {
-                        object: permanent,
-                        reduction: i64::from(self.object_mana_value(permanent)),
-                        like: None,
-                        free: false,
-                    }
-                })
-                .collect();
-        }
         let creatures: Vec<_> = self
             .iter_battlefield_permanents(player)
             .filter(|&id| !self.live_permanent(id).tapped)
@@ -3532,7 +3552,7 @@ impl Game {
             )
         };
         let mut options = Vec::new();
-        if self.cast_emerge_from(object, cast).is_none() && payable(HarmonizeTap::Declined) {
+        if payable(HarmonizeTap::Declined) {
             options.push(HarmonizeTap::Declined);
         }
         let creatures = self.harmonize_creatures(player, object, cast);
@@ -3551,21 +3571,80 @@ impl Game {
         options
     }
 
-    /// The generic mana the announced `creature` takes off the cost: its mana
-    /// value when sacrificed to emerge (CR 702.119b), or its power when tapped
-    /// to harmonize (CR 702.180a).
-    pub(crate) fn harmonize_reduction(
-        &self,
-        object: ObjectId,
-        cast: &CastChoices,
-        creature: ObjectId,
-    ) -> u8 {
-        if self.cast_emerge_from(object, cast).is_some() {
-            return self.object_mana_value(creature);
-        }
+    /// The generic mana the announced `creature` takes off the cost: its
+    /// power when tapped to harmonize (CR 702.180a).
+    pub(crate) fn harmonize_reduction(&self, creature: ObjectId) -> u8 {
         self.state
             .permanent_of(creature)
             .map_or(0, |id| harmonize_power(&self.characteristics(id)))
+    }
+
+    /// Each permanent `player` may sacrifice to emerge `object`: any that
+    /// matches the quality (CR 702.119a).
+    pub(crate) fn emerge_candidates(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: &CastChoices,
+    ) -> Vec<ObjectId> {
+        let Some(from) = self.cast_emerge_from(object, cast) else {
+            return Vec::new();
+        };
+        self.cost_candidates(player, How::Sacrificed, &from, Asker::Source(object))
+            .map(|id| self.live_permanent(id).object)
+            .collect()
+    }
+
+    /// Each permanent whose sacrifice leaves the cast payable (CR 601.2h).
+    pub(crate) fn emerge_options(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: &CastChoices,
+    ) -> Vec<ObjectId> {
+        self.emerge_candidates(player, object, cast)
+            .into_iter()
+            .filter(|&permanent| {
+                self.can_pay_cast(
+                    player,
+                    object,
+                    &CastChoices {
+                        emerge: Some(permanent),
+                        ..cast.clone()
+                    },
+                )
+            })
+            .collect()
+    }
+
+    /// Answer the pending emerge choice: the `permanent` to sacrifice.
+    pub(crate) fn emerge_sacrifice_action(
+        &mut self,
+        player: PlayerId,
+        permanent: ObjectId,
+    ) -> Result<(), AgentError> {
+        let Some(PendingChoice::EmergeSacrifice {
+            player: chooser,
+            object,
+            ref cast,
+        }) = self.pending_choice
+        else {
+            return Err(AgentError("no emerge choice is pending".into()));
+        };
+        let answered = CastChoices {
+            emerge: Some(permanent),
+            ..cast.clone()
+        };
+        if chooser != player
+            || !self
+                .emerge_candidates(player, object, cast)
+                .contains(&permanent)
+            || !self.can_pay_cast(player, object, &answered)
+        {
+            return Err(AgentError("illegal emerge sacrifice".into()));
+        }
+        self.pending_choice = None;
+        self.begin_mode_selection(player, object, answered)
     }
 
     /// Answer the pending harmonize choice: `creature` to tap, or none.
@@ -3583,14 +3662,7 @@ impl Game {
             return Err(AgentError("no harmonize choice is pending".into()));
         };
         let harmonize = creature.map_or(HarmonizeTap::Declined, HarmonizeTap::Creature);
-        let emerging = self.cast_emerge_from(object, cast).is_some();
-        let tappable = creature.map_or(!emerging, |creature| {
-            if emerging {
-                return self
-                    .harmonize_creatures(player, object, cast)
-                    .iter()
-                    .any(|candidate| candidate.object == creature);
-            }
+        let tappable = creature.map_or(true, |creature| {
             self.state.permanent_of(creature).is_some_and(|id| {
                 self.live_permanent(id).controller == player
                     && !self.is_phased_out(id)
@@ -4083,6 +4155,7 @@ impl Game {
             | PendingChoice::CastCostChoice { object, cast, .. }
             | PendingChoice::AdditionalCost { object, cast, .. }
             | PendingChoice::HarmonizeTap { object, cast, .. }
+            | PendingChoice::EmergeSacrifice { object, cast, .. }
             | PendingChoice::AnnounceHybrid { object, cast, .. }
             | PendingChoice::SpellMode { object, cast, .. } => Some((*object, cast)),
             PendingChoice::ChooseTargets { targeting, .. } => {

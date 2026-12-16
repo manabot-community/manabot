@@ -1410,6 +1410,7 @@ impl crate::flow::game::PendingChoice {
             | Self::AnnounceHybrid { object, .. }
             | Self::AdditionalCost { object, .. }
             | Self::HarmonizeTap { object, .. }
+            | Self::EmergeSacrifice { object, .. }
             | Self::FreeCastChoice { object, .. }
             | Self::CastCostChoice { object, .. }
             | Self::AnnounceX { object, .. } => Some(*object),

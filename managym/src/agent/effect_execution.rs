@@ -987,11 +987,15 @@ impl<'a> Projection<'a> {
                     }
                     unpaid => unpaid,
                 };
+                if let Some(permanent) = cast.emerge {
+                    self.object("emerge sacrifice", permanent);
+                }
                 self.field(
                     "cast choices",
                     &CastChoices {
                         route: None,
                         harmonize,
+                        emerge: None,
                         x: spell.x,
                         announced_costs: cast.announced_costs.without_grants(),
                         ..cast.clone()

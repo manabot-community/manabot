@@ -2229,19 +2229,19 @@ impl<'game> Projection<'game> {
                     Ok((literal(role, mana), None))
                 })
             }
-            (Some(PendingChoice::HarmonizeTap { object, cast, .. }), _) => {
-                self.ask_term = Some(AskTerm::AdditionalCosts);
-                self.ask_text = program(&if game.cast_emerge_from(*object, cast).is_some() {
-                    Toward::Emerge
+            (Some(PendingChoice::HarmonizeTap { object, .. }), _)
+            | (Some(PendingChoice::EmergeSacrifice { object, .. }), _) => {
+                let (toward, chosen) = if matches!(
+                    game.pending_choice,
+                    Some(PendingChoice::EmergeSacrifice { .. })
+                ) {
+                    (Toward::Emerge, TextTerm::Sacrifice)
                 } else {
-                    Toward::Harmonize
-                })?;
-                self.announce(*object)?;
-                let chosen = if game.cast_emerge_from(*object, cast).is_some() {
-                    TextTerm::Sacrifice
-                } else {
-                    TextTerm::Tap
+                    (Toward::Harmonize, TextTerm::Tap)
                 };
+                self.ask_term = Some(AskTerm::AdditionalCosts);
+                self.ask_text = program(&toward)?;
+                self.announce(*object)?;
                 self.offers(actions, |view, action| match action {
                     Action::SelectCard { object, .. } => {
                         Ok((vec![chosen.word()], Some(view.card(*object)?)))

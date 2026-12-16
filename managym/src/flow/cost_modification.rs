@@ -412,6 +412,7 @@ impl Game {
         if own.is_empty()
             && cast.route.is_none()
             && cast.harmonize.creature().is_none()
+            && cast.emerge.is_none()
             && cast.spending.is_none()
             && !effects.has_spell_costs(player)
             && self.player_effects(player).next().is_none()
@@ -540,8 +541,15 @@ impl Game {
         if let Some(creature) = cast.harmonize.creature() {
             let generic = &mut cost.cost[crate::state::mana::Color::Generic as usize];
             let reduction = self
-                .harmonize_reduction(object, cast, creature)
+                .harmonize_reduction(creature)
                 .min(*generic);
+            *generic -= reduction;
+            cost.mana_value -= reduction;
+        }
+        // CR 702.119b: the sacrificed permanent's mana value, likewise.
+        if let Some(permanent) = cast.emerge {
+            let generic = &mut cost.cost[crate::state::mana::Color::Generic as usize];
+            let reduction = self.object_mana_value(permanent).min(*generic);
             *generic -= reduction;
             cost.mana_value -= reduction;
         }
