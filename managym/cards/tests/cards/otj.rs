@@ -1545,9 +1545,10 @@ fn lively_dirge_rejects_a_second_three_drop_after_the_first() {
     crate::support::play::select_card(&mut s, first);
     let offered = |s: &Scenario, object: ObjectId| {
         let object = now(s, object);
-        s.action_space().actions.iter().any(
-            |a| matches!(a, Action::SelectCard { object: o, .. } if *o == object),
-        )
+        s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::SelectCard { object: o, .. } if *o == object))
     };
     assert!(!offered(&s, second), "3 + 3 exceeds 4");
     assert!(offered(&s, elves), "3 + 1 fits");

@@ -5652,6 +5652,45 @@ impl Game {
                 }
                 self.next_conniver(frame, connivers)
             }
+            Effect::Explore { what } => {
+                // CR 701.44a: the controller reveals the top card; a land card
+                // goes to hand, otherwise the explorer gets a +1/+1 counter and
+                // the card may go to the graveyard. Each step is skipped when
+                // impossible (CR 701.44b), and a counter on a permanent that
+                // left the battlefield finds no object (CR 701.44c).
+                let top = || ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(1)));
+                frame.prepend_effects(
+                    [
+                        Effect::Reveal { what: top() },
+                        Effect::If {
+                            condition: Box::new(Condition::CardsThisWayMatch(
+                                CardPredicate::card_type(CardType::Land),
+                            )),
+                            then: vec![Effect::move_to(top(), ZoneType::Hand)],
+                            otherwise: vec![
+                                Effect::put_counters(
+                                    what.clone(),
+                                    CounterKind::PlusOnePlusOne,
+                                    EffectValue::Fixed(1),
+                                ),
+                                Effect::select_cards(
+                                    top(),
+                                    CardPredicate::default(),
+                                    0,
+                                    EffectValue::Fixed(1),
+                                    vec![Effect::move_to(
+                                        ObjectSelector::Selected,
+                                        ZoneType::Graveyard,
+                                    )],
+                                    Vec::new(),
+                                ),
+                            ],
+                        },
+                    ]
+                    .into_iter(),
+                );
+                None
+            }
             Effect::CreateEmblem { key } => {
                 let emblem = self.create_emblem(key, frame.controller);
                 if let Some(choice @ ValueChoice::CreatureType(_)) = frame.chosen_value.as_deref() {

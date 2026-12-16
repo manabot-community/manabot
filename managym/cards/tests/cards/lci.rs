@@ -852,7 +852,10 @@ fn a_map_token_explores_only_at_sorcery_speed() {
     let mut s = five_color_setup(&["Spyglass Siren"]);
     enter_and_settle(&mut s, "Spyglass Siren");
     let map = permanent_named(&s, "Map Token");
-    assert!(offers_ability(&mut s, map, 0), "own main phase, empty stack");
+    assert!(
+        offers_ability(&mut s, map, 0),
+        "own main phase, empty stack"
+    );
     s.advance_to_active_step(1, StepKind::Main);
     assert!(!offers_ability(&mut s, map, 0), "opponent's turn");
 }

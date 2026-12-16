@@ -1442,11 +1442,7 @@ fn overlord_of_the_balemurk_impending_keeps_its_counters_on_the_opponents_end_st
         inspect::counters_of,
         play::{cast_card, choose, settle},
     };
-    use managym::{
-        agent::action::Action,
-        flow::turn::StepKind,
-        state::permanent::CounterKind,
-    };
+    use managym::{agent::action::Action, flow::turn::StepKind, state::permanent::CounterKind};
     let mut s = five_color_unfunded_setup(&["Overlord of the Balemurk"]);
     s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
     let overlord = force_new_card_in_hand(&mut s, 0, "Overlord of the Balemurk");

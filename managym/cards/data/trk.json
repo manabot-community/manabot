@@ -1413,26 +1413,7 @@
             }
           },
           "program": [
-            "RevealLibraryTop",
-            {
-              "effect": "If",
-              "condition": {"if": "CardsThisWayMatch", "card_types_any": ["Land"]},
-              "then": [{"effect": "Move", "what": {"LibraryTop": 1}, "to": "Hand"}],
-              "otherwise": [
-                {
-                  "effect": "PutCounters",
-                  "on": "Triggering",
-                  "kind": "plus_one_plus_one",
-                  "amount": 1
-                },
-                {
-                  "effect": "SelectCards",
-                  "from": {"LibraryTop": 1},
-                  "max": 1,
-                  "effects": [{"effect": "Move", "what": "Selected", "to": "Graveyard"}]
-                }
-              ]
-            }
+            {"effect": "Explore", "what": "Triggering"}
           ]
         }
       }

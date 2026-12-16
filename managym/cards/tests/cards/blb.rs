@@ -2308,7 +2308,11 @@ fn into_the_flood_maw_spell_copy_keeps_the_promised_gift() {
     assert!(s.choose_target(Target::StackSpell(original)));
     spend_colorless(&mut s);
     resolve_top(&mut s);
-    assert_ne!(top_spell(&s).object, original, "the copy sits above the original");
+    assert_ne!(
+        top_spell(&s).object,
+        original,
+        "the copy sits above the original"
+    );
     resolve_top(&mut s);
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(1, "Fish Token").len(), 1);
