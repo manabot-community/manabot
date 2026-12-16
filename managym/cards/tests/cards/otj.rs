@@ -1575,3 +1575,27 @@ fn doc_aurlock_offsets_tax_on_cast_from_exile() {
         "Aven's {{2}} tax is offset by Doc's {{2}} discount"
     );
 }
+
+/// CR 601.2f. Each Doc Aurlock reduces separately: with Aven Interrupter's {2}
+/// tax on a graveyard cast, one Doc leaves {2}{U} to pay and two leave {U}.
+#[test]
+fn two_doc_aurlocks_stack_their_reductions() {
+    let mut s = five_color_unfunded_setup(&[
+        "Think Twice",
+        "Doc Aurlock, Grizzled Genius",
+        "Aven Interrupter",
+    ]);
+    s.force_permanent_on_battlefield(1, "Aven Interrupter");
+    s.force_permanent_on_battlefield(0, "Doc Aurlock, Grizzled Genius");
+    let draw = in_hand(&mut s, 0, "Think Twice");
+    s.set_player_mana_pool(0, "1U");
+    cast_card(&mut s, draw);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, draw), Some(ZoneType::Graveyard));
+    s.set_player_mana_pool(0, "U");
+    assert!(!castable(&mut s, draw), "one Doc leaves the tax's {{2}} unpaid");
+    s.force_permanent_on_battlefield(0, "Doc Aurlock, Grizzled Genius");
+    s.set_player_mana_pool(0, "U");
+    assert!(castable(&mut s, draw), "two Docs cancel flashback's generic and the tax");
+}
