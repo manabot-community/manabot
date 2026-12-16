@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Concept &amp;amp; Card Review (Pass 3) — Standard Staples Batch 2 (Task 73728a)</title>
+<title>Concept &amp;amp; Card Review (Pass 4) — Standard Staples Batch 2 (Task 73728a)</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -1077,7 +1077,7 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <body>
 <main class="lf-page">
 <header>
-  <h1>Concept &amp; Card Review (Pass 3) — Standard Staples Batch 2 (Task 73728a)</h1>
+  <h1>Concept &amp; Card Review (Pass 4) — Standard Staples Batch 2 (Task 73728a)</h1>
   <p>
     <strong>Area &amp; setup:</strong> 20 Standard maindeck staples (<code>big</code>, <code>blb</code>,
     <code>dsk</code>, <code>kld</code>, <code>lci</code>, <code>mkm</code>, <code>otj</code>), two emblems
@@ -1086,82 +1086,75 @@ button.lf-btn-quiet[aria-pressed="true"] {
     <code>PolicyInput</code>, LLM <code>text_observation</code>, and local Academy browser play.
   </p>
   <p>
-    <strong>Decision (pass 3):</strong> <code>iterate</code> — Pass 3 made strong progress, closing Targets 2 and 3
-    (Gift ruling summaries, repointed witnesses, Ral <code>+1</code>/<code>-3</code>, Overlord time-counter toggle and
-    attack/Avatar trigger, and Case solved-static via real <code>Effect::Solve</code>) and unifying all three catalog
-    Explore definitions onto <code>Effect::Explore</code>. Three concrete blockers remain before advance:
-    <code>observability.rs</code> fails to compile on the new <code>Effect::Explore</code> variant (breaking
-    <code>card_tests.py</code>), <code>Effect::Explore</code> still executes under <code>frame.controller</code> without
-    resolving explorers or their live/LKI controller (<code>CR 701.44a, c, d</code>; <code>CR 608.2b</code>), and
-    <code>tokens.json</code>/<code>trk.json</code> formatting plus the stale <code>managym/_managym*.so</code>
-    (breaking <code>test_check_scryfall.py</code>) still need the final rebuild and handoff pass at HEAD.
+    <strong>Decision (pass 4):</strong> <code>iterate</code> — Pass 17 closed Pass 3 Target 1
+    (<code>observability.rs</code> now compiles and passes <code>every_effect_variant_reaches_the_learning_tokens</code>),
+    formatted <code>tokens.json</code>/<code>trk.json</code>, rebuilt <code>managym/_managym.cpython-313-darwin.so</code>
+    (330 Python handoff pytest checks, <code>coverage.py --batch</code>, <code>rulings_census.py</code>,
+    <code>judge_qa_census.py</code>, <code>public_api.py</code>, <code>card_tests.py</code>,
+    <code>conformance_tests</code>, <code>catalog</code>, <code>printings::</code>, <code>state_edit</code>,
+    <code>mechanic_rulings</code>, <code>cr_citations</code>, and all 321 affected card tests pass), and added
+    live/LKI controller lookup to <code>Effect::Explore</code>. Two concrete blockers remain for one final cleanup pass:
+    (1) <code>cargo test --test rules_tests oracle_rulings</code> <strong>fails</strong> at HEAD
+    <code>09838051e9</code> because merging <code>origin/main</code> (<code>b9700ccbfd</code>) renamed the Offspring
+    witness referenced by <code>blb.starscape_cleric</code> (<code>blb.jsonl:123</code>) and cleared its
+    <code>static-ability-loss-on-entry</code> ruling (<code>blb.jsonl:122</code>); and (2)
+    <code>Effect::Explore</code> in <code>resolution.rs:5679-5697</code> discards individual explorer IDs and passes
+    <code>what.clone()</code> to <code>PutCounters</code> (misbehaving for multiple explorers or controller-relative
+    selectors after <code>resolve_for</code>), while the new controller-change branch has zero test coverage.
   </p>
 </header>
 
 <section>
-  <h2>Pass 2 Review Targets — Met vs. Unmet</h2>
+  <h2>Pass 3 Review Targets — Met vs. Unmet</h2>
   <table>
     <thead>
       <tr>
-        <th>Pass 2 Target</th>
+        <th>Pass 3 Target</th>
         <th>Status</th>
-        <th>Evidence at <code>ceb76f3fd9</code></th>
+        <th>Evidence at <code>09838051e9</code></th>
       </tr>
     </thead>
     <tbody>
       <tr>
-        <td><strong>1. Unify Explore (<code>CR 701.44</code>) under <code>Effect::Explore</code></strong></td>
+        <td><strong>1. Register <code>Effect::Explore</code> in <code>observability.rs</code></strong></td>
+        <td><strong>Met</strong></td>
+        <td>
+          <code>09838051e9</code> added <code>Explore</code> to <code>effect_variants!</code> and
+          <code>Effect::Explore { what: ObjectSelector::This }</code> to <code>effect_witnesses()</code>.
+          <code>observability::every_effect_variant_reaches_the_learning_tokens</code> (1/1) and
+          <code>scripts/card_tests.py</code> compile and pass.
+        </td>
+      </tr>
+      <tr>
+        <td><strong>2. Fix <code>Effect::Explore</code> explorer resolution &amp; live/LKI controller + Amalia witness</strong></td>
         <td><strong>Partially met (unmet)</strong></td>
         <td>
-          <code>16a8f87449</code> added <code>Effect::Explore { what }</code> and unified
-          <code>lci.amalia_benavides_aguirre</code>, <code>token.map</code>, and <code>trk.captain_janeway</code>
-          onto one AST verb (closing the <code>Reveal</code> vs <code>RevealLibraryTop</code> split in JSON).
-          However: (a) <code>cards/tests/cards/observability.rs:918</code> fails to compile (<code>E0004</code>,
-          <code>Effect::Explore</code> missing from <code>effect_variants!</code> and <code>effect_witnesses()</code>);
-          (b) <code>resolution.rs:5655</code> macro-expands straight to <code>Reveal(LibraryTop(1))</code> under
-          <code>frame.controller</code> without resolving <code>what</code> or looking up each explorer's live/LKI
-          controller (<code>CR 701.44a, c, d</code>; <code>CR 608.2b</code>); (c) no Amalia control-change witness
-          was added (<code>questions.md</code> conflated targeted <code>Map</code> with untargeted
-          <code>Amalia</code>). Skipping dead <code>GameEvent::Explored</code> and keeping <code>settle_to_choice</code>
-          are fine.
+          <code>09838051e9</code> resolves <code>explorers</code> like <code>Effect::Connive</code>, deduplicates them,
+          looks up live/LKI controller via <code>conniver_controller</code>, sorts APNAP, and wraps each explore in
+          <code>resolve_for(player)</code> / <code>RestoreController</code>. However: (a) <code>resolution.rs:5679-5697</code>
+          discards the resolved <code>ObjectId</code>s and calls <code>PutCounters(what.clone(), ...)</code> inside each
+          step — breaking multi-explorer selections (every nonland puts counters on <em>all</em> matching objects) and
+          controller-relative selectors under flipped <code>frame.controller</code>; (b) no witness exercises the
+          <code>player != frame.controller</code> branch (<code>questions.md</code> cited <code>Map</code>'s target
+          fizzle, and Pass 17 noted no steal helper was found, though <code>Act of Treason</code> +
+          <code>High Fae Trickster</code> is already in the catalog and used in <code>trk.rs:9167</code>).
         </td>
       </tr>
       <tr>
-        <td><strong>2. Clean copy-pasted <code>blb.jsonl</code> Gift summaries &amp; repoint <code>blb</code>/<code>dsk</code> witnesses</strong></td>
-        <td><strong>Met</strong></td>
+        <td><strong>3. Format <code>tokens.json</code>/<code>trk.json</code>, rebuild extension, run full handoff suite</strong></td>
+        <td><strong>Partially met (unmet — <code>oracle_rulings</code> fails)</strong></td>
         <td>
-          <code>5822c53857</code> replaced all <code>"Gambit ... Treasure"</code> summaries across
-          <code>blb.jsonl</code> and <code>hob.jsonl</code>, repointed <code>blb.long_rivers_pull</code>
-          <code data-no-check>e5b49e1a42c7</code> to <code>into_the_flood_maw_spell_copy_keeps_the_promised_gift</code>,
-          and repointed <code>dsk.kaito_bane_of_nightmares</code> <code data-no-check>729d0249ea9c</code> to
-          <code>kaito_zero_draws_when_the_opponent_gained_and_lost_life_in_the_same_turn</code>.
-          <code>rulings_census.py</code> reports 0 missing rulings, 0 missing zero-ruling cards, 0 stale rows (478 rulings:
-          426 tested, 0 ignored, 14 needs, 38 out-of-scope); <code>judge_qa_census.py check</code> reports 0 missing / 0 stale.
-        </td>
-      </tr>
-      <tr>
-        <td><strong>3. Add remaining CR &amp; card witnesses (Overlord, Ral, Case)</strong></td>
-        <td><strong>Met</strong></td>
-        <td>
-          <code>daf44828b7</code> and <code>ceb76f3fd9</code> added
-          <code>overlord_of_the_balemurk_is_a_creature_exactly_while_it_has_no_time_counters</code>,
-          <code>overlord_of_the_balemurk_attack_trigger_never_returns_an_avatar</code>,
-          <code>ral_plus_one_creates_an_otter_with_prowess</code> /
-          <code>ral_minus_three_draws_three_then_discards_two</code>, and updated
-          <code>a_static_gated_on_a_solved_case_applies_only_while_solved</code> to resolve real
-          <code>Effect::Solve</code> at end step.
-        </td>
-      </tr>
-      <tr>
-        <td><strong>4. Rebuild native extension &amp; run full handoff checks at HEAD</strong></td>
-        <td><strong>Unmet</strong></td>
-        <td>
-          <code>managym/_managym.cpython-313-darwin.so</code> is still from <code>Dec 15 19:36</code> (predating
-          <code>16a8f87449</code> and the <code>87c7205bf6</code> merge of <code>7864da09eb</code>);
-          <code>tests/infra/test_check_scryfall.py::test_native_catalog_face_join_and_snapshot_agreement</code> fails
-          against the stale binary; <code>data_format::data_files_are_canonical</code> fails on
-          <code>tokens.json</code> and <code>trk.json</code>; and <code>## Handoff checks</code> still records
-          <code>0b24cbf307</code>.
+          <code>tokens.json</code> and <code>trk.json</code> are canonical (<code>catalog</code> 57/57 passes), the
+          extension was rebuilt (<code>Dec 15 21:20</code>), and all 330 Python pytest checks, <code>coverage.py</code>
+          (20/20), <code>rulings_census.py</code> (0 missing), <code>judge_qa_census.py</code> (0 missing),
+          <code>public_api.py</code>, <code>card_tests.py</code>, <code>conformance_tests</code>,
+          <code>printings::</code>, <code>mechanic_rulings</code>, <code>cr_citations</code>,
+          <code>state_edit</code> (26/26), <code>record_vocabulary</code>/<code>effect_execution</code> (28/28), and
+          321 affected card tests pass. However, Pass 17 deferred the full Rust suite to CI and missed a hard failure in
+          <code>cargo test --test rules_tests oracle_rulings</code>:
+          <code>blb.starscape_cleric</code> <code data-no-check>467f6ba2c297</code> (<code>blb.jsonl:123</code>) references deleted test
+          <code>cards::blb::darkstar_augur_offspring_makes_a_one_one_token_copy_only_when_paid</code>, renamed by
+          merged <code>b9700ccbfd</code>.
         </td>
       </tr>
     </tbody>
@@ -1181,162 +1174,193 @@ button.lf-btn-quiet[aria-pressed="true"] {
     <tbody>
       <tr>
         <td><strong>Explore</strong> (<code>CR 701.44a–d</code>) &amp; Map token (<code>CR 111.10s</code>)</td>
-        <td><code>Effect::Explore { what }</code> (<code>ability.rs:5417</code>, <code>resolution.rs:5655</code>) + <code>token.map</code></td>
-        <td><strong>Mismatch (this work):</strong> catalog now shares one verb, but execution never resolves <code>what</code> or each explorer's live/LKI controller (wrong library on steal/LKI, phantom reveal on 0 explorers, single reveal on multi-explorer), and <code>observability.rs</code> does not cover the new variant (compile error).</td>
+        <td><code>Effect::Explore { what }</code> (<code>ability.rs</code>, <code>resolution.rs:5655</code>) + <code>token.map</code></td>
+        <td><strong>Minor mismatch (this work):</strong> live/LKI controller lookup is wired, but <code>PutCounters(what.clone(), ...)</code> re-evaluates the whole selector per explorer under the swapped controller instead of targeting each resolved <code>explorer: ObjectId</code>; and no test exercises control change / steal LKI or multi-explorer.</td>
+      </tr>
+      <tr>
+        <td><strong>Offspring rulings ledger</strong> (<code>CR 702.175a</code>)</td>
+        <td><code>managym/tests/fixtures/oracle_rulings/blb.jsonl:122-123</code></td>
+        <td><strong>Broken cross-consumer check (this work):</strong> merged <code>b9700ccbfd</code> renamed the witness to <code>offspring_requires_payment_and_the_ability_on_entry</code> and cleared <code data-no-check>182a9bac1c5c</code> (<code>static-ability-loss-on-entry</code>) for existing Offspring cards, leaving <code>blb.starscape_cleric</code> pointing at the old name.</td>
       </tr>
       <tr>
         <td><strong>Storm multiplicity</strong> (<code>CR 702.40b</code>)</td>
-        <td><code>Game::spell_storm_instances</code> (<code>statics.rs:2446</code>) + <code>emblem.ral_crackling_wit</code></td>
-        <td><strong>Aligned:</strong> each Storm source counts separately, guarded by <code>BoardFeature::SpellKeywordGrant</code>; all Ral abilities witnessed.</td>
+        <td><code>Game::spell_storm_instances</code> (<code>statics.rs</code>) + <code>emblem.ral_crackling_wit</code></td>
+        <td><strong>Aligned.</strong></td>
       </tr>
       <tr>
         <td><strong>Impending</strong> (<code>CR 702.176a</code>) &amp; spell copies (<code>CR 707.10</code>)</td>
         <td><code>PlayKeyword::Impending</code>, <code>AlternativeCost::Impending</code>, <code>SpellEntry.cast_keyword</code></td>
-        <td><strong>Aligned:</strong> <code>layers.rs</code>, <code>proposed_event.rs</code>, <code>text_observation.py</code>, and Academy <code>badges.ts</code> all read <code>cast_with</code>; counter-toggle, opponent end-step, copy, and attack/Avatar witnesses pass.</td>
+        <td><strong>Aligned.</strong></td>
       </tr>
       <tr>
         <td><strong>Case &amp; Solved</strong> (<code>CR 720.3</code>, <code>CR 702.169</code>)</td>
         <td><code>Designation::Solved</code>, <code>Effect::Solve</code>, <code>Condition::SourceSolved</code>, <code>TextTerm::Solved</code></td>
-        <td><strong>Aligned:</strong> <code>Game::solve</code> updates designation via <code>edit_permanent</code>; static-gating test now exercises real end-step resolution.</td>
+        <td><strong>Aligned.</strong></td>
       </tr>
       <tr>
         <td><strong>Gift a tapped Fish</strong> (<code>CR 702.174f, j, m</code>)</td>
         <td><code>GiftKind::TappedFish</code> + <code>WhenKicked::Instead</code></td>
-        <td><strong>Aligned:</strong> engine, cards, and Oracle rulings ledger all match.</td>
+        <td><strong>Aligned.</strong></td>
       </tr>
       <tr>
-        <td><strong>Multi-owner shuffle</strong> (<code>CR 701.24</code>, <code>dsk.floodpits_drowner</code>)</td>
-        <td><code>Effect::ShuffleIntoLibrary</code> (<code>resolution.rs:5292</code>)</td>
-        <td><strong>Aligned:</strong> deduplicates objects before proposing <code>ZoneMove</code>s.</td>
+        <td><strong>Multi-owner shuffle</strong> (<code>CR 701.24</code>)</td>
+        <td><code>Effect::ShuffleIntoLibrary</code> (<code>resolution.rs</code>)</td>
+        <td><strong>Aligned.</strong></td>
       </tr>
     </tbody>
   </table>
 </section>
 
 <section>
-  <h2>Biggest Mismatch: <code>Effect::Explore</code> Unifies JSON Syntax but Skips Explorer Resolution &amp; Observability</h2>
+  <h2>Biggest Mismatches: Stale Offspring Ledger Witness &amp; Unbound Per-Explorer Counter Target</h2>
   <p>
-    Moving <code>lci.amalia_benavides_aguirre</code>, <code>token.map</code>, and <code>trk.captain_janeway</code>
-    onto <code>{"effect": "Explore", "what": ...}</code> eliminated the three JSON macros, but the runtime handler in
-    <code>resolution.rs:5655</code> still runs the exact old macro unconditionally under <code>frame.controller</code>:
+    Two concrete issues prevent advancing cleanly from Pass 4:
   </p>
-  <ul>
+  <ol>
     <li>
-      <strong>Wrong player on control change / LKI (<code>CR 701.44a, c</code>):</strong> Amalia's lifegain trigger
-      and Captain Janeway's ETB trigger do <em>not</em> target the exploring permanent. If an opponent steals Amalia
-      (or steals and destroys her) before the trigger resolves, the trigger still resolves and
-      <code>CR 701.44a, c</code> require <em>Amalia's controller (or LKI controller)</em> to explore <em>their</em>
-      library. Today <code>Effect::Explore</code> always reveals <code>frame.controller</code>'s library.
+      <strong><code>oracle_rulings_ledger_is_valid</code> fails at HEAD:</strong>
+      Merging <code>b9700ccbfd</code> renamed <code>darkstar_augur_offspring_makes_a_one_one_token_copy_only_when_paid</code>
+      to <code>offspring_requires_payment_and_the_ability_on_entry</code> and promoted ruling
+      <code data-no-check>182a9bac1c5c</code> (<code>static-ability-loss-on-entry</code>) from <code>needs</code> to
+      <code>tested</code> for <code>Darkstar Augur</code> and <code>Pawpatch Recruit</code>, but
+      <code>blb.starscape_cleric</code>'s two rows in <code>blb.jsonl:122-123</code> were not updated.
     </li>
     <li>
-      <strong>Zero-explorer phantom reveal (<code>CR 608.2b</code>) &amp; multi-explorer collapse
-      (<code>CR 701.44d</code>):</strong> Because <code>what</code> is never resolved before prepending
-      <code>Reveal(LibraryTop(1))</code>, an empty selection still reveals and draws/prompts, while multiple selected
-      explorers share one reveal instead of exploring one at a time in APNAP order.
+      <strong><code>Effect::Explore</code> drops resolved explorer IDs before <code>PutCounters</code>:</strong>
+      In <code>resolution.rs:5679-5697</code>, <code>explorers</code> is mapped to <code>controllers: Vec&lt;PlayerId&gt;</code>
+      and discarded, so each explorer's nonland branch runs <code>Effect::put_counters(what.clone(), ...)</code> under the
+      explorer's controller. With multiple explorers, every nonland reveal puts a +1/+1 counter on <em>every</em> object
+      matching <code>what</code>; with a controller-relative selector (e.g., opponent's creature), swapping
+      <code>frame.controller</code> resolves the wrong player's permanents. Meanwhile, no test exercises the new
+      <code>player != frame.controller</code> path.
     </li>
-    <li>
-      <strong>Broken test build:</strong> <code>cards/tests/cards/observability.rs:918</code> fails to compile
-      (<code>E0004</code>) because <code>Effect::Explore</code> was omitted from <code>effect_variants!</code> and
-      <code>effect_witnesses()</code>.
-    </li>
-  </ul>
+  </ol>
 
   <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-      <h4>Current: blind expansion in <code>resolution.rs:5655</code> &amp; broken <code>observability.rs</code></h4>
-      <div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/resolution.rs</span><span class="lf-codeblock-range">:5655-5693</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="5655"><td class="lf-ln lf-ln-single">5655</td><td>            Effect::Explore { what } =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="5656"><td class="lf-ln lf-ln-single">5656</td><td>                // CR 701.44a: the controller reveals the top card; a land card</td></tr>
-<tr class="lf-code-row" data-line="5657"><td class="lf-ln lf-ln-single">5657</td><td>                // goes to hand, otherwise the explorer gets a +1/+1 counter and</td></tr>
-<tr class="lf-code-row" data-line="5658"><td class="lf-ln lf-ln-single">5658</td><td>                // the card may go to the graveyard. Each step is skipped when</td></tr>
-<tr class="lf-code-row" data-line="5659"><td class="lf-ln lf-ln-single">5659</td><td>                // impossible (CR 701.44b), and a counter on a permanent that</td></tr>
-<tr class="lf-code-row" data-line="5660"><td class="lf-ln lf-ln-single">5660</td><td>                // left the battlefield finds no object (CR 701.44c).</td></tr>
-<tr class="lf-code-row" data-line="5661"><td class="lf-ln lf-ln-single">5661</td><td>                let top = || ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(1)));</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="2">Never resolves <code>what</code>: an empty selection still reveals <code>frame.controller</code>'s library, and a stolen/departed explorer reads <code>frame.controller</code> instead of its live or LKI controller (<code>CR 701.44a, c</code>).</td></tr>
-<tr class="lf-code-row" data-line="5662"><td class="lf-ln lf-ln-single">5662</td><td>                frame.prepend_effects(</td></tr>
-<tr class="lf-code-row" data-line="5663"><td class="lf-ln lf-ln-single">5663</td><td>                    [</td></tr>
-<tr class="lf-code-row" data-line="5664"><td class="lf-ln lf-ln-single">5664</td><td>                        Effect::Reveal { what: top() },</td></tr>
-<tr class="lf-code-row" data-line="5665"><td class="lf-ln lf-ln-single">5665</td><td>                        Effect::If {</td></tr>
-<tr class="lf-code-row" data-line="5666"><td class="lf-ln lf-ln-single">5666</td><td>                            condition: Box::new(Condition::CardsThisWayMatch(</td></tr>
-<tr class="lf-code-row" data-line="5667"><td class="lf-ln lf-ln-single">5667</td><td>                                CardPredicate::card_type(CardType::Land),</td></tr>
-<tr class="lf-code-row" data-line="5668"><td class="lf-ln lf-ln-single">5668</td><td>                            )),</td></tr>
-<tr class="lf-code-row" data-line="5669"><td class="lf-ln lf-ln-single">5669</td><td>                            then: vec![Effect::move_to(top(), ZoneType::Hand)],</td></tr>
-<tr class="lf-code-row" data-line="5670"><td class="lf-ln lf-ln-single">5670</td><td>                            otherwise: vec![</td></tr>
-<tr class="lf-code-row" data-line="5671"><td class="lf-ln lf-ln-single">5671</td><td>                                Effect::put_counters(</td></tr>
-<tr class="lf-code-row" data-line="5672"><td class="lf-ln lf-ln-single">5672</td><td>                                    what.clone(),</td></tr>
-<tr class="lf-code-row" data-line="5673"><td class="lf-ln lf-ln-single">5673</td><td>                                    CounterKind::PlusOnePlusOne,</td></tr>
-<tr class="lf-code-row" data-line="5674"><td class="lf-ln lf-ln-single">5674</td><td>                                    EffectValue::Fixed(1),</td></tr>
-<tr class="lf-code-row" data-line="5675"><td class="lf-ln lf-ln-single">5675</td><td>                                ),</td></tr>
-<tr class="lf-code-row" data-line="5676"><td class="lf-ln lf-ln-single">5676</td><td>                                Effect::select_cards(</td></tr>
-<tr class="lf-code-row" data-line="5677"><td class="lf-ln lf-ln-single">5677</td><td>                                    top(),</td></tr>
-<tr class="lf-code-row" data-line="5678"><td class="lf-ln lf-ln-single">5678</td><td>                                    CardPredicate::default(),</td></tr>
-<tr class="lf-code-row" data-line="5679"><td class="lf-ln lf-ln-single">5679</td><td>                                    0,</td></tr>
-<tr class="lf-code-row" data-line="5680"><td class="lf-ln lf-ln-single">5680</td><td>                                    EffectValue::Fixed(1),</td></tr>
-<tr class="lf-code-row" data-line="5681"><td class="lf-ln lf-ln-single">5681</td><td>                                    vec![Effect::move_to(</td></tr>
-<tr class="lf-code-row" data-line="5682"><td class="lf-ln lf-ln-single">5682</td><td>                                        ObjectSelector::Selected,</td></tr>
-<tr class="lf-code-row" data-line="5683"><td class="lf-ln lf-ln-single">5683</td><td>                                        ZoneType::Graveyard,</td></tr>
-<tr class="lf-code-row" data-line="5684"><td class="lf-ln lf-ln-single">5684</td><td>                                    )],</td></tr>
-<tr class="lf-code-row" data-line="5685"><td class="lf-ln lf-ln-single">5685</td><td>                                    Vec::new(),</td></tr>
-<tr class="lf-code-row" data-line="5686"><td class="lf-ln lf-ln-single">5686</td><td>                                ),</td></tr>
-<tr class="lf-code-row" data-line="5687"><td class="lf-ln lf-ln-single">5687</td><td>                            ],</td></tr>
-<tr class="lf-code-row" data-line="5688"><td class="lf-ln lf-ln-single">5688</td><td>                        },</td></tr>
-<tr class="lf-code-row" data-line="5689"><td class="lf-ln lf-ln-single">5689</td><td>                    ]</td></tr>
-<tr class="lf-code-row" data-line="5690"><td class="lf-ln lf-ln-single">5690</td><td>                    .into_iter(),</td></tr>
-<tr class="lf-code-row" data-line="5691"><td class="lf-ln lf-ln-single">5691</td><td>                );</td></tr>
-<tr class="lf-code-row" data-line="5692"><td class="lf-ln lf-ln-single">5692</td><td>                None</td></tr>
-<tr class="lf-code-row" data-line="5693"><td class="lf-ln lf-ln-single">5693</td><td>            }</td></tr>
+      <h4>Current: broken <code>blb.jsonl</code> witness &amp; selector-re-reading <code>Effect::Explore</code></h4>
+      <div class="lf-codeblock" data-path="managym/tests/fixtures/oracle_rulings/blb.jsonl"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/tests/fixtures/oracle_rulings/blb.jsonl</span><span class="lf-codeblock-range">:122-124</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="122"><td class="lf-ln lf-ln-single">122</td><td>{&quot;card&quot;:&quot;blb.starscape_cleric&quot;,&quot;published_at&quot;:&quot;2024-07-26&quot;,&quot;ruling_hash&quot;:&quot;182a9bac1c5c&quot;,&quot;status&quot;:&quot;needs&quot;,&quot;summary&quot;:&quot;In the rare case where the creature doesn&#39;t have the offspring ability when it enters, the ability won&#39;t trigger even if you paid the offspring cost.&quot;,&quot;needs&quot;:[&quot;static-ability-loss-on-entry&quot;]}</td></tr>
+<tr class="lf-code-row" data-line="123"><td class="lf-ln lf-ln-single">123</td><td>{&quot;card&quot;:&quot;blb.starscape_cleric&quot;,&quot;published_at&quot;:&quot;2024-07-26&quot;,&quot;ruling_hash&quot;:&quot;467f6ba2c297&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::blb::darkstar_augur_offspring_makes_a_one_one_token_copy_only_when_paid&quot;,&quot;summary&quot;:&quot;The token copies exactly what was printed on the original creature and nothing else, except it&#39;s a 1/1 (unless that creature is copying something else; see below).&quot;}</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="2">Points to renamed test <code>darkstar_augur_offspring_makes_a_one_one_token_copy_only_when_paid</code> — fails <code>oracle_rulings_ledger_is_valid</code>. Line 122 can also move from <code>needs</code> to <code>tested</code> on the same witness.</td></tr>
+<tr class="lf-code-row" data-line="124"><td class="lf-ln lf-ln-single">124</td><td>{&quot;card&quot;:&quot;blb.starscape_cleric&quot;,&quot;published_at&quot;:&quot;2024-07-26&quot;,&quot;ruling_hash&quot;:&quot;58a5b2811ed3&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::blb::starscape_cleric_offspring_copy_drains_per_life_gain_and_cannot_block&quot;,&quot;summary&quot;:&quot;Each lifelink creature&#39;s damage is its own life-gain event and its own trigger.&quot;}</td></tr>
 </tbody></table></div></div>
-      <div class="lf-codeblock" data-path="managym/cards/tests/cards/observability.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/tests/cards/observability.rs</span><span class="lf-codeblock-range">:1062-1070</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1062"><td class="lf-ln lf-ln-single">1062</td><td>    RemoveCounters,</td></tr>
-<tr class="lf-code-row" data-line="1063"><td class="lf-ln lf-ln-single">1063</td><td>    Remember,</td></tr>
-<tr class="lf-code-row" data-line="1064"><td class="lf-ln lf-ln-single">1064</td><td>    SetClassLevel,</td></tr>
-<tr class="lf-code-row" data-line="1065"><td class="lf-ln lf-ln-single">1065</td><td>    RecordSourceChoice,</td></tr>
-<tr class="lf-code-row" data-line="1066"><td class="lf-ln lf-ln-single">1066</td><td>    MayLookAtWhileExiled,</td></tr>
-<tr class="lf-code-row" data-line="1067"><td class="lf-ln lf-ln-single">1067</td><td>    Connive,</td></tr>
-<tr class="lf-code-row" data-line="1068"><td class="lf-ln lf-ln-single">1068</td><td>    ChooseDamageSource,</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="2">Missing <code>Explore</code> in <code>effect_variants!</code> (and <code>effect_witnesses()</code> at line 1165) causes <code>E0004</code> compile failure in <code>observability</code> and <code>scripts/card_tests.py</code>.</td></tr>
-<tr class="lf-code-row" data-line="1069"><td class="lf-ln lf-ln-single">1069</td><td>}</td></tr>
-<tr class="lf-code-row" data-line="1070"><td class="lf-ln lf-ln-single">1070</td><td></td></tr>
+      <div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/resolution.rs</span><span class="lf-codeblock-range">:5678-5720</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="5678"><td class="lf-ln lf-ln-single">5678</td><td>                let active = self.active_player();</td></tr>
+<tr class="lf-code-row" data-line="5679"><td class="lf-ln lf-ln-single">5679</td><td>                let mut controllers: Vec&lt;PlayerId&gt; = explorers</td></tr>
+<tr class="lf-code-row" data-line="5680"><td class="lf-ln lf-ln-single">5680</td><td>                    .iter()</td></tr>
+<tr class="lf-code-row" data-line="5681"><td class="lf-ln lf-ln-single">5681</td><td>                    .map(|&amp;id| self.conniver_controller(id).unwrap_or(frame.controller))</td></tr>
+<tr class="lf-code-row" data-line="5682"><td class="lf-ln lf-ln-single">5682</td><td>                    .collect();</td></tr>
+<tr class="lf-code-row" data-line="5683"><td class="lf-ln lf-ln-single">5683</td><td>                controllers.sort_by_key(|&amp;player| player != active);</td></tr>
+<tr class="lf-code-row" data-line="5684"><td class="lf-ln lf-ln-single">5684</td><td>                let top = || ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(1)));</td></tr>
+<tr class="lf-code-row" data-line="5685"><td class="lf-ln lf-ln-single">5685</td><td>                let steps = [</td></tr>
+<tr class="lf-code-row" data-line="5686"><td class="lf-ln lf-ln-single">5686</td><td>                    Effect::Reveal { what: top() },</td></tr>
+<tr class="lf-code-row" data-line="5687"><td class="lf-ln lf-ln-single">5687</td><td>                    Effect::If {</td></tr>
+<tr class="lf-code-row" data-line="5688"><td class="lf-ln lf-ln-single">5688</td><td>                        condition: Box::new(Condition::CardsThisWayMatch(CardPredicate::card_type(</td></tr>
+<tr class="lf-code-row" data-line="5689"><td class="lf-ln lf-ln-single">5689</td><td>                            CardType::Land,</td></tr>
+<tr class="lf-code-row" data-line="5690"><td class="lf-ln lf-ln-single">5690</td><td>                        ))),</td></tr>
+<tr class="lf-code-row" data-line="5691"><td class="lf-ln lf-ln-single">5691</td><td>                        then: vec![Effect::move_to(top(), ZoneType::Hand)],</td></tr>
+<tr class="lf-code-row" data-line="5692"><td class="lf-ln lf-ln-single">5692</td><td>                        otherwise: vec![</td></tr>
+<tr class="lf-code-row" data-line="5693"><td class="lf-ln lf-ln-single">5693</td><td>                            Effect::put_counters(</td></tr>
+<tr class="lf-code-row" data-line="5694"><td class="lf-ln lf-ln-single">5694</td><td>                                what.clone(),</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="2">Re-evaluates <code>what.clone()</code> instead of targeting the single resolved <code>explorer: ObjectId</code>; breaks multi-explorer and controller-relative selectors.</td></tr>
+<tr class="lf-code-row" data-line="5695"><td class="lf-ln lf-ln-single">5695</td><td>                                CounterKind::PlusOnePlusOne,</td></tr>
+<tr class="lf-code-row" data-line="5696"><td class="lf-ln lf-ln-single">5696</td><td>                                EffectValue::Fixed(1),</td></tr>
+<tr class="lf-code-row" data-line="5697"><td class="lf-ln lf-ln-single">5697</td><td>                            ),</td></tr>
+<tr class="lf-code-row" data-line="5698"><td class="lf-ln lf-ln-single">5698</td><td>                            Effect::select_cards(</td></tr>
+<tr class="lf-code-row" data-line="5699"><td class="lf-ln lf-ln-single">5699</td><td>                                top(),</td></tr>
+<tr class="lf-code-row" data-line="5700"><td class="lf-ln lf-ln-single">5700</td><td>                                CardPredicate::default(),</td></tr>
+<tr class="lf-code-row" data-line="5701"><td class="lf-ln lf-ln-single">5701</td><td>                                0,</td></tr>
+<tr class="lf-code-row" data-line="5702"><td class="lf-ln lf-ln-single">5702</td><td>                                EffectValue::Fixed(1),</td></tr>
+<tr class="lf-code-row" data-line="5703"><td class="lf-ln lf-ln-single">5703</td><td>                                vec![Effect::move_to(</td></tr>
+<tr class="lf-code-row" data-line="5704"><td class="lf-ln lf-ln-single">5704</td><td>                                    ObjectSelector::Selected,</td></tr>
+<tr class="lf-code-row" data-line="5705"><td class="lf-ln lf-ln-single">5705</td><td>                                    ZoneType::Graveyard,</td></tr>
+<tr class="lf-code-row" data-line="5706"><td class="lf-ln lf-ln-single">5706</td><td>                                )],</td></tr>
+<tr class="lf-code-row" data-line="5707"><td class="lf-ln lf-ln-single">5707</td><td>                                Vec::new(),</td></tr>
+<tr class="lf-code-row" data-line="5708"><td class="lf-ln lf-ln-single">5708</td><td>                            ),</td></tr>
+<tr class="lf-code-row" data-line="5709"><td class="lf-ln lf-ln-single">5709</td><td>                        ],</td></tr>
+<tr class="lf-code-row" data-line="5710"><td class="lf-ln lf-ln-single">5710</td><td>                    },</td></tr>
+<tr class="lf-code-row" data-line="5711"><td class="lf-ln lf-ln-single">5711</td><td>                ];</td></tr>
+<tr class="lf-code-row" data-line="5712"><td class="lf-ln lf-ln-single">5712</td><td>                // Build the queue backwards, as `ForPlayer` does, so each</td></tr>
+<tr class="lf-code-row" data-line="5713"><td class="lf-ln lf-ln-single">5713</td><td>                // explorer&#39;s controller is restored before the next.</td></tr>
+<tr class="lf-code-row" data-line="5714"><td class="lf-ln lf-ln-single">5714</td><td>                for &amp;player in controllers.iter().rev() {</td></tr>
+<tr class="lf-code-row" data-line="5715"><td class="lf-ln lf-ln-single">5715</td><td>                    frame</td></tr>
+<tr class="lf-code-row" data-line="5716"><td class="lf-ln lf-ln-single">5716</td><td>                        .queue</td></tr>
+<tr class="lf-code-row" data-line="5717"><td class="lf-ln lf-ln-single">5717</td><td>                        .push_front(Effect::RestoreController(frame.controller));</td></tr>
+<tr class="lf-code-row" data-line="5718"><td class="lf-ln lf-ln-single">5718</td><td>                    frame.prepend_effects(steps.iter().cloned());</td></tr>
+<tr class="lf-code-row" data-line="5719"><td class="lf-ln lf-ln-single">5719</td><td>                    frame.resolve_for(player);</td></tr>
+<tr class="lf-code-row" data-line="5720"><td class="lf-ln lf-ln-single">5720</td><td>                }</td></tr>
 </tbody></table></div></div>
     
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-      <h4>Proposed: resolve explorers &amp; controllers like <code>Effect::Connive</code>, scope each explore, add witness</h4>
-      <div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/resolution.rs</span><span class="lf-codeblock-range">:5635-5654</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="5635"><td class="lf-ln lf-ln-single">5635</td><td>            Effect::Connive { what } =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="5636"><td class="lf-ln lf-ln-single">5636</td><td>                let mut connivers: Vec&lt;_&gt; = match what {</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="2">Mirror <code>Effect::Connive</code>: resolve <code>explorers</code> (<code>This</code> via <code>source_ref</code>, <code>Triggering</code> via <code>select_one_or_lki</code>, <code>Remembered</code>, or <code>select</code>) and deduplicate; return <code>None</code> if empty (<code>CR 608.2b</code>).</td></tr>
-<tr class="lf-code-row" data-line="5637"><td class="lf-ln lf-ln-single">5637</td><td>                    ObjectSelector::This =&gt; frame.source_ref().into_iter().collect(),</td></tr>
-<tr class="lf-code-row" data-line="5638"><td class="lf-ln lf-ln-single">5638</td><td>                    ObjectSelector::Triggering =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="5639"><td class="lf-ln lf-ln-single">5639</td><td>                        self.select_one_or_lki(what, frame).into_iter().collect()</td></tr>
-<tr class="lf-code-row" data-line="5640"><td class="lf-ln lf-ln-single">5640</td><td>                    }</td></tr>
-<tr class="lf-code-row" data-line="5641"><td class="lf-ln lf-ln-single">5641</td><td>                    ObjectSelector::Remembered =&gt; frame</td></tr>
-<tr class="lf-code-row" data-line="5642"><td class="lf-ln lf-ln-single">5642</td><td>                        .remembered</td></tr>
-<tr class="lf-code-row" data-line="5643"><td class="lf-ln lf-ln-single">5643</td><td>                        .iter()</td></tr>
-<tr class="lf-code-row" data-line="5644"><td class="lf-ln lf-ln-single">5644</td><td>                        .map(|binding| binding.object)</td></tr>
-<tr class="lf-code-row" data-line="5645"><td class="lf-ln lf-ln-single">5645</td><td>                        .collect(),</td></tr>
-<tr class="lf-code-row" data-line="5646"><td class="lf-ln lf-ln-single">5646</td><td>                    _ =&gt; self.select(what, frame),</td></tr>
-<tr class="lf-code-row" data-line="5647"><td class="lf-ln lf-ln-single">5647</td><td>                };</td></tr>
-<tr class="lf-code-row" data-line="5648"><td class="lf-ln lf-ln-single">5648</td><td>                // One permanent can be named by more than one target slot.</td></tr>
-<tr class="lf-code-row" data-line="5649"><td class="lf-ln lf-ln-single">5649</td><td>                if connivers.len() &gt; 1 {</td></tr>
-<tr class="lf-code-row" data-line="5650"><td class="lf-ln lf-ln-single">5650</td><td>                    let mut seen = std::collections::HashSet::with_capacity(connivers.len());</td></tr>
-<tr class="lf-code-row" data-line="5651"><td class="lf-ln lf-ln-single">5651</td><td>                    connivers.retain(|&amp;id| seen.insert(id));</td></tr>
-<tr class="lf-code-row" data-line="5652"><td class="lf-ln lf-ln-single">5652</td><td>                }</td></tr>
-<tr class="lf-code-row" data-line="5653"><td class="lf-ln lf-ln-single">5653</td><td>                self.next_conniver(frame, connivers)</td></tr>
-<tr class="lf-code-row" data-line="5654"><td class="lf-ln lf-ln-single">5654</td><td>            }</td></tr>
+      <h4>Proposed: update <code>blb.jsonl</code>, bind each explorer in a child scope (like <code>Connive</code>), and add Amalia steal witness</h4>
+      <div class="lf-codeblock" data-path="managym/tests/fixtures/oracle_rulings/blb.jsonl"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/tests/fixtures/oracle_rulings/blb.jsonl</span><span class="lf-codeblock-range">:50-52</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="50"><td class="lf-ln lf-ln-single">50</td><td>{&quot;card&quot;:&quot;blb.bandits_talent&quot;,&quot;published_at&quot;:&quot;2024-07-26&quot;,&quot;ruling_hash&quot;:&quot;e5f8fda13ff9&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::tmt::class_levels_use_the_stack_and_track_each_permanent&quot;,&quot;summary&quot;:&quot;Gaining a level is a normal activated ability.&quot;}</td></tr>
+<tr class="lf-code-row" data-line="51"><td class="lf-ln lf-ln-single">51</td><td>{&quot;card&quot;:&quot;blb.darkstar_augur&quot;,&quot;published_at&quot;:&quot;2024-07-26&quot;,&quot;ruling_hash&quot;:&quot;182a9bac1c5c&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::blb::offspring_requires_payment_and_the_ability_on_entry&quot;,&quot;summary&quot;:&quot;In the rare case where the creature doesn&#39;t have the offspring ability when it enters, the ability won&#39;t trigger even if you paid the offspring cost.&quot;}</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="2">Mirror <code>blb.darkstar_augur</code>: point both <code data-no-check>182a9bac1c5c</code> and <code data-no-check>467f6ba2c297</code> for <code>blb.starscape_cleric</code> at <code>cards::blb::offspring_requires_payment_and_the_ability_on_entry</code>.</td></tr>
+<tr class="lf-code-row" data-line="52"><td class="lf-ln lf-ln-single">52</td><td>{&quot;card&quot;:&quot;blb.darkstar_augur&quot;,&quot;published_at&quot;:&quot;2024-07-26&quot;,&quot;ruling_hash&quot;:&quot;467f6ba2c297&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::blb::offspring_requires_payment_and_the_ability_on_entry&quot;,&quot;summary&quot;:&quot;The token copies exactly what was printed on the original creature and nothing else, except it&#39;s a 1/1 (unless that creature is copying something else; see below).&quot;}</td></tr>
 </tbody></table></div></div>
-      <div class="lf-codeblock" data-path="managym/src/flow/decision.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/decision.rs</span><span class="lf-codeblock-range">:2455-2460</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="2455"><td class="lf-ln lf-ln-single">2455</td><td>    fn conniver_controller(&amp;self, object: ObjectId) -&gt; Option&lt;PlayerId&gt; {</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="2">Reuse <code>conniver_controller</code> (e.g. rename to <code>permanent_or_lki_controller</code>) to get each explorer's live or departed-LKI controller (<code>CR 701.44a, c</code>), order APNAP (<code>CR 701.44d</code>), and run each explorer in a child scope (<code>resolve_for(controller)</code> + <code>remember_exact(explorer)</code> + <code>PutCounters(Remembered)</code>) so neither <code>frame.controller</code> nor <code>frame.remembered</code> is clobbered.</td></tr>
-<tr class="lf-code-row" data-line="2456"><td class="lf-ln lf-ln-single">2456</td><td>        match self.lookup_current_permanent(object) {</td></tr>
-<tr class="lf-code-row" data-line="2457"><td class="lf-ln lf-ln-single">2457</td><td>            Ok(id) =&gt; self.state.permanents[id].as_ref().map(|p| p.controller),</td></tr>
-<tr class="lf-code-row" data-line="2458"><td class="lf-ln lf-ln-single">2458</td><td>            Err(_) =&gt; self.object_lki(object).map(|lki| lki.controller),</td></tr>
-<tr class="lf-code-row" data-line="2459"><td class="lf-ln lf-ln-single">2459</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="2460"><td class="lf-ln lf-ln-single">2460</td><td>    }</td></tr>
+      <div class="lf-codeblock" data-path="managym/src/flow/decision.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/decision.rs</span><span class="lf-codeblock-range">:2462-2515</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="2462"><td class="lf-ln lf-ln-single">2462</td><td>    pub(super) fn next_conniver(</td></tr>
+<tr class="lf-code-row" data-line="2463"><td class="lf-ln lf-ln-single">2463</td><td>        &amp;self,</td></tr>
+<tr class="lf-code-row" data-line="2464"><td class="lf-ln lf-ln-single">2464</td><td>        frame: &amp;mut EffectFrame,</td></tr>
+<tr class="lf-code-row" data-line="2465"><td class="lf-ln lf-ln-single">2465</td><td>        connivers: Vec&lt;ObjectId&gt;,</td></tr>
+<tr class="lf-code-row" data-line="2466"><td class="lf-ln lf-ln-single">2466</td><td>    ) -&gt; Option&lt;Decision&gt; {</td></tr>
+<tr class="lf-code-row" data-line="2467"><td class="lf-ln lf-ln-single">2467</td><td>        // Re-read controllers after each completed connive. Its replacements</td></tr>
+<tr class="lf-code-row" data-line="2468"><td class="lf-ln lf-ln-single">2468</td><td>        // can change control or move another permanent (CR 701.50b–c).</td></tr>
+<tr class="lf-code-row" data-line="2469"><td class="lf-ln lf-ln-single">2469</td><td>        let active = self.active_player();</td></tr>
+<tr class="lf-code-row" data-line="2470"><td class="lf-ln lf-ln-single">2470</td><td>        let (mut active_objects, mut other_objects) = (Vec::new(), Vec::new());</td></tr>
+<tr class="lf-code-row" data-line="2471"><td class="lf-ln lf-ln-single">2471</td><td>        for object in connivers {</td></tr>
+<tr class="lf-code-row" data-line="2472"><td class="lf-ln lf-ln-single">2472</td><td>            match self.conniver_controller(object) {</td></tr>
+<tr class="lf-code-row" data-line="2473"><td class="lf-ln lf-ln-single">2473</td><td>                Some(player) if player == active =&gt; active_objects.push(object),</td></tr>
+<tr class="lf-code-row" data-line="2474"><td class="lf-ln lf-ln-single">2474</td><td>                Some(_) =&gt; other_objects.push(object),</td></tr>
+<tr class="lf-code-row" data-line="2475"><td class="lf-ln lf-ln-single">2475</td><td>                None =&gt; {}</td></tr>
+<tr class="lf-code-row" data-line="2476"><td class="lf-ln lf-ln-single">2476</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="2477"><td class="lf-ln lf-ln-single">2477</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="2478"><td class="lf-ln lf-ln-single">2478</td><td>        let (player, candidates, others) = if active_objects.is_empty() {</td></tr>
+<tr class="lf-code-row" data-line="2479"><td class="lf-ln lf-ln-single">2479</td><td>            (self.non_active_player(), other_objects, active_objects)</td></tr>
+<tr class="lf-code-row" data-line="2480"><td class="lf-ln lf-ln-single">2480</td><td>        } else {</td></tr>
+<tr class="lf-code-row" data-line="2481"><td class="lf-ln lf-ln-single">2481</td><td>            (active, active_objects, other_objects)</td></tr>
+<tr class="lf-code-row" data-line="2482"><td class="lf-ln lf-ln-single">2482</td><td>        };</td></tr>
+<tr class="lf-code-row" data-line="2483"><td class="lf-ln lf-ln-single">2483</td><td>        match candidates.as_slice() {</td></tr>
+<tr class="lf-code-row" data-line="2484"><td class="lf-ln lf-ln-single">2484</td><td>            [] =&gt; None,</td></tr>
+<tr class="lf-code-row" data-line="2485"><td class="lf-ln lf-ln-single">2485</td><td>            &amp;[object] =&gt; {</td></tr>
+<tr class="lf-code-row" data-line="2486"><td class="lf-ln lf-ln-single">2486</td><td>                self.start_conniver(frame, player, object, others);</td></tr>
+<tr class="lf-code-row" data-line="2487"><td class="lf-ln lf-ln-single">2487</td><td>                None</td></tr>
+<tr class="lf-code-row" data-line="2488"><td class="lf-ln lf-ln-single">2488</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="2489"><td class="lf-ln lf-ln-single">2489</td><td>            _ =&gt; Some(Decision::ChooseConniver {</td></tr>
+<tr class="lf-code-row" data-line="2490"><td class="lf-ln lf-ln-single">2490</td><td>                player,</td></tr>
+<tr class="lf-code-row" data-line="2491"><td class="lf-ln lf-ln-single">2491</td><td>                candidates,</td></tr>
+<tr class="lf-code-row" data-line="2492"><td class="lf-ln lf-ln-single">2492</td><td>                others,</td></tr>
+<tr class="lf-code-row" data-line="2493"><td class="lf-ln lf-ln-single">2493</td><td>            }),</td></tr>
+<tr class="lf-code-row" data-line="2494"><td class="lf-ln lf-ln-single">2494</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="2495"><td class="lf-ln lf-ln-single">2495</td><td>    }</td></tr>
+<tr class="lf-code-row" data-line="2496"><td class="lf-ln lf-ln-single">2496</td><td></td></tr>
+<tr class="lf-code-row" data-line="2497"><td class="lf-ln lf-ln-single">2497</td><td>    fn start_conniver(</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="2">Drive one explorer at a time (e.g. <code>FrameCompletion::Explore</code> + <code>child_scope</code> with <code>resolve_for(controller)</code> and <code>remember_exact(explorer)</code> putting the +1/+1 counter on <code>ObjectSelector::Remembered</code>, re-reading live/LKI controller per step), and add an <code>Act of Treason</code> + <code>High Fae Trickster</code> Amalia control-change/LKI witness in <code>lci.rs</code>.</td></tr>
+<tr class="lf-code-row" data-line="2498"><td class="lf-ln lf-ln-single">2498</td><td>        &amp;self,</td></tr>
+<tr class="lf-code-row" data-line="2499"><td class="lf-ln lf-ln-single">2499</td><td>        frame: &amp;mut EffectFrame,</td></tr>
+<tr class="lf-code-row" data-line="2500"><td class="lf-ln lf-ln-single">2500</td><td>        controller: PlayerId,</td></tr>
+<tr class="lf-code-row" data-line="2501"><td class="lf-ln lf-ln-single">2501</td><td>        conniver: ObjectId,</td></tr>
+<tr class="lf-code-row" data-line="2502"><td class="lf-ln lf-ln-single">2502</td><td>        remaining: Vec&lt;ObjectId&gt;,</td></tr>
+<tr class="lf-code-row" data-line="2503"><td class="lf-ln lf-ln-single">2503</td><td>    ) {</td></tr>
+<tr class="lf-code-row" data-line="2504"><td class="lf-ln lf-ln-single">2504</td><td>        if !remaining.is_empty() {</td></tr>
+<tr class="lf-code-row" data-line="2505"><td class="lf-ln lf-ln-single">2505</td><td>            let child = frame.child_scope(Vec::new());</td></tr>
+<tr class="lf-code-row" data-line="2506"><td class="lf-ln lf-ln-single">2506</td><td>            let parent = std::mem::replace(frame, child);</td></tr>
+<tr class="lf-code-row" data-line="2507"><td class="lf-ln lf-ln-single">2507</td><td>            frame.completion = FrameCompletion::Connive {</td></tr>
+<tr class="lf-code-row" data-line="2508"><td class="lf-ln lf-ln-single">2508</td><td>                frame: Box::new(parent),</td></tr>
+<tr class="lf-code-row" data-line="2509"><td class="lf-ln lf-ln-single">2509</td><td>                remaining,</td></tr>
+<tr class="lf-code-row" data-line="2510"><td class="lf-ln lf-ln-single">2510</td><td>            };</td></tr>
+<tr class="lf-code-row" data-line="2511"><td class="lf-ln lf-ln-single">2511</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="2512"><td class="lf-ln lf-ln-single">2512</td><td>        frame.batch = Some(self.event_with_inherited_replacements(</td></tr>
+<tr class="lf-code-row" data-line="2513"><td class="lf-ln lf-ln-single">2513</td><td>            frame,</td></tr>
+<tr class="lf-code-row" data-line="2514"><td class="lf-ln lf-ln-single">2514</td><td>            EventBinding::Connive,</td></tr>
+<tr class="lf-code-row" data-line="2515"><td class="lf-ln lf-ln-single">2515</td><td>            Some(ProposedEvent::Connive {</td></tr>
 </tbody></table></div></div>
     
   </div>
@@ -1349,19 +1373,21 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
   <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Register Effect::Explore in observability.rs so tests compile</span>
+    <span class="lf-decision-title">Fix blb.starscape_cleric Offspring ruling rows after main merge</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-    <p><strong>Scope:</strong> <em>this work</em> (tiny cost; blocks build).</p>
+    <p><strong>Scope:</strong> <em>this work</em> (tiny cost; blocks <code>oracle_rulings</code>).</p>
     <p>
-      Add <code>Explore</code> to <code>effect_variants!</code> and <code>Effect::explore(ObjectSelector::This)</code>
-      to <code>effect_witnesses()</code> in <code>managym/cards/tests/cards/observability.rs</code> so
-      <code>observability::every_effect_variant_reaches_the_learning_tokens</code> and <code>scripts/card_tests.py</code>
-      compile and pass.
+      In <code>managym/tests/fixtures/oracle_rulings/blb.jsonl:122-123</code>, update
+      <code>blb.starscape_cleric</code> <code data-no-check>467f6ba2c297</code> (currently failing
+      <code>oracle_rulings_ledger_is_valid</code>) and <code data-no-check>182a9bac1c5c</code> (cleared by
+      <code>b9700ccbfd</code>) to <code>"status":"tested","test":"cards::blb::offspring_requires_payment_and_the_ability_on_entry"</code>.
+      Optionally include <code>Starscape Cleric</code> in the <code>offspring_requires_payment_and_the_ability_on_entry</code>
+      table in <code>managym/cards/tests/cards/blb.rs:1380</code> if it fits cleanly.
     </p>
   </div>
-  <div data-choice="f1" data-label="Register Effect::Explore in observability.rs so tests compile">
+  <div data-choice="f1" data-label="Fix blb.starscape_cleric Offspring ruling rows after main merge">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1371,22 +1397,24 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
   <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Fix Effect::Explore explorer resolution, live/LKI controller (CR 701.44a, c, d), and Amalia steal witness</span>
+    <span class="lf-decision-title">Target each exact explorer in Effect::Explore and witness Amalia control change / LKI</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
     <p><strong>Scope:</strong> <em>this work</em> (small cost).</p>
     <p>
-      In <code>managym/src/flow/resolution.rs:5655</code>, resolve <code>explorers</code> identically to
-      <code>Effect::Connive</code>, short-circuit when empty (<code>CR 608.2b</code>), look up each explorer's live or
-      departed-LKI controller via <code>conniver_controller</code> (shared helper), order APNAP (<code>CR 701.44d</code>),
-      and run each explore under that explorer's controller without clobbering <code>frame.controller</code> or
-      <code>frame.remembered</code> (putting the +1/+1 counter on that exact explorer). Add a witness in
-      <code>managym/cards/tests/cards/lci.rs</code> where <code>Amalia Benavides Aguirre</code> changes controller
-      (and/or is stolen then destroyed) while her lifegain trigger is on the stack and the thief's library explores.
+      In <code>managym/src/flow/resolution.rs:5655</code> (and <code>decision.rs</code> if using a
+      <code>FrameCompletion::Explore</code> step mirroring <code>Connive</code>), run each resolved
+      <code>explorer: ObjectId</code> in its own child scope with <code>resolve_for(controller)</code> and
+      <code>remember_exact(explorer)</code>, putting the +1/+1 counter on <code>ObjectSelector::Remembered</code>
+      instead of <code>what.clone()</code> (and re-reading live/LKI controller per step so mid-resolution control
+      changes work for multiple explorers). Add a witness in <code>managym/cards/tests/cards/lci.rs</code> using
+      <code>High Fae Trickster</code> + <code>Act of Treason</code> (as in <code>trk.rs:9167</code>) where P1 steals
+      Amalia (live, and stolen-then-bolted for LKI) while her lifegain trigger is on the stack, confirming P1's library
+      explores while P0's is untouched.
     </p>
   </div>
-  <div data-choice="f2" data-label="Fix Effect::Explore explorer resolution, live/LKI controller (CR 701.44a, c, d), and Amalia steal witness">
+  <div data-choice="f2" data-label="Target each exact explorer in Effect::Explore and witness Amalia control change / LKI">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1396,21 +1424,21 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
   <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Format tokens.json/trk.json, rebuild native extension, and run full handoff suite at HEAD</span>
+    <span class="lf-decision-title">Rebuild extension after Rust edit and re-verify full handoff checks at HEAD</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
     <p><strong>Scope:</strong> <em>this work</em> (small cost).</p>
     <p>
-      Run <code>MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog</code> to fix canonical formatting
-      on <code>tokens.json</code> and <code>trk.json</code>; rebuild <code>managym/_managym*.so</code> via
-      <code>uv run python scripts/build_managym_extension.py</code> (fixing
-      <code>test_check_scryfall.py::test_native_catalog_face_join_and_snapshot_agreement</code>); and run the complete
-      Rust + Python handoff suite against the rebuilt extension, recording the tested HEAD SHA under
-      <code>## Handoff checks</code> in <code>.lf/scratch/plan.md</code>.
+      After editing <code>resolution.rs</code>/<code>blb.jsonl</code>/<code>lci.rs</code>, rebuild
+      <code>managym/_managym*.so</code> via <code>uv run python scripts/build_managym_extension.py</code>, re-run
+      <code>cargo test --test rules_tests oracle_rulings</code>, affected card roots (<code>a_c</code>, <code>h_l</code>,
+      <code>s_z</code>), <code>observability</code>, <code>catalog</code>, <code>rulings_census.py</code>, and
+      <code>test_check_scryfall.py</code> + <code>test_pinned_pilot.py</code>, and record the final passing HEAD SHA
+      under <code>## Handoff checks</code> in <code>.lf/scratch/plan.md</code>.
     </p>
   </div>
-  <div data-choice="f3" data-label="Format tokens.json/trk.json, rebuild native extension, and run full handoff suite at HEAD">
+  <div data-choice="f3" data-label="Rebuild extension after Rust edit and re-verify full handoff checks at HEAD">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1424,12 +1452,12 @@ button.lf-btn-quiet[aria-pressed="true"] {
     <li><strong>Academy <code>vitest</code> (<code>badges.test.ts</code>):</strong> <em>deferred to CI</em> — <code>academy/ui/node_modules</code> is not installed in this checkout.</li>
     <li><strong><code>GameEvent::Explored</code>:</strong> <em>deferred note</em> — no catalog card triggers on explore yet; add when the first <code>TriggerCondition::Explores</code> card lands.</li>
     <li><strong>Non-monotonic <code>To solve</code> resolution-time recheck (<code data-no-check>cdbbf6893f0c</code>):</strong> <em>separate outcome</em> — revisit when a non-monotonic Case is authored.</li>
-    <li><strong><code>Starscape Cleric</code> inherited Offspring <code>needs</code> (<code data-no-check>182a9bac1c5c</code>, <code data-no-check>610998937818</code>):</strong> <em>separate outcome</em> — shared with <code>blb.darkstar_augur</code>.</li>
+    <li><strong><code>Starscape Cleric</code> inherited Offspring self-reference <code>needs</code> (<code data-no-check>610998937818</code>):</strong> <em>separate outcome</em> — shared with <code>blb.darkstar_augur</code>.</li>
     <li><strong>Kaito multiplayer life-loss draw (<code data-no-check>7acadbcd75a4</code>):</strong> <em>separate outcome</em> — scoped to 2-player games.</li>
   </ul>
 </section>
 </main>
-<script type="application/json" id="lf-page">{"directory":"/Users/jack/.lf/workspaces/manabot-c912e343/73728a-standard-staples-batch","work":{"kind":"task","issue":"73728a"},"steer":{"kind":"work","work_id":"73728a32-fe81-8f65-b5b3-92756c667700"},"operations":[],"base":"7864da09eb49b3db927e050ce0b9c2325db0d5e0","head":"ceb76f3fd9","path":".lf/scratch/concept-review.html","build_id":"8274546f537c5bc4","controls":[{"kind":"choice","id":"f1","label":"Register Effect::Explore in observability.rs so tests compile","reference":"`.lf/scratch/concept-review.html` § Register Effect::Explore in observability.rs so tests compile: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f2","label":"Fix Effect::Explore explorer resolution, live/LKI controller (CR 701.44a, c, d), and Amalia steal witness","reference":"`.lf/scratch/concept-review.html` § Fix Effect::Explore explorer resolution, live/LKI controller (CR 701.44a, c, d), and Amalia steal witness: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f3","label":"Format tokens.json/trk.json, rebuild native extension, and run full handoff suite at HEAD","reference":"`.lf/scratch/concept-review.html` § Format tokens.json/trk.json, rebuild native extension, and run full handoff suite at HEAD: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]}],"protocol":{"revision":35,"min_revision":35}}</script>
+<script type="application/json" id="lf-page">{"directory":"/Users/jack/.lf/workspaces/manabot-c912e343/73728a-standard-staples-batch","work":{"kind":"task","issue":"73728a"},"steer":{"kind":"work","work_id":"73728a32-fe81-8f65-b5b3-92756c667700"},"operations":[],"base":"b9700ccbfd9f38be0d54b6849f12a1501a523beb","head":"09838051e9","path":".lf/scratch/concept-review.html","build_id":"ff7cf016d5737c0f","controls":[{"kind":"choice","id":"f1","label":"Fix blb.starscape_cleric Offspring ruling rows after main merge","reference":"`.lf/scratch/concept-review.html` § Fix blb.starscape_cleric Offspring ruling rows after main merge: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f2","label":"Target each exact explorer in Effect::Explore and witness Amalia control change / LKI","reference":"`.lf/scratch/concept-review.html` § Target each exact explorer in Effect::Explore and witness Amalia control change / LKI: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f3","label":"Rebuild extension after Rust edit and re-verify full handoff checks at HEAD","reference":"`.lf/scratch/concept-review.html` § Rebuild extension after Rust edit and re-verify full handoff checks at HEAD: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]}],"protocol":{"revision":35,"min_revision":35}}</script>
 <script>
 (function () {
   "use strict";
