@@ -1,0 +1,17 @@
+at: c41c631f34deff330d988ca0de3e36d641b4b24b
+first:
+  - path: experiments/reports/warm_start_lp.md
+    why: Result and conclusion
+  - path: experiments/warm_start_lp.py
+    why: Experiment definition
+  - path: manabot/training/lp_allocator.py
+    why: LP allocator core
+  - path: manabot/training/guild_curriculum.py
+    why: Cell definitions
+  - path: manabot/training/loops/self_play.py
+    why: Loop integration
+hide:
+  - path: tests/public_api.json
+    why: Generated API snapshot
+  - path: experiments/ledger.tsv
+    why: Ledger row
