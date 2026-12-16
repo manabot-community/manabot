@@ -5963,6 +5963,13 @@ impl Game {
             self.state.suspended_decision.as_ref().map(|s| &s.decision),
             Some(Decision::Payment(progress))
                 if !matches!(progress.owed.first(), Some(CostComponent::Mana { .. }))
+        ) || matches!(
+            self.state.suspended_decision.as_ref().map(|s| &s.decision),
+            Some(Decision::ManaUpfront {
+                tap_remaining,
+                departure_remaining,
+                ..
+            }) if *tap_remaining > 0 || *departure_remaining > 0
         );
         if helped || owes_objects {
             return Ok(None);

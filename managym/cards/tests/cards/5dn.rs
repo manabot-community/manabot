@@ -128,3 +128,36 @@ fn krark_clan_ironworks_stays_offered_after_the_cost_is_covered() {
     );
     assert!(has_action(&mut s, |a| matches!(a, Action::PayCost { .. })));
 }
+
+/// Under automatic payment, paying with Krark-Clan Ironworks leaves the
+/// artifact to sacrifice as the player's pick (CR 602.2b, CR 118.3): the
+/// automatic payer never chooses an object.
+#[test]
+fn krark_clan_ironworks_sacrifice_is_chosen_under_automatic_payment() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand, put_onto_battlefield},
+        play::cast_card,
+    };
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_unfunded_setup(&[
+        "Krark-Clan Ironworks",
+        "Wurmcoil Engine",
+        "Sol Ring",
+        "Mox Opal",
+        "Sol Ring",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    for name in ["Krark-Clan Ironworks", "Sol Ring", "Mox Opal", "Sol Ring"] {
+        put_onto_battlefield(&mut s, 0, name);
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let sphere = move_to_hand(&mut s, "Wurmcoil Engine");
+    cast_card(&mut s, sphere);
+    assert_ne!(
+        s.action_space().kind,
+        managym::agent::action::ActionSpaceKind::Priority,
+        "the artifact to sacrifice must be the player's pick: {:?}",
+        s.action_space()
+    );
+}

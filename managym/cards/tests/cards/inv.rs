@@ -464,3 +464,28 @@ fn recoil_on_a_stolen_permanent_makes_its_owner_discard() {
     s.assert_zone_size(1, ZoneType::Graveyard, 1);
     s.assert_zone_size(0, ZoneType::Hand, 0);
 }
+
+/// Chromatic Sphere's ability sacrifices itself and draws, so it is not a
+/// mana ability (CR 605.1a): it uses the stack and resolves into mana and a
+/// card (CR 602.2).
+#[test]
+fn chromatic_sphere_uses_the_stack() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, put_onto_battlefield},
+        inspect::permanent_named,
+        play::pay_rest,
+    };
+
+    let mut s = five_color_unfunded_setup(&["Chromatic Sphere", "Sol Ring", "Gray Ogre"]);
+    for name in ["Chromatic Sphere", "Sol Ring"] {
+        put_onto_battlefield(&mut s, 0, name);
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let sphere = permanent_named(&s, "Chromatic Sphere");
+    activate(&mut s, sphere, 0);
+    pay_rest(&mut s);
+    assert!(
+        !s.game().state.stack_objects.is_empty(),
+        "the activation waits on the stack"
+    );
+}
