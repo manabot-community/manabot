@@ -2146,6 +2146,52 @@ fn overlord_of_the_balemurk_copy_of_an_impending_permanent_is_a_creature() {
     assert!(s.game().characteristics(copy).is_creature());
 }
 
+/// CR 707.10 + CR 702.176a: a copy of an impending Overlord spell was not cast,
+/// but copies the cast-with-impending status, so it enters with five time
+/// counters and no creature type just like the original.
+#[test]
+fn overlord_of_the_balemurk_copy_of_an_impending_spell_enters_with_time_counters() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{counters_of, top_spell},
+        play::{cast_card, choose, resolve_top, settle},
+    };
+    use managym::agent::action::Action;
+    use managym::state::{
+        ability::{CopyTargets, Effect, ObjectSelector, TargetSpec},
+        game_object::Target,
+        permanent::CounterKind,
+    };
+    let mut s = five_color_unfunded_setup(&["Overlord of the Balemurk", "Counterspell"]);
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    let overlord = force_new_card_in_hand(&mut s, 0, "Overlord of the Balemurk");
+    let copy_spell = force_new_card_in_hand(&mut s, 0, "Counterspell");
+    s.game_mut().state[copy_spell].spell_effects = vec![Effect::CopySpell {
+        what: ObjectSelector::target(TargetSpec::spell()),
+        exceptions: vec![],
+        targets: CopyTargets::MayChooseNew,
+    }]
+    .into();
+    s.set_player_mana_pool(0, "3BB");
+    cast_card(&mut s, overlord);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    let original = top_spell(&s).object;
+    s.set_player_mana_pool(0, "UU");
+    cast_card(&mut s, copy_spell);
+    assert!(s.choose_target(Target::StackSpell(original)));
+    resolve_top(&mut s);
+    let copy = top_spell(&s).object;
+    assert_ne!(copy, original);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let overlords = s.battlefield_permanents_named(0, "Overlord of the Balemurk");
+    assert_eq!(overlords.len(), 2);
+    for permanent in overlords {
+        assert_eq!(counters_of(&s, permanent, CounterKind::Time), 5);
+        assert!(!s.game().characteristics(permanent).is_creature());
+    }
+}
+
 fn settle_to_copy_choice(
     s: &mut crate::support::game::Scenario,
     target: managym::state::game_object::PermanentId,
