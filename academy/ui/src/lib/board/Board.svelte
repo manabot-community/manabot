@@ -2259,7 +2259,9 @@
       {#each zoneShown.cards as card (card.id)}
         <li><button type="button" onmouseenter={event => previewCard(card, event.currentTarget)} onmouseleave={() => previewCard(null, null)}
           onfocus={event => previewCard(card, event.currentTarget)} onblur={() => previewCard(null, null)}>
-            {card.name}{#if card.zone === 'GRAVEYARD'}{#each cardTurnTerms(card) as term (term)}
+            {card.name}
+            {#if card.chosen}<small class="type-caption text-ink-3"> · chosen {card.chosen}</small>{/if}
+            {#if card.zone === 'GRAVEYARD'}{#each cardTurnTerms(card) as term (term)}
               <small class="type-caption text-ink-3"> · {term.toLowerCase()}</small>
             {/each}{/if}
           </button></li>

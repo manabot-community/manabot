@@ -412,6 +412,8 @@ pub struct CardTypeData {
     pub is_artifact: bool,
     pub is_kindred: bool,
     pub is_battle: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_conspiracy: bool,
 }
 
 impl CardTypeData {
@@ -430,6 +432,7 @@ impl CardTypeData {
             is_artifact: false,
             is_kindred: false,
             is_battle: false,
+            is_conspiracy: false,
         };
         for kind in &types.types {
             match kind {
@@ -441,9 +444,10 @@ impl CardTypeData {
                 CardType::Artifact => data.is_artifact = true,
                 CardType::Kindred => data.is_kindred = true,
                 CardType::Battle => data.is_battle = true,
+                CardType::Conspiracy => data.is_conspiracy = true,
             }
         }
-        data.is_castable = !data.is_land && !types.types.is_empty();
+        data.is_castable = types.is_castable();
         data.is_permanent = data.is_creature
             || data.is_land
             || data.is_planeswalker
@@ -468,7 +472,7 @@ pub struct CardData {
     pub registry_key: i32,
     /// Set for an object that is no card: a token or a copy of a spell.
     pub is_token: bool,
-    /// Face down in exile and listed for a viewer with look-at permission.
+    /// Face down in exile or the command zone and visible to this viewer.
     pub face_down: bool,
     /// The permission to play this card from its current zone, when it has one.
     pub cast_permissions: Vec<CastPermissionData>,
@@ -491,6 +495,8 @@ pub struct CardData {
     pub counters: BTreeMap<String, i32>,
     /// The creature type an emblem was created with (CR 114.1).
     pub chosen_creature_type: Option<String>,
+    /// Choice bound to a visible command-zone object (CR 114.1, 702.106a).
+    pub chosen: Option<ValueChoice>,
     /// Effective colors when a global effect adds one (Painter's Servant,
     /// CR 613.1e); the printed colors stand otherwise.
     pub colors: Option<Vec<String>>,
@@ -828,7 +834,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 107] = [
+pub const MODIFICATION_NAMES: [&str; 108] = [
     "SetCreatureTypes",
     "AddTypes",
     "RemoveTypes",
@@ -936,6 +942,7 @@ pub const MODIFICATION_NAMES: [&str; 107] = [
     "ControlledWhileSearchingLibrary",
     "SearchedCardsExiled",
     "PayLifeToAddMana",
+    "SpendAnyColorToCast",
 ];
 
 impl ContinuousEffectData {
@@ -1044,6 +1051,7 @@ impl ContinuousEffectData {
             | Modification::CantCast(_)
             | Modification::CantCastMoreThan { .. }
             | Modification::SpendAnyManaToCast(_)
+            | Modification::SpendAnyColorToCast(_)
             | Modification::SetName(_)
             | Modification::AddTypes(_)
             | Modification::RemoveTypes(_)
@@ -1666,7 +1674,7 @@ impl Observation {
             policy_history: Default::default(),
         };
         let added_colors = game.global_added_colors();
-        for (owner, object) in game.emblems() {
+        for (owner, object) in game.functioning_command_objects(None) {
             observation.push_public_card(game, object, ZoneType::Command, owner, added_colors);
         }
         for owner in [first, second] {
@@ -2087,7 +2095,7 @@ impl Observation {
         let agent_cap = game.state.zones.size(ZoneType::Hand, agent_player)
             + game.state.zones.size(ZoneType::Graveyard, agent_player)
             + game.state.zones.size(ZoneType::Exile, agent_player)
-            + game.emblems().count();
+            + game.functioning_command_objects(None).count();
         let opp_cap = game.state.zones.size(ZoneType::Graveyard, other)
             + game.state.zones.size(ZoneType::Exile, other)
             + visible.opponent_hand().len();
@@ -2616,9 +2624,7 @@ impl Observation {
         let mut characteristics = Self::printed_characteristics_data(game, id, card.is_lesson);
         (characteristics.power, characteristics.toughness) = card.power_toughness;
         if game.state[id].kind() == crate::state::game_object::ObjectKind::Emblem {
-            characteristics.name = game
-                .agenda_label(id)
-                .unwrap_or_else(|| game.unnamed_label(id).into());
+            characteristics.name = game.unnamed_label(id).into();
             characteristics.text_box = Arc::clone(&game.state[id].retained_base().1.text_box);
         }
         CardData {
@@ -2641,7 +2647,11 @@ impl Observation {
             discarded_this_turn: card.arrival == Some(GraveyardArrival::Discarded),
             drawn_this_turn,
             counters: card.counters,
-            chosen_creature_type: card.chosen_creature_type,
+            chosen_creature_type: match &card.chosen {
+                Some(ValueChoice::CreatureType(name)) => Some(name.clone()),
+                _ => None,
+            },
+            chosen: card.chosen,
             colors,
             color_sources,
         }
@@ -2652,7 +2662,14 @@ impl Observation {
         object_id: ObjectId,
         is_lesson: bool,
     ) -> CharacteristicsData {
-        let object = &game.state[object_id];
+        let record = &game.state[object_id];
+        let object: &crate::state::card::PrintedCharacteristics = if record.is_face_down()
+            && game.state.zones.zone_of(object_id) == Some(ZoneType::Command)
+        {
+            record.retained_base().1
+        } else {
+            record
+        };
         CharacteristicsData {
             name: object.name.clone(),
             text_box: Arc::clone(&object.text_box),
@@ -3706,6 +3723,7 @@ mod card_type_tests {
             CardType::Artifact,
             CardType::Kindred,
             CardType::Battle,
+            CardType::Conspiracy,
         ];
         for mask in 0..(1 << vocabulary.len()) {
             let types = CardTypes::new(
@@ -3730,6 +3748,7 @@ mod card_type_tests {
                     is_artifact: types.is_artifact(),
                     is_kindred: types.is_kindred(),
                     is_battle: types.is_battle(),
+                    is_conspiracy: types.is_conspiracy(),
                 },
                 "type subset {mask}"
             );
@@ -4420,7 +4439,7 @@ struct VisibleCard {
     cast_permissions: Vec<CastPermissionData>,
     arrival: Option<GraveyardArrival>,
     counters: BTreeMap<String, i32>,
-    chosen_creature_type: Option<String>,
+    chosen: Option<ValueChoice>,
     color_override: u8,
 }
 
@@ -4429,12 +4448,7 @@ impl VisibleCard {
         let object = &game.state[object_id];
         Self {
             color_override: game.color_override_bits(object_id, added_colors),
-            chosen_creature_type: match object.emblem_choice() {
-                Some(crate::state::permanent::ValueChoice::CreatureType(name)) => {
-                    Some(name.clone())
-                }
-                _ => None,
-            },
+            chosen: object.chosen_value().cloned(),
             is_lesson: object.has_subtype("Lesson"),
             power_toughness: game.object_pt(object_id),
             id: object.id.0 as i32,

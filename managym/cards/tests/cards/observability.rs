@@ -384,6 +384,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (true, Modification::SearchedCardsExiled),
         (true, Modification::PayLifeForMana(Color::Black)),
         (true, Modification::SpendAnyManaToCast(Box::default())),
+        (true, Modification::SpendAnyColorToCast(Box::default())),
         (true, Modification::CantLoseAndOpponentsCantWin),
         (true, Modification::DamageLifeFloor),
         (true, Modification::CantActivatePowerUp),

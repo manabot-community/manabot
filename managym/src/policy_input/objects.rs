@@ -27,7 +27,7 @@ impl Projection<'_> {
         let mut shown_hand = BTreeMap::<CardDefId, u32>::new();
         let mut preparations = Vec::new();
         let mut counters = Vec::new();
-        let mut emblem_choices = Vec::new();
+        let mut choices = Vec::new();
         let mut added_colors = Vec::new();
         let global_colors = game.global_added_colors();
         visit_visible_cards(game, &visible, |object, zone| {
@@ -51,8 +51,8 @@ impl Projection<'_> {
             if let Some(object_counters) = game.state.object_counters.get(&object) {
                 counters.push((node, object_counters));
             }
-            if let Some(choice) = record.emblem_choice() {
-                emblem_choices.push((node, choice));
+            if let Some(choice) = record.chosen_value() {
+                choices.push((node, choice));
             }
             if let Some(colors) = super::effective_colors(game, object, global_colors) {
                 added_colors.push((node, colors));
@@ -74,7 +74,7 @@ impl Projection<'_> {
                 preparations.push((node, object, source));
             }
         });
-        for (node, choice) in emblem_choices {
+        for (node, choice) in choices {
             self.entry_answer(node, choice)?;
         }
         for (node, colors) in added_colors {
@@ -178,9 +178,13 @@ impl Projection<'_> {
             return node;
         }
         let record = self.game.state.entry_object(object);
-        let mut data = self.live_frame(object, record, record.keywords);
-        data.is_token = matches!(record.kind(), ObjectKind::Token | ObjectKind::Copy).into();
         let command = zone == Some(ZoneType::Command);
+        let mut data = if command && record.is_face_down() {
+            self.printed_frame(record.retained_base().1, record.owner, || 0)
+        } else {
+            self.live_frame(object, record, record.keywords)
+        };
+        data.is_token = matches!(record.kind(), ObjectKind::Token | ObjectKind::Copy).into();
         data.face_down = ((zone == Some(ZoneType::Exile)
             && self.game.is_face_down_in_exile(object))
             || (command && record.is_face_down()))
