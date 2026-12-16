@@ -3000,6 +3000,32 @@ fn shifting_woodland_needs_delirium_then_copies_a_graveyard_permanent() {
     assert!(view.is_land() && !view.is_creature());
 }
 
+/// Ruling 2024-06-07: Arena of Glory and Shifting Woodland enter untapped only
+/// when their controller already controls a Mountain or Forest respectively.
+#[test]
+fn arena_of_glory_and_shifting_woodland_enter_untapped_only_with_their_basic() {
+    use crate::support::inspect::permanent_of;
+
+    for (land, basic) in [
+        ("Arena of Glory", "Mountain"),
+        ("Shifting Woodland", "Forest"),
+    ] {
+        let mut s = five_color_unfunded_setup(&[land, basic]);
+        let card = enter_and_settle(&mut s, land);
+        let entered = permanent_of(&s, card).unwrap();
+        assert!(tapped(&s, entered), "{land} enters tapped without {basic}");
+
+        let mut s = five_color_unfunded_setup(&[land, basic]);
+        s.force_permanent_on_battlefield(0, basic);
+        let card = enter_and_settle(&mut s, land);
+        let entered = permanent_of(&s, card).unwrap();
+        assert!(
+            !tapped(&s, entered),
+            "{land} enters untapped with a {basic}"
+        );
+    }
+}
+
 mod psychic_frog {
     use crate::support::{
         game::{

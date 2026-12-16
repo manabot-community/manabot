@@ -2615,3 +2615,33 @@ fn restless_vinestalk_attack_sets_another_creatures_base_pt() {
     settle(&mut s);
     assert_eq!(s.game().characteristics(wurm).pt(), (3, 3));
 }
+
+/// Restless Vinestalk ruling 2023-09-01: if another effect (earthbend) makes it
+/// a creature, its attack trigger still fires.
+#[test]
+fn restless_vinestalk_attack_trigger_fires_when_another_effect_animates_it() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{attack_with, cast, pass_until, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind, flow::turn::StepKind, state::game_object::Target,
+    };
+
+    let mut s = five_color_setup(&["Restless Vinestalk", "Badgermole Cub", "Craw Wurm"]);
+    let land = s.force_permanent_on_battlefield(0, "Restless Vinestalk");
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    clear_summoning_sickness(&mut s, land);
+    cast(&mut s, "Badgermole Cub");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(land)));
+    settle(&mut s);
+    assert!(s.game().characteristics(land).is_creature());
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, land);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(wurm).pt(), (3, 3));
+}
