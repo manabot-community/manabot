@@ -5,8 +5,27 @@ use std::{
 
 use crate::cards::content_pack::card_sets;
 
+#[derive(Clone, Copy, Debug)]
+pub struct PoolCard {
+    pub oracle_id: &'static str,
+    pub name: &'static str,
+    pool_name: &'static str,
+}
+
+impl PoolCard {
+    /// CR 201.4f permits choosing an individual face name.
+    pub fn faces(self) -> impl Iterator<Item = &'static str> {
+        self.pool_name.split(" // ")
+    }
+}
+
+pub fn pool() -> impl Iterator<Item = PoolCard> {
+    POOL.cards.iter().copied()
+}
+
 #[derive(Default)]
 struct Pool {
+    cards: Vec<PoolCard>,
     aliases: HashMap<&'static str, &'static str>,
     faces: HashSet<&'static str>,
 }
@@ -26,7 +45,13 @@ static POOL: LazyLock<Pool> = LazyLock::new(|| {
             continue;
         };
         let printed = catalog[index].printed.name.as_str();
-        pool.faces.extend(name.split(" // "));
+        let card = PoolCard {
+            oracle_id: oracle,
+            name: printed,
+            pool_name: name,
+        };
+        pool.faces.extend(card.faces());
+        pool.cards.push(card);
         for alias in [oracle, name, printed] {
             pool.aliases.insert(alias, printed);
         }
