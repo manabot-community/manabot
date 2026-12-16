@@ -207,8 +207,10 @@ fn walk_values(
                             bindings.union(Needs::AFFECTED)
                         }
                     }
+                    // Each recipient player reads its own amount (CR 608.2c).
                     ("DealDamage", "amount")
-                        if fields.get("by").is_some_and(|by| !by.is_null()) =>
+                        if fields.get("by").is_some_and(|by| !by.is_null())
+                            || fields.get("what").is_some_and(|what| what.get("Players").is_some()) =>
                     {
                         bindings.union(Needs::AFFECTED)
                     }
@@ -254,7 +256,8 @@ fn walk_values(
                     }
                     "amount" | "count" | "power" | "toughness" | "generic" | "division"
                     | "look" | "min" | "max" | "max_mana_value" | "exact_mana_value" | "x"
-                    | "up_to" | "LifeValue" | "LibraryTop" | "Below" | "TotalAtMost" | "Add" => {
+                    | "up_to" | "LifeValue" | "LibraryTop" | "Below" | "TotalAtMost" | "Add"
+                    | "AtLeast" => {
                         (value_needs(field), "")
                     }
                     // Announcement binds the controller and X, never the source

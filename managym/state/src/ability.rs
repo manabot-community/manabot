@@ -4027,6 +4027,10 @@ pub enum BoundController {
     ChosenPlayer,
     /// Players the exact source hit in combat this turn.
     DamagedBySourceInCombat,
+    /// The recipient player of the instruction's current per-recipient
+    /// evaluation (CR 608.2c): "each player ... equal to the number of
+    /// nonbasic lands that player controls".
+    AffectedPlayer,
 }
 
 /// What a `Chosen` or `Each` selector leaves out.
@@ -6770,6 +6774,7 @@ impl ObjectSelector {
             } => {
                 let binding = match controller {
                     None | Some(BoundController::ChosenPlayer) => Needs::default(),
+                    Some(BoundController::AffectedPlayer) => Needs::AFFECTED,
                     Some(BoundController::TargetPlayer) => Needs::FRAME,
                     Some(BoundController::DamagedBySourceInCombat) => {
                         Needs::FRAME.union(Needs::SOURCE)
@@ -6889,7 +6894,7 @@ impl BoundController {
             Self::ChosenPlayer | Self::DamagedBySourceInCombat => {
                 read == ContextRead::SourceRecordedState
             }
-            Self::TargetPlayer => false,
+            Self::TargetPlayer | Self::AffectedPlayer => false,
         }
     }
 }

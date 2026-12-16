@@ -2395,3 +2395,60 @@ mod emberheart_challenger {
         assert_eq!(seen(&s), (true, true));
     }
 }
+
+mod sunspine_lynx {
+    use crate::support::{
+        game::{five_color_setup, protection, until_end_of_turn},
+        play::{cast, resolve_top, settle},
+    };
+    use managym::state::{
+        card::SourceQuality,
+        mana::Color,
+    };
+
+    const NAME: &str = "Sunspine Lynx";
+
+    /// CR 608.2c: each player's damage counts only the nonbasic lands that
+    /// player controls, and both amounts are read before either is dealt.
+    #[test]
+    fn deals_each_player_damage_equal_to_their_own_nonbasic_lands() {
+        let mut s = five_color_setup(&[NAME, "Evolving Wilds"]);
+        s.force_permanent_on_battlefield(0, "Evolving Wilds");
+        s.force_permanent_on_battlefield(1, "Evolving Wilds");
+        s.force_permanent_on_battlefield(1, "Evolving Wilds");
+        let (mine, theirs) = (s.life(0), s.life(1));
+        cast(&mut s, NAME);
+        settle(&mut s);
+        assert_eq!(s.life(0), mine - 1, "one nonbasic land");
+        assert_eq!(s.life(1), theirs - 2, "two nonbasic lands");
+    }
+
+    #[test]
+    fn basic_lands_deal_nothing() {
+        let mut s = five_color_setup(&[NAME]);
+        let (mine, theirs) = (s.life(0), s.life(1));
+        cast(&mut s, NAME);
+        settle(&mut s);
+        assert_eq!((s.life(0), s.life(1)), (mine, theirs));
+    }
+
+    /// "Damage can't be prevented" stops protection's prevention (CR 615.12)
+    /// while the Lynx is on the battlefield.
+    #[test]
+    fn stops_protection_from_preventing_damage() {
+        for lynx in [false, true] {
+            let mut s = five_color_setup(&[NAME, "Pyroclasm", "Gray Ogre"]);
+            if lynx {
+                s.force_permanent_on_battlefield(1, NAME);
+            }
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            let card = s.game().permanent_object(ogre).unwrap();
+            until_end_of_turn(&mut s, ogre, protection(SourceQuality::Color(Color::Red)));
+            s.set_player_mana_pool(0, "2R");
+            cast(&mut s, "Pyroclasm");
+            resolve_top(&mut s);
+            let alive = s.game().lookup_current_permanent(card).is_ok();
+            assert_eq!(alive, !lynx, "lynx on battlefield: {lynx}");
+        }
+    }
+}

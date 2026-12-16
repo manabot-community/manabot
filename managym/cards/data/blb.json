@@ -881,6 +881,46 @@
     "text_box": "(Gain the next level as a sorcery to add its ability.)\nWhen this Class enters, create a 1/1 blue and red Otter creature token with prowess.\n{3}{U}: Level 2\nWhen this Class becomes level 2, return target instant or sorcery card from your graveyard to your hand.\n{5}{U}: Level 3\nWhenever you cast an instant or sorcery spell, create a 1/1 blue and red Otter creature token with prowess."
   },
   {
+    "key": "blb.sunspine_lynx",
+    "scryfall_id": "8995ceaf-b7e0-423c-8f3e-25212d522502",
+    "name": "Sunspine Lynx",
+    "mana_cost": "{2}{R}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental", "Cat"],
+    "power": 5,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "none_of": [{"supertype": "basic"}],
+                    "card_type": "Land"
+                  },
+                  "controller": "AffectedPlayer"
+                }
+              },
+              "what": {"Players": "EachPlayer"}
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {"static": "PlayerHas", "who": "AnyPlayer", "modification": "CantGainLife"},
+      {"static": "PlayerHas", "who": "AnyPlayer", "modification": {"DamageCantBePrevented": "Any"}}
+    ],
+    "text_box": "Players can't gain life.\nDamage can't be prevented.\nWhen this creature enters, it deals damage to each player equal to the number of nonbasic lands that player controls."
+  },
+  {
     "key": "blb.three_tree_mascot",
     "scryfall_id": "aaced75b-6e07-457c-8ea2-f74d99710d15",
     "name": "Three Tree Mascot",

@@ -1356,3 +1356,44 @@ fn sheltered_by_ghosts_exiles_until_it_leaves_and_grants_pump_lifelink_ward() {
         "returns"
     );
 }
+
+mod chainsaw {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters_of, permanent_named},
+        play::{cast, pass_until, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{game_object::Target, permanent::CounterKind, player::ManaPayment},
+    };
+
+    const NAME: &str = "Chainsaw";
+
+    /// The Equipment's enters trigger takes up to one creature: 3 damage kills
+    /// a Gray Ogre, and the resulting death puts a rev counter on it.
+    #[test]
+    fn enters_with_three_damage_and_counts_the_death() {
+        let mut s = five_color_setup(&[NAME, "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        cast(&mut s, NAME);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        let saw = permanent_named(&s, NAME);
+        assert_eq!(counters_of(&s, saw, CounterKind::Rev), 1);
+    }
+
+    /// CR 603.2c: simultaneous deaths are one "one or more" event.
+    #[test]
+    fn simultaneous_deaths_add_one_counter() {
+        let mut s = five_color_setup(&["Pyroclasm", "Gray Ogre", NAME]);
+        let saw = s.force_permanent_on_battlefield(0, NAME);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Pyroclasm");
+        settle(&mut s);
+        assert_eq!(counters_of(&s, saw, CounterKind::Rev), 1);
+    }
+}
