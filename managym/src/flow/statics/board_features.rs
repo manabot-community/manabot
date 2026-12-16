@@ -24,8 +24,7 @@ use std::sync::LazyLock;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::flow) enum BoardFeature {
-    Storied = 1,
-    Ascend = 8192,
+    PlayerDesignation = 1,
     DayNight = 2,
     Skip = 4,
     Visibility = 8,
@@ -45,8 +44,7 @@ pub(in crate::flow) enum BoardFeature {
 impl BoardFeature {
     fn on_board(self, board: &LayerBoard) -> bool {
         match self {
-            Self::Storied => board.storied != [false; 2],
-            Self::Ascend => board.ascend != [false; 2],
+            Self::PlayerDesignation => board.storied != [false; 2] || board.ascend != [false; 2],
             Self::DayNight => !board.day_night_bound.is_empty(),
             Self::Skip => board.arithmetic.skip_replacements,
             Self::Control => !board.control_changes.is_empty(),
@@ -85,11 +83,8 @@ impl BoardFeature {
 
 fn keyword_features(keywords: Keywords) -> u16 {
     let mut bits = 0;
-    if keywords.has(Keyword::Storied) {
-        bits |= BoardFeature::Storied as u16;
-    }
-    if keywords.has(Keyword::Ascend) {
-        bits |= BoardFeature::Ascend as u16;
+    if keywords.has(Keyword::Storied) || keywords.has(Keyword::Ascend) {
+        bits |= BoardFeature::PlayerDesignation as u16;
     }
     if keywords.has(Keyword::Daybound) || keywords.has(Keyword::Nightbound) {
         bits |= BoardFeature::DayNight as u16;

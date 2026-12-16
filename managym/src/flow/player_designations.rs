@@ -33,19 +33,11 @@ fn tells_story(view: &Characteristics) -> bool {
 impl Game {
     /// Grant each designation to every controller that now qualifies.
     pub(crate) fn sync_player_designations(&mut self) {
-        self.sync_enduring_story();
-        self.sync_citys_blessing();
-    }
-
-    fn sync_enduring_story(&mut self) {
-        if !self.may_have_board_feature(BoardFeature::Storied) {
+        if !self.may_have_board_feature(BoardFeature::PlayerDesignation) {
             return;
         }
-        let earned = self.with_layer_board(|board| {
-            if board.storied == [false; 2] {
-                return [false; 2];
-            }
-            std::array::from_fn(|seat| {
+        let (earned, has_ascend) = self.with_layer_board(|board| {
+            let earned: [bool; 2] = std::array::from_fn(|seat| {
                 board.storied[seat]
                     && !self.state.players[seat].enduring_story
                     && self
@@ -53,17 +45,16 @@ impl Game {
                         .filter(|&id| tells_story(board.view(id)))
                         .nth(STORY_PERMANENTS - 1)
                         .is_some()
-            })
+            });
+            (earned, board.ascend != [false; 2])
         });
         for (seat, qualifies) in earned.into_iter().enumerate() {
             if qualifies {
                 self.state.players[seat].enduring_story = true;
             }
         }
-    }
 
-    fn sync_citys_blessing(&mut self) {
-        if !self.may_have_board_feature(BoardFeature::Ascend) {
+        if !has_ascend {
             return;
         }
         let earned: [bool; 2] = self.with_layer_board(|board| {

@@ -2581,6 +2581,39 @@ fn ocelot_pride_gives_the_citys_blessing_as_the_tenth_permanent_and_it_lasts() {
     assert!(citys_blessing(&s, 0));
 }
 
+/// The second Treasure is both the third story permanent and the tenth
+/// permanent. Each designation still requires its own live ability.
+#[test]
+fn ascend_and_storied_check_the_same_entry_after_restore() {
+    use crate::support::game::until_end_of_turn;
+
+    for (story, blessing) in [(true, true), (false, true), (true, false), (false, false)] {
+        let mut s = five_color_setup(&["Ocelot Pride", "Thorin Oakenshield"]);
+        ocelot_lands(&mut s, 6);
+        let cat = s.force_permanent_on_battlefield(0, "Ocelot Pride");
+        let thorin = s.force_permanent_on_battlefield(0, "Thorin Oakenshield");
+        for (id, active) in [(cat, blessing), (thorin, story)] {
+            if !active {
+                until_end_of_turn(&mut s, id, Modification::LoseAllAbilities);
+            }
+        }
+        s.game_mut()
+            .create_token("token.treasure", PlayerId(0))
+            .unwrap();
+        settle(&mut s);
+        assert!(!s.game().state.players[0].enduring_story);
+        assert!(!citys_blessing(&s, 0));
+        s.assert_exact_restore(|s| {
+            s.game_mut()
+                .create_token("token.treasure", PlayerId(0))
+                .unwrap();
+            settle(s);
+            assert_eq!(s.game().state.players[0].enduring_story, story);
+            assert_eq!(citys_blessing(s, 0), blessing);
+        });
+    }
+}
+
 /// Ten permanents without an ascend permanent never grant the blessing, and
 /// entering with fewer than ten does not either; the check is the ascend
 /// permanent's own static ability.
