@@ -309,7 +309,8 @@ fn every_registered_printed_face_matches_scryfall_text_and_keywords() {
         let card = registry
             .definition(registry.card_of_face(id))
             .expect("registered card");
-        if row.kind == DefinitionKind::Token && card.scryfall_id.is_none() {
+        if matches!(row.kind, DefinitionKind::Token | DefinitionKind::TokenBackFace)
+            && card.scryfall_id.is_none() {
             continue;
         }
         let Some(printing) = card.scryfall_id.and_then(|id| fixture.get(id)) else {
@@ -334,8 +335,15 @@ fn every_registered_printed_face_matches_scryfall_text_and_keywords() {
             }
             face
         } else {
-            let index = usize::from(row.kind == DefinitionKind::BackFace);
-            faces.get(index).filter(|face| face.name == name)
+            let index = usize::from(matches!(
+                row.kind,
+                DefinitionKind::BackFace | DefinitionKind::TokenBackFace
+            ));
+            faces.get(index).filter(|face| {
+                face.name == name
+                    || (row.kind == DefinitionKind::TokenBackFace
+                        && name.strip_suffix(" Token") == Some(face.name.as_str()))
+            })
         };
         if let Some((left, right)) = def.split_halves() {
             for (index, half) in [left, right].into_iter().enumerate() {

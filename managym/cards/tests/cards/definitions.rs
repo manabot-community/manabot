@@ -1206,6 +1206,7 @@ impl TargetAudit {
                 | Effect::Endure { .. }
                 | Effect::Investigate { .. }
                 | Effect::Fabricate { .. }
+                | Effect::Incubate { .. }
                 | Effect::LoseLife { .. }
                 | Effect::CreateEmblem { .. }
                 | Effect::CreateToken { .. }

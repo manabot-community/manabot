@@ -4566,6 +4566,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 .collect::<Vec<_>>()
                 .join("; or ")
         ),
+        Incubate { count, .. } => format!("Incubate {}", value_description(triggering, count)),
         Fabricate { count, .. } => format!("Fabricate {}", value_description(triggering, count)),
         Endure { what, count, .. } => format!("{} endures {}", selector_description(triggering, what), value_description(triggering, count)),
         Amass { subtype, count: EffectValue::Fixed(count), .. } => format!("Amass {subtype}s {count}"),

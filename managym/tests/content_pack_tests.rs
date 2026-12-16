@@ -169,6 +169,7 @@ fn tokens_sharing_a_printed_name_stay_distinct_by_key() {
             toughness: Some(1),
             ..Default::default()
         },
+        back_face: None,
     });
     let plain = pack.token_id("token.fixture_spirit").unwrap();
     assert_ne!(plain, printed);

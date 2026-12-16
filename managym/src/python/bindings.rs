@@ -5445,6 +5445,7 @@ fn pool_rows<'py>(
                 DefinitionKind::BackFace => "back_face",
                 DefinitionKind::MeldResult => "meld_result",
                 DefinitionKind::Token => "token",
+                DefinitionKind::TokenBackFace => "token_back_face",
                 DefinitionKind::Emblem => "emblem",
             },
         )?;

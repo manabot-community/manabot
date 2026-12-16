@@ -5557,6 +5557,14 @@ pub enum Effect {
         #[serde(rename = "token_name")]
         token: String,
     },
+    /// "Incubate N" (CR 701.53a): create an Incubator token (CR 111.10i)
+    /// that enters with N +1/+1 counters, N read once as the instruction
+    /// resolves. Incubate 0 creates it with no counters.
+    Incubate {
+        count: EffectValue,
+        #[serde(rename = "token_name")]
+        token: String,
+    },
     /// "Amass [subtype] N" (CR 701.47): if the resolving player controls no
     /// Army creature, they create the `token` Army first; they then choose an
     /// Army creature they control, put N +1/+1 counters on it, and it becomes
@@ -7471,6 +7479,7 @@ impl Effect {
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
+            | Self::Incubate { .. }
             | Self::Endure { .. }
             | Self::Attach { .. }
             | Self::DistributeCountersToTappedOpponentCreatures { .. }
@@ -7581,6 +7590,7 @@ impl Effect {
             | Self::MillCards { count: amount, .. }
             | Self::Earthbend { count: amount, .. }
             | Self::Amass { count: amount, .. }
+            | Self::Incubate { count: amount, .. }
             | Self::Endure { count: amount, .. }
             | Self::Fabricate { count: amount, .. }
             | Self::Scry { count: amount }
@@ -7842,6 +7852,7 @@ impl Effect {
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
+            | Self::Incubate { .. }
             | Self::Endure { .. }
             | Self::Fabricate { .. }
             | Self::Attach { .. }
@@ -8023,6 +8034,7 @@ impl Effect {
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
+            | Self::Incubate { .. }
             | Self::Fabricate { .. }
             | Self::DistributeCountersToTappedOpponentCreatures { .. }
             | Self::ForPlayer { .. }
@@ -8179,6 +8191,7 @@ impl Effect {
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
+            | Self::Incubate { .. }
             | Self::Endure { .. }
             | Self::Fabricate { .. }
             | Self::Attach { .. }
@@ -8481,6 +8494,7 @@ impl Effect {
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
+            | Self::Incubate { .. }
             | Self::Endure { .. }
             | Self::Fabricate { .. }
             | Self::Attach { .. }

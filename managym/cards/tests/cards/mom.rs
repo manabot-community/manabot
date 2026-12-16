@@ -506,3 +506,71 @@ fn faerie_mastermind_counts_a_first_draw_made_before_it_arrived() {
     settle(&mut s);
     s.assert_zone_size(0, ZoneType::Hand, mine + 1);
 }
+
+/// Sunfall: "Exile all creatures. Incubate X, where X is the number of
+/// creatures exiled this way" (CR 701.53a, 111.10i). The Incubator token
+/// enters with X +1/+1 counters; `{2}: Transform` turns it into a 0/0
+/// Phyrexian artifact creature that keeps them and has no transform ability
+/// (XMage `IncubateTest.test_Transform_Normal`,
+/// `test_Abilities_BackFaceOfIncubatorTokenMustNotHaveTransform`).
+#[test]
+fn cr_701_53a_sunfall_incubates_for_each_exiled_creature() {
+    use crate::support::{
+        game::{five_color_setup_counts, put_onto_battlefield},
+        inspect::{can_activate, counters},
+        play::{activate, cast, settle},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup_counts(&[("Sunfall", 2), ("Gray Ogre", 4)]);
+    put_onto_battlefield(&mut s, 0, "Gray Ogre");
+    put_onto_battlefield(&mut s, 0, "Gray Ogre");
+    put_onto_battlefield(&mut s, 1, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast(&mut s, "Sunfall");
+    settle(&mut s);
+
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    let token = s.battlefield_permanents_named(0, "Incubator Token")[0];
+    assert_eq!(counters(&s, token), 3);
+    assert!(!s.game().characteristics(token).types.is_creature());
+    assert!(can_activate(&s, token));
+
+    activate(&mut s, token, 0);
+    settle(&mut s);
+    let back = s.battlefield_permanents_named(0, "Phyrexian Token")[0];
+    let chars = s.game().characteristics(back);
+    assert!(chars.types.is_creature());
+    assert_eq!((chars.power, chars.toughness), (3, 3), "0/0 plus three counters");
+    assert!(
+        !can_activate(&s, back),
+        "the back face has no transform ability"
+    );
+}
+
+/// Sunfall ruling 2023-04-14: with no creatures exiled, Incubate 0 still
+/// makes an Incubator with no counters, and transforming it leaves a 0/0
+/// Phyrexian that dies to state-based actions (CR 704.5f).
+#[test]
+fn cr_701_53a_incubate_zero_makes_an_incubator_that_dies_when_transformed() {
+    use crate::support::{
+        game::five_color_setup_counts,
+        inspect::counters,
+        play::{activate, cast, settle},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup_counts(&[("Sunfall", 2)]);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast(&mut s, "Sunfall");
+    settle(&mut s);
+    let token = s.battlefield_permanents_named(0, "Incubator Token")[0];
+    assert_eq!(counters(&s, token), 0);
+    activate(&mut s, token, 0);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Phyrexian Token").is_empty());
+    assert!(s.battlefield_permanents_named(0, "Incubator Token").is_empty());
+}

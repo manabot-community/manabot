@@ -5894,6 +5894,33 @@ impl Game {
                 // CR 113.8: the triggered ability's controller makes the choice.
                 self.resolve_counters_or_tokens(frame, object, amount, servos)
             }
+            Effect::Incubate { count, token } => {
+                // CR 701.53a: one Incubator token entering with N +1/+1
+                // counters, so a token doubler doubles the tokens and the
+                // counters on each (CR 614.1c).
+                let amount = self.effect_value(count, frame).max(0);
+                let mut counters = Counters::default();
+                counters.change(CounterKind::PlusOnePlusOne, amount);
+                frame.batch = Some(self.event_batch(
+                    EventBinding::Created {
+                        attacking: false,
+                    },
+                    [ProposedEvent::CreateTokens {
+                        definition: Box::new(TokenSource::Registered {
+                            key: token.clone(),
+                            base_pt: None,
+                        }),
+                        controller: frame.controller,
+                        count: 1,
+                        added: None,
+                        entry: ZoneEntry {
+                            counters,
+                            ..Default::default()
+                        },
+                    }],
+                ));
+                None
+            }
             Effect::Amass {
                 subtype,
                 token,

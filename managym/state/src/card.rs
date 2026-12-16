@@ -5146,6 +5146,9 @@ pub struct TokenDefinition {
     /// What every token created from this definition starts with.
     #[author(flatten)]
     pub printed: PrintedCharacteristics,
+    /// The back face of a transforming token (CR 111.10i, 712.1), registered
+    /// by the content pack as its own row right after the front.
+    pub back_face: Option<Box<PrintedCharacteristics>>,
 }
 
 /// The name of a token whose creating effect gives it none: its subtypes
@@ -5253,7 +5256,15 @@ impl ObjectDefinition {
             scryfall_id: token.scryfall_id,
             printed: Arc::new(token.printed.clone()),
             kind: crate::game_object::ObjectKind::Token,
-            back_face: None,
+            back_face: token.back_face.as_ref().map(|face| face.name.clone()),
+        }
+    }
+
+    /// A row with no identity of its own: a transforming token's back face.
+    pub fn token_face(printed: PrintedCharacteristics) -> Self {
+        Self {
+            kind: crate::game_object::ObjectKind::Token,
+            ..Self::face(printed)
         }
     }
 }

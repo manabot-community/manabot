@@ -192,6 +192,26 @@
     "text_box": "If one or more +1/+1 counters would be put on an artifact or creature you control, that many plus one +1/+1 counters are put on it instead.\n{1}{G}, {T}: Put a +1/+1 counter on target artifact or creature you control. Activate only as a sorcery.\nCycling {2} ({2}, Discard this card: Draw a card.)"
   },
   {
+    "key": "mom.sunfall",
+    "scryfall_id": "32e29c7d-ed4b-4eff-b3c2-d99e5b63ef8d",
+    "name": "Sunfall",
+    "mana_cost": "{3}{W}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature"}},
+        "to": "Exile"
+      },
+      {
+        "effect": "Incubate",
+        "count": {"value": "Objects", "of": "Moved", "in_zone": "Exile"},
+        "token": "token.incubator"
+      }
+    ],
+    "text_box": "Exile all creatures. Incubate X, where X is the number of creatures exiled this way. (Create an Incubator token with X +1/+1 counters on it and \"{2}: Transform this token.\" It transforms into a 0/0 Phyrexian artifact creature.)"
+  },
+  {
     "key": "mom.temporal_cleansing",
     "scryfall_id": "6e67031a-8216-4c66-b6fb-6628bd02d279",
     "name": "Temporal Cleansing",
