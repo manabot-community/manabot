@@ -1141,3 +1141,30 @@ fn scrap_trawler_returns_only_strictly_lesser_artifact_cards() {
     // Scrap Trawler itself reached the graveyard at mana value 3, so it is not lesser.
     assert_eq!(offered.len(), 2);
 }
+
+/// A mana value 0 artifact leaving the battlefield gives Scrap Trawler no legal
+/// target, so its trigger is removed from the stack (CR 603.3d, CR 608.2b).
+#[test]
+fn scrap_trawler_trigger_is_removed_when_the_artifact_has_mana_value_zero() {
+    use crate::support::{
+        game::{move_card, plant_in_graveyard},
+        inspect::{card_of, stack_text},
+    };
+    let mut s = five_color_setup(&["Scrap Trawler", "Mox Opal", "Sol Ring"]);
+    s.force_permanent_on_battlefield(0, "Scrap Trawler");
+    let opal = s.force_permanent_on_battlefield(0, "Mox Opal");
+    plant_in_graveyard(&mut s, 0, "Sol Ring");
+    let opal = card_of(&s, opal);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    move_card(&mut s, opal, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_ne!(
+        s.action_space().kind,
+        managym::agent::action::ActionSpaceKind::ChooseTarget
+    );
+    assert!(
+        !stack_text(&s).contains("Scrap Trawler"),
+        "trigger should be gone: {}",
+        stack_text(&s)
+    );
+}
