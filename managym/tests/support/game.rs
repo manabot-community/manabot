@@ -13,8 +13,8 @@ use std::{collections::BTreeMap, sync::Arc};
 use managym::{
     flow::turn::StepKind,
     state::{
-        ability::{Ability, ObjectSelector},
-        card::{PrintedCharacteristics, SourceQuality, StaticAbility},
+        ability::{Ability, EffectValue, ObjectSelector},
+        card::{PrintedCharacteristics, SourceQuality, StaticAbility, StaticScope},
         effect::{Affected, EffectDuration, Modification},
         game_object::{Object, ObjectId, PermanentId, PlayerId},
         mana::Mana,
@@ -273,6 +273,20 @@ impl Scenario {
 // ---------------------------------------------------------------------------
 // Prepared games
 // ---------------------------------------------------------------------------
+
+/// A board-wide static over creatures, as if printed on a Forest that
+/// player 1 controls.
+pub fn creature_static(s: &mut Scenario, modification: Modification<EffectValue>) {
+    let forest = s.force_permanent_on_battlefield(1, "Forest");
+    let card = card_of(s, forest);
+    s.game_mut().state[card]
+        .statics
+        .push(StaticAbility::continuous(
+            StaticScope::all(CardPredicate::creature()),
+            None,
+            vec![modification],
+        ));
+}
 
 /// Both players hold 16 of each basic plus 4 of each named card (seed 161).
 /// Advances to player 0's main phase, empties both hands, and gives each
