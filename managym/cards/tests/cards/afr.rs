@@ -926,6 +926,6 @@ mod nadaar {
         enter_and_settle(&mut s, "Nadaar, Selfless Paladin");
         assert!(marker(&s).has_completed(DungeonId::TombOfAnnihilation));
         let atropal = permanent_named(&s, "The Atropal");
-        assert_eq!(s.game().characteristics(atropal).power, 4);
+        assert_eq!(s.game().characteristics(atropal).power, 5);
     }
 }
