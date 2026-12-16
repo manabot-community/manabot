@@ -24,7 +24,7 @@ and across all six pairwise H2H matchups, with per-archetype slice readouts.
     uv run etude check experiments/warm_start_lp.py
     doppler run -p manabot -c prd -- uv run etude launch \
       experiments/warm_start_lp.py --revision COMMIT \
-      --rent colab-g4-s8 --source r2://manabot/jobs --quote
+      --rent colab-g4-s8 --quote
     ETUDE_EVAL_WORKERS=1 MANABOT_EVAL_DEVICE=mlx doppler run -p loopflow -c prd -- \
       uv run etude eval experiments/warm_start_lp.py --source r2://manabot/jobs
     doppler run -p loopflow -c prd -- uv run etude report \
@@ -46,11 +46,13 @@ from etude.checkpoints import CheckpointRecord
 from etude.eval.records import (
     Aligned,
     Benchmark,
+    CheckpointPlayer,
     CheckpointSlot,
     Code,
     Environment,
     Match,
     Seating,
+    checkpoint_player,
 )
 from etude.eval.result import Emit
 from etude.jobs import EvalJob, ExperimentState, TrainingJob
@@ -582,7 +584,7 @@ def _eval_job(
     environment: Environment,
     checkpoint: CheckpointRecord,
     deals: Iterable[int],
-    opponent: Code | Aligned,
+    opponent: Code | Aligned | CheckpointPlayer,
     games: int,
     *,
     smoke: bool = False,
@@ -756,7 +758,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
                 if vs_u0_name in completed:
                     continue
                 job, checkpoint = endpoint
-                u0_job, _ = u0_anchor
+                _, u0_checkpoint = u0_anchor
                 jobs.append(
                     _eval_job(
                         vs_u0_name,
@@ -764,12 +766,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
                         environment,
                         checkpoint,
                         ENDPOINT_DEALS,
-                        Aligned(
-                            clock="updates",
-                            job=u0_job,
-                            seed=seed,
-                            role="policy",
-                        ),
+                        checkpoint_player(u0_checkpoint.ref),
                         line_count[job],
                         tags=(f"{prefix}-vs-u0",),
                     )
