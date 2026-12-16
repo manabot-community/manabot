@@ -2910,6 +2910,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Voice of Victory",
             "War Effort",
             "Wiccan, Rising Magician",
+            "Yorion, Sky Nomad",
             "Zurgo's Vanguard",
             "Zurgo, Thunder's Decree",
         ],

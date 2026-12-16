@@ -48,6 +48,36 @@
     "text_box": "When Bill the Pony enters, create two Food tokens. (They're artifacts with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\nSacrifice a Food: Until end of turn, target creature you control assigns combat damage equal to its toughness rather than its power."
   },
   {
+    "key": "ltr.gandalf_the_white",
+    "scryfall_id": "e384c20b-d0c1-4781-9d11-e89e5a6bf3fc",
+    "name": "Gandalf the White",
+    "mana_cost": "{3}{W}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Avatar", "Wizard"],
+    "power": 4,
+    "toughness": 5,
+    "keywords": ["flash"],
+    "statics": [
+      {
+        "static": "CastSpellsAsThoughFlash",
+        "predicate": {"any_of": [{"supertype": "Legendary"}, {"card_type": "Artifact"}]}
+      },
+      {
+        "static": "TriggersAdditionalTime",
+        "scope": {"Matching": {"whose": {"controlled_by": "You"}}},
+        "on": {
+          "EntersOrLeaves": {
+            "Matching": {
+              "predicate": {"any_of": [{"supertype": "Legendary"}, {"card_type": "Artifact"}]}
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Flash\nYou may cast legendary spells and artifact spells as though they had flash.\nIf a legendary permanent or an artifact entering or leaving the battlefield causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time."
+  },
+  {
     "key": "ltr.lotho_corrupt_shirriff",
     "scryfall_id": "69d97af0-8af0-4124-b56f-2633d34e5574",
     "name": "Lotho, Corrupt Shirriff",
@@ -139,33 +169,5 @@
       }
     ],
     "text_box": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI, II — Draw two cards, then discard a card.\nIII — Shuffle any number of target cards from your graveyard into your library. Add {U}{U}."
-  },
-  {
-    "key": "ltr.gandalf_the_white",
-    "scryfall_id": "e384c20b-d0c1-4781-9d11-e89e5a6bf3fc",
-    "name": "Gandalf the White",
-    "mana_cost": "{3}{W}{W}",
-    "supertypes": ["Legendary"],
-    "types": ["Creature"],
-    "subtypes": ["Avatar", "Wizard"],
-    "power": 4,
-    "toughness": 5,
-    "keywords": ["flash"],
-    "statics": [
-      {
-        "static": "CastSpellsAsThoughFlash",
-        "predicate": {"any_of": [{"supertype": "Legendary"}, {"card_type": "Artifact"}]}
-      },
-      {
-        "static": "TriggersAdditionalTime",
-        "scope": {"Matching": {"whose": {"controlled_by": "You"}}},
-        "on": {
-          "EntersOrLeaves": {
-            "Matching": {"predicate": {"any_of": [{"supertype": "Legendary"}, {"card_type": "Artifact"}]}}
-          }
-        }
-      }
-    ],
-    "text_box": "Flash\nYou may cast legendary spells and artifact spells as though they had flash.\nIf a legendary permanent or an artifact entering or leaving the battlefield causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time."
   }
 ]

@@ -934,8 +934,7 @@
           "program": [
             {
               "effect": "OwnerPutsIntoLibrary",
-              "target": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
-              "top": false
+              "target": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]}
             }
           ]
         }

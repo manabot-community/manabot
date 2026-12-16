@@ -2532,3 +2532,82 @@ mod vivien_monsters_advocate {
         crate::support::play::cast_card(s, card);
     }
 }
+
+mod yorion_sky_nomad {
+    use super::*;
+
+    const YORION: &str = "Yorion, Sky Nomad";
+
+    fn offers_yorion(main_size: usize) -> bool {
+        use managym::state::player::PlayerConfig;
+        let main = [("Forest".to_string(), main_size)].into();
+        let side = [(YORION.to_string(), 1), ("Forest".to_string(), 5)].into();
+        let game = managym::Game::new(
+            vec![
+                PlayerConfig::new("companion", main).with_sideboard(side),
+                PlayerConfig::new("opponent", [("Mountain".into(), 60)].into()),
+            ],
+            7,
+            false,
+        );
+        game.action_space().unwrap().actions.iter().any(|action| {
+            matches!(action, Action::SelectCard { object, .. } if game.state[*object].name == YORION)
+        })
+    }
+
+    /// CR 702.139a, 100.2a: the starting deck needs at least twenty cards
+    /// more than the 60-card Constructed minimum; sideboard cards do not
+    /// count (2020-04-17 ruling).
+    #[test]
+    fn companion_needs_eighty_main_deck_cards() {
+        assert!(offers_yorion(80));
+        assert!(!offers_yorion(79));
+    }
+
+    /// A possible-world deck for an opponent who revealed Yorion is checked
+    /// against the same count, including repeated cards.
+    #[test]
+    fn known_decklist_counts_every_copy() {
+        use managym::state::card::CompanionCondition;
+        let content = managym::cards::content_pack::default_content_pack();
+        let forest = content
+            .definition(content.definition_id("Forest").unwrap())
+            .unwrap()
+            .printed
+            .clone();
+        let yorion = CompanionCondition::MinimumDeckSizePlus(20);
+        let deck = |n: usize| std::iter::repeat_n(forest.as_ref(), n);
+        assert!(yorion.accepts(deck(80), 60));
+        assert!(!yorion.accepts(deck(79), 60));
+        assert!(yorion.accepts(deck(60), 40), "Limited minimum is 40");
+        assert!(!yorion.accepts(deck(59), 40));
+    }
+
+    /// Yorion exiles only the other nonland permanents its controller owns
+    /// and controls, and they return at the beginning of the next end step.
+    #[test]
+    fn blinks_chosen_own_nonland_permanents_until_the_end_step() {
+        let mut s = five_color_setup(&[YORION, "Gray Ogre", "Hill Giant"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let stolen = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let (ogre_card, giant_card, stolen_card) =
+            (card_of(&s, ogre), card_of(&s, giant), card_of(&s, stolen));
+        s.set_player_mana_pool(0, "3WW");
+        cast(&mut s, YORION);
+        resolve_top(&mut s);
+        resolve_top(&mut s);
+        let offered = offered_cards(&s);
+        let object = |card| now(&s, card);
+        assert!(offered.contains(&object(ogre_card)) && offered.contains(&object(giant_card)));
+        assert!(!offered.contains(&object(stolen_card)));
+        let target = now(&s, ogre_card);
+        select_card(&mut s, target);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Battlefield));
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
+    }
+}

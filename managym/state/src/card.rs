@@ -4141,15 +4141,24 @@ pub enum CompanionCondition {
     PermanentsHaveActivatedAbility,
     /// Lutri (CR 702.139a): no two nonland cards share a name.
     UniqueNonlandNames,
+    /// Yorion (CR 702.139a, 100.2a): the starting deck holds at least this
+    /// many cards more than the format's minimum deck size.
+    MinimumDeckSizePlus(u8),
 }
 
 impl CompanionCondition {
-    pub fn accepts<'a>(&self, deck: impl IntoIterator<Item = &'a PrintedCharacteristics>) -> bool {
+    pub fn accepts<'a>(
+        &self,
+        deck: impl IntoIterator<Item = &'a PrintedCharacteristics>,
+        minimum_deck_size: usize,
+    ) -> bool {
         use crate::permanent::Parity;
 
+        let mut count = 0usize;
         let mut names = std::collections::HashSet::new();
         let mut shared = CardTypes::new(CardType::VARIANTS.iter().copied()).types;
-        deck.into_iter().all(|card| {
+        let each_card = deck.into_iter().all(|card| {
+            count += 1;
             let value = card.mana_cost.as_ref().map_or(0, |cost| cost.mana_value);
             match self {
                 Self::NoRepeatedManaSymbols => card
@@ -4174,6 +4183,7 @@ impl CompanionCondition {
                 Self::UniqueNonlandNames => {
                     card.types.is_land() || names.insert(card.name.as_str())
                 }
+                Self::MinimumDeckSizePlus(_) => true,
                 Self::PermanentsHaveActivatedAbility => {
                     !card.types.is_permanent()
                         || !card.activated_abilities.is_empty()
@@ -4182,7 +4192,14 @@ impl CompanionCondition {
                             && crate::subtype::has_basic_land_type(&card.subtypes))
                 }
             }
-        })
+        });
+        each_card
+            && match self {
+                Self::MinimumDeckSizePlus(extra) => {
+                    count >= minimum_deck_size + usize::from(*extra)
+                }
+                _ => true,
+            }
     }
 }
 

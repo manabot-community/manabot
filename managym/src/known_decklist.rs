@@ -436,7 +436,12 @@ impl KnownDecklist {
                 .expect("admitted definition")
         };
         let accepts = |condition: &crate::state::card::CompanionCondition| {
-            condition.accepts(deck.main.keys().map(|name| card(name).printed.as_ref()))
+            condition.accepts(
+                deck.main.iter().flat_map(|(name, &count)| {
+                    std::iter::repeat_n(card(name).printed.as_ref(), count)
+                }),
+                crate::format::constructed::CONSTRUCTED_MIN_CARDS,
+            )
         };
         if let Some(companion) = source.state.players[self.opponent.0].companion {
             if !content
