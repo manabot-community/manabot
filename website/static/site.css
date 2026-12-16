@@ -59,6 +59,7 @@
   --font-brand: 'Sora', 'Atkinson Hyperlegible Next', -apple-system, BlinkMacSystemFont, sans-serif;
 
   --pine: #152819;
+  --velvet: #1d122b;
   --pine-deep: #0f1e13;
   --pine-hover: #1d3722;
   --pine-active: #26462c;
@@ -176,7 +177,7 @@ body {
   width: 28px;
   height: 28px;
   border-radius: 7px;
-  background: var(--pine);
+  background: var(--velvet);
   flex-shrink: 0;
 }
 

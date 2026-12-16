@@ -4975,30 +4975,25 @@ impl Game {
                 },
                 Action::ChooseTarget { .. } | Action::Decline { .. },
             ) => {
-                let target = match action {
-                    Action::ChooseTarget { target, .. }
-                        if self.retarget_accepts(object, chosen, *target, *may_keep) =>
-                    {
-                        Some(*target)
-                    }
-                    Action::Decline { .. } if *may_keep => self.retarget_keep(object, chosen),
+                let replacement = match action {
+                    Action::ChooseTarget { target, .. } => Some(*target),
                     _ => None,
                 };
-                let Some(target) = target else {
+                let Some(chosen) = self.advance_retarget(object, chosen, replacement, *may_keep)
+                else {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("illegal target choice".into()));
                 };
                 let Decision::Retarget {
                     player,
                     object,
-                    mut chosen,
                     may_keep,
+                    ..
                 } = suspended.decision
                 else {
                     unreachable!()
                 };
-                chosen.push(target);
-                let next = self.next_retarget(player, object, chosen, may_keep);
+                let next = self.finish_retarget(player, object, chosen, may_keep);
                 self.continue_resolution(suspended.frame, next);
                 Ok(())
             }
