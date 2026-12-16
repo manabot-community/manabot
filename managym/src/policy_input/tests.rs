@@ -7887,6 +7887,78 @@ fn krark_clan_ironworks_sacrifice_sequence_reads_the_same_at_every_decision() {
     }
 }
 
+/// Through a real `Env` with `skip_trivial`, semantic commands walk Chromatic
+/// Sphere's payment through all four Krark-Clan Ironworks sacrifices to the
+/// full `OrderTriggers` surface, and every frame offers exactly the actions
+/// the engine would (trivial skipping never hides a sacrifice choice).
+#[test]
+fn krark_clan_ironworks_sacrifices_through_env_semantic_commands_under_skip_trivial() {
+    use crate::{agent::action::ActionSpaceKind, decision::Command, Env};
+    let me = PlayerId(0);
+    let names = [
+        "Mox Opal",
+        "Krark-Clan Ironworks",
+        "Myr Retriever",
+        "Scrap Trawler",
+        "Chromatic Sphere",
+    ];
+    let mut game = priority_fixture(&names);
+    game.skip_trivial = true;
+    game.mana_payment[me.0] = ManaPayment::Manual;
+    let board: Vec<_> = names[..4]
+        .iter()
+        .map(|name| game.scenario_force_battlefield(me, name, true).unwrap())
+        .collect();
+    let (opal, kci) = (board[0], board[1]);
+    let sacrifices = [board[2], opal, board[3], kci];
+    let mut chosen = 0;
+    hand_card(&mut game, me, "Chromatic Sphere");
+    game.refresh_priority_actions(me);
+    let mut env = Env::new(1, true, false);
+    env.game = Some(game);
+    let mut trace = Vec::new();
+    for _ in 0..60 {
+        let game = env.game.as_ref().unwrap();
+        let space = game.action_space().unwrap();
+        trace.push(format!("{:?}: {:?}", space.kind, space.actions));
+        if space.kind == ActionSpaceKind::OrderTriggers {
+            break;
+        }
+        let frame = game.semantic_decision_frame().unwrap();
+        assert_eq!(frame.offers.len(), space.actions.len(), "{}", trace.join("\n"));
+        let slot = space
+            .actions
+            .iter()
+            .position(|a| match a {
+                Action::CastSpell { .. } => true,
+                Action::SelectCard { object, .. } => {
+                    sacrifices.get(chosen).and_then(|p| game.permanent_object(*p)) == Some(*object)
+                }
+                Action::ActivateAbility { permanent, .. } => *permanent == kci,
+                _ => false,
+            })
+            .unwrap_or(0);
+        if matches!(space.actions[slot], Action::SelectCard { .. }) {
+            chosen += 1;
+        }
+        let command = Command {
+            command_id: format!("kci-{}", frame.revision),
+            expected_revision: frame.revision,
+            offer_id: frame.offers[slot].id.0,
+            object_preconditions: vec![],
+        };
+        env.step_semantic_command(&command).unwrap();
+    }
+    let game = env.game.as_ref().unwrap();
+    let space = game.action_space().unwrap();
+    assert_eq!(space.kind, ActionSpaceKind::OrderTriggers, "{}", trace.join("\n"));
+    // The fourth sacrifice has one candidate (Ironworks itself), so
+    // `skip_trivial` folds it; the trigger surface still holds all four.
+    assert_eq!(chosen, 3, "{}", trace.join("\n"));
+    assert_eq!(space.actions.len(), 4, "{:?}", space.actions);
+    check_views(game, |_| {});
+}
+
 /// A cold `GameSnapshot` restore at every decision of Chromatic Sphere's
 /// payment (mid-payment through the Krark-Clan Ironworks sacrifices and at
 /// `OrderTriggers`) offers the same actions and projects the same observation
