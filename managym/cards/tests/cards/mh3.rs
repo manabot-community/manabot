@@ -2526,6 +2526,10 @@ fn ocelot_pride_gives_the_citys_blessing_as_the_tenth_permanent_and_it_lasts() {
     settle(&mut s);
     assert!(citys_blessing(&s, 0), "the tenth permanent grants it");
     assert!(!citys_blessing(&s, 1));
+    assert!(
+        s.game().state.stack_objects.is_empty(),
+        "ascend is a static ability and never uses the stack"
+    );
     for viewer in [0, 1] {
         let view = Observation::for_player(s.game(), PlayerId(viewer));
         assert!(view.agent.citys_blessing == (viewer == 0));
@@ -2657,4 +2661,132 @@ fn ocelot_pride_ignores_tokens_from_earlier_turns() {
     resolve_top(&mut s);
     assert_eq!(cat_tokens(&s), 2);
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}
+
+/// Ocelot Pride need not have been out when the life was gained: lifegain
+/// earlier in the turn still triggers it at the end step.
+#[test]
+fn ocelot_pride_counts_life_gained_before_it_entered() {
+    let mut s = five_color_setup(&["Ocelot Pride"]);
+    gained_life_this_turn(&mut s);
+    enter_and_settle(&mut s, "Ocelot Pride");
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_top(&mut s);
+    assert_eq!(cat_tokens(&s), 1);
+}
+
+/// The tenth permanent grants the blessing before it can leave to the
+/// state-based action that kills a 0/0 token.
+#[test]
+fn citys_blessing_arrives_before_the_tenth_permanent_dies_to_state_based_actions() {
+    let mut s = five_color_setup(&["Ocelot Pride"]);
+    ocelot_lands(&mut s, 8);
+    enter_and_settle(&mut s, "Ocelot Pride");
+    assert!(!citys_blessing(&s, 0));
+    s.game_mut()
+        .create_token("token.fractal", PlayerId(0))
+        .unwrap();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    assert!(
+        s.battlefield_permanents_named(0, "Fractal Token")
+            .is_empty(),
+        "the 0/0 token died"
+    );
+    assert!(citys_blessing(&s, 0));
+}
+
+/// A token copy copies the original's copiable values only: not its counters
+/// or tapped state.
+#[test]
+fn ocelot_pride_copies_do_not_copy_counters_or_tapped_state() {
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Ocelot Pride"]);
+    ocelot_lands(&mut s, 9);
+    enter_and_settle(&mut s, "Ocelot Pride");
+    let cat = s
+        .game_mut()
+        .create_token("token.cat_1_1_w", PlayerId(0))
+        .unwrap();
+    {
+        let row = s.game_mut().state.permanents[cat].as_mut().unwrap();
+        row.tapped = true;
+        row.counters.change(CounterKind::PlusOnePlusOne, 2);
+    }
+    settle(&mut s);
+    gained_life_this_turn(&mut s);
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_top(&mut s);
+    let cats = s.battlefield_permanents_named(0, "Cat Token");
+    assert_eq!(cats.len(), 4, "two Cats and a copy of each");
+    let pt = |id| s.game().characteristics(id).pt();
+    assert_eq!(cats.iter().filter(|&&id| pt(id) == (3, 3)).count(), 1);
+    assert_eq!(cats.iter().filter(|&&id| pt(id) == (1, 1)).count(), 3);
+    assert_eq!(
+        cats.iter()
+            .filter(|&&id| s.game().state.permanents[id].as_ref().unwrap().tapped)
+            .count(),
+        1
+    );
+}
+
+/// A copy of a token that is itself a copy uses the original token's
+/// copiable values: here Darkstar Augur's name and abilities with the 1/1
+/// exception its offspring token was made with (CR 707.9b).
+#[test]
+fn ocelot_pride_copy_of_a_token_copy_keeps_the_copied_values() {
+    use crate::support::{game::five_color_unfunded_setup, play::choose};
+    use managym::state::player::ManaPayment;
+    let mut s = five_color_unfunded_setup(&["Ocelot Pride", "Darkstar Augur"]);
+    ocelot_lands(&mut s, 9);
+    enter_and_settle(&mut s, "Ocelot Pride");
+    let augur = force_new_card_in_hand(&mut s, 0, "Darkstar Augur");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "2BB");
+    cast_card(&mut s, augur);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Darkstar Augur").len(), 2);
+    gained_life_this_turn(&mut s);
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_top(&mut s);
+    let augurs = s.battlefield_permanents_named(0, "Darkstar Augur");
+    assert_eq!(
+        augurs.len(),
+        3,
+        "the token's copy is another Darkstar Augur"
+    );
+    let small = augurs
+        .iter()
+        .filter(|&&id| s.game().characteristics(id).pt() == (1, 1))
+        .count();
+    assert_eq!(small, 2, "the token and its copy are 1/1");
+}
+
+/// Abilities of the created tokens trigger as the copies enter.
+#[test]
+fn ocelot_pride_token_copies_trigger_their_enters_abilities() {
+    use crate::support::play::pass_until;
+    let mut s = five_color_setup(&["Ocelot Pride"]);
+    ocelot_lands(&mut s, 9);
+    enter_and_settle(&mut s, "Ocelot Pride");
+    s.game_mut()
+        .create_token("token.reliquary_dragon", PlayerId(0))
+        .unwrap();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    target_opponent(&mut s);
+    settle(&mut s);
+    s.assert_life(1, 17);
+    gained_life_this_turn(&mut s);
+    s.advance_to_active_step(0, StepKind::End);
+    s.pass_priority();
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    target_opponent(&mut s);
+    settle(&mut s);
+    s.assert_life(1, 14);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Reliquary Dragon").len(),
+        2
+    );
 }

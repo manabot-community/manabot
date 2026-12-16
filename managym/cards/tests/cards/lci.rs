@@ -1075,6 +1075,26 @@ mod sentinel_and_map {
         }
     }
 
+    /// Leaving a nonland card on top and exploring again reveals the same
+    /// card again, so the creature gets a second counter.
+    #[test]
+    fn map_exploring_twice_reveals_the_card_left_on_top_again() {
+        let mut s = five_color_setup(&["Gray Ogre", "Craw Wurm"]);
+        let (first, ogre) = map_and_ogre(&mut s);
+        let second = s.game_mut().create_token("token.map", PlayerId(0)).unwrap();
+        settle(&mut s);
+        let top = pin_library_top(&mut s, 0, &["Craw Wurm"])[0];
+        for map in [first, second] {
+            s.set_player_mana_pool(0, "1");
+            explore_with_map(&mut s, map, ogre);
+            pass_until(&mut s, ActionSpaceKind::Modal);
+            choose_mode(&mut s, 1);
+            settle(&mut s);
+            assert_eq!(zone_of(&s, top), Some(ZoneType::Library));
+        }
+        assert_eq!(counters(&s, ogre), 2, "the same nonland was revealed twice");
+    }
+
     /// An empty library reveals nothing, and the creature still gets its
     /// counter (CR 701.44b).
     #[test]
