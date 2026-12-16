@@ -210,7 +210,10 @@ mod seats {
         mana_payment: ManaPayment,
         #[serde(default, skip_serializing_if = "DecklistDisclosure::is_open")]
         disclosure: DecklistDisclosure,
-        #[serde(default = "constructed_minimum", skip_serializing_if = "is_constructed_minimum")]
+        #[serde(
+            default = "constructed_minimum",
+            skip_serializing_if = "is_constructed_minimum"
+        )]
         minimum_deck_size: u16,
     }
 
@@ -248,5 +251,42 @@ mod seats {
             minimum_deck_size: seats[0].minimum_deck_size,
             players: seats.into_iter().map(|s| s.player).collect(),
         }))
+    }
+}
+
+#[cfg(test)]
+mod minimum_deck_size_tests {
+    use super::*;
+
+    fn provenance(minimum: u16) -> GameProvenance {
+        let mut setup = GameSetup::from(vec![
+            PlayerConfig::new("a", [("Forest".to_string(), 40)].into()),
+            PlayerConfig::new("b", [("Forest".to_string(), 40)].into()),
+        ]);
+        setup.minimum_deck_size = minimum;
+        GameProvenance {
+            setup: Arc::new(setup),
+            skip_trivial: true,
+            player_policies: agents(),
+            decision_memory: true,
+            decision_memory_include_own: false,
+            actions: Arc::new(Vec::new()),
+            interventions: Arc::new(Vec::new()),
+        }
+    }
+
+    #[test]
+    fn minimum_deck_size_round_trips_and_is_omitted_at_the_default() {
+        let limited = serde_json::to_value(provenance(40)).unwrap();
+        assert_eq!(limited["player_configs"][0]["minimum_deck_size"], 40);
+        let back: GameProvenance = serde_json::from_value(limited).unwrap();
+        assert_eq!(back.setup.minimum_deck_size, 40);
+
+        let constructed = serde_json::to_value(provenance(60)).unwrap();
+        assert!(constructed["player_configs"][0]
+            .get("minimum_deck_size")
+            .is_none());
+        let back: GameProvenance = serde_json::from_value(constructed).unwrap();
+        assert_eq!(back.setup.minimum_deck_size, 60);
     }
 }

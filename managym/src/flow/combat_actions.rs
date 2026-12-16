@@ -176,7 +176,12 @@ impl Game {
     /// The amount assigned in combat (CR 510.1a), keeping the creature's power signed.
     fn combat_damage_amount(&self, id: PermanentId, view: &Characteristics) -> i32 {
         let controller = self.live_permanent(id).controller;
-        if self.creature_rule(id, view, controller, CreatureRule::AssignDamageWithToughness) {
+        if self.creature_rule(
+            id,
+            view,
+            controller,
+            CreatureRule::AssignDamageWithToughness,
+        ) {
             view.toughness.max(0)
         } else if view.toughness > view.power
             && self.creature_rule(

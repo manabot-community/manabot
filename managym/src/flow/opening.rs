@@ -266,12 +266,15 @@ impl Game {
             .filter(move |&object| {
                 let (_, printed) = self.state[object].retained_definition();
                 printed.companion_condition().is_some_and(|condition| {
-                    condition.accepts(deck.iter().map(|&card| {
-                        self.state[self.state.object_of(card)]
-                            .retained_definition()
-                            .1
-                            .as_ref()
-                    }), usize::from(self.state.minimum_deck_size))
+                    condition.accepts(
+                        deck.iter().map(|&card| {
+                            self.state[self.state.object_of(card)]
+                                .retained_definition()
+                                .1
+                                .as_ref()
+                        }),
+                        usize::from(self.state.minimum_deck_size),
+                    )
                 })
             })
     }

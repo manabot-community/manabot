@@ -8305,10 +8305,7 @@ fn open_decklists_keep_hidden_agendas_private_until_reveal() {
 fn input_projects_venture_choice_and_room_trigger() {
     use crate::{
         flow::decision::Decision,
-        state::{
-            ability::Effect,
-            dungeon::DungeonId,
-        },
+        state::{ability::Effect, dungeon::DungeonId},
     };
     let player = PlayerId(0);
     let mut game = priority_fixture(&[]);
@@ -8320,7 +8317,11 @@ fn input_projects_venture_choice_and_room_trigger() {
     game.publish_action_space(game.suspended_decision_action_space().unwrap());
     for card_frames in [false, true] {
         let input = admitted_input(&game, card_frames);
-        assert_eq!(offers(&input).count(), DungeonId::ALL.len(), "frames={card_frames}");
+        assert_eq!(
+            offers(&input).count(),
+            DungeonId::ALL.len(),
+            "frames={card_frames}"
+        );
     }
 
     let mut game = priority_fixture(&[]);
@@ -8331,10 +8332,9 @@ fn input_projects_venture_choice_and_room_trigger() {
     for card_frames in [false, true] {
         let input = admitted_input(&game, card_frames);
         assert!(
-            input
-                .nodes
-                .iter()
-                .any(|node| matches!(&node.data, NodeData::Effect(effect) if effect.stack_depth == 1)),
+            input.nodes.iter().any(
+                |node| matches!(&node.data, NodeData::Effect(effect) if effect.stack_depth == 1)
+            ),
             "frames={card_frames}"
         );
     }

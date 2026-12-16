@@ -1747,7 +1747,10 @@ impl Game {
                 ],
             );
             super::turn::saturating_bump(&mut history.permanents_left, 1);
-            super::turn::saturating_bump(&mut history.creatures_left, u16::from(lki.was_creature()));
+            super::turn::saturating_bump(
+                &mut history.creatures_left,
+                u16::from(lki.was_creature()),
+            );
             super::turn::saturating_bump(
                 &mut history.nonland_permanents_left,
                 u16::from(!lki.was_land()),

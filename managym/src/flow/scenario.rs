@@ -100,7 +100,11 @@ impl Game {
     }
 
     /// Put a player's venture marker and completed dungeons in place (CR 309.7).
-    pub fn scenario_set_dungeon(&mut self, player: PlayerId, dungeon: crate::state::dungeon::PlayerDungeon) {
+    pub fn scenario_set_dungeon(
+        &mut self,
+        player: PlayerId,
+        dungeon: crate::state::dungeon::PlayerDungeon,
+    ) {
         *self.state.dungeon_mut(player) = dungeon;
     }
 

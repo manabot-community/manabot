@@ -2198,9 +2198,9 @@ impl Game {
         // A targeted ability has a source, except a dungeon room's (CR 309.4);
         // only an inherent player ability lacks one otherwise.
         let room = matches!(stacked, StackObject::TriggeredAbility(trigger)
-            if trigger.inline.as_deref().is_some_and(|inline| {
-                matches!(inline.event, crate::state::ability::TriggerCarrier::DungeonRoom)
-            }));
+        if trigger.inline.as_deref().is_some_and(|inline| {
+            matches!(inline.event, crate::state::ability::TriggerCarrier::DungeonRoom)
+        }));
         if source.is_none() && !room {
             return None;
         }
@@ -2219,8 +2219,9 @@ impl Game {
                 ResolutionTarget {
                     target: *target,
                     requirement,
-                    legal: requirements.get(requirement).is_some_and(|req| {
-                        match source {
+                    legal: requirements
+                        .get(requirement)
+                        .is_some_and(|req| match source {
                             Some(source) => self.target_fits_clause(
                                 *target,
                                 req,
@@ -2244,8 +2245,7 @@ impl Game {
                                 stacked.context(),
                                 stacked.remembered(),
                             )(target),
-                        }
-                    }),
+                        }),
                     division: divisions.get(index).copied().unwrap_or(0),
                 }
             })

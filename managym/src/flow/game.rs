@@ -1719,7 +1719,10 @@ impl TrackedState {
     }
 
     /// A player's venture marker and completed dungeons (CR 309.7).
-    pub(crate) fn dungeon_mut(&mut self, player: PlayerId) -> &mut crate::state::dungeon::PlayerDungeon {
+    pub(crate) fn dungeon_mut(
+        &mut self,
+        player: PlayerId,
+    ) -> &mut crate::state::dungeon::PlayerDungeon {
         self.note_sba_write(|_| true);
         self.revisions.speed_and_step += 1;
         &mut self.state.players[player.0].dungeon

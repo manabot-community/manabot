@@ -2,19 +2,19 @@
 
 use crate::flow::decision::{Decision, EffectFrame};
 use crate::flow::game::Game;
-use crate::state::stack_object::StackObject;
 use crate::state::ability::{
-    CastFrom, CastWindow, Condition, Effect, EffectValue, InlineTrigger, ObjectSelector, PlayerQuantity, PlayerSelector,
-    TargetSpec, TriggerCarrier,
+    CastFrom, CastWindow, Condition, Effect, EffectValue, InlineTrigger, ObjectSelector,
+    PlayerQuantity, PlayerSelector, TargetSpec, TriggerCarrier,
 };
 use crate::state::card::CardType;
-use crate::state::predicate::CardPredicate;
 use crate::state::card::{Restriction, StaticAbility, StaticRestriction, StaticScope};
-use crate::state::effect::{EffectDuration, Modification};
-use crate::state::permanent::CounterKind;
 use crate::state::dungeon::DungeonId;
-use crate::state::permission::PlayDuration;
+use crate::state::effect::{EffectDuration, Modification};
 use crate::state::game_object::PlayerId;
+use crate::state::permanent::CounterKind;
+use crate::state::permission::PlayDuration;
+use crate::state::predicate::CardPredicate;
+use crate::state::stack_object::StackObject;
 
 fn token(key: &str) -> Effect {
     Effect::CreateToken {
@@ -89,7 +89,9 @@ pub(crate) fn room_program(dungeon: DungeonId, room: u8) -> Vec<Effect> {
                 unless: None,
             })),
         ))]),
-        (DungeonOfTheMadMage, 6) => vec![token("token.skeleton_1_1_b"), token("token.skeleton_1_1_b")],
+        (DungeonOfTheMadMage, 6) => {
+            vec![token("token.skeleton_1_1_b"), token("token.skeleton_1_1_b")]
+        }
         (LostMineOfPhandelver, 4) => vec![
             Effect::LoseLife {
                 player: PlayerSelector::EachOpponent,
@@ -161,12 +163,17 @@ impl Game {
         }
         let marker = self.state.players[player.0].dungeon.current;
         let options: Vec<Effect> = match marker {
-            Some((dungeon, room)) if !self.state.players[player.0].dungeon.on_bottommost_room() => dungeon
-                .room(room)?
-                .next
-                .iter()
-                .map(|&next| Effect::EnterRoom { dungeon, room: next })
-                .collect(),
+            Some((dungeon, room)) if !self.state.players[player.0].dungeon.on_bottommost_room() => {
+                dungeon
+                    .room(room)?
+                    .next
+                    .iter()
+                    .map(|&next| Effect::EnterRoom {
+                        dungeon,
+                        room: next,
+                    })
+                    .collect()
+            }
             _ => DungeonId::ALL
                 .iter()
                 .map(|&dungeon| Effect::EnterRoom { dungeon, room: 0 })
@@ -234,7 +241,10 @@ mod tests {
     fn game() -> Game {
         let deck = BTreeMap::from([("Mountain".to_string(), 40)]);
         let mut game = Game::new(
-            vec![PlayerConfig::new("p0", deck.clone()), PlayerConfig::new("p1", deck)],
+            vec![
+                PlayerConfig::new("p0", deck.clone()),
+                PlayerConfig::new("p1", deck),
+            ],
             701_49,
             false,
         );
@@ -252,10 +262,9 @@ mod tests {
             panic!("expected a dungeon choice, got {decision:?}");
         };
         assert_eq!(options.len(), 3);
-        assert!(options.iter().all(|option| matches!(
-            option.as_slice(),
-            [Effect::EnterRoom { room: 0, .. }]
-        )));
+        assert!(options
+            .iter()
+            .all(|option| matches!(option.as_slice(), [Effect::EnterRoom { room: 0, .. }])));
     }
 
     /// CR 701.49b: a marker with one arrow moves without a choice, and the
@@ -294,7 +303,9 @@ mod tests {
         game.enter_room(PlayerId(1), DungeonId::LostMineOfPhandelver, 0);
         game.state.dungeon_mut(PlayerId(0)).current = Some((DungeonId::TombOfAnnihilation, 4));
         assert!(game.complete_dungeons());
-        assert!(game.state.players[0].dungeon.has_completed(DungeonId::TombOfAnnihilation));
+        assert!(game.state.players[0]
+            .dungeon
+            .has_completed(DungeonId::TombOfAnnihilation));
         assert!(game.state.players[1].dungeon.current.is_some());
     }
 

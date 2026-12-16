@@ -256,7 +256,11 @@ impl Game {
         if progress == SbaProgress::Stable {
             let reads = if board.sba_reads_turn_or_stack()
                 || !self.state.transients_checked
-                || self.state.players.iter().any(|player| player.dungeon.on_bottommost_room())
+                || self
+                    .state
+                    .players
+                    .iter()
+                    .any(|player| player.dungeon.on_bottommost_room())
             {
                 SbaReads::TurnOrStack
             } else {

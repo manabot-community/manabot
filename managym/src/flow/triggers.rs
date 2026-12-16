@@ -709,7 +709,7 @@ impl TriggerSourceEntry {
                     }),
                     discarded: false,
                     additional_triggers: None,
-            transition_grantors: None,
+                    transition_grantors: None,
                 }
             }
             TriggerLocation::Command(controller) => TriggerSourceSnapshot {
@@ -720,7 +720,7 @@ impl TriggerSourceEntry {
                 live: None,
                 discarded: false,
                 additional_triggers: None,
-            transition_grantors: None,
+                transition_grantors: None,
             },
         }
     }
@@ -1595,8 +1595,8 @@ impl Game {
                     // "One or more ... leave" looks back to the board before
                     // the whole batch (CR 603.10a).
                     Some(before) if departs => {
-                        let lookback = departures
-                            .get_or_insert_with(|| DepartureSources::new(self, before));
+                        let lookback =
+                            departures.get_or_insert_with(|| DepartureSources::new(self, before));
                         self.check_triggers_for_event(
                             &batch,
                             &sources,
@@ -1742,9 +1742,8 @@ impl Game {
                         creature_dies,
                         is_creature_attacking_event(event),
                         is_life_gain_by(event, source.controller),
-                    ) + self.additional_zone_transition_times(
-                        source, condition, owner, event, member,
-                    )
+                    ) + self
+                        .additional_zone_transition_times(source, condition, owner, event, member)
                 };
                 self.collect_occurrences(
                     leaf,
@@ -2402,7 +2401,10 @@ impl Game {
                 }
             }
             (TriggerCondition::PutIntoLibrary, GameEvent::CardsPutIntoLibrary { cards }) => {
-                emit_moves(cards.iter().map(|&(card, _)| card).collect(), MoveEnd::Departed);
+                emit_moves(
+                    cards.iter().map(|&(card, _)| card).collect(),
+                    MoveEnd::Departed,
+                );
             }
             (TriggerCondition::PutIntoExile { from }, GameEvent::CardsExiled { cards }) => {
                 let matching: Vec<_> = cards
@@ -2911,7 +2913,12 @@ impl Game {
                     if let TriggerMember::Cards(arrivals) = member {
                         for death in deaths.iter().filter(|d| arrivals.contains(&d.arrival)) {
                             if let Some(lki) = self.object_lki(death.departed) {
-                                moving.push((death.departed, lki.permanent, death.controller, false));
+                                moving.push((
+                                    death.departed,
+                                    lki.permanent,
+                                    death.controller,
+                                    false,
+                                ));
                             }
                         }
                     }
@@ -2923,32 +2930,35 @@ impl Game {
             return 0;
         }
         let mut times = 0;
-        let mut count = |grantor: &super::functioning_abilities::StaticSource,
-                         additional: &crate::state::card::AdditionalTriggers| {
-            let (scope, leaves) = match &additional.on {
-                Some(AdditionalTriggerEvent::Enters(scope)) => (scope, false),
-                Some(AdditionalTriggerEvent::EntersOrLeaves(scope)) => (scope, true),
-                _ => return,
-            };
-            let covered = moving.iter().any(|&(object, permanent, controller, entering)| {
-                (entering || leaves)
-                    && self.matches_static_scope(
-                        scope,
-                        grantor.permanent,
-                        grantor.controller,
-                        permanent,
-                        controller,
-                        |predicate| {
-                            self.recorded_object_matches_predicate(
-                                object,
-                                predicate,
-                                Asker::Source(grantor.object),
+        let mut count =
+            |grantor: &super::functioning_abilities::StaticSource,
+             additional: &crate::state::card::AdditionalTriggers| {
+                let (scope, leaves) = match &additional.on {
+                    Some(AdditionalTriggerEvent::Enters(scope)) => (scope, false),
+                    Some(AdditionalTriggerEvent::EntersOrLeaves(scope)) => (scope, true),
+                    _ => return,
+                };
+                let covered = moving
+                    .iter()
+                    .any(|&(object, permanent, controller, entering)| {
+                        (entering || leaves)
+                            && self.matches_static_scope(
+                                scope,
+                                grantor.permanent,
+                                grantor.controller,
+                                permanent,
+                                controller,
+                                |predicate| {
+                                    self.recorded_object_matches_predicate(
+                                        object,
+                                        predicate,
+                                        Asker::Source(grantor.object),
+                                    )
+                                },
                             )
-                        },
-                    )
-            });
-            times += usize::from(covered);
-        };
+                    });
+                times += usize::from(covered);
+            };
         match &source.transition_grantors {
             Some(captured) => captured
                 .iter()
@@ -3097,7 +3107,9 @@ impl Game {
                 Some(AdditionalTriggerEvent::CreatureAttacks) => &mut counts.on_creature_attacks,
                 Some(AdditionalTriggerEvent::GainsLife) => &mut counts.on_life_gain,
                 // Decided per entering permanent when the event is checked.
-                Some(AdditionalTriggerEvent::Enters(_) | AdditionalTriggerEvent::EntersOrLeaves(_)) => {
+                Some(
+                    AdditionalTriggerEvent::Enters(_) | AdditionalTriggerEvent::EntersOrLeaves(_),
+                ) => {
                     return;
                 }
             };
@@ -4244,7 +4256,7 @@ impl Game {
                         live: None,
                         discarded: false,
                         additional_triggers: None,
-            transition_grantors: None,
+                        transition_grantors: None,
                     });
                 }
             }
@@ -4267,7 +4279,7 @@ impl Game {
                 live: None,
                 discarded: true,
                 additional_triggers: None,
-            transition_grantors: None,
+                transition_grantors: None,
             };
             if let Err(index) = sources.binary_search_by_key(object_id, |source| source.object) {
                 sources.insert(index, source);
