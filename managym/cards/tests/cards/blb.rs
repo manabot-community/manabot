@@ -2373,6 +2373,118 @@ mod emberheart_challenger {
         assert!(!exiled(&s, top[0]), "seat 0 already targeted it this turn");
     }
 
+    fn exiled_from(s: &Scenario, seat: usize) -> usize {
+        s.game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Exile, PlayerId(seat))
+            .len()
+    }
+
+    /// XMage ValiantTest: the previous controller's trigger does not reset the
+    /// count; the thief's Act of Treason is already its first targeting, so
+    /// neither it nor the thief's later spell triggers Valiant.
+    #[test]
+    fn a_thiefs_act_of_treason_is_its_first_targeting_so_the_follow_up_does_not_trigger() {
+        let (mut s, challenger, top) = setup();
+        pump(&mut s, challenger);
+        assert!(exiled(&s, top[0]), "the first controller's targeting");
+        s.advance_to_active_step(1, StepKind::Main);
+        s.set_player_mana_pool(1, "2R");
+        let treason = force_new_card_in_hand(&mut s, 1, "Act of Treason");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, treason);
+        assert!(s.choose_target(Target::Permanent(challenger)));
+        settle(&mut s);
+        assert_eq!(exiled_from(&s, 1), 0, "the thief's spell never triggers");
+        s.set_player_mana_pool(1, "1G");
+        let growth = force_new_card_in_hand(&mut s, 1, "Giant Growth");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, growth);
+        assert!(s.choose_target(Target::Permanent(challenger)));
+        settle(&mut s);
+        assert_eq!(
+            exiled_from(&s, 1),
+            0,
+            "Act of Treason was the first targeting"
+        );
+    }
+
+    /// XMage ValiantTest: targeting while the Challenger has lost its
+    /// abilities is still remembered, so no later targeting triggers it
+    /// (CR 603.2 reads the turn's event history).
+    #[test]
+    fn targeting_while_stripped_of_abilities_still_counts() {
+        let mut s = five_color_setup(&[
+            NAME,
+            "Giant Growth",
+            "Witness Protection",
+            "Disenchant",
+            "Gray Ogre",
+            "Craw Wurm",
+        ]);
+        let challenger = s.force_permanent_on_battlefield(0, NAME);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let top = pin_top(&mut s, &["Craw Wurm", "Gray Ogre", "Craw Wurm"]);
+        s.advance_to_active_step(1, StepKind::Main);
+        let aura = force_new_card_in_hand(&mut s, 1, "Witness Protection");
+        s.set_player_mana_pool(1, "U");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, aura);
+        assert!(s.choose_target(Target::Permanent(challenger)));
+        settle(&mut s);
+        assert_eq!(
+            s.game().characteristics(challenger).name,
+            "Legitimate Businessperson"
+        );
+        // Seat 1 casts a spell so seat 0 may respond at instant speed.
+        let respond = |s: &mut Scenario, spell: &str, target: PermanentId| {
+            s.set_player_mana_pool(1, "1G");
+            let card = force_new_card_in_hand(s, 1, "Giant Growth");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            cast_card(s, card);
+            assert!(s.choose_target(Target::Permanent(ogre)));
+            s.set_player_mana_pool(0, "1W1G");
+            respond_at(s, 0, spell, target);
+            settle(s);
+        };
+        respond(&mut s, "Giant Growth", challenger);
+        assert!(!exiled(&s, top[0]), "no abilities, no Valiant");
+        let witness = s.battlefield_permanents_named(1, "Witness Protection")[0];
+        respond(&mut s, "Disenchant", witness);
+        assert_eq!(s.game().characteristics(challenger).name, NAME);
+        respond(&mut s, "Giant Growth", challenger);
+        assert!(!exiled(&s, top[0]), "already targeted this turn");
+    }
+
+    /// XMage ValiantTest: an opponent's activated ability targeting it neither
+    /// triggers nor uses up the first time for its controller.
+    #[test]
+    fn an_opponents_activated_ability_does_not_count() {
+        use crate::support::{game::set_counters, play::activate};
+        use managym::state::permanent::CounterKind;
+        let mut s = five_color_setup(&[NAME, "Giant Growth", "Walking Ballista", "Craw Wurm"]);
+        let challenger = s.force_permanent_on_battlefield(0, NAME);
+        let ballista = s.force_permanent_on_battlefield(1, "Walking Ballista");
+        set_counters(&mut s, ballista, CounterKind::PlusOnePlusOne, 2);
+        let top = pin_top(&mut s, &["Craw Wurm", "Craw Wurm"]);
+        cast(&mut s, "Giant Growth");
+        assert!(s.choose_target(Target::Permanent(challenger)));
+        // The opponent answers with the Ballista while the pump is on the stack.
+        s.advance_until(
+            |s| {
+                s.action_space().kind == ActionSpaceKind::Priority
+                    && s.action_space().player == Some(PlayerId(1))
+            },
+            "no priority".into(),
+        );
+        activate(&mut s, ballista, 1);
+        assert!(s.choose_target(Target::Permanent(challenger)));
+        settle(&mut s);
+        assert_eq!(exiled_from(&s, 1), 0);
+        assert!(exiled(&s, top[0]), "the controller's own spell triggered");
+    }
+
     /// Ruling: a spell retargeted at the creature is a new targeting.
     #[test]
     fn a_retargeted_spell_triggers_valiant() {

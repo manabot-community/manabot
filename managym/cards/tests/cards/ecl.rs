@@ -6401,6 +6401,35 @@ fn brigids_command_pumps_then_fights() {
     assert_eq!(pt(&s, ogre), (5, 5));
 }
 
+/// CR 115.9c: a spell that targets one creature twice "targets only a single
+/// creature you control" and triggers Leyline of Resonance; one aimed at two
+/// different creatures does not.
+#[test]
+fn leyline_of_resonance_counts_one_creature_targeted_twice_as_single() {
+    for (same, copied) in [(false, false), (true, true)] {
+        let mut s = five_color_setup(&[
+            "Leyline of Resonance",
+            "Brigid's Command",
+            "Figure of Destiny",
+        ]);
+        s.force_permanent_on_battlefield(0, "Leyline of Resonance");
+        let first = s.force_permanent_on_battlefield(0, "Figure of Destiny");
+        let second = if same {
+            first
+        } else {
+            s.force_permanent_on_battlefield(0, "Figure of Destiny")
+        };
+        command(
+            &mut s,
+            "Brigid's Command",
+            [0, 2],
+            &[Target::Permanent(first), Target::Permanent(second)],
+        );
+        let stacked = s.game().state.stack_objects.len();
+        assert_eq!(stacked, if copied { 2 } else { 1 }, "same={same}");
+    }
+}
+
 #[test]
 fn brigids_command_gives_the_target_player_a_kithkin() {
     let mut s = five_color_setup(&["Brigid's Command", "Gray Ogre"]);

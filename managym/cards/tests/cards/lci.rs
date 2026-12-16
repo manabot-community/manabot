@@ -793,6 +793,50 @@ fn ojer_axonil_floor_spares_own_face_foreign_sources_and_creatures() {
     );
 }
 
+/// "A red source": black noncombat damage is neither raised to Ojer's power
+/// nor counted by the Temple, and the count (as projected to the viewer)
+/// clears at the turn rollover (CR 120.2, CR 614.1a).
+#[test]
+fn ojer_axonil_ignores_black_damage_and_the_count_clears_each_turn() {
+    use crate::support::play::{offers_ability, resolve_top};
+    use managym::agent::observation::Observation;
+    use managym::flow::turn::StepKind;
+    use managym::state::game_object::PlayerId;
+    let name = "Ojer Axonil, Deepest Might";
+    let mut s = five_color_setup(&[name, "Ozai's Cruelty", "Lightning Bolt"]);
+    let ojer = ojer_seat(&mut s, 0);
+    flip_to_temple(&mut s, ojer);
+    s.set_player_mana_pool(0, "2B");
+    cast(&mut s, "Ozai's Cruelty");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    resolve_top(&mut s);
+    assert_eq!(s.life(1), 18, "black damage is not raised to 4");
+    s.set_player_mana_pool(0, "2R");
+    assert!(!offers_ability(&mut s, ojer, 1), "2 black damage dealt");
+    let seen = Observation::for_player(s.game(), PlayerId(0)).agent;
+    assert_eq!(
+        seen.damage_dealt_this_turn,
+        [(false, Color::Black.bit(), 2)]
+    );
+
+    ojer_strike(&mut s, "Lightning Bolt", Target::Player(PlayerId(1)));
+    let seen = Observation::for_player(s.game(), PlayerId(0)).agent;
+    assert_eq!(
+        seen.damage_dealt_this_turn,
+        [(false, Color::Black.bit(), 2), (false, Color::Red.bit(), 3)]
+    );
+    let theirs = Observation::for_player(s.game(), PlayerId(1)).agent;
+    assert!(theirs.damage_dealt_this_turn.is_empty());
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    let seen = Observation::for_player(s.game(), PlayerId(0)).agent;
+    assert!(
+        seen.damage_dealt_this_turn.is_empty(),
+        "new turn, empty log"
+    );
+}
+
 /// Temple of Power counts noncombat damage only (CR 120.2): a 5-power
 /// attacker connecting does not offer the transform.
 #[test]
