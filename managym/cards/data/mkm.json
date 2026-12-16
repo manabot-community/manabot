@@ -39,7 +39,7 @@
     "types": ["Instant"],
     "spell_effects": [
       {"effect": "DrawCards", "count": 1},
-      {"effect": "CreateToken", "token": "token.clue", "count": 1}
+      {"effect": "Investigate", "token": "token.clue"}
     ],
     "text_box": "Draw a card. Investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
   },

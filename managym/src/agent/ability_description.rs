@@ -1166,6 +1166,7 @@ fn keyword_action_text(who: Actor, action: KeywordAction) -> String {
         KeywordAction::Proliferate => ("proliferate", "proliferates"),
         KeywordAction::Surveil => ("surveil", "surveils"),
         KeywordAction::Connive => ("connive", "connives"),
+        KeywordAction::Investigate => ("investigate", "investigates"),
         KeywordAction::Waterbend => ("waterbend", "waterbends"),
         KeywordAction::Earthbend => ("earthbend", "earthbends"),
         KeywordAction::Firebend => ("firebend", "firebends"),
@@ -1496,6 +1497,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
                             KeywordAction::Scry => "scried".into(),
                             KeywordAction::Surveil => "surveilled".into(),
                             KeywordAction::Connive => "connived".into(),
+                            KeywordAction::Investigate => "investigated".into(),
                             KeywordAction::Waterbend => "waterbent".into(),
                             KeywordAction::Earthbend => "earthbent".into(),
                             KeywordAction::Firebend => "firebent".into(),
@@ -4774,6 +4776,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         ManifestDread => "Manifest dread".into(),
         SeparatePiles { look, public: true } => format!("Reveal the top {look} cards of your library. An opponent separates them into two piles. Put one pile into your hand and the other into your graveyard."),
         SeparatePiles { look, public: false } => format!("Separate the top {look} cards into face-up and face-down piles. An opponent chooses one for your hand. Put the other in your graveyard."),
+        Investigate { .. } => "Investigate".into(),
         Proliferate => "Proliferate".into(),
         RememberChoice { on } => format!(
             "{} remembers the choice",

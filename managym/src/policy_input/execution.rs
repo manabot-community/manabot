@@ -189,6 +189,7 @@ impl Projection<'_> {
                     GameEvent::Proliferated { player } => ("GameEvent::Proliferated", player),
                     GameEvent::Surveilled { player } => ("GameEvent::Surveilled", player),
                     GameEvent::Connived { player } => ("GameEvent::Connived", player),
+                    GameEvent::Investigated { player } => ("GameEvent::Investigated", player),
                     GameEvent::LibrarySearched { player } => ("GameEvent::LibrarySearched", player),
                     _ => return Err(PolicyInputError::projection("unknown operation completion")),
                 };
