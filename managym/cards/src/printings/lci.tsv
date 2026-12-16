@@ -9,3 +9,7 @@ lci.roaming_throne	3640c29b-1534-4952-b297-619ade948431	mar plci sld	lci
 lci.tishanas_tidebinder	2993dc7d-723d-4a9b-94bd-4bb02a9f7243	pjsc plci	lci
 lci.pugnacious_hammerskull	da989677-3647-46b8-aa56-b2cfb60f7a2a	fdc plci	lci
 lci.sanguine_evangelist	a70d9645-7c25-4fcb-9d16-fb73ce8b55e2	plci	lci
+lci.get_lost	522dd417-364b-44ab-8ca9-fb55db5f26a6	plci pspl pwcs	lci
+lci.pit_of_offerings	044d2788-6daa-4849-a813-1f577eef9295	-	lci
+lci.restless_anchorage	91320daf-f69c-4350-b0fc-4bb37a6904b1	frc plci	lci
+lci.restless_reef	df20f85b-5f81-4ee4-8487-55d90109ac36	plci	lci
