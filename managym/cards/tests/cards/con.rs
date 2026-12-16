@@ -322,6 +322,11 @@ mod noble_hierarch {
     }
 
     #[test]
+    fn counts_declared_attackers_only() {
+        crate::support::cards::exalted_counts_declared_attackers("Noble Hierarch");
+    }
+
+    #[test]
     fn taps_for_exactly_its_three_colors() {
         for (color, spell) in [
             ('W', "Healer's Hawk"),

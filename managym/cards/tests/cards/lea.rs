@@ -2602,4 +2602,33 @@ mod demonic_tutor {
         assert_eq!(zone_of(&s, angel), Some(ZoneType::Hand));
         assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
     }
+
+    /// Rulings 2004-10-04: the card is put into hand, not drawn (CR 121.1), so draw
+    /// watchers stay quiet, and it is not revealed to the opponent (CR 701.23).
+    #[test]
+    fn tutoring_is_neither_a_draw_nor_a_reveal() {
+        use managym::{agent::observation::Observation, state::game_object::PlayerId};
+        let mut s = five_color_unfunded_setup(&["Demonic Tutor", "Serra Angel", "Ravenhill Flock"]);
+        let flock = s.force_permanent_on_battlefield(0, "Ravenhill Flock");
+        s.set_player_mana_pool(0, "1B");
+        cast(&mut s, "Demonic Tutor");
+        resolve_top(&mut s);
+        let angel = library_card(&s, 0, "Serra Angel");
+        select_card(&mut s, angel);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, angel), Some(ZoneType::Hand));
+        assert_eq!(crate::support::inspect::counters(&s, flock), 0);
+        let theirs = Observation::for_player(s.game(), PlayerId(1));
+        assert!(theirs
+            .opponent_cards
+            .iter()
+            .all(|c| c.zone != ZoneType::Hand
+                || c.characteristics.name.is_empty()
+                || c.characteristics.name != "Serra Angel"));
+        let mine = Observation::for_player(s.game(), PlayerId(0));
+        assert!(mine
+            .agent_cards
+            .iter()
+            .any(|c| c.zone == ZoneType::Hand && c.characteristics.name == "Serra Angel"));
+    }
 }

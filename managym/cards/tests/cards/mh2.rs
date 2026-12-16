@@ -2196,6 +2196,11 @@ mod ignoble_hierarch {
     }
 
     #[test]
+    fn counts_declared_attackers_only() {
+        crate::support::cards::exalted_counts_declared_attackers("Ignoble Hierarch");
+    }
+
+    #[test]
     fn taps_for_exactly_its_three_colors() {
         for (color, spell) in [
             ('W', "Healer's Hawk"),
@@ -2250,6 +2255,41 @@ mod delirium {
         assert!(
             crate::support::inspect::keywords(&s, drc).has(managym::state::card::Keyword::Flying)
         );
+    }
+
+    /// Ruling 2021-06-18: damage stays marked until cleanup, so nonlethal damage
+    /// becomes lethal when delirium drops (CR 120.6, 704.5g).
+    #[test]
+    fn dragons_rage_channeler_dies_to_marked_damage_when_delirium_drops() {
+        use crate::support::{
+            inspect::permanent,
+            play::{cast, move_and_settle},
+        };
+        use managym::state::zone::ZoneType;
+        let mut s = five_color_setup(&[
+            "Dragon's Rage Channeler",
+            "Forest",
+            "Gray Ogre",
+            "Lightning Bolt",
+            "Sol Ring",
+            "Burst Lightning",
+        ]);
+        let drc = s.force_permanent_on_battlefield(0, "Dragon's Rage Channeler");
+        let mut sol_ring = None;
+        for name in ["Forest", "Gray Ogre", "Lightning Bolt", "Sol Ring"] {
+            sol_ring = Some(plant_in_graveyard(&mut s, 0, name));
+        }
+        s.set_player_mana_pool(0, "R");
+        cast(&mut s, "Burst Lightning");
+        assert!(s.choose_target(Target::Permanent(drc)));
+        settle(&mut s);
+        assert_eq!(permanent(&s, drc).damage, 2);
+        assert_eq!(s.game().characteristics(drc).pt(), (3, 3));
+        move_and_settle(&mut s, sol_ring.unwrap(), ZoneType::Exile);
+        s.pass_priority();
+        assert!(s
+            .battlefield_permanents_named(0, "Dragon's Rage Channeler")
+            .is_empty());
     }
 
     #[test]

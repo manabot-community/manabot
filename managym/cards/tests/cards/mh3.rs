@@ -2438,6 +2438,46 @@ mod nadu_winged_wisdom {
         );
     }
 
+    /// Ruling 2024-06-07: with multiple Nadus each permanent has that many
+    /// independent instances of the ability; Sakashima's copy escapes the legend rule.
+    #[test]
+    fn two_nadus_grant_independent_quotas() {
+        use crate::support::{game::move_to_hand, play::spend_colorless};
+        use managym::agent::action::ActionSpaceKind;
+        let mut s = five_color_setup_counts(&[
+            ("Nadu, Winged Wisdom", 4),
+            ("Giant Growth", 8),
+            ("Gray Ogre", 4),
+            ("Sakashima of a Thousand Faces", 4),
+        ]);
+        let nadu = s.force_permanent_on_battlefield(0, "Nadu, Winged Wisdom");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let sakashima = move_to_hand(&mut s, "Sakashima of a Thousand Faces");
+        cast_card(&mut s, sakashima);
+        spend_colorless(&mut s);
+        s.pass_priority();
+        s.pass_priority();
+        assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(nadu)));
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Nadu, Winged Wisdom")
+                .len(),
+            2
+        );
+        pin_library_top(&mut s, 0, &["Forest"; 12]);
+        let before = forests(&s);
+        for _ in 0..3 {
+            target_with_growth(&mut s, ogre);
+            settle(&mut s);
+        }
+        assert_eq!(
+            forests(&s),
+            before + 4,
+            "two instances, two triggers each; the third targeting is capped"
+        );
+    }
+
     /// Ruling 2024-06-07: a creature that gains the ability after becoming
     /// the target does not trigger it.
     #[test]

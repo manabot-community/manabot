@@ -289,11 +289,27 @@ mod goyfs {
                     move_from_library(&mut s, 0, name, ZoneType::Graveyard);
                 }
                 // A lone goyf in the graveyard counts its own creature type.
-                let alone = if zone == ZoneType::Hand { (0, 1) } else { (1, 2) };
-                assert_eq!(s.game().characteristics(reader).pt(), alone, "{name} {zone:?}");
+                let alone = if zone == ZoneType::Hand {
+                    (0, 1)
+                } else {
+                    (1, 2)
+                };
+                assert_eq!(
+                    s.game().characteristics(reader).pt(),
+                    alone,
+                    "{name} {zone:?}"
+                );
                 move_from_library(&mut s, 0, "Forest", ZoneType::Graveyard);
-                let with_land = if zone == ZoneType::Hand { (1, 2) } else { (2, 3) };
-                assert_eq!(s.game().characteristics(reader).pt(), with_land, "{name} {zone:?}");
+                let with_land = if zone == ZoneType::Hand {
+                    (1, 2)
+                } else {
+                    (2, 3)
+                };
+                assert_eq!(
+                    s.game().characteristics(reader).pt(),
+                    with_land,
+                    "{name} {zone:?}"
+                );
             }
         }
     }

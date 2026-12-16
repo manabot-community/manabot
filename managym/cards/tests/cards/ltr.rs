@@ -194,6 +194,11 @@ mod oliphaunt {
     }
 
     #[test]
+    fn typecycling_is_cycling_that_searches() {
+        crate::support::cards::typecycling_is_cycling("Oliphaunt", "Mountain");
+    }
+
+    #[test]
     fn mountaincycling_fetches_a_mountain() {
         let mut s = five_color_setup(&["Oliphaunt"]);
         let cycler = force_new_card_in_hand(&mut s, 0, "Oliphaunt");
@@ -249,6 +254,11 @@ mod troll_of_khazad_dum {
         assert!(!blockers_offered(1));
         assert!(!blockers_offered(2));
         assert!(blockers_offered(3));
+    }
+
+    #[test]
+    fn typecycling_is_cycling_that_searches() {
+        crate::support::cards::typecycling_is_cycling("Troll of Khazad-dûm", "Swamp");
     }
 
     #[test]

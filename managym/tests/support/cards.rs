@@ -1798,6 +1798,102 @@ pub fn resolve_genesis_wave_into(s: &mut Scenario, names: &[&str], x: usize) -> 
     top
 }
 
+/// Exalted counts creatures declared as attackers (CR 702.83a, 508.1): an attacker
+/// removed from combat after declaration still stops it, and a creature put onto the
+/// battlefield attacking neither triggers it nor stops an already-triggered instance.
+pub fn exalted_counts_declared_attackers(hierarch: &str) {
+    use crate::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{attack_with, attack_with_group, pass_until, settle},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = five_color_setup(&[hierarch, "Gray Ogre", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, hierarch);
+    let ogres = ["Gray Ogre", "Hill Giant"].map(|name| s.force_permanent_on_battlefield(0, name));
+    for ogre in ogres {
+        clear_summoning_sickness(&mut s, ogre);
+    }
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with_group(&mut s, &ogres);
+    s.game_mut()
+        .state
+        .combat
+        .as_mut()
+        .unwrap()
+        .remove_from_combat(ogres[1]);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogres[0]).pt(), (2, 2));
+
+    let mut s = five_color_setup(&[hierarch, "Gut, True Soul Zealot", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, hierarch);
+    let gut = s.force_permanent_on_battlefield(0, "Gut, True Soul Zealot");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, gut);
+    let base = s.game().characteristics(gut).pt();
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, gut);
+    for _ in 0..12 {
+        match s.action_space().kind {
+            ActionSpaceKind::OrderTriggers => s.step_action(0),
+            ActionSpaceKind::LookAndSelect => crate::play::choose(&mut s, |a| {
+                matches!(a, managym::agent::action::Action::SelectCard { .. })
+            }),
+            ActionSpaceKind::Priority
+                if s.battlefield_permanents_named(0, "Skeleton Token")
+                    .is_empty() =>
+            {
+                s.pass_priority()
+            }
+            _ => break,
+        }
+    }
+    settle(&mut s);
+    let skeleton = s.battlefield_permanents_named(0, "Skeleton Token");
+    assert_eq!(skeleton.len(), 1);
+    assert_eq!(s.game().characteristics(skeleton[0]).pt(), (4, 1));
+    assert_eq!(
+        s.game().characteristics(gut).pt(),
+        (base.0 + 1, base.1 + 1),
+        "one exalted from the lone declared attacker; the Skeleton adds none"
+    );
+}
+
+/// Typecycling is cycling that searches instead of drawing (CR 702.29e-f): it fires
+/// "when you cycle this card" triggers and puts the searched land into hand.
+pub fn typecycling_is_cycling(card: &str, land: &str) {
+    use crate::{
+        game::{five_color_setup, force_new_card_in_hand, move_to_hand},
+        inspect::{hand, zone_of},
+        play::{activate_card, choose, pass_until, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::zone::ZoneType,
+    };
+
+    let mut s = five_color_setup(&[card, "Magmakin Artillerist"]);
+    let donor = move_to_hand(&mut s, "Magmakin Artillerist");
+    let watcher: Vec<_> = s.game().state[donor]
+        .abilities
+        .iter()
+        .filter(|ability| format!("{ability:?}").contains("YouCycleThis"))
+        .cloned()
+        .collect();
+    assert_eq!(watcher.len(), 1);
+    let cycler = force_new_card_in_hand(&mut s, 0, card);
+    s.game_mut().state[cycler].abilities.extend(watcher);
+    let life = s.life(1);
+    s.set_player_mana_pool(0, "1");
+    activate_card(&mut s, cycler, 0);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, cycler), Some(ZoneType::Graveyard));
+    assert_eq!(s.life(1), life - 1, "the cycle trigger fired");
+    assert!(hand(&s, 0).iter().any(|c| s.game().state[*c].name == land));
+}
+
 /// Damage becomes lethal after the lord stops boosting the damaged creature.
 pub fn lord_departure_makes_marked_damage_lethal(lord: &str, follower: &str) {
     use crate::{
