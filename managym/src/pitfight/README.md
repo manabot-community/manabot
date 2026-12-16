@@ -123,7 +123,7 @@ Primary sources:
 - **Comprehensive Rules** (pinned `managym` CR edition): CR 103.2b, 103.4, 103.6,
   103.8a, 104.3a, 104.4, 106.1b, 108.2a, 114.4, 116.2g, 116.2j, 121.4, 122.1,
   205.2a, 315, 400.11, 402.2, 408, 514.1, 613.11, 702.106, 702.139, 704.5b–c,
-  708.9.
+  708.9, 905.4a.
 
 `managym::pitfight` follows pitfightmtg.com except where the resolved differences
 below say otherwise (Companion legality).
@@ -159,7 +159,7 @@ Inside a Fight, `managym` enforces:
   Upgrades (`revealed: false`) have no characteristics, are inactive, and are
   visible only to their owner (CR 315.5b, 315.7); turning one face up is a
   zero-cost special action at priority (`Action::TurnFaceUp`, CR 116.2j,
-  702.106c) that does not use the stack, retains priority, and activates its
+  702.106c, 905.4a) that does not use the stack, retains priority, and activates its
   ability immediately (CR 315.5). `Unexpected Potential` grants
   `ManaSpending::AnyColor` (`Modification::SpendAnyColorToCast`, CR 106.1b),
   allowing any color of mana to pay colored symbols while still requiring
