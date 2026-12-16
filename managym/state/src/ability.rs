@@ -9882,6 +9882,13 @@ mod tests {
     use super::TriggerCondition;
 
     #[test]
+    fn explore_reveals_a_library_card_whatever_it_names() {
+        use super::{Effect, ObjectSelector};
+        let what = ObjectSelector::Target(None);
+        assert!(Effect::Explore { what }.moves_library_card(false));
+    }
+
+    #[test]
     fn player_selectors_supply_trigger_reads_and_target_specs() {
         use super::{ContextRead, Effect, PlayerSelector, TargetSpec};
 

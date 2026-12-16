@@ -859,6 +859,30 @@ fn get_lost_on_an_indestructible_creature_still_gives_two_maps() {
     assert_eq!(s.battlefield_permanents_named(1, "Map Token").len(), 2);
 }
 
+/// Get Lost whose target left before resolution fizzles (CR 608.2b): nothing
+/// is destroyed and no Map token is created.
+#[test]
+fn get_lost_fizzles_and_creates_no_maps_when_its_target_is_gone() {
+    use crate::support::play::{cast_card, pass_until, spend_colorless};
+    use crate::support::game::force_new_card_in_hand;
+
+    let mut s = five_color_setup(&["Get Lost", "Craw Wurm", "Unsummon"]);
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    cast(&mut s, "Get Lost");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    spend_colorless(&mut s);
+    let unsummon = force_new_card_in_hand(&mut s, 0, "Unsummon");
+    s.set_player_mana_pool(0, "U");
+    cast_card(&mut s, unsummon);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Craw Wurm").is_empty());
+    assert!(s.battlefield_permanents_named(1, "Map Token").is_empty());
+    assert!(s.battlefield_permanents_named(0, "Map Token").is_empty());
+}
+
 /// A Map token explores its target creature (CR 701.40a): a land goes to
 /// hand with no counter; a nonland gives a +1/+1 counter and may be binned;
 /// an empty library still gives the counter and offers no bin choice
