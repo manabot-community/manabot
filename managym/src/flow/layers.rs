@@ -5588,7 +5588,7 @@ impl DerivedStatus<'_> {
             // A departure does not record it; no card asks yet.
             Self::Departed { .. } => return None,
         };
-        spell?.payment.as_ref()?.cast_keyword()
+        spell?.cast_keyword
     }
 
     fn entered_this_turn(&self) -> bool {

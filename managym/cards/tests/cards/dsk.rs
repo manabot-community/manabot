@@ -1408,6 +1408,36 @@ fn overlord_of_the_balemurk_impending_is_no_creature_until_its_counters_run_out(
     }
 }
 
+/// CR 702.176a: the time counter comes off only at the beginning of the end
+/// step of its controller's turn, never an opponent's.
+#[test]
+fn overlord_of_the_balemurk_impending_keeps_its_counters_on_the_opponents_end_step() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::counters_of,
+        play::{cast_card, choose, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        flow::turn::StepKind,
+        state::permanent::CounterKind,
+    };
+    let mut s = five_color_unfunded_setup(&["Overlord of the Balemurk"]);
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    let overlord = force_new_card_in_hand(&mut s, 0, "Overlord of the Balemurk");
+    s.set_player_mana_pool(0, "3BB");
+    cast_card(&mut s, overlord);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    let permanent = s.battlefield_permanents_named(0, "Overlord of the Balemurk")[0];
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    settle(&mut s);
+    let before = counters_of(&s, permanent, CounterKind::Time);
+    s.advance_to_active_step(1, StepKind::End);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, permanent, CounterKind::Time), before);
+}
+
 /// A Verge always taps for its first color; its second color needs a land of
 /// either named basic land type under its controller's control, dual lands
 /// with those types included and opposing lands excluded.
