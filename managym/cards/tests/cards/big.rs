@@ -67,3 +67,37 @@ fn generous_plunderer_deals_damage_for_each_artifact_the_defender_controls() {
     settle(&mut s);
     s.assert_life(1, 18);
 }
+
+/// Generous Plunderer ruling: no target is chosen when the first ability
+/// triggers; creating the Treasure puts a separate reflexive ability on the
+/// stack, targeted as it is put there, which the opponent may respond to.
+#[test]
+fn generous_plunderer_reflexive_trigger_targets_as_it_is_put_on_the_stack() {
+    use crate::support::{game::five_color_setup, play::settle};
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::game_object::{PlayerId, Target},
+    };
+    let mut s = five_color_setup(&["Generous Plunderer"]);
+    s.force_permanent_on_battlefield(0, "Generous Plunderer");
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    // The triggered ability is on the stack without a target prompt.
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    s.step_action(0);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    // The reflexive ability is now its own stack object; the opponent has no Treasure yet.
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    assert!(s.battlefield_permanents_named(1, "Treasure Token").is_empty());
+    s.pass_priority();
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    s.pass_priority();
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Treasure Token").len(), 1);
+}
