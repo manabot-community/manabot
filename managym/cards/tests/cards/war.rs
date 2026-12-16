@@ -1518,3 +1518,65 @@ fn saheeli_sublime_artificer_minus_two_copies_a_creature_onto_an_artifact() {
     assert_eq!(view.pt(), (2, 2));
     assert!(view.types.is_artifact());
 }
+
+const TEFERI_TIME_RAVELER: &str = "Teferi, Time Raveler";
+
+/// CR 307.5: each opponent casts instants only at sorcery timing; the
+/// controller is unrestricted.
+#[test]
+fn teferi_time_raveler_opponent_casts_instants_only_at_sorcery_timing() {
+    use crate::support::game::{force_lands, force_new_card_in_hand};
+    use crate::support::play::castable;
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&[TEFERI_TIME_RAVELER, "Think Twice"]);
+    walker_with(&mut s, TEFERI_TIME_RAVELER, 4);
+    force_lands(&mut s, 1, "Island", 2);
+    let twice = force_new_card_in_hand(&mut s, 1, "Think Twice");
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    s.pass_priority();
+    assert!(!castable(&mut s, twice), "not at instant speed");
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(castable(&mut s, twice), "own main phase is sorcery timing");
+}
+
+/// +1: until your next turn, sorceries have flash, and the grant ends when
+/// your next turn begins.
+#[test]
+fn teferi_time_raveler_plus_one_gives_sorceries_flash_until_your_next_turn() {
+    use crate::support::game::{force_lands, force_new_card_in_hand};
+    use crate::support::play::{activate, castable, resolve_top, settle};
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&[TEFERI_TIME_RAVELER, "Divination"]);
+    let walker = walker_with(&mut s, TEFERI_TIME_RAVELER, 4);
+    force_lands(&mut s, 0, "Island", 3);
+    let divination = force_new_card_in_hand(&mut s, 0, "Divination");
+    s.advance_to_active_step(0, StepKind::Main);
+    activate(&mut s, walker, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.pass_priority();
+    assert!(castable(&mut s, divination), "flash on the opponent's turn");
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    s.pass_priority();
+    assert!(!castable(&mut s, divination), "the grant has expired");
+}
+
+/// −3: return a creature to its owner's hand, then draw a card.
+#[test]
+fn teferi_time_raveler_minus_three_bounces_a_permanent_and_draws() {
+    use crate::support::play::{activate, next_precombat_main_of, resolve_top, settle};
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&[TEFERI_TIME_RAVELER, "Gray Ogre"]);
+    let walker = walker_with(&mut s, TEFERI_TIME_RAVELER, 4);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    next_precombat_main_of(&mut s, 0);
+    let before = s.zone_size(0, managym::state::zone::ZoneType::Hand);
+    activate(&mut s, walker, 1);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    assert!(s.zone_size(1, managym::state::zone::ZoneType::Hand) > 0);
+    assert_eq!(s.zone_size(0, managym::state::zone::ZoneType::Hand), before + 1);
+}

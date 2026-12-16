@@ -695,5 +695,58 @@
       {"static": "PlayerHas", "modification": "OpponentEffectsCantCauseSacrifice"}
     ],
     "text_box": "Spells and abilities your opponents control can't cause you to discard cards or sacrifice permanents.\n+1: Choose a nonland card name, then reveal the top four cards of your library. Put all cards with the chosen name into your hand and the rest into your graveyard.\n−3: Return target card from your graveyard to your hand."
+  },
+  {
+    "key": "war.teferi_time_raveler",
+    "scryfall_id": "5a2d7a0f-6c1f-4e0e-8b3a-0c4d2a8e1f11",
+    "name": "Teferi, Time Raveler",
+    "mana_cost": "{1}{W}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Teferi"],
+    "loyalty": 4,
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {"Players": "You"},
+            "modification": {
+              "GrantStatic": {
+                "static": "CastSpellsAsThoughFlash",
+                "predicate": {"card_type": "Sorcery"}
+              }
+            },
+            "duration": "UntilYourNextTurn"
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -3}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "any_of": [
+                  {"card_type": "Artifact"},
+                  {"card_type": "Creature"},
+                  {"card_type": "Enchantment"}
+                ]
+              },
+              "max": 1
+            },
+            "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+          },
+          {"effect": "DrawCards", "count": 1}
+        ]
+      }
+    ],
+    "statics": [{"static": "PlayerHas", "who": "Opponent", "modification": "CastOnlyAsSorcery"}],
+    "text_box": "Each opponent can cast spells only any time they could cast a sorcery.\n+1: Until your next turn, you may cast sorcery spells as though they had flash.\n−3: Return up to one target artifact, creature, or enchantment to its owner's hand. Draw a card."
   }
 ]
