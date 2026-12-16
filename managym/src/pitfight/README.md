@@ -105,10 +105,20 @@ ordinary game.
     `ObjectKind::Token` permanents with subtype `Treasure` controlled by each seat
     at game end (including animated Treasure tokens; excluding non-token cards like
     `Treasure Vault`)
-  - `revealed_upgrades`: `[Vec<pitfight::RevealedUpgrade>; 2]` — `{ kind, chosen_name }` for
+  - `revealed_upgrades`: `[Vec<pitfight::RevealedUpgrade>; 2]` — `{ slot, kind, chosen_name }` for
     each face-up Upgrade at game end (previously revealed or revealed during this
     Fight), never exposing unrevealed Upgrades
   - `final_poison`: `[u32; 2]` — each seat's poison counter total at game end
+- **`pitfight::pool()`** iterates the 250 pinned Crucible `PoolCard` entries
+  (`oracle_id`, pool name, and face names in printed order) from the single
+  canonical `pool.tsv` reader.
+- **`pitfight::submitted_slots(&env, viewer)`** maps visible JSON object
+  IDs (`card.id`, `permanent.id`, `stack_object.card.id`, or
+  `sideboard_card.candidate_id`) to the corresponding
+  `pitfight::Slot { seat, section, index }` (`Hand`, `Sideboard`, `Basic`, or
+  `Upgrade`). Sideboard indices follow canonical catalog name order. Other
+  indices follow submission order. The map omits tokens, copies, hidden opponent cards,
+  face-down aliases, and an opponent's unrevealed Upgrade.
 
 Turn counts, life totals, and `state_digest()` are read directly from `Env`.
 
@@ -235,9 +245,11 @@ cleanly with `AgentError`.
 
 ## Consumer handoff
 
-- **WebAssembly** — Use the [Rust embedding path](#embed-a-fight-in-rust)
-  with the `managym` crate. Setting `default-features = false` disables
-  `mimalloc`. Builds for `wasm32` remain unverified.
+- **WebAssembly** — Use the standalone `managym-pitfight-wasm` WebAssembly and
+  TypeScript package ([`pitfight/README.md`](../../../pitfight/README.md)),
+  which wraps `managym::pitfight` with `default-features = false`, Scryfall
+  printing UUID resolution, per-viewer `visibleInstances` projection via
+  `pitfight::submitted_slots`, and a self-contained npm/static archive.
 - **Academy** — Pitfight has no Python binding yet. The PyO3
   [setup code](../python/bindings.rs) currently sets `format: None`.
   Bind `pitfight::Fight` and `pitfight::FightResult` there and reuse the
