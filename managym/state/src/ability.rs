@@ -5701,10 +5701,16 @@ pub enum Effect {
     /// The controller privately splits their library prefix, or reveals it
     /// for an opponent to split. The other player chooses a pile for the
     /// controller's hand. The rest go to the controller's graveyard.
+    ///
+    /// With `permanents_of`, the controller instead separates all permanents
+    /// that player controls into two piles and that player sacrifices every
+    /// permanent in the pile of their choice (CR 700.3).
     SeparatePiles {
         look: usize,
         #[serde(default, skip_serializing_if = "crate::is_zero")]
         public: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        permanents_of: Option<PlayerSelector>,
     },
     /// Surveil `count` (CR 701.25): look at the top cards and put any
     /// number of them into the graveyard, then order the kept cards on top.

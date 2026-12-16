@@ -1977,7 +1977,9 @@ mod seasoned_pyromancer {
 
 mod wrenn_and_six {
     use super::*;
-    use crate::support::game::{clear_hand, plant_in_graveyard, put_onto_battlefield, set_counters};
+    use crate::support::game::{
+        clear_hand, plant_in_graveyard, put_onto_battlefield, set_counters,
+    };
     use crate::support::play::resolve_everything;
     use managym::state::permanent::CounterKind;
 
@@ -1991,7 +1993,10 @@ mod wrenn_and_six {
         s
     }
 
-    fn bolt_offered(s: &mut crate::support::game::Scenario, bolt: managym::state::game_object::ObjectId) -> bool {
+    fn bolt_offered(
+        s: &mut crate::support::game::Scenario,
+        bolt: managym::state::game_object::ObjectId,
+    ) -> bool {
         crate::support::play::castable(s, bolt)
     }
 
@@ -2002,7 +2007,10 @@ mod wrenn_and_six {
         let mut s = emblem_board();
         let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
         s.set_player_mana_pool(0, "R");
-        assert!(!bolt_offered(&mut s, bolt), "no land card in hand: no retrace");
+        assert!(
+            !bolt_offered(&mut s, bolt),
+            "no land card in hand: no retrace"
+        );
         force_new_card_in_hand(&mut s, 0, "Forest");
         force_new_card_in_hand(&mut s, 0, "Mountain");
         s.set_player_mana_pool(0, "R");

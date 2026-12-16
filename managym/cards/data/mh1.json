@@ -1098,7 +1098,10 @@
         "effects": [
           {
             "effect": "TargetClause",
-            "requirement": {"spec": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Land"}, "max": 1},
+            "requirement": {
+              "spec": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Land"},
+              "max": 1
+            },
             "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
           }
         ]
@@ -1125,7 +1128,7 @@
         "effects": [{"effect": "CreateEmblem", "key": "emblem.wrenn_and_six"}]
       }
     ],
-    "text_box": "+1: Return up to one target land card from your graveyard to your hand.\n\u22121: Wrenn and Six deals 1 damage to any target.\n\u22127: You get an emblem with \"Instant and sorcery cards in your graveyard have retrace.\""
+    "text_box": "+1: Return up to one target land card from your graveyard to your hand.\n−1: Wrenn and Six deals 1 damage to any target.\n−7: You get an emblem with \"Instant and sorcery cards in your graveyard have retrace.\""
   },
   {
     "key": "mh1.yawgmoth_thran_physician",

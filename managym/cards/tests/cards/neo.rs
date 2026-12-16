@@ -514,7 +514,13 @@ const LION_SASH: &str = "Lion Sash";
 
 fn sash_scenario() -> (Scenario, managym::state::game_object::PermanentId) {
     use crate::support::game::{five_color_setup_counts, put_onto_battlefield};
-    let mut s = five_color_setup_counts(&[(LION_SASH, 2), ("Gray Ogre", 2), ("Bear Cub", 2), ("Unsummon", 2), ("Rancor", 2)]);
+    let mut s = five_color_setup_counts(&[
+        (LION_SASH, 2),
+        ("Gray Ogre", 2),
+        ("Bear Cub", 2),
+        ("Unsummon", 2),
+        ("Rancor", 2),
+    ]);
     let sash = put_onto_battlefield(&mut s, 0, LION_SASH);
     s.advance_to_active_step(0, StepKind::Main);
     s.game_mut().scenario_refresh_priority().unwrap();
@@ -588,7 +594,11 @@ fn cr_702_151_creature_aura_falls_off_sash_that_reconfigures() {
     cast(&mut s, "Rancor");
     assert!(s.choose_target(Target::Permanent(sash)));
     settle(&mut s);
-    assert_eq!(s.game().characteristics(sash).power, 1 + 2, "Rancor gives +2/+0");
+    assert_eq!(
+        s.game().characteristics(sash).power,
+        1 + 2,
+        "Rancor gives +2/+0"
+    );
     activate(&mut s, sash, 1);
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
@@ -611,7 +621,8 @@ fn cr_702_151_later_animation_unattaches_attached_sash() {
         play::{activate, cast, settle},
     };
 
-    let mut s = five_color_setup_counts(&[(LION_SASH, 2), ("Gray Ogre", 2), ("Ensoul Artifact", 2)]);
+    let mut s =
+        five_color_setup_counts(&[(LION_SASH, 2), ("Gray Ogre", 2), ("Ensoul Artifact", 2)]);
     let sash = put_onto_battlefield(&mut s, 0, LION_SASH);
     s.advance_to_active_step(0, StepKind::Main);
     s.game_mut().scenario_refresh_priority().unwrap();
@@ -620,13 +631,24 @@ fn cr_702_151_later_animation_unattaches_attached_sash() {
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
     assert!(!s.game().characteristics(sash).types.is_creature());
-    assert!(s.game().state.permanents[sash].as_ref().unwrap().attached_to.is_some());
+    assert!(s.game().state.permanents[sash]
+        .as_ref()
+        .unwrap()
+        .attached_to
+        .is_some());
 
     cast(&mut s, "Ensoul Artifact");
     assert!(s.choose_target(Target::Permanent(sash)));
     settle(&mut s);
     assert!(s.game().characteristics(sash).types.is_creature());
-    assert!(s.game().state.permanents[sash].as_ref().unwrap().attached_to.is_none(), "CR 704.5n");
+    assert!(
+        s.game().state.permanents[sash]
+            .as_ref()
+            .unwrap()
+            .attached_to
+            .is_none(),
+        "CR 704.5n"
+    );
 }
 
 /// Lion Sash can never be attached to itself (ruling 2022-02-18): it is not a
@@ -636,7 +658,10 @@ fn cr_702_151_lion_sash_cannot_reconfigure_onto_itself() {
     use crate::support::play::offers_ability;
 
     let (mut s, sash) = sash_scenario();
-    assert!(!offers_ability(&mut s, sash, 1), "no other creature to attach to");
+    assert!(
+        !offers_ability(&mut s, sash, 1),
+        "no other creature to attach to"
+    );
 }
 
 /// The exile ability counts only permanent cards (Oracle text).

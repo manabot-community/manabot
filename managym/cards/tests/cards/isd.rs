@@ -1322,3 +1322,192 @@ fn geist_of_saint_traft_exiles_every_angel_but_not_a_copy_of_one() {
     );
     assert_eq!(permanent_of(&s, bird), Some(copy));
 }
+
+const LILIANA: &str = "Liliana of the Veil";
+
+fn liliana_with_six(
+    s: &mut crate::support::game::Scenario,
+    player: usize,
+) -> managym::state::game_object::PermanentId {
+    use managym::state::permanent::CounterKind;
+    let walker = s.force_permanent_on_battlefield(player, LILIANA);
+    crate::support::game::set_counters(s, walker, CounterKind::Loyalty, 6);
+    walker
+}
+
+fn partitioning(s: &crate::support::game::Scenario) -> bool {
+    use managym::flow::decision::Decision;
+    matches!(
+        s.game()
+            .state
+            .suspended_decision
+            .as_ref()
+            .map(|d| &d.decision),
+        Some(Decision::PartitionPiles { .. })
+    )
+}
+
+/// Answers each partition prompt with `pile(step)`, then returns the chooser.
+fn separate_with(
+    s: &mut crate::support::game::Scenario,
+    pile: impl Fn(usize) -> usize,
+) -> Option<managym::state::game_object::PlayerId> {
+    let mut step = 0;
+    while partitioning(s) {
+        s.step_action(pile(step));
+        step += 1;
+    }
+    s.action_space().player
+}
+
+fn minus_six(
+    s: &mut crate::support::game::Scenario,
+    walker: managym::state::game_object::PermanentId,
+    target: usize,
+) {
+    use crate::support::play::{activate, resolve_top};
+    use managym::state::game_object::{PlayerId, Target};
+    activate(s, walker, 2);
+    assert!(s.choose_target(Target::Player(PlayerId(target))));
+    resolve_top(s);
+}
+
+/// CR 700.3 and Liliana ruling 3: the controller separates the target's
+/// permanents; the target chooses a pile and sacrifices all of it at once.
+#[test]
+fn liliana_of_the_veil_minus_six_sacrifices_the_pile_its_target_chooses() {
+    use crate::support::inspect::{card_of, zone_of};
+    use managym::state::{game_object::PlayerId, zone::ZoneType};
+    let mut s = five_color_setup(&[LILIANA, "Gray Ogre", "Hill Giant", "Bear Cub"]);
+    let walker = liliana_with_six(&mut s, 0);
+    let cards: Vec<_> = ["Gray Ogre", "Hill Giant", "Bear Cub"]
+        .into_iter()
+        .map(|n| {
+            let p = s.force_permanent_on_battlefield(1, n);
+            card_of(&s, p)
+        })
+        .collect();
+    minus_six(&mut s, walker, 1);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    // Alternate piles: steps 0 and 2 go in pile 1, step 1 in pile 2.
+    let chooser = separate_with(&mut s, |step| step % 2);
+    assert_eq!(chooser, Some(PlayerId(1)), "the target chooses the pile");
+    s.step_action(0);
+    let left: Vec<_> = cards
+        .iter()
+        .filter(|&&c| zone_of(&s, c) == Some(ZoneType::Battlefield))
+        .collect();
+    assert_eq!(left.len(), 1, "pile 1 held two permanents");
+    assert_eq!(
+        cards
+            .iter()
+            .filter(|&&c| zone_of(&s, c) == Some(ZoneType::Graveyard))
+            .count(),
+        2
+    );
+}
+
+/// CR 700.3 / Liliana ruling 1: a pile may be empty; choosing it sacrifices
+/// nothing.
+#[test]
+fn liliana_of_the_veil_empty_pile_sacrifices_nothing() {
+    use crate::support::inspect::{card_of, zone_of};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&[LILIANA, "Gray Ogre", "Hill Giant"]);
+    let walker = liliana_with_six(&mut s, 0);
+    let cards: Vec<_> = ["Gray Ogre", "Hill Giant"]
+        .into_iter()
+        .map(|n| {
+            let p = s.force_permanent_on_battlefield(1, n);
+            card_of(&s, p)
+        })
+        .collect();
+    minus_six(&mut s, walker, 1);
+    separate_with(&mut s, |_| 0);
+    s.step_action(1);
+    for c in cards {
+        assert_eq!(zone_of(&s, c), Some(ZoneType::Battlefield));
+    }
+}
+
+/// A target controlling no permanents resolves with no pile choice.
+#[test]
+fn liliana_of_the_veil_minus_six_against_no_permanents_resolves_cleanly() {
+    let mut s = five_color_setup(&[LILIANA]);
+    let walker = liliana_with_six(&mut s, 0);
+    minus_six(&mut s, walker, 1);
+    assert!(!partitioning(&s));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+}
+
+/// Targeting yourself, you separate and you choose.
+#[test]
+fn liliana_of_the_veil_minus_six_on_yourself_has_you_choose_the_pile() {
+    use crate::support::inspect::{card_of, zone_of};
+    use managym::state::{game_object::PlayerId, zone::ZoneType};
+    let mut s = five_color_setup(&[LILIANA, "Gray Ogre", "Hill Giant"]);
+    let walker = liliana_with_six(&mut s, 0);
+    let cards: Vec<_> = ["Gray Ogre", "Hill Giant"]
+        .into_iter()
+        .map(|n| {
+            let p = s.force_permanent_on_battlefield(0, n);
+            card_of(&s, p)
+        })
+        .collect();
+    minus_six(&mut s, walker, 0);
+    // Liliana herself is among the permanents; put everything in pile 2.
+    let chooser = separate_with(&mut s, |_| 1);
+    assert_eq!(chooser, Some(PlayerId(0)));
+    // Pile 1 is empty, so choosing it sacrifices nothing.
+    s.step_action(0);
+    for c in cards {
+        assert_eq!(zone_of(&s, c), Some(ZoneType::Battlefield));
+    }
+}
+
+/// CR 101.2: Tamiyo's controller still separates and chooses, but nothing
+/// is sacrificed.
+#[test]
+fn liliana_of_the_veil_minus_six_cannot_make_tamiyo_sacrifice() {
+    use crate::support::inspect::{card_of, zone_of};
+    use managym::state::{game_object::PlayerId, permanent::CounterKind, zone::ZoneType};
+    let mut s = five_color_setup(&[LILIANA, "Gray Ogre", "Tamiyo, Collector of Tales"]);
+    let walker = liliana_with_six(&mut s, 0);
+    let tamiyo = s.force_permanent_on_battlefield(1, "Tamiyo, Collector of Tales");
+    crate::support::game::set_counters(&mut s, tamiyo, CounterKind::Loyalty, 5);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre = card_of(&s, ogre);
+    minus_six(&mut s, walker, 1);
+    let chooser = separate_with(&mut s, |_| 0);
+    assert_eq!(chooser, Some(PlayerId(1)));
+    s.step_action(0);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Battlefield));
+}
+
+/// −2: the target player sacrifices a creature of their choice.
+#[test]
+fn liliana_of_the_veil_minus_two_makes_the_target_sacrifice_a_creature() {
+    use crate::support::{
+        game::set_counters,
+        inspect::{card_of, zone_of},
+        play::{activate, resolve_top},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        permanent::CounterKind,
+        zone::ZoneType,
+    };
+    let mut s = five_color_setup(&[LILIANA, "Gray Ogre", "Hill Giant"]);
+    let walker = s.force_permanent_on_battlefield(0, LILIANA);
+    set_counters(&mut s, walker, CounterKind::Loyalty, 3);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let [ogre, giant] = [card_of(&s, ogre), card_of(&s, giant)];
+    activate(&mut s, walker, 1);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    crate::support::play::select_card(&mut s, giant);
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Battlefield));
+}

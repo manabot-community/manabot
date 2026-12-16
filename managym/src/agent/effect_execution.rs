@@ -27,7 +27,7 @@ use crate::{
     },
     flow::{
         decision::{
-            pile_members, Decision, DecisionBranch, EffectFrame, FrameCompletion, ResolutionRef,
+            pile_members, Decision, PileOutcome, DecisionBranch, EffectFrame, FrameCompletion, ResolutionRef,
             RetainedDeparture, SpendCompletion,
         },
         event::GameEvent,
@@ -2811,7 +2811,19 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             next,
             face_up,
             public,
+            outcome,
+            ..
         } => {
+            if *outcome == PileOutcome::SacrificeChosen {
+                // Battlefield permanents are public.
+                out.object_ids("unassigned permanents", &looked[*next..]);
+                out.object_ids("first pile", face_up);
+                out.object_ids(
+                    "second pile",
+                    &pile_members(&looked[..*next], face_up, 1).collect::<Vec<_>>(),
+                );
+                return Ok(());
+            }
             if *public {
                 out.object_ids("revealed library cards", &looked[*next..]);
                 out.object_ids("first pile", face_up);

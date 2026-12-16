@@ -309,8 +309,11 @@ fn every_registered_printed_face_matches_scryfall_text_and_keywords() {
         let card = registry
             .definition(registry.card_of_face(id))
             .expect("registered card");
-        if matches!(row.kind, DefinitionKind::Token | DefinitionKind::TokenBackFace)
-            && card.scryfall_id.is_none() {
+        if matches!(
+            row.kind,
+            DefinitionKind::Token | DefinitionKind::TokenBackFace
+        ) && card.scryfall_id.is_none()
+        {
             continue;
         }
         let Some(printing) = card.scryfall_id.and_then(|id| fixture.get(id)) else {

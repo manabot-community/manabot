@@ -1411,9 +1411,5 @@ fn narset_parter_of_veils_counts_draws_made_before_it_entered() {
     set_counters(&mut s, narset, CounterKind::Loyalty, 5);
     settle(&mut s);
     play_and_settle(&mut s, "Divination");
-    assert_eq!(
-        hand(&s, 0).len(),
-        cards,
-        "second Divination draws nothing"
-    );
+    assert_eq!(hand(&s, 0).len(), cards, "second Divination draws nothing");
 }

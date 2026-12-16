@@ -1370,6 +1370,20 @@ impl Game {
                     "linked_exile",
                     "Choose a card to exile; the resolving ability's controller may later cast it as that ability allows.",
                 ),
+                Decision::PartitionPiles {
+                    outcome: crate::flow::decision::PileOutcome::SacrificeChosen,
+                    ..
+                } => (
+                    "partition_piles",
+                    "Put the indicated permanent into pile 1 or pile 2. The chosen player then sacrifices every permanent in the pile of their choice.",
+                ),
+                Decision::ChoosePile {
+                    outcome: crate::flow::decision::PileOutcome::SacrificeChosen,
+                    ..
+                } => (
+                    "choose_pile",
+                    "Choose which pile to sacrifice. Every permanent in it is sacrificed; the other pile stays.",
+                ),
                 Decision::PartitionPiles { public: true, .. } => (
                     "partition_piles",
                     "Put the indicated card into one of the two revealed piles. The library's owner chooses which pile to put into their hand.",

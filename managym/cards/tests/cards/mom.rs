@@ -543,7 +543,11 @@ fn cr_701_53a_sunfall_incubates_for_each_exiled_creature() {
     let back = s.battlefield_permanents_named(0, "Phyrexian Token")[0];
     let chars = s.game().characteristics(back);
     assert!(chars.types.is_creature());
-    assert_eq!((chars.power, chars.toughness), (3, 3), "0/0 plus three counters");
+    assert_eq!(
+        (chars.power, chars.toughness),
+        (3, 3),
+        "0/0 plus three counters"
+    );
     assert!(
         !can_activate(&s, back),
         "the back face has no transform ability"
@@ -571,8 +575,12 @@ fn cr_701_53a_incubate_zero_makes_an_incubator_that_dies_when_transformed() {
     assert_eq!(counters(&s, token), 0);
     activate(&mut s, token, 0);
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(0, "Phyrexian Token").is_empty());
-    assert!(s.battlefield_permanents_named(0, "Incubator Token").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Phyrexian Token")
+        .is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Incubator Token")
+        .is_empty());
 }
 
 /// Doubling Season doubles Sunfall's Incubator token and, because the counters
@@ -587,7 +595,8 @@ fn cr_701_53a_doubling_season_doubles_incubator_tokens_and_entry_counters() {
     };
     use managym::flow::turn::StepKind;
 
-    let mut s = five_color_setup_counts(&[("Sunfall", 2), ("Gray Ogre", 4), ("Doubling Season", 1)]);
+    let mut s =
+        five_color_setup_counts(&[("Sunfall", 2), ("Gray Ogre", 4), ("Doubling Season", 1)]);
     put_onto_battlefield(&mut s, 0, "Gray Ogre");
     put_onto_battlefield(&mut s, 0, "Gray Ogre");
     put_onto_battlefield(&mut s, 0, "Doubling Season");
@@ -625,7 +634,11 @@ fn cr_712_1_external_transform_flips_incubator_token_and_keeps_counters() {
     for expect_back in [true, false, true] {
         s.game_mut()
             .transform_permanent(token, TransformCause::Instruction);
-        let name = if expect_back { "Phyrexian Token" } else { "Incubator Token" };
+        let name = if expect_back {
+            "Phyrexian Token"
+        } else {
+            "Incubator Token"
+        };
         assert_eq!(s.battlefield_permanents_named(0, name), vec![token]);
         assert_eq!(counters(&s, token), 1);
     }
@@ -653,10 +666,16 @@ fn cr_707_8a_clone_of_phyrexian_token_copies_neither_counters_nor_the_other_face
     let token = s.battlefield_permanents_named(0, "Incubator Token")[0];
     s.game_mut()
         .transform_permanent(token, TransformCause::Instruction);
-    assert_eq!(s.battlefield_permanents_named(0, "Phyrexian Token"), vec![token]);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Phyrexian Token"),
+        vec![token]
+    );
     s.set_player_mana_pool(0, "UUUU");
     cast_clone_as(&mut s, token);
-    assert_eq!(s.battlefield_permanents_named(0, "Phyrexian Token"), vec![token]);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Phyrexian Token"),
+        vec![token]
+    );
     assert_eq!(counters(&s, token), 1);
     assert!(s.battlefield_permanents_named(0, "Clone").is_empty());
 }

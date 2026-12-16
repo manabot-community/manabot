@@ -2381,7 +2381,10 @@ fn cr_113_6b_grist_is_an_insect_creature_everywhere_but_the_battlefield() {
     let now = s.game().characteristics(walker);
     assert!(!now.is_creature(), "a planeswalker only on the battlefield");
     assert!(now.types.types.contains(&CardType::Planeswalker));
-    assert!(!now.has_subtype("Insect"), "CR 205.3d: Insect left with Creature");
+    assert!(
+        !now.has_subtype("Insect"),
+        "CR 205.3d: Insect left with Creature"
+    );
     assert!(now.has_subtype("Grist"));
     let row = observed(&s, walker);
     assert!(!row.characteristics.card_types.is_creature);
@@ -2429,7 +2432,11 @@ fn cr_205_1b_grist_minus_five_counts_grist_in_the_graveyard() {
     let before = s.life(1);
     activate(&mut s, walker, 2);
     settle(&mut s);
-    assert_eq!(s.life(1), before - 3, "Bear Cub, the planted Grist, and Grist");
+    assert_eq!(
+        s.life(1),
+        before - 3,
+        "Bear Cub, the planted Grist, and Grist"
+    );
 }
 
 /// Grist's -2: the sacrifice is optional and only the reflexive trigger

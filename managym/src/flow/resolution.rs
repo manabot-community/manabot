@@ -18,7 +18,7 @@ use crate::{
         cast_permission::{FaceDownViewer, PlayGrant},
         decision::{
             reads_power_or_toughness, CastOffer, Decision, DepartedPt, EffectFrame,
-            FrameCompletion, Leftover, OfferedCards, ResolutionTarget, SelectionDomain,
+            FrameCompletion, Leftover, OfferedCards, PileOutcome, ResolutionTarget, SelectionDomain,
             SelectionOrigin, SelectionWalk, TargetIteration,
         },
         event::GameEvent,
@@ -6557,7 +6557,35 @@ impl Game {
                     _ => Some(Decision::ManifestDread { player, looked }),
                 }
             }
-            Effect::SeparatePiles { look, public } => {
+            Effect::SeparatePiles {
+                permanents_of: Some(who),
+                ..
+            } => {
+                // CR 700.3: the controller separates; that player chooses.
+                let splitter = frame.controller;
+                let chooser = self
+                    .selected_players(who, frame)
+                    .next()
+                    .unwrap_or(splitter);
+                let looked: Vec<_> = self
+                    .iter_battlefield_permanents(chooser)
+                    .filter_map(|id| Some(self.state.permanents[id].as_ref()?.object))
+                    .collect();
+                (!looked.is_empty()).then_some(Decision::PartitionPiles {
+                    player: splitter,
+                    chooser,
+                    looked,
+                    next: 0,
+                    face_up: Vec::new(),
+                    public: true,
+                    outcome: PileOutcome::SacrificeChosen,
+                })
+            }
+            Effect::SeparatePiles {
+                look,
+                public,
+                permanents_of: None,
+            } => {
                 let owner = frame.controller;
                 let looked = self.library_top_objects(owner, *look);
                 let opponent = self.next_player(owner);
@@ -6574,14 +6602,17 @@ impl Game {
                         looked,
                         face_up: Vec::new(),
                         public: *public,
+                        outcome: PileOutcome::HandOrGraveyard,
                     }
                 } else {
                     Decision::PartitionPiles {
                         player: if *public { opponent } else { owner },
+                        chooser: if *public { owner } else { opponent },
                         looked,
                         next: 0,
                         face_up: Vec::new(),
                         public: *public,
+                        outcome: PileOutcome::HandOrGraveyard,
                     }
                 })
             }

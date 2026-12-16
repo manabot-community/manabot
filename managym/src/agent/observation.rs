@@ -4645,7 +4645,13 @@ pub(crate) fn visit_visible_cards(
             continue;
         };
         for decision in suspended.decisions() {
-            if let Decision::ChoosePile { owner, looked, .. } = decision {
+            if let Decision::ChoosePile {
+                owner,
+                looked,
+                outcome: crate::flow::decision::PileOutcome::HandOrGraveyard,
+                ..
+            } = decision
+            {
                 if *owner == perspective {
                     for object in looked {
                         add_object(*object, ZoneType::Library);
