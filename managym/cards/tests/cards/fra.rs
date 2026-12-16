@@ -10071,7 +10071,7 @@ fn danitha_disjunction_counts_overlapping_alternatives_once() {
     let sword = s.force_permanent_on_battlefield(0, name);
     let object = card_of(&s, sword);
     let Ability::Triggered { condition, .. } = &s.game().state[object].abilities[0];
-    let TriggerCondition::OnceEachTurn { condition } = condition else {
+    let TriggerCondition::OnceEachTurn { condition, .. } = condition else {
         panic!("Sword of Hope has a turn limit");
     };
     let TriggerCondition::AnyOf(alternatives) = condition.as_ref() else {

@@ -2578,12 +2578,20 @@ impl<'game> Projection<'game> {
                     let (role, target) = match a {
                         Action::DeclareAttacker {
                             attack: Some(AttackTarget::Player(seat)),
+                            exert,
                             ..
-                        } => (None, Some(view.target(Target::Player(*seat)))),
+                        } => (
+                            exert.then(|| TextTerm::Exert.word()),
+                            Some(view.target(Target::Player(*seat))),
+                        ),
                         Action::DeclareAttacker {
                             attack: Some(AttackTarget::Permanent(object)),
+                            exert,
                             ..
-                        } => (None, Some(view.card(*object)?)),
+                        } => (
+                            exert.then(|| TextTerm::Exert.word()),
+                            Some(view.card(*object)?),
+                        ),
                         Action::DeclareBlocker {
                             attacker: Some(id), ..
                         } => (None, Some(view.target(Target::Permanent(*id)))),

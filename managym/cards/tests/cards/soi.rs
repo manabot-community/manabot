@@ -675,3 +675,15 @@ fn duskwatch_recruiter_takes_a_creature_from_the_top_three() {
     assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Hand));
     assert_ne!(zone_of(&s, top[0]), Some(ZoneType::Hand));
 }
+
+/// Thraben Inspector: investigates when it enters.
+mod thraben_inspector {
+    use crate::support::{game::five_color_setup, play::enter_and_settle};
+
+    #[test]
+    fn entering_creates_a_clue() {
+        let mut s = five_color_setup(&["Thraben Inspector"]);
+        enter_and_settle(&mut s, "Thraben Inspector");
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    }
+}

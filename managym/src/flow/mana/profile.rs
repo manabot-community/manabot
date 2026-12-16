@@ -258,6 +258,7 @@ impl BoardArithmeticProfile {
             | TriggeredGrant(_)
             | UntapsDuringOtherUntapSteps
             | MayNotUntap
+            | MayExertAsAttacks { .. }
             | SpellsHaveAssist { .. }
             | SpellsHaveCasualty { .. }
             | SpellsHaveConspire { .. }
@@ -408,6 +409,7 @@ impl BoardArithmeticProfile {
             | SearchedCardsExiled
             | SpendAnyManaToCast(_)
             | SpendAnyColorToCast(_)
+            | SpendAnyColorToActivate(_)
             | CantLoseAndOpponentsCantWin
             | DamageLifeFloor
             | PayLifeToAddMana

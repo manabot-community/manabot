@@ -1556,3 +1556,125 @@ fn floodpits_drowner_with_an_illegal_target_stays_on_the_battlefield() {
     assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
     let _ = permanent_named(&s, "Floodpits Drowner");
 }
+
+/// Fear of Missing Out: with delirium its first attack each turn untaps it and
+/// adds a combat phase, in which it attacks again without a second trigger.
+mod fear_of_missing_out {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, plant_in_graveyard},
+        inspect::tapped,
+        play::{attack_with, pass_until, settle},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    fn attack_twice(delirium: bool) -> (bool, u32, u32) {
+        let mut s = five_color_setup(&[
+            "Fear of Missing Out",
+            "Gray Ogre",
+            "Sol Ring",
+            "Forest",
+            "Giant Growth",
+        ]);
+        let fomo = s.force_permanent_on_battlefield(0, "Fear of Missing Out");
+        clear_summoning_sickness(&mut s, fomo);
+        if delirium {
+            for name in ["Gray Ogre", "Sol Ring", "Forest", "Giant Growth"] {
+                plant_in_graveyard(&mut s, 0, name);
+            }
+        }
+        let turn = s.game().state.turn.turn_number;
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, fomo);
+        settle(&mut s);
+        let untapped = !tapped(&s, fomo);
+        let mut combats = 1;
+        if delirium {
+            pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+            combats += 1;
+            attack_with(&mut s, fomo);
+            settle(&mut s);
+            assert!(tapped(&s, fomo), "the second attack does not trigger again");
+        }
+        (untapped, combats, s.game().state.turn.turn_number - turn)
+    }
+
+    #[test]
+    fn delirium_untaps_and_adds_a_combat() {
+        assert_eq!(attack_twice(true), (true, 2, 0));
+    }
+
+    #[test]
+    fn without_delirium_nothing_happens() {
+        assert_eq!(attack_twice(false), (false, 1, 0));
+    }
+
+    /// Ruling 213657a4bd04 (CR 500.8) and 57fa3efc6f75 (CR 608.2b): the extra
+    /// combat has no main phase before it, and a trigger whose only target
+    /// became illegal does not resolve, so no combat is added at all.
+    fn first_attack_with_second_creature(
+        ogre_leaves: bool,
+    ) -> (managym::flow::turn::PhaseKind, bool, bool) {
+        use crate::support::game::move_card;
+        use crate::support::inspect::card_of;
+        use managym::{
+            flow::turn::PhaseKind,
+            state::{game_object::Target, zone::ZoneType},
+        };
+        let mut s = five_color_setup(&[
+            "Fear of Missing Out",
+            "Gray Ogre",
+            "Sol Ring",
+            "Forest",
+            "Giant Growth",
+            "Runeclaw Bear",
+        ]);
+        let fomo = s.force_permanent_on_battlefield(0, "Fear of Missing Out");
+        clear_summoning_sickness(&mut s, fomo);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        for name in ["Sol Ring", "Forest", "Giant Growth", "Runeclaw Bear"] {
+            plant_in_graveyard(&mut s, 0, name);
+        }
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, fomo);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(if ogre_leaves { ogre } else { fomo })));
+        if ogre_leaves {
+            let object = card_of(&s, ogre);
+            move_card(&mut s, object, ZoneType::Graveyard);
+        }
+        let mut second_declaration = false;
+        let mut main_between_combats = false;
+        for _ in 0..60 {
+            if s.action_space().kind == ActionSpaceKind::DeclareAttacker && !tapped(&s, fomo) {
+                second_declaration = true;
+                break;
+            }
+            if s.current_phase() == PhaseKind::PostcombatMain {
+                break;
+            }
+            s.pass_priority();
+        }
+        if second_declaration {
+            main_between_combats = s.current_phase() != PhaseKind::Combat;
+        }
+        (s.current_phase(), second_declaration, main_between_combats)
+    }
+
+    #[test]
+    fn the_additional_combat_follows_the_first_with_no_main_phase_between() {
+        use managym::flow::turn::PhaseKind;
+        assert_eq!(
+            first_attack_with_second_creature(false),
+            (PhaseKind::Combat, true, false)
+        );
+    }
+
+    #[test]
+    fn an_illegal_target_means_no_untap_and_no_additional_combat() {
+        use managym::flow::turn::PhaseKind;
+        assert_eq!(
+            first_attack_with_second_creature(true),
+            (PhaseKind::PostcombatMain, false, false)
+        );
+    }
+}

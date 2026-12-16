@@ -195,3 +195,113 @@ fn frontline_heroism_copies_an_aura_spell_without_doubling_the_aura_token() {
         Some(card_of(&s, ogre))
     );
 }
+
+/// Scythecat Cub (CR 603.4, 608.2b): the second resolution this turn
+/// doubles the counters; a fizzled trigger does not resolve.
+mod scythecat_cub {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, move_card, Scenario},
+        inspect::{counters, library_card},
+        play::{cast_card, resolve_top, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{
+            game_object::{PermanentId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    fn land_until_stacked(s: &mut Scenario) {
+        let id = library_card(s, 0, "Forest");
+        move_card(s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        if !s.game().state.pending_triggers.is_empty() {
+            s.pass_priority();
+        }
+    }
+
+    /// Play a land and settle, targeting `target` each time asked.
+    fn landfall(s: &mut Scenario, target: PermanentId) {
+        land_until_stacked(s);
+        for _ in 0..40 {
+            match s.action_space().kind {
+                ActionSpaceKind::ChooseTarget => {
+                    assert!(s.choose_target(Target::Permanent(target)))
+                }
+                ActionSpaceKind::Priority if s.game().state.stack_objects.is_empty() => return,
+                _ => s.step_action(0),
+            }
+        }
+        panic!("landfall did not settle");
+    }
+
+    fn board() -> (Scenario, PermanentId, PermanentId) {
+        let mut s = five_color_setup(&["Scythecat Cub", "Gray Ogre", "Lightning Bolt"]);
+        let cub = s.force_permanent_on_battlefield(0, "Scythecat Cub");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        (s, cub, ogre)
+    }
+
+    #[test]
+    fn first_adds_one_second_doubles_third_adds_one() {
+        let (mut s, cub, _) = board();
+        landfall(&mut s, cub);
+        assert_eq!(counters(&s, cub), 1);
+        landfall(&mut s, cub);
+        assert_eq!(counters(&s, cub), 2);
+        landfall(&mut s, cub);
+        assert_eq!(counters(&s, cub), 3);
+    }
+
+    #[test]
+    fn the_second_resolution_can_target_another_creature() {
+        let (mut s, cub, ogre) = board();
+        landfall(&mut s, cub);
+        landfall(&mut s, ogre);
+        assert_eq!(counters(&s, ogre), 0, "doubling zero counters adds none");
+        assert_eq!(counters(&s, cub), 1);
+    }
+
+    #[test]
+    fn a_fizzled_trigger_does_not_count_as_a_resolution() {
+        let (mut s, cub, ogre) = board();
+        land_until_stacked(&mut s);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        // The opponent holds priority with the trigger on the stack.
+        let spell = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+        assert_eq!(counters(&s, cub), 0);
+        landfall(&mut s, cub);
+        assert_eq!(counters(&s, cub), 1, "the next resolution is the first");
+    }
+}
+
+/// Ivora, Insatiable Heir: Blood on entering, +1/+1 for each discard.
+mod ivora_insatiable_heir {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{counters_of, permanent_named},
+        play::{activate_first, enter_and_settle, settle},
+    };
+    use managym::state::permanent::CounterKind;
+
+    #[test]
+    fn entering_creates_blood_and_discarding_it_grows_ivora() {
+        let mut s = five_color_setup(&["Ivora, Insatiable Heir", "Gray Ogre"]);
+        let ivora = {
+            enter_and_settle(&mut s, "Ivora, Insatiable Heir");
+            permanent_named(&s, "Ivora, Insatiable Heir")
+        };
+        assert_eq!(s.battlefield_permanents_named(0, "Blood Token").len(), 1);
+        force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let blood = permanent_named(&s, "Blood Token");
+        activate_first(&mut s, blood);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, ivora, CounterKind::PlusOnePlusOne), 1);
+    }
+}

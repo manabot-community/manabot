@@ -3026,6 +3026,9 @@
           "cast_in_earlier_turn": {
             "kind": "attribute"
           },
+          "citys_blessing": {
+            "kind": "attribute"
+          },
           "combat_damage_sources": {
             "kind": "attribute"
           },

@@ -751,6 +751,7 @@ mod tests {
             game.declare_attacker(
                 attacker,
                 Some(crate::flow::combat::AttackTarget::Player(defender)),
+                false,
             )
             .unwrap();
         }
@@ -777,6 +778,7 @@ mod tests {
         game.declare_attacker(
             extra,
             Some(crate::flow::combat::AttackTarget::Player(defender)),
+            false,
         )
         .unwrap();
         let last = game.create_token("token.ally", defender).unwrap();

@@ -136,6 +136,21 @@
     "text_box": "{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle."
   },
   {
+    "key": "roe.flame_slash",
+    "scryfall_id": "006d2bf1-20f7-4b09-8d98-8233d91682bd",
+    "name": "Flame Slash",
+    "mana_cost": "{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 4,
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "text_box": "Flame Slash deals 4 damage to target creature."
+  },
+  {
     "key": "roe.fleeting_distraction",
     "scryfall_id": "ed843c4d-28b5-4a4c-8bae-8f03f329bf2b",
     "name": "Fleeting Distraction",

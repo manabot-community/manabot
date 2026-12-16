@@ -560,6 +560,10 @@ macro_rules! for_each_keyword {
             /// artifacts, legendaries and/or Sagas, they have an enduring
             /// story for the rest of the game.
             Storied => storied,
+            /// CR 702.131a — If its controller controls ten or more
+            /// permanents, they get the city's blessing for the rest of
+            /// the game.
+            Ascend => ascend,
             /// CR 702.18 — Can't be the target of spells or abilities.
             Shroud => shroud,
             /// CR 702.179a — If a player controls a permanent with start your
@@ -824,6 +828,10 @@ impl StaticScope {
             } if *restriction == whose => Some(predicate),
             _ => None,
         }
+    }
+
+    pub fn is_this(&self) -> bool {
+        matches!(self, Self::This)
     }
 
     pub fn all(predicate: CardPredicate) -> Self {
@@ -3963,6 +3971,11 @@ pub enum StaticAbility {
     HasActivatedAbilitiesOf {
         source: InheritedAbilitySource,
         predicate: CardPredicate,
+        /// The permanents that acquire the abilities (Agatha's Soul
+        /// Cauldron: "creatures you control with +1/+1 counters on them").
+        #[author(default = StaticScope::This)]
+        #[serde(skip_serializing_if = "StaticScope::is_this")]
+        scope: StaticScope,
     },
     /// A blocking restriction on this creature (CR 509.1b).
     BlockRestriction(BlockRestriction),
@@ -4064,6 +4077,13 @@ pub enum StaticAbility {
     /// "You may choose not to untap this during your untap step" (CR 502.3):
     /// asked of its controller each untap step it is tapped.
     MayNotUntap,
+    /// "You may exert this creature as it attacks" (CR 701.43a, 508.1g): the
+    /// attack declaration offers an exerting variant. `when_you_do` is the
+    /// reflexive trigger the exert queues (CR 603.12, "When you do, ...").
+    MayExertAsAttacks {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        when_you_do: Option<Program>,
+    },
     /// "[spells] you cast have casualty N" (CR 702.153a): each instance is
     /// its own optional sacrifice of a creature with power N or greater, and
     /// copies the spell when paid.
@@ -4322,6 +4342,7 @@ impl StaticAbility {
             | Self::TriggersAdditionalTime(_)
             | Self::UntapsDuringOtherUntapSteps
             | Self::MayNotUntap
+            | Self::MayExertAsAttacks { .. }
             | Self::SpellsHaveAssist { .. }
             | Self::CardsInHandHaveMiracle { .. }
             | Self::SpellsHaveAlternative { .. }

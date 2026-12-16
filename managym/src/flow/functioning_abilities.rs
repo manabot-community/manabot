@@ -190,6 +190,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::TriggeredGrant(_)
         | StaticAbility::UntapsDuringOtherUntapSteps
         | StaticAbility::MayNotUntap
+        | StaticAbility::MayExertAsAttacks { .. }
         | StaticAbility::SpellsHaveAssist { .. }
         | StaticAbility::SpellsHaveCasualty { .. }
         | StaticAbility::SpellsHaveConspire { .. }
@@ -217,7 +218,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         TriggerCondition::YouCycleThis => FunctionZones::AllZones,
         TriggerCondition::WasCast { condition }
         | TriggerCondition::WasCreated { condition }
-        | TriggerCondition::OnceEachTurn { condition }
+        | TriggerCondition::OnceEachTurn { condition, .. }
         | TriggerCondition::FromZone { condition, .. }
         | TriggerCondition::EnteredOrCastFrom { condition, .. }
         | TriggerCondition::Prepared { condition }

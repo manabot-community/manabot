@@ -202,3 +202,169 @@ fn final_act_performs_chosen_modes_in_written_order() {
     assert_eq!(count(ZoneType::Exile), 1);
     assert_eq!(count(ZoneType::Graveyard), 0);
 }
+
+/// Barrowgoyf and Pyrogoyf (CR 604.3 characteristic-defining ability): power is the
+/// number of card types among cards in all graveyards, toughness one more.
+mod goyfs {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, move_from_library, pin_library_top},
+        inspect::{library, now, permanent_named, zone_of},
+        play::{
+            attack_with, choose_mode, enter_until_target, pass_until, select_card, settle,
+            settle_targeting_opponent,
+        },
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+
+    #[test]
+    fn size_counts_distinct_card_types_in_every_graveyard() {
+        let mut s = five_color_setup(&[
+            "Barrowgoyf",
+            "Forest",
+            "Forest",
+            "Lightning Bolt",
+            "Gray Ogre",
+        ]);
+        let goyf = s.force_permanent_on_battlefield(0, "Barrowgoyf");
+        assert_eq!(s.game().characteristics(goyf).pt(), (0, 1));
+        move_from_library(&mut s, 0, "Forest", ZoneType::Graveyard);
+        move_from_library(&mut s, 1, "Forest", ZoneType::Graveyard);
+        assert_eq!(s.game().characteristics(goyf).pt(), (1, 2));
+        move_from_library(&mut s, 1, "Lightning Bolt", ZoneType::Graveyard);
+        assert_eq!(s.game().characteristics(goyf).pt(), (2, 3));
+    }
+
+    /// Rulings 07f3da2ec3f4 / 62cd1de37504 (CR 205.2a): types count once each.
+    #[test]
+    fn an_artifact_creature_counts_two_types_and_a_second_adds_none() {
+        for name in ["Barrowgoyf", "Pyrogoyf"] {
+            let mut s = five_color_setup(&[name, "Juggernaut"]);
+            let goyf = s.force_permanent_on_battlefield(0, name);
+            assert_eq!(s.game().characteristics(goyf).pt(), (0, 1));
+            move_from_library(&mut s, 0, "Juggernaut", ZoneType::Graveyard);
+            assert_eq!(s.game().characteristics(goyf).pt(), (2, 3), "{name}");
+            move_from_library(&mut s, 1, "Juggernaut", ZoneType::Graveyard);
+            assert_eq!(s.game().characteristics(goyf).pt(), (2, 3), "{name}");
+        }
+    }
+
+    /// Rulings c9256b8a113d / f8b96d12abcb (CR 604.3): the size is defined
+    /// in every zone. A battlefield witness sums the goyf's own power and
+    /// toughness while it sits in hand or in a graveyard.
+    #[test]
+    fn the_size_is_defined_in_hand_and_in_the_graveyard() {
+        use crate::support::game::{clear_hand, force_new_card_in_hand, layer_fixture};
+        use managym::state::{
+            ability::{Aggregate, ObjectProperty, ObjectSelector},
+            card::{CardType, CardTypes, PrintedCharacteristics, StaticAbility, StaticScope},
+            effect::Modification,
+        };
+        for name in ["Barrowgoyf", "Pyrogoyf"] {
+            for zone in [ZoneType::Hand, ZoneType::Graveyard] {
+                let mut s = five_color_setup(&[name, "Gray Ogre", "Forest", "Lightning Bolt"]);
+                clear_hand(&mut s, 0);
+                clear_hand(&mut s, 1);
+                let read = |property| ObjectSelector::Zone(zone).property(property, Aggregate::Sum);
+                layer_fixture(
+                    &mut s,
+                    "Gray Ogre",
+                    PrintedCharacteristics {
+                        name: "Zone reader".into(),
+                        types: CardTypes::new([CardType::Creature]),
+                        statics: vec![StaticAbility::continuous(
+                            StaticScope::This,
+                            None,
+                            vec![Modification::SetBasePt {
+                                power: Some(read(ObjectProperty::Power)),
+                                toughness: Some(read(ObjectProperty::Toughness)),
+                            }],
+                        )],
+                        ..Default::default()
+                    },
+                );
+                let reader = crate::support::inspect::permanent_named(&s, "Zone reader");
+                if zone == ZoneType::Hand {
+                    force_new_card_in_hand(&mut s, 0, name);
+                } else {
+                    move_from_library(&mut s, 0, name, ZoneType::Graveyard);
+                }
+                // A lone goyf in the graveyard counts its own creature type.
+                let alone = if zone == ZoneType::Hand {
+                    (0, 1)
+                } else {
+                    (1, 2)
+                };
+                assert_eq!(
+                    s.game().characteristics(reader).pt(),
+                    alone,
+                    "{name} {zone:?}"
+                );
+                move_from_library(&mut s, 0, "Forest", ZoneType::Graveyard);
+                let with_land = if zone == ZoneType::Hand {
+                    (1, 2)
+                } else {
+                    (2, 3)
+                };
+                assert_eq!(
+                    s.game().characteristics(reader).pt(),
+                    with_land,
+                    "{name} {zone:?}"
+                );
+            }
+        }
+    }
+
+    /// Ruling b5e2a6579460 (CR 608.2h): if the entering Lhurgoyf leaves while
+    /// the trigger is on the stack, use its power as it last existed.
+    #[test]
+    fn pyrogoyf_trigger_uses_the_last_known_power_of_a_departed_goyf() {
+        use crate::support::{game::move_card, inspect::now, play::target_opponent};
+        let mut s = five_color_setup(&["Pyrogoyf", "Tarmogoyf", "Forest", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, "Pyrogoyf");
+        move_from_library(&mut s, 0, "Forest", ZoneType::Graveyard);
+        move_from_library(&mut s, 1, "Lightning Bolt", ZoneType::Graveyard);
+        let tarmogoyf = enter_until_target(&mut s, "Tarmogoyf");
+        target_opponent(&mut s);
+        // Leaving adds the creature type to the graveyards, so a live read
+        // would be 3; the last-known power on the battlefield was 2.
+        move_card(&mut s, tarmogoyf, ZoneType::Graveyard);
+        let _ = now(&s, tarmogoyf);
+        settle_targeting_opponent(&mut s);
+        s.assert_life(1, 18);
+    }
+
+    #[test]
+    fn barrowgoyf_mills_that_many_and_takes_a_milled_creature() {
+        let mut s = five_color_setup(&["Barrowgoyf", "Forest", "Gray Ogre", "Hill Giant"]);
+        let goyf = s.force_permanent_on_battlefield(0, "Barrowgoyf");
+        clear_summoning_sickness(&mut s, goyf);
+        move_from_library(&mut s, 0, "Forest", ZoneType::Graveyard);
+        // Power 1 (land); the mill puts Gray Ogre into the graveyard.
+        let before = library(&s, 0).len();
+        let milled = pin_library_top(&mut s, 0, &["Gray Ogre"]);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, goyf);
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 0);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, milled[0]);
+        settle(&mut s);
+        s.assert_life(1, 19);
+        assert_eq!(zone_of(&s, now(&s, milled[0])), Some(ZoneType::Hand));
+        assert_eq!(library(&s, 0).len(), before - 1);
+    }
+
+    #[test]
+    fn pyrogoyf_and_another_lhurgoyf_deal_damage_equal_to_their_power() {
+        let mut s = five_color_setup(&["Pyrogoyf", "Tarmogoyf", "Forest", "Lightning Bolt"]);
+        move_from_library(&mut s, 0, "Forest", ZoneType::Graveyard);
+        move_from_library(&mut s, 1, "Lightning Bolt", ZoneType::Graveyard);
+        enter_until_target(&mut s, "Pyrogoyf");
+        settle_targeting_opponent(&mut s);
+        s.assert_life(1, 18);
+        enter_until_target(&mut s, "Tarmogoyf");
+        settle_targeting_opponent(&mut s);
+        s.assert_life(1, 16);
+        let _ = permanent_named(&s, "Pyrogoyf");
+    }
+}

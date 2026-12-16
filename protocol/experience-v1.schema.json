@@ -1610,6 +1610,10 @@
           "description": "Whether this player has cast a spell in an earlier turn of the game.",
           "type": "boolean"
         },
+        "citys_blessing": {
+          "description": "The city's blessing designation (CR 702.131b).",
+          "type": "boolean"
+        },
         "combat_damage_sources": {
           "description": "Each source that dealt this player combat damage this turn, as it was\nthen: its shown definition's registry key and whether it was legendary.",
           "type": "array",

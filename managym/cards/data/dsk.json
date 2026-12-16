@@ -57,6 +57,57 @@
     "text_box": "Vigilance\nCreatures you control have \"{T}: Add one mana of any color.\"\nWhen Enduring Vitality dies, if it was a creature, return it to the battlefield under its owner's control. It's an enchantment. (It's not a creature.)"
   },
   {
+    "key": "dsk.fear_of_missing_out",
+    "scryfall_id": "9d48aaff-46ab-411b-9456-171d4709f951",
+    "name": "Fear of Missing Out",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Nightmare"],
+    "power": 2,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Discard"}, {"effect": "DrawCards", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": "This",
+            "per": "Object",
+            "attackers": "Any",
+            "nth": 1
+          },
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "Property",
+              "of": {
+                "select": "Each",
+                "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
+              },
+              "property": "CardTypes",
+              "aggregate": "Distinct"
+            },
+            "op": "Ge",
+            "right": 4
+          },
+          "program": [
+            {
+              "effect": "Untap",
+              "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+            },
+            {"effect": "AdditionalCombatPhase"}
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, discard a card, then draw a card.\nDelirium — Whenever this creature attacks for the first time each turn, if there are four or more card types among cards in your graveyard, untap target creature. After this phase, there is an additional combat phase."
+  },
+  {
     "key": "dsk.floodpits_drowner",
     "scryfall_id": "a6a62aa3-8edb-4000-8ebd-15ec4b00eed7",
     "name": "Floodpits Drowner",

@@ -3,3 +3,4 @@ bro.brotherhoods_end
 bro.bushwhack
 bro.goblin_firebomb
 bro.loran_of_the_third_path
+bro.third_path_iconoclast

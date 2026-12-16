@@ -37,5 +37,112 @@
       }
     ],
     "text_box": "When this enchantment enters, create a 1/1 red Soldier creature token with haste.\nWhenever you cast a spell that targets only a single creature you control, create a 1/1 red Soldier creature token with haste, then copy that spell. The copy targets that token."
+  },
+  {
+    "key": "j25.ivora_insatiable_heir",
+    "scryfall_id": "2ba70366-b6ae-423a-a8d8-29d2b8afd939",
+    "name": "Ivora, Insatiable Heir",
+    "mana_cost": "{1}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Vampire", "Warrior"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.blood", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "This",
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [{"effect": "CreateToken", "token": "token.blood", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Discards",
+            "who": "You",
+            "per": "Object",
+            "card": {"Matching": {}}
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Trample\nWhen Ivora enters and whenever it deals combat damage to a player, create a Blood token. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")\nWhenever you discard a card, put a +1/+1 counter on Ivora."
+  },
+  {
+    "key": "j25.scythecat_cub",
+    "scryfall_id": "b3dd3c7d-4685-4579-b483-14ddaaaddf5b",
+    "name": "Scythecat Cub",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Cat"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+            }
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "OnNthResolutionThisTurn",
+                  "n": 2,
+                  "then": {
+                    "effect": "PutCounters",
+                    "on": "Target",
+                    "kind": "plus_one_plus_one",
+                    "amount": {
+                      "value": "Property",
+                      "of": "Target",
+                      "property": {"Counters": "plus_one_plus_one"}
+                    }
+                  },
+                  "otherwise": [
+                    {
+                      "effect": "PutCounters",
+                      "on": "Target",
+                      "kind": "plus_one_plus_one",
+                      "amount": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Trample\nLandfall — Whenever a land you control enters, put a +1/+1 counter on target creature you control. If this is the second time this ability has resolved this turn, double the number of +1/+1 counters on that creature instead."
   }
 ]

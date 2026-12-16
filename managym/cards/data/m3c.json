@@ -1,5 +1,72 @@
 [
   {
+    "key": "m3c.barrowgoyf",
+    "scryfall_id": "f979fc86-2c7e-49b3-965e-607a203cbfb1",
+    "name": "Barrowgoyf",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Lhurgoyf"],
+    "keywords": ["deathtouch", "lifelink"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsDamage",
+            "kind": "Combat",
+            "source": "This",
+            "to": {"Player": "AnyPlayer"}
+          },
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {"effect": "MillCards", "count": "TriggeringAmount"},
+                {
+                  "effect": "SelectCards",
+                  "from": "CardsThisWay",
+                  "predicate": {"card_type": "Creature"},
+                  "max": 1,
+                  "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "characteristic_defining": true,
+        "modifications": [
+          {
+            "SetBasePt": {
+              "power": {
+                "value": "Property",
+                "of": {"select": "Each", "clause": {"zones": ["Graveyard"]}},
+                "property": "CardTypes",
+                "aggregate": "Distinct"
+              },
+              "toughness": {
+                "value": "Arithmetic",
+                "op": "Add",
+                "left": {
+                  "value": "Property",
+                  "of": {"select": "Each", "clause": {"zones": ["Graveyard"]}},
+                  "property": "CardTypes",
+                  "aggregate": "Distinct"
+                },
+                "right": 1
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Deathtouch, lifelink\nBarrowgoyf's power is equal to the number of card types among cards in all graveyards and its toughness is equal to that number plus 1.\nWhenever this creature deals combat damage to a player, you may mill that many cards. If you do, you may put a creature card from among them into your hand."
+  },
+  {
     "key": "m3c.disa_the_restless",
     "scryfall_id": "c976edeb-0fa1-4647-a16c-870d8a3c30c6",
     "name": "Disa the Restless",
@@ -100,6 +167,73 @@
       }
     },
     "text_box": "Choose one or more —\n• Destroy all creatures.\n• Destroy all planeswalkers.\n• Destroy all battles.\n• Exile all graveyards.\n• Each opponent loses all counters."
+  },
+  {
+    "key": "m3c.pyrogoyf",
+    "scryfall_id": "f60be310-4461-4b84-95f0-b2095108bd79",
+    "name": "Pyrogoyf",
+    "mana_cost": "{3}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Lhurgoyf"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature", "subtype": "Lhurgoyf"}
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": {"value": "Property", "of": "Triggering", "property": "Power"},
+              "what": {
+                "select": "Target",
+                "players": "AnyPlayer",
+                "zones": ["Battlefield"],
+                "card_types_any": ["Creature", "Planeswalker", "Battle"]
+              },
+              "by": "Triggering"
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "characteristic_defining": true,
+        "modifications": [
+          {
+            "SetBasePt": {
+              "power": {
+                "value": "Property",
+                "of": {"select": "Each", "clause": {"zones": ["Graveyard"]}},
+                "property": "CardTypes",
+                "aggregate": "Distinct"
+              },
+              "toughness": {
+                "value": "Arithmetic",
+                "op": "Add",
+                "left": {
+                  "value": "Property",
+                  "of": {"select": "Each", "clause": {"zones": ["Graveyard"]}},
+                  "property": "CardTypes",
+                  "aggregate": "Distinct"
+                },
+                "right": 1
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Pyrogoyf's power is equal to the number of card types among cards in all graveyards and its toughness is equal to that number plus 1.\nWhenever this creature or another Lhurgoyf creature you control enters, that creature deals damage equal to its power to any target."
   },
   {
     "key": "m3c.talon_gates_of_madara",

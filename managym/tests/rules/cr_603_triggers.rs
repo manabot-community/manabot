@@ -638,6 +638,7 @@ fn granted_targeted_trigger_spends_on_firing_even_if_it_does_not_resolve() {
                 CounterKind::PlusOnePlusOne,
                 1,
             )),
+            otherwise: vec![],
         }],
     }];
     until_end_of_turn(
@@ -645,6 +646,7 @@ fn granted_targeted_trigger_spends_on_firing_even_if_it_does_not_resolve() {
         source,
         Modification::GrantTriggered(Box::new(Ability::Triggered {
             condition: TriggerCondition::OnceEachTurn {
+                max: 1,
                 condition: Box::new(TriggerCondition::beginning_of(TurnStep::End, Actor::You)),
             },
             intervening_if: Some(condition.clone()),

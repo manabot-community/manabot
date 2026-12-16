@@ -328,3 +328,117 @@ fn fury_of_the_horde_still_pays_a_cost_increase_when_pitching() {
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(castable(&mut s, fury));
 }
+
+/// CR 401.2, 603.7: the look is private to the activator, and the draw comes at
+/// the next turn's upkeep (whoever's turn it is), once.
+#[test]
+fn mishras_bauble_looks_privately_and_draws_at_the_next_upkeep() {
+    use crate::support::{
+        game::pin_library_top,
+        inspect::hand,
+        play::{activate, enter_and_settle},
+    };
+    use managym::{
+        agent::observation::Observation,
+        flow::turn::StepKind,
+        state::game_object::{PlayerId, Target},
+    };
+
+    for target in [1, 0] {
+        let mut s = five_color_setup(&["Mishra's Bauble", "Gray Ogre"]);
+        enter_and_settle(&mut s, "Mishra's Bauble");
+        let bauble = permanent_named(&s, "Mishra's Bauble");
+        pin_library_top(&mut s, target, &["Gray Ogre"]);
+        activate(&mut s, bauble, 0);
+        assert!(s.choose_target(Target::Player(PlayerId(target))));
+        settle(&mut s);
+        let mine = Observation::for_player(s.game(), PlayerId(0));
+        let theirs = Observation::for_player(s.game(), PlayerId(1));
+        let (mine, theirs) = if target == 1 {
+            (mine.opponent.known_library, theirs.agent.known_library)
+        } else {
+            (mine.agent.known_library, theirs.opponent.known_library)
+        };
+        assert_eq!(mine.len(), 1, "the activator knows the top card");
+        assert!(theirs.is_empty(), "nobody else learns it");
+        let before = hand(&s, 0).len();
+        s.advance_until(
+            |s| s.active_player() == 1 && s.current_step() == StepKind::Upkeep,
+            "opponent upkeep".into(),
+        );
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), before + 1, "drawn at the next upkeep");
+        s.advance_until(
+            |s| s.active_player() == 0 && s.current_step() == StepKind::Upkeep,
+            "own upkeep".into(),
+        );
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), before + 1, "the delayed draw is spent");
+    }
+}
+
+/// Looking at the opponent's top card records it for the activator's known
+/// decklist and not the opponent's (viewer privacy).
+#[test]
+fn mishras_bauble_look_enters_only_the_activators_known_decklist() {
+    use crate::support::{
+        game::pin_library_top,
+        play::{activate, enter_and_settle},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+
+    let mut s = five_color_setup(&["Mishra's Bauble", "Gray Ogre"]);
+    enter_and_settle(&mut s, "Mishra's Bauble");
+    let bauble = permanent_named(&s, "Mishra's Bauble");
+    pin_library_top(&mut s, 1, &["Gray Ogre"]);
+    let mine = s.game().known_decklist(PlayerId(0)).unwrap().known_main;
+    let theirs = s.game().known_decklist(PlayerId(1)).unwrap().known_main;
+    activate(&mut s, bauble, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    let known_main = |s: &crate::support::game::Scenario, p| {
+        s.game().known_decklist(PlayerId(p)).unwrap().known_main
+    };
+    assert_ne!(known_main(&s, 0), mine);
+    assert_eq!(known_main(&s, 1), theirs);
+}
+
+/// An additional upkeep step is not "the next turn's upkeep": Bauble
+/// activated in the first of two upkeeps draws only at the next turn's.
+#[test]
+fn mishras_bauble_ignores_an_additional_upkeep_of_the_same_turn() {
+    use crate::support::{
+        inspect::hand,
+        play::{activate, enter_and_settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::game_object::{PlayerId, Target},
+    };
+
+    let mut s = five_color_setup(&["Mishra's Bauble", "Gray Ogre"]);
+    enter_and_settle(&mut s, "Mishra's Bauble");
+    let bauble = permanent_named(&s, "Mishra's Bauble");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    s.game_mut().state.turn.additional_upkeep_steps = 1;
+    activate(&mut s, bauble, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    let base = hand(&s, 0).len();
+    s.advance_until(
+        |s| s.current_step() == StepKind::Main && s.active_player() == 0,
+        "main of the same turn".into(),
+    );
+    assert_eq!(hand(&s, 0).len(), base + 1, "only the draw step drew");
+    s.advance_until(
+        |s| s.active_player() == 1 && s.current_step() == StepKind::Upkeep,
+        "next turn's upkeep".into(),
+    );
+    settle(&mut s);
+    assert_eq!(
+        hand(&s, 0).len(),
+        base + 2,
+        "drawn at the next turn's upkeep"
+    );
+}

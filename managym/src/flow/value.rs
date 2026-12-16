@@ -139,10 +139,15 @@ fn read_bound_value(env: &impl ValueEnv, value: &EffectValue) -> Option<i32> {
                 .map(|player| env.devotion(player, colors))
                 .sum(),
         ),
-        EffectValue::Player { who, quantity } => Some(
-            env.players(who)?
-                .map(|player| env.player_quantity(player, *quantity))
-                .sum(),
+        EffectValue::Player {
+            who,
+            quantity,
+            aggregate,
+        } => Some(
+            aggregate.evaluate(
+                env.players(who)?
+                    .map(|player| env.player_quantity(player, *quantity)),
+            ),
         ),
         EffectValue::TurnHistory {
             who,

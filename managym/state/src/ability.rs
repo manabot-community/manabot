@@ -627,7 +627,13 @@ pub enum TriggerCondition {
     Trains { subject: TriggerSubject },
     /// Trigger at most once per exact source incarnation (or grant clock) each
     /// turn, regardless of wrapper order or trigger doublers.
-    OnceEachTurn { condition: Box<TriggerCondition> },
+    OnceEachTurn {
+        condition: Box<TriggerCondition>,
+        /// CR 603.2: "triggers only twice each turn" caps at `max`.
+        #[author(default = 1)]
+        #[serde(skip_serializing_if = "is_one_trigger")]
+        max: u8,
+    },
     /// "When [condition]": a state trigger (CR 603.8) of a battlefield
     /// source, asked of its source rather than an event ("When there are
     /// four or more page counters on Mazemind Tome"). It triggers whenever
@@ -980,7 +986,14 @@ pub enum TriggerCondition {
     /// "Whenever one or more cards are put into exile from [from]": once for
     /// each simultaneous move, looking back to the sources before it (CR
     /// 603.10a). Tokens are not cards.
-    PutIntoExile { from: ZoneSet },
+    PutIntoExile {
+        from: ZoneSet,
+        /// Whose cards: owned by this actor relative to the watcher's
+        /// controller ("one or more cards you own are put into exile").
+        #[author(default = Actor::AnyPlayer)]
+        #[serde(skip_serializing_if = "Actor::is_any")]
+        whose: Actor,
+    },
     /// "Whenever [subject] deals combat damage to [to]" (CR 510.2), with
     /// prevented damage excluded. `to` is a player matching that actor, or
     /// `None` for any recipient ("deals combat damage"); then each creature
@@ -1125,6 +1138,9 @@ pub enum Condition {
     /// "As long as you have an enduring story" (CR 702.195a): the
     /// controller has the designation, which lasts for the rest of the game.
     HasEnduringStory,
+    /// "if you have the city's blessing" (CR 702.131c): the controller has
+    /// the designation, which lasts for the rest of the game.
+    HasCitysBlessing,
     /// "As long as your speed is 4" (CR 702.178a, 702.179e): the controller
     /// has maximum speed. Graveyard abilities read the card owner's speed.
     HasMaxSpeed,
@@ -1878,6 +1894,7 @@ impl Condition {
             | Self::ControlsDistinctNamesAtLeast { .. }
             | Self::UnspentManaAtLeast { .. }
             | Self::HasEnduringStory
+            | Self::HasCitysBlessing
             | Self::HasMaxSpeed
             | Self::AttackedThisCombat(_)
             | Self::AttackingYou(_)
@@ -1979,6 +1996,7 @@ impl Condition {
             } => Needs::predicate(predicate),
             Self::YourTurn
             | Self::HasEnduringStory
+            | Self::HasCitysBlessing
             | Self::HasMaxSpeed
             | Self::Always
             | Self::DayNight(_)
@@ -2694,7 +2712,7 @@ impl PlayerSelector {
         }
     }
 
-    fn is_you(&self) -> bool {
+    pub fn is_you(&self) -> bool {
         *self == Self::You
     }
 
@@ -3237,6 +3255,9 @@ pub enum EffectValue {
     Player {
         who: PlayerSelector,
         quantity: PlayerQuantity,
+        /// How the per-player quantities combine; `Max` reads "the most life".
+        #[serde(default, skip_serializing_if = "Aggregate::is_sum")]
+        aggregate: Aggregate,
     },
     /// "Each graveyard with `cards` or more cards in it": the number of
     /// players whose graveyard holds at least that many cards.
@@ -5173,6 +5194,10 @@ pub enum Effect {
     /// runs from this source as that turn begins, so its end-of-turn effects
     /// and this-turn delayed triggers belong to that turn and no other.
     TakeExtraTurn {
+        /// Who takes the turn ("target player takes an extra turn").
+        #[author(default = PlayerSelector::You)]
+        #[serde(skip_serializing_if = "PlayerSelector::is_you")]
+        who: PlayerSelector,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         during: Vec<Effect>,
     },
@@ -5619,6 +5644,8 @@ pub enum Effect {
         n: u32,
         #[author(rename = "then")]
         effect: Box<Effect>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        otherwise: Vec<Effect>,
     },
     /// Scry `count` (CR 701.22), with arbitrary top and bottom ordering.
     Scry {
@@ -5910,6 +5937,11 @@ pub enum DelayedEvent {
     /// current turn doesn't count, and a next turn without the event ends the
     /// wait.
     OnYourNextTurn(Box<TriggerCondition>),
+    /// A [`TriggerCondition`] matched only during the very next turn, whoever
+    /// takes it ("at the beginning of the next turn's upkeep", CR 603.7): the
+    /// current turn doesn't count, and a next turn without the event ends the
+    /// wait.
+    OnNextTurn(Box<TriggerCondition>),
     /// Any ordinary [`TriggerCondition`], matched by the shared trigger matcher.
     /// The event supplies context, separate from captured subjects.
     Whenever(Box<TriggerCondition>),
@@ -5923,6 +5955,7 @@ pub enum DelayedEventRef<'a> {
     Dies,
     DiesUnderControl(Actor),
     OnYourNextTurn(&'a TriggerCondition),
+    OnNextTurn(&'a TriggerCondition),
     Whenever(&'a TriggerCondition),
 }
 
@@ -5932,6 +5965,7 @@ impl DelayedEvent {
             Self::Dies => DelayedEventRef::Dies,
             Self::DiesUnderControl(actor) => DelayedEventRef::DiesUnderControl(*actor),
             Self::OnYourNextTurn(condition) => DelayedEventRef::OnYourNextTurn(condition),
+            Self::OnNextTurn(condition) => DelayedEventRef::OnNextTurn(condition),
             Self::Whenever(condition) => DelayedEventRef::Whenever(condition),
         }
     }
@@ -7340,7 +7374,7 @@ impl Effect {
                         .is_some_and(|condition| condition.reads(read))
                         || program.reads(read))
             }
-            Self::TakeExtraTurn { during } => read.is_source() && read.in_effects(during),
+            Self::TakeExtraTurn { during, .. } => read.is_source() && read.in_effects(during),
             Self::PutCounters { .. }
             | Self::PutCountersFrom { .. }
             | Self::Tap { .. }
@@ -7990,6 +8024,7 @@ impl Effect {
             Self::Discard { who, .. }
             | Self::DiscardHand { who }
             | Self::DrawCards { who, .. }
+            | Self::TakeExtraTurn { who, .. }
             | Self::Sacrifice { who, .. }
             | Self::ExchangeLifeTotals { with: who }
             | Self::RevealTopCrossLoseLife { players: who }
@@ -8068,7 +8103,6 @@ impl Effect {
             | Self::MayExileTriggeringWithSource
             | Self::ChooseExiledWithSource { .. }
             | Self::HaveAbilitiesOf { .. }
-            | Self::TakeExtraTurn { .. }
             | Self::EndTheTurn
             | Self::ForEachColor { .. }
             | Self::LoseGame
@@ -8574,7 +8608,10 @@ impl Effect {
 
     /// "Take an extra turn after this one."
     pub fn take_extra_turn() -> Self {
-        Effect::TakeExtraTurn { during: Vec::new() }
+        Effect::TakeExtraTurn {
+            who: PlayerSelector::You,
+            during: Vec::new(),
+        }
     }
 
     /// "Sacrifice this."
@@ -9237,7 +9274,11 @@ impl Effect {
 
 impl EffectValue {
     pub fn player(who: PlayerSelector, quantity: PlayerQuantity) -> Self {
-        Self::Player { who, quantity }
+        Self::Player {
+            who,
+            quantity,
+            aggregate: Aggregate::Sum,
+        }
     }
 
     fn arithmetic(self, op: ArithmeticOp, right: impl Into<Self>) -> Self {
@@ -9790,7 +9831,7 @@ impl TriggerCondition {
         match self {
             Self::WasCast { condition }
             | Self::WasCreated { condition }
-            | Self::OnceEachTurn { condition }
+            | Self::OnceEachTurn { condition, .. }
             | Self::FromZone { condition, .. }
             | Self::EnteredOrCastFrom { condition, .. }
             | Self::Prepared { condition }
@@ -10293,6 +10334,7 @@ mod tests {
         };
         assert!(!prepared(TriggerCondition::YouCastThis).once_each_turn());
         assert!(prepared(TriggerCondition::OnceEachTurn {
+            max: 1,
             condition: Box::new(TriggerCondition::YouCastThis),
         })
         .once_each_turn());
@@ -10402,7 +10444,8 @@ mod tests {
     #[test]
     fn effects_report_values_durations_and_deferred_programs() {
         use super::{
-            ContextRead as R, Effect, EffectDuration, EffectValue, Modes, ObjectSelector, Program,
+            ContextRead as R, Effect, EffectDuration, EffectValue, Modes, ObjectSelector,
+            PlayerSelector, Program,
         };
         use crate::effect::{CopyException, Modification};
         use crate::permission::{PlayDuration, PlayTerms};
@@ -10501,6 +10544,7 @@ mod tests {
 
         // A delayed trigger runs later from this source, with only its reads.
         let delayed = Effect::TakeExtraTurn {
+            who: PlayerSelector::You,
             during: vec![Effect::Train],
         };
         assert!(delayed.reads(R::SourceObject));
@@ -10519,4 +10563,8 @@ impl crate::walk::Walk for AbilityKey {
         v.node(self);
         self.set.walk(v);
     }
+}
+
+fn is_one_trigger(max: &u8) -> bool {
+    *max == 1
 }

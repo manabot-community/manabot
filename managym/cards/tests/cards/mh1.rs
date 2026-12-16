@@ -1893,3 +1893,84 @@ fn echo_of_eons_resets_both_players_and_flashes_back() {
         s.assert_zone_size(player, ZoneType::Hand, 7);
     }
 }
+
+/// Seasoned Pyromancer: discard two then draw two, an Elemental per nonland
+/// discard, and the graveyard ability.
+mod seasoned_pyromancer {
+    use crate::support::{
+        game::{clear_hand, five_color_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::zone_of,
+        play::{activate_card, cast_card, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    #[test]
+    fn makes_an_elemental_for_each_nonland_card_discarded() {
+        let mut s = five_color_setup(&["Seasoned Pyromancer", "Gray Ogre", "Forest"]);
+        clear_hand(&mut s, 0);
+        force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        force_new_card_in_hand(&mut s, 0, "Forest");
+        let pyromancer = force_new_card_in_hand(&mut s, 0, "Seasoned Pyromancer");
+        s.set_player_mana_pool(0, "1RR");
+        cast_card(&mut s, pyromancer);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Elemental Token").len(),
+            1
+        );
+        s.assert_zone_size(0, ZoneType::Graveyard, 2);
+        s.assert_zone_size(0, ZoneType::Hand, 2);
+    }
+
+    /// CR 701.8c: the Elementals count cards discarded this way, so cards
+    /// Rest in Peace exiles instead still count.
+    #[test]
+    fn counts_discards_exiled_by_rest_in_peace() {
+        let mut s = five_color_setup(&["Seasoned Pyromancer", "Gray Ogre", "Rest in Peace"]);
+        clear_hand(&mut s, 0);
+        s.force_permanent_on_battlefield(0, "Rest in Peace");
+        force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let pyromancer = force_new_card_in_hand(&mut s, 0, "Seasoned Pyromancer");
+        s.set_player_mana_pool(0, "1RR");
+        cast_card(&mut s, pyromancer);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Elemental Token").len(),
+            2
+        );
+        s.assert_zone_size(0, ZoneType::Graveyard, 0);
+    }
+
+    /// Ruling ef6da10835fe: with fewer than two cards in hand, discard the
+    /// hand and still draw two (CR 701.9).
+    #[test]
+    fn discards_a_short_hand_and_still_draws_two() {
+        let mut s = five_color_setup(&["Seasoned Pyromancer", "Forest"]);
+        clear_hand(&mut s, 0);
+        force_new_card_in_hand(&mut s, 0, "Forest");
+        let pyromancer = force_new_card_in_hand(&mut s, 0, "Seasoned Pyromancer");
+        s.set_player_mana_pool(0, "1RR");
+        cast_card(&mut s, pyromancer);
+        settle(&mut s);
+        s.assert_zone_size(0, ZoneType::Graveyard, 1);
+        s.assert_zone_size(0, ZoneType::Hand, 2);
+        assert!(s
+            .battlefield_permanents_named(0, "Elemental Token")
+            .is_empty());
+    }
+
+    #[test]
+    fn exiles_itself_from_the_graveyard_for_two_elementals() {
+        let mut s = five_color_setup(&["Seasoned Pyromancer"]);
+        let card = plant_in_graveyard(&mut s, 0, "Seasoned Pyromancer");
+        s.set_player_mana_pool(0, "3RR");
+        activate_card(&mut s, card, 0);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Elemental Token").len(),
+            2
+        );
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+}

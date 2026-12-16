@@ -635,6 +635,8 @@ pub(super) struct StaticKinds {
     pub(super) trigger_doubler: bool,
     /// Some permanent may be left tapped in its untap step (CR 502.3).
     pub(super) may_not_untap: bool,
+    /// Some creature may be exerted as it attacks (CR 701.43a).
+    pub(super) may_exert_as_attacks: bool,
 }
 
 impl StaticKinds {
@@ -656,6 +658,7 @@ impl StaticKinds {
             StaticAbility::CardsInHandHaveMiracle { .. } => self.cards_in_hand_have_miracle = true,
             StaticAbility::TriggersAdditionalTime(_) => self.trigger_doubler = true,
             StaticAbility::MayNotUntap => self.may_not_untap = true,
+            StaticAbility::MayExertAsAttacks { .. } => self.may_exert_as_attacks = true,
             StaticAbility::KeywordGrant(grant)
                 if matches!(grant.scope, StaticScope::SpellsYouControl(_)) =>
             {
@@ -704,6 +707,7 @@ pub(super) struct LayerBoard {
     /// fixed activations retain their finalized entry across state writes
     /// that leave the board unchanged.
     dynamic_activations: bool,
+    activation_modifiers: [bool; 2],
     /// Permanents with an ability "any player may activate" (CR 602.2), so an
     /// opponent's activation offers visit only these, never the whole board.
     shared_activations: Vec<PermanentId>,
@@ -722,6 +726,9 @@ pub(super) struct LayerBoard {
     /// Which controllers have a phased-in storied permanent (CR 702.195a):
     /// the only players the enduring story check counts permanents for.
     pub(super) storied: [bool; 2],
+    /// Which controllers have a phased-in permanent with ascend (CR 702.131a):
+    /// the only players the city's blessing check counts permanents for.
+    pub(super) ascend: [bool; 2],
     /// Which controllers have a phased-in permanent with start your engines!
     /// (CR 702.179a): the only players that gain speed from the state check.
     pub(super) engines: [bool; 2],
@@ -845,11 +852,7 @@ impl LayerBoard {
 
     #[inline]
     fn needs_finalization(&self) -> bool {
-        self.dynamic_activations
-            || self
-                .play_rules
-                .iter()
-                .any(|rules| rules.has_activation_price_modifiers())
+        self.dynamic_activations || self.activation_modifiers != [false; 2]
     }
 
     /// Conditional activation rules can read state outside the layer plan.
@@ -862,7 +865,7 @@ impl LayerBoard {
 
     #[inline]
     fn needs_finalization_for(&self, player: PlayerId) -> bool {
-        self.dynamic_activations || self.play_rules[player.0].has_activation_price_modifiers()
+        self.dynamic_activations || self.activation_modifiers[player.0]
     }
 }
 
@@ -1179,6 +1182,7 @@ impl Game {
             let mut mana_trigger_sources: [Vec<PermanentId>; 2] = Default::default();
             let mut day_night_bound = Vec::new();
             let mut storied = [false; 2];
+            let mut ascend = [false; 2];
             let mut engines = [false; 2];
             let mut legends = 0usize;
             let mut has_auras = false;
@@ -1262,6 +1266,9 @@ impl Game {
                     if keywords.has(Keyword::Storied) {
                         storied[entry.controller.0] = true;
                     }
+                    if keywords.has(Keyword::Ascend) {
+                        ascend[entry.controller.0] = true;
+                    }
                     if keywords.has(Keyword::StartYourEngines) {
                         engines[entry.controller.0] = true;
                     }
@@ -1333,7 +1340,14 @@ impl Game {
             arithmetic.finish(evaluated.reads, evaluated.keyword_reads);
             let mut reads = evaluated.reads;
             reads.merge(evaluated.keyword_reads);
+            let activation_modifiers = std::array::from_fn(|seat| {
+                play_rules[seat].has_activation_price_modifiers()
+                    || player_modifications[seat].iter().any(|rule| {
+                        matches!(rule.modification, Modification::SpendAnyColorToActivate(_))
+                    })
+            });
             LayerBoard {
+                activation_modifiers,
                 player_modifications,
                 has_hand_reveal_effect,
                 control_changes,
@@ -1358,6 +1372,7 @@ impl Game {
                 play_rules,
                 day_night_bound,
                 storied,
+                ascend,
                 engines,
                 multiple_legends: legends >= 2,
                 has_auras,
@@ -1851,9 +1866,7 @@ impl Game {
             return view;
         };
         let board = self.layer_board();
-        if !board.play_rules[permanent.controller.0].has_activation_price_modifiers()
-            && !view.has_dynamic_activations()
-        {
+        if !board.activation_modifiers[permanent.controller.0] && !view.has_dynamic_activations() {
             return view;
         }
 
@@ -3089,6 +3102,7 @@ impl Game {
             Condition::PutCounterOnSourceThisTurn { kind } => source
                 .is_some_and(|object| self.state.turn.put_counter_on(controller, object, *kind)),
             Condition::HasEnduringStory => self.state.players[controller.0].enduring_story,
+            Condition::HasCitysBlessing => self.state.players[controller.0].citys_blessing,
             Condition::HasMaxSpeed => {
                 self.state.players[controller.0].speed >= crate::state::player::MAX_SPEED
             }
@@ -3706,6 +3720,7 @@ mod cache_tests {
             reads.value(&EffectValue::Player {
                 who: PlayerSelector::You,
                 quantity: PlayerQuantity::Speed,
+                aggregate: Default::default(),
             });
             assert!(reads.state.speed && !reads.state.life);
 
@@ -3713,6 +3728,7 @@ mod cache_tests {
             reads.value(&EffectValue::Player {
                 who: PlayerSelector::You,
                 quantity: PlayerQuantity::LifeTotal,
+                aggregate: Default::default(),
             });
             assert!(reads.state.life && !reads.state.speed);
         }
@@ -4267,6 +4283,7 @@ mod cache_tests {
                 EffectValue::Player {
                     who: PlayerSelector::You,
                     quantity: PlayerQuantity::TurnsTaken,
+                    aggregate: Default::default(),
                 },
                 threshold,
             ),
@@ -4404,7 +4421,7 @@ mod cache_tests {
         game.state.clear_summoning_sickness(soldier);
         game.state.begin_combat();
         assert_eq!(game.characteristics(soldier).power, 0);
-        game.declare_attacker(soldier, Some(AttackTarget::Player(PlayerId(1))))
+        game.declare_attacker(soldier, Some(AttackTarget::Player(PlayerId(1))), false)
             .unwrap();
         assert_eq!(game.characteristics(soldier).power, 1);
     }
@@ -4481,7 +4498,7 @@ mod cache_tests {
         game.state.clear_summoning_sickness(attacker);
         game.state.begin_combat();
         let attack = |game: &mut Game| {
-            game.declare_attacker(attacker, Some(AttackTarget::Player(defender)))
+            game.declare_attacker(attacker, Some(AttackTarget::Player(defender)), false)
                 .unwrap();
         };
         for (id, condition) in [
@@ -4606,7 +4623,7 @@ mod cache_tests {
         game.state.begin_combat();
         game.state.clear_summoning_sickness(attacker);
         assert_eq!(game.characteristics(attacker).pt(), (2, 2));
-        game.declare_attacker(attacker, Some(AttackTarget::Player(PlayerId(1))))
+        game.declare_attacker(attacker, Some(AttackTarget::Player(PlayerId(1))), false)
             .unwrap();
         assert_eq!(game.characteristics(attacker).pt(), (3, 3));
         assert_eq!(game.characteristics(blocker).pt(), (2, 2));
@@ -5080,6 +5097,7 @@ mod cache_tests {
                 EffectValue::Player {
                     who: crate::state::ability::PlayerSelector::You,
                     quantity: crate::state::ability::PlayerQuantity::CardsInHand,
+                    aggregate: Default::default(),
                 },
                 hand_size,
             ),

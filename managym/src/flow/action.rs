@@ -156,12 +156,24 @@ impl Game {
             Action::DeclareAttacker {
                 permanent,
                 attack: Some(super::combat::AttackTarget::Permanent(object)),
+                exert,
                 ..
             } => Some(format!(
-                "Attack {} (object {}) with {}",
+                "Attack {} (object {}) with {}{}",
                 self.observed_object_name(*object),
                 self.object_event_ref(*object)?.entity.0,
-                self.observed_object_name(self.permanent_object(*permanent)?)
+                self.observed_object_name(self.permanent_object(*permanent)?),
+                if *exert { " (exert)" } else { "" }
+            )),
+            Action::DeclareAttacker {
+                permanent,
+                attack: Some(super::combat::AttackTarget::Player(seat)),
+                exert: true,
+                ..
+            } => Some(format!(
+                "Attack Seat {} with {} (exert)",
+                seat.0 + 1,
+                self.observed_object_name(self.permanent_object(*permanent)?),
             )),
             Action::CastSpell {
                 object,
@@ -2695,8 +2707,11 @@ impl Game {
                 Ok(())
             }
             Action::DeclareAttacker {
-                permanent, attack, ..
-            } => self.declare_attacker(*permanent, *attack),
+                permanent,
+                attack,
+                exert,
+                ..
+            } => self.declare_attacker(*permanent, *attack, *exert),
             Action::DeclareBlocker {
                 blocker, attacker, ..
             } => self.declare_blocker(*blocker, *attacker),

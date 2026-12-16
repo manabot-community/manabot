@@ -141,6 +141,10 @@ pub struct PlayerData {
     /// the game.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub enduring_story: bool,
+    /// The city's blessing designation (CR 702.131b), held for the rest of
+    /// the game.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub citys_blessing: bool,
     /// Speed (CR 702.179): `0` is no speed, otherwise `1..=4`.
     #[serde(default, skip_serializing_if = "is_zero_speed")]
     pub speed: u8,
@@ -834,7 +838,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 108] = [
+pub const MODIFICATION_NAMES: [&str; 109] = [
     "SetCreatureTypes",
     "AddTypes",
     "RemoveTypes",
@@ -943,6 +947,7 @@ pub const MODIFICATION_NAMES: [&str; 108] = [
     "SearchedCardsExiled",
     "PayLifeToAddMana",
     "SpendAnyColorToCast",
+    "SpendAnyColorToActivate",
 ];
 
 impl ContinuousEffectData {
@@ -1052,6 +1057,7 @@ impl ContinuousEffectData {
             | Modification::CantCastMoreThan { .. }
             | Modification::SpendAnyManaToCast(_)
             | Modification::SpendAnyColorToCast(_)
+            | Modification::SpendAnyColorToActivate(_)
             | Modification::SetName(_)
             | Modification::AddTypes(_)
             | Modification::RemoveTypes(_)
@@ -2032,6 +2038,7 @@ impl Observation {
             no_maximum_hand_size: game.has_no_maximum_hand_size_effect(player)
                 && game.maximum_hand_size(player).is_none(),
             enduring_story: game.state.players[player.0].enduring_story,
+            citys_blessing: game.state.players[player.0].citys_blessing,
             speed: game.state.players[player.0].speed,
             known_library: viewer
                 .into_iter()
