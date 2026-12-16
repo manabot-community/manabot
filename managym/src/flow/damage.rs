@@ -333,18 +333,33 @@ impl Game {
         }
 
         if let Some(source) = source {
+            if self
+                .pool_history_reads
+                .reads(HistoryReads::DAMAGE_DEALT_LOG)
+            {
+                if let Some(controller) = self.source_controller(source) {
+                    let colors = self.targeting_source(controller, source).colors;
+                    self.state
+                        .record_damage_dealt_log(super::turn::RecordedDamageDealt {
+                            controller,
+                            combat,
+                            amount: amount as u32,
+                            colors,
+                        });
+                }
+            }
             if let Ok(permanent) = self.lookup_current_permanent(source) {
                 self.state.record_damage_dealt(permanent);
                 if self.pool_history_reads.reads(HistoryReads::SOURCE_DAMAGE) {
                     self.state.record_damage_ever_dealt(permanent);
                 }
+                if combat {
+                    self.state.record_combat_damage_dealt(permanent);
+                }
             }
-        }
-        if let Some(source) = source.filter(|_| combat) {
-            if let Ok(permanent) = self.lookup_current_permanent(source) {
-                self.state.record_combat_damage_dealt(permanent);
+            if combat {
+                result.combat_damage = Some((source, amount as u32));
             }
-            result.combat_damage = Some((source, amount as u32));
         }
         result.committed = true;
         result

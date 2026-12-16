@@ -94,6 +94,7 @@ impl Ability {
                 players: None,
                 abilities_only: false,
                 spells: false,
+                first_this_turn: false,
             },
             program: vec![Effect::CounterUnlessPays {
                 what: ObjectSelector::Triggering,
@@ -788,6 +789,11 @@ pub enum TriggerCondition {
         /// `subject` are targets too (CR 115.1).
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         spells: bool,
+        /// Valiant (CR 603.2): only the first time this turn the permanent
+        /// becomes the target of a spell or ability controlled by a seat
+        /// matching `by`.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        first_this_turn: bool,
     },
     /// "Whenever a creature you control attacking causes a triggered ability
     /// of that creature to trigger": that ability, once on the stack, is the
@@ -2139,6 +2145,7 @@ impl Whose {
     PartialEq,
     Eq,
     serde::Serialize,
+    serde::Deserialize,
     crate::walk::Walk,
     Default,
 )]
@@ -3156,6 +3163,13 @@ pub enum EffectValue {
         property: ObjectProperty,
         aggregate: Aggregate,
     },
+    /// Damage dealt this turn by sources of `color` that `who` controlled
+    /// when they dealt it (CR 120.2, 608.2h).
+    DamageDealtThisTurn {
+        who: PlayerSelector,
+        kind: DamageKind,
+        color: Color,
+    },
     #[author(integer)]
     Fixed(i32),
     /// The resolving spell's announced X (CR 107.3).
@@ -4015,6 +4029,10 @@ pub enum BoundController {
     ChosenPlayer,
     /// Players the exact source hit in combat this turn.
     DamagedBySourceInCombat,
+    /// The recipient player of the instruction's current per-recipient
+    /// evaluation (CR 608.2c): "each player ... equal to the number of
+    /// nonbasic lands that player controls".
+    AffectedPlayer,
 }
 
 /// What a `Chosen` or `Each` selector leaves out.
@@ -6763,6 +6781,7 @@ impl ObjectSelector {
             } => {
                 let binding = match controller {
                     None | Some(BoundController::ChosenPlayer) => Needs::default(),
+                    Some(BoundController::AffectedPlayer) => Needs::AFFECTED,
                     Some(BoundController::TargetPlayer) => Needs::FRAME,
                     Some(BoundController::DamagedBySourceInCombat) => {
                         Needs::FRAME.union(Needs::SOURCE)
@@ -6882,7 +6901,7 @@ impl BoundController {
             Self::ChosenPlayer | Self::DamagedBySourceInCombat => {
                 read == ContextRead::SourceRecordedState
             }
-            Self::TargetPlayer => false,
+            Self::TargetPlayer | Self::AffectedPlayer => false,
         }
     }
 }
@@ -9255,6 +9274,7 @@ impl EffectValue {
             }
             Self::Player { who, .. }
             | Self::TurnHistory { who, .. }
+            | Self::DamageDealtThisTurn { who, .. }
             | Self::Devotion { who, .. } => who.reads(read),
             Self::Arithmetic { left, right, .. } => left.reads(read) || right.reads(read),
             Self::Objects { of, .. } => of.reads(read),
@@ -9295,6 +9315,7 @@ impl EffectValue {
             Self::Arithmetic { left, right, .. } => left.needs().union(right.needs()),
             Self::Player { who, .. }
             | Self::TurnHistory { who, .. }
+            | Self::DamageDealtThisTurn { who, .. }
             | Self::Devotion { who, .. } => who.needs(),
             Self::Property { of, .. } | Self::Objects { of, .. } => of.needs(),
             Self::SpellsCastBeforeTriggering { spells, .. } => Needs::FRAME

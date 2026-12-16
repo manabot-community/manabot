@@ -541,9 +541,11 @@ impl<'a> ReferenceCensus<'a> {
             entered_this_turn: _, // gated in `same_permanent_state_cheap`
             damage_pairs,
             combat_hit_sources,
-            attacks_this_turn: _, // per-object count compared in `same_permanent_state_cheap`
+            damage_dealt_this_turn: _, // seats and colors only, no object identities
+            attacks_this_turn: _,      // per-object count compared in `same_permanent_state_cheap`
             crewed_this_turn,
             counters_put_this_turn: _, // per-object entries compared in `post_census_permanents_equivalent` for readers
+            targeted_this_turn: _, // per-object entries compared beside `counters_put_this_turn`
             ability_uses_this_turn,
             ability_resolutions_this_turn,
             extra_turns: _,
@@ -1176,6 +1178,7 @@ impl<'a> ReferenceCensus<'a> {
                 permanent,
                 by,
                 by_controller: _,
+                prior_targeters: _,
             } => {
                 self.mark_permanent(*permanent);
                 self.mark_target(*by);
@@ -3352,12 +3355,17 @@ impl Game {
         {
             return false;
         }
-        turn.counters_put_this_turn.is_empty()
+        (turn.counters_put_this_turn.is_empty()
             || !(self.history_reads().reads(HistoryReads::COUNTERS_PUT)
                 || own.reads(HistoryReads::SOURCE_COUNTERS_PUT))
             || turn
                 .counters_put_entries(left.object)
-                .eq(turn.counters_put_entries(right.object))
+                .eq(turn.counters_put_entries(right.object)))
+            && (turn.targeted_this_turn.is_empty()
+                || !self.history_reads().reads(HistoryReads::TARGETED_THIS_TURN)
+                || [PlayerId(0), PlayerId(1)].into_iter().all(|seat| {
+                    turn.targeted_by(left.object, seat) == turn.targeted_by(right.object, seat)
+                }))
     }
 
     /// Find `wanted` in `space`, falling back to `self.action_aliases()` when

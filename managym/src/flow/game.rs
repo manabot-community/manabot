@@ -2162,6 +2162,13 @@ impl TrackedState {
         self.state.turn.record_counter_put(object, by, kind);
     }
 
+    /// `by` targeted `object` this turn; returns the seats that already had.
+    pub(crate) fn record_targeted(&mut self, object: ObjectId, by: PlayerId) -> u8 {
+        self.note_turn_or_stack_write();
+        self.log_history(HistoryWrite::object(HistoryReads::TARGETED_THIS_TURN));
+        self.state.turn.record_targeted(object, by)
+    }
+
     /// `crewer` was tapped to crew `vehicle` this turn.
     pub(crate) fn record_crew(&mut self, crewer: ObjectId, vehicle: ObjectId) {
         self.note_turn_or_stack_write();
@@ -2198,6 +2205,12 @@ impl TrackedState {
             self.log_history(HistoryWrite::object(HistoryReads::COMBAT_HITS));
             self.state.turn.combat_hit_sources.push(hit);
         }
+    }
+
+    pub(crate) fn record_damage_dealt_log(&mut self, damage: super::turn::RecordedDamageDealt) {
+        self.note_turn_or_stack_write();
+        self.log_history(HistoryWrite::object(HistoryReads::DAMAGE_DEALT_LOG));
+        self.state.turn.damage_dealt_this_turn.push(damage);
     }
 
     pub(crate) fn mark_damage(&mut self, permanent_id: PermanentId, amount: i32, deathtouch: bool) {

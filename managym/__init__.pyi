@@ -960,6 +960,9 @@ class Player:
     # Each source that dealt this player combat damage this turn, as it was
     # then: its shown definition's registry key and whether it was legendary.
     combat_damage_sources: list[tuple[Optional[int], bool]]
+    # Damage this player's sources dealt this turn: (combat, source color
+    # bits, amount), present only while a card in the game reads it.
+    damage_dealt_this_turn: list[tuple[bool, int, int]]
     hand_only_until: Optional[int]
     # Continuous effects on this player, in timestamp order.
     effects: list[ContinuousEffect]
@@ -1224,6 +1227,8 @@ class Permanent:
     loyalty_activated_this_turn: bool
     counters_put_this_turn: list[str]
     opponent_counters_put_this_turn: list[str]
+    targeted_this_turn: bool
+    opponent_targeted_this_turn: bool
     once_each_turn_used: int
     granted_firebending: int
     chosen: str | None

@@ -646,7 +646,7 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
         TriggerCondition::TappedForMana { subject } => {
             format!("When {} is tapped for mana", subject_description(subject, attached))
         }
-        TriggerCondition::BecomesTargeted { subject, by, spell, players, abilities_only, spells } => {
+        TriggerCondition::BecomesTargeted { subject, by, spell, players, abilities_only, spells, first_this_turn } => {
             let targeting = spell.as_ref().map_or_else(
                 || if *abilities_only { "ability" } else { "spell or ability" }.to_string(),
                 |predicate| predicate_description(predicate, "spell"),
@@ -671,8 +671,9 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
             } else {
                 subject_description(subject, attached)
             };
+            let first = if *first_this_turn { " for the first time each turn" } else { "" };
             format!(
-                "When {} becomes the target of {}{controlled}",
+                "When {} becomes the target of {}{controlled}{first}",
                 subject,
                 with_indefinite_article(&targeting)
             )
@@ -2758,6 +2759,7 @@ fn describe_selector(
                 }
                 Some(BoundController::ChosenPlayer) => " the chosen player controls",
                 Some(BoundController::TargetPlayer) => " target player controls",
+                Some(BoundController::AffectedPlayer) => " that player controls",
             };
             let mut choices = Vec::new();
             for branch in clause.branches() {
@@ -3220,6 +3222,18 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             turn,
             aggregate,
         } => turn_history_description(triggering, who, *count, *turn, *aggregate),
+        EffectValue::DamageDealtThisTurn { who, kind, color } => {
+            let kind = match kind {
+                DamageKind::Any => "",
+                DamageKind::Combat => "combat ",
+                DamageKind::Noncombat => "noncombat ",
+            };
+            format!(
+                "the {kind}damage dealt this turn by {} sources controlled by {}",
+                color_word(*color),
+                player_description(triggering, who)
+            )
+        }
         EffectValue::TargetDivision => "the divided amount".into(),
     }
 }
@@ -5765,6 +5779,14 @@ fn continuous_replacement_description(
         ReplacementEffect::ModifyDamage { transform: DamageTransform::Triple, .. } => format!(
             "Damage that would be dealt to {player} or a permanent {control} would be tripled{until}"
         ),
+        ReplacementEffect::ModifyDamage { transform: DamageTransform::AtLeast(floor), .. } => format!(
+            "Damage that would be dealt to {player} or a permanent {control} is dealt as at least {} instead{until}",
+            value_description(triggering, floor)
+        ),
+        ReplacementEffect::ModifyDamage { transform: DamageTransform::Add(amount), .. } => format!(
+            "Damage that would be dealt to {player} or a permanent {control} is increased by {}{until}",
+            value_description(triggering, amount)
+        ),
         ReplacementEffect::EntersWithCounters { kind, count, tapped_if, .. } => format!(
             "{subject} enters with additional {} counters: {}{}",
             kind.name(),
@@ -6328,6 +6350,7 @@ mod tests {
             players: None,
             abilities_only,
             spells: false,
+            first_this_turn: false,
         };
         let ward = [Effect::CounterUnlessPays {
             what: ObjectSelector::Triggering,

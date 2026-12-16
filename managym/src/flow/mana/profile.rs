@@ -458,7 +458,7 @@ impl BoardArithmeticProfile {
                 {
                     reads.predicate(predicate);
                 }
-                if let DamageTransform::Add(value) = transform {
+                if let DamageTransform::Add(value) | DamageTransform::AtLeast(value) = transform {
                     reads.value(value);
                 }
                 self.reads_keywords |= reads.reads_keywords();

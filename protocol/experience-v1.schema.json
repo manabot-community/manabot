@@ -1466,6 +1466,10 @@
             "type": "string"
           }
         },
+        "opponent_targeted_this_turn": {
+          "description": "A spell or ability its controller's opponent controlled targeted it this turn (CR 115.1).",
+          "type": "boolean"
+        },
         "phased_out": {
           "description": "Phased out (CR 110.5, 702.26).",
           "type": "boolean"
@@ -1525,6 +1529,10 @@
         },
         "tapped_this_turn": {
           "description": "It became tapped this turn.",
+          "type": "boolean"
+        },
+        "targeted_this_turn": {
+          "description": "A spell or ability its controller controlled targeted it this turn (CR 115.1).",
           "type": "boolean"
         },
         "temp_subtypes": {
@@ -1660,6 +1668,31 @@
           "additionalProperties": {
             "type": "integer",
             "format": "int32"
+          }
+        },
+        "damage_dealt_this_turn": {
+          "description": "Damage this player's sources dealt this turn, summed by whether it was\ncombat damage and the source's color bits when it dealt it\n(`(combat, colors, amount)`, CR 120.2, 608.2h). Present only while a\ncard in the game reads it.",
+          "type": "array",
+          "items": {
+            "type": "array",
+            "maxItems": 3,
+            "minItems": 3,
+            "prefixItems": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "integer",
+                "format": "uint8",
+                "maximum": 255,
+                "minimum": 0
+              },
+              {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0
+              }
+            ]
           }
         },
         "effects": {

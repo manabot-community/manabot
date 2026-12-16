@@ -245,6 +245,8 @@ object_history_bits! {
     SOURCE_DAMAGE = 15,
     DRAWN = 16,
     MANA_SOURCES = 17,
+    DAMAGE_DEALT_LOG = 18,
+    TARGETED_THIS_TURN = 19,
 }
 
 impl HistoryReads {
@@ -490,6 +492,10 @@ impl<F: FnMut(&str, &str)> Visitor for Reader<F> {
                     first_this_turn: true,
                     ..
                 } => HistoryReads::COUNTERS_PUT,
+                TriggerCondition::BecomesTargeted {
+                    first_this_turn: true,
+                    ..
+                } => HistoryReads::TARGETED_THIS_TURN,
                 TriggerCondition::Attacks {
                     nth: Some(_),
                     attackers,
@@ -515,6 +521,7 @@ impl<F: FnMut(&str, &str)> Visitor for Reader<F> {
                 EffectValue::PermanentsEnteredThisTurn { .. } => HistoryReads::ENTERED_PERMANENTS,
                 EffectValue::TurnHistory { count, turn, .. } => Player::count_reads(*count, *turn),
                 EffectValue::AttackedThisTurn(_) => HistoryReads::ATTACKS,
+                EffectValue::DamageDealtThisTurn { .. } => HistoryReads::DAMAGE_DEALT_LOG,
                 _ => return,
             }
         } else if let Some(condition) = node.downcast_ref::<Condition>() {
@@ -671,6 +678,10 @@ mod tests {
             (HistoryReads::DAMAGE_DEALT, "msh.red_guardian_super_soldier"),
             (HistoryReads::COUNTERS_PUT, "msh.kid_loki"),
             (HistoryReads::COUNTERS_PUT, "tdm.stalwart_successor"),
+            (
+                HistoryReads::TARGETED_THIS_TURN,
+                "blb.emberheart_challenger",
+            ),
             (HistoryReads::SOURCE_DAMAGE, "tdm.karakyk_guardian"),
             (HistoryReads::DRAWN, "leg.sylvan_library"),
             (HistoryReads::ATTACKS, "khm.varragoth_bloodsky_sire"),

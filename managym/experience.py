@@ -554,6 +554,16 @@ class LegacyPermanentView(ProtocolModel):
         exclude_if=lambda value: not value,
         description="Counter kinds its controller's opponent put on it this turn (CR 122.6).",
     )
+    targeted_this_turn: bool = Field(
+        default=False,
+        exclude_if=lambda value: not value,
+        description="A spell or ability its controller controlled targeted it this turn (CR 115.1).",
+    )
+    opponent_targeted_this_turn: bool = Field(
+        default=False,
+        exclude_if=lambda value: not value,
+        description="A spell or ability its controller's opponent controlled targeted it this turn (CR 115.1).",
+    )
     attached_to: UInt32 | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
@@ -694,6 +704,9 @@ class LegacyPlayerView(ProtocolModel):
         default_factory=list, exclude_if=lambda value: not value
     )
     combat_damage_sources: list[tuple[UInt32 | None, bool]] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
+    damage_dealt_this_turn: list[tuple[bool, UInt32, UInt32]] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )
     hand_only_until: UInt32 | None = Field(

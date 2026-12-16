@@ -221,6 +221,9 @@ export interface PermanentState {
   /** Counter kinds its controller put on it this turn (CR 122.6). */
   counters_put_this_turn?: string[];
   opponent_counters_put_this_turn?: string[];
+  /** A spell or ability its controller controlled targeted it this turn (CR 115.1). */
+  targeted_this_turn?: boolean;
+  opponent_targeted_this_turn?: boolean;
   has_dealt_damage?: boolean;
   has_dealt_damage_this_turn?: boolean;
   tapped_this_turn?: boolean;
@@ -345,6 +348,8 @@ export interface PlayerState {
   spent_graveyard_types?: [number, string][];
   /** Each source that dealt this player combat damage this turn, as it was then: registry key (null face down) and legendary. */
   combat_damage_sources?: [number | null, boolean][];
+  /** Damage this player's sources dealt this turn: combat, source color bits, amount. */
+  damage_dealt_this_turn?: [boolean, number, number][];
   hand_only_until?: number;
   hexproof?: boolean;
   no_maximum_hand_size?: boolean;

@@ -134,6 +134,12 @@ pub struct PlayerData {
     /// whether it was legendary (CR 510.2, 608.2h).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub combat_damage_sources: Vec<(Option<i32>, bool)>,
+    /// Damage this player's sources dealt this turn, summed by whether it was
+    /// combat damage and the source's color bits when it dealt it
+    /// (`(combat, colors, amount)`, CR 120.2, 608.2h). Present only while a
+    /// card in the game reads it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub damage_dealt_this_turn: Vec<(bool, u8, u32)>,
     /// No maximum hand size for the rest of the game (Spirit Water Revival).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub no_maximum_hand_size: bool,
@@ -2022,6 +2028,11 @@ impl Observation {
                     (definition, facts.is_legendary)
                 })
                 .collect(),
+            damage_dealt_this_turn: if game.state.turn.damage_dealt_this_turn.is_empty() {
+                Vec::new()
+            } else {
+                game.state.turn.damage_totals(player).collect()
+            },
             hand_only_until: game
                 .hand_only_until(player)
                 .map(|until| game.state.players[until.0].id.0 as i32),
@@ -2459,6 +2470,9 @@ impl Observation {
             },
             counters_put_this_turn,
             opponent_counters_put_this_turn,
+            targeted_this_turn: turn.targeted_by(permanent.object, permanent.controller),
+            opponent_targeted_this_turn: turn
+                .targeted_by(permanent.object, PlayerId(1 - permanent.controller.0)),
             // An enchanted player is named by its player id, which shares
             // the object reference space (CR 303.4, 702.5d).
             attached_to: permanent

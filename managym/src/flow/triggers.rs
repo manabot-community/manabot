@@ -4464,15 +4464,23 @@ impl Game {
                     by,
                     spell,
                     abilities_only,
+                    first_this_turn,
                     ..
                 },
                 GameEvent::PermanentTargeted {
                     permanent,
                     by: targeting,
                     by_controller,
+                    prior_targeters,
                 },
             ) => {
+                let first = if by.is_any() {
+                    *prior_targeters == 0
+                } else {
+                    prior_targeters & (1 << by_controller.0) == 0
+                };
                 by.includes(source_controller, *by_controller)
+                    && (!first_this_turn || first)
                     && self.targeting_object_matches(
                         targeting,
                         *abilities_only,

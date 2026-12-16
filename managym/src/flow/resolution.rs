@@ -122,7 +122,7 @@ impl EffectFrame {
 #[derive(Clone, Copy)]
 pub(crate) struct TargetingSource {
     pub(super) controller: PlayerId,
-    colors: u8,
+    pub(super) colors: u8,
     types: u16,
     subtypes: SubtypeSet,
     /// The source is an ability, not a spell (CR 115.9, 113.3).
@@ -309,6 +309,7 @@ pub(super) struct GameValueEnv<'a> {
     asker: Asker<'a>,
     affected_printing: Option<&'a PrintedCharacteristics>,
     affected_object: Option<ObjectId>,
+    affected_player: Option<PlayerId>,
     cast_spell: Option<&'a PrintedCharacteristics>,
 }
 
@@ -329,6 +330,7 @@ impl<'a> GameValueEnv<'a> {
             asker: Asker::if_present(source),
             affected_printing: None,
             affected_object: None,
+            affected_player: None,
             cast_spell: None,
         }
     }
@@ -344,6 +346,7 @@ impl<'a> GameValueEnv<'a> {
             asker: Asker::Frame(frame),
             affected_printing: None,
             affected_object: None,
+            affected_player: None,
             cast_spell: None,
         }
     }
@@ -506,6 +509,9 @@ impl<'a> GameValueEnv<'a> {
                             .and_then(|id| game.live_permanent(id).chosen_opponent());
                         [PlayerId(0), PlayerId(1)].map(|seat| chosen == Some(seat))
                     }
+                    Some(BoundController::AffectedPlayer) => {
+                        [PlayerId(0), PlayerId(1)].map(|seat| self.affected_player == Some(seat))
+                    }
                     Some(BoundController::DamagedBySourceInCombat) => {
                         let mut seats = [false; 2];
                         if let Some(source) = frame?.source() {
@@ -658,17 +664,17 @@ impl<'a> GameValueEnv<'a> {
 
 impl ValueEnv for GameValueEnv<'_> {
     fn bindings(&self) -> ValueNeeds {
+        let affected = self.affected_object.is_some() || self.affected_player.is_some();
         if self.frame.is_some() {
-            return if self.affected_object.is_some() {
-                ValueNeeds::RESOLUTION.union(ValueNeeds::AFFECTED)
-            } else {
-                ValueNeeds::RESOLUTION
+            return ValueNeeds {
+                affected,
+                ..ValueNeeds::RESOLUTION
             };
         }
         ValueNeeds {
             source: self.source.is_some(),
             triggering: self.triggering.is_some(),
-            affected: self.affected_printing.is_some() || self.affected_object.is_some(),
+            affected: self.affected_printing.is_some() || affected,
             cast_spell: self.cast_spell.is_some(),
             frame: false,
         }
@@ -5155,10 +5161,11 @@ impl Game {
                     cant_be_prevented: *cant_be_prevented,
                 };
                 let binding = EventBinding::Damage { result: None };
-                let eval_amount = |slot, affected_object| {
+                let eval_amount = |slot, affected_object, affected_player| {
                     let env = GameValueEnv {
                         slot,
                         affected_object,
+                        affected_player,
                         ..GameValueEnv::resolving(self, frame)
                     };
                     evaluate_value(&env, amount)
@@ -5174,17 +5181,32 @@ impl Game {
                             events.push(damage(
                                 source,
                                 affected,
-                                eval_amount(Some(slot), affected_object),
+                                eval_amount(Some(slot), affected_object, None),
                             ));
                         }
                     } else {
                         let recipients =
                             recipients.get_or_insert_with(|| self.resolve_affected(what, frame));
-                        if !recipients.is_empty() {
-                            let amount = eval_amount(None, affected_object);
-                            for &affected in recipients.iter() {
-                                events.push(damage(source, affected, amount));
-                            }
+                        // CR 608.2c: only a player-relative amount varies within the batch.
+                        if recipients.len() > 1 && !amount.needs().affected {
+                            let shared = eval_amount(None, affected_object, None);
+                            events.extend(
+                                recipients
+                                    .iter()
+                                    .map(|&target| damage(source, target, shared)),
+                            );
+                            return;
+                        }
+                        for &target in recipients.iter() {
+                            let player = match target {
+                                Affected::Player(player) => Some(player),
+                                _ => None,
+                            };
+                            events.push(damage(
+                                source,
+                                target,
+                                eval_amount(None, affected_object, player),
+                            ));
                         }
                     }
                 };

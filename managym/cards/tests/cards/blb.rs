@@ -2288,3 +2288,598 @@ fn scavengers_talent_mill_resolves_before_the_ability_that_sacrificed() {
     settle(&mut s);
     assert_eq!(s.life(0), life + 3);
 }
+
+mod emberheart_challenger {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, pin_top, Scenario},
+        inspect::{observed, permanent, top_spell, zone_of},
+        play::{cast, cast_card, pass_until, resolve_top, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::{
+            game_object::{ObjectId, PermanentId, PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    const NAME: &str = "Emberheart Challenger";
+
+    fn setup() -> (Scenario, PermanentId, Vec<ObjectId>) {
+        let mut s = five_color_setup(&[
+            NAME,
+            "Giant Growth",
+            "Ephemerate",
+            "Redirect",
+            "Gray Ogre",
+            "Craw Wurm",
+        ]);
+        let challenger = s.force_permanent_on_battlefield(0, NAME);
+        let top = pin_top(&mut s, &["Craw Wurm", "Gray Ogre", "Craw Wurm"]);
+        (s, challenger, top)
+    }
+
+    fn pump(s: &mut Scenario, target: PermanentId) {
+        cast(s, "Giant Growth");
+        assert!(s.choose_target(Target::Permanent(target)));
+        settle(s);
+    }
+
+    fn exiled(s: &Scenario, card: ObjectId) -> bool {
+        zone_of(s, card) == Some(ZoneType::Exile)
+    }
+
+    /// Give `player` priority with the stack nonempty, then have them cast
+    /// `name` at `target` in response.
+    fn respond_at(s: &mut Scenario, player: usize, name: &str, target: PermanentId) {
+        s.advance_until(
+            |s| {
+                s.action_space().kind == ActionSpaceKind::Priority
+                    && s.action_space().player == Some(PlayerId(player))
+            },
+            "no priority".into(),
+        );
+        let card = force_new_card_in_hand(s, player, name);
+        cast_card(s, card);
+        assert!(s.choose_target(Target::Permanent(target)));
+    }
+
+    /// XMage ValiantTest: only the first spell or ability its controller
+    /// targets it with each turn triggers it (CR 603.2).
+    #[test]
+    fn first_own_targeting_triggers_and_the_second_does_not() {
+        let (mut s, challenger, top) = setup();
+        pump(&mut s, challenger);
+        assert!(exiled(&s, top[0]), "first targeting exiles the top card");
+        pump(&mut s, challenger);
+        assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Library));
+        assert_eq!(
+            observed(&s, challenger).power,
+            2 + 2 * (3 + 1),
+            "prowess still triggers twice"
+        );
+    }
+
+    /// The count resets each turn.
+    #[test]
+    fn it_triggers_again_on_a_later_turn() {
+        let (mut s, challenger, top) = setup();
+        pump(&mut s, challenger);
+        assert!(exiled(&s, top[0]));
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        s.set_player_mana_pool(0, "1G");
+        pump(&mut s, challenger);
+        // The draw step took the next card; Valiant exiled the one below it.
+        assert!(exiled(&s, top[2]));
+    }
+
+    /// Ruling: Valiant triggers and resolves before the spell that caused it.
+    #[test]
+    fn valiant_resolves_before_the_spell_that_targeted() {
+        let (mut s, challenger, top) = setup();
+        cast(&mut s, "Giant Growth");
+        assert!(s.choose_target(Target::Permanent(challenger)));
+        pass_until(&mut s, ActionSpaceKind::Priority);
+        assert_eq!(
+            s.game().state.stack_objects.len(),
+            3,
+            "spell, Valiant and prowess"
+        );
+        assert!(!exiled(&s, top[0]));
+        resolve_top(&mut s);
+        resolve_top(&mut s);
+        assert!(exiled(&s, top[0]));
+        assert_eq!(top_spell(&s).controller, PlayerId(0), "Giant Growth waits");
+        assert_eq!(s.game().characteristics(challenger).pt(), (3, 3));
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(challenger).pt(), (6, 6));
+    }
+
+    /// Act of Treason targets before control changes. Insurrection lets
+    /// both controllers trigger Valiant in the same turn.
+    #[test]
+    fn the_new_controllers_earlier_targeting_counts() {
+        for (theft, targets) in [("Act of Treason", true), ("Insurrection", false)] {
+            let mut s = five_color_setup(&[NAME, "Giant Growth", theft, "Craw Wurm"]);
+            let challenger = s.force_permanent_on_battlefield(1, NAME);
+            let top = pin_top(&mut s, &["Craw Wurm"])[0];
+            cast(&mut s, theft);
+            if targets {
+                assert!(s.choose_target(Target::Permanent(challenger)));
+            }
+            crate::support::play::pay_rest(&mut s);
+            respond_at(&mut s, 1, "Giant Growth", challenger);
+            settle(&mut s);
+            s.assert_zone_size(1, ZoneType::Exile, 1);
+            assert_eq!(permanent(&s, challenger).controller, PlayerId(0));
+            assert!(!exiled(&s, top));
+            pump(&mut s, challenger);
+            assert_eq!(exiled(&s, top), !targets, "{theft}");
+        }
+    }
+
+    /// XMage ValiantTest: targeting while the Challenger has lost its
+    /// abilities is still remembered, so no later targeting triggers it
+    /// (CR 603.2 reads the turn's event history).
+    #[test]
+    fn targeting_while_stripped_of_abilities_still_counts() {
+        let mut s = five_color_setup(&[
+            NAME,
+            "Giant Growth",
+            "Witness Protection",
+            "Disenchant",
+            "Gray Ogre",
+            "Craw Wurm",
+        ]);
+        let challenger = s.force_permanent_on_battlefield(0, NAME);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let top = pin_top(&mut s, &["Craw Wurm", "Gray Ogre", "Craw Wurm"]);
+        s.advance_to_active_step(1, StepKind::Main);
+        let aura = force_new_card_in_hand(&mut s, 1, "Witness Protection");
+        s.set_player_mana_pool(1, "U");
+        cast_card(&mut s, aura);
+        assert!(s.choose_target(Target::Permanent(challenger)));
+        settle(&mut s);
+        assert_eq!(
+            s.game().characteristics(challenger).name,
+            "Legitimate Businessperson"
+        );
+        // Seat 1 casts a spell so seat 0 may respond at instant speed.
+        let respond = |s: &mut Scenario, spell: &str, target: PermanentId| {
+            s.set_player_mana_pool(1, "1G");
+            let card = force_new_card_in_hand(s, 1, "Giant Growth");
+            cast_card(s, card);
+            assert!(s.choose_target(Target::Permanent(ogre)));
+            s.set_player_mana_pool(0, "1W1G");
+            respond_at(s, 0, spell, target);
+            settle(s);
+        };
+        respond(&mut s, "Giant Growth", challenger);
+        assert!(!exiled(&s, top[0]), "no abilities, no Valiant");
+        let witness = s.battlefield_permanents_named(1, "Witness Protection")[0];
+        respond(&mut s, "Disenchant", witness);
+        assert_eq!(s.game().characteristics(challenger).name, NAME);
+        respond(&mut s, "Giant Growth", challenger);
+        assert!(!exiled(&s, top[0]), "already targeted this turn");
+    }
+
+    /// XMage ValiantTest: an opponent's activated ability targeting it neither
+    /// triggers nor uses up the first time for its controller.
+    #[test]
+    fn an_opponents_activated_ability_does_not_count() {
+        use crate::support::{game::set_counters, play::activate};
+        use managym::state::permanent::CounterKind;
+        let mut s = five_color_setup(&[NAME, "Giant Growth", "Walking Ballista", "Craw Wurm"]);
+        let challenger = s.force_permanent_on_battlefield(0, NAME);
+        let ballista = s.force_permanent_on_battlefield(1, "Walking Ballista");
+        set_counters(&mut s, ballista, CounterKind::PlusOnePlusOne, 2);
+        let top = pin_top(&mut s, &["Craw Wurm"])[0];
+        s.pass_priority();
+        activate(&mut s, ballista, 1);
+        assert!(s.choose_target(Target::Permanent(challenger)));
+        settle(&mut s);
+        assert!(!exiled(&s, top));
+        pump(&mut s, challenger);
+        assert!(exiled(&s, top), "the controller's own spell triggered");
+    }
+
+    /// Ruling: a spell retargeted at the creature is a new targeting.
+    #[test]
+    fn a_retargeted_spell_triggers_valiant() {
+        let (mut s, challenger, top) = setup();
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let growth = cast(&mut s, "Giant Growth");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        cast(&mut s, "Redirect");
+        assert!(s.choose_target(Target::StackSpell(growth)));
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(challenger)));
+        settle(&mut s);
+        assert!(exiled(&s, top[0]));
+    }
+
+    /// Rulings `87b1c5f8a9bb`: a copy of a spell you control, given the
+    /// Challenger as its new target, triggers Valiant when it has not been
+    /// targeted yet this turn.
+    #[test]
+    fn a_copy_given_it_as_a_new_target_triggers_valiant() {
+        let mut s = five_color_setup(&[
+            NAME,
+            "Leyline of Resonance",
+            "Giant Growth",
+            "Gray Ogre",
+            "Craw Wurm",
+        ]);
+        let challenger = s.force_permanent_on_battlefield(0, NAME);
+        s.force_permanent_on_battlefield(0, "Leyline of Resonance");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let top = pin_top(&mut s, &["Craw Wurm", "Gray Ogre"]);
+        cast(&mut s, "Giant Growth");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(challenger)));
+        settle(&mut s);
+        assert!(exiled(&s, top[0]), "the copy's new target triggers Valiant");
+    }
+
+    /// XMage ValiantTest, CR 400.7: a blinked Challenger is a new object, so
+    /// targeting it again triggers Valiant again within the same turn.
+    #[test]
+    fn a_blinked_challenger_triggers_again() {
+        let (mut s, challenger, top) = setup();
+        pump(&mut s, challenger);
+        assert!(exiled(&s, top[0]));
+        cast(&mut s, "Ephemerate");
+        assert!(s.choose_target(Target::Permanent(challenger)));
+        settle(&mut s);
+        assert!(!exiled(&s, top[1]), "a second targeting of one object");
+        let blinked = s.battlefield_permanents_named(0, NAME)[0];
+        assert_ne!(blinked, challenger, "a new permanent");
+        pump(&mut s, blinked);
+        assert!(exiled(&s, top[1]), "the new object triggers again");
+    }
+
+    /// Targeting history is visible to the model: by its controller, by an
+    /// opponent (CR 115.1).
+    #[test]
+    fn targeting_history_is_observed_per_seat() {
+        let (mut s, challenger, top) = setup();
+        let seen = |s: &Scenario| {
+            let p = observed(s, challenger);
+            (p.targeted_this_turn, p.opponent_targeted_this_turn)
+        };
+        assert_eq!(seen(&s), (false, false));
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast(&mut s, "Giant Growth");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        respond_at(&mut s, 1, "Giant Growth", challenger);
+        assert_eq!(seen(&s), (false, true));
+        settle(&mut s);
+        assert!(
+            !exiled(&s, top[0]),
+            "an opponent's spell does not trigger Valiant"
+        );
+        pump(&mut s, challenger);
+        assert_eq!(seen(&s), (true, true));
+        assert!(
+            exiled(&s, top[0]),
+            "the controller's first targeting still triggers"
+        );
+    }
+}
+
+mod sunspine_lynx {
+    use crate::support::{
+        game::{five_color_setup, protection, until_end_of_turn},
+        play::{cast, resolve_top, settle},
+    };
+    use managym::state::{card::SourceQuality, mana::Color};
+
+    const NAME: &str = "Sunspine Lynx";
+
+    /// CR 608.2c: each player's damage counts only the nonbasic lands that
+    /// player controls, and both amounts are read before either is dealt.
+    #[test]
+    fn deals_each_player_damage_equal_to_their_own_nonbasic_lands() {
+        let mut s = five_color_setup(&[NAME, "Evolving Wilds"]);
+        s.force_permanent_on_battlefield(0, "Evolving Wilds");
+        s.force_permanent_on_battlefield(1, "Evolving Wilds");
+        s.force_permanent_on_battlefield(1, "Evolving Wilds");
+        let (mine, theirs) = (s.life(0), s.life(1));
+        cast(&mut s, NAME);
+        settle(&mut s);
+        assert_eq!(s.life(0), mine - 1, "one nonbasic land");
+        assert_eq!(s.life(1), theirs - 2, "two nonbasic lands");
+    }
+
+    /// Players can't gain life while the Lynx is on the battlefield; a spell
+    /// that also does something else still does it.
+    #[test]
+    fn stops_life_gain_but_not_the_rest_of_the_spell() {
+        for lynx in [false, true] {
+            let mut s = five_color_setup(&[NAME, "Moment of Craving", "Gray Ogre"]);
+            if lynx {
+                s.force_permanent_on_battlefield(1, NAME);
+            }
+            let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            let card = s.game().permanent_object(ogre).unwrap();
+            let mine = s.life(0);
+            s.set_player_mana_pool(0, "1B");
+            cast(&mut s, "Moment of Craving");
+            assert!(s.choose_target(managym::state::game_object::Target::Permanent(ogre)));
+            resolve_top(&mut s);
+            assert_eq!(
+                s.life(0),
+                if lynx { mine } else { mine + 2 },
+                "lynx: {lynx}"
+            );
+            assert!(
+                s.game().lookup_current_permanent(card).is_err(),
+                "the Ogre still dies"
+            );
+        }
+    }
+
+    /// Rulings `8a1510f24e75`: Providence sets life to 26; under the Lynx a
+    /// total below 26 cannot rise, while one above 26 still falls.
+    #[test]
+    fn setting_life_higher_is_stopped_but_setting_it_lower_is_not() {
+        use managym::state::game_object::PlayerId;
+        for (start, end) in [(20, 20), (28, 26)] {
+            let mut s = five_color_setup(&[NAME, "Providence"]);
+            s.force_permanent_on_battlefield(1, NAME);
+            s.game_mut().scenario_set_life(PlayerId(0), start);
+            cast(&mut s, "Providence");
+            crate::support::play::spend_colorless(&mut s);
+            settle(&mut s);
+            assert_eq!(s.life(0), end, "from {start}");
+        }
+    }
+
+    /// Rulings `1578dd9f4d27`: the Lynx stops only prevention; Ancient
+    /// Adamantoise's redirection of damage still applies.
+    #[test]
+    fn damage_redirection_is_not_prevention() {
+        use managym::state::game_object::{PlayerId, Target};
+        let mut s = five_color_setup(&[NAME, "Ancient Adamantoise", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(1, NAME);
+        let turtle = s.force_permanent_on_battlefield(0, "Ancient Adamantoise");
+        s.set_player_mana_pool(0, "2R");
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        resolve_top(&mut s);
+        s.assert_life(0, 20);
+        assert_eq!(crate::support::inspect::permanent(&s, turtle).damage, 3);
+    }
+
+    #[test]
+    fn basic_lands_deal_nothing() {
+        let mut s = five_color_setup(&[NAME]);
+        let (mine, theirs) = (s.life(0), s.life(1));
+        cast(&mut s, NAME);
+        settle(&mut s);
+        assert_eq!((s.life(0), s.life(1)), (mine, theirs));
+    }
+
+    /// "Damage can't be prevented" stops protection's prevention (CR 615.12)
+    /// while the Lynx is on the battlefield.
+    #[test]
+    fn stops_protection_from_preventing_damage() {
+        for lynx in [false, true] {
+            let mut s = five_color_setup(&[NAME, "Pyroclasm", "Gray Ogre"]);
+            if lynx {
+                s.force_permanent_on_battlefield(1, NAME);
+            }
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            let card = s.game().permanent_object(ogre).unwrap();
+            until_end_of_turn(&mut s, ogre, protection(SourceQuality::Color(Color::Red)));
+            s.set_player_mana_pool(0, "2R");
+            cast(&mut s, "Pyroclasm");
+            resolve_top(&mut s);
+            let alive = s.game().lookup_current_permanent(card).is_ok();
+            assert_eq!(alive, !lynx, "lynx on battlefield: {lynx}");
+        }
+    }
+}
+
+const CLAW: &str = "Hired Claw";
+
+fn claw_attack(names: &[&str]) -> (Scenario, Vec<managym::state::game_object::PermanentId>) {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{attack_with_group, settle},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(names);
+    let attackers: Vec<_> = names
+        .iter()
+        .map(|name| {
+            let id = s.force_permanent_on_battlefield(0, name);
+            clear_summoning_sickness(&mut s, id);
+            id
+        })
+        .collect();
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &attackers);
+    settle(&mut s);
+    (s, attackers)
+}
+
+/// Attacking with two Lizards is one trigger: the opponent takes 1, not 2.
+#[test]
+fn hired_claw_triggers_once_for_a_group_of_lizards() {
+    let (s, _) = claw_attack(&[CLAW, "Gastal Thrillseeker"]);
+    s.assert_life(1, 19);
+}
+
+/// Ruling `ad8579d81ddf`: the pump needs the opponent to have lost life this
+/// turn, even if they gained more back, and only once each turn.
+#[test]
+fn hired_claw_pumps_once_after_the_opponent_lost_life_even_if_they_gain_it_back() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::counters,
+        play::{activate, offers_ability},
+    };
+    let mut s = five_color_setup(&[CLAW]);
+    let claw = s.force_permanent_on_battlefield(0, CLAW);
+    clear_summoning_sickness(&mut s, claw);
+    s.set_player_mana_pool(0, "1R");
+    assert!(!offers_ability(&mut s, claw, 0), "no life lost yet");
+    let (mut s, attackers) = claw_attack(&[CLAW]);
+    let claw = attackers[0];
+    s.game_mut().state.players[1].life += 5;
+    s.set_player_mana_pool(0, "1R");
+    assert!(offers_ability(&mut s, claw, 0), "life was lost this turn");
+    activate(&mut s, claw, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(counters(&s, claw), 1);
+    s.set_player_mana_pool(0, "1R");
+    assert!(!offers_ability(&mut s, claw, 0), "once each turn");
+}
+
+const MOUSE: &str = "Manifold Mouse";
+
+/// Offspring makes a 1/1 copy; at the beginning of combat each Mouse's
+/// trigger targets a Mouse first and chooses the keyword on resolution.
+#[test]
+fn manifold_mouse_grants_double_strike_or_trample_chosen_on_resolution() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{choose, pass_until},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind, flow::turn::StepKind, state::card::Keyword,
+        state::player::ManaPayment,
+    };
+    let mut s = five_color_unfunded_setup(&[MOUSE]);
+    let card = force_new_card_in_hand(&mut s, 0, MOUSE);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "3R");
+    cast_card(&mut s, card);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    let mice = s.battlefield_permanents_named(0, MOUSE);
+    assert_eq!(mice.len(), 2);
+    s.advance_to_step(StepKind::BeginningOfCombat);
+    for &mouse in &mice {
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(mouse)));
+    }
+    for mode in [0, 1] {
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, mode);
+    }
+    settle(&mut s);
+    assert!(s
+        .game()
+        .characteristics(mice[1])
+        .keywords
+        .has(Keyword::DoubleStrike));
+    assert!(s
+        .game()
+        .characteristics(mice[0])
+        .keywords
+        .has(Keyword::Trample));
+}
+
+/// Rockface Village's restricted {R} pays for creature spells only; it can
+/// pay neither a noncreature spell nor an activation (including its own).
+#[test]
+fn rockface_village_red_mana_is_creature_spells_only() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::castable,
+    };
+    let mut s = five_color_unfunded_setup(&[CLAW, "Lightning Bolt", "Rockface Village"]);
+    s.force_permanent_on_battlefield(0, "Rockface Village");
+    let claw = force_new_card_in_hand(&mut s, 0, CLAW);
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    assert!(castable(&mut s, claw), "restricted R casts a creature");
+    assert!(!castable(&mut s, bolt), "but not an instant");
+}
+
+/// The restricted {R} cannot pay an activated ability's {R}: a second
+/// Village's pump is not offered on Villages alone, but is with a Mountain.
+#[test]
+fn rockface_village_red_mana_cannot_pay_an_activation() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        play::offers_ability,
+    };
+    for mountain in [false, true] {
+        let mut s = five_color_unfunded_setup(&[CLAW, "Rockface Village", "Mountain"]);
+        let village = s.force_permanent_on_battlefield(0, "Rockface Village");
+        s.force_permanent_on_battlefield(0, "Rockface Village");
+        let claw = s.force_permanent_on_battlefield(0, CLAW);
+        clear_summoning_sickness(&mut s, claw);
+        if mountain {
+            s.force_permanent_on_battlefield(0, "Mountain");
+        }
+        assert_eq!(
+            offers_ability(&mut s, village, 1),
+            mountain,
+            "mountain: {mountain}"
+        );
+    }
+}
+
+/// The sorcery-speed ability pumps only the four named creature types.
+#[test]
+fn rockface_village_pumps_lizards_mice_otters_and_raccoons_at_sorcery_speed() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        inspect::offered_targets,
+        play::{activate, spend_colorless},
+    };
+    use managym::state::card::Keyword;
+    let mut s = five_color_unfunded_setup(&[CLAW, "Gray Ogre", "Rockface Village", "Mountain"]);
+    let village = s.force_permanent_on_battlefield(0, "Rockface Village");
+    s.force_permanent_on_battlefield(0, "Mountain");
+    let claw = s.force_permanent_on_battlefield(0, CLAW);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, claw);
+    activate(&mut s, village, 1);
+    spend_colorless(&mut s);
+    let offered = offered_targets(&s);
+    assert!(offered.contains(&Target::Permanent(claw)));
+    assert!(!offered.contains(&Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(claw)));
+    settle(&mut s);
+    let c = s.game().characteristics(claw);
+    assert_eq!((c.power, c.toughness), (2, 2));
+    assert!(c.keywords.has(Keyword::Haste));
+}
+
+/// Eddymurk Crab costs {1} less per instant or sorcery in your graveyard, enters
+/// tapped off your turn, and taps up to two creatures.
+#[test]
+fn eddymurk_crab_discounts_enters_tapped_off_turn_and_taps_creatures() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::tapped,
+        play::{castable_with_pool, settle},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_unfunded_setup(&["Eddymurk Crab", "Lightning Bolt", "Gray Ogre"]);
+    let crab = force_new_card_in_hand(&mut s, 0, "Eddymurk Crab");
+    assert!(!castable_with_pool(&mut s, "4UU", crab));
+    plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    assert!(castable_with_pool(&mut s, "4UU", crab));
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.pass_priority();
+    s.set_player_mana_pool(0, "4UU");
+    cast_card(&mut s, crab);
+    crate::support::play::pay_rest(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    settle(&mut s);
+    let crab = s.battlefield_permanents_named(0, "Eddymurk Crab")[0];
+    assert!(tapped(&s, crab), "enters tapped on the opponent's turn");
+    assert!(tapped(&s, theirs));
+}

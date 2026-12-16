@@ -553,6 +553,12 @@ pub struct LegacyPermanentView {
     /// Counter kinds its controller's opponent put on it this turn (CR 122.6).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub opponent_counters_put_this_turn: Vec<String>,
+    /// A spell or ability its controller controlled targeted it this turn (CR 115.1).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub targeted_this_turn: bool,
+    /// A spell or ability its controller's opponent controlled targeted it this turn (CR 115.1).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub opponent_targeted_this_turn: bool,
     /// The permanent or player this Aura or Equipment is attached to (CR 303.4).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attached_to: Option<u32>,
@@ -697,6 +703,12 @@ pub struct LegacyPlayerView {
     /// then: its shown definition's registry key and whether it was legendary.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub combat_damage_sources: Vec<(Option<u32>, bool)>,
+    /// Damage this player's sources dealt this turn, summed by whether it was
+    /// combat damage and the source's color bits when it dealt it
+    /// (`(combat, colors, amount)`, CR 120.2, 608.2h). Present only while a
+    /// card in the game reads it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub damage_dealt_this_turn: Vec<(bool, u8, u32)>,
     /// Player id whose next turn ends this player's hand-only casting.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hand_only_until: Option<u32>,

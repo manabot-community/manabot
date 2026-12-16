@@ -11,7 +11,7 @@
 // ability functions from its owner's hand or graveyard (cycling, "return
 // this card from your graveyard").
 
-use super::history_reads::PlayerHistoryFact;
+use super::history_reads::{HistoryReads, PlayerHistoryFact};
 use crate::state::ability::AbilityKey;
 use crate::state::card::{EntryScope, ManaPaymentAssist, ReplacementEffect};
 use crate::state::stack_object::TargetAnswers;
@@ -4238,17 +4238,30 @@ impl Game {
         by: Target,
         by_controller: PlayerId,
     ) {
+        let track = self
+            .pool_history_reads
+            .reads(HistoryReads::TARGETED_THIS_TURN);
         let mut notified = std::collections::HashSet::new();
         for target in targets {
             if !notified.insert(*target) {
                 continue;
             }
             match *target {
-                Target::Permanent(permanent) => self.emit(GameEvent::PermanentTargeted {
-                    permanent,
-                    by,
-                    by_controller,
-                }),
+                Target::Permanent(permanent) => {
+                    let prior_targeters = if track {
+                        self.permanent_object(permanent).map_or(0, |object| {
+                            self.state.record_targeted(object, by_controller)
+                        })
+                    } else {
+                        0
+                    };
+                    self.emit(GameEvent::PermanentTargeted {
+                        permanent,
+                        by,
+                        by_controller,
+                        prior_targeters,
+                    })
+                }
                 Target::Player(player) => self.emit(GameEvent::PlayerTargeted {
                     player,
                     by,

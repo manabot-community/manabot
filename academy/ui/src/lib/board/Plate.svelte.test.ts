@@ -241,3 +241,23 @@ describe('the command zone', () => {
     expect(render(Plate, { props: props({ ...base, zone_counts: {} }, 'opponent') }).body).not.toContain('Command');
   });
 });
+
+it('shows damage by source color and kind in the plate and its accessible name', () => {
+  const player: PlayerState = {
+    id: 0, player_index: 0, is_active: true, is_agent: true, life: 20,
+    hand: [], library_count: 30, zone_counts: {}, graveyard: [], exile: [], stack: [], battlefield: [],
+    damage_dealt_this_turn: [[false, 1 << 3, 4], [true, 0, 2]],
+  };
+  const props = {
+    player, name: 'You', caption: null, offers: [], live: true, side: 'you' as const,
+    onactivate: () => {}, onzone: () => {},
+  };
+  const { body } = render(Plate, { props });
+  const red = 'Red sources dealt 4 noncombat damage this turn';
+  const colorless = 'Colorless sources dealt 2 combat damage this turn';
+  expect(body).toContain(`>${red}</span>`);
+  expect(body).toContain(`>${colorless}</span>`);
+  expect(body).toContain(`aria-label="You, 20 life, ${red}, ${colorless}"`);
+  expect(render(Plate, { props: { ...props, player: { ...player, damage_dealt_this_turn: [] } } }).body)
+    .not.toContain('sources dealt');
+});

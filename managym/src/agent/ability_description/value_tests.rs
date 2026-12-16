@@ -49,7 +49,7 @@ fn assert_witness(value: &EffectValue, token: &str, text: &str) {
     assert_eq!(describe_value(value), text, "{value:?}");
 }
 
-pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static str); 31] {
+pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static str); 32] {
     use EffectValue::*;
     use ObjectSelector::{Moved, This};
 
@@ -66,6 +66,11 @@ pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static 
             "the number of creatures you attacked with this turn";
         SharedCardTypesWithExiledWithSource => SharedCardTypesWithExiledWithSource,
             "the number of card types it shares with cards exiled with this";
+        DamageDealtThisTurn { .. } => DamageDealtThisTurn {
+            who: crate::state::ability::PlayerSelector::You,
+            kind: crate::state::ability::DamageKind::Noncombat,
+            color: crate::state::mana::Color::Red,
+        }, "the noncombat damage dealt this turn by red sources controlled by you";
         Fixed(..) => Fixed(7), "7";
         TimesKicked => TimesKicked, "the number of times it was kicked";
         X => X, "the announced value of X";

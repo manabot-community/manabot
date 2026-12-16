@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeMap,
     ops::{Bound, RangeBounds},
     sync::Arc,
 };
@@ -543,6 +544,18 @@ pub struct CombatHitSource {
     pub source: crate::state::game_object::PermanentLki,
 }
 
+/// A source's damage as it was dealt (CR 120.2). "Red sources you controlled
+/// dealt 4 or more damage this turn" asks the source's controller and colors
+/// then, not what it has become or where it has gone (CR 608.2h).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct RecordedDamageDealt {
+    pub controller: PlayerId,
+    pub combat: bool,
+    pub amount: u32,
+    /// Bit set over [`Color::bit`] of the source when it dealt the damage.
+    pub colors: u8,
+}
+
 /// One cast this turn: the spell's stack appearance and the printed profile
 /// it was cast as. The profile outlives the appearance: once an Adventure,
 /// Omen or back face leaves the stack, the card shows its front again, but
@@ -676,6 +689,10 @@ pub struct TurnState {
     /// player this turn, in the order dealt.
     #[serde(skip_serializing_if = "EcoVec::is_empty")]
     pub combat_hit_sources: EcoVec<CombatHitSource>,
+    /// Each positive damage event a source dealt this turn, in the order
+    /// dealt (CR 120.2). Written only for matches whose cards read it.
+    #[serde(skip_serializing_if = "EcoVec::is_empty")]
+    pub damage_dealt_this_turn: EcoVec<RecordedDamageDealt>,
     /// Sorted by exact battlefield appearance, incremented only at declaration commit.
     #[serde(
         skip_serializing_if = "EcoVec::is_empty",
@@ -699,6 +716,15 @@ pub struct TurnState {
         serialize_with = "crate::state::game_object::exact::<[_], _>"
     )]
     pub counters_put_this_turn: EcoVec<(ObjectId, PlayerId, crate::state::permanent::CounterKind)>,
+    /// Exact `(permanent_object, targeting controller)` pairs that a spell or
+    /// ability targeted this turn, sorted and deduplicated. A new appearance
+    /// is a new object with no targeting history (CR 400.7). Written only for
+    /// matches whose cards read it (Valiant, CR 603.2).
+    #[serde(
+        skip_serializing_if = "EcoVec::is_empty",
+        serialize_with = "crate::state::game_object::exact::<[_], _>"
+    )]
+    pub targeted_this_turn: EcoVec<(ObjectId, PlayerId)>,
     /// Once-each-turn uses by exact source, ability set and slot. A
     /// `TriggerCondition::OnceEachTurn` is recorded as it fires, an
     /// `Effect::MayOnceEachTurn` option as it is taken, an activated "once
@@ -880,6 +906,19 @@ impl TurnState {
             .map_or(0, |histories| histories[player.0].noncombat_damage_taken)
     }
 
+    /// Total damage by combat status and source colors at the time it was dealt.
+    pub(crate) fn damage_totals(&self, player: PlayerId) -> impl Iterator<Item = (bool, u8, u32)> {
+        let mut totals = BTreeMap::new();
+        for damage in &self.damage_dealt_this_turn {
+            if damage.controller == player {
+                *totals.entry((damage.combat, damage.colors)).or_insert(0) += damage.amount;
+            }
+        }
+        totals
+            .into_iter()
+            .map(|((combat, colors), amount)| (combat, colors, amount))
+    }
+
     pub fn attack_count(&self, object: ObjectId) -> u32 {
         self.attacks_this_turn
             .binary_search_by_key(&object, |entry| entry.0)
@@ -929,6 +968,34 @@ impl TurnState {
             .iter()
             .take_while(move |&&(obj, _, _)| obj == object)
             .map(|&(_, player, kind)| (player, kind))
+    }
+
+    /// Record that `by` targeted `object`; returns the seats that had already
+    /// targeted it this turn, as a bit mask over seats.
+    pub fn record_targeted(&mut self, object: ObjectId, by: PlayerId) -> u8 {
+        let start = self
+            .targeted_this_turn
+            .partition_point(|&(obj, _)| obj < object);
+        let mut prior = 0;
+        let mut index = start;
+        for &(obj, seat) in &self.targeted_this_turn[start..] {
+            if obj != object {
+                break;
+            }
+            prior |= 1 << seat.0;
+            if seat < by {
+                index += 1;
+            }
+        }
+        if prior & (1 << by.0) == 0 {
+            self.targeted_this_turn.insert(index, (object, by));
+        }
+        prior
+    }
+
+    /// Whether `by` targeted `object` this turn.
+    pub fn targeted_by(&self, object: ObjectId, by: PlayerId) -> bool {
+        self.targeted_this_turn.binary_search(&(object, by)).is_ok()
     }
 
     /// Kinds `by` put on `object` this turn, in kind order.
@@ -990,8 +1057,10 @@ impl TurnState {
             attacks_this_turn: EcoVec::new(),
             crewed_this_turn: EcoVec::new(),
             counters_put_this_turn: EcoVec::new(),
+            targeted_this_turn: EcoVec::new(),
             damage_pairs: Default::default(),
             combat_hit_sources: EcoVec::new(),
+            damage_dealt_this_turn: EcoVec::new(),
             history: Default::default(),
             graveyard_arrivals: EcoVec::new(),
             drawn_this_turn: EcoVec::new(),
@@ -1328,9 +1397,11 @@ impl TurnState {
 
         self.damage_pairs.0.clear();
         self.combat_hit_sources.clear();
+        self.damage_dealt_this_turn.clear();
         self.attacks_this_turn.clear();
         self.crewed_this_turn.clear();
         self.counters_put_this_turn.clear();
+        self.targeted_this_turn.clear();
         let history = std::mem::take(&mut self.history);
         self.graveyard_arrivals.clear();
         self.drawn_this_turn.clear();

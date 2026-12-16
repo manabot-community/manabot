@@ -294,6 +294,7 @@ coverage!(PLAYER, PlayerData {
     hand_only_until => EffectNode,
     spent_graveyard_types => Term(TextTerm::SpentGraveyardType),
     combat_damage_sources => Term(TextTerm::CombatDamageSource),
+    damage_dealt_this_turn => Term(TextTerm::DamageDealtThisTurn),
     no_maximum_hand_size => EffectNode,
     enduring_story => Term(TextTerm::EnduringStory),
     speed => Term(TextTerm::Speed),
@@ -359,6 +360,8 @@ coverage!(PERMANENT, PermanentData {
     counters => Program,
     counters_put_this_turn => Term(TextTerm::CounterPutThisTurn),
     opponent_counters_put_this_turn => Term(TextTerm::CounterPutThisTurn),
+    targeted_this_turn => Term(TextTerm::TargetedThisTurn),
+    opponent_targeted_this_turn => Term(TextTerm::TargetedThisTurn),
     attached_to => Edge(EdgeKind::Attached),
     name => Term(TextTerm::EffectiveName),
     creature_types => Term(TextTerm::EffectiveSubtypes),
@@ -551,10 +554,12 @@ fn every_object_history_bit_maps_to_a_input_fact() {
             HistoryReads::FIRST_TAP => vec![TappedThisTurn.word()],
             HistoryReads::DAMAGE_TAKEN => vec![DealtDamageThisTurn.word()],
             HistoryReads::DAMAGE_DEALT => vec![HasDealtDamageThisTurn.word()],
+            HistoryReads::DAMAGE_DEALT_LOG => vec![DamageDealtThisTurn.word()],
             HistoryReads::COUNTERS_PUT | HistoryReads::SOURCE_COUNTERS_PUT => {
                 vec![CounterPutThisTurn.word()]
             }
             HistoryReads::ATTACKS => vec![AttackedThisTurn.word()],
+            HistoryReads::TARGETED_THIS_TURN => vec![TargetedThisTurn.word()],
             HistoryReads::ENTRY | HistoryReads::ENTERED_PERMANENTS => {
                 vec![EnteredThisTurn.word()]
             }

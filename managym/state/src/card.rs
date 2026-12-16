@@ -1147,6 +1147,11 @@ pub enum DamageTransform {
     Double,
     /// "It deals triple that damage instead" (CR 614.1a).
     Triple,
+    /// "If a source would deal less than [value] damage, it deals that much
+    /// instead" (CR 614.1a): replaces only damage that is dealt (CR 120.8)
+    /// and is below the floor, so it does not commute with other damage
+    /// replacements (CR 616.1 rechecks applicability after each).
+    AtLeast(Box<EffectValue>),
     Add(Box<EffectValue>),
     Prevent(u32),
     PreventAll,
@@ -1215,6 +1220,7 @@ impl DamageTransform {
             | Self::PreventNext { .. } => true,
             Self::Double
             | Self::Triple
+            | Self::AtLeast(_)
             | Self::Add(_)
             | Self::RedirectToSource
             | Self::RedirectToAttached

@@ -1438,7 +1438,7 @@ fn build(recipe: &Recipe) -> Env {
     }
     if matches!(
         recipe.state.as_str(),
-        "guildpact-lands" | "chancellor-swarm"
+        "guildpact-lands" | "chancellor-swarm" | "leyline-retarget"
     ) && env.action_space_kind() == Some(ActionSpaceKind::LookAndSelect)
     {
         msh::choose(&mut env, |a| matches!(a, Action::Decline { .. }));
@@ -3136,6 +3136,7 @@ fn run(
             || layer == "policy-viewers"
                 && !private
                 && (recipe.state.as_str(), checkpoint) != ("granted-wish", "outside-game")
+                && !matches!(recipe.state.as_str(), "valiant-history" | "ojer-history")
         {
             continue;
         }
@@ -3175,7 +3176,11 @@ fn run(
         let mut probe = root.fork().unwrap();
         let index = match (recipe.state.as_str(), checkpoint, layer) {
             (
-                "photon-barrage-copies" | "photon-barrage-targets" | "heroic-feast-targets",
+                "photon-barrage-copies"
+                | "photon-barrage-targets"
+                | "heroic-feast-targets"
+                | "leyline-retarget"
+                | "get-out-targets",
                 _,
                 "step:choice",
             ) => actions(&mut probe)

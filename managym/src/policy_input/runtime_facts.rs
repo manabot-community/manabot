@@ -14,11 +14,12 @@ use crate::{
     },
     state::{
         ability::{
-            AbilitySet, AbilitySlot, Aggregate, EffectValue, HistoryTurn, ObjectProperty,
-            ObjectSelector, TurnCount,
+            AbilitySet, AbilitySlot, Aggregate, DamageKind, EffectValue, HistoryTurn,
+            ObjectProperty, ObjectSelector, TurnCount,
         },
         card::{CardDefId, CardType},
         game_object::{ObjectId, PermanentId, PlayerId, PublicId, Target},
+        mana::{Color, Colors},
         permanent::{ActivationLimits, PermanentHistoryFlag},
         stack_object::StackObject,
         zone::ZoneType,
@@ -164,6 +165,22 @@ pub(super) fn player_programs(
             hits.insert(text);
         }
         programs.extend(hits);
+    }
+    if reads.reads(HistoryReads::DAMAGE_DEALT_LOG) {
+        for (combat, bits, amount) in turn.damage_totals(seat) {
+            let colors: Colors = Color::COLORS
+                .into_iter()
+                .filter(|color| bits & color.bit() != 0)
+                .collect();
+            let kind = if combat {
+                DamageKind::Combat
+            } else {
+                DamageKind::Noncombat
+            };
+            let mut text = fact(TextTerm::DamageDealtThisTurn, number(amount as i32));
+            text.extend(program(&(kind, &colors))?);
+            programs.push(text);
+        }
     }
     if turn.extra_turns_begun[seat.0] > 0 {
         programs.push(fact(

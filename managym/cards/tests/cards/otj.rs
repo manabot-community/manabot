@@ -1443,3 +1443,34 @@ fn goldvein_hydra_counts_its_buffed_last_known_power() {
     move_and_settle(&mut s, card, ZoneType::Graveyard);
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 4);
 }
+
+/// The equipped Wurm gets +1/+0 and haste. With only {R} available,
+/// the opponent can cast Lightning Bolt but cannot pay ward {1}.
+#[test]
+fn lavaspur_boots_grant_power_haste_and_ward() {
+    use crate::support::{game::move_from_library, inspect::permanent, play::pay_rest};
+    use managym::{flow::turn::StepKind, state::card::Keyword};
+    for equip in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Lavaspur Boots", "Craw Wurm", "Lightning Bolt"]);
+        let boots = s.force_permanent_on_battlefield(0, "Lavaspur Boots");
+        let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        if equip {
+            s.set_player_mana_pool(0, "R");
+            activate(&mut s, boots, 0);
+            assert!(s.choose_target(Target::Permanent(wurm)));
+            pay_rest(&mut s);
+            settle(&mut s);
+        }
+        let view = s.game().characteristics(wurm);
+        assert_eq!(view.pt(), (6 + i32::from(equip), 4));
+        assert_eq!(view.keywords.has(Keyword::Haste), equip);
+        s.advance_to_active_step(1, StepKind::Main);
+        s.set_player_mana_pool(1, "R");
+        let bolt = move_from_library(&mut s, 1, "Lightning Bolt", ZoneType::Hand);
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Permanent(wurm)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+        assert_eq!(permanent(&s, wurm).damage, if equip { 0 } else { 3 });
+    }
+}

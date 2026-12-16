@@ -238,7 +238,8 @@ unsigned `u32` (`0xFFFF_FFFF`) once at the source so `decision_surface_view`,
 `viewer_view`, and `recorded_viewer_frame` never emit `-1` on hidden stack or
 card rows. `LegacyPermanentView` also carries additive optional permanent
 history fields (`has_dealt_damage`, `has_dealt_damage_this_turn`,
-`tapped_this_turn`, and `opponent_counters_put_this_turn`, omitted when
+`tapped_this_turn`, `opponent_counters_put_this_turn`, `targeted_this_turn`, and
+`opponent_targeted_this_turn`, omitted when
 false/empty). On `StackEntryView`, an ability whose exact live source card is
 publicly revealed in hand (such as a miracle trigger) sets `source_object` into
 `agent.hand` for its owner and `agent.inspected` for the opponent. The opponent's

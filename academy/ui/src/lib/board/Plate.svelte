@@ -34,7 +34,9 @@
     NextSpellCost: 'Next spell costs less',
   };
 
-  function playerEffectStatuses(player: PlayerState): string[] {
+  const COLOR_NAMES = ['White', 'Blue', 'Black', 'Red', 'Green'];
+
+  function playerStatuses(player: PlayerState): string[] {
     const counts = new Map<string, number>();
     for (const { modification, description, color } of player.effects ?? []) {
       if (modification === 'Hexproof' && player.hexproof) continue;
@@ -54,6 +56,10 @@
       const stacks = modification === 'NextSpellCost' || modification === 'ModifyDamage'
         || modification === 'AdditionalLandPlay' || modification === 'EntersWithCounters';
       counts.set(status, stacks ? (counts.get(status) ?? 0) + 1 : 1);
+    }
+    for (const [combat, colors, amount] of player.damage_dealt_this_turn ?? []) {
+      const source = COLOR_NAMES.filter((_, bit) => colors & (1 << bit)).join('/') || 'Colorless';
+      counts.set(`${source} sources dealt ${amount} ${combat ? 'combat' : 'noncombat'} damage this turn`, 1);
     }
     return [...counts].map(([status, count]) => count > 1 ? `${status} ×${count}` : status);
   }
@@ -142,7 +148,7 @@
   const plain = $derived(total.map((amount, color) => Math.max(0, amount - special.reduce((sum, part) => sum + (part.mana[color] ?? 0), 0))));
   const hasPlain = $derived(plain.some(Boolean));
   const counters = $derived(Object.entries(player.counters ?? {}).map(([kind, count]) => `${count} ${kind}`).join(', '));
-  const statuses = $derived(playerEffectStatuses(player));
+  const statuses = $derived(playerStatuses(player));
   const label = $derived([name, `${player.life} life`, declared ?? '', player.hexproof ? 'hexproof' : '', player.speed ? `speed ${player.speed}` : '', counters, ...statuses]
     .filter(Boolean).join(', ') + (offers.length ? ` — ${offers.map(placed => `${placed.offer.label} (${placed.number})`).join('; ')}` : ''));
 </script>

@@ -1261,6 +1261,18 @@ class _Renderer:
                     f"Dealt combat damage this turn by {source}"
                     f" ({'legendary' if legendary else 'nonlegendary'} then)."
                 )
+            for combat, colors, amount in player.damage_dealt_this_turn:
+                names = [
+                    name
+                    for bit, name in enumerate(
+                        ("white", "blue", "black", "red", "green")
+                    )
+                    if colors & (1 << bit)
+                ]
+                lines.append(
+                    f"Sources dealt {amount} {'combat' if combat else 'noncombat'}"
+                    f" damage this turn ({' '.join(names) or 'colorless'} then)."
+                )
             if player.hand_only_until is not None:
                 lines.append(
                     "Can cast spells only from hand, overriding permissions to cast "
@@ -1518,6 +1530,10 @@ class _Renderer:
                 if kinds:
                     names = ", ".join(kind.replace("_", " ") for kind in kinds)
                     optional += f"; {who} put counters on it this turn: {names}"
+            if permanent.targeted_this_turn:
+                optional += "; targeted by its controller this turn"
+            if permanent.opponent_targeted_this_turn:
+                optional += "; targeted by an opponent this turn"
             if characteristics.printed_loyalty is not None:
                 optional += f"; printed loyalty {characteristics.printed_loyalty}"
             if permanent.loyalty_activated_this_turn:

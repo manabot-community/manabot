@@ -2631,11 +2631,30 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             }
         }
         Decision::OrderReplacement { candidates, .. } => {
-            for (index, candidate) in candidates.iter().enumerate() {
-                out.field("replacement option", &index);
-                out.object("replacement source", candidate.source());
-                out.field_tokens("replacement", &candidate.effect);
-                out.note(|| candidate.description());
+            // Identical effects can still be distinct choices under CR 616.1.
+            // Only their rules tokens are independent of the source and viewer.
+            let mut index = 0usize;
+            for run in candidates.chunk_by(|a, b| a.effect == b.effect) {
+                let encoded = if run.len() > 1 {
+                    Some(
+                        crate::cards::tokens::rules_tokens(&run[0].effect, default_content_pack())
+                            .map_err(|err| AgentError(err.to_string()))?,
+                    )
+                } else {
+                    None
+                };
+                for candidate in run {
+                    out.field("replacement option", &index);
+                    out.object("replacement source", candidate.source());
+                    if let Some(tokens) = &encoded {
+                        out.field_name("replacement");
+                        out.tokens.append_rules_tokens(tokens);
+                    } else {
+                        out.field_tokens("replacement", &candidate.effect);
+                    }
+                    out.note(|| candidate.description());
+                    index += 1;
+                }
             }
         }
         Decision::Scry {
@@ -3178,6 +3197,103 @@ mod tests {
 
     fn label(name: &str) -> (u16, i32) {
         (TokenKind::Text as u16, name_value(name))
+    }
+
+    #[test]
+    fn ojer_axonil_keeps_each_doubler_in_the_replacement_prompt() {
+        use crate::flow::proposed_event::{BatchProgress, CandidateEffect};
+        use crate::state::card::ReplacementEffect;
+
+        let ojer = "Ojer Axonil, Deepest Might";
+        let tyrant = "Twinflame Tyrant";
+        let mut game = mountain_game_with(616, &[ojer, tyrant]);
+        game.keep_opening_hands();
+        let [floor, first, second] = [ojer, tyrant, tyrant].map(|name| {
+            let id = game
+                .scenario_force_battlefield(PlayerId(0), name, true)
+                .unwrap();
+            game.permanent_object(id).unwrap()
+        });
+        let mut batch = game.event_batch(
+            EventBinding::None,
+            [ProposedEvent::Damage {
+                source: Some(floor),
+                target: ProposedDamageTarget::Player(PlayerId(1)),
+                combat: false,
+                amount: 1,
+                cant_be_prevented: false,
+            }],
+        );
+        let prompt = |game: &mut Game, batch: &mut EventBatch| {
+            let BatchProgress::Decision(order) = game.advance_event_batch(batch, None) else {
+                panic!("expected damage ordering");
+            };
+            let Decision::OrderReplacement { player, candidates } = *order else {
+                panic!("expected replacement choices");
+            };
+            assert_eq!(player, PlayerId(1));
+            candidates
+        };
+        let mut candidates = prompt(&mut game, &mut batch);
+        assert_eq!(
+            candidates.iter().map(|c| c.source()).collect::<Vec<_>>(),
+            [floor, first, second]
+        );
+        for (choices, damage) in [
+            (&[floor][..], 16),
+            (&[first, floor], 8),
+            (&[second, floor], 8),
+            (&[first, second], 4),
+            (&[second, first], 4),
+        ] {
+            let mut branch = game.clone();
+            let mut pending = batch.clone();
+            let mut options = candidates.clone();
+            for (i, &source) in choices.iter().enumerate() {
+                if i > 0 {
+                    options = prompt(&mut branch, &mut pending);
+                }
+                let choice = options.iter().find(|c| c.source() == source).unwrap();
+                branch.choose_replacement(&mut pending, choice);
+            }
+            assert!(matches!(
+                branch.advance_event_batch(&mut pending, None),
+                BatchProgress::Complete { .. }
+            ));
+            assert_eq!(branch.state.players[1].life, 20 - damage);
+        }
+
+        // The same description can hide different applicability conditions.
+        for kind in [DamageKind::Any, DamageKind::Noncombat] {
+            let CandidateEffect::Declared(ReplacementEffect::ModifyDamage { kind: filter, .. }) =
+                &mut candidates[2].effect
+            else {
+                unreachable!()
+            };
+            *filter = kind;
+            assert_eq!(candidates[1].description(), candidates[2].description());
+            let decision = Decision::OrderReplacement {
+                player: PlayerId(1),
+                candidates: candidates.clone(),
+            };
+            for viewer in [PlayerId(0), PlayerId(1)] {
+                let visible = game.visible_objects(viewer);
+                let mut direct = Projection::new(&visible, true);
+                for (index, candidate) in candidates.iter().enumerate() {
+                    direct.field("replacement option", &index);
+                    direct.object("replacement source", candidate.source());
+                    direct.field_tokens("replacement", &candidate.effect);
+                    direct.note(|| candidate.description());
+                }
+                let mut expected = ContinuationFrame::default();
+                direct.finish(&mut expected);
+                let mut actual = ContinuationFrame::default();
+                let mut out = Projection::new(&visible, true);
+                project_decision(&mut out, &decision).unwrap();
+                out.finish(&mut actual);
+                assert_eq!(actual, expected);
+            }
+        }
     }
 
     #[test]
