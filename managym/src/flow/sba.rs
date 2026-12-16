@@ -254,7 +254,14 @@ impl Game {
         }
         let progress = self.perform_state_based_batch(&board, &[]);
         if progress == SbaProgress::Stable {
-            let reads = if board.sba_reads_turn_or_stack() || !self.state.transients_checked {
+            let reads = if board.sba_reads_turn_or_stack()
+                || !self.state.transients_checked
+                || self
+                    .state
+                    .players
+                    .iter()
+                    .any(|player| player.dungeon.on_bottommost_room())
+            {
                 SbaReads::TurnOrStack
             } else {
                 SbaReads::BoardOnly
@@ -289,6 +296,8 @@ impl Game {
         // CR 704.5aa joins this batch: it applies even to a permanent that
         // dies in the same check.
         let started_engines = self.start_engines(board);
+        // CR 704.5t: completing a dungeon joins this batch.
+        let started_engines = self.complete_dungeons() | started_engines;
         let mut has_non_aura_attachments = false;
         let mut has_opposing_counters = false;
         let mut has_deathtouch_damage = false;

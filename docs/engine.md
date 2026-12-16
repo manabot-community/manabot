@@ -3977,8 +3977,10 @@ With Cloudspire Captain (a 2/3) on the battlefield, it contributes 4 power when
 crewing a Vehicle or saddling a Mount while still dealing 2 combat damage.
 With The Kingpin of Crime's attack trigger paid, a 1/5 you control assigns 5
 combat damage that turn even if it loses its abilities or enters after the
-trigger resolves. The six `CreatureRule` variants are `AttacksDespiteDefender`,
-`AssignDamageWithToughnessWhenGreater`, `AssignDamageWithAbsolutePower`,
+trigger resolves. The seven `CreatureRule` variants are `AttacksDespiteDefender`,
+`AssignDamageWithToughnessWhenGreater`, `AssignDamageWithToughness` (also a
+per-creature `ApplyContinuous` record, e.g. Bill the Pony),
+`AssignDamageWithAbsolutePower`,
 `StationWithToughnessWhenGreater`, `CrewSaddleWithToughness`, and
 `CrewSaddlePowerBonus(n)` (which stacks across instances).
 [Cloudspire Captain](../managym/cards/data/dft.json) · [Ancient Lumberknot](../managym/cards/data/vow.json) · [The Kingpin of Crime](../managym/cards/data/msh.json)

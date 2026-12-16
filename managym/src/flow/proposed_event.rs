@@ -2695,8 +2695,9 @@ impl Game {
         } else {
             Vec::new()
         };
-        // CR 603.10a: graveyard-departure triggers look back, including when
-        // the source enters the battlefield from the graveyard in this batch.
+        // CR 603.10a: graveyard-departure and exile- or library-entry triggers
+        // look back, including when the source enters the battlefield from the
+        // graveyard in this batch.
         let departure_sources = if batch.events.iter().any(|pending| {
             matches!(
                 pending.event,
@@ -2704,7 +2705,7 @@ impl Game {
                     from: Some(ZoneType::Graveyard),
                     ..
                 } | ProposedEvent::ZoneMove {
-                    to: ZoneType::Exile,
+                    to: ZoneType::Exile | ZoneType::Library,
                     ..
                 }
             )

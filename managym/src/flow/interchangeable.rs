@@ -301,10 +301,11 @@ impl<'a> ReferenceCensus<'a> {
     fn walk_game_state(&mut self, state: &GameState) {
         let GameState {
             procedure,
-            format: _,     // immutable starting rules without object ids
-            disclosure: _, // decklist visibility enum, no ids
-            cards: _,      // immutable physical card roster
-            objects: _,    // object storage
+            format: _,            // immutable starting rules without object ids
+            disclosure: _,        // decklist visibility enum, no ids
+            minimum_deck_size: _, // event deck floor, no ids
+            cards: _,             // immutable physical card roster
+            objects: _,           // object storage
             permanents,
             object_to_permanent: _, // storage index
             object_lki: _,          // vouched history (departed objects)
@@ -427,6 +428,7 @@ impl<'a> ReferenceCensus<'a> {
                 enduring_story: _,
                 citys_blessing: _,
                 speed: _,
+                dungeon: _, // no object references
                 mana_pool,
             } = player;
             mana_pool.visit_referenced_objects(|obj| self.mark_object(obj));
@@ -1057,6 +1059,7 @@ impl<'a> ReferenceCensus<'a> {
             | GameEvent::LibrarySearched { .. }
             | GameEvent::CardsLeftGraveyard { .. }
             | GameEvent::CardsExiled { .. }
+            | GameEvent::CardsPutIntoLibrary { .. }
             | GameEvent::TurnStarted { .. }
             | GameEvent::DayNightChanged { .. }
             | GameEvent::StepStarted { .. }

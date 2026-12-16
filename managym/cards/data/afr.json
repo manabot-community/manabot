@@ -82,6 +82,46 @@
     "text_box": "When Minsc enters, create Boo, a legendary 1/1 red Hamster creature token with trample and haste.\n{X}: Until end of turn, target creature you control has base power and toughness X/X and becomes a Giant in addition to its other types. Activate only as a sorcery."
   },
   {
+    "key": "afr.nadaar_selfless_paladin",
+    "scryfall_id": "878a0d8c-11c1-4c65-9051-78e036ac496f",
+    "name": "Nadaar, Selfless Paladin",
+    "mana_cost": "{2}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Dragon", "Knight"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"}
+            ]
+          },
+          "program": ["VentureIntoTheDungeon"]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"card_type": "Creature"},
+            "another": true
+          }
+        },
+        "condition": "CompletedDungeon",
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      }
+    ],
+    "text_box": "Vigilance\nWhenever Nadaar enters or attacks, venture into the dungeon. (Enter the first room or advance to the next room.)\nOther creatures you control get +1/+1 as long as you've completed a dungeon."
+  },
+  {
     "key": "afr.power_word_kill",
     "scryfall_id": "395b6ce4-143f-4eed-b565-98aa3d6208ef",
     "name": "Power Word Kill",

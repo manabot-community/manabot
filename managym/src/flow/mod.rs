@@ -10,6 +10,7 @@ pub mod damage;
 mod day_night;
 pub mod decision;
 pub mod decision_group;
+mod dungeon;
 pub mod effects;
 pub mod event;
 #[cfg(any(test, feature = "python"))]

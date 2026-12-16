@@ -1,5 +1,42 @@
 [
   {
+    "key": "frf.crux_of_fate",
+    "scryfall_id": "e1d45374-a41b-4b3f-a7c8-3eb5ca767cf6",
+    "name": "Crux of Fate",
+    "mana_cost": "{3}{B}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "Destroy",
+              "what": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "card_type": "Creature", "subtype": "Dragon"}
+              }
+            }
+          ],
+          [
+            {
+              "effect": "Destroy",
+              "what": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "none_of": [{"subtype": "Dragon"}],
+                  "card_type": "Creature"
+                }
+              }
+            }
+          ]
+        ],
+        "min": 1
+      }
+    },
+    "text_box": "Choose one —\n• Destroy all Dragon creatures.\n• Destroy all non-Dragon creatures."
+  },
+  {
     "key": "frf.flamewake_phoenix",
     "scryfall_id": "fefd5848-9fe1-4129-a5d7-e51606bf76ef",
     "name": "Flamewake Phoenix",

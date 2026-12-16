@@ -590,3 +590,99 @@ fn ecstatic_awakener_sacrifices_another_creature_to_draw_and_transform() {
     assert_eq!(s.game().state[card].name, "Awoken Demon");
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
 }
+
+/// Jadar creates a decayed Zombie at the beginning of its controller's end step
+/// only while that player controls no creature with decayed (CR 702.147a).
+#[test]
+fn jadar_makes_one_decayed_zombie_per_end_step_until_it_is_gone() {
+    use crate::support::play::enter_and_settle;
+    use managym::{flow::turn::StepKind, state::card::Keyword};
+    let mut s = five_color_setup(&["Jadar, Ghoulcaller of Nephalia"]);
+    enter_and_settle(&mut s, "Jadar, Ghoulcaller of Nephalia");
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    let zombies = s.battlefield_permanents_named(0, "Zombie Token");
+    assert_eq!(zombies.len(), 1);
+    assert!(s
+        .game()
+        .characteristics(zombies[0])
+        .keywords
+        .has(Keyword::Decayed));
+    // The next end step finds the first Zombie still there and makes none.
+    s.advance_to_active_step(1, StepKind::End);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Zombie Token").len(), 1);
+}
+
+/// A decayed creature may attack but need not, and one that attacks is
+/// sacrificed at end of combat (CR 702.147a).
+#[test]
+fn decayed_zombie_is_sacrificed_only_if_it_attacks() {
+    use crate::support::play::{attack_with, enter_and_settle};
+    use managym::flow::turn::StepKind;
+    for attacks in [false, true] {
+        let mut s = five_color_setup(&["Jadar, Ghoulcaller of Nephalia"]);
+        enter_and_settle(&mut s, "Jadar, Ghoulcaller of Nephalia");
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        let zombie = s.battlefield_permanents_named(0, "Zombie Token")[0];
+        s.advance_to_active_step(1, StepKind::End);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        if attacks {
+            attack_with(&mut s, zombie);
+        }
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        let still_there = s
+            .battlefield_permanents_named(0, "Zombie Token")
+            .contains(&zombie);
+        assert_eq!(still_there, !attacks, "attacks: {attacks}");
+    }
+}
+
+/// Decayed means "can't block" plus a sacrifice trigger on attacking (CR 702.147a).
+#[test]
+fn decayed_zombie_cannot_block() {
+    use crate::support::play::{attack_with, enter_and_settle};
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Jadar, Ghoulcaller of Nephalia", "Gray Ogre"]);
+    enter_and_settle(&mut s, "Jadar, Ghoulcaller of Nephalia");
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    let zombie = s.battlefield_permanents_named(0, "Zombie Token")[0];
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    crate::support::game::clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    let life = s.life(0);
+    s.advance_to_active_step(1, StepKind::End);
+    assert!(s.life(0) < life, "the Zombie could not block the Ogre");
+    assert!(s
+        .battlefield_permanents_named(0, "Zombie Token")
+        .contains(&zombie));
+}
+
+/// Ruling: decayed grants no haste, so a Zombie made at Jadar's end step
+/// cannot attack that turn but can on its controller's next turn (CR 302.6).
+#[test]
+fn decayed_zombie_made_at_end_step_attacks_only_on_the_next_turn() {
+    use crate::support::play::enter_and_settle;
+    use managym::{agent::action::Action, flow::turn::StepKind};
+    let mut s = five_color_setup(&["Jadar, Ghoulcaller of Nephalia"]);
+    enter_and_settle(&mut s, "Jadar, Ghoulcaller of Nephalia");
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    let zombie = s.battlefield_permanents_named(0, "Zombie Token")[0];
+    assert!(
+        s.game().state.permanents[zombie]
+            .as_ref()
+            .unwrap()
+            .without_continuous_control
+    );
+    s.advance_to_active_step(1, StepKind::End);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    assert!(s.action_space().actions.iter().any(|a| {
+        matches!(a, Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == zombie)
+    }));
+}

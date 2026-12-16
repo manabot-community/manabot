@@ -1,5 +1,109 @@
 [
   {
+    "key": "ltr.bill_the_pony",
+    "scryfall_id": "9ac68519-ed7f-4f38-9549-c02975f88eed",
+    "name": "Bill the Pony",
+    "mana_cost": "{3}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Horse"],
+    "power": 1,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.food", "count": 2}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Sacrifice", "predicate": {"subtype": "Food"}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"CreatureRule": "AssignDamageWithToughness"},
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "When Bill the Pony enters, create two Food tokens. (They're artifacts with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\nSacrifice a Food: Until end of turn, target creature you control assigns combat damage equal to its toughness rather than its power."
+  },
+  {
+    "key": "ltr.gandalf_the_white",
+    "scryfall_id": "e384c20b-d0c1-4781-9d11-e89e5a6bf3fc",
+    "name": "Gandalf the White",
+    "mana_cost": "{3}{W}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Avatar", "Wizard"],
+    "power": 4,
+    "toughness": 5,
+    "keywords": ["flash"],
+    "statics": [
+      {
+        "static": "CastSpellsAsThoughFlash",
+        "predicate": {"any_of": [{"supertype": "Legendary"}, {"card_type": "Artifact"}]}
+      },
+      {
+        "static": "TriggersAdditionalTime",
+        "scope": {"Matching": {"whose": {"controlled_by": "You"}}},
+        "on": {
+          "EntersOrLeaves": {
+            "Matching": {
+              "predicate": {"any_of": [{"supertype": "Legendary"}, {"card_type": "Artifact"}]}
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Flash\nYou may cast legendary spells and artifact spells as though they had flash.\nIf a legendary permanent or an artifact entering or leaving the battlefield causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time."
+  },
+  {
+    "key": "ltr.gandalfs_sanction",
+    "scryfall_id": "8ebf2a25-9bee-4146-af83-f22aab6db2a8",
+    "name": "Gandalf's Sanction",
+    "mana_cost": "{1}{U}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": {
+          "value": "Objects",
+          "of": {
+            "select": "Each",
+            "clause": {
+              "zones": ["Graveyard"],
+              "whose": {"owned_by": "You"},
+              "any_of": [{"card_type": "Instant"}, {"card_type": "Sorcery"}]
+            }
+          }
+        },
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "excess_to_controller": true
+      }
+    ],
+    "text_box": "Gandalf's Sanction deals X damage to target creature, where X is the number of instant and sorcery cards in your graveyard. Excess damage is dealt to that creature's controller instead."
+  },
+  {
     "key": "ltr.lotho_corrupt_shirriff",
     "scryfall_id": "69d97af0-8af0-4124-b56f-2633d34e5574",
     "name": "Lotho, Corrupt Shirriff",

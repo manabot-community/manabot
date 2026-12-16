@@ -3708,6 +3708,9 @@ impl SourceQuality {
 pub enum CreatureRule {
     AttacksDespiteDefender,
     AssignDamageWithToughnessWhenGreater,
+    /// "Assigns combat damage equal to its toughness rather than its power"
+    /// (CR 510.1a), even when toughness is the smaller number.
+    AssignDamageWithToughness,
     AssignDamageWithAbsolutePower,
     StationWithToughnessWhenGreater,
     /// "Saddles Mounts and crews Vehicles using its toughness rather than its power."
@@ -3756,6 +3759,11 @@ pub enum AdditionalTriggerEvent {
     /// to trigger": the permanent entering is covered by this scope, read
     /// relative to the static's source.
     Enters(Box<StaticScope>),
+    /// "If a legendary permanent or an artifact entering or leaving the
+    /// battlefield causes a triggered ability ... to trigger": one scope read
+    /// once per entry or departure, so a permanent matching two qualities
+    /// still adds a single occurrence per static (CR 603.2d).
+    EntersOrLeaves(Box<StaticScope>),
     /// "If a creature attacking causes a triggered ability ... to trigger":
     /// the attack declaration, whoever controls the attacker (CR 508.1m).
     CreatureAttacks,
@@ -4153,15 +4161,24 @@ pub enum CompanionCondition {
     PermanentsHaveActivatedAbility,
     /// Lutri (CR 702.139a): no two nonland cards share a name.
     UniqueNonlandNames,
+    /// Yorion (CR 702.139a, 100.2a): the starting deck holds at least this
+    /// many cards more than the format's minimum deck size.
+    MinimumDeckSizePlus(u8),
 }
 
 impl CompanionCondition {
-    pub fn accepts<'a>(&self, deck: impl IntoIterator<Item = &'a PrintedCharacteristics>) -> bool {
+    pub fn accepts<'a>(
+        &self,
+        deck: impl IntoIterator<Item = &'a PrintedCharacteristics>,
+        minimum_deck_size: usize,
+    ) -> bool {
         use crate::permanent::Parity;
 
+        let mut count = 0usize;
         let mut names = std::collections::HashSet::new();
         let mut shared = CardTypes::new(CardType::VARIANTS.iter().copied()).types;
-        deck.into_iter().all(|card| {
+        let each_card = deck.into_iter().all(|card| {
+            count += 1;
             let value = card.mana_cost.as_ref().map_or(0, |cost| cost.mana_value);
             match self {
                 Self::NoRepeatedManaSymbols => card
@@ -4186,6 +4203,7 @@ impl CompanionCondition {
                 Self::UniqueNonlandNames => {
                     card.types.is_land() || names.insert(card.name.as_str())
                 }
+                Self::MinimumDeckSizePlus(_) => true,
                 Self::PermanentsHaveActivatedAbility => {
                     !card.types.is_permanent()
                         || !card.activated_abilities.is_empty()
@@ -4194,7 +4212,14 @@ impl CompanionCondition {
                             && crate::subtype::has_basic_land_type(&card.subtypes))
                 }
             }
-        })
+        });
+        each_card
+            && match self {
+                Self::MinimumDeckSizePlus(extra) => {
+                    count >= minimum_deck_size + usize::from(*extra)
+                }
+                _ => true,
+            }
     }
 }
 

@@ -196,6 +196,64 @@ fn frontline_heroism_copies_an_aura_spell_without_doubling_the_aura_token() {
     );
 }
 
+/// Plagon draws for each creature with toughness greater than power, and its
+/// ability makes a 2/1 assign combat damage equal to its toughness (CR 510.1a).
+#[test]
+fn plagon_counts_toughness_heavy_creatures_and_assigns_by_toughness() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::hand,
+        play::{activate_named, attack_with, enter_and_settle},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Plagon, Lord of the Beach", "Savannah Lions", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Savannah Lions");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let before = hand(&s, 0).len();
+    enter_and_settle(&mut s, "Plagon, Lord of the Beach");
+    // Plagon itself (0/3) is the only creature with toughness above power.
+    assert_eq!(hand(&s, 0).len(), before + 1);
+    let lions = s.battlefield_permanents_named(0, "Savannah Lions")[0];
+    s.set_player_mana_pool(0, "W");
+    activate_named(&mut s, "Plagon, Lord of the Beach", 0);
+    assert!(s.choose_target(Target::Permanent(lions)));
+    settle(&mut s);
+    clear_summoning_sickness(&mut s, lions);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, lions);
+    s.advance_to_active_step(0, StepKind::End);
+    s.assert_life(1, 20 - 1);
+}
+
+/// Plagon's ability changes only the combat damage a creature assigns; a fight
+/// still deals damage equal to its real power (CR 701.14a, 510.1a).
+#[test]
+fn plagon_does_not_change_fight_damage() {
+    use crate::support::play::{activate_named, cast, enter_and_settle, resolve_top, settle};
+    let mut s = five_color_setup(&[
+        "Plagon, Lord of the Beach",
+        "Savannah Lions",
+        "Gray Ogre",
+        "The Last Agni Kai",
+    ]);
+    let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    enter_and_settle(&mut s, "Plagon, Lord of the Beach");
+    s.set_player_mana_pool(0, "W");
+    activate_named(&mut s, "Plagon, Lord of the Beach", 0);
+    assert!(s.choose_target(Target::Permanent(lions)));
+    settle(&mut s);
+    s.set_player_mana_pool(0, "1R");
+    cast(&mut s, "The Last Agni Kai");
+    assert!(s.choose_target(Target::Permanent(lions)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    // Lions' real power is 2, so the 2/2 Ogre dies even though combat damage
+    // would be assigned by toughness (1).
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+}
+
 /// Scythecat Cub (CR 603.4, 608.2b): the second resolution this turn
 /// doubles the counters; a fizzled trigger does not resolve.
 mod scythecat_cub {

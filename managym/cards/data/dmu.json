@@ -773,6 +773,42 @@
     "text_box": "Read ahead (Choose a chapter and start with that many lore counters. Add one after your draw step. Skipped chapters don't trigger. Sacrifice after III.)\nI — This Saga deals 2 damage to each creature and each opponent.\nII — Discard any number of cards, then draw that many cards.\nIII — Create a 4/4 red Dragon creature token with flying."
   },
   {
+    "key": "dmu.the_raven_man",
+    "scryfall_id": "6e761fb2-ae4f-4d72-a142-f7e9bd681303",
+    "name": "The Raven Man",
+    "mana_cost": "{1}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 2,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "TurnHistory", "who": "EachPlayer", "count": "CardsDiscarded"},
+            "op": "Gt",
+            "right": 0
+          },
+          "program": [
+            {"effect": "CreateToken", "token": "token.bird_1_1_b_flying_cant_block", "count": 1}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{3}{B}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [{"effect": "Discard", "who": "EachOpponent"}]
+      }
+    ],
+    "text_box": "At the beginning of each end step, if a player discarded a card this turn, create a 1/1 black Bird creature token with flying and \"This token can't block.\"\n{3}{B}, {T}: Each opponent discards a card. Activate only as a sorcery."
+  },
+  {
     "key": "dmu.tolarian_terror",
     "scryfall_id": "42f01cba-43d4-46ad-b7a5-d7631b0e1347",
     "name": "Tolarian Terror",

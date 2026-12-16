@@ -476,6 +476,10 @@ pub enum TriggerCarrier<C = TriggerCondition> {
     Condition(C),
     Delayed,
     Reflexive,
+    /// CR 309.4: a dungeon room's ability. It belongs to the venture marker,
+    /// not to any object, so the trigger has no source. It names its room so
+    /// CR 704.5t can tell the bottommost room's ability from an earlier one.
+    DungeonRoom(crate::dungeon::DungeonId, u8),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
@@ -498,6 +502,9 @@ impl InlineTrigger {
                 TriggerCarrier::Condition(condition) => TriggerCarrier::Condition(condition),
                 TriggerCarrier::Delayed => TriggerCarrier::Delayed,
                 TriggerCarrier::Reflexive => TriggerCarrier::Reflexive,
+                TriggerCarrier::DungeonRoom(dungeon, room) => {
+                    TriggerCarrier::DungeonRoom(*dungeon, *room)
+                }
             },
             program: &self.body.program,
             intervening_if: self.body.intervening_if.as_ref(),
@@ -693,12 +700,20 @@ pub enum TriggerCondition {
         per: Per,
     },
     /// "When [subject] leaves the battlefield": to any other zone, looking
-    /// back in time (CR 603.10a).
+    /// back in time (CR 603.10a). `per` is `Batch` for "one or more ...
+    /// leave" (CR 603.2c): once for the simultaneous departures.
     LeavesTheBattlefield {
         subject: TriggerSubject,
         /// Destination zone ("is put into a hand from the battlefield").
         #[serde(default, skip_serializing_if = "Option::is_none")]
         to: Option<ZoneType>,
+        /// A destination that does not count ("without dying": any zone but
+        /// the graveyard, CR 700.4).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        except_to: Option<ZoneType>,
+        #[author(default = Per::Object)]
+        #[serde(default, skip_serializing_if = "Per::is_object")]
+        per: Per,
     },
     /// "Whenever [subject] attacks" (CR 508.1, after the declare-attackers
     /// turn-based action). `per` says whether it triggers once for each
@@ -994,6 +1009,10 @@ pub enum TriggerCondition {
         #[serde(skip_serializing_if = "Actor::is_any")]
         whose: Actor,
     },
+    /// "Whenever one or more cards are put into a library from anywhere
+    /// but a library": once for each simultaneous move, looking back to the
+    /// sources before it (CR 603.10a). Tokens are not cards (CR 111.7).
+    PutIntoLibrary,
     /// "Whenever [subject] deals combat damage to [to]" (CR 510.2), with
     /// prevented damage excluded. `to` is a player matching that actor, or
     /// `None` for any recipient ("deals combat damage"); then each creature
@@ -1138,6 +1157,8 @@ pub enum Condition {
     /// "As long as you have an enduring story" (CR 702.195a): the
     /// controller has the designation, which lasts for the rest of the game.
     HasEnduringStory,
+    /// "As long as you've completed a dungeon" (CR 309.7).
+    CompletedDungeon,
     /// "if you have the city's blessing" (CR 702.131c): the controller has
     /// the designation, which lasts for the rest of the game.
     HasCitysBlessing,
@@ -1894,6 +1915,7 @@ impl Condition {
             | Self::ControlsDistinctNamesAtLeast { .. }
             | Self::UnspentManaAtLeast { .. }
             | Self::HasEnduringStory
+            | Self::CompletedDungeon
             | Self::HasCitysBlessing
             | Self::HasMaxSpeed
             | Self::AttackedThisCombat(_)
@@ -1996,6 +2018,7 @@ impl Condition {
             } => Needs::predicate(predicate),
             Self::YourTurn
             | Self::HasEnduringStory
+            | Self::CompletedDungeon
             | Self::HasCitysBlessing
             | Self::HasMaxSpeed
             | Self::Always
@@ -2306,6 +2329,9 @@ pub enum TurnCount {
     /// Permanents put into their owner's hand from the battlefield, tokens
     /// included (CR 400.3, 111.7), whoever returned them.
     PermanentsReturnedToHand,
+    /// Creatures that left the battlefield under the player's control to any
+    /// zone, tokens included (CR 400.7, 603.10a).
+    CreaturesLeft,
 }
 
 /// A phase or step that can occur more than once in a turn (CR 500.8).
@@ -5631,6 +5657,17 @@ pub enum Effect {
         delta: i8,
         floor: u8,
     },
+    /// CR 701.49a: venture into the dungeon. The controller moves their marker
+    /// to the entry room of a dungeon they choose, or down an arrow from the
+    /// room it is on.
+    VentureIntoTheDungeon,
+    /// CR 701.49b-c: put the venture marker on `room` of `dungeon`, then the
+    /// room's ability triggers (CR 309.4). Produced by venturing as the option
+    /// the player picks.
+    EnterRoom {
+        dungeon: crate::dungeon::DungeonId,
+        room: u8,
+    },
     /// Evaluate the count once, then perform the instruction that many times.
     Repeat {
         count: EffectValue,
@@ -7443,6 +7480,8 @@ impl Effect {
             | Self::BindColor { .. }
             | Self::GainLife { .. }
             | Self::ChangeSpeed { .. }
+            | Self::VentureIntoTheDungeon
+            | Self::EnterRoom { .. }
             | Self::Repeat { .. }
             | Self::Scry { .. }
             | Self::ManifestDread
@@ -7624,6 +7663,8 @@ impl Effect {
             | Self::RestoreController(_)
             | Self::BindColor { .. }
             | Self::ChangeSpeed { .. }
+            | Self::VentureIntoTheDungeon
+            | Self::EnterRoom { .. }
             | Self::OnNthResolutionThisTurn { .. }
             | Self::ManifestDread
             | Self::SeparatePiles { .. }
@@ -7810,6 +7851,8 @@ impl Effect {
             | Self::CreateDelayedTrigger { .. }
             | Self::GainLife { .. }
             | Self::ChangeSpeed { .. }
+            | Self::VentureIntoTheDungeon
+            | Self::EnterRoom { .. }
             | Self::Scry { .. }
             | Self::ManifestDread
             | Self::SeparatePiles { .. }
@@ -7988,6 +8031,8 @@ impl Effect {
             | Self::BindColor { .. }
             | Self::GainLife { .. }
             | Self::ChangeSpeed { .. }
+            | Self::VentureIntoTheDungeon
+            | Self::EnterRoom { .. }
             | Self::Repeat { .. }
             | Self::OnNthResolutionThisTurn { .. }
             | Self::Scry { .. }
@@ -8067,6 +8112,8 @@ impl Effect {
             Self::ApplyContinuous { .. }
             | Self::PutCounters { .. }
             | Self::Train
+            | Self::VentureIntoTheDungeon
+            | Self::EnterRoom { .. }
             | Self::ShareAbilities { .. }
             | Self::PutCountersFrom { .. }
             | Self::Tap { .. }
@@ -8445,6 +8492,8 @@ impl Effect {
             | Self::CreateDelayedTrigger { .. }
             | Self::GainLife { .. }
             | Self::ChangeSpeed { .. }
+            | Self::VentureIntoTheDungeon
+            | Self::EnterRoom { .. }
             | Self::Repeat { .. }
             | Self::OnNthResolutionThisTurn { .. }
             | Self::Scry { .. }
@@ -9883,6 +9932,7 @@ impl TriggerCondition {
             | Self::DealsCombatDamage { .. }
             | Self::LeavesGraveyard { .. }
             | Self::PutIntoExile { .. }
+            | Self::PutIntoLibrary
             | Self::DealsDamage { .. }
             | Self::IsDealtDamage { .. }
             | Self::PlaysExiledWithThis { .. }

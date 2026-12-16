@@ -1357,6 +1357,7 @@ impl VectorEnv {
                 decklists: player_configs.decklists,
                 mana_floats: player_configs.mana_floats,
                 mana_payment: player_configs.mana_payment,
+                minimum_deck_size: player_configs.minimum_deck_size,
             }
         };
         env.prepare_root(configs, policies)?;

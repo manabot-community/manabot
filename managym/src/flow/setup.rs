@@ -305,6 +305,7 @@ impl Game {
                 spell_lki: Default::default(),
                 players,
                 disclosure,
+                minimum_deck_size: player_configs.minimum_deck_size,
                 format: player_configs.format.clone(),
                 zones,
                 library_order_pins: Default::default(),

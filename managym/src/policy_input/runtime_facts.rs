@@ -130,6 +130,17 @@ pub(super) fn player_programs(
     if player.speed > 0 {
         programs.push(fact(TextTerm::Speed, number(i32::from(player.speed))));
     }
+    if let Some((dungeon, room)) = player.dungeon.current {
+        let mut marker = number(dungeon as i32);
+        marker.extend(number(i32::from(room)));
+        programs.push(fact(TextTerm::VentureMarker, marker));
+    }
+    if player.dungeon.completed != 0 {
+        programs.push(fact(
+            TextTerm::CompletedDungeons,
+            number(i32::from(player.dungeon.completed)),
+        ));
+    }
     flag(
         programs,
         turn.history[seat.0].speed_trigger_fired,
@@ -305,6 +316,7 @@ fn player_history(
     count!(TokensCreated);
     count!(DilemmasFaced);
     count!(PermanentsReturnedToHand);
+    count!(CreaturesLeft);
     count!(SpellsCast);
 
     for (fact, enabled, spelling) in [

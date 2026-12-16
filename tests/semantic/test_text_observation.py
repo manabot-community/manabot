@@ -2201,6 +2201,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "tokens_created": "created N tokens",
         "dilemmas_faced": "faced N dilemmas",
         "permanents_returned_to_hand": "had N permanents returned to their hand",
+        "creatures_left": "had N creatures leave the battlefield",
         "plus_one_counters_put_on_creatures": "put N +1/+1 counters on creatures",
         "counters_put_on_creatures": "put N counters on creatures",
         "searched_library": "searched their library",
@@ -2265,6 +2266,8 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "spent_graveyard_types": "graveyard play this turn",
         "combat_damage_sources": "Dealt combat damage this turn by",
         "hand_only_until": "Can cast spells only from hand",
+        "venture_marker": "Venture marker is in",
+        "completed_dungeons": "Has completed",
         "effects": "Effect:",
     },
     managym.PooledManaSource: {
@@ -2494,6 +2497,8 @@ def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:
     state["agent"] |= {
         "keeps_red_mana": True,
         "no_maximum_hand_size": True,
+        "venture_marker": [2, 1],
+        "completed_dungeons": 0b101,
         "extra_turns": 1,
         "extra_turns_begun": 2,
         "cast_in_earlier_turn": True,
@@ -2542,6 +2547,8 @@ def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:
     )
     assert "Keeps unspent red mana until end of turn." in text
     assert "Has no maximum hand size for the rest of the game." in text
+    assert "Venture marker is in Veils of Fear of Tomb of Annihilation." in text
+    assert "Has completed Lost Mine of Phandelver, Tomb of Annihilation." in text
     assert "Will take 1 extra turn(s) after this one." in text
     assert "Has begun 2 extra turn(s) this game." in text
     assert "Has cast a spell in an earlier turn of this game." in text
@@ -3323,7 +3330,7 @@ def test_joo_dee_surveil_and_copy_play_through_the_text_decision() -> None:
     assert (
         "This turn: sacrificed 1 permanent; had 1 creature they controlled die; "
         "had 1 permanent they controlled leave the battlefield (1 nonland); surveilled; "
-        "created 1 token." in text
+        "created 1 token; had 1 creature leave the battlefield." in text
     )
 
 

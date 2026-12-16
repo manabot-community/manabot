@@ -39,7 +39,7 @@ use crate::{
     },
     state::{
         ability::{
-            Actor, Condition, Effect, LibraryEnd, LinkedAbilitySource, ObjectClause,
+            Actor, Condition, Effect, Except, LibraryEnd, LinkedAbilitySource, ObjectClause,
             ObjectProperty, ObjectSelector, PlayerSelector, PropertyValue,
         },
         card::{ActivatedAbilityDefinition, SacrificeCost, TapCost},
@@ -904,6 +904,20 @@ fn queue_reads(queue: &VecDeque<Effect>, matches: fn(&dyn std::any::Any) -> bool
         effect.walk(&mut reads);
     }
     reads.1
+}
+
+/// Drawn duplicates remain interchangeable unless a later instruction
+/// refers to the cards drawn this way.
+fn reads_moved(queue: &VecDeque<Effect>) -> bool {
+    queue_reads(queue, |node| {
+        matches!(
+            node.downcast_ref::<ObjectSelector>(),
+            Some(ObjectSelector::Moved)
+        ) || matches!(
+            node.downcast_ref::<Condition>(),
+            Some(Condition::Moved | Condition::MovedMatching { .. })
+        ) || matches!(node.downcast_ref::<Except>(), Some(Except::Moved))
+    })
 }
 
 /// "A player dealt damage this way".
@@ -3169,6 +3183,11 @@ impl Game {
                 start,
                 applied,
             } => {
+                if reads_moved(&frame.queue)
+                    || matches!(frame.completion, FrameCompletion::Selection(_))
+                {
+                    frame.moved.extend(moved);
+                }
                 let drawn = self.cards_drawn_by_seat();
                 frame.cards_drawn = (0..2)
                     .map(|seat| drawn[seat].saturating_sub(start[seat]))

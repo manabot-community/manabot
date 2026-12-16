@@ -298,6 +298,8 @@ coverage!(PLAYER, PlayerData {
     enduring_story => Term(TextTerm::EnduringStory),
     citys_blessing => Term(TextTerm::CitysBlessing),
     speed => Term(TextTerm::Speed),
+    venture_marker => Term(TextTerm::VentureMarker),
+    completed_dungeons => Term(TextTerm::CompletedDungeons),
     hexproof => Derived("effect nodes and player static rules in definitions"),
     known_hand => Node,
     known_library => Node,

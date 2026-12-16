@@ -316,9 +316,11 @@ impl Game {
         availability: bool,
         read: impl FnOnce(&mut dyn Iterator<Item = Target>) -> R,
     ) -> R {
-        let Some(identity) = context.identity else {
+        let identity = context.identity;
+        // Only a trigger can belong to no object (CR 309.4).
+        if identity.is_none() && !matches!(context.producer, TargetProducer::Trigger) {
             return read(&mut std::iter::empty());
-        };
+        }
         let clause = requirements[targets.clause];
         let player = context.controller;
         let spell = match context.producer {
@@ -329,7 +331,10 @@ impl Game {
             Some((object, cast)) => {
                 self.face_targeting_source(player, cast.spell(&self.state[object]))
             }
-            None => self.targeting_source(player, identity.object()),
+            None => match identity {
+                Some(identity) => self.targeting_source(player, identity.object()),
+                None => crate::flow::resolution::TargetingSource::dungeon_room(player),
+            },
         };
         let linked_set = match context.producer {
             TargetProducer::Activation { ability, .. } => ability.linked_set,
@@ -366,7 +371,7 @@ impl Game {
             } if self.activation_priced_by_targets(player, ability)
                 && !self.activation_has_free_alternative(
                     player,
-                    Some(identity.object()),
+                    identity.map(AbilitySource::object),
                     ability,
                 ) =>
             {
@@ -392,7 +397,7 @@ impl Game {
                     pricing.as_ref().expect("self-discount implies pricing");
                 let cost = self.price_activation_targets(
                     player,
-                    Some(identity.object()),
+                    identity.map(AbilitySource::object),
                     ability,
                     std::iter::empty(),
                     mana.clone(),
@@ -405,13 +410,13 @@ impl Game {
             .filter(|_| availability && targets.answers.chosen.is_empty())
             .and_then(|(operation, ability, mana)| {
                 let grantors =
-                    self.activation_self_discount_hosts(player, identity.object(), ability)?;
+                    self.activation_self_discount_hosts(player, identity?.object(), ability)?;
                 let priced = grantors
                     .into_iter()
                     .map(|host| {
                         let cost = self.price_activation_targets(
                             player,
-                            Some(identity.object()),
+                            identity.map(AbilitySource::object),
                             ability,
                             std::iter::once(host),
                             mana.clone(),
@@ -481,7 +486,7 @@ impl Game {
                     let mut priced = || {
                         let cost = self.price_activation_targets(
                             player,
-                            Some(identity.object()),
+                            identity.map(AbilitySource::object),
                             ability,
                             targets.answers.chosen.iter().copied().chain([target]),
                             mana.clone(),

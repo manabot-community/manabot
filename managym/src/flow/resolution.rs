@@ -153,6 +153,18 @@ impl TargetingSource {
         }
     }
 
+    /// A dungeon room's ability (CR 309.4): a colorless, typeless source that
+    /// is no object, controlled by the venturing player.
+    pub(super) fn dungeon_room(controller: PlayerId) -> Self {
+        Self {
+            controller,
+            colors: 0,
+            types: 0,
+            subtypes: SubtypeSet::new(&[], false),
+            from_ability: true,
+        }
+    }
+
     /// A permanent's characteristics after continuous effects.
     pub(super) fn layered(controller: PlayerId, view: &Characteristics) -> Self {
         Self {
@@ -2183,11 +2195,21 @@ impl Game {
         if stacked.targets().is_empty() {
             return Some(Vec::new());
         }
-        // A targeted ability always has a source; only an inherent player ability lacks one.
-        let source = source?;
+        // A targeted ability has a source, except a dungeon room's (CR 309.4);
+        // only an inherent player ability lacks one otherwise.
+        let room = matches!(stacked, StackObject::TriggeredAbility(trigger)
+        if trigger.inline.as_deref().is_some_and(|inline| {
+            matches!(inline.event, crate::state::ability::TriggerCarrier::DungeonRoom(..))
+        }));
+        if source.is_none() && !room {
+            return None;
+        }
         let requirements = self.stack_target_requirements(stacked, None);
         let divisions = stacked.target_divisions();
-        let targeting = self.targeting_source(stacked.controller(), source.object());
+        let targeting = match source {
+            Some(source) => self.targeting_source(stacked.controller(), source.object()),
+            None => TargetingSource::dungeon_room(stacked.controller()),
+        };
         let mut slots: Vec<_> = stacked
             .targets()
             .iter()
@@ -4456,6 +4478,10 @@ impl Game {
             }
             Effect::Discard { who, count } => {
                 frame.this_way.clear();
+                // Drawn cards stay bound only until the discard; a stale
+                // binding would make identical hand cards distinguishable.
+                frame.moved.clear();
+                frame.moved_from = Default::default();
                 let count = self.effect_value(count, frame);
                 if count <= 0 {
                     return None;
@@ -5207,16 +5233,17 @@ impl Game {
                     .zones
                     .zone_objects(ZoneType::Graveyard, player)
                     .to_vec();
-                for object_id in graveyard {
-                    if let Some(appearance) = self.latest_appearance(object_id) {
-                        let _ = self.move_object_with_entry(
-                            appearance,
-                            ZoneType::Library,
-                            ZoneEntry::default(),
-                        );
-                    }
-                }
-                self.shuffle_library(player);
+                // The whole graveyard moves as one batch, so "one or more
+                // cards are put into a library" triggers once (CR 603.2c).
+                let events = graveyard.into_iter().map(|object| {
+                    self.zone_move_proposal(object, ZoneType::Library, ZoneEntry::default())
+                });
+                frame.batch = Some(self.event_batch(
+                    EventBinding::Shuffle {
+                        players: vec![player],
+                    },
+                    events,
+                ));
                 None
             }
             Effect::DealDamage {
@@ -5713,6 +5740,15 @@ impl Game {
                     .map(|player| (player, count))
                     .collect();
                 frame.cards_drawn = 0;
+                // Only the drawing players' earlier cards are superseded; other
+                // players' shuffled cards stay bound for their own draws.
+                let drawers: Vec<_> = instruction.iter().map(|(player, _)| *player).collect();
+                let mut moved = std::mem::take(&mut frame.moved);
+                moved.retain(|&id| {
+                    self.object_owner(id)
+                        .is_some_and(|owner| !drawers.contains(&owner))
+                });
+                frame.moved = moved;
                 frame.batch = Some(self.draw_instruction(frame, instruction, false));
                 None
             }
@@ -6362,6 +6398,11 @@ impl Game {
                         source_transforms,
                     });
                 }
+                None
+            }
+            Effect::VentureIntoTheDungeon => self.venture(frame.controller),
+            Effect::EnterRoom { dungeon, room } => {
+                self.enter_room(frame.controller, *dungeon, *room);
                 None
             }
             Effect::ChangeSpeed {
@@ -7905,7 +7946,7 @@ impl Game {
     pub(super) fn targets_for_characteristics<'a>(
         &'a self,
         requirement: impl Into<TargetClauseRef<'a>>,
-        source: AbilitySource,
+        source: Option<AbilitySource>,
         linked_set: Option<AbilitySet>,
         targeting: TargetingSource,
         x: i32,
@@ -7914,13 +7955,13 @@ impl Game {
         trigger_context: Option<Target>,
     ) -> impl Iterator<Item = Target> + 'a {
         let requirement = requirement.into();
-        let linked = self.linked_with(source.object(), linked_set);
-        self.target_candidates(requirement.spec, targeting.controller, Some(linked))
+        let linked = source.map(|source| self.linked_with(source.object(), linked_set));
+        self.target_candidates(requirement.spec, targeting.controller, linked)
             .filter(self.target_clause_filter(
                 requirement,
                 targeting,
-                Asker::Linked(linked),
-                Some(source),
+                linked.map_or(Asker::Rules, Asker::Linked),
+                source,
                 x,
                 spent,
                 follows_departure,
@@ -7935,7 +7976,7 @@ impl Game {
         target: Target,
         requirement: impl Into<TargetClauseRef<'a>>,
         targeting: &TargetingSource,
-        source: AbilitySource,
+        source: Option<AbilitySource>,
         linked_set: Option<AbilitySet>,
         x: i32,
         spent: &PaymentReceipt,
@@ -7946,8 +7987,10 @@ impl Game {
         self.target_clause_filter(
             requirement.into(),
             *targeting,
-            Asker::Linked(self.linked_with(source.object(), linked_set)),
-            Some(source),
+            source.map_or(Asker::Rules, |source| {
+                Asker::Linked(self.linked_with(source.object(), linked_set))
+            }),
+            source,
             x,
             spent,
             follows_departure,

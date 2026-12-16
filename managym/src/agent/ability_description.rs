@@ -203,8 +203,13 @@ fn trigger_description(
     x: i32,
     triggering_amount: i32,
 ) -> String {
-    let name = match object {
-        Some(object) if !object.name.is_empty() => &object.name,
+    let room = match rule.event {
+        TriggerCarrier::DungeonRoom(dungeon, room) => Some((dungeon, room)),
+        _ => None,
+    };
+    let name = match (room, object) {
+        (Some((dungeon, _)), _) => dungeon.name(),
+        (None, Some(object)) if !object.name.is_empty() => &object.name,
         _ => unnamed,
     };
     let (event, triggering) = match rule.event {
@@ -233,7 +238,13 @@ fn trigger_description(
             )
         }
         event => (
-            matches!(event, TriggerCarrier::Delayed).then(|| "delayed ability".into()),
+            match event {
+                TriggerCarrier::Delayed => Some("delayed ability".into()),
+                TriggerCarrier::DungeonRoom(dungeon, room) => {
+                    dungeon.room(room).map(|room| room.name.into())
+                }
+                _ => None,
+            },
             TriggerText {
                 amount: triggering_amount,
                 x: Some(("that many", x)),
@@ -694,13 +705,25 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
         ),
         TriggerCondition::NthCounter { kind, nth } => format!("When the number of {} counters on this reaches {}", kind.name(), nth),
         TriggerCondition::Chapter { chapter } => format!("Chapter {}", roman(*chapter)),
-        TriggerCondition::LeavesTheBattlefield { subject, to } => {
-            let suffix = to.map_or_else(String::new, |zone| format!(" and is put into {}", zone_phrase(zone)));
-            format!(
-                "When {} leaves the battlefield{}",
-                subject_description(subject, attached),
-                suffix
-            )
+        TriggerCondition::LeavesTheBattlefield { subject, to, except_to, per } => {
+            let mut suffix = to.map_or_else(String::new, |zone| format!(" and is put into {}", zone_phrase(zone)));
+            if except_to == &Some(ZoneType::Graveyard) {
+                suffix.push_str(" without dying");
+            } else if let Some(zone) = except_to {
+                suffix.push_str(&format!(" without being put into {}", zone_phrase(*zone)));
+            }
+            match per {
+                Per::Object => format!(
+                    "When {} leaves the battlefield{}",
+                    subject_description(subject, attached),
+                    suffix
+                ),
+                Per::Batch => format!(
+                    "Whenever {} leave the battlefield{}",
+                    one_or_more(subject, "permanents", attached),
+                    suffix
+                ),
+            }
         }
         TriggerCondition::PutsCountersOn { who, kind, subject, first_this_turn, .. } => format!(
             "Whenever {} one or more {}counters on {}{}",
@@ -921,6 +944,10 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
                     predicate_description(predicate, "cards")
                 ),
             }
+        }
+        TriggerCondition::PutIntoLibrary => {
+            "Whenever one or more cards are put into a library from anywhere other than a library"
+                .to_string()
         }
         TriggerCondition::PutIntoExile { from, whose } => {
             let zones: Vec<_> = from.iter().map(|zone| match zone {
@@ -1312,6 +1339,16 @@ fn turn_history_at_least_text(
         TurnCount::DilemmasFaced => {
             format!("{subject} faced {}", amount("a dilemma", "dilemmas"))
         }
+        TurnCount::CreaturesLeft => format!(
+            "{} left the battlefield under {} control",
+            amount("a creature", "creatures"),
+            match who {
+                PlayerSelector::You => "your",
+                PlayerSelector::EachPlayer => "a player's",
+                PlayerSelector::EachOpponent => "an opponent's",
+                _ => "that player's",
+            }
+        ),
         TurnCount::PermanentsReturnedToHand => format!(
             "{} returned to {} hand from the battlefield",
             amount("a permanent was", "permanents were"),
@@ -1403,6 +1440,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
                 counter_description(*kind)
             )
         }
+        Condition::CompletedDungeon => "you've completed a dungeon".into(),
         Condition::HasEnduringStory => "you have an enduring story".into(),
         Condition::HasCitysBlessing => "you have the city's blessing".into(),
         Condition::HasMaxSpeed => "your speed is 4".into(),
@@ -3329,6 +3367,7 @@ fn turn_history_description(
         }
         TurnCount::TokensCreated => by_player("the number of tokens created"),
         TurnCount::DilemmasFaced => by_player("the number of dilemmas faced"),
+        TurnCount::CreaturesLeft => by_player("the number of creatures that left the battlefield"),
         TurnCount::PermanentsReturnedToHand => {
             by_player("the number of permanents returned to hand from the battlefield")
         }
@@ -4790,6 +4829,9 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         GainLife { who, amount } => format!("{} gains {} life", capitalized(player_description(triggering, who)), value_description(triggering, amount)),
         ChangeSpeed { player, delta, .. } if *delta >= 0 => format!("Increase {} speed by {delta}", possessive(&player_description(triggering, player))),
         ChangeSpeed { player, delta, .. } => format!("Decrease {} speed by {}", possessive(&player_description(triggering, player)), -(*delta as i32)),
+        VentureIntoTheDungeon => "Venture into the dungeon".into(),
+        EnterRoom { dungeon, room: 0 } => format!("Enter {} ({})", dungeon.name(), dungeon.room(0).map_or("a room", |room| room.name)),
+        EnterRoom { dungeon, room } => format!("Enter {}", dungeon.room(*room).map_or("a room", |room| room.name)),
         Fight { first, second } => format!("{} fights {}", selector_description(triggering, first), selector_description(triggering, second)),
         ShuffleIntoLibrary { player: PlayerSelector::You, what } => format!("Shuffle {} into your library", selector_description(triggering, what)),
         ShuffleIntoLibrary { player, what } => format!(
@@ -6016,6 +6058,35 @@ pub(crate) mod value_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dungeon_room_text_names_the_dungeon_and_room() {
+        use crate::state::dungeon::DungeonId::LostMineOfPhandelver as lost_mine;
+        let entrance = lost_mine.room(0).unwrap().name;
+        assert_eq!(
+            effect_description(
+                TriggerText::symbolic("permanent"),
+                &Effect::EnterRoom {
+                    dungeon: lost_mine,
+                    room: 0
+                }
+            )
+            .unwrap(),
+            format!("Enter Lost Mine of Phandelver ({entrance})")
+        );
+        let program = Program::Effects(vec![Effect::VentureIntoTheDungeon]);
+        let rule = TriggerRule {
+            event: TriggerCarrier::DungeonRoom(lost_mine, 0),
+            intervening_if: None,
+            program: &program,
+        };
+        let text = trigger_description(None, "Player", rule, None, 0, 0);
+        assert!(
+            text.starts_with(&format!("Lost Mine of Phandelver — {entrance}: ")),
+            "{text}"
+        );
+        assert!(!text.starts_with("Player"), "{text}");
+    }
 
     #[test]
     fn player_grants_have_one_subject_and_duration() {
@@ -7403,6 +7474,10 @@ fn creature_rule_description(rule: crate::state::card::CreatureRule, singular: b
         ),
         CreatureRule::AssignDamageWithToughnessWhenGreater => format!(
             "{} combat damage equal to toughness rather than power when toughness is greater",
+            verb("assigns", "assign")
+        ),
+        CreatureRule::AssignDamageWithToughness => format!(
+            "{} combat damage equal to toughness rather than power",
             verb("assigns", "assign")
         ),
         CreatureRule::AssignDamageWithAbsolutePower => format!(

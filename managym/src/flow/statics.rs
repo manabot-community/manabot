@@ -3101,6 +3101,7 @@ impl Game {
             Condition::YourTurn => self.active_player() == controller,
             Condition::PutCounterOnSourceThisTurn { kind } => source
                 .is_some_and(|object| self.state.turn.put_counter_on(controller, object, *kind)),
+            Condition::CompletedDungeon => self.state.players[controller.0].dungeon.has_completed_any(),
             Condition::HasEnduringStory => self.state.players[controller.0].enduring_story,
             Condition::HasCitysBlessing => self.state.players[controller.0].citys_blessing,
             Condition::HasMaxSpeed => {

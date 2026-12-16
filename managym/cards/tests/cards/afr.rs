@@ -6,8 +6,8 @@ use crate::support::{
     game::{five_color_setup, ready},
     inspect::{can_cast, library_card, permanent_named},
     play::{
-        activate_first, activate_named, cast, choose, enter_and_settle, play_and_settle,
-        select_card, settle, spend_colorless,
+        activate_first, activate_named, cast, choose, choose_mode, enter_and_settle,
+        play_and_settle, select_card, settle, spend_colorless,
     },
 };
 use managym::{
@@ -836,4 +836,491 @@ fn ranger_class_level_three_new_top_stays_hidden_until_the_cast_finishes() {
         [0],
         "the new top is visible once the cast finishes"
     );
+}
+
+mod nadaar {
+    use super::*;
+    use managym::state::dungeon::{DungeonId, PlayerDungeon};
+
+    fn marker(s: &crate::support::game::Scenario) -> PlayerDungeon {
+        s.game().state.players[0].dungeon
+    }
+
+    fn power_of(s: &crate::support::game::Scenario, name: &str) -> i32 {
+        let id = permanent_named(s, name);
+        s.game().characteristics(id).power
+    }
+
+    /// CR 701.49a: the first venture chooses a dungeon and enters its
+    /// topmost room, whose ability triggers (CR 309.4).
+    #[test]
+    fn entering_ventures_into_the_chosen_dungeon() {
+        let mut s = five_color_setup(&["Nadaar, Selfless Paladin"]);
+        enter_and_settle(&mut s, "Nadaar, Selfless Paladin");
+        assert_eq!(
+            marker(&s).current,
+            Some((DungeonId::LostMineOfPhandelver, 0))
+        );
+    }
+
+    /// CR 701.49b, 704.5t: venturing into the bottommost room completes the
+    /// dungeon after its ability resolves, and only then do the other
+    /// creatures grow.
+    #[test]
+    fn completing_a_dungeon_pumps_other_creatures() {
+        let mut s = five_color_setup(&["Nadaar, Selfless Paladin", "Gray Ogre"]);
+        enter_and_settle(&mut s, "Gray Ogre");
+        assert_eq!(power_of(&s, "Gray Ogre"), 2);
+        s.game_mut().scenario_set_dungeon(
+            PlayerId(0),
+            PlayerDungeon {
+                current: Some((DungeonId::LostMineOfPhandelver, 4)),
+                completed: 0,
+            },
+        );
+        enter_and_settle(&mut s, "Nadaar, Selfless Paladin");
+        let dungeon = marker(&s);
+        assert_eq!(dungeon.current, None);
+        assert!(dungeon.has_completed(DungeonId::LostMineOfPhandelver));
+        assert_eq!(power_of(&s, "Gray Ogre"), 3);
+        assert_eq!(power_of(&s, "Nadaar, Selfless Paladin"), 3);
+    }
+
+    /// CR 309.4, 603.3d: a room's ability targets as it is put on the stack,
+    /// though the room is no object.
+    #[test]
+    fn storeroom_puts_a_counter_on_a_chosen_creature() {
+        use crate::support::play::pass_until;
+        use managym::agent::action::ActionSpaceKind;
+        let mut s = five_color_setup(&["Nadaar, Selfless Paladin", "Gray Ogre"]);
+        enter_and_settle(&mut s, "Gray Ogre");
+        s.game_mut().scenario_set_dungeon(
+            PlayerId(0),
+            PlayerDungeon {
+                current: Some((DungeonId::LostMineOfPhandelver, 1)),
+                completed: 0,
+            },
+        );
+        let library = library_card(&s, 0, "Nadaar, Selfless Paladin");
+        move_card(&mut s, library, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 0);
+        assert_eq!(
+            marker(&s).current,
+            Some((DungeonId::LostMineOfPhandelver, 3))
+        );
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        s.choose_target_named("Gray Ogre");
+        settle(&mut s);
+        assert_eq!(power_of(&s, "Gray Ogre"), 3);
+    }
+    /// CR 309.4: Cradle of the Death God creates The Atropal, then the
+    /// bottommost room completes the dungeon (CR 704.5t).
+    #[test]
+    fn cradle_of_the_death_god_creates_the_atropal_and_completes() {
+        let mut s = five_color_setup(&["Nadaar, Selfless Paladin"]);
+        s.game_mut().scenario_set_dungeon(
+            PlayerId(0),
+            PlayerDungeon {
+                current: Some((DungeonId::TombOfAnnihilation, 2)),
+                completed: 0,
+            },
+        );
+        enter_and_settle(&mut s, "Nadaar, Selfless Paladin");
+        assert!(marker(&s).has_completed(DungeonId::TombOfAnnihilation));
+        let atropal = permanent_named(&s, "The Atropal");
+        assert_eq!(s.game().characteristics(atropal).power, 5);
+    }
+
+    fn set_marker(s: &mut crate::support::game::Scenario, room: u8) {
+        s.game_mut().scenario_set_dungeon(
+            PlayerId(0),
+            PlayerDungeon {
+                current: Some((DungeonId::TombOfAnnihilation, room)),
+                completed: 0,
+            },
+        );
+    }
+
+    /// CR 309.4: Veils of Fear makes a player with no card to discard lose
+    /// 2 life; both players are affected.
+    #[test]
+    fn veils_of_fear_costs_each_player_with_an_empty_hand_two_life() {
+        let mut s = five_color_setup(&["Nadaar, Selfless Paladin"]);
+        crate::support::game::clear_hand(&mut s, 0);
+        crate::support::game::clear_hand(&mut s, 1);
+        set_marker(&mut s, 0);
+        enter_and_settle(&mut s, "Nadaar, Selfless Paladin");
+        assert_eq!(marker(&s).current, Some((DungeonId::TombOfAnnihilation, 1)));
+        s.assert_life(0, 18);
+        s.assert_life(1, 18);
+    }
+
+    /// CR 309.4: Sandfall Cell charges 2 life only to a player who sacrifices
+    /// nothing; the opponent here controls no artifact, creature or land.
+    #[test]
+    fn sandfall_cell_costs_a_player_with_nothing_to_sacrifice_two_life() {
+        let mut s = five_color_setup(&["Nadaar, Selfless Paladin"]);
+        set_marker(&mut s, 1);
+        enter_and_settle(&mut s, "Nadaar, Selfless Paladin");
+        settle(&mut s);
+        assert_eq!(marker(&s).current, Some((DungeonId::TombOfAnnihilation, 3)));
+        s.assert_life(1, 18);
+    }
+    /// CR 309.4: Runestone Caverns exiles the top two cards of the library.
+    #[test]
+    fn runestone_caverns_exiles_the_top_two_cards() {
+        let mut s = five_color_setup(&["Nadaar, Selfless Paladin"]);
+        s.game_mut().scenario_set_dungeon(
+            PlayerId(0),
+            PlayerDungeon {
+                current: Some((DungeonId::DungeonOfTheMadMage, 4)),
+                completed: 0,
+            },
+        );
+        let library = s.game().state.zones.size(ZoneType::Library, PlayerId(0));
+        enter_and_settle(&mut s, "Nadaar, Selfless Paladin");
+        assert_eq!(
+            marker(&s).current,
+            Some((DungeonId::DungeonOfTheMadMage, 5))
+        );
+        assert_eq!(
+            s.game().state.zones.size(ZoneType::Library, PlayerId(0)),
+            library - 1 - 2
+        );
+        assert_eq!(s.game().state.zones.size(ZoneType::Exile, PlayerId(0)), 2);
+    }
+
+    /// CR 309.4: Runestone Caverns' exiled cards stay playable on a later
+    /// turn, not only the turn the room was entered.
+    #[test]
+    fn runestone_caverns_exiled_land_is_playable_on_a_later_turn() {
+        use crate::support::game::pin_top;
+        use managym::agent::action::Action;
+        use managym::flow::turn::StepKind;
+        let mut s = five_color_setup(&["Nadaar, Selfless Paladin"]);
+        s.game_mut().scenario_set_dungeon(
+            PlayerId(0),
+            PlayerDungeon {
+                current: Some((DungeonId::DungeonOfTheMadMage, 4)),
+                completed: 0,
+            },
+        );
+        pin_top(&mut s, &["Forest", "Forest"]);
+        enter_and_settle(&mut s, "Nadaar, Selfless Paladin");
+        let exiled: Vec<_> = s
+            .game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Exile, PlayerId(0))
+            .to_vec();
+        assert_eq!(exiled.len(), 2);
+        s.advance_to_active_step(1, StepKind::Draw);
+        s.advance_to_active_step(0, StepKind::Main);
+        let offered = s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PlayLand { object, .. } if exiled.contains(object)));
+        assert!(offered, "exiled Forest is still playable on the next turn");
+    }
+
+    /// CR 309.4: Oubliette makes only its controller discard a card and
+    /// sacrifice a creature, an artifact and a land; the opponent is untouched.
+    #[test]
+    fn oubliette_costs_only_its_controller_a_discard_and_three_sacrifices() {
+        let mut s = five_color_setup(&["Nadaar, Selfless Paladin", "Gray Ogre", "Sol Ring"]);
+        enter_and_settle(&mut s, "Gray Ogre");
+        enter_and_settle(&mut s, "Sol Ring");
+        s.force_permanent_on_battlefield(0, "Forest");
+        crate::support::game::move_from_library(&mut s, 0, "Plains", ZoneType::Hand);
+        let ogre = permanent_named(&s, "Gray Ogre");
+        let ring = permanent_named(&s, "Sol Ring");
+        let mine =
+            |s: &crate::support::game::Scenario, zone| s.game().state.zones.size(zone, PlayerId(0));
+        let theirs =
+            |s: &crate::support::game::Scenario, zone| s.game().state.zones.size(zone, PlayerId(1));
+        let (hand, graveyard) = (mine(&s, ZoneType::Hand), mine(&s, ZoneType::Graveyard));
+        let battlefield = mine(&s, ZoneType::Battlefield);
+        let opponent = (
+            theirs(&s, ZoneType::Hand),
+            theirs(&s, ZoneType::Battlefield),
+        );
+        set_marker(&mut s, 0);
+        let library = library_card(&s, 0, "Nadaar, Selfless Paladin");
+        move_card(&mut s, library, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::pass_until(&mut s, managym::agent::action::ActionSpaceKind::Modal);
+        choose_mode(&mut s, 1);
+        assert_eq!(marker(&s).current, Some((DungeonId::TombOfAnnihilation, 2)));
+        for _ in 0..16 {
+            settle(&mut s);
+            if s.game().state.stack_objects.is_empty() {
+                break;
+            }
+        }
+        assert!(
+            s.game().state.permanents[ogre].is_none(),
+            "creature sacrificed"
+        );
+        assert!(
+            s.game().state.permanents[ring].is_none(),
+            "artifact sacrificed"
+        );
+        assert_eq!(mine(&s, ZoneType::Hand), hand - 1, "one card discarded");
+        // Nadaar entered (+1); creature, artifact and one land left (-3).
+        assert_eq!(mine(&s, ZoneType::Battlefield), battlefield + 1 - 3);
+        assert_eq!(mine(&s, ZoneType::Graveyard), graveyard + 4);
+        assert_eq!(
+            (
+                theirs(&s, ZoneType::Hand),
+                theirs(&s, ZoneType::Battlefield)
+            ),
+            opponent
+        );
+    }
+
+    /// CR 309.4: Deep Mines scries 3 and leads to Mad Wizard's Lair.
+    #[test]
+    fn deep_mines_scries_three_and_leads_to_the_lair() {
+        use managym::state::dungeon::DungeonId as D;
+        let mut s = five_color_setup(&["Nadaar, Selfless Paladin"]);
+        s.game_mut().scenario_set_dungeon(
+            PlayerId(0),
+            PlayerDungeon {
+                current: Some((D::DungeonOfTheMadMage, 6)),
+                completed: 0,
+            },
+        );
+        enter_and_settle(&mut s, "Nadaar, Selfless Paladin");
+        assert_eq!(marker(&s).current, Some((D::DungeonOfTheMadMage, 7)));
+        assert_eq!(D::DungeonOfTheMadMage.room(7).unwrap().name, "Deep Mines");
+        assert_eq!(D::DungeonOfTheMadMage.room(7).unwrap().next, &[8]);
+    }
+
+    /// CR 309.4: Mad Wizard's Lair draws three cards, then completes the
+    /// dungeon (CR 704.5t).
+    #[test]
+    fn mad_wizards_lair_draws_three_and_completes() {
+        let mut s = five_color_setup(&["Nadaar, Selfless Paladin"]);
+        s.game_mut().scenario_set_dungeon(
+            PlayerId(0),
+            PlayerDungeon {
+                current: Some((DungeonId::DungeonOfTheMadMage, 7)),
+                completed: 0,
+            },
+        );
+        let hand = s.game().state.zones.size(ZoneType::Hand, PlayerId(0));
+        enter_and_settle(&mut s, "Nadaar, Selfless Paladin");
+        assert!(marker(&s).has_completed(DungeonId::DungeonOfTheMadMage));
+        assert_eq!(
+            s.game().state.zones.size(ZoneType::Hand, PlayerId(0)),
+            hand + 3
+        );
+    }
+
+    /// "Draw three cards and reveal them. You may cast one of them without
+    /// paying its mana cost": only the drawn castable cards are offered, not
+    /// the card already in hand.
+    #[test]
+    fn mad_wizards_lair_offers_only_the_drawn_cards_for_a_free_cast() {
+        use crate::support::game::pin_top;
+        use managym::agent::action::ActionSpaceKind;
+        let mut s = five_color_setup(&[
+            "Nadaar, Selfless Paladin",
+            "Gray Ogre",
+            "Juggernaut",
+            "Llanowar Elves",
+        ]);
+        s.game_mut().skip_trivial = false;
+        let old = library_card(&s, 0, "Juggernaut");
+        move_card(&mut s, old, ZoneType::Hand);
+        pin_top(&mut s, &["Gray Ogre", "Llanowar Elves", "Plains"]);
+        s.game_mut().scenario_set_dungeon(
+            PlayerId(0),
+            PlayerDungeon {
+                current: Some((DungeonId::DungeonOfTheMadMage, 7)),
+                completed: 0,
+            },
+        );
+        let nadaar = library_card(&s, 0, "Nadaar, Selfless Paladin");
+        move_card(&mut s, nadaar, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        for _ in 0..12 {
+            if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+                break;
+            }
+            s.pass_priority();
+        }
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        let offered: Vec<_> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::SelectCard { object, .. } => Some(*object),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(offered.len(), 2);
+        let mut names: Vec<_> = offered
+            .iter()
+            .map(|o| s.game().state[*o].name.clone())
+            .collect();
+        names.sort();
+        assert_eq!(names, ["Gray Ogre", "Llanowar Elves"]);
+        let ogre = offered
+            .into_iter()
+            .find(|o| s.game().state[*o].name == "Gray Ogre")
+            .unwrap();
+        select_card(&mut s, ogre);
+        settle(&mut s);
+        // Cast for free: the Ogre is on the battlefield with no mana spent.
+        permanent_named(&s, "Gray Ogre");
+    }
+
+    /// Put Nadaar onto the battlefield and stop at the venture's choice.
+    fn enter_until_venture_choice(s: &mut crate::support::game::Scenario) {
+        use crate::support::play::pass_until;
+        use managym::agent::action::ActionSpaceKind;
+        let nadaar = library_card(s, 0, "Nadaar, Selfless Paladin");
+        move_card(s, nadaar, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(s, ActionSpaceKind::Modal);
+    }
+
+    /// CR 701.49c: venturing while the bottommost room's ability is still on
+    /// the stack completes that dungeon and starts a new one.
+    #[test]
+    fn venturing_with_the_bottommost_room_ability_on_the_stack_completes_it() {
+        let mut s = five_color_setup(&["Nadaar, Selfless Paladin"]);
+        s.game_mut().scenario_set_dungeon(
+            PlayerId(0),
+            PlayerDungeon {
+                current: Some((DungeonId::LostMineOfPhandelver, 6)),
+                completed: 0,
+            },
+        );
+        enter_until_venture_choice(&mut s);
+        assert_eq!(marker(&s).current, None);
+        assert!(marker(&s).has_completed(DungeonId::LostMineOfPhandelver));
+        choose_mode(&mut s, 0);
+        assert!(marker(&s).current.is_some());
+    }
+
+    /// CR 701.49a: with no dungeon in the command zone the player chooses any
+    /// dungeon and puts their marker on its first room.
+    #[test]
+    fn first_venture_chooses_any_dungeon_and_enters_its_first_room() {
+        let mut s = five_color_setup(&["Nadaar, Selfless Paladin"]);
+        enter_until_venture_choice(&mut s);
+        assert_eq!(s.action_space().actions.len(), 3);
+        choose_mode(&mut s, 1);
+        assert_eq!(
+            marker(&s).current,
+            Some((DungeonId::DungeonOfTheMadMage, 0))
+        );
+    }
+
+    /// CR 701.49b: a player in a dungeon moves only to a room its arrows
+    /// lead to: never backwards, sideways or into a second dungeon.
+    #[test]
+    fn later_venture_offers_only_the_rooms_below_the_marker() {
+        let mut s = five_color_setup(&["Nadaar, Selfless Paladin"]);
+        s.game_mut().scenario_set_dungeon(
+            PlayerId(0),
+            PlayerDungeon {
+                current: Some((DungeonId::LostMineOfPhandelver, 1)),
+                completed: 0,
+            },
+        );
+        enter_until_venture_choice(&mut s);
+        assert_eq!(s.action_space().actions.len(), 2);
+        choose_mode(&mut s, 1);
+        assert_eq!(
+            marker(&s).current,
+            Some((DungeonId::LostMineOfPhandelver, 4))
+        );
+    }
+
+    /// CR 704.5t: the dungeon leaves the command zone as a state-based action,
+    /// once the bottommost room's ability has resolved, and Nadaar counts it
+    /// as completed even though it was not on the battlefield before.
+    #[test]
+    fn completed_dungeon_is_removed_after_its_last_room_ability_resolves() {
+        let mut s = five_color_setup(&["Nadaar, Selfless Paladin", "Gray Ogre"]);
+        enter_and_settle(&mut s, "Gray Ogre");
+        s.game_mut().scenario_set_dungeon(
+            PlayerId(0),
+            PlayerDungeon {
+                current: Some((DungeonId::LostMineOfPhandelver, 4)),
+                completed: 0,
+            },
+        );
+        let nadaar = library_card(&s, 0, "Nadaar, Selfless Paladin");
+        move_card(&mut s, nadaar, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        for _ in 0..10 {
+            if marker(&s).current == Some((DungeonId::LostMineOfPhandelver, 6)) {
+                break;
+            }
+            s.step_action(0);
+        }
+        assert_eq!(
+            marker(&s).current,
+            Some((DungeonId::LostMineOfPhandelver, 6))
+        );
+        assert!(!marker(&s).has_completed(DungeonId::LostMineOfPhandelver));
+        assert_eq!(
+            power_of(&s, "Gray Ogre"),
+            2,
+            "not completed while its ability waits"
+        );
+        settle(&mut s);
+        assert_eq!(marker(&s).current, None);
+        assert!(marker(&s).has_completed(DungeonId::LostMineOfPhandelver));
+        assert_eq!(power_of(&s, "Gray Ogre"), 3);
+    }
+
+    /// CR 701.49a: a player who completed a dungeon may choose it again.
+    #[test]
+    fn venture_after_completing_offers_every_dungeon_again() {
+        let mut s = five_color_setup(&["Nadaar, Selfless Paladin"]);
+        s.game_mut().scenario_set_dungeon(
+            PlayerId(0),
+            PlayerDungeon {
+                current: None,
+                completed: 1 << DungeonId::LostMineOfPhandelver as u8,
+            },
+        );
+        enter_until_venture_choice(&mut s);
+        assert_eq!(s.action_space().actions.len(), 3);
+        choose_mode(&mut s, 0);
+        let dungeon = marker(&s);
+        assert_eq!(dungeon.current, Some((DungeonId::LostMineOfPhandelver, 0)));
+        assert!(dungeon.has_completed(DungeonId::LostMineOfPhandelver));
+    }
+
+    /// CR 701.49b, 309.4: the room is chosen while the venture resolves, so
+    /// its ability goes on the stack with no player able to respond first.
+    #[test]
+    fn entered_room_ability_triggers_straight_after_the_choice() {
+        let mut s = five_color_setup(&["Nadaar, Selfless Paladin"]);
+        enter_until_venture_choice(&mut s);
+        let life = s.game().state.players[0].life;
+        choose_mode(&mut s, 1);
+        assert_eq!(
+            marker(&s).current,
+            Some((DungeonId::DungeonOfTheMadMage, 0))
+        );
+        assert_eq!(
+            s.game().state.players[0].life,
+            life,
+            "Yawning Portal has not resolved"
+        );
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        settle(&mut s);
+        assert_eq!(s.game().state.players[0].life, life + 1);
+    }
 }

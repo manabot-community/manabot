@@ -164,6 +164,448 @@ mod the_bath_song {
     }
 }
 
+/// Bill the Pony: sacrificing a Food makes the target assign combat damage by
+/// toughness, even when toughness is lower than power (CR 510.1a).
+#[test]
+fn bill_the_pony_assigns_toughness_even_when_lower_than_power() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{activate_named, attack_with, enter_and_settle},
+    };
+    use managym::flow::turn::StepKind;
+    for (name, expected) in [("Savannah Lions", 1), ("Bill the Pony", 4)] {
+        let mut s = five_color_setup(&["Bill the Pony", "Savannah Lions"]);
+        enter_and_settle(&mut s, "Bill the Pony");
+        let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+        assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 2);
+        let target = if name == "Bill the Pony" {
+            crate::support::inspect::permanent_named(&s, "Bill the Pony")
+        } else {
+            lions
+        };
+        activate_named(&mut s, "Bill the Pony", 0);
+        assert!(s.choose_target(Target::Permanent(target)));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+        clear_summoning_sickness(&mut s, target);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, target);
+        s.advance_to_active_step(0, StepKind::End);
+        s.assert_life(1, 20 - expected);
+    }
+}
+
+/// Gandalf the White: a legendary permanent entering makes a triggered
+/// ability of a permanent you control trigger an additional time, including
+/// the entering permanent's own (CR 603.2d).
+#[test]
+fn gandalf_doubles_a_legendary_permanents_own_enter_trigger() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&["Gandalf the White", "Bill the Pony"]);
+    s.force_permanent_on_battlefield(0, "Gandalf the White");
+    enter_and_settle(&mut s, "Bill the Pony");
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 4);
+}
+
+/// Gandalf the White: a legendary creature leaving the battlefield doubles a
+/// "whenever a creature you control dies" trigger, a nonlegendary, nonartifact
+/// one does not (CR 603.2d, 603.10a).
+#[test]
+fn gandalf_doubles_departure_triggers_only_for_legendary_or_artifact() {
+    for (creature, opponent_life, own_life) in [
+        ("Yargle, Glutton of Urborg", 18, 22),
+        ("Savannah Lions", 19, 21),
+    ] {
+        let mut s = five_color_setup(&[
+            "Gandalf the White",
+            "Bastion of Remembrance",
+            creature,
+            "Lightning Bolt",
+        ]);
+        s.force_permanent_on_battlefield(0, "Gandalf the White");
+        s.force_permanent_on_battlefield(0, "Bastion of Remembrance");
+        let target = s.force_permanent_on_battlefield(0, creature);
+        s.set_player_mana_pool(0, "R");
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Permanent(target)));
+        settle(&mut s);
+        assert_eq!(s.life(1), opponent_life, "{creature}");
+        assert_eq!(s.life(0), own_life, "{creature}");
+    }
+}
+
+/// Gandalf the White: only the trigger's source must be yours; an opponent's
+/// legendary creature dying still doubles it (CR 603.2d).
+#[test]
+fn gandalf_doubles_a_trigger_for_an_opponents_legendary_creature_leaving() {
+    let mut s = five_color_setup(&[
+        "Gandalf the White",
+        "Sephiroth, Fabled SOLDIER",
+        "Yargle, Glutton of Urborg",
+        "Lightning Bolt",
+    ]);
+    s.force_permanent_on_battlefield(0, "Gandalf the White");
+    s.force_permanent_on_battlefield(0, "Sephiroth, Fabled SOLDIER");
+    let target = s.force_permanent_on_battlefield(1, "Yargle, Glutton of Urborg");
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(target)));
+    settle(&mut s);
+    assert_eq!(s.life(1), 18);
+    assert_eq!(s.life(0), 22);
+}
+
+/// Gandalf the White: a watcher that leaves in the same batch as Gandalf and
+/// the creature it watches still sees Gandalf's doubling, read from the board
+/// before the batch (CR 603.2d, 603.10a).
+#[test]
+fn gandalf_doubles_a_departing_watchers_trigger_when_gandalf_leaves_with_it() {
+    let mut s = five_color_setup(&[
+        "Gandalf the White",
+        "Sephiroth, Fabled SOLDIER",
+        "Yargle, Glutton of Urborg",
+        "Crux of Fate",
+    ]);
+    s.force_permanent_on_battlefield(0, "Gandalf the White");
+    s.force_permanent_on_battlefield(0, "Sephiroth, Fabled SOLDIER");
+    s.force_permanent_on_battlefield(1, "Yargle, Glutton of Urborg");
+    crate::support::play::cast_owned(&mut s, "Crux of Fate");
+    crate::support::play::choose_mode(&mut s, 1);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Gandalf the White")
+        .is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Sephiroth, Fabled SOLDIER")
+        .is_empty());
+    // Gandalf and Yargle die, each drained twice.
+    assert_eq!(s.life(1), 16);
+    assert_eq!(s.life(0), 24);
+}
+
+/// Gandalf the White: when Gandalf dies together with a nonlegendary,
+/// nonartifact creature, only Gandalf's own death is doubled; the other
+/// creature's death triggers the watcher once (CR 603.2d, 603.10a).
+#[test]
+fn gandalf_simultaneous_death_does_not_double_a_plain_creature() {
+    let mut s = five_color_setup(&[
+        "Gandalf the White",
+        "Bastion of Remembrance",
+        "Savannah Lions",
+        "Crux of Fate",
+    ]);
+    s.force_permanent_on_battlefield(0, "Gandalf the White");
+    s.force_permanent_on_battlefield(0, "Bastion of Remembrance");
+    s.force_permanent_on_battlefield(0, "Savannah Lions");
+    crate::support::play::cast_owned(&mut s, "Crux of Fate");
+    crate::support::play::choose_mode(&mut s, 1);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Savannah Lions")
+        .is_empty());
+    // Gandalf's death drains twice, Savannah Lions' once.
+    assert_eq!(s.life(1), 17);
+    assert_eq!(s.life(0), 23);
+}
+
+/// Gandalf the White: the doubled trigger is two separate instances, each
+/// choosing its own target as it is put on the stack (CR 603.3d).
+#[test]
+fn gandalf_doubled_triggers_choose_their_targets_separately() {
+    use crate::support::{
+        game::{move_card, plant_in_graveyard},
+        inspect::{card_of, now},
+        play::pass_until,
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_setup(&[
+        "Gandalf the White",
+        "Scrap Trawler",
+        "Gilded Lotus",
+        "Sol Ring",
+        "Mox Opal",
+    ]);
+    s.force_permanent_on_battlefield(0, "Gandalf the White");
+    s.force_permanent_on_battlefield(0, "Scrap Trawler");
+    let lotus = s.force_permanent_on_battlefield(0, "Gilded Lotus");
+    let ring = plant_in_graveyard(&mut s, 0, "Sol Ring");
+    let opal = plant_in_graveyard(&mut s, 0, "Mox Opal");
+    let lotus = card_of(&s, lotus);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    move_card(&mut s, lotus, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, ring))));
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, opal))));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ring), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, opal), Some(ZoneType::Hand));
+}
+
+/// Plants Scrap Trawler under Gandalf, three cheap artifacts in the graveyard,
+/// and moves `leaving` to the graveyard; returns how many graveyard artifacts
+/// went back to hand.
+fn trawler_returns_after_leaving(
+    leaving: &str,
+    controller: usize,
+    departing_triggers: bool,
+) -> usize {
+    let trawler_owner = 0;
+    use crate::support::{
+        game::{move_card, plant_in_graveyard},
+        inspect::{card_of, now},
+        play::pass_until,
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_setup(&[
+        "Gandalf the White",
+        "Scrap Trawler",
+        leaving,
+        "Sol Ring",
+        "Mox Opal",
+        "Chrome Mox",
+    ]);
+    s.force_permanent_on_battlefield(0, "Gandalf the White");
+    let trawler = s.force_permanent_on_battlefield(trawler_owner, "Scrap Trawler");
+    let departing = if leaving == "Scrap Trawler" {
+        trawler
+    } else {
+        s.force_permanent_on_battlefield(controller, leaving)
+    };
+    let yard: Vec<_> = ["Sol Ring", "Mox Opal", "Chrome Mox"]
+        .into_iter()
+        .map(|n| plant_in_graveyard(&mut s, 0, n))
+        .collect();
+    let departing = card_of(&s, departing);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    move_card(&mut s, departing, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    if departing_triggers {
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    }
+    let mut chosen = 0;
+    for _ in 0..12 {
+        match s.action_space().kind {
+            ActionSpaceKind::ChooseTarget => {
+                let next = yard[chosen % yard.len()];
+                chosen += 1;
+                assert!(s.choose_target(Target::GraveyardCard(now(&s, next))));
+            }
+            ActionSpaceKind::OrderTriggers => {
+                s.step_action(0);
+            }
+            _ if s.game().state.stack_objects.is_empty() => break,
+            _ => s.pass_priority(),
+        }
+    }
+    settle(&mut s);
+    yard.iter()
+        .filter(|c| zone_of(&s, **c) == Some(ZoneType::Hand))
+        .count()
+}
+
+/// Gandalf the White: a legendary artifact leaving is one event that doubles
+/// once, so Scrap Trawler triggers twice rather than three times (CR 603.2d).
+#[test]
+fn gandalf_doubles_a_legendary_artifact_leaving_exactly_once() {
+    assert_eq!(
+        trawler_returns_after_leaving("Sting, Bilbo's Sword", 0, true),
+        2
+    );
+}
+
+/// Gandalf the White: Scrap Trawler dying is an artifact leaving, so its own
+/// trigger is doubled (CR 603.2d, 603.10a).
+#[test]
+fn gandalf_doubles_scrap_trawlers_own_death() {
+    // Trawler has mana value 3, so all three cheap artifacts qualify.
+    assert_eq!(trawler_returns_after_leaving("Scrap Trawler", 0, true), 2);
+}
+
+/// Gandalf the White: an opponent's artifact leaving causes no Scrap Trawler
+/// trigger, so Gandalf has nothing to double.
+#[test]
+fn gandalf_adds_nothing_when_an_opponents_artifact_leaves() {
+    assert_eq!(trawler_returns_after_leaving("Sol Ring", 1, false), 0);
+}
+
+/// Gandalf the White: each Gandalf adds its own additional trigger, so two of
+/// them (legend rule switched off by Sakashima) trigger an ability three times
+/// (ruling 2023-06-16, CR 603.2d).
+#[test]
+fn two_gandalfs_trigger_an_ability_three_times() {
+    let mut s = five_color_setup(&[
+        "Gandalf the White",
+        "Sakashima of a Thousand Faces",
+        "Sephiroth, Fabled SOLDIER",
+        "Yargle, Glutton of Urborg",
+        "Lightning Bolt",
+    ]);
+    s.force_permanent_on_battlefield(0, "Gandalf the White");
+    s.force_permanent_on_battlefield(0, "Gandalf the White");
+    s.force_permanent_on_battlefield(0, "Sakashima of a Thousand Faces");
+    s.force_permanent_on_battlefield(0, "Sephiroth, Fabled SOLDIER");
+    let target = s.force_permanent_on_battlefield(1, "Yargle, Glutton of Urborg");
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(target)));
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Gandalf the White").len(),
+        2
+    );
+    assert_eq!(s.life(1), 17);
+    assert_eq!(s.life(0), 23);
+}
+
+/// Gandalf the White: a replacement effect such as "enters with a +1/+1
+/// counter" is not a triggered ability, so no extra counter is added (CR 614.1c).
+#[test]
+fn gandalf_does_not_double_enters_with_counters() {
+    use crate::support::{inspect::counters_of, play::enter_and_settle};
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Gandalf the White", "Zack Fair"]);
+    s.force_permanent_on_battlefield(0, "Gandalf the White");
+    enter_and_settle(&mut s, "Zack Fair");
+    let zack = s.battlefield_permanents_named(0, "Zack Fair")[0];
+    assert_eq!(counters_of(&s, zack, CounterKind::PlusOnePlusOne), 1);
+}
+
+/// Gandalf the White: "as this permanent enters" choices are not triggered
+/// abilities, so an artifact entering asks for its color once (CR 614.12).
+#[test]
+fn gandalf_does_not_double_an_as_enters_choice() {
+    use crate::support::play::{choose_entry_value, resolve_top};
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_setup(&["Gandalf the White", "Heraldic Banner", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Gandalf the White");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Heraldic Banner");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Red");
+    settle(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(s.game().characteristics(ogre).power, 3);
+}
+
+/// Gandalf the White: its flash permission covers casting only; an
+/// "only as a sorcery" activation (equip) stays sorcery-speed (CR 702.6a).
+#[test]
+fn gandalf_flash_does_not_open_sorcery_speed_activations() {
+    use crate::support::{
+        game::force_new_card_in_hand, inspect::can_activate, play::castable_with_pool,
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Gandalf the White", "Colossus Hammer", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Gandalf the White");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let hammer = s.force_permanent_on_battlefield(0, "Colossus Hammer");
+    s.set_player_mana_pool(0, "8");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_activate(&s, hammer));
+    s.advance_to_active_step(0, StepKind::End);
+    s.set_player_mana_pool(0, "8");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, hammer));
+    let spare = force_new_card_in_hand(&mut s, 0, "Colossus Hammer");
+    assert!(castable_with_pool(&mut s, "8", spare));
+}
+
+/// X counts instants and sorceries in the graveyard (not the resolving
+/// Sanction); excess beyond lethal goes to the creature's controller.
+#[test]
+fn gandalfs_sanction_sends_excess_damage_to_the_controller() {
+    use crate::support::game::{force_new_card_in_hand, plant_in_graveyard};
+    use crate::support::play::cast_card;
+    let mut s = five_color_setup(&[
+        "Gandalf's Sanction",
+        "Gray Ogre",
+        "Lightning Strike",
+        "Consider",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    for name in [
+        "Lightning Strike",
+        "Consider",
+        "Lightning Strike",
+        "Gray Ogre",
+    ] {
+        plant_in_graveyard(&mut s, 0, name);
+    }
+    let life = s.life(1);
+    let card = force_new_card_in_hand(&mut s, 0, "Gandalf's Sanction");
+    cast_card(&mut s, card);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    // X = 3 (the creature card does not count): 2 lethal to the Ogre, 1 excess.
+    assert!(s.game().state.permanents[ogre].is_none());
+    assert_eq!(s.life(1), life - 1);
+}
+
+/// If the target is gone when Gandalf's Sanction resolves the whole spell
+/// fizzles, so no damage reaches the creature's controller (CR 608.2b).
+#[test]
+fn gandalfs_sanction_fizzles_without_damaging_the_controller() {
+    use crate::support::game::{force_new_card_in_hand, plant_in_graveyard};
+    use crate::support::play::{cast_card, resolve_top};
+    let mut s = five_color_setup(&[
+        "Gandalf's Sanction",
+        "Gray Ogre",
+        "Lightning Strike",
+        "Lightning Bolt",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    for _ in 0..4 {
+        plant_in_graveyard(&mut s, 0, "Lightning Strike");
+    }
+    let life = s.life(1);
+    let card = force_new_card_in_hand(&mut s, 0, "Gandalf's Sanction");
+    cast_card(&mut s, card);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    // Sanction's own X choice comes first.
+    s.step_action(0);
+    s.set_player_mana_pool(0, "R");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none());
+    assert_eq!(
+        s.life(1),
+        life,
+        "the fizzled Sanction deals no excess damage"
+    );
+}
+
+/// Bill the Pony's ability changes only the combat damage a creature assigns;
+/// a fight still deals damage equal to its real power (CR 701.14a, 510.1a).
+#[test]
+fn bill_the_pony_does_not_change_fight_damage() {
+    use crate::support::play::{activate_named, enter_and_settle, resolve_top};
+    let mut s = five_color_setup(&[
+        "Bill the Pony",
+        "Savannah Lions",
+        "Gray Ogre",
+        "The Last Agni Kai",
+    ]);
+    enter_and_settle(&mut s, "Bill the Pony");
+    let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    activate_named(&mut s, "Bill the Pony", 0);
+    assert!(s.choose_target(Target::Permanent(lions)));
+    settle(&mut s);
+    s.set_player_mana_pool(0, "1R");
+    cast(&mut s, "The Last Agni Kai");
+    assert!(s.choose_target(Target::Permanent(lions)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+}
+
 /// Oliphaunt: attacking pumps another creature, and Mountaincycling {1}
 /// fetches a Mountain.
 mod oliphaunt {

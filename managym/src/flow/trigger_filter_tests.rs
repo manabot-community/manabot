@@ -298,6 +298,8 @@ fn coarse_filter_admits_trigger_occurrences() {
         C::LeavesTheBattlefield {
             subject: matching(),
             to: None,
+            except_to: None,
+            per: managym_state::ability::Per::Object,
         },
         death.clone(),
     );
@@ -395,6 +397,12 @@ fn coarse_filter_admits_trigger_occurrences() {
         },
         E::CardsExiled {
             cards: vec![(bolt, ZoneType::Hand)],
+        },
+    );
+    check(
+        C::PutIntoLibrary,
+        E::CardsPutIntoLibrary {
+            cards: vec![(bolt, ZoneType::Graveyard)],
         },
     );
     check(

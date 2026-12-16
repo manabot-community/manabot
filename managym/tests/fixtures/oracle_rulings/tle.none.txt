@@ -33,3 +33,5 @@ tle.zhao_the_seething_flame
 tle.zukos_offense
 tle.fang_rokus_companion
 tle.founding_of_omashu
+tle.jet_rebel_leader
+tle.that_s_rough_buddy

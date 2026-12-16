@@ -2505,3 +2505,139 @@ fn thundertrap_trainer_reveals_the_noncreature_nonland_card_it_takes() {
         "the opponent saw the revealed card enter the hand"
     );
 }
+
+/// Dour Port-Mage: its own bounce ability lets another creature leave the
+/// battlefield without dying, which draws.
+#[test]
+fn dour_port_mage_draws_when_another_creature_is_bounced() {
+    let mut s = five_color_setup(&["Dour Port-Mage", "Gray Ogre"]);
+    let mage = s.force_permanent_on_battlefield(0, "Dour Port-Mage");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crate::support::game::clear_summoning_sickness(&mut s, mage);
+    s.set_player_mana_pool(0, "1U");
+    crate::support::play::activate(&mut s, mage, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    let hand = s.zone_size(0, ZoneType::Hand);
+    settle(&mut s);
+    assert!(
+        s.game().state.permanents[ogre].is_none(),
+        "ogre was bounced"
+    );
+    s.assert_zone_size(0, ZoneType::Hand, hand + 2);
+}
+
+/// A creature that dies did not "leave without dying" (CR 700.4).
+#[test]
+fn dour_port_mage_does_not_draw_when_another_creature_dies() {
+    let mut s = five_color_setup(&["Dour Port-Mage", "Gray Ogre", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Dour Port-Mage");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let hand = s.zone_size(0, ZoneType::Hand);
+    crate::support::play::bolt(&mut s, ogre);
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, hand);
+}
+
+/// "Another": Dour Port-Mage leaving by itself, or an opponent's creature
+/// leaving, draws nothing.
+#[test]
+fn dour_port_mage_ignores_itself_and_opposing_creatures() {
+    let mut s = five_color_setup(&["Dour Port-Mage", "Gray Ogre"]);
+    let mage = s.force_permanent_on_battlefield(0, "Dour Port-Mage");
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let hand = s.zone_size(0, ZoneType::Hand);
+    let foe_object = s.game().state.permanents[foe].as_ref().unwrap().object;
+    let mage_object = s.game().state.permanents[mage].as_ref().unwrap().object;
+    s.game_mut().move_object(foe_object, ZoneType::Hand);
+    s.game_mut().move_object(mage_object, ZoneType::Hand);
+    settle(&mut s);
+    // Only the mage itself returned to hand: no draw on top of that.
+    s.assert_zone_size(0, ZoneType::Hand, hand + 1);
+}
+
+/// "One or more" (CR 603.2c): three creatures exiled at once, including
+/// Dour Port-Mage itself, trigger it exactly once (CR 603.10a).
+#[test]
+fn dour_port_mage_draws_once_for_a_simultaneous_batch_including_itself() {
+    let mut s = five_color_unfunded_setup(&["Winds of Abandon", "Dour Port-Mage", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Dour Port-Mage");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let winds = crate::support::game::force_new_card_in_hand(&mut s, 0, "Winds of Abandon");
+    s.set_player_mana_pool(0, "4WW");
+    crate::support::play::cast_profile(
+        &mut s,
+        winds,
+        managym::state::card::SpellProfile::Swapped(managym::state::card::TextSwap::Overload),
+    );
+    let hand = s.zone_size(1, ZoneType::Hand);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    s.assert_zone_size(1, ZoneType::Hand, hand + 1);
+}
+
+/// Valley Questcaller: pumps the other Rabbits, Bats, Birds and Mice you
+/// control, never itself or other creature types.
+#[test]
+fn valley_questcaller_pumps_the_tribe_but_not_itself() {
+    let mut s = five_color_setup(&["Valley Questcaller", "Darkstar Augur", "Gray Ogre"]);
+    let q = s.force_permanent_on_battlefield(0, "Valley Questcaller");
+    let bat = s.force_permanent_on_battlefield(0, "Darkstar Augur");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(s.game().characteristics(q).pt(), (2, 3));
+    assert_eq!(s.game().characteristics(bat).pt(), (3, 4));
+    assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
+}
+
+/// Thought-Stalker Warlock: no life lost this turn means a plain discard.
+#[test]
+fn thought_stalker_warlock_makes_the_opponent_discard() {
+    let mut s = five_color_setup(&["Thought-Stalker Warlock", "Gray Ogre"]);
+    force_opp_hand(&mut s);
+    let before = s.zone_size(1, ZoneType::Hand);
+    cast(&mut s, "Thought-Stalker Warlock");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    s.assert_zone_size(1, ZoneType::Hand, before - 1);
+}
+
+/// Thought-Stalker Warlock's trigger asks whether an opponent lost life this
+/// turn, not what their life total did: gaining 2 then losing 1 still counts,
+/// so the caster (not the opponent) picks the discard.
+#[test]
+fn thought_stalker_warlock_counts_life_lost_even_after_a_net_gain() {
+    use managym::state::ability::{Effect, PlayerSelector};
+    let mut s = five_color_setup(&["Thought-Stalker Warlock", "Gray Ogre", "Unsummon"]);
+    force_opp_hand(&mut s);
+    let spell = move_to_hand(&mut s, "Unsummon");
+    s.game_mut().state[spell].spell_effects = vec![
+        Effect::GainLife {
+            who: PlayerSelector::EachOpponent,
+            amount: 2.into(),
+        },
+        Effect::LoseLife {
+            player: PlayerSelector::EachOpponent,
+            amount: 1.into(),
+        },
+    ]
+    .into();
+    cast_card(&mut s, spell);
+    resolve_top(&mut s);
+    settle(&mut s);
+    cast(&mut s, "Thought-Stalker Warlock");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    // The opponent gained 2 and lost 1, ending above where they started the
+    // turn, yet the caster is the one who chooses the card.
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+}
+
+fn force_opp_hand(s: &mut Scenario) {
+    crate::support::game::force_new_card_in_hand(s, 1, "Gray Ogre");
+}

@@ -214,6 +214,7 @@ fn player_fields(player: &Player) -> Vec<(&'static str, Seen)> {
         speed: _,
         counters: _,
         mana_pool: _,
+        dungeon: _,
     } = player;
     vec![
         ("id", Seen::Identity),
@@ -241,6 +242,10 @@ fn player_fields(player: &Player) -> Vec<(&'static str, Seen)> {
         ("speed", Seen::Via("PlayerData.speed")),
         ("counters", Seen::Via("counters")),
         ("mana_pool", Seen::Via("PlayerData.mana")),
+        (
+            "dungeon",
+            Seen::Via("PlayerData.completed_dungeons and the venture decision"),
+        ),
     ]
 }
 
@@ -711,6 +716,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         tokens_created: _,
         dilemmas_faced: _,
         permanents_returned_to_hand: _,
+        creatures_left: _,
         plus_one_counters_put_on_creatures: _,
         counters_put_on_creatures: _,
         searched_library: _,
@@ -763,6 +769,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         ),
         ("history.dilemmas_faced", Seen::Via("player turn history")),
         ("history.permanents_returned_to_hand", Seen::Via("player turn history")),
+        ("history.creatures_left", Seen::Via("player turn history")),
         ("casts.previous.casts", Seen::Via("PlayerData.spells_cast_last_turn")),
         ("casts.previous.unidentified", Seen::Via("PlayerData.spells_cast_last_turn")),
         ("casts.previous.active_player", Seen::Via("TurnData.last_turn_player_id")),
@@ -1072,6 +1079,8 @@ effect_variants! {
     MayLookAtWhileExiled,
     Connive,
     ChooseDamageSource,
+    VentureIntoTheDungeon,
+    EnterRoom,
 }
 
 /// One value of every `Effect` variant.
@@ -1360,6 +1369,11 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::RevealLibraryTop,
         Effect::PutTopCardsInHand { count: 1 },
         Effect::Learn,
+        Effect::VentureIntoTheDungeon,
+        Effect::EnterRoom {
+            dungeon: managym::state::dungeon::DungeonId::LostMineOfPhandelver,
+            room: 0,
+        },
         Effect::ChooseDamageSource {
             effects: vec![Effect::ApplyContinuous {
                 affected: ObjectSelector::you(),
@@ -1732,6 +1746,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::PutIntoGraveyard { .. } => "TriggerCondition::PutIntoGraveyard",
         TriggerCondition::LeavesGraveyard { .. } => "TriggerCondition::LeavesGraveyard",
         TriggerCondition::PutIntoExile { .. } => "TriggerCondition::PutIntoExile",
+        TriggerCondition::PutIntoLibrary => "TriggerCondition::PutIntoLibrary",
         TriggerCondition::DealsCombatDamage { .. } => "TriggerCondition::DealsCombatDamage",
         TriggerCondition::DealsDamage { .. } => "TriggerCondition::DealsDamage",
         TriggerCondition::IsDealtDamage { .. } => "TriggerCondition::IsDealtDamage",
@@ -1891,6 +1906,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             from: managym::state::zone::ZoneSet::of(&[ZoneType::Graveyard, ZoneType::Battlefield]),
             whose: Actor::AnyPlayer,
         },
+        TriggerCondition::PutIntoLibrary,
         TriggerCondition::DealsCombatDamage {
             subject: TriggerSubject::any(CardPredicate::creature()),
             to: Some(Actor::You),
@@ -2011,6 +2027,8 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::LeavesTheBattlefield {
             subject: TriggerSubject::This,
             to: None,
+            except_to: None,
+            per: managym::state::ability::Per::Object,
         },
         TriggerCondition::While {
             holds: Condition::YourTurn,
@@ -2074,6 +2092,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::HasEnduringStory => "Condition::HasEnduringStory",
         Condition::HasCitysBlessing => "Condition::HasCitysBlessing",
         Condition::HasMaxSpeed => "Condition::HasMaxSpeed",
+        Condition::CompletedDungeon => "Condition::CompletedDungeon",
         Condition::DayNight(_) => "Condition::DayNight",
         Condition::DuringCombat => "Condition::DuringCombat",
         Condition::BeforeCombatDamage => "Condition::BeforeCombatDamage",
@@ -2148,6 +2167,7 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::HasEnduringStory,
         Condition::HasCitysBlessing,
         Condition::HasMaxSpeed,
+        Condition::CompletedDungeon,
         Condition::DayNight(DayNight::Day),
         Condition::DuringCombat,
         Condition::BeforeCombatDamage,
@@ -4450,6 +4470,11 @@ fn every_token_is_referenced_by_its_creator_and_observed_with_its_characteristic
             "{}",
             token.key
         );
+        // Dungeon rooms (CR 309) create tokens from the engine's room programs,
+        // not from a card definition.
+        if matches!(token.key, "token.skeleton_1_1_b" | "token.the_atropal") {
+            continue;
+        }
         let row = row.0 as i32;
         let referencing = catalog
             .definition_ref_source_tokens
