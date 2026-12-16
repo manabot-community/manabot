@@ -1120,7 +1120,8 @@ pub struct ManaCost {
     pub any_mana: u8,
 }
 
-// Keep Phyrexian pips in the alignment space beside the original nine bytes.
+// Only 64-bit targets have room for all five Phyrexian pips in the padding.
+#[cfg(target_pointer_width = "64")]
 const _: () = assert!(
     size_of::<ManaCost>()
         == size_of::<(
