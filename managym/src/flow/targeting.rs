@@ -341,26 +341,17 @@ impl Game {
             _ => None,
         };
         let raw = |requirement: TargetClauseRef<'r>| {
-            let candidates: Box<dyn Iterator<Item = Target> + '_> = match identity {
-                Some(identity) => Box::new(self.targets_for_characteristics(
-                    requirement,
-                    identity,
-                    linked_set,
-                    targeting,
-                    context.x,
-                    context.spent,
-                    context.follows_departure,
-                    context.trigger_context,
-                )),
-                None => Box::new(self.targets_for_rules_ability(
-                    requirement,
-                    player,
-                    context.x,
-                    context.spent,
-                    context.trigger_context,
-                )),
-            };
-            candidates.filter(|target| {
+            self.targets_for_characteristics(
+                requirement,
+                identity,
+                linked_set,
+                targeting,
+                context.x,
+                context.spent,
+                context.follows_departure,
+                context.trigger_context,
+            )
+            .filter(|target| {
                 // CR 601.2a/c: the card being cast is already on the stack, so
                 // it cannot be chosen from its former graveyard or exile zone.
                 spell.is_none_or(|(object, _)| match *target {

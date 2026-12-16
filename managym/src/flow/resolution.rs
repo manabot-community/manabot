@@ -2219,33 +2219,20 @@ impl Game {
                 ResolutionTarget {
                     target: *target,
                     requirement,
-                    legal: requirements
-                        .get(requirement)
-                        .is_some_and(|req| match source {
-                            Some(source) => self.target_fits_clause(
-                                *target,
-                                req,
-                                &targeting,
-                                source,
-                                stacked.linked_set(),
-                                stacked.x(),
-                                stacked.spent(),
-                                stacked.follows_departure(),
-                                stacked.context(),
-                                stacked.remembered(),
-                            ),
-                            None => self.target_clause_filter(
-                                req.into(),
-                                targeting,
-                                Asker::Rules,
-                                None,
-                                stacked.x(),
-                                stacked.spent(),
-                                false,
-                                stacked.context(),
-                                stacked.remembered(),
-                            )(target),
-                        }),
+                    legal: requirements.get(requirement).is_some_and(|req| {
+                        self.target_fits_clause(
+                            *target,
+                            req,
+                            &targeting,
+                            source,
+                            stacked.linked_set(),
+                            stacked.x(),
+                            stacked.spent(),
+                            stacked.follows_departure(),
+                            stacked.context(),
+                            stacked.remembered(),
+                        )
+                    }),
                     division: divisions.get(index).copied().unwrap_or(0),
                 }
             })
@@ -6413,7 +6400,7 @@ impl Game {
                 }
                 None
             }
-            Effect::VentureIntoTheDungeon => self.venture(frame),
+            Effect::VentureIntoTheDungeon => self.venture(frame.controller),
             Effect::EnterRoom { dungeon, room } => {
                 self.enter_room(frame.controller, *dungeon, *room);
                 None
@@ -7956,35 +7943,10 @@ impl Game {
         }
     }
 
-    /// Targets for an ability no object owns (CR 309.4): nothing to exclude
-    /// or relate to, and no source qualities beyond `TargetingSource::dungeon_room`.
-    pub(super) fn targets_for_rules_ability<'a>(
-        &'a self,
-        requirement: impl Into<TargetClauseRef<'a>>,
-        controller: PlayerId,
-        x: i32,
-        spent: &'a PaymentReceipt,
-        trigger_context: Option<Target>,
-    ) -> impl Iterator<Item = Target> + 'a {
-        let requirement = requirement.into();
-        self.target_candidates(requirement.spec, controller, None)
-            .filter(self.target_clause_filter(
-                requirement,
-                TargetingSource::dungeon_room(controller),
-                Asker::Rules,
-                None,
-                x,
-                spent,
-                false,
-                trigger_context,
-                &[],
-            ))
-    }
-
     pub(super) fn targets_for_characteristics<'a>(
         &'a self,
         requirement: impl Into<TargetClauseRef<'a>>,
-        source: AbilitySource,
+        source: Option<AbilitySource>,
         linked_set: Option<AbilitySet>,
         targeting: TargetingSource,
         x: i32,
@@ -7993,13 +7955,13 @@ impl Game {
         trigger_context: Option<Target>,
     ) -> impl Iterator<Item = Target> + 'a {
         let requirement = requirement.into();
-        let linked = self.linked_with(source.object(), linked_set);
-        self.target_candidates(requirement.spec, targeting.controller, Some(linked))
+        let linked = source.map(|source| self.linked_with(source.object(), linked_set));
+        self.target_candidates(requirement.spec, targeting.controller, linked)
             .filter(self.target_clause_filter(
                 requirement,
                 targeting,
-                Asker::Linked(linked),
-                Some(source),
+                linked.map_or(Asker::Rules, Asker::Linked),
+                source,
                 x,
                 spent,
                 follows_departure,
@@ -8014,7 +7976,7 @@ impl Game {
         target: Target,
         requirement: impl Into<TargetClauseRef<'a>>,
         targeting: &TargetingSource,
-        source: AbilitySource,
+        source: Option<AbilitySource>,
         linked_set: Option<AbilitySet>,
         x: i32,
         spent: &PaymentReceipt,
@@ -8025,8 +7987,10 @@ impl Game {
         self.target_clause_filter(
             requirement.into(),
             *targeting,
-            Asker::Linked(self.linked_with(source.object(), linked_set)),
-            Some(source),
+            source.map_or(Asker::Rules, |source| {
+                Asker::Linked(self.linked_with(source.object(), linked_set))
+            }),
+            source,
             x,
             spent,
             follows_departure,

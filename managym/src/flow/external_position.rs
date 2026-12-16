@@ -911,7 +911,7 @@ impl Game {
                     target,
                     requirement,
                     &targeting,
-                    identity,
+                    Some(identity),
                     None,
                     x,
                     &frame.spent,

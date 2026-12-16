@@ -1,6 +1,6 @@
 //! Venturing into dungeons (CR 701.49) and their room abilities (CR 309.4).
 
-use crate::flow::decision::{Decision, EffectFrame};
+use crate::flow::decision::Decision;
 use crate::flow::game::Game;
 use crate::state::ability::{
     CastFrom, CastWindow, Condition, Effect, EffectValue, InlineTrigger, ObjectSelector,
@@ -67,7 +67,7 @@ fn artifact_creature_or_land() -> CardPredicate {
 }
 
 /// The instructions a room's ability performs (CR 309.4).
-pub(crate) fn room_program(dungeon: DungeonId, room: u8) -> Vec<Effect> {
+fn room_program(dungeon: DungeonId, room: u8) -> Vec<Effect> {
     use DungeonId::*;
     match (dungeon, room) {
         (LostMineOfPhandelver, 0) | (DungeonOfTheMadMage, 1) => vec![Effect::scry(1)],
@@ -154,41 +154,29 @@ pub(crate) fn room_program(dungeon: DungeonId, room: u8) -> Vec<Effect> {
 impl Game {
     /// CR 701.49a: choose a dungeon, or the next room of the one the marker
     /// is in. A lone option needs no choice.
-    pub(crate) fn venture(&mut self, frame: &EffectFrame) -> Option<Decision> {
-        let player = frame.controller;
+    pub(crate) fn venture(&mut self, player: PlayerId) -> Option<Decision> {
         // CR 701.49c: venturing from the bottommost room completes the dungeon
         // first, though that room's ability may still be on the stack.
         if self.state.players[player.0].dungeon.on_bottommost_room() {
             self.state.dungeon_mut(player).complete();
         }
-        let marker = self.state.players[player.0].dungeon.current;
-        let options: Vec<Effect> = match marker {
-            Some((dungeon, room)) if !self.state.players[player.0].dungeon.on_bottommost_room() => {
-                dungeon
-                    .room(room)?
-                    .next
-                    .iter()
-                    .map(|&next| Effect::EnterRoom {
-                        dungeon,
-                        room: next,
-                    })
+        let options = match self.state.players[player.0].dungeon.current {
+            Some((dungeon, room)) => {
+                let next = dungeon.room(room)?.next;
+                if let &[only] = next {
+                    self.enter_room(player, dungeon, only);
+                    return None;
+                }
+                next.iter()
+                    .map(|&room| vec![Effect::EnterRoom { dungeon, room }])
                     .collect()
             }
-            _ => DungeonId::ALL
-                .iter()
-                .map(|&dungeon| Effect::EnterRoom { dungeon, room: 0 })
+            None => DungeonId::ALL
+                .into_iter()
+                .map(|dungeon| vec![Effect::EnterRoom { dungeon, room: 0 }])
                 .collect(),
         };
-        if let [only] = options.as_slice() {
-            if let Effect::EnterRoom { dungeon, room } = only {
-                self.enter_room(player, *dungeon, *room);
-            }
-            return None;
-        }
-        Some(Decision::ChooseOption {
-            player,
-            options: options.into_iter().map(|option| vec![option]).collect(),
-        })
+        Some(Decision::ChooseOption { player, options })
     }
 
     /// CR 701.49b-c, 309.4: move the marker to the room; the room's ability
@@ -240,7 +228,6 @@ impl Game {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::flow::decision::EffectFrame;
     use crate::state::player::PlayerConfig;
     use std::collections::BTreeMap;
 
@@ -263,7 +250,7 @@ mod tests {
     fn first_venture_offers_every_dungeon() {
         let mut game = game();
         let me = PlayerId(0);
-        let decision = game.venture(&EffectFrame::new(me, Vec::new()));
+        let decision = game.venture(me);
         let Some(Decision::ChooseOption { options, .. }) = decision else {
             panic!("expected a dungeon choice, got {decision:?}");
         };
@@ -280,7 +267,7 @@ mod tests {
         let mut game = game();
         let me = PlayerId(0);
         game.state.dungeon_mut(me).current = Some((DungeonId::DungeonOfTheMadMage, 0));
-        assert!(game.venture(&EffectFrame::new(me, Vec::new())).is_none());
+        assert!(game.venture(me).is_none());
         assert_eq!(
             game.state.players[0].dungeon.current,
             Some((DungeonId::DungeonOfTheMadMage, 1))
@@ -295,7 +282,7 @@ mod tests {
         let mut game = game();
         let me = PlayerId(0);
         game.enter_room(me, DungeonId::LostMineOfPhandelver, 6);
-        assert!(game.venture(&EffectFrame::new(me, Vec::new())).is_some());
+        assert!(game.venture(me).is_some());
         let dungeon = game.state.players[0].dungeon;
         assert_eq!(dungeon.current, None);
         assert!(dungeon.has_completed(DungeonId::LostMineOfPhandelver));

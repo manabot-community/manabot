@@ -141,7 +141,7 @@ impl Game {
                 target,
                 requirement,
                 &targeting,
-                source,
+                Some(source),
                 stacked.linked_set(),
                 stacked.x(),
                 stacked.spent(),

@@ -5489,7 +5489,7 @@ impl Game {
     ) -> impl Iterator<Item = Target> + 'a {
         self.targets_for_characteristics(
             requirement,
-            AbilitySource::new(object, None),
+            Some(AbilitySource::new(object, None)),
             None,
             self.face_targeting_source(player, face),
             0,
