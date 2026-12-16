@@ -50,6 +50,9 @@ def selected(
 @pytest.mark.parametrize(
     ("path", "expected"),
     [
+        ("pitfight/src/lib.rs", {"rust"}),
+        ("pitfight/package/src/index.ts", {"rust"}),
+        (".github/workflows/pitfight-wasm.yml", set()),
         ("docs/design.md", {"rust"}),
         ("docs/engine.md", {"rust", "python_unit"}),
         ("AGENTS.md", {"python_unit"}),
