@@ -265,6 +265,38 @@ fn gandalfs_sanction_sends_excess_damage_to_the_controller() {
     assert_eq!(s.life(1), life - 1);
 }
 
+/// If the target is gone when Gandalf's Sanction resolves the whole spell
+/// fizzles, so no damage reaches the creature's controller (CR 608.2b).
+#[test]
+fn gandalfs_sanction_fizzles_without_damaging_the_controller() {
+    use crate::support::game::{force_new_card_in_hand, plant_in_graveyard};
+    use crate::support::play::{cast_card, resolve_top};
+    let mut s = five_color_setup(&[
+        "Gandalf's Sanction",
+        "Gray Ogre",
+        "Lightning Strike",
+        "Lightning Bolt",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    for _ in 0..4 {
+        plant_in_graveyard(&mut s, 0, "Lightning Strike");
+    }
+    let life = s.life(1);
+    let card = force_new_card_in_hand(&mut s, 0, "Gandalf's Sanction");
+    cast_card(&mut s, card);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    // Sanction's own X choice comes first.
+    s.step_action(0);
+    s.set_player_mana_pool(0, "R");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none());
+    assert_eq!(s.life(1), life, "the fizzled Sanction deals no excess damage");
+}
+
 /// Bill the Pony's ability changes only the combat damage a creature assigns;
 /// a fight still deals damage equal to its real power (CR 701.14a, 510.1a).
 #[test]

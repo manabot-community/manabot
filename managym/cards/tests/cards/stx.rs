@@ -1891,6 +1891,59 @@ fn academic_dispute_forces_a_block_and_optional_reach_enables_it() {
     }
 }
 
+/// The forced creature's controller picks which attacker it blocks, and a
+/// creature that cannot block (tapped) is not forced to (CR 509.1c).
+#[test]
+fn academic_dispute_lets_the_controller_choose_the_attacker_and_skips_tapped_blockers() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{attack_with_group, cast, choose},
+    };
+    for tapped in [false, true] {
+        let mut s = five_color_setup(&["Academic Dispute", "Gray Ogre", "Hill Giant"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let blocker = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        clear_summoning_sickness(&mut s, giant);
+        s.set_player_mana_pool(0, "R");
+        cast(&mut s, "Academic Dispute");
+        assert!(s.choose_target(Target::Permanent(blocker)));
+        s.pass_priority();
+        s.pass_priority();
+        choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
+        assert!(s.take_action_by_type(ActionType::DeclineChoice));
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[ogre, giant]);
+        if tapped {
+            s.game_mut().state.permanents[blocker].as_mut().unwrap().tapped = true;
+        }
+        if tapped {
+            // Nothing can block, so the forced block is simply not made.
+            let life = s.life(1);
+            s.advance_to_active_step(0, StepKind::End);
+            assert!(s.life(1) < life, "both attackers connect");
+            continue;
+        }
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::DeclareBlocker,
+            "blockers".into(),
+        );
+        let offers = |s: &Scenario, who| {
+            s.action_space().actions.iter().any(|a| {
+                matches!(a, Action::DeclareBlocker { attacker: Some(at), .. } if *at == who)
+            })
+        };
+        let can_decline = s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::DeclareBlocker { attacker: None, .. }));
+        assert!(offers(&s, ogre) && offers(&s, giant), "controller picks either attacker");
+        assert!(!can_decline, "the block is forced");
+    }
+}
+
 /// Arcane Subtraction applies -4/-0 until end of turn, then offers Learn.
 #[test]
 fn arcane_subtraction_shrinks_power_then_offers_learn() {

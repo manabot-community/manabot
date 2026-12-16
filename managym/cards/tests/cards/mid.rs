@@ -638,3 +638,23 @@ fn decayed_zombie_is_sacrificed_only_if_it_attacks() {
         assert_eq!(still_there, !attacks, "attacks: {attacks}");
     }
 }
+
+/// Decayed means "can't block" plus a sacrifice trigger on attacking (CR 702.147a).
+#[test]
+fn decayed_zombie_cannot_block() {
+    use crate::support::play::{attack_with, enter_and_settle};
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Jadar, Ghoulcaller of Nephalia", "Gray Ogre"]);
+    enter_and_settle(&mut s, "Jadar, Ghoulcaller of Nephalia");
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    let zombie = s.battlefield_permanents_named(0, "Zombie Token")[0];
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    crate::support::game::clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    let life = s.life(0);
+    s.advance_to_active_step(1, StepKind::End);
+    assert!(s.life(0) < life, "the Zombie could not block the Ogre");
+    assert!(s.battlefield_permanents_named(0, "Zombie Token").contains(&zombie));
+}
