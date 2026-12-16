@@ -556,6 +556,24 @@ fn cr_702_151_lion_sash_is_not_a_creature_while_attached() {
     assert_eq!(s.game().characteristics(ogre).power, 2);
 }
 
+/// CR 702.151a: reconfigure is not an equip ability, so activating it does
+/// not count as an equip activation (Phase `reconfigure_is_not_equip`).
+#[test]
+fn cr_702_151_reconfigure_does_not_count_as_equip_activation() {
+    use crate::support::{
+        game::put_onto_battlefield,
+        play::{activate, settle},
+    };
+
+    let (mut s, sash) = sash_scenario();
+    let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+    activate(&mut s, sash, 1);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(!s.game().characteristics(sash).types.is_creature());
+    assert_eq!(s.game().state.turn.history[0].equip_abilities_activated, 0);
+}
+
 /// Lion Sash can never be attached to itself (ruling 2022-02-18): it is not a
 /// legal reconfigure target.
 #[test]
