@@ -2496,6 +2496,8 @@ def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:
     state["agent"] |= {
         "keeps_red_mana": True,
         "no_maximum_hand_size": True,
+        "venture_marker": [2, 1],
+        "completed_dungeons": 0b101,
         "extra_turns": 1,
         "extra_turns_begun": 2,
         "cast_in_earlier_turn": True,
@@ -2544,6 +2546,8 @@ def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:
     )
     assert "Keeps unspent red mana until end of turn." in text
     assert "Has no maximum hand size for the rest of the game." in text
+    assert "Venture marker is in room 1 of Tomb of Annihilation." in text
+    assert "Has completed Lost Mine of Phandelver, Tomb of Annihilation." in text
     assert "Will take 1 extra turn(s) after this one." in text
     assert "Has begun 2 extra turn(s) this game." in text
     assert "Has cast a spell in an earlier turn of this game." in text
