@@ -7804,3 +7804,33 @@ fn krark_clan_ironworks_payment_survives_a_cold_snapshot_restore() {
     assert!(mid_payment >= 4, "restored mid-payment: {mid_payment}");
     assert_eq!(ordering, 1, "restored at OrderTriggers");
 }
+
+/// Control: with no Krark-Clan Ironworks or Mox Opal on the board, casting
+/// Chromatic Sphere from a basic land asks for no decision beyond the cast
+/// and the land tap, in both payment modes.
+#[test]
+fn an_ordinary_land_cast_offers_no_extra_payment_decisions() {
+    let me = PlayerId(0);
+    for payment in [ManaPayment::Manual, ManaPayment::Auto] {
+        let mut game = priority_fixture(&["Island", "Chromatic Sphere"]);
+        game.mana_payment[me.0] = payment;
+        game.scenario_force_battlefield(me, "Island", true).unwrap();
+        hand_card(&mut game, me, "Chromatic Sphere");
+        game.refresh_priority_actions(me);
+        step_offer(&mut game, |a| matches!(a, Action::CastSpell { .. }));
+        let mut decisions = 0;
+        while game.state.stack_objects.is_empty() {
+            let space = game.action_space().unwrap();
+            check_views(&game, |_| {});
+            let slot = space
+                .actions
+                .iter()
+                .position(|a| matches!(a, Action::ActivateAbility { .. }))
+                .unwrap_or(0);
+            game.step(slot).unwrap();
+            decisions += 1;
+            assert!(decisions <= 1, "{payment:?}: {:?}", game.action_space());
+        }
+        assert_eq!(game.state.stack_objects.len(), 1, "{payment:?}");
+    }
+}
