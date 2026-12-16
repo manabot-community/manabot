@@ -908,6 +908,38 @@ fn map_token_explores_a_target_creature() {
     }
 }
 
+/// The Map token's explore is sorcery-speed: not offered while a spell is on
+/// the stack or on the opponent's turn, offered again in an empty main phase.
+#[test]
+fn map_token_activates_only_at_sorcery_speed() {
+    use crate::support::play::{offers_ability, pass_until, spend_colorless};
+
+    let mut s = five_color_setup(&["Get Lost", "Craw Wurm", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let victim = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    cast(&mut s, "Get Lost");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(victim)));
+    settle(&mut s);
+    let map = s.battlefield_permanents_named(0, "Map Token")[0];
+    assert!(offers_ability(&mut s, map, 0));
+
+    s.set_player_mana_pool(0, "2R");
+    cast(&mut s, "Gray Ogre");
+    s.set_player_mana_pool(0, "1");
+    assert!(!offers_ability(&mut s, map, 0), "a spell is on the stack");
+    settle(&mut s);
+    s.set_player_mana_pool(0, "1");
+    assert!(offers_ability(&mut s, map, 0));
+
+    s.advance_until(
+        |s| s.active_player() == 1 && s.current_step() == managym::flow::turn::StepKind::Main,
+        "failed to reach the opponent's main phase".into(),
+    );
+    assert!(!offers_ability(&mut s, map, 0), "not on the opponent's turn");
+}
+
 /// Restless Anchorage animates into a white and blue 2/3 flying Bird that is
 /// still a land, and attacking creates a Map token.
 #[test]
