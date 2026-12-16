@@ -863,8 +863,8 @@ fn get_lost_on_an_indestructible_creature_still_gives_two_maps() {
 /// is destroyed and no Map token is created.
 #[test]
 fn get_lost_fizzles_and_creates_no_maps_when_its_target_is_gone() {
-    use crate::support::play::{cast_card, pass_until, spend_colorless};
     use crate::support::game::force_new_card_in_hand;
+    use crate::support::play::{cast_card, pass_until, spend_colorless};
 
     let mut s = five_color_setup(&["Get Lost", "Craw Wurm", "Unsummon"]);
     let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");

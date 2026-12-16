@@ -7622,7 +7622,9 @@ fn plot_offer_prices_the_plot_cost_after_doc_aurlock() {
     let player = PlayerId(0);
     let mut game = priority_fixture(&["Slickshot Show-Off", "Doc Aurlock, Grizzled Genius"]);
     let bird = hand_card(&mut game, player, "Slickshot Show-Off");
-    game.state.players[0].mana_pool.add(&Mana::parse("1R"), None);
+    game.state.players[0]
+        .mana_pool
+        .add(&Mana::parse("1R"), None);
     game.scenario_refresh_priority().unwrap();
     let plot_value = |game: &Game| {
         let input = project(game).unwrap().admit().unwrap();

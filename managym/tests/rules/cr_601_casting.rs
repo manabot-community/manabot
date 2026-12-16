@@ -584,10 +584,7 @@ fn cr_601_2f_recorded_spell_costs_use_their_controller_condition_and_cast_origin
 /// "from exile" counts any card the caster may cast from there.
 #[test]
 fn cr_601_2f_your_graveyard_origin_ignores_an_opponents_graveyard_but_not_exile() {
-    use crate::support::{
-        inspect::library_card,
-        play::castable,
-    };
+    use crate::support::{inspect::library_card, play::castable};
     use managym::state::{
         ability::Actor,
         card::{CardType, StaticAbility},

@@ -525,9 +525,9 @@ impl Game {
                     cost,
                     modifier,
                     || {
-                        i32::from(
-                            self.spell_modifier_applies(modifier, player, controller, source, object, cast),
-                        )
+                        i32::from(self.spell_modifier_applies(
+                            modifier, player, controller, source, object, cast,
+                        ))
                     },
                     |value| self.spell_cost_value(value, controller, source, card_ref),
                 );
@@ -537,16 +537,17 @@ impl Game {
             }
         }
         for (modifier, controller, source) in battlefield() {
-            cost = reduce_spell_cost(
-                cost,
-                modifier,
-                || {
-                    i32::from(
-                        self.spell_modifier_applies(modifier, player, controller, source, object, cast),
-                    )
-                },
-                |value| self.spell_cost_value(value, controller, source, card_ref),
-            );
+            cost =
+                reduce_spell_cost(
+                    cost,
+                    modifier,
+                    || {
+                        i32::from(self.spell_modifier_applies(
+                            modifier, player, controller, source, object, cast,
+                        ))
+                    },
+                    |value| self.spell_cost_value(value, controller, source, card_ref),
+                );
         }
         // CR 702.180a: a generic reduction, after increases (CR 601.2f).
         if let Some(creature) = cast.harmonize.creature() {

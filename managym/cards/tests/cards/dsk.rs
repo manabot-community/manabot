@@ -1484,6 +1484,56 @@ mod fear_of_missing_out {
         assert!(s.game().state.turn.additional_combats.is_empty());
     }
 
+    /// The intervening "if" is rechecked on resolution (CR 603.4): dropping
+    /// below four types while the trigger waits grants no extra combat.
+    #[test]
+    fn losing_delirium_before_resolution_skips_the_extra_combat() {
+        let mut s = five_color_unfunded_setup(&[
+            "Fear of Missing Out",
+            "Gray Ogre",
+            "Lightning Bolt",
+            "Forest",
+            "Sol Ring",
+        ]);
+        let fomo = s.force_permanent_on_battlefield(0, "Fear of Missing Out");
+        clear_summoning_sickness(&mut s, fomo);
+        let mut ring = None;
+        for name in ["Gray Ogre", "Lightning Bolt", "Forest", "Sol Ring"] {
+            let card = force_new_card_in_hand(&mut s, 0, name);
+            move_card(&mut s, card, ZoneType::Graveyard);
+            ring = Some(card);
+        }
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, fomo);
+        s.step_action(0);
+        let ring = crate::support::inspect::now(&s, ring.unwrap());
+        move_card(&mut s, ring, ZoneType::Exile);
+        resolve_top(&mut s);
+        assert!(s.game().state.turn.additional_combats.is_empty());
+    }
+
+    /// When it enters, discard then draw: with a card in hand it is discarded
+    /// first; with an empty hand nothing is discarded and one card is drawn.
+    #[test]
+    fn entering_discards_then_draws_even_from_an_empty_hand() {
+        use crate::support::play::{cast_card, settle};
+        for with_card in [true, false] {
+            let mut s = five_color_unfunded_setup(&["Fear of Missing Out", "Gray Ogre"]);
+            assert_eq!(s.zone_size(0, ZoneType::Hand), 0);
+            if with_card {
+                force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+            }
+            let fomo = force_new_card_in_hand(&mut s, 0, "Fear of Missing Out");
+            s.set_player_mana_pool(0, "1R");
+            let library = s.zone_size(0, ZoneType::Library);
+            cast_card(&mut s, fomo);
+            settle(&mut s);
+            assert_eq!(s.zone_size(0, ZoneType::Hand), 1, "with_card = {with_card}");
+            assert_eq!(s.zone_size(0, ZoneType::Library), library - 1);
+            assert_eq!(s.zone_size(0, ZoneType::Graveyard), usize::from(with_card));
+        }
+    }
+
     /// Delirium needs four card types in your graveyard (CR 702.131a): four
     /// types untap a creature and add a combat; three do nothing.
     #[test]
