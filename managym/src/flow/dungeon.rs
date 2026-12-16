@@ -4,7 +4,7 @@ use crate::flow::decision::{Decision, EffectFrame};
 use crate::flow::game::Game;
 use crate::state::stack_object::StackObject;
 use crate::state::ability::{
-    Condition, Effect, EffectValue, InlineTrigger, ObjectSelector, PlayerQuantity, PlayerSelector,
+    CastFrom, CastWindow, Condition, Effect, EffectValue, InlineTrigger, ObjectSelector, PlayerQuantity, PlayerSelector,
     TargetSpec, TriggerCarrier,
 };
 use crate::state::card::CardType;
@@ -13,6 +13,7 @@ use crate::state::card::{Restriction, StaticAbility, StaticRestriction, StaticSc
 use crate::state::effect::{EffectDuration, Modification};
 use crate::state::permanent::CounterKind;
 use crate::state::dungeon::DungeonId;
+use crate::state::permission::PlayDuration;
 use crate::state::game_object::PlayerId;
 
 fn token(key: &str) -> Effect {
@@ -65,8 +66,7 @@ fn artifact_creature_or_land() -> CardPredicate {
     }
 }
 
-/// The instructions a room's ability performs (CR 309.4). Rooms that bind
-/// later choices (Runestone Caverns, Mad Wizard's Lair) have no program yet.
+/// The instructions a room's ability performs (CR 309.4).
 pub(crate) fn room_program(dungeon: DungeonId, room: u8) -> Vec<Effect> {
     use DungeonId::*;
     match (dungeon, room) {
@@ -129,6 +129,18 @@ pub(crate) fn room_program(dungeon: DungeonId, room: u8) -> Vec<Effect> {
                 otherwise: Vec::new(),
             },
         ])],
+        // CR 309.4: "Exile the top two cards of your library. You may play them this turn."
+        (DungeonOfTheMadMage, 5) => Effect::exile_top_to_play(2, PlayDuration::ThisTurn),
+        // "Draw three cards and reveal them. You may cast one of them without paying its mana cost."
+        (DungeonOfTheMadMage, 7) => vec![
+            Effect::draw_cards(EffectValue::Fixed(3)),
+            Effect::Reveal {
+                what: ObjectSelector::CardsThisWay,
+            },
+            Effect::MayCast(Box::new(
+                CastWindow::new(CastFrom::Objects(ObjectSelector::CardsThisWay)).free(),
+            )),
+        ],
         (TombOfAnnihilation, 4) => vec![token("token.the_atropal")],
         _ => Vec::new(),
     }

@@ -3155,6 +3155,7 @@ impl Game {
                 start,
                 applied,
             } => {
+                frame.this_way.extend(moved);
                 let drawn = self.cards_drawn_by_seat();
                 frame.cards_drawn = (0..2)
                     .map(|seat| drawn[seat].saturating_sub(start[seat]))

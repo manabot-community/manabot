@@ -964,4 +964,45 @@ mod nadaar {
         assert_eq!(marker(&s).current, Some((DungeonId::TombOfAnnihilation, 3)));
         s.assert_life(1, 18);
     }
+    /// CR 309.4: Runestone Caverns exiles the top two cards of the library.
+    #[test]
+    fn runestone_caverns_exiles_the_top_two_cards() {
+        let mut s = five_color_setup(&["Nadaar, Selfless Paladin"]);
+        s.game_mut().scenario_set_dungeon(
+            PlayerId(0),
+            PlayerDungeon {
+                current: Some((DungeonId::DungeonOfTheMadMage, 4)),
+                completed: 0,
+            },
+        );
+        let library = s.game().state.zones.size(ZoneType::Library, PlayerId(0));
+        enter_and_settle(&mut s, "Nadaar, Selfless Paladin");
+        assert_eq!(marker(&s).current, Some((DungeonId::DungeonOfTheMadMage, 5)));
+        assert_eq!(
+            s.game().state.zones.size(ZoneType::Library, PlayerId(0)),
+            library - 1 - 2
+        );
+        assert_eq!(s.game().state.zones.size(ZoneType::Exile, PlayerId(0)), 2);
+    }
+
+    /// CR 309.4: Mad Wizard's Lair draws three cards, then completes the
+    /// dungeon (CR 704.5t).
+    #[test]
+    fn mad_wizards_lair_draws_three_and_completes() {
+        let mut s = five_color_setup(&["Nadaar, Selfless Paladin"]);
+        s.game_mut().scenario_set_dungeon(
+            PlayerId(0),
+            PlayerDungeon {
+                current: Some((DungeonId::DungeonOfTheMadMage, 6)),
+                completed: 0,
+            },
+        );
+        let hand = s.game().state.zones.size(ZoneType::Hand, PlayerId(0));
+        enter_and_settle(&mut s, "Nadaar, Selfless Paladin");
+        assert!(marker(&s).has_completed(DungeonId::DungeonOfTheMadMage));
+        assert_eq!(
+            s.game().state.zones.size(ZoneType::Hand, PlayerId(0)),
+            hand + 3
+        );
+    }
 }

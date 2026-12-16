@@ -5735,6 +5735,7 @@ impl Game {
                     .map(|player| (player, count))
                     .collect();
                 frame.cards_drawn = 0;
+                frame.this_way.clear();
                 frame.batch = Some(self.draw_instruction(frame, instruction, false));
                 None
             }
