@@ -506,3 +506,58 @@ fn krark_clan_ironworks_loop_returns_the_engine_for_a_card_each_iteration() {
         permanent_named(&s, name);
     }
 }
+
+/// Krark-Clan Ironworks is a sacrifice supply, not a source (CR 605.1, CR 118.3):
+/// with itself and one other artifact it yields two sacrifices, four mana, so a
+/// `{4}` spell is castable and a `{5}` spell is not.
+#[test]
+fn krark_clan_ironworks_castability_counts_each_sacrifice_once() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand, put_onto_battlefield},
+        inspect::can_cast,
+    };
+
+    let mut s = five_color_unfunded_setup(&[
+        "Krark-Clan Ironworks",
+        "Myr Retriever",
+        "Solemn Simulacrum",
+        "Gilded Lotus",
+    ]);
+    for name in ["Krark-Clan Ironworks", "Myr Retriever"] {
+        put_onto_battlefield(&mut s, 0, name);
+    }
+    let four = move_to_hand(&mut s, "Solemn Simulacrum");
+    let five = move_to_hand(&mut s, "Gilded Lotus");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, four), "two sacrifices pay {{4}}");
+    assert!(!can_cast(&s, five), "no sacrifice is counted twice");
+}
+
+/// Activating Chromatic Sphere reserves it as its own sacrifice (CR 602.2b), so
+/// Krark-Clan Ironworks cannot offer it during Sphere's own `{1}` window.
+#[test]
+fn krark_clan_ironworks_cannot_sacrifice_the_artifact_being_activated() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, put_onto_battlefield},
+        inspect::{card_of, now, offered_cards, permanent_named},
+        play::activate,
+    };
+
+    let mut s =
+        five_color_unfunded_setup(&["Krark-Clan Ironworks", "Chromatic Sphere", "Myr Retriever"]);
+    for name in ["Krark-Clan Ironworks", "Chromatic Sphere", "Myr Retriever"] {
+        put_onto_battlefield(&mut s, 0, name);
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let sphere = permanent_named(&s, "Chromatic Sphere");
+    let kci = permanent_named(&s, "Krark-Clan Ironworks");
+    let sphere_card = card_of(&s, sphere);
+    let retriever = card_of(&s, permanent_named(&s, "Myr Retriever"));
+    let kci_card = card_of(&s, kci);
+    activate(&mut s, sphere, 0);
+    activate(&mut s, kci, 0);
+    let offered = offered_cards(&s);
+    assert!(offered.contains(&now(&s, retriever)));
+    assert!(offered.contains(&now(&s, kci_card)));
+    assert!(!offered.contains(&now(&s, sphere_card)), "{offered:?}");
+}
