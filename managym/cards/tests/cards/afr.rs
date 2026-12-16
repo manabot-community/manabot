@@ -1051,6 +1051,63 @@ mod nadaar {
         );
     }
 
+    /// "Draw three cards and reveal them. You may cast one of them without
+    /// paying its mana cost": only the drawn castable cards are offered, not
+    /// the card already in hand.
+    #[test]
+    fn mad_wizards_lair_offers_only_the_drawn_cards_for_a_free_cast() {
+        use crate::support::game::pin_top;
+        use managym::agent::action::ActionSpaceKind;
+        let mut s = five_color_setup(&[
+            "Nadaar, Selfless Paladin",
+            "Gray Ogre",
+            "Juggernaut",
+            "Llanowar Elves",
+        ]);
+        s.game_mut().skip_trivial = false;
+        let old = library_card(&s, 0, "Juggernaut");
+        move_card(&mut s, old, ZoneType::Hand);
+        pin_top(&mut s, &["Gray Ogre", "Llanowar Elves", "Plains"]);
+        s.game_mut().scenario_set_dungeon(
+            PlayerId(0),
+            PlayerDungeon {
+                current: Some((DungeonId::DungeonOfTheMadMage, 7)),
+                completed: 0,
+            },
+        );
+        let nadaar = library_card(&s, 0, "Nadaar, Selfless Paladin");
+        move_card(&mut s, nadaar, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        for _ in 0..12 {
+            if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+                break;
+            }
+            s.pass_priority();
+        }
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        let offered: Vec<_> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::SelectCard { object, .. } => Some(*object),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(offered.len(), 2);
+        let mut names: Vec<_> = offered.iter().map(|o| s.game().state[*o].name.clone()).collect();
+        names.sort();
+        assert_eq!(names, ["Gray Ogre", "Llanowar Elves"]);
+        let ogre = offered
+            .into_iter()
+            .find(|o| s.game().state[*o].name == "Gray Ogre")
+            .unwrap();
+        select_card(&mut s, ogre);
+        settle(&mut s);
+        // Cast for free: the Ogre is on the battlefield with no mana spent.
+        permanent_named(&s, "Gray Ogre");
+    }
+
     /// Put Nadaar onto the battlefield and stop at the venture's choice.
     fn enter_until_venture_choice(s: &mut crate::support::game::Scenario) {
         use crate::support::play::pass_until;
