@@ -8,7 +8,7 @@
 use std::ops::ControlFlow;
 
 use crate::{
-    flow::game::Game,
+    flow::{game::Game, statics::LayerBoard},
     state::{
         ability::{TriggerCondition, TriggerSubject},
         card::{EntryCopyScope, EntryScope, GraveyardMover, ReplacementEffect, StaticAbility},
@@ -44,7 +44,7 @@ pub(crate) enum FunctionZones {
     /// zones and even outside the game (except while phased out, CR 702.26b).
     AllZones,
     /// CR 113.6 default + CR 114.4: battlefield permanents (while phased in)
-    /// and emblems in the command zone.
+    /// and emblems and face-up conspiracies in the command zone.
     Default,
     /// CR 113.6: an ability restricted to a single zone, such as foretell
     /// in hand or flashback in the graveyard.
@@ -63,42 +63,52 @@ pub(crate) enum FunctionZones {
     OutsideGame,
 }
 
-/// Single CR 113.6 / CR 114.4 / CR 702.26b admission predicate.
-fn ability_functions_in(
+#[derive(Clone, Copy)]
+struct AbilitySourceContext {
     kind: ObjectKind,
     zone: Option<ZoneType>,
     phased_out: bool,
-    zones: FunctionZones,
-) -> bool {
-    // CR 702.26b: phased-out permanents are treated as though they don't exist;
-    // none of their abilities function.
-    if zone == Some(ZoneType::Battlefield) && phased_out {
-        return false;
-    }
-    match zones {
-        FunctionZones::AllZones => true,
-        FunctionZones::Default => match zone {
-            Some(ZoneType::Battlefield) => true,
-            // CR 114.4: command-zone objects function by default only when
-            // they are emblems.
-            Some(ZoneType::Command) => kind == ObjectKind::Emblem,
-            _ => false,
-        },
-        FunctionZones::OutsideGame => zone.is_none() && kind == ObjectKind::Card,
-        FunctionZones::InZone(expected) => zone == Some(expected),
-        FunctionZones::InZones(zones) => zone.is_some_and(|zone| zones.contains(zone)),
-        FunctionZones::Casting => matches!(
+    conspiracy: bool,
+}
+
+impl AbilitySourceContext {
+    /// Single CR 113.6 / CR 114.4 / CR 315.5 / CR 702.26b admission predicate.
+    fn functions_in(self, zones: FunctionZones) -> bool {
+        let Self {
+            kind,
             zone,
-            Some(
-                ZoneType::Hand
-                    | ZoneType::Graveyard
-                    | ZoneType::Exile
-                    | ZoneType::Library
-                    | ZoneType::Stack
-                    | ZoneType::Command
-            )
-        ),
-        FunctionZones::EnteringBattlefield | FunctionZones::DeckConstruction => false,
+            phased_out,
+            conspiracy,
+        } = self;
+        // CR 702.26b: phased-out permanents are treated as though they don't exist;
+        // none of their abilities function.
+        if zone == Some(ZoneType::Battlefield) && phased_out {
+            return false;
+        }
+        match zones {
+            FunctionZones::AllZones => true,
+            FunctionZones::Default => match zone {
+                Some(ZoneType::Battlefield) => true,
+                // CR 114.4, 315.5
+                Some(ZoneType::Command) => kind == ObjectKind::Emblem || conspiracy,
+                _ => false,
+            },
+            FunctionZones::OutsideGame => zone.is_none() && kind == ObjectKind::Card,
+            FunctionZones::InZone(expected) => zone == Some(expected),
+            FunctionZones::InZones(zones) => zone.is_some_and(|zone| zones.contains(zone)),
+            FunctionZones::Casting => matches!(
+                zone,
+                Some(
+                    ZoneType::Hand
+                        | ZoneType::Graveyard
+                        | ZoneType::Exile
+                        | ZoneType::Library
+                        | ZoneType::Stack
+                        | ZoneType::Command
+                )
+            ),
+            FunctionZones::EnteringBattlefield | FunctionZones::DeckConstruction => false,
+        }
     }
 }
 
@@ -172,6 +182,8 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::CreatureRule { .. }
         | StaticAbility::AttackTax { .. }
         | StaticAbility::SuppressEntersTriggers(_)
+        | StaticAbility::IgnoreHexproof(_)
+        | StaticAbility::SuppressWardTriggers(_)
         | StaticAbility::KeepMarkedDamage
         | StaticAbility::SetsLandType(_)
         | StaticAbility::TriggersAdditionalTime(_)
@@ -350,21 +362,16 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
 
 /// Keep the ability's slot in the printed or layered list when filtering by zone.
 fn functioning_statics(
-    context: Option<(ObjectKind, Option<ZoneType>, bool)>,
+    context: Option<AbilitySourceContext>,
     abilities: &[StaticAbility],
 ) -> impl Iterator<Item = (usize, &StaticAbility)> {
     abilities.iter().enumerate().filter(move |(_, ability)| {
-        context.is_some_and(|(kind, zone, phased_out)| {
-            ability_functions_in(kind, zone, phased_out, static_ability_zones(ability))
-        })
+        context.is_some_and(|context| context.functions_in(static_ability_zones(ability)))
     })
 }
 
 impl Game {
-    fn object_function_context(
-        &self,
-        object: ObjectId,
-    ) -> Option<(ObjectKind, Option<ZoneType>, bool)> {
+    fn object_function_context(&self, object: ObjectId) -> Option<AbilitySourceContext> {
         if !self.state.zones.is_latest(object) {
             return None;
         }
@@ -375,15 +382,22 @@ impl Game {
                 .state
                 .permanent_of(object)
                 .is_some_and(|id| self.is_phased_out(id));
-        Some((record.kind(), zone, phased_out))
+        let conspiracy = zone == Some(ZoneType::Command)
+            && record.is_card()
+            && !record.is_face_down()
+            && record.types.is_conspiracy();
+        Some(AbilitySourceContext {
+            kind: record.kind(),
+            conspiracy,
+            zone,
+            phased_out,
+        })
     }
 
     /// Whether an ability with `zones` on `object` functions right now.
     pub(crate) fn object_ability_functions(&self, object: ObjectId, zones: FunctionZones) -> bool {
         self.object_function_context(object)
-            .is_some_and(|(kind, zone, phased_out)| {
-                ability_functions_in(kind, zone, phased_out, zones)
-            })
+            .is_some_and(|context| context.functions_in(zones))
     }
 
     /// Whether a live battlefield permanent's abilities function (CR 702.26b).
@@ -397,7 +411,7 @@ impl Game {
             })
     }
 
-    /// Whether an object in the command zone functions under CR 114.4 (emblems only by default).
+    /// Whether an object in the command zone functions under CR 114.4 or 315.5.
     fn command_object_functions(&self, object: ObjectId) -> bool {
         self.state.zones.zone_of(object) == Some(ZoneType::Command)
             // CR 702.106a — hidden agendas have no effect until revealed.
@@ -420,7 +434,7 @@ impl Game {
     ) -> impl Iterator<Item = (usize, &'a StaticAbility)> {
         let context = self
             .object_function_context(object)
-            .filter(|(_, zone, _)| *zone == Some(ZoneType::Battlefield));
+            .filter(|context| context.zone == Some(ZoneType::Battlefield));
         functioning_statics(context, abilities)
     }
 
@@ -452,8 +466,8 @@ impl Game {
         self.object_ability_functions(object, trigger_condition_zones(condition))
     }
 
-    /// Functioning command-zone objects (CR 114.4), scoped to `controller` or across both seats.
-    pub(super) fn functioning_command_objects(
+    /// Functioning command-zone objects (CR 114.4, 315.5), scoped to `controller` or across both seats.
+    pub(crate) fn functioning_command_objects(
         &self,
         controller: Option<PlayerId>,
     ) -> impl Iterator<Item = (PlayerId, ObjectId)> + '_ {
@@ -471,9 +485,17 @@ impl Game {
     pub(super) fn try_for_each_functioning_static(
         &self,
         controller: Option<PlayerId>,
+        visit: impl FnMut(StaticSource, &StaticAbility) -> ControlFlow<()>,
+    ) -> ControlFlow<()> {
+        self.try_for_each_functioning_static_on_board(&self.layer_board(), controller, visit)
+    }
+
+    fn try_for_each_functioning_static_on_board(
+        &self,
+        board: &LayerBoard,
+        controller: Option<PlayerId>,
         mut visit: impl FnMut(StaticSource, &StaticAbility) -> ControlFlow<()>,
     ) -> ControlFlow<()> {
-        let board = self.layer_board();
         for id in board.static_sources.battlefield_ids(controller) {
             let Some(permanent) = self.state.permanents[id].as_ref() else {
                 continue;
@@ -529,7 +551,16 @@ impl Game {
         controller: Option<PlayerId>,
         predicate: impl Fn(StaticSource, &StaticAbility) -> bool,
     ) -> bool {
-        self.try_for_each_functioning_static(controller, |source, ability| {
+        self.has_functioning_static_on_board(&self.layer_board(), controller, predicate)
+    }
+
+    pub(super) fn has_functioning_static_on_board(
+        &self,
+        board: &LayerBoard,
+        controller: Option<PlayerId>,
+        predicate: impl Fn(StaticSource, &StaticAbility) -> bool,
+    ) -> bool {
+        self.try_for_each_functioning_static_on_board(board, controller, |source, ability| {
             if predicate(source, ability) {
                 ControlFlow::Break(())
             } else {
@@ -567,13 +598,7 @@ impl Game {
                     .iter()
                     .enumerate()
                     .filter_map(move |(index, effect)| {
-                        let (kind, zone, phased_out) = context?;
-                        if !ability_functions_in(
-                            kind,
-                            zone,
-                            phased_out,
-                            replacement_effect_zones(effect),
-                        ) {
+                        if !context?.functions_in(replacement_effect_zones(effect)) {
                             return None;
                         }
                         // Consumers see the wrapped replacement, under the
@@ -839,7 +864,7 @@ mod tests {
     }
 
     #[test]
-    fn command_zone_rejects_non_emblem_and_admits_emblem() {
+    fn command_zone_rejects_ordinary_card_and_admits_emblem() {
         let mut game = test_game();
         let peer = game
             .scenario_force_battlefield(PlayerId(0), "Gray Ogre", false)
@@ -857,10 +882,9 @@ mod tests {
             .place_object(card_in_cmd, PlayerId(0), ZoneType::Command);
         install_test_abilities(&mut game, card_in_cmd, 2, false);
 
-        // CR 114.4: non-emblem in Command zone does not function under Default.
+        // CR 113.6: an ordinary card in Command zone does not function under Default.
         assert!(!game.command_object_functions(card_in_cmd));
         assert!(game.functioning_command_objects(None).next().is_none());
-        assert!(game.emblems().next().is_none());
         assert!(!game.object_ability_functions(card_in_cmd, FunctionZones::Default));
         assert_eq!(game.characteristics(peer).pt(), (2, 2));
 
@@ -1034,14 +1058,16 @@ mod tests {
             Some(ZoneType::Exile),
             Some(ZoneType::Command),
         ] {
-            assert!(!ability_functions_in(ObjectKind::Card, zone, false, zones));
+            for kind in [ObjectKind::Card, ObjectKind::Emblem] {
+                assert!(!AbilitySourceContext {
+                    kind,
+                    zone,
+                    phased_out: false,
+                    conspiracy: false
+                }
+                .functions_in(zones));
+            }
         }
-        assert!(!ability_functions_in(
-            ObjectKind::Emblem,
-            Some(ZoneType::Command),
-            false,
-            zones
-        ));
     }
 
     #[test]

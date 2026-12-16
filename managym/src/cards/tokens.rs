@@ -638,7 +638,8 @@ impl<'a, 'p, N: TokenNames> ser::Serializer for &'a mut TokenWriter<'p, N> {
         self.variant(name, variant);
         if (name, variant) == ("EntryChoice", "CardName") {
             self.field_value(StringField::ChosenCardName, value)?;
-        } else if (name, variant) == ("TokenReplacement", "token_name") {
+        } else if name == "TokenReplacement" && matches!(variant, "token_name" | "each_token_name")
+        {
             self.field_value(StringField::Named("token_name"), value)?;
         } else if (name, variant) == ("Modification", "SetName") {
             self.field_value(StringField::Named("named"), value)?;
@@ -916,8 +917,19 @@ mod tests {
         let pack = default_content_pack();
         let food = rules_tokens(&Effect::create_tokens("token.food", 1), pack).unwrap();
         let ally = rules_tokens(&Effect::create_tokens("token.ally", 1), pack).unwrap();
+        let clue = rules_tokens(
+            &Effect::Investigate {
+                token: "token.clue".into(),
+            },
+            pack,
+        )
+        .unwrap();
         assert_ne!(food, ally);
-        for (key, tokens) in [("token.food", food), ("token.ally", ally)] {
+        for (key, tokens) in [
+            ("token.clue", clue),
+            ("token.food", food),
+            ("token.ally", ally),
+        ] {
             assert!(tokens.contains(&(
                 TokenKind::DefinitionRef as u16,
                 pack.token_id(key).unwrap().0 as i32

@@ -1689,3 +1689,179 @@ fn general_ferrous_rokiric_is_hexproof_from_monocolored_sources_only() {
         );
     }
 }
+
+fn savor_with_order_pick(
+    manufactors: usize,
+    extra: &[&str],
+    pick: usize,
+) -> crate::support::game::Scenario {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, choose_replacement, settle, spend_colorless},
+    };
+    use managym::state::game_object::Target;
+
+    let mut names = vec!["Academy Manufactor", "Savor", "Gray Ogre", "Bear Cub"];
+    names.extend_from_slice(extra);
+    let mut s = five_color_setup(&names);
+    crate::support::cards::watch_investigations(&mut s, 0);
+    for name in extra {
+        s.force_permanent_on_battlefield(0, name);
+    }
+    for _ in 0..manufactors {
+        s.force_permanent_on_battlefield(0, "Academy Manufactor");
+    }
+    let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Savor");
+    assert!(s.choose_target(Target::Permanent(victim)));
+    spend_colorless(&mut s);
+    if manufactors + extra.len() > 1 {
+        choose_replacement(&mut s, pick);
+    }
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Academy Manufactor")
+            .len(),
+        manufactors
+    );
+    s
+}
+
+fn savor_tokens(manufactors: usize, extra: &[&str], pick: usize) -> [usize; 3] {
+    let s = savor_with_order_pick(manufactors, extra, pick);
+    manufactor_tokens(&s)
+}
+
+fn manufactor_tokens(s: &crate::support::game::Scenario) -> [usize; 3] {
+    ["Clue Token", "Food Token", "Treasure Token"]
+        .map(|name| s.battlefield_permanents_named(0, name).len())
+}
+
+#[test]
+fn academy_manufactor_only_triggers_investigate_for_deduce() {
+    use crate::support::{
+        cards::{investigators, watch_investigations},
+        game::five_color_setup,
+        play::{cast, choose_replacement, settle, spend_colorless},
+    };
+
+    // CR 701.16a, 614.6. Replacing Savor's Food creates a Clue directly.
+    let savor = savor_with_order_pick(1, &[], 0);
+    assert_eq!(manufactor_tokens(&savor), [1; 3]);
+    assert!(investigators(&savor).is_empty());
+    savor.assert_life(0, 20);
+
+    for pick in [None, Some(0), Some(1)] {
+        let mut s = five_color_setup(&[
+            "Bear Cub",
+            "Academy Manufactor",
+            "Doubling Season",
+            "Deduce",
+        ]);
+        watch_investigations(&mut s, 0);
+        s.force_permanent_on_battlefield(0, "Academy Manufactor");
+        if pick.is_some() {
+            s.force_permanent_on_battlefield(0, "Doubling Season");
+        }
+        cast(&mut s, "Deduce");
+        spend_colorless(&mut s);
+        if let Some(pick) = pick {
+            choose_replacement(&mut s, pick);
+        }
+        settle(&mut s);
+        assert_eq!(
+            manufactor_tokens(&s),
+            [if pick.is_some() { 2 } else { 1 }; 3]
+        );
+        assert_eq!(investigators(&s), [0]);
+        s.assert_life(0, 21);
+    }
+}
+
+#[test]
+fn deduce_still_investigates_when_food_replaces_the_clue() {
+    use crate::support::{
+        cards::{investigators, watch_investigations},
+        game::five_color_setup,
+        inspect::card_of,
+        play::play_and_settle,
+    };
+    use managym::state::{
+        card::{ReplacementEffect, TokenReplacement},
+        predicate::CardPredicate,
+    };
+    let mut s = five_color_setup(&["Bear Cub", "Gray Ogre", "Deduce"]);
+    watch_investigations(&mut s, 0);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let source = card_of(&s, ogre);
+    s.game_mut().state[source].replacement_effects =
+        vec![ReplacementEffect::ReplaceTokenCreation {
+            predicate: CardPredicate::default(),
+            with: TokenReplacement::Token("token.food".into()),
+            optional: false,
+        }];
+    play_and_settle(&mut s, "Deduce");
+    assert_eq!(manufactor_tokens(&s), [0, 1, 0]);
+    assert_eq!(investigators(&s), [0]);
+    s.assert_life(0, 21);
+}
+
+#[test]
+fn academy_manufactor_makes_one_of_each_for_a_food_and_stacks_to_three_each() {
+    assert_eq!(savor_tokens(0, &[], 0), [0, 1, 0]);
+    assert_eq!(savor_tokens(1, &[], 0), [1; 3]);
+    // CR 616.1: the second Manufactor replaces the three tokens again.
+    assert_eq!(savor_tokens(2, &[], 0), [3; 3]);
+}
+
+#[test]
+fn academy_manufactor_replacements_keep_multiplying_with_every_additional_copy() {
+    // CR 616.1: each further Manufactor replaces every token of the previous
+    // result with one of each type, so three of them turn one Food into nine
+    // of each (the ruling's eighteen-Manufactor case repeats this per copy).
+    assert_eq!(savor_tokens(3, &[], 0), [9; 3]);
+}
+
+#[test]
+fn academy_manufactor_with_doubling_season_is_order_independent_for_either_pick() {
+    // CR 616.1: choosing Manufactor first or Doubling Season first both end
+    // with two of each.
+    for pick in [0, 1] {
+        assert_eq!(
+            savor_tokens(1, &["Doubling Season"], pick),
+            [2; 3],
+            "pick {pick}"
+        );
+    }
+}
+
+/// XMage `AcademyManufactorTest::testGingerbruteToken`: a token copy of a Food
+/// creature is a Food token, so Manufactor replaces it with one Clue, one Food
+/// and one Treasure (CR 614.1a).
+#[test]
+fn academy_manufactor_replaces_a_token_copy_of_a_food_creature() {
+    use crate::support::{game::five_color_setup, play::cast};
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Academy Manufactor", "Tough Cookie", "Electroduplicate"]);
+    s.force_permanent_on_battlefield(0, "Academy Manufactor");
+    let cookie = s.force_permanent_on_battlefield(0, "Tough Cookie");
+    cast(&mut s, "Electroduplicate");
+    assert!(s.choose_target(Target::Permanent(cookie)));
+    crate::support::play::settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Tough Cookie"), [cookie]);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}
+
+/// Quina adds a Frog to Savor's Food; with Manufactor chosen second the Food is
+/// split into Clue, Food and Treasure while the Frog is left untouched.
+#[test]
+fn academy_manufactor_leaves_a_non_matching_token_in_the_same_batch() {
+    let s = savor_with_order_pick(1, &["Quina, Qu Gourmet"], 0);
+    assert_eq!(s.battlefield_permanents_named(0, "Frog Token").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}

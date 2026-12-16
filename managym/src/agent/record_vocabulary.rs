@@ -463,7 +463,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     );
     witnesses!(out, CardType;
         Creature, Instant, Sorcery, Planeswalker, Land, Enchantment, Artifact, Kindred,
-        Battle,
+        Battle, Conspiracy,
     );
     witnesses!(out, SourceQuality;
         Everything,
@@ -565,7 +565,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, DamageKind; Any, Combat, Noncombat);
     witnesses!(out, KeywordAction;
         Search, Scry, Surveil, Connive, Waterbend, Earthbend, Firebend, Airbend, Discard,
-        Proliferate, FaceDilemma,
+        Proliferate, FaceDilemma, Investigate,
     );
     for kind in Restriction::ALL {
         register_rules(out, &kind);
@@ -886,6 +886,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         SetChosenColor,
         AddChosenColor,
         AddChosenCreatureType,
+        SetBasicLandType("Swamp".into()),
+        SetChosenBasicLandType,
         GrantEmbalm,
         TriggersAdditionalTime,
         NoManaCost,
@@ -897,6 +899,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         CantCast(predicate()),
         CantCastMoreThan { spells: predicate(), each_turn: 1 },
         SpendAnyManaToCast(predicate()),
+        SpendAnyColorToCast(predicate()),
         SpellCost(CostModification::increase(CostSubject::spells(creature()), 1).into()),
         NextSpellCost(CostModification::reduce(CostSubject::spells(creature()), 1).into()),
         Restriction(Restriction::CantBeBlocked),
@@ -1007,6 +1010,14 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             optional: true,
         },
     );
+    register_rules(
+        out,
+        &ReplacementEffect::ReplaceTokenCreation {
+            predicate: creature(),
+            with: TokenReplacement::Each(vec!["token.clue".into(), "token.food".into()]),
+            optional: false,
+        },
+    );
 
     register_rules(out, &CastChoices::default());
     register_rules(
@@ -1035,6 +1046,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                     FlashSurcharge,
                     Replicate,
                     Entwine,
+                    Offspring,
                     Gift(crate::state::card::GiftKind::Card),
                 ]
                 .into_iter()
@@ -1135,6 +1147,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(out, &GameEvent::FacedDilemma { player });
     register_rules(out, &GameEvent::Surveilled { player });
     register_rules(out, &GameEvent::Connived { player });
+    register_rules(out, &GameEvent::Investigated { player });
     register_rules(out, &GameEvent::LibrarySearched { player });
     register_rules(out, &Condition::Always);
     register_rules(out, &Condition::DuringMainPhase);

@@ -553,7 +553,7 @@ pub(super) struct StaticSources {
     /// Effective battlefield statics after layer evaluation, in battlefield
     /// order by committed controller. A control change invalidates the board.
     battlefield: [Vec<PermanentId>; 2],
-    /// Functioning command-zone objects (CR 114.4 emblems) carrying static
+    /// Functioning command-zone objects (CR 114.4, 315.5) carrying static
     /// abilities, per seat.
     command: [Vec<ObjectId>; 2],
 }
@@ -610,6 +610,10 @@ pub(super) struct StaticKinds {
     pub(super) shared_creature_rules: bool,
     /// Makes attacking its controller cost mana (CR 508.1d).
     pub(super) attack_tax: bool,
+    /// Lets its controller's spells and abilities target hexproof permanents.
+    pub(super) ignore_hexproof: bool,
+    /// Stops ward abilities from triggering (CR 702.21a).
+    pub(super) suppress_ward_triggers: bool,
     pub(super) entry_trigger_suppression: bool,
     /// Grants keywords to its controller's spells.
     pub(super) spell_keyword_grant: bool,
@@ -635,6 +639,8 @@ impl StaticKinds {
             } => self.self_creature_rules = true,
             StaticAbility::CreatureRule { .. } => self.shared_creature_rules = true,
             StaticAbility::AttackTax { .. } => self.attack_tax = true,
+            StaticAbility::IgnoreHexproof(_) => self.ignore_hexproof = true,
+            StaticAbility::SuppressWardTriggers(_) => self.suppress_ward_triggers = true,
             StaticAbility::SuppressEntersTriggers(_) => self.entry_trigger_suppression = true,
             StaticAbility::SpellsHaveAssist { .. } => self.spells_have_assist = true,
             StaticAbility::SpellsHaveCasualty { .. } => self.spells_have_casualty = true,
@@ -698,6 +704,8 @@ pub(super) struct LayerBoard {
     /// Phased-in permanents with surviving printed replacements, in battlefield
     /// order. ActiveIf conditions are checked for each event.
     pub(super) replacement_sources: [Vec<PermanentId>; 2],
+    /// Phased-in sources of activations or turn-face-up actions in battlefield order.
+    pub(super) priority_sources: [Vec<PermanentId>; 2],
     /// Phased-in sources of effective triggered mana abilities, in battlefield order.
     pub(super) mana_trigger_sources: [Vec<PermanentId>; 2],
     /// Phased-in permanents with daybound or nightbound (CR 702.145), in
@@ -1160,6 +1168,7 @@ impl Game {
             }
             let mut battlefield: [Vec<PermanentId>; 2] = Default::default();
             let mut replacement_sources: [Vec<PermanentId>; 2] = Default::default();
+            let mut priority_sources: [Vec<PermanentId>; 2] = Default::default();
             let mut mana_trigger_sources: [Vec<PermanentId>; 2] = Default::default();
             let mut day_night_bound = Vec::new();
             let mut storied = [false; 2];
@@ -1231,6 +1240,11 @@ impl Game {
                     if entry.seed.has_printed_replacements && entry.view.keeps_printed_abilities() {
                         replacement_sources[seat].push(id);
                     }
+                    if !entry.view.activated_abilities.is_empty()
+                        || self.state[permanent.object].is_face_down()
+                    {
+                        priority_sources[seat].push(id);
+                    }
                     if !entry.view.triggered_mana_abilities.is_empty() {
                         mana_trigger_sources[seat].push(id);
                     }
@@ -1272,6 +1286,7 @@ impl Game {
             }
             order_battlefield(self, &mut static_sources.battlefield);
             order_battlefield(self, &mut replacement_sources);
+            order_battlefield(self, &mut priority_sources);
             order_battlefield(self, &mut mana_trigger_sources);
             #[cfg(debug_assertions)]
             {
@@ -1321,6 +1336,7 @@ impl Game {
                 shared_activations,
                 arithmetic,
                 replacement_sources,
+                priority_sources,
                 mana_trigger_sources,
                 restrictions,
                 restriction_bits,
@@ -1993,7 +2009,7 @@ impl Game {
                     self.state
                         .object(object)
                         .ok()
-                        .and_then(|object| object.emblem_choice())
+                        .and_then(|object| object.chosen_value())
                 }),
         };
         let chosen = match asker {
@@ -2877,9 +2893,10 @@ impl Game {
         cast: &crate::flow::game::CastChoices,
         rules: Option<&PlayerPlayRules>,
     ) -> bool {
-        let granted_flash = self
-            .cast_play_permission(object, cast)
-            .is_some_and(|permission| permission.terms().flash);
+        let granted_flash = cast.route.is_some()
+            && self
+                .cast_play_permission(object, cast)
+                .is_some_and(|permission| permission.terms().flash);
         self.has_instant_timing_with_flash(player, object, cast, granted_flash, rules)
     }
 
@@ -2911,7 +2928,10 @@ impl Game {
         };
         let instant = cast.announced_costs.has_flash_surcharge()
             || granted_flash
-            || self.cast_sneaks(object, cast)
+            || ((cast.route.is_some()
+                || cast.alternative.is_some()
+                || cast.window_keyword.is_some())
+                && self.cast_sneaks(object, cast))
             || spell.is_instant_speed()
             || (!spell.types.is_land()
                 && rules.map_or_else(
@@ -2919,13 +2939,15 @@ impl Game {
                     grants_flash,
                 ))
             || (spell.types.is_creature()
+                && !self.state.effects.is_empty()
                 && self.has_next_creature_cast_flash(player, spell.types.is_land()))
-            || spell.flash_if().is_some_and(|condition| {
-                self.object_ability_functions(
-                    object,
-                    crate::flow::functioning_abilities::FunctionZones::Casting,
-                ) && self.check_static_condition(condition, player)
-            });
+            || (!spell.statics.is_empty()
+                && spell.flash_if().is_some_and(|condition| {
+                    self.object_ability_functions(
+                        object,
+                        crate::flow::functioning_abilities::FunctionZones::Casting,
+                    ) && self.check_static_condition(condition, player)
+                }));
         // "Can't" beats "can" (CR 101.2): sorcery-only casters get no flash.
         instant && (spell.types.is_land() || !self.casts_only_as_sorcery(player))
     }
@@ -3203,7 +3225,7 @@ impl Game {
             Condition::CastFrom { zone, owner } => {
                 source.is_some_and(|object| match self.spell_on_stack(object) {
                     Some(spell) => {
-                        self.state[spell.object].is_card()
+                        self.spell_was_cast(spell)
                             && spell.controller == controller
                             && self.cast_from_matches(
                                 spell.object,
@@ -3224,6 +3246,9 @@ impl Game {
             }
             Condition::Kicked => announced_costs().is_some_and(|costs| costs.has_optional_additional_cost()),
             Condition::GiftPromised => announced_costs().is_some_and(|costs| costs.gift_promised().is_some()),
+            Condition::OffspringPaid => {
+                announced_costs().is_some_and(|costs| costs.was_offspring_paid())
+            }
             Condition::PaidToward(toward) => frame.map_or_else(
                 || {
                     source
@@ -3878,6 +3903,45 @@ mod cache_tests {
         let mut game = opening_game();
         game.play().unwrap();
         game
+    }
+
+    #[test]
+    fn priority_sources_follow_face_abilities_control_and_phasing() {
+        let mut game = scan_fixture();
+        let player = PlayerId(0);
+        let other = PlayerId(1);
+        let stolen = game.create_token("token.soldier", other).unwrap();
+        let first = game.create_token("token.soldier", player).unwrap();
+        let object = game.live_permanent(first).object;
+        let sources = |game: &Game| game.layer_board().priority_sources.clone();
+        assert_eq!(sources(&game), [vec![], vec![]]);
+        game.state[object].turn_face_down(PrintedCharacteristics::face_down().clone());
+        assert_eq!(sources(&game), [vec![first], vec![]]);
+        assert!(game.state[object].turn_face_up());
+        assert_eq!(sources(&game), [vec![], vec![]]);
+
+        for id in [first, stolen] {
+            let object = game.live_permanent(id).object;
+            game.state[object]
+                .activated_abilities
+                .push(ActivatedAbilityDefinition::default());
+        }
+        assert_eq!(sources(&game), [vec![first], vec![stolen]]);
+        game.apply_continuous(
+            None,
+            player,
+            [game.affected_permanent(stolen).unwrap()],
+            Modification::Control,
+            EffectDuration::Indefinite,
+        );
+        game.refresh_control();
+        assert_eq!(sources(&game), [vec![first, stolen], vec![]]);
+        game.phase_out([stolen]);
+        assert_eq!(sources(&game), [vec![first], vec![]]);
+        game.phase_in(player);
+        assert_eq!(sources(&game), [vec![first, stolen], vec![]]);
+        game.state[object].activated_abilities.clear();
+        assert_eq!(sources(&game), [vec![stolen], vec![]]);
     }
 
     #[test]

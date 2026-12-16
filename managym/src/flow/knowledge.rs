@@ -183,8 +183,17 @@ impl Game {
             }
             LibraryKnowledge::bound(&mut private);
             facts.extend(private);
-        } else if let Some(definition) = visible_top {
-            facts.insert(0, definition);
+        } else {
+            if let Some(opponent) = &knowledge.opponent {
+                facts.extend(
+                    opponent
+                        .iter()
+                        .map(|(&position, &definition)| (position, definition)),
+                );
+            }
+            if let Some(definition) = visible_top {
+                facts.insert(0, definition);
+            }
         }
         facts
     }
@@ -197,6 +206,20 @@ impl Game {
         let knowledge = self.state.known_library_mut(owner);
         knowledge.own.extend(facts);
         LibraryKnowledge::bound(&mut knowledge.own);
+    }
+
+    /// The resolving player looked at these cards of `owner`'s library (CR 401.2):
+    /// the decklist keeps them and their positions stay the looker's alone.
+    pub(crate) fn remember_opponent_library_objects(
+        &mut self,
+        owner: PlayerId,
+        objects: &[ObjectId],
+    ) {
+        self.remember_decklist(owner, objects);
+        self.state.library_order_pins_mut(owner).extend(objects);
+        let facts = self.library_positions_of(owner, objects);
+        self.state.known_library_mut(owner).remember_opponent(facts);
+        self.assert_library_knowledge();
     }
 
     /// Cards put into one library position together: their owner arranges
@@ -568,12 +591,22 @@ impl Game {
     pub(crate) fn refresh_sampled_library_knowledge(&mut self, viewer: PlayerId) {
         let opponent = PlayerId(1 - viewer.0);
         if !self.shares_information(viewer, opponent) {
+            // The viewer's own library was reshuffled by sampling, so what the
+            // opponent privately saw of it no longer names these cards.
+            self.state.known_library_mut(viewer).opponent = None;
             let public = self.state.players[opponent.0].known_library.public.clone();
+            // What the viewer privately saw of the opponent's library stays
+            // pinned: the sampling did not reshuffle that library.
+            let seen = self.state.players[opponent.0]
+                .known_library
+                .opponent
+                .clone();
             // Rebind surviving facts to the sampled physical witnesses. The
             // displaced opponent's private placements belong to the old deal.
             if self.hypothesized_for.matches(viewer)
                 || !self.state.library_order_pins[opponent.0].is_empty()
                 || !public.is_empty()
+                || seen.is_some()
             {
                 let mut pins = self.pinned_objects(viewer);
                 pins.retain(|object| {
@@ -590,11 +623,13 @@ impl Game {
                         pins.extend_from_slice(objects);
                     }
                 }
-                pins.extend(
-                    self.library_from_top(opponent)
-                        .enumerate()
-                        .filter_map(|(rank, object)| public.contains_key(&rank).then_some(object)),
-                );
+                pins.extend(self.library_from_top(opponent).enumerate().filter_map(
+                    |(rank, object)| {
+                        (public.contains_key(&rank)
+                            || seen.as_ref().is_some_and(|seen| seen.contains_key(&rank)))
+                        .then_some(object)
+                    },
+                ));
                 *self.state.library_order_pins_mut(opponent) = pins.into_iter().collect();
             }
             self.state.known_library_mut(opponent).own = public;
@@ -633,7 +668,10 @@ impl Game {
             );
             let player = &self.state.players[owner.0];
             let knowledge = &player.known_library;
-            for facts in [&knowledge.public, &knowledge.own] {
+            for facts in [&knowledge.public, &knowledge.own]
+                .into_iter()
+                .chain(knowledge.opponent.as_deref())
+            {
                 for (position, definition) in facts {
                     assert_eq!(
                         self.library_definition_at(owner, *position),

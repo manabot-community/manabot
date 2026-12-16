@@ -2010,3 +2010,35 @@ pub fn triomes_become_mountains_under_magus_of_the_moon(lands: &[Triome]) {
         }
     }
 }
+
+/// "Whenever you investigate, you gain 1 life." (CR 701.16a)
+pub fn watch_investigations(s: &mut Scenario, player: usize) {
+    use managym::state::ability::{Ability, Actor, Effect, KeywordAction, TriggerCondition};
+    let bear = s.force_permanent_on_battlefield(player, "Bear Cub");
+    let object = crate::inspect::card_of(s, bear);
+    crate::game::inject_ability(
+        s,
+        object,
+        Ability::Triggered {
+            condition: TriggerCondition::Performs {
+                who: Actor::You,
+                any_of: vec![KeywordAction::Investigate],
+            },
+            intervening_if: None,
+            program: vec![Effect::gain_life(1)].into(),
+        },
+    );
+}
+
+pub fn investigators(s: &Scenario) -> Vec<usize> {
+    use managym::flow::event::GameEvent;
+    s.game()
+        .state
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            GameEvent::Investigated { player } => Some(player.0),
+            _ => None,
+        })
+        .collect()
+}

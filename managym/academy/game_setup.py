@@ -36,6 +36,14 @@ def setup_draft(config: GameConfig) -> dict[str, Any]:
         "seed": str(config.seed) if config.seed_was_requested else None,
         "mirror": asdict(config.mirror) if config.mirror else None,
     }
+    if config.pitfight is not None:
+        # The person's own choice; the opponent's build stays on the server.
+        draft["pitfight"] = {
+            "scenario": config.pitfight.scenario,
+            "build": config.pitfight.build,
+            "hand": list(config.pitfight.hero["hand"]),
+            "basics": list(config.pitfight.hero["basics"]),
+        }
     if config.opponent and "sha256" in config.opponent:
         draft["opponent_sha256"] = config.opponent.get(
             "base_sha256", config.opponent["sha256"]

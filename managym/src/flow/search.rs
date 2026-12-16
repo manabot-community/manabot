@@ -79,6 +79,10 @@ impl Game {
                         && visible_tops[owner.0] != super::statics::LibraryTopAccess::Hidden)
                         || knowledge.public.contains_key(&rank)
                         || knowledge.own.contains_key(&rank)
+                        || knowledge
+                            .opponent
+                            .as_ref()
+                            .is_some_and(|seen| seen.contains_key(&rank))
                         || self.state.library_order_pins[owner.0].contains(object)
                         || fixed.contains(object);
                     (!pinned).then_some(index)
@@ -360,20 +364,40 @@ impl Game {
         owner == viewer || self.state.disclosure.is_open()
     }
 
-    /// Whether the sampler has a disclosed deck or a caller-supplied deck.
+    /// Whether the viewer has deck evidence and can see every command-zone card.
     pub fn may_sample(&self, viewer: PlayerId) -> bool {
-        viewer.0 < self.state.players.len()
-            && (self.state.disclosure.is_open() || self.hypothesized_for.matches(viewer))
+        self.require_sampling_authority(viewer).is_ok()
     }
 
+    /// Require a disclosed or hypothesized deck and visible command-zone choices.
     pub fn require_sampling_authority(&self, viewer: PlayerId) -> Result<(), AgentError> {
         sampling_viewer(
             self.state.players.len(),
             self.state.disclosure,
             self.hypothesized_for,
             viewer.0,
-        )
-        .map(|_| ())
+        )?;
+        self.require_visible_command_zone(viewer)
+    }
+
+    // Conspiracies and their secret names are outside the deck hypothesis
+    // (CR 315.1–315.3, 702.106a–c, 702.106e).
+    pub(crate) fn require_visible_command_zone(&self, viewer: PlayerId) -> Result<(), AgentError> {
+        for seat in [PlayerId(0), PlayerId(1)] {
+            for &object in self
+                .state
+                .zones
+                .zone_objects(ZoneType::Command, seat)
+                .iter()
+            {
+                if !self.command_visible(object, viewer) {
+                    return Err(AgentError(
+                        "cannot sample while an opponent has a hidden command-zone card".into(),
+                    ));
+                }
+            }
+        }
+        Ok(())
     }
 
     pub(crate) fn require_sampleable_prompt(&self, viewer: PlayerId) -> Result<(), AgentError> {

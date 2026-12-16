@@ -11,6 +11,7 @@ export function builtinOpponentName(choice: PlayerChoice): string | null {
   if (choice.startsWith('search-')) return `Search ${choice.slice('search-'.length)} · search`;
   if (choice === 'random') return 'Random';
   if (choice === 'passive') return 'Passive · scripted';
+  if (choice === 'heuristic') return 'Heuristic · scripted';
   return null;
 }
 

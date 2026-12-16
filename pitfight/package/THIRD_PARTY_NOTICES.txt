@@ -1,0 +1,8 @@
+Pitfight includes card data and printing identifiers from Scryfall
+(https://scryfall.com/docs/api) and the Managym card catalog.
+
+Pitfight is unofficial Fan Content permitted under the Fan Content Policy.
+Not approved/endorsed by Wizards. Portions of the materials used are property
+of Wizards of the Coast. © Wizards of the Coast LLC.
+
+Rust dependencies and their license notices follow.

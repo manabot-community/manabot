@@ -1096,3 +1096,129 @@ fn goldspan_dragon_triggers_once_for_a_spell_targeting_it_twice() {
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
 }
+
+mod showdown_of_the_skalds {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::library,
+        play::{cast, resolve_top, settle},
+    };
+    use managym::state::player::ManaPayment;
+
+    /// Chapter I exiles the top four cards of the library for you to play.
+    #[test]
+    fn chapter_one_exiles_four_cards_from_the_library() {
+        let mut s = five_color_setup(&["Showdown of the Skalds", "Gray Ogre"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        cast(&mut s, "Showdown of the Skalds");
+        let library_before = library(&s, 0).len();
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(library(&s, 0).len(), library_before - 4);
+    }
+
+    /// Showdown rulings: the four cards are exiled face up, may be played
+    /// by the normal rules (full cost, one land drop), and stay exiled once
+    /// the controller's next turn ends.
+    #[test]
+    fn exiled_cards_are_face_up_and_played_by_the_normal_rules_until_your_next_turn_ends() {
+        use crate::support::{
+            game::pin_top,
+            inspect::{can_cast, can_play_land, current_object, zone_of},
+            play::choose,
+        };
+        use managym::{agent::action::Action, flow::turn::StepKind, state::zone::ZoneType};
+        let mut s = five_color_setup(&[
+            "Showdown of the Skalds",
+            "Forest",
+            "Mountain",
+            "Gray Ogre",
+            "Llanowar Elves",
+        ]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        cast(&mut s, "Showdown of the Skalds");
+        let exiled = pin_top(
+            &mut s,
+            &["Forest", "Mountain", "Gray Ogre", "Llanowar Elves"],
+        );
+        resolve_top(&mut s);
+        settle(&mut s);
+        let [forest, mountain, ogre, elves] = exiled[..] else {
+            unreachable!()
+        };
+        for card in &exiled {
+            assert_eq!(zone_of(&s, *card), Some(ZoneType::Exile));
+            assert!(!current_object(&s, *card).is_face_down(), "exiled face up");
+        }
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_play_land(&s, forest) && can_play_land(&s, mountain));
+        // Casting costs the card's full mana cost.
+        s.set_player_mana_pool(0, "1R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_cast(&s, ogre), "{{2}}{{R}} is not paid by two mana");
+        s.set_player_mana_pool(0, "G");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, elves));
+        // Playing a land spends the one land drop.
+        let forest_now = crate::support::inspect::now(&s, forest);
+        choose(
+            &mut s,
+            |a| matches!(a, Action::PlayLand { object, .. } if *object == forest_now),
+        );
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_play_land(&s, mountain), "land drop already used");
+        // Through the end of your next turn the cards stay playable,
+        // afterward they remain exiled and unplayable.
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.advance_to_active_step(0, StepKind::Main);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        // Chapter II waits on the stack above the main phase.
+        settle(&mut s);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(
+            can_play_land(&s, mountain),
+            "still playable on the next turn"
+        );
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(zone_of(&s, mountain), Some(ZoneType::Exile));
+        assert!(!can_play_land(&s, mountain));
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+    }
+
+    /// Chapter II: "Whenever you cast a spell this turn" is a delayed trigger
+    /// that fires once per spell cast that turn and lapses at end of turn.
+    #[test]
+    fn chapter_two_counts_each_spell_cast_this_turn_only() {
+        use crate::support::{game::pin_top, inspect::counters_of, play::resolve_top};
+        use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+        let mut s = five_color_setup(&[
+            "Showdown of the Skalds",
+            "Gray Ogre",
+            "Llanowar Elves",
+            "Llanowar Elves",
+            "Llanowar Elves",
+        ]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast(&mut s, "Showdown of the Skalds");
+        pin_top(&mut s, &["Forest", "Forest", "Forest", "Forest"]);
+        resolve_top(&mut s);
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        s.advance_to_active_step(0, StepKind::Main);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 0);
+        for expected in 1..=2 {
+            s.set_player_mana_pool(0, "G");
+            cast(&mut s, "Llanowar Elves");
+            settle(&mut s);
+            assert_eq!(
+                counters_of(&s, ogre, CounterKind::PlusOnePlusOne),
+                expected,
+                "one counter per spell cast this turn"
+            );
+        }
+    }
+}

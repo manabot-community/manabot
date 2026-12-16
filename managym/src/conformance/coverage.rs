@@ -262,6 +262,7 @@ fn start_for(id: CardDefId, followup: Option<(ActivationZone, &Exercise<'_>)>) -
     let mut graveyard = Vec::new();
     let mut exile = None;
     match origin {
+        _ if printed.types.is_conspiracy() => {}
         ActivationZone::Hand => hand.push(target),
         ActivationZone::Battlefield => battlefield.push(target),
         ActivationZone::Graveyard => graveyard.push(target),
@@ -474,7 +475,7 @@ fn start_for(id: CardDefId, followup: Option<(ActivationZone, &Exercise<'_>)>) -
     if sacrifice_outlet {
         battlefield.extend(support(&[SACRIFICE_OUTLET]));
     }
-    let player = seat(
+    let mut player = seat(
         &mut edits,
         0,
         "card under test",
@@ -483,6 +484,18 @@ fn start_for(id: CardDefId, followup: Option<(ActivationZone, &Exercise<'_>)>) -
         &graveyard,
         exile,
     );
+    if printed.types.is_conspiracy() {
+        player
+            .command
+            .push(crate::state::player::StartingCommandCard {
+                name: printed.name.clone(),
+                chosen_name: printed
+                    .keywords
+                    .has(crate::state::card::Keyword::HiddenAgenda)
+                    .then(|| hand[0].into()),
+                face_down: false,
+            });
+    }
     let opponent = seat(
         &mut edits,
         1,

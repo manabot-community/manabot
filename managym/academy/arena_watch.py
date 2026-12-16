@@ -52,6 +52,7 @@ CARD_TYPES = {
     "is_enchantment": {"Enchantment"},
     "is_planeswalker": {"Planeswalker"},
     "is_battle": {"Battle"},
+    "is_conspiracy": {"Conspiracy"},
 }
 
 

@@ -68,9 +68,7 @@ pub(super) fn stack_object_programs(
     match item {
         StackObject::Spell(spell) => {
             if let Some(zone) = spell.cast_from.filter(|&zone| zone != ZoneType::Hand) {
-                if game.state[spell.object].is_card() {
-                    programs.push(fact(TextTerm::CastFrom, program(&zone)?));
-                }
+                programs.push(fact(TextTerm::CastFrom, program(&zone)?));
             }
             let spent = &spell.spent;
             if let Some(keyword) = spent.cast_keyword() {

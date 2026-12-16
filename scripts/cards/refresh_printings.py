@@ -104,7 +104,7 @@ def refresh(
     rows = {
         row["scryfall_id"]: row["key"]
         for row in definitions
-        if row["eligibility"] == "eligible" and row["key"] is not None
+        if row["kind"] == "card" and not row["fixture"] and row["key"] is not None
     }
     oracle_by_key: dict[str, str] = {}
     sets_by_oracle: dict[str, set[str]] = defaultdict(set)

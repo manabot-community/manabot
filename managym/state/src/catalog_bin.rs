@@ -6,6 +6,7 @@
 use std::{collections::BTreeSet, sync::Arc};
 
 use smallvec::SmallVec;
+use strum::VariantArray;
 
 use crate::{
     card::{CardType, CardTypes, Keyword, Keywords, ManaPaymentAssist, ManaPaymentAssists},
@@ -302,9 +303,9 @@ impl CatalogBin for CardTypes {
     fn decode(input: &mut Reader) -> Self {
         let bits = u16::decode(input);
         CardTypes::new(
-            CardType::PERMANENT_TYPES
-                .into_iter()
-                .chain(CardType::NONCREATURE)
+            CardType::VARIANTS
+                .iter()
+                .copied()
                 .filter(|&ty| bits & 1 << ty as u16 != 0),
         )
     }

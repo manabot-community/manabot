@@ -218,14 +218,32 @@ impl<'a> ZoneObjects<'a> {
             .chain(self.objects)
     }
 
+    #[inline]
+    pub fn any(self, mut matches: impl FnMut(ObjectId) -> bool) -> bool {
+        self.entries.iter().any(|entry| matches(*entry.object()))
+            || self.objects.iter().copied().any(matches)
+    }
+
     /// Read stored checked ids in card zones; narrow mixed zones once here.
     #[inline]
     pub fn cards(self, objects: &'a ObjectVec<Object>) -> impl Iterator<Item = CardId> + 'a {
-        self.entries.iter().filter_map(|entry| entry.card).chain(
-            self.objects
-                .iter()
-                .filter_map(|object| objects.card_id(*object)),
-        )
+        self.card_objects(objects).map(|(_, card)| card)
+    }
+
+    /// Pair each physical card with its current appearance in zone order.
+    #[inline]
+    pub fn card_objects(
+        self,
+        objects: &'a ObjectVec<Object>,
+    ) -> impl Iterator<Item = (ObjectId, CardId)> + 'a {
+        self.entries
+            .iter()
+            .filter_map(|entry| entry.card.map(|card| (*entry.object(), card)))
+            .chain(
+                self.objects
+                    .iter()
+                    .filter_map(|&object| objects.card_id(object).map(|card| (object, card))),
+            )
     }
 
     #[inline]

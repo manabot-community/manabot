@@ -211,6 +211,7 @@ fn delayed_whenever_can_follow_departure_but_end_step_cannot() {
             frequency: DelayedFrequency::Once,
             expiry: DelayedExpiry::Never,
             x: 0,
+            source_transforms: None,
         });
         let graveyard = game.move_object(source, ZoneType::Graveyard);
         if !follows_departure {
@@ -11960,7 +11961,7 @@ fn cast_target_exclusion_survives_redirecting_the_spell() {
     assert!(game.flush_triggers().is_none());
     assert_eq!(game.state.stack_objects.len(), 2);
     assert!(game
-        .next_retarget(
+        .finish_retarget(
             caster,
             Retargeted::Stack(Target::StackSpell(spell)),
             vec![Target::Permanent(other)],

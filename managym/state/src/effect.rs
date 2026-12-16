@@ -118,6 +118,14 @@ pub enum Modification<N = i32> {
     /// Layer 4: the creature type the source's "as enters, choose a creature
     /// type" chose (Lifecraft Engine).
     AddChosenCreatureType,
+    /// Layer 4 (CR 305.7, CR 613.1d): the land's subtype becomes this basic
+    /// land type, replacing its land types and the abilities from its rules
+    /// text, and it gains that type's intrinsic mana ability.
+    #[author(runtime)]
+    SetBasicLandType(String),
+    /// `SetBasicLandType` with the basic land type the resolving ability
+    /// chose (Elsewhere Flask).
+    SetChosenBasicLandType,
     /// "Gains embalm" on a graveyard card (CR 702.128a). Resolution fixes the
     /// embalm cost to that card's mana cost, recording a `GrantActivated`.
     GrantEmbalm,
@@ -309,6 +317,8 @@ pub enum Modification<N = i32> {
     PayLifeToAddMana,
     /// Layer 6 replaces the enchant ability with one tied to this return (CR 702.5a).
     SetEnchant(Box<EnchantCreature>),
+    /// CR 106.1b: mana of any color cannot substitute for {C}.
+    SpendAnyColorToCast(Box<crate::predicate::CardPredicate>),
 }
 
 impl<N> Modification<N> {
@@ -317,6 +327,7 @@ impl<N> Modification<N> {
             Self::GrantActivated(ability) => ability.is_mana_ability(),
             Self::GrantStatic(ability) => ability.grants_mana_ability(),
             Self::AddSubtypes(subtypes) => crate::subtype::has_basic_land_type(subtypes),
+            Self::SetBasicLandType(_) | Self::SetChosenBasicLandType => true,
             _ => false,
         }
     }
@@ -328,6 +339,7 @@ impl<N> Modification<N> {
                 AbilityRating::Resolution
             }
             Self::AddSubtypes(_) if self.grants_mana_ability() => AbilityRating::Resolution,
+            Self::SetBasicLandType(_) | Self::SetChosenBasicLandType => AbilityRating::Resolution,
             Self::Copy(_)
             | Self::StateBasedActionDoesntApply(_)
             | Self::SetName(_)
@@ -396,6 +408,7 @@ impl<N> Modification<N> {
             | Self::SearchedCardsExiled
             | Self::PayLifeForMana(_)
             | Self::SpendAnyManaToCast(_)
+            | Self::SpendAnyColorToCast(_)
             | Self::CantDraw
             | Self::PayLifeToAddMana
             | Self::SetEnchant(_) => AbilityRating::Listed,
@@ -487,9 +500,12 @@ impl<N> Modification<N> {
             | Self::SearchedCardsExiled
             | Self::PayLifeForMana(_)
             | Self::SpendAnyManaToCast(_)
+            | Self::SpendAnyColorToCast(_)
             | Self::SetChosenColor
             | Self::AddChosenColor
             | Self::AddChosenCreatureType
+            | Self::SetBasicLandType(_)
+            | Self::SetChosenBasicLandType
             | Self::CantLoseAndOpponentsCantWin
             | Self::DamageLifeFloor => None,
         }
@@ -554,6 +570,8 @@ impl<N> Modification<N> {
             Self::SetChosenColor => Modification::SetChosenColor,
             Self::AddChosenColor => Modification::AddChosenColor,
             Self::AddChosenCreatureType => Modification::AddChosenCreatureType,
+            Self::SetBasicLandType(subtype) => Modification::SetBasicLandType(subtype.clone()),
+            Self::SetChosenBasicLandType => Modification::SetChosenBasicLandType,
             Self::GrantEmbalm => Modification::GrantEmbalm,
             Self::TriggersAdditionalTime => Modification::TriggersAdditionalTime,
             Self::NoManaCost => Modification::NoManaCost,
@@ -624,6 +642,7 @@ impl<N> Modification<N> {
             Self::SearchedCardsExiled => Modification::SearchedCardsExiled,
             Self::PayLifeForMana(color) => Modification::PayLifeForMana(*color),
             Self::SpendAnyManaToCast(spells) => Modification::SpendAnyManaToCast(spells.clone()),
+            Self::SpendAnyColorToCast(spells) => Modification::SpendAnyColorToCast(spells.clone()),
             Self::Hexproof => Modification::Hexproof,
             Self::Control => Modification::Control,
             Self::HasAbilitiesOfSource => Modification::HasAbilitiesOfSource,
@@ -1406,6 +1425,12 @@ impl EffectRecords {
                 Modification::Copy(values) => Some((values.as_ref(), record.timestamp)),
                 _ => None,
             })
+    }
+
+    pub fn has_card_ability(&self) -> bool {
+        self.inner
+            .as_deref()
+            .is_some_and(|inner| inner.has_card_ability)
     }
 
     /// Activated abilities granted to this card that function outside the

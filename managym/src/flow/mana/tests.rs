@@ -1189,6 +1189,81 @@ fn payment_query_automatic_prefix_can_activate_mana_after_the_first_spend() {
 }
 
 #[test]
+fn token_activations_share_funding_but_keep_their_sources() {
+    use crate::{
+        agent::{action::Action, env::Env},
+        decision::Command,
+        state::player::{ManaPayment, PlayerConfig},
+    };
+
+    let mut env = Env::new(7, true, false);
+    let deck = std::collections::BTreeMap::from([("Plains".into(), 24)]);
+    env.reset(vec![
+        PlayerConfig::new("a", deck.clone()),
+        PlayerConfig::new("b", deck),
+    ])
+    .unwrap();
+    let game = env.fixture_game_mut();
+    game.keep_opening_hands();
+    let player = game.active_player();
+    game.mana_payment[player.0] = ManaPayment::Auto;
+    let tokens = ["token.food", "token.clue", "token.food", "token.clue"]
+        .map(|key| game.create_token(key, player).unwrap());
+    let [food, clue, selected_food, other_clue] = tokens;
+    // Give the second Food its own published choice even with alias folding.
+    game.state.permanents[selected_food]
+        .as_mut()
+        .unwrap()
+        .change_counters(crate::state::permanent::CounterKind::PlusOnePlusOne, 1);
+    let first_treasure = game.create_token("token.treasure", player).unwrap();
+    let activations = |game: &crate::flow::game::Game| {
+        game.compute_player_actions(player)
+            .into_iter()
+            .filter_map(|action| match action {
+                Action::ActivateAbility { permanent, .. } => Some(permanent),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    assert!(activations(game).is_empty());
+    let second_treasure = game.create_token("token.treasure", player).unwrap();
+    game.payment_cache.borrow_mut().entries.clear();
+    assert_eq!(activations(game), tokens);
+    assert_eq!(game.payment_cache.borrow().entries.len(), 2);
+    game.scenario_refresh_priority().unwrap();
+    let index = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .position(
+            |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == selected_food),
+        )
+        .unwrap();
+    let frame = env.semantic_decision_frame().unwrap();
+    let command = Command {
+        command_id: "second-food".into(),
+        expected_revision: frame.revision,
+        offer_id: frame.offers[index].id.0,
+        object_preconditions: vec![],
+    };
+    let mut restored = env.snapshot().unwrap().restore(Default::default()).unwrap();
+    assert_eq!(activations(restored.fixture_game_mut()), tokens);
+    assert_eq!(
+        restored.semantic_decision_frame().unwrap().fingerprint,
+        frame.fingerprint
+    );
+    restored.execute_semantic_command(&command).unwrap();
+    let game = restored.fixture_game_mut();
+    for id in [first_treasure, second_treasure, selected_food] {
+        assert!(game.permanent_object(id).is_none());
+    }
+    for id in [food, clue, other_clue] {
+        assert!(game.permanent_object(id).is_some());
+    }
+}
+
+#[test]
 fn priority_activation_reserves_its_tap_only_when_pricing_mana() {
     use crate::{
         agent::action::Action,

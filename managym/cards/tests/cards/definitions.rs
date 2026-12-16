@@ -1204,6 +1204,7 @@ impl TargetAudit {
                 | Effect::DrawCards { .. }
                 | Effect::Connive { .. }
                 | Effect::Endure { .. }
+                | Effect::Investigate { .. }
                 | Effect::Fabricate { .. }
                 | Effect::LoseLife { .. }
                 | Effect::CreateEmblem { .. }
@@ -2926,6 +2927,8 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Rimefire Torque",
             "Sea Gate Stormcaller",
             "Sea Gate Stormcaller",
+            "Showdown of the Skalds",
+            "Showdown of the Skalds",
             "Summon: Brynhildr",
             "Summon: Brynhildr",
             "Summon: Fenrir",
@@ -2933,7 +2936,9 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Summon: G.F. Cerberus",
             "Teach by Example",
             "The Clone Saga",
+            "The Mirari Conjecture",
             "Twinferno",
+            "Vivien, Monsters' Advocate",
             "Way of the Cryomancer",
         ],
     ),
@@ -2941,6 +2946,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
         6,
         &[
             "Aang, at the Crossroads",
+            "Archangel Avacyn",
             "Firion, Wild Rose Warrior",
             "The Eagles Are Coming!",
         ],

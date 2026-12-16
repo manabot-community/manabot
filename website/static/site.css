@@ -1,4 +1,4 @@
-/* Manabot Website — Widescreen Pine Theater + Single-Column Open-Science Letter.
+/* Manabot Website — Velvet Purple Top Bar + Archival Stone Editorial + Widescreen Theater.
    Zero-slop rules and WCAG 2.1 AA contrast are enforced by website/tests/test_site_design.py. */
 
 @font-face {
@@ -58,40 +58,39 @@
   --font-mono: 'Spline Sans Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   --font-brand: 'Sora', 'Atkinson Hyperlegible Next', -apple-system, BlinkMacSystemFont, sans-serif;
 
-  --pine: #152819;
-  --pine-deep: #0f1e13;
-  --pine-hover: #1d3722;
-  --pine-active: #26462c;
-  --pine-border: #2e5135;
-  --pine-ink: #f3f6f2;
-  --pine-muted: #c0d1c3;
-  --mark: #c9ae68;
-  --mark-hover: #d6be7d;
-  --mark-ink: #7a5f1f;
+  --velvet: #1d122b;
+  --velvet-deep: #130b1d;
+  --velvet-hover: #2b1c40;
+  --velvet-active: #372552;
+  --velvet-border: #3a2754;
+  --velvet-ink: #f5f3f9;
+  --velvet-muted: #c6bad9;
+  --mark: #dfc98e;
+  --mark-hover: #ebd9a6;
 
-  --page: #f6f8f4;
+  --page: #f7f6f9;
   --surface: #ffffff;
-  --surface-tint: #eff3ec;
-  --surface-muted: #e7ede4;
-  --border: #d7dfd4;
-  --border-strong: #b5c3b1;
+  --surface-tint: #efedf4;
+  --surface-muted: #e8e4f0;
+  --border: #dcd8e5;
+  --border-strong: #bdb5cc;
 
-  --ink: #161f18;
-  --ink-2: #3d4a40;
-  --ink-3: #58665b;
-  --accent: #1f4527;
-  --accent-ink: #1f4527;
-  --on-accent: #f3f6f2;
+  --ink: #181322;
+  --ink-2: #433a54;
+  --ink-3: #5e5470;
+  --accent: #52307a;
+  --accent-ink: #52307a;
+  --on-accent: #f5f3f9;
 
-  --backdrop: rgb(11 22 14 / 0.76);
-  --shadow-theater: 0 20px 52px rgb(15 29 18 / 0.16);
-  --shadow-modal: 0 18px 48px rgb(10 20 12 / 0.38);
+  --backdrop: rgb(14 8 23 / 0.78);
+  --shadow-theater: 0 22px 54px rgb(20 11 33 / 0.18);
+  --shadow-modal: 0 18px 48px rgb(12 7 20 / 0.44);
 
   --pip-w: #efe3b6;
-  --pip-u: #a9c7ec;
-  --pip-b: #b9aec3;
-  --pip-r: #eba98c;
-  --pip-g: #a7d29b;
+  --pip-u: #8ec0ec;
+  --pip-b: #b49ad6;
+  --pip-r: #e89472;
+  --pip-g: #7ec98b;
   --pip-hairline: linear-gradient(
     90deg,
     var(--pip-w) 0%,
@@ -140,10 +139,11 @@ body {
   padding: 0 32px;
 }
 
-/* Light Moss Paper Header */
+/* Velvet Purple Top Header */
 .site-header {
-  background: var(--page);
-  border-bottom: 1px solid var(--border);
+  background: var(--velvet);
+  color: var(--velvet-ink);
+  border-bottom: 1px solid var(--velvet-border);
 }
 
 .header-inner {
@@ -160,7 +160,7 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 9px;
-  color: var(--pine);
+  color: var(--velvet-ink);
   text-decoration: none;
   font-family: var(--font-brand);
   font-size: 19px;
@@ -169,25 +169,15 @@ body {
   letter-spacing: -0.02em;
 }
 
-.brand-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+.brand img {
+  display: block;
   width: 28px;
   height: 28px;
-  border-radius: 7px;
-  background: var(--pine);
   flex-shrink: 0;
 }
 
-.brand-badge img {
-  display: block;
-  width: 22px;
-  height: 22px;
-}
-
 .brand:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--mark);
   outline-offset: 2px;
   border-radius: var(--radius-sm);
 }
@@ -200,7 +190,7 @@ body {
 }
 
 .site-nav a {
-  color: var(--ink-2);
+  color: var(--velvet-muted);
   text-decoration: none;
   font-size: 14px;
   line-height: 20px;
@@ -211,17 +201,17 @@ body {
 }
 
 .site-nav a:hover {
-  color: var(--ink);
-  background: var(--surface-tint);
+  color: var(--velvet-ink);
+  background: var(--velvet-hover);
 }
 
 .site-nav a.lab-link {
-  color: var(--mark-ink);
+  color: var(--mark);
   font-weight: 600;
 }
 
 .site-nav a:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--mark);
   outline-offset: 2px;
 }
 
@@ -285,15 +275,15 @@ h1 {
   transition: background-color 100ms ease-out, border-color 100ms ease-out;
 }
 
-.btn-pine {
-  background: var(--pine);
-  border-color: var(--pine);
-  color: var(--pine-ink);
+.btn-velvet {
+  background: var(--velvet);
+  border-color: var(--velvet);
+  color: var(--velvet-ink);
 }
 
-.btn-pine:hover {
-  background: var(--pine-hover);
-  border-color: var(--pine-hover);
+.btn-velvet:hover {
+  background: var(--velvet-hover);
+  border-color: var(--velvet-hover);
 }
 
 .btn-outline {
@@ -316,8 +306,8 @@ h1 {
 .theater {
   width: min(100%, max(640px, calc((100svh - 332px) * 16 / 9)));
   margin: 0 auto 56px;
-  background: var(--pine);
-  border: 1px solid var(--pine-border);
+  background: var(--velvet);
+  border: 1px solid var(--velvet-border);
   border-radius: var(--radius-lg);
   overflow: hidden;
   box-shadow: var(--shadow-theater);
@@ -329,11 +319,11 @@ h1 {
   justify-content: space-between;
   gap: 10px;
   padding: 8px 14px;
-  border-bottom: 1px solid var(--pine-border);
+  border-bottom: 1px solid var(--velvet-border);
   font-family: var(--font-mono);
   font-size: 12px;
   line-height: 16px;
-  color: var(--pine-muted);
+  color: var(--velvet-muted);
 }
 
 .video-controls {
@@ -345,9 +335,9 @@ h1 {
 
 .video-ctrl-btn {
   appearance: none;
-  border: 1px solid var(--pine-border);
-  background: var(--pine-deep);
-  color: var(--pine-ink);
+  border: 1px solid var(--velvet-border);
+  background: var(--velvet-deep);
+  color: var(--velvet-ink);
   font-family: var(--font-mono);
   font-size: 12px;
   line-height: 16px;
@@ -358,7 +348,7 @@ h1 {
 }
 
 .video-ctrl-btn:hover {
-  background: var(--pine-active);
+  background: var(--velvet-active);
 }
 
 .video-ctrl-btn:focus-visible {
@@ -369,7 +359,7 @@ h1 {
 .video-frame {
   position: relative;
   aspect-ratio: 16 / 9;
-  background: var(--pine-deep);
+  background: var(--velvet-deep);
 }
 
 .video-frame video {
@@ -382,13 +372,13 @@ h1 {
 .specimen-bar {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  background: var(--pine-deep);
-  border-top: 1px solid var(--pine-border);
+  background: var(--velvet-deep);
+  border-top: 1px solid var(--velvet-border);
 }
 
 .specimen-cell {
   padding: 9px 14px;
-  border-right: 1px solid var(--pine-border);
+  border-right: 1px solid var(--velvet-border);
   min-width: 0;
 }
 
@@ -408,7 +398,7 @@ h1 {
   display: block;
   font-size: 13px;
   line-height: 18px;
-  color: var(--pine-ink);
+  color: var(--velvet-ink);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -419,10 +409,10 @@ dialog.video-modal {
   width: min(94vw, 1180px);
   max-height: 92dvh;
   padding: 0;
-  border: 1px solid var(--pine-border);
+  border: 1px solid var(--velvet-border);
   border-radius: var(--radius-md);
-  background: var(--pine);
-  color: var(--pine-ink);
+  background: var(--velvet);
+  color: var(--velvet-ink);
   box-shadow: var(--shadow-modal);
 }
 
@@ -435,7 +425,7 @@ dialog.video-modal::backdrop {
   align-items: center;
   justify-content: space-between;
   padding: 10px 16px;
-  border-bottom: 1px solid var(--pine-border);
+  border-bottom: 1px solid var(--velvet-border);
   font-family: var(--font-mono);
   font-size: 12px;
   line-height: 18px;
@@ -443,9 +433,9 @@ dialog.video-modal::backdrop {
 
 .modal-bar button {
   appearance: none;
-  border: 1px solid var(--pine-border);
+  border: 1px solid var(--velvet-border);
   background: transparent;
-  color: var(--pine-ink);
+  color: var(--velvet-ink);
   font-family: var(--font-sans);
   font-size: 13px;
   padding: 4px 10px;
@@ -454,14 +444,14 @@ dialog.video-modal::backdrop {
 }
 
 .modal-bar button:hover {
-  background: var(--pine-hover);
+  background: var(--velvet-hover);
 }
 
 dialog.video-modal video {
   display: block;
   width: 100%;
   max-height: 78dvh;
-  background: var(--pine-deep);
+  background: var(--velvet-deep);
 }
 
 /* Single-Column Open-Science Letter Body */
@@ -523,7 +513,7 @@ h2 {
   content: '—';
   position: absolute;
   left: 0;
-  color: var(--mark-ink);
+  color: var(--accent-ink);
   font-weight: 600;
 }
 
@@ -580,9 +570,9 @@ h2 {
 }
 
 .copy-btn:hover {
-  background: var(--pine);
-  border-color: var(--pine);
-  color: var(--pine-ink);
+  background: var(--velvet);
+  border-color: var(--velvet);
+  color: var(--velvet-ink);
 }
 
 .copy-btn:focus-visible {
@@ -723,7 +713,7 @@ h2 {
 
   .specimen-cell:nth-child(1),
   .specimen-cell:nth-child(2) {
-    border-bottom: 1px solid var(--pine-border);
+    border-bottom: 1px solid var(--velvet-border);
   }
 }
 
@@ -751,7 +741,7 @@ h2 {
 
   .specimen-cell {
     border-right: none;
-    border-bottom: 1px solid var(--pine-border);
+    border-bottom: 1px solid var(--velvet-border);
   }
 
   .specimen-cell:last-child {

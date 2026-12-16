@@ -19,6 +19,102 @@
     "text_box": "This spell can't be countered.\nYou may have this creature enter as a copy of any creature on the battlefield, except it enters with X additional +1/+1 counters on it."
   },
   {
+    "key": "soi.archangel_avacyn",
+    "scryfall_id": "ae155ee2-008f-4dc6-82bf-476be7baa224",
+    "name": "Archangel Avacyn",
+    "mana_cost": "{3}{W}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Angel"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["flying", "flash", "vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"AddKeywords": ["indestructible"]},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"none_of": [{"subtype": "Angel"}], "card_type": "Creature"}
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "CreateDelayedTrigger",
+              "event": {"Whenever": {"when": "BeginningOf", "step": "Upkeep"}},
+              "frequency": "Once",
+              "expiry": "Never",
+              "program": [{"effect": "Transform", "what": "This"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flash\nFlying, vigilance\nWhen Archangel Avacyn enters, creatures you control gain indestructible until end of turn.\nWhen a non-Angel creature you control dies, transform Archangel Avacyn at the beginning of the next upkeep.",
+    "back_face": {
+      "name": "Avacyn, the Purifier",
+      "color_override": ["Red"],
+      "supertypes": ["Legendary"],
+      "types": ["Creature"],
+      "subtypes": ["Angel"],
+      "power": 6,
+      "toughness": 5,
+      "keywords": ["flying"],
+      "abilities": [
+        {
+          "Triggered": {
+            "condition": {
+              "when": "Transforms",
+              "subject": "This",
+              "into": {"named": "Avacyn, the Purifier"}
+            },
+            "program": [
+              {
+                "effect": "Simultaneously",
+                "effects": [
+                  {
+                    "effect": "DealDamage",
+                    "amount": 3,
+                    "what": {
+                      "select": "Each",
+                      "clause": {"zones": ["Battlefield"], "card_type": "Creature"},
+                      "except": "This"
+                    }
+                  },
+                  {"effect": "DealDamage", "amount": 3, "what": {"Players": "EachOpponent"}}
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "text_box": "Flying\nWhen this creature transforms into Avacyn, the Purifier, it deals 3 damage to each other creature and each opponent."
+    }
+  },
+  {
     "key": "soi.crow_of_dark_tidings",
     "scryfall_id": "14e4d1b5-72de-4062-9fdd-e9bfd655ee79",
     "name": "Crow of Dark Tidings",
@@ -43,6 +139,93 @@
       }
     ],
     "text_box": "Flying\nWhen this creature enters or dies, mill two cards. (Put the top two cards of your library into your graveyard.)"
+  },
+  {
+    "key": "soi.duskwatch_recruiter",
+    "scryfall_id": "e1915d93-c7dd-4bb7-bd5c-63a359a02b97",
+    "name": "Duskwatch Recruiter",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Warrior", "Werewolf"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "TurnHistory",
+              "who": "EachPlayer",
+              "count": "SpellsCast",
+              "turn": "LastTurn"
+            },
+            "op": "Eq",
+            "right": 0
+          },
+          "program": [{"effect": "Transform", "what": "This"}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{2}{G}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"LibraryTop": 3},
+            "predicate": {"card_type": "Creature"},
+            "max": 1,
+            "effects": [
+              {"effect": "Reveal", "what": "Selected"},
+              {"effect": "Move", "what": "Selected", "to": "Hand"},
+              {"effect": "Move", "library_end": "Bottom", "what": "Unselected", "to": "Library"}
+            ],
+            "if_declined": [
+              {"effect": "Move", "library_end": "Bottom", "what": "Unselected", "to": "Library"}
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{2}{G}: Look at the top three cards of your library. You may reveal a creature card from among them and put it into your hand. Put the rest on the bottom of your library in any order.\nAt the beginning of each upkeep, if no spells were cast last turn, transform this creature.",
+    "back_face": {
+      "name": "Krallenhorde Howler",
+      "color_override": ["Green"],
+      "types": ["Creature"],
+      "subtypes": ["Werewolf"],
+      "power": 3,
+      "toughness": 3,
+      "abilities": [
+        {
+          "Triggered": {
+            "condition": {"when": "BeginningOf", "step": "Upkeep"},
+            "intervening_if": {
+              "if": "Compare",
+              "left": {
+                "value": "TurnHistory",
+                "who": "EachPlayer",
+                "count": "SpellsCast",
+                "turn": "LastTurn",
+                "aggregate": "Max"
+              },
+              "op": "Ge",
+              "right": 2
+            },
+            "program": [{"effect": "Transform", "what": "This"}]
+          }
+        }
+      ],
+      "statics": [
+        {
+          "static": "CostModification",
+          "subject": {"subject": "Spells", "predicate": {"card_type": "Creature"}, "origin": "Any"},
+          "change": {"Reduce": {"amount": {"Generic": 1}}}
+        }
+      ],
+      "text_box": "Creature spells you cast cost {1} less to cast.\nAt the beginning of each upkeep, if a player cast two or more spells last turn, transform this creature."
+    }
   },
   {
     "key": "soi.fevered_visions",
@@ -107,7 +290,7 @@
               "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
             }
           },
-          "program": [{"effect": "CreateToken", "token": "token.clue", "count": 1}]
+          "program": [{"effect": "Investigate", "token": "token.clue"}]
         }
       },
       {

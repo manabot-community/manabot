@@ -23,6 +23,7 @@ pub enum AnnouncedPrintedCost {
     FlashSurcharge,
     Replicate,
     Entwine,
+    Offspring,
 }
 
 fn is_one(n: &u8) -> bool {
@@ -89,6 +90,7 @@ impl AnnouncedCosts {
             AdditionalCost::Gift(gift) => Kind::Gift(*gift),
             AdditionalCost::FlashSurcharge(_) => Kind::FlashSurcharge,
             AdditionalCost::Replicate(_) => Kind::Replicate,
+            AdditionalCost::Offspring(_) => Kind::Offspring,
         };
         self.record(AnnouncedCost::Printed { slot, kind, count });
     }
@@ -152,6 +154,10 @@ impl AnnouncedCosts {
 
     pub fn has_flash_surcharge(&self) -> bool {
         self.count(AnnouncedPrintedCost::FlashSurcharge) > 0
+    }
+
+    pub fn was_offspring_paid(&self) -> bool {
+        self.count(AnnouncedPrintedCost::Offspring) > 0
     }
 
     pub fn replicate_count(&self) -> u8 {
@@ -286,8 +292,8 @@ pub struct SpellOnStack {
     pub flash_cleanup_sacrifice: bool,
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub leave_stack: crate::permission::LeaveStack,
-    /// The zone it was cast from (CR 601.2a); `None` from outside the game
-    /// (CR 400.11), which is no zone.
+    /// The casting zone (CR 601.2a, 707.12). A stack copy (CR 707.10)
+    /// or a cast from outside the game (CR 400.11) has no casting zone.
     pub cast_from: Option<super::zone::ZoneType>,
     /// A prepare spell, including copies of a prepare spell (CR 723.3d).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -765,6 +771,14 @@ impl StackObject {
 
     pub fn follows_departure(&self) -> bool {
         matches!(self, Self::TriggeredAbility(trigger) if trigger.follows_departure)
+    }
+
+    /// The objects a triggered ability's event bound as "those" subjects.
+    pub fn remembered(&self) -> &[ObjectBinding] {
+        match self {
+            Self::TriggeredAbility(trigger) => &trigger.remembered,
+            Self::Spell(_) | Self::ActivatedAbility(_) => &[],
+        }
     }
 
     /// The retained linked set an activated ability brought with it (CR 607.5).

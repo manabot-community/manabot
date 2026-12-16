@@ -1083,3 +1083,276 @@ fn split_up_destroys_only_the_chosen_tapped_or_untapped_cohort() {
         assert_eq!(died(untapped_card), !tapped_dies);
     }
 }
+
+mod nowhere_to_run {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::offered_targets,
+        play::{cast, settle},
+    };
+    use managym::state::game_object::Target;
+
+    /// Casts Lightning Bolt at the opposing creature and reports whether it was
+    /// a legal target and how many objects were put on the stack with the Bolt.
+    fn bolt(creature: &str, with_nowhere: bool) -> (bool, usize) {
+        let mut s = five_color_setup(&["Lightning Bolt", "Nowhere to Run", creature]);
+        if with_nowhere {
+            s.force_permanent_on_battlefield(0, "Nowhere to Run");
+        }
+        let foe = s.force_permanent_on_battlefield(1, creature);
+        cast(&mut s, "Lightning Bolt");
+        let legal = offered_targets(&s).contains(&Target::Permanent(foe));
+        if !legal {
+            return (false, 0);
+        }
+        assert!(s.choose_target(Target::Permanent(foe)));
+        (true, s.game().state.stack_objects.len())
+    }
+
+    #[test]
+    fn opposing_hexproof_creatures_become_targetable_but_keep_hexproof() {
+        assert!(!bolt("Slippery Bogle", false).0);
+        assert!(bolt("Slippery Bogle", true).0);
+    }
+
+    #[test]
+    fn opposing_hexproof_from_instants_allows_bolt_only_with_nowhere() {
+        assert!(!bolt("Elenda, Saint of Dusk", false).0);
+        assert!(bolt("Elenda, Saint of Dusk", true).0);
+    }
+
+    #[test]
+    fn ward_does_not_trigger_on_opposing_creatures() {
+        // Bolt plus Hamlet Vanguard's ward trigger, unless Nowhere to Run is out.
+        assert_eq!(bolt("Hamlet Vanguard", false), (true, 2));
+        assert_eq!(bolt("Hamlet Vanguard", true), (true, 1));
+    }
+
+    #[test]
+    fn own_creatures_and_shroud_are_untouched() {
+        let mut s = five_color_setup(&["Lightning Bolt", "Nowhere to Run", "Slippery Bogle"]);
+        s.force_permanent_on_battlefield(0, "Nowhere to Run");
+        let mine = s.force_permanent_on_battlefield(0, "Slippery Bogle");
+        cast(&mut s, "Lightning Bolt");
+        // Hexproof never stops its controller; the static changes nothing here.
+        assert!(offered_targets(&s).contains(&Target::Permanent(mine)));
+        settle(&mut s);
+    }
+
+    #[test]
+    fn hexproof_is_kept_while_nowhere_to_run_is_out() {
+        use managym::state::card::Keyword;
+        let mut s = five_color_setup(&["Nowhere to Run", "Slippery Bogle"]);
+        s.force_permanent_on_battlefield(0, "Nowhere to Run");
+        let foe = s.force_permanent_on_battlefield(1, "Slippery Bogle");
+        assert!(s
+            .game()
+            .characteristics(foe)
+            .keywords
+            .has(Keyword::Hexproof));
+    }
+
+    /// The Run's own ETB trigger may target the hexproof creature it exposes.
+    #[test]
+    fn its_enter_trigger_can_target_an_opposing_hexproof_creature() {
+        use crate::support::play::spend_colorless;
+        let mut s = five_color_setup(&["Nowhere to Run", "Slippery Bogle"]);
+        let foe = s.force_permanent_on_battlefield(1, "Slippery Bogle");
+        cast(&mut s, "Nowhere to Run");
+        spend_colorless(&mut s);
+        settle(&mut s);
+        if offered_targets(&s).contains(&Target::Permanent(foe)) {
+            assert!(s.choose_target(Target::Permanent(foe)));
+        }
+        settle(&mut s);
+        assert!(s.game().state.permanents[foe].is_none(), "1/1 got -3/-3");
+    }
+
+    /// Shroud (CR 702.18) is not hexproof: the Run does not lift it.
+    #[test]
+    fn real_shroud_still_cannot_be_targeted() {
+        use crate::support::play::{choose_entry_value, resolve_top, spend_colorless};
+        let mut s = five_color_setup(&[
+            "Lightning Bolt",
+            "Nowhere to Run",
+            "Steely Resolve",
+            "Gray Ogre",
+        ]);
+        s.force_permanent_on_battlefield(0, "Nowhere to Run");
+        let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Steely Resolve");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        choose_entry_value(&mut s, "Ogre");
+        settle(&mut s);
+        cast(&mut s, "Lightning Bolt");
+        assert!(!offered_targets(&s).contains(&Target::Permanent(foe)));
+    }
+
+    /// Protection (CR 702.16) is not hexproof: the Run does not lift it.
+    #[test]
+    fn real_protection_still_cannot_be_targeted() {
+        let mut s = five_color_setup(&[
+            "Unsummon",
+            "Nowhere to Run",
+            "Great Sable Stag",
+            "Gray Ogre",
+        ]);
+        s.force_permanent_on_battlefield(0, "Nowhere to Run");
+        let other = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let foe = s.force_permanent_on_battlefield(1, "Great Sable Stag");
+        cast(&mut s, "Unsummon");
+        let offered = offered_targets(&s);
+        assert!(offered.contains(&Target::Permanent(other)));
+        assert!(!offered.contains(&Target::Permanent(foe)));
+    }
+
+    #[test]
+    fn leaving_in_response_makes_the_hexproof_target_illegal() {
+        let mut s = five_color_setup(&[
+            "Lightning Bolt",
+            "Disenchant",
+            "Nowhere to Run",
+            "Slippery Bogle",
+        ]);
+        let nowhere = s.force_permanent_on_battlefield(0, "Nowhere to Run");
+        let foe = s.force_permanent_on_battlefield(1, "Slippery Bogle");
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Permanent(foe)));
+        cast(&mut s, "Disenchant");
+        assert!(s.choose_target(Target::Permanent(nowhere)));
+        let life = s.life(1);
+        settle(&mut s);
+        assert!(s.game().state.permanents[nowhere].is_none());
+        assert!(s.game().state.permanents[foe].is_some());
+        assert_eq!(s.life(1), life);
+    }
+
+    /// Ruling 2024-09-20: a spell cast while Nowhere to Run was out never
+    /// triggered ward, and the Run leaving later does not trigger it.
+    #[test]
+    fn leaving_does_not_trigger_ward_for_a_spell_already_on_the_stack() {
+        let mut s = five_color_setup(&[
+            "Lightning Bolt",
+            "Disenchant",
+            "Nowhere to Run",
+            "Hamlet Vanguard",
+        ]);
+        let nowhere = s.force_permanent_on_battlefield(0, "Nowhere to Run");
+        let foe = s.force_permanent_on_battlefield(1, "Hamlet Vanguard");
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Permanent(foe)));
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        cast(&mut s, "Disenchant");
+        assert!(s.choose_target(Target::Permanent(nowhere)));
+        let life = s.life(1);
+        settle(&mut s);
+        assert!(s.game().state.permanents[nowhere].is_none());
+        assert!(s.game().state.stack_objects.is_empty(), "no ward trigger");
+        assert_eq!(s.life(1), life);
+        assert!(s.game().state.permanents[foe].is_none(), "Bolt resolved");
+    }
+}
+
+#[test]
+fn enduring_vitality_returns_once_as_a_noncreature_enchantment() {
+    use crate::support::{
+        inspect::{card_of, permanent_named, zone_of},
+        play::{bolt, settle},
+    };
+    let mut s = five_color_setup(&["Enduring Vitality", "Lightning Bolt"]);
+    let vitality = s.force_permanent_on_battlefield(0, "Enduring Vitality");
+    let card = card_of(&s, vitality);
+    bolt(&mut s, vitality);
+    settle(&mut s);
+    assert_eq!(
+        zone_of(&s, crate::support::inspect::now(&s, card)),
+        Some(ZoneType::Battlefield)
+    );
+    let back = permanent_named(&s, "Enduring Vitality");
+    let c = s.game().characteristics(back);
+    assert!(c.types.is_enchantment() && !c.types.is_creature());
+    assert!(
+        !c.has_subtype("Elk") && !c.has_subtype("Glimmer"),
+        "loses creature types"
+    );
+}
+
+#[test]
+fn enduring_vitality_token_copy_does_not_return_when_it_dies() {
+    use crate::support::{
+        inspect::permanent_named,
+        play::{bolt, cast, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Enduring Vitality", "Electroduplicate", "Lightning Bolt"]);
+    let vitality = s.force_permanent_on_battlefield(0, "Enduring Vitality");
+    cast(&mut s, "Electroduplicate");
+    assert!(s.choose_target(Target::Permanent(vitality)));
+    // Vitality's granted mana ability pays for the spell, asking for a color.
+    crate::support::play::choose_mode(&mut s, 0);
+    settle(&mut s);
+    let copies: Vec<_> = s
+        .battlefield_permanents_named(0, "Enduring Vitality")
+        .into_iter()
+        .filter(|&p| p != vitality)
+        .collect();
+    assert_eq!(copies.len(), 1, "the token copy entered");
+    bolt(&mut s, copies[0]);
+    settle(&mut s);
+    let remaining = s.battlefield_permanents_named(0, "Enduring Vitality");
+    assert_eq!(remaining, vec![vitality], "the token ceased to exist");
+    let c = s
+        .game()
+        .characteristics(permanent_named(&s, "Enduring Vitality"));
+    assert!(c.types.is_creature(), "the original is still a creature");
+}
+
+#[test]
+fn sheltered_by_ghosts_exiles_until_it_leaves_and_grants_pump_lifelink_ward() {
+    use crate::support::play::{pass_until, settle};
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, permanent_named, zone_of},
+        play::{bolt, cast, spend_colorless},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{card::Keyword, game_object::Target, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&[
+        "Sheltered by Ghosts",
+        "Gray Ogre",
+        "Savannah Lions",
+        "Lightning Bolt",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let lions = s.force_permanent_on_battlefield(1, "Savannah Lions");
+    let lions_card = card_of(&s, lions);
+    cast(&mut s, "Sheltered by Ghosts");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(lions)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, lions_card), Some(ZoneType::Exile));
+    let c = s.game().characteristics(ogre);
+    assert_eq!(c.pt(), (3, 2));
+    assert!(c.keywords.has(Keyword::Lifelink));
+    assert!(
+        c.static_abilities
+            .iter()
+            .any(|a| matches!(a, managym::state::card::StaticAbility::Ward(_))),
+        "ward {{2}} granted"
+    );
+    let aura = permanent_named(&s, "Sheltered by Ghosts");
+    let aura_card = card_of(&s, aura);
+    bolt(&mut s, ogre);
+    settle(&mut s);
+    assert_ne!(zone_of(&s, aura_card), Some(ZoneType::Battlefield));
+    assert_eq!(
+        zone_of(&s, lions_card),
+        Some(ZoneType::Battlefield),
+        "returns"
+    );
+}

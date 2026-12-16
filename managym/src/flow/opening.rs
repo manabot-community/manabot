@@ -475,6 +475,7 @@ impl Game {
                     frequency: DelayedFrequency::Once,
                     expiry: DelayedExpiry::Never,
                     x: 0,
+                    source_transforms: None,
                 };
                 let revealed = opening.revealed.get_or_insert_with(Default::default);
                 revealed.push(object);
@@ -585,7 +586,7 @@ mod tests {
                 .with_sideboard([(companion.into(), 1)].into()),
                 PlayerConfig::new("second", [("Mountain".into(), 12)].into()),
             ]);
-            let mut game = Game::undealt(&setup, 7, false);
+            let mut game = Game::undealt(&setup, 7, false).unwrap();
             let player = PlayerId(0);
             let probe = game.state.players[0]
                 .deck
@@ -618,7 +619,7 @@ mod tests {
         };
         let mut setup = GameSetup::from(vec![config("first"), config("second")]);
         setup.decklists = DecklistDisclosure::Closed.into();
-        let mut game = Game::undealt(&setup, 7, false);
+        let mut game = Game::undealt(&setup, 7, false).unwrap();
         let players = [PlayerId(0), PlayerId(1)];
         for player in players {
             let object = game
