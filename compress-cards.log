@@ -1,0 +1,145 @@
+   Compiling managym-cards v0.4.0 (/Users/jack/.lf/workspaces/manabot-c912e343/09b6f0-standard-staples-batch/managym/cards)
+warning: unused import: `castable`
+   --> cards/tests/cards/nec.rs:190:43
+    |
+190 |     use crate::support::play::{cast_card, castable, settle};
+    |                                           ^^^^^^^^
+    |
+    = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused imports: `cast`, `settle`, and `spend_colorless`
+   --> cards/tests/cards/one.rs:673:32
+    |
+673 |     use crate::support::play::{cast, cast_card, settle, spend_colorless};
+    |                                ^^^^             ^^^^^^  ^^^^^^^^^^^^^^^
+
+warning: `managym-cards` (test "n_r") generated 2 warnings (run `cargo fix --test "n_r" -p managym-cards` to apply 2 suggestions)
+warning: unused import: `game_object::PlayerId`
+   --> cards/tests/cards/m20.rs:187:17
+    |
+187 |         state::{game_object::PlayerId, permanent::CounterKind, player::ManaPayment},
+    |                 ^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `game_object::PlayerId`
+   --> cards/tests/cards/m20.rs:224:17
+    |
+224 |         state::{game_object::PlayerId, player::ManaPayment, zone::ZoneType},
+    |                 ^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `managym::state::game_object::PlayerId`
+    --> cards/tests/cards/m20.rs:1051:9
+     |
+1051 |     use managym::state::game_object::PlayerId;
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `top_spell`
+    --> cards/tests/cards/mh3.rs:1451:24
+     |
+1451 |         inspect::{now, top_spell},
+     |                        ^^^^^^^^^
+
+warning: `managym-cards` (test "m") generated 4 warnings (run `cargo fix --test "m" -p managym-cards` to apply 4 suggestions)
+    Finished `test` profile [optimized + debuginfo] target(s) in 13.21s
+     Running tests/a_c.rs (target/debug/deps/a_c-cb826277a440562d)
+
+running 2 tests
+test blb::keen_eyed_curator_grows_at_four_card_types_among_its_exiled_cards ... ok
+test blb::keen_eyed_curator_counts_multitype_cards_and_only_its_own_exiled_cards ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 509 filtered out; finished in 0.03s
+
+     Running tests/d_g.rs (target/debug/deps/d_g-a4301636e7127f9d)
+
+running 7 tests
+test dft::split_card_search_seeded_by_lobotomy_requires_the_graveyard_copy ... ok
+test dsk::fear_of_missing_out::entering_discards_then_draws_even_from_an_empty_hand ... ok
+test dsk::fear_of_missing_out::illegal_untap_target_grants_no_extra_combat ... ok
+test dsk::fear_of_missing_out::extra_combat_is_not_followed_by_a_main_phase ... ok
+test dsk::fear_of_missing_out::three_card_types_do_not_trigger_an_extra_combat ... ok
+test dsk::fear_of_missing_out::losing_delirium_before_resolution_skips_the_extra_combat ... ok
+test dsk::verges::second_color_needs_a_matching_land_type ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 1680 filtered out; finished in 0.03s
+
+     Running tests/h_l.rs (target/debug/deps/h_l-342d8f5a82901459)
+
+running 12 tests
+test kld::fastlands_enter_tapped_only_with_three_or_more_other_lands ... ok
+test lci::get_lost_destroys_and_gives_its_controller_two_maps ... ok
+test kld::fastlands_do_not_count_lands_entering_with_them ... ok
+test lci::get_lost_fizzles_and_creates_no_maps_when_its_target_is_gone ... ok
+test lci::get_lost_on_an_indestructible_creature_still_gives_two_maps ... ok
+test lci::map_token_activates_only_at_sorcery_speed ... ok
+test lci::map_explore_with_an_empty_library_adds_a_counter ... ok
+test lci::pit_of_offerings_exiles_up_to_three_and_adds_their_colors ... ok
+test lci::pit_of_offerings_with_nothing_exiled_adds_no_mana ... ok
+test lci::pit_of_offerings_with_only_colorless_exiled_adds_no_colored_mana ... ok
+test lci::map_token_explores_a_target_creature ... ok
+test lci::repeated_map_explores_reveal_the_same_kept_nonland_card ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 479 filtered out; finished in 0.03s
+
+     Running tests/m.rs (target/debug/deps/m-ec02119d9b9f6ace)
+
+running 17 tests
+test mkm::deadly_cover_up_collects_evidence_with_overshoot_or_not_at_all ... ok
+test mkm::deadly_cover_up_cast_from_the_graveyard_cannot_exile_itself ... ok
+test mkm::deadly_cover_up_copy_keeps_the_collected_evidence ... ok
+test mkm::deadly_cover_up_draw_from_an_empty_library_loses ... ok
+test mkm::deadly_cover_up_evidence_is_one_leave_graveyard_batch ... ok
+test mkm::deadly_cover_up_exiles_a_named_card_and_draws_for_the_hand_exiled ... ok
+test mkm::deadly_cover_up_may_name_a_basic_land ... ok
+test mkm::deadly_cover_up_library_only_exile_draws_nothing ... ok
+test mkm::deadly_cover_up_offers_no_evidence_below_the_total ... ok
+test mkm::deadly_cover_up_with_an_empty_opponent_graveyard_does_nothing_more ... ok
+test mkm::steamcore_scholar_may_discard_two_qualifying_cards ... ok
+test mkm::steamcore_scholar_discards_one_qualifying_card_or_two_cards ... ok
+test msh::zemo_boast_needs_fifteen_black_symbols_counting_hybrid ... ok
+test msh::zemo_connives_even_when_the_cast_spell_is_countered_first ... ok
+test msh::zemo_connives_when_you_cast_a_black_spell_from_your_hand ... ok
+test msh::zemo_boast_exiles_extra_cards_and_casts_up_to_three_copies_free ... ok
+test msh::zemo_second_boast_only_offers_copies_from_that_payment ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 984 filtered out; finished in 0.03s
+
+     Running tests/n_r.rs (target/debug/deps/n_r-22b29ffaa52fc79c)
+
+running 9 tests
+test otj::doc_aurlock_offsets_tax_on_cast_from_exile ... ok
+test otj::doc_aurlock_leaves_mana_value_alone_and_plotted_card_waits_a_turn ... ok
+test otj::doc_aurlock_reduces_spells_cast_from_graveyard_but_not_hand ... ok
+test otj::foretell_precedes_payable_plots_even_when_plot_is_first_in_hand ... ok
+test otj::opponents_doc_aurlock_does_not_reduce_plot_cost ... ok
+test otj::doc_aurlock_reduces_only_generic_mana_of_plot_cost ... ok
+test otj::two_doc_aurlocks_stack_their_reductions ... ok
+test otj::slickshot_show_off_plot_is_public_and_uses_no_stack ... ok
+test roe::splinter_twin_copies_a_creature_killed_in_response ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 452 filtered out; finished in 0.13s
+
+     Running tests/s_z.rs (target/debug/deps/s_z-4f021b244968f882)
+
+running 18 tests
+test tmp::lobotomy_chooses_one_name_and_requires_only_public_matches ... ok
+test tmt::splinter_triggers_each_instance_with_its_own_target ... ok
+test tmt::super_shredder_grows_per_departure_and_splinter_doubles_it ... ok
+test trk::janeway_explore_with_an_empty_library_still_adds_the_counter ... ok
+test trk::janeway_explores_a_land_into_her_hand_without_a_counter ... ok
+test trk::janeway_explores_after_the_creature_leaves ... ok
+test trk::janeway_explores_each_creature_that_enters_and_may_bin_a_nonland ... ok
+test trk::janeway_explores_with_a_creature_turned_into_a_land ... ok
+test uds::cr_701_23b_splinter_requires_the_public_match ... ok
+test uds::splinter_exiles_a_temporary_artifact_and_searches_by_name_not_type ... ok
+test woe::song_of_totentanz_haste_skips_creatures_that_enter_later ... ok
+test woe::song_of_totentanz_makes_hasty_rats_that_cannot_block ... ok
+test woe::torch_the_tower_deals_three_and_scries_only_when_bargained ... ok
+test woe::torch_the_tower_does_not_exile_a_target_whose_damage_was_prevented ... ok
+test woe::torch_the_tower_does_not_follow_a_bounced_target ... ok
+test woe::torch_the_tower_exiles_a_target_destroyed_later_this_turn ... ok
+test woe::torch_the_tower_replacement_expires_at_cleanup ... ok
+test tmp::cr_701_23c_lobotomy_searches_an_empty_hands_owner_without_a_name ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 1740 filtered out; finished in 0.13s
+

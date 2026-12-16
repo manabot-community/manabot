@@ -6,6 +6,20 @@ This is a cross-set Standard staples batch, not a Limited set closure; Limited c
 
 Assigned identities live in `.lf/scratch/batch.tsv`.
 
+## Final compress handoff
+
+Tested commit `c98f3d1fff9f3544a626ef4cbb856e69d9becb0e`. All required cross-set handoff checks passed. The earlier passes below are history.
+
+- Compression removed 336 net lines across 15 files. Shared graveyard selection, payment completion, spell and Plot reductions, named search completion, linked ability lookup and Explore controller lookup. No catalog or serialized vocabulary changes.
+- 65 focused card tests passed across a_c, d_g, h_l, m, n_r and s_z, including Zemo, Janeway, Lobotomy and Splinter. An initial fixture reused a graveyard Ogre, removing delirium. Selecting a separate copy for the battlefield restored the intended illegal-target case. Empty-library Map now checks for the absence of a modal choice before settling.
+- Rebuilt the CPython 3.13 extension with `scripts/build_managym_extension.py`. Refreshing printings and the offline Scryfall fixture left no tracked changes (5,190 printings in 254 sets).
+- Rust debug checks passed with two build jobs and two test threads. Conformance 6, printings 4, catalog 57, rules 18 (1 Oracle ledger, 2 mechanic ledger, 3 CR citations, 12 CR 601.2f), engine 29 (26 state edits, retained search and 2 policy projections).
+- Python checks passed. Scryfall and coverage audit 80, text observation labels and observed fields 20, input readings 5.
+- `scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv` passed before the censuses. 20 assigned, printed, eligible and ready, 0 blocked, no problems. The unrelated TRK trophy corpus notice is informational.
+- Cross-set Oracle census snapshot `2026-12-15T22:00:32.554+00:00` covered 4,991 cards and 11,864 rulings. 11,285 tested, 0 ignored, 147 needs, 432 out of scope. No missing or stale records. Of the 39 added rulings, 37 tested, 1 out of scope, 1 needs (Torch the Tower, `37b171ea35b7`, conditional bargain targets).
+- Judge Q&A census passed with 56 in scope, 50 tested, 3 blocked, 3 out of scope, 0 stale or missing, no disagreements or ignored divergences.
+- Logs are local in `.lf/scratch/compress-*.log`. `git diff --check` passed. Full suites and performance checks remain for CI.
+
 ## Progress
 
 - Pass 1 (commits "Author fastlands..." and "Add directed tests..."): authored and tested 12 pure-composition cards: Hushwood/Gloomlake/Floodfarm Verge, Spirebluff Canal, Inspiring Vantage, Fountainport, Nurturing Pixie, Hard-Hitting Question, Song of Totentanz, No More Lies, Steamcore Scholar, Fear of Missing Out. Catalog test passes (57/57). Not yet done for them: rulings ledger, printings/fixture refresh, `<set>.none.txt`, cr_citations.
@@ -297,29 +311,20 @@ Boards to measure in `card-perf` (`bench_states` at sizes `4, 8, 16`) alongside 
 
 ## Review targets
 
-Updated by `card-review` pass 2. All four engine/card code fixes from pass 1 (`resume_after_hand_exile_draws` + Exile arrival check + `draw_for_hand_exiles` deletion; `Effect::Explore` `moves_library_card() == true` + `what` resolution/controller lookup; `woe.torch_the_tower` `DamagedThisWay`; `CastOrigin` `owner == caster` + `Action::Plot` `*player`) and 2 of 3 ruling reclassifications (`lci.get_lost` `274d6b3a133e`, `620a15c5d77b`) are met, and all cross-consumer handoff checks pass. Complete these remaining concrete, checkable items before advancing:
+All review targets from `card-review` passes 1 and 2 are **met** as of `7c31204cde` (nothing to change in `concept-review.page.html`; pass 3 added tests, rustfmt, and one ruling reclassification only).
 
-1. **DONE (commit pending hash: fastland Genesis Wave witness) — Reclassify fastland simultaneous-entry ruling `4c6061d38221` (`managym/tests/fixtures/oracle_rulings/kld.jsonl`, `managym/cards/tests/cards/kld.rs`):**
-   - Pass 10 checked only `Splendid Reclamation` (enters tapped) and missed admitted `Genesis Wave` (`som.genesis_wave`) and `Genesis Ultimatum` (`iko.genesis_ultimatum`), which both execute `Move { what: Selected, to: Battlefield }` untapped in a single simultaneous `event_batch`.
-   - Add a `kld.rs` witness using `Genesis Wave` or `Genesis Ultimatum` to put `Inspiring Vantage` (or `Spirebluff Canal`) onto the battlefield simultaneously with 2 other lands while controlling 1 existing land, verifying the fastland enters untapped (CR 614.12).
-   - Change `kld.inspiring_vantage` and `kld.spirebluff_canal` ruling `4c6061d38221` from `status: "needs"` (`simultaneous-land-entry`) to `status: "tested"` citing the new witness, and re-verify `scripts/rulings_census.py` and `cargo test --test rules_tests oracle_rulings`.
-
-2. **Add direct witnesses for the four pass-9 code fixes (currently unverified if reverted):**
-   - **Torch the Tower prevented damage (`managym/cards/tests/cards/woe.rs`):** deal Torch damage to a creature whose damage is prevented (e.g. admitted `Anti-Venom, Horrifying Healer` in `spm.json`), then destroy it later that turn (`Bilbo's Deadly Slice`) and assert it goes to the graveyard, not exile (`phase/torch_the_tower_die_exile.rs`, directly exercising `"DamagedThisWay"` vs `"Target"`).
-   - **Doc Aurlock `owner == caster` & `PolicyInput` plot pips (`managym/cards/tests/cards/otj.rs`, `managym/tests/rules/cr_601_casting.rs`, `managym/src/policy_input/tests.rs`):**
-     - Verify `CastOrigin::YourGraveyardOrExile` (and `CastOrigin::Graveyard`) does NOT reduce casting an opponent's card from the opponent's graveyard, while Doc Aurlock DOES reduce casting an opponent's card from exile (e.g. via admitted `Hostage Taker` in `xln.json`, or direct `spell_cost` check in `cr_601_casting.rs`).
-     - Verify `PolicyInput` action pips for `Action::Plot` reflect Doc Aurlock's reduced cost (`{R}` instead of `{1}{R}` for `Slickshot Show-Off`).
-   - **Deadly Cover-Up single-frame draw, empty graveyard, and batch exile trigger (`managym/cards/tests/cards/mkm.rs`):**
-     - Verify Deadly Cover-Up's hand-exile draw runs through `DrawCards` / `ProposedEvent::Draw` inside resolution (e.g. opponent with admitted `Eruth, Tormented Prophet` in `vow.json` replaces the draws with exiling top 2, or opponent with an empty library loses via SBA).
-     - Verify empty opponent graveyard after the board wipe skips search, shuffle, and draw cleanly.
-     - Verify exiling 2+ cards to pay `CollectEvidence(6)` fires a `"one or more cards leave your graveyard"` batch trigger (e.g. admitted `Kheru Goldkeeper` in `tdm.json`) exactly once (`XMage CollectEvidenceTest.testFumingEffigy`).
-   - **`Effect::Explore` empty selector & `moves_library_card` (`managym/src/flow/resolution_tests.rs` or `managym/cards/tests/cards/lci.rs`):**
-     - Verify `Effect::Explore { what: ObjectSelector::Target }.moves_library_card()` is `true` and resolving `Effect::Explore` with an empty selector reveals/moves zero library cards (and `Get Lost` on an illegalized target fizzles and creates zero Map tokens).
-
-3. **Close cited edge-case test gaps on batch cards (`managym/cards/tests/cards/{dsk,blb,otj}.rs`):**
-   - `dsk::fear_of_missing_out`: test ETB discard-then-draw (including empty hand drawing 1), `nth: 1` delirium independence (`phase/issue_2355_fear_of_missing_out.rs`: attacking in combat 1 without delirium then gaining delirium before combat 2 does not trigger; extra combat does not trigger a second time), and resolution-time intervening-if recheck (dropping below 4 types before resolution skips untap and extra combat).
-   - `blb::keen_eyed_curator`: test a multitype card contributing 2 card types (reaching 4 types with 3 exiled cards) and CR 607.2a linked-exile isolation (cards exiled by another Curator/effect do not count, and a card leaving exile drops Curator back to 3/3 without trample).
-   - `otj::nurturing_pixie`: test 0 targets (no +1/+1 counter) and returning a token putting a +1/+1 counter on Pixie (matching its docstring).
+Verified at `7c31204cde`:
+- Target 1 (fastland simultaneous-entry ruling `4c6061d38221`): **met** — `cards::kld::fastlands_do_not_count_lands_entering_with_them` (Genesis Wave) and `kld.jsonl` reclassified `needs` → `tested`.
+- Target 2 (direct witnesses for the four pass-9 fixes): **met** — `woe::torch_the_tower_does_not_exile_a_target_whose_damage_was_prevented`, `cr_601_2f_your_graveyard_origin_ignores_an_opponents_graveyard_but_not_exile`, `policy_input::tests::plot_offer_prices_the_plot_cost_after_doc_aurlock`, `mkm::deadly_cover_up_{with_an_empty_opponent_graveyard_does_nothing_more,draw_from_an_empty_library_loses,evidence_is_one_leave_graveyard_batch}`, `ability::tests::explore_reveals_a_library_card_whatever_it_names`, `lci::get_lost_fizzles_and_creates_no_maps_when_its_target_is_gone`.
+- Target 3 (cited edge-case tests): **met** — `dsk::fear_of_missing_out::{entering_discards_then_draws_even_from_an_empty_hand,losing_delirium_before_resolution_skips_the_extra_combat}`, `blb::keen_eyed_curator_counts_multitype_cards_and_only_its_own_exiled_cards`, `otj::nurturing_pixie_grows_for_a_returned_token_and_not_with_no_target`.
+- Cross-consumer & handoff checks at `7c31204cde` (all exit 0):
+  - `coverage.py report --batch .lf/scratch/batch.tsv` (20/20 assigned/printed/eligible/ready, 0 blocked, `Problems: None`)
+  - `rulings_census.py` (snapshot `2026-12-15T22:00:32.554+00:00`, catalog 4991 cards: 2930 with 11864 rulings, 2061 none; 11285 tested, 0 ignored, 147 needs, 432 out-of-scope; 0 missing, 0 stale)
+  - `judge_qa_census.py check` (56 in-scope mined, 0 missing, 0 stale)
+  - `public_api.py check`, `scripts/card_tests.py`, `cargo fmt --all -- --check`
+  - Rust: `conformance_tests` (6/6), `managym-cards --lib printings::` (4/4), `catalog` (57/57), `rules_tests oracle_rulings` (1/1), `mechanic_rulings` (2/2), `cr_citations` (3/3), `cr_601_2f_your_graveyard_origin` (1/1), `managym-engine --lib state_edit` (26/26), `plot_offer_prices` (1/1), `evidence_prompt_projects` (1/1), `managym-state --lib explore_reveals` (1/1), `nextest` observability/vocabulary/effect_execution, and affected card test roots `a_c`/`d_g`/`h_l`/`m`/`n_r`/`s_z` (377/377 passed, 0 failures)
+  - Python: `pytest tests/infra/test_check_scryfall.py tests/infra/test_card_coverage_audit.py tests/model/test_input_readings.py tests/model/test_pinned_pilot.py tests/model/test_admission.py` (90 passed), `pytest tests/semantic/test_text_observation.py -k "label or every_observed_field"` (20 passed)
+  - Untouched: `academy/`, `conformance/`, `tests/` (zero diff from base)
 
 ## Deferred findings
 
@@ -327,8 +332,8 @@ Below-bar items for `ship-review` or later Tasks (no current card exercises them
 
 - **`PaymentCost::CollectEvidence` outside cast additional costs (`managym/src/flow/payment.rs:1538, 1679`, `managym/state/src/card.rs:2779`):** `cost_objects` unconditionally excludes `source` (CR 602.2b allows a graveyard activated ability that doesn't move itself to exile itself) and does not filter already-reserved `receipt` entries; `pay_cost_object` lacks a `CostComponent::CollectEvidence` arm for resolution payments (`Decision::Payment(PaymentProgress)`); `mana_graveyard_exile` omits `CollectEvidence` alongside `ExileFromGraveyardSymbols`. Unify if/when an activated or resolution collect-evidence card is authored.
 - **`Effect::Explore` with >1 explorer (`managym/src/flow/resolution.rs:6498`):** currently explores only `explorers.first()`. Generalize to a per-object queue/loop if a future card makes multiple permanents explore simultaneously (e.g., "each creature you control explores").
-- **`Game::plot_cost` generality (`managym/src/flow/cost_modification.rs:979`):** currently folds only `CostChange::Reduce` with `EffectValue::Fixed` (enforced by `definitions.rs:2159`). Generalize to increases / dynamic values if a future card taxes or dynamically reduces plotting.
-- **Minor extra test polish:** `woe.torch_the_tower` bargained retargeting via a retarget spell (single outer `TargetClause` is already shared across branches), `dsk.verges` non-basic dual land with basic subtype (same `any_of: [{subtype}]` pattern as `dft` Verges), and `blb.fountainport` non-token rejection test.
+- **Plot costs** use the shared mana reduction evaluator. The catalog audit admits generic reductions only. No current card taxes plotting.
+- **Minor extra test polish:** `woe.torch_the_tower` bargained retargeting via a retarget spell (single outer `TargetClause` is already shared across branches), `dsk.verges` non-basic dual land with basic subtype (same `any_of: [{subtype}]` pattern as `dft` Verges), `blb.fountainport` non-token rejection test, indestructible `Eruth` draw-replacement witness for Deadly Cover-Up (covered by empty-library SBA draw witness), direct `Hostage Taker` + Doc Aurlock cast (covered by `cr_601_2f_your_graveyard_origin`), and `dsk.fear_of_missing_out` second-combat `nth: 1` independence (shared `nth: 1` trigger mechanism).
 
 ## Pass 9 status (review fixes)
 - Committed: targets 1–4 code fixes (hand-exile draws ride suspended frame batch + Exile-arrival check, draw_for_hand_exiles deleted; Explore moves_library_card=true, resolves `what`, nothing on empty, explorer's controller via RestoreController; Torch bound to DamagedThisWay; caster-owner check for CastOrigin Graveyard/YourGraveyardOrExile; Plot label uses `player`); target 5 lci rulings reclassified with repeated-Map-explore witness.

@@ -1,0 +1,1 @@
+For compression, keep the existing serialized cost, search and effect vocabulary. Share the runtime logic and fixtures while retaining every ruling-linked witness. Multi-permanent Explore and new evidence payment contexts remain outside this batch.
