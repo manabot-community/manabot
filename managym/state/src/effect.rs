@@ -1151,6 +1151,10 @@ pub enum EffectDuration {
     /// "Until you lose control of [it]" (CR 702.62a): ends once someone other
     /// than the record controller controls the affected permanent.
     WhileYouControlAffected,
+    /// "While [this] is attached" (CR 702.151b): ends once the affected
+    /// attachment is unattached or leaves the battlefield (CR 611.2b), even if
+    /// the ability that started it is gone.
+    WhileAttached,
 }
 
 impl EffectDuration {
@@ -1162,6 +1166,7 @@ impl EffectDuration {
             | Self::WhileSourceTapped
             | Self::UntilSourceCastFromExile => read == super::ability::ContextRead::SourceObject,
             Self::WhileYouControlAffected
+            | Self::WhileAttached
             | Self::EndOfTurn
             | Self::EndOfCombat
             | Self::Indefinite

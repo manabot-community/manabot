@@ -4,29 +4,56 @@
     "scryfall_id": "73b64c17-8a52-4d9d-a28b-7e0e945be059",
     "name": "Atsushi, the Blazing Sky",
     "mana_cost": "{2}{R}{R}",
-    "supertypes": ["Legendary"],
-    "types": ["Creature"],
-    "subtypes": ["Dragon", "Spirit"],
+    "supertypes": [
+      "Legendary"
+    ],
+    "types": [
+      "Creature"
+    ],
+    "subtypes": [
+      "Dragon",
+      "Spirit"
+    ],
     "power": 4,
     "toughness": 4,
-    "keywords": ["flying", "trample"],
+    "keywords": [
+      "flying",
+      "trample"
+    ],
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "Dies", "subject": "This"},
+          "condition": {
+            "when": "Dies",
+            "subject": "This"
+          },
           "program": {
             "Modes": {
               "modes": [
                 [
-                  {"effect": "Move", "what": {"LibraryTop": 2}, "to": "Exile"},
+                  {
+                    "effect": "Move",
+                    "what": {
+                      "LibraryTop": 2
+                    },
+                    "to": "Exile"
+                  },
                   {
                     "effect": "GrantPlay",
                     "what": "Moved",
                     "until": "ThroughYourNextTurn",
-                    "terms": {"play_lands": true}
+                    "terms": {
+                      "play_lands": true
+                    }
                   }
                 ],
-                [{"effect": "CreateToken", "token": "token.treasure", "count": 3}]
+                [
+                  {
+                    "effect": "CreateToken",
+                    "token": "token.treasure",
+                    "count": 3
+                  }
+                ]
               ]
             }
           }
@@ -40,38 +67,77 @@
     "scryfall_id": "f40bd797-4d12-4098-a1a8-d7e5b7b82ac9",
     "name": "Colossal Skyturtle",
     "mana_cost": "{4}{U}{G}{G}",
-    "types": ["Creature", "Enchantment"],
-    "subtypes": ["Turtle"],
+    "types": [
+      "Creature",
+      "Enchantment"
+    ],
+    "subtypes": [
+      "Turtle"
+    ],
     "power": 6,
     "toughness": 5,
-    "keywords": ["flying"],
+    "keywords": [
+      "flying"
+    ],
     "activated_abilities": [
       {
-        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "costs": [
+          {
+            "cost": "Object",
+            "what": "This",
+            "how": "Discarded"
+          }
+        ],
         "zone": "Hand",
         "mana_cost": "{2}{G}",
         "effects": [
           {
             "effect": "Move",
-            "what": {"select": "Target", "zones": ["Graveyard"], "whose": {"owned_by": "You"}},
+            "what": {
+              "select": "Target",
+              "zones": [
+                "Graveyard"
+              ],
+              "whose": {
+                "owned_by": "You"
+              }
+            },
             "to": "Hand"
           }
         ]
       },
       {
-        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "costs": [
+          {
+            "cost": "Object",
+            "what": "This",
+            "how": "Discarded"
+          }
+        ],
         "zone": "Hand",
         "mana_cost": "{1}{U}",
         "effects": [
           {
             "effect": "Move",
-            "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "what": {
+              "select": "Target",
+              "zones": [
+                "Battlefield"
+              ],
+              "card_type": "Creature"
+            },
             "to": "Hand"
           }
         ]
       }
     ],
-    "statics": [{"Ward": {"Mana": "{2}"}}],
+    "statics": [
+      {
+        "Ward": {
+          "Mana": "{2}"
+        }
+      }
+    ],
     "text_box": "Flying, ward {2}\nChannel — {2}{G}, Discard this card: Return target card from your graveyard to your hand.\nChannel — {1}{U}, Discard this card: Return target creature to its owner's hand."
   },
   {
@@ -79,15 +145,28 @@
     "scryfall_id": "a062a004-984e-4b62-960c-af7288f7a3e9",
     "name": "Isshin, Two Heavens as One",
     "mana_cost": "{W}{B}{R}",
-    "supertypes": ["Legendary"],
-    "types": ["Creature"],
-    "subtypes": ["Human", "Samurai"],
+    "supertypes": [
+      "Legendary"
+    ],
+    "types": [
+      "Creature"
+    ],
+    "subtypes": [
+      "Human",
+      "Samurai"
+    ],
     "power": 3,
     "toughness": 4,
     "statics": [
       {
         "static": "TriggersAdditionalTime",
-        "scope": {"Matching": {"whose": {"controlled_by": "You"}}},
+        "scope": {
+          "Matching": {
+            "whose": {
+              "controlled_by": "You"
+            }
+          }
+        },
         "on": "CreatureAttacks"
       }
     ],
@@ -98,25 +177,44 @@
     "scryfall_id": "cbbfd21e-96f1-4e5b-8546-73bb5a887b98",
     "name": "Kyodai, Soul of Kamigawa",
     "mana_cost": "{3}{W}",
-    "supertypes": ["Legendary"],
-    "types": ["Creature"],
-    "subtypes": ["Dragon", "Spirit"],
+    "supertypes": [
+      "Legendary"
+    ],
+    "types": [
+      "Creature"
+    ],
+    "subtypes": [
+      "Dragon",
+      "Spirit"
+    ],
     "power": 3,
     "toughness": 3,
-    "keywords": ["flying", "flash"],
+    "keywords": [
+      "flying",
+      "flash"
+    ],
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": "This"
+          },
           "program": [
             {
               "effect": "ApplyContinuous",
               "affected": {
                 "select": "Target",
-                "zones": ["Battlefield"],
+                "zones": [
+                  "Battlefield"
+                ],
                 "source_relation": "Other"
               },
-              "modification": {"AddKeywords": ["indestructible"]},
+              "modification": {
+                "AddKeywords": [
+                  "indestructible"
+                ]
+              },
               "duration": "WhileYouControlSource"
             }
           ]
@@ -130,7 +228,12 @@
           {
             "effect": "ApplyContinuous",
             "affected": "This",
-            "modification": {"ModifyPt": {"power": 5, "toughness": 5}},
+            "modification": {
+              "ModifyPt": {
+                "power": 5,
+                "toughness": 5
+              }
+            },
             "duration": "EndOfTurn"
           }
         ]
@@ -139,39 +242,206 @@
     "text_box": "Flash\nFlying\nWhen Kyodai enters, another target permanent gains indestructible for as long as you control Kyodai.\n{W}{U}{B}{R}{G}: Kyodai gets +5/+5 until end of turn."
   },
   {
+    "key": "neo.lion_sash",
+    "scryfall_id": "3e1766e9-2fa7-4446-a255-7beea1467ece",
+    "name": "Lion Sash",
+    "mana_cost": "{1}{W}",
+    "types": [
+      "Creature",
+      "Artifact"
+    ],
+    "subtypes": [
+      "Equipment",
+      "Cat"
+    ],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "mana_cost": "{W}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {
+              "select": "Target",
+              "zones": [
+                "Graveyard"
+              ]
+            },
+            "to": "Exile"
+          },
+          {
+            "effect": "If",
+            "condition": {
+              "if": "TargetCardExiled",
+              "card_types_any": [
+                "Artifact",
+                "Creature",
+                "Enchantment",
+                "Land",
+                "Planeswalker",
+                "Battle"
+              ]
+            },
+            "then": [
+              {
+                "effect": "PutCounters",
+                "on": "This",
+                "kind": "plus_one_plus_one",
+                "amount": 1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "mana_cost": "{2}",
+        "restrictions": {
+          "sorcery_timing": true
+        },
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": [
+                  "Battlefield"
+                ],
+                "whose": {
+                  "controlled_by": "You"
+                },
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1,
+              "another": true
+            },
+            "effects": [
+              {
+                "effect": "Attach",
+                "attachment": "This",
+                "what": "Target"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "mana_cost": "{2}",
+        "restrictions": {
+          "sorcery_timing": true,
+          "condition": {
+            "if": "AttachedTo",
+            "attachment": "This",
+            "predicate": {
+              "card_type": "Creature"
+            }
+          }
+        },
+        "effects": [
+          {
+            "effect": "Unattach",
+            "what": "This"
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {
+            "ModifyPt": {
+              "power": {
+                "value": "Property",
+                "of": "This",
+                "property": {
+                  "Counters": "plus_one_plus_one"
+                }
+              },
+              "toughness": {
+                "value": "Property",
+                "of": "This",
+                "property": {
+                  "Counters": "plus_one_plus_one"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "Reconfigure"
+    ],
+    "text_box": "{W}: Exile target card from a graveyard. If it was a permanent card, put a +1/+1 counter on this permanent.\nEquipped creature gets +1/+1 for each +1/+1 counter on this Equipment.\nReconfigure {2} ({2}: Attach to target creature you control; or unattach from a creature. Reconfigure only as a sorcery. While attached, this isn't a creature.)"
+  },
+  {
     "key": "neo.mirrorshell_crab",
     "scryfall_id": "0394c8df-2e8a-4477-93b7-569934d7b936",
     "name": "Mirrorshell Crab",
     "mana_cost": "{5}{U}{U}",
-    "types": ["Creature", "Artifact"],
-    "subtypes": ["Crab"],
+    "types": [
+      "Creature",
+      "Artifact"
+    ],
+    "subtypes": [
+      "Crab"
+    ],
     "power": 5,
     "toughness": 7,
     "activated_abilities": [
       {
-        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "costs": [
+          {
+            "cost": "Object",
+            "what": "This",
+            "how": "Discarded"
+          }
+        ],
         "zone": "Hand",
         "mana_cost": "{2}{U}",
         "effects": [
           {
             "effect": "CounterUnlessPays",
-            "what": {"select": "Target", "zones": ["Stack"], "abilities": {}},
-            "cost": {"Mana": "{3}"}
+            "what": {
+              "select": "Target",
+              "zones": [
+                "Stack"
+              ],
+              "abilities": {}
+            },
+            "cost": {
+              "Mana": "{3}"
+            }
           }
         ]
       }
     ],
-    "statics": [{"Ward": {"Mana": "{3}"}}],
+    "statics": [
+      {
+        "Ward": {
+          "Mana": "{3}"
+        }
+      }
+    ],
     "text_box": "Ward {3} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {3}.)\nChannel — {2}{U}, Discard this card: Counter target spell or ability unless its controller pays {3}."
   },
   {
     "key": "neo.secluded_courtyard",
     "scryfall_id": "0539b1a5-8704-476f-ba1f-2fe01190e157",
     "name": "Secluded Courtyard",
-    "types": ["Land"],
+    "types": [
+      "Land"
+    ],
     "activated_abilities": [
       {
-        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "costs": [
+          {
+            "cost": "Object",
+            "what": "This",
+            "how": "Tapped"
+          }
+        ],
         "mana_cost": "{0}",
         "effects": [
           {
@@ -179,10 +449,18 @@
             "amount": 1,
             "restriction": {
               "Only": [
-                {"Spell": {"source_relation": "ChosenSubtype", "card_type": "Creature"}},
+                {
+                  "Spell": {
+                    "source_relation": "ChosenSubtype",
+                    "card_type": "Creature"
+                  }
+                },
                 {
                   "Activated": {
-                    "source": {"source_relation": "ChosenSubtype", "card_type": "Creature"}
+                    "source": {
+                      "source_relation": "ChosenSubtype",
+                      "card_type": "Creature"
+                    }
                   }
                 }
               ]
@@ -191,8 +469,17 @@
         ]
       }
     ],
-    "mana_abilities": [{"mana": "{C}"}],
-    "replacement_effects": [{"replace": "AsEntersChoose", "kind": "CreatureType"}],
+    "mana_abilities": [
+      {
+        "mana": "{C}"
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "AsEntersChoose",
+        "kind": "CreatureType"
+      }
+    ],
     "text_box": "As this land enters, choose a creature type.\n{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a creature spell of the chosen type or activate an ability of a creature source of the chosen type."
   },
   {
@@ -200,24 +487,53 @@
     "scryfall_id": "fab2d8a9-ab4c-4225-a570-22636293c17d",
     "name": "The Wandering Emperor",
     "mana_cost": "{2}{W}{W}",
-    "supertypes": ["Legendary"],
-    "types": ["Planeswalker"],
+    "supertypes": [
+      "Legendary"
+    ],
+    "types": [
+      "Planeswalker"
+    ],
     "loyalty": 3,
-    "keywords": ["flash"],
+    "keywords": [
+      "flash"
+    ],
     "activated_abilities": [
       {
-        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "costs": [
+          {
+            "Loyalty": {
+              "Fixed": 1
+            }
+          }
+        ],
         "mana_cost": "{0}",
         "effects": [
           {
             "effect": "TargetClause",
-            "requirement": {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "max": 1},
+            "requirement": {
+              "spec": {
+                "zones": [
+                  "Battlefield"
+                ],
+                "card_type": "Creature"
+              },
+              "max": 1
+            },
             "effects": [
-              {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1},
+              {
+                "effect": "PutCounters",
+                "on": "Target",
+                "kind": "plus_one_plus_one",
+                "amount": 1
+              },
               {
                 "effect": "ApplyContinuous",
                 "affected": "Target",
-                "modification": {"AddKeywords": ["first_strike"]},
+                "modification": {
+                  "AddKeywords": [
+                    "first_strike"
+                  ]
+                },
                 "duration": "EndOfTurn"
               }
             ]
@@ -225,34 +541,72 @@
         ]
       },
       {
-        "costs": [{"Loyalty": {"Fixed": -1}}],
+        "costs": [
+          {
+            "Loyalty": {
+              "Fixed": -1
+            }
+          }
+        ],
         "mana_cost": "{0}",
         "effects": [
-          {"effect": "CreateToken", "token": "token.samurai_2_2_w_vigilance", "count": 1}
+          {
+            "effect": "CreateToken",
+            "token": "token.samurai_2_2_w_vigilance",
+            "count": 1
+          }
         ]
       },
       {
-        "costs": [{"Loyalty": {"Fixed": -2}}],
+        "costs": [
+          {
+            "Loyalty": {
+              "Fixed": -2
+            }
+          }
+        ],
         "mana_cost": "{0}",
         "effects": [
           {
             "effect": "TargetClause",
             "requirement": {
-              "spec": {"zones": ["Battlefield"], "tapped": true, "card_type": "Creature"},
+              "spec": {
+                "zones": [
+                  "Battlefield"
+                ],
+                "tapped": true,
+                "card_type": "Creature"
+              },
               "min": 1,
               "max": 1
             },
-            "effects": [{"effect": "Move", "what": "Target", "to": "Exile"}]
+            "effects": [
+              {
+                "effect": "Move",
+                "what": "Target",
+                "to": "Exile"
+              }
+            ]
           },
-          {"effect": "GainLife", "amount": 2}
+          {
+            "effect": "GainLife",
+            "amount": 2
+          }
         ]
       }
     ],
     "statics": [
       {
         "static": "PlayerHas",
-        "modification": {"LoyaltyAtInstantSpeed": {"source_relation": "This"}},
-        "condition": {"if": "SourceMatches", "entered_this_turn": true}
+        "modification": {
+          "LoyaltyAtInstantSpeed": {
+            "source_relation": "This"
+          }
+        },
+        "condition": {
+          "if": "SourceMatches",
+          "entered_this_turn": true
+        }
       }
     ],
     "text_box": "Flash\nAs long as The Wandering Emperor entered this turn, you may activate her loyalty abilities any time you could cast an instant.\n+1: Put a +1/+1 counter on up to one target creature. It gains first strike until end of turn.\n−1: Create a 2/2 white Samurai creature token with vigilance.\n−2: Exile target tapped creature. You gain 2 life."
@@ -261,17 +615,37 @@
     "key": "neo.uncharted_haven",
     "scryfall_id": "1d4ad89a-3a00-4bf4-a357-4a8a089d4a82",
     "name": "Uncharted Haven",
-    "types": ["Land"],
+    "types": [
+      "Land"
+    ],
     "activated_abilities": [
       {
-        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "costs": [
+          {
+            "cost": "Object",
+            "what": "This",
+            "how": "Tapped"
+          }
+        ],
         "mana_cost": "{0}",
-        "effects": [{"effect": "AddOneColorManaValue", "amount": 1, "chosen_color": true}]
+        "effects": [
+          {
+            "effect": "AddOneColorManaValue",
+            "amount": 1,
+            "chosen_color": true
+          }
+        ]
       }
     ],
     "replacement_effects": [
-      {"replace": "EntersTapped", "on": "This"},
-      {"replace": "AsEntersChoose", "kind": "Color"}
+      {
+        "replace": "EntersTapped",
+        "on": "This"
+      },
+      {
+        "replace": "AsEntersChoose",
+        "kind": "Color"
+      }
     ],
     "text_box": "This land enters tapped. As it enters, choose a color.\n{T}: Add one mana of the chosen color."
   },
@@ -280,15 +654,28 @@
     "scryfall_id": "488ee202-0d28-4cc0-8a7d-644d9878e952",
     "name": "Virus Beetle",
     "mana_cost": "{1}{B}",
-    "types": ["Creature", "Artifact"],
-    "subtypes": ["Insect"],
+    "types": [
+      "Creature",
+      "Artifact"
+    ],
+    "subtypes": [
+      "Insect"
+    ],
     "power": 1,
     "toughness": 1,
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
-          "program": [{"effect": "Discard", "who": "EachOpponent"}]
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": "This"
+          },
+          "program": [
+            {
+              "effect": "Discard",
+              "who": "EachOpponent"
+            }
+          ]
         }
       }
     ],

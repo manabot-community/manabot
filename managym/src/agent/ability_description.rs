@@ -5022,6 +5022,7 @@ fn duration_text(duration: EffectDuration) -> &'static str {
     match duration {
         EffectDuration::EndOfTurn => " until end of turn",
         EffectDuration::Indefinite => "",
+        EffectDuration::WhileAttached => " while attached",
         EffectDuration::WhileYouControlSource => " for as long as you control this",
         EffectDuration::UntilYourNextTurn => " until your next turn",
         EffectDuration::UntilEndOfYourNextTurn => " until the end of your next turn",

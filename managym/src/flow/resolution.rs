@@ -3858,9 +3858,7 @@ impl Game {
             }
             Effect::Unattach { what } => {
                 for id in self.selected_permanents(what, frame) {
-                    if let Some(permanent) = self.state.permanents[id].as_mut() {
-                        permanent.attached_to = None;
-                    }
+                    self.detach_permanent(id);
                 }
                 None
             }
@@ -7590,9 +7588,31 @@ impl Game {
                 self.aura_can_enchant(attachment, AttachmentTarget::Permanent(object), &view)
             });
         }
+        // CR 702.151a: reconfigure lets a creature Equipment attach to another creature.
         (!view.has_subtype("Equipment")
-            || (!view.is_creature() && self.layer_view(host).is_creature()))
+            || ((!view.is_creature() || self.has_reconfigure(attachment))
+                && self.layer_view(host).is_creature()))
             && !self.protected_from_permanent(host, attachment)
+    }
+
+    fn has_reconfigure(&self, permanent: PermanentId) -> bool {
+        self.permanent_object(permanent).is_some_and(|object| {
+            self.functioning_object_statics(object)
+                .any(|ability| matches!(ability, StaticAbility::Reconfigure))
+        })
+    }
+
+    /// Unattach `permanent`; reconfigure's noncreature state ends with the
+    /// attachment (CR 702.151b).
+    pub(crate) fn detach_permanent(&mut self, permanent: PermanentId) {
+        let Some(state) = self.state.permanents[permanent].as_mut() else {
+            return;
+        };
+        state.attached_to = None;
+        let object = state.object;
+        self.end_effects(|effect| {
+            effect.duration == EffectDuration::WhileAttached && effect.affects_object(object)
+        });
     }
 
     /// Returns true when the attachment changes hosts. An attachment already
@@ -7635,9 +7655,26 @@ impl Game {
     }
 
     fn attach(&mut self, attachment: PermanentId, host: AttachmentTarget) {
+        // CR 702.151b: a reconfigure permanent attached to a creature stops
+        // being a creature for as long as it stays attached.
+        let reconfigured = matches!(host, AttachmentTarget::Permanent(_))
+            && self.has_reconfigure(attachment);
+        if reconfigured {
+            self.detach_permanent(attachment);
+        }
         if let Some(permanent) = self.state.permanents[attachment].as_mut() {
             permanent.attached_to = Some(host);
+            let (object, controller) = (permanent.object, permanent.controller);
             self.renew_permanent_timestamp(attachment);
+            if reconfigured {
+                self.apply_continuous(
+                    Some(object),
+                    controller,
+                    [Affected::Object(object)],
+                    Modification::RemoveTypes(vec![CardType::Creature]),
+                    EffectDuration::WhileAttached,
+                );
+            }
         }
     }
 

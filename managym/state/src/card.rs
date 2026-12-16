@@ -4011,6 +4011,11 @@ pub enum StaticAbility {
     /// (none for bare vanishing, N = 0), and registration or a grant expands
     /// it into its upkeep and last-counter triggers.
     Vanishing(u8),
+    /// Reconfigure (CR 702.151a): marks a creature Equipment that may attach
+    /// to another creature. Attaching it to a creature makes it stop being a
+    /// creature while attached (CR 702.151b); the printed attach and unattach
+    /// abilities are authored beside it.
+    Reconfigure,
     /// Suspend N—[cost] (CR 702.62a): when the card's owner could begin to
     /// cast it from hand, they may pay `cost` and exile it with `time` time
     /// counters. Registration expands it into its upkeep and last-counter
@@ -4331,6 +4336,7 @@ impl StaticAbility {
             | Self::SpellsHaveConspire { .. }
             | Self::Ward(_)
             | Self::Vanishing(_)
+            | Self::Reconfigure
             | Self::TriggeredGrant(_) => AbilityRating::Resolution,
             Self::ActivateAbilitiesAsThoughHaste(_)
             | Self::HasChosenCreatureType

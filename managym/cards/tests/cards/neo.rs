@@ -509,3 +509,79 @@ fn kyodai_grants_indestructible_only_while_you_control_it() {
         .keywords
         .has(Keyword::Indestructible));
 }
+
+const LION_SASH: &str = "Lion Sash";
+
+fn sash_scenario() -> (Scenario, managym::state::game_object::PermanentId) {
+    use crate::support::game::{five_color_setup_counts, put_onto_battlefield};
+    let mut s = five_color_setup_counts(&[(LION_SASH, 2), ("Gray Ogre", 2), ("Bear Cub", 2), ("Unsummon", 2)]);
+    let sash = put_onto_battlefield(&mut s, 0, LION_SASH);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    (s, sash)
+}
+
+/// CR 702.151a-b, Lion Sash rulings 2022-02-18: reconfigure attaches Lion
+/// Sash to another creature, it stops being a creature (and a Cat) while
+/// attached, and unattaching makes it a creature again. Phase
+/// `reconfigure_equipment_loses_creature_type_while_attached`, Forge
+/// `lion_sash.txt`.
+#[test]
+fn cr_702_151_lion_sash_is_not_a_creature_while_attached() {
+    use crate::support::{
+        game::{put_onto_battlefield, set_counters},
+        play::{activate, offers_ability, settle},
+    };
+
+    let (mut s, sash) = sash_scenario();
+    let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+    set_counters(&mut s, sash, CounterKind::PlusOnePlusOne, 2);
+    assert!(s.game().characteristics(sash).types.is_creature());
+    assert_eq!(s.game().characteristics(sash).power, 3);
+    assert!(!offers_ability(&mut s, sash, 2), "nothing to unattach");
+
+    activate(&mut s, sash, 1);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let attached = s.game().characteristics(sash);
+    assert!(!attached.types.is_creature());
+    assert!(!attached.subtypes.iter().any(|t| &**t == "Cat"));
+    assert_eq!(s.game().characteristics(ogre).power, 2 + 2);
+
+    assert!(offers_ability(&mut s, sash, 2));
+    activate(&mut s, sash, 2);
+    settle(&mut s);
+    assert!(s.game().characteristics(sash).types.is_creature());
+    assert_eq!(s.game().characteristics(sash).power, 3);
+    assert_eq!(s.game().characteristics(ogre).power, 2);
+}
+
+/// Lion Sash can never be attached to itself (ruling 2022-02-18): it is not a
+/// legal reconfigure target.
+#[test]
+fn cr_702_151_lion_sash_cannot_reconfigure_onto_itself() {
+    use crate::support::play::offers_ability;
+
+    let (mut s, sash) = sash_scenario();
+    assert!(!offers_ability(&mut s, sash, 1), "no other creature to attach to");
+}
+
+/// The exile ability counts only permanent cards (Oracle text).
+#[test]
+fn lion_sash_grows_only_from_exiled_permanent_cards() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::counters_of,
+        play::{activate, settle},
+    };
+
+    let (mut s, sash) = sash_scenario();
+    let spell = plant_in_graveyard(&mut s, 1, "Unsummon");
+    let creature = plant_in_graveyard(&mut s, 1, "Bear Cub");
+    for (card, counters) in [(spell, 0), (creature, 1)] {
+        activate(&mut s, sash, 0);
+        assert!(s.choose_target(Target::GraveyardCard(card)));
+        settle(&mut s);
+        assert_eq!(counters_of(&s, sash, CounterKind::PlusOnePlusOne), counters);
+    }
+}

@@ -3987,9 +3987,7 @@ impl Game {
         self.commit_announced_taps(&payment)?;
         for object in payment.receipt.paid_as(How::Unattached).collect::<Vec<_>>() {
             if let Some(id) = self.state.permanent_of(object) {
-                if let Some(permanent) = self.state.permanents[id].as_mut() {
-                    permanent.attached_to = None;
-                }
+                self.detach_permanent(id);
             }
         }
         let life = payment.life();
