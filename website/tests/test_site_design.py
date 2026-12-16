@@ -138,11 +138,13 @@ def test_palette_meets_wcag_aa_contrast() -> None:
                 tokens[decl.property] = decl.value
 
     pairs = [
-        ("--pine-ink", "--pine"),
-        ("--pine-muted", "--pine"),
-        ("--pine-ink", "--pine-active"),
-        ("--pine", "--mark"),
-        ("--mark", "--pine"),
+        ("--velvet-ink", "--velvet"),
+        ("--velvet-muted", "--velvet"),
+        ("--velvet-ink", "--velvet-active"),
+        ("--velvet", "--mark"),
+        ("--mark", "--velvet"),
+        ("--mark", "--velvet-deep"),
+        ("--velvet-ink", "--velvet-deep"),
         ("--ink", "--page"),
         ("--ink", "--surface"),
         ("--ink", "--surface-tint"),
