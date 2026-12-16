@@ -551,6 +551,16 @@ class LegacyPermanentView(ProtocolModel):
         exclude_if=lambda value: not value,
         description="Counter kinds its controller's opponent put on it this turn (CR 122.6).",
     )
+    targeted_this_turn: bool = Field(
+        default=False,
+        exclude_if=lambda value: not value,
+        description="A spell or ability its controller controlled targeted it this turn (CR 115.1).",
+    )
+    opponent_targeted_this_turn: bool = Field(
+        default=False,
+        exclude_if=lambda value: not value,
+        description="A spell or ability its controller's opponent controlled targeted it this turn (CR 115.1).",
+    )
     attached_to: UInt32 | None = Field(
         default=None, exclude_if=lambda value: value is None
     )

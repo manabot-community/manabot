@@ -246,6 +246,7 @@ object_history_bits! {
     DRAWN = 16,
     MANA_SOURCES = 17,
     DAMAGE_DEALT_LOG = 18,
+    TARGETED_THIS_TURN = 19,
 }
 
 impl HistoryReads {
@@ -491,6 +492,10 @@ impl<F: FnMut(&str, &str)> Visitor for Reader<F> {
                     first_this_turn: true,
                     ..
                 } => HistoryReads::COUNTERS_PUT,
+                TriggerCondition::BecomesTargeted {
+                    first_this_turn: true,
+                    ..
+                } => HistoryReads::TARGETED_THIS_TURN,
                 TriggerCondition::Attacks {
                     nth: Some(_),
                     attackers,
@@ -673,6 +678,10 @@ mod tests {
             (HistoryReads::DAMAGE_DEALT, "msh.red_guardian_super_soldier"),
             (HistoryReads::COUNTERS_PUT, "msh.kid_loki"),
             (HistoryReads::COUNTERS_PUT, "tdm.stalwart_successor"),
+            (
+                HistoryReads::TARGETED_THIS_TURN,
+                "blb.emberheart_challenger",
+            ),
             (HistoryReads::SOURCE_DAMAGE, "tdm.karakyk_guardian"),
             (HistoryReads::DRAWN, "leg.sylvan_library"),
             (HistoryReads::ATTACKS, "khm.varragoth_bloodsky_sire"),

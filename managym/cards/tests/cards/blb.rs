@@ -2199,3 +2199,199 @@ fn scavengers_talent_mill_resolves_before_the_ability_that_sacrificed() {
     settle(&mut s);
     assert_eq!(s.life(0), life + 3);
 }
+
+mod emberheart_challenger {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, pin_top, Scenario},
+        inspect::{top_spell, zone_of},
+        play::{cast, cast_card, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::{
+            game_object::{ObjectId, PermanentId, PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    const NAME: &str = "Emberheart Challenger";
+
+    /// Seat 0 controls the Challenger; the two pinned top cards stand for
+    /// "exile the top card" of seat 0's library.
+    fn setup() -> (Scenario, PermanentId, Vec<ObjectId>) {
+        let mut s = five_color_setup(&[
+            NAME,
+            "Giant Growth",
+            "Act of Treason",
+            "Redirect",
+            "Gray Ogre",
+            "Craw Wurm",
+        ]);
+        let challenger = s.force_permanent_on_battlefield(0, NAME);
+        let top = pin_top(&mut s, &["Craw Wurm", "Gray Ogre", "Craw Wurm"]);
+        (s, challenger, top)
+    }
+
+    fn pump(s: &mut Scenario, target: PermanentId) {
+        cast(s, "Giant Growth");
+        assert!(s.choose_target(Target::Permanent(target)));
+        settle(s);
+    }
+
+    fn exiled(s: &Scenario, card: ObjectId) -> bool {
+        zone_of(s, card) == Some(ZoneType::Exile)
+    }
+
+    /// Give `player` priority with the stack nonempty, then have them cast
+    /// `name` at `target` in response.
+    fn respond_at(s: &mut Scenario, player: usize, name: &str, target: PermanentId) {
+        s.advance_until(
+            |s| {
+                s.action_space().kind == ActionSpaceKind::Priority
+                    && s.action_space().player == Some(PlayerId(player))
+            },
+            "no priority".into(),
+        );
+        let card = force_new_card_in_hand(s, player, name);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(s, card);
+        assert!(s.choose_target(Target::Permanent(target)));
+    }
+
+    /// XMage ValiantTest: only the first spell or ability its controller
+    /// targets it with each turn triggers it (CR 603.2).
+    #[test]
+    fn first_own_targeting_triggers_and_the_second_does_not() {
+        let (mut s, challenger, top) = setup();
+        pump(&mut s, challenger);
+        assert!(exiled(&s, top[0]), "first targeting exiles the top card");
+        pump(&mut s, challenger);
+        assert!(
+            !exiled(&s, top[1]),
+            "second targeting this turn does nothing"
+        );
+        assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Library));
+    }
+
+    /// The count resets each turn.
+    #[test]
+    fn it_triggers_again_on_a_later_turn() {
+        let (mut s, challenger, top) = setup();
+        pump(&mut s, challenger);
+        assert!(exiled(&s, top[0]));
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        s.set_player_mana_pool(0, "1G");
+        pump(&mut s, challenger);
+        // The draw step took the next card; Valiant exiled the one below it.
+        assert!(exiled(&s, top[2]));
+    }
+
+    /// An opponent's spell never triggers Valiant and does not use up the
+    /// first time for its controller.
+    #[test]
+    fn an_opponents_targeting_neither_triggers_nor_counts() {
+        let (mut s, challenger, top) = setup();
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast(&mut s, "Giant Growth");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        respond_at(&mut s, 1, "Giant Growth", challenger);
+        settle(&mut s);
+        assert!(!exiled(&s, top[0]), "an opponent's spell does not trigger");
+        pump(&mut s, challenger);
+        assert!(
+            exiled(&s, top[0]),
+            "its controller's first targeting still does"
+        );
+    }
+
+    /// Ruling: Valiant triggers and resolves before the spell that caused it.
+    #[test]
+    fn valiant_resolves_before_the_spell_that_targeted() {
+        let (mut s, challenger, top) = setup();
+        cast(&mut s, "Giant Growth");
+        assert!(s.choose_target(Target::Permanent(challenger)));
+        assert_eq!(s.game().state.stack_objects.len(), 2, "spell and trigger");
+        assert!(!exiled(&s, top[0]));
+        s.pass_priority();
+        s.pass_priority();
+        assert!(exiled(&s, top[0]));
+        assert_eq!(top_spell(&s).controller, PlayerId(0), "Giant Growth waits");
+        assert_eq!(s.game().characteristics(challenger).pt(), (2, 2));
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(challenger).pt(), (5, 5));
+    }
+
+    /// XMage ValiantTest: targeting recorded before a control change counts
+    /// for the new controller, so stealing then targeting does not trigger.
+    #[test]
+    fn the_new_controllers_earlier_targeting_counts() {
+        let mut s = five_color_setup(&[
+            NAME,
+            "Giant Growth",
+            "Act of Treason",
+            "Gray Ogre",
+            "Craw Wurm",
+        ]);
+        let challenger = s.force_permanent_on_battlefield(1, NAME);
+        let top = pin_top(&mut s, &["Craw Wurm", "Gray Ogre"]);
+        cast(&mut s, "Act of Treason");
+        assert!(s.choose_target(Target::Permanent(challenger)));
+        settle(&mut s);
+        assert_eq!(
+            s.game().state.permanents[challenger]
+                .as_ref()
+                .unwrap()
+                .controller,
+            PlayerId(0)
+        );
+        assert!(
+            !exiled(&s, top[0]),
+            "seat 0 targeted a creature seat 1 controlled"
+        );
+        pump(&mut s, challenger);
+        assert!(!exiled(&s, top[0]), "seat 0 already targeted it this turn");
+    }
+
+    /// Ruling: a spell retargeted at the creature is a new targeting.
+    #[test]
+    fn a_retargeted_spell_triggers_valiant() {
+        let (mut s, challenger, top) = setup();
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let growth = cast(&mut s, "Giant Growth");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        cast(&mut s, "Redirect");
+        assert!(s.choose_target(Target::StackSpell(growth)));
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::ChooseTarget,
+            "no new target".into(),
+        );
+        assert!(s.choose_target(Target::Permanent(challenger)));
+        settle(&mut s);
+        assert!(exiled(&s, top[0]));
+    }
+
+    /// Targeting history is visible to the model: by its controller, by an
+    /// opponent (CR 115.1).
+    #[test]
+    fn targeting_history_is_observed_per_seat() {
+        use crate::support::inspect::visible_permanent;
+        use managym::agent::observation::Observation;
+        let (mut s, challenger, _) = setup();
+        let seen = |s: &Scenario| {
+            let view = Observation::for_player(s.game(), PlayerId(0));
+            let p = visible_permanent(s.game(), &view, challenger);
+            (p.targeted_this_turn, p.opponent_targeted_this_turn)
+        };
+        assert_eq!(seen(&s), (false, false));
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast(&mut s, "Giant Growth");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        respond_at(&mut s, 1, "Giant Growth", challenger);
+        assert_eq!(seen(&s), (false, true));
+        settle(&mut s);
+        pump(&mut s, challenger);
+        assert_eq!(seen(&s), (true, true));
+    }
+}

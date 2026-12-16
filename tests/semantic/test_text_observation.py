@@ -2026,6 +2026,8 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "loyalty_activated_this_turn": "activated a loyalty ability this turn",
         "counters_put_this_turn": "counter_put_this_turn",
         "opponent_counters_put_this_turn": "opponent put counters on it this turn",
+        "targeted_this_turn": "targeted by its controller this turn",
+        "opponent_targeted_this_turn": "targeted by an opponent this turn",
         "characteristics": "effective name, P/T, types, keywords, cost, ward and Rules",
         "object_id": "the permanent's exact object alias",
         "owner_id": "owner",

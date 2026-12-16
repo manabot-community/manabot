@@ -256,6 +256,39 @@
     "text_box": "Surveil 2, then draw two cards. You lose 2 life. (To surveil 2, look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)"
   },
   {
+    "key": "blb.emberheart_challenger",
+    "scryfall_id": "5b4b21ed-c24e-4038-83fb-bd7f3c3426cd",
+    "name": "Emberheart Challenger",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Mouse", "Knight"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["haste"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "BecomesTargeted",
+            "subject": "This",
+            "by": "You",
+            "first_this_turn": true
+          },
+          "program": [
+            {"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"},
+            {
+              "effect": "GrantPlay",
+              "what": "Moved",
+              "until": "ThisTurn",
+              "terms": {"play_lands": true}
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Haste\nValiant — Whenever this creature becomes the target of a spell or ability you control for the first time each turn, exile the top card of your library. Until end of turn, you may play that card."
+  },
+  {
     "key": "blb.feed_the_cycle",
     "scryfall_id": "7e017ff8-2936-4a1b-bece-00004cfbad06",
     "name": "Feed the Cycle",

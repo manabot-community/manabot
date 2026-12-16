@@ -5121,7 +5121,8 @@ impl Game {
                     .source_controller(replacement_source)
                     .unwrap_or(PlayerId(0));
                 return amount > 0
-                    && amount < self.bound_value(floor, controller, Some(replacement_source), None);
+                    && amount
+                        < self.bound_value(floor, controller, Some(replacement_source), None);
             }
             DamageTransform::PreventAndRemoveCounters { kind, .. } => kind,
             DamageTransform::RedirectToSource => {

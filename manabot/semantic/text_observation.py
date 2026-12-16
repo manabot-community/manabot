@@ -1526,6 +1526,10 @@ class _Renderer:
                 if kinds:
                     names = ", ".join(kind.replace("_", " ") for kind in kinds)
                     optional += f"; {who} put counters on it this turn: {names}"
+            if permanent.targeted_this_turn:
+                optional += "; targeted by its controller this turn"
+            if permanent.opponent_targeted_this_turn:
+                optional += "; targeted by an opponent this turn"
             if characteristics.printed_loyalty is not None:
                 optional += f"; printed loyalty {characteristics.printed_loyalty}"
             if permanent.loyalty_activated_this_turn:

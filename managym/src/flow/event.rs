@@ -262,6 +262,10 @@ pub enum GameEvent {
         permanent: PermanentId,
         by: Target,
         by_controller: PlayerId,
+        /// Seats (bit `seat`) whose spells or abilities already targeted
+        /// this permanent this turn, before this event. Zero unless a card
+        /// reads it (CR 603.2).
+        prior_targeters: u8,
     },
     /// A spell on the stack became the target of a spell or ability
     /// (CR 115.1).

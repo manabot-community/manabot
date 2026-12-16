@@ -359,6 +359,8 @@ coverage!(PERMANENT, PermanentData {
     counters => Program,
     counters_put_this_turn => Term(TextTerm::CounterPutThisTurn),
     opponent_counters_put_this_turn => Term(TextTerm::CounterPutThisTurn),
+    targeted_this_turn => Term(TextTerm::TargetedThisTurn),
+    opponent_targeted_this_turn => Term(TextTerm::TargetedThisTurn),
     attached_to => Edge(EdgeKind::Attached),
     name => Term(TextTerm::EffectiveName),
     creature_types => Term(TextTerm::EffectiveSubtypes),
@@ -555,6 +557,7 @@ fn every_object_history_bit_maps_to_a_input_fact() {
                 vec![CounterPutThisTurn.word()]
             }
             HistoryReads::ATTACKS => vec![AttackedThisTurn.word()],
+            HistoryReads::TARGETED_THIS_TURN => vec![TargetedThisTurn.word()],
             HistoryReads::ENTRY | HistoryReads::ENTERED_PERMANENTS => {
                 vec![EnteredThisTurn.word()]
             }

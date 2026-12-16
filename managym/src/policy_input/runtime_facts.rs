@@ -14,9 +14,8 @@ use crate::{
     },
     state::{
         ability::{
-            DamageKind,
-            AbilitySet, AbilitySlot, Aggregate, EffectValue, HistoryTurn, ObjectProperty,
-            ObjectSelector, TurnCount,
+            AbilitySet, AbilitySlot, Aggregate, DamageKind, EffectValue, HistoryTurn,
+            ObjectProperty, ObjectSelector, TurnCount,
         },
         card::{CardDefId, CardType},
         game_object::{ObjectId, PermanentId, PlayerId, PublicId, Target},

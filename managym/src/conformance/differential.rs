@@ -67,6 +67,9 @@ struct HistoryFold {
     took_damage: HashSet<PermanentId>,
     attacks: BTreeMap<ObjectId, u32>,
     counters_put: BTreeSet<(ObjectId, PlayerId, CounterKind)>,
+    /// Every permanent targeting; the engine's list is a subset (written only
+    /// when a card reads it).
+    targeted: BTreeSet<(ObjectId, PlayerId)>,
     graveyard: Vec<(ObjectId, GraveyardArrival, Option<ObjectId>)>,
     entered: Vec<(ObjectId, PlayerId)>,
 }
@@ -107,6 +110,7 @@ impl HistoryFold {
                     self.took_damage.clear();
                     self.attacks.clear();
                     self.counters_put.clear();
+                    self.targeted.clear();
                     self.graveyard.clear();
                     self.entered.clear();
                 }
@@ -343,6 +347,14 @@ impl HistoryFold {
                 self.counters_put
                     .insert((permanent_object(game, permanent)?, by, kind));
             }
+            GameEvent::PermanentTargeted {
+                permanent,
+                by_controller,
+                ..
+            } => {
+                self.targeted
+                    .insert((permanent_object(game, permanent)?, by_controller));
+            }
             GameEvent::PermanentSacrificed { controller, .. } => {
                 history[controller.0].permanents_sacrificed += 1
             }
@@ -408,6 +420,13 @@ impl HistoryFold {
             counters_put.as_slice(),
             turn.counters_put_this_turn.as_slice(),
         )?;
+        if let Some(entry) = turn
+            .targeted_this_turn
+            .iter()
+            .find(|entry| !self.targeted.contains(entry))
+        {
+            return Err(format!("turn.targeted_this_turn: unmatched {entry:?}"));
+        }
         self.compare_combat_hits(game, &turn.combat_hit_sources)?;
         let mut events = self.sourced_damage.iter();
         for dealt in &turn.damage_dealt_this_turn {
@@ -708,8 +727,14 @@ mod tests {
         use crate::flow::{history_reads::HistoryReads, turn::RecordedDamageDealt};
         use crate::state::mana::Color;
         let (mut game, baseline) = board();
-        let knight = game.state.permanents[PermanentId(0)].as_ref().unwrap().object;
-        let elves = game.state.permanents[PermanentId(1)].as_ref().unwrap().object;
+        let knight = game.state.permanents[PermanentId(0)]
+            .as_ref()
+            .unwrap()
+            .object;
+        let elves = game.state.permanents[PermanentId(1)]
+            .as_ref()
+            .unwrap()
+            .object;
         let deal = |game: &mut Game, source, player, combat| {
             assert!(game.apply_immediate_event(ProposedEvent::Damage {
                 source: Some(source),
@@ -720,12 +745,21 @@ mod tests {
             }));
         };
         deal(&mut game, knight, 1, false);
-        assert!(game.state.turn.damage_dealt_this_turn.is_empty(), "unread log stays empty");
+        assert!(
+            game.state.turn.damage_dealt_this_turn.is_empty(),
+            "unread log stays empty"
+        );
 
         game.pool_history_reads = HistoryReads::DAMAGE_DEALT_LOG;
         deal(&mut game, knight, 1, false);
         deal(&mut game, elves, 0, true);
-        let log: Vec<_> = game.state.turn.damage_dealt_this_turn.iter().copied().collect();
+        let log: Vec<_> = game
+            .state
+            .turn
+            .damage_dealt_this_turn
+            .iter()
+            .copied()
+            .collect();
         assert_eq!(
             log,
             [
@@ -838,6 +872,10 @@ mod tests {
                     .turn
                     .counters_put_this_turn
                     .push((object, PlayerId(0), CounterKind::Lore));
+            }),
+            ("turn.targeted_this_turn", |g| {
+                let object = g.state.permanents[PermanentId(0)].as_ref().unwrap().object;
+                g.state.turn.targeted_this_turn.push((object, PlayerId(0)));
             }),
             ("turn.entered_this_turn", |g| {
                 let object = g.state.permanents[PermanentId(0)].as_ref().unwrap().object;

@@ -719,7 +719,10 @@ fn ojer_axonil_floors_red_damage_and_temple_of_power_counts_it() {
     s.game_mut()
         .transform_permanent(ojer, TransformCause::Instruction);
     s.set_player_mana_pool(0, "2R");
-    assert!(offers_ability(&mut s, ojer, 1), "4 red noncombat damage dealt");
+    assert!(
+        offers_ability(&mut s, ojer, 1),
+        "4 red noncombat damage dealt"
+    );
 }
 
 /// Below the threshold the Temple offers no transform; the sum over several
@@ -855,7 +858,10 @@ fn temple_of_power_counts_damage_from_a_source_that_died() {
         .is_empty());
     flip_to_temple(&mut s, ojer);
     s.set_player_mana_pool(0, "2R");
-    assert!(offers_ability(&mut s, ojer, 1), "source gone, damage counts");
+    assert!(
+        offers_ability(&mut s, ojer, 1),
+        "source gone, damage counts"
+    );
 }
 
 /// Several sources add up (ruling `d5e0be0d498a`): two Shocks dealing 2 to
@@ -904,7 +910,9 @@ fn ojer_axonil_copy_stays_in_the_graveyard() {
     ojer_strike(&mut s, "Lightning Bolt", Target::Permanent(copy));
     settle(&mut s);
     assert!(s.battlefield_permanents_named(0, name).is_empty());
-    assert!(s.battlefield_permanents_named(0, "Temple of Power").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Temple of Power")
+        .is_empty());
 }
 
 /// CR 616.1: the affected player orders Ojer's floor against Torbran's +2;
