@@ -28,6 +28,8 @@ import type {
   StepBoardPatch,
   Observation,
   OpponentConfig,
+  PitfightChoice,
+  PitfightResult,
   StopsConfig,
   StopSide,
 } from './types';
@@ -59,12 +61,16 @@ export function buildOpponentConfig(choice: PlayerChoice): OpponentConfig {
       opponent_sha256: choice.slice('policy:'.length),
     };
   }
-  if (choice === 'random' || choice === 'passive') {
+  if (choice === 'random' || choice === 'passive' || choice === 'heuristic') {
     return { villain_type: choice };
   }
   const sims = Number(choice.split('-')[1]);
   return { villain_type: 'search', villain_sims: sims };
 }
+
+/** The opponents a Pitfight battle offers; the built-in Heuristic plays only Fights. */
+export const PITFIGHT_OPPONENTS = ['heuristic', 'random', 'passive'] as const;
+export type PitfightOpponent = typeof PITFIGHT_OPPONENTS[number];
 
 /** A repeat-deal seed is a decimal unsigned 64-bit integer, kept as text so it never rounds. */
 export function seedError(value: string): string | null {
@@ -78,6 +84,8 @@ export interface GameReply {
   opponent?: GameOpponent | null;
   opponent_label?: string | null;
   setup?: Record<string, unknown>;
+  /** A Pitfight battle's engine result; null until it is over. */
+  pitfight_result?: PitfightResult | null;
 }
 
 /** Both players' imported lists, as setup sends them. */
@@ -98,6 +106,9 @@ export class GameStore {
   dealMode = $state<'fresh' | 'repeat'>('fresh');
   seed = $state('0');
   seedError = $derived(this.dealMode === 'repeat' ? seedError(this.seed) : null);
+  /** The Fight setup starts, or null for an ordinary game. Its opponent is its own: ordinary choices stay as they were. */
+  pitfight = $state<PitfightChoice | null>(null);
+  pitfightOpponent = $state<PitfightOpponent>('heuristic');
 
   applySetupDraft(draft: Record<string, unknown>): void {
     const payment = draft.mana_payment === undefined ? 'manual' : draft.mana_payment;
@@ -110,6 +121,17 @@ export class GameStore {
     this.turnOrder = draft.human_seat === 1 ? 'draw' : 'play';
     this.dealMode = draft.seed == null ? 'fresh' : 'repeat';
     this.seed = String(draft.seed ?? '0');
+    const stops = sanitizeStops({...((draft.stops ?? {}) as Record<string, unknown>), stop_on_stack:draft.stop_on_stack, auto_pass:draft.auto_pass});
+    if (stops) this.stops = stops;
+    const fight = draft.pitfight as PitfightChoice | null | undefined;
+    if (fight) {
+      // A Fight owns its cards and its opponent: the ordinary choices stay as they were.
+      this.pitfight = { scenario: fight.scenario, build: fight.build, hand: fight.hand ?? null, basics: fight.basics ?? null };
+      const opponent = draft.villain_type as PitfightOpponent;
+      this.pitfightOpponent = PITFIGHT_OPPONENTS.includes(opponent) ? opponent : 'heuristic';
+      return;
+    }
+    this.pitfight = null;
     // A draft carries both imported lists or none to select: a side dealt
     // from a pool is its pool, and a closed opponent's list is not sent until
     // the game is over (the opponent deck chosen here then stays as it is).
@@ -123,8 +145,6 @@ export class GameStore {
     this.decklists = draft.decklists === 'closed' ? 'closed' : 'open';
     this.openHands = draft.open_hands === true;
     this.searchConfig = parseSearchConfig(draft.mirror ?? null);
-    const stops = sanitizeStops({...((draft.stops ?? {}) as Record<string, unknown>), stop_on_stack:draft.stop_on_stack, auto_pass:draft.auto_pass});
-    if (stops) this.stops = stops;
     if (draft.villain_type === 'policy' && typeof draft.opponent_sha256 === 'string') this.opponentChoice = policyChoice(draft.opponent_sha256);
     else if (draft.villain_type === 'search') this.opponentChoice = `search-${draft.villain_sims ?? 64}` as PlayerChoice;
     else if (draft.villain_type === 'random' || draft.villain_type === 'passive') this.opponentChoice = draft.villain_type;
@@ -134,6 +154,8 @@ export class GameStore {
   gameId = $state<string | null>(null);
   opponent = $state.raw<GameOpponent | null>(null);
   opponentLabel = $state<string | null>(null);
+  /** The engine's result of the Pitfight battle on the board, once it is over. */
+  pitfightResult = $state.raw<PitfightResult | null>(null);
   /** The setup the game on the board was started with: what Rematch, Swap play/draw and Play again send back. */
   setup = $state.raw<Record<string, unknown> | null>(null);
   // Frames and projections are the authority's immutable values, replaced
@@ -225,6 +247,7 @@ export class GameStore {
     this.opponent = reply.opponent ?? null;
     this.opponentLabel = reply.opponent_label ?? null;
     this.setup = reply.setup ?? null;
+    if ('pitfight_result' in reply) this.pitfightResult = reply.pitfight_result ?? null;
     this.resumeRefused = null;
   }
 
@@ -302,19 +325,34 @@ export class GameStore {
   }
 
   setupConfig(): Record<string, unknown> {
-    const resolvedImport = this.resolveDeckImport();
-    return {
-      ...this.opponentConfig(),
+    const settings = {
       human_seat: this.turnOrder === 'draw' ? 1 : this.humanSeat,
       mana_payment: this.manaPayment,
       mana_floats: this.manaFloats,
       seed: this.dealMode === 'repeat' ? this.seed : null,
-      ...(resolvedImport ? { deck_import: resolvedImport } : {}),
-      hero_deck: this.decks.hero,
-      villain_deck: this.decks.villain,
       stops: { my: [...this.stops.my], opponent: [...this.stops.opponent] },
       stop_on_stack: this.stops.stop_on_stack,
       auto_pass: this.stops.auto_pass,
+    };
+    if (this.pitfight) {
+      const { scenario, build, hand, basics } = this.pitfight;
+      return {
+        ...settings,
+        villain_type: this.pitfightOpponent,
+        pitfight: {
+          scenario, build,
+          ...(hand && { hand: [...hand] }),
+          ...(basics && { basics: [...basics] }),
+        },
+      };
+    }
+    const resolvedImport = this.resolveDeckImport();
+    return {
+      ...settings,
+      ...this.opponentConfig(),
+      ...(resolvedImport ? { deck_import: resolvedImport } : {}),
+      hero_deck: this.decks.hero,
+      villain_deck: this.decks.villain,
       decklists: this.decklists,
       open_hands: this.openHands,
       mirror: this.searchConfig,
@@ -546,6 +584,7 @@ export class GameStore {
     this.opponent = null;
     this.opponentLabel = null;
     this.setup = null;
+    this.pitfightResult = null;
     this.stopped = false;
     this.errorMessage = null;
     this.newGamePending = false;
@@ -610,6 +649,7 @@ export class GameStore {
   private resetMatchState(): void {
     this.liveAnalysis = LIVE_ANALYSIS_OFF;
     this.openHand = null;
+    this.pitfightResult = null;
     this.searchRetry = null;
     this.work = null;
     this.submissionAccepted = false;

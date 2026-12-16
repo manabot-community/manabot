@@ -66,9 +66,18 @@ pending choice with the same legal offers and permitted information.
 - **`recording.py`**: sole replay, review and watch position reader
   (`/api/traces/{id}/recording` and `/api/traces/{id}/positions/{key}` with
   keys `choice:{i}`, `after:{i}` and `latest`, where `i` is the stored event
-  index). `record_of(attempt)`
-  builds the engine's `GameRecord` from a played game's stored seed, setups
-  and actions, so a played game is re-executed like any other record.
+  index). `walk_attempt(attempt)` builds the engine record and opens the
+  replay from the stored seed, setups and actions. Pitfight also needs the
+  original starting battlefield and format from the stored builds.
+- **`pitfight.py`**: Pitfight presets, single-seat draft validation
+  (`GET /api/pitfight/catalog`, `POST /api/pitfight/validate`), typed
+  `PitfightConfig` (builds keyed by `hero`/`villain` role, with
+  `pitfight.villain` stripped from every browser-bound projection), and the
+  private `GameSetup` subclass carrying the native format handle.
+  Pitfight battles refuse `set_open_hands`, mid-game `swap_sides`,
+  `show_analysis`, `/api/traces/{id}/analyses`, `played_from`, and Replay
+  `reveal=true`; hitting the autoplay streak limit (`MAX_AUTOPLAY_STEPS = 1024`)
+  ends any game as `end_reason = "decision_limit"` (`Stopped — no result`).
 - **`analysis.py`**: a policy's reading of a played game's deliberate human
   decisions across whichever seats the person piloted (`analyse_game`), saved
   per decision in the `analyses` and `analysed_decisions` tables beside the
@@ -79,7 +88,10 @@ pending choice with the same legal offers and permitted information.
 - **`card_faces.py` / `card_art.py`**: catalog definition matching, printed
   card faces (`/api/card-faces`), and Scryfall art and credits cached on first
   view (`/api/card-art/`)
-- **`villain.py`**: opponent policies for the hero to face
+- **`villain.py`**: opponent policies for the hero to face, including built-in
+  `HeuristicPolicy` (`villain_type="heuristic"`, Pitfight-only, wrapping native
+  `managym.Heuristic` so the standalone `managym[academy]` wheel plays Pitfight
+  without `manabot` or Torch)
 - **`opponent.py`**: the server-scoped registered policy catalog
   (`GET /api/opponents`), chosen by exact Policy ID and verified before play
 
@@ -486,7 +498,7 @@ as a read asks, so opening a long game costs nothing up front and each step
 forward adds one or two projections. [Guide](../../docs/academy.md#inspect-a-replay)
 
 Each event stores its pre-decision `Env.state_digest()` in `digest`. Each
-save stores the current digest in `final_digest`. Through `record_of`, the
+save stores the current digest in `final_digest`. Through `walk_attempt`, the
 walker verifies these digests and the recorded result. Review checks the
 action descriptions and, within the same catalog, the saved boards. Across
 catalogs the boards can contain different numeric IDs for the same card.

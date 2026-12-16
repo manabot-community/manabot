@@ -2,7 +2,7 @@ import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import { KAHEERA, takeCompanion } from '../../../tests/companion';
 import type { CompanionItem } from './view';
-import type { PlayerState } from '$lib/types';
+import type { CardState, PlayerState } from '$lib/types';
 import Plate from './Plate.svelte';
 
 it('reads each active player effect visibly and in the target name', () => {
@@ -209,5 +209,35 @@ describe('a declared companion', () => {
     expect(body).toContain(`Declared companion: ${KAHEERA}`);
     expect(body).toContain(`aria-label="You, 20 life, Declared companion: ${KAHEERA}"`);
     expect(body).not.toContain('data-testid="board-card"');
+  });
+});
+
+describe('the command zone', () => {
+  const upgrade = { id: 18, registry_key: 2191, name: 'Immediate Action (Great Sable Stag)', zone: 'COMMAND', owner_id: 0, face_down: true } as unknown as CardState;
+  const base: PlayerState = {
+    id: 1, player_index: 1, is_active: false, is_agent: false, life: 10,
+    hand: [], library_count: 0, zone_counts: { COMMAND: 1 }, graveyard: [], exile: [], stack: [], battlefield: [],
+  };
+  const props = (player: PlayerState, side: 'you' | 'opponent') => ({
+    player, name: side === 'you' ? 'You' : 'Heuristic', caption: null, offers: [], live: true, side,
+    onactivate: () => {}, onzone: () => {},
+  });
+
+  it('draws an opponent’s face-down card as a back, counted and never named', () => {
+    const { body } = render(Plate, { props: props(base, 'opponent') });
+    expect(body).toMatch(/<span[^>]*>Command<\/span>.*<\/span><b[^>]*>1<\/b>/);
+    expect(body).toContain('aria-label="1 face-down card in the command zone"');
+    expect(body.match(/class="command-back/g)).toHaveLength(1);
+  });
+
+  it('lists your own face-down card and says only you see it', () => {
+    const { body } = render(Plate, { props: props({ ...base, player_index: 0, command: [upgrade] }, 'you') });
+    expect(body).toContain('aria-label="Command: 1. Show cards"');
+    expect(body).not.toContain('plate-face-down');
+    expect(body).toContain('1 face down — only you see it');
+  });
+
+  it('shows no command row when the zone is empty', () => {
+    expect(render(Plate, { props: props({ ...base, zone_counts: {} }, 'opponent') }).body).not.toContain('Command');
   });
 });

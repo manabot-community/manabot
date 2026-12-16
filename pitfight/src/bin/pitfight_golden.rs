@@ -1,20 +1,18 @@
 //! Stream the native sample, one JSON record per revision, for browser comparison.
-#[path = "../../../managym/examples/pitfight/sample.rs"]
-mod sample;
 
 use managym::{
     agent::{heuristic::Heuristic, GameSnapshot},
     decision::Command,
-    pitfight::{submitted_slots, FightResult, Outcome},
+    pitfight::{preset, submitted_slots, FightResult, Outcome},
     Env,
 };
 use serde_json::{json, Value};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let carry = std::env::args().nth(1).ok_or("missing scenario")? == "carryover";
+    let scenario = std::env::args().nth(1).ok_or("missing scenario")?;
     let seed = std::env::args().nth(2).ok_or("missing seed")?.parse()?;
     let mut env = Env::new(seed, true, false);
-    env.reset(sample::fight(carry).setup()?)?;
+    env.reset(preset(&scenario).ok_or("unknown preset")?.setup()?)?;
     let mut bots = [Heuristic::default(), Heuristic::default()];
     for step in 0..=512 {
         let mut views = Vec::new();
