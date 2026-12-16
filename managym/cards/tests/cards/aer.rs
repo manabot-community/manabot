@@ -1168,3 +1168,29 @@ fn scrap_trawler_trigger_is_removed_when_the_artifact_has_mana_value_zero() {
         stack_text(&s)
     );
 }
+
+/// WotC ruling 2017-02-09: each artifact (and Scrap Trawler itself) that goes to
+/// a graveyard triggers it separately, each bounded by its own mana value.
+#[test]
+fn scrap_trawler_triggers_once_per_artifact_that_goes_to_a_graveyard() {
+    use crate::support::{
+        game::{move_card, plant_in_graveyard},
+        inspect::{card_of, offered_targets},
+    };
+    let mut s = five_color_setup(&["Scrap Trawler", "Sol Ring", "Mox Opal", "Myr Retriever"]);
+    let trawler = s.force_permanent_on_battlefield(0, "Scrap Trawler");
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    plant_in_graveyard(&mut s, 0, "Myr Retriever");
+    let (trawler, ring) = (card_of(&s, trawler), card_of(&s, ring));
+    s.game_mut().scenario_refresh_priority().unwrap();
+    move_card(&mut s, ring, ZoneType::Graveyard);
+    move_card(&mut s, trawler, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    use managym::agent::action::ActionSpaceKind::ChooseTarget;
+    // Sol Ring (mana value 1) offers nothing lesser than 1 but Scrap Trawler's own
+    // trigger (mana value 3) still finds Myr Retriever: two triggers, one target.
+    crate::support::play::pass_until(&mut s, ChooseTarget);
+    let offered = offered_targets(&s);
+    assert!(!offered.is_empty());
+    assert!(s.choose_target(offered[0]));
+}
