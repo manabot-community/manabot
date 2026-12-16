@@ -679,8 +679,7 @@
                   "select": "Matching",
                   "of": "CardsThisWay",
                   "predicate": {"none_of": [{"card_type": "Land"}]}
-                },
-                "in_zone": "Graveyard"
+                }
               }
             }
           ]

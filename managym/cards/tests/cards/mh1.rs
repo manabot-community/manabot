@@ -1922,6 +1922,26 @@ mod seasoned_pyromancer {
         s.assert_zone_size(0, ZoneType::Hand, 2);
     }
 
+    /// CR 701.8c: the Elementals count cards discarded this way, so cards
+    /// Rest in Peace exiles instead still count.
+    #[test]
+    fn counts_discards_exiled_by_rest_in_peace() {
+        let mut s = five_color_setup(&["Seasoned Pyromancer", "Gray Ogre", "Rest in Peace"]);
+        clear_hand(&mut s, 0);
+        s.force_permanent_on_battlefield(0, "Rest in Peace");
+        force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let pyromancer = force_new_card_in_hand(&mut s, 0, "Seasoned Pyromancer");
+        s.set_player_mana_pool(0, "1RR");
+        cast_card(&mut s, pyromancer);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Elemental Token").len(),
+            2
+        );
+        s.assert_zone_size(0, ZoneType::Graveyard, 0);
+    }
+
     /// Ruling ef6da10835fe: with fewer than two cards in hand, discard the
     /// hand and still draw two (CR 701.9).
     #[test]
