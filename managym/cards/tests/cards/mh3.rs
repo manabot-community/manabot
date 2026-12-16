@@ -1840,6 +1840,60 @@ fn crabomination_enters_exiles_three_cards_from_the_target_opponent() {
     assert_eq!(zone_of(&s, forest), Some(ZoneType::Exile));
 }
 
+/// Crabomination ruling: a spell cast without paying its mana cost cannot use
+/// an alternative cost, so an exiled Overlord is never offered impending and
+/// enters as a creature with no time counters.
+#[test]
+fn crabomination_free_cast_offers_no_alternative_cost() {
+    use crate::support::{
+        inspect::{counters_of, permanent_of},
+        play::select_card,
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Crabomination", "Overlord of the Balemurk"]);
+    let overlord = force_new_card_in_hand(&mut s, 1, "Overlord of the Balemurk");
+    let crab = force_new_card_in_hand(&mut s, 0, "Crabomination");
+    cast_card(&mut s, crab);
+    crate::support::play::pay_rest(&mut s);
+    for _ in 0..12 {
+        if s.choose_target(Target::Player(PlayerId(1))) {
+            break;
+        }
+        s.pass_priority();
+    }
+    for _ in 0..6 {
+        if s.action_space().kind == managym::agent::action::ActionSpaceKind::LookAndSelect {
+            break;
+        }
+        s.pass_priority();
+    }
+    select_card(&mut s, overlord);
+    assert_ne!(
+        s.action_space().kind,
+        managym::agent::action::ActionSpaceKind::PayOrNot,
+        "no impending offer"
+    );
+    settle(&mut s);
+    let permanent = permanent_of(&s, overlord).expect("overlord entered");
+    assert_eq!(counters_of(&s, permanent, CounterKind::Time), 0);
+    assert!(s.game().characteristics(permanent).is_creature());
+}
+
+/// Crabomination ruling: an artifact's mana value counts {X} as 0, so
+/// sacrificing Engineered Explosives gives emerge no reduction.
+#[test]
+fn crabomination_emerge_counts_x_as_zero_for_the_sacrificed_artifact() {
+    let mut s = five_color_unfunded_setup(&["Crabomination", "Engineered Explosives", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Engineered Explosives");
+    let card = force_new_card_in_hand(&mut s, 0, "Crabomination");
+    assert!(!crate::support::play::castable_with_pool(
+        &mut s, "3BB", card
+    ));
+    assert!(crate::support::play::castable_with_pool(
+        &mut s, "4BB", card
+    ));
+}
+
 /// Galvanic Discharge (CR 107.14, 122.1): you get {E}{E}{E}, then may pay
 /// any amount of {E}; it deals that much damage. One offer per payable
 /// amount, counting energy the player already had.
