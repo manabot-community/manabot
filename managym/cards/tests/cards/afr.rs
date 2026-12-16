@@ -992,6 +992,40 @@ mod nadaar {
         assert_eq!(s.game().state.zones.size(ZoneType::Exile, PlayerId(0)), 2);
     }
 
+    /// CR 309.4: Runestone Caverns' exiled cards stay playable on a later
+    /// turn, not only the turn the room was entered.
+    #[test]
+    fn runestone_caverns_exiled_land_is_playable_on_a_later_turn() {
+        use crate::support::game::pin_top;
+        use managym::agent::action::Action;
+        use managym::flow::turn::StepKind;
+        let mut s = five_color_setup(&["Nadaar, Selfless Paladin"]);
+        s.game_mut().scenario_set_dungeon(
+            PlayerId(0),
+            PlayerDungeon {
+                current: Some((DungeonId::DungeonOfTheMadMage, 4)),
+                completed: 0,
+            },
+        );
+        pin_top(&mut s, &["Forest", "Forest"]);
+        enter_and_settle(&mut s, "Nadaar, Selfless Paladin");
+        let exiled: Vec<_> = s
+            .game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Exile, PlayerId(0))
+            .to_vec();
+        assert_eq!(exiled.len(), 2);
+        s.advance_to_active_step(1, StepKind::Draw);
+        s.advance_to_active_step(0, StepKind::Main);
+        let offered = s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PlayLand { object, .. } if exiled.contains(object)));
+        assert!(offered, "exiled Forest is still playable on the next turn");
+    }
+
     /// CR 309.4: Oubliette makes only its controller discard a card and
     /// sacrifice a creature, an artifact and a land; the opponent is untouched.
     #[test]
