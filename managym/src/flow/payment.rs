@@ -618,6 +618,9 @@ pub(crate) struct CostPermissionContext {
     pub help: Help,
     pub waterbend: u8,
     pub reserved_tap: Option<PermanentId>,
+    /// A permanent the operation sacrifices at CR 601.2h: it can still tap for
+    /// mana at CR 601.2g, but no mana ability may sacrifice it.
+    pub reserved_departure: Option<PermanentId>,
     /// Whether mana abilities may still pay the cost (CR 601.2g-h).
     pub stage: CostStage,
 }
@@ -628,6 +631,7 @@ impl CostPermissionContext {
             help,
             waterbend: help.waterbend,
             reserved_tap: None,
+            reserved_departure: None,
             stage: CostStage::ManaAbilities,
         }
     }
@@ -637,12 +641,18 @@ impl CostPermissionContext {
             help,
             waterbend: help.waterbend_left(cost, receipt),
             reserved_tap: None,
+            reserved_departure: None,
             stage: CostStage::ManaAbilities,
         }
     }
 
     pub fn with_reserved_tap(mut self, reserved_tap: Option<PermanentId>) -> Self {
         self.reserved_tap = reserved_tap;
+        self
+    }
+
+    pub fn with_reserved_departure(mut self, permanent: Option<PermanentId>) -> Self {
+        self.reserved_departure = permanent;
         self
     }
 

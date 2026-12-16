@@ -248,8 +248,12 @@ impl Game {
                 }),
                 ..PaymentQuery::new(pool, &obligations)
             };
-            model.payable(match permissions.reserved_tap {
+            let query = match permissions.reserved_tap {
                 Some(permanent) => query.reserving_tap(permanent),
+                None => query,
+            };
+            model.payable(match permissions.reserved_departure {
+                Some(permanent) => query.reserving_departure(permanent),
                 None => query,
             })
         };
@@ -483,6 +487,9 @@ impl Game {
             self.payment_model_with_help(player, None, help, None, tapped_return, false);
         if let Some(permanent) = permissions.reserved_tap {
             model.reserve(SourceReservation::tap(permanent));
+        }
+        if let Some(permanent) = permissions.reserved_departure {
+            model.reserve(SourceReservation::owed(permanent, false, true));
         }
         // Help taps occur after the mana-ability window (CR 601.2h).
         self.close_mana_abilities(&mut model, player, payment);

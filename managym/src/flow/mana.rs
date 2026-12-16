@@ -2017,6 +2017,11 @@ impl<'a> PaymentQuery<'a> {
         self.reservations[0] = Some(SourceReservation::tap(permanent));
         self
     }
+
+    fn reserving_departure(mut self, permanent: PermanentId) -> Self {
+        self.reservations[1] = Some(SourceReservation::owed(permanent, false, true));
+        self
+    }
 }
 
 /// A question the direct answer covers: `cost` paid with mana, then `split`,

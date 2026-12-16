@@ -2243,10 +2243,15 @@ impl Game {
             _ => None,
         });
         // CR 702.180b: the creature tapped to harmonize can't also make mana.
-        let harmonizer = cast
+        let announced = cast
             .harmonize
             .creature()
             .and_then(|creature| self.state.permanent_of(creature));
+        // CR 702.119a: the permanent chosen to emerge is sacrificed at CR
+        // 601.2h, after mana abilities (CR 601.2g) may have tapped it.
+        let emerging = self.cast_emerge_from(object, cast).is_some();
+        let harmonizer = announced.filter(|_| !emerging);
+        let emerged = announced.filter(|_| emerging);
         // A creature tapped to conspire can't also tap for the mana.
         let taps = extra.iter().find_map(|component| match component {
             CostComponent::Tap(cost, Toward::Conspire) => Some((
@@ -2268,7 +2273,9 @@ impl Game {
                 player,
                 &pool,
                 &cost,
-                CostPermissionContext::from_help(help).with_reserved_tap(harmonizer),
+                CostPermissionContext::from_help(help)
+                    .with_reserved_tap(harmonizer)
+                    .with_reserved_departure(emerged),
                 life.into(),
                 sacrifice,
                 graveyard.clone().and_then(|mut cost| {

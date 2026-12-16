@@ -1783,6 +1783,19 @@ fn crabomination_without_an_artifact_has_no_emerge_prompt() {
         .any(|a| matches!(a, Action::PayCost { .. } | Action::Decline { .. })));
 }
 
+/// CR 601.2g-h, 702.119a: an artifact that taps for mana while the spell is
+/// paid can still be sacrificed to emerge. Sol Ring (mana value 1) leaves
+/// {4}{B}{B}, and {B}{B} plus its {C}{C} is only four mana.
+#[test]
+fn crabomination_emerge_sacrifices_an_artifact_that_tapped_for_mana() {
+    use crate::support::play::castable_with_pool;
+    let mut s = five_color_unfunded_setup(&["Crabomination", "Sol Ring", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    let card = force_new_card_in_hand(&mut s, 0, "Crabomination");
+    assert!(!castable_with_pool(&mut s, "BB", card));
+    assert!(castable_with_pool(&mut s, "2BB", card));
+}
+
 /// Crabomination's enters trigger exiles the top card of the target
 /// opponent's library, a random card of their graveyard and a random card of
 /// their hand.
