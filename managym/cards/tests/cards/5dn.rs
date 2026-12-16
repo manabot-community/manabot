@@ -225,6 +225,15 @@ fn krark_clan_ironworks_sacrifices_in_a_chosen_order_during_one_payment() {
     assert_eq!(s.game().state.players[0].mana_pool.total(), 6);
     assert_eq!(s.game().state.stack_objects.len(), 1, "Sphere waits below");
     let [retriever_obj, opal_obj, trawler_obj] = objects;
+    let gy = |o| Target::GraveyardCard(now(&s, o));
+    let mut expected = vec![
+        // Myr Retriever: another artifact card, the later-departing Trawler included.
+        vec![gy(trawler_obj), gy(opal_obj)],
+        // Scrap Trawler from Trawler (MV 3): strictly lesser, Retriever (2) and Opal (0).
+        vec![gy(retriever_obj), gy(opal_obj)],
+        // Scrap Trawler from Retriever (MV 2): only Opal; never Retriever or Trawler.
+        vec![gy(opal_obj)],
+    ];
     let mut prompts: Vec<Vec<Target>> = Vec::new();
     for _ in 0..40 {
         match s.action_space().kind {
@@ -239,15 +248,6 @@ fn krark_clan_ironworks_sacrifices_in_a_chosen_order_during_one_payment() {
             _ => s.pass_priority(),
         }
     }
-    let gy = |o| Target::GraveyardCard(now(&s, o));
-    let mut expected = vec![
-        // Myr Retriever: another artifact card, the later-departing Trawler included.
-        vec![gy(trawler_obj), gy(opal_obj)],
-        // Scrap Trawler from Trawler (MV 3): strictly lesser, Retriever (2) and Opal (0).
-        vec![gy(retriever_obj), gy(opal_obj)],
-        // Scrap Trawler from Retriever (MV 2): only Opal; never Retriever or Trawler.
-        vec![gy(opal_obj)],
-    ];
     for v in prompts.iter_mut().chain(expected.iter_mut()) {
         v.sort_by_key(|t| format!("{t:?}"));
     }
