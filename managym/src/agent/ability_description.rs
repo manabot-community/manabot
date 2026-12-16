@@ -1162,6 +1162,15 @@ fn attack_with_defender(
     match (attacked, attacked_kind) {
         (Actor::AnyPlayer, AttackedKind::Any) => attack,
         (who, AttackedKind::Player) => format!("{attack} {}", actor_noun(who)),
+        (Actor::You, AttackedKind::PlayerOrPlaneswalker) => {
+            format!("{attack} you or a planeswalker you control")
+        }
+        (Actor::Opponent, AttackedKind::PlayerOrPlaneswalker) => {
+            format!("{attack} an opponent or a planeswalker they control")
+        }
+        (Actor::AnyPlayer, AttackedKind::PlayerOrPlaneswalker) => {
+            format!("{attack} a player or a planeswalker")
+        }
         (Actor::You, AttackedKind::Any) => {
             format!("{attack} you or a planeswalker you control")
         }
@@ -2730,6 +2739,7 @@ fn describe_selector(
             predicate,
             in_zone,
             owned_by,
+            ..
         } => format!(
             "{}{}{} among {}{}",
             if collection { "" } else { "all " },

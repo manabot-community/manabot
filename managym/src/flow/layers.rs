@@ -1131,6 +1131,7 @@ impl ReadSet {
                 predicate,
                 in_zone,
                 owned_by: _,
+                controlled_by: _,
             } => {
                 let changes_on_delve =
                     self.selector(of) | in_zone.is_some_and(|zone| self.zone(zone));
@@ -3161,6 +3162,10 @@ impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
                 &|owner| {
                     game.object_owner(object)
                         .is_some_and(|object_owner| owner.includes(self.controller, object_owner))
+                },
+                &|controller| {
+                    game.source_controller(object)
+                        .is_some_and(|actual| controller.includes(self.controller, actual))
                 },
             ) {
                 visit(object, id);

@@ -1584,6 +1584,8 @@ impl DayNight {
 #[author(default)]
 pub enum AttackedKind {
     Player,
+    /// A player or a planeswalker (CR 506.3a), not a battle.
+    PlayerOrPlaneswalker,
     #[default]
     Any,
 }
@@ -4017,6 +4019,11 @@ pub enum ObjectSelector {
         /// way", CR 108.3), read where `you` is the resolving player.
         #[serde(skip_serializing_if = "Actor::is_any")]
         owned_by: Actor,
+        /// Only permanents this player now controls (CR 108.4), read where
+        /// `you` is the resolving player: a delayed return that checks the
+        /// moved permanent is still under your control.
+        #[serde(default, skip_serializing_if = "Actor::is_any")]
+        controlled_by: Actor,
     },
     /// Cards the resolving player owns in a zone. Hidden selection retains
     /// the zone provenance across sampled worlds.
@@ -4164,6 +4171,7 @@ impl ObjectSelector {
             predicate: Box::new(predicate),
             in_zone: None,
             owned_by: Actor::AnyPlayer,
+            controlled_by: Actor::AnyPlayer,
         }
     }
 

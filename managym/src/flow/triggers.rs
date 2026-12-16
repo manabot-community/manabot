@@ -2227,6 +2227,13 @@ impl Game {
                         && match (*attacked_kind, target) {
                             (AttackedKind::Any, _) => true,
                             (AttackedKind::Player, AttackTarget::Player(_)) => true,
+                            (AttackedKind::PlayerOrPlaneswalker, AttackTarget::Player(_)) => true,
+                            (
+                                AttackedKind::PlayerOrPlaneswalker,
+                                AttackTarget::Permanent(object),
+                            ) => self
+                                .lookup_current_permanent(object)
+                                .is_ok_and(|id| self.characteristics(id).types.is_planeswalker()),
                             _ => false,
                         }
                         && nth.is_none_or(ordinal_matches)

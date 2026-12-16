@@ -2890,6 +2890,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Nine-Lives Familiar",
             "Old Hob, Alleycat Blues",
             "Otherworldly Journey",
+            "Phelia, Exuberant Shepherd",
             "Push the Limit",
             "Random Encounter",
             "Reigning Victor",

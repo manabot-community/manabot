@@ -728,6 +728,74 @@
     "text_box": "First strike, lifelink\nAscend (If you control ten or more permanents, you get the city's blessing for the rest of the game.)\nAt the beginning of your end step, if you gained life this turn, create a 1/1 white Cat creature token. Then if you have the city's blessing, for each token you control that entered this turn, create a token that's a copy of it."
   },
   {
+    "key": "mh3.phelia_exuberant_shepherd",
+    "scryfall_id": "55707746-da6e-46e5-a5ca-7ac843fdc38e",
+    "name": "Phelia, Exuberant Shepherd",
+    "mana_cost": "{1}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Dog"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+                "max": 1,
+                "another": true
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile"},
+                {
+                  "effect": "CreateDelayedTrigger",
+                  "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+                  "frequency": "Once",
+                  "expiry": "Never",
+                  "remember": "Moved",
+                  "program": [
+                    {"effect": "Move", "what": "Remembered", "to": "Battlefield", "under": "Owner"},
+                    {
+                      "effect": "If",
+                      "condition": {
+                        "if": "Compare",
+                        "left": {
+                          "value": "Objects",
+                          "of": {
+                            "select": "Matching",
+                            "of": "Moved",
+                            "in_zone": "Battlefield",
+                            "controlled_by": "You"
+                          }
+                        },
+                        "op": "Gt",
+                        "right": 0
+                      },
+                      "then": [
+                        {
+                          "effect": "PutCounters",
+                          "on": "This",
+                          "kind": "plus_one_plus_one",
+                          "amount": 1
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flash\nWhenever Phelia attacks, exile up to one other target nonland permanent. At the beginning of the next end step, return that card to the battlefield under its owner's control. If it entered under your control, put a +1/+1 counter on Phelia."
+  },
+  {
     "key": "mh3.phlage_titan_of_fires_fury",
     "scryfall_id": "e419cd0b-2449-4cc5-9ead-b9e45e271700",
     "name": "Phlage, Titan of Fire's Fury",

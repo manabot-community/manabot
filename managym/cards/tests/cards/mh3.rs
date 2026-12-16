@@ -2881,3 +2881,42 @@ fn ocelot_pride_token_copies_trigger_their_enters_abilities() {
         2
     );
 }
+
+const PHELIA: &str = "Phelia, Exuberant Shepherd";
+
+/// Attacks: exile another target nonland permanent; it returns at the next end
+/// step under its owner's control, and Phelia grows only when that is you.
+fn phelia_flickers(victim_side: usize) -> (Scenario, PermanentId, ObjectId) {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{attack_with, settle},
+    };
+    let mut s = five_color_setup(&[PHELIA, "Gray Ogre"]);
+    let phelia = s.force_permanent_on_battlefield(0, PHELIA);
+    clear_summoning_sickness(&mut s, phelia);
+    let victim = s.force_permanent_on_battlefield(victim_side, "Gray Ogre");
+    let card = card_of(&s, victim);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, phelia);
+    assert!(s.choose_target(Target::Permanent(victim)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    (s, phelia, card)
+}
+
+#[test]
+fn phelia_returns_your_permanent_and_grows() {
+    let (s, phelia, card) = phelia_flickers(0);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+    assert_eq!(s.game().characteristics(phelia).pt(), (3, 3));
+}
+
+#[test]
+fn phelia_returns_an_opponents_permanent_without_growing() {
+    let (s, phelia, card) = phelia_flickers(1);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+    assert_eq!(s.game().characteristics(phelia).pt(), (2, 2));
+}

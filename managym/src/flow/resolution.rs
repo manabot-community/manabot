@@ -392,6 +392,7 @@ impl<'a> GameValueEnv<'a> {
                 )
             },
             &|owner| owner.is_any(),
+            &|controller| controller.is_any(),
         )
     }
 
@@ -400,6 +401,11 @@ impl<'a> GameValueEnv<'a> {
             of,
             &|predicate| self.matches(object, predicate),
             &|owner| self.owned_by(object, owner),
+            &|controller| {
+                self.game
+                    .source_controller(object)
+                    .is_some_and(|actual| controller.includes(self.controller, actual))
+            },
         )
     }
 
@@ -441,6 +447,7 @@ impl<'a> GameValueEnv<'a> {
                 of,
                 &|predicate| self.game.lki_matches_predicate(lki, predicate, self.asker),
                 &|owner| owner.includes(self.controller, lki.owner),
+                &|controller| controller.includes(self.controller, lki.controller),
             ) {
                 visit(lki.object, Some(lki));
             }
@@ -5072,7 +5079,7 @@ impl Game {
                     .as_deref()
                     .map(|value| self.effect_value(value, frame));
                 let players: Vec<_> = self.selected_players(player, frame).collect();
-                let (mut found, mut exiled) = (None, Vec::new());
+                let (mut found, mut exiled, mut passed) = (Vec::new(), Vec::new(), Vec::new());
                 for player in players {
                     let mut total = 0;
                     let (cards, hit) = self.exile_until(player, |game, top| match &**until {
@@ -5086,8 +5093,10 @@ impl Game {
                             total >= *at_least
                         }
                     });
+                    let before_hit = cards.len() - usize::from(hit.is_some());
+                    passed.extend_from_slice(&cards[..before_hit]);
                     exiled.extend(cards);
-                    found = hit;
+                    found.extend(hit);
                 }
                 let link_source = linked.then(|| self.linked_ability_source(frame)).flatten();
                 if let Some(source) = link_source {
@@ -5097,12 +5106,7 @@ impl Game {
                     }
                 }
                 let (selected, rest) = match &**until {
-                    ExileStop::Card(_) => {
-                        if found.is_some() {
-                            exiled.pop();
-                        }
-                        (found.into_iter().collect(), exiled)
-                    }
+                    ExileStop::Card(_) => (found, passed),
                     ExileStop::TotalManaValue(_) => (exiled, Vec::new()),
                 };
                 frame.select_scope(selected, rest, None, effects.clone());
@@ -7340,6 +7344,7 @@ impl Game {
                 predicate,
                 in_zone,
                 owned_by,
+                controlled_by,
             } => self
                 .select(of, frame)
                 .into_iter()
@@ -7349,6 +7354,10 @@ impl Game {
                             || self
                                 .object_owner(*object)
                                 .is_some_and(|owner| owned_by.includes(frame.controller, owner)))
+                        && (controlled_by.is_any()
+                            || self.source_controller(*object).is_some_and(|controller| {
+                                controlled_by.includes(frame.controller, controller)
+                            }))
                         && self.object_matches_predicate(*object, predicate, Asker::Frame(frame))
                 })
                 .collect(),

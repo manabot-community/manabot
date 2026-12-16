@@ -310,15 +310,20 @@ pub(super) fn matches_selection(
     mut selector: &ObjectSelector,
     matches: &impl Fn(&CardPredicate) -> bool,
     owned_by: &impl Fn(Actor) -> bool,
+    controlled_by: &impl Fn(Actor) -> bool,
 ) -> bool {
     while let ObjectSelector::Matching {
         of,
         predicate,
         owned_by: owner,
+        controlled_by: controller,
         ..
     } = selector
     {
-        if (!owner.is_any() && !owned_by(*owner)) || !matches(predicate) {
+        if (!owner.is_any() && !owned_by(*owner))
+            || (!controller.is_any() && !controlled_by(*controller))
+            || !matches(predicate)
+        {
             return false;
         }
         selector = of;
