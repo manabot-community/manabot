@@ -866,6 +866,51 @@
     "text_box": "When Phlage enters, sacrifice it unless it escaped.\nWhenever Phlage enters or attacks, it deals 3 damage to any target and you gain 3 life.\nEscape—{R}{R}{W}{W}, Exile five other cards from your graveyard. (You may cast this card from your graveyard for its escape cost.)"
   },
   {
+    "key": "mh3.psychic_frog",
+    "scryfall_id": "68924203-c3d9-41ce-8ca8-c6dd491eb3ca",
+    "name": "Psychic Frog",
+    "mana_cost": "{U}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Frog"],
+    "power": 1,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsDamage",
+            "kind": "Combat",
+            "source": "This",
+            "to": {"PlayerOrPlaneswalker": "AnyPlayer"}
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "DiscardMatching"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+        ]
+      },
+      {
+        "costs": [{"cost": "ExileFromGraveyard", "count": 3}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddKeywords": ["flying"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever this creature deals combat damage to a player or planeswalker, draw a card.\nDiscard a card: Put a +1/+1 counter on this creature.\nExile three cards from your graveyard: This creature gains flying until end of turn."
+  },
+  {
     "key": "mh3.shifting_woodland",
     "scryfall_id": "059164e1-894d-4586-9800-e60d6fbd6eb6",
     "name": "Shifting Woodland",

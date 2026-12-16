@@ -2999,3 +2999,73 @@ fn shifting_woodland_needs_delirium_then_copies_a_graveyard_permanent() {
     let view = s.game().characteristics(woodland);
     assert!(view.is_land() && !view.is_creature());
 }
+
+mod psychic_frog {
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, five_color_unfunded_setup, force_new_card_in_hand,
+            plant_in_graveyard, Scenario,
+        },
+        inspect::{can_activate, counters_of, hand, keywords},
+        play::{activate, attack_with, resolve_top, select_cost_cards, settle},
+    };
+    use managym::flow::turn::StepKind;
+    use managym::state::{card::Keyword, permanent::CounterKind};
+
+    fn frog() -> (Scenario, managym::state::game_object::PermanentId) {
+        let mut s = five_color_unfunded_setup(&["Psychic Frog", "Gray Ogre"]);
+        let frog = s.force_permanent_on_battlefield(0, "Psychic Frog");
+        clear_summoning_sickness(&mut s, frog);
+        (s, frog)
+    }
+
+    /// Discarding a card costs no mana and puts a +1/+1 counter on the Frog;
+    /// with an empty hand the ability cannot be activated.
+    #[test]
+    fn discard_adds_a_counter_and_needs_a_card_in_hand() {
+        let (mut s, frog) = frog();
+        crate::support::game::clear_hand(&mut s, 0);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_activate(&s, frog));
+        force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, frog, 0);
+        select_cost_cards(&mut s);
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        resolve_top(&mut s);
+        assert_eq!(counters_of(&s, frog, CounterKind::PlusOnePlusOne), 1);
+        assert!(hand(&s, 0).is_empty());
+    }
+
+    /// Three graveyard cards are exiled as a cost to gain flying; two are not
+    /// enough.
+    #[test]
+    fn exiling_three_graveyard_cards_grants_flying() {
+        let (mut s, frog) = frog();
+        crate::support::game::clear_hand(&mut s, 0);
+        plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_activate(&s, frog), "two cards are not enough");
+        plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, frog, 1);
+        select_cost_cards(&mut s);
+        resolve_top(&mut s);
+        assert!(keywords(&s, frog).has(Keyword::Flying));
+        assert_eq!(s.zone_size(0, managym::state::zone::ZoneType::Graveyard), 0);
+    }
+
+    /// Combat damage to a player draws exactly one card.
+    #[test]
+    fn combat_damage_to_a_player_draws_a_card() {
+        let (mut s, frog) = frog();
+        crate::support::game::clear_hand(&mut s, 0);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, frog);
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        settle(&mut s);
+        s.assert_life(1, 19);
+        assert_eq!(hand(&s, 0).len(), 1);
+    }
+}

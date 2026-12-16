@@ -32,6 +32,8 @@ mod ths;
 mod tmp;
 #[path = "cards/tmt.rs"]
 mod tmt;
+#[path = "cards/tor.rs"]
+mod tor;
 #[path = "cards/trk.rs"]
 mod trk;
 #[path = "cards/tsp.rs"]

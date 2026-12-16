@@ -1,0 +1,34 @@
+[
+  {
+    "key": "tor.grim_lavamancer",
+    "scryfall_id": "5dd72697-24be-42c7-a6d9-a837bdbd4662",
+    "name": "Grim Lavamancer",
+    "mana_cost": "{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "ExileFromGraveyard", "count": 2}
+        ],
+        "mana_cost": "{R}",
+        "effects": [
+          {
+            "effect": "DealDamage",
+            "amount": 2,
+            "what": {
+              "select": "Target",
+              "players": "AnyPlayer",
+              "zones": ["Battlefield"],
+              "card_types_any": ["Creature", "Planeswalker", "Battle"]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "{R}, {T}, Exile two cards from your graveyard: This creature deals 2 damage to any target."
+  }
+]

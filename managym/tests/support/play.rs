@@ -481,6 +481,19 @@ pub fn select_card(s: &mut Scenario, object: ObjectId) {
     s.step_action(i);
 }
 
+/// Select the first offered card until a payment that chooses cards (discard,
+/// sacrifice, exile from a graveyard) has been paid in full.
+pub fn select_cost_cards(s: &mut Scenario) {
+    while s
+        .action_space()
+        .actions
+        .first()
+        .is_some_and(|a| matches!(a, Action::SelectCard { .. }))
+    {
+        s.step_action(0);
+    }
+}
+
 /// Bind the exact object and revision for a published card selection.
 pub fn selection_command(s: &Scenario, object: ObjectId) -> Command {
     let offer_id = s.action_space().actions.iter().position(
