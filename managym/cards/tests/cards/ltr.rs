@@ -163,3 +163,101 @@ mod the_bath_song {
         assert!(s.game().state.players[0].mana_pool.mana().total() == 0);
     }
 }
+
+/// Oliphaunt: attacking pumps another creature, and Mountaincycling {1}
+/// fetches a Mountain.
+mod oliphaunt {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, force_new_card_in_hand},
+        inspect::{keywords, zone_of},
+        play::{activate_card, attack_with, choose, pass_until, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{card::Keyword, game_object::Target, zone::ZoneType},
+    };
+
+    #[test]
+    fn attacking_gives_another_creature_plus_two_and_trample_until_end_of_turn() {
+        let mut s = five_color_setup(&["Oliphaunt", "Gray Ogre"]);
+        let oliphaunt = s.force_permanent_on_battlefield(0, "Oliphaunt");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, oliphaunt);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, oliphaunt);
+        // "Another" excludes the attacker itself.
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(ogre).pt(), (4, 2));
+        assert!(keywords(&s, ogre).has(Keyword::Trample));
+        assert_eq!(s.game().characteristics(oliphaunt).pt(), (6, 4));
+    }
+
+    #[test]
+    fn mountaincycling_fetches_a_mountain() {
+        let mut s = five_color_setup(&["Oliphaunt"]);
+        let cycler = force_new_card_in_hand(&mut s, 0, "Oliphaunt");
+        s.set_player_mana_pool(0, "1");
+        activate_card(&mut s, cycler, 0);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, cycler), Some(ZoneType::Graveyard));
+        assert!(crate::support::inspect::hand(&s, 0).iter().any(|c| s.game().state[*c].name == "Mountain"));
+    }
+}
+
+/// Troll of Khazad-dûm: can't be blocked except by three or more creatures,
+/// and Swampcycling {1} fetches a Swamp.
+mod troll_of_khazad_dum {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, force_new_card_in_hand},
+        inspect::zone_of,
+        play::{activate_card, attack_with, choose, pass_until},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::zone::ZoneType,
+    };
+
+    fn blockers_offered(blockers: usize) -> bool {
+        let mut s = five_color_setup(&["Troll of Khazad-dûm", "Gray Ogre"]);
+        let troll = s.force_permanent_on_battlefield(0, "Troll of Khazad-dûm");
+        clear_summoning_sickness(&mut s, troll);
+        for _ in 0..blockers {
+            s.force_permanent_on_battlefield(1, "Gray Ogre");
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, troll);
+        for _ in 0..4 {
+            if s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+                break;
+            }
+            s.pass_priority();
+        }
+        s.action_space().kind == ActionSpaceKind::DeclareBlocker
+            && s.action_space().actions.iter().any(|a| {
+                matches!(a, Action::DeclareBlocker { attacker: Some(attacker), .. } if *attacker == troll)
+            })
+    }
+
+    #[test]
+    fn needs_three_blockers() {
+        assert!(!blockers_offered(1));
+        assert!(!blockers_offered(2));
+        assert!(blockers_offered(3));
+    }
+
+    #[test]
+    fn swampcycling_fetches_a_swamp() {
+        let mut s = five_color_setup(&["Troll of Khazad-dûm"]);
+        let cycler = force_new_card_in_hand(&mut s, 0, "Troll of Khazad-dûm");
+        s.set_player_mana_pool(0, "1");
+        activate_card(&mut s, cycler, 0);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        assert_eq!(zone_of(&s, cycler), Some(ZoneType::Graveyard));
+        assert!(crate::support::inspect::hand(&s, 0).iter().any(|c| s.game().state[*c].name == "Swamp"));
+    }
+}
