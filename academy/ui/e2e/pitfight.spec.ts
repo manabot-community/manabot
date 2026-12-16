@@ -128,6 +128,10 @@ test('Carryover keeps the bot\'s face-down Upgrade a card back, and shows your o
   await startBattle(page);
   const backs = page.getByTestId('plate-face-down');
   await expect(backs).toHaveCount(1);
+  await page.getByRole('button', { name: 'Command: 1. Show cards' }).click();
+  const command = page.getByRole('dialog', { name: 'Your command' });
+  await expect(command.getByRole('button', { name: "Muzzio's Preparations" })).toContainText('chosen card name Goldspan Dragon');
+  await command.getByRole('button', { name: /Close/ }).click();
   await expect(backs).toHaveAttribute('aria-label', '1 face-down card in the command zone');
   await expect(page.getByTestId('game')).not.toContainText('Immediate Action');
   await playToEnd(page);

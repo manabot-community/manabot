@@ -340,15 +340,13 @@ impl Game {
         }
     }
 
-    /// For the owner’s reveal offer or a viewer already allowed to see this emblem.
+    /// For the owner’s reveal offer.
     pub(crate) fn agenda_label(&self, object: ObjectId) -> Option<String> {
         let record = &self.state[object];
-        let crate::state::permanent::ValueChoice::CardName(name) = record.emblem_choice()? else {
+        let crate::state::permanent::ValueChoice::CardName(name) = record.chosen_value()? else {
             return None;
         };
-        let label = default_content_pack()
-            .definition(record.retained_base().0)?
-            .label?;
+        let label = &record.retained_base().1.name;
         Some(format!("{label} ({name})"))
     }
 

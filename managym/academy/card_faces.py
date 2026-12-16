@@ -33,6 +33,7 @@ PRINTED_TYPE_ORDER = (
     "Battle",
     "Instant",
     "Sorcery",
+    "Conspiracy",
 )
 
 
@@ -247,8 +248,7 @@ def catalog_index() -> CatalogIndex:
     The pool (`content_pool`) and the face table (`card_definitions_json`)
     join on `card_def_id`, the face table's index. Labels are pool registry
     names, so an emblem keeps "Emblem — Vivien Reid" though its rules name is
-    empty. A deck entry is a non-fixture card (back faces, tokens, emblems and
-    meld results never are).
+    empty. The pool determines which faces are eligible for deck entries.
     """
     faces = json.loads(managym.card_definitions_json())
     by_label: dict[str, list[CatalogDefinition]] = {}
@@ -263,7 +263,7 @@ def catalog_index() -> CatalogIndex:
                     CatalogDefinition(False, NameMatch(face(half), row["scryfall_id"]))
                 )
         definition = CatalogDefinition(
-            deck_entry=row["kind"] == "card" and not row["fixture"],
+            deck_entry=row["eligibility"] == "eligible",
             match=NameMatch(card, row["scryfall_id"]),
         )
         by_label.setdefault(row["registry_name"], []).append(definition)

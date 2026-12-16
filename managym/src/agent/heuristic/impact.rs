@@ -1348,6 +1348,7 @@ fn types_match(c: &CharacteristicsData, rule: &CardPredicate, creature: bool) ->
             CardType::Land => c.card_types.is_land,
             CardType::Planeswalker => c.card_types.is_planeswalker,
             CardType::Battle => c.card_types.is_battle,
+            CardType::Conspiracy => c.card_types.is_conspiracy,
             CardType::Kindred => c.card_types.is_kindred,
             // The public type flags combine these two types.
             CardType::Instant | CardType::Sorcery if c.card_types.is_spell => return None,

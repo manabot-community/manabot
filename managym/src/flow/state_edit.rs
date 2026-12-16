@@ -170,6 +170,9 @@ pub fn validate_edit_card_name(pack: &ContentPack, name: &str) -> Result<CardDef
         .definition_id(name)
         .ok_or_else(|| AgentError(format!("game state edits: unknown card {name:?}")))?;
     let row = pack.row(definition).expect("registered card");
+    if row.definition.types.is_conspiracy() {
+        return Err(AgentError(format!("{name} cannot leave the command zone")));
+    }
     if row.kind != DefinitionKind::Card {
         return Err(AgentError(format!(
             "game state edits: {name:?} is not a front-face card"

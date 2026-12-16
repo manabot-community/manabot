@@ -8,8 +8,8 @@ use pyo3::{exceptions::PyValueError, prelude::*};
 use crate::{
     pitfight::{self, Fight, FightResult, SeatBuild},
     python::bindings::PyEnv,
+    state::player::PlayerConfig,
 };
-use managym_engine::deck_bindings::PyPlayerConfig;
 
 fn parse<T: serde::de::DeserializeOwned>(raw: &str) -> PyResult<T> {
     serde_json::from_str(raw).map_err(|error| PyValueError::new_err(error.to_string()))
@@ -21,7 +21,7 @@ fn dump(value: &impl serde::Serialize) -> PyResult<String> {
 
 /// Seats and the native format JSON for one Fight, seat 0 first.
 #[pyfunction]
-fn _pitfight_format(fight_json: &str) -> PyResult<(Vec<PyPlayerConfig>, String)> {
+fn _pitfight_format(fight_json: &str) -> PyResult<(Vec<PlayerConfig>, String)> {
     let setup = parse::<Fight>(fight_json)?
         .setup()
         .map_err(|error| PyValueError::new_err(error.0))?;
@@ -29,15 +29,7 @@ fn _pitfight_format(fight_json: &str) -> PyResult<(Vec<PyPlayerConfig>, String)>
         .format
         .as_deref()
         .ok_or_else(|| PyValueError::new_err("Pitfight setup carries no format"))?;
-    Ok((
-        setup
-            .players
-            .iter()
-            .cloned()
-            .map(PyPlayerConfig::from)
-            .collect(),
-        dump(format)?,
-    ))
+    Ok((setup.players, dump(format)?))
 }
 
 /// Check one seat's build for a stage; raises `ValueError` with the native reason.

@@ -254,8 +254,6 @@ Every rejected `applyCommand` leaves `revision()` and `stateDigest()` unchanged 
 Known engine details (inherited from `managym/src/pitfight/README.md`):
 
 - **Companion legality:** enforced per CR 103.2b / CR 702.139a against the seat's starting deck (`hand` + 3 basic lands).
-- **Upgrades modeled as emblems:** base Upgrades run as `ObjectKind::Emblem` in `ZoneType::Command` with Hidden Agenda face-down gating and `TurnFaceUp` special action.
-- **`Unexpected Potential` mana spending:** allows any mana type (identical to any color across all 250 pinned Crucible cards, none of which have `{C}` costs).
 
 ## Release handoff and rebuilding from source
 

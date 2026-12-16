@@ -90,6 +90,7 @@ impl<'a> Fighter<'a> {
             CardType::Enchantment => body.card_types.is_enchantment,
             CardType::Planeswalker => body.card_types.is_planeswalker,
             CardType::Battle => body.card_types.is_battle,
+            CardType::Conspiracy => body.card_types.is_conspiracy,
             CardType::Kindred => body.card_types.is_kindred,
             CardType::Instant | CardType::Sorcery => false,
         };

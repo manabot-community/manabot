@@ -1458,6 +1458,18 @@ impl Game {
         self.priority_actions(player, false)
     }
 
+    fn hidden_agenda(&self, object: ObjectId, player: PlayerId) -> bool {
+        let record = &self.state[object];
+        let printed = record.retained_base().1;
+        record.is_card()
+            && record.owner == player
+            && record.is_face_down()
+            && printed.types.is_conspiracy()
+            && printed
+                .keywords
+                .has(crate::state::card::Keyword::HiddenAgenda)
+    }
+
     pub(super) fn priority_actions(&self, player: PlayerId, skip_forced_pass: bool) -> Vec<Action> {
         let mode = self.mana_float_mode(player);
         let board = self.layer_board();
@@ -1617,7 +1629,7 @@ impl Game {
             .zone_objects(ZoneType::Command, player)
             .iter()
         {
-            if self.state[object].is_face_down() {
+            if self.hidden_agenda(object, player) {
                 actions.push(Action::TurnFaceUp { player, object });
             }
         }
@@ -2580,11 +2592,18 @@ impl Game {
             Action::TurnFaceUp { player, object } => {
                 use super::decision::FrameCompletion;
                 if self.state.zones.holder_in(*object, ZoneType::Command) == Some(*player) {
-                    if self.state.priority.holder != *player || !self.state[*object].turn_face_up()
+                    if self.state.priority.holder != *player
+                        || !self.hidden_agenda(*object, *player)
+                        || !self.state[*object].turn_face_up()
                     {
                         return Err(AgentError("cannot reveal this command object".into()));
                     }
+                    // CR 116.2j, 702.106c. No stack object or priority pass.
                     self.state.invalidate_all();
+                    self.emit(crate::flow::event::GameEvent::CardRevealed {
+                        owner: *player,
+                        definition: self.state[*object].definition_id,
+                    });
                     self.state.priority_mut().on_non_pass_action();
                     return Ok(());
                 }

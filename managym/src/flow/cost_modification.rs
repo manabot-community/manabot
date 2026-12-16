@@ -585,19 +585,28 @@ impl Game {
             .as_ref()
             .and_then(|permission| permission.terms().spending)
             .or(cast.spending);
-        let spends_any_type = board.player_modifications[player.0].iter().any(|rule| {
-            matches!(&rule.modification, Modification::SpendAnyManaToCast(predicate)
-                if rule.applies(self)
-                    && cast.matches_spell(self, object, predicate, Asker::Source(rule.source)))
-        }) || self.player_effects(player).any(|effect| {
-            matches!(&effect.modification, Modification::SpendAnyManaToCast(predicate)
-                if cast.matches_spell(self, object, predicate, Asker::if_present(effect.source_object)))
-        });
-        let spending = if spends_any_type {
-            Some(ManaSpending::AnyType)
-        } else {
-            route_spending
+        let grant = |modification: &Modification, asker| {
+            let (predicate, spending) = match modification {
+                Modification::SpendAnyManaToCast(p) => (p, ManaSpending::AnyType),
+                Modification::SpendAnyColorToCast(p) => (p, ManaSpending::AnyColor),
+                _ => return None,
+            };
+            cast.matches_spell(self, object, predicate, asker)
+                .then_some(spending)
         };
+        // AnyType also covers {C}, so it subsumes AnyColor regardless of timestamp.
+        let statics = board.player_modifications[player.0]
+            .iter()
+            .filter_map(|rule| {
+                grant(&rule.modification, Asker::Source(rule.source)).filter(|_| rule.applies(self))
+            });
+        let effects = self.player_effects(player).filter_map(|effect| {
+            grant(
+                &effect.modification,
+                Asker::if_present(effect.source_object),
+            )
+        });
+        let spending = statics.chain(effects).chain(route_spending).max();
         let Some(spending) = spending else {
             return cost;
         };
