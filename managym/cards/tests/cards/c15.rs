@@ -496,6 +496,46 @@ fn fiery_confluence_repeats_modes_and_targets_each_artifact_mode() {
     s.assert_life(1, 18);
 }
 
+/// CR 700.2d / Fiery Confluence ruling: modes resolve in printed order (the offer
+/// only advances through them), and a repeated mode is a separate damage event each time.
+#[test]
+fn fiery_confluence_follows_printed_order_with_one_damage_event_per_repeat() {
+    use crate::support::game::five_color_unfunded_setup;
+    use managym::flow::event::{DamageTarget, GameEvent};
+    let mut s = five_color_unfunded_setup(&["Fiery Confluence", "Gray Ogre"]);
+    s.set_player_mana_pool(0, "2RR");
+    cast(&mut s, "Fiery Confluence");
+    choose_mode(&mut s, 1);
+    assert!(
+        !s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, managym::agent::action::Action::ChooseMode { mode: 0, .. })),
+        "a repeated or later mode may follow, but an earlier printed mode may not"
+    );
+    for mode in [1, 1] {
+        choose_mode(&mut s, mode);
+    }
+    settle(&mut s);
+    let hits: Vec<_> = s
+        .game()
+        .state
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            GameEvent::DamageDealt { target, amount, .. } => Some((target.clone(), *amount)),
+            _ => None,
+        })
+        .collect();
+    let player_hits: Vec<_> = hits
+        .iter()
+        .filter(|hit| matches!(hit.0, DamageTarget::Player(_)))
+        .collect();
+    assert_eq!(player_hits.len(), 3);
+    assert!(player_hits.iter().all(|hit| hit.1 == 2));
+    s.assert_life(1, 14);
+}
+
 /// Fiery Confluence resolves against its remaining legal targets, and with
 /// none left it does nothing at all, including its untargeted modes.
 #[test]
