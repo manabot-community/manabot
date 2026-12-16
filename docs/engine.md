@@ -4158,7 +4158,9 @@ returning the Cleric gives it a fresh entry, so it offers no second target.
 A spell copy keeps X, printed choices such as kicker, and the objects used
 to pay costs. A Fling copy uses the original sacrifice. A copied permanent
 spell carries those choices onto the battlefield. Copies omit spent mana
-and the grants that triggered Casualty or Conspire.
+and the grants that triggered Casualty or Conspire. Copying a spell on the
+stack skips casting (CR 707.10). Casting a copy of a card records its casting
+zone (CR 707.12), including exile for Mizzix's Mastery.
 A battlefield copy takes its characteristics from the permanent and starts with
 its own entry choices. [Zendikar Rising release notes](https://magic.wizards.com/en/news/feature/zendikar-rising-release-notes-2020-09-10)
 
@@ -4947,7 +4949,7 @@ set `is_token`. A viewer with permission to see a face-down exile card sees
 its identity and `face_down` bit. Other viewers see the concealed exile count.
 
 **Stack objects.** `EffectiveCharacteristics` records keywords that differ
-from the printing in either column layout. A physical card cast from outside
+from the printing in either column layout. A spell cast from a zone other than
 the hand carries `[CastFrom, <zone>]`, and a spell cast with a keyword
 alternative or permission carries `[CastWith, <keyword>]` (leaving `kicked`
 strictly for optional additional costs). Stack objects carry source power when their instructions

@@ -6711,15 +6711,52 @@ fn varolz_scavenge_projects_independently_reduced_printed_and_granted_costs() {
 
 #[test]
 fn prosper_preserves_mastery_copy_offers_in_both_policy_layouts() {
-    let mut game = priority_fixture(&["Prosper, Tome-Bound", "Mizzix's Mastery", "Lightning Bolt"]);
+    use crate::agent::action::ActionSpaceKind;
+
+    fn pass_both(game: &mut Game) {
+        step_offer(game, pass_priority);
+        step_offer(game, pass_priority);
+    }
+
+    let mut game = priority_fixture(&[
+        "Prosper, Tome-Bound",
+        "Gwen Stacy",
+        "Mizzix's Mastery",
+        "Lightning Bolt",
+    ]);
     let player = PlayerId(0);
-    game.scenario_force_battlefield(player, "Prosper, Tome-Bound", true)
+    let prosper = game
+        .scenario_force_battlefield(player, "Prosper, Tome-Bound", true)
         .unwrap();
+    let prosper = game.state[game.permanent_object(prosper).unwrap()]
+        .definition_id
+        .0;
     let bolt = hand_card(&mut game, player, "Lightning Bolt");
     let bolt = game.move_object(bolt, ZoneType::Graveyard);
     let mastery = hand_card(&mut game, player, "Mizzix's Mastery");
-    game.state.players[0]
-        .mana_pool
+    let gwen = hand_card(&mut game, player, "Gwen Stacy");
+    game.state
+        .mana_pool_mut(player)
+        .add(&Mana::parse("1R"), None);
+    let gwen = cast_creature(&mut game, gwen);
+    let front = game.state[gwen].definition_id.0;
+    // Only Islands remain in the library when Gwen enters.
+    pass_both(&mut game);
+    let island = game.state.zones.zone_objects(ZoneType::Exile, player)[0];
+    let permanent = game.state.permanent_of(gwen).unwrap();
+    game.state
+        .mana_pool_mut(player)
+        .add(&Mana::parse("2URW"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ActivateAbility { permanent: id, .. } if *id == permanent),
+    );
+    pass_both(&mut game);
+    let ghost = game.state[gwen].definition_id.0;
+    assert_ne!(ghost, front);
+    game.state
+        .mana_pool_mut(player)
         .add(&Mana::parse("3R"), None);
     game.scenario_refresh_priority().unwrap();
     step_offer(
@@ -6730,27 +6767,62 @@ fn prosper_preserves_mastery_copy_offers_in_both_policy_layouts() {
         &mut game,
         |a| matches!(a, Action::ChooseTarget { target: Target::GraveyardCard(id), .. } if *id == bolt),
     );
-    while !game.state.stack_objects.is_empty() && game.state.suspended_decision.is_none() {
-        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
-    }
-    let check_offers = |game: &Game| {
-        let count = game.action_space().unwrap().actions.len();
-        for card_frames in [false, true] {
-            let input = admitted_input(game, card_frames);
-            assert!(input
-                .edges
-                .iter()
-                .filter_map(|edge| edge.offered)
-                .eq(0..count));
+    pass_both(&mut game);
+    let origin = fact(TextTerm::CastFrom, program(&ZoneType::Exile).unwrap());
+    let check_stack = |game: &Game, sources: &[u32], cast_copy: bool| {
+        let space = game.action_space().unwrap();
+        assert_eq!(space.player, Some(player));
+        for (viewer, count) in [(player, space.actions.len()), (PlayerId(1), 0)] {
+            for frames in [false, true] {
+                let input = project_for_player(game, viewer, usize::MAX, frames)
+                    .unwrap()
+                    .admit()
+                    .unwrap();
+                let slots = input.edges.iter().filter_map(|edge| edge.offered);
+                assert!(slots.eq(0..count));
+                let mut triggers = input
+                    .nodes
+                    .iter()
+                    .filter_map(|node| match &node.data {
+                        NodeData::Effect(data) if data.stack_depth > 0 => node.definition,
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>();
+                triggers.sort_unstable();
+                assert_eq!(triggers, sources);
+                let mut copies = input.nodes.iter().filter(|node| {
+                    matches!(&node.data, NodeData::Object(data)
+                        if data.stack_depth > 0 && data.is_copy == 1)
+                });
+                if cast_copy {
+                    assert!(copies.next().unwrap().programs.contains(&origin));
+                }
+                assert!(copies.next().is_none());
+            }
         }
     };
-    check_offers(&game);
+    check_stack(&game, &[], false);
+    let mut declined = game.fork_unobserved();
+    step_offer(&mut declined, |a| matches!(a, Action::Decline { .. }));
+    assert_eq!(declined.state.zones.size(ZoneType::Exile, player), 3);
+    check_stack(&declined, &[], false);
+    step_offer(
+        &mut declined,
+        |a| matches!(a, Action::PlayLand { object, .. } if *object == island),
+    );
+    while declined.action_space().unwrap().kind == ActionSpaceKind::OrderTriggers {
+        step_offer(&mut declined, |a| matches!(a, Action::ChooseTrigger { .. }));
+    }
+    let mut both = [ghost, prosper];
+    both.sort_unstable();
+    check_stack(&declined, &both, false);
+
     step_offer(&mut game, |a| matches!(a, Action::SelectCard { .. }));
     step_offer(
         &mut game,
         |a| matches!(a, Action::ChooseTarget { target, .. } if *target == Target::Player(PlayerId(1))),
     );
-    check_offers(&game);
+    check_stack(&game, &[ghost], true);
 }
 
 fn check_public_grant(

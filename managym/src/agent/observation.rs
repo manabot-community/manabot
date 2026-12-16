@@ -2136,7 +2136,7 @@ impl Observation {
             registry_key: looked_at.map_or(object.registry_key.0, |id| id.0) as i32,
             is_copy: !object.is_card(),
             has_announced_x: has_x,
-            cast_from_graveyard: object.is_card() && spell.cast_from == Some(ZoneType::Graveyard),
+            cast_from_graveyard: spell.cast_from == Some(ZoneType::Graveyard),
             effective_mana_value: game.object_mana_value(spell.object),
             characteristics: {
                 let (power, toughness) = game.object_pt(spell.object);
