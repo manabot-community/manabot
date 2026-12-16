@@ -423,6 +423,9 @@ fn delayed_event_description(
             format!("When {subject} dies{control}")
         }
         DelayedEventRef::Whenever(condition) => condition_description(condition, ""),
+        DelayedEventRef::OnNextTurn(condition) => {
+            format!("{} on the next turn", condition_description(condition, ""))
+        }
         DelayedEventRef::OnYourNextTurn(condition) => {
             format!("{} on your next turn", condition_description(condition, ""))
         }
@@ -919,14 +922,19 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
                 ),
             }
         }
-        TriggerCondition::PutIntoExile { from } => {
+        TriggerCondition::PutIntoExile { from, whose } => {
             let zones: Vec<_> = from.iter().map(|zone| match zone {
                 ZoneType::Graveyard => "graveyards".to_string(),
                 ZoneType::Battlefield => "the battlefield".to_string(),
                 zone => zone_phrase(zone).to_string(),
             }).collect();
+            let owned = match whose {
+                Actor::AnyPlayer => "",
+                Actor::You => " you own",
+                Actor::Opponent => " an opponent owns",
+            };
             format!(
-                "Whenever one or more cards are put into exile from {}",
+                "Whenever one or more cards{owned} are put into exile from {}",
                 zones.join(" and/or ")
             )
         }
@@ -4534,8 +4542,18 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             crate::state::ability::PlayerControlDuration::NextCombat => "combat phase",
             crate::state::ability::PlayerControlDuration::NextTurn => "turn",
         }),
-        TakeExtraTurn { during } if during.is_empty() => "Take an extra turn after this one".into(),
-        TakeExtraTurn { during } => format!("Take an extra turn after this one. As that turn begins: {}", effects_description_in(triggering, during)),
+        TakeExtraTurn { who, during } => {
+            let turn = if who.is_you() {
+                "Take an extra turn after this one".to_string()
+            } else {
+                format!("{} takes an extra turn after this one", player_description(triggering, who))
+            };
+            if during.is_empty() {
+                turn
+            } else {
+                format!("{turn}. As that turn begins: {}", effects_description_in(triggering, during))
+            }
+        }
         WinGame => "You win the game".into(),
         LoseGame => "You lose the game".into(),
         EndTheTurn => "End the turn".into(),

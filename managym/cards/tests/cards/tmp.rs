@@ -771,3 +771,33 @@ fn reflecting_pool_reads_tapped_rainbow_and_colorless_lands() {
     s.force_permanent_on_battlefield(0, "Wastes");
     assert_eq!(offered(&s), ["W", "U", "B", "R", "G", "C"].map(Mana::parse));
 }
+
+/// CR 500.7: the targeted player takes the extra turn, whoever cast the spell.
+#[test]
+fn time_warp_gives_the_extra_turn_to_the_target_player() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::game_object::{PlayerId, Target},
+    };
+
+    for (target, order) in [(1, [1, 1, 0]), (0, [0, 1, 0])] {
+        let mut s = five_color_setup(&["Time Warp"]);
+        s.set_player_mana_pool(0, "3UU");
+        cast(&mut s, "Time Warp");
+        assert!(s.choose_target(Target::Player(PlayerId(target))));
+        settle(&mut s);
+        let mut turn = s.game().state.turn.turn_number;
+        for expected in order {
+            s.advance_until(
+                |s| s.game().state.turn.turn_number > turn && s.current_step() == StepKind::Upkeep,
+                "next turn".into(),
+            );
+            turn = s.game().state.turn.turn_number;
+            assert_eq!(s.active_player(), expected);
+        }
+    }
+}

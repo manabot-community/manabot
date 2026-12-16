@@ -215,3 +215,24 @@ fn pest_infestation_with_every_target_illegal_makes_no_pests() {
     settle(&mut s);
     assert!(s.battlefield_permanents_named(0, "Pest Token").is_empty());
 }
+
+/// Laelia's attack exiles the top card, which can be played that turn, and the
+/// exile itself grows Laelia.
+#[test]
+fn laelia_attack_exiles_the_top_card_and_grows() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::{counters_of, library_top, zone_of},
+        play::{attack_with, pass_until},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::{permanent::CounterKind, zone::ZoneType}};
+    let mut s = five_color_setup(&["Laelia, the Blade Reforged"]);
+    let laelia = s.force_permanent_on_battlefield(0, "Laelia, the Blade Reforged");
+    clear_summoning_sickness(&mut s, laelia);
+    let top = library_top(&s, 0);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, laelia);
+    settle(&mut s);
+    assert_ne!(zone_of(&s, crate::support::inspect::now(&s, top)), Some(ZoneType::Library));
+    assert_eq!(counters_of(&s, laelia, CounterKind::PlusOnePlusOne), 1);
+}

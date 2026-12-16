@@ -328,3 +328,47 @@ fn fury_of_the_horde_still_pays_a_cost_increase_when_pitching() {
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(castable(&mut s, fury));
 }
+
+/// CR 401.2, 603.7: the look is private to the activator, and the draw comes at
+/// the next turn's upkeep (whoever's turn it is), once.
+#[test]
+fn mishras_bauble_looks_privately_and_draws_at_the_next_upkeep() {
+    use crate::support::{
+        game::pin_library_top,
+        inspect::hand,
+        play::{activate, enter_and_settle},
+    };
+    use managym::{agent::observation::Observation, flow::turn::StepKind, state::game_object::{PlayerId, Target}};
+
+    for target in [1, 0] {
+        let mut s = five_color_setup(&["Mishra's Bauble", "Gray Ogre"]);
+        enter_and_settle(&mut s, "Mishra's Bauble");
+        let bauble = permanent_named(&s, "Mishra's Bauble");
+        pin_library_top(&mut s, target, &["Gray Ogre"]);
+        activate(&mut s, bauble, 0);
+        assert!(s.choose_target(Target::Player(PlayerId(target))));
+        settle(&mut s);
+        let mine = Observation::for_player(s.game(), PlayerId(0));
+        let theirs = Observation::for_player(s.game(), PlayerId(1));
+        let (mine, theirs) = if target == 1 {
+            (mine.opponent.known_library, theirs.agent.known_library)
+        } else {
+            (mine.agent.known_library, theirs.opponent.known_library)
+        };
+        assert_eq!(mine.len(), 1, "the activator knows the top card");
+        assert!(theirs.is_empty(), "nobody else learns it");
+        let before = hand(&s, 0).len();
+        s.advance_until(
+            |s| s.active_player() == 1 && s.current_step() == StepKind::Upkeep,
+            "opponent upkeep".into(),
+        );
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), before + 1, "drawn at the next upkeep");
+        s.advance_until(
+            |s| s.active_player() == 0 && s.current_step() == StepKind::Upkeep,
+            "own upkeep".into(),
+        );
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), before + 1, "the delayed draw is spent");
+    }
+}

@@ -2322,10 +2322,21 @@ impl Game {
                     Per::Batch => emit_moves(matching.collect(), MoveEnd::Departed),
                 }
             }
-            (TriggerCondition::PutIntoExile { from }, GameEvent::CardsExiled { cards }) => {
+            (
+                TriggerCondition::PutIntoExile { from, whose },
+                GameEvent::CardsExiled { cards },
+            ) => {
                 let matching: Vec<_> = cards
                     .iter()
                     .filter(|(_, zone)| from.contains(*zone))
+                    .filter(|(card, _)| {
+                        whose.is_any()
+                            || self
+                                .state
+                                .objects
+                                .provenance(*card)
+                                .is_some_and(|(_, owner, _)| whose.includes(source_controller, owner))
+                    })
                     .map(|&(card, _)| card)
                     .collect();
                 emit_moves(matching, MoveEnd::Departed);
@@ -3047,8 +3058,8 @@ impl Game {
                         && trigger.is_mana_trigger().is_none()
                         && !matches!(
                             trigger.event,
-                            DelayedTriggerEvent::OnTurn { turn, .. }
-                                if turn != self.state.turn.own_turn_round(trigger.controller.0)
+                            DelayedTriggerEvent::OnTurn { turn, any_player, .. }
+                                if turn != self.state.turn.delayed_turn(trigger.controller, any_player)
                         ) =>
                 {
                     let source_object = trigger.source_object();

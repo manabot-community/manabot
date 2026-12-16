@@ -1556,3 +1556,55 @@ fn floodpits_drowner_with_an_illegal_target_stays_on_the_battlefield() {
     assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
     let _ = permanent_named(&s, "Floodpits Drowner");
 }
+
+/// Fear of Missing Out: with delirium its first attack each turn untaps it and
+/// adds a combat phase, in which it attacks again without a second trigger.
+mod fear_of_missing_out {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, plant_in_graveyard},
+        inspect::tapped,
+        play::{attack_with, pass_until, settle},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    fn attack_twice(delirium: bool) -> (bool, u32, u32) {
+        let mut s = five_color_setup(&[
+            "Fear of Missing Out",
+            "Gray Ogre",
+            "Sol Ring",
+            "Forest",
+            "Giant Growth",
+        ]);
+        let fomo = s.force_permanent_on_battlefield(0, "Fear of Missing Out");
+        clear_summoning_sickness(&mut s, fomo);
+        if delirium {
+            for name in ["Gray Ogre", "Sol Ring", "Forest", "Giant Growth"] {
+                plant_in_graveyard(&mut s, 0, name);
+            }
+        }
+        let turn = s.game().state.turn.turn_number;
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, fomo);
+        settle(&mut s);
+        let untapped = !tapped(&s, fomo);
+        let mut combats = 1;
+        if delirium {
+            pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+            combats += 1;
+            attack_with(&mut s, fomo);
+            settle(&mut s);
+            assert!(tapped(&s, fomo), "the second attack does not trigger again");
+        }
+        (untapped, combats, s.game().state.turn.turn_number - turn)
+    }
+
+    #[test]
+    fn delirium_untaps_and_adds_a_combat() {
+        assert_eq!(attack_twice(true), (true, 2, 0));
+    }
+
+    #[test]
+    fn without_delirium_nothing_happens() {
+        assert_eq!(attack_twice(false), (false, 1, 0));
+    }
+}
