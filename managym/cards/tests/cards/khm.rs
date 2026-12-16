@@ -1163,6 +1163,59 @@ fn esikas_chariot_copy_is_untapped_and_not_a_copy_of_the_original_state() {
     assert!(!tapped(&s, copy));
 }
 
+/// CR 707.2, 707.10: when the targeted token is itself a copy of something
+/// else, Esika's Chariot's token takes those copiable values, and the copied
+/// permanent's "enters" ability triggers for it.
+#[test]
+fn esikas_chariot_copies_a_token_that_is_copying_something_else() {
+    use crate::support::{
+        game::{clear_summoning_sickness, force_new_card_in_hand},
+        inspect::{card_of, permanent_named},
+        play::{attack_with, cast, cast_card, pay_rest, select_card, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Esika's Chariot", "Mirrorform", "Mistmeadow Council"]);
+    let council = s.force_permanent_on_battlefield(1, "Mistmeadow Council");
+    cast(&mut s, "Esika's Chariot");
+    pay_rest(&mut s);
+    settle(&mut s);
+    let cats = s.battlefield_permanents_named(0, "Cat Token");
+    let chariot = permanent_named(&s, "Esika's Chariot");
+    clear_summoning_sickness(&mut s, chariot);
+    activate(&mut s, chariot, 0);
+    for cat in &cats {
+        let card = card_of(&s, *cat);
+        select_card(&mut s, card);
+    }
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, chariot);
+    assert!(s.choose_target(Target::Permanent(cats[0])));
+    // In response, the Cats become copies of the Council.
+    let mirror = force_new_card_in_hand(&mut s, 0, "Mirrorform");
+    s.set_player_mana_pool(0, "4UU");
+    cast_card(&mut s, mirror);
+    assert!(s.choose_target(Target::Permanent(council)));
+    spend_colorless(&mut s);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    settle(&mut s);
+    let councils = s.battlefield_permanents_named(0, "Mistmeadow Council");
+    assert_eq!(councils.len(), 4, "Chariot, two Cats and the new token");
+    let token = *councils
+        .iter()
+        .find(|id| ![chariot, cats[0], cats[1]].contains(id))
+        .expect("the new token");
+    assert_eq!(
+        s.game().characteristics(token).pt(),
+        s.game().characteristics(council).pt(),
+    );
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        hand + 1,
+        "the copied Council's enters draw triggered for the token"
+    );
+}
+
 mod showdown_of_the_skalds {
     use crate::support::{
         game::five_color_setup,
