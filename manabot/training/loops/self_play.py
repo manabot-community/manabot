@@ -1018,7 +1018,7 @@ def step(
                     rng,
                     targets=targets,
                     row_cohorts=row_cohorts,
-                    search_aux=search_aux,
+                    **({"search_aux": search_aux} if search_aux is not None else {}),
                     **({"teacher": teacher} if teacher is not None else {}),
                 )
                 runtime.synchronize(device)
@@ -1778,9 +1778,15 @@ def run_training(
                         rng,
                         out=run.out,
                         settings_digest=settings_digest,
-                        search_aux=partial(buffer.sample, update=update, rng=rng)
-                        if buffer is not None and buffer.size(update)
-                        else None,
+                        **(
+                            {
+                                "search_aux": partial(
+                                    buffer.sample, update=update, rng=rng
+                                )
+                            }
+                            if buffer is not None and buffer.size(update)
+                            else {}
+                        ),
                         **({"teacher": teacher} if teacher is not None else {}),
                         **(
                             {"deck_belief": belief_trainer}
