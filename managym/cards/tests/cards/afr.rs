@@ -5,7 +5,7 @@ use crate::support::inspect::zone_of;
 use crate::support::{
     game::{five_color_setup, ready},
     inspect::{can_cast, library_card, permanent_named},
-    play::{
+    play::{choose_mode,
         activate_first, activate_named, cast, choose, enter_and_settle, play_and_settle,
         select_card, settle, spend_colorless,
     },
@@ -836,4 +836,79 @@ fn ranger_class_level_three_new_top_stays_hidden_until_the_cast_finishes() {
         [0],
         "the new top is visible once the cast finishes"
     );
+}
+
+mod nadaar {
+    use super::*;
+    use managym::{
+        state::dungeon::{DungeonId, PlayerDungeon},
+    };
+
+    fn marker(s: &crate::support::game::Scenario) -> PlayerDungeon {
+        s.game().state.players[0].dungeon
+    }
+
+    fn power_of(s: &crate::support::game::Scenario, name: &str) -> i32 {
+        let id = permanent_named(s, name);
+        s.game().characteristics(id).power
+    }
+
+    /// CR 701.49a: the first venture chooses a dungeon and enters its
+    /// topmost room, whose ability triggers (CR 309.4).
+    #[test]
+    fn entering_ventures_into_the_chosen_dungeon() {
+        let mut s = five_color_setup(&["Nadaar, Selfless Paladin"]);
+        enter_and_settle(&mut s, "Nadaar, Selfless Paladin");
+        assert_eq!(marker(&s).current, Some((DungeonId::LostMineOfPhandelver, 0)));
+    }
+
+    /// CR 701.49b, 704.5t: venturing into the bottommost room completes the
+    /// dungeon after its ability resolves, and only then do the other
+    /// creatures grow.
+    #[test]
+    fn completing_a_dungeon_pumps_other_creatures() {
+        let mut s = five_color_setup(&["Nadaar, Selfless Paladin", "Gray Ogre"]);
+        enter_and_settle(&mut s, "Gray Ogre");
+        assert_eq!(power_of(&s, "Gray Ogre"), 2);
+        s.game_mut().scenario_set_dungeon(
+            PlayerId(0),
+            PlayerDungeon {
+                current: Some((DungeonId::LostMineOfPhandelver, 4)),
+                completed: 0,
+            },
+        );
+        enter_and_settle(&mut s, "Nadaar, Selfless Paladin");
+        let dungeon = marker(&s);
+        assert_eq!(dungeon.current, None);
+        assert!(dungeon.has_completed(DungeonId::LostMineOfPhandelver));
+        assert_eq!(power_of(&s, "Gray Ogre"), 3);
+        assert_eq!(power_of(&s, "Nadaar, Selfless Paladin"), 3);
+    }
+
+    /// CR 309.4, 603.3d: a room's ability targets as it is put on the stack,
+    /// though the room is no object.
+    #[test]
+    fn storeroom_puts_a_counter_on_a_chosen_creature() {
+        use crate::support::play::pass_until;
+        use managym::agent::action::ActionSpaceKind;
+        let mut s = five_color_setup(&["Nadaar, Selfless Paladin", "Gray Ogre"]);
+        enter_and_settle(&mut s, "Gray Ogre");
+        s.game_mut().scenario_set_dungeon(
+            PlayerId(0),
+            PlayerDungeon {
+                current: Some((DungeonId::LostMineOfPhandelver, 1)),
+                completed: 0,
+            },
+        );
+        let library = library_card(&s, 0, "Nadaar, Selfless Paladin");
+        move_card(&mut s, library, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 0);
+        assert_eq!(marker(&s).current, Some((DungeonId::LostMineOfPhandelver, 3)));
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        s.choose_target_named("Gray Ogre");
+        settle(&mut s);
+        assert_eq!(power_of(&s, "Gray Ogre"), 3);
+    }
 }

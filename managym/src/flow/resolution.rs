@@ -153,6 +153,18 @@ impl TargetingSource {
         }
     }
 
+    /// A dungeon room's ability (CR 309.4): a colorless, typeless source that
+    /// is no object, controlled by the venturing player.
+    pub(super) fn dungeon_room(controller: PlayerId) -> Self {
+        Self {
+            controller,
+            colors: 0,
+            types: 0,
+            subtypes: SubtypeSet::new(&[], false),
+            from_ability: true,
+        }
+    }
+
     /// A permanent's characteristics after continuous effects.
     pub(super) fn layered(controller: PlayerId, view: &Characteristics) -> Self {
         Self {
@@ -2183,11 +2195,21 @@ impl Game {
         if stacked.targets().is_empty() {
             return Some(Vec::new());
         }
-        // A targeted ability always has a source; only an inherent player ability lacks one.
-        let source = source?;
+        // A targeted ability has a source, except a dungeon room's (CR 309.4);
+        // only an inherent player ability lacks one otherwise.
+        let room = matches!(stacked, StackObject::TriggeredAbility(trigger)
+            if trigger.inline.as_deref().is_some_and(|inline| {
+                matches!(inline.event, crate::state::ability::TriggerCarrier::DungeonRoom)
+            }));
+        if source.is_none() && !room {
+            return None;
+        }
         let requirements = self.stack_target_requirements(stacked, None);
         let divisions = stacked.target_divisions();
-        let targeting = self.targeting_source(stacked.controller(), source.object());
+        let targeting = match source {
+            Some(source) => self.targeting_source(stacked.controller(), source.object()),
+            None => TargetingSource::dungeon_room(stacked.controller()),
+        };
         let mut slots: Vec<_> = stacked
             .targets()
             .iter()
@@ -2198,18 +2220,31 @@ impl Game {
                     target: *target,
                     requirement,
                     legal: requirements.get(requirement).is_some_and(|req| {
-                        self.target_fits_clause(
-                            *target,
-                            req,
-                            &targeting,
-                            source,
-                            stacked.linked_set(),
-                            stacked.x(),
-                            stacked.spent(),
-                            stacked.follows_departure(),
-                            stacked.context(),
-                            stacked.remembered(),
-                        )
+                        match source {
+                            Some(source) => self.target_fits_clause(
+                                *target,
+                                req,
+                                &targeting,
+                                source,
+                                stacked.linked_set(),
+                                stacked.x(),
+                                stacked.spent(),
+                                stacked.follows_departure(),
+                                stacked.context(),
+                                stacked.remembered(),
+                            ),
+                            None => self.target_clause_filter(
+                                req.into(),
+                                targeting,
+                                Asker::Rules,
+                                None,
+                                stacked.x(),
+                                stacked.spent(),
+                                false,
+                                stacked.context(),
+                                stacked.remembered(),
+                            )(target),
+                        }
                     }),
                     division: divisions.get(index).copied().unwrap_or(0),
                 }
@@ -7876,6 +7911,31 @@ impl Game {
                         })
             }
         }
+    }
+
+    /// Targets for an ability no object owns (CR 309.4): nothing to exclude
+    /// or relate to, and no source qualities beyond `TargetingSource::dungeon_room`.
+    pub(super) fn targets_for_rules_ability<'a>(
+        &'a self,
+        requirement: impl Into<TargetClauseRef<'a>>,
+        controller: PlayerId,
+        x: i32,
+        spent: &'a PaymentReceipt,
+        trigger_context: Option<Target>,
+    ) -> impl Iterator<Item = Target> + 'a {
+        let requirement = requirement.into();
+        self.target_candidates(requirement.spec, controller, None)
+            .filter(self.target_clause_filter(
+                requirement,
+                TargetingSource::dungeon_room(controller),
+                Asker::Rules,
+                None,
+                x,
+                spent,
+                false,
+                trigger_context,
+                &[],
+            ))
     }
 
     pub(super) fn targets_for_characteristics<'a>(

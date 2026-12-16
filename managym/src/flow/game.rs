@@ -1102,7 +1102,7 @@ pub(crate) struct Revisions {
     pub tapped_and_combat: u32,
     pub triggers: u32,
     pub life: u32,
-    /// Player speed and the turn's current step: one counter keeps
+    /// Player speed, venture progress and the turn's current step: one counter keeps
     /// `DerivedCache` inside its ceiling.
     pub speed_and_step: u32,
     pub counters: u32,
@@ -1717,6 +1717,7 @@ impl TrackedState {
     /// A player's venture marker and completed dungeons (CR 309.7).
     pub(crate) fn dungeon_mut(&mut self, player: PlayerId) -> &mut crate::state::dungeon::PlayerDungeon {
         self.note_sba_write(|_| true);
+        self.revisions.speed_and_step += 1;
         &mut self.state.players[player.0].dungeon
     }
 

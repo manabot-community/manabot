@@ -3,7 +3,13 @@
 use crate::flow::decision::{Decision, EffectFrame};
 use crate::flow::game::Game;
 use crate::state::stack_object::StackObject;
-use crate::state::ability::{Effect, EffectValue, InlineTrigger, PlayerSelector, TriggerCarrier};
+use crate::state::ability::{
+    Effect, EffectValue, InlineTrigger, ObjectSelector, PlayerSelector,
+    TargetSpec, TriggerCarrier,
+};
+use crate::state::card::{Restriction, StaticAbility, StaticRestriction, StaticScope};
+use crate::state::effect::{EffectDuration, Modification};
+use crate::state::permanent::CounterKind;
 use crate::state::dungeon::DungeonId;
 use crate::state::game_object::PlayerId;
 
@@ -18,6 +24,24 @@ fn token(key: &str) -> Effect {
     }
 }
 
+/// "Target creature" followed by what happens to it.
+fn target_creature(effects: Vec<Effect>) -> Vec<Effect> {
+    vec![Effect::TargetClause {
+        requirement: Box::new(crate::state::ability::TargetRequirement::one(
+            TargetSpec::creature(),
+        )),
+        effects,
+    }]
+}
+
+fn on_target(modification: Modification<EffectValue>) -> Effect {
+    Effect::ApplyContinuous {
+        affected: ObjectSelector::Target(None),
+        modification,
+        duration: EffectDuration::UntilYourNextTurn,
+    }
+}
+
 /// The instructions a room's ability performs (CR 309.4). Rooms whose
 /// abilities choose targets or bind later choices have no program yet.
 pub(crate) fn room_program(dungeon: DungeonId, room: u8) -> Vec<Effect> {
@@ -26,6 +50,23 @@ pub(crate) fn room_program(dungeon: DungeonId, room: u8) -> Vec<Effect> {
         (LostMineOfPhandelver, 0) | (DungeonOfTheMadMage, 1) => vec![Effect::scry(1)],
         (LostMineOfPhandelver, 1) => vec![token("token.goblin_1_1_r")],
         (LostMineOfPhandelver, 2) | (DungeonOfTheMadMage, 2) => vec![token("token.treasure")],
+        (LostMineOfPhandelver, 3) => target_creature(vec![Effect::PutCounters {
+            on: ObjectSelector::Target(None),
+            kind: CounterKind::PlusOnePlusOne,
+            amount: EffectValue::Fixed(1),
+        }]),
+        (LostMineOfPhandelver, 5) => target_creature(vec![on_target(Modification::ModifyPt {
+            power: EffectValue::Fixed(-4),
+            toughness: EffectValue::Fixed(0),
+        })]),
+        (DungeonOfTheMadMage, 3) => target_creature(vec![on_target(Modification::GrantStatic(
+            Box::new(StaticAbility::Restriction(StaticRestriction {
+                scope: StaticScope::This,
+                kind: Restriction::CantAttack,
+                unless: None,
+            })),
+        ))]),
+        (DungeonOfTheMadMage, 6) => vec![token("token.skeleton_1_1_b"), token("token.skeleton_1_1_b")],
         (LostMineOfPhandelver, 4) => vec![
             Effect::LoseLife {
                 player: PlayerSelector::EachOpponent,
