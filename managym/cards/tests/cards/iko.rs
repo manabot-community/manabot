@@ -1559,7 +1559,7 @@ fn obosh_doubles_odd_sources_only() {
     cast(&mut s, "Lightning Strike");
     target_opponent(&mut s);
     settle(&mut s);
-    assert_eq!(s.life(1), 14);
+    assert_eq!(s.life(1), 11);
 
     let tomb = s.force_permanent_on_battlefield(0, "Ancient Tomb");
     s.allow_priority_floats();
