@@ -102,11 +102,12 @@ class GameConfig:
         self.mirror = TypeAdapter(SearchConfig | None).validate_python(self.mirror)
         if self.decklists == "closed" and self.mirror is not None:
             raise ValueError("Search requires open decklists.")
-        self.pitfight = TypeAdapter(PitfightConfig | None).validate_python(
-            self.pitfight
-        )
-        if self.pitfight is not None and self.decklists != "closed":
-            raise ValueError("A Pitfight battle has closed decklists.")
+        if self.pitfight is not None:
+            self.pitfight = TypeAdapter(PitfightConfig).validate_python(self.pitfight)
+            if self.open_hands:
+                raise ValueError("A Pitfight battle keeps the opponent's hand hidden.")
+            if self.decklists != "closed":
+                raise ValueError("A Pitfight battle has closed decklists.")
 
     def to_record(self) -> dict[str, Any]:
         """Omit default-off mana offers, absent pool keys and closed hands from
@@ -128,9 +129,9 @@ class GameConfig:
 
     def to_rust(self) -> managym.GameSetup:
         """Order human/opponent setup roles by their recorded native seats."""
-        if self.pitfight is not None:
+        if fight := self.pitfight:
             return PitfightSetup(
-                self.pitfight.fight(self.human_seat),
+                {"stage": fight.stage, "builds": self.by_seat(fight.hero, fight.villain)},
                 mana_payment=self.by_seat(self.mana_payment, "manual"),
                 mana_floats=self.by_seat(self.mana_floats, "off"),
             )

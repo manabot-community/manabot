@@ -1,6 +1,6 @@
 """Analysis: what a policy would have done at one seat's decisions of a played game.
 
-An analysis re-executes a finished or stopped Play game (`record_of`) with a
+An analysis re-executes a finished or stopped Play game (`walk_attempt`) with a
 `PolicyRunner` in one seat. At each of that seat's deliberate decisions the
 runner reads the seat's own observation, its probabilities and value are kept
 (`AnalysedDecision`), its sampled action is discarded, and the walk applies the

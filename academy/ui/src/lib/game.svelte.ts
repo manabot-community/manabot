@@ -69,8 +69,8 @@ export function buildOpponentConfig(choice: PlayerChoice): OpponentConfig {
 }
 
 /** The opponents a Pitfight battle offers; the built-in Heuristic plays only Fights. */
-export type PitfightOpponent = 'heuristic' | 'random' | 'passive';
-export const PITFIGHT_OPPONENTS: readonly PitfightOpponent[] = ['heuristic', 'random', 'passive'];
+export const PITFIGHT_OPPONENTS = ['heuristic', 'random', 'passive'] as const;
+export type PitfightOpponent = typeof PITFIGHT_OPPONENTS[number];
 
 /** A repeat-deal seed is a decimal unsigned 64-bit integer, kept as text so it never rounds. */
 export function seedError(value: string): string | null {
@@ -325,43 +325,37 @@ export class GameStore {
   }
 
   setupConfig(): Record<string, unknown> {
-    if (this.pitfight) return this.pitfightConfig(this.pitfight);
-    const resolvedImport = this.resolveDeckImport();
-    return {
-      ...this.opponentConfig(),
+    const settings = {
       human_seat: this.turnOrder === 'draw' ? 1 : this.humanSeat,
       mana_payment: this.manaPayment,
       mana_floats: this.manaFloats,
       seed: this.dealMode === 'repeat' ? this.seed : null,
+      stops: { my: [...this.stops.my], opponent: [...this.stops.opponent] },
+      stop_on_stack: this.stops.stop_on_stack,
+      auto_pass: this.stops.auto_pass,
+    };
+    if (this.pitfight) {
+      const { scenario, build, hand, basics } = this.pitfight;
+      return {
+        ...settings,
+        villain_type: this.pitfightOpponent,
+        pitfight: {
+          scenario, build,
+          ...(hand && { hand: [...hand] }),
+          ...(basics && { basics: [...basics] }),
+        },
+      };
+    }
+    const resolvedImport = this.resolveDeckImport();
+    return {
+      ...settings,
+      ...this.opponentConfig(),
       ...(resolvedImport ? { deck_import: resolvedImport } : {}),
       hero_deck: this.decks.hero,
       villain_deck: this.decks.villain,
-      stops: { my: [...this.stops.my], opponent: [...this.stops.opponent] },
-      stop_on_stack: this.stops.stop_on_stack,
-      auto_pass: this.stops.auto_pass,
       decklists: this.decklists,
       open_hands: this.openHands,
       mirror: this.searchConfig,
-    };
-  }
-
-  /** A Fight's `new_game` config: its builds come from the engine, so no deck, import or open hands. */
-  private pitfightConfig(fight: PitfightChoice): Record<string, unknown> {
-    return {
-      pitfight: {
-        scenario: fight.scenario,
-        build: fight.build,
-        ...(fight.hand ? { hand: [...fight.hand] } : {}),
-        ...(fight.basics ? { basics: [...fight.basics] } : {}),
-      },
-      villain_type: this.pitfightOpponent,
-      human_seat: this.turnOrder === 'draw' ? 1 : this.humanSeat,
-      mana_payment: this.manaPayment,
-      mana_floats: this.manaFloats,
-      seed: this.dealMode === 'repeat' ? this.seed : null,
-      stops: { my: [...this.stops.my], opponent: [...this.stops.opponent] },
-      stop_on_stack: this.stops.stop_on_stack,
-      auto_pass: this.stops.auto_pass,
     };
   }
 

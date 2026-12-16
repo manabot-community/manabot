@@ -1,8 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
 
-// A Pitfight battle is an ordinary Academy game against the built-in native
-// Heuristic: one preset, one side for the person, the bot's build never shown.
-
 test.use({ actionTimeout: 10_000, viewport: { width: 1280, height: 800 } });
 
 const SHOTS = '../../.runs/qa/pitfight';

@@ -70,18 +70,25 @@ export function fightFacts(
   result: PitfightResult,
   heroSeat: number,
   names: { you: string; opponent: string },
-  /** Each seat's Upgrades on the final board (`zone_counts.COMMAND`), face down ones included. */
-  commandCounts: [number, number],
+  opponentCommandCount: number,
 ): FightFacts {
   const villain = 1 - heroSeat;
   const nameOf = (seat: number): string => (seat === heroSeat ? names.you : names.opponent);
   const pair = (values: readonly number[]): string => `${names.you} ${values[heroSeat]} · ${names.opponent} ${values[villain]}`;
-  const losers = [heroSeat, villain].filter(seat => result.loss_reasons[seat]);
-  const how = 'draw' in result.outcome
-    ? (result.outcome.draw.mandatory_loop ? 'A draw: a mandatory loop neither player could stop' : losers.length === 2 ? 'A draw: both players lost at once' : 'A draw')
-    : losers.length ? losers.map(seat => `${nameOf(seat)} ${LOSS_REASONS[result.loss_reasons[seat] ?? ''] ?? `lost (${result.loss_reasons[seat]})`}`).join('; ') : null;
-  const upgrades = [heroSeat, villain].flatMap(seat => result.revealed_upgrades[seat].map(up => `${nameOf(seat)}: ${upgradeName(up.kind, up.chosen_name)}`));
-  const hiddenCount = Math.max(0, commandCounts[villain] - result.revealed_upgrades[villain].length);
+  const seats = [heroSeat, villain];
+  const losses = seats.flatMap(seat => {
+    const reason = result.loss_reasons[seat];
+    return reason ? [`${nameOf(seat)} ${LOSS_REASONS[reason] ?? `lost (${reason})`}`] : [];
+  });
+  let how = losses.join('; ') || null;
+  if ('draw' in result.outcome) {
+    how = result.outcome.draw.mandatory_loop
+      ? 'A draw: a mandatory loop neither player could stop'
+      : losses.length === 2 ? 'A draw: both players lost at once' : 'A draw';
+  }
+  const upgrades = seats.flatMap(seat =>
+    result.revealed_upgrades[seat].map(up => `${nameOf(seat)}: ${upgradeName(up.kind, up.chosen_name)}`));
+  const hiddenCount = Math.max(0, opponentCommandCount - result.revealed_upgrades[villain].length);
   const hidden = hiddenCount ? `${names.opponent} kept ${hiddenCount} Upgrade${hiddenCount === 1 ? '' : 's'} face down` : null;
   return { how, poison: `Poison: ${pair(result.final_poison)}`, treasures: `Treasures left: ${pair(result.surviving_treasures)}`, upgrades, hidden };
 }

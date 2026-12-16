@@ -435,13 +435,13 @@
 
   /** The game on the board is a Pitfight battle: its builds are its own, and it has no open hands, analysis or mid-game swap. */
   const isPitfight = $derived(gameStore.setup?.pitfight != null);
-  const fight = $derived(gameStore.pitfightResult && decisionFrame && heroSeat !== null
-    ? fightFacts(gameStore.pitfightResult, heroSeat, { you: 'You', opponent: shortName(opponentName) },
-      [0, 1].map(seat => {
-        const player = decisionFrame.projection.agent.player_index === seat ? decisionFrame.projection.agent : decisionFrame.projection.opponent;
-        return player.zone_counts.COMMAND ?? player.command?.length ?? 0;
-      }) as [number, number])
-    : null);
+  const fight = $derived.by(() => {
+    if (!gameStore.pitfightResult || !decisionFrame) return null;
+    const { agent, opponent } = decisionFrame.projection;
+    return fightFacts(gameStore.pitfightResult, agent.player_index,
+      { you: 'You', opponent: shortName(opponentName) },
+      opponent.zone_counts.COMMAND ?? opponent.command?.length ?? 0);
+  });
   const ending = $derived(gameStore.gameOver && decisionFrame
     ? gameResult(decisionFrame, { you: 'You', opponent: shortName(opponentName) }, gameStore.winner) : null);
   // The game's numbers, read once it is over: the server re-executes it.

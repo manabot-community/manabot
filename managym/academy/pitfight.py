@@ -35,9 +35,17 @@ BASIC_LANDS = ("Plains", "Island", "Swamp", "Mountain", "Forest")
 
 
 @cache
-def presets() -> dict[str, dict[str, Any]]:
-    """The engine's preset Fights by name, seat 0's build first."""
-    return dict(json.loads(_managym._pitfight_presets()))
+def _presets() -> dict[str, dict[str, Any]]:
+    """Label native seats once, in the order the picker displays them."""
+    return {
+        name: {
+            "scenario": name,
+            "label": SCENARIO_LABELS[name],
+            "stage": fight["stage"],
+            "builds": dict(zip(("a", "b"), fight["builds"], strict=True)),
+        }
+        for name, fight in json.loads(_managym._pitfight_presets())
+    }
 
 
 @validated_dataclass(frozen=True, config=ConfigDict(extra="forbid"))
@@ -50,13 +58,6 @@ class PitfightConfig:
     stage: StrictInt
     hero: dict[str, Any]
     villain: dict[str, Any]
-
-    def fight(self, human_seat: int) -> dict[str, Any]:
-        """The engine's Fight with builds in seat order."""
-        builds = [self.hero, self.villain]
-        if human_seat == 1:
-            builds.reverse()
-        return {"stage": self.stage, "builds": builds}
 
 
 class PitfightSetup(managym.GameSetup):
@@ -82,28 +83,23 @@ class PitfightSetup(managym.GameSetup):
         object.__setattr__(self, "_format_json", format_json)
 
 
-def admit_build(build: Mapping[str, Any], stage: int) -> None:
-    """Raise `ValueError` with the engine's reason when one build is not admissible."""
-    _managym._pitfight_admit(json.dumps(build), stage)
-
-
-def resolve_pitfight_config(data: Any) -> PitfightConfig:
-    """A Fight from `{scenario, build, hand?, basics?}`: the chosen preset side,
-    with the person's own hand and basics when given."""
+def _admit_draft(
+    data: Any,
+) -> tuple[dict[str, Any], PitfightBuild, dict[str, Any]]:
+    """Check only the chosen preset side, including any hand and land edits."""
     if not isinstance(data, Mapping):
         raise ValueError("pitfight must be an object.")
     unknown = set(data) - {"scenario", "build", "hand", "basics"}
     if unknown:
         raise ValueError(f"Unknown pitfight fields: {', '.join(sorted(unknown))}.")
     scenario = data.get("scenario", "round1")
-    if scenario not in presets():
+    if not isinstance(scenario, str) or scenario not in _presets():
         raise ValueError("pitfight.scenario must be one of: round1, carryover.")
     build = data.get("build", "a")
     if build not in ("a", "b"):
         raise ValueError("pitfight.build must be 'a' or 'b'.")
-    preset = presets()[scenario]
-    side = 0 if build == "a" else 1
-    hero = dict(preset["builds"][side])
+    preset = _presets()[scenario]
+    hero = dict(preset["builds"][build])
     for key in ("hand", "basics"):
         if data.get(key) is not None:
             value = data[key]
@@ -112,40 +108,38 @@ def resolve_pitfight_config(data: Any) -> PitfightConfig:
             ):
                 raise ValueError(f"pitfight.{key} must be a list of card names.")
             hero[key] = value
-    admit_build(hero, preset["stage"])
+    _managym._pitfight_admit(json.dumps(hero), preset["stage"])
+    return preset, build, hero
+
+
+def resolve_pitfight_config(data: Any) -> PitfightConfig:
+    preset, build, hero = _admit_draft(data)
     return PitfightConfig(
-        scenario=scenario,
+        scenario=preset["scenario"],
         build=build,
         stage=preset["stage"],
         hero=hero,
-        villain=dict(preset["builds"][1 - side]),
+        villain=dict(preset["builds"]["b" if build == "a" else "a"]),
     )
 
 
-def _hint(error: str, stage: int) -> str:
+def _hint(error: str) -> str:
     if error.startswith("needs "):
-        return f"Choose exactly {stage} cards for your opening hand."
+        return "Choose one card for each opening hand slot."
     if error.startswith("unknown Pitfight card"):
         return "Pick a card from the Pitfight pool list."
     if error.startswith("duplicate card"):
         return "Each card appears once across your hand and sideboard; pick another."
-    if error.startswith("invalid upgrade name"):
-        return "An Upgrade must name a card in the Pitfight pool."
     return "Fix the build and try again."
 
 
 def validate_pitfight_draft(data: Any) -> dict[str, Any]:
     """Validate the person's own build only. The opponent's build is never read."""
     try:
-        config = resolve_pitfight_config(data)
+        preset, _, _ = _admit_draft(data)
     except ValueError as error:
-        stage = (
-            presets()
-            .get(data.get("scenario") if isinstance(data, Mapping) else None, {})
-            .get("stage", 3)
-        )
-        return {"valid": False, "error": str(error), "hint": _hint(str(error), stage)}
-    return {"valid": True, "stage": config.stage}
+        return {"valid": False, "error": str(error), "hint": _hint(str(error))}
+    return {"valid": True, "stage": preset["stage"]}
 
 
 def pitfight_catalog() -> dict[str, Any]:
@@ -153,17 +147,7 @@ def pitfight_catalog() -> dict[str, Any]:
     return {
         "pool": list(_managym._pitfight_pool()),
         "basics": list(BASIC_LANDS),
-        "scenarios": [
-            {
-                "scenario": name,
-                "label": SCENARIO_LABELS[name],
-                "stage": fight["stage"],
-                "builds": {
-                    build: fight["builds"][side] for build, side in (("a", 0), ("b", 1))
-                },
-            }
-            for name, fight in presets().items()
-        ],
+        "scenarios": list(_presets().values()),
     }
 
 

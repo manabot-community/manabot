@@ -66,11 +66,9 @@ pending choice with the same legal offers and permitted information.
 - **`recording.py`**: sole replay, review and watch position reader
   (`/api/traces/{id}/recording` and `/api/traces/{id}/positions/{key}` with
   keys `choice:{i}`, `after:{i}` and `latest`, where `i` is the stored event
-  index). `record_of(attempt)`
-  builds the engine's `GameRecord` from a played game's stored seed, setups
-  and actions, and `walk_attempt(attempt, **capture)` opens the walker with
-  `config.to_rust()` for Pitfight battles so both ordinary games and Pitfight
-  battles share one replay path.
+  index). `walk_attempt(attempt)` builds the engine record and opens the
+  replay from the stored seed, setups and actions. Pitfight also needs the
+  original starting battlefield and format from the stored builds.
 - **`pitfight.py`**: Pitfight presets, single-seat draft validation
   (`GET /api/pitfight/catalog`, `POST /api/pitfight/validate`), typed
   `PitfightConfig` (builds keyed by `hero`/`villain` role, with
@@ -500,7 +498,7 @@ as a read asks, so opening a long game costs nothing up front and each step
 forward adds one or two projections. [Guide](../../docs/academy.md#inspect-a-replay)
 
 Each event stores its pre-decision `Env.state_digest()` in `digest`. Each
-save stores the current digest in `final_digest`. Through `record_of`, the
+save stores the current digest in `final_digest`. Through `walk_attempt`, the
 walker verifies these digests and the recorded result. Review checks the
 action descriptions and, within the same catalog, the saved boards. Across
 catalogs the boards can contain different numeric IDs for the same card.

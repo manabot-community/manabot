@@ -1,9 +1,9 @@
 """Positions and event prefixes over retained Academy recordings.
 
 Recording joins retained decisions and presentation tracks into positions. A
-played game also re-executes (`record_of`, `ReplayedViews`), so Review shows
-the person's own view at every position, and both hands once the game is
-complete; the stored track stays the fallback wherever re-execution stops.
+played game also re-executes (`walk_attempt`, `ReplayedViews`), so Review shows
+the person's own view at every position, and both hands when permitted.
+The stored track stays the fallback wherever re-execution stops.
 ReadCache validates once per persisted revision.
 """
 
@@ -195,7 +195,9 @@ class Position:
     event_index: int
 
 
-def record_of(attempt: RetainedAttempt) -> GameRecord:
+def walk_attempt(
+    attempt: RetainedAttempt, *, capture_cards: bool = False
+) -> RecordWalker:
     """Recover engine inputs from a private Academy Play attempt."""
     trace = attempt.trace
     config = GameConfig(**trace["config"])
@@ -208,7 +210,7 @@ def record_of(attempt: RetainedAttempt) -> GameRecord:
     # A resumed legacy prefix leaves gaps that GameInputs.digests cannot represent.
     has_step_digests = all(event.get("digest") is not None for event in events)
     final_digest = trace.get("final_digest") if has_step_digests else None
-    return GameRecord(
+    record = GameRecord(
         mode="scalar",
         operation="step",
         games=[
@@ -238,18 +240,11 @@ def record_of(attempt: RetainedAttempt) -> GameRecord:
         context={},
         seconds=0,
     )
-
-
-def walk_attempt(
-    attempt: RetainedAttempt, *, capture_cards: bool = False
-) -> RecordWalker:
-    """The one way a played game is re-executed: its record, opened from the
-    game's own setup (a Fight's starting format is not in the record)."""
-    config = GameConfig(**attempt.trace["config"])
+    # Retained player lists alone cannot restore a Fight's starting battlefield.
     return RecordWalker(
-        record_of(attempt),
+        record,
         capture_cards=capture_cards,
-        _setup=config.to_rust() if config.pitfight is not None else None,
+        _setup=setup if config.pitfight is not None else None,
     )
 
 
@@ -299,7 +294,7 @@ class ReplayedViews:
     as a read asks (`board`), so opening a long game costs nothing up front.
     `person[i]` and `opponent[i]` are the boards before event `i`; a verified
     game has one more, after its last event. Opponent boards exist only for an
-    authoritatively complete game, the one case where both hands may show.
+    authoritatively complete ordinary game.
     """
 
     def __init__(self, attempt: RetainedAttempt, human_seat: int) -> None:
@@ -311,7 +306,7 @@ class ReplayedViews:
         self._swap_set = frozenset(self.seat_swaps)
         # Both hands show only after an authoritative end, and never for a
         # Pitfight battle: its hand and face-down Upgrades stay private.
-        self.complete = (
+        self.can_reveal = (
             attempt.trace["end_reason"] == "game_over"
             and attempt.trace["config"].get("pitfight") is None
         )
@@ -350,7 +345,7 @@ class ReplayedViews:
             seat = self._seat_at(None if index == len(self.events) else index)
             if viewer == seat:
                 return self.person[index]
-            if self.complete:
+            if self.can_reveal:
                 return self.opponent[index]
             return self._pre_swap.get(index)
 
@@ -406,7 +401,7 @@ class ReplayedViews:
         """Append this position's boards, projecting only those not yet known."""
         self.person.append(person or decision_surface_view(env, seat))
         other = acting if acting is not None and person is None else None
-        if self.complete:
+        if self.can_reveal:
             self.opponent.append(other or decision_surface_view(env, 1 - seat))
         elif index in self._swap_set and index > 0 and self._seat_at(index - 1) != seat:
             # Consequences of the last pre-swap event belong to the previous seat.
@@ -573,9 +568,9 @@ class Recording:
     def can_reveal(self, position: Position) -> bool:
         """Both hands at `position`: every Watch position whose board has a
         captured spectator hand, or any position of an authoritatively complete
-        played game."""
+        ordinary game."""
         if self.views is not None:
-            return self.views.complete
+            return self.views.can_reveal
         return self.watch and self._watch_hands(position) is not None
 
     def _watch_hands(self, position: Position) -> dict[int, list[Any]] | None:
@@ -608,7 +603,7 @@ class Recording:
         """Each seat's face-up hand right before `position.event_index`, when known."""
         if self.watch:
             return self._watch_hands(Position("", "choice", position.event_index)) or {}
-        if self.views is not None and self.views.complete:
+        if self.views is not None and self.views.can_reveal:
             hands: dict[int, list[dict[str, Any]]] = {}
             for seat in (viewer, 1 - viewer):
                 board = self.views.board(position.event_index, viewer=seat)
@@ -904,7 +899,7 @@ class Recording:
             }
         other = (
             self.views.board(index, viewer=1 - viewer)
-            if self.views and self.views.complete
+            if self.views and self.views.can_reveal
             else None
         )
         revealed_board: dict[str, Any] | None = None

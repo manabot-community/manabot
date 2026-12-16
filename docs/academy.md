@@ -529,21 +529,14 @@ uv run --no-project managym academy
 # (from a checkout: ./scripts/play -> http://127.0.0.1:5173/?pitfight=round1)
 ```
 
-Setup opens in **Pitfight** mode with **Round 1 (Stage 3)**, **Build A**
-(`Bonecrusher Giant`, `Lightning Bolt`, `Captain Lannery Storm`, and three
-Mountains), on the play, against the built-in native **Heuristic** opponent.
-Click **Start battle** to play on the shared Academy board under Pitfight rules:
-10 starting life, 0-card libraries (drawing from an empty library draws nothing
-and never loses the game), no mulligans, closed decklists, and a maximum hand
-size equal to the stage. When the battle finishes, the result card shows the
-authoritative outcome:
+Click **Start battle** to play Round 1 with Build A, acting first against
+**Heuristic**. Each player starts at 10 life with an empty library. Drawing
+from it does nothing. There are no mulligans, decklists are closed, and the
+stage sets the maximum hand size.
 
-- Winner or draw (including mandatory-loop draws) and exact loss reason
-  (`life_total`, `poison`, etc.)
-- Final life totals and poison counters for both seats
-- Surviving Treasure tokens for both seats
-- Revealed Upgrades for both seats with their chosen card names, and unrevealed
-  opponent Upgrades as a count only
+The result shows who won or why the battle ended in a draw, the loss reason,
+life totals, poison counters, surviving Treasures and revealed Upgrades with
+their chosen names. It counts the bot's face-down Upgrades without naming them.
 
 #### Presets and deep links
 
@@ -581,10 +574,11 @@ turn them face up through a normal priority offer (a zero-cost special action
 that does not use the stack and keeps priority). Once revealed, an Upgrade is
 visible to both players and listed in the battle result.
 
-The bot's hand, sideboard, build, and unrevealed Upgrades never leave the
-server — not during play, not after game over, not in **History**, and not in
-**Replay**. Unrevealed opponent Upgrades appear on the opponent's plate as
-face-down card backs (count only) and stay hidden after the result.
+Both preset builds are public. Setup shows both opening hands, and the
+catalog includes both sideboards and Upgrade names. You can know what the
+bot starts with because it takes the other preset build. During play and
+Replay, you see only what your seat can see. The bot's face-down Upgrades
+appear as card backs and stay hidden after the result.
 
 | Action on the result card | What carries forward |
 |---|---|
@@ -600,7 +594,7 @@ face-down card backs (count only) and stay hidden after the result.
   There is no total-decision cap while you are playing.
 - **History, Resume and Replay:** Pitfight battles appear in **History**
   (`/games`) labelled **Pitfight · Round 1** or **Pitfight · Carryover** with
-  opponent deck **Pitfight · Hidden build**. Unfinished battles resume across
+  opponent deck **closed** until completion and **Pitfight · Hidden build** afterward. Unfinished battles resume across
   tab closes and server restarts, and Replay shows **This game** numbers and the
   full decision timeline from your seat.
 - **Unavailable on Pitfight:** **Open hands**, mid-game **Swap sides**, **Show

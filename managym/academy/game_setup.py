@@ -105,8 +105,6 @@ def continuation_config(
     resolved = dict(draft)
     if intent == "swap_sides":
         resolved["human_seat"] = 1 - draft.get("human_seat", 0)
-    if "pitfight" in overrides:
-        resolved.pop("pitfight", None)
     if "hero_deck" in overrides or "villain_deck" in overrides:
         resolved.pop("deck_import", None)
         resolved.pop("hero_deck_pool", None)

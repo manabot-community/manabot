@@ -47,7 +47,7 @@ describe('fightFacts', () => {
 
   it('reads the exact loss and each seat from the person’s side', () => {
     // The person took seat 1: seat 0 lost to poison.
-    const facts = fightFacts(result({ winner: 1 }, ['poison', null]), 1, names, [1, 1]);
+    const facts = fightFacts(result({ winner: 1 }, ['poison', null]), 1, names, 1);
     expect(facts.how).toBe('Heuristic got 10 poison counters');
     expect(facts.poison).toBe('Poison: You 1 · Heuristic 10');
     expect(facts.treasures).toBe('Treasures left: You 2 · Heuristic 0');
@@ -56,15 +56,15 @@ describe('fightFacts', () => {
   });
 
   it('counts the opponent’s face-down Upgrades without naming them', () => {
-    const facts = fightFacts(result({ winner: 0 }, [null, 'life_total']), 0, names, [1, 1]);
+    const facts = fightFacts(result({ winner: 0 }, [null, 'life_total']), 0, names, 1);
     expect(facts.how).toBe('Heuristic went to 0 life');
     expect(facts.hidden).toBe('Heuristic kept 1 Upgrade face down');
   });
 
   it('says how a draw ended', () => {
-    expect(fightFacts(result({ draw: { mandatory_loop: true } }, [null, null]), 0, names, [1, 0]).how)
+    expect(fightFacts(result({ draw: { mandatory_loop: true } }, [null, null]), 0, names, 0).how)
       .toBe('A draw: a mandatory loop neither player could stop');
-    expect(fightFacts(result({ draw: { mandatory_loop: false } }, ['life_total', 'life_total']), 0, names, [1, 0]).how)
+    expect(fightFacts(result({ draw: { mandatory_loop: false } }, ['life_total', 'life_total']), 0, names, 0).how)
       .toBe('A draw: both players lost at once');
   });
 });

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { policyChoice, createGameStore, seedError } from './game.svelte';
-import type { Command, Observation, RecoveryEnvelope } from './types';
+import type { Command, Observation, PitfightResult, RecoveryEnvelope } from './types';
 
 interface BoltProtocolFixture {
   recovery: RecoveryEnvelope;
@@ -406,8 +406,8 @@ describe('Pitfight setup', () => {
 
   it('keeps a reply’s Fight result until the next game', () => {
     const store = createGameStore();
-    const result = { outcome: { winner: 0 }, loss_reasons: [null, 'life_total'], surviving_treasures: [0, 0], revealed_upgrades: [[], []], final_poison: [0, 0] } as const;
-    store.applyGame({ game: 'g1', pitfight_result: structuredClone(result) as never });
+    const result: PitfightResult = { outcome: { winner: 0 }, loss_reasons: [null, 'life_total'], surviving_treasures: [0, 0], revealed_upgrades: [[], []], final_poison: [0, 0] };
+    store.applyGame({ game: 'g1', pitfight_result: result });
     expect(store.pitfightResult?.outcome).toEqual({ winner: 0 });
     store.applyGame({ game: 'g1' });
     expect(store.pitfightResult).not.toBeNull();

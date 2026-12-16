@@ -5,10 +5,10 @@
    * checks the person's own build (`/api/pitfight/validate`); the other side's
    * build is never sent to the browser beyond the public preset.
    */
-  import { onMount } from 'svelte';
+  import { getAbortSignal } from 'svelte';
   import { builtinOpponentName } from '$lib/opponent-name';
   import { PITFIGHT_OPPONENTS, type GameStore, type PitfightOpponent } from '$lib/game.svelte';
-  import type { PitfightBuild, PitfightBuildKey, PitfightCatalog, PitfightChoice, PitfightScenario, PitfightVerdict } from '$lib/types';
+  import type { PitfightCatalog, PitfightChoice, PitfightVerdict } from '$lib/types';
 
   interface Props {
     setup: GameStore;
@@ -20,64 +20,52 @@
   let catalog = $state<PitfightCatalog | null>(null);
   let catalogError = $state<string | null>(null);
   let verdict = $state<PitfightVerdict | null>(null);
-  let checking = $state(false);
 
-  onMount(() => {
-    let active = true;
-    fetch('/api/pitfight/catalog')
+  $effect(() => {
+    const signal = getAbortSignal();
+    fetch('/api/pitfight/catalog', { signal })
       .then(async response => {
         if (!response.ok) throw new Error('The Pitfight presets could not be loaded.');
         const read = await response.json() as PitfightCatalog;
-        if (active) catalog = read;
+        if (!signal.aborted) catalog = read;
       })
-      .catch(error => { if (active) catalogError = error.message; });
-    return () => { active = false; };
+      .catch(error => { if (!signal.aborted) catalogError = error.message; });
   });
 
   const fight = $derived(setup.pitfight as PitfightChoice);
   const scenario = $derived(catalog?.scenarios.find(entry => entry.scenario === fight.scenario) ?? null);
-  const preset = $derived<PitfightBuild | null>(scenario?.builds[fight.build] ?? null);
+  const preset = $derived(scenario?.builds[fight.build] ?? null);
   const hand = $derived(fight.hand ?? preset?.hand ?? []);
   const basics = $derived(fight.basics ?? preset?.basics ?? []);
   const edited = $derived(fight.hand != null || fight.basics != null);
 
-  function choose(next: Partial<PitfightChoice>): void {
-    setup.pitfight = { ...fight, ...next };
-  }
-
-  function choosePreset(next: { scenario?: PitfightScenario; build?: PitfightBuildKey }): void {
-    // Another preset side starts from its own cards.
-    setup.pitfight = { scenario: next.scenario ?? fight.scenario, build: next.build ?? fight.build, hand: null, basics: null };
-    verdict = null;
+  function choosePreset(next: Partial<Pick<PitfightChoice, 'scenario' | 'build'>> = {}): void {
+    setup.pitfight = { ...fight, ...next, hand: null, basics: null };
   }
 
   function setCard(kind: 'hand' | 'basics', index: number, name: string): void {
-    const cards = [...(kind === 'hand' ? hand : basics)];
-    cards[index] = name;
-    choose(kind === 'hand' ? { hand: cards, basics: [...basics] } : { hand: [...hand], basics: cards });
+    const draft = { ...fight, hand: [...hand], basics: [...basics] };
+    draft[kind][index] = name;
+    setup.pitfight = draft;
   }
 
-  function resetBuild(): void {
-    choose({ hand: null, basics: null });
-    verdict = null;
-  }
-
-  // Each edit is checked by the engine; the newest answer wins.
-  let asked = 0;
   $effect(() => {
+    verdict = null;
     if (!edited) return;
-    const draft = { scenario: fight.scenario, build: fight.build, hand: [...hand], basics: [...basics] };
-    const ask = ++asked;
-    checking = true;
-    void fetch('/api/pitfight/validate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(draft) })
-      .then(async response => (response.ok ? await response.json() as PitfightVerdict : { valid: false, error: 'The build could not be checked.' }))
-      .catch(() => ({ valid: false, error: 'The build could not be checked.' }))
-      .then(read => { if (ask === asked) { verdict = read; checking = false; } });
+    const signal = getAbortSignal();
+    void fetch('/api/pitfight/validate', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(fight), signal,
+    }).then(async response => {
+      if (!response.ok) throw new Error();
+      const result = await response.json() as PitfightVerdict;
+      if (!signal.aborted) verdict = result;
+    }).catch(() => {
+      if (!signal.aborted) verdict = { valid: false, error: 'The build could not be checked.' };
+    });
   });
 
-  const invalid = $derived(edited && (checking || verdict?.valid !== true));
+  const invalid = $derived(edited && !verdict?.valid);
   const startLabel = $derived(setup.newGamePending ? 'Preparing battle…' : 'Start battle');
-  const sideLine = (build: PitfightBuild): string => build.hand.join(', ');
   const carried = $derived(preset ? [
     preset.treasures ? `${preset.treasures} Treasure${preset.treasures === 1 ? '' : 's'}` : null,
     preset.poison ? `${preset.poison} poison` : null,
@@ -131,7 +119,7 @@
               <input type="radio" name="pitfight-build" value={key} checked={fight.build === key} onchange={() => choosePreset({ build: key })} />
               <span class="type-label">Build {key.toUpperCase()}</span>
             </span>
-            <span class="type-caption block text-ink-2">{sideLine(build)} · {build.basics.join(', ')}</span>
+            <span class="type-caption block text-ink-2">{build.hand.join(', ')} · {build.basics.join(', ')}</span>
           </label>
         {/each}
       </fieldset>
@@ -164,11 +152,11 @@
           {#if preset?.sideboard.length}<p class="type-caption text-ink-3">Your sideboard: {preset.sideboard.join(', ')}. A card appears once across your hand and sideboard.</p>{/if}
           {#if edited}
             <p class="type-caption" role="status" data-testid="pitfight-verdict">
-              {#if checking}Checking your build…
-              {:else if verdict?.valid}Your build is legal for this battle.
-              {:else if verdict}<span class="verdict-error">{verdict.error}</span>{#if verdict.hint}{' '}{verdict.hint}{/if}{/if}
+              {#if !verdict}Checking your build…
+              {:else if verdict.valid}Your build is legal for this battle.
+              {:else}<span class="verdict-error">{verdict.error}</span>{#if verdict.hint}{' '}{verdict.hint}{/if}{/if}
             </p>
-            <button type="button" class="btn btn-secondary btn-sm" {disabled} onclick={resetBuild}>Use the preset's cards</button>
+            <button type="button" class="btn btn-secondary btn-sm" {disabled} onclick={() => choosePreset()}>Use the preset's cards</button>
           {/if}
         </div>
       </details>

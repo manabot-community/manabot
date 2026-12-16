@@ -146,7 +146,6 @@ from .opponent import (
 from .pitfight import (
     PITFIGHT_DECK_NAME,
     PITFIGHT_HIDDEN_BUILD,
-    PitfightConfig,
     fight_result,
     pitfight_catalog,
     pitfight_label,
@@ -227,7 +226,7 @@ CLOSED_DECK_NAME = "Closed decklist"
 DEFAULT_DECK = INTERACTIVE_DECK
 
 MAX_AUTOPLAY_STEPS = 1024
-VILLAIN_TYPES = {"passive", "random", "search", "policy", "heuristic"}
+VILLAIN_TYPES = {"passive", "random", "search", "policy"}
 # Opponents a Pitfight battle offers; `heuristic` is offered only here.
 PITFIGHT_VILLAIN_TYPES = {"heuristic", "random", "passive"}
 
@@ -638,7 +637,7 @@ def _parse_game_config(config: Any) -> GameConfig:
             "The built-in heuristic opponent plays Pitfight battles; "
             "choose the registered heuristic policy for other games."
         )
-    if villain_type not in VILLAIN_TYPES:
+    if pitfight is None and villain_type not in VILLAIN_TYPES:
         raise ValueError(
             "villain_type must be one of: " + ", ".join(sorted(VILLAIN_TYPES)) + "."
         )
@@ -661,9 +660,28 @@ def _parse_game_config(config: Any) -> GameConfig:
             raise ValueError("seed must be an unsigned 64-bit integer.")
 
     decklists = data.get("decklists", "closed" if pitfight else "open")
+    settings: dict[str, Any] = {
+        "villain_type": villain_type,
+        "human_seat": data.get("human_seat", 0),
+        "mana_floats": data.get("mana_floats", "off"),
+        "mana_payment": data.get("mana_payment", "manual"),
+        "seed": seed,
+        "seed_was_requested": seed_value is not None,
+        "stops": _parse_stops(data.get("stops")),
+        "stop_on_stack": _parse_flag(data, "stop_on_stack", True),
+        "auto_pass": _parse_flag(data, "auto_pass", True),
+        "decklists": decklists,
+        "open_hands": _parse_flag(data, "open_hands", False),
+    }
     if pitfight is not None:
-        return _pitfight_game_config(
-            data, pitfight, villain_type, seed, seed_value is not None, decklists
+        _check_pitfight_options(data)
+        return GameConfig(
+            **settings,
+            hero_deck={},
+            villain_deck={},
+            hero_deck_name=PITFIGHT_DECK_NAME,
+            villain_deck_name=PITFIGHT_DECK_NAME,
+            pitfight=pitfight,
         )
     if decklists not in ("open", "closed"):
         raise ValueError("decklists must be 'open' or 'closed'.")
@@ -779,20 +797,10 @@ def _parse_game_config(config: Any) -> GameConfig:
         hero_deck_pool=hero_deck_pool,
         villain_deck_pool=villain_deck_pool,
         asset_pack=selected_pack.reference if selected_pack is not None else None,
-        villain_type=villain_type,
-        human_seat=data.get("human_seat", 0),
-        mana_floats=data.get("mana_floats", "off"),
-        mana_payment=data.get("mana_payment", "manual"),
-        seed=seed,
-        seed_was_requested=seed_value is not None,
+        **settings,
         villain_sims=villain_sims,
         opponent=opponent.identity(mirror) if opponent is not None else None,
         opponent_checkpoint=opponent.record(mirror) if opponent is not None else None,
-        stops=_parse_stops(data.get("stops")),
-        stop_on_stack=_parse_flag(data, "stop_on_stack", True),
-        auto_pass=_parse_flag(data, "auto_pass", True),
-        decklists=decklists,
-        open_hands=_parse_flag(data, "open_hands", False),
         mirror=mirror,
     )
     if opponent is not None:
@@ -800,14 +808,7 @@ def _parse_game_config(config: Any) -> GameConfig:
     return parsed
 
 
-def _pitfight_game_config(
-    data: dict[str, Any],
-    pitfight: PitfightConfig,
-    villain_type: str,
-    seed: int | None,
-    seed_was_requested: bool,
-    decklists: Any,
-) -> GameConfig:
+def _check_pitfight_options(data: dict[str, Any]) -> None:
     """A Fight owns both seats' cards: no decks, pools, imports or Search."""
     allowed = {
         "pitfight",
@@ -830,30 +831,9 @@ def _pitfight_game_config(
     )
     if unknown:
         raise ValueError("A Pitfight battle does not take: " + ", ".join(unknown) + ".")
-    if decklists != "closed":
-        raise ValueError("A Pitfight battle has closed decklists.")
-    if _parse_flag(data, "open_hands", False):
-        raise ValueError("A Pitfight battle keeps the opponent's hand hidden.")
     for side in ("hero_deck", "villain_deck"):
         if data.get(side) not in (None, PITFIGHT_DECK_NAME):
             raise ValueError("A Pitfight battle's cards come from its builds.")
-    return GameConfig(
-        hero_deck={},
-        villain_deck={},
-        hero_deck_name=PITFIGHT_DECK_NAME,
-        villain_deck_name=PITFIGHT_DECK_NAME,
-        villain_type=villain_type,
-        human_seat=data.get("human_seat", 0),
-        mana_floats=data.get("mana_floats", "off"),
-        mana_payment=data.get("mana_payment", "manual"),
-        seed=seed,
-        seed_was_requested=seed_was_requested,
-        stops=_parse_stops(data.get("stops")),
-        stop_on_stack=_parse_flag(data, "stop_on_stack", True),
-        auto_pass=_parse_flag(data, "auto_pass", True),
-        decklists="closed",
-        pitfight=pitfight,
-    )
 
 
 def observe_policies(

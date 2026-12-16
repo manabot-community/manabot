@@ -13,7 +13,6 @@ from managym.academy.analysis import analysis_choices
 from managym.academy.attempts import AttemptStore, RetainedAttempt
 from managym.academy.game_setup import continuation_config, setup_draft, shown_setup
 from managym.academy.numbers import game_numbers
-from managym.academy.pitfight import presets
 from managym.academy.recording import Recording, walk_attempt
 from managym.academy.server import app
 from managym.academy.trace import GameConfig
@@ -195,6 +194,7 @@ def test_a_fight_refuses_controls_that_would_show_or_move_the_opponents_build(
         ),
         ({"pitfight": {"scenario": "round1"}, "open_hands": True}, "hidden"),
         ({"pitfight": {"scenario": "round9"}}, "scenario"),
+        ({"pitfight": {"scenario": []}}, "scenario"),
         (
             {"pitfight": {"scenario": "round1", "hand": ["Black Lotus"] * 3}},
             "unknown Pitfight card: Black Lotus",
@@ -243,14 +243,20 @@ def test_validate_reads_only_the_persons_build() -> None:
             },
         ).json()
     assert len(catalog["pool"]) == 250
-    assert [s["scenario"] for s in catalog["scenarios"]] == ["round1", "carryover"]
+    first, carry = catalog["scenarios"]
+    assert (first["scenario"], first["stage"]) == ("round1", 3)
+    assert (carry["scenario"], carry["stage"]) == ("carryover", 4)
+    assert carry["builds"]["b"]["upgrades"][0] == {
+        "kind": "immediate_action",
+        "chosen_name": "Great Sable Stag",
+        "revealed": False,
+    }
     # Build A's sideboard holds Boros Charm; the engine's message names no seat.
     assert duplicate == {
         "valid": False,
         "error": "duplicate card: Boros Charm",
-        "hint": duplicate["hint"],
+        "hint": "Each card appears once across your hand and sideboard; pick another.",
     }
-    assert "Mantis Rider" not in duplicate["hint"]
     assert valid == {"valid": True, "stage": 3}
 
 
@@ -299,12 +305,3 @@ def test_an_opponent_streak_past_the_bound_stops_with_no_result(
     assert attempt is not None
     assert attempt["end_reason"] == "decision_limit"
     assert attempt["winner"] is None and attempt.get("pitfight_result") is None
-
-
-def test_presets_come_from_the_engine() -> None:
-    assert presets()["round1"]["stage"] == 3
-    assert presets()["carryover"]["builds"][1]["upgrades"][0] == {
-        "kind": "immediate_action",
-        "chosen_name": "Great Sable Stag",
-        "revealed": False,
-    }

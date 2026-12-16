@@ -1,6 +1,6 @@
 """The game in numbers: what each seat of a played game did.
 
-`game_numbers` re-executes a played game (`record_of`) once and reduces it
+`game_numbers` re-executes a played game (`walk_attempt`) once and reduces it
 with the engine's own reducers (`managym.statistics.Behaviour` and `Totals`),
 checking each step against the stored track as an analysis does. The result,
 a `GameNumbers`, is saved beside the game (`attempts.numbers_json`) when it
