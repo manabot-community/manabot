@@ -2610,4 +2610,60 @@ mod yorion_sky_nomad {
         settle(&mut s);
         assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
     }
+
+    /// Valley Questcaller returns with another Bat at the end step: the two
+    /// enter at the same time, so Questcaller's scry trigger fires for the
+    /// batch (2024-07-26 ruling). Yorion's choice also happens as the trigger
+    /// resolves: nothing is on the stack between choosing and exiling, and
+    /// counters on the exiled permanents are gone on return (ruling
+    /// 2020-04-17).
+    #[test]
+    fn blink_returns_together_for_questcaller_and_drops_counters() {
+        let mut s = five_color_setup(&[YORION, "Valley Questcaller", "Darkstar Augur"]);
+        let q = s.force_permanent_on_battlefield(0, "Valley Questcaller");
+        let bat = s.force_permanent_on_battlefield(0, "Darkstar Augur");
+        crate::support::game::set_counters(&mut s, bat, managym::state::permanent::CounterKind::PlusOnePlusOne, 2);
+        let (qc, bc) = (card_of(&s, q), card_of(&s, bat));
+        s.set_player_mana_pool(0, "3WW");
+        cast(&mut s, YORION);
+        for _ in 0..12 {
+            let space = s.action_space();
+            if space.actions.iter().any(|a| matches!(a, Action::SelectCard { .. })) {
+                break;
+            }
+            if matches!(space.kind, ActionSpaceKind::OrderTriggers | ActionSpaceKind::Scry) {
+                s.step_action(0);
+            } else {
+                s.pass_priority();
+            }
+        }
+        let o = now(&s, qc);
+        select_card(&mut s, o);
+        let o = now(&s, bc);
+        select_card(&mut s, o);
+        // Chosen and exiled as the trigger resolves: no stack object, no
+        // priority window between choice and exile.
+        assert!(s.game().state.stack_objects.is_empty());
+        assert_eq!(zone_of(&s, qc), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, bc), Some(ZoneType::Exile));
+        s.advance_to_active_step(0, StepKind::End);
+        let mut scries = 0;
+        for _ in 0..20 {
+            let space = s.action_space();
+            match space.kind {
+                ActionSpaceKind::Scry => {
+                    scries += 1;
+                    s.step_action(0);
+                }
+                ActionSpaceKind::OrderTriggers => s.step_action(0),
+                ActionSpaceKind::Priority if s.game().state.stack_objects.is_empty() => break,
+                _ => s.pass_priority(),
+            }
+        }
+        assert_eq!(zone_of(&s, qc), Some(ZoneType::Battlefield));
+        assert_eq!(zone_of(&s, bc), Some(ZoneType::Battlefield));
+        assert_eq!(scries, 1, "one scry for the simultaneous batch");
+        let returned = crate::support::inspect::permanent_named(&s, "Darkstar Augur");
+        assert_eq!(crate::support::inspect::counters(&s, returned), 0, "counters cease to exist");
+    }
 }

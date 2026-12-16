@@ -2606,6 +2606,38 @@ fn thought_stalker_warlock_makes_the_opponent_discard() {
     s.assert_zone_size(1, ZoneType::Hand, before - 1);
 }
 
+/// Thought-Stalker Warlock's trigger asks whether an opponent lost life this
+/// turn, not what their life total did: gaining 2 then losing 1 still counts,
+/// so the caster (not the opponent) picks the discard.
+#[test]
+fn thought_stalker_warlock_counts_life_lost_even_after_a_net_gain() {
+    use managym::state::ability::{Effect, PlayerSelector};
+    let mut s = five_color_setup(&["Thought-Stalker Warlock", "Gray Ogre", "Unsummon"]);
+    force_opp_hand(&mut s);
+    let spell = move_to_hand(&mut s, "Unsummon");
+    s.game_mut().state[spell].spell_effects = vec![
+        Effect::GainLife {
+            who: PlayerSelector::EachOpponent,
+            amount: 2.into(),
+        },
+        Effect::LoseLife {
+            player: PlayerSelector::EachOpponent,
+            amount: 1.into(),
+        },
+    ]
+    .into();
+    cast_card(&mut s, spell);
+    resolve_top(&mut s);
+    settle(&mut s);
+    cast(&mut s, "Thought-Stalker Warlock");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    // The opponent gained 2 and lost 1, ending above where they started the
+    // turn, yet the caster is the one who chooses the card.
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+}
+
 fn force_opp_hand(s: &mut Scenario) {
     crate::support::game::force_new_card_in_hand(s, 1, "Gray Ogre");
 }
