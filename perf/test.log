@@ -1,0 +1,9 @@
+   Compiling managym v0.4.0 (/Users/jack/.lf/workspaces/manabot-c912e343/73728a-standard-staples-batch/managym)
+    Finished `test` profile [optimized + debuginfo] target(s) in 5.24s
+     Running unittests examples/bench_states.rs (managym/target/debug/examples/bench_states-9491e8128ef9cc85)
+
+running 1 test
+test standard_staples::staples_reach_their_choices ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 46 filtered out; finished in 0.26s
+

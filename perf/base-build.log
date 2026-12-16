@@ -1,0 +1,7 @@
+   Compiling managym-engine v0.4.0 (/Users/jack/.lf/workspaces/manabot-c912e343/73728a-standard-staples-batch/.lf/scratch/perf/base/managym/src)
+   Compiling quote v1.0.46
+   Compiling managym-cards v0.4.0 (/Users/jack/.lf/workspaces/manabot-c912e343/73728a-standard-staples-batch/.lf/scratch/perf/base/managym/cards)
+   Compiling syn v2.0.119
+   Compiling managym-test-support v0.4.0 (/Users/jack/.lf/workspaces/manabot-c912e343/73728a-standard-staples-batch/.lf/scratch/perf/base/managym/tests/support)
+   Compiling managym v0.4.0 (/Users/jack/.lf/workspaces/manabot-c912e343/73728a-standard-staples-batch/.lf/scratch/perf/base/managym)
+    Finished `release` profile [optimized] target(s) in 1m 02s

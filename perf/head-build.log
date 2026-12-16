@@ -1,0 +1,7 @@
+   Compiling managym-state-derive v0.4.0 (/Users/jack/.lf/workspaces/manabot-c912e343/73728a-standard-staples-batch/managym/state/derive)
+   Compiling managym-state v0.4.0 (/Users/jack/.lf/workspaces/manabot-c912e343/73728a-standard-staples-batch/managym/state)
+   Compiling managym-cards v0.4.0 (/Users/jack/.lf/workspaces/manabot-c912e343/73728a-standard-staples-batch/managym/cards)
+   Compiling managym-engine v0.4.0 (/Users/jack/.lf/workspaces/manabot-c912e343/73728a-standard-staples-batch/managym/src)
+   Compiling managym-test-support v0.4.0 (/Users/jack/.lf/workspaces/manabot-c912e343/73728a-standard-staples-batch/managym/tests/support)
+   Compiling managym v0.4.0 (/Users/jack/.lf/workspaces/manabot-c912e343/73728a-standard-staples-batch/managym)
+    Finished `release` profile [optimized] target(s) in 1m 11s
