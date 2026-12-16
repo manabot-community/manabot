@@ -1747,13 +1747,8 @@ impl Game {
                 let cast = (to_zone == ZoneType::Battlefield).then(|| SpellEntry {
                     x: spell.x,
                     announced_costs: spell.announced_costs.without_grants(),
-                    payment: self.state[spell.object]
-                        .is_card()
-                        .then(|| lki.spent.clone()),
-                    cast_from: self.state[spell.object]
-                        .is_card()
-                        .then_some(spell.cast_from)
-                        .flatten(),
+                    payment: self.spell_was_cast(&spell).then(|| lki.spent.clone()),
+                    cast_from: spell.cast_from,
                     cast_keyword: lki.spent.cast_keyword(),
                 });
                 let object = spell.object;
@@ -2488,6 +2483,12 @@ impl Game {
     pub(crate) fn stack_ability_source(&self, id: PublicId) -> Option<ObjectId> {
         let index = self.stack_index_of(Target::StackAbility(id))?;
         self.state.stack_objects[index].source_object()
+    }
+
+    // CR 707.12 casts a copy in its zone. Only a physical card can be
+    // cast from outside the game (CR 400.11), where there is no zone.
+    pub(super) fn spell_was_cast(&self, spell: &SpellOnStack) -> bool {
+        spell.cast_from.is_some() || self.state[spell.object].is_card()
     }
 
     pub(crate) fn spell_on_stack(&self, object: ObjectId) -> Option<&SpellOnStack> {

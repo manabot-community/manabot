@@ -272,8 +272,7 @@ impl Game {
             {
                 return None;
             }
-            let from_hand =
-                spell.cast_from == Some(ZoneType::Hand) && self.state.card_of(object).is_some();
+            let from_hand = spell.cast_from == Some(ZoneType::Hand);
             clause
                 .spell_predicates(controller, spell.controller, owner, Some(from_hand))
                 .any(|predicate| matches(object, predicate))
