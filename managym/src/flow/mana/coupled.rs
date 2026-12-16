@@ -1060,6 +1060,18 @@ impl CoupledSearch<'_, '_> {
         if !funding && obligations.is_empty() {
             return (!awaiting_return && self.graveyard_holds(game)).then(Vec::new);
         }
+        // Once the last cost is covered, feasibility needs no further sources.
+        // Witnesses still follow the ordered search to choose a payment.
+        if self.mode == SearchMode::Feasibility
+            && self.policy == SourcePolicy::All
+            && !funding
+            && self.prefix_taps.is_none()
+            && !awaiting_return
+            && matches!(obligations, [Obligation::Pay { cost, taps: Taps::None }] if pool.can_pay(cost))
+            && self.graveyard_holds(game)
+        {
+            return Some(Vec::new());
+        }
         let (model, profile) = self.reserved_model(game, obligations);
         if !funding
             && (!self.graveyard_reachable(game, &model)
