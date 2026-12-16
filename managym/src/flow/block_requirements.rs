@@ -554,11 +554,28 @@ fn block_requirement_bound(
             slots.push((slot < required, reward, i));
         }
     }
+    // Every unmet group minimum above either added a slot or failed.
+    if slots.is_empty() {
+        return Some(score / scale);
+    }
     slots.sort_unstable_by(|a, b| b.cmp(a));
     let mut assigned = vec![None; rewards.len()];
     let mut total = counts.to_vec();
     let mut seen = vec![false; rewards.len()];
+    let mut matched = 0;
+    let mut saturated = vec![false; rules.len()];
     for (required, reward, attacker) in slots {
+        // Required slots sort first. Once every blocker is assigned, only
+        // the group minima and blocker rewards below can affect the result.
+        if matched == rewards.len() {
+            if required {
+                return None;
+            }
+            break;
+        }
+        if saturated[attacker] {
+            continue;
+        }
         seen.fill(false);
         if augment(
             attacker,
@@ -566,10 +583,15 @@ fn block_requirement_bound(
             &mut assigned,
             &mut seen,
         ) {
+            matched += 1;
             total[attacker] += 1;
             score += reward;
         } else if required {
             return None;
+        } else {
+            // Later slots have the same neighbors and must preserve every
+            // slot already matched, so they cannot succeed either.
+            saturated[attacker] = true;
         }
     }
     if rewards_blockers {
@@ -716,6 +738,48 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn last_rewarded_blocker_cannot_complete_two_menace_groups() {
+        let menace = BlockRequirements {
+            min_blockers: 2,
+            ..Default::default()
+        };
+        // The first group already has one blocker. Starting the second
+        // would require the last blocker to complete both groups.
+        assert_eq!(
+            general_best_choices(
+                &[menace, menace, BlockRequirements::default()],
+                &[vec![0], vec![0], vec![0]],
+                None,
+                &[1, 0, 0],
+                &[Some(2), Some(1), None, Some(0)],
+                &[1],
+                0,
+            ),
+            [Some(2), None, Some(0)]
+        );
+    }
+
+    #[test]
+    fn saturated_attackers_leave_other_blockers_available() {
+        let lure = |each| BlockRequirements {
+            each,
+            ..Default::default()
+        };
+        // The first attacker takes both neighbors of the second. The
+        // third still earns its lure and the remaining blocker's reward.
+        assert_eq!(
+            block_requirement_bound(
+                &[lure(3), lure(2), lure(1)],
+                &[vec![0, 1], vec![0, 1], vec![2]],
+                &[0; 3],
+                &mut [None; 3],
+                &[0, 0, 1],
+            ),
+            Some(8)
+        );
     }
 
     #[test]
