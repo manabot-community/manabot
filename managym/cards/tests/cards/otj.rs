@@ -1470,3 +1470,108 @@ fn nurturing_pixie_grows_only_when_a_permanent_was_returned() {
     assert_eq!(new_pixie.len(), 2);
     assert!(new_pixie.iter().any(|p| counters(&s, *p) == 1));
 }
+
+/// CR 702.170a and 601.2f. Doc Aurlock's plotting discount removes generic
+/// mana only, applies at sorcery timing, and leaves the plotted card's free
+/// cast on a later turn alone.
+#[test]
+fn doc_aurlock_reduces_only_generic_mana_of_plot_cost() {
+    use crate::support::inspect::offer_labels;
+
+    let mut s = five_color_unfunded_setup(&["Slickshot Show-Off", "Doc Aurlock, Grizzled Genius"]);
+    let bird = in_hand(&mut s, 0, "Slickshot Show-Off");
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !offer_labels(&s).iter().any(|label| label.contains("Plot")),
+        "without Doc Aurlock {{1}}{{R}} needs two mana"
+    );
+    s.force_permanent_on_battlefield(0, "Doc Aurlock, Grizzled Genius");
+    s.set_player_mana_pool(0, "1");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !offer_labels(&s).iter().any(|label| label.contains("Plot")),
+        "the colored pip is never reduced"
+    );
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        offer_labels(&s)
+            .iter()
+            .any(|label| label == "Plot Slickshot Show-Off {R}"),
+        "{:?}",
+        offer_labels(&s)
+    );
+    crate::support::play::command(
+        &mut s,
+        |action| matches!(action, Action::Plot { object, .. } if *object == bird),
+    );
+    assert_eq!(pool(&s, 0), 0);
+    assert_eq!(zone_of(&s, bird), Some(ZoneType::Exile));
+    next_main(&mut s);
+    assert!(castable(&mut s, bird));
+    cast_card(&mut s, bird);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bird), Some(ZoneType::Battlefield));
+}
+
+/// An opponent's Doc Aurlock reduces nothing for you.
+#[test]
+fn opponents_doc_aurlock_does_not_reduce_plot_cost() {
+    use crate::support::inspect::offer_labels;
+
+    let mut s = five_color_unfunded_setup(&["Slickshot Show-Off", "Doc Aurlock, Grizzled Genius"]);
+    in_hand(&mut s, 0, "Slickshot Show-Off");
+    s.force_permanent_on_battlefield(1, "Doc Aurlock, Grizzled Genius");
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!offer_labels(&s).iter().any(|label| label.contains("Plot")));
+}
+
+/// CR 601.2f. Flashback from your graveyard costs {2} less; the same card
+/// cast from hand pays full price.
+#[test]
+fn doc_aurlock_reduces_spells_cast_from_graveyard_but_not_hand() {
+    let mut s = five_color_unfunded_setup(&["Think Twice", "Doc Aurlock, Grizzled Genius"]);
+    s.force_permanent_on_battlefield(0, "Doc Aurlock, Grizzled Genius");
+    let draw = in_hand(&mut s, 0, "Think Twice");
+    s.set_player_mana_pool(0, "U");
+    assert!(!castable(&mut s, draw), "hand casts get no reduction");
+    s.set_player_mana_pool(0, "1U");
+    cast_card(&mut s, draw);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, draw), Some(ZoneType::Graveyard));
+    s.set_player_mana_pool(0, "2");
+    assert!(!castable(&mut s, draw), "colored pip stays");
+    s.set_player_mana_pool(0, "U");
+    cast_card(&mut s, draw);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, draw), Some(ZoneType::Exile));
+    assert_eq!(pool(&s, 0), 0);
+}
+
+/// Spells cast from exile get the discount too: a plotted card with a
+/// generic additional cost in Aven's tax shape pays {2} less.
+#[test]
+fn doc_aurlock_offsets_tax_on_cast_from_exile() {
+    let mut s = five_color_setup(&[
+        "Veil of Summer",
+        "Lightning Bolt",
+        "Aven Interrupter",
+        "Doc Aurlock, Grizzled Genius",
+    ]);
+    s.force_permanent_on_battlefield(0, "Doc Aurlock, Grizzled Genius");
+    cast(&mut s, "Veil of Summer");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let bolt = plot_with_aven(&mut s, "Lightning Bolt");
+    next_main(&mut s);
+    s.set_player_mana_pool(0, "0");
+    assert!(
+        castable(&mut s, bolt),
+        "Aven's {{2}} tax is offset by Doc's {{2}} discount"
+    );
+}

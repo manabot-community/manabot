@@ -281,6 +281,11 @@ impl Game {
                 self.casting_zone(object),
                 Some(ZoneType::Graveyard | ZoneType::Exile)
             ),
+            CastOrigin::YourGraveyardOrExile => match self.casting_zone(object) {
+                Some(ZoneType::Graveyard) => self.state[object].owner == controller,
+                Some(ZoneType::Exile) => true,
+                _ => false,
+            },
         };
         from_origin
             && cast.matches_spell(self, object, predicate, Asker::if_present(source))
@@ -723,7 +728,7 @@ impl Game {
                     CostSubject::ThisActivated { ability: kind } => {
                         source.object == object && kind.is_none_or(|kind| ability.is_kind(kind))
                     }
-                    CostSubject::This | CostSubject::Spells { .. } => false,
+                    CostSubject::This | CostSubject::Spells { .. } | CostSubject::Plot => false,
                 };
                 if !subject
                     || !self.modifier_condition(modifier, source.controller, Some(source.object))
@@ -790,7 +795,7 @@ impl Game {
             CostSubject::ThisActivated { ability: kind } => {
                 source.object == object && kind.is_none_or(|kind| ability.is_kind(kind))
             }
-            CostSubject::This | CostSubject::Spells { .. } => false,
+            CostSubject::This | CostSubject::Spells { .. } | CostSubject::Plot => false,
         };
         subject
             && source
@@ -965,5 +970,28 @@ impl Game {
             })
             .sum();
         additional + delta
+    }
+}
+
+impl Game {
+    /// CR 702.170a, 601.2f: the plot cost after static reductions, which
+    /// remove only generic mana.
+    pub(crate) fn plot_cost(&self, player: PlayerId, object: ObjectId) -> Option<ManaCost> {
+        let printed = self.state[object].plot()?.clone();
+        let board = self.layer_board();
+        let modifiers = &board.play_rules[player.0].plot_cost_modifiers;
+        Some(modifiers.iter().fold(printed, |cost, source| {
+            let applies = self.modifier_condition(&source.modifier, source.controller, Some(source.object));
+            match (&source.modifier.change, applies) {
+                (CostChange::Reduce { amount, .. }, true) => {
+                    let amount = mana_amount(amount, |value| match value {
+                        EffectValue::Fixed(count) => *count,
+                        _ => 0,
+                    });
+                    cost.reduced_generic(amount.generic())
+                }
+                _ => cost,
+            }
+        }))
     }
 }

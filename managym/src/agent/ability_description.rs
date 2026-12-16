@@ -4978,6 +4978,9 @@ fn spell_cost_description(
         CastOrigin::OutsideHand => format!(" from anywhere other than {possessive} hand"),
         CastOrigin::Graveyard => format!(" from {possessive} graveyard"),
         CastOrigin::GraveyardOrExile => " from graveyards or exile".into(),
+        CastOrigin::YourGraveyardOrExile => {
+            format!(" from {possessive} graveyard or from exile")
+        }
     };
     let condition = modifier
         .condition

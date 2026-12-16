@@ -561,6 +561,9 @@ fn static_cost_description(modifier: &CostModification) -> String {
                 CastOrigin::OutsideHand => format!(" from anywhere other than {possessive} hand"),
                 CastOrigin::Graveyard => format!(" from {possessive} graveyard"),
                 CastOrigin::GraveyardOrExile => " from graveyards or exile".into(),
+                CastOrigin::YourGraveyardOrExile => {
+                    format!(" from {possessive} graveyard or from exile")
+                }
             };
             let spells = predicate_description(predicate, "spells");
             let cast = agree(*who, "cast", "casts");
@@ -594,6 +597,7 @@ fn static_cost_description(modifier: &CostModification) -> String {
                 "activated",
             )
         }
+        CostSubject::Plot => ("plotting cards from hand".to_owned(), "costs", "plotted"),
         CostSubject::ThisActivated { ability } => (
             format!("this permanent's {}abilities", activated(ability)),
             "cost",

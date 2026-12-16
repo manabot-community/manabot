@@ -95,6 +95,30 @@
     "text_box": "Landfall — Whenever a land you control enters, put a +1/+1 counter on target creature.\n{3}{G}{G}: Double the number of +1/+1 counters on each creature you control."
   },
   {
+    "key": "otj.doc_aurlock_grizzled_genius",
+    "scryfall_id": "6fc27b30-8c8e-434c-a72c-e1d409efc1ae",
+    "name": "Doc Aurlock, Grizzled Genius",
+    "mana_cost": "{U}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Bear", "Druid"],
+    "power": 2,
+    "toughness": 3,
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": {"subject": "Spells", "origin": "YourGraveyardOrExile"},
+        "change": {"Reduce": {"amount": {"Generic": 2}}}
+      },
+      {
+        "static": "CostModification",
+        "subject": "Plot",
+        "change": {"Reduce": {"amount": {"Generic": 2}}}
+      }
+    ],
+    "text_box": "Spells you cast from your graveyard or from exile cost {2} less to cast.\nPlotting cards from your hand costs {2} less."
+  },
+  {
     "key": "otj.final_showdown",
     "scryfall_id": "358968f9-45bd-4022-b6bc-f1f7e0adf0e7",
     "name": "Final Showdown",

@@ -232,6 +232,9 @@ pub enum CostSubject {
     /// "This Equipment's equip abilities": activations of this permanent's
     /// own abilities, only those of `ability` when given.
     ThisActivated { ability: Option<ActivatedKind> },
+    /// Plotting cards from hand (CR 702.170a), a special action rather than a
+    /// spell or ability.
+    Plot,
 }
 
 /// A keyword activated ability that cost effects name.
@@ -312,6 +315,9 @@ pub enum CastOrigin {
     Graveyard,
     /// A spell cast from either zone (CR 601.2a, 601.2f).
     GraveyardOrExile,
+    /// A spell cast from its caster's own graveyard or from exile
+    /// (CR 601.2a, 601.2f, 404.1).
+    YourGraveyardOrExile,
 }
 
 // Cost modifications live in shared statics or ability lists. Keep the

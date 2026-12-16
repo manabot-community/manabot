@@ -512,7 +512,7 @@ impl Game {
             Action::TakeCompanion { object, .. } => {
                 Some(format!("Put {} into your hand for {{3}}", self.state[*object].name))
             }
-            Action::Plot { object, .. } => Some(format!("Plot {} {}", self.state[*object].name, cost_description(self.state[*object].plot()?))),
+            Action::Plot { object, .. } => Some(format!("Plot {} {}", self.state[*object].name, cost_description(&self.plot_cost(self.state[*object].owner, *object)?))),
             Action::Foretell {
                 object: object_id, ..
             } => Some(format!("Foretell {}", self.state[*object_id].name)),
@@ -1515,9 +1515,9 @@ impl Game {
                         self.priority_actions_for_object(&window, object, own_hand, &mut offer);
                     }
                     if plot_window
-                        && definition
-                            .plot()
-                            .is_some_and(|cost| self.can_pay_mana_cost(player, cost))
+                        && self
+                            .plot_cost(player, object)
+                            .is_some_and(|cost| self.can_pay_mana_cost(player, &cost))
                     {
                         plots.push(Action::Plot { player, object });
                     }

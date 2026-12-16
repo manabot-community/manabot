@@ -6909,6 +6909,10 @@ fn every_static_and_cost_variant_covers_the_cost_modification_parts() {
         ("Thalia, the Survivor", &["CostChange::Increase"]),
         ("Aven Interrupter", &["CastOrigin::GraveyardOrExile"]),
         (
+            "Doc Aurlock, Grizzled Genius",
+            &["CastOrigin::YourGraveyardOrExile", "CostSubject::Plot"],
+        ),
+        (
             "Kíli the Resourceful",
             &["CostChange::Alternative", "TurnCount::EquipActivations"],
         ),
