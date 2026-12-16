@@ -960,6 +960,33 @@ fn repeated_map_explores_reveal_the_same_kept_nonland_card() {
     assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 2);
 }
 
+/// CR 701.44a: exploring with an empty library reveals no card, so the
+/// creature gets a +1/+1 counter and nothing else happens.
+#[test]
+fn map_explore_with_an_empty_library_adds_a_counter() {
+    use crate::support::{
+        game::shorten_library,
+        play::{activate, pass_until, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&["Get Lost", "Craw Wurm", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let victim = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    cast(&mut s, "Get Lost");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(victim)));
+    settle(&mut s);
+    let map = s.battlefield_permanents_named(0, "Map Token")[0];
+    shorten_library(&mut s, 0, 0);
+    activate(&mut s, map, 0);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+}
+
 /// The Map token's explore is sorcery-speed: not offered while a spell is on
 /// the stack or on the opponent's turn, offered again in an empty main phase.
 #[test]

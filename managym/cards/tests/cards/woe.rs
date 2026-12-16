@@ -2327,3 +2327,33 @@ fn torch_the_tower_exiles_a_target_destroyed_later_this_turn() {
     settle(&mut s);
     assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Exile));
 }
+
+/// CR 614.6 + 514.2: Torch the Tower's exile replacement ends with the turn;
+/// the damaged creature that survives dies normally on a later turn.
+#[test]
+fn torch_the_tower_replacement_expires_at_cleanup() {
+    let mut s =
+        five_color_unfunded_setup(&["Torch the Tower", "Hill Giant", "Bilbo's Deadly Slice"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let giant_card = card_of(&s, giant);
+    let torch = force_new_card_in_hand(&mut s, 0, "Torch the Tower");
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, torch);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    s.advance_until(
+        |s| s.active_player() == 1,
+        "failed to reach the opponent's turn".into(),
+    );
+    s.advance_until(
+        |s| s.active_player() == 0 && s.current_step() == managym::flow::turn::StepKind::Main,
+        "failed to reach the caster's next main phase".into(),
+    );
+    let slice = force_new_card_in_hand(&mut s, 0, "Bilbo's Deadly Slice");
+    s.set_player_mana_pool(0, "3BBRRWU");
+    cast_card(&mut s, slice);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Graveyard));
+}
