@@ -302,7 +302,7 @@ pub struct SeatStart {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StartingCommandCard {
-    pub key: String,
+    pub name: String,
     pub chosen_name: Option<String>,
     pub face_down: bool,
 }

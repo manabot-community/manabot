@@ -7586,12 +7586,12 @@ fn glimpse_of_nature_keeps_its_source_through_ordering_and_stacking() {
 fn open_decklists_keep_hidden_agendas_private_until_reveal() {
     use crate::{state::player::StartingCommandCard, Env};
 
-    let start = |key: &str, chosen: &str| {
+    let start = |name: &str, chosen: &str| {
         let seat = |name| PlayerConfig::new(name, [("Plains".into(), 12)].into());
         let mut env = Env::new(7, true, false);
         env.reset(vec![
             seat("owner").with_command(vec![StartingCommandCard {
-                key: key.into(),
+                name: name.into(),
                 chosen_name: Some(chosen.into()),
                 face_down: true,
             }]),
@@ -7602,7 +7602,7 @@ fn open_decklists_keep_hidden_agendas_private_until_reveal() {
         env.step(0).unwrap();
         env
     };
-    let mut first = start("cns.immediate_action", "Stomp");
+    let mut first = start("Immediate Action", "Stomp");
     let graph = |env: &Env, seat, frames| {
         project_for_player(env.game.as_ref().unwrap(), PlayerId(seat), 64, frames)
             .unwrap()
@@ -7610,8 +7610,8 @@ fn open_decklists_keep_hidden_agendas_private_until_reveal() {
             .unwrap()
     };
     for other in [
-        start("cns.bragos_favor", "Stomp"),
-        start("cns.immediate_action", "Oblivion"),
+        start("Brago's Favor", "Stomp"),
+        start("Immediate Action", "Oblivion"),
     ] {
         assert_ne!(first.state_digest().unwrap(), other.state_digest().unwrap());
         let json = |env: &Env| {

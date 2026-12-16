@@ -2909,11 +2909,8 @@ cast of the card.
 
 ### Conspiracies and Hidden Agenda
 
-Conspiracy cards (`CardType::Conspiracy`, CR 205.2a, 315) live in the catalog as
-real cards (`managym/cards/data/cns.json`) and start the game in the command
-zone rather than in a deck (CR 315.1–315.3). Attach them to any game through
-`PlayerConfig::with_command` and `StartingCommandCard` — no format wrapper is
-required:
+Use the printed card name for both deck and command-zone setup.
+Here Alice starts with Immediate Action naming Gray Ogre (CR 315.2, 702.106a).
 
 ```rust
 use std::collections::BTreeMap;
@@ -2926,7 +2923,7 @@ let deck: BTreeMap<String, usize> =
     [("Mountain".into(), 10), ("Gray Ogre".into(), 10)].into();
 let seat0 = PlayerConfig::new("Alice", deck.clone()).with_command(vec![
     StartingCommandCard {
-        key: "cns.immediate_action".into(),
+        name: "Immediate Action".into(),
         chosen_name: Some("Gray Ogre".into()),
         face_down: true,
     },
@@ -2952,44 +2949,29 @@ assert_eq!(opp.opponent.zone_counts[ZoneType::Command as usize], 1);
 assert!(opp.opponent_cards.is_empty()); // hidden while face down, even with open decklists
 ```
 
-Setup allocates each command-zone card as a physical `Card` (`ObjectKind::Card`,
-`CardId`) in `ZoneType::Command` before decks are shuffled, outside
-`Player.deck` and `Player.sideboard`. Validation returns `Err(AgentError)` if
-`key` is not a catalog `CardType::Conspiracy` card, if a `Keyword::HiddenAgenda`
-card omits `chosen_name` or names a card outside `NameVocabulary`, or if a
-Conspiracy without `HiddenAgenda` supplies `chosen_name: Some(_)` or
-`face_down: true` (CR 315.2, 702.106a).
+Setup allocates a physical card before shuffling, outside both deck and
+sideboard rosters. Only catalog Conspiracies qualify. They cannot enter a deck,
+be cast or leave the command zone (CR 315.1–315.3). Hidden Agenda requires
+a `chosen_name` from `NameVocabulary`. Other Conspiracies must start face up
+without a choice.
 
-- **Restrictions (CR 315.1, 315.3):** Conspiracy cards are `Eligibility::Unsupported`
-  for deck admission, non-castable (`!CardTypes::is_castable`), non-permanents,
-  and cannot leave `ZoneType::Command` or enter the battlefield. State edits
-  reject inserting a Conspiracy into any other zone.
-- **Functioning abilities and special action (CR 315.5, 315.5b, 116.2j, 702.106c):**
-  Face-down Conspiracies have no characteristics and their abilities do not
-  function. Any time their owner has priority, `Action::TurnFaceUp` turns a
-  face-down `HiddenAgenda` Conspiracy face up as a zero-cost special action
-  without using the stack, emits `GameEvent::CardRevealed`, retains priority,
-  and enables its abilities immediately.
-- **Observations, policy input, and end-of-game reveal (CR 315.7, 702.106e):**
-  While face down, only the owner sees the card's printed characteristics
-  (`characteristics.name`, `characteristics.card_types.is_conspiracy`, `chosen`)
-  and `Action::TurnFaceUp` offer label (`Immediate Action (Gray Ogre)`).
-  Python and Experience render the choice as `"card name Gray Ogre"`, just as
-  they do for a permanent. Opponents see only the command-zone count (and an
-  anonymous `card_count` node in `PolicyInput`), even under `DecklistMode::Open`. `CardTypeData.is_conspiracy`
-  (omitted in JSON when false) and `CardData.chosen` (omitted when `None`)
-  project uniformly across `Observation`, Python `PyCardTypes`/`PyCard`,
-  `Experience` v1 (`LegacyCardTypesView`/`LegacyCardView`), `text_observation`,
-  and both `PolicyInput` `card_frames` modes without widening fixed `CardFrame`
-  columns. In ordinary games (`format: None`), face-down command-zone
-  Conspiracies become visible to all viewers at game end without turning face
-  up or enabling abilities (CR 702.106e); formats that keep unrevealed command
-  cards private (such as [Pitfight](../managym/src/pitfight/README.md)) set
-  `FormatRules.reveal_command_at_end = false`.
-- **Color-only mana spending (CR 106.1b):** `cns.unexpected_potential` uses
-  `StaticAbility::PlayerHas(Modification::SpendAnyColorToCast(...))`
-  (`ManaSpending::AnyColor`), letting mana of any color pay colored mana symbols
-  for spells with the chosen name while still requiring colorless mana for `{C}`.
+A face-down Conspiracy has no characteristics or functioning abilities
+(CR 315.5b). Its owner can inspect it and, with priority, select
+`Immediate Action (Gray Ogre)`. This `Action::TurnFaceUp` costs nothing,
+emits `GameEvent::CardRevealed` and enables the ability immediately. The owner
+keeps priority and the stack stays unchanged (CR 315.5, 315.7, 116.2j, 702.106c).
+
+Even with open decklists, opponents see only a count until reveal. Both
+`card_frames` layouts encode visible cards by definition and attach the
+chosen name without adding columns. Python and Experience render the choice
+as `"card name Gray Ogre"`. At game end, ordinary games disclose hidden
+agendas without turning them face up (CR 702.106e).
+[Pitfight](../managym/src/pitfight/README.md) sets
+`FormatRules.reveal_command_at_end = false` to keep them private.
+
+Unexpected Potential grants `ManaSpending::AnyColor` through
+`Modification::SpendAnyColorToCast`. The named spell still requires
+colorless mana for `{C}` (CR 106.1b).
 
 ### Play permissions
 

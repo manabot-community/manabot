@@ -38,12 +38,12 @@ pub enum UpgradeKind {
 }
 
 impl UpgradeKind {
-    fn key(self) -> &'static str {
+    fn card_name(self) -> &'static str {
         match self {
-            Self::BragosFavor => "cns.bragos_favor",
-            Self::ImmediateAction => "cns.immediate_action",
-            Self::MuzziosPreparations => "cns.muzzios_preparations",
-            Self::UnexpectedPotential => "cns.unexpected_potential",
+            Self::BragosFavor => "Brago's Favor",
+            Self::ImmediateAction => "Immediate Action",
+            Self::MuzziosPreparations => "Muzzio's Preparations",
+            Self::UnexpectedPotential => "Unexpected Potential",
         }
     }
 }
@@ -122,7 +122,7 @@ impl SeatBuild {
                 )));
             }
             command.push(StartingCommandCard {
-                key: upgrade.kind.key().into(),
+                name: upgrade.kind.card_name().into(),
                 chosen_name: Some(upgrade.chosen_name.clone()),
                 face_down: !upgrade.revealed,
             });
@@ -204,7 +204,6 @@ impl FightResult {
                 .count()
         });
         let mut revealed_upgrades: [Vec<RevealedUpgrade>; 2] = Default::default();
-        let catalog = crate::cards::content_pack::default_content_pack();
         let upgrades = slots::upgrade_slots(game);
         for (seat, id) in game.functioning_command_objects(None) {
             let object = &game.state[id];
@@ -215,7 +214,7 @@ impl FightResult {
             let Some(kind) = UpgradeKind::VARIANTS
                 .iter()
                 .copied()
-                .find(|kind| catalog.stable_key(object.definition_id) == Some(kind.key()))
+                .find(|kind| kind.card_name() == object.name)
             else {
                 continue;
             };

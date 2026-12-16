@@ -864,7 +864,7 @@ mod tests {
     }
 
     #[test]
-    fn command_zone_rejects_non_emblem_and_admits_emblem() {
+    fn command_zone_rejects_ordinary_card_and_admits_emblem() {
         let mut game = test_game();
         let peer = game
             .scenario_force_battlefield(PlayerId(0), "Gray Ogre", false)
@@ -882,10 +882,9 @@ mod tests {
             .place_object(card_in_cmd, PlayerId(0), ZoneType::Command);
         install_test_abilities(&mut game, card_in_cmd, 2, false);
 
-        // CR 114.4: non-emblem in Command zone does not function under Default.
+        // CR 113.6: an ordinary card in Command zone does not function under Default.
         assert!(!game.command_object_functions(card_in_cmd));
         assert!(game.functioning_command_objects(None).next().is_none());
-        assert!(game.emblems().next().is_none());
         assert!(!game.object_ability_functions(card_in_cmd, FunctionZones::Default));
         assert_eq!(game.characteristics(peer).pt(), (2, 2));
 

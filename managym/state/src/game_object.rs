@@ -1174,6 +1174,11 @@ impl Object {
         self.kind == ObjectKind::Card
     }
 
+    /// CR 315.3 applies even while the face-down object has no types.
+    pub fn is_conspiracy_card(&self) -> bool {
+        self.is_card() && self.retained_base().1.types.is_conspiracy()
+    }
+
     /// A copy can cover both physical faces with one set of copiable values.
     pub fn copy_overrides_faces(&self) -> bool {
         self.form

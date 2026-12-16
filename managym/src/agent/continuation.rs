@@ -614,7 +614,7 @@ impl Game {
         !record.is_face_down() || record.owner == viewer
             // CR 702.106e reveals the choice without turning the card face up.
             || (self.is_game_over() && self.state.format.as_ref().is_none_or(|rules| rules.reveal_command_at_end)
-                && record.retained_base().1.types.is_conspiracy())
+                && record.is_conspiracy_card())
     }
 
     pub(crate) fn visible_reference(&self, object: ObjectId, viewer: PlayerId) -> VisibleReference {

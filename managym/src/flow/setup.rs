@@ -258,8 +258,9 @@ impl Game {
             let owner = PlayerId(seat);
             for item in &config.command {
                 let mut card = content
-                    .instantiate_conspiracy(&item.key, owner, id_gen.next_id())
-                    .ok_or_else(|| AgentError(format!("unknown conspiracy {}", item.key)))?;
+                    .instantiate(&item.name, owner, id_gen.next_id())
+                    .filter(|card| card.is_conspiracy_card())
+                    .ok_or_else(|| AgentError(format!("unknown conspiracy {}", item.name)))?;
                 match (
                     card.keywords.has(crate::state::card::Keyword::HiddenAgenda),
                     &item.chosen_name,
@@ -273,7 +274,7 @@ impl Game {
                     _ => {
                         return Err(AgentError(format!(
                             "invalid starting choice for {}",
-                            item.key
+                            item.name
                         )))
                     }
                 }

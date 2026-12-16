@@ -6,16 +6,16 @@ use managym::{
 #[test]
 fn hidden_agendas_are_physical_cards_that_stay_in_command() {
     let agendas = [
-        ("cns.bragos_favor", "Brago's Favor"),
-        ("cns.immediate_action", "Immediate Action"),
-        ("cns.muzzios_preparations", "Muzzio's Preparations"),
-        ("cns.unexpected_potential", "Unexpected Potential"),
+        "Brago's Favor",
+        "Immediate Action",
+        "Muzzio's Preparations",
+        "Unexpected Potential",
     ];
     let seat = |name| PlayerConfig::new(name, [("Mountain".into(), 10)].into());
     let owner = seat("first").with_command(
         agendas
-            .map(|(key, _)| StartingCommandCard {
-                key: key.into(),
+            .map(|name| StartingCommandCard {
+                name: name.into(),
                 chosen_name: Some("Gray Ogre".into()),
                 face_down: true,
             })
@@ -30,7 +30,7 @@ fn hidden_agendas_are_physical_cards_that_stay_in_command() {
         .copied()
         .collect();
     assert_eq!(objects.len(), agendas.len());
-    for (id, (_, name)) in objects.into_iter().zip(agendas) {
+    for (id, name) in objects.into_iter().zip(agendas) {
         let card = game.state.objects.card_id(id).unwrap();
         assert_eq!(game.state.object_of(card), id);
         assert_eq!(game.state[id].owner, PlayerId(0));
@@ -93,14 +93,14 @@ fn named_spells_and_creatures_only_benefit_from_matching_face_up_agendas() {
         ("Gray Ogre", true, false),
     ] {
         let command = [
-            "cns.bragos_favor",
-            "cns.unexpected_potential",
-            "cns.immediate_action",
-            "cns.muzzios_preparations",
-            "cns.muzzios_preparations",
+            "Brago's Favor",
+            "Unexpected Potential",
+            "Immediate Action",
+            "Muzzio's Preparations",
+            "Muzzio's Preparations",
         ]
-        .map(|key| StartingCommandCard {
-            key: key.into(),
+        .map(|name| StartingCommandCard {
+            name: name.into(),
             chosen_name: Some(chosen.into()),
             face_down,
         });

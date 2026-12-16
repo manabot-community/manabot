@@ -170,33 +170,33 @@ fn hidden_agenda_in_an_ordinary_game_is_revealed_at_end_without_turning_face_up(
     use managym::state::player::StartingCommandCard;
     let mut env = Env::new(7, true, false);
     let seat = |name| PlayerConfig::new(name, [("Plains".into(), 7)].into());
-    let setup = |key: &str, name: Option<&str>| {
+    let setup = |card: &str, name: Option<&str>| {
         vec![
             seat("first").with_command(vec![StartingCommandCard {
-                key: key.into(),
+                name: card.into(),
                 chosen_name: name.map(String::from),
                 face_down: true,
             }]),
             seat("second"),
         ]
     };
-    for (key, name) in [
-        ("lea.plains", Some("Plains")),
-        ("cns.immediate_action", None),
-        ("cns.immediate_action", Some("Invalid name")),
+    for (card, name) in [
+        ("Plains", Some("Plains")),
+        ("Unknown", Some("Plains")),
+        ("Immediate Action", None),
+        ("Immediate Action", Some("Invalid name")),
     ] {
-        assert!(env.reset(setup(key, name)).is_err());
+        assert!(env.reset(setup(card, name)).is_err());
     }
     // Adventure, split and transforming back faces retain their own names.
     for name in ["Stomp", "Oblivion", "Insectile Aberration"] {
-        env.reset(setup("cns.immediate_action", Some(name)))
-            .unwrap();
+        env.reset(setup("Immediate Action", Some(name))).unwrap();
         env.step(0).unwrap();
         env.step(0).unwrap();
         reveal_agenda(&mut env, &format!("Immediate Action ({name})"));
         replay(&env);
     }
-    env.reset(setup("cns.immediate_action", Some("Plains")))
+    env.reset(setup("Immediate Action", Some("Plains")))
         .unwrap();
     check_agenda(&env, "Immediate Action (Plains)", false);
     env.step(0).unwrap();

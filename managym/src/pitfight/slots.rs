@@ -38,7 +38,7 @@ pub(super) fn upgrade_slots(game: &Game) -> BTreeMap<ObjectId, Slot> {
             let conspiracies = objects
                 .iter()
                 .copied()
-                .filter(|&id| game.state[id].retained_base().1.types.is_conspiracy());
+                .filter(|&id| game.state[id].is_conspiracy_card());
             for (index, id) in conspiracies.enumerate() {
                 slots.insert(
                     id,

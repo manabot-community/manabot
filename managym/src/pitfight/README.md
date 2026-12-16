@@ -84,15 +84,11 @@ ordinary game.
 - **`pitfight::SeatBuild.upgrades`** accepts a list of `pitfight::Upgrade` values.
   Set `kind` to `UpgradeKind::BragosFavor`, `ImmediateAction`,
   `MuzziosPreparations` or `UnexpectedPotential`. Set `revealed` to true for
-  an Upgrade that is already public. Each Upgrade is a catalog Conspiracy card
-  (`CardType::Conspiracy`, `Keyword::HiddenAgenda`, `ObjectKind::Card`, keyed
-  `cns.*`) placed in `ZoneType::Command` via `PlayerConfig.command`. In viewer
-  observations (`Observation`, `DecisionView`, `Experience`), a visible Upgrade
-  keeps its printed card name (such as `"Immediate Action"`), sets
-  `characteristics.card_types.is_conspiracy = true` and `is_token = false`, and
-  reports its named card on `card.chosen` (`ValueChoice::CardName` in Rust,
-  `"card name Great Sable Stag"` in Python). The
-  `Action::TurnFaceUp` offer label pairs both (`Immediate Action (Great Sable Stag)`).
+  an Upgrade that is already public. Setup maps each kind to a Conspiracy in
+  `PlayerConfig.command`. A visible Upgrade keeps its printed name and reports
+  the named card separately in `card.chosen` (`ValueChoice::CardName` in Rust,
+  `"card name Great Sable Stag"` in Python). The reveal action pairs both
+  names in its label, e.g. `Immediate Action (Great Sable Stag)`.
 - **`pitfight::Upgrade.chosen_name`** names a single card face from the pinned
   Crucible pool per CR 201.4f (`"Bonecrusher Giant"`, `"Stomp"`, `"Consign"`,
   `"Oblivion"`), matching `NameVocabulary` and `SourceRelation::ChosenName`.
@@ -163,20 +159,11 @@ Inside a Fight, `managym` enforces:
 - **Sideboard:** unused pool cards live outside the game (`Player.sideboard`, CR
   400.11) for Wishes (`Living Wish`, `Cunning Wish`) and Companions (`Jegantha`,
   `Kaheera`, `Lurrus`, `Obosh`, `Umori`, `Zirda`).
-- **Base Upgrades:** the four Hidden Agenda Conspiracies (`Brago's Favor`,
-  `Muzzio's Preparations`, `Immediate Action`, `Unexpected Potential`) are real
-  catalog cards (`cns.*`, `CardType::Conspiracy`, `ObjectKind::Card`) starting
-  in `ZoneType::Command` with their `chosen_name` (CR 315.2, 315.6). Face-down
-  Upgrades (`revealed: false`) have no characteristics, are inactive, and are
-  visible only to their owner (CR 315.5b, 315.7); turning one face up is a
-  zero-cost special action at priority (`Action::TurnFaceUp`, CR 116.2j,
-  702.106c, 905.4a) that does not use the stack, retains priority, and activates its
-  ability immediately (CR 315.5). `Unexpected Potential` grants
-  `ManaSpending::AnyColor` (`Modification::SpendAnyColorToCast`, CR 106.1b),
-  allowing any color of mana to pay colored symbols while still requiring
-  colorless mana for `{C}`. Unlike ordinary games (CR 702.106e), Pitfight sets
-  `FormatRules.reveal_command_at_end = false` so unrevealed Upgrades stay
-  hidden through terminal state.
+- Base Upgrades follow the engine's [Hidden Agenda rules](../../../docs/engine.md#conspiracies-and-hidden-agenda).
+  Only the owner sees a face-down Upgrade and can turn it face up at priority
+  (CR 315.7, 116.2j, 702.106c, 905.4a). Its ability takes effect immediately.
+  Pitfight sets `FormatRules.reveal_command_at_end = false` so unrevealed
+  Upgrades stay hidden after the Fight.
 - **Visibility and concession:** closed decklists (`DecklistMode::Closed`);
   no concede action is offered.
 
