@@ -376,15 +376,10 @@ impl Game {
         });
     }
 
-    /// Whether `player` may foretell `card` now: a card with foretell in
-    /// their hand, during their turn, with {2} available (CR 702.143a).
-    pub(crate) fn can_foretell(&self, player: PlayerId, card: CardId) -> bool {
-        self.active_player() == player
-            && self.state[self.state.object_of(card)].foretell().is_some()
-            && self
-                .state
-                .zones
-                .contains(self.state.object_of(card), ZoneType::Hand, player)
+    /// Foretell costs {2} during the player's turn (CR 702.143a).
+    pub(super) fn can_foretell_from_hand(&self, player: PlayerId, object: ObjectId) -> bool {
+        self.is_active_player(player)
+            && self.state[object].foretell().is_some()
             && self.can_pay_mana_cost(player, &ManaCost::parse(FORETELL_ACTION_COST))
     }
 
@@ -392,7 +387,10 @@ impl Game {
     /// without using the stack. Its owner may cast it on a later turn for
     /// its foretell cost.
     pub(crate) fn foretell(&mut self, player: PlayerId, card: CardId) -> Result<(), AgentError> {
-        if !self.can_foretell(player, card) {
+        let object = self.state.object_of(card);
+        if !self.state.zones.contains(object, ZoneType::Hand, player)
+            || !self.can_foretell_from_hand(player, object)
+        {
             return Err(AgentError("card cannot be foretold now".into()));
         }
         let cost = ManaCost::parse(FORETELL_ACTION_COST);

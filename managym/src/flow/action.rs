@@ -1505,9 +1505,6 @@ impl Game {
                     continue;
                 }
                 let own_hand = zone == ZoneType::Hand && holder == player;
-                let foretell_window = own_hand && self.is_active_player(player);
-                let plot_window =
-                    own_hand && sorcery_timing && self.state.priority.holder == player;
                 for (object, card) in self
                     .state
                     .zones
@@ -1524,20 +1521,18 @@ impl Game {
                     {
                         self.priority_actions_for_object(&window, object, own_hand, &mut offer);
                     }
-                    if foretell_window
-                        && !definition.statics.is_empty()
-                        && definition.foretell().is_some()
-                        && self.can_foretell(player, card)
-                    {
-                        foretells.push(Action::Foretell { player, object });
-                    }
-                    if plot_window
-                        && !definition.statics.is_empty()
-                        && definition
-                            .plot()
-                            .is_some_and(|cost| self.can_pay_mana_cost(player, cost))
-                    {
-                        plots.push(Action::Plot { player, object });
+                    if own_hand && !definition.statics.is_empty() {
+                        if self.can_foretell_from_hand(player, object) {
+                            foretells.push(Action::Foretell { player, object });
+                        }
+                        if sorcery_timing
+                            && self.state.priority.holder == player
+                            && definition
+                                .plot()
+                                .is_some_and(|cost| self.can_pay_mana_cost(player, cost))
+                        {
+                            plots.push(Action::Plot { player, object });
+                        }
                     }
                     if holder == player
                         && ((scavenge_grants > 0 && definition.types.is_creature())
@@ -1564,9 +1559,8 @@ impl Game {
                 }
             }
         }
-        if self.state.effects.has_card_ability()
-            || self.state.has_printed_priority(ZoneType::Exile, player)
-        {
+        let printed_exile = self.state.has_printed_priority(ZoneType::Exile, player);
+        if printed_exile || self.state.effects.has_card_ability() {
             for pair in self
                 .state
                 .zones
@@ -1602,7 +1596,7 @@ impl Game {
         }
         if !self.state.cast_permissions.grants.is_empty()
             || !rules.play_permissions.is_empty()
-            || self.state.has_printed_priority(ZoneType::Exile, player)
+            || printed_exile
         {
             for object in self.exile_and_library_plays(player, rules) {
                 self.priority_actions_for_object(&window, object, false, &mut offer);
