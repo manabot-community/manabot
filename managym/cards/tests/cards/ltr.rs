@@ -234,6 +234,27 @@ fn gandalf_doubles_departure_triggers_only_for_legendary_or_artifact() {
     }
 }
 
+/// Gandalf the White: only the trigger's source must be yours; an opponent's
+/// legendary creature dying still doubles it (CR 603.2d).
+#[test]
+fn gandalf_doubles_a_trigger_for_an_opponents_legendary_creature_leaving() {
+    let mut s = five_color_setup(&[
+        "Gandalf the White",
+        "Sephiroth, Fabled SOLDIER",
+        "Yargle, Glutton of Urborg",
+        "Lightning Bolt",
+    ]);
+    s.force_permanent_on_battlefield(0, "Gandalf the White");
+    s.force_permanent_on_battlefield(0, "Sephiroth, Fabled SOLDIER");
+    let target = s.force_permanent_on_battlefield(1, "Yargle, Glutton of Urborg");
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(target)));
+    settle(&mut s);
+    assert_eq!(s.life(1), 18);
+    assert_eq!(s.life(0), 22);
+}
+
 /// X counts instants and sorceries in the graveyard (not the resolving
 /// Sanction); excess beyond lethal goes to the creature's controller.
 #[test]
