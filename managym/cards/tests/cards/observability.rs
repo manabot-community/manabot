@@ -213,6 +213,7 @@ fn player_fields(player: &Player) -> Vec<(&'static str, Seen)> {
         speed: _,
         counters: _,
         mana_pool: _,
+        dungeon: _,
     } = player;
     vec![
         ("id", Seen::Identity),
@@ -239,6 +240,10 @@ fn player_fields(player: &Player) -> Vec<(&'static str, Seen)> {
         ("speed", Seen::Via("PlayerData.speed")),
         ("counters", Seen::Via("counters")),
         ("mana_pool", Seen::Via("PlayerData.mana")),
+        (
+            "dungeon",
+            Seen::Via("PlayerData.completed_dungeons and the venture decision"),
+        ),
     ]
 }
 
@@ -1071,6 +1076,8 @@ effect_variants! {
     MayLookAtWhileExiled,
     Connive,
     ChooseDamageSource,
+    VentureIntoTheDungeon,
+    EnterRoom,
 }
 
 /// One value of every `Effect` variant.
@@ -1358,6 +1365,11 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::RevealLibraryTop,
         Effect::PutTopCardsInHand { count: 1 },
         Effect::Learn,
+        Effect::VentureIntoTheDungeon,
+        Effect::EnterRoom {
+            dungeon: managym::state::dungeon::DungeonId::LostMineOfPhandelver,
+            room: 0,
+        },
         Effect::ChooseDamageSource {
             effects: vec![Effect::ApplyContinuous {
                 affected: ObjectSelector::you(),
@@ -2072,6 +2084,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::YourTurn => "Condition::YourTurn",
         Condition::HasEnduringStory => "Condition::HasEnduringStory",
         Condition::HasMaxSpeed => "Condition::HasMaxSpeed",
+        Condition::CompletedDungeon => "Condition::CompletedDungeon",
         Condition::DayNight(_) => "Condition::DayNight",
         Condition::DuringCombat => "Condition::DuringCombat",
         Condition::BeforeCombatDamage => "Condition::BeforeCombatDamage",
@@ -2145,6 +2158,7 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::YourTurn,
         Condition::HasEnduringStory,
         Condition::HasMaxSpeed,
+        Condition::CompletedDungeon,
         Condition::DayNight(DayNight::Day),
         Condition::DuringCombat,
         Condition::BeforeCombatDamage,
@@ -4435,6 +4449,11 @@ fn every_token_is_referenced_by_its_creator_and_observed_with_its_characteristic
             "{}",
             token.key
         );
+        // Dungeon rooms (CR 309) create tokens from the engine's room programs,
+        // not from a card definition.
+        if matches!(token.key, "token.skeleton_1_1_b" | "token.the_atropal") {
+            continue;
+        }
         let row = row.0 as i32;
         let referencing = catalog
             .definition_ref_source_tokens

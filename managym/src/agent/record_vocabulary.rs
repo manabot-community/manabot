@@ -638,6 +638,13 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(out, &ObjectSelector::chosen(creature()));
     register_rules(
         out,
+        &Effect::EnterRoom {
+            dungeon: crate::state::dungeon::DungeonId::LostMineOfPhandelver,
+            room: 0,
+        },
+    );
+    register_rules(
+        out,
         &Effect::WhenYouDo {
             per_created_token: Some("token.soldier".into()),
             intervening_if: Some(Box::new(Condition::Always)),
