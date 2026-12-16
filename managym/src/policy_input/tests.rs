@@ -6713,6 +6713,11 @@ fn varolz_scavenge_projects_independently_reduced_printed_and_granted_costs() {
 fn prosper_preserves_mastery_copy_offers_in_both_policy_layouts() {
     use crate::agent::action::ActionSpaceKind;
 
+    fn pass_both(game: &mut Game) {
+        step_offer(game, pass_priority);
+        step_offer(game, pass_priority);
+    }
+
     let mut game = priority_fixture(&[
         "Prosper, Tome-Bound",
         "Gwen Stacy",
@@ -6736,9 +6741,7 @@ fn prosper_preserves_mastery_copy_offers_in_both_policy_layouts() {
     let gwen = cast_creature(&mut game, gwen);
     let front = game.state[gwen].definition_id.0;
     // Only Islands remain in the library when Gwen enters.
-    for _ in 0..2 {
-        step_offer(&mut game, pass_priority);
-    }
+    pass_both(&mut game);
     let island = game.state.zones.zone_objects(ZoneType::Exile, player)[0];
     let permanent = game.state.permanent_of(gwen).unwrap();
     game.state
@@ -6749,9 +6752,7 @@ fn prosper_preserves_mastery_copy_offers_in_both_policy_layouts() {
         &mut game,
         |a| matches!(a, Action::ActivateAbility { permanent: id, .. } if *id == permanent),
     );
-    for _ in 0..2 {
-        step_offer(&mut game, pass_priority);
-    }
+    pass_both(&mut game);
     let ghost = game.state[gwen].definition_id.0;
     assert_ne!(ghost, front);
     game.state
@@ -6766,31 +6767,19 @@ fn prosper_preserves_mastery_copy_offers_in_both_policy_layouts() {
         &mut game,
         |a| matches!(a, Action::ChooseTarget { target: Target::GraveyardCard(id), .. } if *id == bolt),
     );
-    for _ in 0..2 {
-        step_offer(&mut game, pass_priority);
-    }
+    pass_both(&mut game);
     let origin = fact(TextTerm::CastFrom, program(&ZoneType::Exile).unwrap());
-    let check = |game: &Game, expected: &[u32], cast_copy: bool| {
-        let mut wanted = expected.to_vec();
-        wanted.sort_unstable();
+    let check_stack = |game: &Game, sources: &[u32], cast_copy: bool| {
         let space = game.action_space().unwrap();
         assert_eq!(space.player, Some(player));
-        for viewer in [player, PlayerId(1)] {
+        for (viewer, count) in [(player, space.actions.len()), (PlayerId(1), 0)] {
             for frames in [false, true] {
                 let input = project_for_player(game, viewer, usize::MAX, frames)
                     .unwrap()
                     .admit()
                     .unwrap();
-                let count = if viewer == player {
-                    space.actions.len()
-                } else {
-                    0
-                };
-                assert!(input
-                    .edges
-                    .iter()
-                    .filter_map(|edge| edge.offered)
-                    .eq(0..count));
+                let slots = input.edges.iter().filter_map(|edge| edge.offered);
+                assert!(slots.eq(0..count));
                 let mut triggers = input
                     .nodes
                     .iter()
@@ -6800,9 +6789,11 @@ fn prosper_preserves_mastery_copy_offers_in_both_policy_layouts() {
                     })
                     .collect::<Vec<_>>();
                 triggers.sort_unstable();
-                assert_eq!(triggers, wanted);
-                let mut copies = input.nodes.iter().filter(|node|
-                    matches!(&node.data, NodeData::Object(data) if data.stack_depth > 0 && data.is_copy == 1));
+                assert_eq!(triggers, sources);
+                let mut copies = input.nodes.iter().filter(|node| {
+                    matches!(&node.data, NodeData::Object(data)
+                        if data.stack_depth > 0 && data.is_copy == 1)
+                });
                 if cast_copy {
                     assert!(copies.next().unwrap().programs.contains(&origin));
                 }
@@ -6810,11 +6801,11 @@ fn prosper_preserves_mastery_copy_offers_in_both_policy_layouts() {
             }
         }
     };
-    check(&game, &[], false);
+    check_stack(&game, &[], false);
     let mut declined = game.fork_unobserved();
     step_offer(&mut declined, |a| matches!(a, Action::Decline { .. }));
     assert_eq!(declined.state.zones.size(ZoneType::Exile, player), 3);
-    check(&declined, &[], false);
+    check_stack(&declined, &[], false);
     step_offer(
         &mut declined,
         |a| matches!(a, Action::PlayLand { object, .. } if *object == island),
@@ -6822,14 +6813,16 @@ fn prosper_preserves_mastery_copy_offers_in_both_policy_layouts() {
     while declined.action_space().unwrap().kind == ActionSpaceKind::OrderTriggers {
         step_offer(&mut declined, |a| matches!(a, Action::ChooseTrigger { .. }));
     }
-    check(&declined, &[ghost, prosper], false);
+    let mut both = [ghost, prosper];
+    both.sort_unstable();
+    check_stack(&declined, &both, false);
 
     step_offer(&mut game, |a| matches!(a, Action::SelectCard { .. }));
     step_offer(
         &mut game,
         |a| matches!(a, Action::ChooseTarget { target, .. } if *target == Target::Player(PlayerId(1))),
     );
-    check(&game, &[ghost], true);
+    check_stack(&game, &[ghost], true);
 }
 
 fn check_public_grant(
