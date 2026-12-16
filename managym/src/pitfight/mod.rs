@@ -80,6 +80,7 @@ pub struct Upgrade {
 
 #[derive(Debug, PartialEq, Eq, serde::Serialize)]
 pub struct RevealedUpgrade {
+    #[serde(skip_serializing)]
     pub slot: Slot,
     pub kind: UpgradeKind,
     pub chosen_name: String,
