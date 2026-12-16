@@ -185,3 +185,9 @@ def test_legacy_names_match_emblems_and_back_faces_as_objects() -> None:
         "Avatar Kuruk",
     }
     assert card_faces.card_faces(labels, "card") == {}
+
+
+def test_conspiracy_has_a_printed_face_outside_the_deck() -> None:
+    names = ["Immediate Action"]
+    assert card_faces.card_faces(names)["Immediate Action"]["type_line"] == "Conspiracy"
+    assert card_faces.card_faces(names, "card") == {}

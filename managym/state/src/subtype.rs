@@ -522,7 +522,7 @@ pub fn subtype_corresponds_to(subtype: &str, card_type: crate::card::CardType) -
         T::Artifact => Artifact,
         T::Enchantment => Enchantment,
         T::Instant | T::Sorcery => Spell,
-        T::Planeswalker | T::Battle => return false,
+        T::Planeswalker | T::Battle | T::Conspiracy => return false,
     };
     subtype_category(subtype) == Some(wanted)
 }

@@ -75,9 +75,24 @@ pub enum CardType {
     Artifact,
     Kindred,
     Battle,
+    Conspiracy,
 }
 
 impl CardType {
+    /// Preserve choice indices. Conspiracies cannot enter the zones where
+    /// these choices are matched (CR 315.3).
+    pub const CHOOSABLE: [Self; 9] = [
+        Self::Creature,
+        Self::Instant,
+        Self::Sorcery,
+        Self::Planeswalker,
+        Self::Land,
+        Self::Enchantment,
+        Self::Artifact,
+        Self::Kindred,
+        Self::Battle,
+    ];
+
     /// Permanent types (CR 205.2a), in alphabetical order.
     pub const PERMANENT_TYPES: [CardType; 6] = [
         CardType::Artifact,
@@ -292,7 +307,11 @@ impl CardTypes {
 
     #[inline]
     pub fn is_castable(&self) -> bool {
-        !self.is_land() && !self.types.is_empty()
+        !self.is_land() && !self.is_conspiracy() && !self.types.is_empty()
+    }
+
+    pub fn is_conspiracy(&self) -> bool {
+        self.types.contains(&CardType::Conspiracy)
     }
 
     #[inline]
@@ -577,6 +596,7 @@ macro_rules! for_each_keyword {
             /// the turn it entered trigger only when its lore counters equal
             /// the chapter number.
             ReadAhead => read_ahead,
+            HiddenAgenda => hidden_agenda,
         }
     };
 }
@@ -615,6 +635,7 @@ impl Keyword {
     /// The keyword as printed on a card (`first strike`).
     pub fn printed(self) -> &'static str {
         match self {
+            Keyword::HiddenAgenda => "hidden agenda",
             Keyword::FirstStrike => "first strike",
             Keyword::DoubleStrike => "double strike",
             other => other.name(),
@@ -1683,7 +1704,7 @@ pub enum ValueChoiceKind {
 impl ValueChoiceKind {
     pub fn card_types(&self) -> &'static [CardType] {
         match self {
-            Self::CardType => CardType::VARIANTS,
+            Self::CardType => &CardType::CHOOSABLE,
             Self::NoncreatureCardType => &CardType::NONCREATURE,
             _ => &[],
         }
@@ -3575,6 +3596,7 @@ impl SourceQuality {
             Self::Color(Color::Generic) => "generic",
             Self::CardType(CardType::Artifact) => "artifact",
             Self::CardType(CardType::Battle) => "battle",
+            Self::CardType(CardType::Conspiracy) => "conspiracy",
             Self::CardType(CardType::Creature) => "creature",
             Self::CardType(CardType::Enchantment) => "enchantment",
             Self::CardType(CardType::Instant) => "instant",

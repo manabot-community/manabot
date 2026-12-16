@@ -8,7 +8,7 @@ use managym::{
     },
     flow::turn::StepKind,
     pitfight::{self, BasicLand::*, UpgradeKind},
-    state::{card::Keyword, game_object::PlayerId, zone::ZoneType},
+    state::{card::Keyword, game_object::PlayerId, permanent::ValueChoice, zone::ZoneType},
     Env, Game, PlayerConfig,
 };
 
@@ -163,6 +163,61 @@ fn play(env: &mut Env) {
         env.step(action as i64).unwrap();
     }
     panic!("no terminal result in 256 decisions");
+}
+
+#[test]
+fn hidden_agenda_in_an_ordinary_game_is_revealed_at_end_without_turning_face_up() {
+    use managym::state::player::StartingCommandCard;
+    let mut env = Env::new(7, true, false);
+    let seat = |name| PlayerConfig::new(name, [("Plains".into(), 7)].into());
+    let setup = |card: &str, name: Option<&str>| {
+        vec![
+            seat("first").with_command(vec![StartingCommandCard {
+                name: card.into(),
+                chosen_name: name.map(String::from),
+                face_down: true,
+            }]),
+            seat("second"),
+        ]
+    };
+    for (card, name) in [
+        ("Plains", Some("Plains")),
+        ("Unknown", Some("Plains")),
+        ("Immediate Action", None),
+        ("Immediate Action", Some("Invalid name")),
+    ] {
+        assert!(env.reset(setup(card, name)).is_err());
+    }
+    // Adventure, split and transforming back faces retain their own names.
+    for name in ["Stomp", "Oblivion", "Insectile Aberration"] {
+        env.reset(setup("Immediate Action", Some(name))).unwrap();
+        env.step(0).unwrap();
+        env.step(0).unwrap();
+        reveal_agenda(&mut env, &format!("Immediate Action ({name})"));
+        replay(&env);
+    }
+    env.reset(setup("Immediate Action", Some("Plains")))
+        .unwrap();
+    check_agenda(&env, "Immediate Action (Plains)", false);
+    env.step(0).unwrap();
+    env.step(0).unwrap();
+    for _ in 0..64 {
+        if env.is_game_over() {
+            break;
+        }
+        pass(&mut env);
+    }
+    assert!(env.is_game_over());
+    let other = env.observation_for_player(1).unwrap();
+    let card = other
+        .opponent_cards
+        .iter()
+        .find(|c| c.zone == ZoneType::Command)
+        .unwrap();
+    assert!(card.face_down);
+    assert_eq!(card.characteristics.name, "Immediate Action");
+    assert_eq!(card.chosen, Some(ValueChoice::CardName("Plains".into())));
+    replay(&env);
 }
 
 #[test]
@@ -449,15 +504,23 @@ fn check_agenda(env: &Env, name: &str, revealed: bool) {
         .iter()
         .find(|c| c.zone == ZoneType::Command)
         .unwrap();
+    let (name, choice) = name.strip_suffix(')').unwrap().split_once(" (").unwrap();
     assert_eq!(card.characteristics.name, name);
+    assert_eq!(card.chosen, Some(ValueChoice::CardName(choice.into())));
+    assert!(card.characteristics.card_types.is_conspiracy);
+    assert!(!card.is_token);
     assert_eq!(card.face_down, !revealed);
     let public = other
         .opponent_cards
         .iter()
         .find(|c| c.zone == ZoneType::Command);
     assert_eq!(
-        public.map(|c| (c.characteristics.name.as_str(), c.face_down)),
-        revealed.then_some((name, false))
+        public.map(|c| (
+            c.characteristics.name.as_str(),
+            c.face_down,
+            c.chosen.as_ref()
+        )),
+        revealed.then_some((name, false, card.chosen.as_ref()))
     );
 }
 
@@ -879,4 +942,43 @@ fn submitted_slots_follow_viewer_visibility_and_distinguish_copies() {
         .restore(managym::agent::RestoreOptions::exact(None))
         .unwrap();
     assert_eq!(shown, submitted_slots(&restored, 1));
+}
+
+// Captured at ee2a5f308 with start(&fight()), then with Immediate Action naming Stomp.
+#[test]
+fn legacy_pitfight_snapshots_replay_plain_builds_and_reject_synthetic_emblems() {
+    let mut inputs = include_str!("fixtures/pitfight_legacy.jsonl").lines();
+    let plain = GameSnapshot::from_replay_json(inputs.next().unwrap()).unwrap();
+    assert_eq!(
+        plain.state_digest(),
+        start(&fight()).state_digest().unwrap()
+    );
+
+    let hidden = inputs.next().unwrap();
+    // Main 776c884c9, example pitfight --scenario carryover, seed 7.
+    let carryover = inputs.next().unwrap();
+    for raw in [hidden, carryover] {
+        let error = GameSnapshot::from_replay_json(raw).err().unwrap();
+        assert!(
+            error.to_string().contains("unknown field `command`"),
+            "{error}"
+        );
+    }
+
+    // The same choices still play, but the physical cards change state identity.
+    let saved: serde_json::Value = serde_json::from_str(carryover).unwrap();
+    let mut env = start(&pitfight::preset("carryover").unwrap());
+    for index in saved["actions"].as_array().unwrap() {
+        env.step(index.as_i64().unwrap()).unwrap();
+    }
+    let result = pitfight::FightResult::read(&env).unwrap();
+    assert_eq!(
+        result.revealed_upgrades[0][0].chosen_name,
+        "Goldspan Dragon"
+    );
+    assert!(result.revealed_upgrades[1].is_empty());
+    assert_ne!(
+        replay(&env).state_digest(),
+        saved["state_digest"].as_str().unwrap()
+    );
 }
