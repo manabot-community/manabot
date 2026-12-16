@@ -1242,3 +1242,178 @@ fn narset_parter_of_veils_caps_each_opponents_draws_at_one_a_turn() {
         assert_eq!(hand(&s, 0).len(), cards + drew, "narset={narset}");
     }
 }
+
+const TAMIYO: &str = "Tamiyo, Collector of Tales";
+
+fn tamiyo_for(
+    s: &mut crate::support::game::Scenario,
+    player: usize,
+    loyalty: i32,
+) -> managym::state::game_object::PermanentId {
+    use crate::support::game::set_counters;
+    use managym::state::permanent::CounterKind;
+    let walker = s.force_permanent_on_battlefield(player, TAMIYO);
+    set_counters(s, walker, CounterKind::Loyalty, loyalty);
+    walker
+}
+
+/// CR 101.2, 701.9 and Tamiyo ruling 1: an opponent's Thoughtseize still
+/// costs its controller life but takes nothing from Tamiyo's controller.
+#[test]
+fn tamiyo_collector_of_tales_keeps_the_hand_from_an_opponents_discard_spell() {
+    use crate::support::{
+        game::{clear_hand, force_new_card_in_hand},
+        inspect::zone_of,
+        play::{cast, settle, spend_colorless},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+    for tamiyo in [false, true] {
+        let mut s = five_color_setup(&["Thoughtseize", "Gray Ogre", TAMIYO]);
+        if tamiyo {
+            tamiyo_for(&mut s, 1, 5);
+        }
+        clear_hand(&mut s, 1);
+        let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        cast(&mut s, "Thoughtseize");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        let expected = if tamiyo {
+            ZoneType::Hand
+        } else {
+            ZoneType::Graveyard
+        };
+        assert_eq!(zone_of(&s, ogre), Some(expected), "tamiyo={tamiyo}");
+        s.assert_life(0, 18);
+    }
+}
+
+/// Tamiyo ruling 1: the controller still discards to their own effects.
+#[test]
+fn tamiyo_collector_of_tales_does_not_stop_your_own_discards() {
+    use crate::support::{
+        game::{clear_hand, force_new_card_in_hand},
+        inspect::zone_of,
+        play::{settle, spend_colorless},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+    let mut s = five_color_setup(&["Thoughtseize", "Gray Ogre", TAMIYO]);
+    tamiyo_for(&mut s, 0, 5);
+    clear_hand(&mut s, 0);
+    let spell = force_new_card_in_hand(&mut s, 0, "Thoughtseize");
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "B");
+    crate::support::play::cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    spend_colorless(&mut s);
+    crate::support::play::pass_until(&mut s, managym::agent::action::ActionSpaceKind::Discard);
+    crate::support::play::select_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+}
+
+/// CR 701.21, 101.2 and Tamiyo ruling 1: an opponent's edict can't make
+/// Tamiyo's controller sacrifice.
+#[test]
+fn tamiyo_collector_of_tales_stops_an_opponents_edict() {
+    use crate::support::{
+        inspect::zone_of,
+        play::{cast, pay_rest, settle, target_opponent},
+    };
+    use managym::state::zone::ZoneType;
+    for tamiyo in [false, true] {
+        let mut s = five_color_setup(&["Sudden Edict", "Gray Ogre", TAMIYO]);
+        if tamiyo {
+            tamiyo_for(&mut s, 1, 5);
+        }
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let card = crate::support::inspect::card_of(&s, ogre);
+        cast(&mut s, "Sudden Edict");
+        target_opponent(&mut s);
+        pay_rest(&mut s);
+        s.pass_priority();
+        s.pass_priority();
+        settle(&mut s);
+        let expected = if tamiyo {
+            ZoneType::Battlefield
+        } else {
+            ZoneType::Graveyard
+        };
+        assert_eq!(zone_of(&s, card), Some(expected), "tamiyo={tamiyo}");
+    }
+}
+
+/// +1: all cards with the chosen name go to hand, the rest to the graveyard.
+#[test]
+fn tamiyo_collector_of_tales_plus_one_takes_the_named_cards_and_mills_the_rest() {
+    use crate::support::{
+        game::pin_library_top,
+        inspect::{hand, zone_of},
+        play::{activate, choose_entry_value, resolve_top, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&[TAMIYO, "Gray Ogre", "Hill Giant", "Bear Cub"]);
+    let walker = tamiyo_for(&mut s, 0, 3);
+    let top = pin_library_top(
+        &mut s,
+        0,
+        &["Gray Ogre", "Hill Giant", "Gray Ogre", "Bear Cub"],
+    );
+    let before = hand(&s, 0).len();
+    activate(&mut s, walker, 0);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Gray Ogre");
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 2);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, top[2]), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, top[3]), Some(ZoneType::Graveyard));
+}
+
+/// −3: return target card from your graveyard to your hand.
+#[test]
+fn tamiyo_collector_of_tales_minus_three_returns_a_card_from_the_graveyard() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::zone_of,
+        play::{activate, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&[TAMIYO, "Gray Ogre"]);
+    let walker = tamiyo_for(&mut s, 0, 5);
+    let card = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    activate(&mut s, walker, 1);
+    let _ = s.choose_target(Target::GraveyardCard(card));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
+}
+
+/// Narset ruling 2: draws made before Narset entered count toward the limit.
+#[test]
+fn narset_parter_of_veils_counts_draws_made_before_it_entered() {
+    use crate::support::{
+        game::set_counters,
+        inspect::hand,
+        play::{play_and_settle, settle},
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Narset, Parter of Veils", "Divination", "Gray Ogre"]);
+    play_and_settle(&mut s, "Divination");
+    let cards = hand(&s, 0).len();
+    let narset = s.force_permanent_on_battlefield(1, "Narset, Parter of Veils");
+    set_counters(&mut s, narset, CounterKind::Loyalty, 5);
+    settle(&mut s);
+    play_and_settle(&mut s, "Divination");
+    assert_eq!(
+        hand(&s, 0).len(),
+        cards,
+        "second Divination draws nothing"
+    );
+}

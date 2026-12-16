@@ -5687,6 +5687,12 @@ fn modification_sentence(
         }
         Modification::CantGainLife => format!("{subject} can't gain life{until}"),
         Modification::CantDraw => format!("{subject} can't draw cards{until}"),
+        Modification::OpponentEffectsCantCauseDiscard => format!(
+            "spells and abilities your opponents control can't cause {subject} to discard cards{until}"
+        ),
+        Modification::OpponentEffectsCantCauseSacrifice => format!(
+            "spells and abilities your opponents control can't cause {subject} to sacrifice permanents{until}"
+        ),
         Modification::CantDrawMoreThan(limit) => {
             format!("{subject} can't draw more than {limit} card(s) each turn{until}")
         }

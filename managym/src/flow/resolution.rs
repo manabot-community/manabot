@@ -3581,6 +3581,14 @@ impl Game {
                     .into_iter()
                     .filter_map(|id| {
                         let permanent = self.state.permanents[id].as_ref()?;
+                        // CR 101.2: an opponent's effect can't make them sacrifice.
+                        if self.opponent_effect_prohibits(
+                            permanent.controller,
+                            frame.resolving_controller.unwrap_or(frame.controller),
+                            &Modification::OpponentEffectsCantCauseSacrifice,
+                        ) {
+                            return None;
+                        }
                         players
                             .clone()
                             .any(|player| player == permanent.controller)
@@ -3782,6 +3790,12 @@ impl Game {
                             ..ZoneEntry::default()
                         }
                     };
+                    if entry
+                        .discard
+                        .is_some_and(|cause| self.discard_prohibited(object, cause))
+                    {
+                        continue;
+                    }
                     events.push(self.zone_move_proposal(object, *to, entry));
                 }
                 let order =
@@ -4484,7 +4498,17 @@ impl Game {
                 if count <= 0 {
                     return None;
                 }
-                let affected: Vec<PlayerId> = self.selected_players(who, frame).collect();
+                let cause = frame.resolving_controller.unwrap_or(frame.controller);
+                let affected: Vec<PlayerId> = self
+                    .selected_players(who, frame)
+                    .filter(|&player| {
+                        !self.opponent_effect_prohibits(
+                            player,
+                            cause,
+                            &Modification::OpponentEffectsCantCauseDiscard,
+                        )
+                    })
+                    .collect();
                 let mut waiting = [self.active_player(), self.non_active_player()]
                     .into_iter()
                     .filter(|&player| affected.contains(&player) && self.hand_size(player) > 0);
@@ -5097,6 +5121,13 @@ impl Game {
                 frame.moved_from = Default::default();
                 let owner = self.selected_player(player, frame)?;
                 self.reveal_hand(owner);
+                if self.opponent_effect_prohibits(
+                    owner,
+                    frame.resolving_controller.unwrap_or(frame.controller),
+                    &Modification::OpponentEffectsCantCauseDiscard,
+                ) {
+                    return None;
+                }
                 let decision = Decision::DiscardFromRevealedHand {
                     player: frame.controller,
                     owner,

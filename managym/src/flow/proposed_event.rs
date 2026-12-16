@@ -2071,6 +2071,18 @@ impl Game {
         )
     }
 
+    /// CR 701.9, 101.2: an opponent's spell or ability can't discard this card.
+    pub(crate) fn discard_prohibited(&self, object: ObjectId, cause: DiscardCause) -> bool {
+        let DiscardCause::Effect { controller, .. } = cause else {
+            return false;
+        };
+        self.opponent_effect_prohibits(
+            self.state[object].owner,
+            controller,
+            &Modification::OpponentEffectsCantCauseDiscard,
+        )
+    }
+
     pub(crate) fn discard_batch(
         &self,
         binding: EventBinding,
@@ -2081,6 +2093,7 @@ impl Game {
             binding,
             objects
                 .into_iter()
+                .filter(|&object| !self.discard_prohibited(object, cause))
                 .map(|object| self.discard_proposal(object, cause)),
         )
     }

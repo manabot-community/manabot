@@ -429,6 +429,57 @@
     "text_box": "Each opponent can't draw more than one card each turn.\n\u22122: Look at the top four cards of your library. You may reveal a noncreature, nonland card from among them and put it into your hand. Put the rest on the bottom of your library in a random order."
   },
   {
+    "key": "war.tamiyo_collector_of_tales",
+    "scryfall_id": "786d89de-da0c-47af-80ae-2734dc0514fc",
+    "name": "Tamiyo, Collector of Tales",
+    "mana_cost": "{2}{U}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Tamiyo"],
+    "loyalty": 5,
+    "statics": [
+      {"static": "PlayerHas", "who": "You", "modification": "OpponentEffectsCantCauseDiscard"},
+      {"static": "PlayerHas", "who": "You", "modification": "OpponentEffectsCantCauseSacrifice"}
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseValue",
+            "kind": {"CardName": {"filter": "Nonland"}},
+            "effects": [
+              {"effect": "Reveal", "what": {"LibraryTop": 4}},
+              {
+                "effect": "Move",
+                "what": {"select": "Matching", "of": "CardsThisWay", "predicate": {"source_relation": "ChosenName"}},
+                "to": "Hand"
+              },
+              {
+                "effect": "Move",
+                "what": {"select": "Matching", "of": "CardsThisWay", "predicate": {"none_of": [{"source_relation": "ChosenName"}]}},
+                "to": "Graveyard"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -3}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {"select": "Target", "zones": ["Graveyard"], "whose": {"owned_by": "You"}},
+            "to": "Hand"
+          }
+        ]
+      }
+    ],
+    "text_box": "Spells and abilities your opponents control can't cause you to discard cards or sacrifice permanents.\n+1: Choose a nonland card name, then reveal the top four cards of your library. Put all cards with the chosen name into your hand and the rest into your graveyard.\n\u22123: Return target card from your graveyard to your hand."
+  },
+  {
     "key": "war.narset_s_reversal",
     "scryfall_id": "63754036-d51e-47bb-925b-564d9dc922ff",
     "name": "Narset's Reversal",
