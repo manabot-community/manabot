@@ -210,6 +210,7 @@ fn player_fields(player: &Player) -> Vec<(&'static str, Seen)> {
         starting_life: _,
         drew_when_empty: _,
         enduring_story: _,
+        citys_blessing: _,
         speed: _,
         counters: _,
         mana_pool: _,
@@ -236,6 +237,7 @@ fn player_fields(player: &Player) -> Vec<(&'static str, Seen)> {
             Seen::Transient("the player loses at the next state-based check"),
         ),
         ("enduring_story", Seen::Via("PlayerData.enduring_story")),
+        ("citys_blessing", Seen::Via("PlayerData.citys_blessing")),
         ("speed", Seen::Via("PlayerData.speed")),
         ("counters", Seen::Via("counters")),
         ("mana_pool", Seen::Via("PlayerData.mana")),
@@ -1570,6 +1572,7 @@ fn effect_witnesses() -> Vec<Effect> {
             floor: 1,
         },
         Effect::TakeExtraTurn {
+            who: PlayerSelector::You,
             during: vec![Effect::LoseGame],
         },
         Effect::WinGame,
@@ -1886,6 +1889,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         },
         TriggerCondition::PutIntoExile {
             from: managym::state::zone::ZoneSet::of(&[ZoneType::Graveyard, ZoneType::Battlefield]),
+            whose: Actor::AnyPlayer,
         },
         TriggerCondition::DealsCombatDamage {
             subject: TriggerSubject::any(CardPredicate::creature()),
@@ -2068,6 +2072,7 @@ fn condition_token(condition: &Condition) -> &'static str {
     match condition {
         Condition::YourTurn => "Condition::YourTurn",
         Condition::HasEnduringStory => "Condition::HasEnduringStory",
+        Condition::HasCitysBlessing => "Condition::HasCitysBlessing",
         Condition::HasMaxSpeed => "Condition::HasMaxSpeed",
         Condition::DayNight(_) => "Condition::DayNight",
         Condition::DuringCombat => "Condition::DuringCombat",
@@ -2141,6 +2146,7 @@ fn condition_witnesses() -> Vec<Condition> {
     vec![
         Condition::YourTurn,
         Condition::HasEnduringStory,
+        Condition::HasCitysBlessing,
         Condition::HasMaxSpeed,
         Condition::DayNight(DayNight::Day),
         Condition::DuringCombat,
@@ -3869,6 +3875,7 @@ fn life_mana_turn_schedule_and_history_stay_with_their_player() {
     player.life = 7;
     player.mana_pool = Mana::parse("R").into();
     player.enduring_story = true;
+    player.citys_blessing = true;
     let turn = &mut game.state.turn;
     turn.turn_number += 1;
     turn.day_night = Some(DayNight::Night);
@@ -3899,6 +3906,7 @@ fn life_mana_turn_schedule_and_history_stay_with_their_player() {
         assert_eq!(player.life, 7);
         assert_eq!(player.mana, [0, 0, 0, 1, 0, 0]);
         assert!(player.enduring_story);
+        assert!(player.citys_blessing);
         assert_eq!(player.turn_history, game.state.turn.history[0]);
         assert_eq!(other.turn_history, before.opponent.turn_history);
         assert_eq!(
@@ -5212,6 +5220,7 @@ fn every_delayed_trigger_event_has_its_own_viewer_code() {
             })),
             DelayedTriggerEvent::OnTurn {
                 turn: 1,
+                any_player: false,
                 condition: Box::new(TriggerCondition::beginning_of(TurnStep::End, Actor::You)),
             },
         ];

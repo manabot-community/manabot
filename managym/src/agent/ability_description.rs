@@ -1407,6 +1407,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             )
         }
         Condition::HasEnduringStory => "you have an enduring story".into(),
+        Condition::HasCitysBlessing => "you have the city's blessing".into(),
         Condition::HasMaxSpeed => "your speed is 4".into(),
         Condition::DayNight(DayNight::Day) => "it's day".into(),
         Condition::DayNight(DayNight::Night) => "it's night".into(),

@@ -705,6 +705,9 @@ pub struct LegacyPlayerView {
     /// The enduring story designation (CR 702.195a).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub enduring_story: bool,
+    /// The city's blessing designation (CR 702.131b).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub citys_blessing: bool,
     /// Speed (CR 702.179); `0` is no speed.
     #[serde(default, skip_serializing_if = "is_zero_speed")]
     pub speed: u8,

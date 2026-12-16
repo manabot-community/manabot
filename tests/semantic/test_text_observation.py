@@ -2247,6 +2247,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "hexproof": "Has hexproof",
         "no_maximum_hand_size": "Has no maximum hand size",
         "enduring_story": "Has an enduring story",
+        "citys_blessing": "Has the city's blessing",
         "speed": "Has speed N",
         "turn_history": "This turn:",
         "noncombat_damage_taken_last_turn": "Took N noncombat damage last turn.",

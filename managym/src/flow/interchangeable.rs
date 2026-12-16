@@ -425,6 +425,7 @@ impl<'a> ReferenceCensus<'a> {
                 counters: _,
                 drew_when_empty: _,
                 enduring_story: _,
+                citys_blessing: _,
                 speed: _,
                 mana_pool,
             } = player;

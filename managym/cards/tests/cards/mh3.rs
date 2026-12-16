@@ -10,7 +10,7 @@ use crate::support::{
         top_spell, zone_of,
     },
     play::{
-        activate, bolt, cast, cast_card, cast_profile, choose_mode, resolve_top, settle,
+        activate, bolt, cast, cast_card, cast_profile, choose_mode, enter_and_settle, resolve_top, settle,
         spend_colorless, target_opponent,
     },
 };
@@ -2488,4 +2488,162 @@ mod nadu_winged_wisdom {
         settle(&mut s);
         assert_eq!(forests(&s), before + 3);
     }
+}
+
+const FILLER_LANDS: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
+
+/// `count` lands for player 0 that entered in an earlier turn as far as the
+/// "token that entered this turn" check is concerned: lands are never tokens.
+fn ocelot_lands(s: &mut Scenario, count: usize) {
+    for index in 0..count {
+        s.force_permanent_on_battlefield(0, FILLER_LANDS[index % FILLER_LANDS.len()]);
+    }
+}
+
+fn citys_blessing(s: &Scenario, player: usize) -> bool {
+    s.game().state.players[player].citys_blessing
+}
+
+fn gained_life_this_turn(s: &mut Scenario) {
+    s.game_mut().state.turn.history[0].life_gained = 3;
+}
+
+fn cat_tokens(s: &Scenario) -> usize {
+    s.battlefield_permanents_named(0, "Cat Token").len()
+}
+
+/// CR 702.131a, 702.131b: the tenth permanent its controller controls (the
+/// ascend permanent included) grants the blessing at once, and it lasts.
+#[test]
+fn ocelot_pride_gives_the_citys_blessing_as_the_tenth_permanent_and_it_lasts() {
+    let mut s = five_color_setup(&["Ocelot Pride"]);
+    ocelot_lands(&mut s, 8);
+    enter_and_settle(&mut s, "Ocelot Pride");
+    assert!(!citys_blessing(&s, 0), "nine permanents are not enough");
+    s.game_mut().create_token("token.cat_1_1_w", PlayerId(0)).unwrap();
+    settle(&mut s);
+    assert!(citys_blessing(&s, 0), "the tenth permanent grants it");
+    assert!(!citys_blessing(&s, 1));
+    for viewer in [0, 1] {
+        let view = Observation::for_player(s.game(), PlayerId(viewer));
+        assert!(view.agent.citys_blessing == (viewer == 0));
+        assert!(view.opponent.citys_blessing == (viewer == 1));
+    }
+
+    // Losing permanents, even Ocelot Pride itself, does not lose it.
+    let pride = permanent_named(&s, "Ocelot Pride");
+    let object = s.game().permanent_object(pride).unwrap();
+    move_card(&mut s, object, ZoneType::Graveyard);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Ocelot Pride").is_empty());
+    assert!(citys_blessing(&s, 0));
+}
+
+/// Ten permanents without an ascend permanent never grant the blessing, and
+/// entering with fewer than ten does not either; the check is the ascend
+/// permanent's own static ability.
+#[test]
+fn ascend_needs_an_ascend_permanent_and_ten_permanents() {
+    let mut s = five_color_setup(&["Ocelot Pride"]);
+    ocelot_lands(&mut s, 12);
+    settle(&mut s);
+    assert!(!citys_blessing(&s, 0), "ten permanents alone grant nothing");
+    enter_and_settle(&mut s, "Ocelot Pride");
+    assert!(citys_blessing(&s, 0), "an ascend permanent notices ten at once");
+
+    let mut s = five_color_setup(&["Ocelot Pride"]);
+    ocelot_lands(&mut s, 7);
+    enter_and_settle(&mut s, "Ocelot Pride");
+    assert!(!citys_blessing(&s, 0));
+}
+
+/// Spells on the stack are not permanents, so they do not count toward ten.
+#[test]
+fn spells_on_the_stack_do_not_count_toward_the_citys_blessing() {
+    let mut s = five_color_setup(&["Ocelot Pride", "Lightning Bolt"]);
+    ocelot_lands(&mut s, 8);
+    enter_and_settle(&mut s, "Ocelot Pride");
+    let card = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, card);
+    target_opponent(&mut s);
+    top_spell(&s);
+    assert!(!citys_blessing(&s, 0), "nine permanents and a spell");
+}
+
+/// "Gained life this turn" is the intervening condition: without it the end
+/// step does nothing, even with the blessing.
+#[test]
+fn ocelot_pride_needs_life_gained_this_turn() {
+    let mut s = five_color_setup(&["Ocelot Pride"]);
+    ocelot_lands(&mut s, 9);
+    enter_and_settle(&mut s, "Ocelot Pride");
+    assert!(citys_blessing(&s, 0));
+    s.advance_to_active_step(0, StepKind::End);
+    assert!(s.game().state.stack_objects.is_empty());
+    settle(&mut s);
+    assert_eq!(cat_tokens(&s), 0);
+}
+
+/// Ruling: the Cat token can be the tenth permanent, and the blessing it
+/// grants mid-resolution applies to the copy step of the same resolution.
+#[test]
+fn ocelot_pride_cat_as_the_tenth_permanent_is_copied_in_the_same_resolution() {
+    let mut s = five_color_setup(&["Ocelot Pride"]);
+    ocelot_lands(&mut s, 7);
+    enter_and_settle(&mut s, "Ocelot Pride");
+    // Eight permanents: the Cat is the ninth, so no blessing, no copy.
+    gained_life_this_turn(&mut s);
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_top(&mut s);
+    assert_eq!(cat_tokens(&s), 1);
+    assert!(!citys_blessing(&s, 0));
+
+    let mut s = five_color_setup(&["Ocelot Pride"]);
+    ocelot_lands(&mut s, 8);
+    enter_and_settle(&mut s, "Ocelot Pride");
+    assert!(!citys_blessing(&s, 0));
+    gained_life_this_turn(&mut s);
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_top(&mut s);
+    assert!(citys_blessing(&s, 0), "the Cat was the tenth permanent");
+    assert_eq!(cat_tokens(&s), 2, "the Cat and its copy");
+}
+
+/// Every token that entered this turn is copied once, simultaneously: the new
+/// Cat, an earlier Treasure, and nothing the copies themselves make.
+#[test]
+fn ocelot_pride_copies_each_token_that_entered_this_turn_once() {
+    let mut s = five_color_setup(&["Ocelot Pride"]);
+    ocelot_lands(&mut s, 9);
+    enter_and_settle(&mut s, "Ocelot Pride");
+    s.game_mut().create_token("token.treasure", PlayerId(0)).unwrap();
+    s.game_mut().create_token("token.treasure", PlayerId(1)).unwrap();
+    settle(&mut s);
+    gained_life_this_turn(&mut s);
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_top(&mut s);
+    assert_eq!(cat_tokens(&s), 2);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 2);
+    assert_eq!(
+        s.battlefield_permanents_named(1, "Treasure Token").len(),
+        1,
+        "only tokens you control"
+    );
+}
+
+/// Tokens that entered in an earlier turn are not copied.
+#[test]
+fn ocelot_pride_ignores_tokens_from_earlier_turns() {
+    let mut s = five_color_setup(&["Ocelot Pride"]);
+    ocelot_lands(&mut s, 9);
+    enter_and_settle(&mut s, "Ocelot Pride");
+    s.game_mut().create_token("token.treasure", PlayerId(0)).unwrap();
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    gained_life_this_turn(&mut s);
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_top(&mut s);
+    assert_eq!(cat_tokens(&s), 2);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
 }

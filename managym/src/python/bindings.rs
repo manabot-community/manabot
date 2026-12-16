@@ -1029,6 +1029,8 @@ pub struct PyPlayer {
     #[pyo3(get, set)]
     pub enduring_story: bool,
     #[pyo3(get, set)]
+    pub citys_blessing: bool,
+    #[pyo3(get, set)]
     pub speed: u8,
     #[pyo3(get, set)]
     pub hexproof: bool,
@@ -1310,6 +1312,7 @@ impl From<PlayerData> for PyPlayer {
             hexproof: value.hexproof,
             no_maximum_hand_size: value.no_maximum_hand_size,
             enduring_story: value.enduring_story,
+            citys_blessing: value.citys_blessing,
             speed: value.speed,
             combat_mana: value.combat_mana,
             mana: value.mana,
@@ -1366,6 +1369,7 @@ impl From<PyPlayer> for PlayerData {
             hexproof: value.hexproof,
             no_maximum_hand_size: value.no_maximum_hand_size,
             enduring_story: value.enduring_story,
+            citys_blessing: value.citys_blessing,
             speed: value.speed,
             combat_mana: value.combat_mana,
             mana: value.mana,

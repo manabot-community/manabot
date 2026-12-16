@@ -725,6 +725,9 @@ pub(super) struct LayerBoard {
     /// Which controllers have a phased-in storied permanent (CR 702.195a):
     /// the only players the enduring story check counts permanents for.
     pub(super) storied: [bool; 2],
+    /// Which controllers have a phased-in permanent with ascend (CR 702.131a):
+    /// the only players the city's blessing check counts permanents for.
+    pub(super) ascend: [bool; 2],
     /// Which controllers have a phased-in permanent with start your engines!
     /// (CR 702.179a): the only players that gain speed from the state check.
     pub(super) engines: [bool; 2],
@@ -1192,6 +1195,7 @@ impl Game {
             let mut mana_trigger_sources: [Vec<PermanentId>; 2] = Default::default();
             let mut day_night_bound = Vec::new();
             let mut storied = [false; 2];
+            let mut ascend = [false; 2];
             let mut engines = [false; 2];
             let mut legends = 0usize;
             let mut has_auras = false;
@@ -1274,6 +1278,9 @@ impl Game {
                     }
                     if keywords.has(Keyword::Storied) {
                         storied[entry.controller.0] = true;
+                    }
+                    if keywords.has(Keyword::Ascend) {
+                        ascend[entry.controller.0] = true;
                     }
                     if keywords.has(Keyword::StartYourEngines) {
                         engines[entry.controller.0] = true;
@@ -1371,6 +1378,7 @@ impl Game {
                 play_rules,
                 day_night_bound,
                 storied,
+                ascend,
                 engines,
                 multiple_legends: legends >= 2,
                 has_auras,
@@ -3100,6 +3108,7 @@ impl Game {
             Condition::PutCounterOnSourceThisTurn { kind } => source
                 .is_some_and(|object| self.state.turn.put_counter_on(controller, object, *kind)),
             Condition::HasEnduringStory => self.state.players[controller.0].enduring_story,
+            Condition::HasCitysBlessing => self.state.players[controller.0].citys_blessing,
             Condition::HasMaxSpeed => {
                 self.state.players[controller.0].speed >= crate::state::player::MAX_SPEED
             }

@@ -682,6 +682,52 @@
     "text_box": "Skip your draw step.\nAt the beginning of your end step, you may pay any amount of life. If you do, draw that many cards.\nYour maximum hand size is five.\nIf a card or token would be put into your graveyard from anywhere, exile it instead."
   },
   {
+    "key": "mh3.ocelot_pride",
+    "scryfall_id": "859d2ff4-8b8c-410b-8636-7e6a539fd291",
+    "name": "Ocelot Pride",
+    "mana_cost": "{W}",
+    "types": ["Creature"],
+    "subtypes": ["Cat"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["lifelink", "ascend"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "TurnHistory", "who": "You", "count": "LifeGained"},
+            "op": "Gt",
+            "right": 0
+          },
+          "program": [
+            {"effect": "CreateToken", "token": "token.cat_1_1_w", "count": 1},
+            {
+              "effect": "If",
+              "condition": "HasCitysBlessing",
+              "then": [
+                {
+                  "effect": "CreateTokenCopy",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "token": true,
+                      "entered_this_turn": true
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Lifelink\nAt the beginning of your end step, if you gained life this turn, create a 1/1 white Cat creature token. Then if you have the city's blessing, for each token you control that entered this turn, create a token that's a copy of it.\nAscend (If you control ten or more permanents, you get the city's blessing for the rest of the game.)"
+  },
+  {
     "key": "mh3.phlage_titan_of_fires_fury",
     "scryfall_id": "e419cd0b-2449-4cc5-9ead-b9e45e271700",
     "name": "Phlage, Titan of Fire's Fury",

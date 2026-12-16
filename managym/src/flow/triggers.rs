@@ -1192,7 +1192,7 @@ impl Game {
     /// placement and state-based actions stay at priority. Payment rollback
     /// restores captures made during a payment frame.
     pub(crate) fn settle_event_boundary(&mut self) {
-        self.sync_enduring_story();
+        self.sync_player_designations();
         if self.sync_day_night() {
             self.process_game_events();
         }
@@ -1373,7 +1373,7 @@ impl Game {
         while !self.state.pending_events.is_empty() {
             // Triggered abilities see the designation a storied permanent
             // grants as the batch's events finish (CR 702.195a, 603.2d).
-            self.sync_enduring_story();
+            self.sync_player_designations();
             let events = std::mem::take(self.state.pending_events_mut());
             self.check_recipient_damage_triggers(&events);
             if !departure_sources.is_empty() {

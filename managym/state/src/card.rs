@@ -560,6 +560,10 @@ macro_rules! for_each_keyword {
             /// artifacts, legendaries and/or Sagas, they have an enduring
             /// story for the rest of the game.
             Storied => storied,
+            /// CR 702.131a — If its controller controls ten or more
+            /// permanents, they get the city's blessing for the rest of
+            /// the game.
+            Ascend => ascend,
             /// CR 702.18 — Can't be the target of spells or abilities.
             Shroud => shroud,
             /// CR 702.179a — If a player controls a permanent with start your

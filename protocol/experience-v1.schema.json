@@ -1669,6 +1669,10 @@
             "$ref": "#/$defs/ContinuousEffectView"
           }
         },
+        "citys_blessing": {
+          "description": "The city's blessing designation (CR 702.131b).",
+          "type": "boolean"
+        },
         "enduring_story": {
           "description": "The enduring story designation (CR 702.195a).",
           "type": "boolean"

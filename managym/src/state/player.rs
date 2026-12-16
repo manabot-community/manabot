@@ -152,6 +152,11 @@ pub struct Player {
     /// and/or Sagas, they have it for the rest of the game.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub enduring_story: bool,
+    /// The city's blessing (CR 702.131b): once its controller controls ten
+    /// or more permanents with ascend on the battlefield, they have it for
+    /// the rest of the game.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub citys_blessing: bool,
     /// Speed (CR 702.179): `0` is no speed, otherwise `1..=4`.
     #[serde(skip_serializing_if = "is_zero_speed")]
     pub speed: u8,
@@ -176,6 +181,7 @@ impl Player {
             counters: Default::default(),
             drew_when_empty: false,
             enduring_story: false,
+            citys_blessing: false,
             speed: 0,
             mana_pool: ManaPool::default(),
         }

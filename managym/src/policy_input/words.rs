@@ -210,4 +210,5 @@ input_words!(TextTerm {
     Mulligan => variant("Rule::Mulligan"),
     Battlefield => variant("ZoneType::Battlefield"),
     Exert => variant("Action::Exert"),
+    CitysBlessing => field("citys_blessing"),
 });

@@ -1138,6 +1138,9 @@ pub enum Condition {
     /// "As long as you have an enduring story" (CR 702.195a): the
     /// controller has the designation, which lasts for the rest of the game.
     HasEnduringStory,
+    /// "if you have the city's blessing" (CR 702.131c): the controller has
+    /// the designation, which lasts for the rest of the game.
+    HasCitysBlessing,
     /// "As long as your speed is 4" (CR 702.178a, 702.179e): the controller
     /// has maximum speed. Graveyard abilities read the card owner's speed.
     HasMaxSpeed,
@@ -1894,6 +1897,7 @@ impl Condition {
             | Self::ControlsDistinctNamesAtLeast { .. }
             | Self::UnspentManaAtLeast { .. }
             | Self::HasEnduringStory
+            | Self::HasCitysBlessing
             | Self::HasMaxSpeed
             | Self::AttackedThisCombat(_)
             | Self::AttackingYou(_)
@@ -1995,6 +1999,7 @@ impl Condition {
             } => Needs::predicate(predicate),
             Self::YourTurn
             | Self::HasEnduringStory
+            | Self::HasCitysBlessing
             | Self::HasMaxSpeed
             | Self::Always
             | Self::DayNight(_)
