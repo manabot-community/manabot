@@ -5797,6 +5797,42 @@ fn balin_draws_and_burns_for_each_discarded_card() {
     }
 }
 
+/// Balin's damage counts the discarded cards, not the cards drawn: a draw
+/// replacement that draws nothing leaves the hand empty and still burns.
+#[test]
+fn balin_damage_counts_discards_when_a_replacement_skips_the_draws() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::hand,
+        play::{choose_mode, resolve_top},
+    };
+    use managym::state::{
+        ability::{Actor, Effect},
+        card::ReplacementEffect,
+    };
+
+    let mut s = five_color_setup(&["Balin, Loremaster", "Gray Ogre"]);
+    s.game_mut().skip_trivial = false;
+    s.game_mut().state.players[0].enduring_story = true;
+    let id = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let object = s.game().state.permanents[id].as_ref().unwrap().object;
+    s.game_mut().state[object].replacement_effects = vec![ReplacementEffect::DrawInstead {
+        who: Actor::You,
+        except_first_in_draw_step: false,
+        effects: vec![Effect::gain_life(1)],
+    }];
+    for _ in 0..2 {
+        force_new_card_in_hand(&mut s, 0, "Mountain");
+    }
+    let (mine, theirs) = (s.life(0), s.life(1));
+    enter_with_triggers(&mut s, "Balin, Loremaster");
+    resolve_top(&mut s);
+    choose_mode(&mut s, 0);
+    assert!(hand(&s, 0).is_empty(), "both draws were replaced");
+    assert_eq!(s.life(0), mine + 2, "each replaced draw ran its effect");
+    assert_eq!(s.life(1), theirs - 2, "damage counts the two discards");
+}
+
 mod attack_tax {
     use crate::support::{
         game::{clear_summoning_sickness, five_color_unfunded_setup, set_counters, Scenario},
