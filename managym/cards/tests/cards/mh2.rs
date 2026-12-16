@@ -2351,3 +2351,119 @@ mod delirium {
         }
     }
 }
+
+const GRIST: &str = "Grist, the Hunger Tide";
+
+/// CR 113.6b + 205.1b: off the battlefield Grist is a 1/1 Insect creature in
+/// addition to its other types; its static stops functioning on the
+/// battlefield, where it is only a planeswalker (Gatherer ruling 2021-06-18;
+/// XMage `GristTheHungerTideTest.testGristInHandBattlefieldGraveLibrary`).
+#[test]
+fn cr_113_6b_grist_is_an_insect_creature_everywhere_but_the_battlefield() {
+    use crate::support::{
+        game::{force_new_card_in_hand, plant_in_graveyard, put_onto_battlefield},
+        inspect::observed,
+    };
+    use managym::state::card::CardType;
+
+    let mut s = crate::support::game::five_color_setup_counts(&[(GRIST, 3)]);
+    let in_hand = force_new_card_in_hand(&mut s, 0, GRIST);
+    let in_graveyard = plant_in_graveyard(&mut s, 0, GRIST);
+    for object in [in_hand, in_graveyard] {
+        let card = &s.game().state[object];
+        assert!(card.types.types.contains(&CardType::Creature), "{object:?}");
+        assert!(card.types.types.contains(&CardType::Planeswalker));
+        assert_eq!((card.power, card.toughness), (Some(1), Some(1)));
+        assert!(card.subtypes.iter().any(|t| t == "Insect"));
+    }
+
+    let walker = put_onto_battlefield(&mut s, 0, GRIST);
+    let now = s.game().characteristics(walker);
+    assert!(!now.is_creature(), "a planeswalker only on the battlefield");
+    assert!(now.types.types.contains(&CardType::Planeswalker));
+    assert!(!now.has_subtype("Insect"), "CR 205.3d: Insect left with Creature");
+    assert!(now.has_subtype("Grist"));
+    let row = observed(&s, walker);
+    assert!(!row.characteristics.card_types.is_creature);
+    assert!(row.characteristics.card_types.is_planeswalker);
+}
+
+/// Grist's +1 mills after making an Insect token and repeats while the milled
+/// card is an Insect card, Grist itself included (Gatherer ruling 2021-06-18).
+#[test]
+fn cr_608_2c_grist_plus_one_repeats_while_it_mills_an_insect_card() {
+    use crate::support::{
+        game::{pin_top, put_onto_battlefield, set_counters},
+        inspect::counters_of,
+        play::{activate, settle},
+    };
+    use managym::state::{permanent::CounterKind, zone::ZoneType};
+
+    let mut s = crate::support::game::five_color_setup_counts(&[(GRIST, 3), ("Bear Cub", 3)]);
+    let walker = put_onto_battlefield(&mut s, 0, GRIST);
+    set_counters(&mut s, walker, CounterKind::Loyalty, 3);
+    pin_top(&mut s, &[GRIST, "Bear Cub"]);
+    activate(&mut s, walker, 0);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, walker, CounterKind::Loyalty), 3 + 1 + 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Insect Token").len(), 2);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
+}
+
+/// Grist's -5 counts every creature card in your graveyard, and Grist in the
+/// graveyard is one: at 5 loyalty the cost kills her, so she counts herself
+/// when the ability resolves (Gatherer ruling 2021-06-18).
+#[test]
+fn cr_205_1b_grist_minus_five_counts_grist_in_the_graveyard() {
+    use crate::support::{
+        game::{plant_in_graveyard, put_onto_battlefield, set_counters},
+        play::{activate, settle},
+    };
+    use managym::state::permanent::CounterKind;
+
+    let mut s = crate::support::game::five_color_setup_counts(&[(GRIST, 3), ("Bear Cub", 3)]);
+    let walker = put_onto_battlefield(&mut s, 0, GRIST);
+    set_counters(&mut s, walker, CounterKind::Loyalty, 5);
+    plant_in_graveyard(&mut s, 0, GRIST);
+    plant_in_graveyard(&mut s, 0, "Bear Cub");
+    let before = s.life(1);
+    activate(&mut s, walker, 2);
+    settle(&mut s);
+    assert_eq!(s.life(1), before - 3, "Bear Cub, the planted Grist, and Grist");
+}
+
+/// Grist's -2: the sacrifice is optional and only the reflexive trigger
+/// destroys a target, chosen after the sacrifice (Gatherer ruling 2021-06-18).
+#[test]
+fn cr_603_12_grist_minus_two_destroys_only_after_a_sacrifice() {
+    use crate::support::{
+        game::{put_onto_battlefield, set_counters},
+        play::{activate, choose, resolve_top, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{game_object::Target, permanent::CounterKind, zone::ZoneType},
+    };
+
+    let mut s = crate::support::game::five_color_setup_counts(&[(GRIST, 1), ("Bear Cub", 3)]);
+    let walker = put_onto_battlefield(&mut s, 0, GRIST);
+    set_counters(&mut s, walker, CounterKind::Loyalty, 3);
+    let fodder = put_onto_battlefield(&mut s, 0, "Bear Cub");
+    let victim = put_onto_battlefield(&mut s, 1, "Bear Cub");
+    let mut declined = s.clone();
+    activate(&mut declined, walker, 1);
+    resolve_top(&mut declined);
+    choose(&mut declined, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut declined);
+    assert!(declined.game().state.permanents[victim].is_some());
+    assert!(declined.game().state.permanents[fodder].is_some());
+
+    activate(&mut s, walker, 1);
+    resolve_top(&mut s);
+    choose(&mut s, |a| !matches!(a, Action::Decline { .. }));
+    assert!(s.choose_target(Target::Permanent(victim)));
+    settle(&mut s);
+    assert!(s.game().state.permanents[fodder].is_none(), "sacrificed");
+    assert!(s.game().state.permanents[victim].is_none(), "destroyed");
+    assert_eq!(s.zone_size(1, ZoneType::Graveyard), 1);
+}
