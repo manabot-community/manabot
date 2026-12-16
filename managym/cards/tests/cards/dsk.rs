@@ -2273,3 +2273,64 @@ fn kaito_with_no_loyalty_dies_on_either_turn() {
         assert_eq!(zone, Some(ZoneType::Graveyard), "turn of {turn}");
     }
 }
+
+/// Overlord of the Balemurk's attack trigger mills four, then offers only a
+/// non-Avatar creature or a planeswalker card: the milled Avatar (Overlord
+/// itself) stays in the graveyard while the milled Gray Ogre may return.
+#[test]
+fn overlord_of_the_balemurk_attack_trigger_never_returns_an_avatar() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup, pin_top},
+        inspect::{now, zone_of},
+        play::{attack_with, select_card},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::zone::ZoneType,
+    };
+    let mut s = combat_priority_setup(&[
+        "Overlord of the Balemurk",
+        "Gray Ogre",
+        "Gray Ogre",
+        "Gray Ogre",
+        "Gray Ogre",
+    ]);
+    let overlord = s.force_permanent_on_battlefield(0, "Overlord of the Balemurk");
+    clear_summoning_sickness(&mut s, overlord);
+    let milled = pin_top(
+        &mut s,
+        &[
+            "Overlord of the Balemurk",
+            "Gray Ogre",
+            "Gray Ogre",
+            "Gray Ogre",
+        ],
+    );
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, overlord);
+    for _ in 0..40 {
+        if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            break;
+        }
+        s.step_action(0);
+    }
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    let avatar = now(&s, milled[0]);
+    assert!(
+        !s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::SelectCard { object, .. } if *object == avatar)),
+        "an Avatar creature card is not offered"
+    );
+    let ogre = now(&s, milled[1]);
+    select_card(&mut s, ogre);
+    settle_declining(&mut s);
+    assert_eq!(zone_of(&s, milled[0]), Some(ZoneType::Graveyard));
+    let returned = milled[1..]
+        .iter()
+        .filter(|id| zone_of(&s, **id) == Some(ZoneType::Hand))
+        .count();
+    assert_eq!(returned, 1, "one Gray Ogre returns, never the Avatar");
+}
