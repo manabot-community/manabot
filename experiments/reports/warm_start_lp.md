@@ -17,4 +17,43 @@
 
 ## Results
 
-Pending `experiment-run` execution and local M4 Max MLX evaluation.
+All four arms completed `600` exact-quota updates (`9,830,400` learner transitions each) on attempt `1/8`, and all `288` local M4 Max MLX held-out evaluation runs (`10,080` deals = `40,320` games, `0` failed or invalid games) are complete and stored in `r2://manabot/jobs/warm_start_lp`. Full statistical analysis, per-set/per-archetype slices, and LP allocator diagnostics follow in `experiment-measure`.
+
+Headline `u600` 9-set pooled scores (`64` deals/set = `2,304` games per arm/pair, `u0` ladder `16` deals/set = `576` games):
+
+| Arm | `u0` vs `native-v4` | `u600` vs `native-v4` | `u600` vs `u0` anchor |
+| --- | ---: | ---: | ---: |
+| `warm-uniform` | `76.56%` | `78.15%` | `50.65%` |
+| `warm-lp-probe` | — | `77.39%` | `50.22%` |
+| `warm-lp-loss` | — | `77.26%` | `49.26%` |
+| `warm-lp-explore` | `62.33%` | `77.17%` | `48.91%` |
+
+Pairwise `u600` H2H (`64` deals/set = `2,304` games/pair, left-arm win rate):
+- `warm-uniform` vs `warm-lp-probe`: `50.69%`
+- `warm-uniform` vs `warm-lp-loss`: `49.70%`
+- `warm-uniform` vs `warm-lp-explore`: `49.74%`
+- `warm-lp-loss` vs `warm-lp-explore`: `50.35%`
+- `warm-lp-loss` vs `warm-lp-probe`: `49.22%`
+- `warm-lp-probe` vs `warm-lp-explore`: `49.52%`
+
+## Run log & receipts
+
+- **2026-12-15 (commit `da59b0c26c`):** Operational fix before launch — changed `vs-u0` evaluation seating in `experiments/warm_start_lp.py` from `Aligned` to `checkpoint_player(u0_checkpoint.ref)` so `u600` arms play against `warm-uniform@40902` `u0` instead of `u600`.
+- **2026-12-16 (commit `53c5c18149`):** Operational fix for `server_request_refused` on launch — added `website/**` and `.lf/wave/coverage/research/**` to `.gitattributes` `export-ignore`, reducing `source_archive` from `38.09 MiB` to `24.96 MiB` base64.
+- **2026-12-16 (commit `53c5c181491bd60e0348b27cea8d0a255fb29b2c`):** All four training runs ran packed on shared `colab-g4-s8-e070d67e31a5` (now ended; no orphan rentals), each succeeding on attempt `1/8` at exact `updates=600` (`9,830,400` learner transitions). Total settled launcher cost: **`~31.19 CU (~$3.12)`** (budget cap `$20.00` <= `$25.00`), plus **`$0.00`** for local M4 Max MLX evaluation.
+
+| Run | Etude run ID | Status | Updates | Active train | Wall hours | Launcher cost |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| `warm_start_lp/warm-uniform@40902` | `33f3f7790901464eab490a0fd20acd43` | `done: succeeded` (`1/8`) | `600` | `4,707.7s` | `1.359h` | `~9.49 CU (~$0.95)` |
+| `warm_start_lp/warm-lp-loss@40902` | `2e757981f5be4034b108f3c7380a1b81` | `done: succeeded` (`1/8`) | `600` | `4,751.8s` | `1.371h` | `~9.49 CU (~$0.95)` |
+| `warm_start_lp/warm-lp-probe@40902` | `0441e20c88d44328b72cbe33a50196fd` | `done: succeeded` (`1/8`) | `600` | `4,339.8s` | `1.432h` | `~6.20 CU (~$0.62)` |
+| `warm_start_lp/warm-lp-explore@40902` | `c3b524949bd941179c22f65bda718978` | `done: succeeded` (`1/8`) | `600` | `4,389.0s` | `1.267h` | `~6.01 CU (~$0.60)` |
+
+- **Checkpoint & evaluation coverage (`r2://manabot/jobs/warm_start_lp`):**
+  - Checkpoints: `20/20` policy checkpoints stored (`u0, u150, u300, u450, u600` across all 4 arms).
+  - Evaluations (`ETUDE_EVAL_WORKERS=1 MANABOT_EVAL_DEVICE=mlx`, `bf16`, `$0.00` rental): `288/288` eval runs finished (`0` pending, `0` failed), `10,080/10,080` deals (`40,320` valid games, `80,640` seat plays, `0` errors/invalid games):
+    - `native-v4` ladder (`16` deals/set): `162` runs, `2,592` deals (`10,368` games)
+    - `native-v4` endpoint extra (`48` deals/set): `36` runs, `1,728` deals (`6,912` games)
+    - `u600` vs `u0` anchor (`64` deals/set): `36` runs, `2,304` deals (`9,216` games)
+    - `u600` pairwise H2H (`64` deals/set, all 6 pairs): `54` runs, `3,456` deals (`13,824` games)
+  - `etude report experiments/warm_start_lp.py --source r2://manabot/jobs` verified clean ingestion and report build.
