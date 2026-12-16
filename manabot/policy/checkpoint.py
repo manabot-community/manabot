@@ -23,6 +23,11 @@ from manabot.model.world import written_at
 from manabot.policy.config import PolicyConfig
 from manabot.policy.input import InputColumns, Vocabulary, Word, input_columns
 from manabot.policy.rows import PolicySpace
+from manabot.policy.value_head import (
+    SCALAR_VALUE_HEAD,
+    ValueHeadConfig,
+    value_head_from_architecture,
+)
 
 type ParameterArrays = Mapping[str, np.ndarray]
 
@@ -163,7 +168,9 @@ class PolicyVocabulary(BaseModel):
         )
 
 
-def policy_architecture(model: PolicyConfig) -> dict[str, object]:
+def policy_architecture(
+    model: PolicyConfig, value_head: ValueHeadConfig = SCALAR_VALUE_HEAD
+) -> dict[str, object]:
     """Record the policy computation as well as its configurable dimensions."""
     architecture: dict[str, object] = {
         **asdict(model),
@@ -177,12 +184,18 @@ def policy_architecture(model: PolicyConfig) -> dict[str, object]:
     }
     if model.encoder == "transformer":
         architecture["program_encoder"] = PROGRAM_TRANSFORMER_ARCHITECTURE
+    if value_head.kind != "scalar":
+        architecture["value_head"] = value_head.to_metadata()
     return architecture
 
 
-def training_input(model: PolicyConfig, vocabulary: Vocabulary) -> str:
+def training_input(
+    model: PolicyConfig,
+    vocabulary: Vocabulary,
+    value_head: ValueHeadConfig = SCALAR_VALUE_HEAD,
+) -> str:
     """Bind the architecture, lookup indices and printed text used in training."""
-    architecture = policy_architecture(model)
+    architecture = policy_architecture(model, value_head)
     # Preserve saved input hashes when the effective computation has not changed.
     for key, historical in _HASH_DEFAULTS.items():
         if architecture[key] == historical:
@@ -205,6 +218,7 @@ class PolicyCheckpoint:
     vocabulary: PolicyVocabulary
     parameters: ParameterArrays
     world_binding: dict[str, Any]
+    value_head: ValueHeadConfig = SCALAR_VALUE_HEAD
 
     def bound_parameters(self, vocabulary: Vocabulary) -> dict[str, np.ndarray]:
         parameters = dict(self.parameters)
@@ -231,12 +245,16 @@ class PolicyCheckpoint:
             bound[matched] = value[sources[matched]]
             table["words.weight"] = bound
 
-    def require_model(self, model: PolicyConfig) -> None:
-        if self.model != model:
+    def require_model(
+        self, model: PolicyConfig, value_head: ValueHeadConfig = SCALAR_VALUE_HEAD
+    ) -> None:
+        if self.model != model or self.value_head != value_head:
             saved, requested = asdict(self.model), asdict(model)
-            fields = sorted(key for key in saved if saved[key] != requested[key])
+            changed = sorted(key for key in saved if saved[key] != requested[key])
+            if self.value_head != value_head:
+                changed.append("value_head")
             raise ValueError(
-                f"Policy settings differ from the requested fork ({', '.join(fields)})"
+                f"Policy settings differ from the requested fork ({', '.join(changed)})"
             )
 
 
@@ -297,7 +315,8 @@ def policy_from_arrays(
         )
     vocabulary = PolicyVocabulary.model_validate(record["writer_catalog"])
     model = TypeAdapter(PolicyConfig).validate_python(model_hypers, extra="forbid")
-    if architecture != policy_architecture(model):
+    value_head = value_head_from_architecture(architecture)
+    if architecture != policy_architecture(model, value_head):
         raise ValueError(
             "Policy architecture receipt differs from its model configuration"
         )
@@ -321,7 +340,12 @@ def policy_from_arrays(
             )
     settings = DecisionSettings.model_validate(hypers["observation_hypers"])
     return PolicyCheckpoint(
-        model, PolicySpace(settings, model.card_frames), vocabulary, parameters, binding
+        model,
+        PolicySpace(settings, model.card_frames),
+        vocabulary,
+        parameters,
+        binding,
+        value_head=value_head,
     )
 
 

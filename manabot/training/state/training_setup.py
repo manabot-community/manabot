@@ -114,7 +114,7 @@ def admitted_setup(
     policy_input = InputBinding(
         readings={},
         buffers=buffer_digests(state.policy_buffers(agent)),
-        scene=training_input(settings.policy, agent.vocabulary),
+        scene=training_input(settings.policy, agent.vocabulary, settings.value_head),
     )
     return AdmittedSetup(
         decks=decks,
