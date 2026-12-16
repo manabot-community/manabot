@@ -306,6 +306,6 @@ pitfight/node_modules/.bin/playwright-core install --with-deps chromium --only-s
 node pitfight/tests/browser_test.mjs --archive pitfight/dist/managym-pitfight-wasm-*.tgz
 ```
 
-## Licence
+## License
 
 MIT — see `LICENSE` and `THIRD_PARTY_NOTICES.txt` inside the archive. Unofficial Fan Content permitted under the Wizards of the Coast Fan Content Policy.

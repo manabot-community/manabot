@@ -125,7 +125,7 @@ fn paper_printings_cover_catalog() {
     let mut authored = BTreeSet::new();
     for path in fs::read_dir("../managym/cards/src/printings").unwrap() {
         let path = path.unwrap().path();
-        if !path.extension().is_some_and(|x| x == "tsv") {
+        if path.extension().is_none_or(|x| x != "tsv") {
             continue;
         }
         let data = fs::read_to_string(format!(
