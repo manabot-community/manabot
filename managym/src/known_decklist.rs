@@ -622,6 +622,7 @@ impl Game {
         if *known != KnownDecklist::from_evidence(self, known.viewer, &evidence)? {
             return Err(HypothesisError::StaleSource);
         }
+        self.require_visible_command_zone(known.viewer)?;
         self.require_sampleable_prompt(known.viewer)?;
         known.admit(self, deck)?;
         let visible = VisibleDeck::new(self, opponent, evidence);

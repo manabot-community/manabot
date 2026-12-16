@@ -7914,8 +7914,12 @@ fn open_decklists_keep_hidden_agendas_private_until_reveal() {
             first.step(index as i64).unwrap();
         }
         for seat in 0..2 {
+            let mut branch = first.fork().unwrap();
+            let sampled = branch.determinize(seat, 42);
+            assert_eq!(sampled.is_ok(), seat == 0 || revealed);
             for frames in [false, true] {
                 let input = graph(&first, seat, frames);
+                assert!(graph(&branch, seat, frames) == input);
                 let card = input
                     .nodes
                     .iter()
