@@ -1,5 +1,62 @@
 [
   {
+    "key": "lci.amalia_benavides_aguirre",
+    "scryfall_id": "9acf80a5-f2ca-45b4-aca8-fbc690e35401",
+    "name": "Amalia Benavides Aguirre",
+    "mana_cost": "{W}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Vampire", "Scout"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "GainsLife", "who": "You"},
+          "program": [
+            {"effect": "Reveal", "what": {"LibraryTop": 1}},
+            {
+              "effect": "If",
+              "condition": {"if": "CardsThisWayMatch", "card_types_any": ["Land"]},
+              "then": [{"effect": "Move", "what": {"LibraryTop": 1}, "to": "Hand"}],
+              "otherwise": [
+                {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1},
+                {
+                  "effect": "May",
+                  "effects": [{"effect": "Move", "what": {"LibraryTop": 1}, "to": "Graveyard"}]
+                }
+              ]
+            },
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {"value": "Property", "of": "This", "property": "Power"},
+                "op": "Eq",
+                "right": 20
+              },
+              "then": [
+                {
+                  "effect": "Destroy",
+                  "what": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "source_relation": "Other",
+                      "card_type": "Creature"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"Ward": {"Life": 3}}],
+    "text_box": "Ward—Pay 3 life.\nWhenever you gain life, Amalia Benavides Aguirre explores. Then destroy all other creatures if its power is exactly 20. (To have this creature explore, reveal the top card of your library. Put that card into your hand if it's a land. Otherwise, put a +1/+1 counter on this creature, then put the card back or put it into your graveyard.)"
+  },
+  {
     "key": "lci.bitter_triumph",
     "scryfall_id": "05bdd22c-3e11-4c29-bdfa-d3dfc0e90a9f",
     "name": "Bitter Triumph",
@@ -256,6 +313,51 @@
       }
     ],
     "text_box": "Create a token that's a copy of target creature you control.\nFlashback {3}{U} (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
+  },
+  {
+    "key": "lci.sentinel_of_the_nameless_city",
+    "scryfall_id": "eeeffc0b-dc92-458e-ad58-86ff6077a508",
+    "name": "Sentinel of the Nameless City",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Warrior", "Scout"],
+    "power": 3,
+    "toughness": 4,
+    "keywords": ["vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"}
+            ]
+          },
+          "program": [{"effect": "CreateToken", "token": "token.map", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Vigilance\nWhenever this creature enters or attacks, create a Map token. (It's an artifact with \"{1}, {T}, Sacrifice this token: Target creature you control explores. Activate only as a sorcery.\")"
+  },
+  {
+    "key": "lci.spyglass_siren",
+    "scryfall_id": "41e54343-95e5-4dc4-9f18-e4a415fe5e0a",
+    "name": "Spyglass Siren",
+    "mana_cost": "{U}",
+    "types": ["Creature"],
+    "subtypes": ["Siren", "Pirate"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.map", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, create a Map token. (It's an artifact with \"{1}, {T}, Sacrifice this token: Target creature you control explores. Activate only as a sorcery.\")"
   },
   {
     "key": "lci.sunken_citadel",
