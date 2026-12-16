@@ -7716,3 +7716,91 @@ fn krark_clan_ironworks_sacrifice_sequence_reads_the_same_at_every_decision() {
         check_views(&branch, |_| {});
     }
 }
+
+/// A cold `GameSnapshot` restore at every decision of Chromatic Sphere's
+/// payment (mid-payment through the Krark-Clan Ironworks sacrifices and at
+/// `OrderTriggers`) offers the same actions and projects the same observation
+/// and policy input in both layouts as the live game, and stays in lockstep
+/// when both take the same step.
+#[test]
+fn krark_clan_ironworks_payment_survives_a_cold_snapshot_restore() {
+    use crate::agent::{action::ActionSpaceKind, env::Env};
+    let me = PlayerId(0);
+    let names = [
+        "Mox Opal",
+        "Krark-Clan Ironworks",
+        "Myr Retriever",
+        "Scrap Trawler",
+        "Chromatic Sphere",
+    ];
+    let mut game = priority_fixture(&names);
+    game.mana_payment[me.0] = ManaPayment::Manual;
+    for name in &names[..4] {
+        game.scenario_force_battlefield(me, name, true).unwrap();
+    }
+    hand_card(&mut game, me, "Chromatic Sphere");
+    game.refresh_priority_actions(me);
+    step_offer(&mut game, |a| matches!(a, Action::CastSpell { .. }));
+
+    let env_of = |game: &Game| {
+        let mut env = Env::new(1, false, false);
+        env.reset(
+            ["a", "b"]
+                .map(|name| PlayerConfig::new(name, BTreeMap::from([("Island".to_owned(), 40)])))
+                .to_vec(),
+        )
+        .unwrap();
+        *env.fixture_game_mut() = game.clone();
+        env
+    };
+    let same = |live: &mut Env, restored: &mut Env, at: &str| {
+        let (live_game, cold) = (live.fixture_game_mut(), restored.fixture_game_mut());
+        assert_eq!(
+            cold.action_space().unwrap(),
+            live_game.action_space().unwrap(),
+            "{at}"
+        );
+        for card_frames in [false, true] {
+            assert_eq!(
+                admitted_input(cold, card_frames),
+                admitted_input(live_game, card_frames),
+                "{at} card_frames={card_frames}"
+            );
+        }
+        for player in 0..2 {
+            assert_eq!(
+                restored.observation_for_player(player).unwrap(),
+                live.observation_for_player(player).unwrap(),
+                "{at} viewer {player}"
+            );
+        }
+    };
+
+    let (mut mid_payment, mut ordering) = (0, 0);
+    let mut live = env_of(&game);
+    for _ in 0..40 {
+        let space = live.fixture_game_mut().action_space().unwrap().clone();
+        let mut restored = live.snapshot().unwrap().restore(Default::default()).unwrap();
+        same(&mut live, &mut restored, &format!("{:?}", space.kind));
+        let ordering_window = space.kind == ActionSpaceKind::OrderTriggers;
+        if ordering_window {
+            ordering += 1;
+        } else {
+            mid_payment += 1;
+        }
+        // Both continue with the same step and still agree.
+        let slot = space
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::ActivateAbility { .. }))
+            .unwrap_or(0);
+        live.fixture_game_mut().step(slot).unwrap();
+        restored.fixture_game_mut().step(slot).unwrap();
+        same(&mut live, &mut restored, &format!("after step {slot}"));
+        if ordering_window {
+            break;
+        }
+    }
+    assert!(mid_payment >= 4, "restored mid-payment: {mid_payment}");
+    assert_eq!(ordering, 1, "restored at OrderTriggers");
+}
