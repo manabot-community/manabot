@@ -675,4 +675,25 @@ mod glorybringer {
         assert_eq!(described(true), vec![Some("Attack Seat 2 with Glorybringer (exert)".to_string())]);
         assert_eq!(described(false), vec![None]);
     }
+
+    /// A stolen Glorybringer exerted this turn untaps in its owner's next
+    /// untap step, since only its exerting controller's untap step is skipped
+    /// (Glorybringer ruling, 2017-04-18).
+    #[test]
+    fn stolen_exerted_dragon_untaps_in_its_owners_untap_step() {
+        use crate::support::play::cast;
+        use managym::state::game_object::Target;
+        let mut s = five_color_setup(&["Glorybringer", "Act of Treason"]);
+        let dragon = s.force_permanent_on_battlefield(1, "Glorybringer");
+        s.advance_to_active_step(0, StepKind::Main);
+        s.set_player_mana_pool(0, "2R");
+        cast(&mut s, "Act of Treason");
+        assert!(s.choose_target(Target::Permanent(dragon)));
+        settle(&mut s);
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack(&mut s, dragon, true);
+        settle(&mut s);
+        s.advance_to_active_step(1, StepKind::Main);
+        assert!(!tapped(&s, dragon));
+    }
 }
