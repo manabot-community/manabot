@@ -323,6 +323,9 @@ pub struct GameSetup {
     pub decklists: DecklistMode,
     pub mana_floats: [ManaFloats; 2],
     pub mana_payment: [ManaPayment; 2],
+    /// Smallest main deck the event allows: 40 for Limited, 60 for Constructed.
+    /// Companion deck-size conditions (Yorion) read it.
+    pub minimum_deck_size: u16,
 }
 
 impl From<Vec<PlayerConfig>> for GameSetup {
@@ -333,6 +336,7 @@ impl From<Vec<PlayerConfig>> for GameSetup {
             decklists: DecklistMode::Open,
             mana_floats: [ManaFloats::Off; 2],
             mana_payment: [ManaPayment::Manual; 2],
+            minimum_deck_size: crate::format::constructed::CONSTRUCTED_MIN_CARDS as u16,
         }
     }
 }

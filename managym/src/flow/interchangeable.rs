@@ -303,6 +303,7 @@ impl<'a> ReferenceCensus<'a> {
             procedure,
             format: _,     // immutable starting rules without object ids
             disclosure: _, // decklist visibility enum, no ids
+            minimum_deck_size: _, // event deck floor, no ids
             cards: _,      // immutable physical card roster
             objects: _,    // object storage
             permanents,

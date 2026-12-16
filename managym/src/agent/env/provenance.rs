@@ -210,6 +210,16 @@ mod seats {
         mana_payment: ManaPayment,
         #[serde(default, skip_serializing_if = "DecklistDisclosure::is_open")]
         disclosure: DecklistDisclosure,
+        #[serde(default = "constructed_minimum", skip_serializing_if = "is_constructed_minimum")]
+        minimum_deck_size: u16,
+    }
+
+    fn constructed_minimum() -> u16 {
+        crate::format::constructed::CONSTRUCTED_MIN_CARDS as u16
+    }
+
+    fn is_constructed_minimum(size: &u16) -> bool {
+        *size == constructed_minimum()
     }
 
     pub(super) fn serialize<S: Serializer>(setup: &GameSetup, s: S) -> Result<S::Ok, S::Error> {
@@ -218,6 +228,7 @@ mod seats {
             mana_floats: setup.mana_floats[i],
             mana_payment: setup.mana_payment[i],
             disclosure: setup.decklists.resolve(0), // resolved at reset
+            minimum_deck_size: setup.minimum_deck_size,
         }))
     }
 
@@ -226,11 +237,15 @@ mod seats {
         if seats[0].disclosure != seats[1].disclosure {
             return Err(D::Error::custom("inconsistent seat disclosure"));
         }
+        if seats[0].minimum_deck_size != seats[1].minimum_deck_size {
+            return Err(D::Error::custom("inconsistent seat minimum deck size"));
+        }
         Ok(Arc::new(GameSetup {
             format: None,
             decklists: seats[0].disclosure.into(),
             mana_floats: seats.each_ref().map(|s| s.mana_floats),
             mana_payment: seats.each_ref().map(|s| s.mana_payment),
+            minimum_deck_size: seats[0].minimum_deck_size,
             players: seats.into_iter().map(|s| s.player).collect(),
         }))
     }

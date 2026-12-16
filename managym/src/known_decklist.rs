@@ -440,7 +440,7 @@ impl KnownDecklist {
                 deck.main.iter().flat_map(|(name, &count)| {
                     std::iter::repeat_n(card(name).printed.as_ref(), count)
                 }),
-                crate::format::constructed::CONSTRUCTED_MIN_CARDS,
+                usize::from(source.state.minimum_deck_size),
             )
         };
         if let Some(companion) = source.state.players[self.opponent.0].companion {

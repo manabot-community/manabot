@@ -2539,17 +2539,21 @@ mod yorion_sky_nomad {
     const YORION: &str = "Yorion, Sky Nomad";
 
     fn offers_yorion(main_size: usize) -> bool {
-        use managym::state::player::PlayerConfig;
+        offers_yorion_with_minimum(main_size, 60)
+    }
+
+    fn offers_yorion_with_minimum(main_size: usize, minimum_deck_size: u16) -> bool {
+        use managym::state::player::{GameSetup, PlayerConfig};
         let main = [("Forest".to_string(), main_size)].into();
         let side = [(YORION.to_string(), 1), ("Forest".to_string(), 5)].into();
-        let game = managym::Game::new(
-            vec![
+        let setup = GameSetup {
+            minimum_deck_size,
+            ..GameSetup::from(vec![
                 PlayerConfig::new("companion", main).with_sideboard(side),
                 PlayerConfig::new("opponent", [("Mountain".into(), 60)].into()),
-            ],
-            7,
-            false,
-        );
+            ])
+        };
+        let game = managym::Game::new(setup, 7, false);
         game.action_space().unwrap().actions.iter().any(|action| {
             matches!(action, Action::SelectCard { object, .. } if game.state[*object].name == YORION)
         })
@@ -2562,6 +2566,15 @@ mod yorion_sky_nomad {
     fn companion_needs_eighty_main_deck_cards() {
         assert!(offers_yorion(80));
         assert!(!offers_yorion(79));
+    }
+
+    /// Judge Q&A 3870#q2, 2020-04-17 ruling: Limited events set the minimum
+    /// deck size to forty, so Yorion needs sixty main-deck cards there.
+    #[test]
+    fn limited_companion_needs_sixty_main_deck_cards() {
+        assert!(offers_yorion_with_minimum(60, 40));
+        assert!(!offers_yorion_with_minimum(59, 40));
+        assert!(!offers_yorion_with_minimum(60, 60), "Constructed floor is unchanged");
     }
 
     /// A possible-world deck for an opponent who revealed Yorion is checked

@@ -271,7 +271,7 @@ impl Game {
                             .retained_definition()
                             .1
                             .as_ref()
-                    }), crate::format::constructed::CONSTRUCTED_MIN_CARDS)
+                    }), usize::from(self.state.minimum_deck_size))
                 })
             })
     }

@@ -5749,6 +5749,10 @@ pub(crate) fn game_setup(value: &Bound<'_, PyAny>) -> PyResult<crate::state::pla
         decklists,
         mana_floats: seat_modes(value, "mana_floats", ManaFloats::from_name)?,
         mana_payment: seat_modes(value, "mana_payment", ManaPayment::from_name)?,
+        minimum_deck_size: match value.getattr("minimum_deck_size") {
+            Ok(size) => size.extract()?,
+            Err(_) => GameSetup::from(Vec::new()).minimum_deck_size,
+        },
     })
 }
 

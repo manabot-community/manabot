@@ -108,6 +108,8 @@ pub struct GameState {
     pub format: Option<std::sync::Arc<crate::state::player::FormatRules>>,
     pub procedure: GameProcedure,
     pub disclosure: crate::state::player::DecklistDisclosure,
+    /// Smallest main deck the event allows (see `GameSetup::minimum_deck_size`).
+    pub minimum_deck_size: u16,
     /// Immutable physical cards, in deal order, including both sideboards.
     pub cards: CardVec,
     /// Every object a game has made: its cards, tokens and copies of spells,
@@ -177,6 +179,7 @@ impl GameState {
             procedure,
             format,
             disclosure,
+            minimum_deck_size,
             cards,
             objects,
             permanents,
@@ -212,6 +215,7 @@ impl GameState {
             procedure: procedure.clone(),
             format: format.clone(),
             disclosure: disclosure.clone(),
+            minimum_deck_size: *minimum_deck_size,
             cards: cards.clone(),
             objects: objects.clone(),
             permanents: permanents.clone(),
