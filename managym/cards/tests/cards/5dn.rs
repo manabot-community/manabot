@@ -161,3 +161,82 @@ fn krark_clan_ironworks_sacrifice_is_chosen_under_automatic_payment() {
         s.action_space()
     );
 }
+
+/// Scenario 1: with `{1}` already covered by Mox Opal, Krark-Clan Ironworks is
+/// still offered, so the chosen sacrifices (Myr Retriever, Mox Opal, Scrap
+/// Trawler) resolve in order, one mana each time, before the cost is paid
+/// (CR 601.2g-h, CR 605.3b). The triggers wait for priority (CR 603.3), and
+/// Sphere's ability sits beneath them.
+#[test]
+fn krark_clan_ironworks_sacrifices_in_a_chosen_order_during_one_payment() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand, put_onto_battlefield},
+        inspect::{card_of, offered_targets, permanent_named, zone_of},
+        play::{activate, cast_card, select_card, tap_for_mana},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::zone::ZoneType,
+    };
+
+    let mut s = five_color_unfunded_setup(&[
+        "Mox Opal",
+        "Krark-Clan Ironworks",
+        "Chromatic Sphere",
+        "Scrap Trawler",
+        "Myr Retriever",
+    ]);
+    for name in [
+        "Mox Opal",
+        "Krark-Clan Ironworks",
+        "Scrap Trawler",
+        "Myr Retriever",
+    ] {
+        put_onto_battlefield(&mut s, 0, name);
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let opal = permanent_named(&s, "Mox Opal");
+    let kci = permanent_named(&s, "Krark-Clan Ironworks");
+    let objects = ["Myr Retriever", "Mox Opal", "Scrap Trawler"]
+        .map(|name| card_of(&s, permanent_named(&s, name)));
+    let sphere = move_to_hand(&mut s, "Chromatic Sphere");
+    cast_card(&mut s, sphere);
+    tap_for_mana(&mut s, opal);
+    for object in objects {
+        activate(&mut s, kci, 0);
+        select_card(&mut s, object);
+        crate::support::play::choose_mode(&mut s, 0);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    }
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 7);
+    assert!(
+        s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PayCost { .. }))
+    );
+    crate::support::play::choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    // Opal, Retriever, and Trawler each left; Opal's mana value 0 leaves its
+    // Trawler trigger without a legal target, so four of the five wait to be ordered.
+    crate::support::play::choose_mode(&mut s, 0);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+    assert_eq!(s.action_space().actions.len(), 4);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 6);
+    assert_eq!(s.game().state.stack_objects.len(), 1, "Sphere waits below");
+    let mut targeted = 0;
+    for _ in 0..40 {
+        match s.action_space().kind {
+            ActionSpaceKind::ChooseTarget => {
+                let offered = offered_targets(&s);
+                assert!(s.choose_target(offered[0]));
+                targeted += 1;
+            }
+            ActionSpaceKind::OrderTriggers => s.step_action(0),
+            _ if s.game().state.stack_objects.is_empty() => break,
+            _ => s.pass_priority(),
+        }
+    }
+    assert!(targeted >= 3, "each live trigger chose a target: {targeted}");
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(zone_of(&s, sphere), Some(ZoneType::Battlefield));
+}
