@@ -988,11 +988,15 @@ impl<'a> Projection<'a> {
                     }
                     unpaid => unpaid,
                 };
+                if let Some(permanent) = cast.emerge {
+                    self.object("emerge sacrifice", permanent);
+                }
                 self.field(
                     "cast choices",
                     &CastChoices {
                         route: None,
                         harmonize,
+                        emerge: None,
                         x: spell.x,
                         announced_costs: cast.announced_costs.without_grants(),
                         ..cast.clone()
@@ -1865,6 +1869,7 @@ pub(crate) fn contribution_phrase(
         Toward::BeamMeUp => " to be beamed up",
         Toward::Ninjutsu => " to ninjutsu",
         Toward::Harmonize => " to harmonize",
+        Toward::Emerge => " to emerge",
     };
     let game = visible.game;
     let object = Projection::label(visible.reference(paid.object));

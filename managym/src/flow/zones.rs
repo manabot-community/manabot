@@ -109,9 +109,41 @@ impl ZoneEntry {
         game.battlefield_entry_face(id, self)?;
         let mut object = game.state.entry_object(id).clone();
         object.mint_appearance(from, ZoneType::Battlefield, self.entry_copy);
-        self.show_profile(&mut object);
+        if self.shows_profile_in(ZoneType::Battlefield) {
+            self.show_profile(&mut object);
+        }
         self.show_battlefield_face(&mut object);
+        self.show_bestowed_aura(&mut object);
         (!object.types.is_instant_or_sorcery()).then_some(object)
+    }
+
+    /// CR 614.12, 702.103b: a bestowed permanent entering attached enters as
+    /// an Aura, not a creature, so creature-entry replacements do not apply.
+    fn show_bestowed_aura(&self, object: &mut Object) {
+        let bestowed = self.spell.as_ref().is_some_and(|spell| {
+            spell.cast_keyword == Some(crate::state::permission::PlayKeyword::Bestow)
+        });
+        if bestowed && self.attached_to.is_some() {
+            object
+                .types
+                .types
+                .remove(&crate::state::card::CardType::Creature);
+            if !object.subtypes.iter().any(|s| s == "Aura") {
+                object.subtypes.push("Aura".into());
+            }
+        }
+    }
+
+    /// Whether the cast's printed spell shows in `zone`. A bestowed Aura spell
+    /// is the card only on the stack: on the battlefield and elsewhere it is
+    /// the creature card again (CR 702.103e).
+    fn shows_profile_in(&self, zone: ZoneType) -> bool {
+        use crate::state::card::{SpellProfile, TextSwap};
+        let bestowed = self.profile == SpellProfile::Swapped(TextSwap::Bestow)
+            || self.spell.as_ref().is_some_and(|spell| {
+                spell.cast_keyword == Some(crate::state::permission::PlayKeyword::Bestow)
+            });
+        !bestowed || zone == ZoneType::Stack
     }
 
     fn show_profile(&self, object: &mut Object) {
@@ -1516,6 +1548,13 @@ impl Game {
         let face: &PrintedCharacteristics = match entry.face {
             EntryFace::FaceDown => PrintedCharacteristics::face_down(),
             _ if entry.entry_copy => object,
+            // CR 702.103e: the bestowed Aura spell enters as the card itself.
+            EntryFace::Front if !entry.shows_profile_in(ZoneType::Battlefield) => {
+                default_content_pack()
+                    .definition(object.retained_base().0)?
+                    .printed
+                    .as_ref()
+            }
             EntryFace::Front => object,
             EntryFace::ModalBack => {
                 &default_content_pack()
@@ -1766,7 +1805,7 @@ impl Game {
         let object_id = transition.arrival.id();
         // Showing the front face is a no-op; a mutable object borrow would
         // invalidate every battlefield characteristic.
-        if !entry.profile.is_front() {
+        if !entry.profile.is_front() && entry.shows_profile_in(to_zone) {
             entry.show_profile(&mut self.state[object_id]);
         }
         if let Some(player) = entry.adventure_player {

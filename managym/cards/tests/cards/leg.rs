@@ -365,3 +365,151 @@ fn karakas_taps_for_white_mana() {
         assert_eq!(castable(&mut s, id), expect, "{spell}");
     }
 }
+
+mod chain_lightning {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand, Scenario},
+        play::{cast_card, choose, pay_rest},
+    };
+    use managym::agent::action::Action;
+    use managym::state::game_object::{PlayerId, Target};
+
+    /// Cast Chain Lightning at `target` and let it resolve to the payment.
+    fn resolve_at(s: &mut Scenario, target: Target) {
+        let card = move_to_hand(s, "Chain Lightning");
+        cast_card(s, card);
+        assert!(s.choose_target(target));
+        pay_rest(s);
+        s.pass_priority();
+        s.pass_priority();
+    }
+
+    fn pay(s: &mut Scenario) {
+        choose(s, |a| matches!(a, Action::PayCost { .. }));
+    }
+
+    fn decline(s: &mut Scenario) {
+        choose(s, |a| matches!(a, Action::Decline { .. }));
+    }
+
+    /// "They may copy this spell": mode 0 copies, mode 1 does not.
+    fn copy(s: &mut Scenario, yes: bool) {
+        let mode = if yes { 0 } else { 1 };
+        choose(
+            s,
+            move |a| matches!(a, Action::ChooseMode { mode: m, .. } if *m == mode),
+        );
+    }
+
+    /// CR 707.10: the copy is created on the stack under the payer's control,
+    /// is not cast, and may chain back to the first player.
+    #[test]
+    fn the_damaged_player_may_pay_to_copy_and_the_copy_chains_back() {
+        let mut s = five_color_setup(&["Chain Lightning"]);
+        resolve_at(&mut s, Target::Player(PlayerId(1)));
+        s.assert_life(1, 17);
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        pay(&mut s);
+        copy(&mut s, true);
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        assert_eq!(
+            s.game().state.stack_objects[0].controller(),
+            PlayerId(1),
+            "the payer controls the copy"
+        );
+        s.pass_priority();
+        s.pass_priority();
+        s.assert_life(0, 17);
+        assert_eq!(
+            s.action_space().player,
+            Some(PlayerId(0)),
+            "the chain flips"
+        );
+        decline(&mut s);
+        assert!(s.game().state.stack_objects.is_empty());
+    }
+
+    /// CR 707.10c: the copy is not cast, so the copier's own cast trigger
+    /// does not fire for it: only the original Chain Lightning cast pings.
+    #[test]
+    fn the_copy_is_not_cast() {
+        let mut s = five_color_setup(&["Chain Lightning", "Guttersnipe"]);
+        s.force_permanent_on_battlefield(1, "Guttersnipe");
+        resolve_at(&mut s, Target::Player(PlayerId(1)));
+        s.assert_life(1, 17);
+        pay(&mut s);
+        copy(&mut s, true);
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        s.pass_priority();
+        s.pass_priority();
+        s.assert_life(0, 17);
+    }
+
+    /// The payer may pay {R}{R} and still decline the copy: the mana is
+    /// spent, no copy is made.
+    #[test]
+    fn paying_and_declining_the_copy_ends_the_chain_with_the_mana_spent() {
+        let mut s = five_color_setup(&["Chain Lightning"]);
+        resolve_at(&mut s, Target::Player(PlayerId(1)));
+        let pool = s.game().state.players[1].mana_pool.clone();
+        pay(&mut s);
+        assert_ne!(
+            pool,
+            s.game().state.players[1].mana_pool,
+            "{{R}}{{R}} was paid"
+        );
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        copy(&mut s, false);
+        assert!(s.game().state.stack_objects.is_empty());
+        s.assert_life(0, 20);
+    }
+
+    #[test]
+    fn declining_to_pay_ends_the_chain() {
+        let mut s = five_color_setup(&["Chain Lightning"]);
+        resolve_at(&mut s, Target::Player(PlayerId(1)));
+        decline(&mut s);
+        assert!(s.game().state.stack_objects.is_empty());
+        s.assert_life(1, 17);
+    }
+
+    /// A damaged permanent's controller is the one who may pay (the creature
+    /// dies only when state-based actions next run).
+    #[test]
+    fn a_damaged_creatures_controller_chooses_whether_to_copy() {
+        let mut s = five_color_setup(&["Chain Lightning", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        resolve_at(&mut s, Target::Permanent(ogre));
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        pay(&mut s);
+        copy(&mut s, true);
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+    }
+
+    /// An illegal target on resolution means the spell does not resolve, so
+    /// no copy is offered.
+    #[test]
+    fn an_illegal_target_gets_no_copy_offer() {
+        let mut s = five_color_setup(&["Chain Lightning", "Gray Ogre", "Lightning Bolt"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.set_player_mana_pool(0, "RR");
+        let chain = move_to_hand(&mut s, "Chain Lightning");
+        cast_card(&mut s, chain);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        let bolt = move_to_hand(&mut s, "Lightning Bolt");
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        s.pass_priority();
+        s.pass_priority();
+        s.pass_priority();
+        s.pass_priority();
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+        assert!(!s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PayCost { .. })));
+        assert!(s.game().state.stack_objects.is_empty());
+    }
+}

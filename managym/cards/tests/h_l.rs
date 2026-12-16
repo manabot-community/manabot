@@ -2,6 +2,8 @@ use managym_test_support as support;
 #[allow(unused_imports)]
 use managym_test_support::cards::*;
 
+#[path = "cards/hml.rs"]
+mod hml;
 #[path = "cards/hou.rs"]
 mod hou;
 #[path = "cards/ice.rs"]

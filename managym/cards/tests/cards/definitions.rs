@@ -1232,6 +1232,7 @@ impl TargetAudit {
                 | Effect::Paradigm
                 | Effect::ChangeTarget { .. }
                 | Effect::Learn
+                | Effect::LookAt { .. }
                 | Effect::CounterUnlessPays { .. }
                 | Effect::Earthbend { .. }
                 | Effect::AddMana { .. }
@@ -2949,6 +2950,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Archangel Avacyn",
             "Firion, Wild Rose Warrior",
             "The Eagles Are Coming!",
+            "Urza's Bauble",
         ],
     ),
     (

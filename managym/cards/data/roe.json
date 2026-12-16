@@ -153,6 +153,42 @@
     "text_box": "Target creature gets -1/-0 until end of turn.\nDraw a card."
   },
   {
+    "key": "roe.inquisition_of_kozilek",
+    "scryfall_id": "6a3ff5c3-0fdb-4d54-b4e5-ce7bad9953f0",
+    "name": "Inquisition of Kozilek",
+    "mana_cost": "{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "RevealHandDiscardChosen",
+        "player": {"Target": {"players": "AnyPlayer"}},
+        "predicate": {"none_of": [{"card_type": "Land"}], "max_mana_value": 3}
+      }
+    ],
+    "text_box": "Target player reveals their hand. You choose a nonland card from it with mana value 3 or less. That player discards that card."
+  },
+  {
+    "key": "roe.oust",
+    "scryfall_id": "07313dd3-d0dc-40ca-98a3-fa4d39e5bcae",
+    "name": "Oust",
+    "mana_cost": "{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "library_end": {"FromTop": 2},
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "to": "Library"
+      },
+      {
+        "effect": "ForPlayer",
+        "player": "TargetController",
+        "effects": [{"effect": "GainLife", "amount": 3}]
+      }
+    ],
+    "text_box": "Put target creature into its owner's library second from the top. Its controller gains 3 life."
+  },
+  {
     "key": "roe.pelakka_wurm",
     "scryfall_id": "8e732593-0bdc-4dd4-9b07-9aa1a780e6e8",
     "name": "Pelakka Wurm",

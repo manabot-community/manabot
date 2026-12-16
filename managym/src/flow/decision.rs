@@ -2620,6 +2620,11 @@ impl Game {
                             parent.moved = frame.moved;
                             parent.moved_from = frame.moved_from;
                         }
+                        for binding in frame.remembered {
+                            if !parent.remembered.iter().any(|b| b.object == binding.object) {
+                                parent.remembered.push(binding);
+                            }
+                        }
                         if parent.iterating_colors {
                             parent.counters_put = frame.counters_put;
                             parent.counters_put_on = frame.counters_put_on;
@@ -4415,6 +4420,27 @@ impl Game {
                         }
                         let value = match &question.kind {
                             ValueChoiceKind::Color => ValueChoice::Color(Color::COLORS[row]),
+                            ValueChoiceKind::ColorOrColorless => {
+                                ValueChoice::Color(Color::COLORS_OR_COLORLESS[row])
+                            }
+                            &ValueChoiceKind::PlayerCountersToPay(kind) => {
+                                let count = row as u32;
+                                if count as i32 > self.state.players[player.0].counters.get(kind) {
+                                    *self.state.suspended_decision_mut() = Some(suspended);
+                                    return Err(AgentError("unpayable counters".into()));
+                                }
+                                if count > 0 {
+                                    self.apply_immediate_event(
+                                        ProposedEvent::PlayerCounterChange {
+                                            player: *player,
+                                            kind,
+                                            delta: -(count as i32),
+                                            by: None,
+                                        },
+                                    );
+                                }
+                                ValueChoice::Number(count)
+                            }
                             ValueChoiceKind::Opponent => {
                                 ValueChoice::Opponent(self.next_player(*player))
                             }
@@ -4884,7 +4910,11 @@ impl Game {
                     Some(Target::StackSpell(object_id)) => {
                         let batch =
                             self.counter_spells([object_id], suspended.frame.source(), |_| {
-                                payment.exiles_countered
+                                if payment.exiles_countered {
+                                    crate::flow::resolution::CounterFate::Exile
+                                } else {
+                                    crate::flow::resolution::CounterFate::Graveyard
+                                }
                             });
                         suspended.frame.batch = Some(batch);
                     }

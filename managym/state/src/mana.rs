@@ -42,6 +42,15 @@ pub enum Color {
 
 impl Color {
     pub const COLORS: [Color; 5] = [Self::White, Self::Blue, Self::Black, Self::Red, Self::Green];
+    /// CR 105.2c: colorless is the one choice beside the five colors.
+    pub const COLORS_OR_COLORLESS: [Color; 6] = [
+        Self::White,
+        Self::Blue,
+        Self::Black,
+        Self::Red,
+        Self::Green,
+        Self::Colorless,
+    ];
     pub const MANA_TYPES: [Color; 6] = [
         Self::White,
         Self::Blue,

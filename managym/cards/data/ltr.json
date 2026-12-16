@@ -35,6 +35,25 @@
     "text_box": "Return target spell to its owner's hand.\nDraw a card."
   },
   {
+    "key": "ltr.stern_scolding",
+    "scryfall_id": "3ca1e1de-b916-445f-b3b2-0f4d0cc7ceeb",
+    "name": "Stern Scolding",
+    "mana_cost": "{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Counter",
+        "what": {
+          "select": "Target",
+          "zones": ["Stack"],
+          "any_of": [{"max_power": 2}, {"max_toughness": 2}],
+          "card_type": "Creature"
+        }
+      }
+    ],
+    "text_box": "Counter target creature spell with power or toughness 2 or less."
+  },
+  {
     "key": "ltr.the_bath_song",
     "scryfall_id": "fb11c04f-6f17-4da4-bbf6-0bd09de6e544",
     "name": "The Bath Song",

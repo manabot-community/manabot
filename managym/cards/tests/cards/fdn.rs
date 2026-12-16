@@ -960,6 +960,7 @@ fn counter_ability(
     s.game_mut().state[instant].spell_effects = vec![Effect::Counter {
         what: ObjectSelector::target(TargetSpec::ability()),
         exile_if: None,
+        to: None,
     }]
     .into();
     s.set_player_mana_pool(0, "R");

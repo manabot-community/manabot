@@ -4,7 +4,10 @@
 use super::modes::ModeSelection;
 use crate::flow::decision::EffectFrame;
 use crate::state::ability::Modes;
-use std::{collections::BTreeSet, sync::Arc};
+use std::{
+    collections::{BTreeSet, HashMap},
+    sync::Arc,
+};
 
 use crate::{
     agent::action::{Action, ActionSpace, ActionSpaceKind, AgentError},
@@ -222,6 +225,44 @@ pub(crate) struct TriggerSourceSnapshot {
     additional_triggers: Option<AdditionalTriggerCounts>,
 }
 
+/// CR 603.10a. Keep the original position among observers so matching a
+/// self trigger cannot change the order in which abilities are visited.
+#[derive(Default)]
+struct DepartureSources<'a> {
+    observers: Vec<&'a TriggerSourceSnapshot>,
+    own: HashMap<ObjectId, (usize, &'a TriggerSourceSnapshot)>,
+}
+
+impl<'a> DepartureSources<'a> {
+    fn new(game: &Game, before: &'a [TriggerSourceSnapshot]) -> Self {
+        let mut sources = Self::default();
+        for source in before {
+            if game.only_self_departure(source) {
+                sources
+                    .own
+                    .insert(source.object, (sources.observers.len(), source));
+            } else {
+                sources.observers.push(source);
+            }
+        }
+        sources
+    }
+
+    fn matching(&self, event: &GameEvent) -> impl Iterator<Item = &'a TriggerSourceSnapshot> + '_ {
+        let own = event.departed_object().and_then(|id| self.own.get(&id));
+        let (left, right) = self.observers.split_at(own.map_or(0, |x| x.0));
+        left.iter()
+            .copied()
+            .chain(own.map(|x| x.1))
+            .chain(right.iter().copied())
+    }
+}
+
+enum Lookback<'a> {
+    Departure(&'a DepartureSources<'a>),
+    Control(&'a [TriggerSourceSnapshot]),
+}
+
 /// Extra occurrences of a source's triggers: every cause, plus those only a
 /// creature dying or attacking, or a life gain, adds (CR 603.2d). Every
 /// captured source carries one, so the counts stay narrow.
@@ -373,6 +414,14 @@ impl std::ops::BitOr for EventKinds {
 /// Per-object entry listeners have separate slots in the source index.
 pub(super) fn indexed_condition_kinds(condition: &TriggerCondition) -> EventKinds {
     match condition.leaf() {
+        TriggerCondition::AnyOf(alternatives) => alternatives
+            .iter()
+            .fold(EventKinds::NONE, |kinds, alternative| {
+                kinds | indexed_condition_kinds(alternative)
+            }),
+        TriggerCondition::Transforms {
+            or_enters: true, ..
+        } => condition_event_kinds(condition) | EventKinds::ENTERS,
         TriggerCondition::EntersTheBattlefield {
             subject,
             per: Per::Object,
@@ -1292,11 +1341,34 @@ impl Game {
         self.drain_pending_events(Some(before), departure_sources);
     }
 
+    fn only_self_departure(&self, source: &TriggerSourceSnapshot) -> bool {
+        if !source.granted_abilities().is_empty() {
+            return false;
+        }
+        let Some(face) = self.source_face(source.object, source.definition) else {
+            return false;
+        };
+        matches!(
+            source.printed_abilities(face),
+            [Ability::Triggered {
+                condition: TriggerCondition::Dies {
+                    subject: TriggerSubject::This,
+                    per: Per::Object
+                } | TriggerCondition::LeavesTheBattlefield {
+                    subject: TriggerSubject::This,
+                    ..
+                },
+                ..
+            }]
+        )
+    }
+
     fn drain_pending_events(
         &mut self,
         before: Option<&[TriggerSourceSnapshot]>,
         departure_sources: &[TriggerSourceSnapshot],
     ) {
+        let mut departures = None;
         while !self.state.pending_events.is_empty() {
             // Triggered abilities see the designation a storied permanent
             // grants as the batch's events finish (CR 702.195a, 603.2d).
@@ -1337,6 +1409,7 @@ impl Game {
                 }
             }
             self.check_exile_batch_triggers(&events, departure_sources);
+            let mut after_departures = None;
             let mut prior_controllers: Vec<(ObjectId, PlayerId)> = Vec::new();
             for event in &events {
                 if let GameEvent::ControlChanged { object, from, .. } = event {
@@ -1367,8 +1440,22 @@ impl Game {
                             },
                             Some(before),
                         ) => {
-                            let after = self.indexed_sources(EventKinds::for_event(event.kind()));
-                            self.check_triggers_for_event(event, &after, Some(before), &arrivals);
+                            let sources = departures
+                                .get_or_insert_with(|| DepartureSources::new(self, before));
+                            // All moves in this batch see the completed board. Surviving
+                            // self-death listeners can only fire from the earlier view.
+                            let after = after_departures.get_or_insert_with(|| {
+                                let mut after =
+                                    self.indexed_sources(EventKinds::of(EventKind::CardMoved));
+                                after.retain(|source| !self.only_self_departure(source));
+                                after
+                            });
+                            self.check_triggers_for_event(
+                                event,
+                                after,
+                                Some(Lookback::Departure(sources)),
+                                &arrivals,
+                            );
                         }
                         (
                             GameEvent::PermanentSacrificed { .. } | GameEvent::DeathBatch { .. },
@@ -1396,7 +1483,7 @@ impl Game {
                             self.check_triggers_for_event(
                                 event,
                                 &after,
-                                Some(&before_control),
+                                Some(Lookback::Control(&before_control)),
                                 &arrivals,
                             );
                         }
@@ -1494,7 +1581,7 @@ impl Game {
     fn firing_triggers<'a>(
         &self,
         event: &GameEvent,
-        sources: &'a [TriggerSourceSnapshot],
+        sources: impl IntoIterator<Item = &'a TriggerSourceSnapshot>,
         accepts: impl Fn(&TriggerCondition) -> bool,
         training_attackers: &mut Option<BTreeSet<PermanentId>>,
     ) -> Vec<FiredTrigger<'a>> {
@@ -1714,14 +1801,21 @@ impl Game {
         &mut self,
         event: &GameEvent,
         sources: &[TriggerSourceSnapshot],
-        before_move: Option<&[TriggerSourceSnapshot]>,
+        before_move: Option<Lookback<'_>>,
         graveyard_arrivals: &[ObjectId],
     ) {
         if self.entry_triggers_suppressed(event) {
             return;
         }
         #[cfg(feature = "benchmark")]
-        crate::benchmark_layers::record(|m| m.trigger_sources += sources.len() as u64);
+        crate::benchmark_layers::record(|m| {
+            m.trigger_sources += (sources.len()
+                + match &before_move {
+                    Some(Lookback::Control(before)) => before.len(),
+                    Some(Lookback::Departure(before)) => before.matching(event).count(),
+                    None => 0,
+                }) as u64
+        });
         let mut training_attackers = None;
         self.graveyard_triggers(event, graveyard_arrivals, &mut training_attackers);
         self.cast_triggers(event);
@@ -1737,8 +1831,17 @@ impl Game {
                 ),
                 _ => leaf.is_battlefield_departure(),
             };
-            let mut fired =
-                self.firing_triggers(event, before_move, looks_back, &mut training_attackers);
+            let mut fired = match before_move {
+                Lookback::Control(before) => {
+                    self.firing_triggers(event, before, looks_back, &mut training_attackers)
+                }
+                Lookback::Departure(before) => self.firing_triggers(
+                    event,
+                    before.matching(event),
+                    looks_back,
+                    &mut training_attackers,
+                ),
+            };
             fired.extend(self.firing_triggers(
                 event,
                 sources,
@@ -3895,8 +3998,13 @@ impl Game {
         (entry.kinds != EventKinds::NONE).then_some(entry)
     }
 
-    fn entry_sources(&self, object: ObjectId) -> Vec<TriggerSourceSnapshot> {
-        let mut observers = EventKinds::of(EventKind::CardMoved) | EventKinds::ENTERS;
+    fn entry_sources(&self, object: ObjectId, discarded: bool) -> Vec<TriggerSourceSnapshot> {
+        // Ordinary entries cannot fire death, departure or discard triggers.
+        // A replacement can change a discard's destination (CR 701.8).
+        let mut observers = EventKinds::ENTERS;
+        if discarded {
+            observers = observers | EventKinds::of(EventKind::CardMoved);
+        }
         if !self.may_watch(observers | EventKinds::LAND_ENTERS | EventKinds::SELF_ENTERS) {
             return Vec::new();
         }
@@ -3943,8 +4051,9 @@ impl Game {
                 object_id,
                 from,
                 to: ZoneType::Battlefield,
+                discarded,
                 ..
-            } if *from != Some(ZoneType::Battlefield) => self.entry_sources(*object_id),
+            } if *from != Some(ZoneType::Battlefield) => self.entry_sources(*object_id, *discarded),
             // CR 603.2, 603.2c, 603.2e: only the object that became tapped
             // can match its own "becomes tapped" condition. Batch triggers
             // see the simultaneous event separately.

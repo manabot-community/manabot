@@ -1689,6 +1689,12 @@ pub enum ValueChoiceKind {
     /// the chooser can pay, paid as it is chosen. Positive amounts need a
     /// life total that can change (CR 119.8).
     LifeToPay,
+    /// "Pay any amount of {E}" (CR 107.14, 122.1): a number from zero to the
+    /// counters of this kind the chooser has, removed as it is chosen.
+    PlayerCountersToPay(crate::permanent::CounterKind),
+    /// "Protection from colorless or from the color of your choice"
+    /// (CR 105.1, 702.16a): a color or colorless (CR 105.2c).
+    ColorOrColorless,
     /// "Choose odd or even" (CR 107.1b).
     Parity,
     /// One instance of riot (CR 702.136a): a +1/+1 counter or haste. The
@@ -4125,12 +4131,15 @@ pub enum CompanionCondition {
     NonlandsHaveParity(crate::permanent::Parity),
     NonlandsShareCardType,
     PermanentsHaveActivatedAbility,
+    /// Lutri (CR 702.139a): no two nonland cards share a name.
+    UniqueNonlandNames,
 }
 
 impl CompanionCondition {
     pub fn accepts<'a>(&self, deck: impl IntoIterator<Item = &'a PrintedCharacteristics>) -> bool {
         use crate::permanent::Parity;
 
+        let mut names = std::collections::HashSet::new();
         let mut shared = CardTypes::new(CardType::VARIANTS.iter().copied()).types;
         deck.into_iter().all(|card| {
             let value = card.mana_cost.as_ref().map_or(0, |cost| cost.mana_value);
@@ -4153,6 +4162,9 @@ impl CompanionCondition {
                         shared = shared.intersection(&card.types.types).copied().collect();
                     }
                     !shared.is_empty()
+                }
+                Self::UniqueNonlandNames => {
+                    card.types.is_land() || names.insert(card.name.as_str())
                 }
                 Self::PermanentsHaveActivatedAbility => {
                     !card.types.is_permanent()
@@ -4606,6 +4618,25 @@ pub enum AlternativeCost {
     Overload(ManaCost),
     /// Surge (CR 702.117a): available after you or a teammate casts another spell this turn.
     Surge(ManaCost),
+    /// Bestow (CR 702.103a): "You may cast this card by paying [cost] rather
+    /// than its mana cost." A bestowed cast selects the card's
+    /// [`InsetSpell::Bestow`] Aura spell; the card is a creature again if it
+    /// is never attached (CR 702.103e).
+    Bestow(ManaCost),
+    /// Impending (CR 702.176a): "You may cast this card by paying [cost]
+    /// rather than its mana cost." The permanent enters with time counters
+    /// and is not a creature while it has one; both are statics and a
+    /// replacement conditioned on `Condition::CastWithKeyword`.
+    Impending(ManaCost),
+    /// Emerge (CR 702.119a): "You may cast this spell by paying [cost] and
+    /// sacrificing a [`from`] permanent rather than paying its mana cost." The
+    /// generic part of the total cost is reduced by the sacrificed permanent's
+    /// mana value (CR 702.119b); the caster picks it at CR 601.2b and it is
+    /// sacrificed at CR 601.2h.
+    Emerge {
+        cost: ManaCost,
+        from: Box<crate::predicate::CardPredicate>,
+    },
 }
 
 /// A keyword whose alternative cost also changes the spell's text (CR 612.1).
@@ -4627,6 +4658,8 @@ pub enum TextSwap {
     Cleave,
     /// CR 702.96a.
     Overload,
+    /// CR 702.103a.
+    Bestow,
 }
 
 impl TextSwap {
@@ -4635,6 +4668,7 @@ impl TextSwap {
         match self {
             Self::Cleave => "cleave",
             Self::Overload => "overload",
+            Self::Bestow => "bestow",
         }
     }
 }
@@ -4662,11 +4696,14 @@ impl AlternativeCost {
     pub fn mana(&self) -> ManaCost {
         match self {
             Self::Pay { cost, .. } | Self::Evoke(cost) => cost.mana().unwrap_or_default(),
+            Self::Emerge { cost, .. } => cost.clone(),
             Self::Dash(cost)
             | Self::Sneak(cost)
             | Self::WebSlinging(cost)
             | Self::Cleave(cost)
             | Self::Overload(cost)
+            | Self::Bestow(cost)
+            | Self::Impending(cost)
             | Self::Surge(cost) => cost.clone(),
         }
     }
@@ -4747,6 +4784,7 @@ impl AlternativeCost {
         match self {
             Self::Cleave(cost) => Some((TextSwap::Cleave, cost)),
             Self::Overload(cost) => Some((TextSwap::Overload, cost)),
+            Self::Bestow(cost) => Some((TextSwap::Bestow, cost)),
             _ => None,
         }
     }
@@ -4766,6 +4804,9 @@ impl AlternativeCost {
             Self::Evoke(_) => Some(PlayKeyword::Evoke),
             Self::Dash(_) => Some(PlayKeyword::Dash),
             Self::Surge(_) => Some(PlayKeyword::Surge),
+            Self::Bestow(_) => Some(PlayKeyword::Bestow),
+            Self::Impending(_) => Some(PlayKeyword::Impending),
+            Self::Emerge { .. } => Some(PlayKeyword::Emerge),
             Self::Pay { .. } | Self::WebSlinging(_) | Self::Cleave(_) | Self::Overload(_) => None,
         }
     }
@@ -4775,11 +4816,14 @@ impl AlternativeCost {
         let spends = |cost: &ManaCost| cost.mana_value > 0 || cost.x > 0;
         match self {
             Self::Pay { cost, .. } | Self::Evoke(cost) => cost.may_spend_mana(),
+            Self::Emerge { cost, .. } => spends(cost),
             Self::Dash(cost)
             | Self::Sneak(cost)
             | Self::WebSlinging(cost)
             | Self::Cleave(cost)
             | Self::Overload(cost)
+            | Self::Bestow(cost)
+            | Self::Impending(cost)
             | Self::Surge(cost) => spends(cost),
         }
     }
@@ -4884,6 +4928,9 @@ impl serde::Serialize for SpellProfile {
             Self::Swapped(TextSwap::Overload) => {
                 serializer.serialize_unit_variant("SpellProfile", 6, "Overloaded")
             }
+            Self::Swapped(TextSwap::Bestow) => {
+                serializer.serialize_unit_variant("SpellProfile", 10, "Bestowed")
+            }
             Self::FaceDown => serializer.serialize_unit_variant("SpellProfile", 5, "FaceDown"),
             Self::SplitLeft => serializer.serialize_unit_variant("SpellProfile", 7, "SplitLeft"),
             Self::SplitRight => serializer.serialize_unit_variant("SpellProfile", 8, "SplitRight"),
@@ -4913,6 +4960,10 @@ pub enum InsetSpell {
     /// The card's text with "target" changed to "each", cast for its overload
     /// cost (CR 702.96a). The rest of the card stays, as for cleave.
     Overload(Arc<PrintedCharacteristics>),
+    /// The Aura spell a bestowed card is on the stack (CR 702.103a-b): an
+    /// Enchantment — Aura with enchant creature, keeping the card's name,
+    /// mana cost and abilities.
+    Bestow(Arc<PrintedCharacteristics>),
     /// Two faces sharing one card (CR 709.1).
     Split {
         left: Arc<PrintedCharacteristics>,
@@ -4931,6 +4982,7 @@ impl InsetSpell {
             Self::Prototype(_) => Some(SpellProfile::Prototype),
             Self::Cleave(_) => Some(SpellProfile::Swapped(TextSwap::Cleave)),
             Self::Overload(_) => Some(SpellProfile::Swapped(TextSwap::Overload)),
+            Self::Bestow(_) => Some(SpellProfile::Swapped(TextSwap::Bestow)),
             Self::Prepared(_) | Self::Split { .. } => None,
         }
     }
@@ -4942,6 +4994,7 @@ impl InsetSpell {
             | Self::Prepared(program)
             | Self::Cleave(program)
             | Self::Overload(program)
+            | Self::Bestow(program)
             | Self::Prototype(program) => program,
             Self::Split { right, .. } => right,
         }
@@ -5172,6 +5225,8 @@ struct DefinitionWire<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     overload: Option<&'a PrintedCharacteristics>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    bestow: Option<&'a PrintedCharacteristics>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     split_left: Option<&'a PrintedCharacteristics>,
     #[serde(skip_serializing_if = "Option::is_none")]
     split_right: Option<&'a PrintedCharacteristics>,
@@ -5294,6 +5349,11 @@ impl PrintedCharacteristics {
             .map(InsetSpell::characteristics)
     }
 
+    /// The Aura spell this card is when bestowed (CR 702.103a).
+    pub fn bestow_spell(&self) -> Option<&Arc<Self>> {
+        self.inset_definition(SpellProfile::Swapped(TextSwap::Bestow))
+    }
+
     pub fn split_halves(&self) -> Option<(&Arc<Self>, &Arc<Self>)> {
         match &self.inset {
             Some(InsetSpell::Split { left, right }) => Some((left, right)),
@@ -5402,6 +5462,9 @@ impl PrintedCharacteristics {
                 .map(Arc::as_ref),
             overload: self
                 .inset_definition(SpellProfile::Swapped(TextSwap::Overload))
+                .map(Arc::as_ref),
+            bestow: self
+                .inset_definition(SpellProfile::Swapped(TextSwap::Bestow))
                 .map(Arc::as_ref),
             split_left: self
                 .inset_definition(SpellProfile::SplitLeft)

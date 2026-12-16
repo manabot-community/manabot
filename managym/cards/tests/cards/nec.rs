@@ -285,3 +285,29 @@ fn swift_reconfiguration_on_an_equipment_creature_drops_equipment_and_crews_at_f
     assert!(ogres.iter().all(|&o| tapped(&s, o)));
     assert!(s.game().characteristics(gear).is_creature());
 }
+
+/// Kappa Cannoneer grows and becomes unblockable whenever it or another
+/// artifact you control enters.
+#[test]
+fn kappa_cannoneer_triggers_for_itself_and_other_artifacts() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, enter_and_settle, settle},
+    };
+    use managym::state::{game_object::PlayerId, permanent::CounterKind};
+    let mut s = five_color_setup(&["Kappa Cannoneer", "Sol Ring"]);
+    cast(&mut s, "Kappa Cannoneer");
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    settle(&mut s);
+    let kappa = s.battlefield_permanents_named(0, "Kappa Cannoneer")[0];
+    let counters = |s: &crate::support::game::Scenario| {
+        s.game().state.permanents[kappa]
+            .as_ref()
+            .unwrap()
+            .counter_count(CounterKind::PlusOnePlusOne)
+    };
+    assert_eq!(counters(&s), 1);
+    enter_and_settle(&mut s, "Sol Ring");
+    assert_eq!(counters(&s), 2);
+    let _ = PlayerId(0);
+}

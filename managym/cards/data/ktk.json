@@ -554,6 +554,16 @@
     "text_box": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {W} or {U}."
   },
   {
+    "key": "ktk.treasure_cruise",
+    "scryfall_id": "7a59d4b1-6cf4-44ec-8a96-1bb7094fea21",
+    "name": "Treasure Cruise",
+    "mana_cost": "{7}{U}",
+    "types": ["Sorcery"],
+    "mana_assists": ["Delve"],
+    "spell_effects": [{"effect": "DrawCards", "count": 3}],
+    "text_box": "Delve (Each card you exile from your graveyard while casting this spell pays for {1}.)\nDraw three cards."
+  },
+  {
     "key": "ktk.wind_scarred_crag",
     "scryfall_id": "3b296781-78ac-411f-88fc-2d924ad22986",
     "name": "Wind-Scarred Crag",

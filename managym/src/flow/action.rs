@@ -7,8 +7,9 @@ use crate::state::permission::{LeaveStack, PlayCost, PlayKeyword, PlayScope};
 use crate::agent::ability_description::{
     activated_ability_description, capitalized, cost_description, counter_description,
     effects_description, effects_description_for, flash_surcharge_description,
-    mana_choices_description, mana_description, payment_description, printed_cost_description,
-    program_description, token_creation_description, zone_phrase, zone_word, TriggerDescriptions,
+    mana_choices_description, mana_description, payment_description, predicate_description,
+    printed_cost_description, program_description, token_creation_description,
+    with_indefinite_article, zone_phrase, zone_word, TriggerDescriptions,
 };
 use crate::flow::decision_group::LibraryEnd as OrderedEnd;
 use crate::flow::play::CastCostPrompt;
@@ -567,7 +568,17 @@ impl Game {
                             "Sneak {}: return an unblocked attacker you control",
                             cost_description(cost)
                         ),
-                        AlternativeCost::Cleave(_) | AlternativeCost::Overload(_) => return None,
+                        AlternativeCost::Emerge { cost, from } => format!(
+                            "Emerge {}: sacrifice {}",
+                            cost_description(cost),
+                            with_indefinite_article(&predicate_description(from, "permanent"))
+                        ),
+                        AlternativeCost::Impending(cost) => {
+                            format!("Impending {}", cost_description(cost))
+                        }
+                        AlternativeCost::Cleave(_)
+                        | AlternativeCost::Overload(_)
+                        | AlternativeCost::Bestow(_) => return None,
                     }),
                     CastCostPrompt::Casualty(_, instance) => Some(format!(
                         "Casualty {}: sacrifice a creature with power {} or greater (from {} #{})",
@@ -632,9 +643,18 @@ impl Game {
                     self.pending_choice,
                     Some(PendingChoice::HarmonizeTap { .. })
                 ) {
+                    let reduction = self.harmonize_reduction(*object_id);
                     return Some(format!(
-                        "Tap {name} for harmonize (reduce by {{{}}})",
-                        self.harmonize_reduction(*object_id)
+                        "Tap {name} for harmonize (reduce by {{{reduction}}})"
+                    ));
+                }
+                if matches!(
+                    self.pending_choice,
+                    Some(PendingChoice::EmergeSacrifice { .. })
+                ) {
+                    let reduction = self.object_mana_value(*object_id);
+                    return Some(format!(
+                        "Sacrifice {name} to emerge (reduce by {{{reduction}}})"
                     ));
                 }
                 if matches!(
@@ -1142,6 +1162,12 @@ impl Game {
                     (ValueChoiceKind::Color, NameOption::Name(row)) => {
                         format!("Choose {:?}", Color::COLORS[row])
                     }
+                    (ValueChoiceKind::ColorOrColorless, NameOption::Name(row)) => {
+                        format!("Choose {:?}", Color::COLORS_OR_COLORLESS[row])
+                    }
+                    (ValueChoiceKind::PlayerCountersToPay(kind), NameOption::Name(row)) => {
+                        format!("Pay {row} {} counters", kind.name())
+                    }
                     (ValueChoiceKind::CreatureType, NameOption::Name(row)) => {
                         format!("Choose {}", creature_type_names()[row])
                     }
@@ -1180,6 +1206,14 @@ impl Game {
                     }
                     (ValueChoiceKind::AnchorWord(words), NameOption::Name(row)) => {
                         format!("Choose {}", words[row])
+                    }
+                    (ValueChoiceKind::PlayerCountersToPay(kind), NameOption::Group(group)) => {
+                        format!(
+                            "Pay {} through {} {} counters",
+                            group.start,
+                            group.end - 1,
+                            kind.name()
+                        )
                     }
                     (ValueChoiceKind::LifeToPay, NameOption::Group(group)) => {
                         format!("Pay {} through {} life", group.start, group.end - 1)
@@ -2247,6 +2281,23 @@ impl Game {
                     .collect(),
                 focus: vec![self.state[object].id],
             }),
+            PendingChoice::EmergeSacrifice {
+                player,
+                object,
+                cast,
+            } => Some(ActionSpace {
+                player: Some(*player),
+                kind: ActionSpaceKind::PayOrNot,
+                actions: self
+                    .emerge_options(*player, *object, cast)
+                    .into_iter()
+                    .map(|object| Action::SelectCard {
+                        player: *player,
+                        object,
+                    })
+                    .collect(),
+                focus: vec![self.state[object].id],
+            }),
             PendingChoice::HarmonizeTap {
                 player,
                 object,
@@ -2762,6 +2813,14 @@ impl Game {
                 ) =>
             {
                 self.harmonize_tap_action(*player, Some(*object))
+            }
+            Action::SelectCard { player, object }
+                if matches!(
+                    self.pending_choice,
+                    Some(PendingChoice::EmergeSacrifice { .. })
+                ) =>
+            {
+                self.emerge_sacrifice_action(*player, *object)
             }
             Action::SelectCard { player, object }
                 if self.state.suspended_decision.is_none() && self.paying().is_some() =>

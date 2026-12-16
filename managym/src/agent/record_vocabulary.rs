@@ -456,6 +456,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Player,
         Number { min: 0, max: 13 },
         LifeToPay,
+        PlayerCountersToPay(CounterKind::Energy),
+        ColorOrColorless,
         Parity,
         Riot,
         AnchorWord(vec!["Abzan".into()]),
@@ -537,7 +539,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, Toward;
         Printed, Waterbend, Crew, Alternative, Convoke, Improvise, Delve, Bargain,
         Forage, Saddle, Station, GraveyardExile, Teamwork, LinkedExile, Casualty, Conspire,
-        Harmonize, BeamMeUp, Ninjutsu,
+        Harmonize, BeamMeUp, Ninjutsu, Emerge,
     );
     witnesses!(out, Bending; Water, Earth, Fire, Air);
     witnesses!(out, TurnCount;
@@ -1024,6 +1026,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         out,
         &CastChoices {
             harmonize: HarmonizeTap::Declined,
+            emerge: None,
             leave_stack: LeaveStack::ExileInsteadOfGraveyard,
             profile: SpellProfile::Omen,
             // Projection clears the route; this retains the original route keys.
@@ -1046,8 +1049,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                     FlashSurcharge,
                     Replicate,
                     Entwine,
-                    Offspring,
                     Gift(crate::state::card::GiftKind::Card),
+                    Offspring,
                 ]
                 .into_iter()
                 .enumerate()

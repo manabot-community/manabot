@@ -150,6 +150,8 @@ pub enum CounterKind {
     Phylactery,
     /// No rules meaning of its own; Treasure Map counts it.
     Landmark,
+    /// CR 122.1: a player counter spent to pay `{E}` (CR 107.14).
+    Energy,
 }
 
 impl CounterKind {
@@ -220,6 +222,7 @@ impl CounterKind {
             CounterKind::Coin => "coin",
             CounterKind::Phylactery => "phylactery",
             CounterKind::Landmark => "landmark",
+            CounterKind::Energy => "energy",
         }
     }
 
@@ -258,7 +261,7 @@ impl CounterKind {
             .find(|kind| kind.keyword() == Some(keyword))
     }
 
-    pub const ALL: [CounterKind; 64] = [
+    pub const ALL: [CounterKind; 65] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -323,6 +326,7 @@ impl CounterKind {
         CounterKind::Coin,
         CounterKind::Phylactery,
         CounterKind::Landmark,
+        CounterKind::Energy,
     ];
 }
 

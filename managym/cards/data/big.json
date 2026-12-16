@@ -1,5 +1,77 @@
 [
   {
+    "key": "big.generous_plunderer",
+    "scryfall_id": "4c6cf93a-d073-48ac-88db-c46bf3e10beb",
+    "name": "Generous Plunderer",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Rogue"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {"effect": "CreateToken", "token": "token.treasure", "count": 1},
+                {
+                  "effect": "WhenYouDo",
+                  "program": [
+                    {
+                      "effect": "TargetClause",
+                      "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+                      "effects": [
+                        {
+                          "effect": "ForPlayer",
+                          "player": "Target",
+                          "effects": [
+                            {
+                              "effect": "CreateToken",
+                              "token": "token.treasure",
+                              "count": 1,
+                              "tapped": true
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "Opponent"},
+                    "card_type": "Artifact"
+                  }
+                }
+              },
+              "what": {"Players": "EachOpponent"}
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Menace\nAt the beginning of your upkeep, you may create a Treasure token. When you do, target opponent creates a tapped Treasure token.\nWhenever this creature attacks, it deals damage to defending player equal to the number of artifacts they control."
+  },
+  {
     "key": "big.simulacrum_synthesizer",
     "scryfall_id": "aaa05ad1-5cda-4edd-b6bf-562ae3e5011a",
     "name": "Simulacrum Synthesizer",

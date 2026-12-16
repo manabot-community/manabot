@@ -232,6 +232,7 @@ impl ExecutionNote for SpellProfile {
             SpellProfile::BackFace => "back face",
             SpellProfile::Swapped(TextSwap::Cleave) => "cleaved",
             SpellProfile::Swapped(TextSwap::Overload) => "overloaded",
+            SpellProfile::Swapped(TextSwap::Bestow) => "bestowed",
             SpellProfile::FaceDown => "face down",
             SpellProfile::SplitLeft => "left half",
             SpellProfile::SplitRight => "right half",
@@ -379,6 +380,7 @@ impl ExecutionNote for CastChoices {
             x,
             announced_costs,
             harmonize,
+            emerge,
             additional_cost,
             priced_modes,
             hybrid,
@@ -454,6 +456,9 @@ impl ExecutionNote for CastChoices {
             HarmonizeTap::Unchosen => {}
             HarmonizeTap::Declined => facts.push("no creature tapped to harmonize".into()),
             HarmonizeTap::Creature(_) => facts.push("a creature tapped to harmonize".into()),
+        }
+        if emerge.is_some() {
+            facts.push("a permanent sacrificed to emerge".into());
         }
         if let Some(index) = additional_cost {
             facts.push(format!("additional cost option {}", index + 1));
