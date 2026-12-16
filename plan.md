@@ -350,3 +350,6 @@ Below-bar items for `ship-review` or later Tasks (no current card exercises them
 
 ## Pass 11 status
 - Committed: Get Lost indestructible-target test (lci.rs). Still open: Explore empty selector, Torch prevention/cleanup/bounce/retarget, Doc opp graveyard/exile + PolicyInput pips + cr_601, Curator/FOMO/Pixie/Verges, Cover-Up draw-replacement + empty-graveyard batch trigger; then rerun handoff checks.
+
+## Pass 12 status
+- Committed: Map explore with empty library (lci.rs), Torch replacement expires at cleanup (woe.rs); both pass. Still open: Torch bounce/prevention/retarget, Doc opp graveyard/exile casts + PolicyInput plot pips + cr_601, Curator/FOMO/Pixie/Verge tests, Cover-Up draw-replacement + empty-graveyard batch trigger; then handoff checks (coverage.py report --batch, catalog, conformance, test_pinned_pilot, public_api.py check, card_tests.py, judge_qa_census, extension rebuild). Fastland ruling 4c6061d38221 stays `needs`.
