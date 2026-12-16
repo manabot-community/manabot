@@ -1003,15 +1003,16 @@ mod nadaar {
         crate::support::game::move_from_library(&mut s, 0, "Plains", ZoneType::Hand);
         let ogre = permanent_named(&s, "Gray Ogre");
         let ring = permanent_named(&s, "Sol Ring");
-        let mine = |s: &crate::support::game::Scenario, zone| {
-            s.game().state.zones.size(zone, PlayerId(0))
-        };
-        let theirs = |s: &crate::support::game::Scenario, zone| {
-            s.game().state.zones.size(zone, PlayerId(1))
-        };
+        let mine =
+            |s: &crate::support::game::Scenario, zone| s.game().state.zones.size(zone, PlayerId(0));
+        let theirs =
+            |s: &crate::support::game::Scenario, zone| s.game().state.zones.size(zone, PlayerId(1));
         let (hand, graveyard) = (mine(&s, ZoneType::Hand), mine(&s, ZoneType::Graveyard));
         let battlefield = mine(&s, ZoneType::Battlefield);
-        let opponent = (theirs(&s, ZoneType::Hand), theirs(&s, ZoneType::Battlefield));
+        let opponent = (
+            theirs(&s, ZoneType::Hand),
+            theirs(&s, ZoneType::Battlefield),
+        );
         set_marker(&mut s, 0);
         let library = library_card(&s, 0, "Nadaar, Selfless Paladin");
         move_card(&mut s, library, ZoneType::Battlefield);
@@ -1025,14 +1026,23 @@ mod nadaar {
                 break;
             }
         }
-        assert!(s.game().state.permanents[ogre].is_none(), "creature sacrificed");
-        assert!(s.game().state.permanents[ring].is_none(), "artifact sacrificed");
+        assert!(
+            s.game().state.permanents[ogre].is_none(),
+            "creature sacrificed"
+        );
+        assert!(
+            s.game().state.permanents[ring].is_none(),
+            "artifact sacrificed"
+        );
         assert_eq!(mine(&s, ZoneType::Hand), hand - 1, "one card discarded");
         // Nadaar entered (+1); creature, artifact and one land left (-3).
         assert_eq!(mine(&s, ZoneType::Battlefield), battlefield + 1 - 3);
         assert_eq!(mine(&s, ZoneType::Graveyard), graveyard + 4);
         assert_eq!(
-            (theirs(&s, ZoneType::Hand), theirs(&s, ZoneType::Battlefield)),
+            (
+                theirs(&s, ZoneType::Hand),
+                theirs(&s, ZoneType::Battlefield)
+            ),
             opponent
         );
     }
