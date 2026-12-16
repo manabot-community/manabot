@@ -507,10 +507,10 @@ fn fiery_confluence_follows_printed_order_with_one_damage_event_per_repeat() {
     cast(&mut s, "Fiery Confluence");
     choose_mode(&mut s, 1);
     assert!(
-        !s.action_space()
-            .actions
-            .iter()
-            .any(|a| matches!(a, managym::agent::action::Action::ChooseMode { mode: 0, .. })),
+        !s.action_space().actions.iter().any(|a| matches!(
+            a,
+            managym::agent::action::Action::ChooseMode { mode: 0, .. }
+        )),
         "a repeated or later mode may follow, but an earlier printed mode may not"
     );
     for mode in [1, 1] {
@@ -540,7 +540,10 @@ fn fiery_confluence_follows_printed_order_with_one_damage_event_per_repeat() {
 /// none left it does nothing at all, including its untargeted modes.
 #[test]
 fn fiery_confluence_with_every_target_illegal_does_not_resolve() {
-    use crate::support::{game::{five_color_unfunded_setup, move_card}, inspect::card_of};
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_card},
+        inspect::card_of,
+    };
     use managym::state::game_object::Target;
     for gone in [1, 2] {
         let mut s = five_color_unfunded_setup(&["Fiery Confluence", "Sol Ring"]);

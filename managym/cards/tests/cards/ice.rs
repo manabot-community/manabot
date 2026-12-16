@@ -263,11 +263,7 @@ fn fire_covenant_dividing(
 /// the other keeps its assigned share and nothing is redistributed.
 #[test]
 fn fire_covenant_does_not_redistribute_damage_when_a_target_becomes_illegal() {
-    use crate::support::{
-        game::move_card,
-        inspect::card_of,
-        play::settle,
-    };
+    use crate::support::{game::move_card, inspect::card_of, play::settle};
     use managym::state::zone::ZoneType;
     let (mut s, ogres) = fire_covenant_dividing(1);
     let gone = card_of(&s, ogres[1]);

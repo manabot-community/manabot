@@ -263,7 +263,9 @@ fn pyrokinesis_divides_four_damage_and_exiles_a_red_card_for_free() {
 
 /// Cast Pyrokinesis free (exiling Lightning Bolt), assigning `first` of the 4
 /// damage to the first Ogre and the rest to the second.
-fn pyrokinesis_dividing(first: usize) -> (
+fn pyrokinesis_dividing(
+    first: usize,
+) -> (
     crate::support::game::Scenario,
     [managym::state::game_object::PermanentId; 2],
 ) {

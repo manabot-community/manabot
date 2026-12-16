@@ -1952,7 +1952,9 @@ fn subtlety_puts_a_cant_be_countered_spell_into_the_library() {
     choose_mode(&mut s, 0);
     settle(&mut s);
     assert_eq!(library_top(&s, 0), now(&s, baloth));
-    assert!(s.battlefield_permanents_named(0, "Frenzied Baloth").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Frenzied Baloth")
+        .is_empty());
 }
 
 /// The spell's owner, not Subtlety's controller, picks top or bottom.
@@ -1975,7 +1977,11 @@ fn subtlety_lets_the_spells_owner_choose_top_or_bottom() {
     resolve_top(&mut s);
     assert!(s.choose_target(Target::StackSpell(ogre)));
     resolve_top(&mut s);
-    assert_eq!(s.action_space().player.unwrap().0, 0, "the Ogre's owner chooses");
+    assert_eq!(
+        s.action_space().player.unwrap().0,
+        0,
+        "the Ogre's owner chooses"
+    );
     choose_mode(&mut s, 1);
     settle(&mut s);
     assert_eq!(library(&s, 0)[0], now(&s, ogre));

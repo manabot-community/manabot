@@ -2268,6 +2268,78 @@ fn thundertrap_trainer_offspring_is_paid_only_once() {
     );
 }
 
+/// The token is still created when the original dies before the offspring
+/// ability resolves (the ability uses last-known information).
+#[test]
+fn thundertrap_trainer_token_is_made_even_if_the_original_dies_first() {
+    use crate::support::{game::force_new_card_in_hand, play::pass_until};
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = five_color_unfunded_setup(&["Thundertrap Trainer", "Lightning Bolt"]);
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.set_player_mana_pool(0, "5U");
+    cast(&mut s, "Thundertrap Trainer");
+    command(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::OrderTriggers);
+    s.step_action(0);
+    let original = s.battlefield_permanents_named(0, "Thundertrap Trainer");
+    assert_eq!(original.len(), 1, "both enters triggers are on the stack");
+    s.pass_priority();
+    s.set_player_mana_pool(1, "R");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(original[0])));
+    settle(&mut s);
+    let bodies = s.battlefield_permanents_named(0, "Thundertrap Trainer");
+    assert_eq!(bodies.len(), 1, "only the token remains");
+    assert_eq!(s.game().characteristics(bodies[0]).pt(), (1, 1));
+}
+
+/// When the original is copying something else as the offspring ability
+/// resolves, the token enters as that copy except it is 1/1, and the copied
+/// creature's "enters" ability triggers for the token.
+#[test]
+fn thundertrap_trainer_token_copies_what_the_original_is_copying() {
+    use crate::support::{game::force_new_card_in_hand, play::pass_until};
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s =
+        five_color_unfunded_setup(&["Thundertrap Trainer", "Mirrorform", "Mistmeadow Council"]);
+    let council = s.force_permanent_on_battlefield(1, "Mistmeadow Council");
+    let mirror = force_new_card_in_hand(&mut s, 0, "Mirrorform");
+    s.set_player_mana_pool(0, "5U");
+    cast(&mut s, "Thundertrap Trainer");
+    command(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::OrderTriggers);
+    s.step_action(0);
+    s.set_player_mana_pool(0, "4UU");
+    cast_card(&mut s, mirror);
+    assert!(s.choose_target(Target::Permanent(council)));
+    let hand = s.zone_size(0, ZoneType::Hand);
+    settle(&mut s);
+    let copies = s.battlefield_permanents_named(0, "Mistmeadow Council");
+    assert_eq!(
+        copies.len(),
+        2,
+        "the original and its token are both Councils"
+    );
+    let mut sizes: Vec<_> = copies
+        .iter()
+        .map(|&id| s.game().characteristics(id).pt())
+        .collect();
+    sizes.sort();
+    assert_eq!(sizes[0], (1, 1), "the token is 1/1");
+    assert_ne!(sizes[1], (1, 1));
+    assert!(s
+        .battlefield_permanents_named(0, "Thundertrap Trainer")
+        .is_empty());
+    assert!(
+        s.zone_size(0, ZoneType::Hand) > hand,
+        "the token's copied \"enters\" draw triggered"
+    );
+}
+
 /// A countered creature spell never enters, so offspring makes no token.
 #[test]
 fn thundertrap_trainer_countered_with_offspring_makes_no_token() {
