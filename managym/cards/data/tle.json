@@ -193,6 +193,67 @@
     "toughness": 2
   },
   {
+    "key": "tle.chakra_meditation",
+    "scryfall_id": "98392aac-2c1c-4cff-ad14-0e2f51439012",
+    "name": "Chakra Meditation",
+    "mana_cost": "{2}{U}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "any_of": [{"card_type": "Instant"}, {"card_type": "Sorcery"}]
+                },
+                "max": 1
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"any_of": [{"card_type": "Instant"}, {"card_type": "Sorcery"}]}
+          },
+          "program": [
+            {"effect": "DrawCards", "count": 1},
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Graveyard"],
+                      "whose": {"owned_by": "You"},
+                      "subtype": "Lesson"
+                    }
+                  }
+                },
+                "op": "Ge",
+                "right": 3
+              },
+              "otherwise": [{"effect": "Discard"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this enchantment enters, return up to one target instant or sorcery card from your graveyard to your hand.\nWhenever you cast an instant or sorcery spell, draw a card. Then discard a card unless there are three or more Lesson cards in your graveyard."
+  },
+  {
     "key": "tle.deer_dog",
     "scryfall_id": "54ec5233-6b27-4655-b68c-4c1aaf64d89b",
     "name": "Deer-Dog",

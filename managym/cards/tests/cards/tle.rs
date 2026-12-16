@@ -1318,3 +1318,52 @@ fn tle_baseline_wan_shi_tong_triggers_when_it_tucks_itself() {
         .is_empty());
     assert_eq!(spirit_tokens(&s), 2);
 }
+
+/// Chakra Meditation returns up to one instant or sorcery on entering, and its
+/// cast trigger discards unless three Lessons are in the graveyard.
+#[test]
+fn tle_chakra_meditation_returns_a_spell_on_entering() {
+    let mut s = five_color_setup(&["Chakra Meditation", "Lightning Strike"]);
+    let strike = plant_in_graveyard(&mut s, 0, "Lightning Strike");
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_owned(&mut s, "Chakra Meditation");
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::GraveyardCard(strike)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, strike)), Some(ZoneType::Hand));
+}
+
+#[test]
+fn tle_chakra_meditation_skips_the_discard_with_three_lessons() {
+    for lessons in [2usize, 3] {
+        let mut s = five_color_setup(&[
+            "Chakra Meditation",
+            "Consider",
+            "Airbending Lesson",
+            "Firebending Lesson",
+            "Waterbending Lesson",
+        ]);
+        s.force_permanent_on_battlefield(0, "Chakra Meditation");
+        for name in [
+            "Airbending Lesson",
+            "Firebending Lesson",
+            "Waterbending Lesson",
+        ]
+        .iter()
+        .take(lessons)
+        {
+            plant_in_graveyard(&mut s, 0, name);
+        }
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_owned(&mut s, "Consider");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        settle(&mut s);
+        // Consider draws one; Chakra draws one and discards unless 3 Lessons.
+        assert_eq!(
+            s.zone_size(0, ZoneType::Hand),
+            hand + if lessons == 3 { 2 } else { 1 },
+            "{lessons}"
+        );
+    }
+}

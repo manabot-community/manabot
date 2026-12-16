@@ -78,6 +78,32 @@
     "text_box": "Flash\nYou may cast legendary spells and artifact spells as though they had flash.\nIf a legendary permanent or an artifact entering or leaving the battlefield causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time."
   },
   {
+    "key": "ltr.gandalfs_sanction",
+    "scryfall_id": "8ebf2a25-9bee-4146-af83-f22aab6db2a8",
+    "name": "Gandalf's Sanction",
+    "mana_cost": "{1}{U}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": {
+          "value": "Objects",
+          "of": {
+            "select": "Each",
+            "clause": {
+              "zones": ["Graveyard"],
+              "whose": {"owned_by": "You"},
+              "any_of": [{"card_type": "Instant"}, {"card_type": "Sorcery"}]
+            }
+          }
+        },
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "excess_to_controller": true
+      }
+    ],
+    "text_box": "Gandalf's Sanction deals X damage to target creature, where X is the number of instant and sorcery cards in your graveyard. Excess damage is dealt to that creature's controller instead."
+  },
+  {
     "key": "ltr.lotho_corrupt_shirriff",
     "scryfall_id": "69d97af0-8af0-4124-b56f-2633d34e5574",
     "name": "Lotho, Corrupt Shirriff",

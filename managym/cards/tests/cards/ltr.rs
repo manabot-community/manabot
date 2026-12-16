@@ -233,3 +233,34 @@ fn gandalf_doubles_departure_triggers_only_for_legendary_or_artifact() {
         assert_eq!(s.life(0), own_life, "{creature}");
     }
 }
+
+/// X counts instants and sorceries in the graveyard (not the resolving
+/// Sanction); excess beyond lethal goes to the creature's controller.
+#[test]
+fn gandalfs_sanction_sends_excess_damage_to_the_controller() {
+    use crate::support::game::{force_new_card_in_hand, plant_in_graveyard};
+    use crate::support::play::cast_card;
+    let mut s = five_color_setup(&[
+        "Gandalf's Sanction",
+        "Gray Ogre",
+        "Lightning Strike",
+        "Consider",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    for name in [
+        "Lightning Strike",
+        "Consider",
+        "Lightning Strike",
+        "Gray Ogre",
+    ] {
+        plant_in_graveyard(&mut s, 0, name);
+    }
+    let life = s.life(1);
+    let card = force_new_card_in_hand(&mut s, 0, "Gandalf's Sanction");
+    cast_card(&mut s, card);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    // X = 3 (the creature card does not count): 2 lethal to the Ogre, 1 excess.
+    assert!(s.game().state.permanents[ogre].is_none());
+    assert_eq!(s.life(1), life - 1);
+}

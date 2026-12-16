@@ -1338,3 +1338,29 @@ mod the_elder_dragon_war {
         assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
     }
 }
+
+/// Each end step, if a player discarded this turn, a flying Bird that can't
+/// block is made; with no discard there is none.
+#[test]
+fn the_raven_man_makes_a_bird_only_after_a_discard() {
+    use crate::support::{
+        game::{clear_summoning_sickness, force_new_card_in_hand},
+        play::{activate, settle},
+    };
+    for discard in [false, true] {
+        let mut s = five_color_setup(&["The Raven Man", "Gray Ogre"]);
+        let raven = s.force_permanent_on_battlefield(0, "The Raven Man");
+        clear_summoning_sickness(&mut s, raven);
+        force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        if discard {
+            activate(&mut s, raven, 0);
+            settle(&mut s);
+            assert_eq!(s.zone_size(1, managym::state::zone::ZoneType::Hand), 0);
+        }
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::End);
+        settle(&mut s);
+        let birds = s.battlefield_permanents_named(0, "Bird Token").len();
+        assert_eq!(birds, usize::from(discard));
+    }
+}

@@ -2224,3 +2224,62 @@ fn heartflame_duelist_gives_instants_and_sorceries_lifelink_and_slash_hits_any_t
         );
     }
 }
+
+/// The second spell each turn costs {1} less (generic only); the Mouse itself
+/// is not on the battlefield when cast, so it never discounts itself.
+#[test]
+fn raging_battle_mouse_discounts_only_the_second_spell_and_only_generic_mana() {
+    let mut s = five_color_unfunded_setup(&["Raging Battle Mouse", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Raging Battle Mouse");
+    let first = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let second = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let third = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "RR");
+    assert!(
+        !castable(&mut s, first),
+        "first spell is full price {{2}}{{R}}"
+    );
+    s.set_player_mana_pool(0, "RRR");
+    assert!(castable(&mut s, first));
+    cast_card(&mut s, first);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "R");
+    assert!(!castable(&mut s, second), "the colored pip is not reduced");
+    s.set_player_mana_pool(0, "RR");
+    assert!(castable(&mut s, second), "second spell costs {{1}}{{R}}");
+    cast_card(&mut s, second);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "RR");
+    assert!(!castable(&mut s, third), "third spell is full price");
+}
+
+/// Celebration: two nonland permanents entering gives +1/+1 at beginning of
+/// combat; one does not (intervening if).
+#[test]
+fn raging_battle_mouse_celebration_needs_two_nonland_entries() {
+    for entered in [1, 2] {
+        let mut s = five_color_unfunded_setup(&["Raging Battle Mouse", "Gray Ogre"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let mouse = s.force_permanent_on_battlefield(0, "Raging Battle Mouse");
+        let mut ogres = vec![];
+        for _ in 0..entered {
+            let card = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+            s.set_player_mana_pool(0, "RRR");
+            cast_card(&mut s, card);
+            settle(&mut s);
+            ogres.push(card);
+        }
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::BeginningOfCombat);
+        if entered == 2 {
+            pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+            assert!(s.choose_target(Target::Permanent(mouse)));
+        }
+        settle(&mut s);
+        let (power, toughness) = crate::support::inspect::pt_modifications(&s, mouse);
+        assert_eq!(
+            (power, toughness),
+            if entered == 2 { (1, 1) } else { (0, 0) }
+        );
+    }
+}
