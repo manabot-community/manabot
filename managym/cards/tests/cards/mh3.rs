@@ -2085,6 +2085,65 @@ fn springheart_nantuko_bestowed_enters_untapped_under_a_creature_entry_replaceme
     }
 }
 
+/// CR 614.12, 702.103b: a bestowed permanent entering attached is an Aura, so
+/// "whenever a creature you control enters" (Impact Tremors) does not see it;
+/// entering as a creature (target gone) does.
+#[test]
+fn springheart_nantuko_bestowed_attached_does_not_trigger_creature_entry() {
+    for vanished in [false, true] {
+        let mut s = five_color_unfunded_setup(&[
+            "Springheart Nantuko",
+            "Bear Cub",
+            "Impact Tremors",
+        ]);
+        let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+        let nantuko = force_new_card_in_hand(&mut s, 0, "Springheart Nantuko");
+        s.set_player_mana_pool(0, "1G");
+        s.force_permanent_on_battlefield(0, "Impact Tremors");
+        cast_profile(&mut s, nantuko, BESTOWED);
+        assert!(s.choose_target(Target::Permanent(cub)));
+        if vanished {
+            let cub_card = card_of(&s, cub);
+            move_card(&mut s, cub_card, ZoneType::Graveyard);
+        }
+        settle(&mut s);
+        s.assert_life(1, if vanished { 19 } else { 20 });
+    }
+}
+
+/// CR 702.103f: a host that gains protection from green (Giver of Runes)
+/// makes the green bestow Aura illegally attached; it becomes a creature
+/// again instead of going to the graveyard (CR 704.5m does not apply).
+#[test]
+fn springheart_nantuko_host_gaining_protection_from_green_unattaches_it() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{activate_first, choose_entry_value},
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Springheart Nantuko",
+        "Bear Cub",
+        "Giver of Runes",
+    ]);
+    let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+    let giver = s.force_permanent_on_battlefield(0, "Giver of Runes");
+    clear_summoning_sickness(&mut s, giver);
+    let nantuko = force_new_card_in_hand(&mut s, 0, "Springheart Nantuko");
+    s.set_player_mana_pool(0, "1G");
+    cast_profile(&mut s, nantuko, BESTOWED);
+    assert!(s.choose_target(Target::Permanent(cub)));
+    settle(&mut s);
+    activate_first(&mut s, giver);
+    assert!(s.choose_target(Target::Permanent(cub)));
+    s.pass_priority();
+    s.pass_priority();
+    choose_entry_value(&mut s, "Green");
+    settle(&mut s);
+    let nantuko = permanent_named(&s, "Springheart Nantuko");
+    let view = s.game().characteristics(nantuko);
+    assert!(view.is_creature() && !view.has_subtype("Aura"));
+}
+
 /// An Aura isn't tapped when its host taps, and the bestow permanent stays
 /// untapped when it becomes a creature.
 #[test]

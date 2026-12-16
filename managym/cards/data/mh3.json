@@ -871,6 +871,45 @@
             "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
           }
         ],
+        "abilities": [
+          {
+            "Triggered": {
+              "condition": {
+                "when": "EntersTheBattlefield",
+                "subject": {
+                  "Matching": {
+                    "whose": {"controlled_by": "You"},
+                    "predicate": {"card_type": "Land"}
+                  }
+                }
+              },
+              "program": [
+                {
+                  "effect": "If",
+                  "condition": {
+                    "if": "AttachedTo",
+                    "attachment": "This",
+                    "host": {"controlled_by": "You"},
+                    "predicate": {"card_type": "Creature"}
+                  },
+                  "then": [
+                    {
+                      "effect": "OptionalPayment",
+                      "cost": {"Mana": "{1}{G}"},
+                      "if_paid": [{"effect": "CreateTokenCopy", "of": "Attached"}],
+                      "if_declined": [
+                        {"effect": "CreateToken", "token": "token.insect_1_1_g", "count": 1}
+                      ]
+                    }
+                  ],
+                  "otherwise": [
+                    {"effect": "CreateToken", "token": "token.insect_1_1_g", "count": 1}
+                  ]
+                }
+              ]
+            }
+          }
+        ],
         "statics": [
           {
             "static": "Continuous",
