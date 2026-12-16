@@ -7553,24 +7553,29 @@ fn shadow_of_the_goblin_draws_only_after_discarding() {
 #[test]
 fn ghost_spider_counts_plays_from_exile() {
     use crate::support::{
-        game::{five_color_setup, pin_library_top},
+        game::{five_color_setup, force_new_card_in_hand, pin_top},
         inspect::{counters_of, now},
-        play::{choose, enter_and_settle, settle},
+        play::{activate_first, choose, enter_and_settle, settle},
     };
     use managym::{agent::action::Action, state::permanent::CounterKind};
     let mut s = five_color_setup(&["Gwen Stacy", "Forest"]);
-    let top = pin_library_top(&mut s, 0, &["Forest"]);
+    let hand = force_new_card_in_hand(&mut s, 0, "Forest");
+    let top = pin_top(&mut s, &["Forest"]);
     enter_and_settle(&mut s, "Gwen Stacy");
     let gwen = s.battlefield_permanents_named(0, "Gwen Stacy")[0];
-    s.game_mut()
-        .transform_permanent(gwen, managym::flow::zones::TransformCause::Instruction);
-    let exiled = now(&s, top[0]);
-    choose(
-        &mut s,
-        |a| matches!(a, Action::PlayLand { object, .. } if *object == exiled),
-    );
+    s.set_player_mana_pool(0, "2URW");
+    activate_first(&mut s, gwen);
     settle(&mut s);
-    assert_eq!(counters_of(&s, gwen, CounterKind::PlusOnePlusOne), 1);
+    let before_land = s.snapshot();
+    for (land, expected) in [(hand, 0), (now(&s, top[0]), 1)] {
+        s.restore(&before_land);
+        choose(
+            &mut s,
+            |a| matches!(a, Action::PlayLand { object, .. } if *object == land),
+        );
+        settle(&mut s);
+        assert_eq!(counters_of(&s, gwen, CounterKind::PlusOnePlusOne), expected);
+    }
 }
 
 /// Maximum Carnage chapter I binds every creature, including one that

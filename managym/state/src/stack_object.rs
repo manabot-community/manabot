@@ -292,8 +292,8 @@ pub struct SpellOnStack {
     pub flash_cleanup_sacrifice: bool,
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub leave_stack: crate::permission::LeaveStack,
-    /// The zone it was cast from (CR 601.2a); `None` from outside the game
-    /// (CR 400.11), which is no zone.
+    /// The casting zone (CR 601.2a, 707.12). A stack copy (CR 707.10)
+    /// or a cast from outside the game (CR 400.11) has no casting zone.
     pub cast_from: Option<super::zone::ZoneType>,
     /// A prepare spell, including copies of a prepare spell (CR 723.3d).
     #[serde(skip_serializing_if = "std::ops::Not::not")]

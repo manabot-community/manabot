@@ -216,7 +216,9 @@ without panicking when:
 observation, and `PolicyInput` for both `card_frames=false` and `card_frames=true`)
 hides the opponent's hand, sideboard, and face-down Upgrades (including chosen names).
 A seat sees its own face-down Upgrades and chosen names; once turned face up, an
-Upgrade is visible to both viewers.
+Upgrade is visible to both viewers. [World sampling](../../../docs/engine.md#conspiracies-and-hidden-agenda)
+rejects a viewer while any opposing Upgrade remains hidden, even at game end
+because Pitfight sets `reveal_command_at_end` to `false`.
 
 **Replay:** Pitfight uses `GameSnapshot::to_replay_json` and
 `GameSnapshot::from_replay_json` (`managym-snapshot-v1`), serializing the format

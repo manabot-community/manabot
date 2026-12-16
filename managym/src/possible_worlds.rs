@@ -8,7 +8,8 @@
 // many cards are foretold or otherwise face down, never which, so a world
 // fixes only the hand and its weight counts every way to fill the foretold
 // slots from the foretell-bearing remainder, then the other face-down slots
-// from what is left.
+// from what is left. Hidden command cards lie outside this pool and block
+// sampling until visible (CR 315.1–315.3, 702.106a–c, 702.106e).
 // manabot beliefs, learned inference, and normalized distributions over this
 // domain are out of scope; weights here are exact combinatorial counts, never
 // probabilities.
@@ -1254,6 +1255,20 @@ mod tests {
 
     fn pool(p: &[(&str, u32)]) -> BTreeMap<String, u32> {
         p.iter().map(|(k, v)| (k.to_string(), *v)).collect()
+    }
+
+    #[test]
+    fn hidden_command_zone_rule_keeps_emblems_out_of_the_unseen_pool() {
+        let players = ["first", "second"]
+            .map(|name| crate::PlayerConfig::new(name, [("Plains".into(), 10)].into()))
+            .to_vec();
+        let mut game = Game::new(players, 7, true);
+        let viewer = PlayerId(0);
+        let before = PossibleWorldSpace::for_viewer(&game, viewer).projection();
+        game.create_emblem("emblem.chandra_torch_of_defiance", PlayerId(1));
+        let after = PossibleWorldSpace::for_viewer(&game, viewer).projection();
+        assert_eq!(before.pool, after.pool);
+        assert_eq!(before.worlds, after.worlds);
     }
 
     #[test]

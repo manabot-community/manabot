@@ -1,5 +1,8 @@
 //! Deal hidden slots and rebind retained private selections to the new zones.
 //!
+//! Sampling authority excludes hidden command cards and their secret names
+//! from these deck-based deals (CR 315.1–315.3, 702.106a–c, 702.106e).
+//!
 //! The selected count and predicate are commitments, not disposable offers.
 //! `HiddenCommitments` reads every retained commitment from the root once for
 //! one viewer. The samplers share hidden-slot assignment and apply one
