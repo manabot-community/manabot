@@ -841,6 +841,24 @@ fn get_lost_destroys_and_gives_its_controller_two_maps() {
     assert!(s.battlefield_permanents_named(0, "Map Token").is_empty());
 }
 
+/// An indestructible target survives Get Lost's destroy, yet its controller
+/// still creates the two Map tokens (the sentence is not conditional on the
+/// destruction).
+#[test]
+fn get_lost_on_an_indestructible_creature_still_gives_two_maps() {
+    use crate::support::play::{pass_until, spend_colorless};
+
+    let mut s = five_color_setup(&["Get Lost", "Predator Ooze"]);
+    let ooze = s.force_permanent_on_battlefield(1, "Predator Ooze");
+    cast(&mut s, "Get Lost");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ooze)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Predator Ooze").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(1, "Map Token").len(), 2);
+}
+
 /// A Map token explores its target creature (CR 701.40a): a land goes to
 /// hand with no counter; a nonland gives a +1/+1 counter and may be binned;
 /// an empty library still gives the counter and offers no bin choice
