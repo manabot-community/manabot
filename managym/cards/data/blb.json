@@ -900,6 +900,48 @@
     "text_box": "(Gain the next level as a sorcery to add its ability.)\nWhen this Class enters, create a 1/1 blue and red Otter creature token with prowess.\n{3}{U}: Level 2\nWhen this Class becomes level 2, return target instant or sorcery card from your graveyard to your hand.\n{5}{U}: Level 3\nWhenever you cast an instant or sorcery spell, create a 1/1 blue and red Otter creature token with prowess."
   },
   {
+    "key": "blb.thought_stalker_warlock",
+    "scryfall_id": "42e80284-d489-493b-ae92-95b742d07cb3",
+    "name": "Thought-Stalker Warlock",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Lizard", "Warlock"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1}
+            },
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {"value": "TurnHistory", "who": {"TargetClause": 0}, "count": "LifeLost"},
+                "op": "Gt",
+                "right": 0
+              },
+              "then": [
+                {
+                  "effect": "RevealHandDiscardChosen",
+                  "player": {"TargetClause": 0},
+                  "predicate": {"none_of": [{"card_type": "Land"}]}
+                }
+              ],
+              "otherwise": [{"effect": "Discard", "who": {"TargetClause": 0}}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Menace\nWhen this creature enters, choose target opponent. If they lost life this turn, they reveal their hand, you choose a nonland card from it, and they discard that card. Otherwise, they discard a card."
+  },
+  {
     "key": "blb.three_tree_mascot",
     "scryfall_id": "aaced75b-6e07-457c-8ea2-f74d99710d15",
     "name": "Three Tree Mascot",
@@ -986,5 +1028,47 @@
       }
     ],
     "text_box": "Offspring {4} (You may pay an additional {4} as you cast this spell. If you do, when this creature enters, create a 1/1 token copy of it.)\nWhen this creature enters, look at the top four cards of your library. You may reveal a noncreature, nonland card from among them and put it into your hand. Put the rest on the bottom of your library in a random order."
+  },
+  {
+    "key": "blb.valley_questcaller",
+    "scryfall_id": "ba629ca8-a368-4282-8a61-9bf6a5c217f0",
+    "name": "Valley Questcaller",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Rabbit", "Warrior"],
+    "power": 2,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"subtypes_any": ["Rabbit", "Bat", "Bird", "Mouse"]},
+                "another": true
+              }
+            },
+            "per": "Batch"
+          },
+          "program": [{"effect": "Scry", "count": 1}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"subtypes_any": ["Rabbit", "Bat", "Bird", "Mouse"]},
+            "another": true
+          }
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      }
+    ],
+    "text_box": "Whenever one or more other Rabbits, Bats, Birds, and/or Mice you control enter, scry 1.\nOther Rabbits, Bats, Birds, and Mice you control get +1/+1."
   }
 ]

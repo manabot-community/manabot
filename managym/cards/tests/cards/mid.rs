@@ -603,7 +603,11 @@ fn jadar_makes_one_decayed_zombie_per_end_step_until_it_is_gone() {
     settle(&mut s);
     let zombies = s.battlefield_permanents_named(0, "Zombie Token");
     assert_eq!(zombies.len(), 1);
-    assert!(s.game().characteristics(zombies[0]).keywords.has(Keyword::Decayed));
+    assert!(s
+        .game()
+        .characteristics(zombies[0])
+        .keywords
+        .has(Keyword::Decayed));
     // The next end step finds the first Zombie still there and makes none.
     s.advance_to_active_step(1, StepKind::End);
     s.advance_to_active_step(0, StepKind::End);

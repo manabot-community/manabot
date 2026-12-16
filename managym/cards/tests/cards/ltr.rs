@@ -212,10 +212,16 @@ fn gandalf_doubles_a_legendary_permanents_own_enter_trigger() {
 /// one does not (CR 603.2d, 603.10a).
 #[test]
 fn gandalf_doubles_departure_triggers_only_for_legendary_or_artifact() {
-    for (creature, opponent_life, own_life) in
-        [("Yargle, Glutton of Urborg", 18, 22), ("Savannah Lions", 19, 21)]
-    {
-        let mut s = five_color_setup(&["Gandalf the White", "Bastion of Remembrance", creature, "Lightning Bolt"]);
+    for (creature, opponent_life, own_life) in [
+        ("Yargle, Glutton of Urborg", 18, 22),
+        ("Savannah Lions", 19, 21),
+    ] {
+        let mut s = five_color_setup(&[
+            "Gandalf the White",
+            "Bastion of Remembrance",
+            creature,
+            "Lightning Bolt",
+        ]);
         s.force_permanent_on_battlefield(0, "Gandalf the White");
         s.force_permanent_on_battlefield(0, "Bastion of Remembrance");
         let target = s.force_permanent_on_battlefield(0, creature);

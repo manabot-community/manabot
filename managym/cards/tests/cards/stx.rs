@@ -1878,11 +1878,15 @@ fn academic_dispute_forces_a_block_and_optional_reach_enables_it() {
             .actions
             .iter()
             .any(|a| matches!(a, Action::DeclareBlocker { attacker: None, .. }));
-        let can_block = s
-            .action_space()
-            .actions
-            .iter()
-            .any(|a| matches!(a, Action::DeclareBlocker { attacker: Some(_), .. }));
+        let can_block = s.action_space().actions.iter().any(|a| {
+            matches!(
+                a,
+                Action::DeclareBlocker {
+                    attacker: Some(_),
+                    ..
+                }
+            )
+        });
         assert_eq!((can_block, can_decline), (give_reach, !give_reach));
     }
 }

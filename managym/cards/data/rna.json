@@ -176,6 +176,57 @@
     "text_box": "Whenever a Gate you control enters, this creature can't be blocked this turn.\nWhenever this creature deals combat damage to a player, draw a card."
   },
   {
+    "key": "rna.growth_chamber_guardian",
+    "scryfall_id": "0f97cdf4-231d-4bd0-af5e-bcb64ce1556c",
+    "name": "Growth-Chamber Guardian",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Crab", "Warrior"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "PutsCountersOn", "kind": "plus_one_plus_one", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Library"},
+              "predicate": {"named": "Growth-Chamber Guardian"},
+              "max": 1,
+              "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}, "ShuffleLibrary"],
+              "if_declined": ["ShuffleLibrary"]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{2}{G}",
+        "effects": [
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {
+                "value": "Property",
+                "of": "This",
+                "property": {"Counters": "plus_one_plus_one"}
+              },
+              "op": "Eq",
+              "right": 0
+            },
+            "then": [
+              {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 2}
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{2}{G}: Adapt 2. (If this creature has no +1/+1 counters on it, put two +1/+1 counters on it.)\nWhenever one or more +1/+1 counters are put on this creature, you may search your library for a card named Growth-Chamber Guardian, reveal it, put it into your hand, then shuffle."
+  },
+  {
     "key": "rna.light_up_the_stage",
     "scryfall_id": "9287b848-2aeb-4c70-ac4a-acafb871b7a4",
     "name": "Light Up the Stage",

@@ -637,3 +637,34 @@ fn light_up_the_stage_spectacle_total_cost_and_timing() {
         "a sorcery stays sorcery-speed with spectacle"
     );
 }
+
+/// Growth-Chamber Guardian: Adapt only works with no +1/+1 counters, and any
+/// +1/+1 counters put on it fetch a copy (declining is allowed).
+#[test]
+fn growth_chamber_guardian_adapts_once_and_searches() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::counters,
+        play::{activate, settle},
+    };
+    let mut s = five_color_setup(&["Growth-Chamber Guardian"]);
+    let g = s.force_permanent_on_battlefield(0, "Growth-Chamber Guardian");
+    clear_summoning_sickness(&mut s, g);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let hand_before = hand(&s, 0).len();
+    s.set_player_mana_pool(0, "2G");
+    activate(&mut s, g, 0);
+    crate::support::play::resolve_top(&mut s);
+    assert_eq!(counters(&s, g), 2);
+    // Search offered for the copy in the library; take it.
+    crate::support::play::resolve_top(&mut s);
+    let copy = crate::support::inspect::library_card(&s, 0, "Growth-Chamber Guardian");
+    crate::support::play::select_card(&mut s, copy);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), hand_before + 1);
+    // Second Adapt does nothing: no more counters.
+    s.set_player_mana_pool(0, "2G");
+    activate(&mut s, g, 0);
+    settle(&mut s);
+    assert_eq!(counters(&s, g), 2);
+}

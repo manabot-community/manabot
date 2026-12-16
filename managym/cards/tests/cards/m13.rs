@@ -480,3 +480,25 @@ fn archaeomancer_returns_an_instant_or_sorcery_from_the_graveyard() {
         Some(ZoneType::Hand)
     );
 }
+
+/// Thragtusk: gains 5 on entering and leaves a 3/3 Beast whenever it leaves,
+/// whatever the destination.
+#[test]
+fn thragtusk_gains_five_and_leaves_a_beast_when_it_leaves() {
+    use crate::support::play::{enter_and_settle, settle};
+    let mut s = crate::support::game::five_color_setup(&["Thragtusk", "Lightning Bolt"]);
+    let life = s.life(0);
+    enter_and_settle(&mut s, "Thragtusk");
+    let tusk = crate::support::inspect::card_of(
+        &s,
+        crate::support::inspect::permanent_named(&s, "Thragtusk"),
+    );
+    s.assert_life(0, life + 5);
+    assert!(s.battlefield_permanents_named(0, "Beast Token").is_empty());
+    let _ = tusk;
+    let p = crate::support::inspect::permanent_named(&s, "Thragtusk");
+    crate::support::play::bolt(&mut s, p);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Beast Token").len(), 1);
+    s.assert_life(0, life + 5);
+}

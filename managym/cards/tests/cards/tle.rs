@@ -1168,7 +1168,11 @@ fn tle_baseline_iroh_dragon_of_the_west_mentors_a_lesser_attacker() {
     crate::support::play::attack_with_group(&mut s, &[iroh, ogre]);
     resolve_everything(&mut s);
     assert_eq!(counters(&s, ogre), 1);
-    assert_eq!(counters(&s, iroh), 0, "Iroh's power is not less than its own");
+    assert_eq!(
+        counters(&s, iroh),
+        0,
+        "Iroh's power is not less than its own"
+    );
 }
 
 /// At the beginning of combat on your turn, creatures with counters gain

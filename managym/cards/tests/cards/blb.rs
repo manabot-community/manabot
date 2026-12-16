@@ -2519,7 +2519,10 @@ fn dour_port_mage_draws_when_another_creature_is_bounced() {
     assert!(s.choose_target(Target::Permanent(ogre)));
     let hand = s.zone_size(0, ZoneType::Hand);
     settle(&mut s);
-    assert!(s.game().state.permanents[ogre].is_none(), "ogre was bounced");
+    assert!(
+        s.game().state.permanents[ogre].is_none(),
+        "ogre was bounced"
+    );
     s.assert_zone_size(0, ZoneType::Hand, hand + 2);
 }
 
@@ -2573,4 +2576,36 @@ fn dour_port_mage_draws_once_for_a_simultaneous_batch_including_itself() {
     settle(&mut s);
     assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
     s.assert_zone_size(1, ZoneType::Hand, hand + 1);
+}
+
+/// Valley Questcaller: pumps the other Rabbits, Bats, Birds and Mice you
+/// control, never itself or other creature types.
+#[test]
+fn valley_questcaller_pumps_the_tribe_but_not_itself() {
+    let mut s = five_color_setup(&["Valley Questcaller", "Darkstar Augur", "Gray Ogre"]);
+    let q = s.force_permanent_on_battlefield(0, "Valley Questcaller");
+    let bat = s.force_permanent_on_battlefield(0, "Darkstar Augur");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(s.game().characteristics(q).pt(), (2, 3));
+    assert_eq!(s.game().characteristics(bat).pt(), (3, 4));
+    assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
+}
+
+/// Thought-Stalker Warlock: no life lost this turn means a plain discard.
+#[test]
+fn thought_stalker_warlock_makes_the_opponent_discard() {
+    let mut s = five_color_setup(&["Thought-Stalker Warlock", "Gray Ogre"]);
+    force_opp_hand(&mut s);
+    let before = s.zone_size(1, ZoneType::Hand);
+    cast(&mut s, "Thought-Stalker Warlock");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    s.assert_zone_size(1, ZoneType::Hand, before - 1);
+}
+
+fn force_opp_hand(s: &mut Scenario) {
+    crate::support::game::force_new_card_in_hand(s, 1, "Gray Ogre");
 }
