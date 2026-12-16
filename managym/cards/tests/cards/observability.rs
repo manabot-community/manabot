@@ -987,6 +987,7 @@ effect_variants! {
     CreateToken,
     Amass,
     Endure,
+    Investigate,
     Fabricate,
     PutCounters,
     AddSpellEntryCounters,
@@ -1163,6 +1164,9 @@ fn effect_witnesses() -> Vec<Effect> {
             what: ObjectSelector::This,
             count: EffectValue::X,
             token: "token.spirit_x_w".into(),
+        },
+        Effect::Investigate {
+            token: "token.clue".into(),
         },
         Effect::Fabricate {
             count: EffectValue::X,
@@ -3195,6 +3199,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
         KeywordAction::Search,
         KeywordAction::Scry,
         KeywordAction::Surveil,
+        KeywordAction::Investigate,
         KeywordAction::Proliferate,
     ];
     actions.extend(KeywordAction::BENDING);

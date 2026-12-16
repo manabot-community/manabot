@@ -1348,8 +1348,8 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   of Hope uses `AnyOf` for its Equipment and creature-targeting conditions.
   One cast can satisfy both alternatives and still count as one occurrence.
   The same actor and count vocabulary applies to draws (`Draws { who, nth }`), steps
-  (`BeginningOf { step, whose }`), keyword actions such as searching, scrying
-  or bending (`Performs { who, any_of }`), cards reaching a graveyard
+  (`BeginningOf { step, whose }`), keyword actions such as searching, scrying,
+  investigating or bending (`Performs { who, any_of }`), cards reaching a graveyard
   (`PutIntoGraveyard { whose, predicate }`) and putting counters
   (`PutsCounters { who, kind, on }`). Object events name a `TriggerSubject`
   instead. `{"Matching": {"whose": {"controlled_by": "Opponent"}, "predicate": {"card_type": "Creature"}}}`
@@ -1826,6 +1826,21 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
 
   A token carries the Scryfall id of its first token printing, or none when it
   was never printed. Tokens are never deck entries or part of the card pool.
+- Use `Effect::Investigate` for “investigate” (CR 701.16a) and
+  `Effect::CreateToken` for “create a Clue token”. Use `Effect::ForPlayer`
+  when another player investigates.
+
+  ```jsonc
+  // Deduce: creates a Clue token and emits one Investigate action for you.
+  {"effect": "Investigate", "token": "token.clue"}
+
+  // Constable Odo: two separate token-creation batches and two Investigate actions.
+  {"effect": "Repeat", "count": 2, "then": {"effect": "Investigate", "token": "token.clue"}}
+
+  // Triggered listener: fires for Deduce (once) and Constable Odo (twice),
+  // not for Forecasting Fortune Teller or Academy Manufactor replacing a Food.
+  {"when": "Performs", "who": "You", "any_of": ["Investigate"]}
+  ```
 - The engine registers each card, back face and token as one
   `ObjectDefinition`, the row a `CardDefId` names: its identity, its
   `PrintedCharacteristics` and whether it is a token. Token status is not a
@@ -5001,6 +5016,12 @@ source or a counter prohibition leaves only token creation. Endure uses the
 same choice procedure with the enduring permanent's controller and one
 Spirit whose size equals the count.
 [Marionette Apprentice](../managym/cards/data/mh3.json)
+
+`Effect::Investigate` proposes one Clue through `ProposedEvent::CreateTokens`.
+When the batch completes, `ObjectSelector::Created` sees the resulting tokens
+and `GameEvent::Investigated` fires once for `frame.controller`, even if a
+replacement created several tokens or no Clue at all. `PerformedThisTurn`
+does not track investigations.
 
 Time Stop and Sundial of the Infinite end the turn during resolution. The
 engine drops earlier waiting triggers, exiles the stack, and checks state-based

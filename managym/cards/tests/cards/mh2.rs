@@ -1701,9 +1701,10 @@ fn savor_with_order_pick(
     };
     use managym::state::game_object::Target;
 
-    let mut names = vec!["Academy Manufactor", "Savor", "Gray Ogre"];
+    let mut names = vec!["Academy Manufactor", "Savor", "Gray Ogre", "Bear Cub"];
     names.extend_from_slice(extra);
     let mut s = five_color_setup(&names);
+    crate::support::cards::watch_investigations(&mut s, 0);
     for name in extra {
         s.force_permanent_on_battlefield(0, name);
     }
@@ -1728,8 +1729,81 @@ fn savor_with_order_pick(
 
 fn savor_tokens(manufactors: usize, extra: &[&str], pick: usize) -> [usize; 3] {
     let s = savor_with_order_pick(manufactors, extra, pick);
+    manufactor_tokens(&s)
+}
+
+fn manufactor_tokens(s: &crate::support::game::Scenario) -> [usize; 3] {
     ["Clue Token", "Food Token", "Treasure Token"]
         .map(|name| s.battlefield_permanents_named(0, name).len())
+}
+
+#[test]
+fn academy_manufactor_only_triggers_investigate_for_deduce() {
+    use crate::support::{
+        cards::{investigators, watch_investigations},
+        game::five_color_setup,
+        play::{cast, choose_replacement, settle, spend_colorless},
+    };
+
+    // CR 701.16a, 614.6. Replacing Savor's Food creates a Clue directly.
+    let savor = savor_with_order_pick(1, &[], 0);
+    assert_eq!(manufactor_tokens(&savor), [1; 3]);
+    assert!(investigators(&savor).is_empty());
+    savor.assert_life(0, 20);
+
+    for pick in [None, Some(0), Some(1)] {
+        let mut s = five_color_setup(&[
+            "Bear Cub",
+            "Academy Manufactor",
+            "Doubling Season",
+            "Deduce",
+        ]);
+        watch_investigations(&mut s, 0);
+        s.force_permanent_on_battlefield(0, "Academy Manufactor");
+        if pick.is_some() {
+            s.force_permanent_on_battlefield(0, "Doubling Season");
+        }
+        cast(&mut s, "Deduce");
+        spend_colorless(&mut s);
+        if let Some(pick) = pick {
+            choose_replacement(&mut s, pick);
+        }
+        settle(&mut s);
+        assert_eq!(
+            manufactor_tokens(&s),
+            [if pick.is_some() { 2 } else { 1 }; 3]
+        );
+        assert_eq!(investigators(&s), [0]);
+        s.assert_life(0, 21);
+    }
+}
+
+#[test]
+fn deduce_still_investigates_when_food_replaces_the_clue() {
+    use crate::support::{
+        cards::{investigators, watch_investigations},
+        game::five_color_setup,
+        inspect::card_of,
+        play::play_and_settle,
+    };
+    use managym::state::{
+        card::{ReplacementEffect, TokenReplacement},
+        predicate::CardPredicate,
+    };
+    let mut s = five_color_setup(&["Bear Cub", "Gray Ogre", "Deduce"]);
+    watch_investigations(&mut s, 0);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let source = card_of(&s, ogre);
+    s.game_mut().state[source].replacement_effects =
+        vec![ReplacementEffect::ReplaceTokenCreation {
+            predicate: CardPredicate::default(),
+            with: TokenReplacement::Token("token.food".into()),
+            optional: false,
+        }];
+    play_and_settle(&mut s, "Deduce");
+    assert_eq!(manufactor_tokens(&s), [0, 1, 0]);
+    assert_eq!(investigators(&s), [0]);
+    s.assert_life(0, 21);
 }
 
 #[test]
