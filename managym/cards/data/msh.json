@@ -217,7 +217,7 @@
             "per": "Object",
             "attackers": "Alone"
           },
-          "program": [{"effect": "CreateToken", "token": "token.clue", "count": 1}]
+          "program": [{"effect": "Investigate", "token": "token.clue"}]
         }
       }
     ],
@@ -6749,7 +6749,7 @@
           {
             "effect": "ForPlayer",
             "player": "Target",
-            "effects": [{"effect": "CreateToken", "token": "token.clue", "count": 1}]
+            "effects": [{"effect": "Investigate", "token": "token.clue"}]
           }
         ]
       },

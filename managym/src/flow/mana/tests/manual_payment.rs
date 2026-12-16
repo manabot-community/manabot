@@ -122,6 +122,49 @@ fn cast_only_card(game: &mut Game, player: PlayerId, name: &str) {
 }
 
 #[test]
+fn any_color_preserves_colorless_costs_unless_any_type_also_applies() {
+    use crate::state::effect::Affected;
+
+    let player = PlayerId(0);
+    let mut game = payment_game(419, [("Forest", 39), ("Gray Ogre", 1)]);
+    game.keep_opening_hands();
+    game.mana_payment[player.0] = ManaPayment::Auto;
+    let spell = only_card_in_main(&mut game, player, "Gray Ogre");
+    game.state[spell].mana_cost = Some(ManaCost::parse("{C}{R}"));
+    let color = Modification::SpendAnyColorToCast(Box::new(CardPredicate::creature()));
+    let any = Modification::SpendAnyManaToCast(Box::new(CardPredicate::creature()));
+    for (mana, grants, legal) in [
+        ("GG", vec![color.clone()], false),
+        ("CG", vec![color.clone()], true),
+        ("GG", vec![any.clone(), color.clone()], true),
+        ("GG", vec![color, any], true),
+    ] {
+        let mut game = game.clone();
+        for grant in grants {
+            game.apply_continuous(
+                None,
+                player,
+                [Affected::Player(player)],
+                grant,
+                EffectDuration::Indefinite,
+            );
+        }
+        game.state
+            .mana_pool_mut(player)
+            .add(&Mana::parse(mana), None);
+        game.scenario_refresh_priority().unwrap();
+        let cast = game.action_space().unwrap().actions.iter().position(
+            |action| matches!(action, Action::CastSpell { object, .. } if *object == spell),
+        );
+        assert_eq!(cast.is_some(), legal, "{mana}");
+        if let Some(index) = cast {
+            game.step(index).unwrap();
+            assert_eq!(game.pooled_mana(player).total(), 0);
+        }
+    }
+}
+
+#[test]
 fn nongeneric_mana_cast_requires_a_separate_generic_payment() {
     use crate::state::{effect::Affected, mana::ManaRestriction};
     let player = PlayerId(0);

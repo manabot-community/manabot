@@ -384,6 +384,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (true, Modification::SearchedCardsExiled),
         (true, Modification::PayLifeForMana(Color::Black)),
         (true, Modification::SpendAnyManaToCast(Box::default())),
+        (true, Modification::SpendAnyColorToCast(Box::default())),
         (true, Modification::CantLoseAndOpponentsCantWin),
         (true, Modification::DamageLifeFloor),
         (true, Modification::CantActivatePowerUp),
@@ -986,6 +987,7 @@ effect_variants! {
     CreateToken,
     Amass,
     Endure,
+    Investigate,
     Fabricate,
     PutCounters,
     AddSpellEntryCounters,
@@ -1162,6 +1164,9 @@ fn effect_witnesses() -> Vec<Effect> {
             what: ObjectSelector::This,
             count: EffectValue::X,
             token: "token.spirit_x_w".into(),
+        },
+        Effect::Investigate {
+            token: "token.clue".into(),
         },
         Effect::Fabricate {
             count: EffectValue::X,
@@ -2684,7 +2689,7 @@ fn cost_seen(cost: &AdditionalCost) -> Witnessed {
             Seen::Actions("the cast offers the offspring cost as a yes-or-no choice that never marks the spell kicked"),
             "Darkstar Augur",
             "blb",
-            "darkstar_augur_offspring_makes_a_one_one_token_copy_only_when_paid",
+            "offspring_requires_payment_and_the_ability_on_entry",
         ),
     }
 }
@@ -3194,6 +3199,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
         KeywordAction::Search,
         KeywordAction::Scry,
         KeywordAction::Surveil,
+        KeywordAction::Investigate,
         KeywordAction::Proliferate,
     ];
     actions.extend(KeywordAction::BENDING);

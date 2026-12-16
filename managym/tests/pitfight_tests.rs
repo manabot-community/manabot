@@ -8,7 +8,7 @@ use managym::{
     },
     flow::turn::StepKind,
     pitfight::{self, BasicLand::*, UpgradeKind},
-    state::{card::Keyword, game_object::PlayerId, zone::ZoneType},
+    state::{card::Keyword, game_object::PlayerId, permanent::ValueChoice, zone::ZoneType},
     Env, Game, PlayerConfig,
 };
 
@@ -163,6 +163,63 @@ fn play(env: &mut Env) {
         env.step(action as i64).unwrap();
     }
     panic!("no terminal result in 256 decisions");
+}
+
+#[test]
+fn hidden_command_zone_in_an_ordinary_game_is_revealed_at_end_without_turning_face_up() {
+    use managym::state::player::StartingCommandCard;
+    let mut env = Env::new(7, true, false);
+    let seat = |name| PlayerConfig::new(name, [("Plains".into(), 7)].into());
+    let setup = |card: &str, name: Option<&str>| {
+        vec![
+            seat("first").with_command(vec![StartingCommandCard {
+                name: card.into(),
+                chosen_name: name.map(String::from),
+                face_down: true,
+            }]),
+            seat("second"),
+        ]
+    };
+    for (card, name) in [
+        ("Plains", Some("Plains")),
+        ("Unknown", Some("Plains")),
+        ("Immediate Action", None),
+        ("Immediate Action", Some("Invalid name")),
+    ] {
+        assert!(env.reset(setup(card, name)).is_err());
+    }
+    // Adventure, split and transforming back faces retain their own names.
+    for name in ["Stomp", "Oblivion", "Insectile Aberration"] {
+        env.reset(setup("Immediate Action", Some(name))).unwrap();
+        env.step(0).unwrap();
+        env.step(0).unwrap();
+        reveal_agenda(&mut env, &format!("Immediate Action ({name})"));
+        replay(&env);
+    }
+    env.reset(setup("Immediate Action", Some("Plains")))
+        .unwrap();
+    check_agenda(&env, "Immediate Action (Plains)", false);
+    check_sampling_refused(&mut env, 1, HIDDEN_COMMAND);
+    env.step(0).unwrap();
+    env.step(0).unwrap();
+    for _ in 0..64 {
+        if env.is_game_over() {
+            break;
+        }
+        pass(&mut env);
+    }
+    assert!(env.is_game_over());
+    let other = env.observation_for_player(1).unwrap();
+    let card = other
+        .opponent_cards
+        .iter()
+        .find(|c| c.zone == ZoneType::Command)
+        .unwrap();
+    assert!(card.face_down);
+    assert_eq!(card.characteristics.name, "Immediate Action");
+    assert_eq!(card.chosen, Some(ValueChoice::CardName("Plains".into())));
+    replay(&env);
+    env.determinize(1, 42).unwrap();
 }
 
 #[test]
@@ -449,15 +506,23 @@ fn check_agenda(env: &Env, name: &str, revealed: bool) {
         .iter()
         .find(|c| c.zone == ZoneType::Command)
         .unwrap();
+    let (name, choice) = name.strip_suffix(')').unwrap().split_once(" (").unwrap();
     assert_eq!(card.characteristics.name, name);
+    assert_eq!(card.chosen, Some(ValueChoice::CardName(choice.into())));
+    assert!(card.characteristics.card_types.is_conspiracy);
+    assert!(!card.is_token);
     assert_eq!(card.face_down, !revealed);
     let public = other
         .opponent_cards
         .iter()
         .find(|c| c.zone == ZoneType::Command);
     assert_eq!(
-        public.map(|c| (c.characteristics.name.as_str(), c.face_down)),
-        revealed.then_some((name, false))
+        public.map(|c| (
+            c.characteristics.name.as_str(),
+            c.face_down,
+            c.chosen.as_ref()
+        )),
+        revealed.then_some((name, false, card.chosen.as_ref()))
     );
 }
 
@@ -879,4 +944,223 @@ fn submitted_slots_follow_viewer_visibility_and_distinguish_copies() {
         .restore(managym::agent::RestoreOptions::exact(None))
         .unwrap();
     assert_eq!(shown, submitted_slots(&restored, 1));
+}
+
+// Captured at ee2a5f308 with start(&fight()), then with Immediate Action naming Stomp.
+#[test]
+fn legacy_pitfight_snapshots_replay_plain_builds_and_reject_synthetic_emblems() {
+    let mut inputs = include_str!("fixtures/pitfight_legacy.jsonl").lines();
+    let plain = GameSnapshot::from_replay_json(inputs.next().unwrap()).unwrap();
+    assert_eq!(
+        plain.state_digest(),
+        start(&fight()).state_digest().unwrap()
+    );
+
+    let hidden = inputs.next().unwrap();
+    // Main 776c884c9, example pitfight --scenario carryover, seed 7.
+    let carryover = inputs.next().unwrap();
+    for raw in [hidden, carryover] {
+        let error = GameSnapshot::from_replay_json(raw).err().unwrap();
+        assert!(
+            error.to_string().contains("unknown field `command`"),
+            "{error}"
+        );
+    }
+
+    // The same choices still play, but the physical cards change state identity.
+    let saved: serde_json::Value = serde_json::from_str(carryover).unwrap();
+    let mut env = start(&pitfight::preset("carryover").unwrap());
+    for index in saved["actions"].as_array().unwrap() {
+        env.step(index.as_i64().unwrap()).unwrap();
+    }
+    let result = pitfight::FightResult::read(&env).unwrap();
+    assert_eq!(
+        result.revealed_upgrades[0][0].chosen_name,
+        "Goldspan Dragon"
+    );
+    assert!(result.revealed_upgrades[1].is_empty());
+    assert_ne!(
+        replay(&env).state_digest(),
+        saved["state_digest"].as_str().unwrap()
+    );
+}
+
+const HIDDEN_COMMAND: &str = "cannot sample while an opponent has a hidden command-zone card";
+
+fn sampled_restore(viewer: usize) -> RestoreOptions {
+    RestoreOptions {
+        mode: managym::agent::BranchMode::Determinize { viewer, seed: 42 },
+        ..RestoreOptions::exact(None)
+    }
+}
+
+fn check_sampling_refused(env: &mut Env, viewer: usize, expected: &str) {
+    #[track_caller]
+    fn refused<T>(result: Result<T, managym::agent::action::AgentError>, expected: &str) {
+        assert_eq!(result.err().expect("sampling succeeded").0, expected);
+    }
+    let before = env.state_digest().unwrap();
+    refused(env.determinize(viewer, 42), expected);
+    refused(
+        env.snapshot().unwrap().restore(sampled_restore(viewer)),
+        expected,
+    );
+    refused(env.hidden_hand_constraints(viewer), expected);
+    refused(env.possible_world_space(viewer), expected);
+    refused(
+        env.materialize_possible_world(viewer, "unavailable", 0, 42, false),
+        expected,
+    );
+    refused(
+        env.prepare_possible_world_materializer(viewer, "unavailable", 1),
+        expected,
+    );
+    refused(
+        env.materialize_sampled_hand(viewer, "unavailable", &Default::default(), 42),
+        expected,
+    );
+    if env.current_agent_index() == Some(viewer) {
+        refused(env.flat_mc_scores(1, 1, 42, 20), expected);
+        refused(env.flat_mc_scores_fixed_world(1, 42, 20), expected);
+        refused(
+            env.flat_mc_scores_for_worlds(viewer, "unavailable", &[0], &[42], 1, 20),
+            expected,
+        );
+        refused(env.rollout_pool(1, 1, 42, 20), expected);
+    }
+    assert_eq!(env.state_digest().unwrap(), before);
+}
+
+#[test]
+fn hidden_command_zone_blocks_search_on_identical_viewer_evidence() {
+    use managym::{known_decklist::HypothesisError, state::player::DecklistMode};
+    for mode in [DecklistMode::Open, DecklistMode::Closed] {
+        let expected = if mode == DecklistMode::Open {
+            HIDDEN_COMMAND
+        } else {
+            "decklist closed: player 0 cannot sample the opponent's hidden cards"
+        };
+        let mut variants = [
+            agenda(UpgradeKind::ImmediateAction, "Great Sable Stag"),
+            agenda(UpgradeKind::BragosFavor, "Mantis Rider"),
+        ]
+        .map(|upgrade| {
+            let mut f = pitfight::preset("carryover").unwrap();
+            f.builds[1].upgrades = vec![upgrade];
+            let mut setup = f.setup().unwrap();
+            setup.decklists = mode;
+            let game = Game::new(setup.clone(), 7, true);
+            assert!(!game.may_sample(PlayerId(0)));
+            assert_eq!(game.may_sample(PlayerId(1)), mode == DecklistMode::Open);
+            let mut env = Env::new(7, true, false);
+            env.reset(setup.clone()).unwrap();
+            assert_eq!(env.current_agent_index(), Some(0));
+            let known = env.known_decklist(0).unwrap();
+            assert!(
+                matches!(env.hypothesize_decklist(&known, &setup.players[1].deck, 42),
+                Err(HypothesisError::Agent(error)) if error.0 == HIDDEN_COMMAND)
+            );
+            env
+        });
+        let [a, b] = &variants;
+        assert_ne!(a.state_digest().unwrap(), b.state_digest().unwrap());
+        assert_eq!(
+            a.observation_for_player(0).unwrap(),
+            b.observation_for_player(0).unwrap()
+        );
+        assert_eq!(
+            format!("{:?}", a.decision_view(0).unwrap()),
+            format!("{:?}", b.decision_view(0).unwrap())
+        );
+        assert_eq!(a.known_decklist(0).unwrap(), b.known_decklist(0).unwrap());
+        assert_eq!(
+            a.hidden_slot_classes(0).unwrap(),
+            b.hidden_slot_classes(0).unwrap()
+        );
+        for env in &mut variants {
+            check_sampling_refused(env, 0, expected);
+            pass(env);
+            assert_eq!(env.current_agent_index(), Some(1));
+            check_sampling_refused(env, 0, expected);
+            play(env);
+            check_sampling_refused(env, 0, expected);
+            replay(env);
+        }
+    }
+}
+
+fn check_sampling_allowed(env: &Env, viewer: usize) {
+    assert_eq!(env.current_agent_index(), Some(viewer));
+    let snapshot = replay(env);
+    let mut branch = snapshot.restore(RestoreOptions::exact(None)).unwrap();
+    branch.determinize(viewer, 42).unwrap();
+    let restored = snapshot.restore(sampled_restore(viewer)).unwrap();
+    assert_eq!(
+        branch.state_digest().unwrap(),
+        restored.state_digest().unwrap()
+    );
+    let space = env.possible_world_space(viewer).unwrap();
+    env.materialize_possible_world(viewer, &space.identity, 0, 42, false)
+        .unwrap();
+    env.prepare_possible_world_materializer(viewer, &space.identity, 1)
+        .unwrap();
+    let constraints = env.hidden_hand_constraints(viewer).unwrap();
+    env.materialize_sampled_hand(
+        viewer,
+        &serde_json::to_string(&constraints).unwrap(),
+        &space.worlds[0].hand,
+        42,
+    )
+    .unwrap();
+    assert_eq!(
+        env.semantic_decision_frame().unwrap().offers,
+        branch.semantic_decision_frame().unwrap().offers
+    );
+    let scores = || env.flat_mc_scores(1, 1, 42, 20).unwrap().scores;
+    assert_eq!(scores(), scores());
+    env.flat_mc_scores_fixed_world(1, 42, 20).unwrap();
+    env.flat_mc_scores_for_worlds(viewer, &space.identity, &[0], &[42], 1, 20)
+        .unwrap();
+    env.rollout_pool(1, 1, 42, 20).unwrap();
+}
+
+#[test]
+fn hidden_command_zone_owner_can_sample_and_last_reveal_unlocks_opponent() {
+    let mut f = fight();
+    // Keep opponent priority nontrivial after the final reveal.
+    f.builds[1].hand[0] = "Lightning Bolt".into();
+    f.builds[0].upgrades = vec![
+        agenda(UpgradeKind::ImmediateAction, GIANT),
+        agenda(UpgradeKind::BragosFavor, "Stomp"),
+    ];
+    let mut setup = f.setup().unwrap();
+    setup.decklists = managym::state::player::DecklistMode::Open;
+    let mut env = Env::new(7, true, false);
+    env.reset(setup.clone()).unwrap();
+    check_sampling_allowed(&env, 0);
+    let mut branch = env
+        .hypothesize_decklist(&env.known_decklist(0).unwrap(), &setup.players[1].deck, 42)
+        .unwrap();
+    reveal_agenda(&mut branch, "Immediate Action (Bonecrusher Giant)");
+    check_sampling_refused(&mut env, 1, HIDDEN_COMMAND);
+    reveal_agenda(&mut env, "Immediate Action (Bonecrusher Giant)");
+    check_sampling_refused(&mut env, 1, HIDDEN_COMMAND);
+    choose(&mut env, |o| {
+        o.label == "Turn Brago's Favor (Stomp) face up"
+    });
+    pass(&mut env);
+    check_sampling_allowed(&env, 1);
+    env.hypothesize_decklist(&env.known_decklist(1).unwrap(), &setup.players[0].deck, 42)
+        .unwrap();
+}
+
+#[test]
+fn hidden_command_zone_sampling_control_without_command_cards() {
+    let mut env = Env::new(7, true, false);
+    let players = ["first", "second"]
+        .map(|name| PlayerConfig::new(name, [("Plains".into(), 10)].into()))
+        .to_vec();
+    env.reset(players).unwrap();
+    let viewer = env.current_agent_index().unwrap();
+    check_sampling_allowed(&env, viewer);
 }

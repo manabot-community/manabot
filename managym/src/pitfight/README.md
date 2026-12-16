@@ -84,8 +84,11 @@ ordinary game.
 - **`pitfight::SeatBuild.upgrades`** accepts a list of `pitfight::Upgrade` values.
   Set `kind` to `UpgradeKind::BragosFavor`, `ImmediateAction`,
   `MuzziosPreparations` or `UnexpectedPotential`. Set `revealed` to true for
-  an Upgrade that is already public. A visible Upgrade carries its chosen
-  name in the display label, such as `Immediate Action (Great Sable Stag)`.
+  an Upgrade that is already public. Setup maps each kind to a Conspiracy in
+  `PlayerConfig.command`. A visible Upgrade keeps its printed name and reports
+  the named card separately in `card.chosen` (`ValueChoice::CardName` in Rust,
+  `"card name Great Sable Stag"` in Python). The reveal action pairs both
+  names in its label, e.g. `Immediate Action (Great Sable Stag)`.
 - **`pitfight::Upgrade.chosen_name`** names a single card face from the pinned
   Crucible pool per CR 201.4f (`"Bonecrusher Giant"`, `"Stomp"`, `"Consign"`,
   `"Oblivion"`), matching `NameVocabulary` and `SourceRelation::ChosenName`.
@@ -125,8 +128,9 @@ Primary sources:
 - **pitfightmtg.com** (`https://pitfightmtg.com/`): `quick-overview.md`, `game-pieces.md`,
   `phases/build.md`, `phases/battle.md`, `phases/reward.md`, `faq.md`.
 - **Comprehensive Rules** (pinned `managym` CR edition): CR 103.2b, 103.4, 103.6,
-  103.8a, 104.3a, 104.4, 108.2a, 114.4, 116.2g, 116.2j, 121.4, 122.1, 313, 400.11,
-  402.2, 408, 514.1, 613.11, 702.106, 702.139, 704.5b–c, 708.9, 905.4a.
+  103.8a, 104.3a, 104.4, 106.1b, 108.2a, 114.4, 116.2g, 116.2j, 121.4, 122.1,
+  205.2a, 315, 400.11, 402.2, 408, 514.1, 613.11, 702.106, 702.139, 704.5b–c,
+  708.9, 905.4a.
 
 `managym::pitfight` follows pitfightmtg.com except where the resolved differences
 below say otherwise (Companion legality).
@@ -155,12 +159,11 @@ Inside a Fight, `managym` enforces:
 - **Sideboard:** unused pool cards live outside the game (`Player.sideboard`, CR
   400.11) for Wishes (`Living Wish`, `Cunning Wish`) and Companions (`Jegantha`,
   `Kaheera`, `Lurrus`, `Obosh`, `Umori`, `Zirda`).
-- **Base Upgrades:** the four Hidden Agenda Conspiracies (`Brago's Favor`,
-  `Muzzio's Preparations`, `Immediate Action`, `Unexpected Potential`) start in
-  `ZoneType::Command` with their `chosen_name`. Face-down Upgrades (`revealed: false`)
-  are inactive and visible only to their owner; turning one face up is a zero-cost
-  special action at priority (CR 116.2j, CR 905.4a) that does not use the stack,
-  retains priority, and activates its ability immediately.
+- Base Upgrades follow the engine's [Hidden Agenda rules](../../../docs/engine.md#conspiracies-and-hidden-agenda).
+  Only the owner sees a face-down Upgrade and can turn it face up at priority
+  (CR 315.7, 116.2j, 702.106c, 905.4a). Its ability takes effect immediately.
+  Pitfight sets `FormatRules.reveal_command_at_end = false` so unrevealed
+  Upgrades stay hidden after the Fight.
 - **Visibility and concession:** closed decklists (`DecklistMode::Closed`);
   no concede action is offered.
 
@@ -175,8 +178,9 @@ Inside a Fight, `managym` enforces:
    the opponent submitted; pitfightmtg.com counts only *revealed* Upgrades and
    keeps unrevealed Upgrades hidden. **Resolution:** unrevealed Upgrades stay face
    down and inactive until turned face up via special action, remain hidden at
-   game end (unlike CR 708.9 battlefield reveals), and
-   `pitfight::FightResult.revealed_upgrades` returns only face-up Upgrades.
+   game end (unlike CR 702.106e conspiracy reveals and CR 708.9 battlefield
+   reveals), and `pitfight::FightResult.revealed_upgrades` returns only face-up
+   Upgrades.
 3. **5-Treasure cap timing:** The Primer exiles excess Treasures before wrap-up while
    pitfightmtg.com keeps up to 5 after a fight. **Resolution:** Fight returns exact
    `surviving_treasures` on each battlefield at terminal state; the host enforces
@@ -212,15 +216,45 @@ without panicking when:
 observation, and `PolicyInput` for both `card_frames=false` and `card_frames=true`)
 hides the opponent's hand, sideboard, and face-down Upgrades (including chosen names).
 A seat sees its own face-down Upgrades and chosen names; once turned face up, an
-Upgrade is visible to both viewers.
+Upgrade is visible to both viewers. [World sampling](../../../docs/engine.md#conspiracies-and-hidden-agenda)
+rejects a viewer while any opposing Upgrade remains hidden, even at game end
+because Pitfight sets `reveal_command_at_end` to `false`.
 
 **Replay:** Pitfight uses `GameSnapshot::to_replay_json` and
 `GameSnapshot::from_replay_json` (`managym-snapshot-v1`), serializing the format
-start under an optional `format` key. The trusted replay includes private builds
+start under an optional `format` key and starting Upgrades under
+`PlayerConfig.command` (with `FormatRules.reveal_command_at_end` defaulting to
+`false` and omitted when false). The trusted replay includes private builds
 and submitted hand order so that visible card IDs reproduce on later casts.
 Only share viewer projections with players. Ordinary Magic replays omit `format`
-and round-trip byte-for-byte within the same catalog. Readers that predate the optional
-`format` key reject Pitfight replays.
+and `command` and round-trip byte-for-byte within the same catalog. Readers that
+predate the optional `format` key reject Pitfight replays.
+
+### Snapshot compatibility
+
+For `managym-snapshot-v1`, check where the starting Upgrades are stored.
+Both builds can report version 0.4.0.
+
+| Saved setup | Reader with Conspiracy cards |
+| --- | --- |
+| No Upgrades | Loads and verifies |
+| `player_configs[].command` with printed names | Loads and verifies |
+| `format.seats[].command` with synthetic emblem keys | Rejected as an unknown seat field. Use the writing build to verify or resume the snapshot. |
+
+The last line of [pitfight_legacy.jsonl](../../tests/fixtures/pitfight_legacy.jsonl)
+is the terminal Carryover battle from main `776c884c9` (seed 7). Moving its
+two command lists to the players, replacing emblem keys with printed names
+and recomputing the input checksum gives `snapshot state_digest mismatch`.
+The state digest covers the starting format and object definitions. An
+emblem contributes copied characteristics, while a physical Conspiracy
+contributes its card identity and chosen name.
+
+All 37 saved action indices still produce a seat 0 win with Muzzio’s
+Preparations revealed and Immediate Action hidden. The saved digest starts
+with `9a2adfc54df574c2` and the new one with `18fc63391a63f262`. Replacing the
+saved digest would discard the check that the original state was restored.
+Run `cargo test --manifest-path managym/Cargo.toml -p managym --test pitfight_tests legacy_pitfight`
+to exercise both the old inputs and the new verified replay.
 
 ## Consumer handoff
 
@@ -233,14 +267,3 @@ and round-trip byte-for-byte within the same catalog. Readers that predate the o
   presets, build validation, setup and results. Both presets are public.
   Play and Replay show the battle from the person's seat. See
   [Play a Pitfight battle](../../../docs/academy.md#play-a-pitfight-battle).
-
-## Known gaps
-
-- **Upgrades modeled as emblems:** Base Upgrades ride `ObjectKind::Emblem` (CR 114)
-  with Hidden Agenda face-down gating (CR 702.106a) and `Action::TurnFaceUp`
-  (CR 116.2j, CR 905.4a) rather than `CardType::Conspiracy` (CR 313). Modeling
-  them as Conspiracies requires expanding the frozen 0.4.x card-type vocabulary.
-- **`Unexpected Potential` mana spending:** Implemented with `SpendAnyManaToCast`
-  (`ManaSpending::AnyType`) rather than `AnyColor`. Across all 250 cards in the
-  pinned Crucible pool there are zero `{C}` casting costs, so behavior is identical
-  within the format while keeping the frozen 0.4.x vocabulary unchanged.

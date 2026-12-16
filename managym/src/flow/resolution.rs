@@ -5645,8 +5645,28 @@ impl Game {
             Effect::CreateEmblem { key } => {
                 let emblem = self.create_emblem(key, frame.controller);
                 if let Some(choice @ ValueChoice::CreatureType(_)) = frame.chosen_value.as_deref() {
-                    self.state[emblem].set_emblem_choice(choice.clone());
+                    self.state[emblem].set_chosen_value(choice.clone());
                 }
+                None
+            }
+            Effect::Investigate { token } => {
+                // CR 701.16a: complete the action once, whatever replaces the creation.
+                frame.complete_with_event(GameEvent::Investigated {
+                    player: frame.controller,
+                });
+                frame.batch = Some(self.event_batch(
+                    EventBinding::Created { attacking: false },
+                    [ProposedEvent::CreateTokens {
+                        definition: Box::new(TokenSource::Registered {
+                            key: token.clone(),
+                            base_pt: None,
+                        }),
+                        controller: frame.controller,
+                        count: 1,
+                        added: None,
+                        entry: ZoneEntry::default(),
+                    }],
+                ));
                 None
             }
             Effect::CreateToken {
@@ -7693,9 +7713,8 @@ impl Game {
             }
             Target::Player(player) => spec.matches_player(controller, player),
             Target::StackSpell(object) => self.spell_on_stack(object).is_some_and(|spell| {
-                // Copies are not cast (CR 707.10). A hand belongs to the card's owner (CR 400.3).
-                let cast_from_owners_hand =
-                    spell.cast_from == Some(ZoneType::Hand) && self.state.card_of(object).is_some();
+                // A hand belongs to the card's owner (CR 400.3).
+                let cast_from_owners_hand = spell.cast_from == Some(ZoneType::Hand);
                 spec.targets_permanent.as_deref().is_none_or(|clause| {
                     self.with_layer_board(|board| {
                         spell.answers.chosen.iter().any(|target| match *target {

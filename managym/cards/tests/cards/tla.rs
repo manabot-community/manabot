@@ -4989,6 +4989,43 @@ fn first_time_flyer_conditional_static_recomputes_on_read() {
     assert_eq!(s.game().characteristics(flyer).pt(), (1, 2));
 }
 
+// Release notes: tla/clue #2 (CR 701.16a)
+#[test]
+fn fortune_teller_clue_does_not_trigger_investigate() {
+    use crate::support::{
+        cards::{investigators, watch_investigations},
+        game::five_color_setup,
+        play::{enter_and_settle, play_and_settle},
+    };
+    for replace in [false, true] {
+        let mut s = five_color_setup(&[
+            "Bear Cub",
+            "Forecasting Fortune Teller",
+            "Academy Manufactor",
+            "Deduce",
+        ]);
+        watch_investigations(&mut s, 0);
+        if replace {
+            s.force_permanent_on_battlefield(0, "Academy Manufactor");
+        }
+        enter_and_settle(&mut s, "Forecasting Fortune Teller");
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+        for name in ["Food Token", "Treasure Token"] {
+            assert_eq!(
+                s.battlefield_permanents_named(0, name).len(),
+                usize::from(replace)
+            );
+        }
+        assert!(investigators(&s).is_empty());
+        s.assert_life(0, 20);
+
+        play_and_settle(&mut s, "Deduce");
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 2);
+        assert_eq!(investigators(&s), [0]);
+        s.assert_life(0, 21);
+    }
+}
+
 // Release notes: tla/clue #1 (CR 111.10f)
 #[test]
 fn fortune_teller_clue_sacrifices_to_draw_and_ceases_to_exist() {

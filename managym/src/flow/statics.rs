@@ -553,7 +553,7 @@ pub(super) struct StaticSources {
     /// Effective battlefield statics after layer evaluation, in battlefield
     /// order by committed controller. A control change invalidates the board.
     battlefield: [Vec<PermanentId>; 2],
-    /// Functioning command-zone objects (CR 114.4 emblems) carrying static
+    /// Functioning command-zone objects (CR 114.4, 315.5) carrying static
     /// abilities, per seat.
     command: [Vec<ObjectId>; 2],
 }
@@ -2009,7 +2009,7 @@ impl Game {
                     self.state
                         .object(object)
                         .ok()
-                        .and_then(|object| object.emblem_choice())
+                        .and_then(|object| object.chosen_value())
                 }),
         };
         let chosen = match asker {
@@ -3225,7 +3225,7 @@ impl Game {
             Condition::CastFrom { zone, owner } => {
                 source.is_some_and(|object| match self.spell_on_stack(object) {
                     Some(spell) => {
-                        self.state[spell.object].is_card()
+                        self.spell_was_cast(spell)
                             && spell.controller == controller
                             && self.cast_from_matches(
                                 spell.object,

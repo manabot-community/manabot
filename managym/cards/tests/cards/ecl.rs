@@ -9669,11 +9669,20 @@ fn oko_shadowmoor_scion_emblem_buffs_the_chosen_type() {
     assert!(view.keywords.has(Keyword::Hexproof));
     assert!(view.keywords.has(Keyword::Vigilance));
     assert_eq!(s.game().characteristics(ogre).power, 2);
+    // 0.4.0 canonical state omitted the emblem's choice.
+    assert_eq!(
+        s.game().state.deterministic_hash().to_hex(),
+        "c575e42125e938ea6f1cb891cdf6e637ac3ce2d7dda055bdd89f54683ac01379"
+    );
     let observation = Observation::new(s.game(), []);
     assert!(observation
         .agent_cards
         .iter()
-        .any(|card| card.chosen_creature_type.as_deref() == Some("Elf")));
+        .any(|card| card.chosen_creature_type.as_deref() == Some("Elf")
+            && card.chosen
+                == Some(managym::state::permanent::ValueChoice::CreatureType(
+                    "Elf".into()
+                ))));
 }
 
 /// Aurora Awakener reveals as many permanent cards as the colors among its

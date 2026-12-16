@@ -317,6 +317,8 @@ pub enum Modification<N = i32> {
     PayLifeToAddMana,
     /// Layer 6 replaces the enchant ability with one tied to this return (CR 702.5a).
     SetEnchant(Box<EnchantCreature>),
+    /// CR 106.1b: mana of any color cannot substitute for {C}.
+    SpendAnyColorToCast(Box<crate::predicate::CardPredicate>),
 }
 
 impl<N> Modification<N> {
@@ -406,6 +408,7 @@ impl<N> Modification<N> {
             | Self::SearchedCardsExiled
             | Self::PayLifeForMana(_)
             | Self::SpendAnyManaToCast(_)
+            | Self::SpendAnyColorToCast(_)
             | Self::CantDraw
             | Self::PayLifeToAddMana
             | Self::SetEnchant(_) => AbilityRating::Listed,
@@ -497,6 +500,7 @@ impl<N> Modification<N> {
             | Self::SearchedCardsExiled
             | Self::PayLifeForMana(_)
             | Self::SpendAnyManaToCast(_)
+            | Self::SpendAnyColorToCast(_)
             | Self::SetChosenColor
             | Self::AddChosenColor
             | Self::AddChosenCreatureType
@@ -638,6 +642,7 @@ impl<N> Modification<N> {
             Self::SearchedCardsExiled => Modification::SearchedCardsExiled,
             Self::PayLifeForMana(color) => Modification::PayLifeForMana(*color),
             Self::SpendAnyManaToCast(spells) => Modification::SpendAnyManaToCast(spells.clone()),
+            Self::SpendAnyColorToCast(spells) => Modification::SpendAnyColorToCast(spells.clone()),
             Self::Hexproof => Modification::Hexproof,
             Self::Control => Modification::Control,
             Self::HasAbilitiesOfSource => Modification::HasAbilitiesOfSource,

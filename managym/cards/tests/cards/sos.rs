@@ -9560,6 +9560,60 @@ fn history_antiquities_counts_every_spirit_only_when_cast_outside_hand() {
     assert_eq!(counters(&s, mascot), 2);
 }
 
+/// CR 707.12 casts the copy in exile, outside its controller's hand.
+#[test]
+fn antiquities_copy_cast_from_exile_counts_as_cast_outside_hand() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::{counters, offered_cards},
+        play::{cast, resolve_top, select_card},
+    };
+    let mut s = five_color_setup(&["Antiquities on the Loose", "Mizzix's Mastery"]);
+    let card = plant_in_graveyard(&mut s, 0, "Antiquities on the Loose");
+    s.set_player_mana_pool(0, "3R");
+    cast(&mut s, "Mizzix's Mastery");
+    assert!(s.choose_target(Target::GraveyardCard(card)));
+    resolve_top(&mut s);
+    let copies = offered_cards(&s);
+    assert_eq!(copies.len(), 1);
+    select_card(&mut s, copies[0]);
+    settle(&mut s);
+    let tokens = s.battlefield_permanents_named(0, "Spirit Token");
+    assert_eq!(tokens.len(), 2);
+    for token in tokens {
+        assert_eq!(counters(&s, token), 1);
+    }
+}
+
+/// Fork copies a spell on the stack without casting it (CR 707.10).
+#[test]
+fn antiquities_stack_copy_does_not_inherit_the_flashback_cast() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::{counters, top_spell},
+        play::{cast, resolve_top},
+    };
+    let mut s = five_color_setup(&["Antiquities on the Loose", "Fork"]);
+    let card = plant_in_graveyard(&mut s, 0, "Antiquities on the Loose");
+    s.set_player_mana_pool(0, "4WW");
+    cast_card(&mut s, card);
+    let target = Target::StackSpell(top_spell(&s).object);
+    s.set_player_mana_pool(0, "RR");
+    cast(&mut s, "Fork");
+    assert!(s.choose_target(target));
+    resolve_top(&mut s);
+    assert_eq!(top_spell(&s).cast_from, None);
+    resolve_top(&mut s);
+    let tokens = s.battlefield_permanents_named(0, "Spirit Token");
+    assert_eq!(tokens.len(), 2);
+    assert!(tokens.iter().all(|&token| counters(&s, token) == 0));
+
+    settle(&mut s);
+    let tokens = s.battlefield_permanents_named(0, "Spirit Token");
+    assert_eq!(tokens.len(), 4);
+    assert!(tokens.iter().all(|&token| counters(&s, token) == 1));
+}
+
 #[test]
 fn history_burrog_barrage_needs_another_instant_or_sorcery() {
     use crate::support::play::cast;

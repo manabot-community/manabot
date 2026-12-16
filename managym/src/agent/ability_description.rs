@@ -1166,6 +1166,7 @@ fn keyword_action_text(who: Actor, action: KeywordAction) -> String {
         KeywordAction::Proliferate => ("proliferate", "proliferates"),
         KeywordAction::Surveil => ("surveil", "surveils"),
         KeywordAction::Connive => ("connive", "connives"),
+        KeywordAction::Investigate => ("investigate", "investigates"),
         KeywordAction::Waterbend => ("waterbend", "waterbends"),
         KeywordAction::Earthbend => ("earthbend", "earthbends"),
         KeywordAction::Firebend => ("firebend", "firebends"),
@@ -1496,6 +1497,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
                             KeywordAction::Scry => "scried".into(),
                             KeywordAction::Surveil => "surveilled".into(),
                             KeywordAction::Connive => "connived".into(),
+                            KeywordAction::Investigate => "investigated".into(),
                             KeywordAction::Waterbend => "waterbent".into(),
                             KeywordAction::Earthbend => "earthbent".into(),
                             KeywordAction::Firebend => "firebent".into(),
@@ -1836,6 +1838,7 @@ pub(crate) fn card_type(t: CardType) -> &'static str {
         CardType::Artifact => "artifact",
         CardType::Kindred => "kindred",
         CardType::Battle => "battle",
+        CardType::Conspiracy => "conspiracy",
     }
 }
 
@@ -4768,6 +4771,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         ManifestDread => "Manifest dread".into(),
         SeparatePiles { look, public: true } => format!("Reveal the top {look} cards of your library. An opponent separates them into two piles. Put one pile into your hand and the other into your graveyard."),
         SeparatePiles { look, public: false } => format!("Separate the top {look} cards into face-up and face-down piles. An opponent chooses one for your hand. Put the other in your graveyard."),
+        Investigate { .. } => "Investigate".into(),
         Proliferate => "Proliferate".into(),
         RememberChoice { on } => format!(
             "{} remembers the choice",
@@ -5629,6 +5633,10 @@ fn modification_sentence(
         Modification::PayLifeForMana(color) => format!(
             "{subject} may pay 2 life for each {} mana in a cost they pay{until}",
             color_word(*color)
+        ),
+        Modification::SpendAnyColorToCast(spells) => format!(
+            "{subject} may spend mana as though it were mana of any color to cast {}{until}",
+            predicate_description(spells, "spells")
         ),
         Modification::SpendAnyManaToCast(spells) => format!(
             "{subject} may spend mana as though it were mana of any type to cast {}{until}",

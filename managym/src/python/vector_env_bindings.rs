@@ -7,7 +7,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-use managym_engine::deck_bindings::PyPlayerConfig;
 use pyo3::{
     buffer::{Element, PyBuffer},
     exceptions::{PyRuntimeError, PyTypeError, PyValueError},
@@ -487,16 +486,14 @@ impl PyVectorEnv {
             .map_err(map_agent_err)
     }
 
-    fn set_uniform_roster(&mut self, roster: Vec<PyPlayerConfig>) -> PyResult<()> {
-        self.inner
-            .set_uniform_roster(roster.into_iter().map(PlayerConfig::from).collect())
-            .map_err(map_agent_err)
+    fn set_uniform_roster(&mut self, roster: Vec<PlayerConfig>) -> PyResult<()> {
+        self.inner.set_uniform_roster(roster).map_err(map_agent_err)
     }
 
     #[pyo3(signature = (decks, distinct=true, *, group_sizes=None, group_weights=None, same_group_prob=0.0))]
     fn set_training_decks(
         &mut self,
-        decks: Vec<PyPlayerConfig>,
+        decks: Vec<PlayerConfig>,
         distinct: bool,
         group_sizes: Option<Vec<usize>>,
         group_weights: Option<Vec<f64>>,
@@ -504,7 +501,7 @@ impl PyVectorEnv {
     ) -> PyResult<()> {
         self.inner
             .set_training_decks_with_groups(
-                decks.into_iter().map(PlayerConfig::from).collect(),
+                decks,
                 distinct,
                 group_sizes.as_deref().unwrap_or_default(),
                 group_weights.as_deref().unwrap_or_default(),
