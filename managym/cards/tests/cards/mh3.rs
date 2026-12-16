@@ -1452,7 +1452,7 @@ fn writhing_chrysalis_stays_colorless_without_abilities_and_takes_a_granted_colo
 #[test]
 fn writhing_chrysalis_cast_trigger_resolves_after_the_spell_is_countered() {
     use crate::support::{
-        inspect::{now, top_spell},
+        inspect::now,
         play::pay_rest,
     };
     let mut s = five_color_setup(&["Writhing Chrysalis", "Counterspell"]);
@@ -2042,6 +2042,49 @@ fn six_retrace_spell_countered_returns_to_the_graveyard() {
     force_new_card_in_hand(&mut s, 0, "Forest");
     s.set_player_mana_pool(0, "1RR");
     assert!(castable(&mut s, ogre), "retrace can cast it again");
+}
+
+/// XMage `SixTest::test_Retrace_Flash_YourTurnOnly`: a Flash creature in the
+/// graveyard is retraceable only during your own turn.
+#[test]
+fn six_gives_a_flash_creature_no_retrace_on_the_opponents_turn() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, plant_in_graveyard},
+        inspect::now,
+        play::castable,
+    };
+    let mut s = five_color_unfunded_setup(&["Six", "Ambush Wolf", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Six");
+    let wolf = plant_in_graveyard(&mut s, 0, "Ambush Wolf");
+    s.force_card_in_hand(0, "Forest");
+    s.set_player_mana_pool(0, "2G");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let wolf = now(&s, wolf);
+    assert!(castable(&mut s, wolf), "my turn: retrace applies");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.set_player_mana_pool(0, "2G");
+    assert!(!castable(&mut s, wolf), "their turn: no retrace despite Flash");
+}
+
+/// XMage `SixTest::test_Retrace_Adventure`: the creature face of an Adventure
+/// card in the graveyard has retrace; its instant Adventure face does not.
+#[test]
+fn six_grants_retrace_to_the_creature_face_of_an_adventure_card_only() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, plant_in_graveyard},
+        inspect::now,
+        play::cast_profiles,
+    };
+    let mut s = five_color_unfunded_setup(&["Six", "Bonecrusher Giant", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Six");
+    let giant = plant_in_graveyard(&mut s, 0, "Bonecrusher Giant");
+    s.force_card_in_hand(0, "Forest");
+    s.set_player_mana_pool(0, "2R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let giant = now(&s, giant);
+    let profiles = cast_profiles(&mut s, giant);
+    assert!(profiles.contains(&SpellProfile::Front), "{profiles:?}");
+    assert!(!profiles.contains(&SpellProfile::Adventure), "{profiles:?}");
 }
 
 /// Malevolent Rumble reveals four cards, puts a permanent card among them into
