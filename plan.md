@@ -224,25 +224,18 @@ Projected `damage_dealt_this_turn: Vec<(combat, color bits, amount)>` into Obser
 
 ## Review targets
 
-1. **Close cache & mana-profile invalidation gaps on new AST variants:**
-   - `managym/src/flow/layers.rs` (`ReadSet::value`): add `EffectValue::DamageDealtThisTurn { .. } => self.state.history.include(HistoryReads::DAMAGE_DEALT_LOG)` alongside `TurnHistory`/`AttackedThisTurn`, with a directed unit test confirming layer-cache invalidation when damage is logged.
-   - `managym/src/flow/mana/profile.rs` (`BoardArithmeticProfile::of`): match `DamageTransform::Add(value) | DamageTransform::AtLeast(value)` so mana profiling tracks values read by a damage floor.
-   - `managym/src/flow/proposed_event.rs` (`damage_replacement_candidates` / `damage_transform_applies`): pass `controller: PlayerId` into `damage_transform_applies` instead of re-reading `self.source_controller(replacement_source)` so continuous `Modification::Replacement` floors match `apply_damage_transform`.
-2. **Render `damage_dealt_this_turn` in Academy UI:**
-   - Display non-empty `player.damage_dealt_this_turn` on `academy/ui/src/lib/board/Plate.svelte` (including its accessible plate label, matching `text_observation.py` wording) so Temple of Power's 4-damage threshold is visible to human players, and add a Vitest assertion in `academy/ui/src/lib/board/Plate.svelte.test.ts`.
-3. **Convert 7 false `needs` ruling rows to `status: "tested"` with direct Rust witnesses (all required mechanics and cards are already admitted):**
-   - `lci.ojer_axonil_deepest_might` `1acc2e0abe23`: divide `Twin Bolt` (`dtk.twin_bolt`) 1 to opponent + 1 to creature -> opponent takes 4, creature takes 1.
-   - `lci.ojer_axonil_deepest_might` `5279a0bb6340`: shrink Ojer Axonil with `Moment of Craving` (`-2/-2`) before `Lightning Bolt` -> opponent takes 3 (no replacement).
-   - `blb.emberheart_challenger` `87b1c5f8a9bb`: copy a spell you control onto `Emberheart Challenger` via `CopySpell { targets: MayChooseNew }` (e.g., `Leyline of Resonance`) -> triggers Valiant when untargeted this turn, does not re-trigger on a second targeting.
-   - `dsk.leyline_of_resonance` `5a00b6d74647`: verify Leyline's copy allows keeping the original target or choosing a new legal target, and verify CR 115.9c (a two-target spell targeting two *different* creatures you control does NOT trigger Leyline, while targeting the same creature twice DOES).
-   - `woe.scalding_viper` `a99db7b1f640`: opponent casts `Rolling Thunder` (`tmp.rolling_thunder`, `{X}{R}{R}`) with X=1 (MV 3, triggers 1 damage) vs. X=2 (MV 4, does not trigger).
-   - `blb.sunspine_lynx` `8a1510f24e75`: cast `Providence` (`emn.providence`, `SetLifeTotal(26)`) under `Sunspine Lynx` at 20 life -> stays 20 (and at 28 life -> drops to 26).
-   - `blb.sunspine_lynx` `1578dd9f4d27`: verify non-prevention damage replacement `Ancient Adamantoise` (`fin.ancient_adamantoise`, `RedirectToSource`) still redirects damage under `Sunspine Lynx`.
-4. **Add missing XMage/Forge/plan edge-case witnesses:**
-   - **Ojer Axonil (`lci.rs`, XMage `OjerAxonilDeepestMightTest`):** `Giant Growth` (4 -> 7) lifts a 5-damage red noncombat spell (e.g., `Rolling Thunder` X=5) to 7; non-red noncombat damage is neither floored nor counted by `Temple of Power` and the log clears on turn rollover; `Observation::for_player` / `PolicyInput` witness for `damage_dealt_this_turn`.
-   - **Emberheart Challenger (`blb.rs`, XMage `ValiantTest`):** (a) previous controller targets (triggers), opponent steals (`Act of Treason`) and targets -> triggers for new controller; (b) blink with `Ephemerate` (`mh1.ephemerate`) -> new object triggers again (CR 400.7); (c) targeted while abilities stripped by `Witness Protection` (`snc.witness_protection`) still counts after Aura is removed (proves CR 603.2 event history vs. `OnceEachTurn`); (d) opponent targeting activated ability followed by own spell triggers Valiant.
-   - **Lavaspur Boots (`otj.rs`):** opponent targets equipped creature with a spell -> Ward `{1}` triggers and counters unless `{1}` is paid (replace debug-string check).
-   - **Rockface Village (`blb.rs`):** assert restricted `{R}` cannot pay for an activated ability (including its own `{R}, {T}` activation, matching the test comment).
+Pass 1 targets 1 (cache/profile invalidation + `controller` binding), 2 (`Plate.svelte` rendering + test), all 7 false `needs` ruling conversions in target 3 (`1195 tested, 0 ignored, 38 needs`, 0 false `needs` left on batch cards), and the `Giant Growth`, `Ephemerate`, `Lavaspur Boots`, and `Rockface Village` witnesses in target 4 are **met**. Remaining unmet items from pass 1:
+
+1. **Ojer Axonil / Temple of Power (`managym/cards/tests/cards/lci.rs`, XMage `OjerAxonilDeepestMightTest` + projection parity):**
+   - Non-red noncombat damage (e.g. `Ozai's Cruelty`, `tla.ozai_s_cruelty`, 2 black damage) is neither floored by `Ojer Axonil` nor counted toward `Temple of Power`'s 4-damage threshold, and `damage_dealt_this_turn` clears on turn rollover (next turn `Temple of Power` no longer offers its transform after dealing 4+ red noncombat damage).
+   - Live-game projection witness asserting `Observation::for_player(...).players[0].damage_dealt_this_turn` reports `[(false, Color::Red.bit(), 4)]` and `PolicyInput` emits `TextTerm::DamageDealtThisTurn` on a live board with `Ojer Axonil`/`Temple of Power`, then clears on the next turn.
+2. **Emberheart Challenger (`managym/cards/tests/cards/blb.rs`, remaining 3 XMage `ValiantTest` scenarios):**
+   - Previous controller targets (triggers Valiant), opponent steals with `Act of Treason` (`m10.act_of_treason`) and targets with their own spell -> triggers Valiant for the new controller.
+   - Targeted by controller while abilities are stripped by `Witness Protection` (`snc.witness_protection`), Aura is destroyed with `Disenchant` (`lea.disenchant`), targeted again by controller the same turn -> does NOT trigger Valiant (proves CR 603.2 event history vs. `OnceEachTurn`).
+   - Opponent targets with an activated ability (e.g. `Walking Ballista`, `aer.walking_ballista`, removing a +1/+1 counter) -> does not trigger Valiant, and controller's subsequent own spell still triggers Valiant.
+3. **Leyline of Resonance (`managym/cards/tests/cards/dsk.rs`, CR 115.9c):**
+   - Verify a two-target spell (`Brigid's Command`, `ecl.brigids_command`, modes 1 & 3) targeting two *different* Kithkin you control does NOT trigger `Leyline of Resonance`, while targeting the *same* Kithkin you control twice DOES trigger it.
+4. **Sync local native extension:** Rebuild `managym/_managym*.so` under `/usr/bin/lockf -k /tmp/manabot-native-build.lock` so the local extension includes commit `58e8e60707` (`layers.rs`, `mana/profile.rs`, `proposed_event.rs`).
 
 ## Deferred findings
 
