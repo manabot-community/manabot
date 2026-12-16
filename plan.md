@@ -156,7 +156,7 @@ All 20 cards are unadmitted at base commit `ee2a5f30894d09551d3d1992f8d57ace23db
 
 ## Slices (riskiest primitive first)
 
-### `slice-1-explore` (3 cards in `lci` + `token.map`)
+### `slice-1-explore` (3 cards in `lci` + `token.map`) — DONE (commit below). Deviation: explore is authored as a composition of existing effects (Reveal LibraryTop → If CardsThisWayMatch Land → Move to Hand / PutCounters + May Move to Graveyard) instead of a new `Effect::Explore`; no engine type added. Departed-explorer LKI (701.44c) and phased-out cases are not separately witnessed; rulings census + printings refresh deferred to final slice. Helper `settle_to_choice`/`map_explore` live in lci.rs.
 - **Mechanism:** Explore (`CR 701.44`) + `token.map` (`CR 111.10s`).
 - **Cards:** `.lf/scratch/batch.tsv` rows with `slice == slice-1-explore`.
 - **Deleted symbols:** none.
