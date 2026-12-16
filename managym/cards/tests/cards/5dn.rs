@@ -171,12 +171,12 @@ fn krark_clan_ironworks_sacrifice_is_chosen_under_automatic_payment() {
 fn krark_clan_ironworks_sacrifices_in_a_chosen_order_during_one_payment() {
     use crate::support::{
         game::{five_color_unfunded_setup, move_to_hand, put_onto_battlefield},
-        inspect::{card_of, offered_targets, permanent_named, zone_of},
+        inspect::{card_of, now, offered_targets, permanent_named, zone_of},
         play::{activate, cast_card, select_card, tap_for_mana},
     };
     use managym::{
         agent::action::{Action, ActionSpaceKind},
-        state::zone::ZoneType,
+        state::{game_object::Target, zone::ZoneType},
     };
 
     let mut s = five_color_unfunded_setup(&[
@@ -216,26 +216,45 @@ fn krark_clan_ironworks_sacrifices_in_a_chosen_order_during_one_payment() {
             .any(|a| matches!(a, Action::PayCost { .. }))
     );
     crate::support::play::choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
-    // Opal, Retriever, and Trawler each left; Opal's mana value 0 leaves its
-    // Trawler trigger without a legal target, so four of the five wait to be ordered.
+    // Four triggers total: one Myr Retriever plus three Scrap Trawler (one per
+    // departed artifact). Opal's mana value 0 leaves its Trawler trigger without
+    // a legal target, so it is removed at targeting; the other four wait to be ordered.
     crate::support::play::choose_mode(&mut s, 0);
     assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
     assert_eq!(s.action_space().actions.len(), 4);
     assert_eq!(s.game().state.players[0].mana_pool.total(), 6);
     assert_eq!(s.game().state.stack_objects.len(), 1, "Sphere waits below");
-    let mut targeted = 0;
+    let [retriever_obj, opal_obj, trawler_obj] = objects;
+    let mut prompts: Vec<Vec<Target>> = Vec::new();
     for _ in 0..40 {
         match s.action_space().kind {
             ActionSpaceKind::ChooseTarget => {
-                let offered = offered_targets(&s);
+                let mut offered = offered_targets(&s);
+                prompts.push(offered.clone());
+                offered.sort_by_key(|t| format!("{t:?}"));
                 assert!(s.choose_target(offered[0]));
-                targeted += 1;
             }
             ActionSpaceKind::OrderTriggers => s.step_action(0),
             _ if s.game().state.stack_objects.is_empty() => break,
             _ => s.pass_priority(),
         }
     }
+    let gy = |o| Target::GraveyardCard(now(&s, o));
+    let mut expected = vec![
+        // Myr Retriever: another artifact card, the later-departing Trawler included.
+        vec![gy(trawler_obj), gy(opal_obj)],
+        // Scrap Trawler from Trawler (MV 3): strictly lesser, Retriever (2) and Opal (0).
+        vec![gy(retriever_obj), gy(opal_obj)],
+        // Scrap Trawler from Retriever (MV 2): only Opal; never Retriever or Trawler.
+        vec![gy(opal_obj)],
+    ];
+    for v in prompts.iter_mut().chain(expected.iter_mut()) {
+        v.sort_by_key(|t| format!("{t:?}"));
+    }
+    prompts.sort_by_key(|v| format!("{v:?}"));
+    expected.sort_by_key(|v| format!("{v:?}"));
+    assert_eq!(prompts, expected);
+    let targeted = prompts.len();
     assert!(targeted >= 3, "each live trigger chose a target: {targeted}");
     assert!(s.game().state.stack_objects.is_empty());
     assert_eq!(zone_of(&s, sphere), Some(ZoneType::Battlefield));
