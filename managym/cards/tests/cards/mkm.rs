@@ -1184,9 +1184,8 @@ fn a_static_gated_on_a_solved_case_applies_only_while_solved() {
         card::{StaticAbility, StaticScope},
         predicate::CardPredicate,
     };
-    let mut s = five_color_setup(&["Case of the Uneaten Feast", "Gray Ogre"]);
+    let mut s = five_color_setup(&["Case of the Uneaten Feast", "Gray Ogre", "Hill Giant"]);
     let case = s.force_permanent_on_battlefield(0, "Case of the Uneaten Feast");
-    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let case_object = card_of(&s, case);
     s.game_mut().state[case_object]
         .statics
@@ -1195,11 +1194,12 @@ fn a_static_gated_on_a_solved_case_applies_only_while_solved() {
             Some(Condition::SourceSolved),
             vec![Modification::pump(1, 1)],
         ));
+    enter_creatures(&mut s, 5);
+    let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
     assert_eq!(s.game().characteristics(ogre).power, 2, "unsolved");
-    s.game_mut().state.permanents[case]
-        .as_mut()
-        .unwrap()
-        .set_designation(managym::state::permanent::Designation::Solved, true);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert!(is_solved(&s, case), "the real Solve effect ran");
     assert_eq!(s.game().characteristics(ogre).power, 3, "solved");
 }
 

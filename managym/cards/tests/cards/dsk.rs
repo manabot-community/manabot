@@ -1408,6 +1408,31 @@ fn overlord_of_the_balemurk_impending_is_no_creature_until_its_counters_run_out(
     }
 }
 
+/// CR 702.176a: Overlord is a creature exactly while it has no time counter,
+/// so removing the last counter early makes it one at once (no end-step trigger
+/// is needed) and a new time counter makes it a noncreature again.
+#[test]
+fn overlord_of_the_balemurk_is_a_creature_exactly_while_it_has_no_time_counters() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, set_counters},
+        play::{cast_card, choose, settle},
+    };
+    use managym::{agent::action::Action, state::permanent::CounterKind};
+    let mut s = five_color_unfunded_setup(&["Overlord of the Balemurk"]);
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    let overlord = force_new_card_in_hand(&mut s, 0, "Overlord of the Balemurk");
+    s.set_player_mana_pool(0, "3BB");
+    cast_card(&mut s, overlord);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    let permanent = s.battlefield_permanents_named(0, "Overlord of the Balemurk")[0];
+    assert!(!s.game().characteristics(permanent).is_creature());
+    set_counters(&mut s, permanent, CounterKind::Time, 0);
+    assert!(s.game().characteristics(permanent).is_creature());
+    set_counters(&mut s, permanent, CounterKind::Time, 1);
+    assert!(!s.game().characteristics(permanent).is_creature());
+}
+
 /// CR 702.176a: the time counter comes off only at the beginning of the end
 /// step of its controller's turn, never an opponent's.
 #[test]

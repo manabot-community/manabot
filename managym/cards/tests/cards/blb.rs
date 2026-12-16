@@ -2432,6 +2432,42 @@ fn ral_trigger_resolves_before_its_spell_even_when_the_spell_is_countered() {
     assert_eq!(counters_of(&s, ral, CounterKind::Loyalty), 6);
 }
 
+/// Ral's +1 makes a 1/1 Otter with prowess and adds a loyalty counter.
+#[test]
+fn ral_plus_one_creates_an_otter_with_prowess() {
+    use crate::support::{inspect::counters_of, play::activate};
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Ral, Crackling Wit"]);
+    let ral = s.force_permanent_on_battlefield(0, "Ral, Crackling Wit");
+    crate::support::game::set_counters(&mut s, ral, CounterKind::Loyalty, 4);
+    activate(&mut s, ral, 0);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, ral, CounterKind::Loyalty), 5);
+    let otters = s.battlefield_permanents_named(0, "Otter Token");
+    assert_eq!(otters.len(), 1, "one Otter token");
+    let characteristics = s.game().characteristics(otters[0]);
+    assert_eq!((characteristics.power, characteristics.toughness), (1, 1));
+}
+
+/// Ral's -3 draws three cards, then discards two: net one more card in hand.
+#[test]
+fn ral_minus_three_draws_three_then_discards_two() {
+    use crate::support::{
+        inspect::{counters_of, hand},
+        play::activate,
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Ral, Crackling Wit"]);
+    let ral = s.force_permanent_on_battlefield(0, "Ral, Crackling Wit");
+    crate::support::game::set_counters(&mut s, ral, CounterKind::Loyalty, 4);
+    let before = hand(&s, 0).len();
+    activate(&mut s, ral, 1);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1, "drew three, discarded two");
+    assert_eq!(hand(&s, 0).len(), before + 1);
+    assert_eq!(counters_of(&s, ral, CounterKind::Loyalty), 1);
+}
+
 /// Starscape Cleric: offspring makes a 1/1 token copy; each life gain drains
 /// each opponent for 1; it cannot block.
 #[test]
