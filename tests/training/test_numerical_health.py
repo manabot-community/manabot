@@ -600,6 +600,7 @@ def test_nonfinite_gradient_rejects_before_adam(separate_critic_clip: bool) -> N
     assert caught.value.health["rejected_steps"] == 1
     assert "module_gradient_norm" not in caught.value.health
     assert not optimizer.state
+    assert model.weight.grad is None
     assert torch.isfinite(model.weight).all()
 
 
