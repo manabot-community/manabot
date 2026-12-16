@@ -11657,6 +11657,42 @@ fn alchemists_gambit_extra_turn_prevents_no_damage_and_loses_unless_cleaved() {
 /// end-step loss belongs to its own turn: the cleaved Gambit cast last is
 /// taken first and ends quietly; the uncleaved one's turn follows, and its
 /// controller loses then.
+/// Elite Spellbinder sets up no alternative cost, so its owner may still cleave
+/// an exiled Alchemist's Gambit; either way the {2} tax is added on top.
+#[test]
+fn elite_spellbinder_taxes_an_exiled_gambit_cast_normally_or_cleaved() {
+    use crate::support::play::{cast_profiles, enter_until_target, select_card};
+    use managym::state::game_object::Target;
+    let mut s = five_color_unfunded_setup(&["Elite Spellbinder", "Alchemist's Gambit", "Forest"]);
+    s.force_card_in_hand(1, "Forest");
+    let gambit = force_new_card_in_hand(&mut s, 1, "Alchemist's Gambit");
+    enter_until_target(&mut s, "Elite Spellbinder");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    for _ in 0..20 {
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            break;
+        }
+        s.pass_priority();
+    }
+    select_card(&mut s, gambit);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, gambit), Some(ZoneType::Exile));
+    s.advance_to_active_step(1, StepKind::Main);
+    let exiled = now(&s, gambit);
+    let cleave = SpellProfile::Swapped(TextSwap::Cleave);
+    for (pool, front, cleaved) in [
+        ("1RR", false, false),
+        ("3RR", true, false),
+        ("5UUR", false, false),
+        ("6UUR", false, true),
+    ] {
+        s.set_player_mana_pool(1, pool);
+        let profiles = cast_profiles(&mut s, exiled);
+        assert_eq!(profiles.contains(&SpellProfile::Front), front, "{pool}");
+        assert_eq!(profiles.contains(&cleave), cleaved, "{pool}");
+    }
+}
+
 #[test]
 fn alchemists_gambit_end_step_loss_belongs_to_its_own_extra_turn() {
     let mut s = five_color_setup(&["Alchemist's Gambit"]);
