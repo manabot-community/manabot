@@ -2346,3 +2346,37 @@ fn raging_battle_mouse_cast_first_makes_the_next_spell_discounted() {
     settle(&mut s);
     assert!(!castable_with_pool(&mut s, "RR", third), "third spell is full price");
 }
+
+/// Ruling: Raging Battle Mouse can't reduce its own cost, even as the second
+/// spell cast this turn.
+#[test]
+fn raging_battle_mouse_does_not_reduce_its_own_cost_as_second_spell() {
+    use crate::support::play::castable_with_pool;
+    let mut s = five_color_unfunded_setup(&["Raging Battle Mouse", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let mouse = force_new_card_in_hand(&mut s, 0, "Raging Battle Mouse");
+    s.set_player_mana_pool(0, "RRR");
+    cast_card(&mut s, ogre);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "R");
+    assert!(!castable_with_pool(&mut s, "R", mouse), "second-spell Mouse is {{1}}{{R}}");
+    assert!(castable_with_pool(&mut s, "RR", mouse));
+}
+
+/// Ruling: the discount changes only the total cost paid, not the mana cost or
+/// mana value of the discounted spell.
+#[test]
+fn raging_battle_mouse_discount_leaves_mana_value_unchanged() {
+    let mut s = five_color_unfunded_setup(&["Raging Battle Mouse", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let mouse = force_new_card_in_hand(&mut s, 0, "Raging Battle Mouse");
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "RRRR");
+    cast_card(&mut s, mouse);
+    settle(&mut s);
+    cast_card(&mut s, ogre);
+    let obs = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+    assert_eq!(obs.stack_objects[0].effective_mana_value(), Some(3));
+    assert_eq!(top_spell(&s).spent.total(), 2);
+}
