@@ -7,8 +7,9 @@ use crate::state::permission::{LeaveStack, PlayCost, PlayKeyword, PlayScope};
 use crate::agent::ability_description::{
     activated_ability_description, capitalized, cost_description, counter_description,
     effects_description, effects_description_for, flash_surcharge_description,
-    mana_choices_description, mana_description, payment_description, printed_cost_description,
-    predicate_description, program_description, token_creation_description, with_indefinite_article, zone_phrase, zone_word, TriggerDescriptions,
+    mana_choices_description, mana_description, payment_description, predicate_description,
+    printed_cost_description, program_description, token_creation_description,
+    with_indefinite_article, zone_phrase, zone_word, TriggerDescriptions,
 };
 use crate::flow::decision_group::LibraryEnd as OrderedEnd;
 use crate::flow::play::CastCostPrompt;

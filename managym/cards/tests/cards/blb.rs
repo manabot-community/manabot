@@ -2479,7 +2479,10 @@ fn thundertrap_trainer_reveals_the_noncreature_nonland_card_it_takes() {
     s.set_player_mana_pool(0, "1U");
     cast(&mut s, "Thundertrap Trainer");
     spend_colorless(&mut s);
-    crate::support::play::pass_until(&mut s, managym::agent::action::ActionSpaceKind::LookAndSelect);
+    crate::support::play::pass_until(
+        &mut s,
+        managym::agent::action::ActionSpaceKind::LookAndSelect,
+    );
     s.drain_events();
     select_card(&mut s, bolt);
     settle(&mut s);

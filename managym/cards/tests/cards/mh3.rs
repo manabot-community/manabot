@@ -1451,10 +1451,7 @@ fn writhing_chrysalis_stays_colorless_without_abilities_and_takes_a_granted_colo
 /// countering the spell leaves the trigger on the stack and it still resolves.
 #[test]
 fn writhing_chrysalis_cast_trigger_resolves_after_the_spell_is_countered() {
-    use crate::support::{
-        inspect::now,
-        play::pay_rest,
-    };
+    use crate::support::{inspect::now, play::pay_rest};
     let mut s = five_color_setup(&["Writhing Chrysalis", "Counterspell"]);
     let card = crate::support::game::move_to_hand(&mut s, "Writhing Chrysalis");
     cast_card(&mut s, card);
@@ -2117,7 +2114,10 @@ fn six_gives_a_flash_creature_no_retrace_on_the_opponents_turn() {
     assert!(castable(&mut s, wolf), "my turn: retrace applies");
     s.advance_to_active_step(1, StepKind::Upkeep);
     s.set_player_mana_pool(0, "2G");
-    assert!(!castable(&mut s, wolf), "their turn: no retrace despite Flash");
+    assert!(
+        !castable(&mut s, wolf),
+        "their turn: no retrace despite Flash"
+    );
 }
 
 /// XMage `SixTest::test_Retrace_Adventure`: the creature face of an Adventure
@@ -2245,11 +2245,8 @@ fn springheart_nantuko_bestowed_enters_untapped_under_a_creature_entry_replaceme
 #[test]
 fn springheart_nantuko_bestowed_attached_does_not_trigger_creature_entry() {
     for vanished in [false, true] {
-        let mut s = five_color_unfunded_setup(&[
-            "Springheart Nantuko",
-            "Bear Cub",
-            "Impact Tremors",
-        ]);
+        let mut s =
+            five_color_unfunded_setup(&["Springheart Nantuko", "Bear Cub", "Impact Tremors"]);
         let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
         let nantuko = force_new_card_in_hand(&mut s, 0, "Springheart Nantuko");
         s.set_player_mana_pool(0, "1G");
@@ -2274,11 +2271,7 @@ fn springheart_nantuko_host_gaining_protection_from_green_unattaches_it() {
         game::clear_summoning_sickness,
         play::{activate_first, choose_entry_value},
     };
-    let mut s = five_color_unfunded_setup(&[
-        "Springheart Nantuko",
-        "Bear Cub",
-        "Giver of Runes",
-    ]);
+    let mut s = five_color_unfunded_setup(&["Springheart Nantuko", "Bear Cub", "Giver of Runes"]);
     let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
     let giver = s.force_permanent_on_battlefield(0, "Giver of Runes");
     clear_summoning_sickness(&mut s, giver);

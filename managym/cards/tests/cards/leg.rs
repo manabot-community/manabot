@@ -395,7 +395,10 @@ mod chain_lightning {
     /// "They may copy this spell": mode 0 copies, mode 1 does not.
     fn copy(s: &mut Scenario, yes: bool) {
         let mode = if yes { 0 } else { 1 };
-        choose(s, move |a| matches!(a, Action::ChooseMode { mode: m, .. } if *m == mode));
+        choose(
+            s,
+            move |a| matches!(a, Action::ChooseMode { mode: m, .. } if *m == mode),
+        );
     }
 
     /// CR 707.10: the copy is created on the stack under the payer's control,
@@ -451,7 +454,11 @@ mod chain_lightning {
         resolve_at(&mut s, Target::Player(PlayerId(1)));
         let pool = s.game().state.players[1].mana_pool.clone();
         pay(&mut s);
-        assert_ne!(pool, s.game().state.players[1].mana_pool, "{{R}}{{R}} was paid");
+        assert_ne!(
+            pool,
+            s.game().state.players[1].mana_pool,
+            "{{R}}{{R}} was paid"
+        );
         assert_eq!(s.action_space().player, Some(PlayerId(1)));
         copy(&mut s, false);
         assert!(s.game().state.stack_objects.is_empty());

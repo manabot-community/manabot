@@ -216,8 +216,14 @@ fn urzas_bauble_leaks_nothing_for_own_or_empty_hands_but_still_draws() {
         s.pass_priority();
         s.pass_priority();
         settle(&mut s);
-        assert!(s.game().state.players[0].known_hand.is_empty(), "target {target}");
-        assert!(s.game().state.players[1].known_hand.is_empty(), "target {target}");
+        assert!(
+            s.game().state.players[0].known_hand.is_empty(),
+            "target {target}"
+        );
+        assert!(
+            s.game().state.players[1].known_hand.is_empty(),
+            "target {target}"
+        );
         s.advance_to_active_step(1, StepKind::Upkeep);
         settle(&mut s);
         assert_eq!(hand(&s, 0).len(), before + 1, "target {target}");

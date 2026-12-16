@@ -94,7 +94,9 @@ fn generous_plunderer_reflexive_trigger_targets_as_it_is_put_on_the_stack() {
     assert!(s.choose_target(Target::Player(PlayerId(1))));
     // The reflexive ability is now its own stack object; the opponent has no Treasure yet.
     assert_eq!(s.game().state.stack_objects.len(), 1);
-    assert!(s.battlefield_permanents_named(1, "Treasure Token").is_empty());
+    assert!(s
+        .battlefield_permanents_named(1, "Treasure Token")
+        .is_empty());
     s.pass_priority();
     assert_eq!(s.action_space().player, Some(PlayerId(1)));
     s.pass_priority();

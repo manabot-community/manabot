@@ -124,7 +124,10 @@ impl ZoneEntry {
             spell.cast_keyword == Some(crate::state::permission::PlayKeyword::Bestow)
         });
         if bestowed && self.attached_to.is_some() {
-            object.types.types.remove(&crate::state::card::CardType::Creature);
+            object
+                .types
+                .types
+                .remove(&crate::state::card::CardType::Creature);
             if !object.subtypes.iter().any(|s| s == "Aura") {
                 object.subtypes.push("Aura".into());
             }
