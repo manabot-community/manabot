@@ -2363,6 +2363,30 @@ fn burn_together_with_an_illegal_second_target_still_sacrifices() {
     assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
 }
 
+/// Rulings `a99db7b1f640`: a spell on the stack with X uses the chosen X for
+/// its mana value (CR 202.3e), so Rolling Thunder pings at X=1 (value 3) and
+/// not at X=2 (value 4).
+#[test]
+fn scalding_viper_reads_the_announced_x_in_mana_value() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_from_library},
+        play::{cast_card, choose_mode, settle},
+    };
+    use managym::{flow::turn::StepKind, state::game_object::{PlayerId, Target}};
+    for (x, life) in [(1, 19), (2, 20)] {
+        let mut s = five_color_unfunded_setup(&["Scalding Viper", "Rolling Thunder"]);
+        s.force_permanent_on_battlefield(0, "Scalding Viper");
+        s.advance_to_active_step(1, StepKind::Main);
+        s.set_player_mana_pool(1, "4RR");
+        let thunder = move_from_library(&mut s, 1, "Rolling Thunder", ZoneType::Hand);
+        cast_card(&mut s, thunder);
+        choose_mode(&mut s, x);
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        settle(&mut s);
+        s.assert_life(1, life);
+    }
+}
+
 /// An opponent's spell of mana value 3 or less pings its caster; larger ones and X spells use stack value.
 #[test]
 fn scalding_viper_pings_opponent_casts_by_mana_value_on_the_stack() {

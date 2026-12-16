@@ -2464,6 +2464,38 @@ mod sunspine_lynx {
         }
     }
 
+    /// Rulings `8a1510f24e75`: Providence sets life to 26; under the Lynx a
+    /// total below 26 cannot rise, while one above 26 still falls.
+    #[test]
+    fn setting_life_higher_is_stopped_but_setting_it_lower_is_not() {
+        use managym::state::game_object::PlayerId;
+        for (start, end) in [(20, 20), (28, 26)] {
+            let mut s = five_color_setup(&[NAME, "Providence"]);
+            s.force_permanent_on_battlefield(1, NAME);
+            s.game_mut().scenario_set_life(PlayerId(0), start);
+            cast(&mut s, "Providence");
+            crate::support::play::spend_colorless(&mut s);
+            settle(&mut s);
+            assert_eq!(s.life(0), end, "from {start}");
+        }
+    }
+
+    /// Rulings `1578dd9f4d27`: the Lynx stops only prevention; Ancient
+    /// Adamantoise's redirection of damage still applies.
+    #[test]
+    fn damage_redirection_is_not_prevention() {
+        use managym::state::game_object::{PlayerId, Target};
+        let mut s = five_color_setup(&[NAME, "Ancient Adamantoise", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(1, NAME);
+        let turtle = s.force_permanent_on_battlefield(0, "Ancient Adamantoise");
+        s.set_player_mana_pool(0, "2R");
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        resolve_top(&mut s);
+        s.assert_life(0, 20);
+        assert_eq!(crate::support::inspect::permanent(&s, turtle).damage, 3);
+    }
+
     #[test]
     fn basic_lands_deal_nothing() {
         let mut s = five_color_setup(&[NAME]);
