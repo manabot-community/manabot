@@ -1306,6 +1306,82 @@ fn deadly_cover_up_library_only_exile_draws_nothing() {
     assert_eq!(s.zone_size(1, ZoneType::Hand), hand_before);
 }
 
+/// An opponent with no graveyard card after the board wipe has nothing to
+/// name: the exile, search, shuffle and draw are all skipped.
+#[test]
+fn deadly_cover_up_with_an_empty_opponent_graveyard_does_nothing_more() {
+    use crate::support::game::plant_in_graveyard;
+    let mut s = evidence_setup();
+    let a = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let b = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    move_from_library(&mut s, 1, "Hill Giant", ZoneType::Hand);
+    let hand_before = s.zone_size(1, ZoneType::Hand);
+    let library_before = s.zone_size(1, ZoneType::Library);
+    cast_deadly_cover_up(&mut s);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    select_card(&mut s, a);
+    select_card(&mut s, b);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(!s.game().is_game_over());
+    assert_eq!(s.zone_size(1, ZoneType::Exile), 0);
+    assert_eq!(s.zone_size(1, ZoneType::Hand), hand_before);
+    assert_eq!(s.zone_size(1, ZoneType::Library), library_before);
+}
+
+/// The hand-exile draws happen inside resolution: an owner with an empty
+/// library who loses a hand copy draws from it and loses (CR 704.5b).
+#[test]
+fn deadly_cover_up_draw_from_an_empty_library_loses() {
+    use crate::support::game::{plant_in_graveyard, shorten_library};
+    let mut s = evidence_setup();
+    let a = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let b = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let giant_card = crate::support::inspect::card_of(&s, giant);
+    let in_hand = move_from_library(&mut s, 1, "Hill Giant", ZoneType::Hand);
+    shorten_library(&mut s, 1, 0);
+    cast_deadly_cover_up(&mut s);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    select_card(&mut s, a);
+    select_card(&mut s, b);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    let exiled_target = now(&s, giant_card);
+    select_card(&mut s, exiled_target);
+    select_card(&mut s, in_hand);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, in_hand)), Some(ZoneType::Exile));
+    s.assert_winner(0);
+}
+
+/// Exiling two cards from your graveyard to collect evidence is one batch:
+/// Kheru Goldkeeper makes a single Treasure during your turn.
+#[test]
+fn deadly_cover_up_evidence_is_one_leave_graveyard_batch() {
+    use crate::support::game::plant_in_graveyard;
+    let mut s = crate::support::game::five_color_unfunded_setup(&[
+        "Deadly Cover-Up",
+        "Hill Giant",
+        "Gray Ogre",
+        "Kheru Goldkeeper",
+    ]);
+    s.force_permanent_on_battlefield(0, "Kheru Goldkeeper");
+    let a = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let b = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    cast_deadly_cover_up(&mut s);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    select_card(&mut s, a);
+    select_card(&mut s, b);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}
+
 /// CR 707.10 + 701.59: a Forked Deadly Cover-Up is a copy of a spell whose
 /// evidence was collected, so the copy exiles a card from its own controller's
 /// opponent's graveyard without anyone collecting evidence again.
