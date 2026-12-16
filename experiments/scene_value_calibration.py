@@ -27,7 +27,6 @@ Local `$0` scoring on M4 Max MLX (`ETUDE_EVAL_WORKERS=1 MANABOT_EVAL_DEVICE=mlx`
 """
 
 from decimal import Decimal
-from pathlib import Path
 from typing import Literal, get_args
 
 from etude import Resources
@@ -35,7 +34,6 @@ from etude.checkpoints import CheckpointRef
 from etude.eval.records import (
     Benchmark,
     CheckpointPlayer,
-    Code,
     Environment,
     Line,
     Seating,
@@ -391,16 +389,8 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
         return []
 
     pools = tla_trophy.corpus_input()
-    environment = Environment(
-        name="scene-value-calibration-tla-v4-bf16",
-        files=tla_trophy_deals.scoring_sources_digest(Path(__file__)),
-        config={
-            "pools": pools.sha256,
-            "precision": PRECISION,
-            "heuristic_version": HEURISTIC,
-        },
-    )
-    heuristic = Code(name="heuristic", config={"version": HEURISTIC, "max_actions": 64})
+    environment = tla_trophy_deals.trophy_environment(pools.sha256)
+    heuristic = tla_trophy_deals.trophy_heuristic(HEURISTIC)
     jobs: list[EvalJob] = []
 
     # 1. Held-out play vs native-v4 at 1h, 2h, and 3h active-time milestones.
@@ -418,7 +408,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
             seats.extend(
                 Seating(
                     name=f"{arm}-{hour}h-native-deal-{i}",
-                    players=(CheckpointPlayer(checkpoint=ref), heuristic),
+                    players=(CheckpointPlayer(name=arm, checkpoint=ref), heuristic),
                     config=tla_trophy_deals.held_out_deal(i, PRECISION),
                     games=1,
                     tags=(f"svc-{hour}h-native", f"svc-{arm}-native"),
@@ -450,8 +440,8 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
             Seating(
                 name=f"endpoint-{label}-deal-{i}",
                 players=(
-                    CheckpointPlayer(checkpoint=left_ref),
-                    CheckpointPlayer(checkpoint=right_ref),
+                    CheckpointPlayer(name=left, checkpoint=left_ref),
+                    CheckpointPlayer(name=right, checkpoint=right_ref),
                 ),
                 config=tla_trophy_deals.held_out_deal(i, PRECISION),
                 games=1,
@@ -504,7 +494,10 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
                     eq_native_seats.extend(
                         Seating(
                             name=f"{arm}-eqdec-native-deal-{i}",
-                            players=(CheckpointPlayer(checkpoint=ref), heuristic),
+                            players=(
+                                CheckpointPlayer(name=arm, checkpoint=ref),
+                                heuristic,
+                            ),
                             config=tla_trophy_deals.held_out_deal(i, PRECISION),
                             games=1,
                             tags=("svc-eqdec-native", f"svc-{arm}-native"),
@@ -532,8 +525,8 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
                         Seating(
                             name=f"eqdec-{label}-deal-{i}",
                             players=(
-                                CheckpointPlayer(checkpoint=arm_ref),
-                                CheckpointPlayer(checkpoint=eq_control),
+                                CheckpointPlayer(name=arm, checkpoint=arm_ref),
+                                CheckpointPlayer(name=CONTROL, checkpoint=eq_control),
                             ),
                             config=tla_trophy_deals.held_out_deal(i, PRECISION),
                             games=1,
@@ -548,8 +541,11 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
                     Seating(
                         name=f"eqdec-{label}-deal-{i}",
                         players=(
-                            CheckpointPlayer(checkpoint=hl_all),
-                            CheckpointPlayer(checkpoint=eq_hl_filtered),
+                            CheckpointPlayer(name="critic-hl-gauss", checkpoint=hl_all),
+                            CheckpointPlayer(
+                                name="critic-hl-gauss-filtered",
+                                checkpoint=eq_hl_filtered,
+                            ),
                         ),
                         config=tla_trophy_deals.held_out_deal(i, PRECISION),
                         games=1,
