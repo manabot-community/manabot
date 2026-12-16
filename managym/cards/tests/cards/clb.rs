@@ -401,6 +401,39 @@ mod gut_true_soul_zealot {
         assert_eq!(s.game().characteristics(skeleton[0]).pt(), (4, 1));
     }
 
+    /// Ruling a2d5c16554f4: if Gut somehow becomes an artifact, it may be
+    /// sacrificed to its own ability (CR 701.21). Stone by Sunlight makes Gut an
+    /// artifact creature, and with no other creature or artifact Gut is the
+    /// only sacrifice offered.
+    #[test]
+    fn an_artifact_gut_may_sacrifice_itself() {
+        use crate::support::play::{cast, choose_mode, spend_colorless};
+        use managym::state::target::Target;
+
+        let mut s = five_color_setup(&["Gut, True Soul Zealot", "Stone by Sunlight"]);
+        let gut = s.force_permanent_on_battlefield(0, "Gut, True Soul Zealot");
+        clear_summoning_sickness(&mut s, gut);
+        cast(&mut s, "Stone by Sunlight");
+        choose_mode(&mut s, 1);
+        assert!(s.choose_target(Target::Permanent(gut)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert!(s.game().characteristics(gut).types.is_artifact());
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, gut);
+        for _ in 0..6 {
+            if s.action_space().kind != ActionSpaceKind::Priority {
+                break;
+            }
+            s.pass_priority();
+        }
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Gut, True Soul Zealot").is_empty());
+        assert_eq!(s.battlefield_permanents_named(0, "Skeleton Token").len(), 1);
+    }
+
     /// Gut need not attack, and a Skeleton put onto the battlefield attacking
     /// was never declared, so "whenever you attack" does not trigger again.
     #[test]

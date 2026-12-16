@@ -1922,6 +1922,22 @@ mod seasoned_pyromancer {
         s.assert_zone_size(0, ZoneType::Hand, 2);
     }
 
+    /// Ruling ef6da10835fe: with fewer than two cards in hand, discard the
+    /// hand and still draw two (CR 701.9).
+    #[test]
+    fn discards_a_short_hand_and_still_draws_two() {
+        let mut s = five_color_setup(&["Seasoned Pyromancer", "Forest"]);
+        clear_hand(&mut s, 0);
+        force_new_card_in_hand(&mut s, 0, "Forest");
+        let pyromancer = force_new_card_in_hand(&mut s, 0, "Seasoned Pyromancer");
+        s.set_player_mana_pool(0, "1RR");
+        cast_card(&mut s, pyromancer);
+        settle(&mut s);
+        s.assert_zone_size(0, ZoneType::Graveyard, 1);
+        s.assert_zone_size(0, ZoneType::Hand, 2);
+        assert!(s.battlefield_permanents_named(0, "Elemental Token").is_empty());
+    }
+
     #[test]
     fn exiles_itself_from_the_graveyard_for_two_elementals() {
         let mut s = five_color_setup(&["Seasoned Pyromancer"]);

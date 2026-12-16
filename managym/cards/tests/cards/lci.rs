@@ -1105,6 +1105,11 @@ mod sentinel_and_map {
             s.game_mut().move_object(object, ZoneType::Graveyard);
         }
         explore_with_map(&mut s, map, ogre);
+        assert_ne!(
+            s.action_space().kind,
+            managym::agent::action::ActionSpaceKind::Modal,
+            "nothing was revealed, so there is no mill choice"
+        );
         settle(&mut s);
         assert_eq!(counters(&s, ogre), 1);
     }
