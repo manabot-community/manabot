@@ -1333,6 +1333,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::OnNthResolutionThisTurn {
             n: 2,
             effect: Box::new(Effect::draw_cards(EffectValue::Fixed(1))),
+            otherwise: vec![],
         },
         Effect::scry(1),
         Effect::ManifestDread,
@@ -1956,6 +1957,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         },
         TriggerCondition::Trains { subject: this() },
         TriggerCondition::OnceEachTurn {
+            max: 1,
             condition: enters(),
         },
         TriggerCondition::EntersTheBattlefield {

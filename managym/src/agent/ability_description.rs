@@ -442,8 +442,13 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
         TriggerCondition::WasCreated { condition } => {
             format!("{} (if it was created)", condition_description(condition, attached))
         }
-        TriggerCondition::OnceEachTurn { condition } => {
-            format!("{} (once each turn)", condition_description(condition, attached))
+        TriggerCondition::OnceEachTurn { condition, max } => {
+            let times = match max {
+                1 => "once".to_string(),
+                2 => "twice".to_string(),
+                n => format!("{n} times"),
+            };
+            format!("{} ({times} each turn)", condition_description(condition, attached))
         }
         TriggerCondition::While { holds, condition } => format!(
             "{} (while {})",
@@ -4771,7 +4776,15 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             format!("Shuffle your library except {what}, then {place}")
         }
         Repeat { count, effect } => format!("Repeat {} times: {}", value_description(triggering.targeting_only(), count), effects_description_in(triggering, std::slice::from_ref(effect))),
-        OnNthResolutionThisTurn { n, effect } => format!("If this is resolution {n} of this ability this turn: {}",effects_description_in(triggering, std::slice::from_ref(effect))),
+        OnNthResolutionThisTurn { n, effect, otherwise } => {
+            let then = effects_description_in(triggering, std::slice::from_ref(effect));
+            let head = format!("If this is resolution {n} of this ability this turn: {then}");
+            if otherwise.is_empty() {
+                head
+            } else {
+                format!("{head}. Otherwise: {}", effects_description_in(triggering, otherwise))
+            }
+        }
         Scry { count } => format!("Scry {}", value_description(triggering.targeting_only(), count)),
         ManifestDread => "Manifest dread".into(),
         SeparatePiles { look, public: true } => format!("Reveal the top {look} cards of your library. An opponent separates them into two piles. Put one pile into your hand and the other into your graveyard."),

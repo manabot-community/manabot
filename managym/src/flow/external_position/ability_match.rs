@@ -81,7 +81,7 @@ fn mana_symbols(cost: &str) -> Vec<String> {
 fn trigger_mode(condition: &TriggerCondition) -> Option<&'static str> {
     use TriggerCondition as C;
     Some(match condition {
-        C::OnceEachTurn { condition }
+        C::OnceEachTurn { condition, .. }
         | C::WasCast { condition }
         | C::WasCreated { condition }
         | C::Prepared { condition }

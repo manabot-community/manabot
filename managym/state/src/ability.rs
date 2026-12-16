@@ -627,7 +627,13 @@ pub enum TriggerCondition {
     Trains { subject: TriggerSubject },
     /// Trigger at most once per exact source incarnation (or grant clock) each
     /// turn, regardless of wrapper order or trigger doublers.
-    OnceEachTurn { condition: Box<TriggerCondition> },
+    OnceEachTurn {
+        condition: Box<TriggerCondition>,
+        /// CR 603.2: "triggers only twice each turn" caps at `max`.
+        #[author(default = 1)]
+        #[serde(skip_serializing_if = "is_one_trigger")]
+        max: u8,
+    },
     /// "When [condition]": a state trigger (CR 603.8) of a battlefield
     /// source, asked of its source rather than an event ("When there are
     /// four or more page counters on Mazemind Tome"). It triggers whenever
@@ -5619,6 +5625,8 @@ pub enum Effect {
         n: u32,
         #[author(rename = "then")]
         effect: Box<Effect>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        otherwise: Vec<Effect>,
     },
     /// Scry `count` (CR 701.22), with arbitrary top and bottom ordering.
     Scry {
@@ -9790,7 +9798,7 @@ impl TriggerCondition {
         match self {
             Self::WasCast { condition }
             | Self::WasCreated { condition }
-            | Self::OnceEachTurn { condition }
+            | Self::OnceEachTurn { condition, .. }
             | Self::FromZone { condition, .. }
             | Self::EnteredOrCastFrom { condition, .. }
             | Self::Prepared { condition }
@@ -10293,6 +10301,7 @@ mod tests {
         };
         assert!(!prepared(TriggerCondition::YouCastThis).once_each_turn());
         assert!(prepared(TriggerCondition::OnceEachTurn {
+            max: 1,
             condition: Box::new(TriggerCondition::YouCastThis),
         })
         .once_each_turn());
@@ -10519,4 +10528,8 @@ impl crate::walk::Walk for AbilityKey {
         v.node(self);
         self.set.walk(v);
     }
+}
+
+fn is_one_trigger(max: &u8) -> bool {
+    *max == 1
 }

@@ -6385,9 +6385,17 @@ impl Game {
                 }
                 None
             }
-            Effect::OnNthResolutionThisTurn { n, effect } => {
+            Effect::OnNthResolutionThisTurn {
+                n,
+                effect,
+                otherwise,
+            } => {
                 if frame.resolutions_this_turn == *n {
                     frame.queue.push_front((**effect).clone());
+                } else {
+                    for effect in otherwise.iter().rev() {
+                        frame.queue.push_front(effect.clone());
+                    }
                 }
                 None
             }

@@ -2246,6 +2246,7 @@ fn power_batch_once_each_turn_checks_each_attacker_before_spending_the_grant() {
         condition: TriggerCondition::While {
             holds: Condition::YourTurn,
             condition: Box::new(TriggerCondition::OnceEachTurn {
+                max: 1,
                 condition: Box::new(TriggerCondition::attacks(
                     TriggerSubject::you_control(CardPredicate::creature()),
                     Per::Object,
@@ -2423,6 +2424,7 @@ fn power_batch_grantors_with_one_timestamp_have_separate_turn_limits() {
     });
     let ability = Ability::Triggered {
         condition: TriggerCondition::OnceEachTurn {
+            max: 1,
             condition: Box::new(TriggerCondition::attacks(TriggerSubject::This, Per::Object)),
         },
         intervening_if: None,

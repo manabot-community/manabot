@@ -267,6 +267,69 @@
     "text_box": "Kicker {3}{B} (You may pay an additional {3}{B} as you cast this spell.)\nLifelink\nMenace (This creature can't be blocked except by two or more creatures.)\nWhen this creature enters, if it was kicked, return target creature card from your graveyard to the battlefield."
   },
   {
+    "key": "znr.omnath_locus_of_creation",
+    "scryfall_id": "4e4fb50c-a81f-44d3-93c5-fa9a0b37f617",
+    "name": "Omnath, Locus of Creation",
+    "mana_cost": "{W}{U}{R}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elemental"],
+    "power": 4,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+            }
+          },
+          "program": [
+            {
+              "effect": "OnNthResolutionThisTurn",
+              "n": 1,
+              "then": {"effect": "GainLife", "amount": 4}
+            },
+            {
+              "effect": "OnNthResolutionThisTurn",
+              "n": 2,
+              "then": {"effect": "AddMana", "mana": "{W}{U}{R}{G}"}
+            },
+            {
+              "effect": "OnNthResolutionThisTurn",
+              "n": 3,
+              "then": {"effect": "DealDamage", "amount": 4, "what": {"Players": "EachOpponent"}}
+            },
+            {
+              "effect": "OnNthResolutionThisTurn",
+              "n": 3,
+              "then": {
+                "effect": "DealDamage",
+                "amount": 4,
+                "what": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "Opponent"},
+                    "card_type": "Planeswalker"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When Omnath enters, draw a card.\nLandfall — Whenever a land you control enters, you gain 4 life if this is the first time this ability has resolved this turn. If it's the second time, add {R}{G}{W}{U}. If it's the third time, Omnath deals 4 damage to each opponent and each planeswalker you don't control."
+  },
+  {
     "key": "znr.sea_gate_stormcaller",
     "scryfall_id": "17b79895-30ac-4bb4-bbe3-033a0dfcf1d6",
     "name": "Sea Gate Stormcaller",

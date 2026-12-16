@@ -633,6 +633,7 @@ fn printed_ability_carriers_and_effective_trigger_tokens_omit_grant_identity() {
 
     let once_ability = Ability::Triggered {
         condition: TriggerCondition::OnceEachTurn {
+            max: 1,
             condition: Box::new(TriggerCondition::EntersTheBattlefield {
                 subject: TriggerSubject::This,
                 per: managym::state::ability::Per::Object,

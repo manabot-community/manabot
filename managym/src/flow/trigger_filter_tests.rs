@@ -725,6 +725,7 @@ fn coarse_filter_admits_trigger_occurrences() {
         player_condition: None,
     };
     let either = C::OnceEachTurn {
+        max: 1,
         condition: Box::new(C::While {
             holds: Condition::YourTurn,
             condition: Box::new(C::AnyOf(vec![beginning, draws])),

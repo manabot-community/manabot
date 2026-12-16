@@ -607,6 +607,49 @@
     "text_box": "Fabricate 1 (When this creature enters, put a +1/+1 counter on it or create a 1/1 colorless Servo artifact creature token.)\nWhenever another creature or artifact you control is put into a graveyard from the battlefield, each opponent loses 1 life."
   },
   {
+    "key": "mh3.nadu_winged_wisdom",
+    "scryfall_id": "8281df8a-2fde-454a-813c-d9f86bb35d36",
+    "name": "Nadu, Winged Wisdom",
+    "mana_cost": "{1}{U}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Bird", "Wizard"],
+    "power": 3,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
+        },
+        "modifications": [
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {
+                  "when": "OnceEachTurn",
+                  "condition": {"when": "BecomesTargeted", "subject": "This"},
+                  "max": 2
+                },
+                "program": [
+                  "RevealLibraryTop",
+                  {
+                    "effect": "If",
+                    "condition": {"if": "CardsThisWayMatch", "card_types_any": ["Land"]},
+                    "then": [{"effect": "Move", "what": {"LibraryTop": 1}, "to": "Battlefield"}],
+                    "otherwise": [{"effect": "Move", "what": {"LibraryTop": 1}, "to": "Hand"}]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Flying\nCreatures you control have \"Whenever this creature becomes the target of a spell or ability, reveal the top card of your library. If it's a land card, put it onto the battlefield. Otherwise, put it into your hand. This ability triggers only twice each turn.\""
+  },
+  {
     "key": "mh3.necrodominance",
     "scryfall_id": "ffc0109c-f939-4424-820e-d6e60cacd794",
     "name": "Necrodominance",
