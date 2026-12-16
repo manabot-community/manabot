@@ -5306,6 +5306,10 @@ impl Game {
                 }
                 frame.controller = controller;
                 frame.resolving_controller = resolving;
+                // Each player's read can reach the same object (one permanent
+                // owned by one of them), which moves once.
+                let mut seen = std::collections::HashSet::new();
+                objects.retain(|object| seen.insert(*object));
                 let events = objects.into_iter().map(|object| {
                     self.zone_move_proposal(object, ZoneType::Library, ZoneEntry::default())
                 });
