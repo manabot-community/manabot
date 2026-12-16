@@ -26,3 +26,9 @@ Revised by the plan-stage concept review (2026-12-15); see `.lf/scratch/concept-
 - KnownDecklist includes both public section sizes. Filter mismatches before sampling (KnownDecklist::admit rejects them), and test the normalized likelihood independently on different sizes.
 - All pair laws are exchangeable. Select the viewer's component of pair(seed) once and give opponent_prior only that index. Use the configured vector slot setup for fixed matches, including when a detached snapshot replaces a live game.
 - Use the extension build script's wheel installation with Maturin's debug profile for this step because the implement skill excludes release builds.
+
+## Pass 2 implementation
+
+- Keep the unsearched anchor quota proportional to all completed search roots. Gated rows already count toward those roots. Report unsearched anchors separately as before, and count only retained roots for retained throughput.
+- Split argmax ties in proportion to the scored prior, the pure mirror limit. Equal Qs then preserve the prior. Apply the selected shaping to both halves and the pooled label.
+- Pass SearchTargetLearning to partition_search_targets so the gain threshold and shaping settings always travel together.
