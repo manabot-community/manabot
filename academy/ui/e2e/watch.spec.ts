@@ -141,7 +141,8 @@ test('steps through a broadcast Arena log from History at 1280 × 800', async ({
     .toEqual([1280, 800]);
   expect(errors).toEqual([]);
 
-  await page.goto('/games');
+  // The broadcast log keeps its 2023 timestamp, so search finds it even when >50 newer suite games exist.
+  await page.goto('/games?q=Nathan+Steuer');
   const history = page.getByTestId('game-history-row').filter({hasText: 'Nathan Steuer'});
   await expect(history.getByText('MTG Arena log', {exact: true})).toBeVisible();
   await expect(history.getByText('Human', {exact: true})).toHaveCount(2);
