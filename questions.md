@@ -1,0 +1,1 @@
+- Valiant stolen-creature witness: plan said the thief's own follow-up spell triggers; per the card's wording and the_new_controllers_earlier_targeting_counts the thief's Act of Treason is its first targeting, so the witness asserts no trigger. Leyline/Brigid's witness lives in ecl.rs (the command helper is there).
