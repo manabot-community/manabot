@@ -327,6 +327,14 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
                 cost_description(cost)
             ),
         ),
+        StaticAbility::IgnoreHexproof(predicate) => format!(
+            "{} your opponents control can be the targets of spells and abilities you control as though they didn't have hexproof",
+            capitalized(predicate_description(predicate, "permanents"))
+        ),
+        StaticAbility::SuppressWardTriggers(predicate) => format!(
+            "Ward abilities of {} your opponents control don't trigger",
+            predicate_description(predicate, "permanents")
+        ),
         StaticAbility::SuppressEntersTriggers(predicate) => format!(
             "{} entering don't cause abilities to trigger",
             capitalized(predicate_description(predicate, "permanents"))

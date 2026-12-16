@@ -711,6 +711,61 @@
     "text_box": "Kicker {1}{B} (You may pay an additional {1}{B} as you cast this spell.)\nExile target artifact or enchantment. If this spell was kicked, exile target nonland permanent instead."
   },
   {
+    "key": "dmu.the_elder_dragon_war",
+    "scryfall_id": "0c52c7d4-a350-4518-8c9a-72cf7b14603d",
+    "name": "The Elder Dragon War",
+    "mana_cost": "{2}{R}{R}",
+    "types": ["Enchantment"],
+    "subtypes": ["Saga"],
+    "keywords": ["read_ahead"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 1},
+          "program": [
+            {
+              "effect": "Simultaneously",
+              "effects": [
+                {
+                  "effect": "DealDamage",
+                  "amount": 2,
+                  "what": {
+                    "select": "Each",
+                    "clause": {"zones": ["Battlefield"], "card_type": "Creature"}
+                  }
+                },
+                {"effect": "DealDamage", "amount": 2, "what": {"Players": "EachOpponent"}}
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 2},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Hand"},
+              "max": {"value": "Player", "who": "You", "quantity": "CardsInHand"},
+              "effects": [
+                {"effect": "DiscardCards", "what": "Selected"},
+                {"effect": "DrawCards", "count": {"value": "Objects", "of": "CardsThisWay"}}
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 3},
+          "program": [{"effect": "CreateToken", "token": "token.dragon_4_4_r_flying", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Read ahead (Choose a chapter and start with that many lore counters. Add one after your draw step. Skipped chapters don't trigger. Sacrifice after III.)\nI — This Saga deals 2 damage to each creature and each opponent.\nII — Discard any number of cards, then draw that many cards.\nIII — Create a 4/4 red Dragon creature token with flying."
+  },
+  {
     "key": "dmu.tolarian_terror",
     "scryfall_id": "42f01cba-43d4-46ad-b7a5-d7631b0e1347",
     "name": "Tolarian Terror",

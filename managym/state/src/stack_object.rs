@@ -156,8 +156,7 @@ impl AnnouncedCosts {
         self.count(AnnouncedPrintedCost::FlashSurcharge) > 0
     }
 
-    /// CR 702.175a: offspring was paid as the spell was cast.
-    pub fn offspring_paid(&self) -> bool {
+    pub fn was_offspring_paid(&self) -> bool {
         self.count(AnnouncedPrintedCost::Offspring) > 0
     }
 
@@ -772,6 +771,14 @@ impl StackObject {
 
     pub fn follows_departure(&self) -> bool {
         matches!(self, Self::TriggeredAbility(trigger) if trigger.follows_departure)
+    }
+
+    /// The objects a triggered ability's event bound as "those" subjects.
+    pub fn remembered(&self) -> &[ObjectBinding] {
+        match self {
+            Self::TriggeredAbility(trigger) => &trigger.remembered,
+            Self::Spell(_) | Self::ActivatedAbility(_) => &[],
+        }
     }
 
     /// The retained linked set an activated ability brought with it (CR 607.5).

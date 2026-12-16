@@ -33,7 +33,7 @@ use crate::{
         game::{Game, GameOutcome},
     },
     state::{
-        card::{CardDefId, Keyword, ReplacementEffect, StaticAbility},
+        card::{CardDefId, Keyword, PrintedCharacteristics, ReplacementEffect, StaticAbility},
         effect::{Affected, ContinuousEffect, Modification},
         game_object::{
             AbilitySource, AttachmentTarget, CardId, ObjectId, ObjectKind, PermanentId,
@@ -883,6 +883,13 @@ pub struct ReplacementCandidate {
     pub(crate) effect_controller: Option<PlayerId>,
 }
 
+fn token_name(key: &str) -> &str {
+    let pack = default_content_pack();
+    pack.token_id(key)
+        .and_then(|id| pack.definition(id))
+        .map_or(key, |row| row.registry_name())
+}
+
 impl ReplacementCandidate {
     /// A replacement printed at `definition_index` of the source's
     /// `replacement_effects`.
@@ -1152,26 +1159,25 @@ impl ReplacementCandidate {
                 with: TokenReplacement::Token(token),
                 ..
             } => {
-                let pack = default_content_pack();
-                let name = pack
-                    .token_id(token)
-                    .and_then(|id| pack.definition(id))
-                    .map_or(token.as_str(), |row| row.registry_name());
+                let name = token_name(token);
                 format!("Create {name} tokens instead")
             }
             ReplacementEffect::ReplaceTokenCreation {
                 with: TokenReplacement::CopyOfAttached,
                 ..
             } => "Create copies of the enchanted permanent instead".into(),
+            ReplacementEffect::ReplaceTokenCreation {
+                with: TokenReplacement::Each(tokens),
+                ..
+            } => {
+                let names: Vec<_> = tokens.iter().map(|key| token_name(key)).collect();
+                format!("Create one of each instead: {}", names.join(", "))
+            }
             ReplacementEffect::MultiplyTokens { multiplier, .. } => {
                 format!("Create {multiplier} times as many tokens")
             }
             ReplacementEffect::AddTokens { token, count, .. } => {
-                let pack = default_content_pack();
-                let name = pack
-                    .token_id(token)
-                    .and_then(|id| pack.definition(id))
-                    .map_or(token.as_str(), |row| row.registry_name());
+                let name = token_name(token);
                 format!("Create {count} additional {name} token")
             }
             ReplacementEffect::ModifyCounters {
@@ -3131,10 +3137,14 @@ impl Game {
                     position,
                     knowledge.public.contains_key(&position),
                     knowledge.own.contains_key(&position),
+                    knowledge
+                        .opponent
+                        .as_deref()
+                        .is_some_and(|view| view.contains_key(&position)),
                 ))
             })
             .collect();
-        fixed_positions.sort_by_key(|&(_, _, end, position, _, _)| match end {
+        fixed_positions.sort_by_key(|&(_, _, end, position, _, _, _)| match end {
             LibraryEnd::Top => usize::MAX - position,
             LibraryEnd::Bottom | LibraryEnd::BottomRandom | LibraryEnd::FromTop(_) => position,
         });
@@ -3146,16 +3156,19 @@ impl Game {
             }
             self.shuffle_library(owner);
         }
-        for &(object, owner, end, _, _, _) in &fixed_positions {
+        for &(object, owner, end, _, _, _, _) in &fixed_positions {
             let index = self.library_index(owner, end, 1);
             self.place_library_arrival(owner, object, index);
         }
-        for (object, owner, _, _, public, own) in fixed_positions {
+        for (object, owner, _, _, public, own, opponent) in fixed_positions {
             if public {
                 self.reveal_library_objects(owner, &[object]);
             }
             if own {
                 self.remember_library_objects(owner, &[object]);
+            }
+            if opponent {
+                self.remember_opponent_library_objects(owner, &[object]);
             }
         }
         for (owner, mut objects) in random_bottoms {
@@ -3313,8 +3326,10 @@ impl Game {
                 look_at_opponent_hand: false,
             });
         }
-        let replacements = self.own_entry_replacements(entering);
-        if replacements.is_empty() {
+        let face = self.battlefield_entry_face(object, entry)?;
+        let replacements = self.entry_replacements_for_face(entering, face);
+        let read_ahead = Self::read_ahead_choice(face);
+        if replacements.is_empty() && read_ahead.is_none() {
             return None;
         }
         if pending.entry_moved.is_none() {
@@ -3340,14 +3355,16 @@ impl Game {
         if entry.chosen.is_some() {
             return None;
         }
-        let (kind, look_at_opponent_hand) =
-            replacements.iter().find_map(|effect| match effect {
+        let (kind, look_at_opponent_hand) = replacements
+            .iter()
+            .find_map(|effect| match effect {
                 ReplacementEffect::AsEntersChoose {
                     kind,
                     look_at_opponent_hand,
                 } => Some((kind.clone(), *look_at_opponent_hand)),
                 _ => None,
-            })?;
+            })
+            .or(read_ahead.map(|kind| (kind, false)))?;
         Some(MemberQuestion {
             member,
             object: Some(object),
@@ -3358,6 +3375,28 @@ impl Game {
             .decision(self, player),
             look_at_opponent_hand,
         })
+    }
+
+    /// CR 702.155a: a Saga with read ahead chooses a chapter number from 1 to
+    /// its final chapter as it enters.
+    fn read_ahead_choice(
+        face: &PrintedCharacteristics,
+    ) -> Option<crate::state::card::ValueChoiceKind> {
+        if !face.is_saga() || !face.keywords.has(crate::state::card::Keyword::ReadAhead) {
+            return None;
+        }
+        let max = face
+            .abilities
+            .iter()
+            .filter_map(|ability| match ability {
+                crate::state::ability::Ability::Triggered {
+                    condition: crate::state::ability::TriggerCondition::Chapter { chapter },
+                    ..
+                } => Some(*chapter),
+                _ => None,
+            })
+            .max()?;
+        Some(crate::state::card::ValueChoiceKind::Number { min: 1, max })
     }
 
     /// The entry's own `AsEntersMove`.
@@ -4021,6 +4060,14 @@ impl Game {
         let Some(face) = self.battlefield_entry_face(entering.object, entering.entry) else {
             return &[];
         };
+        self.entry_replacements_for_face(entering, face)
+    }
+
+    fn entry_replacements_for_face<'a>(
+        &self,
+        entering: &ProspectiveEntry<'_>,
+        face: &'a PrintedCharacteristics,
+    ) -> &'a [ReplacementEffect] {
         if !face.replacement_effects.is_empty()
             && (self.layer_board().removes_abilities
                 || !face.statics.is_empty()
@@ -5146,6 +5193,7 @@ impl Game {
                 .loyalty
                 .filter(|&n| n > 0 && face.types.is_planeswalker());
             let lore = face.is_saga().then_some(1);
+            let read_ahead = face.keywords.has(crate::state::card::Keyword::ReadAhead);
             let vanishing = face.statics.iter().filter_map(|ability| match ability {
                 StaticAbility::Vanishing(n) if *n > 0 => Some((CounterKind::Time, Some(*n as i32))),
                 _ => None,
@@ -5165,7 +5213,11 @@ impl Game {
                             tapped_if: None,
                             on: EntryScope::This,
                             kind,
-                            count: EffectValue::Fixed(count),
+                            count: if kind == CounterKind::Lore && read_ahead {
+                                EffectValue::ChosenNumber
+                            } else {
+                                EffectValue::Fixed(count)
+                            },
                             condition: None,
                         },
                     ));
@@ -5735,12 +5787,19 @@ impl Game {
             },
             (
                 ProposedEvent::CreateTokens {
-                    definition, added, ..
+                    definition,
+                    count,
+                    added,
+                    ..
                 },
                 ReplacementEffect::ReplaceTokenCreation {
                     with, predicate, ..
                 },
             ) => {
+                let asker = Asker::Source(candidate.identity.source);
+                let matches = |source: &TokenSource| {
+                    self.with_predicate_source(asker, predicate, |p| source.matches(predicate, p))
+                };
                 let replacement = match with {
                     TokenReplacement::Token(key) => TokenSource::Registered {
                         key: key.clone(),
@@ -5755,18 +5814,48 @@ impl Game {
                             exceptions: Vec::new(),
                         }
                     }
+                    TokenReplacement::Each(keys) => {
+                        // CR 614.5: aggregate matches before adding replacements so
+                        // stacked Manufactors grow counts, not the batch itself.
+                        if keys.is_empty() {
+                            return;
+                        }
+                        let mut out = Vec::new();
+                        let mut total = None;
+                        let mut collect = |source: &TokenSource, n: i32| {
+                            if matches(source) {
+                                let count = total.get_or_insert(0_i32);
+                                *count = count.saturating_add(n);
+                            } else {
+                                out.push((source.clone(), n));
+                            }
+                        };
+                        collect(definition, *count);
+                        for (source, n) in added.as_deref().into_iter().flatten() {
+                            collect(source, *n);
+                        }
+                        let Some(total) = total else { return };
+                        for key in keys {
+                            let source = TokenSource::Registered {
+                                key: key.clone(),
+                                base_pt: None,
+                            };
+                            match out.iter_mut().find(|(s, _)| *s == source) {
+                                Some((_, n)) => *n = n.saturating_add(total),
+                                None => out.push((source, total)),
+                            }
+                        }
+                        (**definition, *count) = out.remove(0);
+                        *added = (!out.is_empty()).then(|| Box::new(out));
+                        return;
+                    }
                 };
-                let asker = Asker::Source(candidate.identity.source);
                 for (source, _) in added.as_deref_mut().into_iter().flatten() {
-                    if self
-                        .with_predicate_source(asker, predicate, |p| source.matches(predicate, p))
-                    {
+                    if matches(source) {
                         *source = replacement.clone();
                     }
                 }
-                if self
-                    .with_predicate_source(asker, predicate, |p| definition.matches(predicate, p))
-                {
+                if matches(definition) {
                     **definition = replacement;
                 }
             }

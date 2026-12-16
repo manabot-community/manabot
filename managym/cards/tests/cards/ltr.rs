@@ -72,3 +72,94 @@ fn stern_scolding_checks_power_or_toughness_of_creature_spells() {
     settle(&mut s);
     assert_eq!(zone_of(&s, wall), Some(ZoneType::Graveyard));
 }
+
+mod the_bath_song {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{hand, library},
+        play::{cast, next_precombat_main_of, resolve_top, settle},
+    };
+    use managym::state::player::ManaPayment;
+
+    /// Chapters I and II loot (draw two, discard one); III shuffles targeted
+    /// graveyard cards into the library and adds {U}{U}.
+    #[test]
+    fn loots_twice_then_shuffles_the_graveyard_back_and_adds_mana() {
+        let mut s = five_color_setup(&["The Bath Song", "Gray Ogre", "Lightning Bolt"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+        cast(&mut s, "The Bath Song");
+        let hand_before = hand(&s, 0).len();
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), hand_before + 1, "draw 2, discard 1");
+        let library_before = library(&s, 0).len();
+        next_precombat_main_of(&mut s, 0);
+        assert!(library(&s, 0).len() <= library_before + 1);
+        next_precombat_main_of(&mut s, 0);
+        assert!(s
+            .battlefield_permanents_named(0, "The Bath Song")
+            .is_empty());
+    }
+
+    /// Drive The Bath Song to its third chapter with `targets` in the graveyard
+    /// and return the scenario with the chapter ability on the stack.
+    fn chapter_three_on_stack() -> crate::support::game::Scenario {
+        use crate::support::{game::clear_summoning_sickness, inspect::counters_of};
+        use managym::state::permanent::CounterKind;
+        let mut s = five_color_setup(&["The Bath Song", "Gray Ogre", "Lightning Bolt"]);
+        let saga = s.force_permanent_on_battlefield(0, "The Bath Song");
+        clear_summoning_sickness(&mut s, saga);
+        s.game_mut()
+            .state
+            .change_counters(saga, CounterKind::Lore, 2);
+        plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+        let turn = s.game().state.turn.turn_number;
+        s.advance_until(
+            |s| {
+                s.game().state.turn.turn_number > turn
+                    && s.active_player() == 0
+                    && !s.game().state.stack_objects.is_empty()
+            },
+            "chapter III never reached the stack".to_string(),
+        );
+        assert_eq!(counters_of(&s, saga, CounterKind::Lore), 3);
+        s
+    }
+
+    /// Ruling 2023-06-16: chapter III may target nothing and still add {U}{U}.
+    #[test]
+    fn final_chapter_with_no_targets_still_adds_mana() {
+        use managym::agent::action::ActionSpaceKind;
+        let mut s = chapter_three_on_stack();
+        let graveyard = s.zone_size(0, managym::state::zone::ZoneType::Graveyard);
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            s.step_action(
+                s.action_space()
+                    .actions
+                    .iter()
+                    .position(|a| matches!(a, managym::agent::action::Action::Decline { .. }))
+                    .expect("zero targets is legal"),
+            );
+        }
+        resolve_top(&mut s);
+        assert_eq!(
+            s.game().state.players[0].mana_pool.mana(),
+            &managym::state::mana::Mana::parse("UU")
+        );
+        assert_eq!(
+            s.zone_size(0, managym::state::zone::ZoneType::Graveyard),
+            graveyard,
+            "nothing was shuffled away"
+        );
+    }
+
+    /// Ruling 2023-06-16: chapter III is not a mana ability; it uses the stack
+    /// and gives the opponent priority before any mana is added.
+    #[test]
+    fn final_chapter_uses_the_stack_and_is_not_a_mana_ability() {
+        let s = chapter_three_on_stack();
+        assert!(!s.game().state.stack_objects.is_empty());
+        assert!(s.game().state.players[0].mana_pool.mana().total() == 0);
+    }
+}

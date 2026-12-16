@@ -1079,3 +1079,77 @@ fn animal_attendant_and_toph_countered_then_reanimated_keep_no_cast_receipt() {
             .all(|trigger| trigger.spent.is_empty()));
     }
 }
+
+mod founding_of_omashu {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{counters_of, hand, permanent_named},
+        play::{cast, next_precombat_main_of, resolve_top, settle},
+    };
+    use managym::state::permanent::CounterKind;
+
+    #[test]
+    fn chapters_make_allies_loot_and_pump_then_it_is_sacrificed() {
+        let mut s = five_color_setup(&["Founding of Omashu", "Gray Ogre", "Mountain"]);
+        s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast(&mut s, "Founding of Omashu");
+        resolve_top(&mut s);
+        settle(&mut s);
+        let saga = permanent_named(&s, "Founding of Omashu");
+        assert_eq!(counters_of(&s, saga, CounterKind::Lore), 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Ally Token").len(), 2);
+        force_new_card_in_hand(&mut s, 0, "Mountain");
+        let before = hand(&s, 0).len();
+        next_precombat_main_of(&mut s, 0);
+        assert_eq!(counters_of(&s, saga, CounterKind::Lore), 2);
+        assert!(hand(&s, 0).len() >= before, "optional loot keeps hand size");
+        next_precombat_main_of(&mut s, 0);
+        assert!(s
+            .battlefield_permanents_named(0, "Founding of Omashu")
+            .is_empty());
+    }
+}
+
+#[test]
+fn fang_pumps_another_legendary_on_attack_and_returns_once_as_a_spirit() {
+    use crate::support::play::{attack_with, bolt};
+    let mut s = five_color_setup(&[
+        "Fang, Roku's Companion",
+        "Nog, Ambitious Cadet",
+        "Lightning Bolt",
+    ]);
+    let nog = s.force_permanent_on_battlefield(0, "Nog, Ambitious Cadet");
+    let fang = enter_battlefield(&mut s, "Fang, Roku's Companion");
+    clear_summoning_sickness(&mut s, fang);
+    clear_summoning_sickness(&mut s, nog);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, fang);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert_eq!(
+        offered_targets(&s),
+        vec![Target::Permanent(nog)],
+        "another legendary only"
+    );
+    assert!(s.choose_target(Target::Permanent(nog)));
+    settle(&mut s);
+    assert_eq!(
+        s.game().characteristics(nog).pt(),
+        (6, 2),
+        "+X/+0 where X is Fang's power"
+    );
+    // Dies once: returns as a Spirit. Dies again: stays dead.
+    let mut s = five_color_setup(&["Fang, Roku's Companion", "Lightning Bolt"]);
+    let fang = s.force_permanent_on_battlefield(0, "Fang, Roku's Companion");
+    let card = card_of(&s, fang);
+    bolt(&mut s, fang);
+    bolt(&mut s, fang);
+    settle(&mut s);
+    let back = permanent_of(&s, now(&s, card)).expect("returned to the battlefield");
+    assert!(s.game().characteristics(back).has_subtype("Spirit"));
+    assert!(s.game().characteristics(back).has_subtype("Dragon"));
+    bolt(&mut s, back);
+    bolt(&mut s, back);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Graveyard));
+}

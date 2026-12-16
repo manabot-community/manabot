@@ -8,7 +8,7 @@
 use std::ops::ControlFlow;
 
 use crate::{
-    flow::game::Game,
+    flow::{game::Game, statics::LayerBoard},
     state::{
         ability::{TriggerCondition, TriggerSubject},
         card::{EntryCopyScope, EntryScope, GraveyardMover, ReplacementEffect, StaticAbility},
@@ -172,6 +172,8 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::CreatureRule { .. }
         | StaticAbility::AttackTax { .. }
         | StaticAbility::SuppressEntersTriggers(_)
+        | StaticAbility::IgnoreHexproof(_)
+        | StaticAbility::SuppressWardTriggers(_)
         | StaticAbility::KeepMarkedDamage
         | StaticAbility::SetsLandType(_)
         | StaticAbility::TriggersAdditionalTime(_)
@@ -471,9 +473,17 @@ impl Game {
     pub(super) fn try_for_each_functioning_static(
         &self,
         controller: Option<PlayerId>,
+        visit: impl FnMut(StaticSource, &StaticAbility) -> ControlFlow<()>,
+    ) -> ControlFlow<()> {
+        self.try_for_each_functioning_static_on_board(&self.layer_board(), controller, visit)
+    }
+
+    fn try_for_each_functioning_static_on_board(
+        &self,
+        board: &LayerBoard,
+        controller: Option<PlayerId>,
         mut visit: impl FnMut(StaticSource, &StaticAbility) -> ControlFlow<()>,
     ) -> ControlFlow<()> {
-        let board = self.layer_board();
         for id in board.static_sources.battlefield_ids(controller) {
             let Some(permanent) = self.state.permanents[id].as_ref() else {
                 continue;
@@ -529,7 +539,16 @@ impl Game {
         controller: Option<PlayerId>,
         predicate: impl Fn(StaticSource, &StaticAbility) -> bool,
     ) -> bool {
-        self.try_for_each_functioning_static(controller, |source, ability| {
+        self.has_functioning_static_on_board(&self.layer_board(), controller, predicate)
+    }
+
+    pub(super) fn has_functioning_static_on_board(
+        &self,
+        board: &LayerBoard,
+        controller: Option<PlayerId>,
+        predicate: impl Fn(StaticSource, &StaticAbility) -> bool,
+    ) -> bool {
+        self.try_for_each_functioning_static_on_board(board, controller, |source, ability| {
             if predicate(source, ability) {
                 ControlFlow::Break(())
             } else {

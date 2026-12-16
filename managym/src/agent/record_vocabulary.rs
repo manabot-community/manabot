@@ -888,6 +888,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         SetChosenColor,
         AddChosenColor,
         AddChosenCreatureType,
+        SetBasicLandType("Swamp".into()),
+        SetChosenBasicLandType,
         GrantEmbalm,
         TriggersAdditionalTime,
         NoManaCost,
@@ -1007,6 +1009,14 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             predicate: creature(),
             with: TokenReplacement::CopyOfAttached,
             optional: true,
+        },
+    );
+    register_rules(
+        out,
+        &ReplacementEffect::ReplaceTokenCreation {
+            predicate: creature(),
+            with: TokenReplacement::Each(vec!["token.clue".into(), "token.food".into()]),
+            optional: false,
         },
     );
 

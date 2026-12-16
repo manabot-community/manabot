@@ -885,3 +885,33 @@ fn uro_gains_draws_and_sacrifices_itself_unless_escaped() {
     assert_eq!(zone_of(&s, land), Some(ZoneType::Battlefield));
     assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand_before);
 }
+
+#[test]
+fn two_dryads_of_the_ilysian_grove_stack_extra_land_plays() {
+    use crate::support::{game::five_color_setup, play::play_land};
+    let mut s = five_color_setup(&["Dryad of the Ilysian Grove", "Forest", "Swamp", "Island"]);
+    s.force_permanent_on_battlefield(0, "Dryad of the Ilysian Grove");
+    s.force_permanent_on_battlefield(0, "Dryad of the Ilysian Grove");
+    play_land(&mut s, "Forest");
+    play_land(&mut s, "Swamp");
+    play_land(&mut s, "Island");
+}
+
+#[test]
+fn dryad_of_the_ilysian_grove_makes_your_lands_every_basic_type_and_allows_two_land_plays() {
+    use crate::support::{game::five_color_setup, play::play_land};
+    let mut s = five_color_setup(&["Dryad of the Ilysian Grove", "Forest", "Swamp"]);
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    let theirs = s.force_permanent_on_battlefield(1, "Island");
+    s.force_permanent_on_battlefield(0, "Dryad of the Ilysian Grove");
+    let c = s.game().characteristics(forest);
+    for t in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
+        assert!(c.has_subtype(t), "{t}");
+    }
+    assert!(
+        !s.game().characteristics(theirs).has_subtype("Swamp"),
+        "opponent's lands unaffected"
+    );
+    play_land(&mut s, "Forest");
+    play_land(&mut s, "Swamp");
+}

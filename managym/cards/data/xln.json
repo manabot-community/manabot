@@ -443,5 +443,58 @@
       }
     ],
     "text_box": "Raid — When this creature enters, if you attacked this turn, draw a card."
+  },
+  {
+    "key": "xln.treasure_map",
+    "scryfall_id": "c0f9c733-0818-4a03-8f0c-a163d09e0fff",
+    "name": "Treasure Map",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}",
+        "effects": [
+          {"effect": "Scry", "count": 1},
+          {"effect": "PutCounters", "on": "This", "kind": "landmark", "amount": 1},
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {"value": "Property", "of": "This", "property": {"Counters": "landmark"}},
+              "op": "Ge",
+              "right": 3
+            },
+            "then": [
+              {
+                "effect": "RemoveCounters",
+                "from": "This",
+                "count": {"value": "Property", "of": "This", "property": {"Counters": "landmark"}},
+                "chosen": "landmark"
+              },
+              {"effect": "Transform", "what": "This"},
+              {"effect": "CreateToken", "token": "token.treasure", "count": 3}
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{1}, {T}: Scry 1. Put a landmark counter on this artifact. Then if there are three or more landmark counters on it, remove those counters, transform this artifact, and create three Treasure tokens. (They're artifacts with \"{T}, Sacrifice this token: Add one mana of any color.\")",
+    "back_face": {
+      "name": "Treasure Cove",
+      "types": ["Land"],
+      "activated_abilities": [
+        {
+          "costs": [
+            {"cost": "Object", "what": "This", "how": "Tapped"},
+            {"cost": "Sacrifice", "predicate": {"subtype": "Treasure"}}
+          ],
+          "mana_cost": "{0}",
+          "effects": [{"effect": "DrawCards", "count": 1}]
+        }
+      ],
+      "mana_abilities": [{"mana": "{C}"}],
+      "text_box": "(Transforms from Treasure Map.)\n{T}: Add {C}.\n{T}, Sacrifice a Treasure: Draw a card."
+    }
   }
 ]

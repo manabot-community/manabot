@@ -416,6 +416,7 @@ impl ExecutionNote for CastChoices {
             ),
             (announced_costs.was_kicked(), "kicked"),
             (announced_costs.was_bargained(), "bargained"),
+            (announced_costs.was_offspring_paid(), "offspring paid"),
             (announced_costs.gift_promised().is_some(), "gift promised"),
             (announced_costs.was_optional_paid(), "optional cost paid"),
             (*resolving, "cast during resolution"),

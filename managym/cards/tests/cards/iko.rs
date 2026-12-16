@@ -2283,3 +2283,172 @@ fn lutri_copies_a_spell_without_targets() {
     settle(&mut s);
     assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
 }
+
+mod vivien_monsters_advocate {
+    use super::*;
+    use crate::support::{
+        game::{enter_battlefield, pin_library_top},
+        inspect::counters_of,
+    };
+    use managym::state::permanent::CounterKind;
+
+    const VIVIEN: &str = "Vivien, Monsters' Advocate";
+
+    /// `+1` makes a 3/3 Beast; its controller picks reach, vigilance or trample.
+    #[test]
+    fn plus_one_makes_a_beast_with_the_chosen_keyword_counter() {
+        for (pick, keyword) in [
+            (0, Keyword::Reach),
+            (1, Keyword::Vigilance),
+            (2, Keyword::Trample),
+        ] {
+            let mut s = five_color_setup(&[VIVIEN]);
+            let vivien = enter_battlefield(&mut s, VIVIEN);
+            activate(&mut s, vivien, 0);
+            settle_to_choice(&mut s);
+            choose_mode(&mut s, pick);
+            settle(&mut s);
+            assert_eq!(counters_of(&s, vivien, CounterKind::Loyalty), 4);
+            let [beast] = s.battlefield_permanents_named(0, "Beast Token")[..] else {
+                panic!("one Beast")
+            };
+            assert!(keywords(&s, beast).has(keyword), "{keyword:?}");
+            for other in [Keyword::Reach, Keyword::Vigilance, Keyword::Trample] {
+                assert_eq!(keywords(&s, beast).has(other), other == keyword);
+            }
+        }
+    }
+
+    fn settle_to_choice(s: &mut Scenario) {
+        for _ in 0..8 {
+            if s.action_space().kind != ActionSpaceKind::Priority {
+                return;
+            }
+            s.step_action(0);
+        }
+    }
+
+    /// Its owner may look at the top card any time and cast creature spells
+    /// from there, but not noncreature ones.
+    #[test]
+    fn vivien_looks_at_the_top_card_and_casts_creatures_from_it() {
+        let mut s = five_color_setup(&[VIVIEN, "Gray Ogre", "Forest"]);
+        enter_battlefield(&mut s, VIVIEN);
+        let [ogre] = pin_library_top(&mut s, 0, &["Gray Ogre"])[..] else {
+            unreachable!()
+        };
+        let own = Observation::for_player(s.game(), PlayerId(0));
+        assert_eq!(
+            own.agent.known_library.keys().copied().collect::<Vec<_>>(),
+            [0]
+        );
+        let theirs = Observation::for_player(s.game(), PlayerId(1));
+        assert!(theirs.opponent.known_library.is_empty());
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::cast_card(&mut s, ogre);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    }
+
+    /// `-2` (XMage/Forge precedent: delayed "next creature spell"): the search
+    /// resolves before the spell, takes a creature of lesser mana value, and
+    /// shuffles; the spell's own mana value is the bound.
+    #[test]
+    fn minus_two_searches_for_a_creature_of_lesser_mana_value_on_the_next_creature_spell() {
+        let mut s = five_color_setup(&[VIVIEN, "Gray Ogre", "Llanowar Elves", "Craw Wurm"]);
+        let vivien = enter_battlefield(&mut s, VIVIEN);
+        let ogre = crate::support::game::move_to_hand(&mut s, "Gray Ogre");
+        let elves = library_card(&s, 0, "Llanowar Elves");
+        let wurm = library_card(&s, 0, "Craw Wurm");
+        activate(&mut s, vivien, 1);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, vivien, CounterKind::Loyalty), 1);
+        cast_card_at_priority(&mut s, ogre);
+        // The delayed trigger waits on the stack above the spell.
+        for _ in 0..12 {
+            if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+                break;
+            }
+            s.step_action(0);
+        }
+        let offered = offered_cards(&s);
+        assert!(offered.contains(&elves), "mana value 1 < 3");
+        assert!(!offered.contains(&wurm), "mana value 4 is not lesser");
+        select_card(&mut s, elves);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Llanowar Elves").len(),
+            1,
+            "the creature enters before the spell that triggered the search"
+        );
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Llanowar Elves").len(), 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    }
+
+    /// Vivien's permission is creature spells only, in your main phase with an
+    /// empty stack; the top card stays visible to you on the opponent's turn.
+    #[test]
+    fn top_creature_is_castable_only_in_your_main_phase_with_an_empty_stack() {
+        use crate::support::play::castable;
+        let mut s = five_color_setup(&[VIVIEN, "Gray Ogre", "Lightning Bolt"]);
+        enter_battlefield(&mut s, VIVIEN);
+        let bolt = crate::support::game::move_to_hand(&mut s, "Lightning Bolt");
+        let [ogre] = pin_library_top(&mut s, 0, &["Gray Ogre"])[..] else {
+            unreachable!()
+        };
+        assert!(castable(&mut s, ogre), "main phase, empty stack");
+        // With a spell on the stack the top creature cannot be cast.
+        cast_card_at_priority(&mut s, bolt);
+        crate::support::play::choose(&mut s, |a| {
+            matches!(
+                a,
+                Action::ChooseTarget {
+                    target: Target::Player(PlayerId(1)),
+                    ..
+                }
+            )
+        });
+        assert!(!castable(&mut s, ogre), "stack is not empty");
+        settle(&mut s);
+        // Not in the opponent's turn, though Vivien's owner still sees the card.
+        s.advance_to_active_step(1, StepKind::Main);
+        assert!(!castable(&mut s, ogre), "not your main phase");
+        let own = Observation::for_player(s.game(), PlayerId(0));
+        assert_eq!(own.agent.known_library.len(), 1);
+        // A noncreature top card is not offered.
+        s.advance_to_active_step(0, StepKind::Main);
+        let [bolt_top] = pin_library_top(&mut s, 0, &["Lightning Bolt"])[..] else {
+            unreachable!()
+        };
+        assert!(!castable(&mut s, bolt_top), "creature spells only");
+    }
+
+    /// Casting from the top still pays every cost, including additional ones.
+    #[test]
+    fn top_creature_still_pays_its_additional_cost() {
+        let mut s = five_color_setup(&[VIVIEN, "Lesser Masticore", "Gray Ogre"]);
+        enter_battlefield(&mut s, VIVIEN);
+        let ogre = crate::support::game::move_to_hand(&mut s, "Gray Ogre");
+        let [masticore] = pin_library_top(&mut s, 0, &["Lesser Masticore"])[..] else {
+            unreachable!()
+        };
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::cast_card(&mut s, masticore);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Lesser Masticore").len(),
+            1
+        );
+        assert_eq!(
+            crate::support::inspect::zone_of(&s, crate::support::inspect::now(&s, ogre)),
+            Some(managym::state::zone::ZoneType::Graveyard),
+            "the discard additional cost was paid"
+        );
+    }
+
+    fn cast_card_at_priority(s: &mut Scenario, card: managym::state::game_object::ObjectId) {
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::cast_card(s, card);
+    }
+}

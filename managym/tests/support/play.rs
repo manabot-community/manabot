@@ -1049,6 +1049,21 @@ pub fn resolve_top(s: &mut Scenario) {
     s.pass_priority();
 }
 
+/// Wait for the controller's replacement order choice (CR 616.1) before
+/// settling. Calling settle first would silently choose the first replacement.
+pub fn choose_replacement(s: &mut Scenario, pick: usize) {
+    pass_until(s, ActionSpaceKind::Modal);
+    assert!(matches!(
+        s.game()
+            .state
+            .suspended_decision
+            .as_ref()
+            .map(|d| &d.decision),
+        Some(Decision::OrderReplacement { .. })
+    ));
+    s.step_action(pick);
+}
+
 /// Pass or decline until the stack and suspended decisions are empty at a
 /// priority decision, or the game ends; otherwise take the first action.
 pub fn settle(s: &mut Scenario) {
@@ -1420,4 +1435,20 @@ pub fn manland_sets_base_pt(name: &str, mana: &str, (power, toughness): (i32, i3
     assert_eq!(s.game().characteristics(land).pt(), switched, "{name}");
     animate_land(&mut s, land, 1, mana);
     assert_eq!(s.game().characteristics(land).pt(), switched, "{name}");
+}
+
+/// Advance, taking default actions, to the next precombat main phase of
+/// `player` (after their draw step, so Saga chapters have triggered), then
+/// settle the stack.
+pub fn next_precombat_main_of(s: &mut Scenario, player: usize) {
+    let turn = s.game().state.turn.turn_number;
+    s.advance_until(
+        |s| {
+            s.game().state.turn.turn_number > turn
+                && s.active_player() == player
+                && s.current_phase() == PhaseKind::PrecombatMain
+        },
+        format!("failed to reach player {player}'s next precombat main"),
+    );
+    settle(s);
 }

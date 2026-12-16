@@ -1700,3 +1700,109 @@ fn elite_spellbinder_taxes_the_exiled_card_by_two() {
     s.set_player_mana_pool(1, "RRRR");
     assert!(castable(&mut s, fresh), "only this cast costs more");
 }
+
+#[test]
+fn magma_opus_divides_damage_taps_two_permanents_and_makes_a_token_and_draws() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::permanent_named,
+        play::{cast_card, choose},
+    };
+    let mut s = five_color_setup(&["Magma Opus", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let hand_before = hand(&s, 0).len();
+    let opus = force_new_card_in_hand(&mut s, 0, "Magma Opus");
+    cast_card(&mut s, opus);
+    // Divided damage: 3 to the opponent, 1 to the Giant (which is also tapped below).
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert!(s.choose_target(Target::Permanent(giant)));
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 3, .. }));
+    assert!(s.choose_target(Target::Permanent(giant)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    crate::support::play::pay_rest(&mut s);
+    settle(&mut s);
+    assert!(
+        crate::support::inspect::tapped(&s, ogre) && crate::support::inspect::tapped(&s, giant)
+    );
+    let token = permanent_named(&s, "Elemental Token");
+    let c = s.game().characteristics(token);
+    assert_eq!(c.pt(), (4, 4));
+    assert_eq!(c.colors.len(), 2);
+    assert_eq!(hand(&s, 0).len(), hand_before + 2);
+    s.assert_life(1, 17);
+    assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 1);
+}
+
+#[test]
+fn magma_opus_discards_from_hand_for_a_treasure() {
+    use crate::support::{
+        game::force_new_card_in_hand, inspect::permanent_named, play::activate_card,
+    };
+    let mut s = five_color_setup(&["Magma Opus"]);
+    let opus = force_new_card_in_hand(&mut s, 0, "Magma Opus");
+    activate_card(&mut s, opus, 0);
+    crate::support::play::spend_named(&mut s, |l| l.starts_with("Spend {U}"));
+    crate::support::play::spend_named(&mut s, |l| l.starts_with("Spend {U}"));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, opus)), Some(ZoneType::Graveyard));
+    permanent_named(&s, "Treasure Token");
+}
+
+/// Magma Opus rulings: the tap mode's two targets must be different permanents,
+/// while one permanent may be both a damage target and a tap target.
+#[test]
+fn magma_opus_taps_two_different_permanents() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, choose},
+    };
+    let mut s = five_color_setup(&["Magma Opus", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let opus = force_new_card_in_hand(&mut s, 0, "Magma Opus");
+    cast_card(&mut s, opus);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 3, .. }));
+    assert!(s.choose_target(Target::Permanent(giant)));
+    assert!(
+        !s.choose_target(Target::Permanent(giant)),
+        "the same permanent is not offered for the second tap target"
+    );
+    assert!(s.choose_target(Target::Permanent(ogre)));
+}
+
+/// Magma Opus ruling: if every target is illegal on resolution it fizzles, so
+/// no Elemental token is made and no card is drawn.
+#[test]
+fn magma_opus_fizzles_when_every_target_is_illegal() {
+    use crate::support::{
+        game::{force_new_card_in_hand, move_card},
+        play::{cast_card, choose},
+    };
+    let mut s = five_color_setup(&["Magma Opus", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let opus = force_new_card_in_hand(&mut s, 0, "Magma Opus");
+    cast_card(&mut s, opus);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 3, .. }));
+    assert!(s.choose_target(Target::Permanent(giant)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    crate::support::play::pay_rest(&mut s);
+    let hand_before = hand(&s, 0).len();
+    for p in [ogre, giant] {
+        let object = s.game().permanent_object(p).unwrap();
+        move_card(&mut s, object, ZoneType::Graveyard);
+    }
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), hand_before, "no draw");
+    assert!(s
+        .battlefield_permanents_named(0, "Elemental Token")
+        .is_empty());
+}

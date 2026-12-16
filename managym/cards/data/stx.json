@@ -535,6 +535,45 @@
     "text_box": "Igneous Inspiration deals 3 damage to any target.\nLearn. (You may reveal a Lesson card you own from outside the game and put it into your hand, or discard a card to draw a card.)"
   },
   {
+    "key": "stx.magma_opus",
+    "scryfall_id": "27c914a3-2294-4feb-9450-c012cfd307a6",
+    "name": "Magma Opus",
+    "mana_cost": "{6}{U}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "players": "AnyPlayer",
+            "zones": ["Battlefield"],
+            "card_types_any": ["Creature", "Planeswalker", "Battle"]
+          },
+          "min": 1,
+          "max": 4,
+          "division": 4
+        },
+        "effects": [{"effect": "DealDamage", "amount": "TargetDivision", "what": "Targets"}]
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"zones": ["Battlefield"]}, "min": 2, "max": 2},
+        "effects": [{"effect": "Tap", "what": "Targets"}]
+      },
+      {"effect": "CreateToken", "token": "token.elemental_4_4_ur", "count": 1},
+      {"effect": "DrawCards", "count": 2}
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "mana_cost": "{U/R}{U/R}",
+        "effects": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
+      }
+    ],
+    "text_box": "Magma Opus deals 4 damage divided as you choose among any number of targets. Tap two target permanents. Create a 4/4 blue and red Elemental creature token. Draw two cards.\n{U/R}{U/R}, Discard this card: Create a Treasure token."
+  },
+  {
     "key": "stx.pop_quiz",
     "scryfall_id": "d16892d8-9d10-45de-ab79-0e645c4b5588",
     "name": "Pop Quiz",

@@ -1,5 +1,47 @@
 [
   {
+    "key": "eld.animating_faerie",
+    "scryfall_id": "32158458-42eb-41bc-a15a-11af28463eb0",
+    "name": "Animating Faerie",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Faerie"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flying"],
+    "inset": {
+      "Adventure": {
+        "name": "Bring to Life",
+        "mana_cost": "{2}{U}",
+        "types": ["Sorcery"],
+        "subtypes": ["Adventure"],
+        "spell_effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "none_of": [{"card_type": "Creature"}],
+              "card_type": "Artifact"
+            },
+            "modification": "BecomeCreature",
+            "duration": "Indefinite"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"SetBasePt": {"power": 0, "toughness": 0}},
+            "duration": "Indefinite"
+          },
+          {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 4}
+        ],
+        "text_box": "Target noncreature artifact you control becomes a 0/0 artifact creature. Put four +1/+1 counters on it. (Then exile this card. You may cast the creature later from exile.)"
+      }
+    },
+    "text_box": "Flying"
+  },
+  {
     "key": "eld.bake_into_a_pie",
     "scryfall_id": "42a4d090-1bb7-4334-ab22-e2527391e79b",
     "name": "Bake into a Pie",
@@ -818,6 +860,70 @@
       }
     },
     "text_box": "Lifelink\nWhen this creature dies, put it on the bottom of its owner's library."
+  },
+  {
+    "key": "eld.mystic_sanctuary",
+    "scryfall_id": "170e792c-80d5-4775-ad95-37614574ab84",
+    "name": "Mystic Sanctuary",
+    "types": ["Land"],
+    "subtypes": ["Island"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "While",
+            "holds": {"Not": "SourceTapped"},
+            "condition": {"when": "EntersTheBattlefield", "subject": "This"}
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_types_any": ["Instant", "Sorcery"]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "May",
+                  "effects": [
+                    {"effect": "Move", "library_end": "Top", "what": "Target", "to": "Library"}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "mana_abilities": [{"mana": "{U}"}],
+    "replacement_effects": [
+      {
+        "EntersTappedUnless": {
+          "Condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "subtype": "Island"
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 3
+          }
+        }
+      }
+    ],
+    "text_box": "({T}: Add {U}.)\nThis land enters tapped unless you control three or more other Islands.\nWhen this land enters untapped, you may put target instant or sorcery card from your graveyard on top of your library."
   },
   {
     "key": "eld.once_upon_a_time",

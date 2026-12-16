@@ -1896,3 +1896,105 @@ fn subtlety_cannot_target_a_creature_on_the_battlefield() {
     assert!(!s.choose_target(Target::Permanent(ogre)));
     assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
 }
+
+fn savor_with_order_pick(
+    manufactors: usize,
+    extra: &[&str],
+    pick: usize,
+) -> crate::support::game::Scenario {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, choose_replacement, settle, spend_colorless},
+    };
+    use managym::state::game_object::Target;
+
+    let mut names = vec!["Academy Manufactor", "Savor", "Gray Ogre"];
+    names.extend_from_slice(extra);
+    let mut s = five_color_setup(&names);
+    for name in extra {
+        s.force_permanent_on_battlefield(0, name);
+    }
+    for _ in 0..manufactors {
+        s.force_permanent_on_battlefield(0, "Academy Manufactor");
+    }
+    let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Savor");
+    assert!(s.choose_target(Target::Permanent(victim)));
+    spend_colorless(&mut s);
+    if manufactors + extra.len() > 1 {
+        choose_replacement(&mut s, pick);
+    }
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Academy Manufactor")
+            .len(),
+        manufactors
+    );
+    s
+}
+
+fn savor_tokens(manufactors: usize, extra: &[&str], pick: usize) -> [usize; 3] {
+    let s = savor_with_order_pick(manufactors, extra, pick);
+    ["Clue Token", "Food Token", "Treasure Token"]
+        .map(|name| s.battlefield_permanents_named(0, name).len())
+}
+
+#[test]
+fn academy_manufactor_makes_one_of_each_for_a_food_and_stacks_to_three_each() {
+    assert_eq!(savor_tokens(0, &[], 0), [0, 1, 0]);
+    assert_eq!(savor_tokens(1, &[], 0), [1; 3]);
+    // CR 616.1: the second Manufactor replaces the three tokens again.
+    assert_eq!(savor_tokens(2, &[], 0), [3; 3]);
+}
+
+#[test]
+fn academy_manufactor_replacements_keep_multiplying_with_every_additional_copy() {
+    // CR 616.1: each further Manufactor replaces every token of the previous
+    // result with one of each type, so three of them turn one Food into nine
+    // of each (the ruling's eighteen-Manufactor case repeats this per copy).
+    assert_eq!(savor_tokens(3, &[], 0), [9; 3]);
+}
+
+#[test]
+fn academy_manufactor_with_doubling_season_is_order_independent_for_either_pick() {
+    // CR 616.1: choosing Manufactor first or Doubling Season first both end
+    // with two of each.
+    for pick in [0, 1] {
+        assert_eq!(
+            savor_tokens(1, &["Doubling Season"], pick),
+            [2; 3],
+            "pick {pick}"
+        );
+    }
+}
+
+/// XMage `AcademyManufactorTest::testGingerbruteToken`: a token copy of a Food
+/// creature is a Food token, so Manufactor replaces it with one Clue, one Food
+/// and one Treasure (CR 614.1a).
+#[test]
+fn academy_manufactor_replaces_a_token_copy_of_a_food_creature() {
+    use crate::support::{game::five_color_setup, play::cast};
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Academy Manufactor", "Tough Cookie", "Electroduplicate"]);
+    s.force_permanent_on_battlefield(0, "Academy Manufactor");
+    let cookie = s.force_permanent_on_battlefield(0, "Tough Cookie");
+    cast(&mut s, "Electroduplicate");
+    assert!(s.choose_target(Target::Permanent(cookie)));
+    crate::support::play::settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Tough Cookie"), [cookie]);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}
+
+/// Quina adds a Frog to Savor's Food; with Manufactor chosen second the Food is
+/// split into Clue, Food and Treasure while the Frog is left untouched.
+#[test]
+fn academy_manufactor_leaves_a_non_matching_token_in_the_same_batch() {
+    let s = savor_with_order_pick(1, &["Quina, Qu Gourmet"], 0);
+    assert_eq!(s.battlefield_permanents_named(0, "Frog Token").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}

@@ -25,6 +25,27 @@
     "text_box": "Reach\nWhenever an opponent casts an instant or sorcery spell, create a 1/2 green Spider creature token with reach."
   },
   {
+    "key": "thb.dryad_of_the_ilysian_grove",
+    "scryfall_id": "6d964876-194b-49f1-8e74-cfe9269f2c62",
+    "name": "Dryad of the Ilysian Grove",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Nymph", "Dryad"],
+    "power": 2,
+    "toughness": 4,
+    "statics": [
+      {"static": "PlayerHas", "modification": "AdditionalLandPlay"},
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+        },
+        "modifications": [{"AddSubtypes": ["Plains", "Island", "Swamp", "Mountain", "Forest"]}]
+      }
+    ],
+    "text_box": "You may play an additional land on each of your turns.\nLands you control are every basic land type in addition to their other types."
+  },
+  {
     "key": "thb.kroxa_titan_of_deaths_hunger",
     "scryfall_id": "cee0459b-9aac-4d2f-abe4-4d5fedde7eb8",
     "name": "Kroxa, Titan of Death's Hunger",

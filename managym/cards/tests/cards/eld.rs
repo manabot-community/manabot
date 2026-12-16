@@ -1741,6 +1741,204 @@ fn crucible_thranduils_decree_counters_stomp_as_an_instant() {
 }
 
 #[test]
+fn mystic_sanctuary_enters_tapped_without_three_other_islands_and_untapped_returns_a_spell() {
+    use crate::support::{
+        game::{force_lands, plant_in_graveyard},
+        inspect::{library_top, now, offered_targets, tapped},
+        play::play_land,
+    };
+    use managym::state::game_object::Target;
+    // Fewer than three other Islands: tapped, no trigger.
+    let mut s = five_color_setup(&["Mystic Sanctuary", "Island", "Lightning Bolt"]);
+    force_lands(&mut s, 0, "Island", 2);
+    let sanctuary = play_land(&mut s, "Mystic Sanctuary");
+    assert!(tapped(&s, sanctuary));
+    assert_ne!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    // Three other Islands: untapped, and its trigger may stack an instant on the library.
+    let mut s = five_color_setup(&["Mystic Sanctuary", "Island", "Lightning Bolt", "Gray Ogre"]);
+    force_lands(&mut s, 0, "Island", 3);
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let sanctuary = play_land(&mut s, "Mystic Sanctuary");
+    assert!(!tapped(&s, sanctuary));
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    let offered = offered_targets(&s);
+    assert!(offered.contains(&Target::GraveyardCard(now(&s, bolt))));
+    assert!(!offered.contains(&Target::GraveyardCard(now(&s, ogre))));
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, bolt))));
+    settle(&mut s);
+    assert_eq!(library_top(&s, 0), now(&s, bolt));
+}
+
+#[test]
+fn animating_faerie_bring_to_life_makes_a_noncreature_artifact_a_four_counter_creature() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        inspect::counters_of,
+        play::{cast_profile, settle},
+    };
+    use managym::state::card::SpellProfile;
+    let mut s = five_color_setup(&["Animating Faerie", "Sol Ring", "Gray Ogre"]);
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let faerie = move_to_hand(&mut s, "Animating Faerie");
+    cast_profile(&mut s, faerie, SpellProfile::Adventure);
+    let offered = crate::support::inspect::offered_targets(&s);
+    assert!(offered.contains(&Target::Permanent(ring)));
+    assert!(
+        !offered.contains(&Target::Permanent(ogre)),
+        "creatures are not noncreature artifacts"
+    );
+    assert!(s.choose_target(Target::Permanent(ring)));
+    settle(&mut s);
+    let c = s.game().characteristics(ring);
+    assert!(c.types.is_creature() && c.types.is_artifact());
+    assert_eq!(c.pt(), (4, 4));
+    assert_eq!(counters_of(&s, ring, CounterKind::PlusOnePlusOne), 4);
+}
+
+/// Mystic Sanctuary ruling: its "when this land enters untapped" trigger still
+/// resolves if the land is tapped in response (it was already put on the stack).
+#[test]
+fn mystic_sanctuary_trigger_still_resolves_after_it_is_tapped_in_response() {
+    use crate::support::{
+        game::{force_lands, plant_in_graveyard},
+        inspect::{library_top, now},
+        play::play_land,
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Mystic Sanctuary", "Island", "Lightning Bolt"]);
+    force_lands(&mut s, 0, "Island", 3);
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    let sanctuary = play_land(&mut s, "Mystic Sanctuary");
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, bolt))));
+    s.game_mut().state.permanents[sanctuary]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    settle(&mut s);
+    assert_eq!(library_top(&s, 0), now(&s, bolt));
+}
+
+/// Mystic Sanctuary ruling: a land another effect puts onto the battlefield
+/// tapped enters tapped even with three other Islands, so no trigger.
+#[test]
+fn mystic_sanctuary_put_onto_the_battlefield_tapped_stays_tapped_with_three_islands() {
+    use crate::support::{
+        game::{force_lands, pin_top},
+        inspect::tapped,
+    };
+    let mut s = five_color_setup(&[
+        "Lessons from Life",
+        "Mystic Sanctuary",
+        "Gray Ogre",
+        "Island",
+    ]);
+    force_lands(&mut s, 0, "Island", 3);
+    pin_top(&mut s, &["Gray Ogre", "Gray Ogre", "Gray Ogre"]);
+    force_new_card_in_hand(&mut s, 0, "Mystic Sanctuary");
+    let spell = force_new_card_in_hand(&mut s, 0, "Lessons from Life");
+    s.set_player_mana_pool(0, "2UG");
+    cast_card(&mut s, spell);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    assert_ne!(
+        s.action_space().kind,
+        ActionSpaceKind::ChooseTarget,
+        "tapped entry has no untapped trigger"
+    );
+    settle(&mut s);
+    let sanctuary = permanent_named(&s, "Mystic Sanctuary");
+    assert!(tapped(&s, sanctuary));
+}
+
+/// Bring to Life rulings: the artifact is summoning-sick until controlled
+/// since your turn began, the effect is indefinite, and a later base-P/T
+/// effect (Ensoul Artifact) applies beneath the four counters.
+#[test]
+fn bring_to_life_is_indefinite_summoning_sick_and_layered_by_timestamp() {
+    use crate::support::play::attack_with;
+    use managym::state::card::SpellProfile;
+    let mut s = five_color_setup(&["Animating Faerie", "Sol Ring", "Ensoul Artifact"]);
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let faerie = move_to_hand(&mut s, "Animating Faerie");
+    crate::support::play::cast_profile(&mut s, faerie, SpellProfile::Adventure);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ring).pt(), (4, 4));
+
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    assert!(
+        !s.action_space().actions.iter().any(|a| matches!(
+            a,
+            Action::DeclareAttacker { permanent: p, attack: Some(_), .. } if *p == ring
+        )),
+        "not controlled continuously since this turn began"
+    );
+
+    // Next own turn: still a creature (indefinite) and now able to attack.
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    assert!(s.game().characteristics(ring).types.is_creature());
+    assert_eq!(s.game().characteristics(ring).pt(), (4, 4));
+    attack_with(&mut s, ring);
+
+    // A later effect that sets base P/T applies beneath the four counters.
+    let ensoul = force_new_card_in_hand(&mut s, 0, "Ensoul Artifact");
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.set_player_mana_pool(0, "1U");
+    cast_card(&mut s, ensoul);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ring).pt(), (9, 9));
+}
+
+/// Animating Faerie ruling: an Equipment turned into a creature stops being
+/// attached (CR 301.5c, 704.5n). A countered Adventure spell goes to the
+/// graveyard, not exile (CR 715.4).
+#[test]
+fn animating_faerie_unattaches_animated_equipment_and_countered_goes_to_the_graveyard() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::{now, zone_of},
+        play::{cast_card, cast_profile, settle},
+    };
+    use managym::state::{card::SpellProfile, game_object::AttachmentTarget};
+    let mut s = five_color_setup(&["Animating Faerie", "Swiftfoot Boots", "Gray Ogre", "Cancel"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let boots = s.force_permanent_on_battlefield(0, "Swiftfoot Boots");
+    let ogre_card = crate::support::inspect::card_of(&s, ogre);
+    s.game_mut().state.permanents[boots]
+        .as_mut()
+        .unwrap()
+        .attached_to = Some(AttachmentTarget::Permanent(ogre_card));
+    let root = s.snapshot();
+    let faerie = move_to_hand(&mut s, "Animating Faerie");
+    cast_profile(&mut s, faerie, SpellProfile::Adventure);
+    assert!(s.choose_target(Target::Permanent(boots)));
+    settle(&mut s);
+    let c = s.game().characteristics(boots);
+    assert!(c.types.is_creature());
+    assert!(s.game().state.permanents[boots]
+        .as_ref()
+        .unwrap()
+        .attached_to
+        .is_none());
+    // Countered: the card goes to the graveyard.
+    s.restore(&root);
+    let faerie = move_to_hand(&mut s, "Animating Faerie");
+    let cancel = put_in_hand(&mut s, 1, "Cancel");
+    cast_profile(&mut s, faerie, SpellProfile::Adventure);
+    assert!(s.choose_target(Target::Permanent(boots)));
+    crate::support::play::spend_colorless(&mut s);
+    s.pass_priority();
+    cast_card(&mut s, cancel);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, faerie)), Some(ZoneType::Graveyard));
+}
+
+#[test]
 fn edgewall_innkeeper_draws_for_creature_spells_that_have_an_adventure_only() {
     use crate::support::{
         game::{move_to_hand, response_priority_setup},

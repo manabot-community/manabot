@@ -148,6 +148,8 @@ pub enum CounterKind {
     Coin,
     /// No rules meaning of its own; Phylactery Lich watches for it.
     Phylactery,
+    /// No rules meaning of its own; Treasure Map counts it.
+    Landmark,
     /// CR 122.1: a player counter spent to pay `{E}` (CR 107.14).
     Energy,
 }
@@ -219,6 +221,7 @@ impl CounterKind {
             CounterKind::Incarnation => "incarnation",
             CounterKind::Coin => "coin",
             CounterKind::Phylactery => "phylactery",
+            CounterKind::Landmark => "landmark",
             CounterKind::Energy => "energy",
         }
     }
@@ -322,6 +325,7 @@ impl CounterKind {
         CounterKind::Incarnation,
         CounterKind::Coin,
         CounterKind::Phylactery,
+        CounterKind::Landmark,
         CounterKind::Energy,
     ];
 }

@@ -276,6 +276,106 @@
     "text_box": "Colorless Eldrazi spells you cast cost {2} less to cast.\n{7}, {T}: Search your library for a colorless creature card, reveal it, put it into your hand, then shuffle."
   },
   {
+    "key": "wwk.jace_the_mind_sculptor",
+    "scryfall_id": "0e606072-a3aa-4300-ba90-ec92a721fa76",
+    "name": "Jace, the Mind Sculptor",
+    "mana_cost": "{2}{U}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Jace"],
+    "loyalty": 3,
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 2}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+            "effects": [
+              {
+                "effect": "SelectCards",
+                "from": {"select": "LibraryTopOf", "player": "Target", "count": 1},
+                "max": 1,
+                "effects": [
+                  {
+                    "effect": "Move",
+                    "library_end": "BottomRandom",
+                    "what": "Selected",
+                    "to": "Library"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": 0}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "DrawCards", "count": 3},
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Hand"},
+            "min": 1,
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "library_end": "Top", "what": "Selected", "to": "Library"}
+            ]
+          },
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Hand"},
+            "min": 1,
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "library_end": "Top", "what": "Selected", "to": "Library"}
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -1}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -12}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+            "effects": [
+              {
+                "effect": "Move",
+                "what": {"select": "ZoneOf", "player": "Target", "zone": "Library"},
+                "to": "Exile"
+              },
+              {
+                "effect": "ShuffleIntoLibrary",
+                "player": "Target",
+                "what": {"select": "ZoneOf", "player": "Target", "zone": "Hand"}
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "+2: Look at the top card of target player's library. You may put that card on the bottom of that player's library.\n0: Draw three cards, then put two cards from your hand on top of your library in any order.\n−1: Return target creature to its owner's hand.\n−12: Exile all cards from target player's library, then that player shuffles their hand into their library."
+  },
+  {
     "key": "wwk.kalastria_highborn",
     "scryfall_id": "f1efd1dd-903c-47a0-b746-5571a3ea1755",
     "notes": [

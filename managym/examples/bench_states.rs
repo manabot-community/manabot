@@ -3220,6 +3220,17 @@ fn run(
             ("image-chain" | "image-control", "copy" | "target", "step:choice") => {
                 Some(crucible::image_choice(&mut probe, recipe, checkpoint))
             }
+            ("recruit-targets", "second-target", "step:choice") => {
+                actions(&mut probe).iter().position(|a| {
+                    matches!(
+                        a,
+                        Action::ChooseTarget {
+                            target: Target::Permanent(_),
+                            ..
+                        }
+                    )
+                })
+            }
             ("mariner-targets", "second-target", "step:choice") => {
                 actions(&mut probe).iter().position(|a| {
                     matches!(

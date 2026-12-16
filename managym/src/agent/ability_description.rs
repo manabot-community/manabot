@@ -2249,6 +2249,7 @@ fn relation_description(relation: Option<crate::state::ability::TargetRelation>)
                 clause + 1
             )
         }
+        Some(TargetRelation::OtherThanTargeted) => " other than that permanent".into(),
         Some(TargetRelation::OtherThanHost) => {
             " other than the enchanted or equipped permanent".into()
         }
@@ -5384,6 +5385,12 @@ fn modification_sentence(
         ),
         Modification::AddChosenCreatureType => {
             format!("{subject} {becomes} the chosen creature type{until}")
+        }
+        Modification::SetBasicLandType(subtype) => {
+            format!("{subject} {becomes} {subtype}{until}")
+        }
+        Modification::SetChosenBasicLandType => {
+            format!("{subject} {becomes} the chosen basic land type{until}")
         }
         Modification::NoManaCost => format!("{subject} {has} no mana cost{until}"),
         Modification::AddColors(colors) => format!(
