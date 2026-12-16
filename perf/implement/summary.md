@@ -1,0 +1,19 @@
+# Impending layer cache
+
+Reference e1ce87a8ac, same arm64 Mac. The saved bench_steps and bench_search binaries matched the measure SHA-256 values. All timed programs run sequentially under /usr/bin/time -l, CARGO_BUILD_JOBS=2, RAYON_NUM_THREADS=1. Tracks use the workspace defaults, with the benchmark feature only for bench_states. Scripts in this directory run from the repo root with bash. The baseline bench_states binary came from the same checkout before editing.
+
+## Design and rejected cuts
+
+- A presence-only source read matches the typed >= 1 comparison via Condition::at_least_one_value. Read flags merge independently, including exact reads via granted statics. Every non-characteristic counter change advances its revision. A fork carries the last revision that could have crossed zero. TrackedState stayed at 3,960 bytes in release.
+- The new impending test failed on the original board pointer assertion. In the exact-count test the first Soldier fixture was the catalog's red 2/2. The white 1/1 now checks 3/3 to 1/1 when a grant with a five-counter threshold expires.
+- The first cut (separate.patch) removed all 16 rebuilds for 5 → 4 but increased 1 → 0 instructions by 2.26% (14,430,766,453 → 14,756,857,407), confirmed in reversed order. Packing the flags and inlining the merge each missed on 1 → 0 (+2.61%, +2.46%). Discarded both. These are local negative results.
+- Sampling that last-counter replay found EvaluatedBoard::take_slot comparing unchanged trigger programs on type changes, including CardPredicate equality. In the first cut 41 samples under one evaluate_board stack were in take_slot, 27 comparing EffectiveTrigger slices. Layer 6 clears the printed list or appends acquired triggers. Compare length and acquisition instead. The debug assertion still compares complete programs. A directed test covers losing one printed trigger and acquiring one with a source damage history dependency.
+- check.sh measures 4,096 forks per case at N=16, including the step and checks. The ordinary replay checks all 65,536 removals. boundary.sh sets each Overlord to one time counter before the decision and checks every resulting zero and creature type. The boundary fixture is synthetic. It includes setup in process instruction counts, while per-step time excludes setup. Compare each case to its own baseline.
+
+## Kept in 32269210c0
+
+75 focused engine tests, 8 dsk::overlord_of_the_balemurk tests and the bench_states staples_reach_their_choices test passed in debug. Rustfmt and git diff --check passed. The original test and benchmark commands are in tests.sh, check.sh, ordinary.sh and states.sh. Release binaries were built with workspace defaults before adding the final debug-only same-length trigger test. See results.txt for instructions, timings and allocation counts.
+
+At 4/8/16 Overlords, last-response rebuilds fell from 4/8/16 to 0/0/0. Fixed eight-simulation resolution search fell from 41/69/125 to 9/9/9. The N=16 step took 397.42 → 52.71 µs, vector 369.25 → 38.04 µs, resolution search 2,985.50 → 716.00 µs. Allocation traffic for the step fell from 1,830,643 to 142,947 bytes. Uninstrumented 16-source replay with fork/check took 352 → 45 µs (−84.06% instructions), synthetic last counter 202 → 199 µs (−5.30% instructions).
+
+All 465 state rows and 36 allocation rows preserved digests, outputs and work except fewer Impending board builds. The 12 Impending --recipes checkpoint rows matched byte for byte, SHA-256 2f5df5adcbac173c0310c2ffc5a72869f2e3a88ae0b409d9302644fe5bc3d1a8. Uninstrumented ordinary steps and search preserved digests, action counts, decisions, caps, simulations and score hashes with −0.197% and −0.023% retired instructions. Step throughput fell from 62,980 to 61,937/s. Search time rose from 28.854 to 32.988 s with 3,144 → 6,880 involuntary switches on the shared host. No ordinary wall-time improvement claimed.

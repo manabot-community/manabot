@@ -1,0 +1,37 @@
+bench_steps 25,849,153,580 -> 25,798,124,297 (-0.197%)
+same counts, decisions, scores and digests {'games': 512, 'capped': 0, 'steps': 119452, 'elapsed_s': 1.89667, 'steps_per_s': 62979.9, 'digest': 143573614047661880} {'games': 512, 'capped': 0, 'steps': 119452, 'elapsed_s': 1.928606, 'steps_per_s': 61937.0, 'digest': 143573614047661880}
+bench_search 311,678,444,337 -> 311,607,485,841 (-0.023%)
+same counts, decisions, scores and digests {'worst_overall_s': 0.738, 'total_overall_s': 28.854} {'worst_overall_s': 1.044, 'total_overall_s': 32.988}
+impending 23,546,368,531 -> 3,752,810,842 (-84.062%)
+boundary 14,402,608,229 -> 13,639,707,621 (-5.297%)
+states 465 {'digest': '47b33764d3fef46b4c0282963cab3b604c9d903d8826f2d00de5b462719121ad'}
+4 resolution step:resolve boards 1 0 us 13.38 10.29
+4 resolution search boards 41 9 us 473.5 307.08
+4 last-response step:choice boards 4 0 us 42.54 22.63
+4 last-response vector boards 4 0 us 38.96 17.33
+4 last-response search boards 45 13 us 538.5 346.04
+8 resolution step:resolve boards 1 0 us 23.17 12.37
+8 resolution search boards 69 9 us 1029.08 430.79
+8 last-response step:choice boards 8 0 us 100.33 28.37
+8 last-response vector boards 8 0 us 93.88 23.58
+8 last-response search boards 77 13 us 1079.29 514.92
+16 resolution step:resolve boards 1 0 us 38.46 19.67
+16 resolution search boards 125 9 us 2985.5 716.0
+16 last-response step:choice boards 16 0 us 397.42 52.71
+16 last-response vector boards 16 0 us 369.25 38.04
+16 last-response search boards 141 13 us 3404.21 842.17
+changed work {('impending-overlords', 'boards')}
+alloc 36 {'digest': 'e951fad713cd2fe17ef22eff31c2b32e660f59d127b299dacb8dabe7b4ca19cc'}
+4 resolution step:resolve boards 1 0 bytes 53103 26115
+4 resolution search boards 41 9 bytes 1696557 830653
+4 last-response step:choice boards 4 0 bytes 165847 57687
+4 last-response search boards 45 13 bytes 1851496 986216
+8 resolution step:resolve boards 1 0 bytes 99071 45943
+8 resolution search boards 69 9 bytes 4495433 1301945
+8 last-response step:choice boards 8 0 bytes 510899 85347
+8 last-response search boards 77 13 bytes 5015764 1611348
+16 resolution step:resolve boards 1 0 bytes 190943 85535
+16 resolution search boards 125 9 bytes 14554481 2314305
+16 last-response step:choice boards 16 0 bytes 1830643 142947
+16 last-response search boards 141 13 bytes 16415148 2913580
+changed work {('impending-overlords', 'boards')}

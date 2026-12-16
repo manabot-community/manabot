@@ -1,0 +1,336 @@
+diff --git a/managym/README.md b/managym/README.md
+index 581a396686..3105dc9049 100644
+--- a/managym/README.md
++++ b/managym/README.md
+@@ -1451,6 +1451,11 @@ type when it cannot change in the relevant direction. For example, animating
+ a land still lets a mass placement count printed creatures without rebuilding
+ the layer board for each one.
+ 
++Impending checks whether its source has at least one time counter. Removing
++one of five keeps the layer board and trigger index warm unless another
++effect needs the count. Removing the last counter or adding the first one
++refreshes the board so the creature type changes immediately.
++
+ The cached raw layer board tracks discovered reads of mana pools and tapped
+ state, including nested predicates and granted statics. Independent pool/tap
+ writes retain the board and fixed activations; dynamic activation outputs and
+diff --git a/managym/examples/bench_states/standard_staples.rs b/managym/examples/bench_states/standard_staples.rs
+index b7db428703..660a7fdc07 100644
+--- a/managym/examples/bench_states/standard_staples.rs
++++ b/managym/examples/bench_states/standard_staples.rs
+@@ -17,7 +17,7 @@ pub(super) const STATES: &[State] = &[
+     State::new("ral-double-storm", "Opt after N Raging Goblins with two Ral emblems"),
+     State::new("amalia-explore", "A creature enters under Case of the Uneaten Feast, Amalia and N Starscape Clerics. Explore reaches power 20"),
+     State::new("lively-dirge", "Lively Dirge returns up to two of N creatures with a total mana value of at most four"),
+-    State::new("impending-overlords", "N Overlords of the Balemurk cast for impending lose a time counter at end of turn. Spending the last response on Lightning Bolt lets trivial skipping run N resolutions, each rebuilding the N-permanent board"),
++    State::new("impending-overlords", "N Overlords of the Balemurk cast for impending each go from five time counters to four at end of turn. Spending the last response on Lightning Bolt lets trivial skipping run all N resolutions"),
+ ];
+ 
+ pub(super) fn seats(name: &str, n: usize, [a, b]: &mut [Seat; 2]) {
+diff --git a/managym/src/flow/game.rs b/managym/src/flow/game.rs
+index 39ac0274ab..6e75b6f80c 100644
+--- a/managym/src/flow/game.rs
++++ b/managym/src/flow/game.rs
+@@ -1109,6 +1109,9 @@ pub struct TrackedState {
+     state: GameState,
+     revisions: Revisions,
+     pub(super) stack_revision: u32,
++    /// Last counters revision that could have added the first or removed
++    /// the last counter of a kind, even if other writes followed it.
++    counter_presence_revision: u32,
+     /// Facts written at each of the last `HISTORY_LOG_LEN` history revisions;
+     /// revision `n` lives at slot `n % HISTORY_LOG_LEN`.
+     history_log: [HistoryWrite; HISTORY_LOG_LEN],
+@@ -1149,6 +1152,7 @@ impl TrackedState {
+             state: self.state.clone_with_events(keep_observation_events),
+             revisions: self.revisions,
+             stack_revision: self.stack_revision,
++            counter_presence_revision: self.counter_presence_revision,
+             history_log: self.history_log,
+             stable_sba: self.stable_sba.clone(),
+             transients_checked: self.transients_checked,
+@@ -1175,6 +1179,7 @@ impl TrackedState {
+             state,
+             revisions: Revisions::default(),
+             stack_revision: 0,
++            counter_presence_revision: 0,
+             history_log: [HistoryWrite::ALL; HISTORY_LOG_LEN],
+             stable_sba: None,
+             transients_checked: false,
+@@ -1222,6 +1227,17 @@ impl TrackedState {
+         self.revisions
+     }
+ 
++    fn note_counter_change(&mut self, presence_changed: bool) {
++        self.revisions.counters += 1;
++        if presence_changed {
++            self.counter_presence_revision = self.revisions.counters;
++        }
++    }
++
++    pub(super) fn counter_presence_changed_since(&self, since: u32) -> bool {
++        self.counter_presence_revision > since || self.revisions.counters < since
++    }
++
+     /// Debug count of mutable accesses: equal counts mean no write came
+     /// between two reads.
+     #[cfg(debug_assertions)]
+@@ -1781,9 +1797,9 @@ impl TrackedState {
+         let removes_stun = permanent.tapped && permanent.counter_count(CounterKind::Stun) > 0;
+         let untapped = permanent.untap();
+         if removes_stun {
+-            self.invalidate_payment_reads(|reads| reads.counters);
++            self.invalidate_payment_reads(|reads| reads.counter_count || reads.counter_presence);
+             self.stable_sba = None;
+-            self.revisions.counters += 1;
++            self.note_counter_change(true);
+         }
+         untapped
+     }
+@@ -2060,7 +2076,7 @@ impl TrackedState {
+         self.note_write();
+         let changed = self.state.players[player.0].counters.change(kind, delta);
+         if changed {
+-            self.revisions.counters += 1;
++            self.note_counter_change(true);
+         }
+         changed
+     }
+@@ -2265,6 +2281,7 @@ impl TrackedState {
+         let is_keyword = kind.keyword().is_some();
+         let timestamp = (delta > 0 && is_keyword).then(|| self.state.id_gen.next_timestamp());
+         let permanent = self.permanent_untracked(permanent_id)?;
++        let first = delta > 0 && permanent.counter_count(kind) == 0;
+         if !permanent.change_counters(kind, delta) {
+             return None;
+         }
+@@ -2289,7 +2306,7 @@ impl TrackedState {
+         if is_keyword || kind.modifies_pt() {
+             self.revisions.characteristics += 1;
+         } else {
+-            self.revisions.counters += 1;
++            self.note_counter_change(first || total == 0);
+         }
+         Some(total)
+     }
+@@ -2457,7 +2474,7 @@ impl TrackedState {
+         self.revisions.triggers += 1;
+         self.revisions.life += 1;
+         self.revisions.speed_and_step += 1;
+-        self.revisions.counters += 1;
++        self.note_counter_change(true);
+         self.log_history(HistoryWrite::ALL);
+         self.revisions.hand += 1;
+         self.revisions.graveyard_and_exile += 1;
+diff --git a/managym/src/flow/layers.rs b/managym/src/flow/layers.rs
+index b05809ed50..3e43962422 100644
+--- a/managym/src/flow/layers.rs
++++ b/managym/src/flow/layers.rs
+@@ -361,7 +361,9 @@ pub(super) struct StateReads {
+     pub life: bool,
+     pub combat: bool,
+     pub speed: bool,
+-    pub counters: bool,
++    pub counter_count: bool,
++    /// Whether a particular kind has at least one counter on a permanent.
++    pub counter_presence: bool,
+     /// The current phase and step, which move without any other write.
+     pub step: bool,
+     pub stack: bool,
+@@ -371,6 +373,7 @@ pub(super) struct StateReads {
+ }
+ 
+ impl StateReads {
++    #[inline]
+     pub(super) fn merge(&mut self, other: Self) {
+         self.mana |= other.mana;
+         self.hand |= other.hand;
+@@ -380,7 +383,8 @@ impl StateReads {
+         self.speed |= other.speed;
+         self.step |= other.step;
+         self.stack |= other.stack;
+-        self.counters |= other.counters;
++        self.counter_count |= other.counter_count;
++        self.counter_presence |= other.counter_presence;
+         self.history.include(other.history);
+         self.graveyard.merge(other.graveyard);
+     }
+@@ -392,7 +396,8 @@ impl StateReads {
+             || self.life
+             || self.combat
+             || self.speed
+-            || self.counters
++            || self.counter_count
++            || self.counter_presence
+             || self.step
+             || self.stack
+             || !self.history.is_empty()
+@@ -408,7 +413,8 @@ impl StateReads {
+             || (self.speed && other.speed)
+             || (self.step && other.step)
+             || (self.stack && other.stack)
+-            || (self.counters && other.counters)
++            || (self.counter_count && other.counter_count)
++            || (self.counter_presence && other.counter_presence)
+             || self.history.reads(other.history)
+             || (self.graveyard.any && other.graveyard.any)
+     }
+@@ -1065,7 +1071,7 @@ impl ReadSet {
+         self.state.tapped |= p.tapped;
+         self.state.combat |=
+             p.in_combat || p.attacking || p.attacking_alone || p.blocking || p.blocked;
+-        self.state.counters |=
++        self.state.counter_count |=
+             !p.counters.is_unconstrained() || p.with_counter.is_some() || p.modified;
+         for (read, fact) in [
+             (p.entered_this_turn, HistoryReads::ENTRY),
+@@ -1269,7 +1275,7 @@ impl ReadSet {
+                 PlayerQuantity::LifeTotal => self.state.life = true,
+                 PlayerQuantity::CardsInGraveyard => self.state.graveyard.any = true,
+                 PlayerQuantity::TotalCounters | PlayerQuantity::Counters(_) => {
+-                    self.state.counters = true
++                    self.state.counter_count = true
+                 }
+                 PlayerQuantity::Speed => self.state.speed = true,
+                 PlayerQuantity::PartySize => {
+@@ -1304,7 +1310,7 @@ impl ReadSet {
+             | ObjectProperty::ManaSymbols(_)
+             | ObjectProperty::ColorsSpent => 0,
+         };
+-        self.state.counters |= matches!(
++        self.state.counter_count |= matches!(
+             property,
+             ObjectProperty::Counters(_)
+                 | ObjectProperty::TotalCounters
+@@ -1336,6 +1342,17 @@ impl ReadSet {
+     pub(super) fn condition(&mut self, condition: &Condition) {
+         match condition {
+             Condition::Compare { left, right, .. } => {
++                if matches!(
++                    condition.at_least_one_value(),
++                    Some(EffectValue::Property {
++                        of,
++                        property: ObjectProperty::Counters(_),
++                        aggregate: Aggregate::Sum,
++                    }) if matches!(**of, ObjectSelector::This)
++                ) {
++                    self.state.counter_presence = true;
++                    return;
++                }
+                 if condition.is_default_attacked_this_turn() || condition.is_land_entered_this_turn() {
+                     self.condition_history(condition);
+                     return;
+@@ -1398,7 +1415,7 @@ impl ReadSet {
+             | Condition::SourceDealtDamage
+             | Condition::SourceDamagedCreatureThisTurn => self.condition_history(condition),
+             Condition::PutCounterOnSourceThisTurn { .. } => {
+-                self.state.counters = true;
++                self.state.counter_count = true;
+                 self.condition_history(condition);
+             }
+             Condition::UnspentManaAtLeast { .. } => self.state.mana = true,
+@@ -1672,7 +1689,8 @@ impl SourcePlan {
+                 life: true,
+                 combat: true,
+                 speed: true,
+-                counters: true,
++                counter_count: true,
++                counter_presence: true,
+                 step: true,
+                 stack: true,
+                 history: HistoryReads::ALL,
+diff --git a/managym/src/flow/statics.rs b/managym/src/flow/statics.rs
+index ae6b0144c9..895cf279c3 100644
+--- a/managym/src/flow/statics.rs
++++ b/managym/src/flow/statics.rs
+@@ -915,7 +915,8 @@ impl DerivedCache {
+             life: self.revisions.life != revisions.life,
+             combat: self.revisions.tapped_and_combat != revisions.tapped_and_combat,
+             speed: self.revisions.speed_and_step != revisions.speed_and_step,
+-            counters: self.revisions.counters != revisions.counters,
++            counter_count: self.revisions.counters != revisions.counters,
++            counter_presence: state.counter_presence_changed_since(self.revisions.counters),
+             step: self.revisions.speed_and_step != revisions.speed_and_step,
+             stack: stack_changed,
+             history,
+@@ -5596,7 +5597,7 @@ mod cache_tests {
+             .keywords
+             .has(Keyword::Trample));
+ 
+-        // Counter-reading statics set reads.counters and evict on non-P/T counter writes.
++        // The first quest counter turns on a granted static.
+         let mut quest_branch = game.clone();
+         grant_pt_static(
+             &mut quest_branch,
+@@ -5639,6 +5640,71 @@ mod cache_tests {
+         assert_eq!(loyalty_branch.characteristics(attacker).pt(), (3, 3));
+     }
+ 
++    #[test]
++    fn impending_reuses_layers_until_counter_presence_changes() {
++        use crate::state::{permanent::SpellEntry, permission::PlayKeyword};
++
++        let name = "Overlord of the Balemurk";
++        let mut game = Game::new(
++            vec![
++                PlayerConfig::new("a", [(name.into(), 40)].into()),
++                PlayerConfig::new("b", [("Mountain".into(), 40)].into()),
++            ],
++            430,
++            true,
++        );
++        game.play().unwrap();
++        let id = game
++            .scenario_force_battlefield(PlayerId(0), name, true)
++            .unwrap();
++        let spell = SpellEntry {
++            announced_costs: Default::default(),
++            x: 0,
++            payment: Some(Default::default()),
++            cast_from: Some(ZoneType::Hand),
++            cast_keyword: Some(PlayKeyword::Impending),
++        };
++        game.state.permanents[id].as_mut().unwrap().spell_entry = Some(Arc::new(spell));
++        let time = CounterKind::Time;
++        assert_eq!(game.state.change_counters(id, time, 5), Some(5));
++        assert!(!game.characteristics(id).is_creature());
++        let warm = expect_warm_board(&game);
++
++        let mut fork = game.fork_unobserved();
++        assert_eq!(fork.state.change_counters(id, time, -1), Some(4));
++        warm(&fork);
++        assert_eq!(fork.state.change_counters(id, time, -3), Some(1));
++        warm(&fork);
++        assert_eq!(fork.state.change_counters(id, time, -1), Some(0));
++        assert!(fork.characteristics(id).is_creature());
++
++        // A later count change must not hide the first addition from a fork.
++        assert_eq!(fork.state.change_counters(id, time, 1), Some(1));
++        let mut pending = fork.fork_unobserved();
++        assert_eq!(pending.state.change_counters(id, time, 1), Some(2));
++        assert!(!pending.characteristics(id).is_creature());
++        assert!(!fork.characteristics(id).is_creature());
++        warm(&game);
++
++        // A granted threshold on the same counter also needs the exact count.
++        let soldier = game
++            .create_token("token.soldier_1_1_w", PlayerId(0))
++            .unwrap();
++        grant_pt_static(
++            &mut game,
++            id,
++            StaticScope::you_control(CardPredicate::creature()),
++            Some(Condition::at_least(
++                ObjectSelector::This.property(ObjectProperty::Counters(time), Aggregate::Sum),
++                5,
++            )),
++            2,
++        );
++        assert_eq!(game.characteristics(soldier).pt(), (3, 3));
++        assert_eq!(game.state.change_counters(id, time, -1), Some(4));
++        assert_eq!(game.characteristics(soldier).pt(), (1, 1));
++    }
++
+     #[test]
+     fn static_matching_scope_preserves_ownership_and_another_when_grants_batch() {
+         let you = PlayerId(0);
