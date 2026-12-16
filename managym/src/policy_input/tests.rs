@@ -7581,3 +7581,83 @@ fn glimpse_of_nature_keeps_its_source_through_ordering_and_stacking() {
         );
     }
 }
+
+/// Mid-payment for Chromatic Sphere, with Krark-Clan Ironworks still offered
+/// after `{1}` is covered (CR 601.2g-h), every consumer of the decision agrees:
+/// both viewers' policy input in both layouts, the semantic frame, and forks.
+#[test]
+fn krark_clan_ironworks_payment_window_reads_the_same_everywhere() {
+    use crate::search_state::witness;
+    let me = PlayerId(0);
+    let names = [
+        "Mox Opal",
+        "Krark-Clan Ironworks",
+        "Myr Retriever",
+        "Scrap Trawler",
+        "Chromatic Sphere",
+    ];
+    for payment in [ManaPayment::Manual, ManaPayment::Auto] {
+        let mut game = priority_fixture(&names);
+        game.mana_payment[me.0] = payment;
+        let board: Vec<_> = names[..4]
+            .iter()
+            .map(|name| game.scenario_force_battlefield(me, name, true).unwrap())
+            .collect();
+        let opal = board[0];
+        hand_card(&mut game, me, "Chromatic Sphere");
+        game.refresh_priority_actions(me);
+        step_offer(&mut game, |a| matches!(a, Action::CastSpell { .. }));
+        if payment == ManaPayment::Manual {
+            step_offer(
+                &mut game,
+                |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == opal),
+            );
+            // Opal taps for one mana of any color: the color is the player's pick.
+            check_views(&game, |_| {});
+            step_offer(&mut game, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+        }
+        let has_kci = game
+            .action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::ActivateAbility { .. }));
+        // Automatic payment pays {1} itself; only manual keeps the window open.
+        assert_eq!(
+            has_kci,
+            payment == ManaPayment::Manual,
+            "{payment:?}: {:?}",
+            game.action_space().unwrap().actions
+        );
+        check_views(&game, |_| {});
+        // Forks offer the same decisions and stay in lockstep with the original.
+        let mut observed = game.fork_observed();
+        let mut unobserved = game.fork_unobserved();
+        for fork in [&observed, &unobserved] {
+            assert_eq!(
+                fork.action_space().unwrap().actions,
+                game.action_space().unwrap().actions,
+                "{payment:?}"
+            );
+        }
+        let pay = |a: &Action| matches!(a, Action::PayCost { .. } | Action::PassPriority { .. });
+        let slot = step_offer(&mut game, pay);
+        observed.step(slot).unwrap();
+        unobserved.step(slot).unwrap();
+        // Same step, same outcome: pool, stack, and the next legal surface.
+        for fork in [&observed, &unobserved] {
+            assert_eq!(
+                fork.state.players[0].mana_pool.total(),
+                game.state.players[0].mana_pool.total(),
+                "{payment:?}"
+            );
+            assert_eq!(fork.state.stack_objects.len(), 1, "{payment:?}");
+            assert_eq!(
+                witness(fork).legal_surface.hash,
+                witness(&game).legal_surface.hash,
+                "{payment:?}"
+            );
+        }
+        assert_eq!(game.state.stack_objects.len(), 1);
+    }
+}
