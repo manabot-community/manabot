@@ -2,6 +2,12 @@
   import type { PlayerState } from '$lib/types';
 
   const DUNGEONS = ['Lost Mine of Phandelver', 'Dungeon of the Mad Mage', 'Tomb of Annihilation'];
+  // Rooms topmost first (CR 309.2b), mirroring managym/state/src/dungeon.rs.
+  const DUNGEON_ROOMS = [
+    ['Cave Entrance', 'Goblin Lair', 'Mine Tunnels', 'Storeroom', 'Dark Pool', 'Fungi Cavern', 'Temple of Dumathoin'],
+    ['Yawning Portal', 'Dungeon Level', 'Goblin Bazaar', 'Twisted Caverns', 'Lost Level', 'Runestone Caverns', "Muiral's Graveyard", 'Deep Mines', "Mad Wizard's Lair"],
+    ['Trapped Entry', 'Veils of Fear', 'Oubliette', 'Sandfall Cell', 'Cradle of the Death God'],
+  ];
 
   const PLAYER_EFFECT_STATUSES: Record<string, string> = {
     CantActivatePowerUp: "Can't power up",
@@ -169,7 +175,7 @@
       {#if damage}{#key damage}<span class="dealt" data-testid="player-damage">−{damage}<span class="sr-only"> since your last move</span></span>{/key}{:else if stopLifeDelta !== 0}{#key stopLifeDelta}<span class="dealt" class:gain={stopLifeDelta > 0} data-testid="stop-delta" data-delta-kind={stopLifeDelta > 0 ? 'gain' : 'damage'}>{stopLifeDelta > 0 ? `+${stopLifeDelta}` : `−${Math.abs(stopLifeDelta)}`}</span>{/key}{/if}</span>
     {#if player.hexproof}<span class="type-caption">Hexproof</span>{/if}
     {#if player.speed}<span class="type-caption" data-testid="player-speed">Speed {player.speed}</span>{/if}
-    {#if player.venture_marker}<span class="type-caption" data-testid="player-venture">{DUNGEONS[player.venture_marker[0]]}, room {player.venture_marker[1] + 1}</span>{/if}
+    {#if player.venture_marker}<span class="type-caption" data-testid="player-venture">{DUNGEONS[player.venture_marker[0]]}, {DUNGEON_ROOMS[player.venture_marker[0]][player.venture_marker[1]]}</span>{/if}
     {#if player.completed_dungeons}<span class="type-caption" data-testid="player-completed-dungeons">Completed {DUNGEONS.filter((_, bit) => (player.completed_dungeons ?? 0) >> bit & 1).join(', ')}</span>{/if}
     {#if counters}<span class="type-caption">{counters}</span>{/if}
     {#each statuses as status (status)}<span class="type-caption effect-status">{status}</span>{/each}

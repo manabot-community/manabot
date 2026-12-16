@@ -2265,7 +2265,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "spent_graveyard_types": "graveyard play this turn",
         "combat_damage_sources": "Dealt combat damage this turn by",
         "hand_only_until": "Can cast spells only from hand",
-        "venture_marker": "Venture marker is in room",
+        "venture_marker": "Venture marker is in",
         "completed_dungeons": "Has completed",
         "effects": "Effect:",
     },
@@ -2546,7 +2546,7 @@ def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:
     )
     assert "Keeps unspent red mana until end of turn." in text
     assert "Has no maximum hand size for the rest of the game." in text
-    assert "Venture marker is in room 1 of Tomb of Annihilation." in text
+    assert "Venture marker is in Veils of Fear of Tomb of Annihilation." in text
     assert "Has completed Lost Mine of Phandelver, Tomb of Annihilation." in text
     assert "Will take 1 extra turn(s) after this one." in text
     assert "Has begun 2 extra turn(s) this game." in text

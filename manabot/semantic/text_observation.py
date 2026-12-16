@@ -51,11 +51,41 @@ _SOURCE_CARD_TYPES = frozenset(
         "sorcery",
     )
 )
-# Ordinals of managym `DungeonId` (CR 309.2a).
+# Ordinals of managym `DungeonId` (CR 309.2a) and their rooms, topmost first
+# (CR 309.2b), mirroring `managym/state/src/dungeon.rs`.
 _DUNGEON_NAMES = (
     "Lost Mine of Phandelver",
     "Dungeon of the Mad Mage",
     "Tomb of Annihilation",
+)
+_DUNGEON_ROOMS = (
+    (
+        "Cave Entrance",
+        "Goblin Lair",
+        "Mine Tunnels",
+        "Storeroom",
+        "Dark Pool",
+        "Fungi Cavern",
+        "Temple of Dumathoin",
+    ),
+    (
+        "Yawning Portal",
+        "Dungeon Level",
+        "Goblin Bazaar",
+        "Twisted Caverns",
+        "Lost Level",
+        "Runestone Caverns",
+        "Muiral's Graveyard",
+        "Deep Mines",
+        "Mad Wizard's Lair",
+    ),
+    (
+        "Trapped Entry",
+        "Veils of Fear",
+        "Oubliette",
+        "Sandfall Cell",
+        "Cradle of the Death God",
+    ),
 )
 _PHASES = ("beginning", "first main", "combat", "second main", "ending")
 _STEPS = (
@@ -1286,7 +1316,7 @@ class _Renderer:
             if player.venture_marker is not None:
                 dungeon, room = player.venture_marker
                 lines.append(
-                    f"Venture marker is in room {room} of "
+                    f"Venture marker is in {_DUNGEON_ROOMS[dungeon][room]} of "
                     f"{_DUNGEON_NAMES[dungeon]}."
                 )
             if player.completed_dungeons:
