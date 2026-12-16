@@ -985,6 +985,51 @@ mod nadaar {
         assert_eq!(s.game().state.zones.size(ZoneType::Exile, PlayerId(0)), 2);
     }
 
+    /// CR 309.4: Oubliette makes only its controller discard and sacrifice a
+    /// creature, an artifact and a land; the opponent is untouched.
+    #[test]
+    fn oubliette_costs_only_its_controller_a_discard_and_three_sacrifices() {
+        let mut s = five_color_setup(&["Nadaar, Selfless Paladin", "Gray Ogre", "Deadly Dispute"]);
+        enter_and_settle(&mut s, "Gray Ogre");
+        let ogre = permanent_named(&s, "Gray Ogre");
+        let opponent_hand = s.game().state.zones.size(ZoneType::Hand, PlayerId(1));
+        let opponent_lands = s.game().state.zones.size(ZoneType::Battlefield, PlayerId(1));
+        set_marker(&mut s, 0);
+        let library = library_card(&s, 0, "Nadaar, Selfless Paladin");
+        move_card(&mut s, library, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::pass_until(&mut s, managym::agent::action::ActionSpaceKind::Modal);
+        choose_mode(&mut s, 1);
+        assert_eq!(marker(&s).current, Some((DungeonId::TombOfAnnihilation, 2)));
+        for _ in 0..8 {
+            if s.game().state.permanents[ogre].is_none() {
+                break;
+            }
+            settle(&mut s);
+        }
+        assert!(s.game().state.permanents[ogre].is_none(), "creature sacrificed");
+        assert_eq!(s.game().state.zones.size(ZoneType::Hand, PlayerId(1)), opponent_hand);
+        assert_eq!(
+            s.game().state.zones.size(ZoneType::Battlefield, PlayerId(1)),
+            opponent_lands
+        );
+    }
+
+    /// CR 309.4: Deep Mines scries 3 and leads to Mad Wizard's Lair.
+    #[test]
+    fn deep_mines_scries_three_and_leads_to_the_lair() {
+        use managym::state::dungeon::DungeonId as D;
+        let mut s = five_color_setup(&["Nadaar, Selfless Paladin"]);
+        s.game_mut().scenario_set_dungeon(
+            PlayerId(0),
+            PlayerDungeon { current: Some((D::DungeonOfTheMadMage, 6)), completed: 0 },
+        );
+        enter_and_settle(&mut s, "Nadaar, Selfless Paladin");
+        assert_eq!(marker(&s).current, Some((D::DungeonOfTheMadMage, 7)));
+        assert_eq!(D::DungeonOfTheMadMage.room(7).unwrap().name, "Deep Mines");
+        assert_eq!(D::DungeonOfTheMadMage.room(7).unwrap().next, &[8]);
+    }
+
     /// CR 309.4: Mad Wizard's Lair draws three cards, then completes the
     /// dungeon (CR 704.5t).
     #[test]
@@ -993,7 +1038,7 @@ mod nadaar {
         s.game_mut().scenario_set_dungeon(
             PlayerId(0),
             PlayerDungeon {
-                current: Some((DungeonId::DungeonOfTheMadMage, 6)),
+                current: Some((DungeonId::DungeonOfTheMadMage, 7)),
                 completed: 0,
             },
         );

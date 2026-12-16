@@ -115,11 +115,13 @@ pub(crate) fn room_program(dungeon: DungeonId, room: u8) -> Vec<Effect> {
             }],
             otherwise: vec![lose_life(2)],
         }])],
-        // "Each player discards a card and sacrifices an artifact, creature, or land."
-        (TombOfAnnihilation, 2) => vec![each_player(vec![
+        // "Discard a card and sacrifice a creature, an artifact, and a land."
+        (TombOfAnnihilation, 2) => vec![
             Effect::discard(),
-            Effect::sacrifice(artifact_creature_or_land()),
-        ])],
+            Effect::sacrifice(CardPredicate::card_type(CardType::Creature)),
+            Effect::sacrifice(CardPredicate::card_type(CardType::Artifact)),
+            Effect::sacrifice(CardPredicate::card_type(CardType::Land)),
+        ],
         // "Each player loses 2 life unless they sacrifice an artifact, creature, or land."
         (TombOfAnnihilation, 3) => vec![each_player(vec![
             Effect::may_sacrifice(artifact_creature_or_land(), false),
@@ -129,10 +131,11 @@ pub(crate) fn room_program(dungeon: DungeonId, room: u8) -> Vec<Effect> {
                 otherwise: Vec::new(),
             },
         ])],
-        // CR 309.4: "Exile the top two cards of your library. You may play them this turn."
-        (DungeonOfTheMadMage, 5) => Effect::exile_top_to_play(2, PlayDuration::ThisTurn),
+        // CR 309.4: "Exile the top two cards of your library. You may play them."
+        (DungeonOfTheMadMage, 5) => Effect::exile_top_to_play(2, PlayDuration::WhileInZone),
+        (DungeonOfTheMadMage, 7) => vec![Effect::scry(3)],
         // "Draw three cards and reveal them. You may cast one of them without paying its mana cost."
-        (DungeonOfTheMadMage, 7) => vec![
+        (DungeonOfTheMadMage, 8) => vec![
             Effect::draw_cards(EffectValue::Fixed(3)),
             Effect::Reveal {
                 what: ObjectSelector::CardsThisWay,
@@ -151,6 +154,11 @@ impl Game {
     /// is in. A lone option needs no choice.
     pub(crate) fn venture(&mut self, frame: &EffectFrame) -> Option<Decision> {
         let player = frame.controller;
+        // CR 701.49c: venturing from the bottommost room completes the dungeon
+        // first, though that room's ability may still be on the stack.
+        if self.state.players[player.0].dungeon.on_bottommost_room() {
+            self.state.dungeon_mut(player).complete();
+        }
         let marker = self.state.players[player.0].dungeon.current;
         let options: Vec<Effect> = match marker {
             Some((dungeon, room)) if !self.state.players[player.0].dungeon.on_bottommost_room() => dungeon
@@ -199,11 +207,12 @@ impl Game {
                 .state
                 .pending_triggers
                 .iter()
+                .filter(|trigger| trigger.controller == PlayerId(seat))
                 .filter_map(|trigger| trigger.inline.as_deref())
                 .any(|inline| matches!(inline.event, TriggerCarrier::DungeonRoom));
             let stacked = self.state.stack_objects.iter().any(|object| {
                 matches!(object, StackObject::TriggeredAbility(trigger)
-                    if trigger.inline.as_deref().is_some_and(|inline| matches!(inline.event, TriggerCarrier::DungeonRoom)))
+                    if trigger.controller == PlayerId(seat) && trigger.inline.as_deref().is_some_and(|inline| matches!(inline.event, TriggerCarrier::DungeonRoom)))
             });
             if pending || stacked {
                 continue;
@@ -262,6 +271,31 @@ mod tests {
             Some((DungeonId::DungeonOfTheMadMage, 1))
         );
         assert_eq!(game.state.pending_triggers.len(), 1);
+    }
+
+    /// CR 701.49c: venturing while on the bottommost room completes that
+    /// dungeon before entering the next one, even with its ability pending.
+    #[test]
+    fn venturing_from_the_bottommost_room_completes_it_first() {
+        let mut game = game();
+        let me = PlayerId(0);
+        game.enter_room(me, DungeonId::LostMineOfPhandelver, 6);
+        assert!(game.venture(&EffectFrame::new(me, Vec::new())).is_some());
+        let dungeon = game.state.players[0].dungeon;
+        assert_eq!(dungeon.current, None);
+        assert!(dungeon.has_completed(DungeonId::LostMineOfPhandelver));
+        assert_eq!(game.state.pending_triggers.len(), 1);
+    }
+
+    /// CR 704.5t: an opponent's room ability never delays your completion.
+    #[test]
+    fn an_opponents_room_ability_does_not_block_completion() {
+        let mut game = game();
+        game.enter_room(PlayerId(1), DungeonId::LostMineOfPhandelver, 0);
+        game.state.dungeon_mut(PlayerId(0)).current = Some((DungeonId::TombOfAnnihilation, 4));
+        assert!(game.complete_dungeons());
+        assert!(game.state.players[0].dungeon.has_completed(DungeonId::TombOfAnnihilation));
+        assert!(game.state.players[1].dungeon.current.is_some());
     }
 
     /// CR 704.5t: the dungeon is completed only after the bottommost room's

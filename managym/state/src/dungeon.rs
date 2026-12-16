@@ -81,7 +81,7 @@ static LOST_MINE: [Room; 7] = [
     room("Temple of Dumathoin", &[]),
 ];
 
-static MAD_MAGE: [Room; 8] = [
+static MAD_MAGE: [Room; 9] = [
     room("Yawning Portal", &[1]),
     room("Dungeon Level", &[2, 3]),
     room("Goblin Bazaar", &[4]),
@@ -89,6 +89,7 @@ static MAD_MAGE: [Room; 8] = [
     room("Lost Level", &[5, 6]),
     room("Runestone Caverns", &[7]),
     room("Muiral's Graveyard", &[7]),
+    room("Deep Mines", &[8]),
     room("Mad Wizard's Lair", &[]),
 ];
 
