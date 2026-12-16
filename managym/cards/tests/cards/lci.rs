@@ -821,3 +821,49 @@ fn sentinel_of_the_nameless_city_creates_a_map_on_entering() {
     enter_and_settle(&mut s, "Sentinel of the Nameless City");
     assert_eq!(s.battlefield_permanents_named(0, "Map Token").len(), 1);
 }
+
+/// Greedy Freebooter's death trigger scries 1 (keep or bottom) and makes one
+/// untapped Treasure.
+#[test]
+fn greedy_freebooter_scries_one_and_makes_a_treasure_when_it_dies() {
+    use crate::support::{
+        game::pin_top,
+        inspect::library_top,
+        play::{bolt, choose},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+
+    for bottom in [false, true] {
+        let mut s = five_color_setup(&[
+            "Greedy Freebooter",
+            "Lightning Bolt",
+            "Gray Ogre",
+            "Hill Giant",
+        ]);
+        let freebooter = s.force_permanent_on_battlefield(0, "Greedy Freebooter");
+        let cards = pin_top(&mut s, &["Gray Ogre", "Hill Giant"]);
+        bolt(&mut s, freebooter);
+        let mut scries = 0;
+        for _ in 0..30 {
+            match s.action_space().kind {
+                ActionSpaceKind::Scry => {
+                    scries += 1;
+                    choose(
+                        &mut s,
+                        |a| matches!(a, Action::ScryCard { to_bottom, .. } if *to_bottom == bottom),
+                    );
+                }
+                _ if s.game().state.stack_objects.is_empty() => break,
+                _ => s.pass_priority(),
+            }
+        }
+        assert_eq!(scries, 1);
+        assert_eq!(library_top(&s, 0), cards[if bottom { 1 } else { 0 }]);
+        let treasures = s.battlefield_permanents_named(0, "Treasure Token");
+        assert_eq!(treasures.len(), 1);
+        assert!(!tapped(&s, treasures[0]));
+        assert!(s
+            .battlefield_permanents_named(0, "Greedy Freebooter")
+            .is_empty());
+    }
+}

@@ -882,6 +882,41 @@
     "text_box": "Look at twice X cards from the top of your library. Put X cards from among them into your hand and the rest into your graveyard. You lose X life."
   },
   {
+    "key": "blb.starscape_cleric",
+    "scryfall_id": "53a938a7-0154-4350-87cb-00da24ec3824",
+    "name": "Starscape Cleric",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Bat", "Cleric"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["flying"],
+    "additional_costs": [{"Offspring": {"Mana": "{2}{B}"}}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": "OffspringPaid",
+          "program": [
+            {
+              "effect": "CreateTokenCopy",
+              "of": "This",
+              "exceptions": [{"SetBasePt": {"power": 1, "toughness": 1}}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "GainsLife", "who": "You"},
+          "program": [{"effect": "LoseLife", "player": "EachOpponent", "amount": 1}]
+        }
+      }
+    ],
+    "statics": [{"static": "Restriction", "scope": "This", "kind": "CantBlock"}],
+    "text_box": "Offspring {2}{B} (You may pay an additional {2}{B} as you cast this spell. If you do, when this creature enters, create a 1/1 token copy of it.)\nFlying\nThis creature can't block.\nWhenever you gain life, each opponent loses 1 life."
+  },
+  {
     "key": "blb.stormchasers_talent",
     "scryfall_id": "a36e682d-b43d-4e08-bf5b-70d7e924dbe5",
     "name": "Stormchaser's Talent",

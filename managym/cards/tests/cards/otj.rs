@@ -1443,3 +1443,27 @@ fn goldvein_hydra_counts_its_buffed_last_known_power() {
     move_and_settle(&mut s, card, ZoneType::Graveyard);
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 4);
 }
+
+/// Shoot the Sheriff destroys any creature that is not an Assassin, Mercenary,
+/// Pirate, Rogue or Warlock; a creature with one such type (even beside other
+/// types) is no legal target.
+#[test]
+fn shoot_the_sheriff_spares_outlaws_and_destroys_everyone_else() {
+    use crate::support::cards::check_targeted_removal;
+    use managym::state::zone::ZoneType;
+
+    for outlaw in [
+        "Vein Ripper",
+        "Endrider Spikespitter",
+        "Treasure Dredger",
+        "Goblin Boarders",
+        "Infestation Sage",
+    ] {
+        check_targeted_removal(
+            "Shoot the Sheriff",
+            "Gray Ogre",
+            outlaw,
+            ZoneType::Graveyard,
+        );
+    }
+}

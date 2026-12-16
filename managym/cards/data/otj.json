@@ -419,6 +419,31 @@
     "text_box": "Whenever you cast a modal spell, choose up to X, where X is the number of times you chose a mode for that spell —\n• Exile the top card of your library. Until the end of your next turn, you may play it.\n• Put a +1/+1 counter on Riku. It gains trample until end of turn.\n• Create a 1/1 blue Bird creature token with flying."
   },
   {
+    "key": "otj.shoot_the_sheriff",
+    "scryfall_id": "180d6528-c524-4bb8-8a72-b3775cd2c177",
+    "name": "Shoot the Sheriff",
+    "mana_cost": "{1}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "none_of": [
+            {"subtype": "Assassin"},
+            {"subtype": "Mercenary"},
+            {"subtype": "Pirate"},
+            {"subtype": "Rogue"},
+            {"subtype": "Warlock"}
+          ],
+          "card_type": "Creature"
+        }
+      }
+    ],
+    "text_box": "Destroy target non-outlaw creature. (Assassins, Mercenaries, Pirates, Rogues, and Warlocks are outlaws. Everyone else is fair game.)"
+  },
+  {
     "key": "otj.slickshot_show_off",
     "scryfall_id": "7054012b-4f9d-44a0-aaf9-7fd3bddc7b2d",
     "name": "Slickshot Show-Off",

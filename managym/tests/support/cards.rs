@@ -7,6 +7,12 @@ use managym_engine as managym;
 /// A slow land checks only lands already on the battlefield, even when
 /// Genesis Wave puts several slow lands onto the battlefield together.
 pub fn slow_lands_ignore_simultaneous_entrants(lands: [&str; 2]) {
+    lands_ignore_simultaneous_entrants(lands, |existing| existing == 1);
+}
+
+/// Like [`slow_lands_ignore_simultaneous_entrants`], with `enters_tapped`
+/// deciding from the lands already present (1 or 2) whether both enter tapped.
+pub fn lands_ignore_simultaneous_entrants(lands: [&str; 2], enters_tapped: impl Fn(usize) -> bool) {
     use crate::{
         game::{five_color_unfunded_setup, force_lands},
         inspect::{permanent_of, tapped},
@@ -18,7 +24,7 @@ pub fn slow_lands_ignore_simultaneous_entrants(lands: [&str; 2]) {
         s.set_player_mana_pool(0, "2GGG");
         for card in resolve_genesis_wave_into(&mut s, &lands, 2) {
             let id = permanent_of(&s, card).expect("selected land entered");
-            assert_eq!(tapped(&s, id), existing == 1);
+            assert_eq!(tapped(&s, id), enters_tapped(existing));
         }
     }
 }

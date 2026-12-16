@@ -2252,7 +2252,10 @@ fn into_the_flood_maw_without_the_gift_bounces_only_a_creature() {
     let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     cast_gift_spell(&mut s, "Into the Flood Maw", false);
-    assert!(!s.choose_target(Target::Permanent(ring)), "Sol Ring is no creature");
+    assert!(
+        !s.choose_target(Target::Permanent(ring)),
+        "Sol Ring is no creature"
+    );
     assert!(s.choose_target(Target::Permanent(ogre)));
     spend_colorless(&mut s);
     resolve_top(&mut s);
@@ -2264,11 +2267,7 @@ fn into_the_flood_maw_without_the_gift_bounces_only_a_creature() {
 /// CR 702.174j: a countered gifted spell gives no gift.
 #[test]
 fn into_the_flood_maw_countered_gives_no_fish() {
-    use crate::support::{
-        game::force_new_card_in_hand,
-        inspect::top_spell,
-        play::cast_card,
-    };
+    use crate::support::{game::force_new_card_in_hand, inspect::top_spell, play::cast_card};
     let mut s = five_color_setup(&["Into the Flood Maw", "Sol Ring", "Counterspell"]);
     let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
     cast_gift_spell(&mut s, "Into the Flood Maw", true);
@@ -2309,9 +2308,7 @@ fn long_rivers_pull_counters_a_noncreature_spell_only_with_the_gift() {
 /// nobody a card.
 #[test]
 fn long_rivers_pull_without_the_gift_counters_a_creature_spell() {
-    use crate::support::{
-        inspect::{hand, top_spell, zone_of},
-    };
+    use crate::support::inspect::{hand, top_spell, zone_of};
     let mut s = five_color_setup(&["Long River's Pull", "Gray Ogre"]);
     let ogre = cast(&mut s, "Gray Ogre");
     spend_colorless(&mut s);
@@ -2329,10 +2326,7 @@ fn long_rivers_pull_without_the_gift_counters_a_creature_spell() {
 /// of storm, and a printed instance is a second one.
 #[test]
 fn ral_emblem_grants_storm_and_stacks_with_printed_storm() {
-    use crate::support::{
-        inspect::top_spell,
-        play::activate,
-    };
+    use crate::support::{inspect::top_spell, play::activate};
     use managym::state::permanent::CounterKind;
     let mut s = five_color_setup(&[
         "Ral, Crackling Wit",
@@ -2353,4 +2347,44 @@ fn ral_emblem_grants_storm_and_stacks_with_printed_storm() {
     assert!(s.choose_target(Target::StackSpell(bolt_now)));
     spend_colorless(&mut s);
     assert_eq!(top_spell(&s).storm, 2, "printed storm plus the emblem's");
+}
+
+/// Starscape Cleric: offspring makes a 1/1 token copy; each life gain drains
+/// each opponent for 1; it cannot block.
+#[test]
+fn starscape_cleric_offspring_copy_drains_per_life_gain_and_cannot_block() {
+    use crate::support::{
+        cards::{blocks_against, lifelink_combat},
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::choose,
+    };
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_unfunded_setup(&["Starscape Cleric"]);
+    let cleric = force_new_card_in_hand(&mut s, 0, "Starscape Cleric");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "3BB");
+    cast_card(&mut s, cleric);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    let mut sizes: Vec<_> = s
+        .battlefield_permanents_named(0, "Starscape Cleric")
+        .iter()
+        .map(|&id| {
+            let c = s.game().characteristics(id);
+            (c.power, c.toughness)
+        })
+        .collect();
+    sizes.sort();
+    assert_eq!(sizes, vec![(1, 1), (2, 1)]);
+
+    let s = lifelink_combat(&["Starscape Cleric"], false);
+    s.assert_life(1, 16); // two Hawk hits, two drains
+    let s = lifelink_combat(&["Starscape Cleric"], true);
+    s.assert_life(1, 18); // one trample point, plus one drain for the Soldier's single gain
+
+    let mut s = five_color_setup(&["Starscape Cleric", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Starscape Cleric");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(blocks_against(&mut s, ogre).is_empty());
 }

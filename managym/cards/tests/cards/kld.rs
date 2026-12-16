@@ -1839,3 +1839,56 @@ fn torrential_gearhulk_free_cast_still_pays_additional_costs() {
     s.assert_life(1, 18);
     assert_eq!(zone_of(&s, now(&s, fling)), Some(ZoneType::Exile));
 }
+
+/// Blooming Marsh and Concealed Courtyard enter tapped unless their controller
+/// controls two or fewer other lands (CR 614.12), and tap for either of their
+/// two colors, and no other.
+#[test]
+fn fast_lands_enter_untapped_with_two_or_fewer_other_lands_and_pay_either_color() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_lands, move_to_hand},
+        inspect::tapped,
+        play::{cast_card, castable, play_land, settle},
+    };
+
+    let spells = [
+        ('W', "Healer's Hawk"),
+        ('U', "Wind Drake"),
+        ('B', "Typhoid Rats"),
+        ('R', "Raging Goblin"),
+        ('G', "Llanowar Elves"),
+    ];
+    for (land, colors) in [("Blooming Marsh", "BG"), ("Concealed Courtyard", "WB")] {
+        for others in 0..=4 {
+            let mut s = five_color_unfunded_setup(&[land]);
+            force_lands(&mut s, 0, "Island", others);
+            let entered = play_land(&mut s, land);
+            assert_eq!(tapped(&s, entered), others > 2, "{land} after {others}");
+        }
+        for (color, spell) in spells {
+            let mut s = five_color_unfunded_setup(&[land, spell]);
+            let id = s.force_permanent_on_battlefield(0, land);
+            s.set_player_mana_pool(0, if color == 'U' { "2" } else { "0" });
+            let card = move_to_hand(&mut s, spell);
+            assert_eq!(
+                castable(&mut s, card),
+                colors.contains(color),
+                "{land} for {color}"
+            );
+            if colors.contains(color) {
+                cast_card(&mut s, card);
+                settle(&mut s);
+                assert!(tapped(&s, id));
+            }
+        }
+    }
+}
+
+/// Ruling: lands that enter together do not count one another.
+#[test]
+fn fast_lands_do_not_count_their_simultaneous_entrants() {
+    crate::support::cards::lands_ignore_simultaneous_entrants(
+        ["Blooming Marsh", "Concealed Courtyard"],
+        |_| false,
+    );
+}

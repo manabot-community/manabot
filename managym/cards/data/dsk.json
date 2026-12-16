@@ -1,5 +1,42 @@
 [
   {
+    "key": "dsk.blazemire_verge",
+    "scryfall_id": "d151c8e2-d715-470d-868a-f45191db9fa0",
+    "name": "Blazemire Verge",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddMana", "mana": "{B}"}]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "restrictions": {
+          "condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "any_of": [{"subtype": "Swamp"}, {"subtype": "Mountain"}]
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 1
+          }
+        },
+        "effects": [{"effect": "AddMana", "mana": "{R}"}]
+      }
+    ],
+    "text_box": "{T}: Add {B}.\n{T}: Add {R}. Activate only if you control a Swamp or a Mountain."
+  },
+  {
     "key": "dsk.enduring_vitality",
     "scryfall_id": "9d76a30c-0431-4334-892a-9822dda9671a",
     "name": "Enduring Vitality",
@@ -281,5 +318,42 @@
       }
     },
     "text_box": "Choose one —\n• Destroy all tapped creatures.\n• Destroy all untapped creatures."
+  },
+  {
+    "key": "dsk.thornspire_verge",
+    "scryfall_id": "7e1cdc03-6faa-4138-9a52-caafbe34fb59",
+    "name": "Thornspire Verge",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddMana", "mana": "{R}"}]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "restrictions": {
+          "condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "any_of": [{"subtype": "Mountain"}, {"subtype": "Forest"}]
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 1
+          }
+        },
+        "effects": [{"effect": "AddMana", "mana": "{G}"}]
+      }
+    ],
+    "text_box": "{T}: Add {R}.\n{T}: Add {G}. Activate only if you control a Mountain or a Forest."
   }
 ]

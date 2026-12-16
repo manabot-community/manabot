@@ -123,6 +123,28 @@
     "text_box": "You may have this land enter tapped as a copy of any land card in a graveyard, except it's a Cave in addition to its other types.\n{T}: Add {C}."
   },
   {
+    "key": "lci.greedy_freebooter",
+    "scryfall_id": "692fe4e8-13b4-4bec-938e-a8073a7fbd71",
+    "name": "Greedy Freebooter",
+    "mana_cost": "{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Pirate"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {"effect": "Scry", "count": 1},
+            {"effect": "CreateToken", "token": "token.treasure", "count": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature dies, scry 1 and create a Treasure token. (To scry 1, look at the top card of your library. You may put that card on the bottom. A Treasure token is an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
+  },
+  {
     "key": "lci.helping_hand",
     "scryfall_id": "b8aa7126-5df3-42dd-b4a3-0d0ea59eeebd",
     "name": "Helping Hand",

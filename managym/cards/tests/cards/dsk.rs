@@ -1407,3 +1407,75 @@ fn overlord_of_the_balemurk_impending_is_no_creature_until_its_counters_run_out(
         }
     }
 }
+
+/// A Verge always taps for its first color; its second color needs a land of
+/// either named basic land type under its controller's control, dual lands
+/// with those types included and opposing lands excluded.
+#[test]
+fn verges_pay_their_second_color_only_with_a_matching_land_type() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        play::castable,
+    };
+
+    let spells = [
+        ("B", "Typhoid Rats"),
+        ("R", "Raging Goblin"),
+        ("G", "Llanowar Elves"),
+    ];
+    let cases: [(&str, &str, &str, &[(&str, bool)]); 2] = [
+        (
+            "Blazemire Verge",
+            "B",
+            "R",
+            &[
+                ("Plains", false),
+                ("Forest", false),
+                ("Swamp", true),
+                ("Mountain", true),
+                ("Blood Crypt", true),
+            ],
+        ),
+        (
+            "Thornspire Verge",
+            "R",
+            "G",
+            &[
+                ("Plains", false),
+                ("Swamp", false),
+                ("Mountain", true),
+                ("Forest", true),
+                ("Stomping Ground", true),
+            ],
+        ),
+    ];
+    for (verge, first, second, lands) in cases {
+        let mut names = vec![verge];
+        names.extend(spells.map(|(_, spell)| spell));
+        names.extend(lands.iter().map(|(land, _)| *land));
+        for (land, enables) in lands.iter().copied().chain([("", false)]) {
+            for owner in [0, 1] {
+                let mut s = five_color_unfunded_setup(&names);
+                s.force_permanent_on_battlefield(0, verge);
+                if !land.is_empty() {
+                    let other = s.force_permanent_on_battlefield(owner, land);
+                    s.game_mut().state.permanents[other]
+                        .as_mut()
+                        .unwrap()
+                        .tapped = true;
+                }
+                s.game_mut().scenario_refresh_priority().unwrap();
+                let expect =
+                    |color: &str| color == first || (color == second && enables && owner == 0);
+                for (color, spell) in spells {
+                    let id = move_to_hand(&mut s, spell);
+                    assert_eq!(
+                        castable(&mut s, id),
+                        expect(color),
+                        "{verge} with {land:?} of seat {owner} for {color}"
+                    );
+                }
+            }
+        }
+    }
+}
