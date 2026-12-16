@@ -1221,3 +1221,24 @@ fn crucible_dreadhorde_arcanist_casts_during_resolution_using_last_known_power()
         assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
     }
 }
+
+/// CR 121.2, 101.2 and Narset rulings 1 and 4: each opponent's draws past the
+/// first each turn never happen, whoever's turn it is.
+#[test]
+fn narset_parter_of_veils_caps_each_opponents_draws_at_one_a_turn() {
+    use crate::support::inspect::hand;
+    for narset in [false, true] {
+        let mut s = five_color_setup(&["Narset, Parter of Veils", "Divination", "Gray Ogre"]);
+        if narset {
+            use crate::support::game::set_counters;
+            use managym::state::permanent::CounterKind;
+            let narset = s.force_permanent_on_battlefield(1, "Narset, Parter of Veils");
+            set_counters(&mut s, narset, CounterKind::Loyalty, 5);
+        }
+        let cards = hand(&s, 0).len();
+        play_and_settle(&mut s, "Divination");
+        // The opponent of Narset draws one card, not two.
+        let drew = if narset { 1 } else { 2 };
+        assert_eq!(hand(&s, 0).len(), cards + drew, "narset={narset}");
+    }
+}

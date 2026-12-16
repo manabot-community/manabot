@@ -637,7 +637,13 @@ impl Game {
 
     /// CR 101.2, 121.3: whether `player` can draw at all.
     pub(crate) fn can_draw_cards(&self, player: PlayerId) -> bool {
-        !self.player_has(player, &Modification::CantDraw)
+        if self.player_has(player, &Modification::CantDraw) {
+            return false;
+        }
+        // CR 121.2: each draw counts toward the turn's limit.
+        let drawn = self.state.turn.history[player.0].cards_drawn;
+        let reached = u8::try_from(drawn).unwrap_or(u8::MAX);
+        !(0..=reached).any(|limit| self.player_has(player, &Modification::CantDrawMoreThan(limit)))
     }
 
     /// An instruction for each player to draw some number of cards, replaced
