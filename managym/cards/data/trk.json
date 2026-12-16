@@ -1426,7 +1426,10 @@
                   "amount": 1
                 },
                 {
-                  "effect": "SelectCards", "from": {"LibraryTop": 1}, "max": 1, "effects": [{"effect": "Move", "what": "Selected", "to": "Graveyard"}]
+                  "effect": "SelectCards",
+                  "from": {"LibraryTop": 1},
+                  "max": 1,
+                  "effects": [{"effect": "Move", "what": "Selected", "to": "Graveyard"}]
                 }
               ]
             }
