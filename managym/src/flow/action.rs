@@ -1495,12 +1495,25 @@ impl Game {
                 if holder != player && !zone_permission {
                     continue;
                 }
+                if zone == ZoneType::Graveyard
+                    && !zone_permission
+                    && scavenge_grants == 0
+                    && self.state.cast_permissions.grants.is_empty()
+                    && !self.state.effects.has_card_ability()
+                    && !self.state.has_printed_priority(zone, holder)
+                {
+                    continue;
+                }
                 let own_hand = zone == ZoneType::Hand && holder == player;
                 let foretell_window = own_hand && self.is_active_player(player);
                 let plot_window =
                     own_hand && sorcery_timing && self.state.priority.holder == player;
-                for card in self.state.zone_cards(zone, holder) {
-                    let object = self.state.object_of(card);
+                for (object, card) in self
+                    .state
+                    .zones
+                    .zone_objects(zone, holder)
+                    .card_objects(&self.state.objects)
+                {
                     let definition = &self.state[object];
                     if zone == ZoneType::Hand
                         || zone_permission
@@ -1511,7 +1524,10 @@ impl Game {
                     {
                         self.priority_actions_for_object(&window, object, own_hand, &mut offer);
                     }
-                    if foretell_window && self.can_foretell(player, card) {
+                    if foretell_window
+                        && definition.foretell().is_some()
+                        && self.can_foretell(player, card)
+                    {
                         foretells.push(Action::Foretell { player, object });
                     }
                     if plot_window
@@ -1523,7 +1539,10 @@ impl Game {
                     }
                     if holder == player
                         && ((scavenge_grants > 0 && definition.types.is_creature())
-                            || !definition.activated_abilities.is_empty()
+                            || definition
+                                .activated_abilities
+                                .iter()
+                                .any(|ability| ability.zone.zone() == zone)
                             || self
                                 .state
                                 .effects
@@ -1533,7 +1552,7 @@ impl Game {
                     {
                         self.append_priority_card_abilities(
                             player,
-                            card,
+                            (object, card),
                             zone,
                             lock,
                             scavenge_grants,
@@ -1543,15 +1562,18 @@ impl Game {
                 }
             }
         }
-        for card in self.state.zone_cards(ZoneType::Exile, player) {
-            let object = self.state.object_of(card);
-            if self
-                .card_abilities(object, 0)
-                .any(|ability| ability.zone == ActivationZone::Exile)
+        if self.state.effects.has_card_ability()
+            || self.state.has_printed_priority(ZoneType::Exile, player)
+        {
+            for pair in self
+                .state
+                .zones
+                .zone_objects(ZoneType::Exile, player)
+                .card_objects(&self.state.objects)
             {
                 self.append_priority_card_abilities(
                     player,
-                    card,
+                    pair,
                     ZoneType::Exile,
                     lock,
                     0,
@@ -1873,7 +1895,7 @@ impl Game {
     fn append_priority_card_abilities(
         &self,
         player: PlayerId,
-        card: CardId,
+        (object, card): (ObjectId, CardId),
         zone: ZoneType,
         lock: ActivationLock,
         scavenge_grants: usize,
@@ -1882,7 +1904,7 @@ impl Game {
         if lock == ActivationLock::All {
             return;
         }
-        let object = self.state.object_of(card);
+        debug_assert_eq!(object, self.state.object_of(card));
         let source = ActivationSource::Card(card);
         for (ability_index, ability) in self.card_abilities(object, scavenge_grants).enumerate() {
             if ability.zone.zone() != zone
@@ -3135,6 +3157,56 @@ mod identity_tests {
         );
         *game.state.mana_pool_mut(player) = Mana::default().into();
         assert_eq!(actions(&game), [free, land, pass]);
+    }
+
+    #[test]
+    fn priority_follows_card_activations_into_previously_inert_zones() {
+        use crate::state::card::ActivatedAbilityDefinition;
+
+        let deck = BTreeMap::from([("Mountain".into(), 40)]);
+        let (mut game, player, mut object) =
+            priority_hand(deck, "Mountain", PhaseKind::PrecombatMain);
+        game.state[object].activated_abilities = [ActivationZone::Graveyard, ActivationZone::Exile]
+            .map(|zone| ActivatedAbilityDefinition {
+                zone,
+                ..Default::default()
+            })
+            .into();
+
+        let actions = |game: &Game| game.compute_player_actions(player);
+        assert!(matches!(
+            actions(&game).as_slice(),
+            [Action::PlayLand { .. }, Action::PassPriority { .. }]
+        ));
+        for (ability_index, zone) in [ZoneType::Graveyard, ZoneType::Exile]
+            .into_iter()
+            .enumerate()
+        {
+            object = game.move_object(object, zone);
+            assert_eq!(
+                actions(&game),
+                [
+                    Action::ActivateCardAbility {
+                        player,
+                        object,
+                        ability_index,
+                    },
+                    Action::PassPriority { player },
+                ]
+            );
+        }
+        game.state[object].activated_abilities.clear();
+        assert_eq!(actions(&game), [Action::PassPriority { player }]);
+        game.state[object]
+            .activated_abilities
+            .push(ActivatedAbilityDefinition {
+                zone: ActivationZone::Exile,
+                ..Default::default()
+            });
+        assert!(matches!(
+            actions(&game)[0],
+            Action::ActivateCardAbility { .. }
+        ));
     }
 
     #[test]

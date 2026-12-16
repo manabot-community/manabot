@@ -1010,21 +1010,25 @@ impl Game {
                     .iter()
                     .copied()
             });
-        let marked = self
-            .state
-            .object_counters
-            .keys()
+        let marked = marked_play
+            .then(|| self.state.object_counters.keys())
+            .into_iter()
+            .flatten()
             .copied()
-            .filter(move |object| {
-                marked_play && self.state.zones.zone_of(*object) == Some(ZoneType::Exile)
-            });
+            .filter(move |object| self.state.zones.zone_of(*object) == Some(ZoneType::Exile));
         // "You may cast this card from exile": the card's own static works
         // while it lies face up there (CR 113.6b, 406.3).
         let own = self
             .state
-            .zones
-            .zone_objects(ZoneType::Exile, player)
-            .iter()
+            .has_printed_priority(ZoneType::Exile, player)
+            .then(|| {
+                self.state
+                    .zones
+                    .zone_objects(ZoneType::Exile, player)
+                    .iter()
+            })
+            .into_iter()
+            .flatten()
             .copied()
             .filter(move |object| {
                 !self.is_face_down_in_exile(*object)
