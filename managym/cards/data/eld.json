@@ -931,7 +931,7 @@
     "name": "Once Upon a Time",
     "mana_cost": "{1}{G}",
     "types": ["Instant"],
-    "alternative_costs": [{"Pay": {"cost": {"Mana": "{0}"}, "condition": "NoSpellCastThisGame"}}],
+    "alternative_costs": [{"Pay": {"cost": {"Mana": "{0}"}, "condition": "FirstSpellOfGame"}}],
     "spell_effects": [
       {
         "effect": "SelectCards",

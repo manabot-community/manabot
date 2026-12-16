@@ -1160,12 +1160,11 @@ pub enum Condition {
     /// "If this spell is the first spell you've cast this game" (CR 601.2i):
     /// this spell's own cast was its controller's first, asked of the spell
     /// itself so a later response cast changes nothing. A copy was never
-    /// cast (CR 707.10), so it is not.
+    /// cast (CR 707.10), so it is not. Asked while the cast is announced
+    /// (CR 601.2b, "if you haven't cast a spell this game" as an alternative
+    /// cost's gate), no cast is recorded yet and the cast about to be
+    /// recorded would be the first.
     FirstSpellOfGame,
-    /// "If you haven't cast a spell this game" (CR 601.2b): asked of a spell
-    /// not yet cast, so an alternative cost can require that the cast it
-    /// announces will be its controller's first.
-    NoSpellCastThisGame,
     /// "if you've cast another [predicate] spell this turn": a recorded cast
     /// other than the resolving spell. A copy of a spell was never cast (CR
     /// 707.10), so for a copy the original counts.
@@ -1887,7 +1886,6 @@ impl Condition {
             | Self::CastThisTurn { .. }
             | Self::CastAnotherThisTurn(_)
             | Self::FirstSpellOfGame
-            | Self::NoSpellCastThisGame
             | Self::BentAllFourThisTurn
             | Self::PerformedThisTurn { .. }
             | Self::DealtCombatDamageBy { .. }
@@ -1944,7 +1942,7 @@ impl Condition {
             Self::CastAnotherThisTurn(predicate) => {
                 Needs::SOURCE.union(Needs::predicate(predicate))
             }
-            Self::CastFrom { .. } | Self::FirstSpellOfGame => Needs::SOURCE,
+            Self::CastFrom { .. } => Needs::SOURCE,
             Self::TriggeringHadCounters => Needs::TRIGGERING,
             Self::TriggeringMatches(predicate) => {
                 Needs::TRIGGERING.union(Needs::predicate(predicate))
@@ -1994,7 +1992,7 @@ impl Condition {
             | Self::PerformedThisTurn { .. }
             | Self::PermanentLeftThisTurn { .. }
             | Self::WarpedThisTurn { .. }
-            | Self::NoSpellCastThisGame
+            | Self::FirstSpellOfGame
             | Self::BentAllFourThisTurn => Needs::default(),
         }
     }
@@ -5342,11 +5340,12 @@ pub enum Effect {
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         optional: bool,
     },
-    /// "Look at a card at random in target player's hand" (CR 402.3): one
-    /// uniformly chosen card; only its definition becomes known to the
-    /// effect's controller, and nothing is revealed.
-    LookAtRandomCardInHand {
-        player: PlayerSelector,
+    /// "Look at" cards (CR 701.20 distinguishes it from revealing): only the
+    /// effect's controller learns them, and nothing is revealed. Cards in
+    /// another player's hand become known to the controller as definition
+    /// minima; the controller's own cards teach nobody anything.
+    LookAt {
+        what: ObjectSelector,
     },
     /// "You may [effects]. Do this only once each turn." Offered only while
     /// the exact source has not taken this ability's option this turn; only
@@ -6689,11 +6688,6 @@ pub struct TargetRequirement {
     /// Kicker replaces the ordinary bound with “up to N”, including zero.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub up_to_if_kicked: Option<usize>,
-    /// "If this spell was kicked, [target something else] instead" (CR
-    /// 702.33a, 601.2c): the clause exists only for a cast whose kicked state
-    /// is this one; otherwise it has no targets.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub when_kicked: Option<bool>,
     /// "With total mana value N or less": bounds the combined mana value of
     /// this clause's targets (CR 601.2c, 608.2b). Read from the controller
     /// and the announced X alone.
@@ -7088,7 +7082,6 @@ impl TargetRequirement {
             max_x,
             max_value,
             up_to_if_kicked,
-            when_kicked,
             total_mana_value_at_most,
             opponent_chooses: _,
             division,
@@ -7099,8 +7092,7 @@ impl TargetRequirement {
         (read == ContextRead::SourceRecordedState && spec.exiled_with_source)
             || (read == ContextRead::AnnouncedX && *max_x)
             || (read == ContextRead::SourceObject && *another)
-            || (read == ContextRead::SourceCastPayment
-                && (up_to_if_kicked.is_some() || when_kicked.is_some()))
+            || (read == ContextRead::SourceCastPayment && up_to_if_kicked.is_some())
             || relation.as_ref().is_some_and(|r| r.reads(read))
             || division.as_ref().is_some_and(|v| v.reads(read))
             || total_mana_value_at_most
@@ -7130,7 +7122,6 @@ impl TargetRequirement {
             max_x: false,
             max_value: None,
             up_to_if_kicked: None,
-            when_kicked: None,
             total_mana_value_at_most: None,
             opponent_chooses: false,
             division: None,
@@ -7161,9 +7152,7 @@ impl TargetRequirement {
 
     /// The fewest targets this requirement allows with X announced as `x`.
     pub fn min_for(&self, x: i32, kicked: bool) -> usize {
-        if self.when_kicked.is_some_and(|when| when != kicked) {
-            0
-        } else if kicked && self.up_to_if_kicked.is_some() {
+        if kicked && self.up_to_if_kicked.is_some() {
             0
         } else if self.exact_x() {
             usize::try_from(x).unwrap_or(0)
@@ -7174,9 +7163,6 @@ impl TargetRequirement {
 
     /// The most targets this requirement allows with X announced as `x`.
     pub fn max_for(&self, x: i32, kicked: bool) -> usize {
-        if self.when_kicked.is_some_and(|when| when != kicked) {
-            return 0;
-        }
         let max = if let Some(max) = self.up_to_if_kicked.filter(|_| kicked) {
             max
         } else if self.max_x {
@@ -7398,7 +7384,7 @@ impl Effect {
             | Self::Reveal { .. }
             | Self::RevealUntil { .. }
             | Self::RevealHandDiscardChosen { .. }
-            | Self::LookAtRandomCardInHand { .. }
+            | Self::LookAt { .. }
             | Self::Counter { .. }
             | Self::DrawCards { .. }
             | Self::Connive { .. }
@@ -7582,7 +7568,7 @@ impl Effect {
             | Self::Reveal { .. }
             | Self::RevealUntil { .. }
             | Self::RevealHandDiscardChosen { .. }
-            | Self::LookAtRandomCardInHand { .. }
+            | Self::LookAt { .. }
             | Self::MayOnceEachTurn { .. }
             | Self::If { .. }
             | Self::RepeatWhile { .. }
@@ -7761,7 +7747,7 @@ impl Effect {
             | Self::ShuffleGraveyardIntoLibrary
             | Self::Reveal { .. }
             | Self::RevealHandDiscardChosen { .. }
-            | Self::LookAtRandomCardInHand { .. }
+            | Self::LookAt { .. }
             | Self::WhenYouDo { .. }
             | Self::DealDamage { .. }
             | Self::Counter { .. }
@@ -7939,7 +7925,7 @@ impl Effect {
             | Self::RevealUntil { .. }
             | Self::ExileUntil { .. }
             | Self::RevealHandDiscardChosen { .. }
-            | Self::LookAtRandomCardInHand { .. }
+            | Self::LookAt { .. }
             | Self::MayOnceEachTurn { .. }
             | Self::WhenYouDo { .. }
             | Self::If { .. }
@@ -8010,7 +7996,6 @@ impl Effect {
             | Self::EachPlayerChooses { chooser: who, .. }
             | Self::ExileLinked { player: who, .. }
             | Self::RevealHandDiscardChosen { player: who, .. }
-            | Self::LookAtRandomCardInHand { player: who }
             | Self::NameAndExileFromTargetPlayer { player: who, .. }
             | Self::ExileNamed { player: who, .. } => f(who),
             Self::CreateToken {
@@ -8090,6 +8075,7 @@ impl Effect {
             | Self::ShuffleGraveyardIntoLibrary
             | Self::OwnerPutsIntoLibrary { .. }
             | Self::Reveal { .. }
+            | Self::LookAt { .. }
             | Self::RevealUntil { .. }
             | Self::MayOnceEachTurn { .. }
             | Self::WhenYouDo { .. }
@@ -8390,7 +8376,7 @@ impl Effect {
             | Self::RecordSourceChoice { .. }
             | Self::Reveal { .. }
             | Self::RevealHandDiscardChosen { .. }
-            | Self::LookAtRandomCardInHand { .. }
+            | Self::LookAt { .. }
             | Self::MayOnceEachTurn { .. }
             | Self::WhenYouDo { .. }
             | Self::If { .. }
@@ -10146,8 +10132,8 @@ mod tests {
                 predicate: Box::new(CardPredicate::nonland()),
                 optional: false,
             },
-            Effect::LookAtRandomCardInHand {
-                player: target.clone(),
+            Effect::LookAt {
+                what: ObjectSelector::Selected,
             },
             Effect::NameAndExileFromTargetPlayer {
                 player: target.clone(),

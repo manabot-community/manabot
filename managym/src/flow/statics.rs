@@ -3103,16 +3103,9 @@ impl Game {
                 let casts = &self.state.turn.casts;
                 !casts.cast_in_earlier_turn[controller.0]
                     && casts.unidentified[controller.0] == 0
-                    && source.is_some_and(|spell| {
-                        casts.this_turn[controller.0].first().map(|cast| cast.object)
-                            == Some(spell)
-                    })
-            }
-            Condition::NoSpellCastThisGame => {
-                let casts = &self.state.turn.casts;
-                !casts.cast_in_earlier_turn[controller.0]
-                    && casts.unidentified[controller.0] == 0
-                    && casts.this_turn[controller.0].is_empty()
+                    && casts.this_turn[controller.0]
+                        .first()
+                        .map_or(true, |cast| Some(cast.object) == source)
             }
             Condition::CastAnotherThisTurn(predicate) => self.state.turn.casts.this_turn
                 [controller.0]

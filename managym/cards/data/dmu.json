@@ -686,28 +686,35 @@
     "mana_cost": "{1}{G}",
     "types": ["Instant"],
     "additional_costs": [{"Kicker": {"Mana": "{1}{B}"}}],
-    "spell_effects": [
-      {
-        "effect": "TargetClause",
-        "requirement": {
-          "spec": {"zones": ["Battlefield"], "card_types_any": ["Artifact", "Enchantment"]},
-          "min": 1,
-          "max": 1,
-          "when_kicked": false
-        },
-        "effects": [{"effect": "Move", "what": "Targets", "to": "Exile"}]
-      },
-      {
-        "effect": "TargetClause",
-        "requirement": {
-          "spec": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
-          "min": 1,
-          "max": 1,
-          "when_kicked": true
-        },
-        "effects": [{"effect": "Move", "what": "Targets", "to": "Exile"}]
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_types_any": ["Artifact", "Enchantment"]},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Move", "what": "Targets", "to": "Exile"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Move", "what": "Targets", "to": "Exile"}]
+            }
+          ]
+        ],
+        "when_kicked": "Instead"
       }
-    ],
+    },
     "text_box": "Kicker {1}{B} (You may pay an additional {1}{B} as you cast this spell.)\nExile target artifact or enchantment. If this spell was kicked, exile target nonland permanent instead."
   },
   {

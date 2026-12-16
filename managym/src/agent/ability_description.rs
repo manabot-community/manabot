@@ -1434,7 +1434,6 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             with_indefinite_article(&predicate_description(spell, "spell"))
         ),
         Condition::FirstSpellOfGame => "this spell is the first spell you've cast this game".into(),
-        Condition::NoSpellCastThisGame => "you haven't cast a spell this game".into(),
         Condition::CastAnotherThisTurn(predicate) => format!(
             "you've cast another {} this turn",
             predicate_description(predicate, "spell")
@@ -2289,7 +2288,6 @@ fn bounded_return_description(
         max_x: false,
         max_value: None,
         up_to_if_kicked: None,
-        when_kicked: None,
         total_mana_value_at_most: None,
         opponent_chooses: false,
         division: None,
@@ -4337,7 +4335,6 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 max_x,
                 max_value,
                 up_to_if_kicked: _,
-                when_kicked,
                 total_mana_value_at_most: _,
                 opponent_chooses: _,
                 division,
@@ -4362,11 +4359,6 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 together.map_or("", together_description),
                 relation_description(*relation),
             );
-            match when_kicked {
-                Some(true) => text.push_str(" if this spell was kicked"),
-                Some(false) => text.push_str(" if this spell wasn't kicked"),
-                None => {}
-            }
             if let Some(bound) = max_mana_value {
                 text.push_str(" with mana value at most ");
                 text.push_str(&value_description(triggering, bound));
@@ -4703,7 +4695,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             effects_description_in(triggering, effects)
         ),
         Paradigm => "Paradigm (if this is the first spell with this name you resolved, you may cast a copy of it at the beginning of each of your first main phases)".into(),
-        LookAtRandomCardInHand { player } => format!("Look at a card at random in {} hand", possessive(&player_description(triggering, player))),
+        LookAt { what } => format!("Look at {}", selector_description(triggering, what)),
         RevealHandDiscardChosen { player: PlayerSelector::You, predicate, optional } => format!("Reveal your hand. You {} {} from it and discard it", if *optional { "may choose" } else { "choose" }, with_indefinite_article(&predicate_description(predicate, "card"))),
         RevealHandDiscardChosen { player, predicate, optional } => format!("{} reveals their hand. You {} a {} from it; that player discards it", player_description(triggering, player), if *optional { "may choose" } else { "choose" }, predicate_description(predicate, "card")),
         OwnerPutsIntoLibrary { target, top: true, .. } => format!("The owner of {} puts it on their choice of the top or bottom of their library", triggering.chosen(target).unwrap_or_else(|| "that target".into())),

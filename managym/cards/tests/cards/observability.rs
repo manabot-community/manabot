@@ -1039,7 +1039,7 @@ effect_variants! {
     ShuffleGraveyardIntoLibrary,
     OwnerPutsIntoLibrary,
     RevealHandDiscardChosen,
-    LookAtRandomCardInHand,
+    LookAt,
     MayOnceEachTurn,
     WhenYouDo,
     Attach,
@@ -1472,8 +1472,8 @@ fn effect_witnesses() -> Vec<Effect> {
             }),
             optional: true,
         },
-        Effect::LookAtRandomCardInHand {
-            player: PlayerSelector::target(TargetSpec::opponent()),
+        Effect::LookAt {
+            what: ObjectSelector::Selected,
         },
         Effect::MayOnceEachTurn { effects: draw() },
         Effect::WhenYouDo {
@@ -2080,7 +2080,6 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::CastThisTurn { .. } => "Condition::CastThisTurn",
         Condition::CastAnotherThisTurn(_) => "Condition::CastAnotherThisTurn",
         Condition::FirstSpellOfGame => "Condition::FirstSpellOfGame",
-        Condition::NoSpellCastThisGame => "Condition::NoSpellCastThisGame",
         Condition::AllOf(_) => "Condition::AllOf",
         Condition::Compare { .. } => "Condition::Compare",
         Condition::PerformedThisTurn { .. } => "Condition::PerformedThisTurn",
@@ -2167,7 +2166,6 @@ fn condition_witnesses() -> Vec<Condition> {
         },
         Condition::CastAnotherThisTurn(CardPredicate::default()),
         Condition::FirstSpellOfGame,
-        Condition::NoSpellCastThisGame,
         Condition::BentAllFourThisTurn,
         Condition::AllOf(vec![Condition::YourTurn]),
         Condition::Compare {

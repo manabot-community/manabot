@@ -1231,7 +1231,7 @@ impl TargetAudit {
                 | Effect::Paradigm
                 | Effect::ChangeTarget { .. }
                 | Effect::Learn
-                | Effect::LookAtRandomCardInHand { .. }
+                | Effect::LookAt { .. }
                 | Effect::CounterUnlessPays { .. }
                 | Effect::Earthbend { .. }
                 | Effect::AddMana { .. }

@@ -199,6 +199,31 @@ fn urzas_bauble_looks_at_one_random_card_and_draws_at_the_next_upkeep() {
     assert_eq!(hand(&s, 0).len(), before + 1, "drawn at the next upkeep");
 }
 
+/// Looking at a random card of your own hand reveals nothing to anyone, and an
+/// empty target hand still schedules the draw (CR 701.20, 608.2c).
+#[test]
+fn urzas_bauble_leaks_nothing_for_own_or_empty_hands_but_still_draws() {
+    use crate::support::play::activate_first;
+    use managym::state::game_object::{PlayerId, Target};
+
+    for target in [0, 1] {
+        let mut s = five_color_setup(&["Urza's Bauble", "Gray Ogre"]);
+        let bauble = s.force_permanent_on_battlefield(0, "Urza's Bauble");
+        s.advance_to_active_step(0, StepKind::Main);
+        let before = hand(&s, 0).len();
+        activate_first(&mut s, bauble);
+        assert!(s.choose_target(Target::Player(PlayerId(target))));
+        s.pass_priority();
+        s.pass_priority();
+        settle(&mut s);
+        assert!(s.game().state.players[0].known_hand.is_empty(), "target {target}");
+        assert!(s.game().state.players[1].known_hand.is_empty(), "target {target}");
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), before + 1, "target {target}");
+    }
+}
+
 /// Fire Covenant: pay X life as an additional cost, then deal X damage
 /// divided among any number of target creatures.
 #[test]
