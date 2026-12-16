@@ -126,7 +126,7 @@ fn apply_mana_reduction(cost: ManaCost, (reduction, minimum_mana): (ManaCost, u8
 
 /// Avoid matching subjects, enumerating targets or evaluating dynamic amounts
 /// for generic discounts once no generic mana remains (CR 118.7b).
-fn reduce_spell_cost(
+fn reduce_mana_cost(
     cost: ManaCost,
     modifier: &CostModification,
     multiplier: impl FnOnce() -> i32,
@@ -277,19 +277,17 @@ impl Game {
         let from_origin = match origin {
             CastOrigin::Any => true,
             CastOrigin::OutsideHand => self.casting_zone(object) != Some(ZoneType::Hand),
-            CastOrigin::Graveyard => {
-                self.casting_zone(object) == Some(ZoneType::Graveyard)
-                    && self.state[object].owner == caster
-            }
             CastOrigin::GraveyardOrExile => matches!(
                 self.casting_zone(object),
                 Some(ZoneType::Graveyard | ZoneType::Exile)
             ),
-            CastOrigin::YourGraveyardOrExile => match self.casting_zone(object) {
-                Some(ZoneType::Graveyard) => self.state[object].owner == caster,
-                Some(ZoneType::Exile) => true,
-                _ => false,
-            },
+            CastOrigin::Graveyard | CastOrigin::YourGraveyardOrExile => {
+                match self.casting_zone(object) {
+                    Some(ZoneType::Graveyard) => self.state[object].owner == caster,
+                    Some(ZoneType::Exile) => *origin == CastOrigin::YourGraveyardOrExile,
+                    _ => false,
+                }
+            }
         };
         from_origin
             && cast.matches_spell(self, object, predicate, Asker::if_present(source))
@@ -513,42 +511,34 @@ impl Game {
         }
 
         for modifier in untargeted() {
-            cost = reduce_spell_cost(cost, modifier, || 1, bound);
+            cost = reduce_mana_cost(cost, modifier, || 1, bound);
         }
+        let reduce =
+            |cost, (modifier, controller, source)| {
+                reduce_mana_cost(
+                    cost,
+                    modifier,
+                    || {
+                        i32::from(self.spell_modifier_applies(
+                            modifier, player, controller, source, object, cast,
+                        ))
+                    },
+                    |value| self.spell_cost_value(value, controller, source, card_ref),
+                )
+            };
         let mana_reduction = effects.has_spell_cost(player, SpellCostRecord::ManaReduction);
         if mana_reduction
             || (cost.generic() != 0
                 && effects.has_spell_cost(player, SpellCostRecord::GenericReduction))
         {
-            for (modifier, controller, source) in recorded() {
-                cost = reduce_spell_cost(
-                    cost,
-                    modifier,
-                    || {
-                        i32::from(self.spell_modifier_applies(
-                            modifier, player, controller, source, object, cast,
-                        ))
-                    },
-                    |value| self.spell_cost_value(value, controller, source, card_ref),
-                );
+            for modifier in recorded() {
+                cost = reduce(cost, modifier);
                 if cost.generic() == 0 && !mana_reduction {
                     break;
                 }
             }
         }
-        for (modifier, controller, source) in battlefield() {
-            cost =
-                reduce_spell_cost(
-                    cost,
-                    modifier,
-                    || {
-                        i32::from(self.spell_modifier_applies(
-                            modifier, player, controller, source, object, cast,
-                        ))
-                    },
-                    |value| self.spell_cost_value(value, controller, source, card_ref),
-                );
-        }
+        cost = battlefield().fold(cost, reduce);
         // CR 702.180a: a generic reduction, after increases (CR 601.2f).
         if let Some(creature) = cast.harmonize.creature() {
             let generic = &mut cost.cost[crate::state::mana::Color::Generic as usize];
@@ -560,7 +550,7 @@ impl Game {
             let Some(test) = &modifier.target else {
                 continue;
             };
-            cost = reduce_spell_cost(
+            cost = reduce_mana_cost(
                 cost,
                 modifier,
                 || match targets {
@@ -979,28 +969,20 @@ impl Game {
             .sum();
         additional + delta
     }
-}
 
-impl Game {
-    /// CR 702.170a, 601.2f: the plot cost after static reductions, which
-    /// remove only generic mana.
+    /// Plot is a special action (CR 702.170a), with its own cost modifiers.
     pub(crate) fn plot_cost(&self, player: PlayerId, object: ObjectId) -> Option<ManaCost> {
-        let printed = self.state[object].plot()?.clone();
+        let mut cost = self.state[object].plot()?.clone();
         let board = self.layer_board();
-        let modifiers = &board.play_rules[player.0].plot_cost_modifiers;
-        Some(modifiers.iter().fold(printed, |cost, source| {
-            let applies =
-                self.modifier_condition(&source.modifier, source.controller, Some(source.object));
-            match (&source.modifier.change, applies) {
-                (CostChange::Reduce { amount, .. }, true) => {
-                    let amount = mana_amount(amount, |value| match value {
-                        EffectValue::Fixed(count) => *count,
-                        _ => 0,
-                    });
-                    cost.reduced_generic(amount.generic())
-                }
-                _ => cost,
-            }
-        }))
+        for source in &board.play_rules[player.0].plot_cost_modifiers {
+            let object = Some(source.object);
+            cost = reduce_mana_cost(
+                cost,
+                &source.modifier,
+                || i32::from(self.modifier_condition(&source.modifier, source.controller, object)),
+                |value| self.bound_value(value, source.controller, object, None),
+            );
+        }
+        Some(cost)
     }
 }

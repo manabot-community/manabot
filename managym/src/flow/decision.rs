@@ -2361,6 +2361,20 @@ impl Game {
                 .any(|&object| self.named_search_match(object, name))
     }
 
+    fn finish_named_search(
+        &mut self,
+        owner: PlayerId,
+        hand_exiles: Option<u16>,
+        mut frame: EffectFrame,
+    ) {
+        self.shuffle_library(owner);
+        // Keep draw replacements on the suspended spell's frame.
+        if let Some(count) = hand_exiles.filter(|&count| count > 0) {
+            frame.batch = Some(self.draw_instruction(&frame, [(owner, usize::from(count))], false));
+        }
+        self.run_frame(frame);
+    }
+
     fn named_search_match(&self, object: ObjectId, name: Option<&str>) -> bool {
         self.state.card_of(object).is_some()
             && name.is_some_and(|name| {
@@ -2456,26 +2470,11 @@ impl Game {
             .expect("only a discard payment resumes an announced cost");
     }
 
-    pub(super) fn conniver_controller(&self, object: ObjectId) -> Option<PlayerId> {
+    pub(super) fn permanent_controller_or_lki(&self, object: ObjectId) -> Option<PlayerId> {
         match self.lookup_current_permanent(object) {
             Ok(id) => self.state.permanents[id].as_ref().map(|p| p.controller),
             Err(_) => self.object_lki(object).map(|lki| lki.controller),
         }
-    }
-
-    /// After a named search shuffled `owner`'s library, they draw a card for
-    /// each card exiled from their hand by it (Deadly Cover-Up). The draws
-    /// ride the resolving frame's batch so replacements suspend inside it.
-    fn resume_after_hand_exile_draws(
-        &mut self,
-        mut frame: EffectFrame,
-        owner: PlayerId,
-        hand_exiles: Option<u16>,
-    ) {
-        if let Some(count) = hand_exiles.filter(|&count| count > 0) {
-            frame.batch = Some(self.draw_instruction(&frame, [(owner, usize::from(count))], false));
-        }
-        self.run_frame(frame);
     }
 
     pub(super) fn next_conniver(
@@ -2488,7 +2487,7 @@ impl Game {
         let active = self.active_player();
         let (mut active_objects, mut other_objects) = (Vec::new(), Vec::new());
         for object in connivers {
-            match self.conniver_controller(object) {
+            match self.permanent_controller_or_lki(object) {
                 Some(player) if player == active => active_objects.push(object),
                 Some(_) => other_objects.push(object),
                 None => {}
@@ -4573,8 +4572,9 @@ impl Game {
                     return Err(AgentError("named-search card did not move".into()));
                 };
                 if let Some(exiled) = hand_exiles {
-                    let arrived = self.state.zones.zone_of(moved) == Some(ZoneType::Exile);
-                    *exiled += u16::from(from_hand && arrived);
+                    if from_hand && self.state.zones.zone_of(moved) == Some(ZoneType::Exile) {
+                        *exiled += 1;
+                    }
                 }
                 if let Some(player) = searcher.and_then(|p| self.searched_exile_grantee(p)) {
                     self.grant_searched_exile_play(player, moved);
@@ -4583,9 +4583,7 @@ impl Game {
                     *remaining -= 1;
                 }
                 if *remaining == Some(0) {
-                    self.shuffle_library(*owner);
-                    let (owner, hand_exiles) = (*owner, *hand_exiles);
-                    self.resume_after_hand_exile_draws(suspended.frame, owner, hand_exiles);
+                    self.finish_named_search(*owner, *hand_exiles, suspended.frame);
                 } else {
                     *self.state.suspended_decision_mut() = Some(suspended);
                 }
@@ -4602,9 +4600,7 @@ impl Game {
                 },
                 Action::Decline { .. },
             ) if self.can_stop_named_search(*owner, name.as_deref(), *remaining, *any_number) => {
-                self.shuffle_library(*owner);
-                let (owner, hand_exiles) = (*owner, *hand_exiles);
-                self.resume_after_hand_exile_draws(suspended.frame, owner, hand_exiles);
+                self.finish_named_search(*owner, *hand_exiles, suspended.frame);
                 Ok(())
             }
             (

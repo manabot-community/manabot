@@ -2229,7 +2229,6 @@ fn heartflame_duelist_gives_instants_and_sorceries_lifelink_and_slash_hits_any_t
 /// then on the battlefield under your control gains haste (CR 611.2c).
 #[test]
 fn song_of_totentanz_makes_hasty_rats_that_cannot_block() {
-    use managym::state::card::Keyword;
     let mut s = five_color_unfunded_setup(&["Song of Totentanz", "Gray Ogre"]);
     s.force_permanent_on_battlefield(0, "Gray Ogre");
     let song = force_new_card_in_hand(&mut s, 0, "Song of Totentanz");
@@ -2294,7 +2293,6 @@ fn torch_the_tower_deals_three_and_scries_only_when_bargained() {
 /// resolves; a creature entering later that turn has none (CR 611.2c).
 #[test]
 fn song_of_totentanz_haste_skips_creatures_that_enter_later() {
-    use managym::state::card::Keyword;
     let mut s = five_color_unfunded_setup(&["Song of Totentanz", "Gray Ogre"]);
     let song = force_new_card_in_hand(&mut s, 0, "Song of Totentanz");
     s.set_player_mana_pool(0, "R");
@@ -2305,6 +2303,15 @@ fn song_of_totentanz_haste_skips_creatures_that_enter_later() {
     assert!(!crate::support::inspect::keywords(&s, ogre).has(Keyword::Haste));
 }
 
+fn destroy_with_slice(
+    s: &mut crate::support::game::Scenario,
+    target: managym::state::game_object::PermanentId,
+) {
+    s.set_player_mana_pool(0, "3BBRRWU");
+    cast_at(s, 0, "Bilbo's Deadly Slice", target);
+    settle(s);
+}
+
 /// Torch the Tower's replacement exiles the target when it would die this
 /// turn for any reason, not only from lethal damage.
 #[test]
@@ -2313,18 +2320,11 @@ fn torch_the_tower_exiles_a_target_destroyed_later_this_turn() {
         five_color_unfunded_setup(&["Torch the Tower", "Hill Giant", "Bilbo's Deadly Slice"]);
     let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
     let giant_card = card_of(&s, giant);
-    let torch = force_new_card_in_hand(&mut s, 0, "Torch the Tower");
     s.set_player_mana_pool(0, "R");
-    cast_card(&mut s, torch);
-    assert!(s.choose_target(Target::Permanent(giant)));
+    cast_at(&mut s, 0, "Torch the Tower", giant);
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1);
-    let slice = force_new_card_in_hand(&mut s, 0, "Bilbo's Deadly Slice");
-    s.set_player_mana_pool(0, "3BBRRWU");
-    cast_card(&mut s, slice);
-    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
-    assert!(s.choose_target(Target::Permanent(giant)));
-    settle(&mut s);
+    destroy_with_slice(&mut s, giant);
     assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Exile));
 }
 
@@ -2336,25 +2336,11 @@ fn torch_the_tower_replacement_expires_at_cleanup() {
         five_color_unfunded_setup(&["Torch the Tower", "Hill Giant", "Bilbo's Deadly Slice"]);
     let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
     let giant_card = card_of(&s, giant);
-    let torch = force_new_card_in_hand(&mut s, 0, "Torch the Tower");
     s.set_player_mana_pool(0, "R");
-    cast_card(&mut s, torch);
-    assert!(s.choose_target(Target::Permanent(giant)));
+    cast_at(&mut s, 0, "Torch the Tower", giant);
     settle(&mut s);
-    s.advance_until(
-        |s| s.active_player() == 1,
-        "failed to reach the opponent's turn".into(),
-    );
-    s.advance_until(
-        |s| s.active_player() == 0 && s.current_step() == managym::flow::turn::StepKind::Main,
-        "failed to reach the caster's next main phase".into(),
-    );
-    let slice = force_new_card_in_hand(&mut s, 0, "Bilbo's Deadly Slice");
-    s.set_player_mana_pool(0, "3BBRRWU");
-    cast_card(&mut s, slice);
-    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
-    assert!(s.choose_target(Target::Permanent(giant)));
-    settle(&mut s);
+    crate::support::play::next_precombat_main_of(&mut s, 0);
+    destroy_with_slice(&mut s, giant);
     assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Graveyard));
 }
 
@@ -2369,18 +2355,11 @@ fn torch_the_tower_does_not_exile_a_target_whose_damage_was_prevented() {
     ]);
     let venom = s.force_permanent_on_battlefield(1, "Anti-Venom, Horrifying Healer");
     let venom_card = card_of(&s, venom);
-    let torch = force_new_card_in_hand(&mut s, 0, "Torch the Tower");
     s.set_player_mana_pool(0, "R");
-    cast_card(&mut s, torch);
-    assert!(s.choose_target(Target::Permanent(venom)));
+    cast_at(&mut s, 0, "Torch the Tower", venom);
     settle(&mut s);
     assert_eq!(s.game().state.permanents[venom].as_ref().unwrap().damage, 0);
-    let slice = force_new_card_in_hand(&mut s, 0, "Bilbo's Deadly Slice");
-    s.set_player_mana_pool(0, "3BBRRWU");
-    cast_card(&mut s, slice);
-    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
-    assert!(s.choose_target(Target::Permanent(venom)));
-    settle(&mut s);
+    destroy_with_slice(&mut s, venom);
     assert_eq!(zone_of(&s, venom_card), Some(ZoneType::Graveyard));
 }
 
@@ -2396,25 +2375,16 @@ fn torch_the_tower_does_not_follow_a_bounced_target() {
     ]);
     let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
     let giant_card = card_of(&s, giant);
-    let torch = force_new_card_in_hand(&mut s, 0, "Torch the Tower");
     s.set_player_mana_pool(0, "R");
-    cast_card(&mut s, torch);
-    assert!(s.choose_target(Target::Permanent(giant)));
+    cast_at(&mut s, 0, "Torch the Tower", giant);
     settle(&mut s);
-    let unsummon = force_new_card_in_hand(&mut s, 0, "Unsummon");
     s.set_player_mana_pool(0, "U");
-    cast_card(&mut s, unsummon);
-    assert!(s.choose_target(Target::Permanent(giant)));
+    cast_at(&mut s, 0, "Unsummon", giant);
     settle(&mut s);
     assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Hand));
     let again = s.force_permanent_on_battlefield(1, "Hill Giant");
     let again_card = card_of(&s, again);
-    let slice = force_new_card_in_hand(&mut s, 0, "Bilbo's Deadly Slice");
-    s.set_player_mana_pool(0, "3BBRRWU");
-    cast_card(&mut s, slice);
-    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
-    assert!(s.choose_target(Target::Permanent(again)));
-    settle(&mut s);
+    destroy_with_slice(&mut s, again);
     assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 0);
     assert_eq!(zone_of(&s, again_card), Some(ZoneType::Graveyard));
 }

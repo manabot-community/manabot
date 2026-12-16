@@ -440,19 +440,14 @@ impl Game {
     }
 
     /// CR 702.170a: priority during the caster's main phase, with an empty stack.
-    pub(super) fn can_plot(&self, player: PlayerId, object: ObjectId) -> bool {
-        self.state.priority.holder == player
-            && self.can_cast_sorceries(player)
-            && self.state.zones.contains(object, ZoneType::Hand, player)
-            && self
-                .plot_cost(player, object)
-                .is_some_and(|cost| self.can_pay_mana_cost(player, &cost))
-    }
-
     pub(super) fn plot(&mut self, player: PlayerId, object: ObjectId) -> Result<(), AgentError> {
-        let cost = self
-            .plot_cost(player, object)
-            .filter(|_| self.can_plot(player, object))
+        let in_window = self.state.priority.holder == player
+            && self.can_cast_sorceries(player)
+            && self.state.zones.contains(object, ZoneType::Hand, player);
+        let cost = in_window
+            .then(|| self.plot_cost(player, object))
+            .flatten()
+            .filter(|cost| self.can_pay_mana_cost(player, cost))
             .ok_or_else(|| AgentError("card cannot be plotted now".into()))?;
         let card = self
             .state

@@ -485,11 +485,7 @@ impl<'a> GameValueEnv<'a> {
             }
             // CR 607.2a: cards exiled with the exact ability source.
             ObjectSelector::ExiledWithSource => {
-                let linked = match frame {
-                    Some(frame) => game.linked_ability_source(frame),
-                    None => self.source.map(|source| game.linked_to_printed(source)),
-                };
-                if let Some(linked) = linked {
+                if let Some(linked) = self.asker.linked_source(game) {
                     game.state
                         .exiled_with(linked)
                         .for_each(|object| visit(object, None));
@@ -2497,19 +2493,20 @@ impl Game {
         name: Option<String>,
         remaining: Option<usize>,
         any_number: bool,
-    ) -> Option<Decision> {
+        draw_for_hand_exiled: bool,
+    ) -> Decision {
         self.remember_hand(owner);
         if player == owner {
             self.emit(GameEvent::LibrarySearched { player });
         }
-        Some(Decision::SearchNamed {
+        Decision::SearchNamed {
             player,
             owner,
             name: name.filter(|name| !name.is_empty()),
             remaining,
             any_number,
-            hand_exiles: None,
-        })
+            hand_exiles: draw_for_hand_exiled.then_some(0),
+        }
     }
 
     fn choose_option(
@@ -6011,13 +6008,14 @@ impl Game {
                 count,
             } => {
                 let player = self.selected_player(player, frame)?;
-                self.search_and_exile_named(
+                Some(self.search_and_exile_named(
                     frame.controller,
                     player,
                     Some(name.clone()),
                     *count,
                     count.is_none(),
-                )
+                    false,
+                ))
             }
             Effect::SearchAndExileNamed {
                 player,
@@ -6041,26 +6039,14 @@ impl Game {
                             .map(|lki| lki.battlefield.name.clone()),
                         _ => None,
                     });
-                let decision =
-                    self.search_and_exile_named(frame.controller, owner, name, None, *any_number);
-                match decision {
-                    Some(Decision::SearchNamed {
-                        player,
-                        owner,
-                        name,
-                        remaining,
-                        any_number,
-                        ..
-                    }) if *draw_for_hand_exiled => Some(Decision::SearchNamed {
-                        player,
-                        owner,
-                        name,
-                        remaining,
-                        any_number,
-                        hand_exiles: Some(0),
-                    }),
-                    other => other,
-                }
+                Some(self.search_and_exile_named(
+                    frame.controller,
+                    owner,
+                    name,
+                    None,
+                    *any_number,
+                    *draw_for_hand_exiled,
+                ))
             }
             Effect::OptionalManaPaymentX { min, max, if_paid } => Some(Decision::ChoosePaymentX {
                 player: frame.controller,
@@ -6481,26 +6467,20 @@ impl Game {
                 None
             }
             Effect::Explore { what } => {
-                // CR 701.40a: reveal; a land goes to hand, otherwise a +1/+1
-                // counter and the card may go to the graveyard. With no card
-                // to reveal the counter is still put (CR 701.40b), offering
-                // no bin choice.
-                // CR 701.40a: the permanent's controller explores; nothing
-                // explores when `what` names nothing.
-                let explorers = match what {
-                    ObjectSelector::This => frame.source_ref().into_iter().collect(),
-                    ObjectSelector::Triggering | ObjectSelector::Remembered => {
-                        self.select_one_or_lki(what, frame).into_iter().collect()
-                    }
-                    _ => self.select(what, frame),
-                };
-                let explorers: Vec<ObjectId> = explorers;
-                let Some(&explorer) = explorers.first() else {
-                    return None;
-                };
-                let explorer_controller = self
-                    .conniver_controller(explorer)
+                // A departed explorer still explores for its last controller (CR 701.40c).
+                let explorer = match what {
+                    ObjectSelector::This => frame.source_ref(),
+                    _ => self.select_one_or_lki(what, frame),
+                }?;
+                let controller = self
+                    .permanent_controller_or_lki(explorer)
                     .unwrap_or(frame.controller);
+                if controller != frame.controller {
+                    frame
+                        .queue
+                        .push_front(Effect::RestoreController(frame.controller));
+                    frame.resolve_for(controller);
+                }
                 let top = || ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(1)));
                 let effects = [
                     Effect::RevealLibraryTop,
@@ -6521,15 +6501,7 @@ impl Game {
                         ],
                     },
                 ];
-                if explorer_controller != frame.controller {
-                    frame
-                        .queue
-                        .push_front(Effect::RestoreController(frame.controller));
-                    frame.prepend_effects(effects.into_iter());
-                    frame.resolve_for(explorer_controller);
-                } else {
-                    frame.prepend_effects(effects.into_iter());
-                }
+                frame.prepend_effects(effects.into_iter());
                 None
             }
             Effect::PutTopCardsInHand { count } => {

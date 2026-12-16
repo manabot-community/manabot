@@ -4955,6 +4955,18 @@ fn duration_text(duration: EffectDuration) -> &'static str {
     }
 }
 
+fn cast_origin_description(origin: CastOrigin, possessive: &str) -> String {
+    match origin {
+        CastOrigin::Any => String::new(),
+        CastOrigin::OutsideHand => format!(" from anywhere other than {possessive} hand"),
+        CastOrigin::Graveyard => format!(" from {possessive} graveyard"),
+        CastOrigin::GraveyardOrExile => " from graveyards or exile".into(),
+        CastOrigin::YourGraveyardOrExile => {
+            format!(" from {possessive} graveyard or from exile")
+        }
+    }
+}
+
 fn spell_cost_description(
     subject: &str,
     modifier: &CostModification,
@@ -4973,15 +4985,7 @@ fn spell_cost_description(
         }
         _ => (noun.to_owned(), CastOrigin::Any),
     };
-    let origin = match origin {
-        CastOrigin::Any => String::new(),
-        CastOrigin::OutsideHand => format!(" from anywhere other than {possessive} hand"),
-        CastOrigin::Graveyard => format!(" from {possessive} graveyard"),
-        CastOrigin::GraveyardOrExile => " from graveyards or exile".into(),
-        CastOrigin::YourGraveyardOrExile => {
-            format!(" from {possessive} graveyard or from exile")
-        }
-    };
+    let origin = cast_origin_description(origin, possessive);
     let condition = modifier
         .condition
         .as_ref()

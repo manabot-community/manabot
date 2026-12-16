@@ -3,7 +3,7 @@
 use crate::support::{
     game::five_color_setup,
     inspect::observed,
-    play::{cast, settle},
+    play::{cast, pass_until, settle, spend_colorless},
 };
 use crate::support::{
     game::{force_new_card_in_hand, plant_in_graveyard, Scenario},
@@ -741,7 +741,7 @@ fn pit_of_offerings_exiles_up_to_three_and_adds_their_colors() {
     use crate::support::{
         game::{clear_hand, enters_battlefield_with_triggers, five_color_unfunded_setup},
         inspect::zone_of,
-        play::{activate, choose_mode, offers_ability, pass_until},
+        play::{activate, choose_mode, offers_ability},
     };
     use managym::state::zone::ZoneType;
 
@@ -766,7 +766,7 @@ fn pit_of_offerings_exiles_up_to_three_and_adds_their_colors() {
     );
     settle(&mut s);
     for card in [ogre, angel, plains] {
-        assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
     }
     assert_eq!(zone_of(&s, spare), Some(ZoneType::Graveyard));
     s.game_mut().state.permanents[pit].as_mut().unwrap().tapped = false;
@@ -792,7 +792,7 @@ fn pit_of_offerings_with_only_colorless_exiled_adds_no_colored_mana() {
     use crate::support::{
         game::{clear_hand, enters_battlefield_with_triggers, five_color_unfunded_setup},
         inspect::zone_of,
-        play::{activate, offers_ability, pass_until},
+        play::{activate, offers_ability},
     };
     use managym::state::zone::ZoneType;
 
@@ -806,7 +806,7 @@ fn pit_of_offerings_with_only_colorless_exiled_adds_no_colored_mana() {
     settle(&mut s);
     s.game_mut().state.permanents[pit].as_mut().unwrap().tapped = false;
     s.game_mut().scenario_refresh_priority().unwrap();
-    assert_eq!(zone_of(&s, now(&s, plains)), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, plains), Some(ZoneType::Exile));
     if offers_ability(&mut s, pit, 0) {
         activate(&mut s, pit, 0);
         settle(&mut s);
@@ -818,25 +818,26 @@ fn pit_of_offerings_with_only_colorless_exiled_adds_no_colored_mana() {
     );
 }
 
+fn cast_get_lost(s: &mut Scenario, target: PermanentId) {
+    cast(s, "Get Lost");
+    spend_colorless(s);
+    pass_until(s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(target)));
+}
+
 /// Get Lost destroys the target, and *its* controller (not the caster)
 /// creates two Map tokens.
 #[test]
 fn get_lost_destroys_and_gives_its_controller_two_maps() {
-    use crate::support::{
-        inspect::zone_of,
-        play::{pass_until, spend_colorless},
-    };
+    use crate::support::inspect::{card_of, zone_of};
     use managym::state::zone::ZoneType;
 
     let mut s = five_color_setup(&["Get Lost", "Craw Wurm"]);
     let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
-    let wurm_object = s.game().state.permanents[wurm].as_ref().unwrap().object;
-    cast(&mut s, "Get Lost");
-    spend_colorless(&mut s);
-    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
-    assert!(s.choose_target(Target::Permanent(wurm)));
+    let wurm_object = card_of(&s, wurm);
+    cast_get_lost(&mut s, wurm);
     settle(&mut s);
-    assert_ne!(zone_of(&s, wurm_object), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, wurm_object), Some(ZoneType::Graveyard));
     assert_eq!(s.battlefield_permanents_named(1, "Map Token").len(), 2);
     assert!(s.battlefield_permanents_named(0, "Map Token").is_empty());
 }
@@ -846,14 +847,9 @@ fn get_lost_destroys_and_gives_its_controller_two_maps() {
 /// destruction).
 #[test]
 fn get_lost_on_an_indestructible_creature_still_gives_two_maps() {
-    use crate::support::play::{pass_until, spend_colorless};
-
     let mut s = five_color_setup(&["Get Lost", "Predator Ooze"]);
     let ooze = s.force_permanent_on_battlefield(1, "Predator Ooze");
-    cast(&mut s, "Get Lost");
-    spend_colorless(&mut s);
-    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
-    assert!(s.choose_target(Target::Permanent(ooze)));
+    cast_get_lost(&mut s, ooze);
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(1, "Predator Ooze").len(), 1);
     assert_eq!(s.battlefield_permanents_named(1, "Map Token").len(), 2);
@@ -863,15 +859,11 @@ fn get_lost_on_an_indestructible_creature_still_gives_two_maps() {
 /// is destroyed and no Map token is created.
 #[test]
 fn get_lost_fizzles_and_creates_no_maps_when_its_target_is_gone() {
-    use crate::support::game::force_new_card_in_hand;
-    use crate::support::play::{cast_card, pass_until, spend_colorless};
+    use crate::support::play::cast_card;
 
     let mut s = five_color_setup(&["Get Lost", "Craw Wurm", "Unsummon"]);
     let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
-    cast(&mut s, "Get Lost");
-    spend_colorless(&mut s);
-    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
-    assert!(s.choose_target(Target::Permanent(wurm)));
+    cast_get_lost(&mut s, wurm);
     spend_colorless(&mut s);
     let unsummon = force_new_card_in_hand(&mut s, 0, "Unsummon");
     s.set_player_mana_pool(0, "U");
@@ -883,99 +875,74 @@ fn get_lost_fizzles_and_creates_no_maps_when_its_target_is_gone() {
     assert!(s.battlefield_permanents_named(0, "Map Token").is_empty());
 }
 
+fn map_setup() -> (Scenario, PermanentId, Vec<PermanentId>) {
+    let mut s = five_color_setup(&["Get Lost", "Craw Wurm", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let victim = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    cast_get_lost(&mut s, victim);
+    settle(&mut s);
+    let maps = s.battlefield_permanents_named(0, "Map Token");
+    assert_eq!(maps.len(), 2);
+    (s, ogre, maps)
+}
+
+fn explore_with_map(s: &mut Scenario, map: PermanentId, creature: PermanentId) {
+    use crate::support::play::{activate, offers_ability};
+    assert!(offers_ability(s, map, 0));
+    activate(s, map, 0);
+    pass_until(s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(creature)));
+    spend_colorless(s);
+}
+
 /// A Map token explores its target creature (CR 701.40a): a land goes to
-/// hand with no counter; a nonland gives a +1/+1 counter and may be binned;
-/// an empty library still gives the counter and offers no bin choice
-/// (CR 701.40b); it is sorcery-speed only and sacrifices itself.
+/// hand with no counter, a nonland gives a +1/+1 counter and may be binned.
 #[test]
 fn map_token_explores_a_target_creature() {
-    use crate::support::{
-        game::{pin_library_top, shorten_library},
-        inspect::zone_of,
-        play::{activate, choose_mode, offers_ability, pass_until, spend_colorless},
-    };
+    use crate::support::{game::pin_library_top, inspect::zone_of, play::choose_mode};
     use managym::state::zone::ZoneType;
 
-    for case in ["bin", "keep", "land", "empty"] {
-        let mut s = five_color_setup(&["Get Lost", "Craw Wurm", "Gray Ogre", "Forest"]);
-        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-        let victim = s.force_permanent_on_battlefield(0, "Craw Wurm");
-        cast(&mut s, "Get Lost");
-        spend_colorless(&mut s);
-        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
-        assert!(s.choose_target(Target::Permanent(victim)));
-        settle(&mut s);
-        let maps = s.battlefield_permanents_named(0, "Map Token");
-        assert_eq!(maps.len(), 2);
-        let top = match case {
-            "land" => Some(pin_library_top(&mut s, 0, &["Forest"])[0]),
-            "empty" => {
-                shorten_library(&mut s, 0, 0);
-                None
-            }
-            _ => Some(pin_library_top(&mut s, 0, &["Craw Wurm"])[0]),
-        };
-        assert!(offers_ability(&mut s, maps[0], 0));
-        activate(&mut s, maps[0], 0);
-        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
-        assert!(s.choose_target(Target::Permanent(ogre)));
-        spend_colorless(&mut s);
-        let counters =
-            |s: &crate::support::game::Scenario| counters_of(s, ogre, CounterKind::PlusOnePlusOne);
-        match case {
-            "land" => {
-                settle(&mut s);
-                assert_eq!(zone_of(&s, top.unwrap()), Some(ZoneType::Hand));
-                assert_eq!(counters(&s), 0);
-            }
-            "empty" => {
-                settle(&mut s);
-                assert_eq!(counters(&s), 1, "the counter without a bin choice");
-            }
-            _ => {
-                pass_until(&mut s, ActionSpaceKind::Modal);
-                choose_mode(&mut s, if case == "bin" { 0 } else { 1 });
-                settle(&mut s);
-                assert_eq!(counters(&s), 1);
-                let expected = if case == "bin" {
-                    ZoneType::Graveyard
-                } else {
-                    ZoneType::Library
-                };
-                assert_eq!(zone_of(&s, top.unwrap()), Some(expected), "{case}");
-            }
+    for (name, choice, destination, counters) in [
+        ("Craw Wurm", Some(0), ZoneType::Graveyard, 1),
+        ("Craw Wurm", Some(1), ZoneType::Library, 1),
+        ("Forest", None, ZoneType::Hand, 0),
+    ] {
+        let (mut s, ogre, maps) = map_setup();
+        let top = pin_library_top(&mut s, 0, &[name])[0];
+        explore_with_map(&mut s, maps[0], ogre);
+        if let Some(mode) = choice {
+            pass_until(&mut s, ActionSpaceKind::Modal);
+            choose_mode(&mut s, mode);
         }
+        settle(&mut s);
+        assert_eq!(zone_of(&s, top), Some(destination));
+        assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), counters);
         assert_eq!(s.battlefield_permanents_named(0, "Map Token").len(), 1);
     }
+}
+
+#[test]
+fn map_explore_with_an_empty_library_adds_a_counter() {
+    let (mut s, ogre, maps) = map_setup();
+    crate::support::game::shorten_library(&mut s, 0, 0);
+    explore_with_map(&mut s, maps[0], ogre);
+    crate::support::play::resolve_top(&mut s);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::Modal);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Map Token").len(), 1);
 }
 
 /// Ruling 2023-11-10: a creature that explores twice in a row, keeping the
 /// nonland card on top, reveals that same card again and gets a second counter.
 #[test]
 fn repeated_map_explores_reveal_the_same_kept_nonland_card() {
-    use crate::support::{
-        game::pin_library_top,
-        inspect::zone_of,
-        play::{activate, choose_mode, pass_until, spend_colorless},
-    };
+    use crate::support::{game::pin_library_top, inspect::zone_of, play::choose_mode};
     use managym::state::zone::ZoneType;
 
-    let mut s = five_color_setup(&["Get Lost", "Craw Wurm", "Gray Ogre"]);
-    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let victim = s.force_permanent_on_battlefield(0, "Craw Wurm");
-    cast(&mut s, "Get Lost");
-    spend_colorless(&mut s);
-    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
-    assert!(s.choose_target(Target::Permanent(victim)));
-    settle(&mut s);
-    let maps = s.battlefield_permanents_named(0, "Map Token");
-    assert_eq!(maps.len(), 2);
+    let (mut s, ogre, maps) = map_setup();
     let top = pin_library_top(&mut s, 0, &["Craw Wurm"])[0];
     for map in maps {
-        activate(&mut s, map, 0);
-        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
-        assert!(s.choose_target(Target::Permanent(ogre)));
-        spend_colorless(&mut s);
+        explore_with_map(&mut s, map, ogre);
         pass_until(&mut s, ActionSpaceKind::Modal);
         choose_mode(&mut s, 1);
         settle(&mut s);
@@ -984,48 +951,14 @@ fn repeated_map_explores_reveal_the_same_kept_nonland_card() {
     assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 2);
 }
 
-/// CR 701.44a: exploring with an empty library reveals no card, so the
-/// creature gets a +1/+1 counter and nothing else happens.
-#[test]
-fn map_explore_with_an_empty_library_adds_a_counter() {
-    use crate::support::{
-        game::shorten_library,
-        play::{activate, pass_until, spend_colorless},
-    };
-
-    let mut s = five_color_setup(&["Get Lost", "Craw Wurm", "Gray Ogre"]);
-    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let victim = s.force_permanent_on_battlefield(0, "Craw Wurm");
-    cast(&mut s, "Get Lost");
-    spend_colorless(&mut s);
-    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
-    assert!(s.choose_target(Target::Permanent(victim)));
-    settle(&mut s);
-    let map = s.battlefield_permanents_named(0, "Map Token")[0];
-    shorten_library(&mut s, 0, 0);
-    activate(&mut s, map, 0);
-    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
-    assert!(s.choose_target(Target::Permanent(ogre)));
-    spend_colorless(&mut s);
-    settle(&mut s);
-    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
-}
-
 /// The Map token's explore is sorcery-speed: not offered while a spell is on
 /// the stack or on the opponent's turn, offered again in an empty main phase.
 #[test]
 fn map_token_activates_only_at_sorcery_speed() {
-    use crate::support::play::{offers_ability, pass_until, spend_colorless};
+    use crate::support::play::offers_ability;
 
-    let mut s = five_color_setup(&["Get Lost", "Craw Wurm", "Gray Ogre"]);
-    s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let victim = s.force_permanent_on_battlefield(0, "Craw Wurm");
-    cast(&mut s, "Get Lost");
-    spend_colorless(&mut s);
-    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
-    assert!(s.choose_target(Target::Permanent(victim)));
-    settle(&mut s);
-    let map = s.battlefield_permanents_named(0, "Map Token")[0];
+    let (mut s, _, maps) = map_setup();
+    let map = maps[0];
     assert!(offers_ability(&mut s, map, 0));
 
     s.set_player_mana_pool(0, "2R");

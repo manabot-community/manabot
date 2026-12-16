@@ -7628,19 +7628,19 @@ fn plot_offer_prices_the_plot_cost_after_doc_aurlock() {
     game.scenario_refresh_priority().unwrap();
     let plot_value = |game: &Game| {
         let input = project(game).unwrap().admit().unwrap();
-        let found = offers(&input)
+        let value = offers(&input)
             .find(|edge| {
                 matches!(
                     game.action_space().unwrap().actions[edge.offered.unwrap()],
                     Action::Plot { object, .. } if object == bird
                 )
             })
-            .map(offer_mana_value);
-        found
+            .and_then(offer_mana_value);
+        value
     };
-    assert_eq!(plot_value(&game), Some(Some(2)));
+    assert_eq!(plot_value(&game), Some(2));
     game.scenario_force_battlefield(player, "Doc Aurlock, Grizzled Genius", true)
         .unwrap();
     game.scenario_refresh_priority().unwrap();
-    assert_eq!(plot_value(&game), Some(Some(1)));
+    assert_eq!(plot_value(&game), Some(1));
 }

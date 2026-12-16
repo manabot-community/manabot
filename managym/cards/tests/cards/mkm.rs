@@ -1,13 +1,13 @@
 //! Tests for cards filed in `src/mkm.rs`, in card order.
 
 use crate::support::game::{
-    five_color_setup, inject_ability, move_card, move_from_library, set_counters,
-    until_end_of_turn, Scenario,
+    five_color_setup, inject_ability, move_card, move_from_library, plant_in_graveyard,
+    set_counters, until_end_of_turn, Scenario,
 };
 use crate::support::inspect::{permanent_of, zone_of};
 use crate::support::{
     game::{put_onto_battlefield, ur_lessons_setup},
-    inspect::{card_of, counters, now, offered_cards, visible_permanent},
+    inspect::{card_of, counters, offered_cards, visible_permanent},
     play::{activate, cast_owned, choose, pass_until, pay_rest, resolve_top, select_card, settle},
 };
 use managym::{
@@ -1096,7 +1096,7 @@ fn steamcore_scholar_discards_one_qualifying_card_or_two_cards() {
     for pay in [true, false] {
         let mut s = five_color_setup(&["Steamcore Scholar", "Lightning Bolt", "Gray Ogre"]);
         s.game_mut().mana_payment[0] = ManaPayment::Auto;
-        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
         let scholar = force_new_card_in_hand(&mut s, 0, "Steamcore Scholar");
         cast_card(&mut s, scholar);
         resolve_top(&mut s);
@@ -1120,7 +1120,6 @@ fn steamcore_scholar_discards_one_qualifying_card_or_two_cards() {
             s.step_action(0);
             assert_eq!(s.zone_size(0, ZoneType::Graveyard), before + 2);
         }
-        let _ = bolt;
     }
 }
 
@@ -1163,12 +1162,22 @@ fn no_more_lies_exiles_the_spell_unless_its_controller_pays() {
 
 /// Casts Deadly Cover-Up from a funded hand; the caster's graveyard and the
 /// opponent's cards are set by the caller beforehand.
-fn cast_deadly_cover_up(s: &mut Scenario) -> ObjectId {
+fn cast_deadly_cover_up(s: &mut Scenario) {
     use crate::support::{game::force_new_card_in_hand, play::cast_card};
     s.set_player_mana_pool(0, "3BB");
     let spell = force_new_card_in_hand(s, 0, "Deadly Cover-Up");
     cast_card(s, spell);
-    spell
+}
+
+fn cast_cover_up_with_evidence(s: &mut Scenario) {
+    let ogre = plant_in_graveyard(s, 0, "Gray Ogre");
+    let giant = plant_in_graveyard(s, 0, "Hill Giant");
+    cast_deadly_cover_up(s);
+    choose(s, |a| matches!(a, Action::PayCost { .. }));
+    select_card(s, ogre);
+    select_card(s, giant);
+    choose(s, |a| matches!(a, Action::PayCost { .. }));
+    pay_rest(s);
 }
 
 fn evidence_setup() -> Scenario {
@@ -1185,12 +1194,12 @@ fn evidence_setup() -> Scenario {
 /// the cast offers no choice and the spell still destroys every creature.
 #[test]
 fn deadly_cover_up_offers_no_evidence_below_the_total() {
-    use crate::support::{game::plant_in_graveyard, inspect::top_spell};
+    use crate::support::inspect::top_spell;
     let mut s = evidence_setup();
     plant_in_graveyard(&mut s, 0, "Gray Ogre"); // mana value 3
     plant_in_graveyard(&mut s, 0, "Forest"); // mana value 0
     let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
-    let giant_card = crate::support::inspect::card_of(&s, giant);
+    let giant_card = card_of(&s, giant);
     cast_deadly_cover_up(&mut s);
     assert!(!top_spell(&s).announced_costs.was_evidence_collected());
     settle(&mut s);
@@ -1203,11 +1212,11 @@ fn deadly_cover_up_offers_no_evidence_below_the_total() {
 /// optional cost leaves the graveyard alone and skips the exile and search.
 #[test]
 fn deadly_cover_up_collects_evidence_with_overshoot_or_not_at_all() {
-    use crate::support::{game::plant_in_graveyard, inspect::has_action};
+    use crate::support::inspect::has_action;
     let mut s = evidence_setup();
     let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre"); // 3
     let giant = plant_in_graveyard(&mut s, 0, "Hill Giant"); // 4
-    plant_in_graveyard(&mut s, 0, "Forest"); // 0
+    let forest = plant_in_graveyard(&mut s, 0, "Forest"); // 0
     cast_deadly_cover_up(&mut s);
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     assert!(!has_action(&s, |a| matches!(a, Action::PayCost { .. })));
@@ -1215,14 +1224,13 @@ fn deadly_cover_up_collects_evidence_with_overshoot_or_not_at_all() {
     assert!(!has_action(&s, |a| matches!(a, Action::PayCost { .. })));
     select_card(&mut s, ogre); // 7: overshoot is legal
     assert!(has_action(&s, |a| matches!(a, Action::PayCost { .. })));
-    assert!(
-        offered_cards(&s).len() == 1,
+    assert_eq!(
+        offered_cards(&s),
+        [forest],
         "the 0-value Forest may be added"
     );
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     pay_rest(&mut s);
-    let ogre = now(&s, ogre);
-    let giant = now(&s, giant);
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
     assert_eq!(zone_of(&s, giant), Some(ZoneType::Exile));
     assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
@@ -1242,29 +1250,20 @@ fn deadly_cover_up_collects_evidence_with_overshoot_or_not_at_all() {
 /// as the caster chooses, and the owner draws one card per hand copy exiled.
 #[test]
 fn deadly_cover_up_exiles_a_named_card_and_draws_for_the_hand_exiled() {
-    use crate::support::game::plant_in_graveyard;
     let mut s = evidence_setup();
-    let a = plant_in_graveyard(&mut s, 0, "Gray Ogre");
-    let b = plant_in_graveyard(&mut s, 0, "Hill Giant");
     let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
     let ogre_ally = s.force_permanent_on_battlefield(0, "Savannah Lions");
-    let giant_card = crate::support::inspect::card_of(&s, giant);
-    let ally_card = crate::support::inspect::card_of(&s, ogre_ally);
+    let giant_card = card_of(&s, giant);
+    let ally_card = card_of(&s, ogre_ally);
     let in_hand_a = move_from_library(&mut s, 1, "Hill Giant", ZoneType::Hand);
     let in_hand_b = move_from_library(&mut s, 1, "Hill Giant", ZoneType::Hand);
     let in_library = crate::support::inspect::library_card(&s, 1, "Hill Giant");
     let hand_before = s.zone_size(1, ZoneType::Hand);
-    cast_deadly_cover_up(&mut s);
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
-    select_card(&mut s, a);
-    select_card(&mut s, b);
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
-    pay_rest(&mut s);
+    cast_cover_up_with_evidence(&mut s);
     resolve_top(&mut s);
     // Every creature died; the opponent's graveyard holds the only card.
-    assert_eq!(zone_of(&s, now(&s, ally_card)), Some(ZoneType::Graveyard));
-    let exiled_target = now(&s, giant_card);
-    select_card(&mut s, exiled_target);
+    assert_eq!(zone_of(&s, ally_card), Some(ZoneType::Graveyard));
+    select_card(&mut s, giant_card);
     // Exile both hand copies and the library copy, then stop.
     select_card(&mut s, in_hand_a);
     select_card(&mut s, in_hand_b);
@@ -1272,37 +1271,28 @@ fn deadly_cover_up_exiles_a_named_card_and_draws_for_the_hand_exiled() {
     choose(&mut s, |a| matches!(a, Action::Decline { .. }));
     settle(&mut s);
     for card in [in_hand_a, in_hand_b, in_library, giant_card] {
-        assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
     }
     // Two hand copies left the hand; two cards were drawn.
-    assert_eq!(s.zone_size(1, ZoneType::Hand), hand_before - 2 + 2);
+    assert_eq!(s.zone_size(1, ZoneType::Hand), hand_before);
 }
 
 /// The owner draws one card per card exiled from hand: exiling only the
 /// library copy draws none.
 #[test]
 fn deadly_cover_up_library_only_exile_draws_nothing() {
-    use crate::support::game::plant_in_graveyard;
     let mut s = evidence_setup();
-    let a = plant_in_graveyard(&mut s, 0, "Gray Ogre");
-    let b = plant_in_graveyard(&mut s, 0, "Hill Giant");
     let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
-    let giant_card = crate::support::inspect::card_of(&s, giant);
+    let giant_card = card_of(&s, giant);
     let in_library = crate::support::inspect::library_card(&s, 1, "Hill Giant");
     let hand_before = s.zone_size(1, ZoneType::Hand);
-    cast_deadly_cover_up(&mut s);
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
-    select_card(&mut s, a);
-    select_card(&mut s, b);
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
-    pay_rest(&mut s);
+    cast_cover_up_with_evidence(&mut s);
     resolve_top(&mut s);
-    let exiled_target = now(&s, giant_card);
-    select_card(&mut s, exiled_target);
+    select_card(&mut s, giant_card);
     select_card(&mut s, in_library);
     choose(&mut s, |a| matches!(a, Action::Decline { .. }));
     settle(&mut s);
-    assert_eq!(zone_of(&s, now(&s, in_library)), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, in_library), Some(ZoneType::Exile));
     assert_eq!(s.zone_size(1, ZoneType::Hand), hand_before);
 }
 
@@ -1310,19 +1300,11 @@ fn deadly_cover_up_library_only_exile_draws_nothing() {
 /// name: the exile, search, shuffle and draw are all skipped.
 #[test]
 fn deadly_cover_up_with_an_empty_opponent_graveyard_does_nothing_more() {
-    use crate::support::game::plant_in_graveyard;
     let mut s = evidence_setup();
-    let a = plant_in_graveyard(&mut s, 0, "Gray Ogre");
-    let b = plant_in_graveyard(&mut s, 0, "Hill Giant");
     move_from_library(&mut s, 1, "Hill Giant", ZoneType::Hand);
     let hand_before = s.zone_size(1, ZoneType::Hand);
     let library_before = s.zone_size(1, ZoneType::Library);
-    cast_deadly_cover_up(&mut s);
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
-    select_card(&mut s, a);
-    select_card(&mut s, b);
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
-    pay_rest(&mut s);
+    cast_cover_up_with_evidence(&mut s);
     settle(&mut s);
     assert!(!s.game().is_game_over());
     assert_eq!(s.zone_size(1, ZoneType::Exile), 0);
@@ -1334,27 +1316,19 @@ fn deadly_cover_up_with_an_empty_opponent_graveyard_does_nothing_more() {
 /// library who loses a hand copy draws from it and loses (CR 704.5b).
 #[test]
 fn deadly_cover_up_draw_from_an_empty_library_loses() {
-    use crate::support::game::{plant_in_graveyard, shorten_library};
+    use crate::support::game::shorten_library;
     let mut s = evidence_setup();
-    let a = plant_in_graveyard(&mut s, 0, "Gray Ogre");
-    let b = plant_in_graveyard(&mut s, 0, "Hill Giant");
     let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
-    let giant_card = crate::support::inspect::card_of(&s, giant);
+    let giant_card = card_of(&s, giant);
     let in_hand = move_from_library(&mut s, 1, "Hill Giant", ZoneType::Hand);
     shorten_library(&mut s, 1, 0);
-    cast_deadly_cover_up(&mut s);
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
-    select_card(&mut s, a);
-    select_card(&mut s, b);
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
-    pay_rest(&mut s);
+    cast_cover_up_with_evidence(&mut s);
     resolve_top(&mut s);
-    let exiled_target = now(&s, giant_card);
-    select_card(&mut s, exiled_target);
+    select_card(&mut s, giant_card);
     select_card(&mut s, in_hand);
     choose(&mut s, |a| matches!(a, Action::Decline { .. }));
     settle(&mut s);
-    assert_eq!(zone_of(&s, now(&s, in_hand)), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, in_hand), Some(ZoneType::Exile));
     s.assert_winner(0);
 }
 
@@ -1362,7 +1336,6 @@ fn deadly_cover_up_draw_from_an_empty_library_loses() {
 /// Kheru Goldkeeper makes a single Treasure during your turn.
 #[test]
 fn deadly_cover_up_evidence_is_one_leave_graveyard_batch() {
-    use crate::support::game::plant_in_graveyard;
     let mut s = crate::support::game::five_color_unfunded_setup(&[
         "Deadly Cover-Up",
         "Hill Giant",
@@ -1370,14 +1343,7 @@ fn deadly_cover_up_evidence_is_one_leave_graveyard_batch() {
         "Kheru Goldkeeper",
     ]);
     s.force_permanent_on_battlefield(0, "Kheru Goldkeeper");
-    let a = plant_in_graveyard(&mut s, 0, "Gray Ogre");
-    let b = plant_in_graveyard(&mut s, 0, "Hill Giant");
-    cast_deadly_cover_up(&mut s);
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
-    select_card(&mut s, a);
-    select_card(&mut s, b);
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
-    pay_rest(&mut s);
+    cast_cover_up_with_evidence(&mut s);
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
 }
@@ -1388,7 +1354,7 @@ fn deadly_cover_up_evidence_is_one_leave_graveyard_batch() {
 #[test]
 fn deadly_cover_up_copy_keeps_the_collected_evidence() {
     use crate::support::{
-        game::{force_new_card_in_hand, plant_in_graveyard},
+        game::force_new_card_in_hand,
         inspect::{top_spell, zone_of},
         play::cast_card,
     };
@@ -1401,15 +1367,8 @@ fn deadly_cover_up_copy_keeps_the_collected_evidence() {
         "Forest",
         "Fork",
     ]);
-    let a = plant_in_graveyard(&mut s, 0, "Gray Ogre");
-    let b = plant_in_graveyard(&mut s, 0, "Hill Giant");
     let forest = plant_in_graveyard(&mut s, 0, "Forest");
-    let original = cast_deadly_cover_up(&mut s);
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
-    select_card(&mut s, a);
-    select_card(&mut s, b);
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
-    pay_rest(&mut s);
+    cast_cover_up_with_evidence(&mut s);
     let cover_up = top_spell(&s).object;
     let fork = force_new_card_in_hand(&mut s, 1, "Fork");
     s.set_player_mana_pool(1, "RR");
@@ -1422,22 +1381,16 @@ fn deadly_cover_up_copy_keeps_the_collected_evidence() {
     // The copy resolves first: the Fork's caster exiles from the opponent's
     // graveyard while the original is still on the stack.
     resolve_top(&mut s);
-    let target = now(&s, forest);
-    select_card(&mut s, target);
+    select_card(&mut s, forest);
     choose(&mut s, |a| matches!(a, Action::Decline { .. }));
-    assert_eq!(zone_of(&s, now(&s, forest)), Some(ZoneType::Exile));
-    let _ = original;
+    assert_eq!(zone_of(&s, forest), Some(ZoneType::Exile));
 }
 
 /// CR 601.2a: a Cover-Up cast from the graveyard is already on the stack, so
 /// it cannot be exiled to pay for its own evidence.
 #[test]
 fn deadly_cover_up_cast_from_the_graveyard_cannot_exile_itself() {
-    use crate::support::{
-        game::{force_new_card_in_hand, plant_in_graveyard},
-        inspect::top_spell,
-        play::cast_card,
-    };
+    use crate::support::{game::force_new_card_in_hand, inspect::top_spell, play::cast_card};
     let mut s = crate::support::game::five_color_unfunded_setup(&[
         "Deadly Cover-Up",
         "Gray Ogre",
@@ -1461,23 +1414,14 @@ fn deadly_cover_up_cast_from_the_graveyard_cannot_exile_itself() {
 /// that name a nonland card.
 #[test]
 fn deadly_cover_up_may_name_a_basic_land() {
-    use crate::support::game::plant_in_graveyard;
     let mut s = evidence_setup();
-    let a = plant_in_graveyard(&mut s, 0, "Gray Ogre");
-    let b = plant_in_graveyard(&mut s, 0, "Hill Giant");
     let forest = plant_in_graveyard(&mut s, 1, "Forest");
-    cast_deadly_cover_up(&mut s);
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
-    select_card(&mut s, a);
-    select_card(&mut s, b);
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
-    pay_rest(&mut s);
+    cast_cover_up_with_evidence(&mut s);
     resolve_top(&mut s);
-    let target = now(&s, forest);
-    select_card(&mut s, target);
+    select_card(&mut s, forest);
     choose(&mut s, |a| matches!(a, Action::Decline { .. }));
     settle(&mut s);
-    assert_eq!(zone_of(&s, now(&s, forest)), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, forest), Some(ZoneType::Exile));
 }
 
 /// The two-card discard may take qualifying cards: Steamcore Scholar's
@@ -1495,10 +1439,9 @@ fn steamcore_scholar_may_discard_two_qualifying_cards() {
     cast_card(&mut s, scholar);
     resolve_top(&mut s);
     resolve_top(&mut s);
-    let actions = s.action_space().actions.clone();
-    s.step_action(actions.len() - 1); // decline the single qualifying discard
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
     select_card(&mut s, first);
     select_card(&mut s, second);
-    assert_eq!(zone_of(&s, now(&s, first)), Some(ZoneType::Graveyard));
-    assert_eq!(zone_of(&s, now(&s, second)), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, first), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, second), Some(ZoneType::Graveyard));
 }

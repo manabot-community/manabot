@@ -352,6 +352,28 @@ impl CostComponent {
         matches!(self, Self::ReturnToHand(cost, _) if cost.predicate.tapped)
     }
 
+    /// Mana abilities can supply graveyard cards or tap the permanent to return.
+    fn chosen_after_mana(&self) -> bool {
+        matches!(
+            self,
+            Self::ExileFromGraveyard { .. }
+                | Self::ExileFromGraveyardSymbols { .. }
+                | Self::CollectEvidence { .. }
+        ) || self.is_tapped_return()
+    }
+
+    pub(super) fn can_finish_exiling(&self) -> bool {
+        match self {
+            Self::CollectEvidence { min, total } => total >= min,
+            Self::ExileFromGraveyardSymbols {
+                min_symbols,
+                symbols,
+                ..
+            } => symbols >= min_symbols,
+            _ => false,
+        }
+    }
+
     /// Every way to pay `components`, choosing one branch of each `AnyOf`,
     /// in printed order.
     pub(crate) fn alternatives(components: Vec<Self>) -> Vec<Vec<Self>> {
@@ -1901,7 +1923,7 @@ impl Game {
                 let available: u32 = self
                     .cost_objects(player, source, frame, component, receipt)
                     .into_iter()
-                    .map(|object| self.graveyard_mana_value(object))
+                    .map(|object| u32::from(self.object_mana_value(object)))
                     .sum();
                 available + total >= *min
             }
@@ -2780,12 +2802,8 @@ impl Game {
             .partition(|component| {
                 matches!(
                     component,
-                    CostComponent::Life(_)
-                        | CostComponent::OpponentGainsLife(_)
-                        | CostComponent::ExileFromGraveyard { .. }
-                        | CostComponent::ExileFromGraveyardSymbols { .. }
-                        | CostComponent::CollectEvidence { .. }
-                ) || component.is_tapped_return()
+                    CostComponent::Life(_) | CostComponent::OpponentGainsLife(_)
+                ) || component.chosen_after_mana()
             });
         owed.extend(chosen);
         let cost = self
@@ -2862,11 +2880,8 @@ impl Game {
                 {
                     match component {
                         CostComponent::Mana { cost: extra, .. } => cost = cost.plus(&extra),
-                        CostComponent::ExileFromGraveyard { .. }
-                        | CostComponent::ExileFromGraveyardSymbols { .. }
-                        | CostComponent::CollectEvidence { .. }
-                        | CostComponent::DiscardHand => after_mana.push(component),
-                        component if component.is_tapped_return() => after_mana.push(component),
+                        CostComponent::DiscardHand => after_mana.push(component),
+                        component if component.chosen_after_mana() => after_mana.push(component),
                         component => owed.push(component),
                     }
                 }
@@ -3028,14 +3043,10 @@ impl Game {
         // returns a creature the mana tapped; with nothing
         // left to choose, the payment completes.
         if !payment.owes_mana()
-            && !payment.owed.first().is_some_and(|component| {
-                matches!(
-                    component,
-                    CostComponent::ExileFromGraveyard { .. }
-                        | CostComponent::ExileFromGraveyardSymbols { .. }
-                        | CostComponent::CollectEvidence { .. }
-                ) || component.is_tapped_return()
-            })
+            && !payment
+                .owed
+                .first()
+                .is_some_and(CostComponent::chosen_after_mana)
         {
             self.pending_choice = None;
             return self.complete_announced_payment(player, payment);
@@ -3468,10 +3479,9 @@ impl Game {
                     }
                 }
             }
-            CostComponent::ExileFromGraveyard {
-                predicate,
-                remaining,
-            } => {
+            CostComponent::ExileFromGraveyard { .. }
+            | CostComponent::ExileFromGraveyardSymbols { .. }
+            | CostComponent::CollectEvidence { .. } => {
                 if !self
                     .graveyard_exile_objects(player, &payment)
                     .contains(&object)
@@ -3480,7 +3490,9 @@ impl Game {
                         "not a graveyard card this cost can exile".into(),
                     ));
                 }
-                if self.state.zones.zone_of(object) != Some(ZoneType::Graveyard) {
+                if matches!(payment.owed[0], CostComponent::ExileFromGraveyard { .. })
+                    && self.state.zones.zone_of(object) != Some(ZoneType::Graveyard)
+                {
                     // A card a chosen discard or sacrifice puts there: those
                     // costs are paid first, then it is exiled.
                     self.pending_choice = None;
@@ -3489,57 +3501,22 @@ impl Game {
                 payment
                     .receipt
                     .contribute(object, How::Exiled, Toward::GraveyardExile);
-                if remaining > 1 {
-                    payment.owed[0] = CostComponent::ExileFromGraveyard {
-                        predicate,
-                        remaining: remaining - 1,
-                    };
-                } else {
-                    payment.owed.remove(0);
+                match &mut payment.owed[0] {
+                    CostComponent::ExileFromGraveyard { remaining, .. } if *remaining > 1 => {
+                        *remaining -= 1;
+                    }
+                    CostComponent::ExileFromGraveyardSymbols { color, symbols, .. } => {
+                        let gained = u16::try_from(self.graveyard_symbols(object, *color))
+                            .unwrap_or(u16::MAX);
+                        *symbols = symbols.saturating_add(gained);
+                    }
+                    CostComponent::CollectEvidence { total, .. } => {
+                        *total = total.saturating_add(u32::from(self.object_mana_value(object)));
+                    }
+                    _ => {
+                        payment.owed.remove(0);
+                    }
                 }
-            }
-            CostComponent::ExileFromGraveyardSymbols {
-                predicate,
-                color,
-                min_symbols,
-                symbols,
-            } => {
-                if !self
-                    .graveyard_exile_objects(player, &payment)
-                    .contains(&object)
-                {
-                    return Err(AgentError(
-                        "not a graveyard card this cost can exile".into(),
-                    ));
-                }
-                payment
-                    .receipt
-                    .contribute(object, How::Exiled, Toward::GraveyardExile);
-                let gained =
-                    u16::try_from(self.graveyard_symbols(object, color)).unwrap_or(u16::MAX);
-                payment.owed[0] = CostComponent::ExileFromGraveyardSymbols {
-                    predicate,
-                    color,
-                    min_symbols,
-                    symbols: symbols.saturating_add(gained),
-                };
-            }
-            CostComponent::CollectEvidence { min, total } => {
-                if !self
-                    .graveyard_exile_objects(player, &payment)
-                    .contains(&object)
-                {
-                    return Err(AgentError(
-                        "not a graveyard card this cost can exile".into(),
-                    ));
-                }
-                payment
-                    .receipt
-                    .contribute(object, How::Exiled, Toward::GraveyardExile);
-                payment.owed[0] = CostComponent::CollectEvidence {
-                    min,
-                    total: total.saturating_add(self.graveyard_mana_value(object)),
-                };
             }
             component @ CostComponent::RemoveCounters {
                 choosing_from: None,
@@ -3670,35 +3647,18 @@ impl Game {
                 self.finish_tap_power(&mut payment);
                 self.advance_payment(player, payment)
             }
-            CostComponent::CollectEvidence { min, total } => {
-                if total < min {
-                    return Err(AgentError("more mana value is owed".into()));
-                }
+            component if component.can_finish_exiling() => {
                 let mut payment = payment.clone();
                 payment.owed.remove(0);
                 self.advance_payment(player, payment)
             }
-            CostComponent::ExileFromGraveyardSymbols {
-                min_symbols,
-                symbols,
-                ..
-            } => {
-                if symbols < min_symbols {
-                    return Err(AgentError("more mana symbols are owed".into()));
-                }
-                let mut payment = payment.clone();
-                payment.owed.remove(0);
-                self.advance_payment(player, payment)
+            CostComponent::CollectEvidence { .. } => {
+                Err(AgentError("more mana value is owed".into()))
+            }
+            CostComponent::ExileFromGraveyardSymbols { .. } => {
+                Err(AgentError("more mana symbols are owed".into()))
             }
             _ => Err(AgentError("the current cost cannot be completed".into())),
-        }
-    }
-
-    /// The mana value of the graveyard card `object` (CR 202.3).
-    fn graveyard_mana_value(&self, object: ObjectId) -> u32 {
-        match self.card_property(object, ObjectProperty::ManaValue) {
-            Some(PropertyValue::Number(value)) => u32::try_from(value).unwrap_or(0),
-            _ => 0,
         }
     }
 

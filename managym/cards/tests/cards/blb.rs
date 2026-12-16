@@ -13,7 +13,7 @@ use managym::{
     flow::event::GameEvent,
     state::{
         card::ReplacementEffect,
-        game_object::{ObjectId, PlayerId, Target},
+        game_object::{ObjectId, PermanentId, PlayerId, Target},
         zone::ZoneType,
     },
 };
@@ -2235,15 +2235,24 @@ fn fountainport_makes_tokens_and_draws_by_sacrificing_one() {
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
 }
 
+fn exile_with_curator(
+    s: &mut Scenario,
+    curator: PermanentId,
+    owner: usize,
+    name: &str,
+) -> ObjectId {
+    let card = crate::support::game::plant_in_graveyard(s, owner, name);
+    crate::support::play::activate(s, curator, 0);
+    assert!(s.choose_target(Target::GraveyardCard(card)));
+    settle(s);
+    assert_eq!(zone_of(s, card), Some(ZoneType::Exile));
+    card
+}
+
 /// CR 607.2a: a card with two types counts both; only cards exiled with *this*
 /// Curator count, and a card that leaves exile stops counting.
 #[test]
 fn keen_eyed_curator_counts_multitype_cards_and_only_its_own_exiled_cards() {
-    use crate::support::{
-        game::{move_card, plant_in_graveyard},
-        inspect::now,
-        play::activate,
-    };
     use managym::state::card::Keyword;
 
     let mut s = five_color_setup(&[
@@ -2256,28 +2265,16 @@ fn keen_eyed_curator_counts_multitype_cards_and_only_its_own_exiled_cards() {
     let curator = s.force_permanent_on_battlefield(0, "Keen-Eyed Curator");
     let other = s.force_permanent_on_battlefield(0, "Keen-Eyed Curator");
     assert_ne!(curator, other);
-    let exile_with = |s: &mut crate::support::game::Scenario, who, card| {
-        let target = now(s, card);
-        activate(s, who, 0);
-        assert!(s.choose_target(Target::GraveyardCard(target)));
-        settle(s);
-    };
-    let fomo = plant_in_graveyard(&mut s, 0, "Fear of Missing Out");
-    let ogre = plant_in_graveyard(&mut s, 1, "Gray Ogre");
-    // The other Curator's exile of a creature does not feed the first.
-    exile_with(&mut s, other, ogre);
-    exile_with(&mut s, curator, fomo); // creature + enchantment
-    let plains = plant_in_graveyard(&mut s, 0, "Plains");
-    exile_with(&mut s, curator, plains);
+    exile_with_curator(&mut s, other, 1, "Gray Ogre");
+    exile_with_curator(&mut s, curator, 0, "Fear of Missing Out"); // creature + enchantment
+    exile_with_curator(&mut s, curator, 0, "Plains");
     assert_eq!(s.game().characteristics(curator).pt(), (3, 3));
-    let ring = plant_in_graveyard(&mut s, 0, "Sol Ring");
-    exile_with(&mut s, curator, ring);
+    let ring = exile_with_curator(&mut s, curator, 0, "Sol Ring");
     let view = s.game().characteristics(curator);
     assert_eq!(view.pt(), (7, 7), "three cards, four types");
     assert!(view.keywords.has(Keyword::Trample));
     assert_eq!(s.game().characteristics(other).pt(), (3, 3));
-    let leaving = now(&s, ring);
-    move_card(&mut s, leaving, ZoneType::Hand);
+    move_card(&mut s, ring, ZoneType::Hand);
     let view = s.game().characteristics(curator);
     assert_eq!(view.pt(), (3, 3));
     assert!(!view.keywords.has(Keyword::Trample));
@@ -2287,7 +2284,6 @@ fn keen_eyed_curator_counts_multitype_cards_and_only_its_own_exiled_cards() {
 /// trampler once four card types are among the cards exiled with it.
 #[test]
 fn keen_eyed_curator_grows_at_four_card_types_among_its_exiled_cards() {
-    use crate::support::{game::plant_in_graveyard, inspect::now, play::activate};
     use managym::state::card::Keyword;
 
     let mut s = five_color_setup(&[
@@ -2298,24 +2294,18 @@ fn keen_eyed_curator_grows_at_four_card_types_among_its_exiled_cards() {
         "Sol Ring",
     ]);
     let curator = s.force_permanent_on_battlefield(0, "Keen-Eyed Curator");
-    let cards = [
-        plant_in_graveyard(&mut s, 0, "Plains"),
-        plant_in_graveyard(&mut s, 1, "Gray Ogre"),
-        plant_in_graveyard(&mut s, 0, "Archon's Glory"),
-        plant_in_graveyard(&mut s, 1, "Sol Ring"),
-    ];
-    for (i, card) in cards.into_iter().enumerate() {
-        let view = s.game().characteristics(curator);
-        assert_eq!(view.pt(), (3, 3));
-        let target = now(&s, card);
-        activate(&mut s, curator, 0);
-        assert!(s.choose_target(Target::GraveyardCard(target)));
-        settle(&mut s);
-        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert_eq!(s.game().characteristics(curator).pt(), (3, 3));
+    for (owner, name) in [
+        (0, "Plains"),
+        (1, "Gray Ogre"),
+        (0, "Archon's Glory"),
+        (1, "Sol Ring"),
+    ] {
+        exile_with_curator(&mut s, curator, owner, name);
         let view = s.game().characteristics(curator);
         // Land, creature, instant, then artifact: the fourth type grows it.
-        let big = i == 3;
-        assert_eq!(view.pt(), if big { (7, 7) } else { (3, 3) }, "after {i}");
+        let big = name == "Sol Ring";
+        assert_eq!(view.pt(), if big { (7, 7) } else { (3, 3) }, "after {name}");
         assert_eq!(view.keywords.has(Keyword::Trample), big);
     }
 }

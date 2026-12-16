@@ -1388,34 +1388,27 @@ mod verges {
             ("Gloomlake Verge", "U", "B", ["Island", "Swamp"]),
             ("Floodfarm Verge", "W", "U", ["Plains", "Island"]),
         ] {
-            let mut s = five_color_unfunded_setup(&[name]);
-            let verge = put_onto_battlefield(&mut s, 0, name);
-            clear_summoning_sickness(&mut s, verge);
-            s.allow_priority_floats();
-            s.game_mut().scenario_refresh_priority().unwrap();
-            let taps = mana_taps(&s, verge);
-            assert_eq!(taps.len(), 1, "{name} offers only {always} alone");
-            s.step_action(taps[0]);
-            choose_mode(&mut s, 0);
-            assert_eq!(
-                s.game().state.players[0].mana_pool.mana,
-                Mana::parse(always).mana
-            );
-
-            for land in types {
+            for land in [None, Some(types[0]), Some(types[1])] {
                 let mut s = five_color_unfunded_setup(&[name]);
                 let verge = put_onto_battlefield(&mut s, 0, name);
-                put_onto_battlefield(&mut s, 0, land);
+                if let Some(land) = land {
+                    put_onto_battlefield(&mut s, 0, land);
+                }
                 clear_summoning_sickness(&mut s, verge);
                 s.allow_priority_floats();
                 s.game_mut().scenario_refresh_priority().unwrap();
                 let taps = mana_taps(&s, verge);
-                assert_eq!(taps.len(), 2, "{name} also makes {second} with a {land}");
-                s.step_action(taps[1]);
+                let (count, color) = if land.is_some() {
+                    (2, second)
+                } else {
+                    (1, always)
+                };
+                assert_eq!(taps.len(), count, "{name} with {land:?}");
+                s.step_action(taps[count - 1]);
                 choose_mode(&mut s, 0);
                 assert_eq!(
                     s.game().state.players[0].mana_pool.mana,
-                    Mana::parse(second).mana
+                    Mana::parse(color).mana
                 );
             }
         }
@@ -1427,58 +1420,67 @@ mod fear_of_missing_out {
     use crate::support::{
         game::{
             clear_summoning_sickness, five_color_unfunded_setup, force_new_card_in_hand, move_card,
+            plant_in_graveyard, Scenario,
         },
+        inspect::card_of,
         play::{attack_with, pass_until, resolve_top},
     };
-    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{game_object::Target, zone::ZoneType},
+    };
 
-    fn delirious_fomo_attack(
-        s: &mut crate::support::game::Scenario,
-    ) -> managym::state::game_object::PermanentId {
-        let fomo = s.force_permanent_on_battlefield(0, "Fear of Missing Out");
-        clear_summoning_sickness(s, fomo);
-        for name in ["Gray Ogre", "Lightning Bolt", "Forest", "Sol Ring"] {
-            let card = force_new_card_in_hand(s, 0, name);
-            move_card(s, card, ZoneType::Graveyard);
-        }
-        pass_until(s, ActionSpaceKind::DeclareAttacker);
-        attack_with(s, fomo);
-        fomo
-    }
-
-    /// The extra combat adds no main phase (CR 500.8 + the card's ruling).
-    #[test]
-    fn extra_combat_is_not_followed_by_a_main_phase() {
+    fn attack_setup() -> Scenario {
         let mut s = five_color_unfunded_setup(&[
             "Fear of Missing Out",
             "Gray Ogre",
             "Lightning Bolt",
-            "Forest",
             "Sol Ring",
         ]);
-        delirious_fomo_attack(&mut s);
-        s.step_action(0);
+        for name in ["Gray Ogre", "Lightning Bolt", "Forest"] {
+            plant_in_graveyard(&mut s, 0, name);
+        }
+        s
+    }
+
+    fn attack(s: &mut Scenario) {
+        let fomo = s.force_permanent_on_battlefield(0, "Fear of Missing Out");
+        clear_summoning_sickness(s, fomo);
+        pass_until(s, ActionSpaceKind::DeclareAttacker);
+        attack_with(s, fomo);
+    }
+
+    #[test]
+    fn extra_combat_is_not_followed_by_a_main_phase() {
+        let mut s = attack_setup();
+        plant_in_graveyard(&mut s, 0, "Sol Ring");
+        attack(&mut s);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+        s.choose_target_named("Fear of Missing Out");
         resolve_top(&mut s);
         let combats = &s.game().state.turn.additional_combats;
         assert_eq!(combats.len(), 1);
         assert!(!combats[0].followed_by_main);
+        assert_eq!(s.untapped_permanents_named(0, "Fear of Missing Out"), 1);
+    }
+
+    #[test]
+    fn three_card_types_do_not_trigger_an_extra_combat() {
+        let mut s = attack_setup();
+        attack(&mut s);
+        assert_ne!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+        assert!(s.game().state.turn.additional_combats.is_empty());
     }
 
     /// An untap target that became illegal fizzles the trigger: no extra combat.
     #[test]
     fn illegal_untap_target_grants_no_extra_combat() {
-        use managym::state::game_object::Target;
-        let mut s = five_color_unfunded_setup(&[
-            "Fear of Missing Out",
-            "Gray Ogre",
-            "Lightning Bolt",
-            "Forest",
-            "Sol Ring",
-        ]);
-        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-        delirious_fomo_attack(&mut s);
+        let mut s = attack_setup();
+        plant_in_graveyard(&mut s, 0, "Sol Ring");
+        let ogre = crate::support::game::put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        attack(&mut s);
         assert!(s.choose_target(Target::Permanent(ogre)));
-        let ogre_card = crate::support::inspect::card_of(&s, ogre);
+        let ogre_card = card_of(&s, ogre);
         move_card(&mut s, ogre_card, ZoneType::Graveyard);
         resolve_top(&mut s);
         assert!(s.game().state.turn.additional_combats.is_empty());
@@ -1488,25 +1490,10 @@ mod fear_of_missing_out {
     /// below four types while the trigger waits grants no extra combat.
     #[test]
     fn losing_delirium_before_resolution_skips_the_extra_combat() {
-        let mut s = five_color_unfunded_setup(&[
-            "Fear of Missing Out",
-            "Gray Ogre",
-            "Lightning Bolt",
-            "Forest",
-            "Sol Ring",
-        ]);
-        let fomo = s.force_permanent_on_battlefield(0, "Fear of Missing Out");
-        clear_summoning_sickness(&mut s, fomo);
-        let mut ring = None;
-        for name in ["Gray Ogre", "Lightning Bolt", "Forest", "Sol Ring"] {
-            let card = force_new_card_in_hand(&mut s, 0, name);
-            move_card(&mut s, card, ZoneType::Graveyard);
-            ring = Some(card);
-        }
-        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
-        attack_with(&mut s, fomo);
-        s.step_action(0);
-        let ring = crate::support::inspect::now(&s, ring.unwrap());
+        let mut s = attack_setup();
+        let ring = plant_in_graveyard(&mut s, 0, "Sol Ring");
+        attack(&mut s);
+        s.choose_target_named("Fear of Missing Out");
         move_card(&mut s, ring, ZoneType::Exile);
         resolve_top(&mut s);
         assert!(s.game().state.turn.additional_combats.is_empty());
@@ -1531,45 +1518,6 @@ mod fear_of_missing_out {
             assert_eq!(s.zone_size(0, ZoneType::Hand), 1, "with_card = {with_card}");
             assert_eq!(s.zone_size(0, ZoneType::Library), library - 1);
             assert_eq!(s.zone_size(0, ZoneType::Graveyard), usize::from(with_card));
-        }
-    }
-
-    /// Delirium needs four card types in your graveyard (CR 702.131a): four
-    /// types untap a creature and add a combat; three do nothing.
-    #[test]
-    fn first_attack_with_delirium_adds_a_combat_phase() {
-        for (cards, extra) in [
-            (
-                &["Gray Ogre", "Lightning Bolt", "Forest", "Sol Ring"][..],
-                1,
-            ),
-            (&["Gray Ogre", "Lightning Bolt", "Forest"][..], 0),
-        ] {
-            let mut s = five_color_unfunded_setup(&[
-                "Fear of Missing Out",
-                "Gray Ogre",
-                "Lightning Bolt",
-                "Forest",
-                "Sol Ring",
-            ]);
-            let fomo = s.force_permanent_on_battlefield(0, "Fear of Missing Out");
-            clear_summoning_sickness(&mut s, fomo);
-            for name in cards {
-                let card = force_new_card_in_hand(&mut s, 0, name);
-                move_card(&mut s, card, ZoneType::Graveyard);
-            }
-            pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
-            attack_with(&mut s, fomo);
-            if extra == 1 {
-                assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
-                s.step_action(0);
-                resolve_top(&mut s);
-            }
-            assert_eq!(
-                s.game().state.turn.additional_combats.len(),
-                extra,
-                "{cards:?}"
-            );
         }
     }
 }

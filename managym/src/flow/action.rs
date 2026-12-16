@@ -2381,25 +2381,11 @@ impl Game {
                 select(self.exile_payment_objects(player, payment)),
                 Vec::new(),
             ),
-            CostComponent::ExileFromGraveyard { .. } => (
-                ActionSpaceKind::LookAndSelect,
-                select(self.graveyard_exile_objects(player, payment)),
-                Vec::new(),
-            ),
-            CostComponent::ExileFromGraveyardSymbols {
-                min_symbols,
-                symbols,
-                ..
-            } => {
+            component @ (CostComponent::ExileFromGraveyard { .. }
+            | CostComponent::ExileFromGraveyardSymbols { .. }
+            | CostComponent::CollectEvidence { .. }) => {
                 let mut actions = select(self.graveyard_exile_objects(player, payment));
-                if *symbols >= *min_symbols {
-                    actions.push(Action::PayCost { player });
-                }
-                (ActionSpaceKind::LookAndSelect, actions, Vec::new())
-            }
-            CostComponent::CollectEvidence { min, total } => {
-                let mut actions = select(self.graveyard_exile_objects(player, payment));
-                if *total >= *min {
+                if component.can_finish_exiling() {
                     actions.push(Action::PayCost { player });
                 }
                 (ActionSpaceKind::LookAndSelect, actions, Vec::new())

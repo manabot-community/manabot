@@ -1882,15 +1882,9 @@ fn fastlands_do_not_count_lands_entering_with_them() {
             }
             s.set_player_mana_pool(0, "3GGG");
             let entering = resolve_genesis_wave_into(&mut s, &[name, "Plains", "Plains"], 3);
+            let land = crate::support::inspect::permanent_of(&s, entering[0]).unwrap();
             assert_eq!(
-                tapped(
-                    &s,
-                    crate::support::inspect::permanent_of(
-                        &s,
-                        crate::support::inspect::now(&s, entering[0])
-                    )
-                    .expect("fastland on the battlefield")
-                ),
+                tapped(&s, land),
                 enters_tapped,
                 "{name} with {existing} existing lands"
             );
