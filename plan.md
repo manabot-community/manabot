@@ -292,3 +292,48 @@ Boards to measure in `card-perf` (`bench_states` at sizes `4, 8, 16`) alongside 
 - Committed: 39 Oracle rulings classified + 7 zero-ruling cards (census clean); new tests: Cover-Up copy / graveyard cast / basic land, evidence prompt projection (policy_input), FOMO no-main + fizzle, Song later-entry haste, Torch destroy-exile, Pit empty, Reef/Anchorage summoning sickness, Steamcore two-qualifying, Doc mana value + plot waits a turn. Fixes: Deadly Cover-Up and Map Token text vs Oracle, stale SearchNamed `hand_exiles` initializer, CastOrigin::YourGraveyardOrExile arm in cr_601 test.
 - Handoff checks all green: judge_qa_census, conformance, printings, catalog, rules_tests (oracle_rulings/mechanic_rulings/cr_citations), state_edit, nextest observability, pytest (test_effect_vocabulary.py no longer exists), card_tests.py, public_api check, coverage report exit 0.
 - Left for CI/next steps: card-perf, review. `needs` row: simultaneous-land-entry (fastland ruling 4c6061d38221).
+
+---
+
+## Review targets
+
+Recorded by `card-review` pass 1 (each is a concrete, checkable behavior to complete before advancing):
+
+1. **Single-frame hand-exile draw and Exile arrival check (`managym/src/flow/decision.rs:4551-4593`, `managym/src/flow/zones.rs:249-253`):**
+   - Delete `Game::draw_for_hand_exiles`.
+   - In `Decision::SearchNamed` (`SelectCard`), increment `hand_exiles` only when `from_hand && self.state.zones.zone_of(moved) == Some(ZoneType::Exile)`.
+   - On completion (`*remaining == Some(0)` and `Action::Decline`), when `hand_exiles` is `Some(count)` with `count > 0`, bind the draws directly onto `suspended.frame.batch = Some(self.draw_instruction(&suspended.frame, [(*owner, usize::from(count))], false))` before calling `self.run_frame(suspended.frame)` so draw replacements / Miracle reveals suspend cleanly inside the resolving spell instead of running a nested `run_frame`.
+   - Add `mkm.rs` tests for: (a) Deadly Cover-Up hand-exile draw interacting with a draw replacement / Miracle or empty-library loss inside resolution; (b) empty opponent graveyard after wipe skipping search, shuffle, and draw; (c) simultaneous collect-evidence exile firing a "one or more cards leave your graveyard" batch trigger once (`XMage CollectEvidenceTest.testFumingEffigy`).
+
+2. **CR-faithful `Effect::Explore` (`managym/src/flow/resolution.rs:6483-6510`, `managym/state/src/ability.rs:8264-8313`):**
+   - Move `Self::Explore { .. }` into the `true` arm of `Effect::moves_library_card` (CR 605.1a, matching `Connive`, `Surveil`, and Forge's `ExploreEffect.movesCardToOrFromLibrary() == true`).
+   - Resolve `what` in `Effect::Explore` (mirroring `Effect::Connive`'s `This`/`Triggering`/`Remembered` LKI lookup and `conniver_controller` live-or-LKI controller resolution): do nothing when `what` is empty (no spurious library reveal/draw/bin), and execute one explore per permanent under that permanent's controller (CR 701.40a–c) rather than unconditionally using `frame.controller`.
+   - Add tests verifying: (a) repeated Map explore from `Get Lost` reveals the exact same kept nonland card (`Get Lost` ruling `620a15c5d77b`, `XMage ExploreTest.exploreTwice`); (b) `Get Lost` targeting an indestructible creature still gives its controller two Map tokens, while an illegalized target fizzles and creates zero Maps; (c) `Effect::Explore` on an empty selector does not reveal or move library cards and `Effect::Explore` classifies as `moves_library_card() == true`.
+
+3. **Bind `woe.torch_the_tower` death replacement to `DamagedThisWay` (`managym/cards/data/woe.json:1453-1459`):**
+   - Change `ApplyContinuous.affected` from `"Target"` to `"DamagedThisWay"` so Torch the Tower only exiles permanents *actually dealt damage* by it (`frame.damaged` already records committed damage and survives `Scry(1)`).
+   - Add `woe.rs` tests reproducing `phase/torch_the_tower_die_exile.rs`: (a) prevented damage sends the creature to graveyard, not exile, when it dies later that turn; (b) replacement expires at cleanup (dying next turn goes to graveyard); (c) bounced-and-reentered creature does not retain the exile replacement; (d) bargained Torch retargeted via a retarget spell keeps the `Creature | Planeswalker` filter and exiles the new target.
+
+4. **Check caster ownership in `CastOrigin` and pass `player` for `Action::Plot` (`managym/src/flow/cost_modification.rs:265-293`, `managym/src/flow/action.rs:515`):**
+   - Pass `caster: PlayerId` into `spell_modifier_applies` and check `self.state[object].owner == caster` for both `CastOrigin::YourGraveyardOrExile` (graveyard branch) and `CastOrigin::Graveyard` (closing the split with `ability_description.rs` `"from your graveyard"` and fixing cross-player cost modifiers where static `controller != caster`).
+   - Use `*player` (not `self.state[*object].owner`) in `action.rs` `Action::Plot` label formatting to match `policy_input/choices.rs`.
+   - Include `CastOrigin::YourGraveyardOrExile` in `managym/tests/rules/cr_601_casting.rs` and add `otj.rs` / `policy_input` tests verifying: (a) Doc Aurlock does NOT reduce casting an opponent's card from the opponent's graveyard; (b) Doc Aurlock DOES reduce casting an opponent's card from exile; (c) `PolicyInput` action pips reflect the Doc-reduced plot cost.
+
+5. **Reclassify three already-testable Oracle rulings (`managym/tests/fixtures/oracle_rulings/{kld,lci}.jsonl`):**
+   - `lci.get_lost` `274d6b3a133e`: change from `"out-of-scope"` to `"tested"` citing `cards::trk::janeway_explores_with_a_creature_turned_into_a_land` (already cited in `trk.jsonl:652`).
+   - `lci.get_lost` `620a15c5d77b`: change from `"out-of-scope"` to `"tested"` citing the new repeated-Map-explore witness from target 2.
+   - `kld.inspiring_vantage` and `kld.spirebluff_canal` `4c6061d38221`: change from `"needs": ["simultaneous-land-entry"]` to `"tested"` with a `kld.rs` witness putting a fastland onto the battlefield simultaneously with other lands (e.g., via admitted `Genesis Wave`, `Genesis Ultimatum`, or `Will Riker, First in the Field`) while controlling 1 existing land and verifying the fastland enters untapped (CR 614.12).
+
+6. **Close remaining cited edge-case test gaps (`blb.rs`, `dsk.rs`, `otj.rs`):**
+   - `blb::keen_eyed_curator`: test a multitype card contributing 2 card types (reaching 4 types with 3 exiled cards) and linked-exile isolation (CR 607.2a: cards exiled by another Curator/effect do not count, and a card leaving exile drops Curator back to 3/3 without trample).
+   - `dsk::fear_of_missing_out`: test ETB discard-then-draw (including empty hand drawing 1), `nth: 1` independence from delirium (`phase/issue_2355_fear_of_missing_out.rs`: attacking in combat 1 without delirium then gaining delirium before combat 2 does not trigger; extra combat does not trigger a second time), and resolution-time intervening-if recheck (dropping below 4 types before resolution skips untap and extra combat).
+   - `otj::nurturing_pixie`: test 0 targets (no counter), animated land rejected as target, and returning a token putting a +1/+1 counter on Pixie.
+   - `dsk::verges`: test paying a real spell cost using a non-basic dual land with a matching basic land type (e.g., an `mkm` surveil land) and verifying a Verge alone produces only one color per tap.
+
+## Deferred findings
+
+Below-bar items for `ship-review` or later Tasks (no current card exercises them):
+
+- **`PaymentCost::CollectEvidence` outside cast additional costs (`managym/src/flow/payment.rs:1538, 1679`, `managym/state/src/card.rs:2779`):** `cost_objects` unconditionally excludes `source` (CR 602.2b allows a graveyard activated ability that doesn't move itself to exile itself) and does not filter already-reserved `receipt` entries; `pay_cost_object` lacks a `CostComponent::CollectEvidence` arm for resolution payments (`Decision::Payment(PaymentProgress)`); `mana_graveyard_exile` omits `CollectEvidence` alongside `ExileFromGraveyardSymbols`. Unify if/when an activated or resolution collect-evidence card is authored.
+- **`Game::plot_cost` generality (`managym/src/flow/cost_modification.rs:979`):** currently folds only `CostChange::Reduce` with `EffectValue::Fixed` (enforced by `definitions.rs:2159`). Generalize to increases / dynamic values if a future card taxes or dynamically reduces plotting.
+- **`blb.fountainport` non-token rejection test:** add an explicit assertion that non-token permanents cannot pay the `{2}, {T}, Sacrifice a token` ability.

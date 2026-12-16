@@ -1,0 +1,149 @@
+<h1>Card review — Standard staples batch 1 (20 cards)</h1>
+
+<p><strong>Area &amp; setup:</strong> <code>managym</code> rules engine, card catalog, and cross-consumer projections (<code>Observation</code>, <code>PolicyInput</code>, <code>DecisionView</code>, Academy, and replay) for the 20 Standard maindeck staples across <code>blb</code>, <code>dsk</code>, <code>kld</code>, <code>lci</code>, <code>mkm</code>, <code>otj</code>, and <code>woe</code> — serving local Academy human play, self-play/eval training collectors, and deterministic replay on one shared rules authority.</p>
+
+<section>
+  <h2>Domain vs code concepts</h2>
+  <p>The five new mechanics mostly land in the right single owners: <code>PaymentCost::CollectEvidence(u32)</code> + <code>CostComponent::CollectEvidence</code> + <code>AnnouncedPrintedCost::CollectEvidence</code> + <code>Condition::EvidenceCollected</code>, <code>Condition::Bargained</code>, static <code>ObjectSelector::ExiledWithSource</code>, <code>CostSubject::Plot</code>, and <code>Effect::Explore</code> (replacing Janeway's inline JSON macro). Every handoff check (catalog, observability, conformance, rules ledgers, <code>judge_qa_census</code>, <code>public_api</code>, <code>coverage.py --batch</code>, and Python unit/pilot tests) exits 0.</p>
+  <p>Four real domain/code mismatches remain inside the branch, plus three misclassified Oracle rulings and missing edge-case tests from the cited Phase/Forge/XMage suites:</p>
+  <table>
+    <thead>
+      <tr>
+        <th>CR / domain concept</th>
+        <th>Current code</th>
+        <th>Mismatch</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>CR 608.2c</strong> — single resolving spell frame owns post-search draw</td>
+        <td><code>decision.rs</code> calls <code>draw_for_hand_exiles</code> (a standalone <code>run_frame</code>) before <code>run_frame(suspended.frame)</code></td>
+        <td>If a draw suspends (Miracle or draw-replacement choice), <code>suspended.frame</code> runs immediately on top of the parked draw frame. Also counts <code>from_hand</code> without checking that the card arrived in Exile.</td>
+      </tr>
+      <tr>
+        <td><strong>CR 701.40a–c &amp; 605.1a</strong> — Explore per permanent, by its controller, moving library cards</td>
+        <td><code>Effect::Explore</code> expands unconditionally for <code>frame.controller</code>; <code>moves_library_card</code> returns <code>false</code></td>
+        <td>Empty <code>what</code> still reveals/draws/bins; multi-object <code>what</code> reveals once; non-controller permanent reveals the wrong library; mana+explore would be misclassified as a mana ability.</td>
+      </tr>
+      <tr>
+        <td><strong>Torch the Tower</strong> — “a permanent dealt damage by Torch the Tower”</td>
+        <td><code>woe.torch_the_tower</code> uses <code>"affected": "Target"</code></td>
+        <td>Exiles the target even when damage is prevented (0 damage dealt) and misses redirected damage; <code>DamagedThisWay</code> already exists and survives <code>Scry(1)</code>.</td>
+      </tr>
+      <tr>
+        <td><strong>CR 601.2a, 601.2f, 404.1</strong> — “from your graveyard” means the caster's graveyard</td>
+        <td><code>CastOrigin::YourGraveyardOrExile</code> checks <code>owner == controller</code>; <code>CastOrigin::Graveyard</code> ignores owner</td>
+        <td>Split ownership rule across <code>CastOrigin</code> and wrong player when static controller ≠ caster; <code>action.rs</code> reads <code>owner</code> instead of <code>player</code> for <code>Action::Plot</code>.</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>Review targets</h2>
+  <p>No <code>## Review targets</code> existed in <code>.lf/scratch/plan.md</code> before pass 1. Six concrete, checkable targets are recorded in <code>.lf/scratch/plan.md</code> for the next <code>implement</code> pass:</p>
+  <ol>
+    <li><strong>Unmet — Single-frame hand-exile draw:</strong> remove <code>draw_for_hand_exiles</code>, verify Exile arrival, and bind draws onto <code>suspended.frame.batch</code> via <code>draw_instruction</code> before <code>run_frame(suspended.frame)</code>.</li>
+    <li><strong>Unmet — CR-faithful <code>Effect::Explore</code>:</strong> move <code>Effect::Explore</code> to the <code>true</code> arm of <code>Effect::moves_library_card</code> and resolve each exploring permanent's real controller (live or departed LKI), skipping empty selectors and exploring each permanent in turn.</li>
+    <li><strong>Unmet — <code>Torch the Tower</code> uses <code>DamagedThisWay</code>:</strong> replace <code>"affected": "Target"</code> with <code>"affected": "DamagedThisWay"</code> and cover prevented damage, cleanup expiry, bounce/reentry, and bargained retargeting.</li>
+    <li><strong>Unmet — Caster-owned graveyard <code>CastOrigin</code>:</strong> pass <code>caster</code> into <code>spell_modifier_applies</code> for both <code>CastOrigin::YourGraveyardOrExile</code> and <code>CastOrigin::Graveyard</code>, pass <code>player</code> in <code>action.rs</code> for <code>Action::Plot</code>, and test opponent-graveyard exclusion, opponent-exile inclusion, and <code>PolicyInput</code> plot pips.</li>
+    <li><strong>Unmet — Reclassify 3 already-testable Oracle rulings:</strong> <code>lci.get_lost</code> <code data-no-check>274d6b3a133e</code> (already witnessed by <code>cards::trk::janeway_explores_with_a_creature_turned_into_a_land</code>), <code>lci.get_lost</code> <code data-no-check>620a15c5d77b</code> (two Map tokens from Get Lost), and <code>kld.inspiring_vantage</code> / <code>kld.spirebluff_canal</code> <code data-no-check>4c6061d38221</code> (simultaneous land entry via admitted cards such as <code>Genesis Wave</code> or <code>Will Riker, First in the Field</code>).</li>
+    <li><strong>Unmet — Remaining edge-case tests from cited engines:</strong> simultaneous collect-evidence batch trigger and empty opponent graveyard for Deadly Cover-Up; multitype + linked-exile isolation for Keen-Eyed Curator; ETB loot, delirium-independent <code>nth: 1</code>, and resolution-time intervening-if for Fear of Missing Out; 0-target, animated-land, and token-bounce for Nurturing Pixie; real-cost + dual-land basic-subtype check for the three <code>dsk</code> Verges.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>Biggest mismatch &amp; recommendation</h2>
+  <p>Two resolution invariants leak in the new engine paths: <code>Decision::SearchNamed</code> executes Deadly Cover-Up's post-shuffle draw in a separate nested <code>run_frame</code> right before resuming <code>suspended.frame</code>, and <code>Effect::Explore</code> prepends a hardcoded <code>frame.controller</code> macro without resolving <code>what</code> or flagging library movement.</p>
+
+  <lf-component name="before-after">
+    <div slot="before">
+      <h4>Current: nested <code>run_frame</code> draw + unconditional <code>Explore</code></h4>
+      <lf-diff path="managym/src/flow/decision.rs" lines="4551-4593">
+        <lf-note line="4561">Counts hand exile before confirming the arrival zone is <code>ZoneType::Exile</code>.</lf-note>
+        <lf-note line="4571"><code>draw_for_hand_exiles</code> calls <code>draw_cards</code> → <code>run_frame</code>. If the draw suspends (Miracle or replacement choice), line 4572 runs <code>suspended.frame</code> on top of the parked draw.</lf-note>
+      </lf-diff>
+      <lf-diff path="managym/src/flow/resolution.rs" lines="6483-6510">
+        <lf-note line="6489">Never resolves <code>what</code>: empty <code>what</code> still reveals/draws/bins, multi-object reveals once, and cross-controller permanent reveals <code>frame.controller</code>'s library.</lf-note>
+      </lf-diff>
+    </div>
+    <div slot="after">
+      <h4>Recommended: one resolving frame &amp; Connive-shaped <code>Explore</code></h4>
+      <pre><code>// decision.rs (SearchNamed completion — both remaining == Some(0) and Decline)
+let arrived_in_exile = self.state.zones.zone_of(moved) == Some(ZoneType::Exile);
+if let Some(exiled) = hand_exiles {
+    *exiled += u16::from(from_hand &amp;&amp; arrived_in_exile);
+}
+// On completion:
+self.shuffle_library(*owner);
+if let Some(count) = (*hand_exiles).filter(|&amp;n| n &gt; 0) {
+    suspended.frame.batch = Some(self.draw_instruction(
+        &amp;suspended.frame,
+        [(*owner, usize::from(count))],
+        false,
+    ));
+}
+self.run_frame(suspended.frame);
+
+// resolution.rs (Effect::Explore)
+// Resolve `what` (with This/Triggering/Remembered LKI fallback, mirroring Effect::Connive).
+// Empty -&gt; return None. For each explorer, resolve controller (live or LKI) and prepend
+// a per-explorer step in that controller's scope.
+// ability.rs: move Self::Explore { .. } into the `true` arm of Effect::moves_library_card.</code></pre>
+      <lf-file path="managym/src/flow/resolution.rs" lines="5625-5657"></lf-file>
+    </div>
+  </lf-component>
+
+  <h3>Other diff sites with exact mismatches</h3>
+  <lf-diff path="managym/state/src/ability.rs" lines="8309-8315">
+    <lf-note line="8312"><code>Self::Explore</code> is in the <code>false</code> arm of <code>moves_library_card</code>; CR 605.1a requires <code>true</code> (like <code>Connive</code> and <code>Surveil</code>).</lf-note>
+  </lf-diff>
+  <lf-diff path="managym/cards/data/woe.json" lines="1450-1461">
+    <lf-note line="1454">Uses <code>"affected": "Target"</code> instead of <code>"DamagedThisWay"</code>, exiling targets whose damage was prevented.</lf-note>
+  </lf-diff>
+  <lf-diff path="managym/src/flow/cost_modification.rs" lines="276-291">
+    <lf-note line="284">Checks <code>owner == controller</code> (static controller) instead of <code>owner == caster</code>; <code>CastOrigin::Graveyard</code> omits the owner check despite rendering “from your graveyard”.</lf-note>
+  </lf-diff>
+  <lf-diff path="managym/tests/fixtures/oracle_rulings/lci.jsonl" lines="27-33">
+    <lf-note line="28">Already witnessed by <code>cards::trk::janeway_explores_with_a_creature_turned_into_a_land</code>.</lf-note>
+    <lf-note line="31">Directly testable with two Map tokens from <code>Get Lost</code>.</lf-note>
+  </lf-diff>
+  <lf-diff path="managym/tests/fixtures/oracle_rulings/kld.jsonl" lines="67-70">
+    <lf-note line="67">Admitted cards (<code>Genesis Wave</code>, <code>Will Riker, First in the Field</code>, <code>Genesis Ultimatum</code>) put multiple lands onto the battlefield simultaneously.</lf-note>
+  </lf-diff>
+</section>
+
+<section>
+  <h2>Findings &amp; open questions</h2>
+  <p>No irreversible public API, wire format, or frozen-world decisions block this batch. Every must-fix item below fits cleanly inside this Task.</p>
+
+  <lf-component name="decision" id="f1" title="Run Deadly Cover-Up hand-exile draws on suspended.frame" recommendation="Fix here">
+    <p><strong>Scope:</strong> <em>this work</em> (~20 lines in <code>decision.rs</code>, delete <code>draw_for_hand_exiles</code> in <code>zones.rs</code>, +1 test in <code>mkm.rs</code>).</p>
+    <p>Prevents clobbering a suspended draw-replacement or Miracle frame when Deadly Cover-Up finishes <code>Decision::SearchNamed</code>, and gates <code>hand_exiles</code> on actual Exile arrival.</p>
+  </lf-component>
+
+  <lf-component name="decision" id="f2" title="Make Effect::Explore obey CR 701.40a–c and CR 605.1a" recommendation="Fix here">
+    <p><strong>Scope:</strong> <em>this work</em> (~35 lines in <code>resolution.rs</code> + 1 line in <code>ability.rs</code>, +tests in <code>lci.rs</code> / rules).</p>
+    <p>Fixes <code>moves_library_card</code> (CR 605.1a) and stops <code>Explore</code> from revealing/drawing/binning on empty selectors or for the wrong player on non-controller / multi-object explores.</p>
+  </lf-component>
+
+  <lf-component name="decision" id="f3" title="Bind Torch the Tower's exile replacement to DamagedThisWay" recommendation="Fix here">
+    <p><strong>Scope:</strong> <em>this work</em> (1 line in <code>woe.json</code> + prevented-damage / cleanup / bounce / retarget tests in <code>woe.rs</code>).</p>
+    <p>Matches Oracle text (“a permanent dealt damage by Torch the Tower”) and <code>phase/torch_the_tower_die_exile.rs</code>. Zero impact on unrelated cards or frozen receipts.</p>
+  </lf-component>
+
+  <lf-component name="decision" id="f4" title="Fix CastOrigin graveyard ownership to check caster" recommendation="Fix here">
+    <p><strong>Scope:</strong> <em>this work</em> (~15 lines in <code>cost_modification.rs</code> + 1 line in <code>action.rs</code> + tests in <code>otj.rs</code> and <code>cr_601_casting.rs</code>).</p>
+    <p>Closes the split between <code>CastOrigin::Graveyard</code> and <code>CastOrigin::YourGraveyardOrExile</code> and fixes cross-player cost modifiers where static controller ≠ caster.</p>
+  </lf-component>
+
+  <lf-component name="decision" id="f5" title="Reclassify 3 testable Oracle rulings and close cited edge-case tests" recommendation="Fix here">
+    <p><strong>Scope:</strong> <em>this work</em> (<code>lci.jsonl</code>, <code>kld.jsonl</code>, plus directed tests in <code>kld.rs</code>, <code>lci.rs</code>, <code>blb.rs</code>, <code>dsk.rs</code>, <code>otj.rs</code>, <code>mkm.rs</code>).</p>
+    <p>Replaces three false <code>out-of-scope</code> / <code>needs</code> rows with real witnesses and closes the Phase/Forge/XMage edge-case test gaps enumerated in <code>plan.md</code>.</p>
+  </lf-component>
+
+  <lf-component name="decision" id="f6" title="CollectEvidence in resolution payments &amp; graveyard activations; general plot_cost changes" recommendation="Drop">
+    <p><strong>Scope:</strong> <em>separate outcome</em> (low cost, deferred to <code>## Deferred findings</code> — note for future MKM collect-evidence activated/resolution cards and plot taxes).</p>
+    <p><em>Note:</em> <code>payment.rs</code> currently omits <code>CostComponent::CollectEvidence</code> from <code>pay_cost_object</code> (resolution <code>Decision::Payment</code>) and excludes <code>source</code> unconditionally in <code>cost_objects</code> (would bar a graveyard activated ability from exiling itself per CR 602.2b); <code>card.rs:2779</code> omits <code>CollectEvidence</code> from <code>mana_graveyard_exile</code>; <code>plot_cost</code> only folds fixed generic <code>Reduce</code>. No admitted card exercises any of those today.</p>
+  </lf-component>
+</section>
