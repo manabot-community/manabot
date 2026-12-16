@@ -700,3 +700,48 @@ fn pugnacious_hammerskull_stuns_itself_unless_another_dinosaur_is_present() {
         );
     }
 }
+
+/// Ojer Axonil raises red noncombat damage to an opponent below its power
+/// (CR 614.1a); its transformed Temple of Power counts the damage actually
+/// dealt (CR 120.2) and only offers its transform from 4 noncombat damage.
+#[test]
+fn ojer_axonil_floors_red_damage_and_temple_of_power_counts_it() {
+    use crate::support::play::{offers_ability, resolve_top, target_opponent};
+    use managym::flow::zones::TransformCause;
+    let name = "Ojer Axonil, Deepest Might";
+    let mut s = five_color_setup(&[name, "Lightning Bolt"]);
+    let ojer = s.force_permanent_on_battlefield(0, name);
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.life(1), 16, "3 damage is raised to Ojer's power 4");
+
+    s.game_mut()
+        .transform_permanent(ojer, TransformCause::Instruction);
+    s.set_player_mana_pool(0, "2R");
+    assert!(offers_ability(&mut s, ojer, 1), "4 red noncombat damage dealt");
+}
+
+/// Below the threshold the Temple offers no transform; the sum over several
+/// sources reaches it (rulings `d5e0be0d498a`).
+#[test]
+fn temple_of_power_needs_four_red_noncombat_damage() {
+    use crate::support::play::{offers_ability, resolve_top, target_opponent};
+    use managym::flow::zones::TransformCause;
+    let name = "Ojer Axonil, Deepest Might";
+    let mut s = five_color_setup(&[name, "Lightning Bolt"]);
+    let ojer = s.force_permanent_on_battlefield(0, name);
+    s.game_mut()
+        .transform_permanent(ojer, TransformCause::Instruction);
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.life(1), 17);
+    s.set_player_mana_pool(0, "2R");
+    assert!(!offers_ability(&mut s, ojer, 1), "only 3 damage dealt");
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    resolve_top(&mut s);
+    s.set_player_mana_pool(0, "2R");
+    assert!(offers_ability(&mut s, ojer, 1), "3 + 3 damage dealt");
+}
