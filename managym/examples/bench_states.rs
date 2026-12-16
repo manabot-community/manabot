@@ -3175,6 +3175,9 @@ fn run(
         }
         let mut probe = root.fork().unwrap();
         let index = match (recipe.state.as_str(), checkpoint, layer) {
+            ("yorion-blink", "first" | "last", "step:choice") => actions(&mut probe)
+                .iter()
+                .position(|a| matches!(a, Action::SelectCard { .. })),
             (
                 "photon-barrage-copies" | "photon-barrage-targets" | "heroic-feast-targets",
                 _,
