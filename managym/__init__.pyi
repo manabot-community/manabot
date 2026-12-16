@@ -931,6 +931,7 @@ class Player:
     hexproof: bool
     no_maximum_hand_size: bool
     enduring_story: bool
+    citys_blessing: bool
     speed: int
     # What this player has done this turn.
     turn_history: PlayerTurnHistory

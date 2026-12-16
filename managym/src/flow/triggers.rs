@@ -3470,11 +3470,12 @@ impl Game {
                     .trigger_rule()
                     .reads(ContextRead::TriggeringObject)
                     .then_some(Target::StackSpell(object));
-                if self.once_each_turn_spent(key)
-                    || intervening_if.as_ref().is_some_and(|condition| {
-                        !self.check_intervening_if(condition, caster, object, context)
-                    })
-                {
+                if limit.map_or_else(
+                    || self.once_each_turn_spent(key),
+                    |max| self.once_each_turn_reached(key, max),
+                ) || intervening_if.as_ref().is_some_and(|condition| {
+                    !self.check_intervening_if(condition, caster, object, context)
+                }) {
                     return None;
                 }
                 Some((index, limit.map(|_| key), context))
@@ -3709,7 +3710,10 @@ impl Game {
                         event,
                         GameEvent::CardMoved { object_id, .. } if *object_id == object
                     );
-                    if self.once_each_turn_spent(key) {
+                    if limit.map_or_else(
+                        || self.once_each_turn_spent(key),
+                        |max| self.once_each_turn_reached(key, max),
+                    ) {
                         continue;
                     }
                     let mut matched = None;
