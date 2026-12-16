@@ -1527,6 +1527,32 @@ fn lively_dirge_return_mode_respects_the_total_mana_value_budget() {
     assert_eq!(zone_of(&s, now(&s, elves)), Some(ZoneType::Graveyard));
 }
 
+/// Once a three-drop is chosen the other three-drop would exceed the total
+/// mana value of 4, so it is no longer offered while a one-drop still is.
+#[test]
+fn lively_dirge_rejects_a_second_three_drop_after_the_first() {
+    use crate::support::game::plant_in_graveyard;
+    let mut s = lively_dirge_setup(&["Gray Ogre", "Gray Ogre", "Llanowar Elves"]);
+    let first = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let second = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let elves = plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+    s.set_player_mana_pool(0, "B3");
+    cast(&mut s, "Lively Dirge");
+    choose_modes(&mut s, &[1]);
+    spend_colorless(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    crate::support::play::select_card(&mut s, first);
+    let offered = |s: &Scenario, object: ObjectId| {
+        let object = now(s, object);
+        s.action_space().actions.iter().any(
+            |a| matches!(a, Action::SelectCard { object: o, .. } if *o == object),
+        )
+    };
+    assert!(!offered(&s, second), "3 + 3 exceeds 4");
+    assert!(offered(&s, elves), "3 + 1 fits");
+}
+
 /// Both modes resolve in printed order, so the creature the search put into
 /// the graveyard can be returned by the same spell.
 #[test]
