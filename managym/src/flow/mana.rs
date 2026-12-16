@@ -8226,6 +8226,11 @@ impl Game {
             self.tap_permanent(permanent, true);
             tapped = Some(self.tapped_for_mana(player, permanent));
         }
+        if activation.exert_source {
+            if let Some(object) = self.permanent_object(permanent) {
+                self.exert_permanent(object, player);
+            }
+        }
         if activation.life.amount > 0 {
             self.change_life(player, -(activation.life.amount as i32));
         }

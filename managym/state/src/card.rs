@@ -3061,6 +3061,11 @@ impl ActivatedAbilityDefinition {
         })
     }
 
+    /// "Exert this permanent" (CR 701.43a): it skips its controller's next untap step.
+    pub fn exerts_source(&self) -> bool {
+        self.pays_with(&ObjectSelector::This, How::Exerted)
+    }
+
     /// "Exile [the permanent granting this ability]".
     pub fn exiles_grantor(&self) -> bool {
         self.pays_with(&ObjectSelector::Grantor, How::Exiled)
@@ -3100,6 +3105,7 @@ impl ActivatedAbilityDefinition {
             || self.remove_counters().is_some()
             || self.add_counters().is_some()
             || self.source_leaves()
+            || self.exerts_source()
             || self.sacrifice().is_some()
             || self.mana_exile().is_some()
             || self.discards_source()

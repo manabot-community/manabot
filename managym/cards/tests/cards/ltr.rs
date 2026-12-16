@@ -717,3 +717,38 @@ mod troll_of_khazad_dum {
             .any(|c| s.game().state[*c].name == "Swamp"));
     }
 }
+
+/// Delighted Halfling's colored mana pays only for a legendary spell, which
+/// then can't be countered; a nonlegendary spell cannot spend it.
+#[test]
+fn delighted_halfling_mana_makes_a_legendary_spell_uncounterable() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::top_spell,
+        play::{activate, cast_card, castable, choose_mode, pay_rest},
+    };
+    use managym::state::mana::SpendEffect;
+
+    let mut s = five_color_unfunded_setup(&[
+        "Delighted Halfling",
+        "Ragavan, Nimble Pilferer",
+        "Gray Ogre",
+    ]);
+    s.allow_priority_floats();
+    let halfling = s.force_permanent_on_battlefield(0, "Delighted Halfling");
+    crate::support::game::clear_summoning_sickness(&mut s, halfling);
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let ragavan = force_new_card_in_hand(&mut s, 0, "Ragavan, Nimble Pilferer");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!castable(&mut s, ogre), "one mana cannot pay for the Ogre");
+    activate(&mut s, halfling, 0);
+    choose_mode(&mut s, 3);
+    cast_card(&mut s, ragavan);
+    pay_rest(&mut s);
+    let spell = top_spell(&s);
+    assert!(spell
+        .spent
+        .mana()
+        .iter()
+        .any(|unit| matches!(unit.effect, Some(SpendEffect::SpellCantBeCountered))));
+}

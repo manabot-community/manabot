@@ -7,11 +7,11 @@ use crate::support::{
     },
     inspect::{
         card_of, hand, library, offer_labels, offered_targets, permanent_named, stack_spell_card,
-        top_spell, zone_of,
+        tapped, top_spell, zone_of,
     },
     play::{
-        activate, bolt, cast, cast_card, cast_profile, choose_mode, enter_and_settle, resolve_top,
-        settle, spend_colorless, target_opponent,
+        activate, bolt, cast, cast_card, cast_profile, choose, choose_mode, enter_and_settle,
+        pay_rest, resolve_top, settle, spend_colorless, tap_for_mana, target_opponent,
     },
 };
 use managym::{
@@ -21,7 +21,7 @@ use managym::{
     },
     flow::turn::StepKind,
     state::{
-        card::{SpellProfile, TextSwap},
+        card::{Keyword, SpellProfile, TextSwap},
         effect::{EffectDuration, MaxHandSize, Modification},
         game_object::{ObjectId, PermanentId, PlayerId, Target},
         stack_object::StackObject,
@@ -2880,4 +2880,122 @@ fn ocelot_pride_token_copies_trigger_their_enters_abilities() {
         s.battlefield_permanents_named(0, "Reliquary Dragon").len(),
         2
     );
+}
+
+/// CR 701.43a: an exerted Arena of Glory misses its controller's next untap
+/// step only, and stays an untapped-able land afterwards.
+#[test]
+fn arena_of_glory_exert_skips_exactly_the_next_untap_step() {
+    let mut s = five_color_setup(&["Arena of Glory"]);
+    s.allow_priority_floats();
+    let arena = s.force_permanent_on_battlefield(0, "Arena of Glory");
+    s.set_player_mana_pool(0, "R");
+    activate(&mut s, arena, 0);
+    assert!(tapped(&s, arena));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(tapped(&s, arena), "exerted: it skipped this untap step");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(!tapped(&s, arena), "the restriction is gone");
+}
+
+/// Tapping alone (no exert) adds one {R} and untaps normally.
+#[test]
+fn arena_of_glory_plain_tap_adds_one_red_and_untaps() {
+    let mut s = five_color_setup(&["Arena of Glory"]);
+    s.allow_priority_floats();
+    let arena = s.force_permanent_on_battlefield(0, "Arena of Glory");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == arena),
+    );
+    assert!(tapped(&s, arena));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(!tapped(&s, arena));
+}
+
+/// XMage `ArenaOfGloryTest.test_TwoCreatureHaste`: the exerted {R}{R} split
+/// across two one-drops hastes both; mana from a plain tap does not (CR 106.6).
+#[test]
+fn arena_of_glory_split_mana_grants_two_creatures_haste() {
+    let mut s = five_color_unfunded_setup(&["Arena of Glory", "Dwarven Mauler"]);
+    s.allow_priority_floats();
+    let arena = s.force_permanent_on_battlefield(0, "Arena of Glory");
+    s.set_player_mana_pool(0, "R");
+    activate(&mut s, arena, 0);
+    choose_mode(&mut s, 0);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 2);
+    for _ in 0..2 {
+        let mauler = force_new_card_in_hand(&mut s, 0, "Dwarven Mauler");
+        cast_card(&mut s, mauler);
+        pay_rest(&mut s);
+        settle(&mut s);
+    }
+    for mauler in s.battlefield_permanents_named(0, "Dwarven Mauler") {
+        assert!(
+            s.game()
+                .characteristics(mauler)
+                .keywords
+                .has(Keyword::Haste),
+            "both one-drops were paid with exert mana"
+        );
+    }
+}
+
+/// A creature paid for with ordinary mana gains no haste from Arena's presence.
+#[test]
+fn arena_of_glory_mana_not_spent_on_a_creature_gives_no_haste() {
+    let mut s = five_color_unfunded_setup(&["Arena of Glory", "Dwarven Mauler"]);
+    s.allow_priority_floats();
+    s.force_permanent_on_battlefield(0, "Arena of Glory");
+    s.force_permanent_on_battlefield(0, "Mountain");
+    let mauler = force_new_card_in_hand(&mut s, 0, "Dwarven Mauler");
+    cast_card(&mut s, mauler);
+    pay_rest(&mut s);
+    settle(&mut s);
+    let mauler = permanent_named(&s, "Dwarven Mauler");
+    assert!(!s
+        .game()
+        .characteristics(mauler)
+        .keywords
+        .has(Keyword::Haste));
+}
+
+/// Delirium gates Shifting Woodland: with three card types in the graveyard it
+/// cannot be activated; with four it becomes a copy of a permanent card there
+/// until end of turn (CR 707.2) and reverts afterwards.
+#[test]
+fn shifting_woodland_needs_delirium_then_copies_a_graveyard_permanent() {
+    use crate::support::{game::plant_in_graveyard, play::offers_ability};
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&[
+        "Shifting Woodland",
+        "Gray Ogre",
+        "Sol Ring",
+        "Lightning Bolt",
+        "Mountain",
+    ]);
+    s.allow_priority_floats();
+    let woodland = s.force_permanent_on_battlefield(0, "Shifting Woodland");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    plant_in_graveyard(&mut s, 0, "Sol Ring");
+    plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    assert!(!offers_ability(&mut s, woodland, 0), "three types");
+    plant_in_graveyard(&mut s, 0, "Mountain");
+    assert!(offers_ability(&mut s, woodland, 0), "four types");
+    s.set_player_mana_pool(0, "CCGG");
+    activate(&mut s, woodland, 0);
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    settle(&mut s);
+    let view = s.game().characteristics(woodland);
+    assert!(view.is_creature() && !view.is_land());
+    assert_eq!(view.pt(), (2, 2));
+    drop(view);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    let view = s.game().characteristics(woodland);
+    assert!(view.is_land() && !view.is_creature());
 }
