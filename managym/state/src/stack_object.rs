@@ -23,6 +23,7 @@ pub enum AnnouncedPrintedCost {
     FlashSurcharge,
     Replicate,
     Entwine,
+    Offspring,
 }
 
 fn is_one(n: &u8) -> bool {
@@ -89,6 +90,7 @@ impl AnnouncedCosts {
             AdditionalCost::Gift(gift) => Kind::Gift(*gift),
             AdditionalCost::FlashSurcharge(_) => Kind::FlashSurcharge,
             AdditionalCost::Replicate(_) => Kind::Replicate,
+            AdditionalCost::Offspring(_) => Kind::Offspring,
         };
         self.record(AnnouncedCost::Printed { slot, kind, count });
     }
@@ -152,6 +154,10 @@ impl AnnouncedCosts {
 
     pub fn has_flash_surcharge(&self) -> bool {
         self.count(AnnouncedPrintedCost::FlashSurcharge) > 0
+    }
+
+    pub fn was_offspring_paid(&self) -> bool {
+        self.count(AnnouncedPrintedCost::Offspring) > 0
     }
 
     pub fn replicate_count(&self) -> u8 {
@@ -765,6 +771,14 @@ impl StackObject {
 
     pub fn follows_departure(&self) -> bool {
         matches!(self, Self::TriggeredAbility(trigger) if trigger.follows_departure)
+    }
+
+    /// The objects a triggered ability's event bound as "those" subjects.
+    pub fn remembered(&self) -> &[ObjectBinding] {
+        match self {
+            Self::TriggeredAbility(trigger) => &trigger.remembered,
+            Self::Spell(_) | Self::ActivatedAbility(_) => &[],
+        }
     }
 
     /// The retained linked set an activated ability brought with it (CR 607.5).

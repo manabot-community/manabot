@@ -120,6 +120,52 @@
     "text_box": "Trample\nWhenever you attack, choose one —\n• Create a tapped and attacking X/X green Dinosaur creature token with trample, where X is the greatest power among other attacking creatures.\n• Create X 1/1 white Vampire creature tokens with lifelink, where X is the number of other attacking creatures."
   },
   {
+    "key": "mom.ozolith_the_shattered_spire",
+    "scryfall_id": "c9eee658-29e8-4ab5-8a0e-31f2f28a9a92",
+    "name": "Ozolith, the Shattered Spire",
+    "mana_cost": "{1}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}{G}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "PutCounters",
+            "on": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_types_any": ["Artifact", "Creature"]
+            },
+            "kind": "plus_one_plus_one",
+            "amount": 1
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "cycling": true,
+        "mana_cost": "{2}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "ModifyCounters",
+        "kind": "plus_one_plus_one",
+        "predicate": {"any_of": [{"card_type": "Artifact"}, {"card_type": "Creature"}]},
+        "multiplier": 1,
+        "additional": 1,
+        "who": "You"
+      }
+    ],
+    "text_box": "If one or more +1/+1 counters would be put on an artifact or creature you control, that many plus one +1/+1 counters are put on it instead.\n{1}{G}, {T}: Put a +1/+1 counter on target artifact or creature you control. Activate only as a sorcery.\nCycling {2} ({2}, Discard this card: Draw a card.)"
+  },
+  {
     "key": "mom.temporal_cleansing",
     "scryfall_id": "6e67031a-8216-4c66-b6fb-6628bd02d279",
     "name": "Temporal Cleansing",

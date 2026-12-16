@@ -1428,6 +1428,7 @@ impl ReadSet {
             | Condition::Always { .. }
             | Condition::HasEnduringStory { .. }
             | Condition::Kicked { .. }
+            | Condition::OffspringPaid
             | Condition::GiftPromised
             | Condition::PaidToward { .. }
             | Condition::CastWithKeyword { .. }
@@ -1963,6 +1964,9 @@ impl<N> Operation<N> {
                 {
                     SUBTYPES | ABILITIES
                 }
+                Modification::SetBasicLandType(_) | Modification::SetChosenBasicLandType => {
+                    SUBTYPES | ABILITIES | ABILITY_LOSS | KEYWORDS
+                }
                 Modification::SetCreatureTypes(_)
                 | Modification::AddSubtypes(_)
                 | Modification::AddChosenCreatureType
@@ -2187,6 +2191,8 @@ fn layer<N>(modification: &Modification<N>) -> Option<Layer> {
         Modification::SetCreatureTypes(_)
         | Modification::AddSubtypes(_)
         | Modification::AddChosenCreatureType
+        | Modification::SetBasicLandType(_)
+        | Modification::SetChosenBasicLandType
         | Modification::LoseLandTypes
         | Modification::AllCreatureTypes
         | Modification::AddTypes(_)
@@ -2392,6 +2398,11 @@ pub(super) fn evaluate_board<T>(
                     Operation::Inherit
                 } else if record.modification == Modification::Control {
                     Operation::Control(record.controller)
+                } else if let Modification::SetBasicLandType(subtype) = &record.modification {
+                    Operation::LandType {
+                        subtype: subtype.clone(),
+                        strips: true,
+                    }
                 } else {
                     Operation::Modify(record.modification.clone())
                 };
@@ -4117,6 +4128,9 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 Condition::CastWithKeyword(keyword) => {
                     return spell.is_some_and(|spell| spell.was_cast_with(*keyword))
                 }
+                Condition::OffspringPaid => {
+                    return spell.is_some_and(|spell| spell.announced_costs.was_offspring_paid())
+                }
                 Condition::Kicked => {
                     return spell
                         .is_some_and(|spell| spell.announced_costs.has_optional_additional_cost())
@@ -4780,7 +4794,10 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 // layer; an unresolved one changes nothing.
                 Modification::SetChosenColor
                 | Modification::AddChosenColor
-                | Modification::AddChosenCreatureType => {}
+                | Modification::AddChosenCreatureType
+                | Modification::SetChosenBasicLandType
+                // Lowered to `Operation::LandType` before evaluation.
+                | Modification::SetBasicLandType(_) => {}
                 Modification::SetColors(colors) => {
                     // A set replaces earlier sources even if it repeats their colors.
                     // Only a departure from the copiable colors needs attribution.
@@ -5075,6 +5092,8 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::CreatureRule { .. }
         | StaticAbility::AttackTax { .. }
         | StaticAbility::SuppressEntersTriggers(_)
+        | StaticAbility::IgnoreHexproof(_)
+        | StaticAbility::SuppressWardTriggers(_)
         | StaticAbility::KeepMarkedDamage
         | StaticAbility::SetsLandType(_)
         | StaticAbility::TriggersAdditionalTime(_)

@@ -603,6 +603,9 @@ impl Game {
                         | AdditionalCost::Optional(_)
                         | AdditionalCost::Pay(_)
                         | AdditionalCost::Replicate(_) => None,
+                        AdditionalCost::Offspring(cost) => {
+                            Some(format!("Offspring {}", payment_description(cost)))
+                        }
                     },
                 },
                 Some(PendingChoice::Pay { payment, .. }) => match &payment.owed[0] {
@@ -1574,7 +1577,7 @@ impl Game {
         let mut floats = Vec::new();
         self.append_priority_activations(player, mode, lock, &board, &mut actions, &mut floats);
         actions.extend(card_activations);
-        // CR 116.2g, 702.106a — reveal at priority without paying mana.
+        // CR 116.2j, 905.4a — reveal at priority without paying mana.
         for &object in self
             .state
             .zones

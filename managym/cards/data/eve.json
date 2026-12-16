@@ -18,6 +18,88 @@
     "text_box": "Vivid — {T}: For each color among permanents you control, add one mana of that color."
   },
   {
+    "key": "eve.figure_of_destiny",
+    "scryfall_id": "0da69523-cece-425a-b08a-fb27fac29374",
+    "name": "Figure of Destiny",
+    "mana_cost": "{R/W}",
+    "types": ["Creature"],
+    "subtypes": ["Kithkin"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "mana_cost": "{R/W}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetCreatureTypes": ["Kithkin", "Spirit"]},
+            "duration": "Indefinite"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetBasePt": {"power": 2, "toughness": 2}},
+            "duration": "Indefinite"
+          }
+        ]
+      },
+      {
+        "mana_cost": "{R/W}{R/W}{R/W}",
+        "effects": [
+          {
+            "effect": "If",
+            "condition": {"if": "SourceMatches", "subtype": "Spirit"},
+            "then": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "This",
+                "modification": {"SetCreatureTypes": ["Kithkin", "Spirit", "Warrior"]},
+                "duration": "Indefinite"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "This",
+                "modification": {"SetBasePt": {"power": 4, "toughness": 4}},
+                "duration": "Indefinite"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "mana_cost": "{R/W}{R/W}{R/W}{R/W}{R/W}{R/W}",
+        "effects": [
+          {
+            "effect": "If",
+            "condition": {"if": "SourceMatches", "subtype": "Warrior"},
+            "then": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "This",
+                "modification": {"SetCreatureTypes": ["Kithkin", "Spirit", "Warrior", "Avatar"]},
+                "duration": "Indefinite"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "This",
+                "modification": {"SetBasePt": {"power": 8, "toughness": 8}},
+                "duration": "Indefinite"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "This",
+                "modification": {"AddKeywords": ["flying", "first_strike"]},
+                "duration": "Indefinite"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{R/W}: This creature becomes a Kithkin Spirit with base power and toughness 2/2.\n{R/W}{R/W}{R/W}: If this creature is a Spirit, it becomes a Kithkin Spirit Warrior with base power and toughness 4/4.\n{R/W}{R/W}{R/W}{R/W}{R/W}{R/W}: If this creature is a Warrior, it becomes a Kithkin Spirit Warrior Avatar with base power and toughness 8/8, flying, and first strike."
+  },
+  {
     "key": "eve.flickerwisp",
     "scryfall_id": "5bb3cb5c-8d66-4f5e-a9a9-917e6045f024",
     "name": "Flickerwisp",

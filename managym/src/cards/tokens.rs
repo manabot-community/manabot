@@ -638,7 +638,8 @@ impl<'a, 'p, N: TokenNames> ser::Serializer for &'a mut TokenWriter<'p, N> {
         self.variant(name, variant);
         if (name, variant) == ("EntryChoice", "CardName") {
             self.field_value(StringField::ChosenCardName, value)?;
-        } else if (name, variant) == ("TokenReplacement", "token_name") {
+        } else if name == "TokenReplacement" && matches!(variant, "token_name" | "each_token_name")
+        {
             self.field_value(StringField::Named("token_name"), value)?;
         } else if (name, variant) == ("Modification", "SetName") {
             self.field_value(StringField::Named("named"), value)?;

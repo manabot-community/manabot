@@ -1,5 +1,62 @@
 [
   {
+    "key": "dsk.enduring_vitality",
+    "scryfall_id": "9d76a30c-0431-4334-892a-9822dda9671a",
+    "name": "Enduring Vitality",
+    "mana_cost": "{1}{G}{G}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Elk", "Glimmer"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "intervening_if": {"if": "TriggeringMatches", "card_type": "Creature"},
+          "program": [
+            {
+              "effect": "Move",
+              "what": "This",
+              "to": "Battlefield",
+              "under": "Owner",
+              "entry_modifications": [{"SetTypes": {"types": ["Enchantment"]}}]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
+        },
+        "modifications": [
+          {
+            "GrantActivated": {
+              "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+              "mana_cost": "{0}",
+              "effects": [
+                {
+                  "effect": "ChooseOne",
+                  "options": [
+                    [{"effect": "AddMana", "mana": "{W}"}],
+                    [{"effect": "AddMana", "mana": "{U}"}],
+                    [{"effect": "AddMana", "mana": "{B}"}],
+                    [{"effect": "AddMana", "mana": "{R}"}],
+                    [{"effect": "AddMana", "mana": "{G}"}]
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Vigilance\nCreatures you control have \"{T}: Add one mana of any color.\"\nWhen Enduring Vitality dies, if it was a creature, return it to the battlefield under its owner's control. It's an enchantment. (It's not a creature.)"
+  },
+  {
     "key": "dsk.manifest_dread",
     "scryfall_id": "a649265b-6c32-49e7-b6cb-6086c40d26e8",
     "name": "Manifest Dread",
@@ -7,6 +64,104 @@
     "types": ["Sorcery"],
     "spell_effects": ["ManifestDread"],
     "text_box": "Manifest dread. (Look at the top two cards of your library. Put one onto the battlefield face down as a 2/2 creature and the other into your graveyard. Turn it face up any time for its mana cost if it's a creature card.)"
+  },
+  {
+    "key": "dsk.nowhere_to_run",
+    "scryfall_id": "fee60e9d-9ee7-444a-88f3-c1929e1888fb",
+    "name": "Nowhere to Run",
+    "mana_cost": "{1}{B}",
+    "types": ["Enchantment"],
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"ModifyPt": {"power": -3, "toughness": -3}},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {"static": "IgnoreHexproof", "card_types_any": ["Creature"]},
+      {"static": "SuppressWardTriggers", "card_types_any": ["Creature"]}
+    ],
+    "text_box": "Flash\nWhen this enchantment enters, target creature an opponent controls gets -3/-3 until end of turn.\nCreatures your opponents control can be the targets of spells and abilities as though they didn't have hexproof. Ward abilities of those creatures don't trigger."
+  },
+  {
+    "key": "dsk.sheltered_by_ghosts",
+    "scryfall_id": "389f3f7b-be40-4a2d-b5cc-28471a577981",
+    "name": "Sheltered by Ghosts",
+    "mana_cost": "{1}{W}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "whose": {"controlled_by": "You"},
+          "card_type": "Creature"
+        }
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "none_of": [{"card_type": "Land"}]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile", "linked": "UntilSourceLeaves"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {"ModifyPt": {"power": 1, "toughness": 0}},
+          {"AddKeywords": ["lifelink"]},
+          {"GrantStatic": {"Ward": {"Mana": "{2}"}}}
+        ]
+      }
+    ],
+    "text_box": "Enchant creature you control\nWhen this Aura enters, exile target nonland permanent an opponent controls until this Aura leaves the battlefield.\nEnchanted creature gets +1/+0 and has lifelink and ward {2}."
   },
   {
     "key": "dsk.split_up",

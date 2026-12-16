@@ -981,3 +981,128 @@ fn squee_casts_from_hand_graveyard_and_exile() {
         assert_eq!(zone_of(&s, squee), Some(ZoneType::Battlefield));
     }
 }
+
+mod dom_sagas {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::{counters_of, hand, permanent_named},
+        play::{cast, next_precombat_main_of, resolve_top, settle},
+    };
+    use managym::state::{permanent::CounterKind, player::ManaPayment};
+
+    /// Chapter I makes the opponent sacrifice the only creature or planeswalker
+    /// they have, II discards, and III returns a creature card from any graveyard.
+    #[test]
+    fn the_eldest_reborn_sacrifices_discards_and_reanimates() {
+        let mut s = five_color_setup(&[
+            "The Eldest Reborn",
+            "Gray Ogre",
+            "Runeclaw Bear",
+            "Mountain",
+        ]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        plant_in_graveyard(&mut s, 1, "Runeclaw Bear");
+        force_new_card_in_hand(&mut s, 1, "Mountain");
+        cast(&mut s, "The Eldest Reborn");
+        resolve_top(&mut s);
+        settle(&mut s);
+        let saga = permanent_named(&s, "The Eldest Reborn");
+        assert_eq!(counters_of(&s, saga, CounterKind::Lore), 1);
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+        let hand_before = hand(&s, 1).len();
+        next_precombat_main_of(&mut s, 0);
+        // One discard, one draw on the opponent turn passed through.
+        assert_eq!(hand(&s, 1).len(), hand_before);
+        next_precombat_main_of(&mut s, 0);
+        settle(&mut s);
+        assert!(!s
+            .battlefield_permanents_named(0, "Runeclaw Bear")
+            .is_empty());
+        assert!(s
+            .battlefield_permanents_named(0, "The Eldest Reborn")
+            .is_empty());
+    }
+
+    /// Chapters I and II each return the matching card type to hand; III copies
+    /// the next instant or sorcery cast that turn (the copy is not cast).
+    #[test]
+    fn the_mirari_conjecture_returns_instants_and_sorceries_then_copies_spells() {
+        let mut s = five_color_setup(&["The Mirari Conjecture", "Lightning Bolt", "Divination"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+        plant_in_graveyard(&mut s, 0, "Divination");
+        cast(&mut s, "The Mirari Conjecture");
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert!(hand(&s, 0)
+            .iter()
+            .any(|&c| s.game().state[c].name == "Lightning Bolt"));
+        next_precombat_main_of(&mut s, 0);
+        assert!(hand(&s, 0)
+            .iter()
+            .any(|&c| s.game().state[c].name == "Divination"));
+        next_precombat_main_of(&mut s, 0);
+        let saga = s.battlefield_permanents_named(0, "The Mirari Conjecture");
+        assert!(saga.is_empty(), "sacrificed after chapter III");
+    }
+
+    fn mirari_at_chapter_three(extra: &[&str]) -> crate::support::game::Scenario {
+        let mut names = vec!["The Mirari Conjecture"];
+        names.extend_from_slice(extra);
+        let mut s = five_color_setup(&names);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        cast(&mut s, "The Mirari Conjecture");
+        resolve_top(&mut s);
+        settle(&mut s);
+        next_precombat_main_of(&mut s, 0);
+        next_precombat_main_of(&mut s, 0);
+        s
+    }
+
+    /// Chapter III copies any instant or sorcery, targeted or not (CR 707.10).
+    #[test]
+    fn the_mirari_conjecture_copies_a_spell_that_has_no_targets() {
+        let mut s = mirari_at_chapter_three(&["Divination"]);
+        force_new_card_in_hand(&mut s, 0, "Divination");
+        s.set_player_mana_pool(0, "2U");
+        cast(&mut s, "Divination");
+        let cast_library = crate::support::inspect::library(&s, 0).len();
+        // The chapter III delayed trigger resolves, copies the sorcery, and
+        // both Divinations then draw two cards each.
+        resolve_top(&mut s);
+        assert_eq!(s.game().state.stack_objects.len(), 2, "spell and its copy");
+        resolve_top(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(
+            crate::support::inspect::library(&s, 0).len(),
+            cast_library - 4
+        );
+    }
+
+    /// The copy keeps the X chosen on the original and the damage division
+    /// made as it was cast; only the targets may change (CR 707.10c, 601.2d).
+    #[test]
+    fn the_mirari_conjecture_copy_keeps_x_and_the_damage_division() {
+        use crate::support::{inspect::top_spell, play::choose_mode};
+        use managym::{agent::action::ActionType, state::game_object::Target};
+
+        let mut s = mirari_at_chapter_three(&["Rolling Thunder", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let opponent = Target::Player(managym::state::game_object::PlayerId(1));
+        s.set_player_mana_pool(0, "3RR");
+        cast(&mut s, "Rolling Thunder");
+        choose_mode(&mut s, 3);
+        assert!(s.choose_target(opponent));
+        assert!(s.choose_target(Target::Permanent(giant)));
+        assert!(s.take_action_by_type(ActionType::DeclineChoice));
+        choose_mode(&mut s, 2);
+        resolve_top(&mut s);
+        // Keep both targets on the copy.
+        assert!(s.take_action_by_type(ActionType::DeclineChoice));
+        assert!(s.take_action_by_type(ActionType::DeclineChoice));
+        let copy = top_spell(&s);
+        assert_eq!(copy.x, 3);
+        assert_eq!(copy.answers.divisions, [2, 1]);
+    }
+}

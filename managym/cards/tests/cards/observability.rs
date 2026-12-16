@@ -282,6 +282,8 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         permanent(Modification::SetChosenColor),
         permanent(Modification::AddChosenColor),
         permanent(Modification::AddChosenCreatureType),
+        permanent(Modification::SetBasicLandType("Swamp".into())),
+        permanent(Modification::SetChosenBasicLandType),
         permanent(Modification::AddColors([Color::Blue].into_iter().collect())),
         permanent(Modification::SetEnchant(Box::new(
             managym::state::effect::EnchantCreature::Selected(ObjectSelector::Moved),
@@ -2081,6 +2083,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::CastFrom { .. } => "Condition::CastFrom",
         Condition::Not(_) => "Condition::Not",
         Condition::Kicked => "Condition::Kicked",
+        Condition::OffspringPaid => "Condition::OffspringPaid",
         Condition::GiftPromised => "Condition::GiftPromised",
         Condition::PaidToward(_) => "Condition::PaidToward",
         Condition::CastWithKeyword(_) => "Condition::CastWithKeyword",
@@ -2186,6 +2189,7 @@ fn condition_witnesses() -> Vec<Condition> {
         },
         Condition::not(Condition::YourTurn),
         Condition::Kicked,
+        Condition::OffspringPaid,
         Condition::GiftPromised,
         Condition::PaidToward(managym::state::payment::Toward::Alternative),
         Condition::CastWithKeyword(managym::state::permission::PlayKeyword::Mayhem),
@@ -2542,6 +2546,20 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
         StaticAbility::SuppressEntersTriggers(_) => witnessed(
             "StaticAbility::SuppressEntersTriggers", Seen::Via("affected entry triggers never reach the stack"),
             "Karn, Argent Defender", "fra", "karn_suppresses_simultaneous_creature_entry_triggers"),
+        StaticAbility::IgnoreHexproof(_) => witnessed(
+            "StaticAbility::IgnoreHexproof",
+            Seen::Actions("an opposing hexproof creature is offered as a target while the creature keeps hexproof"),
+            "Nowhere to Run",
+            "dsk",
+            "opposing_hexproof_creatures_become_targetable_but_keep_hexproof",
+        ),
+        StaticAbility::SuppressWardTriggers(_) => witnessed(
+            "StaticAbility::SuppressWardTriggers",
+            Seen::Via("the ward trigger never reaches the stack"),
+            "Nowhere to Run",
+            "dsk",
+            "ward_does_not_trigger_on_opposing_creatures",
+        ),
         StaticAbility::TypeGrant(_) => witnessed(
             "StaticAbility::TypeGrant",
             Seen::Via("the granted permanents' card type fields"),
@@ -2660,6 +2678,13 @@ fn cost_seen(cost: &AdditionalCost) -> Witnessed {
             "Archon's Glory",
             "woe",
             "archons_glory_gains_flying_and_lifelink_only_when_bargained",
+        ),
+        AdditionalCost::Offspring(_) => witnessed(
+            "AdditionalCost::Offspring",
+            Seen::Actions("the cast offers the offspring cost as a yes-or-no choice that never marks the spell kicked"),
+            "Darkstar Augur",
+            "blb",
+            "darkstar_augur_offspring_makes_a_one_one_token_copy_only_when_paid",
         ),
     }
 }
@@ -2879,6 +2904,8 @@ fn static_witnesses() -> Vec<StaticAbility> {
             condition: Some(Condition::HasEnduringStory),
         },
         StaticAbility::SuppressEntersTriggers(CardPredicate::creature()),
+        StaticAbility::IgnoreHexproof(CardPredicate::creature()),
+        StaticAbility::SuppressWardTriggers(CardPredicate::creature()),
         StaticAbility::TriggersAdditionalTime(AdditionalTriggers::of(StaticScope::you_control(
             CardPredicate::subtype("Ally"),
         ))),
@@ -2938,6 +2965,7 @@ fn cost_witnesses() -> Vec<AdditionalCost> {
             PaymentCost::Mana(ManaCost::parse("{2}")),
         ])),
         AdditionalCost::Bargain,
+        AdditionalCost::Offspring(PaymentCost::Mana(ManaCost::parse("{B}"))),
         AdditionalCost::Gift(GiftKind::Treasure),
         AdditionalCost::Gift(GiftKind::Card),
         AdditionalCost::Pay(PaymentCost::AnyOf(vec![

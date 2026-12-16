@@ -115,8 +115,8 @@ Primary sources:
 - **pitfightmtg.com** (`https://pitfightmtg.com/`): `quick-overview.md`, `game-pieces.md`,
   `phases/build.md`, `phases/battle.md`, `phases/reward.md`, `faq.md`.
 - **Comprehensive Rules** (pinned `managym` CR edition): CR 103.2b, 103.4, 103.6,
-  103.8a, 104.3a, 104.4, 108.2a, 114.4, 116.2g, 121.4, 122.1, 313, 400.11, 402.2,
-  408, 514.1, 613.11, 702.106, 702.139, 704.5b–c, 708.9.
+  103.8a, 104.3a, 104.4, 108.2a, 114.4, 116.2g, 116.2j, 121.4, 122.1, 313, 400.11,
+  402.2, 408, 514.1, 613.11, 702.106, 702.139, 704.5b–c, 708.9, 905.4a.
 
 `managym::pitfight` follows pitfightmtg.com except where the resolved differences
 below say otherwise (Companion legality).
@@ -149,7 +149,7 @@ Inside a Fight, `managym` enforces:
   `Muzzio's Preparations`, `Immediate Action`, `Unexpected Potential`) start in
   `ZoneType::Command` with their `chosen_name`. Face-down Upgrades (`revealed: false`)
   are inactive and visible only to their owner; turning one face up is a zero-cost
-  special action at priority (CR 116.2g, CR 702.106a) that does not use the stack,
+  special action at priority (CR 116.2j, CR 905.4a) that does not use the stack,
   retains priority, and activates its ability immediately.
 - **Visibility and concession:** closed decklists (`DecklistMode::Closed`);
   no concede action is offered.
@@ -225,9 +225,9 @@ and round-trip byte-for-byte within the same catalog. Readers that predate the o
 ## Known gaps
 
 - **Upgrades modeled as emblems:** Base Upgrades ride `ObjectKind::Emblem` (CR 114)
-  with Hidden Agenda face-down gating and `Action::TurnFaceUp` (CR 702.106a) rather
-  than `CardType::Conspiracy` (CR 313). Modeling them as Conspiracies requires
-  expanding the frozen 0.4.x card-type vocabulary.
+  with Hidden Agenda face-down gating (CR 702.106a) and `Action::TurnFaceUp`
+  (CR 116.2j, CR 905.4a) rather than `CardType::Conspiracy` (CR 313). Modeling
+  them as Conspiracies requires expanding the frozen 0.4.x card-type vocabulary.
 - **`Unexpected Potential` mana spending:** Implemented with `SpendAnyManaToCast`
   (`ManaSpending::AnyType`) rather than `AnyColor`. Across all 250 cards in the
   pinned Crucible pool there are zero `{C}` casting costs, so behavior is identical

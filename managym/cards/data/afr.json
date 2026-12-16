@@ -140,6 +140,99 @@
     "text_box": "When this creature enters, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")\nWhenever another creature you control enters, you gain 1 life."
   },
   {
+    "key": "afr.ranger_class",
+    "scryfall_id": "7ca392ca-3219-4694-9a74-aa079c76b91e",
+    "name": "Ranger Class",
+    "mana_cost": "{1}{G}",
+    "types": ["Enchantment"],
+    "subtypes": ["Class"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.wolf_2_2_g", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}{G}",
+        "restrictions": {"sorcery_timing": true, "condition": {"SourceClassLevel": 1}},
+        "effects": [{"SetClassLevel": 2}]
+      },
+      {
+        "mana_cost": "{3}{G}",
+        "restrictions": {"sorcery_timing": true, "condition": {"SourceClassLevel": 2}},
+        "effects": [{"SetClassLevel": 3}]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {"SourceClassLevelAtLeast": 2},
+        "modifications": [
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {
+                  "when": "Attacks",
+                  "subject": {
+                    "Matching": {
+                      "whose": {"controlled_by": "You"},
+                      "predicate": {"card_type": "Creature"}
+                    }
+                  },
+                  "per": "Batch",
+                  "attackers": "Any"
+                },
+                "program": [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {
+                        "zones": ["Battlefield"],
+                        "attacking": true,
+                        "card_type": "Creature"
+                      },
+                      "min": 1,
+                      "max": 1
+                    },
+                    "effects": [
+                      {
+                        "effect": "PutCounters",
+                        "on": "Target",
+                        "kind": "plus_one_plus_one",
+                        "amount": 1
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {"SourceClassLevelAtLeast": 3},
+        "modifications": [
+          {"GrantStatic": "LookAtLibraryTop"},
+          {
+            "GrantStatic": {
+              "static": "PlayPermission",
+              "from": {"scope": "LibraryTop", "owner": "You"},
+              "who": "You",
+              "terms": {"predicate": {"card_type": "Creature"}}
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "(Gain the next level as a sorcery to add its ability.)\nWhen this Class enters, create a 2/2 green Wolf creature token.\n{1}{G}: Level 2\nWhenever you attack, put a +1/+1 counter on target attacking creature.\n{3}{G}: Level 3\nYou may look at the top card of your library any time.\nYou may cast creature spells from the top of your library."
+  },
+  {
     "key": "afr.teleportation_circle",
     "scryfall_id": "90140bc0-4a9c-4422-b07c-3400c7ccde56",
     "name": "Teleportation Circle",
