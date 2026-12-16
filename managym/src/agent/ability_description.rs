@@ -926,6 +926,10 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
                 ),
             }
         }
+        TriggerCondition::PutIntoLibrary => {
+            "Whenever one or more cards are put into a library from anywhere other than a library"
+                .to_string()
+        }
         TriggerCondition::PutIntoExile { from } => {
             let zones: Vec<_> = from.iter().map(|zone| match zone {
                 ZoneType::Graveyard => "graveyards".to_string(),

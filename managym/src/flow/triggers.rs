@@ -516,6 +516,7 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
         TriggerCondition::PutIntoGraveyard { .. } => EventKinds::of(EventKind::CardMoved),
         TriggerCondition::LeavesGraveyard { .. } => EventKinds::of(EventKind::CardsLeftGraveyard),
         TriggerCondition::PutIntoExile { .. } => EventKinds::of(EventKind::CardsExiled),
+        TriggerCondition::PutIntoLibrary => EventKinds::of(EventKind::CardsPutIntoLibrary),
         TriggerCondition::DealsCombatDamage { to: Some(_), .. } => {
             EventKinds::of(EventKind::CombatDamageToPlayers)
         }
@@ -1288,7 +1289,9 @@ impl Game {
     /// Pre-batch watchers for cards leaving a graveyard or entering exile.
     pub(super) fn departure_sources(&self) -> Vec<TriggerSourceSnapshot> {
         self.snapshot_lookback_sources(
-            EventKinds::of(EventKind::CardsLeftGraveyard) | EventKinds::of(EventKind::CardsExiled),
+            EventKinds::of(EventKind::CardsLeftGraveyard)
+                | EventKinds::of(EventKind::CardsExiled)
+                | EventKinds::of(EventKind::CardsPutIntoLibrary),
         )
     }
 
@@ -1326,6 +1329,45 @@ impl Game {
         let cards = std::iter::once(first).chain(cards).collect();
         let event = GameEvent::CardsExiled { cards };
         // Moves outside a snapshotted batch have no watcher to look back to.
+        if departure_sources.is_empty() {
+            let sources = self.indexed_sources(kind);
+            self.check_triggers_for_event(&event, &sources, None, &[]);
+        } else {
+            self.check_triggers_for_event(&event, departure_sources, None, &[]);
+        }
+    }
+
+    /// One "put into a library" occurrence for every nontoken card a batch
+    /// moved into a library from outside a library.
+    fn check_library_batch_triggers(
+        &mut self,
+        events: &[GameEvent],
+        departure_sources: &[TriggerSourceSnapshot],
+    ) {
+        let mut cards = events.iter().filter_map(|event| match event {
+            GameEvent::CardMoved {
+                object_id,
+                departed,
+                from: Some(from),
+                to: ZoneType::Library,
+                ..
+            } if *from != ZoneType::Library
+                && matches!(
+                    self.state.objects.provenance(*object_id),
+                    Some((_, _, ObjectKind::Card))
+                ) =>
+            {
+                Some((departed.unwrap_or(*object_id), *from))
+            }
+            _ => None,
+        });
+        let kind = EventKinds::of(EventKind::CardsPutIntoLibrary);
+        let Some(first) = cards.next() else { return };
+        if departure_sources.is_empty() && !self.watches(kind) {
+            return;
+        }
+        let cards = std::iter::once(first).chain(cards).collect();
+        let event = GameEvent::CardsPutIntoLibrary { cards };
         if departure_sources.is_empty() {
             let sources = self.indexed_sources(kind);
             self.check_triggers_for_event(&event, &sources, None, &[]);
@@ -1412,6 +1454,7 @@ impl Game {
                 }
             }
             self.check_exile_batch_triggers(&events, departure_sources);
+            self.check_library_batch_triggers(&events, departure_sources);
             let mut after_departures = None;
             let mut prior_controllers: Vec<(ObjectId, PlayerId)> = Vec::new();
             for event in &events {
@@ -2340,6 +2383,9 @@ impl Game {
                     }
                     Per::Batch => emit_moves(matching.collect(), MoveEnd::Departed),
                 }
+            }
+            (TriggerCondition::PutIntoLibrary, GameEvent::CardsPutIntoLibrary { cards }) => {
+                emit_moves(cards.iter().map(|&(card, _)| card).collect(), MoveEnd::Departed);
             }
             (TriggerCondition::PutIntoExile { from }, GameEvent::CardsExiled { cards }) => {
                 let matching: Vec<_> = cards

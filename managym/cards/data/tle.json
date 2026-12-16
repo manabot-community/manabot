@@ -917,6 +917,39 @@
     "text_box": "Converge — Return up to X permanent cards from your graveyard to your hand, where X is the number of colors of mana spent to cast this spell.\nExile Uncle's Musings."
   },
   {
+    "key": "tle.wan_shi_tong_all_knowing",
+    "scryfall_id": "777fcc21-2856-4181-8ecd-c272f9769e36",
+    "name": "Wan Shi Tong, All-Knowing",
+    "mana_cost": "{3}{U}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Bird", "Spirit"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "OwnerPutsIntoLibrary",
+              "target": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+              "top": false
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": "PutIntoLibrary",
+          "program": [{"effect": "CreateToken", "token": "token.spirit", "count": 2}]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen Wan Shi Tong enters, target nonland permanent's owner puts it into their library second from the top or on the bottom.\nWhenever one or more cards are put into a library from anywhere, create two 1/1 colorless Spirit creature tokens with \"This token can't block or be blocked by non-Spirit creatures.\""
+  },
+  {
     "key": "tle.warship_scout",
     "scryfall_id": "b1a95982-be16-465a-9c1b-1f4d875c0c40",
     "name": "Warship Scout",

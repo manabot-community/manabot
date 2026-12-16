@@ -1247,3 +1247,70 @@ fn tle_baseline_thats_rough_buddy_ignores_an_opponents_creature_leaving() {
     assert_eq!(cast_rough_buddy(&mut s, mine), 1);
     assert_eq!(counters(&s, mine), 1);
 }
+
+/// Cast Wan Shi Tong and pay for it; stops at its enter trigger's target
+/// choice.
+fn cast_wan_shi_tong(s: &mut Scenario) {
+    s.set_player_mana_pool(0, "3UU");
+    cast_owned(s, "Wan Shi Tong, All-Knowing");
+    spend_colorless(s);
+    for _ in 0..4 {
+        if !offered_targets(s).is_empty() {
+            break;
+        }
+        s.pass_priority();
+    }
+}
+
+fn spirit_tokens(s: &Scenario) -> usize {
+    s.battlefield_permanents_named(0, "Spirit Token").len()
+}
+
+/// The owner picks second from the top or the bottom; the card entering a
+/// library triggers Wan Shi Tong once, for two Spirits. Lands can't be
+/// targeted.
+#[test]
+fn tle_baseline_wan_shi_tong_makes_two_spirits_when_its_enter_trigger_tucks_a_card() {
+    for (mode, from_top) in [(0usize, true), (1, false)] {
+        let mut s = five_color_setup(&["Wan Shi Tong, All-Knowing", "Gray Ogre"]);
+        let land = s.force_permanent_on_battlefield(1, "Forest");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let card = card_of(&s, ogre);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_wan_shi_tong(&mut s);
+        let targets = offered_targets(&s);
+        assert!(!targets.contains(&Target::Permanent(land)));
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        crate::support::play::resolve_top(&mut s);
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        let top = crate::support::inspect::library_top(&s, 1);
+        choose_mode(&mut s, mode);
+        settle(&mut s);
+        let library = crate::support::inspect::library(&s, 1);
+        let placed = crate::support::inspect::now(&s, card);
+        if from_top {
+            assert_eq!(library[library.len() - 2], placed);
+            assert_eq!(library[library.len() - 1], top);
+        } else {
+            assert_eq!(library[0], placed);
+        }
+        assert_eq!(spirit_tokens(&s), 2);
+    }
+}
+
+/// Wan Shi Tong can tuck itself; it looks back to the battlefield it saw
+/// (CR 603.10a), so the Spirits still arrive.
+#[test]
+fn tle_baseline_wan_shi_tong_triggers_when_it_tucks_itself() {
+    let mut s = five_color_setup(&["Wan Shi Tong, All-Knowing"]);
+    cast_wan_shi_tong(&mut s);
+    let itself = s.battlefield_permanents_named(0, "Wan Shi Tong, All-Knowing")[0];
+    assert!(s.choose_target(Target::Permanent(itself)));
+    crate::support::play::resolve_top(&mut s);
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Wan Shi Tong, All-Knowing")
+        .is_empty());
+    assert_eq!(spirit_tokens(&s), 2);
+}

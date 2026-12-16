@@ -1729,6 +1729,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::PutIntoGraveyard { .. } => "TriggerCondition::PutIntoGraveyard",
         TriggerCondition::LeavesGraveyard { .. } => "TriggerCondition::LeavesGraveyard",
         TriggerCondition::PutIntoExile { .. } => "TriggerCondition::PutIntoExile",
+        TriggerCondition::PutIntoLibrary => "TriggerCondition::PutIntoLibrary",
         TriggerCondition::DealsCombatDamage { .. } => "TriggerCondition::DealsCombatDamage",
         TriggerCondition::DealsDamage { .. } => "TriggerCondition::DealsDamage",
         TriggerCondition::IsDealtDamage { .. } => "TriggerCondition::IsDealtDamage",
@@ -1887,6 +1888,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::PutIntoExile {
             from: managym::state::zone::ZoneSet::of(&[ZoneType::Graveyard, ZoneType::Battlefield]),
         },
+        TriggerCondition::PutIntoLibrary,
         TriggerCondition::DealsCombatDamage {
             subject: TriggerSubject::any(CardPredicate::creature()),
             to: Some(Actor::You),

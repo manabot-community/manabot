@@ -266,6 +266,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::DealsCombatDamage { .. }
         | TriggerCondition::LeavesGraveyard { .. }
         | TriggerCondition::PutIntoExile { .. }
+        | TriggerCondition::PutIntoLibrary
         | TriggerCondition::DealsDamage { .. }
         | TriggerCondition::IsDealtDamage { .. }
         | TriggerCondition::PlaysExiledWithThis { .. }

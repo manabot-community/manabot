@@ -989,6 +989,10 @@ pub enum TriggerCondition {
     /// each simultaneous move, looking back to the sources before it (CR
     /// 603.10a). Tokens are not cards.
     PutIntoExile { from: ZoneSet },
+    /// "Whenever one or more cards are put into a library from anywhere
+    /// but a library": once for each simultaneous move, looking back to the
+    /// sources before it (CR 603.10a). Tokens are not cards (CR 111.7).
+    PutIntoLibrary,
     /// "Whenever [subject] deals combat damage to [to]" (CR 510.2), with
     /// prevented damage excluded. `to` is a player matching that actor, or
     /// `None` for any recipient ("deals combat damage"); then each creature
@@ -9853,6 +9857,7 @@ impl TriggerCondition {
             | Self::DealsCombatDamage { .. }
             | Self::LeavesGraveyard { .. }
             | Self::PutIntoExile { .. }
+            | Self::PutIntoLibrary
             | Self::DealsDamage { .. }
             | Self::IsDealtDamage { .. }
             | Self::PlaysExiledWithThis { .. }

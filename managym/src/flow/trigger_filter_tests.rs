@@ -398,6 +398,12 @@ fn coarse_filter_admits_trigger_occurrences() {
         },
     );
     check(
+        C::PutIntoLibrary,
+        E::CardsPutIntoLibrary {
+            cards: vec![(bolt, ZoneType::Graveyard)],
+        },
+    );
+    check(
         C::PlaysExiledWithThis { who },
         E::ExiledCardPlayed {
             player,
