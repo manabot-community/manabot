@@ -679,3 +679,91 @@ fn cr_707_8a_clone_of_phyrexian_token_copies_neither_counters_nor_the_other_face
     assert_eq!(counters(&s, token), 1);
     assert!(s.battlefield_permanents_named(0, "Clone").is_empty());
 }
+
+mod etali_primal_conqueror {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, pin_library_top, Scenario},
+        inspect::zone_of,
+        play::{activate, attack_with, cast, resolve_top, select_card, settle},
+    };
+    use managym::{
+        agent::action::{ActionSpaceKind, ActionType},
+        flow::turn::StepKind,
+        state::{game_object::ObjectId, player::ManaPayment, zone::ZoneType},
+    };
+
+    const ETALI: &str = "Etali, Primal Conqueror";
+    const SICKNESS: &str = "Etali, Primal Sickness";
+
+    /// Both libraries start with a land over a nonland card; returns Etali's
+    /// ETB offer with `[my_land, my_nonland, their_land, their_nonland]`.
+    fn etali_trigger() -> (Scenario, [ObjectId; 4]) {
+        let mut s = five_color_setup(&[ETALI, "Forest", "Gray Ogre", "Llanowar Elves"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let mine = pin_library_top(&mut s, 0, &["Forest", "Gray Ogre"]);
+        let theirs = pin_library_top(&mut s, 1, &["Forest", "Llanowar Elves"]);
+        cast(&mut s, ETALI);
+        resolve_top(&mut s);
+        resolve_top(&mut s);
+        (s, [mine[0], mine[1], theirs[0], theirs[1]])
+    }
+
+    /// CR 701.13a: each player exiles until their own nonland card; the
+    /// lands stay exiled and both nonland hits are offered together.
+    #[test]
+    fn enter_exiles_each_players_library_until_a_nonland_card() {
+        let (s, exiled) = etali_trigger();
+        for card in exiled {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        }
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    }
+
+    /// Any number of the exiled nonland cards (from every player) are cast
+    /// free in the order chosen during resolution; the lands are never cast.
+    #[test]
+    fn both_players_nonland_cards_may_be_cast_for_free() {
+        let (mut s, [land, ogre, their_land, elves]) = etali_trigger();
+        select_card(&mut s, elves);
+        select_card(&mut s, ogre);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Llanowar Elves").len(), 1);
+        for card in [land, their_land] {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        }
+    }
+
+    /// Declining casts nothing; uncast cards stay in exile.
+    #[test]
+    fn declined_cards_stay_exiled() {
+        let (mut s, exiled) = etali_trigger();
+        assert!(s.take_action_by_type(ActionType::DeclineChoice));
+        settle(&mut s);
+        for card in exiled {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        }
+    }
+
+    /// {9}{G/P}: transform at sorcery speed; the back face is an 11/11 whose
+    /// combat damage to a player gives that many poison counters (CR 704.5c).
+    #[test]
+    fn transformed_etali_poisons_the_player_it_damages() {
+        let mut s = five_color_setup(&[ETALI]);
+        let etali = s.force_permanent_on_battlefield(0, ETALI);
+        clear_summoning_sickness(&mut s, etali);
+        s.set_player_mana_pool(0, "9G");
+        activate(&mut s, etali, 0);
+        settle(&mut s);
+        let back = crate::support::inspect::permanent_named(&s, SICKNESS);
+        assert_eq!(s.game().characteristics(back).pt(), (11, 11));
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, back);
+        while s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+            s.decline_block();
+        }
+        s.advance_to_step(StepKind::EndOfCombat);
+        assert!(s.game().is_game_over());
+        assert_eq!(s.game().state.loss(1).unwrap().reason(), Some("poison"));
+    }
+}

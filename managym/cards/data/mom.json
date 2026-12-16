@@ -28,6 +28,79 @@
     "text_box": "Elspeth's Smite deals 3 damage to target attacking or blocking creature. If that creature would die this turn, exile it instead."
   },
   {
+    "key": "mom.etali_primal_conqueror",
+    "scryfall_id": "95c14c4d-6c16-4826-8d93-d89ad04aee09",
+    "name": "Etali, Primal Conqueror",
+    "mana_cost": "{5}{R}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elder", "Dinosaur"],
+    "power": 7,
+    "toughness": 7,
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ExileUntil",
+              "player": "EachPlayer",
+              "until": {"Card": {"none_of": [{"card_type": "Land"}]}},
+              "effects": [
+                {
+                  "effect": "MayCast",
+                  "from": {"Objects": "Selected"},
+                  "any_number": true,
+                  "cost": "WithoutPayingManaCost"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{9}{G/P}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [{"effect": "Transform", "what": "This"}]
+      }
+    ],
+    "text_box": "Trample\nWhen Etali enters, each player exiles cards from the top of their library until they exile a nonland card. You may cast any number of spells from among the nonland cards exiled this way without paying their mana costs.\n{9}{G/P}: Transform Etali. Activate only as a sorcery.",
+    "back_face": {
+      "name": "Etali, Primal Sickness",
+      "color_override": ["Red", "Green"],
+      "supertypes": ["Legendary"],
+      "types": ["Creature"],
+      "subtypes": ["Phyrexian", "Elder", "Dinosaur"],
+      "power": 11,
+      "toughness": 11,
+      "keywords": ["trample", "indestructible"],
+      "abilities": [
+        {
+          "Triggered": {
+            "condition": {
+              "when": "DealsCombatDamage",
+              "subject": "This",
+              "to": "AnyPlayer",
+              "per": "Object"
+            },
+            "program": [
+              {
+                "effect": "PutCounters",
+                "on": {"Players": "TriggeringPlayer"},
+                "kind": "poison",
+                "amount": "TriggeringAmount"
+              }
+            ]
+          }
+        }
+      ],
+      "text_box": "Trample, indestructible\nWhenever Etali deals combat damage to a player, they get that many poison counters. (A player with ten or more poison counters loses the game.)"
+    }
+  },
+  {
     "key": "mom.faerie_mastermind",
     "scryfall_id": "52d3005f-a1c7-4ef5-911f-ccc0752f4181",
     "name": "Faerie Mastermind",
