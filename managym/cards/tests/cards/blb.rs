@@ -2235,6 +2235,54 @@ fn fountainport_makes_tokens_and_draws_by_sacrificing_one() {
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
 }
 
+/// CR 607.2a: a card with two types counts both; only cards exiled with *this*
+/// Curator count, and a card that leaves exile stops counting.
+#[test]
+fn keen_eyed_curator_counts_multitype_cards_and_only_its_own_exiled_cards() {
+    use crate::support::{
+        game::{move_card, plant_in_graveyard},
+        inspect::now,
+        play::activate,
+    };
+    use managym::state::card::Keyword;
+
+    let mut s = five_color_setup(&[
+        "Keen-Eyed Curator",
+        "Plains",
+        "Sol Ring",
+        "Fear of Missing Out",
+        "Gray Ogre",
+    ]);
+    let curator = s.force_permanent_on_battlefield(0, "Keen-Eyed Curator");
+    let other = s.force_permanent_on_battlefield(0, "Keen-Eyed Curator");
+    assert_ne!(curator, other);
+    let exile_with = |s: &mut crate::support::game::Scenario, who, card| {
+        let target = now(s, card);
+        activate(s, who, 0);
+        assert!(s.choose_target(Target::GraveyardCard(target)));
+        settle(s);
+    };
+    let fomo = plant_in_graveyard(&mut s, 0, "Fear of Missing Out");
+    let ogre = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    // The other Curator's exile of a creature does not feed the first.
+    exile_with(&mut s, other, ogre);
+    exile_with(&mut s, curator, fomo); // creature + enchantment
+    let plains = plant_in_graveyard(&mut s, 0, "Plains");
+    exile_with(&mut s, curator, plains);
+    assert_eq!(s.game().characteristics(curator).pt(), (3, 3));
+    let ring = plant_in_graveyard(&mut s, 0, "Sol Ring");
+    exile_with(&mut s, curator, ring);
+    let view = s.game().characteristics(curator);
+    assert_eq!(view.pt(), (7, 7), "three cards, four types");
+    assert!(view.keywords.has(Keyword::Trample));
+    assert_eq!(s.game().characteristics(other).pt(), (3, 3));
+    let leaving = now(&s, ring);
+    move_card(&mut s, leaving, ZoneType::Hand);
+    let view = s.game().characteristics(curator);
+    assert_eq!(view.pt(), (3, 3));
+    assert!(!view.keywords.has(Keyword::Trample));
+}
+
 /// Keen-Eyed Curator exiles graveyard cards with itself and becomes a 7/7
 /// trampler once four card types are among the cards exiled with it.
 #[test]
