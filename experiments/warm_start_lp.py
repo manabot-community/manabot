@@ -265,7 +265,9 @@ def _lp_config_for(arm: Arm, cells: ArchetypeCells) -> LpAllocatorConfig | None:
     return None
 
 
-def _exploration_reset_for(arm: Arm, *, window_transitions: int) -> ExplorationReset | None:
+def _exploration_reset_for(
+    arm: Arm, *, window_transitions: int
+) -> ExplorationReset | None:
     if arm != "warm-lp-explore":
         return None
     return ExplorationReset(
@@ -623,7 +625,11 @@ def _is_smoke_state(state: ExperimentState) -> bool:
         return False
     return all(
         max(
-            (int(c.at.get("updates", 0)) for c in run.checkpoints if c.role == "policy"),
+            (
+                int(c.at.get("updates", 0))
+                for c in run.checkpoints
+                if c.role == "policy"
+            ),
             default=0,
         )
         <= 10
@@ -678,7 +684,11 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
         for (arm, seed, update), (job, checkpoint) in sorted(checkpoints.items()):
             # At u0, only warm-uniform (unperturbed anchor) and warm-lp-explore
             # (post-shrink-and-perturb) have distinct weights.
-            if not smoke_mode and update == 0 and arm not in ("warm-uniform", "warm-lp-explore"):
+            if (
+                not smoke_mode
+                and update == 0
+                and arm not in ("warm-uniform", "warm-lp-explore")
+            ):
                 continue
             if smoke_mode and update != 2:
                 continue
@@ -856,14 +866,17 @@ def report() -> Report:
         update={
             "title": title,
             "summary": (
-                "Exploratory 4-arm continuation from warm 9-set W384L12_P6 "
-                "u2500 EMA testing closed-loop online-loss LP, lagged-self CRN "
-                "probe LP, and exploration reset (head shrink-and-perturb, EMA "
-                "reset, and temporary entropy/KL modulation) against uniform "
-                "continuation across all 9 Limited sets."
+                "Exploratory single seed: closed-loop Learning-Progress deck "
+                "allocation and an exploration reset did not beat uniform "
+                "continuation from a consolidated 9-set W384L12_P6 checkpoint. "
+                "LP arms trailed uniform by 0.76-0.98 pp vs native-v4 (all "
+                "intervals include zero) and H2H stayed within 49.2-50.7%; "
+                "uniform itself only reached 50.65% vs its own u0 over 9.83M "
+                "decisions, so there was little progress to allocate. Keep "
+                "uniform sampling; LP and reset stay opt-in."
             ),
             "tier": "experiment",
-            "verdict": "open",
+            "verdict": "rejected",
             "tags": (
                 "training",
                 "curriculum",
@@ -874,13 +887,13 @@ def report() -> Report:
                 "multi-set",
             ),
             "revisit": (
-                "Re-run winning LP lever on 2-3 independent seeds if any arm beats warm-uniform cleanly across the 9-set u600 H2H panel",
-                "Swap anchor to geometric-expansion-fast@40902 u2500 once settled if it beats flat-9set u2500",
+                "A continuation budget where uniform clearly beats its own u0 (>= 53% H2H)",
+                "An LP signal with enough data per cell (coarser cells, >= 64 probe games per cell, or evidence pooled over hundreds of updates)",
+                "Curriculum applied before consolidation, during card-pool expansion",
             ),
             "baseline": "warm-uniform",
             "clock": "updates",
             "score": Score(table="plays", value="score", reference=0.5, range=(0, 1)),
-            "lead": per_set_curves[3],
             "evals": per_set_curves,
             "body": markdown_file(
                 "reports/warm_start_lp.md",
