@@ -719,20 +719,23 @@ fn map_explore(top: &str, bin: bool) -> (Scenario, PermanentId, ObjectId) {
     (s, siren, pinned)
 }
 
-/// Drive to the next priority window with an empty stack, answering a
-/// two-way "you may" with `accept` and every other choice with its first offer.
+/// Drive to the next priority window with an empty stack, taking the explored
+/// nonland card into the graveyard when `accept` and declining otherwise
+/// (CR 701.44a); every other choice takes its first offer.
 fn settle_to_choice(s: &mut Scenario, accept: bool) {
     for _ in 0..30 {
         let space = s.action_space();
         if space.kind == ActionSpaceKind::Priority && s.game().state.stack_objects.is_empty() {
             return;
         }
-        let may = space.actions.len() == 2
-            && space
-                .actions
-                .iter()
-                .all(|a| matches!(a, Action::ChooseMode { .. }));
-        let i = if may && !accept { 1 } else { 0 };
+        let decline = space
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::Decline { .. }));
+        let i = match decline {
+            Some(d) if !accept => d,
+            _ => 0,
+        };
         s.step_action(i);
     }
     panic!("did not settle");

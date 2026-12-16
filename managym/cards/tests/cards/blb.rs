@@ -2349,6 +2349,24 @@ fn ral_emblem_grants_storm_and_stacks_with_printed_storm() {
     assert_eq!(top_spell(&s).storm, 2, "printed storm plus the emblem's");
 }
 
+/// CR 702.40b: two emblems each grant their own instance of storm.
+#[test]
+fn two_ral_emblems_give_a_spell_two_instances_of_storm() {
+    use crate::support::{inspect::top_spell, play::activate};
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Ral, Crackling Wit", "Lightning Bolt"]);
+    for _ in 0..2 {
+        let ral = s.force_permanent_on_battlefield(0, "Ral, Crackling Wit");
+        crate::support::game::set_counters(&mut s, ral, CounterKind::Loyalty, 10);
+        activate(&mut s, ral, 2);
+        settle(&mut s);
+    }
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).storm, 2, "one instance per emblem");
+}
+
 /// Ral's loyalty trigger resolves before the noncreature spell that caused
 /// it, and still resolves when that spell is countered.
 #[test]
