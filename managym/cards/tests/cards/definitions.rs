@@ -1204,6 +1204,7 @@ impl TargetAudit {
                 | Effect::DrawCards { .. }
                 | Effect::Connive { .. }
                 | Effect::Endure { .. }
+                | Effect::Investigate { .. }
                 | Effect::Fabricate { .. }
                 | Effect::LoseLife { .. }
                 | Effect::CreateEmblem { .. }

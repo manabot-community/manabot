@@ -2604,6 +2604,8 @@ impl Game {
                     } => {
                         if matches!(event, GameEvent::Surveilled { .. }) {
                             parent.this_way = frame.this_way;
+                        } else if matches!(event, GameEvent::Investigated { .. }) {
+                            parent.created = frame.created;
                         }
                         self.emit(event);
                         // Capture eligible sources at completion, before a

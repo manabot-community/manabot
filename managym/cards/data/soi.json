@@ -290,7 +290,7 @@
               "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
             }
           },
-          "program": [{"effect": "CreateToken", "token": "token.clue", "count": 1}]
+          "program": [{"effect": "Investigate", "token": "token.clue"}]
         }
       },
       {

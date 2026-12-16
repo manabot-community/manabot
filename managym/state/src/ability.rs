@@ -2389,6 +2389,8 @@ pub enum KeywordAction {
     Proliferate,
     /// "Whenever you face a dilemma" (CR 700.17).
     FaceDilemma,
+    /// Once per investigation, regardless of the tokens created (CR 701.16a).
+    Investigate,
 }
 
 impl KeywordAction {
@@ -5438,6 +5440,11 @@ pub enum Effect {
         #[serde(rename = "emblem_key")]
         key: String,
     },
+    /// Investigate (CR 701.16a). The definition identifies the Clue token.
+    Investigate {
+        #[serde(rename = "token_name")]
+        token: String,
+    },
     /// Create `count` tokens from the token definition keyed `token`
     /// (`token.<name>`), under the resolving player's control, `count` read
     /// as the instruction resolves. Serialized as `token_name`, the learning
@@ -7398,6 +7405,7 @@ impl Effect {
             | Self::ManifestDread
             | Self::SeparatePiles { .. }
             | Self::Surveil { .. }
+            | Self::Investigate { .. }
             | Self::Proliferate
             | Self::AddCounterOfEachKind { .. }
             | Self::RememberChoice { .. }
@@ -7576,6 +7584,7 @@ impl Effect {
             | Self::OnNthResolutionThisTurn { .. }
             | Self::ManifestDread
             | Self::SeparatePiles { .. }
+            | Self::Investigate { .. }
             | Self::Proliferate
             | Self::AddCounterOfEachKind { .. }
             | Self::RememberChoice { .. }
@@ -7762,6 +7771,7 @@ impl Effect {
             | Self::ManifestDread
             | Self::SeparatePiles { .. }
             | Self::Surveil { .. }
+            | Self::Investigate { .. }
             | Self::Proliferate
             | Self::AddCounterOfEachKind { .. }
             | Self::RememberChoice { .. }
@@ -7941,6 +7951,7 @@ impl Effect {
             | Self::ManifestDread
             | Self::SeparatePiles { .. }
             | Self::Surveil { .. }
+            | Self::Investigate { .. }
             | Self::Proliferate
             | Self::FlipCoins { .. }
             | Self::RollDie { .. }
@@ -8091,6 +8102,7 @@ impl Effect {
             | Self::ManifestDread
             | Self::SeparatePiles { .. }
             | Self::Surveil { .. }
+            | Self::Investigate { .. }
             | Self::Proliferate
             | Self::AddCounterOfEachKind { .. }
             | Self::RememberChoice { .. }
@@ -8393,6 +8405,7 @@ impl Effect {
             | Self::Repeat { .. }
             | Self::OnNthResolutionThisTurn { .. }
             | Self::Scry { .. }
+            | Self::Investigate { .. }
             | Self::Proliferate
             | Self::AddCounterOfEachKind { .. }
             | Self::RememberChoice { .. }

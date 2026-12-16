@@ -475,6 +475,7 @@ cannot see and keeps everything it can. `Game::determinize` in
 [`managym/src/flow/search.rs`](../managym/src/flow/search.rs) requires an open
 opponent decklist or a branch created with
 [`Env.hypothesize_decklist`](#closed-decklist-hypotheses) for that viewer.
+The viewer must also see [every command-zone card](#conspiracies-and-hidden-agenda).
 
 Public hand minima and exact viewer-known library positions reserve distinct
 definition witnesses. A library card whose identity is committed to the viewer
@@ -679,11 +680,11 @@ supplied the deck. `flat_mc_scores` re-deals hidden cards for each world before
 running playouts; `flat_mc_scores_fixed_world(rollouts, seed, max_steps=2000)`
 clones and scores the branch's current deal, including a hand installed with
 `materialize_sampled_hand`. Both methods check the acting seat's sampling
-authority. A closed game grants that authority only to the viewer who
-supplied the branch's deck. Calling `hypothesize_decklist` on an
-already-hypothesized branch is refused for either seat. The opponent's
-decklist remains closed and its policy input rows stay zero. On an open game
-the proposed deck must match the disclosed list exactly.
+authority. Only the viewer who supplied the deck can sample a closed game.
+A deck hypothesis cannot override [command-zone privacy](#conspiracies-and-hidden-agenda)
+or replace an existing hypothesis. The opponent's decklist remains closed and
+its policy input rows stay zero. On an open game the proposed deck must match
+the disclosed list exactly.
 
 Use `Env.decision_observation()` to read the chooser's policy observation with
 the recent events returned by scalar `reset` or `step`. Use
@@ -1345,8 +1346,8 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   of Hope uses `AnyOf` for its Equipment and creature-targeting conditions.
   One cast can satisfy both alternatives and still count as one occurrence.
   The same actor and count vocabulary applies to draws (`Draws { who, nth }`), steps
-  (`BeginningOf { step, whose }`), keyword actions such as searching, scrying
-  or bending (`Performs { who, any_of }`), cards reaching a graveyard
+  (`BeginningOf { step, whose }`), keyword actions such as searching, scrying,
+  investigating or bending (`Performs { who, any_of }`), cards reaching a graveyard
   (`PutIntoGraveyard { whose, predicate }`) and putting counters
   (`PutsCounters { who, kind, on }`). Object events name a `TriggerSubject`
   instead. `{"Matching": {"whose": {"controlled_by": "Opponent"}, "predicate": {"card_type": "Creature"}}}`
@@ -1823,6 +1824,21 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
 
   A token carries the Scryfall id of its first token printing, or none when it
   was never printed. Tokens are never deck entries or part of the card pool.
+- Use `Effect::Investigate` for “investigate” (CR 701.16a) and
+  `Effect::CreateToken` for “create a Clue token”. Use `Effect::ForPlayer`
+  when another player investigates.
+
+  ```jsonc
+  // Deduce: creates a Clue token and emits one Investigate action for you.
+  {"effect": "Investigate", "token": "token.clue"}
+
+  // Constable Odo: two separate token-creation batches and two Investigate actions.
+  {"effect": "Repeat", "count": 2, "then": {"effect": "Investigate", "token": "token.clue"}}
+
+  // Triggered listener: fires for Deduce (once) and Constable Odo (twice),
+  // not for Forecasting Fortune Teller or Academy Manufactor replacing a Food.
+  {"when": "Performs", "who": "You", "any_of": ["Investigate"]}
+  ```
 - The engine registers each card, back face and token as one
   `ObjectDefinition`, the row a `CardDefId` names: its identity, its
   `PrintedCharacteristics` and whether it is a token. Token status is not a
@@ -2947,6 +2963,13 @@ assert_eq!(card.chosen, Some(ValueChoice::CardName("Gray Ogre".into())));
 let opp = env.observation_for_player(1)?;
 assert_eq!(opp.opponent.zone_counts[ZoneType::Command as usize], 1);
 assert!(opp.opponent_cards.is_empty()); // hidden while face down, even with open decklists
+
+let err = env.determinize(1, 11).unwrap_err();
+assert_eq!(
+    err.0,
+    "cannot sample while an opponent has a hidden command-zone card"
+);
+env.determinize(0, 11)?; // Alice owns the only hidden command-zone card
 ```
 
 Setup allocates a physical card before shuffling, outside both deck and
@@ -2968,6 +2991,18 @@ as `"card name Gray Ogre"`. At game end, ordinary games disclose hidden
 agendas without turning them face up (CR 702.106e).
 [Pitfight](../managym/src/pitfight/README.md) sets
 `FormatRules.reveal_command_at_end = false` to keep them private.
+
+Deck and hand samplers cannot infer a Conspiracy or its secret name from
+either deck or sideboard (CR 315.1–315.3, 702.106a). While a viewer cannot see
+every command-zone card, `Env` rejects deck hypotheses, determinization
+(including snapshot restores), possible worlds, hand sampling, rollout pools
+and Monte Carlo scoring (including fixed worlds) with `AgentError`. Live
+samplers still check deck disclosure first. Direct Rust callers must check
+`Game::may_sample` before constructing a space or hand constraints.
+
+Your own hidden command-zone cards and public emblems never block sampling.
+Revealing the last opposing card restores normal sampling. Exact restores
+and `BranchMode::ShuffleLibraries` are unaffected.
 
 Unexpected Potential grants `ManaSpending::AnyColor` through
 `Modification::SpendAnyColorToCast`. The named spell still requires
@@ -4974,6 +5009,12 @@ source or a counter prohibition leaves only token creation. Endure uses the
 same choice procedure with the enduring permanent's controller and one
 Spirit whose size equals the count.
 [Marionette Apprentice](../managym/cards/data/mh3.json)
+
+`Effect::Investigate` proposes one Clue through `ProposedEvent::CreateTokens`.
+When the batch completes, `ObjectSelector::Created` sees the resulting tokens
+and `GameEvent::Investigated` fires once for `frame.controller`, even if a
+replacement created several tokens or no Clue at all. `PerformedThisTurn`
+does not track investigations.
 
 Time Stop and Sundial of the Infinite end the turn during resolution. The
 engine drops earlier waiting triggers, exiles the stack, and checks state-based
