@@ -630,3 +630,33 @@ fn cr_712_1_external_transform_flips_incubator_token_and_keeps_counters() {
         assert_eq!(counters(&s, token), 1);
     }
 }
+
+/// A Clone copies a transformed Phyrexian token's copiable values only: the
+/// copy has neither the counters nor the Incubator face, so as a 0/0 it dies
+/// while the original stays (CR 707.2, 707.8a; XMage
+/// `test_Transform_CopiedByPermanent_BackSide`).
+#[test]
+fn cr_707_8a_clone_of_phyrexian_token_copies_neither_counters_nor_the_other_face() {
+    use crate::support::{
+        game::{five_color_setup_counts, put_onto_battlefield},
+        inspect::counters,
+        play::{cast, cast_clone_as, settle},
+    };
+    use managym::flow::{turn::StepKind, zones::TransformCause};
+
+    let mut s = five_color_setup_counts(&[("Sunfall", 2), ("Gray Ogre", 4), ("Clone", 2)]);
+    put_onto_battlefield(&mut s, 0, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast(&mut s, "Sunfall");
+    settle(&mut s);
+    let token = s.battlefield_permanents_named(0, "Incubator Token")[0];
+    s.game_mut()
+        .transform_permanent(token, TransformCause::Instruction);
+    assert_eq!(s.battlefield_permanents_named(0, "Phyrexian Token"), vec![token]);
+    s.set_player_mana_pool(0, "UUUU");
+    cast_clone_as(&mut s, token);
+    assert_eq!(s.battlefield_permanents_named(0, "Phyrexian Token"), vec![token]);
+    assert_eq!(counters(&s, token), 1);
+    assert!(s.battlefield_permanents_named(0, "Clone").is_empty());
+}
