@@ -676,6 +676,26 @@ mod glorybringer {
         assert_eq!(described(false), vec![None]);
     }
 
+    /// An exerted creature already untapped at its next untap step loses the
+    /// exert effect without doing anything, so a later plain attack untaps
+    /// normally (Glorybringer ruling, 2017-04-18).
+    #[test]
+    fn exert_expires_when_the_creature_is_already_untapped() {
+        let (mut s, dragon) = setup();
+        attack(&mut s, dragon, true);
+        settle(&mut s);
+        s.game_mut().state.permanents[dragon].as_mut().unwrap().tapped = false;
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        assert!(!tapped(&s, dragon));
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack(&mut s, dragon, false);
+        settle(&mut s);
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        assert!(!tapped(&s, dragon));
+    }
+
     /// A stolen Glorybringer exerted this turn untaps in its owner's next
     /// untap step, since only its exerting controller's untap step is skipped
     /// (Glorybringer ruling, 2017-04-18).
