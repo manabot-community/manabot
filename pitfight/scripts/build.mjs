@@ -35,7 +35,11 @@ function compile(targetDir) {
   run("cargo", "build", "--locked", "--lib", "--target", target, "--release");
   run("wasm-bindgen", "--target", "web", "--out-dir", dist + "/wasm",
     join(targetDir, target, "release/managym_pitfight_wasm.wasm"));
-  run("node_modules/.bin/wasm-opt", "-Oz", "--all-features", join(dist, wasm), "-o", join(dist, wasm));
+  // --all-features enables experimental encodings browsers cannot load.
+  run("node_modules/.bin/wasm-opt", "-Oz",
+    ...["bulk-memory", "sign-ext", "mutable-globals", "nontrapping-float-to-int", "reference-types", "multivalue"]
+      .map(feature => `--enable-${feature}`),
+    join(dist, wasm), "-o", join(dist, wasm));
 }
 
 export async function pack(metadata) {
