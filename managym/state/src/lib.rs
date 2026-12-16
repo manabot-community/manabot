@@ -21,6 +21,7 @@ pub mod card;
 pub mod catalog_bin;
 pub mod collation;
 pub mod cost_modification;
+pub mod dungeon;
 pub mod effect;
 pub mod game_object;
 pub mod mana;

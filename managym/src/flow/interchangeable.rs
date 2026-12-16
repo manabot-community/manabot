@@ -426,6 +426,7 @@ impl<'a> ReferenceCensus<'a> {
                 drew_when_empty: _,
                 enduring_story: _,
                 speed: _,
+                dungeon: _, // no object references
                 mana_pool,
             } = player;
             mana_pool.visit_referenced_objects(|obj| self.mark_object(obj));
