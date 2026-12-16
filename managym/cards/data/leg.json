@@ -23,7 +23,12 @@
           {
             "effect": "OptionalPayment",
             "cost": {"Mana": "{R}{R}"},
-            "if_paid": [{"effect": "CopySpell", "what": "This", "targets": "MayChooseNew"}]
+            "if_paid": [
+              {
+                "effect": "May",
+                "effects": [{"effect": "CopySpell", "what": "This", "targets": "MayChooseNew"}]
+              }
+            ]
           }
         ]
       }

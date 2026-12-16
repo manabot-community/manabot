@@ -2378,3 +2378,38 @@ fn thundertrap_trainer_offspring_token_is_not_cast() {
         1
     );
 }
+
+/// Thundertrap Trainer: "Look at the top four cards of your library. You may
+/// reveal a noncreature, nonland card from among them and put it into your
+/// hand." The chosen card is revealed, so the opponent learns it (CR 701.20a).
+#[test]
+fn thundertrap_trainer_reveals_the_noncreature_nonland_card_it_takes() {
+    let mut s = five_color_unfunded_setup(&["Thundertrap Trainer", "Lightning Bolt", "Gray Ogre"]);
+    let pinned = pin_top(&mut s, &["Gray Ogre", "Lightning Bolt"]);
+    let bolt = pinned[1];
+    s.set_player_mana_pool(0, "1U");
+    cast(&mut s, "Thundertrap Trainer");
+    spend_colorless(&mut s);
+    crate::support::play::pass_until(&mut s, managym::agent::action::ActionSpaceKind::LookAndSelect);
+    s.drain_events();
+    select_card(&mut s, bolt);
+    settle(&mut s);
+    let events = s.drain_events();
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, GameEvent::CardRevealed { .. })),
+        "{events:?}"
+    );
+    let bolt = crate::support::inspect::now(&s, bolt);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Hand));
+    assert!(
+        Observation::for_player(s.game(), PlayerId(1))
+            .opponent
+            .known_hand
+            .values()
+            .sum::<u32>()
+            == 1,
+        "the opponent saw the revealed card enter the hand"
+    );
+}

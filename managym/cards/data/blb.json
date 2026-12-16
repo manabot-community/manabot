@@ -911,6 +911,7 @@
               "predicate": {"none_of": [{"card_type": "Creature"}, {"card_type": "Land"}]},
               "max": 1,
               "effects": [
+                {"effect": "Reveal", "what": "Selected"},
                 {"effect": "Move", "what": "Selected", "to": "Hand"},
                 {
                   "effect": "Move",

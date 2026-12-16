@@ -1915,6 +1915,39 @@ fn galvanic_discharge_gains_no_energy_when_its_target_is_gone() {
     assert_eq!(energy_of(&s, 0), 0);
 }
 
+/// Oracle: "Choose target creature or planeswalker" — players are never legal.
+#[test]
+fn galvanic_discharge_cannot_target_a_player() {
+    let mut s = five_color_setup(&["Galvanic Discharge", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "R");
+    let card = force_new_card_in_hand(&mut s, 0, "Galvanic Discharge");
+    cast_card(&mut s, card);
+    assert!(!s.choose_target(Target::Player(PlayerId(1))));
+    assert!(!s.choose_target(Target::Player(PlayerId(0))));
+}
+
+/// An Artifact Land is a land card, so Six does not give it retrace.
+#[test]
+fn six_gives_no_retrace_to_an_artifact_land() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, plant_in_graveyard},
+        inspect::{has_action, now},
+    };
+    use managym::agent::action::Action;
+    let mut s = five_color_unfunded_setup(&["Six", "Power Depot", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Six");
+    let depot = plant_in_graveyard(&mut s, 0, "Power Depot");
+    s.force_card_in_hand(0, "Forest");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let depot = now(&s, depot);
+    assert!(!has_action(
+        &s,
+        |a| matches!(a, Action::PlayLand { object, .. } if *object == depot)
+            || matches!(a, Action::CastSpell { object, .. } if *object == depot)
+    ));
+}
+
 /// Six gives nonland permanent cards in your graveyard retrace during your
 /// turn: cast one by discarding a land card.
 #[test]
