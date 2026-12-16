@@ -226,10 +226,33 @@ start under an optional `format` key and starting Upgrades under
 and submitted hand order so that visible card IDs reproduce on later casts.
 Only share viewer projections with players. Ordinary Magic replays omit `format`
 and `command` and round-trip byte-for-byte within the same catalog. Readers that
-predate the optional `format` key reject Pitfight replays. Pre-refactor Pitfight
-replays without Upgrades (`upgrades: []`) continue to parse and replay cleanly;
-pre-refactor replays referencing retired synthetic `emblem.*` entries fail
-cleanly with `AgentError`.
+predate the optional `format` key reject Pitfight replays.
+
+### Snapshot compatibility
+
+For `managym-snapshot-v1`, check where the starting Upgrades are stored.
+Both builds can report version 0.4.0.
+
+| Saved setup | Reader with Conspiracy cards |
+| --- | --- |
+| No Upgrades | Loads and verifies |
+| `player_configs[].command` with printed names | Loads and verifies |
+| `format.seats[].command` with synthetic emblem keys | Rejected as an unknown seat field. Use the writing build to verify or resume the snapshot. |
+
+The last line of [pitfight_legacy.jsonl](../../tests/fixtures/pitfight_legacy.jsonl)
+is the terminal Carryover battle from main `776c884c9` (seed 7). Moving its
+two command lists to the players, replacing emblem keys with printed names
+and recomputing the input checksum gives `snapshot state_digest mismatch`.
+The state digest covers the starting format and object definitions. An
+emblem contributes copied characteristics, while a physical Conspiracy
+contributes its card identity and chosen name.
+
+All 37 saved action indices still produce a seat 0 win with Muzzio’s
+Preparations revealed and Immediate Action hidden. The saved digest starts
+with `9a2adfc54df574c2` and the new one with `18fc63391a63f262`. Replacing the
+saved digest would discard the check that the original state was restored.
+Run `cargo test --manifest-path managym/Cargo.toml -p managym --test pitfight_tests legacy_pitfight`
+to exercise both the old inputs and the new verified replay.
 
 ## Consumer handoff
 

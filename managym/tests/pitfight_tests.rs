@@ -954,11 +954,31 @@ fn legacy_pitfight_snapshots_replay_plain_builds_and_reject_synthetic_emblems() 
         start(&fight()).state_digest().unwrap()
     );
 
-    let error = GameSnapshot::from_replay_json(inputs.next().unwrap())
-        .err()
-        .unwrap();
-    assert!(
-        error.to_string().contains("unknown field `command`"),
-        "{error}"
+    let hidden = inputs.next().unwrap();
+    // Main 776c884c9, example pitfight --scenario carryover, seed 7.
+    let carryover = inputs.next().unwrap();
+    for raw in [hidden, carryover] {
+        let error = GameSnapshot::from_replay_json(raw).err().unwrap();
+        assert!(
+            error.to_string().contains("unknown field `command`"),
+            "{error}"
+        );
+    }
+
+    // The same choices still play, but the physical cards change state identity.
+    let saved: serde_json::Value = serde_json::from_str(carryover).unwrap();
+    let mut env = start(&pitfight::preset("carryover").unwrap());
+    for index in saved["actions"].as_array().unwrap() {
+        env.step(index.as_i64().unwrap()).unwrap();
+    }
+    let result = pitfight::FightResult::read(&env).unwrap();
+    assert_eq!(
+        result.revealed_upgrades[0][0].chosen_name,
+        "Goldspan Dragon"
+    );
+    assert!(result.revealed_upgrades[1].is_empty());
+    assert_ne!(
+        replay(&env).state_digest(),
+        saved["state_digest"].as_str().unwrap()
     );
 }
