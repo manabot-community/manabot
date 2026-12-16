@@ -86,7 +86,6 @@ All eight plan-stage targets were met at `33f9bf7453` (built concept review, 202
 - Gating discards most searched roots' labels (override rate ≈ 7%); cost per retained label rises about tenfold.
 - Note: `hybrid_rl_steps > aux_distillation.max_age_updates` leaves part of each cycle without the aux term; visible in `aux_buffer/size`, no validator.
 - Note: `posterior` conditions on the viewer's roster index, which says more than the viewer's deck if one list repeats across groups with `same_group_prob > 0`. No current roster does this.
-- Left to CI: Rust `sample_closed_deck_worlds` tests and `etude check` on the frozen experiments were not rerun in the built review.
 
 ## Docs written
 
