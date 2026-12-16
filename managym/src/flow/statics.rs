@@ -3233,6 +3233,7 @@ impl Game {
             Condition::OffspringPaid => {
                 announced_costs().is_some_and(|costs| costs.was_offspring_paid())
             }
+            Condition::Bargained => announced_costs().is_some_and(|costs| costs.was_bargained()),
             Condition::PaidToward(toward) => frame.map_or_else(
                 || {
                     source

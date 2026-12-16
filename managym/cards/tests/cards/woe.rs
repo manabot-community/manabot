@@ -1,7 +1,7 @@
 //! Wilds of Eldraine card tests.
 use crate::support::{
     game::{five_color_unfunded_setup, force_new_card_in_hand, move_from_library},
-    inspect::{card_of, has_action, now, offered_cards, top_spell},
+    inspect::{card_of, has_action, now, offered_cards, top_spell, zone_of},
     play::{
         activate, cast_card, castable, choose, command, fork_selecting, pass_until, pay_rest,
         select_card, settle,
@@ -2244,4 +2244,48 @@ fn song_of_totentanz_makes_hasty_rats_that_cannot_block() {
     }
     let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
     assert!(crate::support::inspect::keywords(&s, ogre).has(Keyword::Haste));
+}
+
+/// Torch the Tower deals 2 damage, or 3 and a scry 1 when bargained, and a
+/// permanent it damaged is exiled instead of dying this turn (CR 702.166).
+#[test]
+fn torch_the_tower_deals_three_and_scries_only_when_bargained() {
+    for bargain in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Torch the Tower", "Hill Giant", "Sol Ring"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        s.force_permanent_on_battlefield(0, "Mountain");
+        let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+        let giant_card = card_of(&s, giant);
+        crate::support::game::pin_library_top(&mut s, 0, &["Hill Giant", "Sol Ring"]);
+        let torch = force_new_card_in_hand(&mut s, 0, "Torch the Tower");
+        cast_card(&mut s, torch);
+        choose(&mut s, |a| {
+            if bargain {
+                matches!(a, Action::PayCost { .. })
+            } else {
+                matches!(a, Action::Decline { .. })
+            }
+        });
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        if bargain {
+            let ring_card = card_of(&s, ring);
+            select_card(&mut s, ring_card);
+        }
+        if s.action_space().kind == ActionSpaceKind::PayOrNot {
+            pay_rest(&mut s);
+        }
+        if bargain {
+            pass_until(&mut s, ActionSpaceKind::Scry);
+            choose(&mut s, |a| matches!(a, Action::ScryCard { .. }));
+            settle(&mut s);
+            // 3 damage kills the 3/3, and it is exiled instead of dying.
+            assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Exile));
+        } else {
+            settle(&mut s);
+            assert!(!has_action(&s, |a| matches!(a, Action::ScryCard { .. })));
+            // 2 damage leaves the 3/3 on the battlefield.
+            assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1);
+        }
+    }
 }

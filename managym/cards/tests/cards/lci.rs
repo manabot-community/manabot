@@ -700,3 +700,35 @@ fn pugnacious_hammerskull_stuns_itself_unless_another_dinosaur_is_present() {
         );
     }
 }
+
+/// Restless Reef enters tapped and animates into a blue and black 4/4 Shark
+/// with deathtouch that is still a land; attacking mills the target player.
+#[test]
+fn restless_reef_animates_into_a_deathtouch_shark_and_mills_four() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::library,
+        play::{animate_land, attack_with},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Restless Reef"]);
+    let land = s.force_permanent_on_battlefield(0, "Restless Reef");
+    clear_summoning_sickness(&mut s, land);
+    animate_land(&mut s, land, 0, "2UB");
+    let view = s.game().characteristics(land);
+    assert!(view.is_creature() && view.is_land());
+    assert!(view.has_subtype("Shark"));
+    assert_eq!(view.pt(), (4, 4));
+    assert!(view.keywords.has(Keyword::Deathtouch));
+    assert_eq!(
+        view.colors,
+        [Color::Blue, Color::Black].into_iter().collect()
+    );
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    let before = library(&s, 1).len();
+    attack_with(&mut s, land);
+    crate::support::play::target_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!(library(&s, 1).len(), before - 4);
+}

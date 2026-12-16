@@ -2234,3 +2234,44 @@ fn fountainport_makes_tokens_and_draws_by_sacrificing_one() {
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
 }
+
+/// Keen-Eyed Curator exiles graveyard cards with itself and becomes a 7/7
+/// trampler once four card types are among the cards exiled with it.
+#[test]
+fn keen_eyed_curator_grows_at_four_card_types_among_its_exiled_cards() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::now,
+        play::activate,
+    };
+    use managym::state::card::Keyword;
+
+    let mut s = five_color_setup(&[
+        "Keen-Eyed Curator",
+        "Plains",
+        "Gray Ogre",
+        "Archon's Glory",
+        "Sol Ring",
+    ]);
+    let curator = s.force_permanent_on_battlefield(0, "Keen-Eyed Curator");
+    let cards = [
+        plant_in_graveyard(&mut s, 0, "Plains"),
+        plant_in_graveyard(&mut s, 1, "Gray Ogre"),
+        plant_in_graveyard(&mut s, 0, "Archon's Glory"),
+        plant_in_graveyard(&mut s, 1, "Sol Ring"),
+    ];
+    for (i, card) in cards.into_iter().enumerate() {
+        let view = s.game().characteristics(curator);
+        assert_eq!(view.pt(), (3, 3));
+        let target = now(&s, card);
+        activate(&mut s, curator, 0);
+        assert!(s.choose_target(Target::GraveyardCard(target)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        let view = s.game().characteristics(curator);
+        // Land, creature, instant, then artifact: the fourth type grows it.
+        let big = i == 3;
+        assert_eq!(view.pt(), if big { (7, 7) } else { (3, 3) }, "after {i}");
+        assert_eq!(view.keywords.has(Keyword::Trample), big);
+    }
+}

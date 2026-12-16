@@ -483,6 +483,16 @@ impl<'a> GameValueEnv<'a> {
                     .into_iter()
                     .for_each(|object| visit(object, None));
             }
+            // CR 607.2a: cards exiled with the exact ability source.
+            ObjectSelector::ExiledWithSource => {
+                let linked = match frame {
+                    Some(frame) => game.linked_ability_source(frame),
+                    None => self.source.map(|source| game.linked_to_printed(source)),
+                };
+                if let Some(linked) = linked {
+                    game.state.exiled_with(linked).for_each(|object| visit(object, None));
+                }
+            }
             ObjectSelector::Each {
                 clause,
                 controller: bound,

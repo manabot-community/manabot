@@ -464,6 +464,48 @@
     "text_box": "(Gain the next level as a sorcery to add its ability.)\nWhen this Class enters, target creature you control deals damage equal to its power to target creature you don't control.\n{1}{G}: Level 2\nWhenever you attack, target attacking creature gets +1/+0 and gains trample until end of turn.\n{3}{G}: Level 3\nAt the beginning of your end step, if you control a creature with power 4 or greater, draw a card."
   },
   {
+    "key": "blb.keen_eyed_curator",
+    "scryfall_id": "004a67ce-60ef-4cc2-9f4d-f30e3029d80a",
+    "name": "Keen-Eyed Curator",
+    "mana_cost": "{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Raccoon", "Scout"],
+    "power": 3,
+    "toughness": 3,
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {"select": "Target", "zones": ["Graveyard"]},
+            "to": "Exile",
+            "linked": "WithSource"
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Property",
+            "of": "ExiledWithSource",
+            "property": "CardTypes",
+            "aggregate": "Distinct"
+          },
+          "op": "Ge",
+          "right": 4
+        },
+        "modifications": [{"ModifyPt": {"power": 4, "toughness": 4}}, {"AddKeywords": ["trample"]}]
+      }
+    ],
+    "text_box": "As long as there are four or more card types among cards exiled with this creature, it gets +4/+4 and has trample.\n{1}: Exile target card from a graveyard."
+  },
+  {
     "key": "blb.lunar_convocation",
     "scryfall_id": "a9ee50d4-c878-457b-964d-29c039ce9852",
     "name": "Lunar Convocation",

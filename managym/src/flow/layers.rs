@@ -1430,6 +1430,7 @@ impl ReadSet {
             | Condition::Kicked { .. }
             | Condition::OffspringPaid
             | Condition::GiftPromised
+            | Condition::Bargained
             | Condition::PaidToward { .. }
             | Condition::CastWithKeyword { .. }
             | Condition::CastFrom { .. }
@@ -3295,6 +3296,14 @@ impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
                     }
                 }
             }
+            // CR 607.2a: cards exiled with this source's printed abilities.
+            ObjectSelector::ExiledWithSource => {
+                if let Some(source) = source {
+                    game.state
+                        .exiled_with(game.linked_to_printed(source))
+                        .for_each(|object| visit(object, None));
+                }
+            }
             ObjectSelector::Zone(zone) => {
                 game.state
                     .zone_cards(*zone, controller)
@@ -4130,6 +4139,9 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 }
                 Condition::OffspringPaid => {
                     return spell.is_some_and(|spell| spell.announced_costs.was_offspring_paid())
+                }
+                Condition::Bargained => {
+                    return spell.is_some_and(|spell| spell.announced_costs.was_bargained())
                 }
                 Condition::Kicked => {
                     return spell
