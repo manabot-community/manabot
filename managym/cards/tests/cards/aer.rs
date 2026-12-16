@@ -1111,3 +1111,33 @@ fn tezzerets_touch_leaving_removes_its_artifact_from_combat() {
     let combat = s.game().state.combat.as_ref();
     assert!(combat.is_none_or(|c| !c.attackers().any(|a| a == ring)));
 }
+
+/// WotC ruling 2017-02-09: the target needs a strictly lesser mana value than the
+/// dying artifact had on the battlefield (CR 603.10a), so a mana value 3 Scrap
+/// Trawler offers mana value 1 and 2 artifact cards and never 3 or more.
+#[test]
+fn scrap_trawler_returns_only_strictly_lesser_artifact_cards() {
+    use crate::support::{
+        game::{move_card, plant_in_graveyard},
+        inspect::{card_of, now, offered_targets},
+    };
+    let mut s = five_color_setup(&["Scrap Trawler", "Sol Ring", "Myr Retriever", "Gilded Lotus"]);
+    let trawler = s.force_permanent_on_battlefield(0, "Scrap Trawler");
+    let ring = plant_in_graveyard(&mut s, 0, "Sol Ring");
+    let retriever = plant_in_graveyard(&mut s, 0, "Myr Retriever");
+    let lotus = plant_in_graveyard(&mut s, 0, "Gilded Lotus");
+    let trawler = card_of(&s, trawler);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    move_card(&mut s, trawler, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::pass_until(
+        &mut s,
+        managym::agent::action::ActionSpaceKind::ChooseTarget,
+    );
+    let offered = offered_targets(&s);
+    assert!(offered.contains(&Target::GraveyardCard(now(&s, ring))));
+    assert!(offered.contains(&Target::GraveyardCard(now(&s, retriever))));
+    assert!(!offered.contains(&Target::GraveyardCard(now(&s, lotus))));
+    // Scrap Trawler itself reached the graveyard at mana value 3, so it is not lesser.
+    assert_eq!(offered.len(), 2);
+}

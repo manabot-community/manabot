@@ -2549,6 +2549,7 @@ fn graveyard_target_power_uses_departed_and_pending_sources() {
         0,
         crate::state::payment::PaymentReceipt::none(),
         false,
+        None,
         &[],
     ));
     game.state.permanents[ogre]
@@ -2565,6 +2566,7 @@ fn graveyard_target_power_uses_departed_and_pending_sources() {
         0,
         crate::state::payment::PaymentReceipt::none(),
         false,
+        None,
         &[],
     ));
 

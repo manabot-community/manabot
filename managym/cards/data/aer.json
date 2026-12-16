@@ -245,6 +245,60 @@
     "text_box": "When Rishkar enters, put a +1/+1 counter on each of up to two target creatures.\nEach creature you control with a counter on it has \"{T}: Add {G}.\""
   },
   {
+    "key": "aer.scrap_trawler",
+    "scryfall_id": "68abc75f-596f-4169-96fc-ada941ef47ed",
+    "name": "Scrap Trawler",
+    "mana_cost": "{3}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Construct"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "LeavesTheBattlefield", "subject": "This", "to": "Graveyard"},
+              {
+                "when": "LeavesTheBattlefield",
+                "subject": {
+                  "Matching": {
+                    "whose": {"controlled_by": "You"},
+                    "predicate": {"card_type": "Artifact"},
+                    "another": true
+                  }
+                },
+                "to": "Graveyard"
+              }
+            ]
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_type": "Artifact"
+                },
+                "min": 1,
+                "max": 1,
+                "max_mana_value": {
+                  "value": "Arithmetic",
+                  "op": "Sub",
+                  "left": {"value": "Property", "of": "Triggering", "property": "ManaValue"},
+                  "right": 1
+                }
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever this creature or another artifact you control is put into a graveyard from the battlefield, return to your hand target artifact card in your graveyard with lesser mana value."
+  },
+  {
     "key": "aer.sram_senior_edificer",
     "scryfall_id": "1b323e2c-59dd-4d70-9a48-b10f807bb818",
     "name": "Sram, Senior Edificer",

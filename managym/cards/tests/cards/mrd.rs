@@ -460,3 +460,34 @@ fn platinum_angel_blocks_instructed_loss_and_opposing_wins() {
     s.game_mut().win_game(PlayerId(0));
     s.assert_winner(0);
 }
+
+/// Myr Retriever returns *another* artifact card, so it never offers itself
+/// when it dies alone (CR 400.7: its graveyard card is a new object).
+#[test]
+fn myr_retriever_returns_another_artifact_card() {
+    use crate::support::game::five_color_setup;
+    use crate::support::{
+        game::{move_card, plant_in_graveyard},
+        inspect::{card_of, now, offered_targets, zone_of},
+        play::settle,
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Myr Retriever", "Sol Ring", "Gray Ogre"]);
+    let retriever = s.force_permanent_on_battlefield(0, "Myr Retriever");
+    let ring = plant_in_graveyard(&mut s, 0, "Sol Ring");
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let retriever = card_of(&s, retriever);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    move_card(&mut s, retriever, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::pass_until(
+        &mut s,
+        managym::agent::action::ActionSpaceKind::ChooseTarget,
+    );
+    let offered = offered_targets(&s);
+    assert_eq!(offered, vec![Target::GraveyardCard(now(&s, ring))]);
+    assert!(s.choose_target(offered[0]));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ring), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, retriever), Some(ZoneType::Graveyard));
+}

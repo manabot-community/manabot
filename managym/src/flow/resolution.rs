@@ -2165,6 +2165,7 @@ impl Game {
                             stacked.x(),
                             stacked.spent(),
                             stacked.follows_departure(),
+                            stacked.context(),
                             stacked.remembered(),
                         )
                     }),
@@ -7782,6 +7783,7 @@ impl Game {
         x: i32,
         spent: &'a PaymentReceipt,
         follows_departure: bool,
+        trigger_context: Option<Target>,
     ) -> impl Iterator<Item = Target> + 'a {
         let requirement = requirement.into();
         let linked = self.linked_with(source.object(), linked_set);
@@ -7794,6 +7796,7 @@ impl Game {
                 x,
                 spent,
                 follows_departure,
+                trigger_context,
                 &[],
             ))
     }
@@ -7809,6 +7812,7 @@ impl Game {
         x: i32,
         spent: &PaymentReceipt,
         follows_departure: bool,
+        trigger_context: Option<Target>,
         remembered: &[crate::state::binding::ObjectBinding],
     ) -> bool {
         self.target_clause_filter(
@@ -7819,6 +7823,7 @@ impl Game {
             x,
             spent,
             follows_departure,
+            trigger_context,
             remembered,
         )(&target)
     }
@@ -7839,6 +7844,7 @@ impl Game {
             x,
             PaymentReceipt::none(),
             false,
+            None,
             &[],
         )(&target)
     }
@@ -7852,6 +7858,7 @@ impl Game {
         x: i32,
         spent: &'a PaymentReceipt,
         follows_departure: bool,
+        trigger_context: Option<Target>,
         remembered: &'a [crate::state::binding::ObjectBinding],
     ) -> impl FnMut(&Target) -> bool + 'a {
         // Every candidate sees the same board. A later target choice or resolution
@@ -7890,6 +7897,7 @@ impl Game {
                 let (max, exact) = mana_value_limit.get_or_insert_with(|| {
                     let frame = EffectFrame {
                         spent: spent.clone(),
+                        context: trigger_context,
                         ..EffectFrame::at_announcement(
                             targeting.controller,
                             source,
