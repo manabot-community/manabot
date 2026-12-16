@@ -4447,10 +4447,9 @@ impl Game {
                 let object = self
                     .select_stack_target(what, frame)
                     .filter(|target| self.stack_index_of(*target).is_some())?;
-                self.next_retarget(
+                self.start_retarget(
                     frame.controller,
                     super::retarget::Retargeted::Stack(object),
-                    Vec::new(),
                     *may_keep,
                 )
             }
