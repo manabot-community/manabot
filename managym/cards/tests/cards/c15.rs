@@ -462,6 +462,41 @@ fn mystic_confluence_copy_keeps_modes_and_resolves_targets_before_drawing() {
     assert_eq!(s.game().state.stack_objects.len(), 1);
 }
 
+/// Fiery Confluence ruling: a copy keeps the chosen modes and only offers new targets.
+#[test]
+fn fiery_confluence_copy_keeps_modes_and_chooses_new_targets() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::top_spell,
+        play::{cast, choose_mode, resolve_top, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Fiery Confluence", "Fork", "Sol Ring"]);
+    let a = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let b = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let c = s.force_permanent_on_battlefield(1, "Sol Ring");
+    s.set_player_mana_pool(0, "2RR");
+    cast(&mut s, "Fiery Confluence");
+    for mode in [1, 2, 2] {
+        choose_mode(&mut s, mode);
+    }
+    for target in [a, b] {
+        assert!(s.choose_target(Target::Permanent(target)));
+    }
+    let confluence = s.game().state.stack_objects.last().unwrap().as_target();
+    s.set_player_mana_pool(0, "RR");
+    cast(&mut s, "Fork");
+    assert!(s.choose_target(confluence));
+    resolve_top(&mut s);
+    for target in [b, c] {
+        assert!(s.choose_target(Target::Permanent(target)));
+    }
+    assert_eq!(top_spell(&s).chosen_modes, [1, 2, 2]);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Sol Ring").is_empty());
+    s.assert_life(1, 16);
+}
+
 /// Fiery Confluence repeats modes: two 1-damage sweeps and one 2-damage hit
 /// resolve in sequence, and a repeated artifact mode takes a target each time.
 #[test]
