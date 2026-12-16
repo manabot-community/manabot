@@ -35,7 +35,10 @@ use crate::{
         Available,
     },
     known_decklist::{HiddenSlotClass, KnownDecklist},
-    state::{deck::Deck, player::PlayerConfig},
+    state::{
+        deck::Deck,
+        player::{PlayerConfig, StartingCommandCard},
+    },
     world::format_card_names,
 };
 
@@ -196,6 +199,7 @@ json_record!(Deck {
             name: self.identity(),
             deck: self.clone(),
             submitted: true,
+            command: Vec::new(),
         }
     }
 });
@@ -1013,6 +1017,8 @@ pub struct PyPlayerConfig {
     #[pyo3(get)]
     pub deck: Deck,
     pub submitted: bool,
+    // Carry private Pitfight setup through Python until Env::reset.
+    command: Vec<StartingCommandCard>,
 }
 
 /// `PlayerConfig.world` names only the world; authored content packs are retired.
@@ -1042,6 +1048,7 @@ impl PyPlayerConfig {
             name,
             deck: Deck::new(decklist, sideboard.unwrap_or_default()),
             submitted: submission(world)?,
+            command: Vec::new(),
         })
     }
 
@@ -1070,7 +1077,7 @@ impl PyPlayerConfig {
 impl From<PyPlayerConfig> for PlayerConfig {
     fn from(value: PyPlayerConfig) -> Self {
         PlayerConfig {
-            command: Vec::new(),
+            command: value.command,
             name: value.name,
             deck: value.deck,
             submitted: value.submitted,
@@ -1081,6 +1088,7 @@ impl From<PyPlayerConfig> for PlayerConfig {
 impl From<PlayerConfig> for PyPlayerConfig {
     fn from(value: PlayerConfig) -> Self {
         PyPlayerConfig {
+            command: value.command,
             name: value.name,
             deck: value.deck,
             submitted: value.submitted,
