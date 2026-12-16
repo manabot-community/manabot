@@ -41,6 +41,51 @@
     "text_box": "Flying\nWhen this creature enters, you gain 2 life for each Gate you control."
   },
   {
+    "key": "rna.biogenic_ooze",
+    "scryfall_id": "6f11029a-b24d-4248-834f-b852b56857f6",
+    "name": "Biogenic Ooze",
+    "mana_cost": "{3}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Ooze"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.ooze_2_2_g", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "program": [
+            {
+              "effect": "PutCounters",
+              "on": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "subtype": "Ooze"
+                }
+              },
+              "kind": "plus_one_plus_one",
+              "amount": 1
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}{G}{G}{G}",
+        "effects": [{"effect": "CreateToken", "token": "token.ooze_2_2_g", "count": 1}]
+      }
+    ],
+    "text_box": "When this creature enters, create a 2/2 green Ooze creature token.\nAt the beginning of your end step, put a +1/+1 counter on each Ooze you control.\n{1}{G}{G}{G}: Create a 2/2 green Ooze creature token."
+  },
+  {
     "key": "rna.biogenic_upgrade",
     "scryfall_id": "0dd73fb2-453f-40b9-8beb-dfa99e6a706e",
     "name": "Biogenic Upgrade",
@@ -278,5 +323,33 @@
       }
     ],
     "text_box": "Creature spells you control can't be countered.\nNontoken creatures you control have riot. (They enter with your choice of a +1/+1 counter or haste.)"
+  },
+  {
+    "key": "rna.wilderness_reclamation",
+    "scryfall_id": "54af08f7-9c6c-464e-b2f7-2b5803f36481",
+    "name": "Wilderness Reclamation",
+    "mana_cost": "{3}{G}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "program": [
+            {
+              "effect": "Untap",
+              "what": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Land"
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of your end step, untap all lands you control."
   }
 ]

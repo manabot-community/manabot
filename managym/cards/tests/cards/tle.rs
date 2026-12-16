@@ -1367,3 +1367,36 @@ fn tle_chakra_meditation_skips_the_discard_with_three_lessons() {
         );
     }
 }
+
+/// Bumi's Feast Lecture counts Foods after making one: with a Food already out
+/// the land earthbends for four.
+#[test]
+fn tle_bumis_feast_lecture_earthbends_twice_the_foods_after_creating_one() {
+    let mut s = five_color_setup(&["Bumi's Feast Lecture", "Forest", "Unlucky Cabbage Merchant"]);
+    let land = s.force_permanent_on_battlefield(0, "Forest");
+    crate::support::play::enter_and_settle(&mut s, "Unlucky Cabbage Merchant");
+    cast_owned(&mut s, "Bumi's Feast Lecture");
+    assert!(s.choose_target(Target::Permanent(land)));
+    settle(&mut s);
+    let view = s.game().characteristics(land);
+    assert_eq!((view.power, view.toughness), (4, 4));
+}
+
+/// Jet puts a cheap creature from the top five onto the battlefield tapped and
+/// attacking; the other four go to the bottom.
+#[test]
+fn tle_jet_rebel_leader_puts_a_cheap_creature_into_combat() {
+    let mut s = five_color_setup(&["Jet, Rebel Leader", "Gray Ogre", "Craw Wurm"]);
+    let jet = s.force_permanent_on_battlefield(0, "Jet, Rebel Leader");
+    clear_summoning_sickness(&mut s, jet);
+    let bears = crate::support::game::pin_library_top(&mut s, 0, &["Gray Ogre", "Craw Wurm"])[0];
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, jet);
+    crate::support::play::resolve_top(&mut s);
+    select_card(&mut s, bears);
+    settle(&mut s);
+    let p = permanent_of(&s, now(&s, bears)).expect("Bears entered");
+    let p = s.game().state.permanents[p].as_ref().unwrap();
+    assert!(p.tapped && p.attacking);
+}

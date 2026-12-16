@@ -28,6 +28,23 @@
     "text_box": "Target creature blocks this turn if able. You may have it gain reach until end of turn.\nLearn. (You may reveal a Lesson card you own from outside the game and put it into your hand, or discard a card to draw a card.)"
   },
   {
+    "key": "stx.arcane_subtraction",
+    "scryfall_id": "68cdb00c-ea86-4b72-8f62-570820edfa1b",
+    "name": "Arcane Subtraction",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"ModifyPt": {"power": -4, "toughness": 0}},
+        "duration": "EndOfTurn"
+      },
+      "Learn"
+    ],
+    "text_box": "Target creature gets -4/-0 until end of turn.\nLearn. (You may reveal a Lesson card you own from outside the game and put it into your hand, or discard a card to draw a card.)"
+  },
+  {
     "key": "stx.archmage_emeritus",
     "scryfall_id": "761df6cd-0928-4167-8902-58fdb50181a0",
     "name": "Archmage Emeritus",
@@ -602,6 +619,66 @@
     "text_box": "Magma Opus deals 4 damage divided as you choose among any number of targets. Tap two target permanents. Create a 4/4 blue and red Elemental creature token. Draw two cards.\n{U/R}{U/R}, Discard this card: Create a Treasure token."
   },
   {
+    "key": "stx.mascot_exhibition",
+    "scryfall_id": "2047592c-739c-41dd-b3e8-31ae1c7688ab",
+    "name": "Mascot Exhibition",
+    "mana_cost": "{7}",
+    "types": ["Sorcery"],
+    "subtypes": ["Lesson"],
+    "spell_effects": [
+      {"effect": "CreateToken", "token": "token.inkling_2_1_wb_flying", "count": 1},
+      {"effect": "CreateToken", "token": "token.spirit_3_2_rw", "count": 1},
+      {"effect": "CreateToken", "token": "token.elemental_4_4_ur", "count": 1}
+    ],
+    "text_box": "Create a 2/1 white and black Inkling creature token with flying, a 3/2 red and white Spirit creature token, and a 4/4 blue and red Elemental creature token."
+  },
+  {
+    "key": "stx.poets_quill",
+    "scryfall_id": "e7006f43-0b10-4693-b06f-e7cf86ab4129",
+    "name": "Poet's Quill",
+    "mana_cost": "{1}{B}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": ["Learn"]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{1}{B}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {"ModifyPt": {"power": 1, "toughness": 1}},
+          {"AddKeywords": ["lifelink"]}
+        ]
+      }
+    ],
+    "text_box": "When this Equipment enters, learn. (You may reveal a Lesson card you own from outside the game and put it into your hand, or discard a card to draw a card.)\nEquipped creature gets +1/+1 and has lifelink.\nEquip {1}{B}"
+  },
+  {
     "key": "stx.pop_quiz",
     "scryfall_id": "d16892d8-9d10-45de-ab79-0e645c4b5588",
     "name": "Pop Quiz",
@@ -628,6 +705,51 @@
       }
     ],
     "text_box": "When this creature enters, learn. (You may reveal a Lesson card you own from outside the game and put it into your hand, or discard a card to draw a card.)"
+  },
+  {
+    "key": "stx.sparring_regimen",
+    "scryfall_id": "ab7c80d3-3e0c-4510-9ed0-bb9fe39d838f",
+    "name": "Sparring Regimen",
+    "mana_cost": "{2}{W}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": ["Learn"]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "per": "Batch",
+            "attackers": "Any"
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "attacking": true, "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1},
+                {"effect": "Untap", "what": "Target"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this enchantment enters, learn. (You may reveal a Lesson card you own from outside the game and put it into your hand, or discard a card to draw a card.)\nWhenever you attack, put a +1/+1 counter on target attacking creature and untap it."
   },
   {
     "key": "stx.strixhaven_stadium",

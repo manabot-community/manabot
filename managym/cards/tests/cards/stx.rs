@@ -1890,3 +1890,84 @@ fn academic_dispute_forces_a_block_and_optional_reach_enables_it() {
         assert_eq!((can_block, can_decline), (give_reach, !give_reach));
     }
 }
+
+/// Arcane Subtraction applies -4/-0 until end of turn, then offers Learn.
+#[test]
+fn arcane_subtraction_shrinks_power_then_offers_learn() {
+    let mut s = five_color_setup(&["Arcane Subtraction", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let before = s.game().characteristics(wurm);
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::cast_owned(&mut s, "Arcane Subtraction");
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    s.pass_priority();
+    s.pass_priority();
+    let after = s.game().characteristics(wurm);
+    assert_eq!(after.power, before.power - 4);
+    assert_eq!(after.toughness, before.toughness);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Learn);
+    assert!(s.take_action_by_type(ActionType::DeclineChoice));
+}
+
+/// Mascot Exhibition creates three distinct tokens; only the Inkling flies.
+#[test]
+fn mascot_exhibition_creates_inkling_spirit_and_elemental() {
+    let mut s = five_color_setup(&["Mascot Exhibition"]);
+    force_lands(&mut s, 0, "Mountain", 7);
+    crate::support::play::cast_owned(&mut s, "Mascot Exhibition");
+    settle(&mut s);
+    let mut seen = Vec::new();
+    for name in ["Inkling Token", "Spirit Token", "Elemental Token"] {
+        for id in s.battlefield_permanents_named(0, name) {
+            let view = s.game().characteristics(id);
+            seen.push((view.power, view.toughness, view.keywords.has(Keyword::Flying)));
+        }
+    }
+    seen.retain(|t| matches!(t, (2, 1, _) | (3, 2, _) | (4, 4, _)));
+    seen.sort();
+    assert_eq!(seen, vec![(2, 1, true), (3, 2, false), (4, 4, false)]);
+}
+
+/// Poet's Quill learns on entering, and its bonus applies only once attached.
+#[test]
+fn poets_quill_learns_then_equips_for_plus_one_and_lifelink() {
+    let mut s = five_color_setup(&["Poet's Quill", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::cast_owned(&mut s, "Poet's Quill");
+    s.pass_priority();
+    s.pass_priority();
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Learn);
+    assert!(s.take_action_by_type(ActionType::DeclineChoice));
+    let base = s.game().characteristics(wurm);
+    assert!(!base.keywords.has(Keyword::Lifelink));
+    let quill = crate::support::inspect::permanent_named(&s, "Poet's Quill");
+    crate::support::play::activate(&mut s, quill, 0);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    settle(&mut s);
+    let view = s.game().characteristics(wurm);
+    assert_eq!((view.power, view.toughness), (base.power + 1, base.toughness + 1));
+    assert!(view.keywords.has(Keyword::Lifelink));
+}
+
+/// Sparring Regimen learns on entering; attacking counters and untaps the
+/// attacker, which stays in combat.
+#[test]
+fn sparring_regimen_counters_and_untaps_an_attacker_that_stays_attacking() {
+    let mut s = five_color_setup(&["Sparring Regimen", "Craw Wurm"]);
+    s.force_permanent_on_battlefield(0, "Sparring Regimen");
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    crate::support::game::clear_summoning_sickness(&mut s, wurm);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    crate::support::play::attack_with(&mut s, wurm);
+    crate::support::play::settle(&mut s);
+    let p = permanent(&s, wurm);
+    assert!(!p.tapped, "untapped by Regimen");
+    assert!(p.attacking, "still attacking");
+    assert_eq!(crate::support::inspect::counters(&s, wurm), 1);
+}
