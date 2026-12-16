@@ -1356,50 +1356,139 @@ fn mockingbird_may_decline_to_copy() {
     assert_eq!(s.game().characteristics(permanent).name, "Mockingbird");
 }
 
-/// CR 702.175a: offspring is an optional additional cost; paying it makes a
-/// 1/1 token copy as the creature enters, and declining makes none.
+/// CR 702.175a, 603.6b, 611.3c, 613.1f. The cost is paid on the spell,
+/// but only abilities the permanent has on entry can trigger.
 #[test]
-fn darkstar_augur_offspring_makes_a_one_one_token_copy_only_when_paid() {
+fn offspring_requires_payment_and_the_ability_on_entry() {
     use crate::support::{
-        game::{five_color_unfunded_setup, force_new_card_in_hand},
-        inspect::permanent,
-        play::{cast_card, choose, settle},
+        game::{creature_static, five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{top_spell, visible_permanent},
+        play::{choose, command},
     };
-    use managym::state::player::ManaPayment;
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{card::Keyword, effect::Modification, player::ManaPayment},
+    };
 
-    for paid in [false, true] {
-        let mut s = five_color_unfunded_setup(&["Darkstar Augur"]);
-        let augur = force_new_card_in_hand(&mut s, 0, "Darkstar Augur");
-        s.game_mut().mana_payment[0] = ManaPayment::Auto;
-        s.set_player_mana_pool(0, "2BB");
-        cast_card(&mut s, augur);
-        choose(&mut s, |a| {
-            if paid {
-                matches!(a, Action::PayCost { .. })
-            } else {
-                matches!(a, Action::Decline { .. })
+    #[derive(Clone, Copy, PartialEq)]
+    enum Entry {
+        Paid,
+        Declined,
+        Lost,
+        Respond,
+        Suppressed,
+    }
+    use Entry::*;
+
+    for (name, mana, toughness, keyword) in [
+        ("Darkstar Augur", "2BB", 3, Keyword::Flying),
+        ("Pawpatch Recruit", "2G", 1, Keyword::Trample),
+    ] {
+        for case in [Paid, Declined, Lost, Respond, Suppressed] {
+            let mut s = five_color_unfunded_setup(&[
+                name,
+                "Impact Tremors",
+                "Doorkeeper Thrull",
+                "Final Showdown",
+            ]);
+            let watcher = s.force_permanent_on_battlefield(0, "Impact Tremors");
+            if case == Lost {
+                creature_static(&mut s, Modification::LoseAllAbilities);
             }
-        });
-        settle(&mut s);
-        let bodies = s.battlefield_permanents_named(0, "Darkstar Augur");
-        assert_eq!(bodies.len(), if paid { 2 } else { 1 });
-        let mut sizes: Vec<_> = bodies
-            .iter()
-            .map(|&id| {
-                let c = s.game().characteristics(id);
-                (c.power, c.toughness)
-            })
-            .collect();
-        sizes.sort();
-        assert_eq!(
-            sizes,
-            if paid {
-                vec![(1, 1), (2, 3)]
-            } else {
-                vec![(2, 3)]
+            if case == Suppressed {
+                s.force_permanent_on_battlefield(1, "Doorkeeper Thrull");
             }
-        );
-        let _ = permanent(&s, bodies[0]);
+            let card = force_new_card_in_hand(&mut s, 0, name);
+            s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+            s.set_player_mana_pool(0, mana);
+            cast_card(&mut s, card);
+            let space = s.action_space();
+            assert_eq!(space.player, Some(PlayerId(0)));
+            assert!(matches!(
+                space.actions.as_slice(),
+                [Action::PayCost { .. }, Action::Decline { .. }]
+            ));
+            assert!(Observation::for_player(s.game(), PlayerId(1))
+                .action_space
+                .actions
+                .is_empty());
+
+            s.assert_exact_restore(|s| {
+                command(s, |a| {
+                    if case == Declined {
+                        matches!(a, Action::Decline { .. })
+                    } else {
+                        matches!(a, Action::PayCost { .. })
+                    }
+                });
+                assert_eq!(
+                    top_spell(s).announced_costs.was_offspring_paid(),
+                    case != Declined
+                );
+                resolve_top(s);
+                if s.action_space().kind == ActionSpaceKind::OrderTriggers {
+                    s.step_action(0);
+                }
+                let original = s.battlefield_permanents_named(0, name)[0];
+                let triggered = matches!(case, Paid | Respond);
+                // CR 603.2g. Only suppression also stops the enchantment.
+                for viewer in [PlayerId(0), PlayerId(1)] {
+                    let obs = Observation::for_player(s.game(), viewer);
+                    let mut sources = obs
+                        .stack_objects
+                        .iter()
+                        .map(|o| o.source_permanent_id.unwrap())
+                        .collect::<Vec<_>>();
+                    let mut expected = Vec::new();
+                    if triggered {
+                        expected.push(visible_permanent(s.game(), &obs, original).id);
+                    }
+                    if case != Suppressed {
+                        expected.push(visible_permanent(s.game(), &obs, watcher).id);
+                    }
+                    sources.sort();
+                    expected.sort();
+                    assert_eq!(sources, expected);
+                }
+                // CR 113.7a, 611.2c, 707.2. The stacked trigger survives,
+                // and the later copy is outside Final Showdown's affected set.
+                if case == Respond {
+                    s.set_player_mana_pool(0, "1W");
+                    cast(s, "Final Showdown");
+                    choose_mode(s, 0);
+                    if s.action_space().kind == ActionSpaceKind::Modal {
+                        choose(s, |a| matches!(a, Action::Decline { .. }));
+                    }
+                    resolve_top(s);
+                    assert_eq!(s.game().state.stack_objects.len(), 2);
+                }
+                settle(s);
+                let damage = match case {
+                    Suppressed => 0,
+                    Declined | Lost => 1,
+                    Paid | Respond => 2,
+                };
+                s.assert_life(1, 20 - damage);
+                let bodies = s.battlefield_permanents_named(0, name);
+                assert_eq!(bodies.len(), 1 + usize::from(triggered));
+                assert!(bodies.contains(&original));
+                for viewer in [PlayerId(0), PlayerId(1)] {
+                    let obs = Observation::for_player(s.game(), viewer);
+                    for &id in &bodies {
+                        let p = visible_permanent(s.game(), &obs, id);
+                        let lost = id == original && matches!(case, Lost | Respond);
+                        assert_eq!(p.is_token, id != original);
+                        assert_eq!(p.abilities_lost, lost);
+                        let c = &p.characteristics;
+                        assert_eq!(c.keywords.has(keyword), !lost);
+                        assert_eq!(
+                            (c.power, c.toughness),
+                            if p.is_token { (1, 1) } else { (2, toughness) }
+                        );
+                    }
+                }
+            });
+        }
     }
 }
 
