@@ -2309,3 +2309,104 @@ fn springheart_nantuko_stays_untapped_when_its_host_taps_and_leaves() {
     assert!(s.game().characteristics(nantuko).is_creature());
     assert!(!crate::support::inspect::tapped(&s, nantuko));
 }
+
+/// Nadu, Winged Wisdom (CR 603.2, 603.4, 400.7): each creature's granted
+/// trigger fires at most twice a turn.
+mod nadu_winged_wisdom {
+    use crate::support::{
+        game::{five_color_setup_counts, pin_library_top, Scenario},
+        inspect::permanent_named,
+        play::{cast_card, flicker_permanent, settle},
+    };
+    use managym::state::game_object::{PermanentId, Target};
+
+    fn forests(s: &Scenario) -> usize {
+        s.battlefield_permanents_named(0, "Forest").len()
+    }
+
+    /// Cast a Giant Growth on `target`, leaving the spell and Nadu's
+    /// trigger on the stack.
+    fn target_with_growth(s: &mut Scenario, target: PermanentId) {
+        let card = crate::support::game::force_new_card_in_hand(s, 0, "Giant Growth");
+        cast_card(s, card);
+        assert!(s.choose_target(Target::Permanent(target)));
+    }
+
+    fn board() -> (Scenario, PermanentId, PermanentId) {
+        let mut s = five_color_setup_counts(&[
+            ("Nadu, Winged Wisdom", 4),
+            ("Giant Growth", 8),
+            ("Unsummon", 4),
+            ("Gray Ogre", 4),
+        ]);
+        let nadu = s.force_permanent_on_battlefield(0, "Nadu, Winged Wisdom");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        (s, nadu, ogre)
+    }
+
+    #[test]
+    fn a_creature_triggers_twice_each_turn_and_a_land_enters() {
+        let (mut s, nadu, _) = board();
+        pin_library_top(&mut s, 0, &["Forest", "Forest", "Forest"]);
+        let before = forests(&s);
+        for _ in 0..3 {
+            target_with_growth(&mut s, nadu);
+            settle(&mut s);
+        }
+        assert_eq!(forests(&s), before + 2, "the third targeting is capped");
+    }
+
+    #[test]
+    fn a_nonland_card_goes_to_hand() {
+        let (mut s, nadu, _) = board();
+        pin_library_top(&mut s, 0, &["Gray Ogre"]);
+        target_with_growth(&mut s, nadu);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, managym::state::zone::ZoneType::Hand), 1, "the Ogre, not a land drop");
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    }
+
+    #[test]
+    fn each_creature_has_its_own_quota() {
+        let (mut s, nadu, ogre) = board();
+        pin_library_top(&mut s, 0, &["Forest", "Forest", "Forest", "Forest", "Forest"]);
+        let before = forests(&s);
+        for target in [nadu, nadu, nadu, ogre, ogre, ogre] {
+            target_with_growth(&mut s, target);
+            settle(&mut s);
+        }
+        assert_eq!(forests(&s), before + 4);
+    }
+
+    #[test]
+    fn triggers_already_on_the_stack_still_resolve_past_the_cap() {
+        let (mut s, nadu, _) = board();
+        pin_library_top(&mut s, 0, &["Forest", "Forest", "Forest"]);
+        let before = forests(&s);
+        for _ in 0..3 {
+            target_with_growth(&mut s, nadu);
+        }
+        assert_eq!(s.game().state.stack_objects.len(), 5, "3 spells, 2 triggers");
+        settle(&mut s);
+        assert_eq!(forests(&s), before + 2);
+    }
+
+    /// CR 400.7: a flickered creature is a new object with a new quota.
+    #[test]
+    fn a_creature_that_changed_zones_has_a_fresh_quota() {
+        let (mut s, _, ogre) = board();
+        pin_library_top(&mut s, 0, &["Forest", "Forest", "Forest", "Forest"]);
+        let before = forests(&s);
+        target_with_growth(&mut s, ogre);
+        settle(&mut s);
+        target_with_growth(&mut s, ogre);
+        settle(&mut s);
+        flicker_permanent(&mut s, ogre); // capped: no trigger
+        settle(&mut s);
+        assert_eq!(forests(&s), before + 2);
+        let ogre = permanent_named(&s, "Gray Ogre");
+        target_with_growth(&mut s, ogre);
+        settle(&mut s);
+        assert_eq!(forests(&s), before + 3);
+    }
+}

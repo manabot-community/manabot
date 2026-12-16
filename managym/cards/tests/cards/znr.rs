@@ -722,3 +722,70 @@ fn crucible_stormcaller_copies_a_targetless_spell_when_the_original_is_countered
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
 }
+
+/// Omnath, Locus of Creation (CR 603.4, 608.2b): the landfall ability
+/// counts resolutions, not triggers.
+mod omnath_locus_of_creation {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_card, Scenario},
+        inspect::library_card,
+        play::{counter_stacked_ability, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    /// Put a land onto the battlefield and leave its landfall trigger
+    /// on the stack.
+    fn land_until_stacked(s: &mut Scenario) {
+        let id = library_card(s, 0, "Forest");
+        move_card(s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        if !s.game().state.pending_triggers.is_empty() {
+            s.pass_priority();
+        }
+    }
+
+    fn land(s: &mut Scenario) {
+        land_until_stacked(s);
+        settle(s);
+    }
+
+    fn board() -> Scenario {
+        let mut s = five_color_unfunded_setup(&["Omnath, Locus of Creation", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Omnath, Locus of Creation");
+        s
+    }
+
+    fn pool(s: &Scenario) -> usize {
+        s.game().state.players[0].mana_pool.total() as usize
+    }
+
+    #[test]
+    fn landfall_scales_with_each_resolution_this_turn() {
+        let mut s = board();
+        land(&mut s);
+        s.assert_life(0, 24);
+        assert_eq!(pool(&s), 0);
+
+        land(&mut s);
+        s.assert_life(0, 24);
+        assert_eq!(pool(&s), 4);
+
+        land(&mut s);
+        s.assert_life(1, 16);
+
+        land(&mut s);
+        s.assert_life(0, 24);
+        s.assert_life(1, 16);
+        assert_eq!(pool(&s), 4, "the fourth landfall does nothing");
+    }
+
+    #[test]
+    fn a_countered_trigger_does_not_count_as_a_resolution() {
+        let mut s = board();
+        land_until_stacked(&mut s);
+        counter_stacked_ability(&mut s);
+        s.assert_life(0, 20);
+        land(&mut s);
+        s.assert_life(0, 24);
+    }
+}
