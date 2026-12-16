@@ -2024,7 +2024,7 @@
                   {"effect": "GainLife", "amount": 2}
                 ],
                 [
-                  {"effect": "CreateToken", "token": "token.clue", "count": 1},
+                  {"effect": "Investigate", "token": "token.clue"},
                   {"effect": "LoseLife", "player": "You", "amount": 2}
                 ]
               ]
@@ -2189,7 +2189,13 @@
                     ]
                   }
                 ],
-                [{"effect": "CreateToken", "token": "token.clue", "count": 2}]
+                [
+                  {
+                    "effect": "Repeat",
+                    "count": 2,
+                    "then": {"effect": "Investigate", "token": "token.clue"}
+                  }
+                ]
               ]
             }
           }
@@ -5305,7 +5311,7 @@
       {
         "Triggered": {
           "condition": {"when": "Chapter", "chapter": 2},
-          "program": [{"effect": "CreateToken", "token": "token.clue", "count": 1}]
+          "program": [{"effect": "Investigate", "token": "token.clue"}]
         }
       },
       {
@@ -5519,7 +5525,7 @@
             {
               "effect": "OnNthResolutionThisTurn",
               "n": 2,
-              "then": {"effect": "CreateToken", "token": "token.clue", "count": 1}
+              "then": {"effect": "Investigate", "token": "token.clue"}
             }
           ]
         }
@@ -8848,7 +8854,7 @@
             "holds": "YourTurn",
             "condition": {"when": "Dies", "subject": "This"}
           },
-          "program": [{"effect": "CreateToken", "token": "token.clue", "count": 1}]
+          "program": [{"effect": "Investigate", "token": "token.clue"}]
         }
       }
     ],
@@ -10186,7 +10192,7 @@
       {
         "Triggered": {
           "condition": {"when": "Chapter", "chapter": 2},
-          "program": [{"effect": "CreateToken", "token": "token.clue", "count": 1}]
+          "program": [{"effect": "Investigate", "token": "token.clue"}]
         }
       },
       {

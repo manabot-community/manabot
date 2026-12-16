@@ -1206,6 +1206,7 @@ impl TargetAudit {
                 | Effect::Connive { .. }
                 | Effect::Explore { .. }
                 | Effect::Endure { .. }
+                | Effect::Investigate { .. }
                 | Effect::Fabricate { .. }
                 | Effect::LoseLife { .. }
                 | Effect::CreateEmblem { .. }
