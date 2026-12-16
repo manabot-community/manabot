@@ -65,13 +65,7 @@ The end-to-end `$0` smoke test in `tests/training/test_search_exit.py` proves al
 
 ## Passes
 
-### Pass 1 — Roster-posterior closed-deck determinization & a turn limit that binds
-*Highest-risk pass first: touches Rust + PyO3 bindings + native rebuild + zero-leakage invariant.*
-
-1. `managym/src/agent/vector_env.rs`: add `RootRoster::opponent_prior(own, seat)` beside `pair`, with a unit test that it matches the empirical frequencies of `pair` over many seeds for each roster shape (uniform-independent, uniform-distinct, groups, weighted groups with `same_group_prob`).
-2. `env.rs` / `slots.rs` / bindings / `.pyi`: `sample_closed_deck_worlds(requests: &[(usize, u64, Vec<u64>)])` as described in the surfaces table. Rust unit tests: zero hidden-hand and zero hidden-deck leakage across identical-viewer games; posterior narrows after reveals; unequal deck sizes are not favored by size; infeasible fallback; fixed-match point mass.
-3. `search_exit.py`: `turn_horizon` default `2`, `depth` default `96`; `determinize_search_roots` sends `(slot, seed, world_seeds)` and never reads `traces[slot].setup`; count rollouts stopped by `depth` rather than the turn limit into `exit/depth_capped_fraction`.
-4. Rebuild the extension under the host lock; update the existing sampling tests and add zero-leakage + two-turn cutoff tests in `tests/training/test_search_exit.py` and `tests/sim/test_closed_deck_search.py`.
+Pass 1 complete in `38df5e0008` — native roster posterior, public sizes, two-turn cutoff and cap metric. Scrubbed deck-derived seat names after reproducing a digest leak. Debug extension installed locally, 4 Rust and 11 Python checks passed including bitwise identical worlds and Qs, Ruff and public API clean. Use `uv run --no-sync` and `PYTHONPATH=.` for scripts in this workspace.
 
 ### Pass 2 — Critic supervision, optional trunk freeze, gating & sharper targets
 1. `search_target.py`: new `SearchTargetLearning` fields (no `target_power`); `distillation_policy` gains `shaping`; extract the per-target reproducible-override + cross-fitted top-gain function from `search_target_quality` and reuse it in `partition_search_targets(targets, min_q_gain) -> (retained, gated_anchors)`; `frozen_trunk(agent, *, enabled)`; one row-derivation + chunk-loss helper. Gating runs once, at the entry of each consumer (`search_exit_step`, buffer push) — `update_search_target_iteration` receives partitioned rows and does not re-gate. Update the `AnchorTarget` docstring (searched-but-gated rows join it).

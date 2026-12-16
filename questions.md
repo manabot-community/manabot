@@ -20,3 +20,9 @@ Revised by the plan-stage concept review (2026-12-15); see `.lf/scratch/concept-
 
 - **Aux-mode resume is not bitwise** (buffer not saved). Making it exact means serializing the buffer into `HostContinuation`, a schema change. Assumed acceptable; say so if not.
 - **`turn_horizon=2` and `min_q_gain=0.02` ship unmeasured**, at the Task's direction.
+
+## Pass 1 implementation
+
+- KnownDecklist includes both public section sizes. Filter mismatches before sampling (KnownDecklist::admit rejects them), and test the normalized likelihood independently on different sizes.
+- All pair laws are exchangeable. Select the viewer's component of pair(seed) once and give opponent_prior only that index. Use the configured vector slot setup for fixed matches, including when a detached snapshot replaces a live game.
+- Use the extension build script's wheel installation with Maturin's debug profile for this step because the implement skill excludes release builds.
