@@ -215,6 +215,37 @@
     "toughness": 3
   },
   {
+    "key": "znr.luminarch_aspirant",
+    "scryfall_id": "fe964e7e-e2c5-4263-889d-0a531eb51442",
+    "name": "Luminarch Aspirant",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Cleric"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "program": [
+            {
+              "effect": "PutCounters",
+              "on": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "kind": "plus_one_plus_one",
+              "amount": 1
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of combat on your turn, put a +1/+1 counter on target creature you control."
+  },
+  {
     "key": "znr.marauding_blight_priest",
     "scryfall_id": "730ddbcd-0814-4e22-85e9-78b0878324b6",
     "name": "Marauding Blight-Priest",
@@ -265,6 +296,69 @@
       }
     ],
     "text_box": "Kicker {3}{B} (You may pay an additional {3}{B} as you cast this spell.)\nLifelink\nMenace (This creature can't be blocked except by two or more creatures.)\nWhen this creature enters, if it was kicked, return target creature card from your graveyard to the battlefield."
+  },
+  {
+    "key": "znr.omnath_locus_of_creation",
+    "scryfall_id": "4e4fb50c-a81f-44d3-93c5-fa9a0b37f617",
+    "name": "Omnath, Locus of Creation",
+    "mana_cost": "{W}{U}{R}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elemental"],
+    "power": 4,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+            }
+          },
+          "program": [
+            {
+              "effect": "OnNthResolutionThisTurn",
+              "n": 1,
+              "then": {"effect": "GainLife", "amount": 4}
+            },
+            {
+              "effect": "OnNthResolutionThisTurn",
+              "n": 2,
+              "then": {"effect": "AddMana", "mana": "{W}{U}{R}{G}"}
+            },
+            {
+              "effect": "OnNthResolutionThisTurn",
+              "n": 3,
+              "then": {
+                "effect": "DealDamage",
+                "amount": 4,
+                "what": {
+                  "Union": [
+                    {"Players": "EachOpponent"},
+                    {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "Opponent"},
+                        "card_type": "Planeswalker"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When Omnath enters, draw a card.\nLandfall — Whenever a land you control enters, you gain 4 life if this is the first time this ability has resolved this turn. If it's the second time, add {R}{G}{W}{U}. If it's the third time, Omnath deals 4 damage to each opponent and each planeswalker you don't control."
   },
   {
     "key": "znr.sea_gate_stormcaller",

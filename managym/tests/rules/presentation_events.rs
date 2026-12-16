@@ -1264,6 +1264,7 @@ fn simultaneous_mill_attributes_each_trigger_to_its_own_seat() {
         watcher,
         Ability::Triggered {
             condition: TriggerCondition::OnceEachTurn {
+                max: 1,
                 condition: Box::new(TriggerCondition::PutIntoGraveyard {
                     whose: Actor::You,
                     predicate: CardPredicate::creature(),

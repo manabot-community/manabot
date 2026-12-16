@@ -179,6 +179,15 @@
     "text_box": "Artifacts and lands enter tapped."
   },
   {
+    "key": "tmp.time_warp",
+    "scryfall_id": "3447aeaf-3b26-442a-99d4-0a7ee76c8e76",
+    "name": "Time Warp",
+    "mana_cost": "{3}{U}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [{"effect": "TakeExtraTurn", "who": {"Target": {"players": "AnyPlayer"}}}],
+    "text_box": "Target player takes an extra turn after this one."
+  },
+  {
     "key": "tmp.unstable_shapeshifter",
     "scryfall_id": "84e8cbd4-f49d-420d-a027-3be64ca58989",
     "name": "Unstable Shapeshifter",

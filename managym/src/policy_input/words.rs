@@ -211,4 +211,6 @@ input_words!(TextTerm {
     GrantedFlashback => variant("PlayRoute::GrantedFlashback"),
     Mulligan => variant("Rule::Mulligan"),
     Battlefield => variant("ZoneType::Battlefield"),
+    Exert => variant("Action::Exert"),
+    CitysBlessing => field("citys_blessing"),
 });

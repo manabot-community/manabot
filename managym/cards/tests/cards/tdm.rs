@@ -3733,6 +3733,7 @@ fn windcrag_siege_mardu_respects_a_once_each_turn_attack_trigger() {
         Modification::GrantTriggered(Box::new(Ability::Triggered {
             condition: TriggerCondition::OnceEachTurn {
                 condition: Box::new(TriggerCondition::attacks(TriggerSubject::This, Per::Object)),
+                max: 1,
             },
             intervening_if: None,
             program: vec![Effect::gain_life(3)].into(),

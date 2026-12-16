@@ -159,6 +159,7 @@ fn value_reads_zones(value: &EffectValue, zones: [ZoneType; 2]) -> bool {
         EffectValue::Player {
             who: PlayerSelector::You | PlayerSelector::EachOpponent | PlayerSelector::EachPlayer,
             quantity,
+            ..
         } => match quantity {
             PlayerQuantity::CardsInHand => zones.contains(&ZoneType::Hand),
             PlayerQuantity::CardsInLibrary => zones.contains(&ZoneType::Library),
@@ -444,6 +445,7 @@ mod tests {
                 EffectValue::Player {
                     who: PlayerSelector::You,
                     quantity,
+                    aggregate: Default::default(),
                 },
             )
         };

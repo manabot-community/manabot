@@ -5502,6 +5502,7 @@ fn input_player_schedule_and_permanent_use_facts_reach_the_board() {
         .counters
         .change(CounterKind::Poison, 2);
     game.state.players[player.0].enduring_story = true;
+    game.state.players[player.0].citys_blessing = true;
     game.state.players[player.0].speed = 3;
     game.state.players[player.0].dungeon = crate::state::dungeon::PlayerDungeon {
         current: Some((crate::state::dungeon::DungeonId::TombOfAnnihilation, 2)),
@@ -5702,6 +5703,9 @@ fn input_player_schedule_and_permanent_use_facts_reach_the_board() {
             assert!(player
                 .programs
                 .contains(&vec![TextTerm::EnduringStory.word()]));
+            assert!(player
+                .programs
+                .contains(&vec![TextTerm::CitysBlessing.word()]));
             assert!(player.programs.contains(&fact(TextTerm::Speed, number(3))));
             let mut marker = number(2);
             marker.extend(number(2));

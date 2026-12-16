@@ -2162,3 +2162,192 @@ fn academy_manufactor_leaves_a_non_matching_token_in_the_same_batch() {
     assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
 }
+
+/// Ignoble Hierarch (CR 702.83a): exalted gives a lone attacker +1/+1 for each instance
+/// and taps for any of BRG, and no other color.
+mod ignoble_hierarch {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, move_to_hand},
+        play::{attack_with, attack_with_group, castable, pass_until, settle},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    #[test]
+    fn a_lone_attacker_gets_plus_one_plus_one_per_instance() {
+        for (attackers, hierarchs, expected) in [(1, 1, (3, 3)), (2, 1, (2, 2)), (1, 2, (4, 4))] {
+            let mut s = five_color_setup(&["Ignoble Hierarch", "Gray Ogre", "Hill Giant"]);
+            for _ in 0..hierarchs {
+                s.force_permanent_on_battlefield(0, "Ignoble Hierarch");
+            }
+            let ogres =
+                ["Gray Ogre", "Hill Giant"].map(|name| s.force_permanent_on_battlefield(0, name));
+            for ogre in ogres {
+                clear_summoning_sickness(&mut s, ogre);
+            }
+            pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+            if attackers == 1 {
+                attack_with(&mut s, ogres[0]);
+            } else {
+                attack_with_group(&mut s, &ogres);
+            }
+            settle(&mut s);
+            assert_eq!(s.game().characteristics(ogres[0]).pt(), expected);
+        }
+    }
+
+    #[test]
+    fn counts_declared_attackers_only() {
+        crate::support::cards::exalted_counts_declared_attackers("Ignoble Hierarch");
+    }
+
+    #[test]
+    fn taps_for_exactly_its_three_colors() {
+        for (color, spell) in [
+            ('W', "Healer's Hawk"),
+            ('U', "Wind Drake"),
+            ('B', "Typhoid Rats"),
+            ('R', "Raging Goblin"),
+            ('G', "Llanowar Elves"),
+        ] {
+            let mut s = five_color_setup(&["Ignoble Hierarch", spell]);
+            let hierarch = s.force_permanent_on_battlefield(0, "Ignoble Hierarch");
+            clear_summoning_sickness(&mut s, hierarch);
+            // Wind Drake is {2}{U}: the pool pays its generic part.
+            s.set_player_mana_pool(0, if color == 'U' { "2" } else { "0" });
+            let id = move_to_hand(&mut s, spell);
+            assert_eq!(castable(&mut s, id), "BRG".contains(color), "{color}");
+        }
+    }
+}
+
+/// Dragon's Rage Channeler and Unholy Heat: delirium (CR 207.2c) counts the card types
+/// among cards in your graveyard.
+mod delirium {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, plant_in_graveyard},
+        play::{cast_card, settle},
+    };
+    use managym::state::game_object::Target;
+
+    fn four_types(s: &mut crate::support::game::Scenario) {
+        for name in ["Forest", "Gray Ogre", "Lightning Bolt", "Sol Ring"] {
+            plant_in_graveyard(s, 0, name);
+        }
+    }
+
+    #[test]
+    fn dragons_rage_channeler_needs_four_types_for_its_bonus() {
+        let mut s = five_color_setup(&[
+            "Dragon's Rage Channeler",
+            "Forest",
+            "Gray Ogre",
+            "Lightning Bolt",
+            "Sol Ring",
+        ]);
+        let drc = s.force_permanent_on_battlefield(0, "Dragon's Rage Channeler");
+        assert_eq!(s.game().characteristics(drc).pt(), (1, 1));
+        for name in ["Forest", "Gray Ogre", "Lightning Bolt"] {
+            plant_in_graveyard(&mut s, 0, name);
+        }
+        assert_eq!(s.game().characteristics(drc).pt(), (1, 1));
+        plant_in_graveyard(&mut s, 0, "Sol Ring");
+        assert_eq!(s.game().characteristics(drc).pt(), (3, 3));
+        assert!(
+            crate::support::inspect::keywords(&s, drc).has(managym::state::card::Keyword::Flying)
+        );
+    }
+
+    /// Ruling 2021-06-18: damage stays marked until cleanup, so nonlethal damage
+    /// becomes lethal when delirium drops (CR 120.6, 704.5g).
+    #[test]
+    fn dragons_rage_channeler_dies_to_marked_damage_when_delirium_drops() {
+        use crate::support::{
+            inspect::permanent,
+            play::{cast, move_and_settle},
+        };
+        use managym::state::zone::ZoneType;
+        let mut s = five_color_setup(&[
+            "Dragon's Rage Channeler",
+            "Forest",
+            "Gray Ogre",
+            "Lightning Bolt",
+            "Sol Ring",
+            "Burst Lightning",
+        ]);
+        let drc = s.force_permanent_on_battlefield(0, "Dragon's Rage Channeler");
+        let mut sol_ring = None;
+        for name in ["Forest", "Gray Ogre", "Lightning Bolt", "Sol Ring"] {
+            sol_ring = Some(plant_in_graveyard(&mut s, 0, name));
+        }
+        s.set_player_mana_pool(0, "R");
+        cast(&mut s, "Burst Lightning");
+        assert!(s.choose_target(Target::Permanent(drc)));
+        settle(&mut s);
+        assert_eq!(permanent(&s, drc).damage, 2);
+        assert_eq!(s.game().characteristics(drc).pt(), (3, 3));
+        move_and_settle(&mut s, sol_ring.unwrap(), ZoneType::Exile);
+        s.pass_priority();
+        assert!(s
+            .battlefield_permanents_named(0, "Dragon's Rage Channeler")
+            .is_empty());
+    }
+
+    #[test]
+    fn dragons_rage_channeler_surveils_only_for_a_noncreature_cast() {
+        use crate::support::play::target_opponent;
+        use managym::agent::action::ActionSpaceKind;
+        for (spell, surveils) in [("Lightning Bolt", true), ("Gray Ogre", false)] {
+            let mut s = five_color_setup(&["Dragon's Rage Channeler", spell]);
+            s.force_permanent_on_battlefield(0, "Dragon's Rage Channeler");
+            s.set_player_mana_pool(0, "2RR");
+            let card = force_new_card_in_hand(&mut s, 0, spell);
+            cast_card(&mut s, card);
+            if surveils {
+                target_opponent(&mut s);
+            }
+            let mut saw_surveil = false;
+            for _ in 0..8 {
+                if matches!(
+                    s.action_space().kind,
+                    ActionSpaceKind::Scry | ActionSpaceKind::LookAndSelect
+                ) {
+                    saw_surveil = true;
+                    break;
+                }
+                if s.action_space().kind != ActionSpaceKind::Priority {
+                    eprintln!("{spell}: {:?}", s.action_space().kind);
+                    break;
+                }
+                s.pass_priority();
+            }
+            assert_eq!(saw_surveil, surveils, "{spell}");
+        }
+    }
+
+    #[test]
+    fn unholy_heat_deals_two_or_six() {
+        for (delirious, dies) in [(false, false), (true, true)] {
+            let mut s = five_color_setup(&[
+                "Unholy Heat",
+                "Hill Giant",
+                "Forest",
+                "Gray Ogre",
+                "Lightning Bolt",
+                "Sol Ring",
+            ]);
+            let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+            if delirious {
+                four_types(&mut s);
+            }
+            s.set_player_mana_pool(0, "R");
+            let heat = force_new_card_in_hand(&mut s, 0, "Unholy Heat");
+            cast_card(&mut s, heat);
+            assert!(s.choose_target(Target::Permanent(giant)));
+            settle(&mut s);
+            assert_eq!(
+                s.battlefield_permanents_named(1, "Hill Giant").len(),
+                usize::from(!dies)
+            );
+        }
+    }
+}

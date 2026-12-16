@@ -319,6 +319,11 @@ pub enum Modification<N = i32> {
     SetEnchant(Box<EnchantCreature>),
     /// CR 106.1b: mana of any color cannot substitute for {C}.
     SpendAnyColorToCast(Box<crate::predicate::CardPredicate>),
+    /// CR 106.1b: "You may spend mana as though it were mana of any color to
+    /// activate abilities of [matching permanents you control]": the
+    /// predicate reads the ability's source, and {C} still takes only
+    /// colorless mana.
+    SpendAnyColorToActivate(Box<crate::predicate::CardPredicate>),
 }
 
 impl<N> Modification<N> {
@@ -409,6 +414,7 @@ impl<N> Modification<N> {
             | Self::PayLifeForMana(_)
             | Self::SpendAnyManaToCast(_)
             | Self::SpendAnyColorToCast(_)
+            | Self::SpendAnyColorToActivate(_)
             | Self::CantDraw
             | Self::PayLifeToAddMana
             | Self::SetEnchant(_) => AbilityRating::Listed,
@@ -501,6 +507,7 @@ impl<N> Modification<N> {
             | Self::PayLifeForMana(_)
             | Self::SpendAnyManaToCast(_)
             | Self::SpendAnyColorToCast(_)
+            | Self::SpendAnyColorToActivate(_)
             | Self::SetChosenColor
             | Self::AddChosenColor
             | Self::AddChosenCreatureType
@@ -643,6 +650,9 @@ impl<N> Modification<N> {
             Self::PayLifeForMana(color) => Modification::PayLifeForMana(*color),
             Self::SpendAnyManaToCast(spells) => Modification::SpendAnyManaToCast(spells.clone()),
             Self::SpendAnyColorToCast(spells) => Modification::SpendAnyColorToCast(spells.clone()),
+            Self::SpendAnyColorToActivate(sources) => {
+                Modification::SpendAnyColorToActivate(sources.clone())
+            }
             Self::Hexproof => Modification::Hexproof,
             Self::Control => Modification::Control,
             Self::HasAbilitiesOfSource => Modification::HasAbilitiesOfSource,

@@ -62,6 +62,64 @@
     "text_box": "{T}: Add {R}. If that mana is spent on a Dragon creature spell, it gains haste until end of turn."
   },
   {
+    "key": "clb.gut_true_soul_zealot",
+    "scryfall_id": "3d8ca18d-9099-4f1e-95c1-f04da58a26bd",
+    "name": "Gut, True Soul Zealot",
+    "mana_cost": "{2}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Shaman"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "per": "Batch",
+            "attackers": "Any"
+          },
+          "program": [
+            {
+              "effect": "Sacrifice",
+              "what": {
+                "select": "Chosen",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "any_of": [
+                    {"source_relation": "Other", "card_type": "Creature"},
+                    {"card_type": "Artifact"}
+                  ]
+                }
+              },
+              "optional": true
+            },
+            {
+              "effect": "If",
+              "condition": "Moved",
+              "then": [
+                {
+                  "effect": "CreateToken",
+                  "token": "token.skeleton_4_1_b_menace",
+                  "count": 1,
+                  "tapped_and_attacking": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you attack, you may sacrifice another creature or an artifact. If you do, create a 4/1 black Skeleton creature token with menace that's tapped and attacking. (It can't be blocked except by two or more creatures.)\nChoose a Background (You can have a Background as a second commander.)"
+  },
+  {
     "key": "clb.nobles_purse",
     "scryfall_id": "be533558-3b16-4df0-a0ca-faa1ebf2e641",
     "name": "Noble's Purse",

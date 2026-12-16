@@ -504,6 +504,7 @@ fn cr_603_3b_entry_occurrences_keep_source_and_ability_order() {
         hunter,
         Ability::Triggered {
             condition: TriggerCondition::OnceEachTurn {
+                max: 1,
                 condition: Box::new(TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::any(CardPredicate::creature()),
                     per: Per::Object,
@@ -809,6 +810,7 @@ fn cr_603_10a_two_departing_doublers_triple_but_once_each_turn_stays_once() {
         &mut s,
         watcher,
         TriggerCondition::OnceEachTurn {
+            max: 1,
             condition: Box::new(dies()),
         },
         10,

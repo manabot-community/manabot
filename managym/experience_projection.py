@@ -630,6 +630,7 @@ def _serialize_player(
         **({"hexproof": True} if player.hexproof else {}),
         **({"no_maximum_hand_size": True} if player.no_maximum_hand_size else {}),
         **({"enduring_story": True} if player.enduring_story else {}),
+        **({"citys_blessing": True} if player.citys_blessing else {}),
         **({"speed": player.speed} if player.speed else {}),
         **(
             {"venture_marker": tuple(player.venture_marker)}

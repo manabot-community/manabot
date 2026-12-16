@@ -4570,9 +4570,11 @@ impl Game {
                 self.state.add_additional_step(*step);
                 None
             }
-            Effect::TakeExtraTurn { during } => {
+            Effect::TakeExtraTurn { who, during } => {
+                // A target that is no longer a legal player takes no turn.
+                let player = self.selected_player(who, frame)?;
                 self.state.push_extra_turn(crate::flow::turn::ExtraTurn {
-                    player: frame.controller,
+                    player,
                     during: during.clone(),
                     source: frame.source_identity.filter(|_| !during.is_empty()),
                 });
@@ -5121,20 +5123,31 @@ impl Game {
             Effect::LookAt { what } => {
                 // Looking at your own hand teaches the opponent nothing; an
                 // opponent's cards teach the controller their definitions.
+                // Library cards stay private to the looker, who may be the
+                // library's owner or not (CR 401.2); nothing is revealed.
                 let objects = self.select(what, frame);
                 for owner in [PlayerId(0), PlayerId(1)] {
-                    if owner == frame.controller {
-                        continue;
+                    let held = |zone| -> Vec<_> {
+                        objects
+                            .iter()
+                            .copied()
+                            .filter(|&object| {
+                                self.state.zones.zone_of(object) == Some(zone)
+                                    && self.state[object].owner == owner
+                            })
+                            .collect()
+                    };
+                    let (looked, in_hand) = (held(ZoneType::Library), held(ZoneType::Hand));
+                    if !looked.is_empty() {
+                        if owner == frame.controller {
+                            self.remember_library_objects(owner, &looked);
+                        } else {
+                            self.remember_opponent_library_objects(owner, &looked);
+                        }
                     }
-                    let held: Vec<_> = objects
-                        .iter()
-                        .copied()
-                        .filter(|&object| {
-                            self.state.zones.zone_of(object) == Some(ZoneType::Hand)
-                                && self.state[object].owner == owner
-                        })
-                        .collect();
-                    self.remember_hand_minima(owner, &held);
+                    if owner != frame.controller {
+                        self.remember_hand_minima(owner, &in_hand);
+                    }
                 }
                 None
             }
@@ -6335,6 +6348,14 @@ impl Game {
                     DelayedEvent::OnYourNextTurn(condition) => {
                         vec![DelayedTriggerEvent::OnTurn {
                             turn: self.state.turn.own_turn_round(frame.controller.0) + 1,
+                            any_player: false,
+                            condition: condition.clone(),
+                        }]
+                    }
+                    DelayedEvent::OnNextTurn(condition) => {
+                        vec![DelayedTriggerEvent::OnTurn {
+                            turn: self.state.turn.turn_number + 1,
+                            any_player: true,
                             condition: condition.clone(),
                         }]
                     }
@@ -6438,9 +6459,17 @@ impl Game {
                 }
                 None
             }
-            Effect::OnNthResolutionThisTurn { n, effect } => {
+            Effect::OnNthResolutionThisTurn {
+                n,
+                effect,
+                otherwise,
+            } => {
                 if frame.resolutions_this_turn == *n {
                     frame.queue.push_front((**effect).clone());
+                } else {
+                    for effect in otherwise.iter().rev() {
+                        frame.queue.push_front(effect.clone());
+                    }
                 }
                 None
             }

@@ -54,7 +54,8 @@ struct FiredTrigger<'a> {
     remembered: Vec<ObjectBinding>,
     player: Option<PlayerId>,
     amount: i32,
-    once: bool,
+    /// CR 603.2: "triggers only [n time(s)] each turn".
+    limit: Option<u8>,
     follows_departure: bool,
     source: &'a TriggerSourceSnapshot,
     ability: TriggerAbility,
@@ -1210,7 +1211,7 @@ impl Game {
     /// placement and state-based actions stay at priority. Payment rollback
     /// restores captures made during a payment frame.
     pub(crate) fn settle_event_boundary(&mut self) {
-        self.sync_enduring_story();
+        self.sync_player_designations();
         if self.sync_day_night() {
             self.process_game_events();
         }
@@ -1432,7 +1433,7 @@ impl Game {
         while !self.state.pending_events.is_empty() {
             // Triggered abilities see the designation a storied permanent
             // grants as the batch's events finish (CR 702.195a, 603.2d).
-            self.sync_enduring_story();
+            self.sync_player_designations();
             let events = std::mem::take(self.state.pending_events_mut());
             self.check_recipient_damage_triggers(&events);
             if !departure_sources.is_empty() {
@@ -1686,7 +1687,7 @@ impl Game {
                 if source.discarded && !trigger_functions_in_hand(condition) {
                     continue;
                 }
-                let Some((leaf, once, entry_filter)) =
+                let Some((leaf, limit, entry_filter)) =
                     self.match_trigger_wrappers(condition, event, source.object, source.controller)
                 else {
                     continue;
@@ -1711,7 +1712,12 @@ impl Game {
                 }
                 let once_on_use =
                     matches!(program, Program::Effects(effects) if is_once_on_use(effects));
-                if (once || once_on_use) && self.once_each_turn_spent(key) {
+                // The option's own use is spent when it is taken, not here:
+                // only an explicit `OnceEachTurn` wrapper spends on matching.
+                if limit
+                    .or(once_on_use.then_some(1))
+                    .is_some_and(|max| self.once_each_turn_reached(key, max))
+                {
                     continue;
                 }
                 let rule = ability.trigger_rule();
@@ -1731,7 +1737,7 @@ impl Game {
                 // CR 603.2d: coverage is shared, but each occurrence has its own cause.
                 let mut counts = None;
                 let mut trigger_count = |member: &TriggerMember| {
-                    if once {
+                    if limit == Some(1) {
                         return 1;
                     }
                     let counts =
@@ -1751,7 +1757,7 @@ impl Game {
                     owner,
                     training_attackers,
                     &mut |leaf, member, cause| {
-                        if !accepts(leaf) || once && emitted {
+                        if !accepts(leaf) || limit == Some(1) && emitted {
                             return;
                         }
                         if let GameEvent::PermanentTargeted {
@@ -1797,7 +1803,7 @@ impl Game {
                                 remembered,
                                 player: self.event_player(leaf, event, &member),
                                 amount: event_amount(event, &member),
-                                once,
+                                limit,
                                 follows_departure: self.trigger_follows_departure(
                                     leaf,
                                     source.object,
@@ -1952,7 +1958,7 @@ impl Game {
             remembered,
             player,
             amount,
-            once,
+            limit,
             follows_departure,
             source,
             ability,
@@ -1974,9 +1980,9 @@ impl Game {
                     .find(|id| self.permanent_object(*id) == Some(source.object)),
                 _ => None,
             };
-            if once {
+            if let Some(max) = limit {
                 let key = ability.key(source);
-                if self.once_each_turn_spent(key) {
+                if self.once_each_turn_reached(key, max) {
                     continue;
                 }
                 self.spend_once_each_turn(key);
@@ -2218,8 +2224,11 @@ impl Game {
                     };
                     size_matches
                         && attacked.includes(source_controller, defender)
-                        && (*attacked_kind == AttackedKind::Any
-                            || matches!(target, AttackTarget::Player(_)))
+                        && match (*attacked_kind, target) {
+                            (AttackedKind::Any, _) => true,
+                            (AttackedKind::Player, AttackTarget::Player(_)) => true,
+                            _ => false,
+                        }
                         && nth.is_none_or(ordinal_matches)
                         && matches_subject(subject, id)
                 });
@@ -2406,12 +2415,19 @@ impl Game {
                     MoveEnd::Departed,
                 );
             }
-            (TriggerCondition::PutIntoExile { from }, GameEvent::CardsExiled { cards }) => {
-                let matching: Vec<_> = cards
-                    .iter()
-                    .filter(|(_, zone)| from.contains(*zone))
-                    .map(|&(card, _)| card)
-                    .collect();
+            (TriggerCondition::PutIntoExile { from, whose }, GameEvent::CardsExiled { cards }) => {
+                let matching: Vec<_> =
+                    cards
+                        .iter()
+                        .filter(|(_, zone)| from.contains(*zone))
+                        .filter(|(card, _)| {
+                            whose.is_any()
+                                || self.state.objects.provenance(*card).is_some_and(
+                                    |(_, owner, _)| whose.includes(source_controller, owner),
+                                )
+                        })
+                        .map(|&(card, _)| card)
+                        .collect();
                 emit_moves(matching, MoveEnd::Departed);
             }
             (
@@ -3208,8 +3224,8 @@ impl Game {
                         && trigger.is_mana_trigger().is_none()
                         && !matches!(
                             trigger.event,
-                            DelayedTriggerEvent::OnTurn { turn, .. }
-                                if turn != self.state.turn.own_turn_round(trigger.controller.0)
+                            DelayedTriggerEvent::OnTurn { turn, any_player, .. }
+                                if turn != self.state.turn.delayed_turn(trigger.controller, any_player)
                         ) =>
                 {
                     let source_object = trigger.source_object();
@@ -3613,20 +3629,22 @@ impl Game {
                 {
                     return None;
                 }
-                let (_, once, _) = self.match_trigger_wrappers(condition, event, object, caster)?;
+                let (_, limit, _) =
+                    self.match_trigger_wrappers(condition, event, object, caster)?;
                 let key = AbilityKey::printed(object, self.state[object].definition_id, index);
                 let context = ability
                     .trigger_rule()
                     .reads(ContextRead::TriggeringObject)
                     .then_some(Target::StackSpell(object));
-                if self.once_each_turn_spent(key)
-                    || intervening_if.as_ref().is_some_and(|condition| {
-                        !self.check_intervening_if(condition, caster, object, context)
-                    })
-                {
+                if limit.map_or_else(
+                    || self.once_each_turn_spent(key),
+                    |max| self.once_each_turn_reached(key, max),
+                ) || intervening_if.as_ref().is_some_and(|condition| {
+                    !self.check_intervening_if(condition, caster, object, context)
+                }) {
                     return None;
                 }
-                Some((index, once.then_some(key), context))
+                Some((index, limit.map(|_| key), context))
             })
             .collect();
         let source = AbilitySource::new(object, self.state.live(object));
@@ -3841,7 +3859,7 @@ impl Game {
                     if !self.trigger_condition_functions(object, full) {
                         continue;
                     }
-                    let Some((leaf, once, entry_filter)) =
+                    let Some((leaf, limit, entry_filter)) =
                         self.match_trigger_wrappers(condition, event, object, owner)
                     else {
                         continue;
@@ -3858,7 +3876,10 @@ impl Game {
                         event,
                         GameEvent::CardMoved { object_id, .. } if *object_id == object
                     );
-                    if self.once_each_turn_spent(key) {
+                    if limit.map_or_else(
+                        || self.once_each_turn_spent(key),
+                        |max| self.once_each_turn_reached(key, max),
+                    ) {
                         continue;
                     }
                     let mut matched = None;
@@ -3883,7 +3904,7 @@ impl Game {
                             self.check_intervening_if(condition, owner, object, None)
                         })
                     }) {
-                        fired.push((object, ability_index, owner, once.then_some(key), cause));
+                        fired.push((object, ability_index, owner, limit.map(|_| key), cause));
                     }
                 }
             }
@@ -4313,8 +4334,8 @@ impl Game {
         event: &GameEvent,
         object: ObjectId,
         controller: PlayerId,
-    ) -> Option<(&'a TriggerCondition, bool, BatchEntryFilter)> {
-        let mut once = false;
+    ) -> Option<(&'a TriggerCondition, Option<u8>, BatchEntryFilter)> {
+        let mut limit: Option<u8> = None;
         let mut entry_filter = BatchEntryFilter::default();
         let is_enter_batch = matches!(event, GameEvent::Simultaneous { .. });
         loop {
@@ -4370,20 +4391,21 @@ impl Game {
                     condition,
                     self.check_source_condition(holds, controller, object),
                 ),
-                TriggerCondition::OnceEachTurn { condition } => {
-                    once = true;
+                TriggerCondition::OnceEachTurn { condition, max } => {
+                    limit = Some(limit.map_or(*max, |held| held.min(*max)));
                     (condition, true)
                 }
                 TriggerCondition::InGraveyard { .. } => return None,
                 TriggerCondition::AnyOf(_) => {
-                    return Some((condition, once || condition.once_each_turn(), entry_filter));
+                    let any_limit = condition.once_each_turn().then_some(1);
+                    return Some((condition, limit.or(any_limit), entry_filter));
                 }
                 leaf => {
                     debug_assert!(
                         leaf.inner().is_none(),
                         "unhandled trigger wrapper: {leaf:?}"
                     );
-                    return Some((leaf, once, entry_filter));
+                    return Some((leaf, limit, entry_filter));
                 }
             };
             if !enabled {

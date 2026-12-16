@@ -607,6 +607,49 @@
     "text_box": "Fabricate 1 (When this creature enters, put a +1/+1 counter on it or create a 1/1 colorless Servo artifact creature token.)\nWhenever another creature or artifact you control is put into a graveyard from the battlefield, each opponent loses 1 life."
   },
   {
+    "key": "mh3.nadu_winged_wisdom",
+    "scryfall_id": "8281df8a-2fde-454a-813c-d9f86bb35d36",
+    "name": "Nadu, Winged Wisdom",
+    "mana_cost": "{1}{U}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Bird", "Wizard"],
+    "power": 3,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
+        },
+        "modifications": [
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {
+                  "when": "OnceEachTurn",
+                  "condition": {"when": "BecomesTargeted", "subject": "This"},
+                  "max": 2
+                },
+                "program": [
+                  "RevealLibraryTop",
+                  {
+                    "effect": "If",
+                    "condition": {"if": "CardsThisWayMatch", "card_types_any": ["Land"]},
+                    "then": [{"effect": "Move", "what": {"LibraryTop": 1}, "to": "Battlefield"}],
+                    "otherwise": [{"effect": "Move", "what": {"LibraryTop": 1}, "to": "Hand"}]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Flying\nCreatures you control have \"Whenever this creature becomes the target of a spell or ability, reveal the top card of your library. If it's a land card, put it onto the battlefield. Otherwise, put it into your hand. This ability triggers only twice each turn.\""
+  },
+  {
     "key": "mh3.necrodominance",
     "scryfall_id": "ffc0109c-f939-4424-820e-d6e60cacd794",
     "name": "Necrodominance",
@@ -637,6 +680,52 @@
       }
     ],
     "text_box": "Skip your draw step.\nAt the beginning of your end step, you may pay any amount of life. If you do, draw that many cards.\nYour maximum hand size is five.\nIf a card or token would be put into your graveyard from anywhere, exile it instead."
+  },
+  {
+    "key": "mh3.ocelot_pride",
+    "scryfall_id": "859d2ff4-8b8c-410b-8636-7e6a539fd291",
+    "name": "Ocelot Pride",
+    "mana_cost": "{W}",
+    "types": ["Creature"],
+    "subtypes": ["Cat"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["first_strike", "lifelink", "ascend"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "TurnHistory", "who": "You", "count": "LifeGained"},
+            "op": "Gt",
+            "right": 0
+          },
+          "program": [
+            {"effect": "CreateToken", "token": "token.cat_1_1_w", "count": 1},
+            {
+              "effect": "If",
+              "condition": "HasCitysBlessing",
+              "then": [
+                {
+                  "effect": "CreateTokenCopy",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "token": true,
+                      "entered_this_turn": true
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "First strike, lifelink\nAscend (If you control ten or more permanents, you get the city's blessing for the rest of the game.)\nAt the beginning of your end step, if you gained life this turn, create a 1/1 white Cat creature token. Then if you have the city's blessing, for each token you control that entered this turn, create a token that's a copy of it."
   },
   {
     "key": "mh3.phlage_titan_of_fires_fury",

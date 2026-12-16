@@ -1029,6 +1029,8 @@ pub struct PyPlayer {
     #[pyo3(get, set)]
     pub enduring_story: bool,
     #[pyo3(get, set)]
+    pub citys_blessing: bool,
+    #[pyo3(get, set)]
     pub speed: u8,
     /// (dungeon ordinal, room index) of the venture marker (CR 309.7).
     #[pyo3(get, set)]
@@ -1316,6 +1318,7 @@ impl From<PlayerData> for PyPlayer {
             hexproof: value.hexproof,
             no_maximum_hand_size: value.no_maximum_hand_size,
             enduring_story: value.enduring_story,
+            citys_blessing: value.citys_blessing,
             speed: value.speed,
             venture_marker: value.venture_marker,
             completed_dungeons: value.completed_dungeons,
@@ -1374,6 +1377,7 @@ impl From<PyPlayer> for PlayerData {
             hexproof: value.hexproof,
             no_maximum_hand_size: value.no_maximum_hand_size,
             enduring_story: value.enduring_story,
+            citys_blessing: value.citys_blessing,
             speed: value.speed,
             venture_marker: value.venture_marker,
             completed_dungeons: value.completed_dungeons,

@@ -484,5 +484,28 @@
       }
     },
     "text_box": "Prototype {1}{B}{B} — 3/3 (You may cast this spell with different mana cost, color, and size. It keeps its abilities and types.)\nMenace, lifelink\nWard—Pay life equal to this creature's power."
+  },
+  {
+    "key": "bro.third_path_iconoclast",
+    "scryfall_id": "f1a21287-e244-4960-84fb-c4f6e5c346d9",
+    "name": "Third Path Iconoclast",
+    "mana_cost": "{U}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Monk"],
+    "power": 2,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"none_of": [{"card_type": "Creature"}]}
+          },
+          "program": [{"effect": "CreateToken", "token": "token.soldier_1_1_artifact", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Whenever you cast a noncreature spell, create a 1/1 colorless Soldier artifact creature token."
   }
 ]

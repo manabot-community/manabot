@@ -402,7 +402,9 @@ impl WaitingEvent {
         match event.as_delayed_event() {
             None => Self::DiesOrExiled,
             Some(DelayedEventRef::Dies | DelayedEventRef::DiesUnderControl(_)) => Self::Dies,
-            Some(DelayedEventRef::Whenever(condition)) => Self::watching(condition),
+            Some(DelayedEventRef::Whenever(condition) | DelayedEventRef::OnNextTurn(condition)) => {
+                Self::watching(condition)
+            }
             Some(DelayedEventRef::OnYourNextTurn(condition)) => match Self::watching(condition) {
                 Self::YourEndStep => Self::YourNextEndStep,
                 event => event,

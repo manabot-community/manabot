@@ -1418,6 +1418,7 @@ fn exile_until_and_extra_turn_programs_get_the_effect_audit() {
         &[
             Effect::declare_target(clause),
             Effect::TakeExtraTurn {
+                who: PlayerSelector::You,
                 during: vec![reads_target()],
             },
         ],

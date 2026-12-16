@@ -10,8 +10,8 @@ use crate::support::{
         top_spell, zone_of,
     },
     play::{
-        activate, bolt, cast, cast_card, cast_profile, choose_mode, resolve_top, settle,
-        spend_colorless, target_opponent,
+        activate, bolt, cast, cast_card, cast_profile, choose_mode, enter_and_settle, resolve_top,
+        settle, spend_colorless, target_opponent,
     },
 };
 use managym::{
@@ -2308,4 +2308,576 @@ fn springheart_nantuko_stays_untapped_when_its_host_taps_and_leaves() {
     let nantuko = permanent_named(&s, "Springheart Nantuko");
     assert!(s.game().characteristics(nantuko).is_creature());
     assert!(!crate::support::inspect::tapped(&s, nantuko));
+}
+
+/// Nadu, Winged Wisdom (CR 603.2, 603.4, 400.7): each creature's granted
+/// trigger fires at most twice a turn.
+mod nadu_winged_wisdom {
+    use crate::support::{
+        game::{five_color_setup_counts, pin_library_top, Scenario},
+        inspect::permanent_named,
+        play::{cast_card, flicker_permanent, settle},
+    };
+    use managym::state::game_object::{PermanentId, Target};
+
+    fn forests(s: &Scenario) -> usize {
+        s.battlefield_permanents_named(0, "Forest").len()
+    }
+
+    /// Cast a Giant Growth on `target`, leaving the spell and Nadu's
+    /// trigger on the stack.
+    fn target_with_growth(s: &mut Scenario, target: PermanentId) {
+        let card = crate::support::game::force_new_card_in_hand(s, 0, "Giant Growth");
+        cast_card(s, card);
+        assert!(s.choose_target(Target::Permanent(target)));
+    }
+
+    fn board() -> (Scenario, PermanentId, PermanentId) {
+        let mut s = five_color_setup_counts(&[
+            ("Nadu, Winged Wisdom", 4),
+            ("Giant Growth", 8),
+            ("Unsummon", 4),
+            ("Gray Ogre", 4),
+        ]);
+        let nadu = s.force_permanent_on_battlefield(0, "Nadu, Winged Wisdom");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        (s, nadu, ogre)
+    }
+
+    #[test]
+    fn a_creature_triggers_twice_each_turn_and_a_land_enters() {
+        let (mut s, nadu, _) = board();
+        pin_library_top(&mut s, 0, &["Forest", "Forest", "Forest"]);
+        let before = forests(&s);
+        for _ in 0..3 {
+            target_with_growth(&mut s, nadu);
+            settle(&mut s);
+        }
+        assert_eq!(forests(&s), before + 2, "the third targeting is capped");
+    }
+
+    #[test]
+    fn a_nonland_card_goes_to_hand() {
+        let (mut s, nadu, _) = board();
+        pin_library_top(&mut s, 0, &["Gray Ogre"]);
+        target_with_growth(&mut s, nadu);
+        settle(&mut s);
+        assert_eq!(
+            s.zone_size(0, managym::state::zone::ZoneType::Hand),
+            1,
+            "the Ogre, not a land drop"
+        );
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    }
+
+    #[test]
+    fn each_creature_has_its_own_quota() {
+        let (mut s, nadu, ogre) = board();
+        pin_library_top(
+            &mut s,
+            0,
+            &["Forest", "Forest", "Forest", "Forest", "Forest"],
+        );
+        let before = forests(&s);
+        for target in [nadu, nadu, nadu, ogre, ogre, ogre] {
+            target_with_growth(&mut s, target);
+            settle(&mut s);
+        }
+        assert_eq!(forests(&s), before + 4);
+    }
+
+    #[test]
+    fn triggers_already_on_the_stack_still_resolve_past_the_cap() {
+        let (mut s, nadu, _) = board();
+        pin_library_top(&mut s, 0, &["Forest", "Forest", "Forest"]);
+        let before = forests(&s);
+        for _ in 0..3 {
+            target_with_growth(&mut s, nadu);
+        }
+        assert_eq!(
+            s.game().state.stack_objects.len(),
+            5,
+            "3 spells, 2 triggers"
+        );
+        settle(&mut s);
+        assert_eq!(forests(&s), before + 2);
+    }
+
+    /// Ruling 2024-06-07: a Nadu that leaves and returns grants a new
+    /// ability, so each creature's quota starts over.
+    #[test]
+    fn a_returning_nadu_grants_a_fresh_ability() {
+        let (mut s, nadu, ogre) = board();
+        pin_library_top(
+            &mut s,
+            0,
+            &["Forest", "Forest", "Forest", "Forest", "Forest"],
+        );
+        let before = forests(&s);
+        for _ in 0..3 {
+            target_with_growth(&mut s, ogre);
+            settle(&mut s);
+        }
+        assert_eq!(forests(&s), before + 2);
+        flicker_permanent(&mut s, nadu); // Nadu's own quota: 1 trigger
+        settle(&mut s);
+        assert_eq!(forests(&s), before + 3);
+        let ogre = permanent_named(&s, "Gray Ogre");
+        for _ in 0..3 {
+            target_with_growth(&mut s, ogre);
+            settle(&mut s);
+        }
+        assert_eq!(
+            forests(&s),
+            before + 5,
+            "the new Nadu's ability triggers twice more"
+        );
+    }
+
+    /// Ruling 2024-06-07: with multiple Nadus each permanent has that many
+    /// independent instances of the ability; Sakashima's copy escapes the legend rule.
+    #[test]
+    fn two_nadus_grant_independent_quotas() {
+        use crate::support::{game::move_to_hand, play::spend_colorless};
+        use managym::agent::action::ActionSpaceKind;
+        let mut s = five_color_setup_counts(&[
+            ("Nadu, Winged Wisdom", 4),
+            ("Giant Growth", 8),
+            ("Gray Ogre", 4),
+            ("Sakashima of a Thousand Faces", 4),
+        ]);
+        let nadu = s.force_permanent_on_battlefield(0, "Nadu, Winged Wisdom");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let sakashima = move_to_hand(&mut s, "Sakashima of a Thousand Faces");
+        cast_card(&mut s, sakashima);
+        spend_colorless(&mut s);
+        s.pass_priority();
+        s.pass_priority();
+        assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(nadu)));
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Nadu, Winged Wisdom")
+                .len(),
+            2
+        );
+        pin_library_top(&mut s, 0, &["Forest"; 12]);
+        let before = forests(&s);
+        for _ in 0..3 {
+            target_with_growth(&mut s, ogre);
+            settle(&mut s);
+        }
+        assert_eq!(
+            forests(&s),
+            before + 4,
+            "two instances, two triggers each; the third targeting is capped"
+        );
+    }
+
+    /// Ruling 2024-06-07: a creature that gains the ability after becoming
+    /// the target does not trigger it.
+    #[test]
+    fn nadu_entering_after_the_target_was_chosen_does_not_trigger() {
+        let mut s = five_color_setup_counts(&[
+            ("Nadu, Winged Wisdom", 4),
+            ("Giant Growth", 8),
+            ("Gray Ogre", 4),
+        ]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        pin_library_top(&mut s, 0, &["Forest"]);
+        let before = forests(&s);
+        target_with_growth(&mut s, ogre);
+        crate::support::game::put_onto_battlefield(&mut s, 0, "Nadu, Winged Wisdom");
+        settle(&mut s);
+        assert_eq!(forests(&s), before);
+    }
+
+    /// Ruling 2024-06-07: triggers already on the stack resolve as normal
+    /// after Nadu leaves.
+    #[test]
+    fn triggers_resolve_after_nadu_leaves() {
+        let (mut s, nadu, ogre) = board();
+        pin_library_top(&mut s, 0, &["Forest"]);
+        let before = forests(&s);
+        target_with_growth(&mut s, ogre);
+        let object = crate::support::inspect::card_of(&s, nadu);
+        crate::support::game::move_card(&mut s, object, managym::state::zone::ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(forests(&s), before + 1);
+    }
+
+    /// CR 400.7: a flickered creature is a new object with a new quota.
+    #[test]
+    fn a_creature_that_changed_zones_has_a_fresh_quota() {
+        let (mut s, _, ogre) = board();
+        pin_library_top(&mut s, 0, &["Forest", "Forest", "Forest", "Forest"]);
+        let before = forests(&s);
+        target_with_growth(&mut s, ogre);
+        settle(&mut s);
+        target_with_growth(&mut s, ogre);
+        settle(&mut s);
+        flicker_permanent(&mut s, ogre); // capped: no trigger
+        settle(&mut s);
+        assert_eq!(forests(&s), before + 2);
+        let ogre = permanent_named(&s, "Gray Ogre");
+        target_with_growth(&mut s, ogre);
+        settle(&mut s);
+        assert_eq!(forests(&s), before + 3);
+    }
+}
+
+const FILLER_LANDS: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
+
+/// `count` lands for player 0 that entered in an earlier turn as far as the
+/// "token that entered this turn" check is concerned: lands are never tokens.
+fn ocelot_lands(s: &mut Scenario, count: usize) {
+    for index in 0..count {
+        s.force_permanent_on_battlefield(0, FILLER_LANDS[index % FILLER_LANDS.len()]);
+    }
+}
+
+fn citys_blessing(s: &Scenario, player: usize) -> bool {
+    s.game().state.players[player].citys_blessing
+}
+
+fn gained_life_this_turn(s: &mut Scenario) {
+    s.game_mut().state.turn.history[0].life_gained = 3;
+}
+
+fn cat_tokens(s: &Scenario) -> usize {
+    s.battlefield_permanents_named(0, "Cat Token").len()
+}
+
+/// CR 702.131a, 702.131b: the tenth permanent its controller controls (the
+/// ascend permanent included) grants the blessing at once, and it lasts.
+#[test]
+fn ocelot_pride_gives_the_citys_blessing_as_the_tenth_permanent_and_it_lasts() {
+    let mut s = five_color_setup(&["Ocelot Pride"]);
+    ocelot_lands(&mut s, 8);
+    enter_and_settle(&mut s, "Ocelot Pride");
+    assert!(!citys_blessing(&s, 0), "nine permanents are not enough");
+    s.game_mut()
+        .create_token("token.cat_1_1_w", PlayerId(0))
+        .unwrap();
+    settle(&mut s);
+    assert!(citys_blessing(&s, 0), "the tenth permanent grants it");
+    assert!(!citys_blessing(&s, 1));
+    assert!(
+        s.game().state.stack_objects.is_empty(),
+        "ascend is a static ability and never uses the stack"
+    );
+    for viewer in [0, 1] {
+        let view = Observation::for_player(s.game(), PlayerId(viewer));
+        assert!(view.agent.citys_blessing == (viewer == 0));
+        assert!(view.opponent.citys_blessing == (viewer == 1));
+    }
+
+    // Losing permanents, even Ocelot Pride itself, does not lose it.
+    let pride = permanent_named(&s, "Ocelot Pride");
+    let object = s.game().permanent_object(pride).unwrap();
+    move_card(&mut s, object, ZoneType::Graveyard);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Ocelot Pride").is_empty());
+    assert!(citys_blessing(&s, 0));
+}
+
+/// The second Treasure is both the third story permanent and the tenth
+/// permanent. Each designation still requires its own live ability.
+#[test]
+fn ascend_and_storied_check_the_same_entry_after_restore() {
+    use crate::support::game::until_end_of_turn;
+
+    for (story, blessing) in [(true, true), (false, true), (true, false), (false, false)] {
+        let mut s = five_color_setup(&["Ocelot Pride", "Thorin Oakenshield"]);
+        ocelot_lands(&mut s, 6);
+        let cat = s.force_permanent_on_battlefield(0, "Ocelot Pride");
+        let thorin = s.force_permanent_on_battlefield(0, "Thorin Oakenshield");
+        for (id, active) in [(cat, blessing), (thorin, story)] {
+            if !active {
+                until_end_of_turn(&mut s, id, Modification::LoseAllAbilities);
+            }
+        }
+        s.game_mut()
+            .create_token("token.treasure", PlayerId(0))
+            .unwrap();
+        settle(&mut s);
+        assert!(!s.game().state.players[0].enduring_story);
+        assert!(!citys_blessing(&s, 0));
+        s.assert_exact_restore(|s| {
+            s.game_mut()
+                .create_token("token.treasure", PlayerId(0))
+                .unwrap();
+            settle(s);
+            assert_eq!(s.game().state.players[0].enduring_story, story);
+            assert_eq!(citys_blessing(s, 0), blessing);
+        });
+    }
+}
+
+/// Ten permanents without an ascend permanent never grant the blessing, and
+/// entering with fewer than ten does not either; the check is the ascend
+/// permanent's own static ability.
+#[test]
+fn ascend_needs_an_ascend_permanent_and_ten_permanents() {
+    let mut s = five_color_setup(&["Ocelot Pride"]);
+    ocelot_lands(&mut s, 12);
+    settle(&mut s);
+    assert!(!citys_blessing(&s, 0), "ten permanents alone grant nothing");
+    enter_and_settle(&mut s, "Ocelot Pride");
+    assert!(
+        citys_blessing(&s, 0),
+        "an ascend permanent notices ten at once"
+    );
+
+    let mut s = five_color_setup(&["Ocelot Pride"]);
+    ocelot_lands(&mut s, 7);
+    enter_and_settle(&mut s, "Ocelot Pride");
+    assert!(!citys_blessing(&s, 0));
+}
+
+/// Spells on the stack are not permanents, so they do not count toward ten.
+#[test]
+fn spells_on_the_stack_do_not_count_toward_the_citys_blessing() {
+    let mut s = five_color_setup(&["Ocelot Pride", "Lightning Bolt"]);
+    ocelot_lands(&mut s, 8);
+    enter_and_settle(&mut s, "Ocelot Pride");
+    let card = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, card);
+    target_opponent(&mut s);
+    top_spell(&s);
+    assert!(!citys_blessing(&s, 0), "nine permanents and a spell");
+}
+
+/// "Gained life this turn" is the intervening condition: without it the end
+/// step does nothing, even with the blessing.
+#[test]
+fn ocelot_pride_needs_life_gained_this_turn() {
+    let mut s = five_color_setup(&["Ocelot Pride"]);
+    ocelot_lands(&mut s, 9);
+    enter_and_settle(&mut s, "Ocelot Pride");
+    assert!(citys_blessing(&s, 0));
+    s.advance_to_active_step(0, StepKind::End);
+    assert!(s.game().state.stack_objects.is_empty());
+    settle(&mut s);
+    assert_eq!(cat_tokens(&s), 0);
+}
+
+/// Ruling: the Cat token can be the tenth permanent, and the blessing it
+/// grants mid-resolution applies to the copy step of the same resolution.
+#[test]
+fn ocelot_pride_cat_as_the_tenth_permanent_is_copied_in_the_same_resolution() {
+    let mut s = five_color_setup(&["Ocelot Pride"]);
+    ocelot_lands(&mut s, 7);
+    enter_and_settle(&mut s, "Ocelot Pride");
+    // Eight permanents: the Cat is the ninth, so no blessing, no copy.
+    gained_life_this_turn(&mut s);
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_top(&mut s);
+    assert_eq!(cat_tokens(&s), 1);
+    assert!(!citys_blessing(&s, 0));
+
+    let mut s = five_color_setup(&["Ocelot Pride"]);
+    ocelot_lands(&mut s, 8);
+    enter_and_settle(&mut s, "Ocelot Pride");
+    assert!(!citys_blessing(&s, 0));
+    gained_life_this_turn(&mut s);
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_top(&mut s);
+    assert!(citys_blessing(&s, 0), "the Cat was the tenth permanent");
+    assert_eq!(cat_tokens(&s), 2, "the Cat and its copy");
+}
+
+/// Every token that entered this turn is copied once, simultaneously: the new
+/// Cat, an earlier Treasure, and nothing the copies themselves make.
+#[test]
+fn ocelot_pride_copies_each_token_that_entered_this_turn_once() {
+    let mut s = five_color_setup(&["Ocelot Pride"]);
+    ocelot_lands(&mut s, 9);
+    enter_and_settle(&mut s, "Ocelot Pride");
+    s.game_mut()
+        .create_token("token.treasure", PlayerId(0))
+        .unwrap();
+    s.game_mut()
+        .create_token("token.treasure", PlayerId(1))
+        .unwrap();
+    settle(&mut s);
+    gained_life_this_turn(&mut s);
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_top(&mut s);
+    assert_eq!(cat_tokens(&s), 2);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 2);
+    assert_eq!(
+        s.battlefield_permanents_named(1, "Treasure Token").len(),
+        1,
+        "only tokens you control"
+    );
+}
+
+/// Cranial Insertion 4324 Q9 (CR 603.2d, 707.2): Delney doubles Ocelot Pride's
+/// end-step trigger; the second instance also copies the first instance's Cat
+/// and its copy, so the end step makes six Cats in all.
+#[test]
+fn ocelot_pride_under_delney_makes_six_cats_with_the_citys_blessing() {
+    let mut s = five_color_setup(&["Ocelot Pride", "Delney, Streetwise Lookout"]);
+    ocelot_lands(&mut s, 7);
+    s.force_permanent_on_battlefield(0, "Delney, Streetwise Lookout");
+    enter_and_settle(&mut s, "Ocelot Pride");
+    s.game_mut().state.players[0].citys_blessing = true;
+    gained_life_this_turn(&mut s);
+    s.advance_to_active_step(0, StepKind::End);
+    if s.action_space().kind == ActionSpaceKind::OrderTriggers {
+        s.step_action(0);
+    }
+    assert_eq!(s.game().state.stack_objects.len(), 2, "one per instance");
+    resolve_top(&mut s);
+    assert_eq!(cat_tokens(&s), 2, "the Cat and its copy");
+    resolve_top(&mut s);
+    assert_eq!(cat_tokens(&s), 6, "a new Cat, then copies of all three");
+}
+
+/// Tokens that entered in an earlier turn are not copied.
+#[test]
+fn ocelot_pride_ignores_tokens_from_earlier_turns() {
+    let mut s = five_color_setup(&["Ocelot Pride"]);
+    ocelot_lands(&mut s, 9);
+    enter_and_settle(&mut s, "Ocelot Pride");
+    s.game_mut()
+        .create_token("token.treasure", PlayerId(0))
+        .unwrap();
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    gained_life_this_turn(&mut s);
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_top(&mut s);
+    assert_eq!(cat_tokens(&s), 2);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}
+
+/// Ocelot Pride need not have been out when the life was gained: lifegain
+/// earlier in the turn still triggers it at the end step.
+#[test]
+fn ocelot_pride_counts_life_gained_before_it_entered() {
+    let mut s = five_color_setup(&["Ocelot Pride"]);
+    gained_life_this_turn(&mut s);
+    enter_and_settle(&mut s, "Ocelot Pride");
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_top(&mut s);
+    assert_eq!(cat_tokens(&s), 1);
+}
+
+/// The tenth permanent grants the blessing before it can leave to the
+/// state-based action that kills a 0/0 token.
+#[test]
+fn citys_blessing_arrives_before_the_tenth_permanent_dies_to_state_based_actions() {
+    let mut s = five_color_setup(&["Ocelot Pride"]);
+    ocelot_lands(&mut s, 8);
+    enter_and_settle(&mut s, "Ocelot Pride");
+    assert!(!citys_blessing(&s, 0));
+    s.game_mut()
+        .create_token("token.fractal", PlayerId(0))
+        .unwrap();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    assert!(
+        s.battlefield_permanents_named(0, "Fractal Token")
+            .is_empty(),
+        "the 0/0 token died"
+    );
+    assert!(citys_blessing(&s, 0));
+}
+
+/// A token copy copies the original's copiable values only: not its counters
+/// or tapped state.
+#[test]
+fn ocelot_pride_copies_do_not_copy_counters_or_tapped_state() {
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Ocelot Pride"]);
+    ocelot_lands(&mut s, 9);
+    enter_and_settle(&mut s, "Ocelot Pride");
+    let cat = s
+        .game_mut()
+        .create_token("token.cat_1_1_w", PlayerId(0))
+        .unwrap();
+    {
+        let row = s.game_mut().state.permanents[cat].as_mut().unwrap();
+        row.tapped = true;
+        row.counters.change(CounterKind::PlusOnePlusOne, 2);
+    }
+    settle(&mut s);
+    gained_life_this_turn(&mut s);
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_top(&mut s);
+    let cats = s.battlefield_permanents_named(0, "Cat Token");
+    assert_eq!(cats.len(), 4, "two Cats and a copy of each");
+    let pt = |id| s.game().characteristics(id).pt();
+    assert_eq!(cats.iter().filter(|&&id| pt(id) == (3, 3)).count(), 1);
+    assert_eq!(cats.iter().filter(|&&id| pt(id) == (1, 1)).count(), 3);
+    assert_eq!(
+        cats.iter()
+            .filter(|&&id| s.game().state.permanents[id].as_ref().unwrap().tapped)
+            .count(),
+        1
+    );
+}
+
+/// A copy of a token that is itself a copy uses the original token's
+/// copiable values: here Darkstar Augur's name and abilities with the 1/1
+/// exception its offspring token was made with (CR 707.9b).
+#[test]
+fn ocelot_pride_copy_of_a_token_copy_keeps_the_copied_values() {
+    use crate::support::{game::five_color_unfunded_setup, play::choose};
+    use managym::state::player::ManaPayment;
+    let mut s = five_color_unfunded_setup(&["Ocelot Pride", "Darkstar Augur"]);
+    ocelot_lands(&mut s, 9);
+    enter_and_settle(&mut s, "Ocelot Pride");
+    let augur = force_new_card_in_hand(&mut s, 0, "Darkstar Augur");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "2BB");
+    cast_card(&mut s, augur);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Darkstar Augur").len(), 2);
+    gained_life_this_turn(&mut s);
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_top(&mut s);
+    let augurs = s.battlefield_permanents_named(0, "Darkstar Augur");
+    assert_eq!(
+        augurs.len(),
+        3,
+        "the token's copy is another Darkstar Augur"
+    );
+    let small = augurs
+        .iter()
+        .filter(|&&id| s.game().characteristics(id).pt() == (1, 1))
+        .count();
+    assert_eq!(small, 2, "the token and its copy are 1/1");
+}
+
+/// Abilities of the created tokens trigger as the copies enter.
+#[test]
+fn ocelot_pride_token_copies_trigger_their_enters_abilities() {
+    use crate::support::play::pass_until;
+    let mut s = five_color_setup(&["Ocelot Pride"]);
+    ocelot_lands(&mut s, 9);
+    enter_and_settle(&mut s, "Ocelot Pride");
+    s.game_mut()
+        .create_token("token.reliquary_dragon", PlayerId(0))
+        .unwrap();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    target_opponent(&mut s);
+    settle(&mut s);
+    s.assert_life(1, 17);
+    gained_life_this_turn(&mut s);
+    s.advance_to_active_step(0, StepKind::End);
+    s.pass_priority();
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    target_opponent(&mut s);
+    settle(&mut s);
+    s.assert_life(1, 14);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Reliquary Dragon").len(),
+        2
+    );
 }

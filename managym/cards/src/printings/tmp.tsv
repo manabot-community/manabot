@@ -7,3 +7,4 @@ tmp.unstable_shapeshifter	6a71deb3-6659-47ea-8687-136cf75fa381	-	tmp
 tmp.ancient_tomb	23467047-6dba-4498-b783-1ebc4f74b8c2	eos exp ltc plst puma uma v12 vma wc99 zne	tmp uma vma
 tmp.reflecting_pool	67f43ac6-2a58-4b53-b5d7-0330e2a252e2	clb cns eos frc j19 ltc mb2 pclb plst prm shm sld wc98	clb cns shm tmp
 tmp.reanimate	a044474a-cd72-4e9d-bd8d-a08f2de9cdc0	arc brb cc2 dsc f04 fic jmp ltc mar mkc omb otp pd3 plst prm puma tpr uma vma	jmp tmp tpr uma vma
+tmp.time_warp	dbd6a94b-62ff-4a10-9d52-bdd90b26e425	e02 g04 m10 msc prm s99 sta tpr	m10 stx tmp tpr

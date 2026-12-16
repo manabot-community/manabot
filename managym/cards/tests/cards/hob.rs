@@ -11402,6 +11402,7 @@ fn check_wizards_staff_dies_damage(simultaneous: bool) {
                     spells: false,
                     abilities_only: false,
                 }),
+                max: 1,
             },
             intervening_if: None,
             program: vec![Effect::put_counters(

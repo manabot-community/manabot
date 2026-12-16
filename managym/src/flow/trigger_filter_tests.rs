@@ -150,6 +150,7 @@ fn coarse_filter_admits_trigger_occurrences() {
             DelayedTriggerEvent::Whenever(Box::new(condition.clone())),
             DelayedTriggerEvent::OnTurn {
                 turn,
+                any_player: false,
                 condition: Box::new(condition.clone()),
             },
         ] {
@@ -392,6 +393,7 @@ fn coarse_filter_admits_trigger_occurrences() {
     check(
         C::PutIntoExile {
             from: ZoneSet::single(ZoneType::Hand),
+            whose: Actor::AnyPlayer,
         },
         E::CardsExiled {
             cards: vec![(bolt, ZoneType::Hand)],
@@ -733,6 +735,7 @@ fn coarse_filter_admits_trigger_occurrences() {
         player_condition: None,
     };
     let either = C::OnceEachTurn {
+        max: 1,
         condition: Box::new(C::While {
             holds: Condition::YourTurn,
             condition: Box::new(C::AnyOf(vec![beginning, draws])),

@@ -349,6 +349,7 @@ export interface PlayerState {
   hexproof?: boolean;
   no_maximum_hand_size?: boolean;
   enduring_story?: boolean;
+  citys_blessing?: boolean;
   /** Speed (CR 702.179); absent means no speed. */
   speed?: number;
   /** Venture marker as [dungeon ordinal, room index] (CR 309.7); absent means none. */

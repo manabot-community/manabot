@@ -241,3 +241,20 @@ describe('the command zone', () => {
     expect(render(Plate, { props: props({ ...base, zone_counts: {} }, 'opponent') }).body).not.toContain('Command');
   });
 });
+
+it('shows the city’s blessing only for the player who has it', () => {
+  const player: PlayerState = {
+    id: 0, player_index: 0, is_active: true, is_agent: true, life: 20,
+    hand: [], library_count: 30, zone_counts: {}, graveyard: [], exile: [], stack: [], battlefield: [],
+    citys_blessing: true,
+  };
+  const props = {
+    player, name: 'You', caption: null, offers: [], live: true, side: 'you' as const,
+    onactivate: () => {}, onzone: () => {},
+  };
+  const { body } = render(Plate, { props });
+  expect(body).toContain('aria-label="You, 20 life, city’s blessing"');
+  expect(body).toContain('data-testid="player-citys-blessing">City’s blessing</span>');
+  expect(render(Plate, { props: { ...props, player: { ...player, citys_blessing: false } } }).body)
+    .not.toContain('player-citys-blessing');
+});

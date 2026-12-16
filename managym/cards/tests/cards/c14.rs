@@ -718,3 +718,40 @@ fn containment_priest_exiling_an_uncast_phylactery_lich_places_no_counter() {
     assert_eq!(zone_of(&s, now(&s, lich)), Some(ZoneType::Exile));
     assert_eq!(counters_of(&s, ring, CounterKind::Phylactery), 0);
 }
+
+/// Titania, Protector of Argoth: land recursion and Elementals.
+mod titania_protector_of_argoth {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{card_of, offered_targets},
+        play::{enter_and_settle, enter_until_target, move_and_settle, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    #[test]
+    fn returns_the_targeted_land_card_and_makes_an_elemental() {
+        let mut s = five_color_setup(&["Titania, Protector of Argoth", "Forest"]);
+        let forest = plant_in_graveyard(&mut s, 0, "Forest");
+        enter_until_target(&mut s, "Titania, Protector of Argoth");
+        let target = offered_targets(&s)
+            .into_iter()
+            .find(|t| matches!(t, Target::GraveyardCard(o) if *o == forest))
+            .expect("the graveyard Forest is offered");
+        assert!(s.choose_target(target));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), 1);
+    }
+
+    #[test]
+    fn a_land_dying_creates_a_five_three_elemental() {
+        let mut s = five_color_setup(&["Titania, Protector of Argoth"]);
+        enter_and_settle(&mut s, "Titania, Protector of Argoth");
+        let forest = s.force_permanent_on_battlefield(0, "Forest");
+        let card = card_of(&s, forest);
+        move_and_settle(&mut s, card, ZoneType::Graveyard);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Elemental Token").len(),
+            1
+        );
+    }
+}

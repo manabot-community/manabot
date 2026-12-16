@@ -931,6 +931,7 @@ class Player:
     hexproof: bool
     no_maximum_hand_size: bool
     enduring_story: bool
+    citys_blessing: bool
     speed: int
     venture_marker: Optional[tuple[int, int]]
     completed_dungeons: int

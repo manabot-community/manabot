@@ -1,0 +1,46 @@
+[
+  {
+    "key": "onc.staff_of_the_storyteller",
+    "scryfall_id": "ab1d1461-1625-4163-aacd-a939f4871fad",
+    "name": "Staff of the Storyteller",
+    "mana_cost": "{1}{W}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.flying_spirit", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "WasCreated",
+            "condition": {
+              "when": "EntersTheBattlefield",
+              "subject": {
+                "Matching": {
+                  "whose": {"controlled_by": "You"},
+                  "predicate": {"token": true, "card_type": "Creature"}
+                }
+              },
+              "per": "Batch"
+            }
+          },
+          "program": [{"effect": "PutCounters", "on": "This", "kind": "story", "amount": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "RemoveCounters", "from": "This", "kind": "story", "count": 1}
+        ],
+        "mana_cost": "{W}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "When this artifact enters, create a 1/1 white Spirit creature token with flying.\nWhenever you create one or more creature tokens, put a story counter on this artifact.\n{W}, {T}, Remove a story counter from this artifact: Draw a card."
+  }
+]

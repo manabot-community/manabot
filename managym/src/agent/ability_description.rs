@@ -434,6 +434,9 @@ fn delayed_event_description(
             format!("When {subject} dies{control}")
         }
         DelayedEventRef::Whenever(condition) => condition_description(condition, ""),
+        DelayedEventRef::OnNextTurn(condition) => {
+            format!("{} on the next turn", condition_description(condition, ""))
+        }
         DelayedEventRef::OnYourNextTurn(condition) => {
             format!("{} on your next turn", condition_description(condition, ""))
         }
@@ -453,8 +456,13 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
         TriggerCondition::WasCreated { condition } => {
             format!("{} (if it was created)", condition_description(condition, attached))
         }
-        TriggerCondition::OnceEachTurn { condition } => {
-            format!("{} (once each turn)", condition_description(condition, attached))
+        TriggerCondition::OnceEachTurn { condition, max } => {
+            let times = match max {
+                1 => "once".to_string(),
+                2 => "twice".to_string(),
+                n => format!("{n} times"),
+            };
+            format!("{} ({times} each turn)", condition_description(condition, attached))
         }
         TriggerCondition::While { holds, condition } => format!(
             "{} (while {})",
@@ -941,14 +949,19 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
             "Whenever one or more cards are put into a library from anywhere other than a library"
                 .to_string()
         }
-        TriggerCondition::PutIntoExile { from } => {
+        TriggerCondition::PutIntoExile { from, whose } => {
             let zones: Vec<_> = from.iter().map(|zone| match zone {
                 ZoneType::Graveyard => "graveyards".to_string(),
                 ZoneType::Battlefield => "the battlefield".to_string(),
                 zone => zone_phrase(zone).to_string(),
             }).collect();
+            let owned = match whose {
+                Actor::AnyPlayer => "",
+                Actor::You => " you own",
+                Actor::Opponent => " an opponent owns",
+            };
             format!(
-                "Whenever one or more cards are put into exile from {}",
+                "Whenever one or more cards{owned} are put into exile from {}",
                 zones.join(" and/or ")
             )
         }
@@ -1429,6 +1442,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         }
         Condition::CompletedDungeon => "you've completed a dungeon".into(),
         Condition::HasEnduringStory => "you have an enduring story".into(),
+        Condition::HasCitysBlessing => "you have the city's blessing".into(),
         Condition::HasMaxSpeed => "your speed is 4".into(),
         Condition::DayNight(DayNight::Day) => "it's day".into(),
         Condition::DayNight(DayNight::Night) => "it's night".into(),
@@ -3068,8 +3082,16 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                 ArithmeticOp::Max => format!("{l}, to a minimum of {r}"),
             }
         }
-        EffectValue::Player { who, quantity } => {
-            player_value_description(triggering, who, *quantity)
+        EffectValue::Player {
+            who,
+            quantity,
+            aggregate,
+        } => {
+            let text = player_value_description(triggering, who, *quantity);
+            match aggregate {
+                Aggregate::Max => format!("the greatest of {text}"),
+                _ => text,
+            }
         }
         EffectValue::X => match triggering.x {
             Some((label, x)) => format!("{label} ({x})"),
@@ -4202,6 +4224,7 @@ fn counts_collection(limit: &EffectValue, from: &ObjectSelector) -> bool {
             EffectValue::Player {
                 who: PlayerSelector::You,
                 quantity: PlayerQuantity::CardsInHand,
+                ..
             },
         ) => true,
         (ObjectSelector::LibraryTop(n), _) => n.as_ref() == limit,
@@ -4556,8 +4579,18 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             crate::state::ability::PlayerControlDuration::NextCombat => "combat phase",
             crate::state::ability::PlayerControlDuration::NextTurn => "turn",
         }),
-        TakeExtraTurn { during } if during.is_empty() => "Take an extra turn after this one".into(),
-        TakeExtraTurn { during } => format!("Take an extra turn after this one. As that turn begins: {}", effects_description_in(triggering, during)),
+        TakeExtraTurn { who, during } => {
+            let turn = if who.is_you() {
+                "Take an extra turn after this one".to_string()
+            } else {
+                format!("{} takes an extra turn after this one", player_description(triggering, who))
+            };
+            if during.is_empty() {
+                turn
+            } else {
+                format!("{turn}. As that turn begins: {}", effects_description_in(triggering, during))
+            }
+        }
         WinGame => "You win the game".into(),
         LoseGame => "You lose the game".into(),
         EndTheTurn => "End the turn".into(),
@@ -4813,7 +4846,15 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             format!("Shuffle your library except {what}, then {place}")
         }
         Repeat { count, effect } => format!("Repeat {} times: {}", value_description(triggering.targeting_only(), count), effects_description_in(triggering, std::slice::from_ref(effect))),
-        OnNthResolutionThisTurn { n, effect } => format!("If this is resolution {n} of this ability this turn: {}",effects_description_in(triggering, std::slice::from_ref(effect))),
+        OnNthResolutionThisTurn { n, effect, otherwise } => {
+            let then = effects_description_in(triggering, std::slice::from_ref(effect));
+            let head = format!("If this is resolution {n} of this ability this turn: {then}");
+            if otherwise.is_empty() {
+                head
+            } else {
+                format!("{head}. Otherwise: {}", effects_description_in(triggering, otherwise))
+            }
+        }
         Scry { count } => format!("Scry {}", value_description(triggering.targeting_only(), count)),
         ManifestDread => "Manifest dread".into(),
         SeparatePiles { look, public: true } => format!("Reveal the top {look} cards of your library. An opponent separates them into two piles. Put one pile into your hand and the other into your graveyard."),
@@ -5684,6 +5725,10 @@ fn modification_sentence(
         Modification::SpendAnyColorToCast(spells) => format!(
             "{subject} may spend mana as though it were mana of any color to cast {}{until}",
             predicate_description(spells, "spells")
+        ),
+        Modification::SpendAnyColorToActivate(sources) => format!(
+            "{subject} may spend mana as though it were mana of any color to activate abilities of {}{until}",
+            predicate_description(sources, "permanents")
         ),
         Modification::SpendAnyManaToCast(spells) => format!(
             "{subject} may spend mana as though it were mana of any type to cast {}{until}",

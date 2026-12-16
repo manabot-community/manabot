@@ -10440,6 +10440,7 @@ fn preparation_resolution_upkeep_checks_each_sources_live_link_twice() {
         effects.push(Effect::OnNthResolutionThisTurn {
             n: 1,
             effect: Box::new(Effect::gain_life(1)),
+            otherwise: Vec::new(),
         });
         game.emit(GameEvent::StepStarted {
             step: StepKind::Upkeep,

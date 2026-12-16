@@ -210,6 +210,7 @@ fn player_fields(player: &Player) -> Vec<(&'static str, Seen)> {
         starting_life: _,
         drew_when_empty: _,
         enduring_story: _,
+        citys_blessing: _,
         speed: _,
         counters: _,
         mana_pool: _,
@@ -237,6 +238,7 @@ fn player_fields(player: &Player) -> Vec<(&'static str, Seen)> {
             Seen::Transient("the player loses at the next state-based check"),
         ),
         ("enduring_story", Seen::Via("PlayerData.enduring_story")),
+        ("citys_blessing", Seen::Via("PlayerData.citys_blessing")),
         ("speed", Seen::Via("PlayerData.speed")),
         ("counters", Seen::Via("counters")),
         ("mana_pool", Seen::Via("PlayerData.mana")),
@@ -390,6 +392,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (true, Modification::PayLifeForMana(Color::Black)),
         (true, Modification::SpendAnyManaToCast(Box::default())),
         (true, Modification::SpendAnyColorToCast(Box::default())),
+        (true, Modification::SpendAnyColorToActivate(Box::default())),
         (true, Modification::CantLoseAndOpponentsCantWin),
         (true, Modification::DamageLifeFloor),
         (true, Modification::CantActivatePowerUp),
@@ -1341,6 +1344,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::OnNthResolutionThisTurn {
             n: 2,
             effect: Box::new(Effect::draw_cards(EffectValue::Fixed(1))),
+            otherwise: vec![],
         },
         Effect::scry(1),
         Effect::ManifestDread,
@@ -1582,6 +1586,7 @@ fn effect_witnesses() -> Vec<Effect> {
             floor: 1,
         },
         Effect::TakeExtraTurn {
+            who: PlayerSelector::You,
             during: vec![Effect::LoseGame],
         },
         Effect::WinGame,
@@ -1899,6 +1904,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         },
         TriggerCondition::PutIntoExile {
             from: managym::state::zone::ZoneSet::of(&[ZoneType::Graveyard, ZoneType::Battlefield]),
+            whose: Actor::AnyPlayer,
         },
         TriggerCondition::PutIntoLibrary,
         TriggerCondition::DealsCombatDamage {
@@ -1971,6 +1977,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         },
         TriggerCondition::Trains { subject: this() },
         TriggerCondition::OnceEachTurn {
+            max: 1,
             condition: enters(),
         },
         TriggerCondition::EntersTheBattlefield {
@@ -2083,6 +2090,7 @@ fn condition_token(condition: &Condition) -> &'static str {
     match condition {
         Condition::YourTurn => "Condition::YourTurn",
         Condition::HasEnduringStory => "Condition::HasEnduringStory",
+        Condition::HasCitysBlessing => "Condition::HasCitysBlessing",
         Condition::HasMaxSpeed => "Condition::HasMaxSpeed",
         Condition::CompletedDungeon => "Condition::CompletedDungeon",
         Condition::DayNight(_) => "Condition::DayNight",
@@ -2157,6 +2165,7 @@ fn condition_witnesses() -> Vec<Condition> {
     vec![
         Condition::YourTurn,
         Condition::HasEnduringStory,
+        Condition::HasCitysBlessing,
         Condition::HasMaxSpeed,
         Condition::CompletedDungeon,
         Condition::DayNight(DayNight::Day),
@@ -2561,6 +2570,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "spm",
             "amazing_spider_man_grants_web_slinging_to_colored_legendary_spells",
         ),
+        StaticAbility::MayExertAsAttacks { .. } => witnessed(
+            "StaticAbility::MayExertAsAttacks",
+            Seen::Actions("the attack declaration offers an exerting attack for each defender"),
+            "Glorybringer",
+            "akh",
+            "exerting_deals_four_damage_and_skips_one_untap",
+        ),
         StaticAbility::MayNotUntap => witnessed(
             "StaticAbility::MayNotUntap",
             Seen::Via("the untap step's choice and the permanent's tapped field"),
@@ -2852,10 +2868,12 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::HasActivatedAbilitiesOf {
             source: InheritedAbilitySource::ExiledWithSource,
             predicate: creature(),
+            scope: StaticScope::This,
         },
         StaticAbility::HasActivatedAbilitiesOf {
             source: InheritedAbilitySource::Graveyard(Actor::You),
             predicate: CardPredicate::subtype("Elf"),
+            scope: StaticScope::This,
         },
         StaticAbility::BlockRestriction(BlockRestriction::CantBlock(creature())),
         StaticAbility::BlockRestriction(BlockRestriction::CantBeBlockedBy(creature())),
@@ -2923,6 +2941,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
         }),
         StaticAbility::UntapsDuringOtherUntapSteps,
         StaticAbility::MayNotUntap,
+        StaticAbility::MayExertAsAttacks { when_you_do: None },
         StaticAbility::SpellsHaveCasualty {
             predicate: CardPredicate::default(),
             power: 1,
@@ -3876,6 +3895,7 @@ fn life_mana_turn_schedule_and_history_stay_with_their_player() {
     player.life = 7;
     player.mana_pool = Mana::parse("R").into();
     player.enduring_story = true;
+    player.citys_blessing = true;
     let turn = &mut game.state.turn;
     turn.turn_number += 1;
     turn.day_night = Some(DayNight::Night);
@@ -3906,6 +3926,7 @@ fn life_mana_turn_schedule_and_history_stay_with_their_player() {
         assert_eq!(player.life, 7);
         assert_eq!(player.mana, [0, 0, 0, 1, 0, 0]);
         assert!(player.enduring_story);
+        assert!(player.citys_blessing);
         assert_eq!(player.turn_history, game.state.turn.history[0]);
         assert_eq!(other.turn_history, before.opponent.turn_history);
         assert_eq!(
@@ -5224,6 +5245,7 @@ fn every_delayed_trigger_event_has_its_own_viewer_code() {
             })),
             DelayedTriggerEvent::OnTurn {
                 turn: 1,
+                any_player: false,
                 condition: Box::new(TriggerCondition::beginning_of(TurnStep::End, Actor::You)),
             },
         ];

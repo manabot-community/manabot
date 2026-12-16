@@ -112,6 +112,9 @@ pub enum Action {
         permanent: PermanentId,
         #[serde(serialize_with = "crate::flow::combat::serialize_attack")]
         attack: Option<crate::flow::combat::AttackTarget>,
+        /// CR 701.43a: exert the creature as it attacks.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        exert: bool,
     },
     DeclareBlocker {
         player: PlayerId,

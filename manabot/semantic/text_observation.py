@@ -707,6 +707,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "PayLifeForMana": f"may pay 2 life for each {(effect.color or '').lower()} mana",
         "SpendAnyManaToCast": "may spend mana as though it were any type to cast certain spells",
         "SpendAnyColorToCast": "may spend mana as though it were any color to cast certain spells",
+        "SpendAnyColorToActivate": "may spend mana as though it were any color to activate certain abilities",
         "CastOnlyFromHand": "can cast spells only from their hand",
         "CastOnlyAsSorcery": "can cast spells only any time they could cast a sorcery",
         "CantCastOrActivateNonmana": "can't cast spells or activate nonmana abilities",
@@ -1311,6 +1312,8 @@ class _Renderer:
                 lines.append("Has no maximum hand size for the rest of the game.")
             if player.enduring_story:
                 lines.append("Has an enduring story for the rest of the game.")
+            if player.citys_blessing:
+                lines.append("Has the city's blessing for the rest of the game.")
             if player.speed:
                 lines.append(f"Has speed {player.speed}.")
             if player.venture_marker is not None:

@@ -780,6 +780,16 @@ impl TurnState {
         self.turns_completed[seat] + u32::from(self.turn_number > 0 && self.active_player.0 == seat)
     }
 
+    /// The turn a delayed watcher counts in: the game's own turn number with
+    /// `any_player`, else `controller`'s own-turn round.
+    pub fn delayed_turn(&self, controller: PlayerId, any_player: bool) -> u32 {
+        if any_player {
+            self.turn_number
+        } else {
+            self.own_turn_round(controller.0)
+        }
+    }
+
     /// Players this exact source appearance dealt combat damage to this
     /// turn, in seat order. A later appearance of the same card is a new
     /// object with no hits (CR 400.7).

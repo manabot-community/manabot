@@ -1836,3 +1836,39 @@ fn inquisition_of_kozilek_may_target_yourself() {
     settle(&mut s);
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
 }
+
+/// Flame Slash: four damage to target creature (CR 120.3).
+mod flame_slash {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, resolve_top, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    #[test]
+    fn four_damage_kills_a_four_toughness_creature() {
+        let mut s = five_color_setup(&["Flame Slash", "Gray Ogre", "Hill Giant"]);
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Hill Giant");
+        cast(&mut s, "Flame Slash");
+        s.choose_target_named("Hill Giant");
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+        assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+        assert_eq!(s.zone_size(1, ZoneType::Graveyard), 1);
+    }
+
+    #[test]
+    fn a_player_is_not_a_legal_target() {
+        use crate::support::inspect::offered_targets;
+        use managym::state::game_object::Target;
+        let mut s = five_color_setup(&["Flame Slash", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Flame Slash");
+        assert!(!offered_targets(&s)
+            .iter()
+            .any(|t| matches!(t, Target::Player(_))));
+    }
+}

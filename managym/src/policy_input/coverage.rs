@@ -296,6 +296,7 @@ coverage!(PLAYER, PlayerData {
     combat_damage_sources => Term(TextTerm::CombatDamageSource),
     no_maximum_hand_size => EffectNode,
     enduring_story => Term(TextTerm::EnduringStory),
+    citys_blessing => Term(TextTerm::CitysBlessing),
     speed => Term(TextTerm::Speed),
     venture_marker => Term(TextTerm::VentureMarker),
     completed_dungeons => Term(TextTerm::CompletedDungeons),

@@ -1274,3 +1274,27 @@ fn fleshgorger_blink_and_reanimation_return_the_normal_face() {
         (6, 5)
     );
 }
+
+/// Third Path Iconoclast: a Soldier for each noncreature spell cast.
+mod third_path_iconoclast {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, enter_and_settle, pay_rest, settle, target_opponent},
+    };
+
+    #[test]
+    fn noncreature_spells_make_soldiers_and_creature_spells_do_not() {
+        let mut s = five_color_setup(&["Third Path Iconoclast", "Lightning Bolt", "Gray Ogre"]);
+        enter_and_settle(&mut s, "Third Path Iconoclast");
+        cast(&mut s, "Gray Ogre");
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Soldier Token")
+            .is_empty());
+        cast(&mut s, "Lightning Bolt");
+        target_opponent(&mut s);
+        let _ = pay_rest;
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Soldier Token").len(), 1);
+    }
+}

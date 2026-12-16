@@ -48,4 +48,5 @@ cohorts! {
     elemental_permanents => "elemental_permanents.rs",
     ironworks => "ironworks.rs",
     cube_spells => "cube_spells.rs",
+    cube_triggers => "cube_triggers.rs",
 }
