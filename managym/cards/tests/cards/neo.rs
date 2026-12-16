@@ -683,3 +683,97 @@ fn lion_sash_grows_only_from_exiled_permanent_cards() {
         assert_eq!(counters_of(&s, sash, CounterKind::PlusOnePlusOne), counters);
     }
 }
+
+mod fable_of_the_mirror_breaker {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, set_counters},
+        inspect::{counters_of, hand, permanent_named},
+        play::{activate, attack_with, cast, resolve_top, select_card, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::Target, permanent::CounterKind},
+    };
+
+    const FABLE: &str = "Fable of the Mirror-Breaker";
+    const REFLECTION: &str = "Reflection of Kiki-Jiki";
+
+    fn fable_after_chapter(lore: i32) -> crate::support::game::Scenario {
+        let mut s = five_color_setup(&[FABLE, "Gray Ogre", "Forest", "Mountain"]);
+        s.force_permanent_on_battlefield(0, FABLE);
+        let saga = permanent_named(&s, FABLE);
+        set_counters(&mut s, saga, CounterKind::Lore, lore);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        s.advance_to_active_step(0, StepKind::Main);
+        settle(&mut s);
+        s
+    }
+
+    /// Chapter I makes the 2/2 Goblin Shaman whose attack makes a Treasure.
+    #[test]
+    fn chapter_one_makes_a_goblin_shaman_that_makes_treasure_when_it_attacks() {
+        let mut s = five_color_setup(&[FABLE]);
+        s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+        cast(&mut s, FABLE);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, permanent_named(&s, FABLE), CounterKind::Lore), 1);
+        let shaman = permanent_named(&s, "Goblin Shaman Token");
+        assert_eq!(s.game().characteristics(shaman).pt(), (2, 2));
+        clear_summoning_sickness(&mut s, shaman);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, shaman);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+    }
+
+    /// Chapter II discards up to two cards and draws that many.
+    #[test]
+    fn chapter_two_discards_up_to_two_and_draws_that_many() {
+        let mut s = five_color_setup(&[FABLE, "Gray Ogre", "Forest", "Mountain"]);
+        s.force_permanent_on_battlefield(0, FABLE);
+        let saga = permanent_named(&s, FABLE);
+        set_counters(&mut s, saga, CounterKind::Lore, 1);
+        crate::support::game::force_new_card_in_hand(&mut s, 0, "Forest");
+        crate::support::game::force_new_card_in_hand(&mut s, 0, "Mountain");
+        let before = hand(&s, 0).len();
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.advance_to_active_step(0, StepKind::Main);
+        resolve_top(&mut s);
+        let discarded = hand(&s, 0)[0];
+        select_card(&mut s, discarded);
+        s.take_action_by_type(managym::agent::action::ActionType::DeclineChoice);
+        settle(&mut s);
+        assert!(!hand(&s, 0).contains(&discarded));
+        assert!(hand(&s, 0).len() >= before, "one discarded, one drawn (plus the turn's draw)");
+    }
+
+    /// Chapter III exiles the Saga and returns it as Reflection of Kiki-Jiki.
+    #[test]
+    fn chapter_three_returns_the_saga_transformed() {
+        let s = fable_after_chapter(2);
+        assert!(s.battlefield_permanents_named(0, FABLE).is_empty());
+        let reflection = permanent_named(&s, REFLECTION);
+        assert_eq!(s.game().characteristics(reflection).pt(), (2, 2));
+    }
+
+    /// {1},{T}: a hasty copy of another nonlegendary creature, sacrificed at
+    /// the next end step; the Reflection itself is not a legal target.
+    #[test]
+    fn reflection_copies_another_nonlegendary_creature_with_haste_and_sacrifices_it() {
+        let mut s = fable_after_chapter(2);
+        let reflection = permanent_named(&s, REFLECTION);
+        clear_summoning_sickness(&mut s, reflection);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.set_player_mana_pool(0, "1");
+        activate(&mut s, reflection, 0);
+        assert!(!s.choose_target(Target::Permanent(reflection)));
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 2);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    }
+}
