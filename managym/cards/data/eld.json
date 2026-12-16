@@ -1496,5 +1496,53 @@
       {"replace": "EntersWithCounters", "on": "This", "kind": "wish", "count": 3}
     ],
     "text_box": "This artifact enters with three wish counters on it.\n{1}, {T}, Remove a wish counter from this artifact: Search your library for a card, put it into your hand, then shuffle. An opponent gains control of this artifact. Activate only during your turn."
+  },
+  {
+    "key": "eld.lovestruck_beast",
+    "scryfall_id": "4ccdef9c-1e85-4358-8059-8972479f7556",
+    "name": "Lovestruck Beast",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Beast", "Noble"],
+    "power": 5,
+    "toughness": 5,
+    "statics": [
+      {
+        "static": "Restriction",
+        "scope": "This",
+        "kind": "CantAttack",
+        "unless": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature",
+                "min_power": 1,
+                "max_power": 1,
+                "min_toughness": 1,
+                "max_toughness": 1
+              }
+            }
+          },
+          "op": "Ge",
+          "right": 1
+        }
+      }
+    ],
+    "inset": {
+      "Adventure": {
+        "name": "Heart's Desire",
+        "mana_cost": "{G}",
+        "types": ["Sorcery"],
+        "subtypes": ["Adventure"],
+        "spell_effects": [{"effect": "CreateToken", "token": "token.human", "count": 1}],
+        "text_box": "Create a 1/1 white Human creature token. (Then exile this card. You may cast the creature later from exile.)"
+      }
+    },
+    "text_box": "This creature can't attack unless you control a 1/1 creature."
   }
 ]

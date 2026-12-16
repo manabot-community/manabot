@@ -1840,3 +1840,49 @@ fn magma_opus_fizzles_when_every_target_is_illegal() {
         .battlefield_permanents_named(0, "Elemental Token")
         .is_empty());
 }
+
+/// Academic Dispute: the targeted creature must block if able, and the caster may
+/// give it reach so a flier can be blocked (CR 509.1c).
+#[test]
+fn academic_dispute_forces_a_block_and_optional_reach_enables_it() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{attack_with, cast, choose},
+    };
+    for give_reach in [true, false] {
+        let mut s = five_color_setup(&["Academic Dispute", "Wind Drake", "Gray Ogre"]);
+        let drake = s.force_permanent_on_battlefield(0, "Wind Drake");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, drake);
+        s.set_player_mana_pool(0, "R");
+        cast(&mut s, "Academic Dispute");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        s.pass_priority();
+        s.pass_priority();
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+        if give_reach {
+            choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+        } else {
+            choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
+        }
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Learn);
+        assert!(s.take_action_by_type(ActionType::DeclineChoice));
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, drake);
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::DeclareBlocker,
+            "blockers".into(),
+        );
+        let can_decline = s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::DeclareBlocker { attacker: None, .. }));
+        let can_block = s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::DeclareBlocker { attacker: Some(_), .. }));
+        assert_eq!((can_block, can_decline), (give_reach, !give_reach));
+    }
+}

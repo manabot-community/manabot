@@ -669,5 +669,42 @@
       }
     ],
     "text_box": "At the beginning of each combat, double the power and toughness of each creature you control until end of turn."
+  },
+  {
+    "key": "mid.jadar_ghoulcaller_of_nephalia",
+    "scryfall_id": "ff971ba7-68b8-482a-9cb1-741f6893550c",
+    "name": "Jadar, Ghoulcaller of Nephalia",
+    "mana_cost": "{1}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature",
+                  "keyword": "decayed"
+                }
+              }
+            },
+            "op": "Eq",
+            "right": 0
+          },
+          "program": [{"effect": "CreateToken", "token": "token.zombie_2_2_b_decayed", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "At the beginning of your end step, if you control no creatures with decayed, create a 2/2 black Zombie creature token with decayed. (It can't block. When it attacks, sacrifice it at end of combat.)"
   }
 ]

@@ -707,5 +707,33 @@
     "keywords": ["flying"],
     "statics": [{"Ward": {"Mana": "{2}"}}],
     "text_box": "Flying\nWard {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)"
+  },
+  {
+    "key": "stx.academic_dispute",
+    "scryfall_id": "4620cc3b-e401-4096-b310-fed080806344",
+    "name": "Academic Dispute",
+    "mana_cost": "{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"Restriction": "BlocksEachCombat"},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "May",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"AddKeywords": ["reach"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      },
+      "Learn"
+    ],
+    "text_box": "Target creature blocks this turn if able. You may have it gain reach until end of turn.\nLearn. (You may reveal a Lesson card you own from outside the game and put it into your hand, or discard a card to draw a card.)"
   }
 ]

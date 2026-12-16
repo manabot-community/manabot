@@ -2612,3 +2612,34 @@ fn once_upon_a_time_is_free_only_as_the_first_spell_cast() {
     assert!(!castable_with_pool(&mut s, "", again));
     assert!(castable_with_pool(&mut s, "1G", again));
 }
+
+/// Lovestruck Beast can attack only while its controller controls a 1/1 creature,
+/// checked live when attackers are declared (CR 508.1c), including its own 1/1 size.
+#[test]
+fn lovestruck_beast_attacks_only_while_a_one_one_creature_is_controlled() {
+    use crate::support::game::clear_summoning_sickness;
+    use managym::{agent::action::Action, flow::turn::StepKind};
+    let offers_attack = |s: &Scenario, beast| {
+        s.action_space().actions.iter().any(|a| {
+            matches!(a, Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == beast)
+        })
+    };
+    for (partner, expect) in [
+        (None, false),
+        (Some("Savannah Lions"), false),
+        (Some("Llanowar Elves"), true),
+    ] {
+        let mut s = five_color_setup(&["Lovestruck Beast", "Savannah Lions", "Llanowar Elves"]);
+        let beast = s.force_permanent_on_battlefield(0, "Lovestruck Beast");
+        clear_summoning_sickness(&mut s, beast);
+        if let Some("Savannah Lions") = partner {
+            // A 2/1 is not a 1/1.
+            s.force_permanent_on_battlefield(0, "Savannah Lions");
+        }
+        if let Some("Llanowar Elves") = partner {
+            s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        assert_eq!(offers_attack(&s, beast), expect, "{partner:?}");
+    }
+}

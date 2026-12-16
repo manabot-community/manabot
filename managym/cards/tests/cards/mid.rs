@@ -590,3 +590,23 @@ fn ecstatic_awakener_sacrifices_another_creature_to_draw_and_transform() {
     assert_eq!(s.game().state[card].name, "Awoken Demon");
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
 }
+
+/// Jadar creates a decayed Zombie at the beginning of its controller's end step
+/// only while that player controls no creature with decayed (CR 702.147a).
+#[test]
+fn jadar_makes_one_decayed_zombie_per_end_step_until_it_is_gone() {
+    use crate::support::play::enter_and_settle;
+    use managym::{flow::turn::StepKind, state::card::Keyword};
+    let mut s = five_color_setup(&["Jadar, Ghoulcaller of Nephalia"]);
+    enter_and_settle(&mut s, "Jadar, Ghoulcaller of Nephalia");
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    let zombies = s.battlefield_permanents_named(0, "Zombie Token");
+    assert_eq!(zombies.len(), 1);
+    assert!(s.game().characteristics(zombies[0]).keywords.has(Keyword::Decayed));
+    // The next end step finds the first Zombie still there and makes none.
+    s.advance_to_active_step(1, StepKind::End);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Zombie Token").len(), 1);
+}
