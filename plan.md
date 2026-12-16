@@ -265,7 +265,7 @@ For `card-perf` (`bench_states` across sizes `4, 8, 16` + non-mechanic `bench_st
 
 ## Handoff checks
 
-_To be populated with tested commit SHA and command results by `card-implement` on the final slice._
+Tested at 0b24cbf307 (pass 14): catalog format (committed reformat of explore defs), coverage.py --batch exit 0 (20/20), rulings census 0 missing, conformance/printings/catalog/oracle_rulings/mechanic_rulings/cr_citations/state_edit green, per-set card roots (big,blb,dsk,kld,lci,mkm,otj) green, test_check_scryfall + card_coverage_audit + pinned_pilot + public_api green. vitest badges.test.ts deferred to CI (no node_modules). Nextest record_vocabulary/effect_execution run not repeated this pass.
 
 ## Pass log
 - slice-2-impending built (commit above): Overlord of the Balemurk, PlayKeyword/AlternativeCost::Impending, entry_condition fix. Tested hard vs impending cast + end-step counter removal. NOT yet tested: stack-copy of impending spell (CR 707.10), clone-on-battlefield (ruling #5), Hexmage/Solemnity scenarios, ETB mill+return witness. Add in final slice with rulings census. Printings refresh/coverage.py still deferred.
