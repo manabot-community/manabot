@@ -1427,6 +1427,12 @@ impl EffectRecords {
             })
     }
 
+    pub fn has_card_ability(&self) -> bool {
+        self.inner
+            .as_deref()
+            .is_some_and(|inner| inner.has_card_ability)
+    }
+
     /// Activated abilities granted to this card that function outside the
     /// battlefield, in timestamp order.
     #[inline]
