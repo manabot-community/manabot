@@ -222,13 +222,13 @@ export function inspectableCards(players: readonly PlayerState[]): CardState[] {
 }
 
 /** A zone a plate opens as a list of the cards this viewer sees in it. */
-export type ListedZone = 'Graveyard' | 'Emblems' | 'Exile';
+export type ListedZone = 'Graveyard' | 'Command' | 'Exile';
 
 /** The cards a player's listed zone shows this viewer. */
 export function zoneCards(player: PlayerState, zone: ListedZone): CardState[] {
   switch (zone) {
     case 'Graveyard': return player.graveyard;
-    case 'Emblems': return player.command ?? [];
+    case 'Command': return player.command ?? [];
     case 'Exile': return player.exile;
   }
 }
