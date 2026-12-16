@@ -1863,34 +1863,35 @@ pub fn exalted_counts_declared_attackers(hierarch: &str) {
 /// "when you cycle this card" triggers and puts the searched land into hand.
 pub fn typecycling_is_cycling(card: &str, land: &str) {
     use crate::{
-        game::{five_color_setup, force_new_card_in_hand, move_to_hand},
+        game::{five_color_setup, force_new_card_in_hand},
         inspect::{hand, zone_of},
         play::{activate_card, choose, pass_until, settle},
     };
     use managym::{
         agent::action::{Action, ActionSpaceKind},
-        state::zone::ZoneType,
+        state::{
+            ability::{Ability, Effect, TriggerCondition},
+            zone::ZoneType,
+        },
     };
 
-    let mut s = five_color_setup(&[card, "Magmakin Artillerist"]);
-    let donor = move_to_hand(&mut s, "Magmakin Artillerist");
-    let watcher: Vec<_> = s.game().state[donor]
-        .abilities
-        .iter()
-        .filter(|ability| format!("{ability:?}").contains("YouCycleThis"))
-        .cloned()
-        .collect();
-    assert_eq!(watcher.len(), 1);
+    let mut s = five_color_setup(&[card]);
     let cycler = force_new_card_in_hand(&mut s, 0, card);
-    s.game_mut().state[cycler].abilities.extend(watcher);
-    let life = s.life(1);
+    s.game_mut().state[cycler]
+        .abilities
+        .push(Ability::Triggered {
+            condition: TriggerCondition::YouCycleThis,
+            intervening_if: None,
+            program: vec![Effect::gain_life(1)].into(),
+        });
+    let life = s.life(0);
     s.set_player_mana_pool(0, "1");
     activate_card(&mut s, cycler, 0);
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
     choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
     settle(&mut s);
     assert_eq!(zone_of(&s, cycler), Some(ZoneType::Graveyard));
-    assert_eq!(s.life(1), life - 1, "the cycle trigger fired");
+    assert_eq!(s.life(0), life + 1, "the cycle trigger fired");
     assert!(hand(&s, 0).iter().any(|c| s.game().state[*c].name == land));
 }
 

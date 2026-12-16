@@ -716,11 +716,7 @@ fn marionette_apprentice_fabricate_resolves_after_entry_and_uses_its_controller(
         assert_eq!(s.game().state.stack_objects.len(), 1);
         if depart {
             let object = card_of(&s, apprentice);
-            crate::support::game::move_card(
-                &mut s,
-                object,
-                managym::state::zone::ZoneType::Graveyard,
-            );
+            move_card(&mut s, object, ZoneType::Graveyard);
         }
         if prohibit {
             until_end_of_turn(
@@ -764,7 +760,7 @@ fn marionette_apprentice_counts_artifact_creatures_once_and_other_artifacts_too(
     ] {
         let permanent = s.force_permanent_on_battlefield(seat, name);
         let object = card_of(&s, permanent);
-        crate::support::game::move_card(&mut s, object, managym::state::zone::ZoneType::Graveyard);
+        move_card(&mut s, object, ZoneType::Graveyard);
         stack_departures(&mut s);
         settle(&mut s);
         s.assert_life(1, expected_life);
