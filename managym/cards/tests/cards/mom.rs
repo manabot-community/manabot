@@ -574,3 +574,59 @@ fn cr_701_53a_incubate_zero_makes_an_incubator_that_dies_when_transformed() {
     assert!(s.battlefield_permanents_named(0, "Phyrexian Token").is_empty());
     assert!(s.battlefield_permanents_named(0, "Incubator Token").is_empty());
 }
+
+/// Doubling Season doubles Sunfall's Incubator token and, because the counters
+/// are part of the same entry, the +1/+1 counters it enters with
+/// (CR 614.1c, 701.53a; Phase `incubate.rs`).
+#[test]
+fn cr_701_53a_doubling_season_doubles_incubator_tokens_and_entry_counters() {
+    use crate::support::{
+        game::{five_color_setup_counts, put_onto_battlefield},
+        inspect::counters,
+        play::{cast, settle},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup_counts(&[("Sunfall", 2), ("Gray Ogre", 4), ("Doubling Season", 1)]);
+    put_onto_battlefield(&mut s, 0, "Gray Ogre");
+    put_onto_battlefield(&mut s, 0, "Gray Ogre");
+    put_onto_battlefield(&mut s, 0, "Doubling Season");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast(&mut s, "Sunfall");
+    settle(&mut s);
+
+    let tokens = s.battlefield_permanents_named(0, "Incubator Token");
+    assert_eq!(tokens.len(), 2);
+    for token in tokens {
+        assert_eq!(counters(&s, token), 4, "two exiled creatures, doubled");
+    }
+}
+
+/// An external transform flips Incubator and Phyrexian back and forth and
+/// keeps the counters (CR 701.28, 712.1; XMage
+/// `IncubateTest.test_Transform_IncubatorToken`).
+#[test]
+fn cr_712_1_external_transform_flips_incubator_token_and_keeps_counters() {
+    use crate::support::{
+        game::{five_color_setup_counts, put_onto_battlefield},
+        inspect::counters,
+        play::{cast, settle},
+    };
+    use managym::flow::{turn::StepKind, zones::TransformCause};
+
+    let mut s = five_color_setup_counts(&[("Sunfall", 2), ("Gray Ogre", 4)]);
+    put_onto_battlefield(&mut s, 0, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast(&mut s, "Sunfall");
+    settle(&mut s);
+    let token = s.battlefield_permanents_named(0, "Incubator Token")[0];
+    for expect_back in [true, false, true] {
+        s.game_mut()
+            .transform_permanent(token, TransformCause::Instruction);
+        let name = if expect_back { "Phyrexian Token" } else { "Incubator Token" };
+        assert_eq!(s.battlefield_permanents_named(0, name), vec![token]);
+        assert_eq!(counters(&s, token), 1);
+    }
+}
