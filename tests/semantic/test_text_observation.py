@@ -2262,6 +2262,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "pooled_mana_sources": "Floating mana from",
         "spent_graveyard_types": "graveyard play this turn",
         "combat_damage_sources": "Dealt combat damage this turn by",
+        "damage_dealt_this_turn": "Sources dealt",
         "hand_only_until": "Can cast spells only from hand",
         "effects": "Effect:",
     },

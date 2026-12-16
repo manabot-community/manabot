@@ -693,6 +693,9 @@ class LegacyPlayerView(ProtocolModel):
     combat_damage_sources: list[tuple[UInt32 | None, bool]] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )
+    damage_dealt_this_turn: list[tuple[bool, UInt32, UInt32]] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
     hand_only_until: UInt32 | None = Field(
         default=None, exclude_if=lambda value: value is None
     )

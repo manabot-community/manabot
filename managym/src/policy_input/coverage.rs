@@ -293,6 +293,7 @@ coverage!(PLAYER, PlayerData {
     hand_only_until => EffectNode,
     spent_graveyard_types => Term(TextTerm::SpentGraveyardType),
     combat_damage_sources => Term(TextTerm::CombatDamageSource),
+    damage_dealt_this_turn => Term(TextTerm::DamageDealtThisTurn),
     no_maximum_hand_size => EffectNode,
     enduring_story => Term(TextTerm::EnduringStory),
     speed => Term(TextTerm::Speed),

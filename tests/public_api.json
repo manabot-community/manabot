@@ -3032,6 +3032,9 @@
           "counters": {
             "kind": "attribute"
           },
+          "damage_dealt_this_turn": {
+            "kind": "attribute"
+          },
           "effects": {
             "kind": "attribute"
           },

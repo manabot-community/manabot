@@ -1259,6 +1259,18 @@ class _Renderer:
                     f"Dealt combat damage this turn by {source}"
                     f" ({'legendary' if legendary else 'nonlegendary'} then)."
                 )
+            for combat, colors, amount in player.damage_dealt_this_turn:
+                names = [
+                    name
+                    for bit, name in enumerate(
+                        ("white", "blue", "black", "red", "green")
+                    )
+                    if colors & (1 << bit)
+                ]
+                lines.append(
+                    f"Sources dealt {amount} {'combat' if combat else 'noncombat'}"
+                    f" damage this turn ({' '.join(names) or 'colorless'} then)."
+                )
             if player.hand_only_until is not None:
                 lines.append(
                     "Can cast spells only from hand, overriding permissions to cast "

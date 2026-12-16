@@ -1050,6 +1050,12 @@ pub struct PyPlayer {
     /// then: its shown definition's registry key and whether it was legendary.
     #[pyo3(get)]
     pub combat_damage_sources: Vec<(Option<i32>, bool)>,
+    /// Damage this player's sources dealt this turn, summed by whether it was
+    /// combat damage and the source's color bits when it dealt it
+    /// (`(combat, colors, amount)`, CR 120.2, 608.2h). Present only while a
+    /// card in the game reads it.
+    #[pyo3(get)]
+    pub damage_dealt_this_turn: Vec<(bool, u8, u32)>,
     /// Player id whose next turn ends this player's hand-only casting.
     #[pyo3(get)]
     pub hand_only_until: Option<i32>,
@@ -1323,6 +1329,7 @@ impl From<PlayerData> for PyPlayer {
             pooled_mana_sources: value.pooled_mana_sources,
             spent_graveyard_types: value.spent_graveyard_types,
             combat_damage_sources: value.combat_damage_sources,
+            damage_dealt_this_turn: value.damage_dealt_this_turn,
             hand_only_until: value.hand_only_until,
             effects: value.effects.into_iter().map(Into::into).collect(),
         }
@@ -1379,6 +1386,7 @@ impl From<PyPlayer> for PlayerData {
             pooled_mana_sources: value.pooled_mana_sources,
             spent_graveyard_types: value.spent_graveyard_types,
             combat_damage_sources: value.combat_damage_sources,
+            damage_dealt_this_turn: value.damage_dealt_this_turn,
             hand_only_until: value.hand_only_until,
             effects: value.effects.into_iter().map(Into::into).collect(),
         }

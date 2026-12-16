@@ -342,6 +342,8 @@ export interface PlayerState {
   spent_graveyard_types?: [number, string][];
   /** Each source that dealt this player combat damage this turn, as it was then: registry key (null face down) and legendary. */
   combat_damage_sources?: [number | null, boolean][];
+  /** Damage this player's sources dealt this turn: combat, source color bits, amount. */
+  damage_dealt_this_turn?: [boolean, number, number][];
   hand_only_until?: number;
   hexproof?: boolean;
   no_maximum_hand_size?: boolean;
