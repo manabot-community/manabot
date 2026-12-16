@@ -1546,3 +1546,36 @@ fn lively_dirge_both_modes_tutor_then_reanimate_in_one_resolution() {
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
 }
+
+/// Outlaw is not a creature type, so no effect can choose it.
+#[test]
+fn outlaw_is_no_creature_type() {
+    use managym::state::subtype::{is_creature_type, subtype_category};
+    assert!(subtype_category("Outlaw").is_none());
+    for outlaw in ["Assassin", "Mercenary", "Pirate", "Rogue", "Warlock"] {
+        assert!(is_creature_type(outlaw));
+    }
+}
+
+/// A card with {X} in its mana cost has X = 0 in the graveyard: Mockingbird
+/// (mana value 1) and a mana value 3 creature fit Lively Dirge's total of 4.
+#[test]
+fn lively_dirge_counts_x_as_zero_for_cards_in_the_graveyard() {
+    use crate::support::game::plant_in_graveyard;
+    let mut s = lively_dirge_setup(&["Mockingbird", "Gray Ogre"]);
+    let mockingbird = plant_in_graveyard(&mut s, 0, "Mockingbird");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "B3");
+    cast(&mut s, "Lively Dirge");
+    choose_modes(&mut s, &[1]);
+    spend_colorless(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    select_cards(&mut s, &[mockingbird, ogre]);
+    settle(&mut s);
+    assert_eq!(
+        zone_of(&s, now(&s, mockingbird)),
+        Some(ZoneType::Battlefield)
+    );
+    assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Battlefield));
+}

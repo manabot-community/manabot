@@ -1140,3 +1140,37 @@ fn case_of_the_uneaten_feast_grants_casting_to_the_creature_cards_present() {
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(!castable(&mut s, early), "expires at end of turn");
 }
+
+/// A solved Case keeps its other abilities, and a permanent that becomes a
+/// copy of a solved Case is not solved (CR 720.3).
+#[test]
+fn case_of_the_uneaten_feast_keeps_its_abilities_and_solved_is_not_copiable() {
+    use crate::support::play::{cast, spend_colorless};
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&[
+        "Case of the Uneaten Feast",
+        "Gray Ogre",
+        "Clever Impersonator",
+    ]);
+    let case = s.force_permanent_on_battlefield(0, "Case of the Uneaten Feast");
+    s.game_mut().state.permanents[case]
+        .as_mut()
+        .unwrap()
+        .set_designation(managym::state::permanent::Designation::Solved, true);
+    let life = s.life(0);
+    enter_creatures(&mut s, 1);
+    assert_eq!(s.life(0), life + 1, "the lifegain trigger survives solving");
+    cast(&mut s, "Clever Impersonator");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(case)));
+    settle(&mut s);
+    let copies: Vec<_> = s
+        .battlefield_permanents_named(0, "Case of the Uneaten Feast")
+        .into_iter()
+        .filter(|&p| p != case)
+        .collect();
+    assert_eq!(copies.len(), 1);
+    assert!(is_solved(&s, case));
+    assert!(!is_solved(&s, copies[0]));
+}

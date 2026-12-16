@@ -1724,7 +1724,10 @@ fn kaito_ninjutsu_enters_attacking_as_a_creature_with_loyalty() {
     assert_eq!(counters_of(&s, k, CounterKind::Loyalty), 4);
     let data = observed(&s, k);
     assert!(data.characteristics.card_types.is_creature);
-    assert!(data.characteristics.card_types.is_planeswalker);
+    assert!(
+        !data.characteristics.card_types.is_planeswalker,
+        "a 3/4 Ninja creature has no other card type (CR 205.1a)"
+    );
     assert_eq!(
         (data.characteristics.power, data.characteristics.toughness),
         (3, 4)
@@ -1762,9 +1765,11 @@ fn kaito_is_a_creature_only_on_your_turn_with_loyalty_counters() {
     use managym::{flow::turn::StepKind, state::permanent::CounterKind};
     let mut s = five_color_setup(&[KAITO]);
     let k = kaito_with_loyalty(&mut s);
-    assert!(observed(&s, k).characteristics.card_types.is_creature);
+    let on_turn = observed(&s, k).characteristics.card_types;
+    assert!(on_turn.is_creature && !on_turn.is_planeswalker);
     s.advance_to_active_step(1, StepKind::Main);
-    assert!(!observed(&s, k).characteristics.card_types.is_creature);
+    let off_turn = observed(&s, k).characteristics.card_types;
+    assert!(!off_turn.is_creature && off_turn.is_planeswalker);
     s.advance_to_active_step(0, StepKind::Main);
     set_counters(&mut s, k, CounterKind::Loyalty, 0);
     assert!(!observed(&s, k).characteristics.card_types.is_creature);
@@ -1839,4 +1844,289 @@ fn kaito_minus_two_taps_and_stuns() {
     assert!(tapped(&s, ogre));
     assert_eq!(counters_of(&s, ogre, CounterKind::Stun), 2);
     assert_eq!(counters_of(&s, k, CounterKind::Loyalty), 2);
+}
+
+/// Ninjutsu waits for blockers (CR 702.49a): while attackers are neither
+/// blocked nor unblocked (declare attackers) it is not offered; once blockers
+/// are declared it is.
+#[test]
+fn kaito_ninjutsu_is_offered_only_after_blockers_are_declared() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup, force_new_card_in_hand},
+        inspect::can_activate_card,
+        play::attack_with,
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = combat_priority_setup(&[KAITO, "Serra Angel"]);
+    let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
+    clear_summoning_sickness(&mut s, angel);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, angel);
+    let kaito = force_new_card_in_hand(&mut s, 0, KAITO);
+    s.set_player_mana_pool(0, "1UB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(s.current_step(), StepKind::DeclareAttackers);
+    assert!(!can_activate_card(&s, kaito), "no blockers declared yet");
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    s.set_player_mana_pool(0, "1UB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_activate_card(&s, kaito), "unblocked after blocks");
+}
+
+/// With a first striker attacking, Kaito can come in during the first-strike
+/// damage step and still deals his combat damage in the regular step (his
+/// own lack of first strike makes no difference).
+#[test]
+fn kaito_ninjutsu_in_the_first_strike_step_deals_regular_damage() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup, force_new_card_in_hand},
+        play::attack_with,
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = combat_priority_setup(&[KAITO, "Youthful Knight", "Gray Ogre"]);
+    let knight = s.force_permanent_on_battlefield(0, "Youthful Knight");
+    clear_summoning_sickness(&mut s, knight);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, knight);
+    s.advance_to_active_step(0, StepKind::CombatDamage);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(s
+        .game()
+        .state
+        .combat
+        .as_ref()
+        .unwrap()
+        .first_strikers
+        .contains(&knight));
+    assert!(!s.game().state.combat.as_ref().unwrap().regular_damage_step);
+    let life = s.life(1);
+    assert_eq!(life, 18, "the first striker already connected");
+    let kaito = force_new_card_in_hand(&mut s, 0, KAITO);
+    s.set_player_mana_pool(0, "1UB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    kaito_ninjutsu(&mut s, kaito);
+    assert_eq!(s.life(1), life);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    assert_eq!(s.life(1), life - 3, "Kaito deals regular combat damage");
+}
+
+/// After combat damage (here at end of combat) Kaito can still enter
+/// attacking but no longer deals combat damage.
+#[test]
+fn kaito_ninjutsu_at_end_of_combat_deals_no_damage() {
+    use managym::flow::turn::StepKind;
+    let (mut s, _angel, kaito) = kaito_ninjutsu_setup();
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let life = s.life(1);
+    s.set_player_mana_pool(0, "1UB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let k = kaito_ninjutsu(&mut s, kaito);
+    assert!(crate::support::inspect::tapped(&s, k));
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(s.life(1), life);
+}
+
+/// CR 508.4: a creature put onto the battlefield attacking was never
+/// declared as an attacker, and Kaito is returned only if the ability
+/// resolves while he is still in hand (CR 702.49a).
+#[test]
+fn kaito_ninjutsu_is_not_a_declared_attacker_and_needs_him_in_hand() {
+    use crate::support::play::{activate_card, choose, settle};
+    use crate::support::{game::move_card, inspect::permanent};
+    use managym::agent::action::Action;
+    let (mut s, angel, kaito) = kaito_ninjutsu_setup();
+    let angel_object = permanent(&s, angel).object;
+    let entered = {
+        let mut copy = s.clone();
+        let k = kaito_ninjutsu(&mut copy, kaito);
+        let object = permanent(&copy, k).object;
+        let attacked = &copy.game().state.combat.as_ref().unwrap().attacked;
+        assert!(attacked.contains(&angel_object));
+        assert!(!attacked.contains(&object), "Kaito was never declared");
+        object
+    };
+    let _ = entered;
+    activate_card(&mut s, kaito, 0);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    move_card(&mut s, kaito, ZoneType::Graveyard);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, KAITO).is_empty());
+    assert!(s.game().state.permanents[angel].is_none(), "cost was paid");
+}
+
+/// Damage to Kaito as a creature marks damage and removes no loyalty
+/// counters: he is no planeswalker while the creature effect applies.
+#[test]
+fn kaito_creature_damage_removes_no_loyalty() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::counters_of,
+        play::{cast, settle, spend_colorless},
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&[KAITO, "Pyroclasm"]);
+    let k = kaito_with_loyalty(&mut s);
+    cast(&mut s, "Pyroclasm");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[k].is_some());
+    assert_eq!(counters_of(&s, k, CounterKind::Loyalty), 4);
+    assert_eq!(s.game().state.permanents[k].as_ref().unwrap().damage, 2);
+}
+
+/// Enduring Curiosity's last ability returns a nontoken permanent that is a
+/// copy of it (a Clone) as an enchantment with no other card types.
+#[test]
+fn enduring_curiosity_nontoken_copy_returns_as_an_enchantment() {
+    use crate::support::{
+        inspect::zone_of,
+        play::{bolt, cast_clone_as, settle},
+    };
+    let mut s = five_color_setup(&["Enduring Curiosity", "Clone", "Lightning Bolt"]);
+    let original = s.force_permanent_on_battlefield(0, "Enduring Curiosity");
+    let clone = cast_clone_as(&mut s, original);
+    let copy = crate::support::inspect::permanent_of(&s, clone).expect("Clone entered");
+    assert_eq!(s.game().characteristics(copy).name, "Enduring Curiosity");
+    bolt(&mut s, copy);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, clone), Some(ZoneType::Battlefield));
+    let back = crate::support::inspect::permanent_of(&s, clone).unwrap();
+    let c = s.game().characteristics(back);
+    assert!(c.types.is_enchantment() && !c.types.is_creature());
+}
+
+/// Drive to a priority window with an empty stack, declining any optional
+/// selection.
+fn settle_declining(s: &mut crate::support::game::Scenario) {
+    use managym::agent::action::{Action, ActionSpaceKind};
+    for _ in 0..40 {
+        let space = s.action_space();
+        if space.kind == ActionSpaceKind::Priority && s.game().state.stack_objects.is_empty() {
+            return;
+        }
+        if space.kind == ActionSpaceKind::LookAndSelect {
+            crate::support::play::choose(s, |a| matches!(a, Action::Decline { .. }));
+        } else {
+            s.step_action(0);
+        }
+    }
+    panic!("did not settle");
+}
+
+/// Overlord's last ability returns any non-Avatar creature or planeswalker
+/// card from the graveyard, not only the milled ones.
+#[test]
+fn overlord_of_the_balemurk_returns_any_graveyard_card_not_just_milled_ones() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::{now, zone_of},
+        play::{cast_card, choose, select_card},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+    let mut s = five_color_unfunded_setup(&["Overlord of the Balemurk", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let overlord = force_new_card_in_hand(&mut s, 0, "Overlord of the Balemurk");
+    s.set_player_mana_pool(0, "3BB");
+    cast_card(&mut s, overlord);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    for _ in 0..40 {
+        if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            break;
+        }
+        s.step_action(0);
+    }
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    let ogre_now = now(&s, ogre);
+    select_card(&mut s, ogre_now);
+    settle_declining(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+}
+
+/// Cast for its impending cost, Overlord is still a creature spell that goes
+/// on the stack and can be responded to and countered, and it can be cast
+/// only at sorcery timing like any creature spell.
+#[test]
+fn overlord_of_the_balemurk_impending_is_a_creature_spell_on_the_stack() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{can_cast, top_spell, zone_of},
+        play::{cast_card, choose, resolve_top},
+    };
+    use managym::{agent::action::Action, flow::turn::StepKind};
+    let mut s = five_color_unfunded_setup(&["Overlord of the Balemurk", "Essence Scatter"]);
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    let overlord = force_new_card_in_hand(&mut s, 0, "Overlord of the Balemurk");
+    s.set_player_mana_pool(0, "3BB");
+    cast_card(&mut s, overlord);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    let spell = top_spell(&s).object;
+    let scatter = force_new_card_in_hand(&mut s, 1, "Essence Scatter");
+    s.set_player_mana_pool(1, "1U");
+    s.game_mut().mana_payment[1] = managym::state::player::ManaPayment::Auto;
+    s.pass_priority();
+    cast_card(&mut s, scatter);
+    assert!(
+        s.choose_target(managym::state::game_object::Target::StackSpell(spell)),
+        "Essence Scatter targets only creature spells"
+    );
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+
+    let mut s = five_color_unfunded_setup(&["Overlord of the Balemurk"]);
+    let overlord = force_new_card_in_hand(&mut s, 0, "Overlord of the Balemurk");
+    s.set_player_mana_pool(0, "1B");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !can_cast(&s, overlord),
+        "no creature spell at instant speed"
+    );
+}
+
+/// A permanent that enters as a copy of an impending Overlord has no time
+/// counters and is a creature.
+#[test]
+fn overlord_of_the_balemurk_copy_of_an_impending_permanent_is_a_creature() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{counters_of, permanent_of},
+        play::{cast_card, choose, settle},
+    };
+    use managym::{agent::action::Action, state::permanent::CounterKind};
+    let mut s = five_color_unfunded_setup(&["Overlord of the Balemurk", "Clever Impersonator"]);
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    let overlord = force_new_card_in_hand(&mut s, 0, "Overlord of the Balemurk");
+    s.set_player_mana_pool(0, "3BB");
+    cast_card(&mut s, overlord);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    let original = permanent_of(&s, overlord).unwrap();
+    assert_eq!(counters_of(&s, original, CounterKind::Time), 5);
+    let copier = force_new_card_in_hand(&mut s, 0, "Clever Impersonator");
+    s.set_player_mana_pool(0, "2UU");
+    cast_card(&mut s, copier);
+    settle_to_copy_choice(&mut s, original);
+    settle_declining(&mut s);
+    let copy = permanent_of(&s, copier).unwrap();
+    assert_eq!(counters_of(&s, copy, CounterKind::Time), 0);
+    assert!(s.game().characteristics(copy).is_creature());
+}
+
+fn settle_to_copy_choice(
+    s: &mut crate::support::game::Scenario,
+    target: managym::state::game_object::PermanentId,
+) {
+    use managym::agent::action::ActionSpaceKind;
+    for _ in 0..20 {
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(managym::state::game_object::Target::Permanent(target)));
+            return;
+        }
+        s.step_action(0);
+    }
+    panic!("no copy choice offered");
 }

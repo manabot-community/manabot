@@ -867,3 +867,68 @@ fn greedy_freebooter_scries_one_and_makes_a_treasure_when_it_dies() {
             .is_empty());
     }
 }
+
+/// An explore that leaves a nonland card on top reveals the same card when
+/// the creature explores again immediately.
+#[test]
+fn exploring_twice_reveals_the_card_left_on_top_again() {
+    use crate::support::game::pin_top;
+    use crate::support::inspect::library_top;
+    use crate::support::play::{activate_first, enter_and_settle};
+    let mut s = five_color_setup(&[
+        "Spyglass Siren",
+        "Sentinel of the Nameless City",
+        "Gray Ogre",
+    ]);
+    let siren = enter_and_settle(&mut s, "Spyglass Siren");
+    let siren = permanent_of(&s, siren).unwrap();
+    enter_and_settle(&mut s, "Sentinel of the Nameless City");
+    let pinned = pin_top(&mut s, &["Gray Ogre"])[0];
+    s.set_player_mana_pool(0, "2");
+    let maps = s.battlefield_permanents_named(0, "Map Token");
+    assert_eq!(maps.len(), 2);
+    for map in maps {
+        activate_first(&mut s, map);
+        assert!(s.choose_target(Target::Permanent(siren)));
+        settle_to_choice(&mut s, false);
+        assert_eq!(library_top(&s, 0), now(&s, pinned), "left on top");
+    }
+    assert_eq!(counters_of(&s, siren, CounterKind::PlusOnePlusOne), 2);
+}
+
+/// The 20-power check happens once, as the ability resolves, using last
+/// known information if Amalia is gone.
+#[test]
+fn amalia_checks_last_known_power_once_as_the_ability_resolves() {
+    use crate::support::game::{enters_battlefield_with_triggers, pin_top, set_counters};
+    use crate::support::inspect::zone_of;
+    use crate::support::play::enter_and_settle;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&[
+        "Amalia Benavides Aguirre",
+        "Gray Ogre",
+        "Prosperous Innkeeper",
+    ]);
+    let amalia = enter_and_settle(&mut s, "Amalia Benavides Aguirre");
+    let amalia_perm = permanent_of(&s, amalia).unwrap();
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    set_counters(&mut s, amalia_perm, CounterKind::PlusOnePlusOne, 18);
+    enter_and_settle(&mut s, "Prosperous Innkeeper");
+    pin_top(&mut s, &["Gray Ogre"]);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    enters_battlefield_with_triggers(&mut s, 0, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    crate::support::play::resolve_top(&mut s);
+    assert!(
+        !s.game().state.stack_objects.is_empty(),
+        "Amalia's trigger waits"
+    );
+    crate::support::game::move_card(&mut s, amalia, ZoneType::Graveyard);
+    settle_to_choice(&mut s, false);
+    assert_eq!(zone_of(&s, amalia), Some(ZoneType::Graveyard));
+    assert!(
+        s.game().state.permanents[ogre].is_none(),
+        "power 20 as last known"
+    );
+}

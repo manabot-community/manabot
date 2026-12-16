@@ -2349,6 +2349,34 @@ fn ral_emblem_grants_storm_and_stacks_with_printed_storm() {
     assert_eq!(top_spell(&s).storm, 2, "printed storm plus the emblem's");
 }
 
+/// Ral's loyalty trigger resolves before the noncreature spell that caused
+/// it, and still resolves when that spell is countered.
+#[test]
+fn ral_trigger_resolves_before_its_spell_even_when_the_spell_is_countered() {
+    use crate::support::inspect::{counters_of, top_spell, zone_of};
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Ral, Crackling Wit", "Lightning Bolt", "Long River's Pull"]);
+    let ral = s.force_permanent_on_battlefield(0, "Ral, Crackling Wit");
+    crate::support::game::set_counters(&mut s, ral, CounterKind::Loyalty, 4);
+    let bolt = cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    assert_eq!(counters_of(&s, ral, CounterKind::Loyalty), 4);
+    resolve_top(&mut s);
+    assert_eq!(counters_of(&s, ral, CounterKind::Loyalty), 5);
+    let bolt = crate::support::inspect::now(&s, bolt);
+    assert_eq!(top_spell(&s).object, bolt, "the spell is still waiting");
+    cast_gift_spell(&mut s, "Long River's Pull", false);
+    assert!(s.choose_target(Target::StackSpell(bolt)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(counters_of(&s, ral, CounterKind::Loyalty), 6);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    s.assert_life(1, 20);
+    assert_eq!(counters_of(&s, ral, CounterKind::Loyalty), 6);
+}
+
 /// Starscape Cleric: offspring makes a 1/1 token copy; each life gain drains
 /// each opponent for 1; it cannot block.
 #[test]
