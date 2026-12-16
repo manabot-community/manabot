@@ -296,7 +296,7 @@
         }
       }
     ],
-    "text_box": "Whenever this creature or another artifact you control is put into a graveyard from the battlefield, return to your hand target artifact card in your graveyard with lesser mana value."
+    "text_box": "Whenever this creature dies or another artifact you control is put into a graveyard from the battlefield, return to your hand target artifact card in your graveyard with lesser mana value."
   },
   {
     "key": "aer.sram_senior_edificer",
