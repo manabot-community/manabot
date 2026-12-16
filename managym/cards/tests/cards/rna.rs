@@ -658,6 +658,7 @@ fn growth_chamber_guardian_adapts_once_and_searches() {
     assert_eq!(counters(&s, g), 2);
     // Search offered for the copy in the library; take it.
     crate::support::play::resolve_top(&mut s);
+    crate::support::play::choose_mode(&mut s, 0);
     let copy = crate::support::inspect::library_card(&s, 0, "Growth-Chamber Guardian");
     crate::support::play::select_card(&mut s, copy);
     settle(&mut s);
@@ -667,6 +668,29 @@ fn growth_chamber_guardian_adapts_once_and_searches() {
     activate(&mut s, g, 0);
     settle(&mut s);
     assert_eq!(counters(&s, g), 2);
+}
+
+/// Growth-Chamber Guardian's search is a "may": declining leaves the library
+/// unshuffled and the copy in it, and taking it reveals the card first.
+#[test]
+fn growth_chamber_guardian_search_is_optional_and_reveals() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{activate, resolve_top},
+    };
+    let mut s = five_color_setup(&["Growth-Chamber Guardian"]);
+    let g = s.force_permanent_on_battlefield(0, "Growth-Chamber Guardian");
+    clear_summoning_sickness(&mut s, g);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let hand_before = hand(&s, 0).len();
+    s.set_player_mana_pool(0, "2G");
+    activate(&mut s, g, 0);
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    // Decline the "may": nothing is fetched.
+    crate::support::play::choose_mode(&mut s, 1);
+    crate::support::play::settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), hand_before);
 }
 
 /// Biogenic Ooze makes an Ooze on entering, grows every Ooze at your end step

@@ -235,12 +235,21 @@
           "condition": {"when": "PutsCountersOn", "kind": "plus_one_plus_one", "subject": "This"},
           "program": [
             {
-              "effect": "SelectCards",
-              "from": {"Zone": "Library"},
-              "predicate": {"named": "Growth-Chamber Guardian"},
-              "max": 1,
-              "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}, "ShuffleLibrary"],
-              "if_declined": ["ShuffleLibrary"]
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "predicate": {"named": "Growth-Chamber Guardian"},
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Reveal", "what": "Selected"},
+                    {"effect": "Move", "what": "Selected", "to": "Hand"},
+                    "ShuffleLibrary"
+                  ],
+                  "if_declined": ["ShuffleLibrary"]
+                }
+              ]
             }
           ]
         }

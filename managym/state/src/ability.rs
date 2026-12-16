@@ -5636,7 +5636,10 @@ pub enum Effect {
     /// CR 701.49b-c: put the venture marker on `room` of `dungeon`, then the
     /// room's ability triggers (CR 309.4). Produced by venturing as the option
     /// the player picks.
-    EnterRoom { dungeon: crate::dungeon::DungeonId, room: u8 },
+    EnterRoom {
+        dungeon: crate::dungeon::DungeonId,
+        room: u8,
+    },
     /// Evaluate the count once, then perform the instruction that many times.
     Repeat {
         count: EffectValue,
