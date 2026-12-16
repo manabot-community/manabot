@@ -653,6 +653,8 @@ export class GameSocketController {
       }
       // After the frame it came with: a recovery resets the match state.
       if ('open_hand' in message) gameStore.openHand = message.open_hand ?? null;
+      // A move that ends a Pitfight battle answers with its result.
+      if ('pitfight_result' in message) gameStore.pitfightResult = message.pitfight_result ?? null;
       return;
     }
 

@@ -8,6 +8,7 @@
   import DeckSelector from './DeckSelector.svelte';
   import DeckImport from './DeckImport.svelte';
   import DecklistsSelector from './DecklistsSelector.svelte';
+  import PitfightSetup from './PitfightSetup.svelte';
 
   interface Props {
     setup: GameStore;
@@ -99,9 +100,18 @@
     return () => { active = false; };
   });
 
-  function setMode(watch: boolean): void {
-    setup.watchMode = watch;
-    if (!watch) setup.humanSeat = setup.turnOrder === 'draw' ? 1 : 0;
+  type SetupMode = 'play' | 'watch' | 'pitfight';
+  const mode = $derived<SetupMode>(setup.pitfight ? 'pitfight' : setup.watchMode ? 'watch' : 'play');
+  function setMode(next: SetupMode): void {
+    setup.watchMode = next === 'watch';
+    if (next === 'pitfight') {
+      setup.pitfight ??= { scenario: 'round1', build: 'a', hand: null, basics: null };
+      // A Fight has no random seat: it is played first or from the draw.
+      if (setup.turnOrder === 'random') setup.turnOrder = 'play';
+    } else {
+      setup.pitfight = null;
+    }
+    if (next !== 'watch') setup.humanSeat = setup.turnOrder === 'draw' ? 1 : 0;
   }
 
   function swapWatchBots(): void {
@@ -189,12 +199,12 @@
 <section aria-label="Game setup" class="my-1 min-w-0 space-y-2.5">
   <div class="flex flex-wrap items-center justify-between gap-2">
       <div class="inline-flex overflow-hidden rounded border border-line bg-field" role="group" aria-label="Match mode">
-        <button type="button" class={`px-3 py-1 text-sm font-medium ${!setup.watchMode ? 'bg-action text-on-action' : 'text-ink-2 hover:text-ink'}`}
-          aria-pressed={!setup.watchMode} {disabled} onclick={() => setMode(false)}>Play vs Bot</button>
-        <button type="button" class={`border-l border-line px-3 py-1 text-sm font-medium ${setup.watchMode ? 'bg-action text-on-action' : 'text-ink-2 hover:text-ink'}`}
-          aria-pressed={setup.watchMode} {disabled} onclick={() => setMode(true)}>Watch Bot vs Bot</button>
+        {#each [['play', 'Play vs Bot'], ['watch', 'Watch Bot vs Bot'], ['pitfight', 'Pitfight']] as [value, text], index}
+          <button type="button" class={`px-3 py-1 text-sm font-medium ${index ? 'border-l border-line' : ''} ${mode === value ? 'bg-action text-on-action' : 'text-ink-2 hover:text-ink'}`}
+            aria-pressed={mode === value} {disabled} onclick={() => setMode(value as SetupMode)}>{text}</button>
+        {/each}
       </div>
-      {#if hasTrophyPool}
+      {#if hasTrophyPool && mode !== 'pitfight'}
         <div class="flex flex-wrap items-center gap-2">
           <span class="type-caption text-ink-3">Presets:</span>
           <button type="button" class="btn btn-secondary btn-sm" {disabled} onclick={() => applyPreset('trophies')}>TLA Trophies</button>
@@ -203,6 +213,9 @@
       {/if}
   </div>
 
+  {#if mode === 'pitfight'}
+    <PitfightSetup {setup} {onStart} {disabled} />
+  {:else}
   <div class="grid gap-2.5 md:grid-cols-2">
       <fieldset {disabled} class="min-w-0 space-y-2 rounded border border-line bg-field p-2.5">
         <legend class="type-label px-2">{setup.watchMode ? 'Seat 1 · Bot 1' : 'Seat 1 · You'}</legend>
@@ -296,4 +309,5 @@
     {/if}
     <DeckImport {setup} heroLabel={setup.watchMode ? 'Seat 1 deck' : 'Your deck'} villainLabel={setup.watchMode ? 'Seat 2 deck' : 'Opponent deck'}
       onKeptChange={decks => { keptDecks = decks; }} />
+  {/if}
 </section>
