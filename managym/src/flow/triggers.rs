@@ -312,7 +312,7 @@ impl From<PermanentLki> for TriggerSourceSnapshot {
     }
 }
 
-/// One bit per event kind, with separate index bits for per-object entries
+/// One bit per indexed event kind, with separate index bits for per-object entries
 /// and state triggers (CR 603.8).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct EventKinds(u64);
@@ -326,16 +326,40 @@ impl EventKinds {
     const LAND_ENTERS: Self = Self(1 << super::event::FIRST_RESERVED_TRIGGER_BIT);
 
     pub(super) fn of(kind: EventKind) -> Self {
-        Self(1 << kind as u64)
+        let kinds = Self::for_event(kind);
+        debug_assert_ne!(kinds, Self::NONE, "unindexed trigger kind {kind:?}");
+        kinds
+    }
+
+    fn for_event(kind: EventKind) -> Self {
+        if (kind as u64) < super::event::FIRST_RESERVED_TRIGGER_BIT {
+            Self(1 << kind as u64)
+        } else {
+            Self::NONE
+        }
     }
 
     fn contains(self, kind: EventKind) -> bool {
-        self.intersects(Self::of(kind))
+        self.intersects(Self::for_event(kind))
     }
 
     fn intersects(self, other: Self) -> bool {
         self.0 & other.0 != 0
     }
+}
+
+#[test]
+fn unindexed_events_have_no_trigger_bits() {
+    for kind in [EventKind::CardRevealed, EventKind::LandPlayedOutsideHand] {
+        assert!(!EventKinds::ALL.contains(kind));
+    }
+}
+
+#[cfg(all(test, debug_assertions))]
+#[test]
+#[should_panic(expected = "unindexed trigger kind")]
+fn unindexed_trigger_conditions_are_rejected() {
+    EventKinds::of(EventKind::CardRevealed);
 }
 
 impl std::ops::BitOr for EventKinds {
@@ -529,6 +553,7 @@ fn keyword_action_event(action: KeywordAction) -> EventKind {
         KeywordAction::Scry => EventKind::Scried,
         KeywordAction::Surveil => EventKind::Surveilled,
         KeywordAction::Connive => EventKind::Connived,
+        KeywordAction::Investigate => EventKind::Investigated,
         KeywordAction::Proliferate => EventKind::Proliferated,
         KeywordAction::FaceDilemma => EventKind::FacedDilemma,
         KeywordAction::Waterbend
@@ -546,6 +571,7 @@ fn performed_action(event: &GameEvent) -> Option<(PlayerId, KeywordAction)> {
         GameEvent::Scried { player } => Some((*player, KeywordAction::Scry)),
         GameEvent::Surveilled { player } => Some((*player, KeywordAction::Surveil)),
         GameEvent::Connived { player } => Some((*player, KeywordAction::Connive)),
+        GameEvent::Investigated { player } => Some((*player, KeywordAction::Investigate)),
         GameEvent::Proliferated { player } => Some((*player, KeywordAction::Proliferate)),
         GameEvent::FacedDilemma { player } => Some((*player, KeywordAction::FaceDilemma)),
         GameEvent::Bent { player, kind } => Some((
@@ -642,7 +668,8 @@ pub(crate) struct TriggerIndex {
 
 impl TriggerIndex {
     pub(super) fn objects_for(&self, kind: EventKind) -> impl Iterator<Item = ObjectId> + '_ {
-        self.sources(EventKinds::of(kind)).map(|entry| entry.object)
+        self.sources(EventKinds::for_event(kind))
+            .map(|entry| entry.object)
     }
 
     fn sources(&self, kinds: EventKinds) -> impl Iterator<Item = &TriggerSourceEntry> {
@@ -1340,7 +1367,7 @@ impl Game {
                             },
                             Some(before),
                         ) => {
-                            let after = self.indexed_sources(EventKinds::of(event.kind()));
+                            let after = self.indexed_sources(EventKinds::for_event(event.kind()));
                             self.check_triggers_for_event(event, &after, Some(before), &arrivals);
                         }
                         (
@@ -3922,7 +3949,7 @@ impl Game {
             // can match its own "becomes tapped" condition. Batch triggers
             // see the simultaneous event separately.
             GameEvent::PermanentTapped { permanent, .. } => {
-                self.indexed_sources_matching(EventKinds::of(event.kind()), |entry| {
+                self.indexed_sources_matching(EventKinds::for_event(event.kind()), |entry| {
                     match entry.location {
                         TriggerLocation::Battlefield(id) => {
                             id == *permanent || entry.watches_other_taps
@@ -3931,7 +3958,7 @@ impl Game {
                     }
                 })
             }
-            _ => self.indexed_sources(EventKinds::of(event.kind())),
+            _ => self.indexed_sources(EventKinds::for_event(event.kind())),
         };
         if let GameEvent::CardCycled { object, player, .. } = event {
             if let Ok(card) = self.state.object(*object) {
