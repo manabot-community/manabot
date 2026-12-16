@@ -7582,48 +7582,51 @@ fn glimpse_of_nature_keeps_its_source_through_ordering_and_stacking() {
     }
 }
 
-#[test]
-fn investigate_completes_for_the_instructed_player_after_replacements() {
-    use crate::{flow::decision::EffectFrame, state::ability::PlayerSelector};
+fn investigators(game: &Game) -> Vec<PlayerId> {
+    game.state
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            GameEvent::Investigated { player } => Some(*player),
+            _ => None,
+        })
+        .collect()
+}
 
+fn clue_replacements(actor: PlayerId, spell: &str) -> Game {
     let sources = ["Academy Manufactor", "Doubling Season"];
-    let actor = PlayerId(1);
-    let completion = (
-        TokenKind::Variant as u16,
-        name_value("GameEvent::Investigated"),
-    );
-    let investigators = |game: &Game| {
+    let mut game = priority_fixture(&[sources[0], sources[1], spell]);
+    for source in sources {
+        game.scenario_force_battlefield(actor, source, true)
+            .unwrap();
+    }
+    game.process_game_events();
+    game
+}
+
+#[test]
+fn investigate_is_visible_on_the_stack_before_replacement_order_is_chosen() {
+    let actor = PlayerId(0);
+    for (spell, investigate) in [("Deduce", true), ("Forecasting Fortune Teller", false)] {
+        let mut game = clue_replacements(actor, spell);
+        let card = hand_card(&mut game, actor, spell);
         game.state
-            .events
-            .iter()
-            .filter_map(|event| match event {
-                GameEvent::Investigated { player } => Some(*player),
-                _ => None,
-            })
-            .collect::<Vec<_>>()
-    };
-    for investigate in [false, true] {
-        let mut game = priority_fixture(&sources);
-        for source in sources {
-            game.scenario_force_battlefield(actor, source, true)
-                .unwrap();
+            .mana_pool_mut(actor)
+            .add(&Mana::parse("1U"), None);
+        game.scenario_refresh_priority().unwrap();
+        step_offer(
+            &mut game,
+            |a| matches!(a, Action::CastSpell { object, .. } if *object == card),
+        );
+        for _ in 0..2 {
+            step_offer(&mut game, pass_priority);
         }
-        game.process_game_events();
-        let effect = if investigate {
-            Effect::Investigate {
-                token: "token.clue".into(),
+        if !investigate {
+            // Resolve the Fortune Teller's enters trigger.
+            for _ in 0..2 {
+                step_offer(&mut game, pass_priority);
             }
-        } else {
-            Effect::create_tokens("token.clue", 1)
-        };
-        game.run_frame(EffectFrame::new(
-            PlayerId(0),
-            vec![Effect::ForPlayer {
-                player: PlayerSelector::EachOpponent,
-                effects: vec![effect],
-            }],
-        ));
-        game.publish_action_space(game.suspended_decision_action_space().unwrap());
+        }
         assert_eq!(game.action_space().unwrap().player, Some(actor));
         assert_eq!(
             game.decision_context(actor).unwrap().stage,
@@ -7633,14 +7636,23 @@ fn investigate_completes_for_the_instructed_player_after_replacements() {
         for card_frames in [false, true] {
             let input = admitted_input(&game, card_frames);
             assert_eq!(offers(&input).count(), 2);
-            assert_eq!(
-                input
-                    .nodes
+            let stack = input
+                .nodes
+                .iter()
+                .find(|node| match &node.data {
+                    NodeData::Object(card) => card.stack_depth == 1,
+                    NodeData::Effect(ability) => ability.stack_depth == 1,
+                    _ => false,
+                })
+                .expect("resolving spell or trigger");
+            let contains = |name| {
+                stack
+                    .programs
                     .iter()
-                    .flat_map(|node| &node.programs)
-                    .any(|program| program.contains(&completion)),
-                investigate
-            );
+                    .any(|program| program.contains(&(TokenKind::Variant as u16, name_value(name))))
+            };
+            assert_eq!(contains("Effect::Investigate"), investigate, "{spell}");
+            assert_eq!(contains("Effect::CreateToken"), !investigate, "{spell}");
         }
         for pick in [0, 1] {
             let mut game = game.clone();
@@ -7666,6 +7678,28 @@ fn investigate_completes_for_the_instructed_player_after_replacements() {
             }
         }
     }
+}
+
+#[test]
+fn investigate_completes_for_the_instructed_player_after_replacements() {
+    use crate::{flow::decision::EffectFrame, state::ability::PlayerSelector};
+
+    let actor = PlayerId(1);
+    let mut game = clue_replacements(actor, "Deduce");
+    game.run_frame(EffectFrame::new(
+        PlayerId(0),
+        vec![Effect::ForPlayer {
+            player: PlayerSelector::EachOpponent,
+            effects: vec![Effect::Investigate {
+                token: "token.clue".into(),
+            }],
+        }],
+    ));
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+    assert_eq!(game.action_space().unwrap().player, Some(actor));
+    assert!(investigators(&game).is_empty());
+    game.step(0).unwrap();
+    assert_eq!(investigators(&game), [actor]);
 }
 
 #[test]
