@@ -2644,6 +2644,28 @@ fn ocelot_pride_copies_each_token_that_entered_this_turn_once() {
     );
 }
 
+/// Cranial Insertion 4324 Q9 (CR 603.2d, 707.2): Delney doubles Ocelot Pride's
+/// end-step trigger; the second instance also copies the first instance's Cat
+/// and its copy, so the end step makes six Cats in all.
+#[test]
+fn ocelot_pride_under_delney_makes_six_cats_with_the_citys_blessing() {
+    let mut s = five_color_setup(&["Ocelot Pride", "Delney, Streetwise Lookout"]);
+    ocelot_lands(&mut s, 7);
+    s.force_permanent_on_battlefield(0, "Delney, Streetwise Lookout");
+    enter_and_settle(&mut s, "Ocelot Pride");
+    s.game_mut().state.players[0].citys_blessing = true;
+    gained_life_this_turn(&mut s);
+    s.advance_to_active_step(0, StepKind::End);
+    if s.action_space().kind == ActionSpaceKind::OrderTriggers {
+        s.step_action(0);
+    }
+    assert_eq!(s.game().state.stack_objects.len(), 2, "one per instance");
+    resolve_top(&mut s);
+    assert_eq!(cat_tokens(&s), 2, "the Cat and its copy");
+    resolve_top(&mut s);
+    assert_eq!(cat_tokens(&s), 6, "a new Cat, then copies of all three");
+}
+
 /// Tokens that entered in an earlier turn are not copied.
 #[test]
 fn ocelot_pride_ignores_tokens_from_earlier_turns() {
