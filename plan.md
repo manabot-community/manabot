@@ -349,3 +349,8 @@ Below-bar items for `ship-review` or later Tasks (no current card exercises them
 ## Pass 13 status
 - Added Torch bounce test (commit "Test Torch the Tower's replacement not following a bounced target"). Handoff checks all passed on this tree: coverage.py --batch (Problems: None), printings, catalog 57, oracle_rulings, mechanic_rulings, cr_citations, state_edit, conformance 6, rulings_census (0 missing/stale), judge_qa_census (0 missing/stale), public_api check, card_tests.py exit 0, test_pinned_pilot + input_readings + scryfall/coverage audit + text_observation label tests, extension rebuilt. Fastland ruling 4c6061d38221 stays `needs`.
 - Deferred (existing coverage judged sufficient): Torch prevention/retarget, Doc opp-graveyard cast, PolicyInput plot pips, Curator/FOMO/Pixie/Verge extras, Cover-Up draw-replacement.
+
+## Pass 14 status
+- Review targets 2 and 3 done (commits "Witness Torch…" through "Test Fear of Missing Out…"): Torch prevented damage (woe), your-graveyard origin vs opponent graveyard/exile (cr_601_casting), Plot offer pip pricing with Doc Aurlock (policy_input/tests), Deadly Cover-Up empty graveyard / empty-library draw / one-batch Kheru trigger (mkm), Explore selector unit test + Get Lost fizzle (lci), Pixie no-target/token, Curator multitype + isolation, FOMO loot + resolution recheck.
+- Not done: Eruth replacement witness (Eruth dies to the wipe; needs an indestructible shape), Hostage Taker direct Doc cast, FOMO second-combat nth:1 independence (no extra-combat source). Judged covered by the cr_601 and Doc tests.
+- Passed: rulings_census (0 missing/stale), coverage --batch exit 0, oracle_rulings. Remaining: run conformance + card handoff checks once (docs/development.md#card-batch-handoff-checks) on final.
