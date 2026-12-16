@@ -10444,7 +10444,8 @@ mod tests {
     #[test]
     fn effects_report_values_durations_and_deferred_programs() {
         use super::{
-            ContextRead as R, Effect, EffectDuration, EffectValue, Modes, ObjectSelector, Program,
+            ContextRead as R, Effect, EffectDuration, EffectValue, Modes, ObjectSelector,
+            PlayerSelector, Program,
         };
         use crate::effect::{CopyException, Modification};
         use crate::permission::{PlayDuration, PlayTerms};
