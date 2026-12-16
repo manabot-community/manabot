@@ -2341,10 +2341,16 @@ fn raging_battle_mouse_cast_first_makes_the_next_spell_discounted() {
     cast_card(&mut s, mouse);
     settle(&mut s);
     assert!(!castable_with_pool(&mut s, "R", ogre));
-    assert!(castable_with_pool(&mut s, "RR", ogre), "second spell is {{1}}{{R}}");
+    assert!(
+        castable_with_pool(&mut s, "RR", ogre),
+        "second spell is {{1}}{{R}}"
+    );
     cast_card(&mut s, ogre);
     settle(&mut s);
-    assert!(!castable_with_pool(&mut s, "RR", third), "third spell is full price");
+    assert!(
+        !castable_with_pool(&mut s, "RR", third),
+        "third spell is full price"
+    );
 }
 
 /// Ruling: Raging Battle Mouse can't reduce its own cost, even as the second
@@ -2360,7 +2366,10 @@ fn raging_battle_mouse_does_not_reduce_its_own_cost_as_second_spell() {
     cast_card(&mut s, ogre);
     settle(&mut s);
     s.set_player_mana_pool(0, "R");
-    assert!(!castable_with_pool(&mut s, "R", mouse), "second-spell Mouse is {{1}}{{R}}");
+    assert!(
+        !castable_with_pool(&mut s, "R", mouse),
+        "second-spell Mouse is {{1}}{{R}}"
+    );
     assert!(castable_with_pool(&mut s, "RR", mouse));
 }
 

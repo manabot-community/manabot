@@ -2622,16 +2622,28 @@ mod yorion_sky_nomad {
         let mut s = five_color_setup(&[YORION, "Valley Questcaller", "Darkstar Augur"]);
         let q = s.force_permanent_on_battlefield(0, "Valley Questcaller");
         let bat = s.force_permanent_on_battlefield(0, "Darkstar Augur");
-        crate::support::game::set_counters(&mut s, bat, managym::state::permanent::CounterKind::PlusOnePlusOne, 2);
+        crate::support::game::set_counters(
+            &mut s,
+            bat,
+            managym::state::permanent::CounterKind::PlusOnePlusOne,
+            2,
+        );
         let (qc, bc) = (card_of(&s, q), card_of(&s, bat));
         s.set_player_mana_pool(0, "3WW");
         cast(&mut s, YORION);
         for _ in 0..12 {
             let space = s.action_space();
-            if space.actions.iter().any(|a| matches!(a, Action::SelectCard { .. })) {
+            if space
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::SelectCard { .. }))
+            {
                 break;
             }
-            if matches!(space.kind, ActionSpaceKind::OrderTriggers | ActionSpaceKind::Scry) {
+            if matches!(
+                space.kind,
+                ActionSpaceKind::OrderTriggers | ActionSpaceKind::Scry
+            ) {
                 s.step_action(0);
             } else {
                 s.pass_priority();
@@ -2664,7 +2676,11 @@ mod yorion_sky_nomad {
         assert_eq!(zone_of(&s, bc), Some(ZoneType::Battlefield));
         assert_eq!(scries, 1, "one scry for the simultaneous batch");
         let returned = crate::support::inspect::permanent_named(&s, "Darkstar Augur");
-        assert_eq!(crate::support::inspect::counters(&s, returned), 0, "counters cease to exist");
+        assert_eq!(
+            crate::support::inspect::counters(&s, returned),
+            0,
+            "counters cease to exist"
+        );
     }
 
     /// Ruling 2020-04-17: Auras attached to the exiled permanents go to their
@@ -2678,8 +2694,10 @@ mod yorion_sky_nomad {
         let ogre_card = card_of(&s, ogre);
         let [aura, equipment] = ["Pacifism", "Trusty Boomerang"].map(|name| {
             let id = s.force_permanent_on_battlefield(0, name);
-            s.game_mut().state.permanents[id].as_mut().unwrap().attached_to =
-                Some(AttachmentTarget::Permanent(ogre_card));
+            s.game_mut().state.permanents[id]
+                .as_mut()
+                .unwrap()
+                .attached_to = Some(AttachmentTarget::Permanent(ogre_card));
             id
         });
         let aura_card = card_of(&s, aura);

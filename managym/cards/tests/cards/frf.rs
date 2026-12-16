@@ -237,7 +237,15 @@ fn crux_of_fate_destroys_dragons_or_non_dragons() {
         crate::support::play::cast_owned(&mut s, "Crux of Fate");
         crate::support::play::choose_mode(&mut s, mode);
         crate::support::play::settle(&mut s);
-        assert_eq!(s.game().state.permanents[dragon].is_some(), dragon_survives, "{mode}");
-        assert_eq!(s.game().state.permanents[wurm].is_some(), !dragon_survives, "{mode}");
+        assert_eq!(
+            s.game().state.permanents[dragon].is_some(),
+            dragon_survives,
+            "{mode}"
+        );
+        assert_eq!(
+            s.game().state.permanents[wurm].is_some(),
+            !dragon_survives,
+            "{mode}"
+        );
     }
 }

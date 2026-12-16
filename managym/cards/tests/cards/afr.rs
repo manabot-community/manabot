@@ -5,9 +5,9 @@ use crate::support::inspect::zone_of;
 use crate::support::{
     game::{five_color_setup, ready},
     inspect::{can_cast, library_card, permanent_named},
-    play::{choose_mode,
-        activate_first, activate_named, cast, choose, enter_and_settle, play_and_settle,
-        select_card, settle, spend_colorless,
+    play::{
+        activate_first, activate_named, cast, choose, choose_mode, enter_and_settle,
+        play_and_settle, select_card, settle, spend_colorless,
     },
 };
 use managym::{
@@ -840,9 +840,7 @@ fn ranger_class_level_three_new_top_stays_hidden_until_the_cast_finishes() {
 
 mod nadaar {
     use super::*;
-    use managym::{
-        state::dungeon::{DungeonId, PlayerDungeon},
-    };
+    use managym::state::dungeon::{DungeonId, PlayerDungeon};
 
     fn marker(s: &crate::support::game::Scenario) -> PlayerDungeon {
         s.game().state.players[0].dungeon
@@ -859,7 +857,10 @@ mod nadaar {
     fn entering_ventures_into_the_chosen_dungeon() {
         let mut s = five_color_setup(&["Nadaar, Selfless Paladin"]);
         enter_and_settle(&mut s, "Nadaar, Selfless Paladin");
-        assert_eq!(marker(&s).current, Some((DungeonId::LostMineOfPhandelver, 0)));
+        assert_eq!(
+            marker(&s).current,
+            Some((DungeonId::LostMineOfPhandelver, 0))
+        );
     }
 
     /// CR 701.49b, 704.5t: venturing into the bottommost room completes the
@@ -905,7 +906,10 @@ mod nadaar {
         s.game_mut().scenario_refresh_priority().unwrap();
         pass_until(&mut s, ActionSpaceKind::Modal);
         choose_mode(&mut s, 0);
-        assert_eq!(marker(&s).current, Some((DungeonId::LostMineOfPhandelver, 3)));
+        assert_eq!(
+            marker(&s).current,
+            Some((DungeonId::LostMineOfPhandelver, 3))
+        );
         pass_until(&mut s, ActionSpaceKind::ChooseTarget);
         s.choose_target_named("Gray Ogre");
         settle(&mut s);
@@ -977,7 +981,10 @@ mod nadaar {
         );
         let library = s.game().state.zones.size(ZoneType::Library, PlayerId(0));
         enter_and_settle(&mut s, "Nadaar, Selfless Paladin");
-        assert_eq!(marker(&s).current, Some((DungeonId::DungeonOfTheMadMage, 5)));
+        assert_eq!(
+            marker(&s).current,
+            Some((DungeonId::DungeonOfTheMadMage, 5))
+        );
         assert_eq!(
             s.game().state.zones.size(ZoneType::Library, PlayerId(0)),
             library - 1 - 2
@@ -993,7 +1000,11 @@ mod nadaar {
         enter_and_settle(&mut s, "Gray Ogre");
         let ogre = permanent_named(&s, "Gray Ogre");
         let opponent_hand = s.game().state.zones.size(ZoneType::Hand, PlayerId(1));
-        let opponent_lands = s.game().state.zones.size(ZoneType::Battlefield, PlayerId(1));
+        let opponent_lands = s
+            .game()
+            .state
+            .zones
+            .size(ZoneType::Battlefield, PlayerId(1));
         set_marker(&mut s, 0);
         let library = library_card(&s, 0, "Nadaar, Selfless Paladin");
         move_card(&mut s, library, ZoneType::Battlefield);
@@ -1007,10 +1018,19 @@ mod nadaar {
             }
             settle(&mut s);
         }
-        assert!(s.game().state.permanents[ogre].is_none(), "creature sacrificed");
-        assert_eq!(s.game().state.zones.size(ZoneType::Hand, PlayerId(1)), opponent_hand);
+        assert!(
+            s.game().state.permanents[ogre].is_none(),
+            "creature sacrificed"
+        );
         assert_eq!(
-            s.game().state.zones.size(ZoneType::Battlefield, PlayerId(1)),
+            s.game().state.zones.size(ZoneType::Hand, PlayerId(1)),
+            opponent_hand
+        );
+        assert_eq!(
+            s.game()
+                .state
+                .zones
+                .size(ZoneType::Battlefield, PlayerId(1)),
             opponent_lands
         );
     }
@@ -1022,7 +1042,10 @@ mod nadaar {
         let mut s = five_color_setup(&["Nadaar, Selfless Paladin"]);
         s.game_mut().scenario_set_dungeon(
             PlayerId(0),
-            PlayerDungeon { current: Some((D::DungeonOfTheMadMage, 6)), completed: 0 },
+            PlayerDungeon {
+                current: Some((D::DungeonOfTheMadMage, 6)),
+                completed: 0,
+            },
         );
         enter_and_settle(&mut s, "Nadaar, Selfless Paladin");
         assert_eq!(marker(&s).current, Some((D::DungeonOfTheMadMage, 7)));
@@ -1095,7 +1118,10 @@ mod nadaar {
             })
             .collect();
         assert_eq!(offered.len(), 2);
-        let mut names: Vec<_> = offered.iter().map(|o| s.game().state[*o].name.clone()).collect();
+        let mut names: Vec<_> = offered
+            .iter()
+            .map(|o| s.game().state[*o].name.clone())
+            .collect();
         names.sort();
         assert_eq!(names, ["Gray Ogre", "Llanowar Elves"]);
         let ogre = offered
@@ -1145,7 +1171,10 @@ mod nadaar {
         enter_until_venture_choice(&mut s);
         assert_eq!(s.action_space().actions.len(), 3);
         choose_mode(&mut s, 1);
-        assert_eq!(marker(&s).current, Some((DungeonId::DungeonOfTheMadMage, 0)));
+        assert_eq!(
+            marker(&s).current,
+            Some((DungeonId::DungeonOfTheMadMage, 0))
+        );
     }
 
     /// CR 701.49b: a player in a dungeon moves only to a room its arrows
@@ -1163,7 +1192,10 @@ mod nadaar {
         enter_until_venture_choice(&mut s);
         assert_eq!(s.action_space().actions.len(), 2);
         choose_mode(&mut s, 1);
-        assert_eq!(marker(&s).current, Some((DungeonId::LostMineOfPhandelver, 4)));
+        assert_eq!(
+            marker(&s).current,
+            Some((DungeonId::LostMineOfPhandelver, 4))
+        );
     }
 
     /// CR 704.5t: the dungeon leaves the command zone as a state-based action,
@@ -1189,9 +1221,16 @@ mod nadaar {
             }
             s.step_action(0);
         }
-        assert_eq!(marker(&s).current, Some((DungeonId::LostMineOfPhandelver, 6)));
+        assert_eq!(
+            marker(&s).current,
+            Some((DungeonId::LostMineOfPhandelver, 6))
+        );
         assert!(!marker(&s).has_completed(DungeonId::LostMineOfPhandelver));
-        assert_eq!(power_of(&s, "Gray Ogre"), 2, "not completed while its ability waits");
+        assert_eq!(
+            power_of(&s, "Gray Ogre"),
+            2,
+            "not completed while its ability waits"
+        );
         settle(&mut s);
         assert_eq!(marker(&s).current, None);
         assert!(marker(&s).has_completed(DungeonId::LostMineOfPhandelver));
@@ -1225,8 +1264,15 @@ mod nadaar {
         enter_until_venture_choice(&mut s);
         let life = s.game().state.players[0].life;
         choose_mode(&mut s, 1);
-        assert_eq!(marker(&s).current, Some((DungeonId::DungeonOfTheMadMage, 0)));
-        assert_eq!(s.game().state.players[0].life, life, "Yawning Portal has not resolved");
+        assert_eq!(
+            marker(&s).current,
+            Some((DungeonId::DungeonOfTheMadMage, 0))
+        );
+        assert_eq!(
+            s.game().state.players[0].life,
+            life,
+            "Yawning Portal has not resolved"
+        );
         assert_eq!(s.game().state.stack_objects.len(), 1);
         settle(&mut s);
         assert_eq!(s.game().state.players[0].life, life + 1);

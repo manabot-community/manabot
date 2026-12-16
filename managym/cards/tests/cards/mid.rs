@@ -634,7 +634,9 @@ fn decayed_zombie_is_sacrificed_only_if_it_attacks() {
         }
         s.advance_to_active_step(0, StepKind::End);
         settle(&mut s);
-        let still_there = s.battlefield_permanents_named(0, "Zombie Token").contains(&zombie);
+        let still_there = s
+            .battlefield_permanents_named(0, "Zombie Token")
+            .contains(&zombie);
         assert_eq!(still_there, !attacks, "attacks: {attacks}");
     }
 }
@@ -656,7 +658,9 @@ fn decayed_zombie_cannot_block() {
     let life = s.life(0);
     s.advance_to_active_step(1, StepKind::End);
     assert!(s.life(0) < life, "the Zombie could not block the Ogre");
-    assert!(s.battlefield_permanents_named(0, "Zombie Token").contains(&zombie));
+    assert!(s
+        .battlefield_permanents_named(0, "Zombie Token")
+        .contains(&zombie));
 }
 
 /// Ruling: decayed grants no haste, so a Zombie made at Jadar's end step
@@ -670,7 +674,12 @@ fn decayed_zombie_made_at_end_step_attacks_only_on_the_next_turn() {
     s.advance_to_active_step(0, StepKind::End);
     settle(&mut s);
     let zombie = s.battlefield_permanents_named(0, "Zombie Token")[0];
-    assert!(s.game().state.permanents[zombie].as_ref().unwrap().without_continuous_control);
+    assert!(
+        s.game().state.permanents[zombie]
+            .as_ref()
+            .unwrap()
+            .without_continuous_control
+    );
     s.advance_to_active_step(1, StepKind::End);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     assert!(s.action_space().actions.iter().any(|a| {

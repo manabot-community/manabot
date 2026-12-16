@@ -272,8 +272,12 @@ fn gandalf_doubles_a_departing_watchers_trigger_when_gandalf_leaves_with_it() {
     crate::support::play::cast_owned(&mut s, "Crux of Fate");
     crate::support::play::choose_mode(&mut s, 1);
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(0, "Gandalf the White").is_empty());
-    assert!(s.battlefield_permanents_named(0, "Sephiroth, Fabled SOLDIER").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Gandalf the White")
+        .is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Sephiroth, Fabled SOLDIER")
+        .is_empty());
     // Gandalf and Yargle die, each drained twice.
     assert_eq!(s.life(1), 16);
     assert_eq!(s.life(0), 24);
@@ -312,6 +316,119 @@ fn gandalf_doubled_triggers_choose_their_targets_separately() {
     settle(&mut s);
     assert_eq!(zone_of(&s, ring), Some(ZoneType::Hand));
     assert_eq!(zone_of(&s, opal), Some(ZoneType::Hand));
+}
+
+/// Plants Scrap Trawler under Gandalf, three cheap artifacts in the graveyard,
+/// and moves `leaving` to the graveyard; returns how many graveyard artifacts
+/// went back to hand.
+fn trawler_returns_after_leaving(
+    leaving: &str,
+    controller: usize,
+    departing_triggers: bool,
+) -> usize {
+    let trawler_owner = 0;
+    use crate::support::{
+        game::{move_card, plant_in_graveyard},
+        inspect::{card_of, now},
+        play::pass_until,
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_setup(&[
+        "Gandalf the White",
+        "Scrap Trawler",
+        leaving,
+        "Sol Ring",
+        "Mox Opal",
+        "Chrome Mox",
+    ]);
+    s.force_permanent_on_battlefield(0, "Gandalf the White");
+    let trawler = s.force_permanent_on_battlefield(trawler_owner, "Scrap Trawler");
+    let departing = if leaving == "Scrap Trawler" {
+        trawler
+    } else {
+        s.force_permanent_on_battlefield(controller, leaving)
+    };
+    let yard: Vec<_> = ["Sol Ring", "Mox Opal", "Chrome Mox"]
+        .into_iter()
+        .map(|n| plant_in_graveyard(&mut s, 0, n))
+        .collect();
+    let departing = card_of(&s, departing);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    move_card(&mut s, departing, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    if departing_triggers {
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    }
+    let mut chosen = 0;
+    for _ in 0..12 {
+        match s.action_space().kind {
+            ActionSpaceKind::ChooseTarget => {
+                let next = yard[chosen % yard.len()];
+                chosen += 1;
+                assert!(s.choose_target(Target::GraveyardCard(now(&s, next))));
+            }
+            ActionSpaceKind::OrderTriggers => {
+                s.step_action(0);
+            }
+            _ if s.game().state.stack_objects.is_empty() => break,
+            _ => s.pass_priority(),
+        }
+    }
+    settle(&mut s);
+    yard.iter()
+        .filter(|c| zone_of(&s, **c) == Some(ZoneType::Hand))
+        .count()
+}
+
+/// Gandalf the White: a legendary artifact leaving is one event that doubles
+/// once, so Scrap Trawler triggers twice rather than three times (CR 603.2d).
+#[test]
+fn gandalf_doubles_a_legendary_artifact_leaving_exactly_once() {
+    assert_eq!(
+        trawler_returns_after_leaving("Sting, Bilbo's Sword", 0, true),
+        2
+    );
+}
+
+/// Gandalf the White: Scrap Trawler dying is an artifact leaving, so its own
+/// trigger is doubled (CR 603.2d, 603.10a).
+#[test]
+fn gandalf_doubles_scrap_trawlers_own_death() {
+    // Trawler has mana value 3, so all three cheap artifacts qualify.
+    assert_eq!(trawler_returns_after_leaving("Scrap Trawler", 0, true), 2);
+}
+
+/// Gandalf the White: an opponent's artifact leaving causes no Scrap Trawler
+/// trigger, so Gandalf has nothing to double.
+#[test]
+fn gandalf_adds_nothing_when_an_opponents_artifact_leaves() {
+    assert_eq!(trawler_returns_after_leaving("Sol Ring", 1, false), 0);
+}
+
+/// Gandalf the White: each Gandalf adds its own additional trigger, so two of
+/// them (legend rule switched off by Sakashima) trigger an ability three times
+/// (ruling 2023-06-16, CR 603.2d).
+#[test]
+fn two_gandalfs_trigger_an_ability_three_times() {
+    let mut s = five_color_setup(&[
+        "Gandalf the White",
+        "Sakashima of a Thousand Faces",
+        "Sephiroth, Fabled SOLDIER",
+        "Yargle, Glutton of Urborg",
+        "Lightning Bolt",
+    ]);
+    s.force_permanent_on_battlefield(0, "Gandalf the White");
+    s.force_permanent_on_battlefield(0, "Gandalf the White");
+    s.force_permanent_on_battlefield(0, "Sakashima of a Thousand Faces");
+    s.force_permanent_on_battlefield(0, "Sephiroth, Fabled SOLDIER");
+    let target = s.force_permanent_on_battlefield(1, "Yargle, Glutton of Urborg");
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(target)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gandalf the White").len(), 2);
+    assert_eq!(s.life(1), 17);
+    assert_eq!(s.life(0), 23);
 }
 
 /// Gandalf the White: a replacement effect such as "enters with a +1/+1

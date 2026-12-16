@@ -229,9 +229,7 @@ fn plagon_counts_toughness_heavy_creatures_and_assigns_by_toughness() {
 /// still deals damage equal to its real power (CR 701.14a, 510.1a).
 #[test]
 fn plagon_does_not_change_fight_damage() {
-    use crate::support::{
-        play::{activate_named, cast, enter_and_settle, resolve_top, settle},
-    };
+    use crate::support::play::{activate_named, cast, enter_and_settle, resolve_top, settle};
     let mut s = five_color_setup(&[
         "Plagon, Lord of the Beach",
         "Savannah Lions",

@@ -1916,7 +1916,10 @@ fn academic_dispute_lets_the_controller_choose_the_attacker_and_skips_tapped_blo
         s.advance_to_active_step(0, StepKind::DeclareAttackers);
         attack_with_group(&mut s, &[ogre, giant]);
         if tapped {
-            s.game_mut().state.permanents[blocker].as_mut().unwrap().tapped = true;
+            s.game_mut().state.permanents[blocker]
+                .as_mut()
+                .unwrap()
+                .tapped = true;
         }
         if tapped {
             // Nothing can block, so the forced block is simply not made.
@@ -1930,16 +1933,19 @@ fn academic_dispute_lets_the_controller_choose_the_attacker_and_skips_tapped_blo
             "blockers".into(),
         );
         let offers = |s: &Scenario, who| {
-            s.action_space().actions.iter().any(|a| {
-                matches!(a, Action::DeclareBlocker { attacker: Some(at), .. } if *at == who)
-            })
+            s.action_space().actions.iter().any(
+                |a| matches!(a, Action::DeclareBlocker { attacker: Some(at), .. } if *at == who),
+            )
         };
         let can_decline = s
             .action_space()
             .actions
             .iter()
             .any(|a| matches!(a, Action::DeclareBlocker { attacker: None, .. }));
-        assert!(offers(&s, ogre) && offers(&s, giant), "controller picks either attacker");
+        assert!(
+            offers(&s, ogre) && offers(&s, giant),
+            "controller picks either attacker"
+        );
         assert!(!can_decline, "the block is forced");
     }
 }
@@ -1974,7 +1980,11 @@ fn mascot_exhibition_creates_inkling_spirit_and_elemental() {
     for name in ["Inkling Token", "Spirit Token", "Elemental Token"] {
         for id in s.battlefield_permanents_named(0, name) {
             let view = s.game().characteristics(id);
-            seen.push((view.power, view.toughness, view.keywords.has(Keyword::Flying)));
+            seen.push((
+                view.power,
+                view.toughness,
+                view.keywords.has(Keyword::Flying),
+            ));
         }
     }
     seen.retain(|t| matches!(t, (2, 1, _) | (3, 2, _) | (4, 4, _)));
@@ -2003,7 +2013,10 @@ fn poets_quill_learns_then_equips_for_plus_one_and_lifelink() {
     assert!(s.choose_target(Target::Permanent(wurm)));
     settle(&mut s);
     let view = s.game().characteristics(wurm);
-    assert_eq!((view.power, view.toughness), (base.power + 1, base.toughness + 1));
+    assert_eq!(
+        (view.power, view.toughness),
+        (base.power + 1, base.toughness + 1)
+    );
     assert!(view.keywords.has(Keyword::Lifelink));
 }
 
