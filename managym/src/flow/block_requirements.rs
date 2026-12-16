@@ -510,8 +510,9 @@ fn block_requirement_bound(
     blocked: &mut [Option<bool>],
     rewards: &[usize],
 ) -> Option<usize> {
-    let mut slots = Vec::new();
     let rewards_blockers = rewards.iter().any(|&reward| reward > 0);
+    // Only blocker rewards need slots even on attackers worth zero.
+    let mut slot_groups = Vec::with_capacity(if rewards_blockers { rules.len() } else { 0 });
     // Scores are scaled so a group of `min_blockers` earns the first-block
     // bonus in equal shares; a legal completion scores whole requirements.
     let scale = rules
@@ -535,63 +536,69 @@ fn block_requirement_bound(
         if required > capacity {
             return None;
         }
-        if grouped && n + capacity < r.min_blockers {
+        if capacity == 0 || (grouped && n + capacity < r.min_blockers) {
             continue;
         }
-        // The relaxation can use a share of the bonus, but a legal completion
-        // scores whole requirements. Equal-weight slots on one attacker sort
-        // together.
-        for slot in 0..capacity {
-            let first = if grouped {
-                usize::from(n == 0 && slot < r.min_blockers) * r.first * (scale / r.min_blockers)
+        // Required slots and first-block bonuses are both prefixes. If both
+        // apply, no blocker is committed yet and both span the full minimum.
+        let first_slots = if n == 0 && r.first > 0 {
+            r.min_blockers.max(1)
+        } else {
+            0
+        };
+        let head = required.max(first_slots);
+        let each = scale * r.each;
+        if head > 0 {
+            let bonus = if first_slots > 0 {
+                r.first * (scale / first_slots)
             } else {
-                scale * usize::from(n + slot == 0) * r.first
+                0
             };
-            let reward = scale * r.each + first;
-            if !rewards_blockers && reward == 0 && slot >= required {
-                break;
-            }
-            slots.push((slot < required, reward, i));
+            slot_groups.push((required > 0, each + bonus, i, head));
+        }
+        if capacity > head && (rewards_blockers || each > 0) {
+            slot_groups.push((false, each, i, capacity - head));
         }
     }
-    // Every unmet group minimum above either added a slot or failed.
-    if slots.is_empty() {
+    if slot_groups.is_empty() {
         return Some(score / scale);
     }
-    slots.sort_unstable_by(|a, b| b.cmp(a));
+    slot_groups.sort_unstable_by(|a, b| b.cmp(a));
     let mut assigned = vec![None; rewards.len()];
     let mut total = counts.to_vec();
     let mut seen = vec![false; rewards.len()];
     let mut matched = 0;
     let mut saturated = vec![false; rules.len()];
-    for (required, reward, attacker) in slots {
-        // Required slots sort first. Once every blocker is assigned, only
-        // the group minima and blocker rewards below can affect the result.
-        if matched == rewards.len() {
-            if required {
-                return None;
-            }
-            break;
-        }
+    'groups: for (required, reward, attacker, count) in slot_groups {
         if saturated[attacker] {
             continue;
         }
-        seen.fill(false);
-        if augment(
-            attacker,
-            &|i| edges[i].iter().copied(),
-            &mut assigned,
-            &mut seen,
-        ) {
-            matched += 1;
-            total[attacker] += 1;
-            score += reward;
-        } else if required {
-            return None;
-        } else {
-            // Later slots have the same neighbors and must preserve every
-            // slot already matched, so they cannot succeed either.
-            saturated[attacker] = true;
+        for _ in 0..count {
+            // Required slots sort first, including any left in this group.
+            if matched == rewards.len() {
+                if required {
+                    return None;
+                }
+                break 'groups;
+            }
+            seen.fill(false);
+            if augment(
+                attacker,
+                &|i| edges[i].iter().copied(),
+                &mut assigned,
+                &mut seen,
+            ) {
+                matched += 1;
+                total[attacker] += 1;
+                score += reward;
+            } else if required {
+                return None;
+            } else {
+                // Later slots have the same neighbors and must preserve every
+                // slot already matched, so they cannot succeed either.
+                saturated[attacker] = true;
+                break;
+            }
         }
     }
     if rewards_blockers {
@@ -641,12 +648,16 @@ fn best_blocker_reward(
     let mut choices = vec![Vec::new(); rewards.len()];
     let mut slot = 0;
     for (attacker, edges) in edges.iter().enumerate() {
-        for _ in counts[attacker]..total[attacker] {
-            for &blocker in edges {
-                choices[blocker].push(slot);
-            }
-            slot += 1;
+        let added = total[attacker] - counts[attacker];
+        if added == 0 {
+            continue;
         }
+        for &blocker in edges {
+            if rewards[blocker] > 0 {
+                choices[blocker].extend(slot..slot + added);
+            }
+        }
+        slot += added;
     }
     let mut required: Vec<_> = rewards
         .iter()
@@ -759,6 +770,31 @@ mod tests {
                 0,
             ),
             [Some(2), None, Some(0)]
+        );
+    }
+
+    #[test]
+    fn committed_minimum_without_bonus_still_reserves_blockers() {
+        let rules = [
+            BlockRequirements {
+                min_blockers: 3,
+                ..Default::default()
+            },
+            BlockRequirements {
+                each: 2,
+                ..Default::default()
+            },
+        ];
+        // Only the third blocker can earn the other attacker's reward.
+        assert_eq!(
+            block_requirement_bound(
+                &rules,
+                &[vec![0, 1], vec![0, 1, 2]],
+                &[1, 0],
+                &mut [None; 2],
+                &[0, 1, 0],
+            ),
+            Some(3)
         );
     }
 
