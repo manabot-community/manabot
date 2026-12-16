@@ -907,6 +907,114 @@ mod malcolm {
         );
     }
 
+    /// Resolve the combat-damage trigger, discarding `discard` and casting it
+    /// for free when offered. Returns the graveyard object that was offered
+    /// to cast, if any.
+    fn resolve_loot(
+        s: &mut crate::support::game::Scenario,
+        discard: &str,
+    ) -> Option<managym::state::game_object::ObjectId> {
+        use crate::support::inspect::find_owned_card;
+        use managym::agent::action::Action;
+        let mut offered = None;
+        for _ in 0..40 {
+            if s.action_space().kind == ActionSpaceKind::Priority
+                && s.game().state.stack_objects.is_empty()
+            {
+                break;
+            }
+            let actions = s.action_space().actions.clone();
+            let pick = match s.action_space().kind {
+                ActionSpaceKind::Discard => actions.iter().position(|a| {
+                    matches!(a, Action::SelectCard { object, .. } if *object == find_owned_card(s, 0, discard))
+                }),
+                ActionSpaceKind::LookAndSelect => actions
+                    .iter()
+                    .position(|a| matches!(a, Action::SelectCard { .. })),
+                _ => None,
+            };
+            if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+                if let Some(Action::SelectCard { object, .. }) = pick.map(|i| &actions[i]) {
+                    offered = Some(*object);
+                }
+            }
+            s.step_action(pick.unwrap_or(0));
+        }
+        offered
+    }
+
+    fn malcolm_loots(
+        counters: i32,
+        library: &str,
+        hand: &[&str],
+    ) -> (
+        crate::support::game::Scenario,
+        managym::state::game_object::PermanentId,
+    ) {
+        use crate::support::game::{force_new_card_in_hand, set_counters};
+        let mut names = vec!["Malcolm, Alluring Scoundrel", library, "Forest"];
+        names.extend_from_slice(hand);
+        let mut s = five_color_setup(&names);
+        let malcolm = s.force_permanent_on_battlefield(0, "Malcolm, Alluring Scoundrel");
+        clear_summoning_sickness(&mut s, malcolm);
+        set_counters(&mut s, malcolm, CounterKind::Chorus, counters);
+        for name in hand {
+            force_new_card_in_hand(&mut s, 0, name);
+        }
+        pin_library_top(&mut s, 0, &[library]);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, malcolm);
+        s.advance_until(|s| s.life(1) < 20, "combat damage".into());
+        (s, malcolm)
+    }
+
+    /// Ruling a8625c981813: if Malcolm left before the trigger resolves, no
+    /// counter is added, but the loot still happens and the free cast depends
+    /// on the counters it had when last on the battlefield (CR 113.7a).
+    #[test]
+    fn malcolm_leaving_before_resolution_uses_its_last_known_counters() {
+        use crate::support::game::move_card;
+        for (counters, cast) in [(4, true), (3, false)] {
+            let (mut s, malcolm) = malcolm_loots(counters, "Gray Ogre", &[]);
+            let object = s.game().permanent_object(malcolm).unwrap();
+            move_card(&mut s, object, ZoneType::Graveyard);
+            resolve_loot(&mut s, "Gray Ogre");
+            settle(&mut s);
+            assert_eq!(
+                s.battlefield_permanents_named(0, "Gray Ogre").len(),
+                usize::from(cast),
+                "{counters} counters on its last battlefield appearance"
+            );
+        }
+    }
+
+    /// Ruling d42a006c33b1: a spell with {X} cast for free has X = 0 and is
+    /// never asked for a value (CR 107.3b). The 0/0 Ballista dies, so the
+    /// graveyard card is a new object that went through the stack.
+    #[test]
+    fn a_free_cast_spell_has_x_zero() {
+        use crate::support::inspect::find_owned_card;
+        let (mut s, _) = malcolm_loots(3, "Walking Ballista", &[]);
+        let offered = resolve_loot(&mut s, "Walking Ballista").expect("cast offered");
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Walking Ballista")
+            .is_empty());
+        assert_ne!(find_owned_card(&s, 0, "Walking Ballista"), offered);
+    }
+
+    /// Ruling b8e826de43fd: a mandatory additional cost is still paid when
+    /// casting without paying the mana cost (CR 118.9d).
+    #[test]
+    fn a_free_cast_still_pays_a_mandatory_additional_cost() {
+        use crate::support::inspect::find_owned_card;
+        let (mut s, _) = malcolm_loots(3, "Thrill of Possibility", &["Gray Ogre"]);
+        let offered = resolve_loot(&mut s, "Thrill of Possibility").expect("cast offered");
+        settle(&mut s);
+        assert_ne!(find_owned_card(&s, 0, "Thrill of Possibility"), offered);
+        s.assert_zone_size(0, ZoneType::Graveyard, 2);
+    }
+
     /// A land discarded with the fourth counter stays in the graveyard.
     #[test]
     fn a_discarded_land_is_not_cast() {
@@ -968,6 +1076,60 @@ mod preacher_of_the_schism {
     #[test]
     fn behind_makes_a_vampire_without_drawing() {
         assert_eq!(attack(10, 20), (1, 0, 10));
+    }
+
+    /// Rulings 7e595a7058a5 and 8e9e39d83324: once both triggers have
+    /// triggered, later life changes do not stop them (CR 603.4 checks the
+    /// condition only as the event occurs).
+    #[test]
+    fn life_changes_after_the_attack_do_not_stop_either_trigger() {
+        let mut s = five_color_setup(&["Preacher of the Schism", "Forest"]);
+        let preacher = s.force_permanent_on_battlefield(0, "Preacher of the Schism");
+        clear_summoning_sickness(&mut s, preacher);
+        pin_library_top(&mut s, 0, &["Forest"]);
+        s.game_mut().state.players[0].life = 20;
+        s.game_mut().state.players[1].life = 20;
+        let hand = s.zone_size(0, ZoneType::Hand);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, preacher);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+        s.game_mut().state.players[0].life = 5;
+        s.game_mut().state.players[1].life = 30;
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Vampire Token").len(), 1);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+        assert_eq!(s.life(0), 4);
+    }
+
+    /// Ruling c798e1276032: the middle ability needs the attacked object to be
+    /// a player, so attacking a planeswalker makes no Vampire even when the
+    /// defending player has the most life (CR 508.1b).
+    #[test]
+    fn attacking_a_planeswalker_makes_no_vampire() {
+        use crate::support::game::set_counters;
+        use managym::{
+            agent::action::Action, flow::combat::AttackTarget, state::permanent::CounterKind,
+        };
+        let mut s = five_color_setup(&["Preacher of the Schism", "Ajani Resolute", "Forest"]);
+        let preacher = s.force_permanent_on_battlefield(0, "Preacher of the Schism");
+        clear_summoning_sickness(&mut s, preacher);
+        let walker = s.force_permanent_on_battlefield(1, "Ajani Resolute");
+        set_counters(&mut s, walker, CounterKind::Loyalty, 4);
+        let walker_object = s.game().permanent_object(walker).unwrap();
+        s.game_mut().state.players[0].life = 10;
+        s.game_mut().state.players[1].life = 20;
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        crate::support::play::choose(&mut s, |a| {
+            matches!(a, Action::DeclareAttacker { permanent, attack: Some(AttackTarget::Permanent(obj)), .. }
+                if *permanent == preacher && *obj == walker_object)
+        });
+        while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+            s.decline_attack();
+        }
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Vampire Token")
+            .is_empty());
     }
 }
 

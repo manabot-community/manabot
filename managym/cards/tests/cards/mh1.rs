@@ -1935,7 +1935,9 @@ mod seasoned_pyromancer {
         settle(&mut s);
         s.assert_zone_size(0, ZoneType::Graveyard, 1);
         s.assert_zone_size(0, ZoneType::Hand, 2);
-        assert!(s.battlefield_permanents_named(0, "Elemental Token").is_empty());
+        assert!(s
+            .battlefield_permanents_named(0, "Elemental Token")
+            .is_empty());
     }
 
     #[test]

@@ -430,7 +430,9 @@ mod gut_true_soul_zealot {
         assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
         choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
         settle(&mut s);
-        assert!(s.battlefield_permanents_named(0, "Gut, True Soul Zealot").is_empty());
+        assert!(s
+            .battlefield_permanents_named(0, "Gut, True Soul Zealot")
+            .is_empty());
         assert_eq!(s.battlefield_permanents_named(0, "Skeleton Token").len(), 1);
     }
 
