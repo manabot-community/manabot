@@ -1605,3 +1605,28 @@ fn two_doc_aurlocks_stack_their_reductions() {
         "two Docs cancel flashback's generic and the tax"
     );
 }
+
+/// Doc Aurlock changes what is paid, not the mana cost or mana value: the
+/// plot cost is reduced yet the plotted card's mana value stays the same, and
+/// the free cast opens only on a later turn.
+#[test]
+fn doc_aurlock_leaves_mana_value_alone_and_plotted_card_waits_a_turn() {
+    let mut s = five_color_unfunded_setup(&["Slickshot Show-Off", "Doc Aurlock, Grizzled Genius"]);
+    let bird = in_hand(&mut s, 0, "Slickshot Show-Off");
+    let before = s.game().state[bird].mana_value_cost().unwrap().mana_value;
+    s.force_permanent_on_battlefield(0, "Doc Aurlock, Grizzled Genius");
+    assert_eq!(
+        s.game().state[bird].mana_value_cost().unwrap().mana_value,
+        before
+    );
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::command(
+        &mut s,
+        |action| matches!(action, Action::Plot { object, .. } if *object == bird),
+    );
+    assert!(!castable(&mut s, bird), "not on the turn it was plotted");
+    next_main(&mut s);
+    assert!(castable(&mut s, bird));
+}

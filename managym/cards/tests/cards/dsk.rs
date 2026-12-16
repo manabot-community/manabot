@@ -1432,6 +1432,58 @@ mod fear_of_missing_out {
     };
     use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
 
+    fn delirious_fomo_attack(
+        s: &mut crate::support::game::Scenario,
+    ) -> managym::state::game_object::PermanentId {
+        let fomo = s.force_permanent_on_battlefield(0, "Fear of Missing Out");
+        clear_summoning_sickness(s, fomo);
+        for name in ["Gray Ogre", "Lightning Bolt", "Forest", "Sol Ring"] {
+            let card = force_new_card_in_hand(s, 0, name);
+            move_card(s, card, ZoneType::Graveyard);
+        }
+        pass_until(s, ActionSpaceKind::DeclareAttacker);
+        attack_with(s, fomo);
+        fomo
+    }
+
+    /// The extra combat adds no main phase (CR 500.8 + the card's ruling).
+    #[test]
+    fn extra_combat_is_not_followed_by_a_main_phase() {
+        let mut s = five_color_unfunded_setup(&[
+            "Fear of Missing Out",
+            "Gray Ogre",
+            "Lightning Bolt",
+            "Forest",
+            "Sol Ring",
+        ]);
+        delirious_fomo_attack(&mut s);
+        s.step_action(0);
+        resolve_top(&mut s);
+        let combats = &s.game().state.turn.additional_combats;
+        assert_eq!(combats.len(), 1);
+        assert!(!combats[0].followed_by_main);
+    }
+
+    /// An untap target that became illegal fizzles the trigger: no extra combat.
+    #[test]
+    fn illegal_untap_target_grants_no_extra_combat() {
+        use managym::state::game_object::Target;
+        let mut s = five_color_unfunded_setup(&[
+            "Fear of Missing Out",
+            "Gray Ogre",
+            "Lightning Bolt",
+            "Forest",
+            "Sol Ring",
+        ]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        delirious_fomo_attack(&mut s);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        let ogre_card = crate::support::inspect::card_of(&s, ogre);
+        move_card(&mut s, ogre_card, ZoneType::Graveyard);
+        resolve_top(&mut s);
+        assert!(s.game().state.turn.additional_combats.is_empty());
+    }
+
     /// Delirium needs four card types in your graveyard (CR 702.131a): four
     /// types untap a creature and add a combat; three do nothing.
     #[test]

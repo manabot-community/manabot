@@ -2289,3 +2289,41 @@ fn torch_the_tower_deals_three_and_scries_only_when_bargained() {
         }
     }
 }
+
+/// Song of Totentanz grants haste only to creatures on the battlefield as it
+/// resolves; a creature entering later that turn has none (CR 611.2c).
+#[test]
+fn song_of_totentanz_haste_skips_creatures_that_enter_later() {
+    use managym::state::card::Keyword;
+    let mut s = five_color_unfunded_setup(&["Song of Totentanz", "Gray Ogre"]);
+    let song = force_new_card_in_hand(&mut s, 0, "Song of Totentanz");
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, song);
+    crate::support::play::choose_mode(&mut s, 0);
+    settle(&mut s);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(!crate::support::inspect::keywords(&s, ogre).has(Keyword::Haste));
+}
+
+/// Torch the Tower's replacement exiles the target when it would die this
+/// turn for any reason, not only from lethal damage.
+#[test]
+fn torch_the_tower_exiles_a_target_destroyed_later_this_turn() {
+    let mut s =
+        five_color_unfunded_setup(&["Torch the Tower", "Hill Giant", "Bilbo's Deadly Slice"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let giant_card = card_of(&s, giant);
+    let torch = force_new_card_in_hand(&mut s, 0, "Torch the Tower");
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, torch);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1);
+    let slice = force_new_card_in_hand(&mut s, 0, "Bilbo's Deadly Slice");
+    s.set_player_mana_pool(0, "3BBRRWU");
+    cast_card(&mut s, slice);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Exile));
+}

@@ -1305,3 +1305,124 @@ fn deadly_cover_up_library_only_exile_draws_nothing() {
     assert_eq!(zone_of(&s, now(&s, in_library)), Some(ZoneType::Exile));
     assert_eq!(s.zone_size(1, ZoneType::Hand), hand_before);
 }
+
+/// CR 707.10 + 701.59: a Forked Deadly Cover-Up is a copy of a spell whose
+/// evidence was collected, so the copy exiles a card from its own controller's
+/// opponent's graveyard without anyone collecting evidence again.
+#[test]
+fn deadly_cover_up_copy_keeps_the_collected_evidence() {
+    use crate::support::{
+        game::{force_new_card_in_hand, plant_in_graveyard},
+        inspect::{top_spell, zone_of},
+        play::cast_card,
+    };
+    use managym::state::target::Target;
+
+    let mut s = crate::support::game::five_color_unfunded_setup(&[
+        "Deadly Cover-Up",
+        "Hill Giant",
+        "Gray Ogre",
+        "Forest",
+        "Fork",
+    ]);
+    let a = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let b = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    let forest = plant_in_graveyard(&mut s, 0, "Forest");
+    let original = cast_deadly_cover_up(&mut s);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    select_card(&mut s, a);
+    select_card(&mut s, b);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    pay_rest(&mut s);
+    let cover_up = top_spell(&s).object;
+    let fork = force_new_card_in_hand(&mut s, 1, "Fork");
+    s.set_player_mana_pool(1, "RR");
+    s.pass_priority();
+    cast_card(&mut s, fork);
+    assert!(s.choose_target(Target::StackSpell(cover_up)));
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    assert!(top_spell(&s).announced_costs.was_evidence_collected());
+    // The copy resolves first: the Fork's caster exiles from the opponent's
+    // graveyard while the original is still on the stack.
+    resolve_top(&mut s);
+    let target = now(&s, forest);
+    select_card(&mut s, target);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    assert_eq!(zone_of(&s, now(&s, forest)), Some(ZoneType::Exile));
+    let _ = original;
+}
+
+/// CR 601.2a: a Cover-Up cast from the graveyard is already on the stack, so
+/// it cannot be exiled to pay for its own evidence.
+#[test]
+fn deadly_cover_up_cast_from_the_graveyard_cannot_exile_itself() {
+    use crate::support::{
+        game::{force_new_card_in_hand, plant_in_graveyard},
+        inspect::top_spell,
+        play::cast_card,
+    };
+    let mut s = crate::support::game::five_color_unfunded_setup(&[
+        "Deadly Cover-Up",
+        "Gray Ogre",
+        "Snapcaster Mage",
+    ]);
+    plant_in_graveyard(&mut s, 0, "Gray Ogre"); // 3, below evidence 6 alone
+    let cover_up = plant_in_graveyard(&mut s, 0, "Deadly Cover-Up"); // 5
+    let snap = force_new_card_in_hand(&mut s, 0, "Snapcaster Mage");
+    s.set_player_mana_pool(0, "1U");
+    cast_card(&mut s, snap);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "3BB");
+    cast_card(&mut s, cover_up);
+    assert!(
+        !top_spell(&s).announced_costs.was_evidence_collected(),
+        "Ogre (3) is all the graveyard holds; the spell itself is not a candidate"
+    );
+}
+
+/// Deadly Cover-Up lets its controller exile a basic land, unlike effects
+/// that name a nonland card.
+#[test]
+fn deadly_cover_up_may_name_a_basic_land() {
+    use crate::support::game::plant_in_graveyard;
+    let mut s = evidence_setup();
+    let a = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let b = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    let forest = plant_in_graveyard(&mut s, 1, "Forest");
+    cast_deadly_cover_up(&mut s);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    select_card(&mut s, a);
+    select_card(&mut s, b);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    let target = now(&s, forest);
+    select_card(&mut s, target);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, forest)), Some(ZoneType::Exile));
+}
+
+/// The two-card discard may take qualifying cards: Steamcore Scholar's
+/// controller can discard two instants instead of one.
+#[test]
+fn steamcore_scholar_may_discard_two_qualifying_cards() {
+    use crate::support::game::{clear_hand, force_new_card_in_hand};
+    use crate::support::play::cast_card;
+    let mut s = five_color_setup(&["Steamcore Scholar", "Lightning Bolt"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    clear_hand(&mut s, 0);
+    let first = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    let second = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    let scholar = force_new_card_in_hand(&mut s, 0, "Steamcore Scholar");
+    cast_card(&mut s, scholar);
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    let actions = s.action_space().actions.clone();
+    s.step_action(actions.len() - 1); // decline the single qualifying discard
+    select_card(&mut s, first);
+    select_card(&mut s, second);
+    assert_eq!(zone_of(&s, now(&s, first)), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, now(&s, second)), Some(ZoneType::Graveyard));
+}

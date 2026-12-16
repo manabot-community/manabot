@@ -11,3 +11,5 @@ mkm.raucous_theater
 mkm.shadowy_backstreet
 mkm.thundering_falls
 mkm.underground_mortuary
+mkm.hard_hitting_question
+mkm.no_more_lies

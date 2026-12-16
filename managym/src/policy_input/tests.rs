@@ -7581,3 +7581,38 @@ fn glimpse_of_nature_keeps_its_source_through_ordering_and_stacking() {
         );
     }
 }
+
+#[test]
+fn evidence_prompt_projects_the_running_total_into_input_and_text() {
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Deadly Cover-Up", "Hill Giant", "Gray Ogre"]);
+    let giant = hand_card(&mut game, player, "Hill Giant");
+    let ogre = hand_card(&mut game, player, "Gray Ogre");
+    let spell = hand_card(&mut game, player, "Deadly Cover-Up");
+    let [giant, ogre] = [giant, ogre].map(|card| game.move_object(card, ZoneType::Graveyard));
+    game.state
+        .mana_pool_mut(player)
+        .add(&Mana::parse("3BB"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == spell),
+    );
+    step_offer(&mut game, |a| matches!(a, Action::PayCost { .. }));
+    for (remaining, pick) in [(6, giant), (2, ogre)] {
+        let input = project(&game).unwrap().admit().unwrap();
+        assert_eq!(input.ask.remaining, Some(remaining));
+        let context = game.decision_context(player).unwrap();
+        assert!(
+            context.instruction.to_lowercase().contains("evidence"),
+            "{}",
+            context.instruction
+        );
+        step_offer(
+            &mut game,
+            |a| matches!(a, Action::SelectCard { object, .. } if *object == pick),
+        );
+    }
+    let input = project(&game).unwrap().admit().unwrap();
+    assert_eq!(input.ask.remaining, Some(0));
+}

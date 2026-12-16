@@ -970,3 +970,34 @@ fn restless_anchorage_animates_into_a_flying_bird_and_makes_a_map() {
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Map Token").len(), 1);
 }
+
+/// With nothing exiled, Pit of Offerings' color ability has nothing to add
+/// and, per its rulings, never adds {C}.
+#[test]
+fn pit_of_offerings_with_nothing_exiled_adds_no_mana() {
+    use crate::support::{
+        game::{clear_hand, enters_battlefield_with_triggers, five_color_unfunded_setup},
+        play::{activate, offers_ability},
+    };
+
+    let mut s = five_color_unfunded_setup(&["Pit of Offerings"]);
+    s.allow_priority_floats();
+    clear_hand(&mut s, 0);
+    let pit = enters_battlefield_with_triggers(&mut s, 0, "Pit of Offerings");
+    settle(&mut s);
+    s.game_mut().state.permanents[pit].as_mut().unwrap().tapped = false;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    if offers_ability(&mut s, pit, 0) {
+        activate(&mut s, pit, 0);
+        settle(&mut s);
+    }
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+}
+
+/// CR 302.6: Reef and Anchorage animated on the turn they arrive can neither
+/// attack nor tap for mana; once controlled since turn start they can.
+#[test]
+fn restless_reef_and_anchorage_obey_summoning_sickness_when_animated() {
+    crate::support::play::manland_summoning_sickness("Restless Reef", 0, "2UB");
+    crate::support::play::manland_summoning_sickness("Restless Anchorage", 0, "1WU");
+}
