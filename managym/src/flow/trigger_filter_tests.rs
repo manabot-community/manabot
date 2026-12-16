@@ -717,6 +717,7 @@ fn coarse_filter_admits_trigger_occurrences() {
         E::Scried { player },
         E::Surveilled { player },
         E::Connived { player },
+        E::Investigated { player },
         E::Proliferated { player },
         E::FacedDilemma { player },
         E::Bent {

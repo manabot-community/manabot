@@ -511,6 +511,9 @@ pub enum GameEvent {
     PermanentTurnedFaceUp {
         permanent: PermanentId,
     },
+    Investigated {
+        player: PlayerId,
+    },
 }
 
 const _: () = assert!(std::mem::size_of::<GameEvent>() <= 56);
@@ -518,33 +521,16 @@ const _: () = assert!(std::mem::size_of::<GameEvent>() <= 56);
 /// The trigger index reserves bits 60–63 for entry and state triggers.
 pub(super) const FIRST_RESERVED_TRIGGER_BIT: u64 = 60;
 
-macro_rules! event_kinds {
-    ($($kind:ident $(= $value:expr)?),+ $(,)?) => {
-        /// The variant of a `GameEvent` used to index trigger conditions.
-        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-        pub enum EventKind {
-            $($kind $(= $value)?,)+
-        }
-
-        $(const _: () = assert!(
-            (EventKind::$kind as u64) < FIRST_RESERVED_TRIGGER_BIT,
-            concat!(stringify!($kind), " overlaps reserved trigger bits"),
-        );)+
-    };
-}
-
-event_kinds! {
+/// Only kinds used by trigger conditions occupy trigger index bits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EventKind {
     PermanentSacrificed,
     PermanentChampioned,
-    CardRevealed,
     CardMoved,
     DamageDealt,
     LifeChanged,
     SpellCast,
-    SpellResolved,
     SpellCopied,
-    SpellCountered,
-    AbilityCountered,
     AbilityTriggered,
     CardDrawn,
     PermanentTapped,
@@ -552,21 +538,14 @@ event_kinds! {
     PlayerTargeted,
     SpellTargeted,
     AttackersDeclared,
-    CombatAttackersDeclared,
-    BlockersDeclared,
-    CombatDamageDealt,
     CountersPut,
     PlayerCountersPut,
     ClassLevelGained,
     Bent,
     Scried,
     LibrarySearched,
-    CoinFlipped,
-    DieRolled,
     CombatDamageToPlayers,
     CombatDamageTotals,
-    PermanentsDied,
-    TurnStarted,
     StepStarted,
     Surveilled,
     Connived,
@@ -582,17 +561,31 @@ event_kinds! {
     AbilityActivated,
     DeathBatch,
     Simultaneous,
-    BatchBreak,
     CardsDiscarded,
     BlocksAssigned,
     CardCycled,
     PermanentTransformed,
     ControlChanged,
-    DayNightChanged,
     CrewsOrSaddles,
     LastCounterRemoved,
     CardsExiled,
     PermanentTurnedFaceUp,
+    Investigated,
+
+    // The explicit discriminant makes Rust reject indexed kinds that reach bit 60.
+    CardRevealed = FIRST_RESERVED_TRIGGER_BIT as isize,
+    SpellResolved,
+    SpellCountered,
+    AbilityCountered,
+    CombatAttackersDeclared,
+    BlockersDeclared,
+    CombatDamageDealt,
+    CoinFlipped,
+    DieRolled,
+    PermanentsDied,
+    TurnStarted,
+    BatchBreak,
+    DayNightChanged,
     LandPlayedOutsideHand,
 }
 
@@ -657,6 +650,7 @@ impl GameEvent {
             GameEvent::Scried { .. } => EventKind::Scried,
             GameEvent::Surveilled { .. } => EventKind::Surveilled,
             GameEvent::Connived { .. } => EventKind::Connived,
+            GameEvent::Investigated { .. } => EventKind::Investigated,
             GameEvent::Proliferated { .. } => EventKind::Proliferated,
             GameEvent::FacedDilemma { .. } => EventKind::FacedDilemma,
             GameEvent::LibrarySearched { .. } => EventKind::LibrarySearched,
