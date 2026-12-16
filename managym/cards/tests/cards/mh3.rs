@@ -11,7 +11,7 @@ use crate::support::{
     },
     play::{
         activate, bolt, cast, cast_card, cast_profile, choose, choose_mode, enter_and_settle,
-        pay_rest, resolve_top, settle, spend_colorless, tap_for_mana, target_opponent,
+        pay_rest, resolve_top, settle, spend_colorless, target_opponent,
     },
 };
 use managym::{
