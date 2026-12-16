@@ -1250,7 +1250,7 @@ fn scrap_trawler_bounds_a_dying_copy_by_the_mana_value_it_had_as_a_copy() {
 }
 
 /// Changing the target of a Scrap Trawler trigger keeps the departed artifact's
-/// last-known mana value as the bound (CR 114.6b, CR 603.10a): Scrap Trawler
+/// last-known mana value as the bound (CR 115.7a, CR 603.10a): Scrap Trawler
 /// itself left at mana value 3, so Bolt Bend may move the trigger to another
 /// mana value 2 card but never to a mana value 5 card.
 #[test]
