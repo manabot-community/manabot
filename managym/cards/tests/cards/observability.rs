@@ -2541,6 +2541,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "spm",
             "amazing_spider_man_grants_web_slinging_to_colored_legendary_spells",
         ),
+        StaticAbility::MayExertAsAttacks { .. } => witnessed(
+            "StaticAbility::MayExertAsAttacks",
+            Seen::Actions("the attack declaration offers an exerting attack for each defender"),
+            "Glorybringer",
+            "akh",
+            "exerting_deals_four_damage_and_skips_one_untap",
+        ),
         StaticAbility::MayNotUntap => witnessed(
             "StaticAbility::MayNotUntap",
             Seen::Via("the untap step's choice and the permanent's tapped field"),
@@ -2903,6 +2910,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
         }),
         StaticAbility::UntapsDuringOtherUntapSteps,
         StaticAbility::MayNotUntap,
+        StaticAbility::MayExertAsAttacks { when_you_do: None },
         StaticAbility::SpellsHaveCasualty {
             predicate: CardPredicate::default(),
             power: 1,

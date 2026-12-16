@@ -606,6 +606,7 @@ impl Game {
                 player,
                 permanent,
                 attack,
+                ..
             } = action
             else {
                 return Err(DecisionSurfaceError::Invariant(

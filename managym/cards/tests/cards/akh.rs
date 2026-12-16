@@ -561,3 +561,97 @@ fn cascading_cataracts_survives_and_filters_into_five_mana() {
         1
     );
 }
+
+mod glorybringer {
+    use crate::support::game::{clear_summoning_sickness, five_color_setup, Scenario};
+    use crate::support::inspect::{permanent_named, tapped};
+    use crate::support::play::settle;
+    use managym::agent::action::{Action, ActionSpaceKind};
+    use managym::flow::turn::StepKind;
+    use managym::state::game_object::PermanentId;
+
+    /// Declare `attacker` attacking, exerted or not, declining everything else.
+    fn attack(s: &mut Scenario, attacker: PermanentId, exert: bool) {
+        while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+            let index = s.action_space().actions.iter().position(|action| {
+                matches!(action, Action::DeclareAttacker { permanent, attack: Some(_), exert: e, .. }
+                    if *permanent == attacker && *e == exert)
+            });
+            match index {
+                Some(index) => s.step_action(index),
+                None => s.decline_attack(),
+            }
+        }
+    }
+
+    fn setup() -> (Scenario, PermanentId) {
+        let mut s = five_color_setup(&["Glorybringer", "Gray Ogre"]);
+        let dragon = s.force_permanent_on_battlefield(0, "Glorybringer");
+        clear_summoning_sickness(&mut s, dragon);
+        s.advance_to_step(StepKind::DeclareAttackers);
+        (s, dragon)
+    }
+
+    /// Both an exerting and a plain attack are offered (CR 701.43a); exerting
+    /// deals 4 to a non-Dragon creature before blockers, and the dragon skips
+    /// its controller's next untap step but untaps in the one after.
+    #[test]
+    fn exerting_deals_four_damage_and_skips_one_untap() {
+        let mut s = five_color_setup(&["Glorybringer", "Gray Ogre"]);
+        let dragon = s.force_permanent_on_battlefield(0, "Glorybringer");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, dragon);
+        s.advance_to_step(StepKind::DeclareAttackers);
+        let offers = &s.action_space().actions;
+        assert!(offers.iter().any(
+            |a| matches!(a, Action::DeclareAttacker { attack: Some(_), exert: true, .. })
+        ));
+        assert!(offers.iter().any(
+            |a| matches!(a, Action::DeclareAttacker { attack: Some(_), exert: false, .. })
+        ));
+        attack(&mut s, dragon, true);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty(), "{ogre:?}");
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        assert!(tapped(&s, permanent_named(&s, "Glorybringer")));
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        assert!(!tapped(&s, permanent_named(&s, "Glorybringer")));
+    }
+
+    /// Attacking without exert queues no trigger and untaps normally.
+    #[test]
+    fn declining_to_exert_deals_no_damage_and_untaps_normally() {
+        let (mut s, dragon) = setup();
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        attack(&mut s, dragon, false);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre"), vec![ogre]);
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        assert!(!tapped(&s, permanent_named(&s, "Glorybringer")));
+    }
+
+    /// Exert is still offered with no legal target for its trigger; the
+    /// creature stays exerted (Glorybringer ruling, 2017-04-18).
+    #[test]
+    fn exert_is_legal_without_a_target_and_still_exerts() {
+        let (mut s, dragon) = setup();
+        attack(&mut s, dragon, true);
+        settle(&mut s);
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        assert!(tapped(&s, permanent_named(&s, "Glorybringer")));
+    }
+
+    /// A Dragon is never a legal target for the reflexive trigger.
+    #[test]
+    fn exert_trigger_cannot_target_dragons() {
+        let (mut s, dragon) = setup();
+        let other = s.force_permanent_on_battlefield(1, "Glorybringer");
+        attack(&mut s, dragon, true);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(1, "Glorybringer"), vec![other]);
+    }
+}

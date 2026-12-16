@@ -635,6 +635,8 @@ pub(super) struct StaticKinds {
     pub(super) trigger_doubler: bool,
     /// Some permanent may be left tapped in its untap step (CR 502.3).
     pub(super) may_not_untap: bool,
+    /// Some creature may be exerted as it attacks (CR 701.43a).
+    pub(super) may_exert_as_attacks: bool,
 }
 
 impl StaticKinds {
@@ -656,6 +658,7 @@ impl StaticKinds {
             StaticAbility::CardsInHandHaveMiracle { .. } => self.cards_in_hand_have_miracle = true,
             StaticAbility::TriggersAdditionalTime(_) => self.trigger_doubler = true,
             StaticAbility::MayNotUntap => self.may_not_untap = true,
+            StaticAbility::MayExertAsAttacks { .. } => self.may_exert_as_attacks = true,
             StaticAbility::KeywordGrant(grant)
                 if matches!(grant.scope, StaticScope::SpellsYouControl(_)) =>
             {
@@ -4404,7 +4407,7 @@ mod cache_tests {
         game.state.clear_summoning_sickness(soldier);
         game.state.begin_combat();
         assert_eq!(game.characteristics(soldier).power, 0);
-        game.declare_attacker(soldier, Some(AttackTarget::Player(PlayerId(1))))
+        game.declare_attacker(soldier, Some(AttackTarget::Player(PlayerId(1))), false)
             .unwrap();
         assert_eq!(game.characteristics(soldier).power, 1);
     }
@@ -4481,7 +4484,7 @@ mod cache_tests {
         game.state.clear_summoning_sickness(attacker);
         game.state.begin_combat();
         let attack = |game: &mut Game| {
-            game.declare_attacker(attacker, Some(AttackTarget::Player(defender)))
+            game.declare_attacker(attacker, Some(AttackTarget::Player(defender)), false)
                 .unwrap();
         };
         for (id, condition) in [
@@ -4606,7 +4609,7 @@ mod cache_tests {
         game.state.begin_combat();
         game.state.clear_summoning_sickness(attacker);
         assert_eq!(game.characteristics(attacker).pt(), (2, 2));
-        game.declare_attacker(attacker, Some(AttackTarget::Player(PlayerId(1))))
+        game.declare_attacker(attacker, Some(AttackTarget::Player(PlayerId(1))), false)
             .unwrap();
         assert_eq!(game.characteristics(attacker).pt(), (3, 3));
         assert_eq!(game.characteristics(blocker).pt(), (2, 2));

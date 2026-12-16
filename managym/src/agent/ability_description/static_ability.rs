@@ -398,6 +398,7 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             capitalized(scope_subject(scope).0),
             triggered_ability_description(ability, "attached permanent")
         ),
+        StaticAbility::MayExertAsAttacks { .. } => "You may exert this creature as it attacks".into(),
         StaticAbility::MayNotUntap => {
             "You may choose not to untap this during your untap step".into()
         }

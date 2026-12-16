@@ -1,6 +1,7 @@
 // combat_actions.rs
 // Combat declaration and resolution methods on Game.
 
+use crate::state::ability::Program;
 use crate::{
     agent::action::AgentError,
     flow::{
@@ -580,6 +581,7 @@ impl Game {
         &mut self,
         permanent_id: PermanentId,
         attack: Option<AttackTarget>,
+        exert: bool,
     ) -> Result<(), AgentError> {
         let obligation = self.attack_obligation(permanent_id);
         let Some(target) = attack else {
@@ -606,7 +608,61 @@ impl Game {
         if !self.attack_affordable(permanent_id, target) {
             return Err(AgentError("can't pay the cost to attack".to_string()));
         }
+        let exerted = if exert {
+            Some(self.attack_exert_program(permanent_id).ok_or_else(|| {
+                AgentError("creature can't be exerted as it attacks".to_string())
+            })?)
+        } else {
+            None
+        };
         self.record_attacker(permanent_id, target);
+        if let Some(when_you_do) = exerted {
+            self.exert_attacker(permanent_id, when_you_do)?;
+        }
+        Ok(())
+    }
+
+    /// CR 701.43a: the reflexive program of the creature's permission to be
+    /// exerted as it attacks, `None` when it has no such permission.
+    pub(crate) fn attack_exert_program(
+        &self,
+        id: PermanentId,
+    ) -> Option<Option<Program>> {
+        if !self.may_have_board_feature(BoardFeature::MayExertAsAttacks) {
+            return None;
+        }
+        let permanent = self.state.permanents[id].as_ref()?;
+        let board = self.layer_board();
+        let own = board.get(id)?;
+        let found = self
+            .functioning_battlefield_statics(permanent.object, &own.static_abilities)
+            .find_map(|(_, ability)| match ability {
+                StaticAbility::MayExertAsAttacks { when_you_do } => Some(when_you_do.clone()),
+                _ => None,
+            });
+        found
+    }
+
+    /// CR 701.43a, 603.12: exerting happens as the attack is declared; the
+    /// "when you do" trigger waits for the declaration to finish. A creature
+    /// that enters attacking is never declared, so is never offered this.
+    fn exert_attacker(
+        &mut self,
+        id: PermanentId,
+        when_you_do: Option<Program>,
+    ) -> Result<(), AgentError> {
+        let object = self
+            .permanent_object(id)
+            .ok_or_else(|| AgentError("exerted attacker not found".to_string()))?;
+        let controller = self.live_permanent(id).controller;
+        self.exert_permanent(object, controller);
+        if let Some(program) = when_you_do {
+            let inline = crate::state::ability::InlineTrigger::new(
+                crate::state::ability::TriggerCarrier::Reflexive,
+                program.selected(&[]).into_owned(),
+            );
+            self.enqueue_inline_trigger(crate::state::game_object::AbilitySource::exact(object), controller, inline, None);
+        }
         Ok(())
     }
 

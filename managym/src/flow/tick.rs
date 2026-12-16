@@ -785,6 +785,7 @@ impl Game {
                 player: active,
                 permanent: attacker,
                 attack: None,
+                exert: false,
             }]
         } else {
             let mut targets = self.declaration_targets(active).filter(|&target| {
@@ -796,10 +797,19 @@ impl Game {
                 .into_iter()
                 .chain(can_decline.then_some(None))
                 .chain(targets.map(Some))
-                .map(|attack| Action::DeclareAttacker {
-                    player: active,
-                    permanent: attacker,
-                    attack,
+                .flat_map(|attack| {
+                    // CR 701.43a: attacking with exert is a distinct offer
+                    // for each defender.
+                    let exert = attack.is_some() && self.attack_exert_program(attacker).is_some();
+                    [false, true]
+                        .into_iter()
+                        .take(1 + usize::from(exert))
+                        .map(move |exert| Action::DeclareAttacker {
+                            player: active,
+                            permanent: attacker,
+                            attack,
+                            exert,
+                        })
                 })
                 .collect()
         };

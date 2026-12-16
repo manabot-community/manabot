@@ -819,6 +819,7 @@ impl AttackPlanNormalizer {
             player,
             permanent: asked,
             attack,
+            exert: false,
         };
         let action_index = space.actions.iter().position(|action| *action == wanted);
         Some(NormalizedAttackStep {

@@ -38,6 +38,7 @@ pub(in crate::flow) enum BoardFeature {
     SearchControl = 2048,
     IgnoreHexproof = 16384,
     SuppressWardTriggers = 32768,
+    MayExertAsAttacks = 4096,
 }
 
 impl BoardFeature {
@@ -48,6 +49,7 @@ impl BoardFeature {
             Self::Skip => board.arithmetic.skip_replacements,
             Self::Control => !board.control_changes.is_empty(),
             Self::MayNotUntap => board.static_kinds.may_not_untap,
+            Self::MayExertAsAttacks => board.static_kinds.may_exert_as_attacks,
             Self::SpellKeywordGrant => board.static_kinds.spell_keyword_grant,
             Self::AttackTax => board.static_kinds.attack_tax,
             Self::IgnoreHexproof => board.static_kinds.ignore_hexproof,
@@ -187,6 +189,9 @@ impl BoardFeatures {
             }
             StaticAbility::TriggeredGrant(grant) => self.include_trigger(&grant.ability),
             StaticAbility::MayNotUntap => self.mechanics |= BoardFeature::MayNotUntap as u16,
+            StaticAbility::MayExertAsAttacks { .. } => {
+                self.mechanics |= BoardFeature::MayExertAsAttacks as u16
+            }
             StaticAbility::AttackTax { .. } => self.mechanics |= BoardFeature::AttackTax as u16,
             StaticAbility::IgnoreHexproof(_) => {
                 self.mechanics |= BoardFeature::IgnoreHexproof as u16

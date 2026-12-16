@@ -4064,6 +4064,13 @@ pub enum StaticAbility {
     /// "You may choose not to untap this during your untap step" (CR 502.3):
     /// asked of its controller each untap step it is tapped.
     MayNotUntap,
+    /// "You may exert this creature as it attacks" (CR 701.43a, 508.1g): the
+    /// attack declaration offers an exerting variant. `when_you_do` is the
+    /// reflexive trigger the exert queues (CR 603.12, "When you do, ...").
+    MayExertAsAttacks {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        when_you_do: Option<Program>,
+    },
     /// "[spells] you cast have casualty N" (CR 702.153a): each instance is
     /// its own optional sacrifice of a creature with power N or greater, and
     /// copies the spell when paid.
@@ -4322,6 +4329,7 @@ impl StaticAbility {
             | Self::TriggersAdditionalTime(_)
             | Self::UntapsDuringOtherUntapSteps
             | Self::MayNotUntap
+            | Self::MayExertAsAttacks { .. }
             | Self::SpellsHaveAssist { .. }
             | Self::CardsInHandHaveMiracle { .. }
             | Self::SpellsHaveAlternative { .. }

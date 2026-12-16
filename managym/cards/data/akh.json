@@ -100,6 +100,36 @@
     "text_box": "Flying\nEnigma Drake's power is equal to the number of instant and sorcery cards in your graveyard."
   },
   {
+    "key": "akh.glorybringer",
+    "scryfall_id": "3277ad99-5682-4baa-b106-de15721876a6",
+    "name": "Glorybringer",
+    "mana_cost": "{3}{R}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Dragon"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["flying", "haste"],
+    "statics": [
+      {
+        "static": "MayExertAsAttacks",
+        "when_you_do": [
+          {
+            "effect": "DealDamage",
+            "amount": 4,
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "Opponent"},
+              "none_of": [{"subtype": "Dragon"}],
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Flying, haste\nYou may exert Glorybringer as it attacks. When you do, it deals 4 damage to target non-Dragon creature an opponent controls. (An exerted creature won't untap during your next untap step.)"
+  },
+  {
     "key": "akh.regal_caracal",
     "scryfall_id": "cd349f95-3eae-4ef2-abf8-e911bb8e93e5",
     "name": "Regal Caracal",

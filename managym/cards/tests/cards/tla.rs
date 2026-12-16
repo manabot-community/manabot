@@ -20373,7 +20373,7 @@ fn cr_724_5_turn_controller_selects_attackers_defenders_and_damage() {
     for _ in declarations {
         assert_eq!(s.action_space().player, Some(PlayerId(0)));
         choose(&mut s, |a| {
-            matches!(a, Action::DeclareAttacker { player: PlayerId(1), permanent, attack }
+            matches!(a, Action::DeclareAttacker { player: PlayerId(1), permanent, attack, .. }
                 if declarations.contains(&(*permanent, *attack)))
         });
     }
@@ -20437,7 +20437,7 @@ fn secret_of_bloodbending_waits_through_a_skipped_combat() {
     assert_eq!(s.game().state.turn.turn_number, next_turn + 2);
     assert_eq!(s.action_space().player, Some(PlayerId(0)));
     choose(&mut s, |a| {
-        matches!(a, Action::DeclareAttacker { player: PlayerId(1), permanent, attack: Some(_) }
+        matches!(a, Action::DeclareAttacker { player: PlayerId(1), permanent, attack: Some(_), .. }
             if *permanent == ogre)
     });
     s.advance_to_active_step(1, StepKind::PostcombatMain);
