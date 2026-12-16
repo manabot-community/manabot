@@ -6006,6 +6006,12 @@ impl Game {
             self.state.suspended_decision.as_ref().map(|s| &s.decision),
             Some(Decision::Payment(progress))
                 if !matches!(progress.owed.first(), Some(CostComponent::Mana { .. }))
+        ) || matches!(
+            self.state.suspended_decision.as_ref().map(|s| &s.decision),
+            Some(Decision::ManaUpfront {
+                departure_remaining,
+                ..
+            }) if *departure_remaining > 0 && space.actions.len() > 1
         );
         if helped || owes_objects {
             return Ok(None);
@@ -6737,16 +6743,19 @@ impl Game {
         }
         match self.paying() {
             Some((payer, payment, CostComponent::Mana { cost, help })) if payer == player => {
-                // A manual production prefix with exactly the units it needs
-                // has no spending choice, unless the payer can float more or
-                // use a non-mana way of paying.
+                // Preserve exact payment for ordinary mana production. A
+                // chosen sacrifice can change which triggers and targets are
+                // available when the enclosing announcement finishes.
                 if *help == Help::default()
                     && !self.offers_life_for_mana(player, cost)
                     && !self.offers_extra_payment_taps(player)
                     && !self.awaiting_return_needs_tap(player, payment)
                 {
                     let pool = self.pooled_mana(player);
-                    if pool.usable_total(cost) == u16::from(cost.mana_value) && pool.can_pay(cost) {
+                    if pool.usable_total(cost) == u16::from(cost.mana_value)
+                        && pool.can_pay(cost)
+                        && !self.can_produce_mana_with_chosen_sacrifice(player, &pool)
+                    {
                         return self.finish_mana_payment(player);
                     }
                 }
@@ -6758,6 +6767,43 @@ impl Game {
             }
             _ => Ok(()),
         }
+    }
+
+    fn can_produce_mana_with_chosen_sacrifice(&self, player: PlayerId, pool: &Mana) -> bool {
+        if !self
+            .shared_payment_sources(player)
+            .activation_facts
+            .sacrifices
+        {
+            return false;
+        }
+        let model = self.payment_model(player, None);
+        let mut obligations = None;
+        model
+            .sources
+            .iter()
+            .enumerate()
+            .any(|(source, mana_source)| {
+                mana_source
+                    .abilities
+                    .iter()
+                    .enumerate()
+                    .any(|(index, ability)| {
+                        ability
+                            .chosen
+                            .as_ref()
+                            .is_some_and(|choice| choice.how == How::Sacrificed)
+                            && model.payable(
+                                PaymentQuery::new(
+                                    pool,
+                                    obligations.get_or_insert_with(|| {
+                                        self.payment_obligations_for(player, &model)
+                                    }),
+                                )
+                                .activating(source, index),
+                            )
+                    })
+            })
     }
 
     /// Produce mana and retain any triggered choice before advancing its caller.
@@ -7807,6 +7853,11 @@ impl Game {
         };
         let pool = self.pooled_mana(player);
         let resources = model.resources();
+        let funded = selected.is_none()
+            && model
+                .coupled
+                .as_ref()
+                .is_some_and(|payment| payment.choice_funds_payment(&pool, &obligations));
         // Share only feasibility within this menu. A submitted object always
         // gets its own pinned search, even if another choice was equivalent.
         let mut classes =
@@ -7826,6 +7877,10 @@ impl Game {
                         ..PaymentQuery::new(&pool, &obligations)
                     })
                 };
+                if funded {
+                    debug_assert!(probe());
+                    return true;
+                }
                 let Some(classes) = &mut classes else {
                     return probe();
                 };

@@ -110,6 +110,40 @@
     "text_box": "Flying"
   },
   {
+    "key": "mrd.myr_retriever",
+    "scryfall_id": "ee766f7b-4e9c-442d-bf53-31c204646449",
+    "name": "Myr Retriever",
+    "mana_cost": "{2}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Myr"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_type": "Artifact"
+                },
+                "min": 1,
+                "max": 1,
+                "another": true
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature dies, return another target artifact card from your graveyard to your hand."
+  },
+  {
     "key": "mrd.platinum_angel",
     "scryfall_id": "59bb5aee-b334-4c24-875b-56751d4add02",
     "name": "Platinum Angel",

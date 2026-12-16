@@ -5495,6 +5495,7 @@ impl Game {
             0,
             PaymentReceipt::none(),
             false,
+            None,
         )
         .filter(move |target| *target != Target::StackSpell(object))
     }

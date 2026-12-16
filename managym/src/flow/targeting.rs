@@ -162,6 +162,8 @@ struct TargetContext<'a> {
     spent: &'a PaymentReceipt,
     kicked: bool,
     follows_departure: bool,
+    /// The triggering event's object (CR 603.3d), read by `Triggering` bounds.
+    trigger_context: Option<Target>,
     producer: TargetProducer<'a>,
     /// The trigger occurrence's remembered subjects (`OtherThanTargeted`).
     remembered: &'a [crate::state::binding::ObjectBinding],
@@ -177,6 +179,7 @@ impl<'a> TargetContext<'a> {
             spent: PaymentReceipt::none(),
             kicked: cast.announced_costs.has_optional_additional_cost(),
             follows_departure: false,
+            trigger_context: None,
             producer: TargetProducer::Spell { object, cast },
             remembered: &[],
         }
@@ -191,6 +194,7 @@ impl<'a> TargetContext<'a> {
             spent: &trigger.spent,
             kicked: trigger.announced_costs.has_optional_additional_cost(),
             follows_departure: trigger.follows_departure,
+            trigger_context: trigger.context,
             producer: TargetProducer::Trigger,
             remembered: &trigger.remembered,
         }
@@ -291,6 +295,7 @@ impl Game {
             spent,
             kicked: false,
             follows_departure: false,
+            trigger_context: None,
             producer: TargetProducer::Activation {
                 source,
                 index,
@@ -339,6 +344,7 @@ impl Game {
                 context.x,
                 context.spent,
                 context.follows_departure,
+                context.trigger_context,
             )
             .filter(|target| {
                 // CR 601.2a/c: the card being cast is already on the stack, so
