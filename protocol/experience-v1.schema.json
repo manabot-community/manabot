@@ -680,6 +680,9 @@
         "is_battle": {
           "type": "boolean"
         },
+        "is_conspiracy": {
+          "type": "boolean"
+        },
         "is_creature": {
           "type": "boolean"
         },
@@ -726,6 +729,13 @@
           "items": {
             "$ref": "#/$defs/LegacyCastPermissionView"
           }
+        },
+        "chosen": {
+          "description": "Choice rendered like a permanent’s choice, such as “card name Gray Ogre”.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "chosen_creature_type": {
           "description": "The creature type an emblem was created with.",

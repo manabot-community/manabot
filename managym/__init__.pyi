@@ -884,6 +884,7 @@ class CardTypes:
     is_artifact: bool
     is_kindred: bool
     is_battle: bool
+    is_conspiracy: bool
 
 class Keywords:
     flying: bool
@@ -1115,6 +1116,8 @@ class Card:
     # Counters on the card off the battlefield ("with a stash counter on it").
     counters: dict[str, int]
     chosen_creature_type: Optional[str]
+    @property
+    def chosen(self) -> Optional[str]: ...
     # Effective colors when a global effect adds one (Painter's Servant).
     colors: Optional[list[str]]
     color_sources: list[str]

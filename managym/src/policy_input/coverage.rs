@@ -132,6 +132,7 @@ viewer_fields!(CardTypeData {
     is_artifact,
     is_kindred,
     is_battle,
+    is_conspiracy,
 });
 viewer_fields!(SideboardCardData {
     candidate_id,
@@ -428,6 +429,7 @@ coverage!(CARD, CardData {
     drawn_this_turn => Term(TextTerm::DrawnThisTurn),
     counters => Program,
     chosen_creature_type => Program,
+    chosen => Program,
     colors => Term(TextTerm::EffectiveColors),
     color_sources => Omitted("Inspect labels for the effective colors already encoded"),
 });

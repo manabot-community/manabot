@@ -1838,6 +1838,7 @@ pub(crate) fn card_type(t: CardType) -> &'static str {
         CardType::Artifact => "artifact",
         CardType::Kindred => "kindred",
         CardType::Battle => "battle",
+        CardType::Conspiracy => "conspiracy",
     }
 }
 
@@ -5645,6 +5646,10 @@ fn modification_sentence(
         Modification::PayLifeForMana(color) => format!(
             "{subject} may pay 2 life for each {} mana in a cost they pay{until}",
             color_word(*color)
+        ),
+        Modification::SpendAnyColorToCast(spells) => format!(
+            "{subject} may spend mana as though it were mana of any color to cast {}{until}",
+            predicate_description(spells, "spells")
         ),
         Modification::SpendAnyManaToCast(spells) => format!(
             "{subject} may spend mana as though it were mana of any type to cast {}{until}",

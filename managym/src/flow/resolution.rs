@@ -5655,7 +5655,7 @@ impl Game {
             Effect::CreateEmblem { key } => {
                 let emblem = self.create_emblem(key, frame.controller);
                 if let Some(choice @ ValueChoice::CreatureType(_)) = frame.chosen_value.as_deref() {
-                    self.state[emblem].set_emblem_choice(choice.clone());
+                    self.state[emblem].set_chosen_value(choice.clone());
                 }
                 None
             }

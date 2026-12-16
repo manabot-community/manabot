@@ -463,7 +463,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     );
     witnesses!(out, CardType;
         Creature, Instant, Sorcery, Planeswalker, Land, Enchantment, Artifact, Kindred,
-        Battle,
+        Battle, Conspiracy,
     );
     witnesses!(out, SourceQuality;
         Everything,
@@ -901,6 +901,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         CantCast(predicate()),
         CantCastMoreThan { spells: predicate(), each_turn: 1 },
         SpendAnyManaToCast(predicate()),
+        SpendAnyColorToCast(predicate()),
         SpellCost(CostModification::increase(CostSubject::spells(creature()), 1).into()),
         NextSpellCost(CostModification::reduce(CostSubject::spells(creature()), 1).into()),
         Restriction(Restriction::CantBeBlocked),

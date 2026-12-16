@@ -409,6 +409,7 @@ impl BoardArithmeticProfile {
             | ControlledWhileSearchingLibrary
             | SearchedCardsExiled
             | SpendAnyManaToCast(_)
+            | SpendAnyColorToCast(_)
             | CantLoseAndOpponentsCantWin
             | DamageLifeFloor
             | PayLifeToAddMana
