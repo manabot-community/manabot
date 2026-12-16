@@ -745,3 +745,189 @@ fn temple_of_power_needs_four_red_noncombat_damage() {
     s.set_player_mana_pool(0, "2R");
     assert!(offers_ability(&mut s, ojer, 1), "3 + 3 damage dealt");
 }
+
+/// Cast `spell` from player 0's library at `target` and let it resolve.
+fn ojer_strike(s: &mut Scenario, spell: &str, target: Target) {
+    use crate::support::play::resolve_top;
+    s.set_player_mana_pool(0, "2R");
+    cast(s, spell);
+    assert!(s.choose_target(target));
+    resolve_top(s);
+}
+
+fn ojer_seat(s: &mut Scenario, seat: usize) -> PermanentId {
+    s.force_permanent_on_battlefield(seat, "Ojer Axonil, Deepest Might")
+}
+
+fn flip_to_temple(s: &mut Scenario, ojer: PermanentId) {
+    use managym::flow::zones::TransformCause;
+    s.game_mut()
+        .transform_permanent(ojer, TransformCause::Instruction);
+}
+
+/// "A red source you control ... to an opponent": the controller's own face,
+/// a source the opponent controls and a creature keep the damage dealt.
+#[test]
+fn ojer_axonil_floor_spares_own_face_foreign_sources_and_creatures() {
+    use crate::support::inspect::permanent;
+    use managym::state::game_object::PlayerId;
+    let name = "Ojer Axonil, Deepest Might";
+    let mut s = five_color_setup(&[name, "Lightning Bolt"]);
+    ojer_seat(&mut s, 0);
+    let rival = ojer_seat(&mut s, 1);
+    ojer_strike(&mut s, "Lightning Bolt", Target::Player(PlayerId(0)));
+    assert_eq!(s.life(0), 17, "the controller's own face keeps 3");
+    ojer_strike(&mut s, "Lightning Bolt", Target::Permanent(rival));
+    assert_eq!(permanent(&s, rival).damage, 3, "a creature keeps 3");
+
+    let mut t = five_color_setup(&[name, "Lightning Bolt"]);
+    ojer_seat(&mut t, 1);
+    ojer_strike(&mut t, "Lightning Bolt", Target::Player(PlayerId(1)));
+    assert_eq!(
+        t.life(1),
+        17,
+        "the opponent's Ojer does not raise our source"
+    );
+}
+
+/// Temple of Power counts noncombat damage only (CR 120.2): a 5-power
+/// attacker connecting does not offer the transform.
+#[test]
+fn temple_of_power_ignores_combat_damage() {
+    use crate::support::game::clear_summoning_sickness;
+    use crate::support::play::{attack_with, offers_ability};
+    use managym::flow::turn::StepKind;
+    let name = "Ojer Axonil, Deepest Might";
+    let mut s = five_color_setup(&[name, "Fire Elemental"]);
+    let ojer = ojer_seat(&mut s, 0);
+    flip_to_temple(&mut s, ojer);
+    let attacker = s.force_permanent_on_battlefield(0, "Fire Elemental");
+    clear_summoning_sickness(&mut s, attacker);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, attacker);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(s.life(1), 15, "combat damage is not floored or reduced");
+    s.set_player_mana_pool(0, "2R");
+    assert!(!offers_ability(&mut s, ojer, 1), "5 combat damage dealt");
+}
+
+/// Damage prevented to 0 was not dealt, so it never reaches the Temple's count.
+#[test]
+fn temple_of_power_ignores_prevented_damage() {
+    use crate::support::game::{protection, until_end_of_turn};
+    use crate::support::play::offers_ability;
+    use managym::state::card::SourceQuality;
+    let name = "Ojer Axonil, Deepest Might";
+    use crate::support::play::resolve_top;
+    let mut s = five_color_setup(&[name, "Pyroclasm", "Gray Ogre"]);
+    let ojer = ojer_seat(&mut s, 0);
+    flip_to_temple(&mut s, ojer);
+    let ward = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    until_end_of_turn(&mut s, ward, protection(SourceQuality::Color(Color::Red)));
+    for _ in 0..2 {
+        s.set_player_mana_pool(0, "2R");
+        cast(&mut s, "Pyroclasm");
+        resolve_top(&mut s);
+    }
+    assert_eq!(crate::support::inspect::permanent(&s, ward).damage, 0);
+    s.set_player_mana_pool(0, "2R");
+    assert!(!offers_ability(&mut s, ojer, 1), "4 damage prevented");
+}
+
+/// The damage counts after its source died (ruling `ea89c3004017`), and
+/// 2 damage raised to 4 counts as 4.
+#[test]
+fn temple_of_power_counts_damage_from_a_source_that_died() {
+    use crate::support::inspect::permanent_named;
+    use crate::support::play::{enter_until_target, offers_ability};
+    use managym::state::game_object::PlayerId;
+    let name = "Ojer Axonil, Deepest Might";
+    let mut s = five_color_setup(&[name, "Viashino Pyromancer", "Lightning Bolt"]);
+    let ojer = ojer_seat(&mut s, 0);
+    enter_until_target(&mut s, "Viashino Pyromancer");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(s.life(1), 16, "2 damage raised to 4");
+    let pyromancer = permanent_named(&s, "Viashino Pyromancer");
+    ojer_strike(&mut s, "Lightning Bolt", Target::Permanent(pyromancer));
+    assert!(s
+        .battlefield_permanents_named(0, "Viashino Pyromancer")
+        .is_empty());
+    flip_to_temple(&mut s, ojer);
+    s.set_player_mana_pool(0, "2R");
+    assert!(offers_ability(&mut s, ojer, 1), "source gone, damage counts");
+}
+
+/// Several sources add up (ruling `d5e0be0d498a`): two Shocks dealing 2 to
+/// creatures offer the transform, one does not.
+#[test]
+fn temple_of_power_sums_damage_across_sources() {
+    use crate::support::play::offers_ability;
+    let name = "Ojer Axonil, Deepest Might";
+    let mut s = five_color_setup(&[name, "Shock", "Fire Elemental"]);
+    let ojer = ojer_seat(&mut s, 0);
+    flip_to_temple(&mut s, ojer);
+    let victim = s.force_permanent_on_battlefield(1, "Fire Elemental");
+    ojer_strike(&mut s, "Shock", Target::Permanent(victim));
+    s.set_player_mana_pool(0, "2R");
+    assert!(!offers_ability(&mut s, ojer, 1), "2 damage dealt");
+    ojer_strike(&mut s, "Shock", Target::Permanent(victim));
+    s.set_player_mana_pool(0, "2R");
+    assert!(offers_ability(&mut s, ojer, 1), "2 + 2 damage dealt");
+}
+
+/// "When Ojer Axonil dies, return it ... tapped and transformed".
+#[test]
+fn ojer_axonil_returns_tapped_and_transformed_when_it_dies() {
+    use crate::support::inspect::permanent_named;
+    let name = "Ojer Axonil, Deepest Might";
+    let mut s = five_color_setup(&[name, "Lightning Bolt"]);
+    let ojer = ojer_seat(&mut s, 0);
+    ojer_strike(&mut s, "Lightning Bolt", Target::Permanent(ojer));
+    ojer_strike(&mut s, "Lightning Bolt", Target::Permanent(ojer));
+    settle(&mut s);
+    let temple = permanent_named(&s, "Temple of Power");
+    assert!(tapped(&s, temple), "returns tapped");
+}
+
+/// A copy that is not a transforming double-faced card stays dead (ruling
+/// `2b3f5f290cd4`).
+#[test]
+fn ojer_axonil_copy_stays_in_the_graveyard() {
+    use crate::support::play::cast_clone_as;
+    let name = "Ojer Axonil, Deepest Might";
+    let mut s = five_color_setup(&[name, "Clone", "Lightning Bolt"]);
+    let ojer = ojer_seat(&mut s, 1);
+    cast_clone_as(&mut s, ojer);
+    let copy = s.battlefield_permanents_named(0, name)[0];
+    ojer_strike(&mut s, "Lightning Bolt", Target::Permanent(copy));
+    ojer_strike(&mut s, "Lightning Bolt", Target::Permanent(copy));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, name).is_empty());
+    assert!(s.battlefield_permanents_named(0, "Temple of Power").is_empty());
+}
+
+/// CR 616.1: the affected player orders Ojer's floor against Torbran's +2;
+/// raising first yields 4 + 2, adding first leaves 5, which the floor skips.
+#[test]
+fn ojer_axonil_floor_orders_against_torbran() {
+    use crate::support::play::choose_replacement;
+    use managym::state::game_object::PlayerId;
+    let name = "Ojer Axonil, Deepest Might";
+    let mut lives = Vec::new();
+    for pick in 0..2 {
+        let mut s = five_color_setup(&[name, "Torbran, Thane of Red Fell", "Lightning Bolt"]);
+        ojer_seat(&mut s, 0);
+        s.force_permanent_on_battlefield(0, "Torbran, Thane of Red Fell");
+        s.set_player_mana_pool(0, "2R");
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        s.pass_priority();
+        s.pass_priority();
+        choose_replacement(&mut s, pick);
+        settle(&mut s);
+        lives.push(s.life(1));
+    }
+    lives.sort();
+    assert_eq!(lives, vec![14, 15], "3 -> 4 -> 6 or 3 -> 5");
+}
