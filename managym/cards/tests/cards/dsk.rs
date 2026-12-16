@@ -2160,3 +2160,49 @@ fn settle_to_copy_choice(
     }
     panic!("no copy choice offered");
 }
+
+/// Ruling: an opponent who gained life and lost life in the same turn has
+/// lost life, whatever their net change.
+#[test]
+fn kaito_zero_draws_when_the_opponent_gained_and_lost_life_in_the_same_turn() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::hand,
+        play::{activate, cast, settle, spend_colorless},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+    let mut s = five_color_setup(&[KAITO, "Inspired Ultimatum"]);
+    let k = kaito_with_loyalty(&mut s);
+    cast(&mut s, "Inspired Ultimatum");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(1), 20, "gained 5, lost 5");
+    let before = hand(&s, 0).len();
+    activate(&mut s, k, 2);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len() - before, 1);
+}
+
+/// CR 704.5i: with his last loyalty counter gone Kaito is no longer a
+/// creature (his type change needs a loyalty counter), so on either player's
+/// turn he is a planeswalker with no loyalty and goes to the graveyard.
+#[test]
+fn kaito_with_no_loyalty_dies_on_either_turn() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        inspect::zone_of,
+    };
+    use managym::state::{permanent::CounterKind, zone::ZoneType};
+    for turn in [0, 1] {
+        let mut s = five_color_setup(&[KAITO]);
+        let k = kaito_with_loyalty(&mut s);
+        let object = crate::support::inspect::card_of(&s, k);
+        s.advance_to_active_step(turn, managym::flow::turn::StepKind::Upkeep);
+        set_counters(&mut s, k, CounterKind::Loyalty, 0);
+        s.pass_priority();
+        let zone = zone_of(&s, object);
+        assert_eq!(zone, Some(ZoneType::Graveyard), "turn of {turn}");
+    }
+}
