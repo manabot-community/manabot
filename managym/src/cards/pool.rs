@@ -54,6 +54,9 @@ fn describe_pack(content: &ContentPack) -> ContentPool {
                 }
                 DefinitionKind::MeldResult => Some("A meld result formed on the battlefield"),
                 DefinitionKind::Card if row.fixture => Some("A rules fixture, not a printed card"),
+                DefinitionKind::Card if definition.types.is_conspiracy() => {
+                    Some("A conspiracy starts in the command zone, outside the deck")
+                }
                 DefinitionKind::Card => None,
             };
             PoolDefinition {

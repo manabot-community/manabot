@@ -529,7 +529,7 @@ impl Game {
         if method == "chooseSpellAbilityToPlay" && priority != Some(viewer) {
             return Err(invalid("viewer does not hold priority"));
         }
-        let mut game = Self::undealt(setup, seed, false);
+        let mut game = Self::undealt(setup, seed, false)?;
         game.state.priority_mut().holder = priority.unwrap_or(viewer);
         game.state.turn = TurnState::new(active.unwrap_or(viewer));
         game.state.turn.turn_number = position.turn;

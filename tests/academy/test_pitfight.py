@@ -102,6 +102,10 @@ def test_the_opponents_build_never_reaches_the_browser(
             )
             reply = settled_message(websocket)
             frame = reply["recovery"]["frame"]
+            (upgrade,) = frame["projection"]["agent"]["command"]
+            assert upgrade["name"] == "Muzzio's Preparations"
+            assert upgrade["chosen"] == "card name Goldspan Dragon"
+            assert upgrade["types"]["is_conspiracy"]
             opponent = frame["projection"]["opponent"]
             # The opponent's face-down Upgrade is counted, never named.
             assert opponent["zone_counts"]["COMMAND"] == 1
