@@ -5672,6 +5672,7 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     crate::python::vector_env_bindings::register_vector_env_bindings(m)?;
     super::policy_input_bindings::register(m)?;
     super::public_fact_bindings::register(m)?;
+    super::pitfight_bindings::register(m)?;
     // PyO3's add helpers append to __all__, which managym re-exports.
     m.setattr(
         "_MODIFICATION_NAMES",
@@ -5729,8 +5730,16 @@ pub(crate) fn game_setup(value: &Bound<'_, PyAny>) -> PyResult<crate::state::pla
             )));
         }
     };
+    // Academy's private Fight setup carries its native format as JSON.
+    let format = match value.getattr("_format_json") {
+        Ok(raw) => Some(std::sync::Arc::new(
+            serde_json::from_str(&raw.extract::<String>()?)
+                .map_err(|error| PyValueError::new_err(error.to_string()))?,
+        )),
+        Err(_) => None,
+    };
     Ok(GameSetup {
-        format: None,
+        format,
         players,
         decklists,
         mana_floats: seat_modes(value, "mana_floats", ManaFloats::from_name)?,

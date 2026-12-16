@@ -238,8 +238,7 @@ cleanly with `AgentError`.
   which wraps `managym::pitfight` with `default-features = false`, Scryfall
   printing UUID resolution, per-viewer `visibleInstances` projection via
   `pitfight::submitted_slots`, and a self-contained npm/static archive.
-- **Academy** — Pitfight has no Python binding yet. The PyO3
-  [setup code](../python/bindings.rs) currently sets `format: None`.
-  Bind `pitfight::Fight` and `pitfight::FightResult` there and reuse the
-  [snapshot bindings](../python/snapshot_bindings.rs) for replay. Send only
-  viewer-safe projections to the browser.
+- **Academy** uses [private bindings](../python/pitfight_bindings.rs) for
+  presets, build validation, setup and results. Both presets are public.
+  Play and Replay show the battle from the person's seat. See
+  [Play a Pitfight battle](../../../docs/academy.md#play-a-pitfight-battle).

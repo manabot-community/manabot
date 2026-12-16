@@ -76,10 +76,10 @@ fn rejects_invalid_builds_before_dealing() {
     for (entry, expected) in [
         (
             "Bonecrusher Giant // Stomp",
-            "duplicate card for seat 0: Bonecrusher Giant",
+            "seat 0: duplicate card: Bonecrusher Giant",
         ),
-        ("Black Lotus", "unknown Pitfight card: Black Lotus"),
-        ("", "unknown Pitfight card: "),
+        ("Black Lotus", "seat 0: unknown Pitfight card: Black Lotus"),
+        ("", "seat 0: unknown Pitfight card: "),
     ] {
         let mut f = fight();
         f.builds[0].sideboard.push(entry.into());

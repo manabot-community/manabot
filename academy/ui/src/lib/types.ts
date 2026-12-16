@@ -1020,7 +1020,54 @@ export interface TraceSummary {
   num_events: number;
 }
 
-export type VillainType = 'passive' | 'random' | 'search' | 'policy';
+export type VillainType = 'passive' | 'random' | 'search' | 'policy' | 'heuristic';
+
+/** A Pitfight preset and which side of it the person takes. */
+export type PitfightScenario = 'round1' | 'carryover';
+export type PitfightBuildKey = 'a' | 'b';
+
+/** One side of a Fight as the engine reads it (`SeatBuild`). */
+export interface PitfightBuild {
+  hand: string[];
+  basics: string[];
+  sideboard: string[];
+  treasures: number;
+  poison: number;
+  upgrades: { kind: string; chosen_name: string; revealed: boolean }[];
+}
+
+/** `GET /api/pitfight/catalog`: the pool, basics and both sides of each preset. */
+export interface PitfightCatalog {
+  pool: string[];
+  basics: string[];
+  scenarios: { scenario: PitfightScenario; label: string; stage: number; builds: Record<PitfightBuildKey, PitfightBuild> }[];
+}
+
+/** The person's Fight as setup sends it and a game's `setup.pitfight` returns it. */
+export interface PitfightChoice {
+  scenario: PitfightScenario;
+  build: PitfightBuildKey;
+  /** The person's own opening hand and basics; absent keeps the preset's. */
+  hand?: string[] | null;
+  basics?: string[] | null;
+}
+
+/** `POST /api/pitfight/validate`: the engine's verdict on the person's own build. */
+export interface PitfightVerdict {
+  valid: boolean;
+  error?: string;
+  hint?: string;
+  stage?: number;
+}
+
+/** The engine's `FightResult`, seat-indexed. Unrevealed Upgrades are never listed. */
+export interface PitfightResult {
+  outcome: { winner: number } | { draw: { mandatory_loop: boolean } };
+  loss_reasons: [string | null, string | null];
+  surviving_treasures: [number, number];
+  revealed_upgrades: [{ kind: string; chosen_name: string }[], { kind: string; chosen_name: string }[]];
+  final_poison: [number, number];
+}
 
 // Provider-authored presentation from GET /api/opponents.
 export interface TrainedOpponent {
@@ -1230,6 +1277,8 @@ export type ServerMessage = (
   decision_group?: import('./decision-group').LiveDecisionGroup | null;
   /** The bot's hand beside this reply's frame while open hands is on; null while it is off. */
   open_hand?: OpenHand | null;
+  /** A Pitfight battle's engine result beside every frame; null until it is over. */
+  pitfight_result?: PitfightResult | null;
   launch?: string;
   launch_setup?: LaunchSetup;
 };

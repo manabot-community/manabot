@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import managym
 from managym.bots import (
     DEFAULT_SEARCH_SIMS,
     BotPolicy,
@@ -39,6 +40,18 @@ def player_fields(choice: str) -> dict[str, str | int]:
     return {"villain_type": choice}
 
 
+class HeuristicPolicy:
+    """The engine's native Heuristic, built in so an installed Academy can
+    play a Pitfight battle without a training stack."""
+
+    def __init__(self) -> None:
+        self._native = managym.Heuristic()
+
+    def __call__(self, env: managym.Env, obs: managym.Observation) -> int:
+        del env
+        return self._native.select_action(obs)
+
+
 def build_villain_policy(config: "GameConfig", *, seat: int = 1) -> BotPolicy:
     """Build the policy for one seat from a parsed GameConfig."""
     seed = config.seed if config.seed is not None else 0
@@ -49,6 +62,8 @@ def build_villain_policy(config: "GameConfig", *, seat: int = 1) -> BotPolicy:
         return passive_policy
     if villain_type == "random":
         return RandomPolicy(seed=seed)
+    if villain_type == "heuristic":
+        return HeuristicPolicy()
     if villain_type == "search":
         sims = config.villain_sims or DEFAULT_SEARCH_SIMS
         return FlatSearchPolicy(sims=sims, seed=seed)

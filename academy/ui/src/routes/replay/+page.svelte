@@ -349,7 +349,8 @@
 
   // Play on from one of the person's decisions in a played game, finished or
   // not: a new Play game whose moves before it are this game's (`played_from`).
-  const playOnHref = $derived(played && index
+  // A Pitfight battle is played from its start.
+  const playOnHref = $derived(played && index && !index.pitfight
     && current?.kind === 'choice' && current.event !== undefined
     && current.viewer === humanSeatAt(startingHeroSeat, seatSwaps, current.event)
     ? `/?played_from=${encodeURIComponent(index.id)}&event=${current.event}` : null);
@@ -512,7 +513,8 @@
   async function loadAnalyses(id: string, opening = false): Promise<void> {
     clearTimeout(analysisPoll);
     const index = replayStore.index;
-    if (!index || index.id !== id || index.watch) { analyses = null; analysisChoices = null; return; }
+    // A Pitfight battle has no policy trained for its format to read it.
+    if (!index || index.id !== id || index.watch || index.pitfight) { analyses = null; analysisChoices = null; return; }
     const path = `/api/traces/${encodeURIComponent(id)}/analyses`;
     try {
       const choices = opening ? await replayStore.api<AnalysisChoices>(`/api/traces/${encodeURIComponent(id)}/analyses/policies`) : analysisChoices;
