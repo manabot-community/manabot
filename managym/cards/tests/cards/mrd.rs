@@ -491,3 +491,35 @@ fn myr_retriever_returns_another_artifact_card() {
     assert_eq!(zone_of(&s, ring), Some(ZoneType::Hand));
     assert_eq!(zone_of(&s, retriever), Some(ZoneType::Graveyard));
 }
+
+/// Myr Retriever dying at the same time as another artifact you own can
+/// target that artifact card, which is already in the graveyard when the
+/// trigger is put on the stack (CR 603.3, CR 700.4).
+#[test]
+fn myr_retriever_dying_with_another_artifact_can_target_it() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, now, offered_targets, zone_of},
+        play::{cast, pass_until, spend_colorless},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{game_object::Target, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Day of Judgment", "Myr Retriever", "Wurmcoil Engine"]);
+    let retriever = s.force_permanent_on_battlefield(0, "Myr Retriever");
+    let wurmcoil = s.force_permanent_on_battlefield(0, "Wurmcoil Engine");
+    let (retriever, wurmcoil) = (card_of(&s, retriever), card_of(&s, wurmcoil));
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast(&mut s, "Day of Judgment");
+    spend_colorless(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    let offered = offered_targets(&s);
+    assert!(offered.contains(&Target::GraveyardCard(now(&s, wurmcoil))));
+    assert!(!offered.contains(&Target::GraveyardCard(now(&s, retriever))));
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, wurmcoil))));
+    crate::support::play::resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, wurmcoil), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, retriever), Some(ZoneType::Graveyard));
+}

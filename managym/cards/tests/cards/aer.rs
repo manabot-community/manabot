@@ -1169,6 +1169,30 @@ fn scrap_trawler_trigger_is_removed_when_the_artifact_has_mana_value_zero() {
     );
 }
 
+/// WotC ruling 2017-02-09: {X} in an object's mana cost is 0 on the battlefield
+/// and in a graveyard, so a Walking Ballista leaving gives Scrap Trawler no
+/// lesser target (CR 107.3m, CR 603.3d).
+#[test]
+fn scrap_trawler_treats_a_departed_walking_ballista_as_mana_value_zero() {
+    use crate::support::{
+        game::{move_card, plant_in_graveyard},
+        inspect::{card_of, stack_text},
+    };
+    let mut s = five_color_setup(&["Scrap Trawler", "Walking Ballista", "Sol Ring"]);
+    s.force_permanent_on_battlefield(0, "Scrap Trawler");
+    let ballista = s.force_permanent_on_battlefield(0, "Walking Ballista");
+    plant_in_graveyard(&mut s, 0, "Sol Ring");
+    let ballista = card_of(&s, ballista);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    move_card(&mut s, ballista, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !stack_text(&s).contains("Scrap Trawler"),
+        "no target is lesser than {{X}} = 0: {}",
+        stack_text(&s)
+    );
+}
+
 /// WotC ruling 2017-02-09: each artifact (and Scrap Trawler itself) that goes to
 /// a graveyard triggers it separately, each bounded by its own mana value.
 #[test]

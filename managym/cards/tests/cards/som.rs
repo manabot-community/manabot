@@ -1693,3 +1693,32 @@ fn mox_opal_needs_metalcraft() {
     cast_card(&mut s, spell);
     assert!(taps(&mut s), "three artifacts are metalcraft");
 }
+
+/// A second Mox Opal is put into the graveyard by the legend rule (CR 704.5j)
+/// before priority, so neither Opal's mana ability can be activated first.
+#[test]
+fn mox_opal_legend_rule_leaves_no_window_to_tap_either() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand, put_onto_battlefield},
+        inspect::{card_of, zone_of},
+        play::{cast_card, resolve_everything},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_unfunded_setup(&["Mox Opal", "Sol Ring"]);
+    put_onto_battlefield(&mut s, 0, "Sol Ring");
+    let first = put_onto_battlefield(&mut s, 0, "Mox Opal");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let second = move_to_hand(&mut s, "Mox Opal");
+    cast_card(&mut s, second);
+    resolve_everything(&mut s);
+    // The legend rule keeps one Opal before anyone receives priority, so no
+    // mana was produced from either.
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    let first = card_of(&s, first);
+    let on_battlefield = [first, second]
+        .into_iter()
+        .filter(|o| zone_of(&s, *o) == Some(ZoneType::Battlefield))
+        .count();
+    assert_eq!(on_battlefield, 1, "exactly one Mox Opal remains");
+}
