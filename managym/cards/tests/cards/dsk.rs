@@ -1423,3 +1423,115 @@ mod chainsaw {
         assert_eq!(seen.toughness, 2, "+X/+0 leaves toughness alone");
     }
 }
+
+mod standard_staples {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, move_card},
+        inspect::{card_of, observed, zone_of},
+        play::{cast, cast_card, choose_mode, pay_rest, resolve_everything, settle},
+    };
+    use managym::{
+        agent::observation::Observation,
+        flow::turn::StepKind,
+        state::{
+            card::Keyword,
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    /// Mode 2 returns two creatures you own to hand.
+    #[test]
+    fn get_out_returns_up_to_two_owned_creatures() {
+        let mut s = five_color_setup(&["Get Out", "Gray Ogre", "Hill Giant"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        cast(&mut s, "Get Out");
+        choose_mode(&mut s, 1);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        assert!(s.choose_target(Target::Permanent(giant)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+        assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
+    }
+
+    /// Mode 1 counters a creature spell.
+    #[test]
+    fn get_out_counters_a_creature_spell() {
+        let mut s = five_color_setup(&["Get Out", "Gray Ogre"]);
+        let ogre = cast(&mut s, "Gray Ogre");
+        pay_rest(&mut s);
+        cast(&mut s, "Get Out");
+        choose_mode(&mut s, 0);
+        pay_rest(&mut s);
+        resolve_everything(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    }
+
+    /// Turn Inside Out pumps +3/+0 and manifests dread when the creature dies this turn.
+    #[test]
+    fn turn_inside_out_manifests_dread_when_the_creature_dies() {
+        let mut s = five_color_setup(&["Turn Inside Out", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast(&mut s, "Turn Inside Out");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        let power = observed(&s, ogre).characteristics.power;
+        assert_eq!(power, 5);
+        let object = card_of(&s, ogre);
+        move_card(&mut s, object, ZoneType::Graveyard);
+        resolve_everything(&mut s);
+        let view = Observation::for_player(s.game(), PlayerId(1));
+        assert_eq!(view.opponent_permanents.len(), 1);
+        assert!(view.opponent_permanents[0].face_down);
+    }
+
+    /// The copy of a single-creature spell is offered new targets; a spell that also
+    /// targets an opponent's creature is not copied.
+    #[test]
+    fn leyline_of_resonance_copies_only_single_creature_spells_you_control() {
+        let mut s = five_color_setup(&["Leyline of Resonance", "Turn Inside Out", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Leyline of Resonance");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast(&mut s, "Turn Inside Out");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(observed(&s, ogre).characteristics.power, 8);
+
+        let mut s = five_color_setup(&["Leyline of Resonance", "Turn Inside Out", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Leyline of Resonance");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Turn Inside Out");
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        pay_rest(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(observed(&s, theirs).characteristics.power, 5);
+    }
+
+    /// First strike only on your turn; opponent draws are punished.
+    #[test]
+    fn razorkin_needlehead_has_first_strike_on_your_turn_and_pings_opponent_draws() {
+        let mut s = five_color_setup(&["Razorkin Needlehead"]);
+        let razor = s.force_permanent_on_battlefield(0, "Razorkin Needlehead");
+        s.advance_to_active_step(0, StepKind::Main);
+        assert!(s
+            .game()
+            .characteristics(razor)
+            .keywords
+            .has(Keyword::FirstStrike));
+        s.assert_life(1, 20);
+        s.advance_to_active_step(1, StepKind::Main);
+        assert!(!s
+            .game()
+            .characteristics(razor)
+            .keywords
+            .has(Keyword::FirstStrike));
+        settle(&mut s);
+        s.assert_life(1, 19);
+        let _ = (force_new_card_in_hand, cast_card);
+    }
+}

@@ -2224,3 +2224,164 @@ fn heartflame_duelist_gives_instants_and_sorceries_lifelink_and_slash_hits_any_t
         );
     }
 }
+
+/// The discount counts instants, sorceries and Adventure cards, each card once.
+#[test]
+fn hearth_elemental_discount_counts_each_instant_sorcery_and_adventure_card_once() {
+    use crate::support::game::{
+        five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard,
+    };
+    use managym::state::card::SpellProfile;
+    let mut s = five_color_unfunded_setup(&[
+        "Hearth Elemental",
+        "Lightning Bolt",
+        "Bonecrusher Giant",
+        "Gray Ogre",
+    ]);
+    let elemental = force_new_card_in_hand(&mut s, 0, "Hearth Elemental");
+    for name in ["Lightning Bolt", "Bonecrusher Giant", "Gray Ogre"] {
+        plant_in_graveyard(&mut s, 0, name);
+    }
+    let front = |s: &mut crate::support::game::Scenario, pool: &str| {
+        s.set_player_mana_pool(0, pool);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::cast_profiles(s, elemental).contains(&SpellProfile::Front)
+    };
+    assert!(!front(&mut s, "2R"));
+    assert!(front(&mut s, "3R"));
+}
+
+/// Stoke Genius empties the hand, draws two, and leaves the creature castable
+/// from exile.
+#[test]
+fn stoke_genius_discards_the_hand_draws_two_and_exiles_the_creature() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{hand, now, zone_of},
+        play::{cast_profile, castable, pay_rest, settle},
+    };
+    use managym::state::card::SpellProfile;
+    let mut s = five_color_setup(&["Hearth Elemental", "Gray Ogre"]);
+    crate::support::game::clear_hand(&mut s, 0);
+    let elemental = force_new_card_in_hand(&mut s, 0, "Hearth Elemental");
+    let _ = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let _ = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    cast_profile(&mut s, elemental, SpellProfile::Adventure);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), 2);
+    assert_eq!(zone_of(&s, now(&s, elemental)), Some(ZoneType::Exile));
+    s.set_player_mana_pool(0, "5R");
+    let exiled = now(&s, elemental);
+    assert!(castable(&mut s, exiled));
+}
+
+fn died_this_turn_setup() -> crate::support::game::Scenario {
+    use crate::support::game::five_color_setup;
+    five_color_setup(&["Callous Sell-Sword", "Gray Ogre", "Hill Giant"])
+}
+
+/// Counts creatures that died under your control this turn, not the opponent's.
+#[test]
+fn callous_sell_sword_counts_only_your_creatures_that_died_this_turn() {
+    use crate::support::{
+        game::{force_new_card_in_hand, move_card},
+        inspect::counters,
+        play::{cast_card, pay_rest, settle},
+    };
+    let mut s = died_this_turn_setup();
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let mine = crate::support::inspect::card_of(&s, mine);
+    let theirs = crate::support::inspect::card_of(&s, theirs);
+    move_card(&mut s, mine, ZoneType::Graveyard);
+    move_card(&mut s, theirs, ZoneType::Graveyard);
+    let sword = force_new_card_in_hand(&mut s, 0, "Callous Sell-Sword");
+    cast_card(&mut s, sword);
+    pay_rest(&mut s);
+    settle(&mut s);
+    let sword = s.battlefield_permanents_named(0, "Callous Sell-Sword")[0];
+    assert_eq!(counters(&s, sword), 1);
+}
+
+fn burn_together_setup() -> (
+    crate::support::game::Scenario,
+    managym::state::game_object::PermanentId,
+    managym::state::game_object::PermanentId,
+) {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::card_of,
+        play::{cast_profile, pay_rest},
+    };
+    use managym::state::card::SpellProfile;
+    let mut s = five_color_setup(&["Callous Sell-Sword", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let sword = force_new_card_in_hand(&mut s, 0, "Callous Sell-Sword");
+    cast_profile(&mut s, sword, SpellProfile::Adventure);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(giant)));
+    pay_rest(&mut s);
+    let _ = card_of(&s, ogre);
+    (s, ogre, giant)
+}
+
+/// The creature deals damage equal to its power, then is sacrificed.
+#[test]
+fn burn_together_bites_then_sacrifices_the_source() {
+    use crate::support::play::settle;
+    let (mut s, ogre, _) = burn_together_setup();
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    let giant = s.battlefield_permanents_named(1, "Hill Giant")[0];
+    assert_eq!(crate::support::inspect::observed(&s, giant).damage, 2);
+    let _ = ogre;
+}
+
+/// Ruling `bbbe51dd3391`: with the first target gone, nothing is dealt or sacrificed.
+#[test]
+fn burn_together_with_an_illegal_first_target_does_nothing() {
+    use crate::support::{game::move_card, inspect::card_of, play::settle};
+    let (mut s, ogre, _) = burn_together_setup();
+    let ogre = card_of(&s, ogre);
+    move_card(&mut s, ogre, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1);
+    let giant = s.battlefield_permanents_named(1, "Hill Giant")[0];
+    assert_eq!(crate::support::inspect::observed(&s, giant).damage, 0);
+}
+
+/// Ruling `cbb7abac16f6`: with the second target gone, no damage but the first is still sacrificed.
+#[test]
+fn burn_together_with_an_illegal_second_target_still_sacrifices() {
+    use crate::support::{game::move_card, inspect::card_of, play::settle};
+    let (mut s, _, giant) = burn_together_setup();
+    let giant = card_of(&s, giant);
+    move_card(&mut s, giant, ZoneType::Graveyard);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+}
+
+/// An opponent's spell of mana value 3 or less pings its caster; larger ones and X spells use stack value.
+#[test]
+fn scalding_viper_pings_opponent_casts_by_mana_value_on_the_stack() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_from_library},
+        play::{cast_card, settle},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_unfunded_setup(&["Scalding Viper", "Gray Ogre", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Scalding Viper");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "2R");
+    let ogre = move_from_library(&mut s, 1, "Gray Ogre", ZoneType::Hand);
+    cast_card(&mut s, ogre);
+    settle(&mut s);
+    s.assert_life(1, 19);
+    s.set_player_mana_pool(1, "3R");
+    let giant = move_from_library(&mut s, 1, "Hill Giant", ZoneType::Hand);
+    cast_card(&mut s, giant);
+    settle(&mut s);
+    s.assert_life(1, 19);
+}

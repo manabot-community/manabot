@@ -235,6 +235,45 @@
     "text_box": "Vigilance, trample, haste\nThis creature enters with X +1/+1 counters on it.\nWhen this creature dies, create a number of tapped Treasure tokens equal to its power."
   },
   {
+    "key": "otj.lavaspur_boots",
+    "scryfall_id": "e50709de-e6ef-4dbc-af1e-290fed279f34",
+    "name": "Lavaspur Boots",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{1}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {"ModifyPt": {"power": 1, "toughness": 0}},
+          {"AddKeywords": ["haste"]},
+          {"GrantStatic": {"Ward": {"Mana": "{1}"}}}
+        ]
+      }
+    ],
+    "text_box": "Equipped creature gets +1/+0 and has haste and ward {1}. (Whenever it becomes the target of a spell or ability an opponent controls, counter it unless that player pays {1}.)\nEquip {1}"
+  },
+  {
     "key": "otj.magda_the_hoardmaster",
     "scryfall_id": "2834e84e-e932-4052-9dad-2e1c8e76fbbc",
     "name": "Magda, the Hoardmaster",

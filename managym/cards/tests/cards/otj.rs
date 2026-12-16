@@ -1443,3 +1443,26 @@ fn goldvein_hydra_counts_its_buffed_last_known_power() {
     move_and_settle(&mut s, card, ZoneType::Graveyard);
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 4);
 }
+
+/// Lavaspur Boots equips for {1} and grants +1/+0, haste and ward {1}.
+#[test]
+fn lavaspur_boots_grant_power_haste_and_ward() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::observed,
+        play::{activate, pay_rest, settle},
+    };
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Lavaspur Boots", "Gray Ogre"]);
+    let boots = s.force_permanent_on_battlefield(0, "Lavaspur Boots");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let before = observed(&s, ogre).characteristics.power;
+    s.set_player_mana_pool(0, "R");
+    activate(&mut s, boots, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(observed(&s, ogre).characteristics.power, before + 1);
+    assert!(s.game().characteristics(ogre).keywords.has(Keyword::Haste));
+    assert!(format!("{:?}", s.game().characteristics(ogre).static_abilities).contains("Ward"));
+}

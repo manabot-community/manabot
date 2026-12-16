@@ -2625,3 +2625,33 @@ fn rockface_village_pumps_lizards_mice_otters_and_raccoons_at_sorcery_speed() {
     assert_eq!((c.power, c.toughness), (2, 2));
     assert!(c.keywords.has(Keyword::Haste));
 }
+
+/// Eddymurk Crab costs {1} less per instant or sorcery in your graveyard, enters
+/// tapped off your turn, and taps up to two creatures.
+#[test]
+fn eddymurk_crab_discounts_enters_tapped_off_turn_and_taps_creatures() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::tapped,
+        play::{castable_with_pool, settle},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_unfunded_setup(&["Eddymurk Crab", "Lightning Bolt", "Gray Ogre"]);
+    let crab = force_new_card_in_hand(&mut s, 0, "Eddymurk Crab");
+    assert!(!castable_with_pool(&mut s, "4UU", crab));
+    plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    assert!(castable_with_pool(&mut s, "4UU", crab));
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.pass_priority();
+    s.set_player_mana_pool(0, "4UU");
+    cast_card(&mut s, crab);
+    crate::support::play::pay_rest(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    settle(&mut s);
+    let crab = s.battlefield_permanents_named(0, "Eddymurk Crab")[0];
+    assert!(tapped(&s, crab), "enters tapped on the opponent's turn");
+    assert!(tapped(&s, theirs));
+}
