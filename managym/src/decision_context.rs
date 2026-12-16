@@ -771,6 +771,7 @@ impl Game {
                 },
                 Some(CastCostPrompt::Alternative(_, AlternativeCost::Pay { cost: crate::state::ability::PaymentCost::OpponentGainsLife(life), .. })) => format!("Choose whether to have an opponent gain {life} life instead of paying the mana cost."),
                 Some(CastCostPrompt::Alternative(_, cost @ AlternativeCost::Pay { .. })) => format!("Choose whether to pay {} rather than the mana cost.", cost_description(&cost.mana())),
+                Some(CastCostPrompt::Alternative(_, AlternativeCost::Impending(cost))) => format!("Choose whether to cast with impending: pay {} rather than the mana cost; it enters with time counters and is not a creature while it has one.", cost_description(cost)),
                 Some(CastCostPrompt::Alternative(_, AlternativeCost::Surge(cost))) => format!("Choose whether to pay the surge cost {}.", cost_description(cost)),
                 Some(CastCostPrompt::Alternative(_, AlternativeCost::WebSlinging(cost))) => format!("Choose whether to web-sling: pay {} and return a tapped creature you control to its owner's hand rather than pay the mana cost.", cost_description(cost)),
                 Some(CastCostPrompt::Alternative(_, AlternativeCost::Evoke(crate::state::ability::PaymentCost::Mana(cost)))) => format!("Choose whether to evoke: pay {} rather than the mana cost; the permanent is sacrificed when it enters.", cost_description(cost)),

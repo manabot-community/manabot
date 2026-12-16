@@ -89,6 +89,12 @@ describe('effective battlefield state', () => {
     expect(board(p).map(b => b.label)).toEqual(['Phased out', 'Level 2', 'Harnessed', 'Prepared']);
   });
 
+  it('names the keyword whose cost paid for the cast', () => {
+    const [badge] = board(creature({ cast_with: 'Impending' }));
+    expect(badge.label).toBe('Cast with Impending');
+    expect(badgeReading(badge)).toContain('Impending');
+  });
+
   it('packs effective colors before counters and keeps the full reading', () => {
     expect(board(creature({ colors: null }))).toEqual([]);
     expect(board(creature({ colors: [] })).map(badgeReading)).toEqual(['Colorless']);

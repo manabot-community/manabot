@@ -4,8 +4,8 @@ use crate::support::{
     game::{five_color_setup, move_card, move_to_hand, pin_top, response_priority_setup, Scenario},
     inspect::{counters, library, permanent_named, zone_of},
     play::{
-        cast, cast_card, cast_owned, choose_mode, resolve_top, select_card, selection_command,
-        settle, spend_colorless,
+        cast, cast_card, cast_owned, choose_mode, pay_or_decline, resolve_top, select_card,
+        selection_command, settle, spend_colorless,
     },
 };
 use managym::{
@@ -1073,21 +1073,8 @@ fn stargaze_look_stays_private_across_views_and_replay() {
 /// Cast Cruelclaw's Heist at the opponent, promising the gift or not, and
 /// stop with it on the stack.
 fn cast_cruelclaws_heist(s: &mut crate::support::game::Scenario, promise: bool) {
-    use crate::support::{
-        game::force_new_card_in_hand,
-        play::{cast_card, choose, spend_colorless},
-    };
-    use managym::state::game_object::PlayerId;
-
-    let heist = force_new_card_in_hand(s, 0, "Cruelclaw's Heist");
-    cast_card(s, heist);
-    choose(s, |a| {
-        if promise {
-            matches!(a, Action::PayCost { .. })
-        } else {
-            matches!(a, Action::Decline { .. })
-        }
-    });
+    cast(s, "Cruelclaw's Heist");
+    pay_or_decline(s, promise);
     if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
         assert!(s.choose_target(Target::Player(PlayerId(1))));
     }
@@ -2287,4 +2274,287 @@ fn scavengers_talent_mill_resolves_before_the_ability_that_sacrificed() {
     assert_eq!(s.life(0), life, "the Food ability has not resolved yet");
     settle(&mut s);
     assert_eq!(s.life(0), life + 3);
+}
+
+/// CR 702.174f, 702.174j, 702.174m: Gift a tapped Fish gives the opponent a
+/// tapped Fish before the bounce, and only the promised cast may target a
+/// noncreature permanent.
+#[test]
+fn into_the_flood_maw_gift_gives_a_tapped_fish_and_bounces_any_nonland_permanent() {
+    use crate::support::inspect::{card_of, tapped};
+    let mut s = five_color_setup(&["Into the Flood Maw", "Sol Ring", "Gray Ogre"]);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let ring_card = card_of(&s, ring);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Into the Flood Maw");
+    pay_or_decline(&mut s, true);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    spend_colorless(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Fish Token").is_empty());
+    resolve_top(&mut s);
+    settle(&mut s);
+    let fish = s.battlefield_permanents_named(1, "Fish Token");
+    assert_eq!(fish.len(), 1, "the promised opponent creates the Fish");
+    assert!(tapped(&s, fish[0]), "the Fish enters tapped");
+    assert!(s.battlefield_permanents_named(1, "Sol Ring").is_empty());
+    assert_eq!(zone_of(&s, ring_card), Some(ZoneType::Hand));
+}
+
+/// Without the gift the spell only returns a creature and makes no Fish.
+#[test]
+fn into_the_flood_maw_without_the_gift_bounces_only_a_creature() {
+    let mut s = five_color_setup(&["Into the Flood Maw", "Sol Ring", "Gray Ogre"]);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Into the Flood Maw");
+    pay_or_decline(&mut s, false);
+    assert!(
+        !s.choose_target(Target::Permanent(ring)),
+        "Sol Ring is no creature"
+    );
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    assert!(s.battlefield_permanents_named(1, "Fish Token").is_empty());
+}
+
+/// CR 702.174j: a countered gifted spell gives no gift.
+#[test]
+fn into_the_flood_maw_countered_gives_no_fish() {
+    use crate::support::{cards::counter_pending_spell, inspect::top_spell};
+    let mut s = five_color_setup(&["Into the Flood Maw", "Sol Ring", "Counterspell"]);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    cast(&mut s, "Into the Flood Maw");
+    assert!(s.choose_target(Target::Permanent(ring)));
+    spend_colorless(&mut s);
+    let maw = top_spell(&s).object;
+    counter_pending_spell(&mut s, maw, 1);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Fish Token").is_empty());
+    assert_eq!(s.battlefield_permanents_named(1, "Sol Ring").len(), 1);
+}
+
+/// Ruling e5b49e1a42c7: a copy of a spell whose gift was promised was also
+/// promised the gift, so the copy gives the opponent a tapped Fish; the
+/// original then fizzles on the bounced target and gives none.
+#[test]
+fn into_the_flood_maw_spell_copy_keeps_the_promised_gift() {
+    use crate::support::inspect::top_spell;
+    let mut s = five_color_setup(&["Into the Flood Maw", "Sol Ring", "Fork"]);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    cast(&mut s, "Into the Flood Maw");
+    assert!(s.choose_target(Target::Permanent(ring)));
+    spend_colorless(&mut s);
+    let original = top_spell(&s).object;
+    cast(&mut s, "Fork");
+    assert!(s.choose_target(Target::StackSpell(original)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_ne!(
+        top_spell(&s).object,
+        original,
+        "the copy sits above the original"
+    );
+    resolve_top(&mut s);
+    assert_eq!(top_spell(&s).object, original);
+    assert_eq!(s.battlefield_permanents_named(1, "Fish Token").len(), 1);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(1, "Fish Token").len(),
+        1,
+        "the original lost its only target to the copy and gives no second Fish"
+    );
+}
+
+/// Long River's Pull: the gift draws the opponent a card before the counter;
+/// a noncreature spell can be countered only by promising it (CR 702.174m).
+#[test]
+fn long_rivers_pull_counters_a_noncreature_spell_only_with_the_gift() {
+    use crate::support::inspect::{hand, top_spell, zone_of};
+    let mut s = five_color_setup(&["Long River's Pull", "Lightning Bolt"]);
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    let bolt = top_spell(&s).object;
+    let drawn = hand(&s, 1).len();
+    cast(&mut s, "Long River's Pull");
+    assert!(s.choose_target(Target::StackSpell(bolt)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(hand(&s, 1).len(), drawn + 1, "the forced gift draws first");
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    s.assert_life(1, 20);
+}
+
+/// Without the gift, Long River's Pull counters creature spells and draws
+/// nobody a card.
+#[test]
+fn long_rivers_pull_without_the_gift_counters_a_creature_spell() {
+    use crate::support::inspect::{hand, top_spell, zone_of};
+    let mut s = five_color_setup(&["Long River's Pull", "Gray Ogre"]);
+    let ogre = cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).object, crate::support::inspect::now(&s, ogre));
+    let drawn = hand(&s, 1).len();
+    cast(&mut s, "Long River's Pull");
+    pay_or_decline(&mut s, false);
+    assert!(s.choose_target(Target::StackSpell(crate::support::inspect::now(&s, ogre))));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(hand(&s, 1).len(), drawn, "no gift, no card");
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+}
+
+fn ral_with_loyalty(s: &mut Scenario, loyalty: i32) -> managym::state::game_object::PermanentId {
+    let ral = s.force_permanent_on_battlefield(0, "Ral, Crackling Wit");
+    crate::support::game::set_counters(
+        s,
+        ral,
+        managym::state::permanent::CounterKind::Loyalty,
+        loyalty,
+    );
+    ral
+}
+
+/// CR 702.40b: Ral's emblem gives each instant and sorcery its own instance
+/// of storm, and a printed instance is a second one.
+#[test]
+fn ral_emblem_grants_storm_and_stacks_with_printed_storm() {
+    use crate::support::{inspect::top_spell, play::activate};
+    let mut s = five_color_setup(&[
+        "Ral, Crackling Wit",
+        "Lightning Bolt",
+        "Flusterstorm",
+        "Gray Ogre",
+    ]);
+    let ral = ral_with_loyalty(&mut s, 10);
+    activate(&mut s, ral, 2);
+    settle(&mut s);
+    let bolt = cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).storm, 1, "the emblem grants one instance");
+    cast(&mut s, "Flusterstorm");
+    let bolt_now = crate::support::inspect::now(&s, bolt);
+    assert!(s.choose_target(Target::StackSpell(bolt_now)));
+    spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).storm, 2, "printed storm plus the emblem's");
+}
+
+/// CR 702.40b: two emblems each grant their own instance of storm.
+#[test]
+fn two_ral_emblems_give_a_spell_two_instances_of_storm() {
+    use crate::support::{inspect::top_spell, play::activate};
+    let mut s = five_color_setup(&["Ral, Crackling Wit", "Lightning Bolt"]);
+    for _ in 0..2 {
+        let ral = ral_with_loyalty(&mut s, 10);
+        activate(&mut s, ral, 2);
+        settle(&mut s);
+    }
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).storm, 2, "one instance per emblem");
+}
+
+/// Ral's loyalty trigger resolves before the noncreature spell that caused
+/// it, and still resolves when that spell is countered.
+#[test]
+fn ral_trigger_resolves_before_its_spell_even_when_the_spell_is_countered() {
+    use crate::support::inspect::{counters_of, top_spell, zone_of};
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Ral, Crackling Wit", "Lightning Bolt", "Long River's Pull"]);
+    let ral = ral_with_loyalty(&mut s, 4);
+    let bolt = cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    assert_eq!(counters_of(&s, ral, CounterKind::Loyalty), 4);
+    resolve_top(&mut s);
+    assert_eq!(counters_of(&s, ral, CounterKind::Loyalty), 5);
+    let bolt = crate::support::inspect::now(&s, bolt);
+    assert_eq!(top_spell(&s).object, bolt, "the spell is still waiting");
+    cast(&mut s, "Long River's Pull");
+    assert!(s.choose_target(Target::StackSpell(bolt)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(counters_of(&s, ral, CounterKind::Loyalty), 6);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    s.assert_life(1, 20);
+    assert_eq!(counters_of(&s, ral, CounterKind::Loyalty), 6);
+}
+
+/// Ral's +1 makes a 1/1 Otter with prowess and adds a loyalty counter.
+#[test]
+fn ral_plus_one_creates_an_otter_with_prowess() {
+    use crate::support::{inspect::counters_of, play::activate};
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Ral, Crackling Wit"]);
+    let ral = ral_with_loyalty(&mut s, 4);
+    activate(&mut s, ral, 0);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, ral, CounterKind::Loyalty), 5);
+    let otters = s.battlefield_permanents_named(0, "Otter Token");
+    assert_eq!(otters.len(), 1, "one Otter token");
+    let characteristics = s.game().characteristics(otters[0]);
+    assert_eq!((characteristics.power, characteristics.toughness), (1, 1));
+}
+
+/// Ral's -3 draws three cards, then discards two: net one more card in hand.
+#[test]
+fn ral_minus_three_draws_three_then_discards_two() {
+    use crate::support::{
+        inspect::{counters_of, hand},
+        play::activate,
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Ral, Crackling Wit"]);
+    let ral = ral_with_loyalty(&mut s, 4);
+    let before = hand(&s, 0).len();
+    activate(&mut s, ral, 1);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1, "drew three, discarded two");
+    assert_eq!(counters_of(&s, ral, CounterKind::Loyalty), 1);
+}
+
+/// Starscape Cleric: offspring makes a 1/1 token copy; each life gain drains
+/// each opponent for 1; it cannot block.
+#[test]
+fn starscape_cleric_offspring_copy_drains_per_life_gain_and_cannot_block() {
+    use crate::support::{
+        cards::{blocks_against, lifelink_combat},
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::choose,
+    };
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_unfunded_setup(&["Starscape Cleric"]);
+    let cleric = force_new_card_in_hand(&mut s, 0, "Starscape Cleric");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "3BB");
+    cast_card(&mut s, cleric);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    let mut sizes: Vec<_> = s
+        .battlefield_permanents_named(0, "Starscape Cleric")
+        .iter()
+        .map(|&id| {
+            let c = s.game().characteristics(id);
+            (c.power, c.toughness)
+        })
+        .collect();
+    sizes.sort();
+    assert_eq!(sizes, vec![(1, 1), (2, 1)]);
+
+    let s = lifelink_combat(&["Starscape Cleric"], false);
+    s.assert_life(1, 16); // two Hawk hits, two drains
+    let s = lifelink_combat(&["Starscape Cleric"], true);
+    s.assert_life(1, 18); // one trample point, plus one drain for the Soldier's single gain
+
+    let mut s = five_color_setup(&["Starscape Cleric", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Starscape Cleric");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(blocks_against(&mut s, ogre).is_empty());
 }

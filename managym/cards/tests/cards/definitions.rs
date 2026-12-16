@@ -1156,6 +1156,7 @@ impl TargetAudit {
                 | Effect::Unattach { .. }
                 | Effect::SetClassLevel(_)
                 | Effect::Harness { .. }
+                | Effect::Solve { .. }
                 | Effect::Suspect { .. }
                 | Effect::PhaseOut { .. }
                 | Effect::Untap { .. }
@@ -1203,6 +1204,7 @@ impl TargetAudit {
                 | Effect::Counter { .. }
                 | Effect::DrawCards { .. }
                 | Effect::Connive { .. }
+                | Effect::Explore { .. }
                 | Effect::Endure { .. }
                 | Effect::Investigate { .. }
                 | Effect::Fabricate { .. }

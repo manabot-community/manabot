@@ -1451,6 +1451,11 @@ type when it cannot change in the relevant direction. For example, animating
 a land still lets a mass placement count printed creatures without rebuilding
 the layer board for each one.
 
+An Overlord cast for impending loses its creature type while it has at
+least one time counter. Removing one of five keeps the cached layer board
+and trigger index unless another effect needs the count. Removing the last
+time counter or adding the first refreshes the board immediately.
+
 The cached raw layer board tracks discovered reads of mana pools and tapped
 state, including nested predicates and granted statics. Independent pool/tap
 writes retain the board and fixed activations; dynamic activation outputs and

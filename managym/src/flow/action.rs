@@ -563,6 +563,9 @@ impl Game {
                         AlternativeCost::Dash(cost) => {
                             format!("Dash {}", cost_description(cost))
                         }
+                        AlternativeCost::Impending(cost) => {
+                            format!("Impending {}", cost_description(cost))
+                        }
                         AlternativeCost::Sneak(cost) => format!(
                             "Sneak {}: return an unblocked attacker you control",
                             cost_description(cost)
@@ -2852,8 +2855,10 @@ fn choice_verb(effect: &Effect) -> &'static str {
         Effect::Prepare { .. } => "Prepare",
         Effect::Unprepare { .. } => "Unprepare",
         Effect::Harness { .. } => "Harness",
+        Effect::Solve { .. } => "Solve",
         Effect::Suspect { .. } => "Suspect",
         Effect::Connive { .. } => "Connive",
+        Effect::Explore { .. } => "Explore",
         Effect::Tap { .. } => "Tap",
         Effect::Untap { .. } => "Untap",
         Effect::Unattach { .. } => "Unattach",

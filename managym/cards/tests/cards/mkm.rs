@@ -17,8 +17,8 @@ use managym::{
             Ability, Effect, Modes, ObjectSelector, Program, TriggerCondition, TriggerSubject,
         },
         effect::Modification,
-        game_object::{ObjectId, PlayerId, Target},
-        permanent::CounterKind,
+        game_object::{ObjectId, PermanentId, PlayerId, Target},
+        permanent::{CounterKind, Designation},
         player::ManaPayment,
         zone::ZoneType,
     },
@@ -1048,4 +1048,158 @@ mod surveil_lands {
             "the binned card left the library"
         );
     }
+}
+
+const FEAST: &str = "Case of the Uneaten Feast";
+
+/// Put `count` creatures onto the battlefield, resolving each Case trigger.
+fn enter_creatures(s: &mut Scenario, count: usize) {
+    use crate::support::play::enter_and_settle;
+    for i in 0..count {
+        enter_and_settle(
+            s,
+            if i % 2 == 0 {
+                "Gray Ogre"
+            } else {
+                "Hill Giant"
+            },
+        );
+    }
+}
+
+fn is_solved(s: &Scenario, case: PermanentId) -> bool {
+    crate::support::inspect::permanent(s, case).has_designation(Designation::Solved)
+}
+
+fn mark_solved(s: &mut Scenario, case: PermanentId) {
+    s.game_mut().state.permanents[case]
+        .as_mut()
+        .unwrap()
+        .set_designation(Designation::Solved, true);
+}
+
+/// CR 720.3a: "To solve" is checked at the beginning of your end step, and
+/// the Case solves only when five life was gained this turn; the solved
+/// Case then stays solved on later turns (CR 720.3b).
+#[test]
+fn case_of_the_uneaten_feast_solves_at_the_end_step_after_five_life() {
+    for (creatures, solves) in [(4, false), (5, true)] {
+        let mut s = five_color_setup(&[FEAST, "Gray Ogre", "Hill Giant"]);
+        let case = s.force_permanent_on_battlefield(0, FEAST);
+        enter_creatures(&mut s, creatures);
+        assert_eq!(s.life(0), 20 + creatures as i32);
+        assert!(!is_solved(&s, case));
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(is_solved(&s, case), solves, "{creatures} creatures");
+        if solves {
+            s.advance_to_active_step(0, StepKind::Upkeep);
+            s.advance_to_active_step(0, StepKind::End);
+            settle(&mut s);
+            assert!(is_solved(&s, case), "stays solved with no life gained");
+        }
+    }
+}
+
+/// CR 720.3a: the opponent's end step does not solve the Case.
+#[test]
+fn case_of_the_uneaten_feast_does_not_solve_on_the_opponents_turn() {
+    let mut s = five_color_setup(&[FEAST, "Gray Ogre", "Hill Giant"]);
+    let case = s.force_permanent_on_battlefield(0, FEAST);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    enter_creatures(&mut s, 5);
+    s.advance_to_active_step(1, StepKind::End);
+    settle(&mut s);
+    assert!(!is_solved(&s, case));
+}
+
+/// CR 702.169: the Solved ability is offered only once solved, and gives
+/// creature cards already in the graveyard a cast permission until end of
+/// turn (CR 611.2c): one that arrives afterwards gets none.
+#[test]
+fn case_of_the_uneaten_feast_grants_casting_to_the_creature_cards_present() {
+    use crate::support::play::{castable, offers_ability};
+    let mut s = five_color_setup(&[FEAST, "Gray Ogre", "Hill Giant"]);
+    let case = s.force_permanent_on_battlefield(0, FEAST);
+    s.force_permanent_on_battlefield(0, "Plains");
+    let early = crate::support::game::plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    assert!(!offers_ability(&mut s, case, 0), "unsolved Case");
+    mark_solved(&mut s, case);
+    assert!(offers_ability(&mut s, case, 0), "solved Case");
+    assert!(!castable(&mut s, early), "no permission before activation");
+    activate(&mut s, case, 0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, early), Some(ZoneType::Graveyard));
+    assert!(castable(&mut s, early), "present creature card");
+    let late = crate::support::game::plant_in_graveyard(&mut s, 0, "Hill Giant");
+    assert!(!castable(&mut s, late), "arrived after resolution");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!castable(&mut s, early), "expires at end of turn");
+}
+
+/// A solved Case keeps its other abilities, and a permanent that becomes a
+/// copy of a solved Case is not solved (CR 720.3).
+#[test]
+fn case_of_the_uneaten_feast_keeps_its_abilities_and_solved_is_not_copiable() {
+    use crate::support::play::{cast, spend_colorless};
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&[FEAST, "Gray Ogre", "Clever Impersonator"]);
+    let case = s.force_permanent_on_battlefield(0, FEAST);
+    mark_solved(&mut s, case);
+    let life = s.life(0);
+    enter_creatures(&mut s, 1);
+    assert_eq!(s.life(0), life + 1, "the lifegain trigger survives solving");
+    let copier = cast(&mut s, "Clever Impersonator");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(case)));
+    settle(&mut s);
+    let copy = permanent_of(&s, copier).unwrap();
+    assert_eq!(s.game().characteristics(copy).name, FEAST);
+    assert!(is_solved(&s, case));
+    assert!(!is_solved(&s, copy));
+}
+
+/// CR 720.3: a static ability conditioned on the Case being solved applies
+/// once it is solved, and stops applying when the Case is not.
+#[test]
+fn a_static_gated_on_a_solved_case_applies_only_while_solved() {
+    use managym::state::{
+        ability::Condition,
+        card::{StaticAbility, StaticScope},
+        predicate::CardPredicate,
+    };
+    let mut s = five_color_setup(&[FEAST, "Gray Ogre", "Hill Giant"]);
+    let case = s.force_permanent_on_battlefield(0, FEAST);
+    let case_object = card_of(&s, case);
+    s.game_mut().state[case_object]
+        .statics
+        .push(StaticAbility::continuous(
+            StaticScope::you_control(CardPredicate::creature()),
+            Some(Condition::SourceSolved),
+            vec![Modification::pump(1, 1)],
+        ));
+    enter_creatures(&mut s, 5);
+    let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    assert_eq!(s.game().characteristics(ogre).power, 2, "unsolved");
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert!(is_solved(&s, case), "the real Solve effect ran");
+    assert_eq!(s.game().characteristics(ogre).power, 3, "solved");
+}
+
+/// CR 720.3b + CR 400.7: the Solved designation is a permanent's status, so
+/// a Case that leaves the battlefield returns unsolved.
+#[test]
+fn a_solved_case_that_leaves_the_battlefield_returns_unsolved() {
+    let mut s = five_color_setup(&[FEAST]);
+    let case = s.force_permanent_on_battlefield(0, FEAST);
+    mark_solved(&mut s, case);
+    let case_object = card_of(&s, case);
+    let in_hand = move_card(&mut s, case_object, ZoneType::Hand);
+    assert_eq!(zone_of(&s, in_hand), Some(ZoneType::Hand));
+    let back = move_card(&mut s, in_hand, ZoneType::Battlefield);
+    let again = permanent_of(&s, back).expect("the Case returned");
+    assert!(!is_solved(&s, again));
 }

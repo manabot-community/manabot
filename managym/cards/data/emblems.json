@@ -249,5 +249,34 @@
       }
     ],
     "text_box": "At the beginning of combat on your turn, put three +1/+1 counters on target artifact you control. If it's not a creature, it becomes a 0/0 Robot artifact creature."
+  },
+  {
+    "key": "emblem.ral_crackling_wit",
+    "label": "Emblem — Ral, Crackling Wit",
+    "statics": [
+      {
+        "static": "KeywordGrant",
+        "scope": {"SpellsYouControl": {"card_types_any": ["Instant", "Sorcery"]}},
+        "keywords": ["storm"]
+      }
+    ],
+    "text_box": "Instant and sorcery spells you cast have storm."
+  },
+  {
+    "key": "emblem.kaito_bane_of_nightmares",
+    "label": "Emblem — Kaito, Bane of Nightmares",
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"card_type": "Creature", "subtype": "Ninja"}
+          }
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      }
+    ],
+    "text_box": "Ninjas you control get +1/+1."
   }
 ]

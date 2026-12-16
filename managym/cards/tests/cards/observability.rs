@@ -998,6 +998,7 @@ effect_variants! {
     Prepare,
     Unprepare,
     Harness,
+    Solve,
     Suspect,
     PhaseOut,
     Tap,
@@ -1065,6 +1066,7 @@ effect_variants! {
     RecordSourceChoice,
     MayLookAtWhileExiled,
     Connive,
+    Explore,
     ChooseDamageSource,
 }
 
@@ -1151,6 +1153,9 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::Harness {
             what: ObjectSelector::This,
         },
+        Effect::Solve {
+            what: ObjectSelector::This,
+        },
         Effect::Suspect {
             what: ObjectSelector::This,
         },
@@ -1158,6 +1163,9 @@ fn effect_witnesses() -> Vec<Effect> {
             what: ObjectSelector::This,
         },
         Effect::Connive {
+            what: ObjectSelector::This,
+        },
+        Effect::Explore {
             what: ObjectSelector::This,
         },
         Effect::Endure {
@@ -2098,6 +2106,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::SourceMatches(_) => "Condition::SourceMatches",
         Condition::SourceUnprepared => "Condition::SourceUnprepared",
         Condition::SourceHarnessed => "Condition::SourceHarnessed",
+        Condition::SourceSolved => "Condition::SourceSolved",
         Condition::SourceTapped => "Condition::SourceTapped",
         Condition::SourceAttackingAlone => "Condition::SourceAttackingAlone",
         Condition::SourceAttacking => "Condition::SourceAttacking",
@@ -2201,6 +2210,7 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::AllTargetsLegal,
         Condition::target_matches(CardPredicate::creature()),
         Condition::SourceHarnessed,
+        Condition::SourceSolved,
         Condition::OwnsMeldPair {
             partner: "Fang, Fearless l'Cie".into(),
         },
@@ -2759,6 +2769,13 @@ fn alternative_cost_seen(cost: &AlternativeCost) -> Witnessed {
             "Reckless Bushwhacker",
             "ogw",
             "reckless_bushwhacker_surges_after_its_casters_previous_spell",
+        ),
+        AlternativeCost::Impending(_) => witnessed(
+            "AlternativeCost::Impending",
+            Seen::Actions("an impending cast is a yes-or-no cast choice; the permanent enters with time counters and is no creature while it has one"),
+            "Overlord of the Balemurk",
+            "dsk",
+            "overlord_of_the_balemurk_impending_is_no_creature_until_its_counters_run_out",
         ),
         AlternativeCost::Overload(_) => witnessed(
             "AlternativeCost::Overload",

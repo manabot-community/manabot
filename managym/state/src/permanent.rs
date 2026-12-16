@@ -638,20 +638,22 @@ impl serde::Serialize for PermanentHistory {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PermanentDesignations(u8);
 
-/// A designation a permanent can carry (CR 701.60, 701.64, 723.3).
+/// A designation a permanent can carry (CR 701.60, 701.64, 720.3b, 723.3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Designation {
     Harnessed,
     Suspected,
     Prepared,
+    Solved,
 }
 
 impl Designation {
     /// Every designation, in the order projections list them.
-    pub const ALL: [Designation; 3] = [
+    pub const ALL: [Designation; 4] = [
         Designation::Harnessed,
         Designation::Suspected,
         Designation::Prepared,
+        Designation::Solved,
     ];
 
     pub fn name(self) -> &'static str {
@@ -659,6 +661,7 @@ impl Designation {
             Designation::Harnessed => "harnessed",
             Designation::Suspected => "suspected",
             Designation::Prepared => "prepared",
+            Designation::Solved => "solved",
         }
     }
 

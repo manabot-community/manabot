@@ -1,3 +1,4 @@
 lci.bitter_triumph
+lci.greedy_freebooter
 lci.mischievous_pup
 lci.sanguine_evangelist

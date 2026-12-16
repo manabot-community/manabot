@@ -176,6 +176,7 @@ input_words!(TextTerm {
     PutIntoGraveyardThisTurn => field("put_into_graveyard_this_turn"),
     Revealed => field("revealed"),
     Second => field("second"),
+    Solved => field("solved"),
     Source => field("source"),
     Suspected => field("suspected"),
     SpentGraveyardType => field("spent_graveyard_type"),

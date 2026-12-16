@@ -4606,6 +4606,9 @@ pub enum AlternativeCost {
     Overload(ManaCost),
     /// Surge (CR 702.117a): available after you or a teammate casts another spell this turn.
     Surge(ManaCost),
+    /// Impending (CR 702.176a): "You may cast this spell for [cost]." Its
+    /// entry counters and loss of creature type are the card's own abilities.
+    Impending(ManaCost),
 }
 
 /// A keyword whose alternative cost also changes the spell's text (CR 612.1).
@@ -4667,7 +4670,8 @@ impl AlternativeCost {
             | Self::WebSlinging(cost)
             | Self::Cleave(cost)
             | Self::Overload(cost)
-            | Self::Surge(cost) => cost.clone(),
+            | Self::Surge(cost)
+            | Self::Impending(cost) => cost.clone(),
         }
     }
 
@@ -4766,6 +4770,7 @@ impl AlternativeCost {
             Self::Evoke(_) => Some(PlayKeyword::Evoke),
             Self::Dash(_) => Some(PlayKeyword::Dash),
             Self::Surge(_) => Some(PlayKeyword::Surge),
+            Self::Impending(_) => Some(PlayKeyword::Impending),
             Self::Pay { .. } | Self::WebSlinging(_) | Self::Cleave(_) | Self::Overload(_) => None,
         }
     }
@@ -4780,7 +4785,8 @@ impl AlternativeCost {
             | Self::WebSlinging(cost)
             | Self::Cleave(cost)
             | Self::Overload(cost)
-            | Self::Surge(cost) => spends(cost),
+            | Self::Surge(cost)
+            | Self::Impending(cost) => spends(cost),
         }
     }
 }
@@ -5503,6 +5509,9 @@ pub enum GiftKind {
     Treasure,
     /// "Gift a card": the opponent draws a card.
     Card,
+    /// "Gift a tapped Fish": the opponent creates a tapped 1/1 blue Fish
+    /// token (CR 702.174f).
+    TappedFish,
 }
 
 impl GiftKind {
@@ -5511,6 +5520,14 @@ impl GiftKind {
         match self {
             Self::Treasure => Effect::create_tokens("token.treasure", 1),
             Self::Card => Effect::draw_cards(1.into()),
+            Self::TappedFish => Effect::CreateToken {
+                token: "token.fish".into(),
+                count: 1.into(),
+                tapped: true,
+                tapped_and_attacking: false,
+                base_pt: None,
+                attach_to: None,
+            },
         }
     }
 
@@ -5519,6 +5536,7 @@ impl GiftKind {
         match self {
             Self::Treasure => "a Treasure",
             Self::Card => "a card",
+            Self::TappedFish => "a tapped Fish",
         }
     }
 }

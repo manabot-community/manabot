@@ -961,13 +961,12 @@ impl Game {
     }
 
     pub fn is_prepared(&self, source: ObjectId) -> bool {
-        self.permanent_of_object(source)
-            .is_some_and(|permanent| permanent.has_designation(Designation::Prepared))
+        self.has_designation(source, Designation::Prepared)
     }
 
-    pub(super) fn is_harnessed(&self, source: ObjectId) -> bool {
+    pub(super) fn has_designation(&self, source: ObjectId, designation: Designation) -> bool {
         self.permanent_of_object(source)
-            .is_some_and(|permanent| permanent.has_designation(Designation::Harnessed))
+            .is_some_and(|permanent| permanent.has_designation(designation))
     }
 
     /// CR 717.2d: a Class's level; a Class with no level set is level 1.
@@ -988,16 +987,12 @@ impl Game {
         });
     }
 
-    /// CR 701.64a: harnessing an already harnessed permanent does nothing.
-    pub(crate) fn harness(&mut self, id: PermanentId) {
-        if self
-            .live_permanent(id)
-            .has_designation(Designation::Harnessed)
-        {
-            return;
+    /// Repeating a designation does nothing (CR 701.64a, 720.3b).
+    pub(crate) fn designate(&mut self, id: PermanentId, designation: Designation) {
+        if !self.live_permanent(id).has_designation(designation) {
+            self.state
+                .edit_permanent(id, |p| p.set_designation(designation, true));
         }
-        self.state
-            .edit_permanent(id, |p| p.set_designation(Designation::Harnessed, true));
     }
 
     /// CR 701.60a, 701.60c: a suspected permanent has menace and can't block,

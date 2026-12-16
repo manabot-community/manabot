@@ -700,3 +700,305 @@ fn pugnacious_hammerskull_stuns_itself_unless_another_dinosaur_is_present() {
         );
     }
 }
+
+/// A Map token explores through its `{1}, {T}, sacrifice` ability at sorcery
+/// speed (CR 701.44a, 111.10s): a land on top goes to hand with no counter;
+/// a nonland gets a counter, and the player may bin it or leave it on top.
+fn map_explore(top: &str, bin: bool) -> (Scenario, PermanentId, ObjectId) {
+    use crate::support::game::pin_top;
+    use crate::support::inspect::permanent_named;
+    use crate::support::play::{
+        activate_first, enter_and_settle, pass_until, select_card, spend_colorless,
+    };
+    let mut s = five_color_setup(&["Spyglass Siren", top]);
+    let siren = enter_and_settle(&mut s, "Spyglass Siren");
+    let siren = permanent_of(&s, siren).unwrap();
+    let pinned = pin_top(&mut s, &[top])[0];
+    let map = permanent_named(&s, "Map Token");
+    activate_first(&mut s, map);
+    assert!(s.choose_target(Target::Permanent(siren)));
+    spend_colorless(&mut s);
+    if bin {
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, pinned);
+    }
+    settle(&mut s);
+    (s, siren, pinned)
+}
+
+#[test]
+fn spyglass_siren_creates_a_map_and_a_land_explored_goes_to_hand() {
+    use crate::support::inspect::zone_of;
+    use managym::state::zone::ZoneType;
+    let (s, siren, land) = map_explore("Forest", false);
+    assert_eq!(counters_of(&s, siren, CounterKind::PlusOnePlusOne), 0);
+    assert_eq!(zone_of(&s, land), Some(ZoneType::Hand));
+}
+
+#[test]
+fn explore_nonland_adds_a_counter_and_may_leave_the_card_on_top() {
+    use crate::support::inspect::zone_of;
+    use managym::state::zone::ZoneType;
+    let (s, siren, card) = map_explore("Gray Ogre", false);
+    assert_eq!(counters_of(&s, siren, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Library));
+}
+
+#[test]
+fn explore_nonland_may_put_the_card_into_the_graveyard() {
+    use crate::support::inspect::zone_of;
+    use managym::state::zone::ZoneType;
+    let (s, siren, card) = map_explore("Gray Ogre", true);
+    assert_eq!(counters_of(&s, siren, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
+
+fn amalia_explores_nonland(counters: i32) -> (Scenario, PermanentId, PermanentId) {
+    use crate::support::game::{pin_top, set_counters};
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&[
+        "Amalia Benavides Aguirre",
+        "Gray Ogre",
+        "Prosperous Innkeeper",
+    ]);
+    let amalia = enter_and_settle(&mut s, "Amalia Benavides Aguirre");
+    let amalia = permanent_of(&s, amalia).unwrap();
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    set_counters(&mut s, amalia, CounterKind::PlusOnePlusOne, counters);
+    enter_and_settle(&mut s, "Prosperous Innkeeper");
+    pin_top(&mut s, &["Gray Ogre"]);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    enter_and_settle(&mut s, "Gray Ogre");
+    (s, amalia, ogre)
+}
+
+/// Amalia explores when her controller gains life and, at exactly 20 power
+/// (here reached by the explore counter itself), destroys every other creature
+/// while surviving herself.
+#[test]
+fn amalia_explores_on_lifegain_and_wipes_others_at_exactly_twenty_power() {
+    let (s, amalia, ogre) = amalia_explores_nonland(17);
+    assert_eq!(counters_of(&s, amalia, CounterKind::PlusOnePlusOne), 18);
+    assert!(s.game().state.permanents[amalia].is_some());
+    assert!(s.game().state.permanents[ogre].is_none());
+}
+
+/// An Amalia that changed controllers explores for her new controller: that
+/// player's library is revealed and the counter lands on Amalia alone.
+#[test]
+fn a_stolen_amalia_explores_for_her_new_controller() {
+    use crate::support::game::pin_top;
+    use crate::support::inspect::zone_of;
+    use crate::support::play::cast;
+    use managym::{
+        agent::action::Action, flow::turn::StepKind, state::game_object::PlayerId,
+        state::zone::ZoneType,
+    };
+    let mut s = five_color_setup(&[
+        "Act of Treason",
+        "Amalia Benavides Aguirre",
+        "Prosperous Innkeeper",
+        "Gray Ogre",
+        "Hill Giant",
+    ]);
+    let amalia = s.force_permanent_on_battlefield(1, "Amalia Benavides Aguirre");
+    let bystander = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Prosperous Innkeeper");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "2R");
+    cast(&mut s, "Act of Treason");
+    assert!(s.choose_target(Target::Permanent(amalia)));
+    // Ward—Pay 3 life: the ward trigger resolves first and offers the payment.
+    crate::support::play::resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    assert_eq!(
+        crate::support::inspect::permanent(&s, amalia).controller,
+        PlayerId(0)
+    );
+    let pinned = pin_top(&mut s, &["Hill Giant"])[0];
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::game::enters_battlefield_with_triggers(&mut s, 0, "Gray Ogre");
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    crate::support::play::select_card(&mut s, pinned);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, amalia, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(counters_of(&s, bystander, CounterKind::PlusOnePlusOne), 0);
+    assert_eq!(zone_of(&s, pinned), Some(ZoneType::Graveyard));
+}
+
+/// Past 20 power nothing is destroyed.
+#[test]
+fn amalia_does_not_wipe_above_twenty_power() {
+    let (s, amalia, ogre) = amalia_explores_nonland(18);
+    assert_eq!(counters_of(&s, amalia, CounterKind::PlusOnePlusOne), 19);
+    assert!(s.game().state.permanents[ogre].is_some());
+}
+
+/// Sentinel creates a Map when it enters.
+#[test]
+fn sentinel_of_the_nameless_city_creates_a_map_on_entering() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&["Sentinel of the Nameless City"]);
+    enter_and_settle(&mut s, "Sentinel of the Nameless City");
+    assert_eq!(s.battlefield_permanents_named(0, "Map Token").len(), 1);
+}
+
+/// Sentinel also creates a Map whenever it attacks.
+#[test]
+fn sentinel_of_the_nameless_city_creates_a_map_when_it_attacks() {
+    use crate::support::game::clear_summoning_sickness;
+    use crate::support::play::{attack_with, enter_and_settle};
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Sentinel of the Nameless City"]);
+    let sentinel = enter_and_settle(&mut s, "Sentinel of the Nameless City");
+    let sentinel = permanent_of(&s, sentinel).unwrap();
+    assert_eq!(s.battlefield_permanents_named(0, "Map Token").len(), 1);
+    clear_summoning_sickness(&mut s, sentinel);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, sentinel);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Map Token").len(), 2);
+}
+
+/// CR 111.10s: the Map's ability is sorcery-speed, so it is not offered on
+/// the opponent's turn.
+#[test]
+fn a_map_token_explores_only_at_sorcery_speed() {
+    use crate::support::inspect::permanent_named;
+    use crate::support::play::{enter_and_settle, offers_ability};
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Spyglass Siren"]);
+    enter_and_settle(&mut s, "Spyglass Siren");
+    let map = permanent_named(&s, "Map Token");
+    assert!(
+        offers_ability(&mut s, map, 0),
+        "own main phase, empty stack"
+    );
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!offers_ability(&mut s, map, 0), "opponent's turn");
+}
+
+/// The Map is sacrificed as a cost: if its target creature is gone by
+/// resolution nothing is revealed and nothing explores.
+#[test]
+fn a_map_whose_target_left_the_battlefield_does_not_explore() {
+    use crate::support::game::{move_card, pin_top};
+    use crate::support::inspect::{permanent_named, zone_of};
+    use crate::support::play::{activate_first, enter_and_settle};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Spyglass Siren", "Forest"]);
+    let siren = enter_and_settle(&mut s, "Spyglass Siren");
+    let siren_permanent = permanent_of(&s, siren).unwrap();
+    let pinned = pin_top(&mut s, &["Forest"])[0];
+    let map = permanent_named(&s, "Map Token");
+    activate_first(&mut s, map);
+    assert!(s.choose_target(Target::Permanent(siren_permanent)));
+    move_card(&mut s, siren, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, pinned), Some(ZoneType::Library));
+    assert!(s.battlefield_permanents_named(0, "Map Token").is_empty());
+}
+
+/// Greedy Freebooter's death trigger scries 1 (keep or bottom) and makes one
+/// untapped Treasure.
+#[test]
+fn greedy_freebooter_scries_one_and_makes_a_treasure_when_it_dies() {
+    use crate::support::{
+        game::pin_top,
+        inspect::library_top,
+        play::{bolt, choose},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+
+    for bottom in [false, true] {
+        let mut s = five_color_setup(&[
+            "Greedy Freebooter",
+            "Lightning Bolt",
+            "Gray Ogre",
+            "Hill Giant",
+        ]);
+        let freebooter = s.force_permanent_on_battlefield(0, "Greedy Freebooter");
+        let cards = pin_top(&mut s, &["Gray Ogre", "Hill Giant"]);
+        bolt(&mut s, freebooter);
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::Scry);
+        choose(
+            &mut s,
+            |a| matches!(a, Action::ScryCard { to_bottom, .. } if *to_bottom == bottom),
+        );
+        assert_ne!(s.action_space().kind, ActionSpaceKind::Scry);
+        settle(&mut s);
+        assert_eq!(library_top(&s, 0), cards[usize::from(bottom)]);
+        let treasures = s.battlefield_permanents_named(0, "Treasure Token");
+        assert_eq!(treasures.len(), 1);
+        assert!(!tapped(&s, treasures[0]));
+        assert!(s
+            .battlefield_permanents_named(0, "Greedy Freebooter")
+            .is_empty());
+    }
+}
+
+/// An explore that leaves a nonland card on top reveals the same card when
+/// the creature explores again immediately.
+#[test]
+fn exploring_twice_reveals_the_card_left_on_top_again() {
+    use crate::support::game::pin_top;
+    use crate::support::inspect::library_top;
+    use crate::support::play::{activate_first, enter_and_settle};
+    let mut s = five_color_setup(&[
+        "Spyglass Siren",
+        "Sentinel of the Nameless City",
+        "Gray Ogre",
+    ]);
+    let siren = enter_and_settle(&mut s, "Spyglass Siren");
+    let siren = permanent_of(&s, siren).unwrap();
+    enter_and_settle(&mut s, "Sentinel of the Nameless City");
+    let pinned = pin_top(&mut s, &["Gray Ogre"])[0];
+    s.set_player_mana_pool(0, "2");
+    let maps = s.battlefield_permanents_named(0, "Map Token");
+    assert_eq!(maps.len(), 2);
+    for map in maps {
+        activate_first(&mut s, map);
+        assert!(s.choose_target(Target::Permanent(siren)));
+        settle(&mut s);
+        assert_eq!(library_top(&s, 0), now(&s, pinned), "left on top");
+    }
+    assert_eq!(counters_of(&s, siren, CounterKind::PlusOnePlusOne), 2);
+}
+
+/// The 20-power check happens once, as the ability resolves, using last
+/// known information if Amalia is gone.
+#[test]
+fn amalia_checks_last_known_power_once_as_the_ability_resolves() {
+    use crate::support::game::{enters_battlefield_with_triggers, pin_top, set_counters};
+    use crate::support::inspect::zone_of;
+    use crate::support::play::enter_and_settle;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&[
+        "Amalia Benavides Aguirre",
+        "Gray Ogre",
+        "Prosperous Innkeeper",
+    ]);
+    let amalia = enter_and_settle(&mut s, "Amalia Benavides Aguirre");
+    let amalia_perm = permanent_of(&s, amalia).unwrap();
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    set_counters(&mut s, amalia_perm, CounterKind::PlusOnePlusOne, 18);
+    enter_and_settle(&mut s, "Prosperous Innkeeper");
+    pin_top(&mut s, &["Gray Ogre"]);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    enters_battlefield_with_triggers(&mut s, 0, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    crate::support::play::resolve_top(&mut s);
+    assert!(
+        !s.game().state.stack_objects.is_empty(),
+        "Amalia's trigger waits"
+    );
+    crate::support::game::move_card(&mut s, amalia, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, amalia), Some(ZoneType::Graveyard));
+    assert!(
+        s.game().state.permanents[ogre].is_none(),
+        "power 20 as last known"
+    );
+}

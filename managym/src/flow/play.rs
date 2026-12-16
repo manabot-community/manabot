@@ -4134,8 +4134,13 @@ impl Game {
                 _ => None,
             })
             .collect();
-        let printed_storm = self.spell_keywords(object, player).has(Keyword::Storm);
-        let storm = u8::from(printed_storm) + granted_storm.len() as u8;
+        // CR 702.40b: each instance triggers independently.
+        let mut storm = u8::try_from(granted_storm.len()).unwrap_or(u8::MAX);
+        self.for_each_spell_keyword_source(object, player, |keywords| {
+            if keywords.has(Keyword::Storm) {
+                storm = storm.saturating_add(1);
+            }
+        });
         if storm > 0 {
             self.announced_spell_mut(object)?.storm = storm;
         }

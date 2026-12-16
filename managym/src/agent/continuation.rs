@@ -1159,7 +1159,7 @@ mod tests {
         let mut frame = EffectFrame::new(actor, vec![]);
         frame.program = programs[0].clone();
         for (index, program) in programs.iter().enumerate().skip(1) {
-            frame.choose_value_scope(vec![]);
+            frame.enter_scope(vec![]);
             frame.program = program.clone();
             frame.x = index as i32;
         }

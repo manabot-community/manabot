@@ -32,7 +32,7 @@ use crate::{
             PermanentLki, PlayerId, PublicId, Timestamp,
         },
         mana::{Color, Colors, Mana, ManaCost, SpendingContext, SpendingObject},
-        permanent::{CounterKind, Counters, Permanent, ValueChoice},
+        permanent::{CounterKind, Counters, Designation, Permanent, ValueChoice},
         predicate::{CardPredicate, GraveyardArrival, PredicateSource, SourceRelation},
         subtype::{is_creature_type, subtype_category, subtype_corresponds_to, CreatureTypes},
         zone::ZoneType,
@@ -361,7 +361,9 @@ pub(super) struct StateReads {
     pub life: bool,
     pub combat: bool,
     pub speed: bool,
-    pub counters: bool,
+    pub counter_count: bool,
+    /// Whether a particular kind has at least one counter on a permanent.
+    pub counter_presence: bool,
     /// The current phase and step, which move without any other write.
     pub step: bool,
     pub stack: bool,
@@ -380,7 +382,8 @@ impl StateReads {
         self.speed |= other.speed;
         self.step |= other.step;
         self.stack |= other.stack;
-        self.counters |= other.counters;
+        self.counter_count |= other.counter_count;
+        self.counter_presence |= other.counter_presence;
         self.history.include(other.history);
         self.graveyard.merge(other.graveyard);
     }
@@ -392,7 +395,8 @@ impl StateReads {
             || self.life
             || self.combat
             || self.speed
-            || self.counters
+            || self.counter_count
+            || self.counter_presence
             || self.step
             || self.stack
             || !self.history.is_empty()
@@ -408,7 +412,8 @@ impl StateReads {
             || (self.speed && other.speed)
             || (self.step && other.step)
             || (self.stack && other.stack)
-            || (self.counters && other.counters)
+            || (self.counter_count && other.counter_count)
+            || (self.counter_presence && other.counter_presence)
             || self.history.reads(other.history)
             || (self.graveyard.any && other.graveyard.any)
     }
@@ -495,12 +500,23 @@ impl<'a> EvaluatedBoard<'a> {
         } else {
             let mut owned = self.owned_views[object.view_index as usize].take().unwrap();
             let shares = Arc::ptr_eq(&seed.view.details, &owned.details);
-            if !shares
-                && (owned.triggered_abilities != seed.view.triggered_abilities
-                    || owned.activated_abilities != seed.view.activated_abilities)
-            {
-                owned.source_history_reads =
-                    HistoryReads::source_abilities(&owned, self.pool_history_reads);
+            if !shares {
+                // Layer 6 can clear printed triggers and append acquired ones.
+                // A type change alone leaves the printed programs intact.
+                let triggers_changed = owned.triggered_abilities.len()
+                    != seed.view.triggered_abilities.len()
+                    || owned
+                        .triggered_abilities
+                        .iter()
+                        .any(|trigger| trigger.acquired.is_some());
+                debug_assert_eq!(
+                    triggers_changed,
+                    owned.triggered_abilities != seed.view.triggered_abilities
+                );
+                if triggers_changed || owned.activated_abilities != seed.view.activated_abilities {
+                    owned.source_history_reads =
+                        HistoryReads::source_abilities(&owned, self.pool_history_reads);
+                }
             }
             (Arc::new(owned), shares)
         };
@@ -1065,7 +1081,7 @@ impl ReadSet {
         self.state.tapped |= p.tapped;
         self.state.combat |=
             p.in_combat || p.attacking || p.attacking_alone || p.blocking || p.blocked;
-        self.state.counters |=
+        self.state.counter_count |=
             !p.counters.is_unconstrained() || p.with_counter.is_some() || p.modified;
         for (read, fact) in [
             (p.entered_this_turn, HistoryReads::ENTRY),
@@ -1269,7 +1285,7 @@ impl ReadSet {
                 PlayerQuantity::LifeTotal => self.state.life = true,
                 PlayerQuantity::CardsInGraveyard => self.state.graveyard.any = true,
                 PlayerQuantity::TotalCounters | PlayerQuantity::Counters(_) => {
-                    self.state.counters = true
+                    self.state.counter_count = true
                 }
                 PlayerQuantity::Speed => self.state.speed = true,
                 PlayerQuantity::PartySize => {
@@ -1304,7 +1320,7 @@ impl ReadSet {
             | ObjectProperty::ManaSymbols(_)
             | ObjectProperty::ColorsSpent => 0,
         };
-        self.state.counters |= matches!(
+        self.state.counter_count |= matches!(
             property,
             ObjectProperty::Counters(_)
                 | ObjectProperty::TotalCounters
@@ -1336,6 +1352,17 @@ impl ReadSet {
     pub(super) fn condition(&mut self, condition: &Condition) {
         match condition {
             Condition::Compare { left, right, .. } => {
+                if matches!(
+                    condition.at_least_one_value(),
+                    Some(EffectValue::Property {
+                        of,
+                        property: ObjectProperty::Counters(_),
+                        aggregate: Aggregate::Sum,
+                    }) if **of == ObjectSelector::This
+                ) {
+                    self.state.counter_presence = true;
+                    return;
+                }
                 if condition.is_default_attacked_this_turn() || condition.is_land_entered_this_turn() {
                     self.condition_history(condition);
                     return;
@@ -1398,7 +1425,7 @@ impl ReadSet {
             | Condition::SourceDealtDamage
             | Condition::SourceDamagedCreatureThisTurn => self.condition_history(condition),
             Condition::PutCounterOnSourceThisTurn { .. } => {
-                self.state.counters = true;
+                self.state.counter_count = true;
                 self.condition_history(condition);
             }
             Condition::UnspentManaAtLeast { .. } => self.state.mana = true,
@@ -1439,6 +1466,7 @@ impl ReadSet {
             | Condition::SourceSuspended
             | Condition::SourceUnprepared { .. }
             | Condition::SourceHarnessed { .. }
+            | Condition::SourceSolved { .. }
             | Condition::SourceSaddled { .. }
             | Condition::SourceClassLevel { .. }
             | Condition::SourceClassLevelAtLeast { .. }
@@ -1671,7 +1699,8 @@ impl SourcePlan {
                 life: true,
                 combat: true,
                 speed: true,
-                counters: true,
+                counter_count: true,
+                counter_presence: true,
                 step: true,
                 stack: true,
                 history: HistoryReads::ALL,
@@ -4097,7 +4126,16 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 Condition::SourceOnBattlefield => return true,
                 Condition::SourceUnprepared => return !entry.prepared,
                 Condition::SourceHarnessed => {
-                    return self.input.game().is_harnessed(source.object);
+                    return self
+                        .input
+                        .game()
+                        .has_designation(source.object, Designation::Harnessed);
+                }
+                Condition::SourceSolved => {
+                    return self
+                        .input
+                        .game()
+                        .has_designation(source.object, Designation::Solved);
                 }
                 Condition::CastFrom { zone, owner } => {
                     return spell
@@ -5584,7 +5622,7 @@ impl DerivedStatus<'_> {
             // A departure does not record it; no card asks yet.
             Self::Departed { .. } => return None,
         };
-        spell?.payment.as_ref()?.cast_keyword()
+        spell?.cast_keyword
     }
 
     fn entered_this_turn(&self) -> bool {

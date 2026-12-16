@@ -1258,6 +1258,8 @@ pub enum Condition {
     SourceUnprepared,
     /// "∞ —": the source is harnessed (CR 702.186a).
     SourceHarnessed,
+    /// "Solved —": the source Case is solved (CR 720.3b, 702.169).
+    SourceSolved,
     /// "while saddled": the source Mount is saddled (CR 702.171b).
     SourceSaddled,
     /// "This Class is level N" exactly (CR 717.2d); a Class with no level
@@ -1857,6 +1859,7 @@ impl Condition {
             | Self::SourceAttacking => read == ContextRead::SourceObject,
             Self::SourceUnprepared
             | Self::SourceHarnessed
+            | Self::SourceSolved
             | Self::SourceSaddled
             | Self::SourceClassLevel(_)
             | Self::SourceClassLevelAtLeast(_)
@@ -1922,6 +1925,7 @@ impl Condition {
             | Self::OwnsMeldPair { .. }
             | Self::SourceUnprepared
             | Self::SourceHarnessed
+            | Self::SourceSolved
             | Self::SourceTapped
             | Self::SourceOnBattlefield
             | Self::SourceSuspended
@@ -4793,6 +4797,11 @@ pub enum Effect {
     Harness {
         what: ObjectSelector,
     },
+    /// Each Case `what` names becomes solved (CR 720.3a); one already
+    /// solved stays so.
+    Solve {
+        what: ObjectSelector,
+    },
     /// Suspect each permanent `what` names (CR 701.60a): it gains menace and
     /// can't block; one already suspected stays so.
     Suspect {
@@ -5399,6 +5408,15 @@ pub enum Effect {
     /// "would connive" replacement sees (CR 614.1a); one that has left the
     /// battlefield still connives for its last controller (CR 701.50b).
     Connive {
+        what: ObjectSelector,
+    },
+    /// The selected permanent explores (CR 701.44a): its controller reveals
+    /// the top card of their library, puts it into their hand if it is a land
+    /// card, and otherwise puts a +1/+1 counter on the permanent and may put
+    /// the card into their graveyard. An empty library still earns the
+    /// counter (CR 701.44b); a permanent that has left the battlefield gets
+    /// none (CR 701.44c).
+    Explore {
         what: ObjectSelector,
     },
     /// The selected players lose `amount` life (not damage, CR 119.3).
@@ -7299,6 +7317,7 @@ impl Effect {
             | Self::Unprepare { .. }
             | Self::Unattach { .. }
             | Self::Harness { .. }
+            | Self::Solve { .. }
             | Self::Suspect { .. }
             | Self::PhaseOut { .. }
             | Self::Untap { .. }
@@ -7345,6 +7364,7 @@ impl Effect {
             | Self::Counter { .. }
             | Self::DrawCards { .. }
             | Self::Connive { .. }
+            | Self::Explore { .. }
             | Self::LoseLife { .. }
             | Self::SetLifeTotal { .. }
             | Self::CreateEmblem { .. }
@@ -7475,6 +7495,7 @@ impl Effect {
             | Self::Unattach { .. }
             | Self::SetClassLevel(_)
             | Self::Harness { .. }
+            | Self::Solve { .. }
             | Self::Suspect { .. }
             | Self::PhaseOut { .. }
             | Self::Untap { .. }
@@ -7531,6 +7552,7 @@ impl Effect {
             | Self::RepeatWhile { .. }
             | Self::Counter { .. }
             | Self::Connive { .. }
+            | Self::Explore { .. }
             | Self::CreateEmblem { .. }
             | Self::Attach { .. }
             | Self::DistributeCountersToTappedOpponentCreatures { .. }
@@ -7658,6 +7680,7 @@ impl Effect {
             | Self::Unattach { .. }
             | Self::SetClassLevel(_)
             | Self::Harness { .. }
+            | Self::Solve { .. }
             | Self::Suspect { .. }
             | Self::PhaseOut { .. }
             | Self::Untap { .. }
@@ -7710,6 +7733,7 @@ impl Effect {
             | Self::Counter { .. }
             | Self::DrawCards { .. }
             | Self::Connive { .. }
+            | Self::Explore { .. }
             | Self::LoseLife { .. }
             | Self::SetLifeTotal { .. }
             | Self::CreateEmblem { .. }
@@ -7793,6 +7817,7 @@ impl Effect {
                 spell: selector, ..
             }
             | Effect::Connive { what: selector }
+            | Effect::Explore { what: selector }
             | Effect::Endure { what: selector, .. }
             | Effect::CreateTokenCopy { of: selector, .. }
             | Effect::OpponentChoosesRevealed { from: selector, .. }
@@ -7815,6 +7840,7 @@ impl Effect {
             | Effect::Prepare { what: selector }
             | Effect::Unprepare { what: selector }
             | Effect::Harness { what: selector }
+            | Effect::Solve { what: selector }
             | Effect::Suspect { what: selector }
             | Effect::PhaseOut { what: selector }
             | Effect::Tap { what: selector }
@@ -7987,6 +8013,7 @@ impl Effect {
             | Self::Unattach { .. }
             | Self::SetClassLevel(_)
             | Self::Harness { .. }
+            | Self::Solve { .. }
             | Self::Suspect { .. }
             | Self::PhaseOut { .. }
             | Self::Untap { .. }
@@ -8041,6 +8068,7 @@ impl Effect {
             | Self::DealDamage { .. }
             | Self::Counter { .. }
             | Self::Connive { .. }
+            | Self::Explore { .. }
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
@@ -8234,6 +8262,7 @@ impl Effect {
             Self::MillCards { .. }
             | Self::DrawCards { .. }
             | Self::Connive { .. }
+            | Self::Explore { .. }
             | Self::Learn
             | Self::ManifestDread
             | Self::SeparatePiles { .. }
@@ -8286,6 +8315,7 @@ impl Effect {
             | Self::Unattach { .. }
             | Self::SetClassLevel(_)
             | Self::Harness { .. }
+            | Self::Solve { .. }
             | Self::Suspect { .. }
             | Self::PhaseOut { .. }
             | Self::Untap { .. }
