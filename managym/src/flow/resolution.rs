@@ -6343,6 +6343,11 @@ impl Game {
                 }
                 None
             }
+            Effect::VentureIntoTheDungeon => self.venture(frame),
+            Effect::EnterRoom { dungeon, room } => {
+                self.enter_room(frame.controller, *dungeon, *room);
+                None
+            }
             Effect::ChangeSpeed {
                 player,
                 delta,

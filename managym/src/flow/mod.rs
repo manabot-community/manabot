@@ -8,6 +8,7 @@ pub mod combat_actions;
 mod cost_modification;
 pub mod damage;
 mod day_night;
+mod dungeon;
 pub mod decision;
 pub mod decision_group;
 pub mod effects;

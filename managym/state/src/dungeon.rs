@@ -5,7 +5,19 @@
 /// The dungeons a player can enter by venturing (CR 309.2a, 701.49a).
 /// Undercity is entered only by initiative and is not here.
 #[derive(
-    Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    Hash,
+    PartialOrd,
+    Ord,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
 )]
 pub enum DungeonId {
     LostMineOfPhandelver,

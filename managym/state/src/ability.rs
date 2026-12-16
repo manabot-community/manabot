@@ -476,6 +476,9 @@ pub enum TriggerCarrier<C = TriggerCondition> {
     Condition(C),
     Delayed,
     Reflexive,
+    /// CR 309.4: a dungeon room's ability. It belongs to the venture marker,
+    /// not to any object, so the trigger has no source.
+    DungeonRoom,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
@@ -498,6 +501,7 @@ impl InlineTrigger {
                 TriggerCarrier::Condition(condition) => TriggerCarrier::Condition(condition),
                 TriggerCarrier::Delayed => TriggerCarrier::Delayed,
                 TriggerCarrier::Reflexive => TriggerCarrier::Reflexive,
+                TriggerCarrier::DungeonRoom => TriggerCarrier::DungeonRoom,
             },
             program: &self.body.program,
             intervening_if: self.body.intervening_if.as_ref(),
@@ -1137,6 +1141,8 @@ pub enum Condition {
     /// "As long as you have an enduring story" (CR 702.195a): the
     /// controller has the designation, which lasts for the rest of the game.
     HasEnduringStory,
+    /// "As long as you've completed a dungeon" (CR 309.7).
+    CompletedDungeon,
     /// "As long as your speed is 4" (CR 702.178a, 702.179e): the controller
     /// has maximum speed. Graveyard abilities read the card owner's speed.
     HasMaxSpeed,
@@ -1890,6 +1896,7 @@ impl Condition {
             | Self::ControlsDistinctNamesAtLeast { .. }
             | Self::UnspentManaAtLeast { .. }
             | Self::HasEnduringStory
+            | Self::CompletedDungeon
             | Self::HasMaxSpeed
             | Self::AttackedThisCombat(_)
             | Self::AttackingYou(_)
@@ -1991,6 +1998,7 @@ impl Condition {
             } => Needs::predicate(predicate),
             Self::YourTurn
             | Self::HasEnduringStory
+            | Self::CompletedDungeon
             | Self::HasMaxSpeed
             | Self::Always
             | Self::DayNight(_)
@@ -5621,6 +5629,14 @@ pub enum Effect {
         delta: i8,
         floor: u8,
     },
+    /// CR 701.49a: venture into the dungeon. The controller moves their marker
+    /// to the entry room of a dungeon they choose, or down an arrow from the
+    /// room it is on.
+    VentureIntoTheDungeon,
+    /// CR 701.49b-c: put the venture marker on `room` of `dungeon`, then the
+    /// room's ability triggers (CR 309.4). Produced by venturing as the option
+    /// the player picks.
+    EnterRoom { dungeon: crate::dungeon::DungeonId, room: u8 },
     /// Evaluate the count once, then perform the instruction that many times.
     Repeat {
         count: EffectValue,
@@ -7424,6 +7440,8 @@ impl Effect {
             | Self::BindColor { .. }
             | Self::GainLife { .. }
             | Self::ChangeSpeed { .. }
+            | Self::VentureIntoTheDungeon
+            | Self::EnterRoom { .. }
             | Self::Repeat { .. }
             | Self::Scry { .. }
             | Self::ManifestDread
@@ -7605,6 +7623,8 @@ impl Effect {
             | Self::RestoreController(_)
             | Self::BindColor { .. }
             | Self::ChangeSpeed { .. }
+            | Self::VentureIntoTheDungeon
+            | Self::EnterRoom { .. }
             | Self::OnNthResolutionThisTurn { .. }
             | Self::ManifestDread
             | Self::SeparatePiles { .. }
@@ -7791,6 +7811,8 @@ impl Effect {
             | Self::CreateDelayedTrigger { .. }
             | Self::GainLife { .. }
             | Self::ChangeSpeed { .. }
+            | Self::VentureIntoTheDungeon
+            | Self::EnterRoom { .. }
             | Self::Scry { .. }
             | Self::ManifestDread
             | Self::SeparatePiles { .. }
@@ -7969,6 +7991,8 @@ impl Effect {
             | Self::BindColor { .. }
             | Self::GainLife { .. }
             | Self::ChangeSpeed { .. }
+            | Self::VentureIntoTheDungeon
+            | Self::EnterRoom { .. }
             | Self::Repeat { .. }
             | Self::OnNthResolutionThisTurn { .. }
             | Self::Scry { .. }
@@ -8047,6 +8071,8 @@ impl Effect {
             Self::ApplyContinuous { .. }
             | Self::PutCounters { .. }
             | Self::Train
+            | Self::VentureIntoTheDungeon
+            | Self::EnterRoom { .. }
             | Self::ShareAbilities { .. }
             | Self::PutCountersFrom { .. }
             | Self::Tap { .. }
@@ -8426,6 +8452,8 @@ impl Effect {
             | Self::CreateDelayedTrigger { .. }
             | Self::GainLife { .. }
             | Self::ChangeSpeed { .. }
+            | Self::VentureIntoTheDungeon
+            | Self::EnterRoom { .. }
             | Self::Repeat { .. }
             | Self::OnNthResolutionThisTurn { .. }
             | Self::Scry { .. }

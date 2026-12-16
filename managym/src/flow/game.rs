@@ -1714,6 +1714,12 @@ impl TrackedState {
         &mut self.state.players[player.0].speed
     }
 
+    /// A player's venture marker and completed dungeons (CR 309.7).
+    pub(crate) fn dungeon_mut(&mut self, player: PlayerId) -> &mut crate::state::dungeon::PlayerDungeon {
+        self.note_sba_write(|_| true);
+        &mut self.state.players[player.0].dungeon
+    }
+
     /// Record a committed life change in turn history. Returns the turn's
     /// 1-based gain ordinal when life increased.
     pub(crate) fn record_life_change(

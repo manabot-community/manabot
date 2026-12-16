@@ -846,7 +846,9 @@ impl TriggerOccurrence {
         let set = match self.inline.as_deref().map(|inline| &inline.event) {
             None => AbilitySet::Printed(face?),
             Some(TriggerCarrier::Condition(_)) => AbilitySet::Acquired(self.acquired?),
-            Some(TriggerCarrier::Delayed | TriggerCarrier::Reflexive) => return None,
+            Some(
+                TriggerCarrier::Delayed | TriggerCarrier::Reflexive | TriggerCarrier::DungeonRoom,
+            ) => return None,
         };
         Some(AbilityKey {
             source: self.source_object()?,

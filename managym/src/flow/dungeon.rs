@@ -1,0 +1,181 @@
+//! Venturing into dungeons (CR 701.49) and their room abilities (CR 309.4).
+
+use crate::flow::decision::{Decision, EffectFrame};
+use crate::flow::game::Game;
+use crate::state::stack_object::StackObject;
+use crate::state::ability::{Effect, EffectValue, InlineTrigger, PlayerSelector, TriggerCarrier};
+use crate::state::dungeon::DungeonId;
+use crate::state::game_object::PlayerId;
+
+fn token(key: &str) -> Effect {
+    Effect::CreateToken {
+        token: key.into(),
+        count: EffectValue::Fixed(1),
+        tapped_and_attacking: false,
+        tapped: false,
+        base_pt: None,
+        attach_to: None,
+    }
+}
+
+/// The instructions a room's ability performs (CR 309.4). Rooms whose
+/// abilities choose targets or bind later choices have no program yet.
+pub(crate) fn room_program(dungeon: DungeonId, room: u8) -> Vec<Effect> {
+    use DungeonId::*;
+    match (dungeon, room) {
+        (LostMineOfPhandelver, 0) | (DungeonOfTheMadMage, 1) => vec![Effect::scry(1)],
+        (LostMineOfPhandelver, 1) => vec![token("token.goblin_1_1_r")],
+        (LostMineOfPhandelver, 2) | (DungeonOfTheMadMage, 2) => vec![token("token.treasure")],
+        (LostMineOfPhandelver, 4) => vec![
+            Effect::LoseLife {
+                player: PlayerSelector::EachOpponent,
+                amount: EffectValue::Fixed(1),
+            },
+            Effect::gain_life(1),
+        ],
+        (LostMineOfPhandelver, 6) => vec![Effect::draw_cards(EffectValue::Fixed(1))],
+        (DungeonOfTheMadMage, 0) => vec![Effect::gain_life(1)],
+        (DungeonOfTheMadMage, 4) => vec![Effect::scry(2)],
+        (TombOfAnnihilation, 0) => vec![Effect::LoseLife {
+            player: PlayerSelector::EachPlayer,
+            amount: EffectValue::Fixed(1),
+        }],
+        _ => Vec::new(),
+    }
+}
+
+impl Game {
+    /// CR 701.49a: choose a dungeon, or the next room of the one the marker
+    /// is in. A lone option needs no choice.
+    pub(crate) fn venture(&mut self, frame: &EffectFrame) -> Option<Decision> {
+        let player = frame.controller;
+        let marker = self.state.players[player.0].dungeon.current;
+        let options: Vec<Effect> = match marker {
+            Some((dungeon, room)) if !self.state.players[player.0].dungeon.on_bottommost_room() => dungeon
+                .room(room)?
+                .next
+                .iter()
+                .map(|&next| Effect::EnterRoom { dungeon, room: next })
+                .collect(),
+            _ => DungeonId::ALL
+                .iter()
+                .map(|&dungeon| Effect::EnterRoom { dungeon, room: 0 })
+                .collect(),
+        };
+        if let [only] = options.as_slice() {
+            if let Effect::EnterRoom { dungeon, room } = only {
+                self.enter_room(player, *dungeon, *room);
+            }
+            return None;
+        }
+        Some(Decision::ChooseOption {
+            player,
+            options: options.into_iter().map(|option| vec![option]).collect(),
+        })
+    }
+
+    /// CR 701.49b-c, 309.4: move the marker to the room; the room's ability
+    /// triggers.
+    pub(crate) fn enter_room(&mut self, player: PlayerId, dungeon: DungeonId, room: u8) {
+        self.state.dungeon_mut(player).current = Some((dungeon, room));
+        let program = room_program(dungeon, room);
+        if !program.is_empty() {
+            let inline = InlineTrigger::new(TriggerCarrier::DungeonRoom, program);
+            self.enqueue_inline_trigger(None, player, inline, None);
+        }
+    }
+
+    /// CR 704.5t: a player whose marker is on the bottommost room completes the
+    /// dungeon once none of its room abilities is on the stack or waiting.
+    pub(crate) fn complete_dungeons(&mut self) -> bool {
+        let mut completed = false;
+        for seat in 0..self.state.players.len() {
+            if !self.state.players[seat].dungeon.on_bottommost_room() {
+                continue;
+            }
+            let pending = self
+                .state
+                .pending_triggers
+                .iter()
+                .filter_map(|trigger| trigger.inline.as_deref())
+                .any(|inline| matches!(inline.event, TriggerCarrier::DungeonRoom));
+            let stacked = self.state.stack_objects.iter().any(|object| {
+                matches!(object, StackObject::TriggeredAbility(trigger)
+                    if trigger.inline.as_deref().is_some_and(|inline| matches!(inline.event, TriggerCarrier::DungeonRoom)))
+            });
+            if pending || stacked {
+                continue;
+            }
+            self.state.dungeon_mut(PlayerId(seat)).complete();
+            completed = true;
+        }
+        completed
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::flow::decision::EffectFrame;
+    use crate::state::player::PlayerConfig;
+    use std::collections::BTreeMap;
+
+    fn game() -> Game {
+        let deck = BTreeMap::from([("Mountain".to_string(), 40)]);
+        let mut game = Game::new(
+            vec![PlayerConfig::new("p0", deck.clone()), PlayerConfig::new("p1", deck)],
+            701_49,
+            false,
+        );
+        game.keep_opening_hands();
+        game
+    }
+
+    /// CR 701.49a: with no marker the player chooses among all three dungeons.
+    #[test]
+    fn first_venture_offers_every_dungeon() {
+        let mut game = game();
+        let me = PlayerId(0);
+        let decision = game.venture(&EffectFrame::new(me, Vec::new()));
+        let Some(Decision::ChooseOption { options, .. }) = decision else {
+            panic!("expected a dungeon choice, got {decision:?}");
+        };
+        assert_eq!(options.len(), 3);
+        assert!(options.iter().all(|option| matches!(
+            option.as_slice(),
+            [Effect::EnterRoom { room: 0, .. }]
+        )));
+    }
+
+    /// CR 701.49b: a marker with one arrow moves without a choice, and the
+    /// room's ability triggers (CR 309.4).
+    #[test]
+    fn venturing_down_a_single_arrow_enters_without_a_choice() {
+        let mut game = game();
+        let me = PlayerId(0);
+        game.state.dungeon_mut(me).current = Some((DungeonId::DungeonOfTheMadMage, 0));
+        assert!(game.venture(&EffectFrame::new(me, Vec::new())).is_none());
+        assert_eq!(
+            game.state.players[0].dungeon.current,
+            Some((DungeonId::DungeonOfTheMadMage, 1))
+        );
+        assert_eq!(game.state.pending_triggers.len(), 1);
+    }
+
+    /// CR 704.5t: the dungeon is completed only after the bottommost room's
+    /// ability has left the pending and stacked abilities.
+    #[test]
+    fn dungeon_completes_after_the_bottommost_room_ability_is_done() {
+        let mut game = game();
+        let me = PlayerId(0);
+        game.enter_room(me, DungeonId::LostMineOfPhandelver, 6);
+        assert!(!game.complete_dungeons());
+        assert!(game.state.players[0].dungeon.current.is_some());
+        game.state.pending_triggers_mut().clear();
+        assert!(game.complete_dungeons());
+        let dungeon = game.state.players[0].dungeon;
+        assert_eq!(dungeon.current, None);
+        assert!(dungeon.has_completed(DungeonId::LostMineOfPhandelver));
+        assert!(!game.complete_dungeons());
+    }
+}

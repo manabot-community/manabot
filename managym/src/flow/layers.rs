@@ -1427,6 +1427,7 @@ impl ReadSet {
             | Condition::OwnsMeldPair { .. }
             | Condition::Always { .. }
             | Condition::HasEnduringStory { .. }
+            | Condition::CompletedDungeon
             | Condition::Kicked { .. }
             | Condition::OffspringPaid
             | Condition::GiftPromised

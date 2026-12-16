@@ -1416,6 +1416,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
                 counter_description(*kind)
             )
         }
+        Condition::CompletedDungeon => "you've completed a dungeon".into(),
         Condition::HasEnduringStory => "you have an enduring story".into(),
         Condition::HasMaxSpeed => "your speed is 4".into(),
         Condition::DayNight(DayNight::Day) => "it's day".into(),
@@ -4784,6 +4785,8 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         GainLife { who, amount } => format!("{} gains {} life", capitalized(player_description(triggering, who)), value_description(triggering, amount)),
         ChangeSpeed { player, delta, .. } if *delta >= 0 => format!("Increase {} speed by {delta}", possessive(&player_description(triggering, player))),
         ChangeSpeed { player, delta, .. } => format!("Decrease {} speed by {}", possessive(&player_description(triggering, player)), -(*delta as i32)),
+        VentureIntoTheDungeon => "Venture into the dungeon".into(),
+        EnterRoom { dungeon, room } => format!("Enter {}", dungeon.room(*room).map_or("a room", |room| room.name)),
         Fight { first, second } => format!("{} fights {}", selector_description(triggering, first), selector_description(triggering, second)),
         ShuffleIntoLibrary { player: PlayerSelector::You, what } => format!("Shuffle {} into your library", selector_description(triggering, what)),
         ShuffleIntoLibrary { player, what } => format!(
