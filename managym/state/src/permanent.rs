@@ -388,8 +388,8 @@ impl serde::Serialize for Counters {
 }
 
 /// Casting choices retained by the permanent a spell becomes (CR 400.7d).
-/// A spell copy keeps printed choices and X but paid nothing. A cast for zero has
-/// an empty payment receipt.
+/// A stack copy keeps printed choices and X but paid nothing. A cast for zero
+/// has an empty payment receipt.
 #[derive(Clone, Debug, PartialEq, Eq, crate::walk::Walk)]
 pub struct SpellEntry {
     pub announced_costs: crate::stack_object::AnnouncedCosts,
@@ -398,21 +398,21 @@ pub struct SpellEntry {
     /// Where the spell was cast from, kept after it resolves (CR 400.7d).
     /// `None` for a stack copy or a cast from outside the game.
     pub cast_from: Option<crate::zone::ZoneType>,
-    /// The keyword whose cost paid for the cast (CR 118.9). A spell copy was
+    /// The keyword whose cost paid for the cast (CR 118.9). A stack copy was
     /// never cast and keeps no payment, but still copies this choice
     /// (CR 707.10, 702.74a).
     pub cast_keyword: Option<crate::permission::PlayKeyword>,
 }
 
 impl SpellEntry {
-    /// Whether the spell was cast, or copied from a spell cast, with `keyword`.
-    /// The origin of the card spell that became this permanent: `None` when
-    /// nothing was cast, `Some(None)` when it was cast from outside the game
-    /// (CR 400.11), which is no zone.
+    /// The origin of the cast spell that became this permanent: `None` when
+    /// nothing was cast (a CR 707.10 stack copy), `Some(None)` when it was cast
+    /// from outside the game (CR 400.11), which is no zone.
     pub fn cast_origin(&self) -> Option<Option<crate::zone::ZoneType>> {
         (self.payment.is_some() || self.cast_from.is_some()).then_some(self.cast_from)
     }
 
+    /// Whether the spell was cast, or copied from a spell cast, with `keyword`.
     pub fn was_cast_with(&self, keyword: crate::permission::PlayKeyword) -> bool {
         self.cast_keyword == Some(keyword)
     }
