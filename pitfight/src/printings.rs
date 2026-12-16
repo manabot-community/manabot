@@ -1,4 +1,4 @@
-use managym::pitfight::{pool, PoolCard};
+use managym::pitfight::{pool, BasicLand, PoolCard, UpgradeKind};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use wasm_bindgen::prelude::*;
@@ -42,7 +42,15 @@ fn bundled(key: [u8; 16]) -> Option<String> {
 
 pub enum Card {
     Pool(PoolCard),
-    Extra(&'static str),
+    Basic(BasicLand),
+    Upgrade(UpgradeKind),
+}
+
+fn extra(name: &str) -> Option<Card> {
+    name.parse()
+        .map(Card::Basic)
+        .or_else(|_| name.parse().map(Card::Upgrade))
+        .ok()
 }
 
 pub fn resolve(id: &str, map: &PrintingMap) -> Result<(String, Card), &'static str> {
@@ -61,7 +69,7 @@ pub fn resolve(id: &str, map: &PrintingMap) -> Result<(String, Card), &'static s
             .filter_map(|l| l.split_once('\t'))
             .find(|(o, _)| *o == oracle)
             .ok_or(error)?;
-        Card::Extra(name)
+        extra(name).ok_or(error)?
     };
     Ok((oracle, card))
 }
@@ -81,10 +89,8 @@ pub fn resolve_json(id: &str, map: &str) -> String {
     };
     let mut entry = match card {
         Card::Pool(c) => json!({"kind":"pool","name":c.name,"faces":c.faces().collect::<Vec<_>>()}),
-        Card::Extra(name) if crate::builds::KINDS.iter().any(|(key, _)| *key == name) => {
-            json!({"kind":"upgrade","upgradeKind":name})
-        }
-        Card::Extra(name) => json!({"kind":"basic","land":name}),
+        Card::Basic(land) => json!({"kind":"basic","land":land.as_ref()}),
+        Card::Upgrade(kind) => json!({"kind":"upgrade","upgradeKind":kind.as_ref()}),
     };
     entry["oracleId"] = Value::String(oracle);
     entry["scryfallId"] = json!(id);
@@ -106,6 +112,13 @@ fn paper_printings_cover_catalog() {
             .chain(EXTRAS.lines().map(|l| l.split_once('\t').unwrap().0))
             .collect()
     );
+    for line in EXTRAS.lines() {
+        let (oracle, name) = line.split_once('\t').unwrap();
+        let id = rows.iter().find(|(_, value)| **value == oracle).unwrap().0;
+        let info: Value = serde_json::from_str(&resolve_json(id, "{}")).unwrap();
+        assert_eq!(info["oracleId"], oracle);
+        assert!(info["land"] == name || info["upgradeKind"] == name);
+    }
     for (&id, &oracle) in &rows {
         assert_eq!(bundled(uuid(id).unwrap()).as_deref(), Some(oracle));
     }

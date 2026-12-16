@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import {
   initPitfight, listPitfightPool, PitfightError, PitfightMatch, resolvePitfightCard,
 } from "managym-pitfight-wasm";
+import { samples } from "./example/builds.mjs";
 
 const fails = code => error => error instanceof PitfightError && error.code === code;
 assert.throws(listPitfightPool, fails("not_initialized"));
@@ -13,19 +14,11 @@ const catalog = await initPitfight(bytes);
 assert.equal(catalog.poolSize, 250);
 assert.equal(listPitfightPool().length, catalog.poolSize);
 
-const hand = [
-  "09fd2d9c-1793-4beb-a3fb-7a869f660cd4",
-  "d573ef03-4730-45aa-93dd-e45ac1dbaf4a",
-  "5ab86a8a-7a0a-473e-9a97-da2fe0ab866c",
-];
-assert.equal(resolvePitfightCard(hand[0]).faces[1], "Stomp");
+const { stage, builds } = structuredClone(samples.round1);
+assert.equal(resolvePitfightCard(builds[0].hand[0].scryfallId).faces[1], "Stomp");
 assert.equal(resolvePitfightCard("Stomp"), null);
-const builds = [0, 1].map(seat => ({
-  hand: hand.map((scryfallId, i) => ({ instanceId: `${seat}-h${i}`, scryfallId })),
-  basics: [0, 1, 2].map(i => ({ instanceId: `${seat}-b${i}`, land: "Mountain" })),
-  upgrades: [], treasures: 0, poison: 0, sideboard: [],
-}));
-const create = seed => PitfightMatch.create({ stage: 3, builds, seed });
+builds[0].basics = builds[0].basics.map(({ instanceId }) => ({ instanceId, land: "Mountain" }));
+const create = seed => PitfightMatch.create({ stage, builds, seed });
 for (const seed of [2 ** 53, -1, NaN, 0.5, "0x1", 2n ** 64n]) {
   assert.throws(() => create(seed), fails("invalid_seed"));
 }

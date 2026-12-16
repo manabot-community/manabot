@@ -1,4 +1,4 @@
-use crate::builds::{kind_key, Labels, Submission};
+use crate::builds::{Labels, Submission};
 use managym::{
     agent::{GameSnapshot, RestoreOptions},
     decision::{Command, Observation},
@@ -127,7 +127,7 @@ impl Battle {
             list.into_iter()
                 .map(|u| {
                     let mut entry = self.labels[u.slot.seat].get(u.slot).clone();
-                    entry["kind"] = json!(kind_key(u.kind));
+                    entry["kind"] = json!(u.kind.as_ref());
                     entry["chosenName"] = json!(u.chosen_name);
                     entry
                 })
@@ -152,12 +152,42 @@ mod tests {
     use super::*;
     const GIANT: &str = "09fd2d9c-1793-4beb-a3fb-7a869f660cd4";
     fn submission() -> Value {
-        let builds=[0,1].map(|seat|{
-            let hand=[GIANT,"d573ef03-4730-45aa-93dd-e45ac1dbaf4a","5ab86a8a-7a0a-473e-9a97-da2fe0ab866c"].into_iter().enumerate().map(|(i,id)|json!({"instanceId":format!("{seat}-hand-{i}"),"scryfallId":id})).collect::<Vec<_>>();
-            let basics=[0,1,2].map(|i|json!({"instanceId":format!("{seat}-basic-{i}"),"land":"Mountain"}));
+        let builds = [0, 1].map(|seat| {
+            let hand = [
+                GIANT,
+                "d573ef03-4730-45aa-93dd-e45ac1dbaf4a",
+                "5ab86a8a-7a0a-473e-9a97-da2fe0ab866c",
+            ].into_iter().enumerate()
+                .map(|(i,id)| json!({"instanceId":format!("{seat}-hand-{i}"),"scryfallId":id}))
+                .collect::<Vec<_>>();
+            let basics = [0,1,2].map(|i| json!({"instanceId":format!("{seat}-basic-{i}"),"land":"Mountain"}));
             json!({"hand":hand,"basics":basics,"sideboard":[],"upgrades":[],"treasures":0,"poison":0})
         });
         json!({"stage":3,"builds":builds})
+    }
+
+    #[test]
+    fn sideboard_labels_keep_submission_indices_in_catalog_order() {
+        let mut data = submission();
+        data["builds"][0]["sideboard"] = json!([
+            {"instanceId":"Mantis Rider","scryfallId":"82d5ce46-7118-4ede-ba1d-c387e7ce16e7"},
+            {"instanceId":"Boros Charm","scryfallId":"d4ddf9cc-40a7-4b4f-bb51-b08171453c9a"},
+            {"instanceId":"Living Wish","scryfallId":"2478a8d2-ca44-4c42-8d75-dd9cb1b59f61"},
+            {"instanceId":"Dovin's Veto","scryfallId":"5d6b5054-2224-4f68-9d82-3ed17c5dacc4"}
+        ]);
+        let game = Battle::create(7, &data.to_string()).unwrap();
+        let view: Value = serde_json::from_str(&game.view_json(0).unwrap()).unwrap();
+        let rows = view["board"]["agent_sideboard"].as_array().unwrap();
+        assert_eq!(rows.len(), 4);
+        for row in rows {
+            let label = &view["visibleInstances"][row["candidate_id"].to_string()];
+            assert_eq!(label["instanceId"], row["name"]);
+            let index = label["index"].as_u64().unwrap() as usize;
+            assert_eq!(
+                label["scryfallId"],
+                data["builds"][0]["sideboard"][index]["scryfallId"]
+            );
+        }
     }
 
     #[test]

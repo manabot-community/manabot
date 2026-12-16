@@ -17,7 +17,7 @@ use crate::{
     Env, PlayerConfig,
 };
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, strum::EnumString, strum::AsRefStr)]
 pub enum BasicLand {
     Plains,
     Island,
@@ -26,19 +26,10 @@ pub enum BasicLand {
     Forest,
 }
 
-impl BasicLand {
-    fn name(self) -> &'static str {
-        match self {
-            Self::Plains => "Plains",
-            Self::Island => "Island",
-            Self::Swamp => "Swamp",
-            Self::Mountain => "Mountain",
-            Self::Forest => "Forest",
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, strum::EnumString, strum::AsRefStr, strum::VariantArray,
+)]
+#[strum(serialize_all = "snake_case")]
 pub enum UpgradeKind {
     BragosFavor,
     ImmediateAction,
@@ -118,7 +109,7 @@ impl SeatBuild {
             .into_iter()
             .map(|name| (name, 1))
             .collect();
-        let battlefield = self.basics.map(|land| land.name().to_owned());
+        let battlefield = self.basics.map(|land| land.as_ref().to_owned());
         for name in &battlefield {
             *main.entry(name.clone()).or_default() += 1;
         }
@@ -218,15 +209,12 @@ impl FightResult {
             let Some(ValueChoice::CardName(name)) = object.emblem_choice() else {
                 continue;
             };
-            use UpgradeKind::*;
-            let Some(kind) = [
-                BragosFavor,
-                ImmediateAction,
-                MuzziosPreparations,
-                UnexpectedPotential,
-            ]
-            .into_iter()
-            .find(|kind| catalog.emblem_id(kind.key()) == Some(object.definition_id)) else {
+            use strum::VariantArray;
+            let Some(kind) = UpgradeKind::VARIANTS
+                .iter()
+                .copied()
+                .find(|kind| catalog.emblem_id(kind.key()) == Some(object.definition_id))
+            else {
                 continue;
             };
             revealed_upgrades[seat.0].push(RevealedUpgrade {

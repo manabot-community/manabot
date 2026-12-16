@@ -1,7 +1,5 @@
 use crate::printings::{resolve, Card, PrintingMap};
-use managym::pitfight::{
-    BasicLand, Fight, PoolCard, SeatBuild, Section, Slot, Upgrade, UpgradeKind,
-};
+use managym::pitfight::{Fight, PoolCard, SeatBuild, Section, Slot, Upgrade};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
@@ -12,7 +10,7 @@ type Check<T> = Result<T, &'static str>;
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Submission {
-    pub stage: u8,
+    stage: u8,
     builds: [Build; 2],
     #[serde(default)]
     printing_map: PrintingMap,
@@ -82,28 +80,6 @@ fn pool_card(id: &str, map: &PrintingMap) -> Check<PoolCard> {
     }
 }
 
-fn extra<'a>(id: Option<&str>, key: Option<&'a str>, map: &PrintingMap) -> Check<&'a str> {
-    match (id, key) {
-        (Some(id), None) => match resolve(id, map)?.1 {
-            Card::Extra(k) => Ok(k),
-            _ => Err(INVALID),
-        },
-        (None, Some(k)) => Ok(k),
-        _ => Err(INVALID),
-    }
-}
-
-pub(crate) const KINDS: [(&str, UpgradeKind); 4] = [
-    ("bragos_favor", UpgradeKind::BragosFavor),
-    ("immediate_action", UpgradeKind::ImmediateAction),
-    ("muzzios_preparations", UpgradeKind::MuzziosPreparations),
-    ("unexpected_potential", UpgradeKind::UnexpectedPotential),
-];
-
-pub fn kind_key(kind: UpgradeKind) -> Option<&'static str> {
-    KINDS.iter().find(|(_, k)| *k == kind).map(|(key, _)| *key)
-}
-
 impl Submission {
     pub fn admit(self) -> Check<(Fight, [Labels; 2])> {
         let mut seen = BTreeSet::new();
@@ -160,24 +136,32 @@ impl Build {
         let mut basic_ids = Vec::new();
         for (index, basic) in self.basics.into_iter().enumerate() {
             let (id, printing, land) = match basic {
-                Basic::Printing(p) => (p.instance_id, Some(p.scryfall_id), None),
-                Basic::Land { instance_id, land } => (instance_id, None, Some(land)),
+                Basic::Printing(p) => {
+                    let Card::Basic(land) = resolve(&p.scryfall_id, map)?.1 else {
+                        return Err(INVALID);
+                    };
+                    (p.instance_id, Some(p.scryfall_id), land)
+                }
+                Basic::Land { instance_id, land } => {
+                    (instance_id, None, land.parse().map_err(|_| INVALID)?)
+                }
             };
-            basics.push(match extra(printing.as_deref(), land.as_deref(), map)? {
-                "Mountain" => BasicLand::Mountain,
-                "Plains" => BasicLand::Plains,
-                "Island" => BasicLand::Island,
-                "Swamp" => BasicLand::Swamp,
-                "Forest" => BasicLand::Forest,
-                _ => return Err(INVALID),
-            });
+            basics.push(land);
             basic_ids.push(label(id, printing, "basic", index)?);
         }
         let mut upgrades = Vec::new();
         let mut upgrade_ids = Vec::new();
         for (index, a) in self.upgrades.into_iter().enumerate() {
-            let key = extra(a.scryfall_id.as_deref(), a.kind.as_deref(), map)?;
-            let kind = KINDS.iter().find(|(k, _)| *k == key).ok_or(INVALID)?.1;
+            let kind = match (&a.scryfall_id, &a.kind) {
+                (Some(id), None) => {
+                    let Card::Upgrade(kind) = resolve(id, map)?.1 else {
+                        return Err(INVALID);
+                    };
+                    kind
+                }
+                (None, Some(key)) => key.parse().map_err(|_| INVALID)?,
+                _ => return Err(INVALID),
+            };
             let chosen_name = pool_card(&a.target_scryfall_id, map)?
                 .faces()
                 .nth(a.target_face_index)

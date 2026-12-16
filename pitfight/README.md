@@ -23,7 +23,7 @@ uv run --no-project python -m http.server 8000 --bind 127.0.0.1 --directory pack
 
 The demo lets you inspect both hands. Use it only for trusted local play. See [online play](#trusted-local--puppet-demo-vs-competitive-online-multiplayer) before connecting players.
 
-In a browser, start a deterministic Round 1 (`stage: 3`) Fight from Pitfight card instances (`instanceId` + Scryfall printing `scryfallId`), read per-viewer state, apply bound commands, inspect terminal carryover, verify replay, and free WASM memory:
+This browser example plays Round 1 by choosing the first legal offer at each decision. The interactive version in `example/app.mjs` binds each button to the decision that rendered it.
 
 ```ts
 import {
@@ -78,27 +78,14 @@ const builds: [SeatBuild, SeatBuild] = [
 
 const match = PitfightMatch.create({ stage: 3, seed: 7n, builds });
 try {
-  // 3. Project viewer-safe state for each seat (opponent hand is hidden)
-  const seat0 = match.viewerState(0);
-  const seat1 = match.viewerState(1);
-  const firstHandCard = seat0.board.agent_cards[0];
-  console.log(
-    `seat 0: life=${seat0.board.agent.life} hand=${seat0.board.agent.zone_counts[1]} opp_hand=${seat0.board.opponent.zone_counts[1]} (hidden)`,
-  );
-  console.log(
-    "first hand instance:",
-    seat0.visibleInstances[String(firstHandCard.id)],
-  );
-  console.log(
-    `seat 1: life=${seat1.board.agent.life} chooser=${seat1.currentChooser} hasDecision=${seat1.decision !== null}`,
-  );
+  for (const seat of [0, 1] as const) {
+    const { board, visibleInstances } = match.viewerState(seat);
+    console.log(seat, board.agent.life, visibleInstances);
+  }
 
-  // 4. Inspect legal offers for the current chooser and apply one bound command
   for (let step = 0; step < 512 && !match.isGameOver(); step++) {
     const chooser = match.currentChooser()!;
-    const view = match.viewerState(chooser);
-    const decision = view.decision!;
-    // In a UI, use the clicked offer and the decision that rendered it.
+    const decision = match.viewerState(chooser).decision!;
     const offer = decision.offers[0];
 
     const { receipt } = match.applyCommand(chooser, {
@@ -109,12 +96,10 @@ try {
         (c) => c.offerId === offer.id,
       ),
     });
-    console.log(
-      `applied offer ${offer.id} (${offer.label}): rev ${receipt.beforeRevision} -> ${receipt.afterRevision}`,
-    );
+    console.log(offer.label, receipt.afterRevision);
   }
 
-  // 5. A host decision limit does not count as a draw.
+  // Reaching the host decision limit does not count as a draw.
   if (match.isGameOver()) {
     const result = match.result()!;
     console.log(result);
@@ -129,27 +114,7 @@ try {
 }
 ```
 
-Representative initial output:
-
-```text
-pool=250 printings=6170
-seat 0: life=10 hand=3 opp_hand=3 (hidden)
-first hand instance: { instanceId: 's0-h1', scryfallId: 'd573ef03-4730-45aa-93dd-e45ac1dbaf4a', seat: 0, section: 'hand', index: 1 }
-seat 1: life=10 chooser=0 hasDecision=false
-applied offer 0 (PriorityCastSpell): rev 1 -> 2
-```
-
-When the Round 1 builds above are played to completion by always choosing the first offer (`seed: 7n`), `match.result()` returns:
-
-```json
-{
-  "outcome": { "kind": "winner", "seat": 1 },
-  "lossReasons": ["life_total", null],
-  "survivingTreasures": [1, 0],
-  "revealedUpgrades": [[], []],
-  "finalPoison": [0, 0]
-}
-```
+With seed `7n` and this first-offer policy, seat 1 wins on life. The surviving Treasure counts are `[1, 0]`. Neither seat carries poison or revealed Upgrades.
 
 ## Loading the WebAssembly asset
 
@@ -194,43 +159,29 @@ The WASM binary embeds a sorted lookup table covering all paper Scryfall printin
 Inspect the pinned pool or test a printing UUID before submitting a build:
 
 ```ts
+import { resolvePitfightCard, listPitfightPool } from "managym-pitfight-wasm";
+
 const entry = resolvePitfightCard("09fd2d9c-1793-4beb-a3fb-7a869f660cd4");
 // { kind: "pool", scryfallId: "09fd2d9c-...", oracleId: "...", name: "Bonecrusher Giant", faces: ["Bonecrusher Giant", "Stomp"] }
 
 const pool = listPitfightPool(); // 250 entries: { oracleId, name, faces }
 ```
 
-If a newly released reprint printing UUID is not yet in the bundled table, pass an optional `printingMap` (`Record<string, string>` mapping lowercase `scryfallId` -> `oracleId`) to `PitfightMatch.create`, `PitfightMatch.fromReplayJson`, or `resolvePitfightCard`. Only the trusted host should supply this map because it can override bundled entries. The resolver checks `printingMap` first and then the bundled table, and still requires the resolved `oracleId` to belong to the pinned Crucible pool, base Upgrades, or basic lands.
+For new printings, pass an optional `printingMap` (`Record<string, string>` mapping lowercase `scryfallId` -> `oracleId`) to `PitfightMatch.create`, `PitfightMatch.fromReplayJson`, or `resolvePitfightCard`. Only the trusted host should supply this map because it can override bundled entries. The resolver checks `printingMap` first and then the bundled table, and still requires the resolved `oracleId` to belong to the pinned Crucible pool, base Upgrades, or basic lands.
 
 ### Basics and Upgrades
 
-`basics` and `upgrades` use discriminated unions so each entry carries one unambiguous identity field:
+Submit three basics, each with either a printing UUID or a land type such as `{ instanceId: "b1", land: "Mountain" }`. For each Upgrade, supply either a printing UUID or a base `kind`. This example names Stomp, the second face of Bonecrusher Giant (CR 201.4f).
 
 ```ts
-// Basics: identify by Scryfall printing UUID or by basic land type
-type BasicLand = "Plains" | "Island" | "Swamp" | "Mountain" | "Forest";
-type BasicInstance =
-  | { instanceId: string; scryfallId: string }
-  | { instanceId: string; land: BasicLand };
-
-// Upgrades: identify by Scryfall printing UUID or by base Upgrade kind
-type UpgradeKind =
-  | "bragos_favor"
-  | "immediate_action"
-  | "muzzios_preparations"
-  | "unexpected_potential";
-
-type UpgradeInstance = (
-  | { instanceId: string; scryfallId: string }
-  | { instanceId: string; kind: UpgradeKind }
-) & {
-  targetScryfallId: string; // printing UUID of a card in the pinned 250-card pool
-  targetFaceIndex?: 0 | 1;  // defaults to 0; set 1 for the second face of a split/adventure/DFC card (CR 201.4f)
-  revealed: boolean;        // true if already face up from an earlier round
-};
+const upgrade = {
+  instanceId: "u1",
+  kind: "immediate_action",
+  targetScryfallId: "09fd2d9c-1793-4beb-a3fb-7a869f660cd4",
+  targetFaceIndex: 1, // defaults to the first face (0)
+  revealed: false,   // true if already face up from an earlier round
+} satisfies import("managym-pitfight-wasm").UpgradeInstance;
 ```
-
-For example, naming `"Stomp"` on `Bonecrusher Giant // Stomp` with `Immediate Action` uses `Bonecrusher Giant`'s `targetScryfallId` with `targetFaceIndex: 1` (no card name string required).
 
 ### Preserving distinct copies across zones
 
@@ -243,7 +194,7 @@ Because a physical card changes engine object IDs as it moves between zones (car
 - `board.stack_objects[i].card.id` (for spells on the stack)
 - `board.agent_sideboard[i].candidate_id`
 
-Each entry is `{ instanceId, scryfallId, seat, section, index }`, where `scryfallId` is `string | null` (`null` when a basic or Upgrade was submitted by `land`/`kind` instead of `scryfallId`) and `section` is `"hand" | "sideboard" | "basic" | "upgrade"`.
+Each entry is `{ instanceId, scryfallId, seat, section, index }`, where `scryfallId` is `string | null` (`null` when a basic or Upgrade was submitted by `land`/`kind` instead of `scryfallId`), `index` is the original submission position within the section, and `section` is `"hand" | "sideboard" | "basic" | "upgrade"`.
 
 `visibleInstances` includes only objects whose identity that viewer is allowed to see right now. Tokens, copies, hidden opponent hand/sideboard cards, face-down aliases, and opponent unrevealed Upgrades are omitted. At game end, `match.result().revealedUpgrades[seat]` includes each revealed Upgrade's submitted `instanceId` and `scryfallId` alongside `kind` and `chosenName`, and never exposes unrevealed Upgrades.
 
@@ -260,7 +211,7 @@ Each entry is `{ instanceId, scryfallId, seat, section, index }`, where `scryfal
   4. On success, the host sends fresh `match.viewerState(0)` and `match.viewerState(1)` payloads to their respective browsers (and `match.result()` once `match.isGameOver()` is `true`).
   5. **Never transmit** the opposing build, match `seed`, `stateDigest()`, `exportReplayJson()`, or unrevealed Upgrade targets to opposing browsers.
 
-After an accepted command, both seats should re-read `viewerState(seat)`. `applyCommand` returns the acting seat's `receipt` and updated `viewerState`; there is no separate event-cursor API.
+Only the current chooser sees a non-null `decision`. At game end, `currentChooser()` returns `null` and `result()` changes from `null` to the outcome and carryover. The `receipt` and updated `viewerState` returned by `applyCommand` belong to the acting seat.
 
 Set a host decision limit (for example, 512 decisions) and keep it distinct from a rules draw: because Pitfight has no empty-library loss, two players can decline attacks indefinitely. (When neither seat can act at all, the engine surfaces a legal priority pass after four turn changes without input.)
 
@@ -270,34 +221,7 @@ Set a host decision limit (for example, 512 decisions) and keep it distinct from
 - **Interchangeable replays:** `match.exportReplayJson()` emits a standard `managym-snapshot-v1` JSON string identical to native `managym` (host-only; contains both private builds and the seed). Pass the raw string directly to `PitfightMatch.fromReplayJson(replayJson, builds, printingMap?)` — do **not** run it through JS `JSON.parse` / `JSON.stringify`, which silently rounds 64-bit seeds above `2^53 - 1`. `fromReplayJson` checks the resolved engine builds against the replay start. Keep the original builds alongside the replay because the snapshot cannot authenticate instance labels or distinguish equivalent reprints. The loader re-attaches `instanceId` / `scryfallId` labels so `visibleInstances` and `revealedUpgrades` match the live game.
 - **Deterministic cleanup:** `PitfightMatch` owns WASM linear memory. Call `match.dispose()` when finished (idempotent), or use `using match = PitfightMatch.create(...)` via `[Symbol.dispose]()`. Calling any method on a disposed match throws `PitfightError` (`code: "disposed"`).
 
-## API reference
-
-### Module exports
-
-| Export | Signature | Notes |
-| --- | --- | --- |
-| `initPitfight` | `(source?: WasmSource) => Promise<PitfightCatalogInfo>` | Must resolve before other calls; retries cleanly after failure |
-| `resolvePitfightCard` | `(scryfallId: string, printingMap?: PrintingMap) => PitfightCardInfo \| null` | Resolves pool card, base Upgrade, or basic land; `null` if unmapped |
-| `listPitfightPool` | `() => PitfightPoolEntry[]` | Returns all 250 pinned Crucible pool entries (`oracleId`, `name`, `faces`) |
-| `PitfightMatch.create` | `(config: PitfightConfig) => PitfightMatch` | Validates stage, exact `u64` seed, printings, unique `instanceId`s, and pool rules |
-| `PitfightMatch.fromReplayJson` | `(replayJson: string, builds: [SeatBuild, SeatBuild], printingMap?: PrintingMap) => PitfightMatch` | Restores `managym-snapshot-v1` replay and re-attaches instance labels |
-| `PitfightError` | `class extends Error { readonly code: PitfightErrorCode }` | Structured fail-closed error type |
-
-### `PitfightMatch` methods
-
-| Method | Returns | Visibility |
-| --- | --- | --- |
-| `isGameOver()` | `boolean` | Public |
-| `currentChooser()` | `0 \| 1 \| null` | Public (`null` when terminal) |
-| `revision()` | `number` | Public |
-| `viewerState(seat: 0 \| 1)` | `PitfightViewerState` | Send **only** to `seat` |
-| `applyCommand(seat: 0 \| 1, command: BoundCommand)` | `PitfightTransition` (`{ receipt, viewerState }`) | Host validates acting `seat` |
-| `result()` | `PitfightResult \| null` | Public once `isGameOver()` is `true` |
-| `stateDigest()` | `string` | **Host-only** (commits hidden state) |
-| `exportReplayJson()` | `string` (`managym-snapshot-v1`) | **Host-only** (contains private builds and seed) |
-| `dispose()` / `[Symbol.dispose]()` | `void` | Frees WASM memory |
-
-### `PitfightError` codes
+## PitfightError codes
 
 Every rejected `applyCommand` leaves `revision()` and `stateDigest()` unchanged and never includes opponent private state in the error message.
 
@@ -374,7 +298,7 @@ npm ci --prefix pitfight
 # Run Rust unit tests for the binding and printing map
 cargo test --locked --manifest-path pitfight/Cargo.toml --lib
 
-# Build dist/managym-pitfight-wasm-0.4.0.tgz (prints SHA-256, raw/gzip/brotli sizes, and manifest)
+# Build pitfight/dist/managym-pitfight-wasm-0.4.0.tgz (prints SHA-256, raw/gzip/brotli sizes, and manifest)
 node pitfight/scripts/build.mjs
 
 # Verify the exact unpacked archive outside the repo in headless Chromium and Node

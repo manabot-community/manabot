@@ -130,8 +130,7 @@ async function play(page, scenario, seed, samples) {
       const expected = row.result;
       expected.revealedUpgrades = expected.revealedUpgrades.map((list, seat) =>
         list.map(([index, kind, chosenName]) => ({
-          ...instance([seat, "upgrade", index], builds), chosenName,
-          kind: kind.replace(/([a-z])([A-Z])/g, "$1_$2").toLowerCase(),
+          ...instance([seat, "upgrade", index], builds), kind, chosenName,
         })));
       assert.deepEqual(actual.result, expected);
     }

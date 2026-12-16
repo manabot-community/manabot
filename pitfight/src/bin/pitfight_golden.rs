@@ -46,7 +46,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "outcome":{"kind":"winner","seat":winner},"lossReasons":result.loss_reasons,
                 "finalPoison":result.final_poison,"survivingTreasures":result.surviving_treasures,
                 "revealedUpgrades": result.revealed_upgrades.map(|list|
-                    list.iter().map(|u|json!([u.slot.index,format!("{:?}",u.kind),u.chosen_name])).collect::<Vec<_>>())
+                    list.iter().map(|u|json!([u.slot.index,u.kind.as_ref(),u.chosen_name])).collect::<Vec<_>>())
             });
             println!("{record}");
             return Ok(());
