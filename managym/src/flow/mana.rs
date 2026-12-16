@@ -6009,10 +6009,9 @@ impl Game {
         ) || matches!(
             self.state.suspended_decision.as_ref().map(|s| &s.decision),
             Some(Decision::ManaUpfront {
-                tap_remaining,
                 departure_remaining,
                 ..
-            }) if *tap_remaining > 0 || *departure_remaining > 0
+            }) if *departure_remaining > 0
         );
         if helped || owes_objects {
             return Ok(None);
@@ -6743,7 +6742,23 @@ impl Game {
             return self.advance_mana_upfront();
         }
         match self.paying() {
-            Some((payer, payment, CostComponent::Mana { .. })) if payer == player => {
+            Some((payer, payment, CostComponent::Mana { cost, help })) if payer == player => {
+                // Preserve exact payment for ordinary mana production. A
+                // chosen sacrifice can change which triggers and targets are
+                // available when the enclosing announcement finishes.
+                if *help == Help::default()
+                    && !self.offers_life_for_mana(player, cost)
+                    && !self.offers_extra_payment_taps(player)
+                    && !self.awaiting_return_needs_tap(player, payment)
+                {
+                    let pool = self.pooled_mana(player);
+                    if pool.usable_total(cost) == u16::from(cost.mana_value)
+                        && pool.can_pay(cost)
+                        && !self.can_produce_mana_with_chosen_sacrifice(player, &pool)
+                    {
+                        return self.finish_mana_payment(player);
+                    }
+                }
                 self.advance_payment(player, payment.clone())
             }
             None => {
@@ -6752,6 +6767,43 @@ impl Game {
             }
             _ => Ok(()),
         }
+    }
+
+    fn can_produce_mana_with_chosen_sacrifice(&self, player: PlayerId, pool: &Mana) -> bool {
+        if !self
+            .shared_payment_sources(player)
+            .activation_facts
+            .sacrifices
+        {
+            return false;
+        }
+        let model = self.payment_model(player, None);
+        let mut obligations = None;
+        model
+            .sources
+            .iter()
+            .enumerate()
+            .any(|(source, mana_source)| {
+                mana_source
+                    .abilities
+                    .iter()
+                    .enumerate()
+                    .any(|(index, ability)| {
+                        ability
+                            .chosen
+                            .as_ref()
+                            .is_some_and(|choice| choice.how == How::Sacrificed)
+                            && model.payable(
+                                PaymentQuery::new(
+                                    pool,
+                                    obligations.get_or_insert_with(|| {
+                                        self.payment_obligations_for(player, &model)
+                                    }),
+                                )
+                                .activating(source, index),
+                            )
+                    })
+            })
     }
 
     /// Produce mana and retain any triggered choice before advancing its caller.
