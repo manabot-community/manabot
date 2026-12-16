@@ -308,6 +308,55 @@
     "text_box": "As an additional cost to cast this spell, forage or pay {B}. (To forage, exile three cards from your graveyard or sacrifice a Food.)\nDestroy target creature or planeswalker."
   },
   {
+    "key": "blb.hired_claw",
+    "scryfall_id": "1ae41080-0d67-4719-adb2-49bf2a268b6c",
+    "name": "Hired Claw",
+    "mana_cost": "{R}",
+    "types": ["Creature"],
+    "subtypes": ["Lizard", "Mercenary"],
+    "power": 1,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Lizard"}}
+            },
+            "per": "Batch",
+            "attackers": "Any"
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [{"effect": "DealDamage", "amount": 1, "what": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}{R}",
+        "restrictions": {
+          "condition": {
+            "if": "Compare",
+            "left": {"value": "TurnHistory", "who": "EachOpponent", "count": "LifeLost"},
+            "op": "Gt",
+            "right": 0
+          },
+          "once_each_turn": true
+        },
+        "effects": [
+          {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+        ]
+      }
+    ],
+    "text_box": "Whenever you attack with one or more Lizards, this creature deals 1 damage to target opponent.\n{1}{R}: Put a +1/+1 counter on this creature. Activate only if an opponent lost life this turn and only once each turn."
+  },
+  {
     "key": "blb.hop_to_it",
     "scryfall_id": "684614e3-5454-4e68-87da-a2027b6af6d7",
     "name": "Hop to It",
@@ -542,6 +591,75 @@
     "text_box": "Flying, trample\nWard—Discard a card.\nCreatures your opponents control have base toughness 1."
   },
   {
+    "key": "blb.manifold_mouse",
+    "scryfall_id": "db3832b5-e83f-4569-bd49-fb7b86fa2d47",
+    "name": "Manifold Mouse",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Mouse", "Soldier"],
+    "power": 1,
+    "toughness": 2,
+    "additional_costs": [{"Offspring": {"Mana": "{2}"}}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": "OffspringPaid",
+          "program": [
+            {
+              "effect": "CreateTokenCopy",
+              "of": "This",
+              "exceptions": [{"SetBasePt": {"power": 1, "toughness": 1}}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "subtype": "Mouse"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ChooseOne",
+                  "options": [
+                    [
+                      {
+                        "effect": "ApplyContinuous",
+                        "affected": "Target",
+                        "modification": {"AddKeywords": ["double_strike"]},
+                        "duration": "EndOfTurn"
+                      }
+                    ],
+                    [
+                      {
+                        "effect": "ApplyContinuous",
+                        "affected": "Target",
+                        "modification": {"AddKeywords": ["trample"]},
+                        "duration": "EndOfTurn"
+                      }
+                    ]
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Offspring {2} (You may pay an additional {2} as you cast this spell. If you do, when this creature enters, create a 1/1 token copy of it.)\nAt the beginning of combat on your turn, target Mouse you control gains your choice of double strike or trample until end of turn."
+  },
+  {
     "key": "blb.mockingbird",
     "scryfall_id": "5ed827d1-a374-48b4-8b65-abec9044de85",
     "name": "Mockingbird",
@@ -649,6 +767,69 @@
       }
     ],
     "text_box": "Destroy target creature with power or toughness 4 or greater."
+  },
+  {
+    "key": "blb.rockface_village",
+    "scryfall_id": "62799d24-39a6-4e66-8ac3-7cafa99e6e6d",
+    "name": "Rockface Village",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "AddMana",
+            "mana": {
+              "mana": "",
+              "classes": [
+                [{"restriction": {"Only": [{"Spell": {"card_type": "Creature"}}]}}, "{R}"]
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{R}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "any_of": [
+                  {"subtype": "Lizard"},
+                  {"subtype": "Mouse"},
+                  {"subtype": "Otter"},
+                  {"subtype": "Raccoon"}
+                ]
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+                "duration": "EndOfTurn"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"AddKeywords": ["haste"]},
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}: Add {R}. Spend this mana only to cast a creature spell.\n{R}, {T}: Target Lizard, Mouse, Otter, or Raccoon you control gets +1/+0 and gains haste until end of turn. Activate only as a sorcery."
   },
   {
     "key": "blb.savor",

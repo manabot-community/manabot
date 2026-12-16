@@ -88,6 +88,88 @@
     "text_box": "Return target creature card with mana value 3 or less from your graveyard to the battlefield tapped."
   },
   {
+    "key": "lci.inti_seneschal_of_the_sun",
+    "scryfall_id": "fa7a55aa-ae61-4933-b7a4-dcc55dac6fcd",
+    "name": "Inti, Seneschal of the Sun",
+    "mana_cost": "{1}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Knight"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "per": "Batch",
+            "attackers": "Any"
+          },
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": "Discard",
+              "if_paid": [
+                {
+                  "effect": "WhenYouDo",
+                  "program": [
+                    {
+                      "effect": "TargetClause",
+                      "requirement": {
+                        "spec": {
+                          "zones": ["Battlefield"],
+                          "attacking": true,
+                          "card_type": "Creature"
+                        },
+                        "min": 1,
+                        "max": 1
+                      },
+                      "effects": [
+                        {
+                          "effect": "PutCounters",
+                          "on": "Target",
+                          "kind": "plus_one_plus_one",
+                          "amount": 1
+                        },
+                        {
+                          "effect": "ApplyContinuous",
+                          "affected": "Target",
+                          "modification": {"AddKeywords": ["trample"]},
+                          "duration": "EndOfTurn"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Discards", "who": "You", "per": "Batch", "card": {"Matching": {}}},
+          "program": [
+            {"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"},
+            {
+              "effect": "GrantPlay",
+              "what": "Moved",
+              "until": "UntilYourNextEndStep",
+              "terms": {"play_lands": true}
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you attack, you may discard a card. When you do, put a +1/+1 counter on target attacking creature. It gains trample until end of turn.\nWhenever you discard one or more cards, exile the top card of your library. You may play that card until your next end step."
+  },
+  {
     "key": "lci.mischievous_pup",
     "scryfall_id": "7c219861-f808-456f-b551-37512764062d",
     "name": "Mischievous Pup",
@@ -189,6 +271,66 @@
       ],
       "text_box": "(Transforms from Ojer Axonil, Deepest Might.)\n{T}: Add {R}.\n{2}{R}, {T}: Transform this land. Activate only if red sources you controlled dealt 4 or more noncombat damage this turn and only as a sorcery."
     }
+  },
+  {
+    "key": "lci.preacher_of_the_schism",
+    "scryfall_id": "89345f55-2b32-4356-945a-d56dded39909",
+    "name": "Preacher of the Schism",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Vampire", "Cleric"],
+    "power": 2,
+    "toughness": 4,
+    "keywords": ["deathtouch"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "While",
+            "holds": {
+              "if": "Compare",
+              "left": {"value": "Player", "who": "EachOpponent", "quantity": "LifeTotal"},
+              "op": "Ge",
+              "right": {"value": "Player", "who": "You", "quantity": "LifeTotal"}
+            },
+            "condition": {
+              "when": "Attacks",
+              "subject": "This",
+              "per": "Object",
+              "attackers": "Any",
+              "attacked_kind": "Player"
+            }
+          },
+          "program": [
+            {"effect": "CreateToken", "token": "token.vampire_1_1_w_lifelink", "count": 1}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "While",
+            "holds": {
+              "if": "Compare",
+              "left": {"value": "Player", "who": "You", "quantity": "LifeTotal"},
+              "op": "Ge",
+              "right": {"value": "Player", "who": "EachOpponent", "quantity": "LifeTotal"}
+            },
+            "condition": {
+              "when": "Attacks",
+              "subject": "This",
+              "per": "Object",
+              "attackers": "Any"
+            }
+          },
+          "program": [
+            {"effect": "DrawCards", "count": 1},
+            {"effect": "LoseLife", "player": "You", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Deathtouch\nWhenever this creature attacks the player with the most life or tied for most life, create a 1/1 white Vampire creature token with lifelink.\nWhenever this creature attacks while you have the most life or are tied for most life, you draw a card and you lose 1 life."
   },
   {
     "key": "lci.pugnacious_hammerskull",

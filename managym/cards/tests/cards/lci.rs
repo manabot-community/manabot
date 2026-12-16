@@ -939,3 +939,233 @@ fn ojer_axonil_floor_orders_against_torbran() {
     lives.sort();
     assert_eq!(lives, vec![14, 15], "3 -> 4 -> 6 or 3 -> 5");
 }
+
+const PREACHER: &str = "Preacher of the Schism";
+
+/// Preacher attacks `at_walker` or the opponent with the given life totals;
+/// returns the settled scenario with the controller's hand size before.
+fn preacher_attack(you: i32, opponent: i32, at_walker: bool) -> (Scenario, usize) {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::hand,
+        play::attack_with,
+    };
+    use managym::{flow::combat::AttackTarget, flow::turn::StepKind};
+    let mut s = five_color_setup(&[PREACHER, "Ajani Resolute"]);
+    let preacher = s.force_permanent_on_battlefield(0, PREACHER);
+    clear_summoning_sickness(&mut s, preacher);
+    s.game_mut().state.players[0].life = you;
+    s.game_mut().state.players[1].life = opponent;
+    let walker = at_walker.then(|| {
+        let walker = s.force_permanent_on_battlefield(1, "Ajani Resolute");
+        crate::support::game::set_counters(&mut s, walker, CounterKind::Loyalty, 4);
+        s.game().permanent_object(walker).unwrap()
+    });
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    let hand_before = hand(&s, 0).len();
+    match walker {
+        None => attack_with(&mut s, preacher),
+        Some(object) => {
+            let index = s
+                .action_space()
+                .actions
+                .iter()
+                .position(|a| {
+                    matches!(a, Action::DeclareAttacker { permanent, attack: Some(AttackTarget::Permanent(o)), .. } if *permanent == preacher && *o == object)
+                })
+                .expect("Preacher can attack the planeswalker");
+            s.step_action(index);
+        }
+    }
+    settle(&mut s);
+    (s, hand_before)
+}
+
+/// Rulings `e03d58de8625`: tied for most life, both abilities trigger.
+#[test]
+fn preacher_of_the_schism_triggers_both_abilities_on_a_tie() {
+    use crate::support::inspect::hand;
+    let (s, hand_before) = preacher_attack(20, 20, false);
+    assert_eq!(s.battlefield_permanents_named(0, "Vampire Token").len(), 1);
+    assert_eq!(hand(&s, 0).len(), hand_before + 1);
+    assert_eq!(s.life(0), 19);
+}
+
+#[test]
+fn preacher_of_the_schism_compares_each_life_total_independently() {
+    use crate::support::inspect::hand;
+    let (s, hand_before) = preacher_attack(25, 20, false);
+    assert!(s
+        .battlefield_permanents_named(0, "Vampire Token")
+        .is_empty());
+    assert_eq!(hand(&s, 0).len(), hand_before + 1);
+    assert_eq!(s.life(0), 24);
+    let (s, hand_before) = preacher_attack(15, 20, false);
+    assert_eq!(s.battlefield_permanents_named(0, "Vampire Token").len(), 1);
+    assert_eq!(hand(&s, 0).len(), hand_before);
+    assert_eq!(s.life(0), 15);
+}
+
+/// Ruling `c798e1276032`: attacking a planeswalker never attacks "the player
+/// with the most life", yet the other ability still sees your own life total.
+#[test]
+fn preacher_of_the_schism_attacking_a_planeswalker_skips_the_token() {
+    use crate::support::inspect::hand;
+    let (s, hand_before) = preacher_attack(20, 20, true);
+    assert!(s
+        .battlefield_permanents_named(0, "Vampire Token")
+        .is_empty());
+    assert_eq!(hand(&s, 0).len(), hand_before + 1);
+    assert_eq!(s.life(0), 19);
+}
+
+/// Rulings `7e595a7058a5`, `8e9e39d83324`: the life comparison is made as the
+/// attack is declared; later life changes do not stop either trigger.
+#[test]
+fn preacher_of_the_schism_triggers_stay_once_put_on_the_stack() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::hand,
+        play::attack_with,
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&[PREACHER]);
+    let preacher = s.force_permanent_on_battlefield(0, PREACHER);
+    clear_summoning_sickness(&mut s, preacher);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    let hand_before = hand(&s, 0).len();
+    attack_with(&mut s, preacher);
+    s.game_mut().state.players[0].life = 5;
+    s.game_mut().state.players[1].life = 30;
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Vampire Token").len(), 1);
+    assert_eq!(hand(&s, 0).len(), hand_before + 1);
+    assert_eq!(s.life(0), 4);
+}
+
+const INTI: &str = "Inti, Seneschal of the Sun";
+
+fn order_triggers(s: &mut Scenario) {
+    while s.action_space().kind == ActionSpaceKind::OrderTriggers {
+        s.step_action(0);
+    }
+}
+
+fn offers_land(s: &Scenario, card: ObjectId) -> bool {
+    use crate::support::inspect::now;
+    let card = now(s, card);
+    s.action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::PlayLand { object, .. } if *object == card))
+}
+
+/// Inti attacks beside a Gray Ogre with `Mountain` in hand and on top of the
+/// library; both attackers are declared and the first trigger is resolving.
+fn inti_attack() -> (Scenario, PermanentId, PermanentId, ObjectId, ObjectId) {
+    use crate::support::{
+        game::{clear_summoning_sickness, pin_top},
+        play::attack_with_group,
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&[INTI, "Gray Ogre", "Mountain"]);
+    let inti = s.force_permanent_on_battlefield(0, INTI);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, inti);
+    clear_summoning_sickness(&mut s, ogre);
+    let discarded = force_new_card_in_hand(&mut s, 0, "Mountain");
+    let top = pin_top(&mut s, &["Mountain"])[0];
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[inti, ogre]);
+    (s, inti, ogre, discarded, top)
+}
+
+/// Ruling `cbe627c1ff54`: the reflexive trigger's target is chosen only after
+/// the discard, and Inti's own discard trigger exiles the top card.
+#[test]
+fn inti_discarding_on_attack_pumps_the_target_chosen_afterwards() {
+    use crate::support::inspect::{offered_targets, zone_of};
+    use managym::state::zone::ZoneType;
+    let (mut s, inti, ogre, discarded, top) = inti_attack();
+    let mut guard = 0;
+    while s.action_space().kind != ActionSpaceKind::Discard {
+        s.pass_priority();
+        guard += 1;
+        assert!(guard < 4, "the discard is offered with the trigger");
+    }
+    assert_eq!(zone_of(&s, discarded), Some(ZoneType::Hand));
+    crate::support::play::select_card(&mut s, discarded);
+    order_triggers(&mut s);
+    // Both reflexive and discard triggers are now put on the stack; the
+    // pump's target is picked only now.
+    let offered = offered_targets(&s);
+    assert!(offered.contains(&Target::Permanent(inti)));
+    assert!(offered.contains(&Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(counters_of(&s, inti, CounterKind::PlusOnePlusOne), 0);
+    assert!(s
+        .game()
+        .characteristics(ogre)
+        .keywords
+        .has(Keyword::Trample));
+    assert_eq!(zone_of(&s, discarded), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, top), Some(ZoneType::Exile));
+}
+
+/// Ruling `ca2714c00267`: the exiled land follows land timing and stays
+/// playable only until your next end step.
+#[test]
+fn inti_exiled_land_is_playable_only_until_your_next_end_step() {
+    use managym::flow::turn::{PhaseKind, StepKind};
+    let (mut s, inti, _ogre, discarded, top) = inti_attack();
+    while s.action_space().kind != ActionSpaceKind::Discard {
+        s.pass_priority();
+    }
+    crate::support::play::select_card(&mut s, discarded);
+    order_triggers(&mut s);
+    assert!(s.choose_target(Target::Permanent(inti)));
+    settle(&mut s);
+    assert!(!offers_land(&s, top), "not a land drop during combat");
+    s.advance_to_phase(PhaseKind::PostcombatMain);
+    assert!(offers_land(&s, top));
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!offers_land(&s, top), "expired at the end step");
+}
+
+/// Discarding two cards at once exiles only one card (one batch).
+#[test]
+fn inti_exiles_one_card_for_a_simultaneous_discard() {
+    use crate::support::{
+        game::pin_top,
+        inspect::zone_of,
+        play::{cast, select_card},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&[INTI, "Kiora, the Rising Tide"]);
+    s.force_permanent_on_battlefield(0, INTI);
+    let top = pin_top(&mut s, &["Mountain", "Mountain", "Mountain"]);
+    cast(&mut s, "Kiora, the Rising Tide");
+    settle(&mut s);
+    let mut guard = 0;
+    while s.action_space().kind == ActionSpaceKind::Discard && guard < 2 {
+        let card = s
+            .action_space()
+            .actions
+            .iter()
+            .find_map(|a| match a {
+                Action::SelectCard { object, .. } => Some(*object),
+                _ => None,
+            })
+            .expect("a card to discard");
+        select_card(&mut s, card);
+        guard += 1;
+    }
+    settle(&mut s);
+    let exiled = top
+        .iter()
+        .filter(|card| zone_of(&s, **card) == Some(ZoneType::Exile))
+        .count();
+    assert_eq!(exiled, 1, "one exile for the two simultaneous discards");
+}

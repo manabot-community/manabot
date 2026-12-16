@@ -2401,10 +2401,7 @@ mod sunspine_lynx {
         game::{five_color_setup, protection, until_end_of_turn},
         play::{cast, resolve_top, settle},
     };
-    use managym::state::{
-        card::SourceQuality,
-        mana::Color,
-    };
+    use managym::state::{card::SourceQuality, mana::Color};
 
     const NAME: &str = "Sunspine Lynx";
 
@@ -2439,7 +2436,11 @@ mod sunspine_lynx {
             cast(&mut s, "Moment of Craving");
             assert!(s.choose_target(managym::state::game_object::Target::Permanent(ogre)));
             resolve_top(&mut s);
-            assert_eq!(s.life(0), if lynx { mine } else { mine + 2 }, "lynx: {lynx}");
+            assert_eq!(
+                s.life(0),
+                if lynx { mine } else { mine + 2 },
+                "lynx: {lynx}"
+            );
             let _ = card;
         }
     }
@@ -2472,4 +2473,155 @@ mod sunspine_lynx {
             assert_eq!(alive, !lynx, "lynx on battlefield: {lynx}");
         }
     }
+}
+
+const CLAW: &str = "Hired Claw";
+
+fn claw_attack(names: &[&str]) -> (Scenario, Vec<managym::state::game_object::PermanentId>) {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{attack_with_group, settle},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(names);
+    let attackers: Vec<_> = names
+        .iter()
+        .map(|name| {
+            let id = s.force_permanent_on_battlefield(0, name);
+            clear_summoning_sickness(&mut s, id);
+            id
+        })
+        .collect();
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &attackers);
+    settle(&mut s);
+    (s, attackers)
+}
+
+/// Attacking with two Lizards is one trigger: the opponent takes 1, not 2.
+#[test]
+fn hired_claw_triggers_once_for_a_group_of_lizards() {
+    let (s, _) = claw_attack(&[CLAW, "Gastal Thrillseeker"]);
+    s.assert_life(1, 19);
+}
+
+/// Ruling `ad8579d81ddf`: the pump needs the opponent to have lost life this
+/// turn, even if they gained more back, and only once each turn.
+#[test]
+fn hired_claw_pumps_once_after_the_opponent_lost_life_even_if_they_gain_it_back() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::counters,
+        play::{activate, offers_ability},
+    };
+    let mut s = five_color_setup(&[CLAW]);
+    let claw = s.force_permanent_on_battlefield(0, CLAW);
+    clear_summoning_sickness(&mut s, claw);
+    s.set_player_mana_pool(0, "1R");
+    assert!(!offers_ability(&mut s, claw, 0), "no life lost yet");
+    let (mut s, attackers) = claw_attack(&[CLAW]);
+    let claw = attackers[0];
+    s.game_mut().state.players[1].life += 5;
+    s.set_player_mana_pool(0, "1R");
+    assert!(offers_ability(&mut s, claw, 0), "life was lost this turn");
+    activate(&mut s, claw, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(counters(&s, claw), 1);
+    assert!(!offers_ability(&mut s, claw, 0), "once each turn");
+}
+
+const MOUSE: &str = "Manifold Mouse";
+
+/// Offspring makes a 1/1 copy; at the beginning of combat each Mouse's
+/// trigger targets a Mouse first and chooses the keyword on resolution.
+#[test]
+fn manifold_mouse_grants_double_strike_or_trample_chosen_on_resolution() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, choose, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind, flow::turn::StepKind, state::card::Keyword,
+        state::player::ManaPayment,
+    };
+    let mut s = five_color_unfunded_setup(&[MOUSE]);
+    let card = force_new_card_in_hand(&mut s, 0, MOUSE);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "3R");
+    cast_card(&mut s, card);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    let mice = s.battlefield_permanents_named(0, MOUSE);
+    assert_eq!(mice.len(), 2);
+    s.advance_to_step(StepKind::BeginningOfCombat);
+    for _ in 0..8 {
+        match s.action_space().kind {
+            ActionSpaceKind::OrderTriggers => s.step_action(0),
+            ActionSpaceKind::ChooseTarget => {
+                let mouse = mice[0];
+                assert!(s.choose_target(Target::Permanent(mouse)));
+            }
+            ActionSpaceKind::Modal => choose_mode(&mut s, 1),
+            ActionSpaceKind::Priority => s.pass_priority(),
+            _ => break,
+        }
+        if s.current_step() != StepKind::BeginningOfCombat {
+            break;
+        }
+    }
+    let granted: Vec<_> = mice
+        .iter()
+        .map(|&m| {
+            let k = s.game().characteristics(m).keywords;
+            (k.has(Keyword::DoubleStrike), k.has(Keyword::Trample))
+        })
+        .collect();
+    assert!(
+        granted.contains(&(false, true)),
+        "second choice is trample: {granted:?}"
+    );
+}
+
+/// Rockface Village's restricted {R} pays for creature spells only; it can
+/// pay neither a noncreature spell nor an activation (including its own).
+#[test]
+fn rockface_village_red_mana_is_creature_spells_only() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::castable,
+    };
+    let mut s = five_color_unfunded_setup(&[CLAW, "Lightning Bolt", "Rockface Village"]);
+    s.force_permanent_on_battlefield(0, "Rockface Village");
+    let claw = force_new_card_in_hand(&mut s, 0, CLAW);
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    assert!(castable(&mut s, claw), "restricted R casts a creature");
+    assert!(!castable(&mut s, bolt), "but not an instant");
+}
+
+/// The sorcery-speed ability pumps only the four named creature types.
+#[test]
+fn rockface_village_pumps_lizards_mice_otters_and_raccoons_at_sorcery_speed() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        inspect::offered_targets,
+        play::{activate, spend_colorless},
+    };
+    use managym::state::card::Keyword;
+    let mut s = five_color_unfunded_setup(&[CLAW, "Gray Ogre", "Rockface Village", "Mountain"]);
+    let village = s.force_permanent_on_battlefield(0, "Rockface Village");
+    s.force_permanent_on_battlefield(0, "Mountain");
+    let claw = s.force_permanent_on_battlefield(0, CLAW);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, claw);
+    activate(&mut s, village, 1);
+    spend_colorless(&mut s);
+    let offered = offered_targets(&s);
+    assert!(offered.contains(&Target::Permanent(claw)));
+    assert!(!offered.contains(&Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(claw)));
+    settle(&mut s);
+    let c = s.game().characteristics(claw);
+    assert_eq!((c.power, c.toughness), (2, 2));
+    assert!(c.keywords.has(Keyword::Haste));
 }
