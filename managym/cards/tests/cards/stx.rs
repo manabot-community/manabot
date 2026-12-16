@@ -380,6 +380,40 @@ fn igneous_inspiration_deals_three_then_learns() {
 }
 
 #[test]
+fn pop_quiz_learn_folds_the_drawn_duplicate() {
+    let mut s = Scenario::new(
+        deck(&[("Island", 24), ("Pop Quiz", 16)]),
+        deck(&[("Plains", 40)]),
+        51,
+    );
+    force_lands(&mut s, 0, "Island", 3);
+    clear_hand(&mut s, 0);
+    for name in ["Island", "Pop Quiz", "Pop Quiz"] {
+        let card = library_card(&s, 0, name);
+        move_card(&mut s, card, ZoneType::Hand);
+    }
+    s.advance_to_active_step(0, StepKind::Main);
+    cast_and_resolve(&mut s);
+
+    // Either draw duplicates a card already in hand.
+    assert_eq!(hand(&s, 0).len(), 3);
+    let space = s.action_space();
+    assert_eq!(space.kind, ActionSpaceKind::Learn);
+    assert_eq!(
+        space
+            .actions
+            .iter()
+            .map(Action::action_type)
+            .collect::<Vec<_>>(),
+        [
+            ActionType::LearnDiscard,
+            ActionType::LearnDiscard,
+            ActionType::DeclineChoice,
+        ]
+    );
+}
+
+#[test]
 fn pop_quiz_draws_then_learn_discard_draws() {
     let mut s = Scenario::new(
         deck(&[("Island", 24), ("Pop Quiz", 16)]),
