@@ -291,3 +291,6 @@ Tested at 0b24cbf307 (pass 14): catalog format (committed reformat of explore de
 - Tested at 09838051e9: observability (114), h_l explore/amalia/map tests, data_files_are_canonical, test_check_scryfall (35) all pass; extension rebuilt.
 - Explore now resolves explorers and runs each under its live/LKI controller via ForPlayer-style resolve_for/RestoreController (APNAP). Limitation: with several explorers `what` is re-read per step; no card does this. No Amalia control-change witness (no steal helper found) — left to review.
 - Deferred to CI: Academy vitest (no node_modules), full Rust/Python suites.
+
+## Pass 18 (Explore counter, fallback)
+Single-explorer Explore now targets the counter by identity (`remember_exact` + `ObjectSelector::Remembered`), so controller-relative selectors no longer re-read under `resolve_for`. Witness: `a_stolen_amalia_explores_for_her_new_controller` (lci.rs). Known limit: with several explorers in one instruction the counter step still reuses `what`; no printed Explore card does that, and a `FrameCompletion::Explore` mirroring Connive would fix it. Academy vitest deferred to CI.
