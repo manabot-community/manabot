@@ -152,6 +152,8 @@ pub enum CounterKind {
     Landmark,
     /// CR 122.1: a player counter spent to pay `{E}` (CR 107.14).
     Energy,
+    /// No rules meaning of its own; Malcolm, Alluring Scoundrel counts it.
+    Chorus,
 }
 
 impl CounterKind {
@@ -223,6 +225,7 @@ impl CounterKind {
             CounterKind::Phylactery => "phylactery",
             CounterKind::Landmark => "landmark",
             CounterKind::Energy => "energy",
+            CounterKind::Chorus => "chorus",
         }
     }
 
@@ -261,7 +264,7 @@ impl CounterKind {
             .find(|kind| kind.keyword() == Some(keyword))
     }
 
-    pub const ALL: [CounterKind; 65] = [
+    pub const ALL: [CounterKind; 66] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -327,6 +330,7 @@ impl CounterKind {
         CounterKind::Phylactery,
         CounterKind::Landmark,
         CounterKind::Energy,
+        CounterKind::Chorus,
     ];
 }
 

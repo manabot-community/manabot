@@ -655,6 +655,50 @@
     "text_box": "Until end of turn, target creature you control becomes a green Wurm with base power and toughness 6/4.\nOverload {4}{G}{G} (You may cast this spell for its overload cost. If you do, change \"target\" in its text to \"each.\")"
   },
   {
+    "key": "mh1.seasoned_pyromancer",
+    "scryfall_id": "2e139ad1-1079-49e9-babd-6399c44ad333",
+    "name": "Seasoned Pyromancer",
+    "mana_cost": "{1}{R}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Shaman"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "Discard", "count": 2},
+            {"effect": "DrawCards", "count": 2},
+            {
+              "effect": "SelectCards",
+              "from": "CardsThisWay",
+              "predicate": {"none_of": [{"card_type": "Land"}]},
+              "min": 99,
+              "max": 2,
+              "effects": [
+                {
+                  "effect": "CreateToken",
+                  "token": "token.elemental_1_1_r",
+                  "count": {"value": "Objects", "of": "Selected"}
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Exiled"}],
+        "zone": "Graveyard",
+        "mana_cost": "{3}{R}{R}",
+        "effects": [{"effect": "CreateToken", "token": "token.elemental_1_1_r", "count": 2}]
+      }
+    ],
+    "text_box": "When this creature enters, discard two cards, then draw two cards. For each nonland card discarded this way, create a 1/1 red Elemental creature token.\n{3}{R}{R}, Exile this card from your graveyard: Create two 1/1 red Elemental creature tokens."
+  },
+  {
     "key": "mh1.sisay_weatherlight_captain",
     "scryfall_id": "5a293c45-1e73-4527-be2f-2dcd5c47b610",
     "name": "Sisay, Weatherlight Captain",

@@ -841,3 +841,31 @@ fn inti_exiled_land_is_playable_only_in_a_main_phase_with_an_empty_stack() {
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     assert!(plays(&s), "playable in the next main phase");
 }
+
+/// Malcolm, Alluring Scoundrel: chorus counters, loot, and a free cast at four.
+mod malcolm {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, pin_library_top},
+        inspect::counters_of,
+        play::{attack_with, pass_until, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{permanent::CounterKind, zone::ZoneType},
+    };
+
+    #[test]
+    fn combat_damage_adds_a_chorus_counter_and_loots() {
+        let mut s = five_color_setup(&["Malcolm, Alluring Scoundrel", "Gray Ogre", "Forest"]);
+        let malcolm = s.force_permanent_on_battlefield(0, "Malcolm, Alluring Scoundrel");
+        clear_summoning_sickness(&mut s, malcolm);
+        pin_library_top(&mut s, 0, &["Forest"]);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, malcolm);
+        s.advance_until(|s| s.life(1) < 20, "combat damage".into());
+        settle(&mut s);
+        s.assert_life(1, 18);
+        assert_eq!(counters_of(&s, malcolm, CounterKind::Chorus), 1);
+        s.assert_zone_size(0, ZoneType::Graveyard, 1);
+    }
+}

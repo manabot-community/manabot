@@ -2253,6 +2253,38 @@ mod delirium {
     }
 
     #[test]
+    fn dragons_rage_channeler_surveils_only_for_a_noncreature_cast() {
+        use crate::support::play::target_opponent;
+        use managym::agent::action::ActionSpaceKind;
+        for (spell, surveils) in [("Lightning Bolt", true), ("Gray Ogre", false)] {
+            let mut s = five_color_setup(&["Dragon's Rage Channeler", spell]);
+            s.force_permanent_on_battlefield(0, "Dragon's Rage Channeler");
+            s.set_player_mana_pool(0, "2RR");
+            let card = force_new_card_in_hand(&mut s, 0, spell);
+            cast_card(&mut s, card);
+            if surveils {
+                target_opponent(&mut s);
+            }
+            let mut saw_surveil = false;
+            for _ in 0..8 {
+                if matches!(
+                    s.action_space().kind,
+                    ActionSpaceKind::Scry | ActionSpaceKind::LookAndSelect
+                ) {
+                    saw_surveil = true;
+                    break;
+                }
+                if s.action_space().kind != ActionSpaceKind::Priority {
+                    eprintln!("{spell}: {:?}", s.action_space().kind);
+                    break;
+                }
+                s.pass_priority();
+            }
+            assert_eq!(saw_surveil, surveils, "{spell}");
+        }
+    }
+
+    #[test]
     fn unholy_heat_deals_two_or_six() {
         for (delirious, dies) in [(false, false), (true, true)] {
             let mut s = five_color_setup(&[

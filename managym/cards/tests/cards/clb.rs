@@ -367,3 +367,37 @@ fn young_blue_dragon_sand_augury_scrys_then_draws() {
     assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
     assert!(castable(&mut s, card));
 }
+
+/// Gut, True-Soul Zealot: sacrificing on attack makes a tapped-and-attacking Skeleton.
+mod gut_true_soul_zealot {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::tapped,
+        play::{attack_with, choose, pass_until, settle},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+
+    #[test]
+    fn sacrificing_another_creature_creates_an_attacking_skeleton() {
+        let mut s = five_color_setup(&["Gut, True-Soul Zealot", "Gray Ogre"]);
+        let gut = s.force_permanent_on_battlefield(0, "Gut, True-Soul Zealot");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, gut);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, gut);
+        for _ in 0..6 {
+            if s.action_space().kind != ActionSpaceKind::Priority {
+                break;
+            }
+            s.pass_priority();
+        }
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+        let skeleton = s.battlefield_permanents_named(0, "Skeleton Token");
+        assert_eq!(skeleton.len(), 1);
+        assert!(tapped(&s, skeleton[0]));
+        assert_eq!(s.game().characteristics(skeleton[0]).pt(), (4, 1));
+    }
+}
