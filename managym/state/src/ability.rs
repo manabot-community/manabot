@@ -2377,6 +2377,7 @@ pub enum KeywordAction {
     Proliferate,
     /// "Whenever you face a dilemma" (CR 700.17).
     FaceDilemma,
+    /// Once per investigation, regardless of the tokens created (CR 701.16a).
     Investigate,
 }
 

@@ -7618,14 +7618,10 @@ fn investigate_is_visible_on_the_stack_before_replacement_order_is_chosen() {
             &mut game,
             |a| matches!(a, Action::CastSpell { object, .. } if *object == card),
         );
-        for _ in 0..2 {
+        // Fortune Teller also needs a round of priority for its entry trigger.
+        let passes = if investigate { 2 } else { 4 };
+        for _ in 0..passes {
             step_offer(&mut game, pass_priority);
-        }
-        if !investigate {
-            // Resolve the Fortune Teller's enters trigger.
-            for _ in 0..2 {
-                step_offer(&mut game, pass_priority);
-            }
         }
         assert_eq!(game.action_space().unwrap().player, Some(actor));
         assert_eq!(
