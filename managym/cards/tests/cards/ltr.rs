@@ -194,3 +194,36 @@ fn bill_the_pony_assigns_toughness_even_when_lower_than_power() {
         s.assert_life(1, 20 - expected);
     }
 }
+
+/// Gandalf the White: a legendary permanent entering makes a triggered
+/// ability of a permanent you control trigger an additional time, including
+/// the entering permanent's own (CR 603.2d).
+#[test]
+fn gandalf_doubles_a_legendary_permanents_own_enter_trigger() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&["Gandalf the White", "Bill the Pony"]);
+    s.force_permanent_on_battlefield(0, "Gandalf the White");
+    enter_and_settle(&mut s, "Bill the Pony");
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 4);
+}
+
+/// Gandalf the White: a legendary creature leaving the battlefield doubles a
+/// "whenever a creature you control dies" trigger, a nonlegendary, nonartifact
+/// one does not (CR 603.2d, 603.10a).
+#[test]
+fn gandalf_doubles_departure_triggers_only_for_legendary_or_artifact() {
+    for (creature, opponent_life, own_life) in
+        [("Yargle, Glutton of Urborg", 18, 22), ("Savannah Lions", 19, 21)]
+    {
+        let mut s = five_color_setup(&["Gandalf the White", "Bastion of Remembrance", creature, "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, "Gandalf the White");
+        s.force_permanent_on_battlefield(0, "Bastion of Remembrance");
+        let target = s.force_permanent_on_battlefield(0, creature);
+        s.set_player_mana_pool(0, "R");
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Permanent(target)));
+        settle(&mut s);
+        assert_eq!(s.life(1), opponent_life, "{creature}");
+        assert_eq!(s.life(0), own_life, "{creature}");
+    }
+}

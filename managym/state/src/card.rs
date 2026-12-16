@@ -3751,6 +3751,11 @@ pub enum AdditionalTriggerEvent {
     /// to trigger": the permanent entering is covered by this scope, read
     /// relative to the static's source.
     Enters(Box<StaticScope>),
+    /// "If a legendary permanent or an artifact entering or leaving the
+    /// battlefield causes a triggered ability ... to trigger": one scope read
+    /// once per entry or departure, so a permanent matching two qualities
+    /// still adds a single occurrence per static (CR 603.2d).
+    EntersOrLeaves(Box<StaticScope>),
     /// "If a creature attacking causes a triggered ability ... to trigger":
     /// the attack declaration, whoever controls the attacker (CR 508.1m).
     CreatureAttacks,

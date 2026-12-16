@@ -387,6 +387,10 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
                     "{} entering causes {ability} to trigger",
                     scope_subject(entering).0
                 ),
+                Some(AdditionalTriggerEvent::EntersOrLeaves(moving)) => format!(
+                    "{} entering or leaving the battlefield causes {ability} to trigger",
+                    scope_subject(moving).0
+                ),
             };
             while_condition(
                 condition.as_ref(),

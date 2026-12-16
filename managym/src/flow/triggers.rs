@@ -1727,7 +1727,9 @@ impl Game {
                         creature_dies,
                         is_creature_attacking_event(event),
                         is_life_gain_by(event, source.controller),
-                    ) + self.additional_enter_times(source, condition, owner, event)
+                    ) + self.additional_zone_transition_times(
+                        source, condition, owner, event, member,
+                    )
                 };
                 self.collect_occurrences(
                     leaf,
@@ -2834,16 +2836,18 @@ impl Game {
         }
     }
 
-    /// Extra occurrences for permanents entering the battlefield (CR 603.2d):
-    /// one per covering static whose entering scope matches any entry that
-    /// caused the trigger, so a "one or more" batch repeats once per static,
-    /// not once per permanent.
-    fn additional_enter_times(
+    /// Extra occurrences for permanents entering or leaving the battlefield
+    /// (CR 603.2d): one per covering static whose scope matches any entry or
+    /// departure that caused the trigger, so a "one or more" batch repeats
+    /// once per static, not once per permanent. A departure is read from its
+    /// last known information (CR 603.10a).
+    fn additional_zone_transition_times(
         &self,
         source: &TriggerSourceSnapshot,
         condition: &TriggerCondition,
         owner: TriggerOwner<'_>,
         event: &GameEvent,
+        member: &TriggerMember,
     ) -> usize {
         use crate::state::card::AdditionalTriggerEvent;
         if !self.layer_board().static_kinds.trigger_doubler {
@@ -2853,9 +2857,10 @@ impl Game {
             GameEvent::Simultaneous { events } => events.as_slice(),
             event => std::slice::from_ref(event),
         };
-        let entering: Vec<_> = events
-            .iter()
-            .filter_map(|member| match member {
+        // (object, battlefield slot, controller, entering)
+        let mut moving: Vec<(ObjectId, PermanentId, PlayerId, bool)> = Vec::new();
+        for moved in events {
+            match moved {
                 GameEvent::CardMoved {
                     object_id,
                     from,
@@ -2863,37 +2868,62 @@ impl Game {
                     controller,
                     ..
                 } if *from != Some(ZoneType::Battlefield)
-                    && self.batch_member_causes_trigger(condition, owner, event, member) =>
+                    && self.batch_member_causes_trigger(condition, owner, event, moved) =>
                 {
-                    let permanent = self.lookup_current_permanent(*object_id).ok()?;
-                    Some((*object_id, permanent, *controller))
+                    if let Ok(permanent) = self.lookup_current_permanent(*object_id) {
+                        moving.push((*object_id, permanent, *controller, true));
+                    }
                 }
-                _ => None,
-            })
-            .collect();
-        if entering.is_empty() {
+                GameEvent::CardMoved {
+                    departed: Some(departed),
+                    from: Some(ZoneType::Battlefield),
+                    to,
+                    ..
+                } if *to != ZoneType::Battlefield
+                    && self.batch_member_causes_trigger(condition, owner, event, moved) =>
+                {
+                    if let Some(lki) = self.object_lki(*departed) {
+                        moving.push((*departed, lki.permanent, lki.controller, false));
+                    }
+                }
+                GameEvent::DeathBatch { deaths } => {
+                    if let TriggerMember::Cards(arrivals) = member {
+                        for death in deaths.iter().filter(|d| arrivals.contains(&d.arrival)) {
+                            if let Some(lki) = self.object_lki(death.departed) {
+                                moving.push((death.departed, lki.permanent, death.controller, false));
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        if moving.is_empty() {
             return 0;
         }
         let mut times = 0;
         self.for_each_covering_additional_trigger(source, |grantor, additional| {
-            let Some(AdditionalTriggerEvent::Enters(scope)) = &additional.on else {
-                return;
+            let (scope, leaves) = match &additional.on {
+                Some(AdditionalTriggerEvent::Enters(scope)) => (scope, false),
+                Some(AdditionalTriggerEvent::EntersOrLeaves(scope)) => (scope, true),
+                _ => return,
             };
-            let covered = entering.iter().any(|&(object, permanent, controller)| {
-                self.matches_static_scope(
-                    scope,
-                    grantor.permanent,
-                    grantor.controller,
-                    permanent,
-                    controller,
-                    |predicate| {
-                        self.object_matches_predicate(
-                            object,
-                            predicate,
-                            Asker::Source(grantor.object),
-                        )
-                    },
-                )
+            let covered = moving.iter().any(|&(object, permanent, controller, entering)| {
+                (entering || leaves)
+                    && self.matches_static_scope(
+                        scope,
+                        grantor.permanent,
+                        grantor.controller,
+                        permanent,
+                        controller,
+                        |predicate| {
+                            self.recorded_object_matches_predicate(
+                                object,
+                                predicate,
+                                Asker::Source(grantor.object),
+                            )
+                        },
+                    )
             });
             times += usize::from(covered);
         });
@@ -3015,7 +3045,9 @@ impl Game {
                 Some(AdditionalTriggerEvent::CreatureAttacks) => &mut counts.on_creature_attacks,
                 Some(AdditionalTriggerEvent::GainsLife) => &mut counts.on_life_gain,
                 // Decided per entering permanent when the event is checked.
-                Some(AdditionalTriggerEvent::Enters(_)) => return,
+                Some(AdditionalTriggerEvent::Enters(_) | AdditionalTriggerEvent::EntersOrLeaves(_)) => {
+                    return;
+                }
             };
             *count = count.saturating_add(1);
         });
