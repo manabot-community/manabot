@@ -3001,6 +3001,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Stolen Uniform",
             "Summon: Leviathan",
             "Summon: Leviathan",
+            "Tamiyo, Seasoned Scholar",
             "The Clone Saga",
             "The Inner Light",
             "The Last Ronin",

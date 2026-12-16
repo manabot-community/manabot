@@ -2920,3 +2920,54 @@ fn phelia_returns_an_opponents_permanent_without_growing() {
     assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
     assert_eq!(s.game().characteristics(phelia).pt(), (2, 2));
 }
+
+const TAMIYO_STUDENT: &str = "Tamiyo, Inquisitive Student";
+const TAMIYO_SCHOLAR: &str = "Tamiyo, Seasoned Scholar";
+
+/// Drawing a third card in a turn exiles Tamiyo and returns her as a
+/// planeswalker with her printed loyalty (CR 712.14).
+#[test]
+fn tamiyo_inquisitive_student_transforms_on_the_third_draw_of_a_turn() {
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&[TAMIYO_STUDENT, "Forest"]);
+    s.force_permanent_on_battlefield(0, TAMIYO_STUDENT);
+    s.game_mut().draw_cards(PlayerId(0), 2);
+    assert!(s.battlefield_permanents_named(0, TAMIYO_STUDENT).len() == 1);
+    s.game_mut().draw_cards(PlayerId(0), 1);
+    settle(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, TAMIYO_STUDENT).is_empty());
+    let walker = permanent_named(&s, TAMIYO_SCHOLAR);
+    assert_eq!(
+        s.game().state.permanents[walker]
+            .as_ref()
+            .unwrap()
+            .counters
+            .get(CounterKind::Loyalty),
+        2
+    );
+}
+
+/// −7 draws half the library rounded up and gives no maximum hand size.
+#[test]
+fn tamiyo_seasoned_scholar_minus_seven_draws_half_the_library_and_lifts_the_hand_limit() {
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&[TAMIYO_STUDENT, "Forest"]);
+    s.force_permanent_on_battlefield(0, TAMIYO_STUDENT);
+    s.game_mut().draw_cards(PlayerId(0), 3);
+    settle(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let walker = permanent_named(&s, TAMIYO_SCHOLAR);
+    crate::support::game::set_counters(&mut s, walker, CounterKind::Loyalty, 7);
+    crate::support::play::next_precombat_main_of(&mut s, 0);
+    let library_before = s.zone_size(0, ZoneType::Library);
+    let hand_before = s.zone_size(0, ZoneType::Hand);
+    activate(&mut s, walker, 2);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let drawn = (library_before + 1) / 2;
+    s.assert_zone_size(0, ZoneType::Hand, hand_before + drawn);
+    s.assert_zone_size(0, ZoneType::Library, library_before - drawn);
+}

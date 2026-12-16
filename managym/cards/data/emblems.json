@@ -110,6 +110,12 @@
     "text_box": "Whenever a player casts a spell, you create a 2/1 blue Ninja creature token."
   },
   {
+    "key": "emblem.tamiyo_seasoned_scholar",
+    "label": "Emblem — Tamiyo, Seasoned Scholar",
+    "statics": [{"static": "PlayerHas", "modification": {"MaxHandSize": "Unlimited"}}],
+    "text_box": "You have no maximum hand size."
+  },
+  {
     "key": "emblem.teferi_hero_of_dominaria",
     "label": "Emblem — Teferi, Hero of Dominaria",
     "abilities": [
