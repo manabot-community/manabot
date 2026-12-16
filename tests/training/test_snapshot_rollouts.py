@@ -1173,7 +1173,9 @@ def test_cold_bank_matches_hot_draws_scores_evictions_and_group_draining() -> No
         group_size=5,
         horizon=2,
         fresh_weight=0,
-        score_half_life=0.1,
+        # Decay unvisited terminal-episode scores far below a fresh non-terminal
+        # TD residual regardless of how catalog growth shifts small_agent init.
+        score_half_life=0.05,
         capture=CapturePolicy(
             every_n_decisions=2, max_captures_per_batch=8, fresh_only=False
         ),
