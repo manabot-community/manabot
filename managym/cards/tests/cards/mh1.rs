@@ -1836,6 +1836,30 @@ fn giver_of_runes_offers_colorless_and_each_color_for_another_creature() {
     assert!(!s.choose_target(Target::Permanent(ogre)));
 }
 
+/// Giver of Runes ruling: protection gained in response makes the spell's only
+/// target illegal, so Lightning Bolt does not resolve and the creature survives.
+#[test]
+fn giver_of_runes_protection_in_response_fizzles_a_spell_targeting_the_creature() {
+    use crate::support::game::clear_summoning_sickness;
+    use crate::support::play::{activate_first, choose_entry_value};
+
+    let mut s = five_color_setup(&["Giver of Runes", "Gray Ogre", "Lightning Bolt"]);
+    let giver = s.force_permanent_on_battlefield(0, "Giver of Runes");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, giver);
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    activate_first(&mut s, giver);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    s.pass_priority();
+    s.pass_priority();
+    choose_entry_value(&mut s, "Red");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    assert_eq!(crate::support::inspect::permanent(&s, ogre).damage, 0);
+}
+
 /// Echo of Eons: each player shuffles hand and graveyard into the library and
 /// draws seven; flashback {2}{U} casts it again and exiles it.
 #[test]
