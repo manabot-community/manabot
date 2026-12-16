@@ -7616,3 +7616,29 @@ fn evidence_prompt_projects_the_running_total_into_input_and_text() {
     let input = project(&game).unwrap().admit().unwrap();
     assert_eq!(input.ask.remaining, Some(0));
 }
+
+#[test]
+fn plot_offer_prices_the_plot_cost_after_doc_aurlock() {
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Slickshot Show-Off", "Doc Aurlock, Grizzled Genius"]);
+    let bird = hand_card(&mut game, player, "Slickshot Show-Off");
+    game.state.players[0].mana_pool.add(&Mana::parse("1R"), None);
+    game.scenario_refresh_priority().unwrap();
+    let plot_value = |game: &Game| {
+        let input = project(game).unwrap().admit().unwrap();
+        let found = offers(&input)
+            .find(|edge| {
+                matches!(
+                    game.action_space().unwrap().actions[edge.offered.unwrap()],
+                    Action::Plot { object, .. } if object == bird
+                )
+            })
+            .map(offer_mana_value);
+        found
+    };
+    assert_eq!(plot_value(&game), Some(Some(2)));
+    game.scenario_force_battlefield(player, "Doc Aurlock, Grizzled Genius", true)
+        .unwrap();
+    game.scenario_refresh_priority().unwrap();
+    assert_eq!(plot_value(&game), Some(Some(1)));
+}
