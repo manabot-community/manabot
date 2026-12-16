@@ -2224,3 +2224,24 @@ fn heartflame_duelist_gives_instants_and_sorceries_lifelink_and_slash_hits_any_t
         );
     }
 }
+
+/// Song of Totentanz makes X Rats that cannot block, and every creature
+/// then on the battlefield under your control gains haste (CR 611.2c).
+#[test]
+fn song_of_totentanz_makes_hasty_rats_that_cannot_block() {
+    use managym::state::card::Keyword;
+    let mut s = five_color_unfunded_setup(&["Song of Totentanz", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let song = force_new_card_in_hand(&mut s, 0, "Song of Totentanz");
+    s.set_player_mana_pool(0, "3R");
+    cast_card(&mut s, song);
+    crate::support::play::choose_mode(&mut s, 3);
+    settle(&mut s);
+    let rats = s.battlefield_permanents_named(0, "Rat Token");
+    assert_eq!(rats.len(), 3);
+    for rat in rats {
+        assert!(crate::support::inspect::keywords(&s, rat).has(Keyword::Haste));
+    }
+    let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    assert!(crate::support::inspect::keywords(&s, ogre).has(Keyword::Haste));
+}

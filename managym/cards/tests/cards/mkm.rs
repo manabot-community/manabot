@@ -1049,3 +1049,113 @@ mod surveil_lands {
         );
     }
 }
+
+/// Hard-Hitting Question: the chosen creature deals damage equal to its power
+/// (CR 120.3); if that creature is gone on resolution no damage is dealt
+/// (CR 608.2b), and the other target is untouched.
+#[test]
+fn hard_hitting_question_uses_the_creatures_power_and_needs_it_on_resolution() {
+    use crate::support::game::force_new_card_in_hand;
+    use crate::support::play::cast_card;
+    for removed in [false, true] {
+        let mut s = five_color_setup(&["Hard-Hitting Question", "Hill Giant", "Gray Ogre"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ogre_card = card_of(&s, ogre);
+        let spell = force_new_card_in_hand(&mut s, 0, "Hard-Hitting Question");
+        cast_card(&mut s, spell);
+        s.choose_target_named("Hill Giant");
+        s.choose_target_named("Gray Ogre");
+        if removed {
+            let giant_card = card_of(&s, giant);
+            move_card(&mut s, giant_card, ZoneType::Exile);
+        }
+        settle(&mut s);
+        let expected = if removed {
+            ZoneType::Battlefield
+        } else {
+            ZoneType::Graveyard
+        };
+        assert_eq!(
+            zone_of(&s, ogre_card),
+            Some(expected),
+            "removed = {removed}"
+        );
+    }
+}
+
+/// Steamcore Scholar draws two, then the discard is two cards unless one
+/// instant, sorcery or flying creature card is discarded instead. The
+/// optional discard offers only qualifying cards and may be declined.
+#[test]
+fn steamcore_scholar_discards_one_qualifying_card_or_two_cards() {
+    use crate::support::game::force_new_card_in_hand;
+    use crate::support::play::cast_card;
+    for pay in [true, false] {
+        let mut s = five_color_setup(&["Steamcore Scholar", "Lightning Bolt", "Gray Ogre"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        let scholar = force_new_card_in_hand(&mut s, 0, "Steamcore Scholar");
+        cast_card(&mut s, scholar);
+        resolve_top(&mut s);
+        resolve_top(&mut s);
+        let before = s.zone_size(0, ZoneType::Graveyard);
+        let actions = s.action_space().actions.clone();
+        assert!(
+            matches!(actions.last(), Some(Action::Decline { .. })),
+            "{actions:?}"
+        );
+        assert!(
+            actions.len() < s.zone_size(0, ZoneType::Hand) + 1,
+            "non-qualifying cards are not offered: {actions:?}"
+        );
+        if pay {
+            s.step_action(0);
+            assert_eq!(s.zone_size(0, ZoneType::Graveyard), before + 1);
+        } else {
+            s.step_action(actions.len() - 1);
+            s.step_action(0);
+            s.step_action(0);
+            assert_eq!(s.zone_size(0, ZoneType::Graveyard), before + 2);
+        }
+        let _ = bolt;
+    }
+}
+
+/// No More Lies exiles the spell it counters, and a controller who pays {3}
+/// keeps the spell on the stack to resolve normally.
+#[test]
+fn no_more_lies_exiles_the_spell_unless_its_controller_pays() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::stack_spell_card,
+        play::{cast, cast_card},
+    };
+    for pays in [false, true] {
+        let mut s = five_color_unfunded_setup(&["No More Lies", "Gray Ogre"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let ogre = crate::support::game::move_to_hand(&mut s, "Gray Ogre");
+        s.set_player_mana_pool(0, "2R");
+        cast_card(&mut s, ogre);
+        let ogre = stack_spell_card(&s, "Gray Ogre");
+        s.set_player_mana_pool(0, if pays { "WU3" } else { "WU" });
+        cast(&mut s, "No More Lies");
+        assert!(s.choose_target(Target::StackSpell(ogre)));
+        resolve_top(&mut s);
+        if pays {
+            assert!(matches!(
+                s.action_space().actions[0],
+                Action::PayCost { .. }
+            ));
+            s.step_action(0);
+        }
+        settle(&mut s);
+        let expected = if pays {
+            ZoneType::Battlefield
+        } else {
+            ZoneType::Exile
+        };
+        assert_eq!(zone_of(&s, ogre), Some(expected), "pays = {pays}");
+    }
+}

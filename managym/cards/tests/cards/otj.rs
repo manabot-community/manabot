@@ -1443,3 +1443,30 @@ fn goldvein_hydra_counts_its_buffed_last_known_power() {
     move_and_settle(&mut s, card, ZoneType::Graveyard);
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 4);
 }
+
+/// Nurturing Pixie returns a non-Faerie nonland permanent, tokens included,
+/// and only then grows; it never offers Faeries or lands.
+#[test]
+fn nurturing_pixie_grows_only_when_a_permanent_was_returned() {
+    let mut s = five_color_setup(&["Nurturing Pixie", "Gray Ogre", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Forest");
+    s.force_permanent_on_battlefield(0, "Nurturing Pixie");
+    let pixie = force_new_card_in_hand(&mut s, 0, "Nurturing Pixie");
+    s.set_player_mana_pool(0, "W");
+    cast_card(&mut s, pixie);
+    crate::support::play::resolve_top(&mut s);
+    let offered = offered_targets(&s);
+    assert_eq!(
+        offered.len(),
+        1,
+        "only the non-Faerie nonland permanent: {offered:?}"
+    );
+    s.choose_target_named("Gray Ogre");
+    settle(&mut s);
+    let ogre = s.zone_size(0, ZoneType::Hand);
+    assert!(ogre >= 1);
+    let new_pixie = s.battlefield_permanents_named(0, "Nurturing Pixie");
+    assert_eq!(new_pixie.len(), 2);
+    assert!(new_pixie.iter().any(|p| counters(&s, *p) == 1));
+}

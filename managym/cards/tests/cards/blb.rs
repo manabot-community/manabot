@@ -2199,3 +2199,38 @@ fn scavengers_talent_mill_resolves_before_the_ability_that_sacrificed() {
     settle(&mut s);
     assert_eq!(s.life(0), life + 3);
 }
+
+/// Fountainport's three paid abilities: Fish for {3}, {T} and 1 life,
+/// a Treasure for {4}, {T}, and a card for {2}, {T} and a sacrificed token.
+#[test]
+fn fountainport_makes_tokens_and_draws_by_sacrificing_one() {
+    use crate::support::{game::five_color_unfunded_setup, play::activate};
+    let mut s = five_color_unfunded_setup(&["Fountainport"]);
+    let port = s.force_permanent_on_battlefield(0, "Fountainport");
+    let untap = |s: &mut Scenario| {
+        s.game_mut().state.permanents[port].as_mut().unwrap().tapped = false;
+        s.game_mut().scenario_refresh_priority().unwrap();
+    };
+    s.allow_priority_floats();
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    let life = s.game().state.players[0].life;
+    s.set_player_mana_pool(0, "3");
+    untap(&mut s);
+    activate(&mut s, port, 2);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Fish Token").len(), 1);
+    assert_eq!(s.game().state.players[0].life, life - 1);
+
+    s.set_player_mana_pool(0, "4");
+    untap(&mut s);
+    activate(&mut s, port, 3);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+
+    let hand = s.zone_size(0, ZoneType::Hand);
+    s.set_player_mana_pool(0, "2");
+    untap(&mut s);
+    activate(&mut s, port, 1);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+}

@@ -1421,3 +1421,53 @@ mod verges {
         }
     }
 }
+
+mod fear_of_missing_out {
+    //! Fear of Missing Out's loot and delirium extra combat.
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, five_color_unfunded_setup, force_new_card_in_hand, move_card,
+        },
+        play::{attack_with, pass_until, resolve_top},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+
+    /// Delirium needs four card types in your graveyard (CR 702.131a): four
+    /// types untap a creature and add a combat; three do nothing.
+    #[test]
+    fn first_attack_with_delirium_adds_a_combat_phase() {
+        for (cards, extra) in [
+            (
+                &["Gray Ogre", "Lightning Bolt", "Forest", "Sol Ring"][..],
+                1,
+            ),
+            (&["Gray Ogre", "Lightning Bolt", "Forest"][..], 0),
+        ] {
+            let mut s = five_color_unfunded_setup(&[
+                "Fear of Missing Out",
+                "Gray Ogre",
+                "Lightning Bolt",
+                "Forest",
+                "Sol Ring",
+            ]);
+            let fomo = s.force_permanent_on_battlefield(0, "Fear of Missing Out");
+            clear_summoning_sickness(&mut s, fomo);
+            for name in cards {
+                let card = force_new_card_in_hand(&mut s, 0, name);
+                move_card(&mut s, card, ZoneType::Graveyard);
+            }
+            pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+            attack_with(&mut s, fomo);
+            if extra == 1 {
+                assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+                s.step_action(0);
+                resolve_top(&mut s);
+            }
+            assert_eq!(
+                s.game().state.turn.additional_combats.len(),
+                extra,
+                "{cards:?}"
+            );
+        }
+    }
+}
