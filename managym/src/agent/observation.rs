@@ -4117,7 +4117,10 @@ mod characteristics_tests {
                         ));
                     }
                 }
-                assert_eq!(Observation::project_permanents(game, first, viewer), expected);
+                assert_eq!(
+                    Observation::project_permanents(game, first, viewer),
+                    expected
+                );
             }
         };
         check(&game);
