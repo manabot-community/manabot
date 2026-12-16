@@ -1,0 +1,215 @@
+<main>
+  <header>
+    <h1>Card &amp; Concept Review — Standard Staples Batch 3 (<code data-no-check>cbd5da</code>)</h1>
+    <p>
+      <strong>Area &amp; setup:</strong> Standard metagame card coverage (19 staples across
+      <code>hob</code>, <code>lci</code>, <code>blb</code>, <code>woe</code>, <code>dsk</code>,
+      <code>otj</code>) and four shared engine primitives serving local human play in Academy,
+      self-play/training via <code>PolicyInput</code>, and offline conformance/rules verification on
+      a single macOS development machine.
+    </p>
+  </header>
+
+  <section>
+    <h2>1. Domain vs. Code Concepts</h2>
+    <p>
+      The four CR primitives map cleanly onto single owners with no card-specific dispatch:
+    </p>
+    <ul>
+      <li>
+        <strong>Damage floor replacement (CR 614.1a, 616.1, 120.8):</strong>
+        <code>DamageTransform::AtLeast(Box&lt;EffectValue&gt;)</code> lives beside
+        <code>Add</code>/<code>Double</code>/<code>Triple</code>, threads <code>amount</code> into
+        applicability so <code>amount &gt;= floor</code> is never spuriously offered, and disables
+        duplicate folding (non-commuting).
+        <em>Mismatch:</em> <code>BoardArithmeticProfile</code> in
+        <code>managym/src/flow/mana/profile.rs</code> inspects only <code>DamageTransform::Add</code>
+        and misses <code>AtLeast</code>; <code>damage_transform_applies</code> ignores the effect
+        <code>controller</code> already bound by <code>damage_replacement_candidates</code>.
+      </li>
+      <li>
+        <strong>Turn damage-dealt log (CR 120.2, 608.2h):</strong>
+        <code>TurnState::damage_dealt_this_turn</code> records
+        <code>RecordedDamageDealt { controller, combat, amount, colors }</code> once in
+        <code>Game::commit_damage</code>, strictly gated by <code>HistoryReads::DAMAGE_DEALT_LOG</code>
+        so unrelated boards pay zero allocations and zero hash drift.
+        <em>Mismatches:</em> (1) <code>ReadSet::value</code> in <code>managym/src/flow/layers.rs</code>
+        drops <code>EffectValue::DamageDealtThisTurn</code> into <code>_ =&gt; {}</code>, omitting
+        <code>HistoryReads::DAMAGE_DEALT_LOG</code> from layer-cache invalidation; (2) Academy types
+        <code>PlayerState.damage_dealt_this_turn</code> in <code>types.ts</code> but never renders it
+        in <code>Plate.svelte</code>, leaving Temple of Power's 4-damage threshold invisible to human
+        players.
+      </li>
+      <li>
+        <strong>First time targeted this turn (CR 603.2, 115.1, 400.7):</strong>
+        <code>TriggerCondition::BecomesTargeted { first_this_turn }</code> backed by sorted
+        <code>TurnState::targeted_this_turn: EcoVec&lt;(ObjectId, PlayerId)&gt;</code> and
+        <code>GameEvent::PermanentTargeted { prior_targeters }</code> models event history cleanly
+        (distinct from <code>OnceEachTurn</code>), preserves CR 400.7 across zone changes, and
+        projects per-seat flags into <code>Observation</code>, <code>Experience</code>,
+        <code>PolicyInput</code>, <code>text_observation</code>, and Academy's <code>badges.ts</code>.
+        <em>Mismatch:</em> Several XMage <code>ValiantTest</code> scenarios and WotC rulings were
+        left untested or filed under false <code>needs</code> slugs despite full engine support.
+      </li>
+      <li>
+        <strong>Simultaneous per-player damage (CR 608.2c) &amp; Rev counter (CR 122.1):</strong>
+        <code>BoundController::AffectedPlayer</code> binds <code>GameValueEnv.affected_player</code>
+        per recipient inside one simultaneous <code>DealDamage</code> batch; <code>CounterKind::Rev</code>
+        appends cleanly and rides sparse counter projection without moving pinned pilots or public API.
+      </li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>2. Cross-Consumer &amp; Handoff Verification</h2>
+    <ul>
+      <li>
+        <strong>Batch identities (<code>coverage.py report --batch .lf/scratch/batch.tsv</code>):</strong>
+        19/19 Ready, 0 Blocked, 0 Problems (exit 0).
+      </li>
+      <li>
+        <strong>Rulings census (<code>rulings_census.py</code> for <code>lci, blb, woe, dsk, otj, hob</code>):</strong>
+        1188 tested, 0 ignored, 45 needs, 33 out-of-scope; 0 missing, 0 stale — <em>however, 7 of the
+        newly added <code>needs</code> rows in this batch are false blockers whose mechanics and cards
+        already exist in the engine and catalog</em>.
+      </li>
+      <li>
+        <strong>Judge Q&amp;A census (<code>judge_qa_census.py check</code>):</strong>
+        0 missing, 0 stale (56 in-scope mined).
+      </li>
+      <li>
+        <strong>Public API &amp; Python/Rust suites:</strong>
+        <code>public_api.py check</code> passes; <code>pytest</code> (Scryfall, coverage audit,
+        admission, pinned pilot, text observation) passes (299 tests); Rust <code>printings::</code>,
+        <code>catalog</code>, <code>observability</code>, <code>rules_tests</code>,
+        <code>conformance_tests</code>, engine lib tests, and all 18 new batch card tests pass.
+      </li>
+      <li>
+        <strong>Academy UI:</strong>
+        <code>badges.ts</code> renders <code>targeted_this_turn</code> /
+        <code>opponent_targeted_this_turn</code>, but <code>damage_dealt_this_turn</code> is
+        unrendered in the UI (and <code>academy/ui/node_modules</code> is not installed in this
+        worktree, so Vitest must run in CI or after installing deps).
+      </li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>3. Biggest Mismatches &amp; Recommendations</h2>
+
+    <h3>3a. Missing <code>ReadSet</code> / <code>BoardArithmeticProfile</code> arms on new AST variants</h3>
+    <p>
+      Both new rules-AST variants were missed by wildcard/<code>if let</code> consumers that govern
+      layer-cache invalidation and mana-payment board profiling.
+    </p>
+    <lf-component name="before-after">
+      <div slot="before">
+        <p><strong>Current code (silent fallthrough in cache &amp; mana-profile walks):</strong></p>
+        <lf-file path="managym/src/flow/layers.rs" lines="1256-1289"></lf-file>
+        <lf-file path="managym/src/flow/mana/profile.rs" lines="445-465"></lf-file>
+      </div>
+      <div slot="after">
+        <p><strong>Recommended fix (explicit dependency registration):</strong></p>
+        <pre><code>// managym/src/flow/layers.rs (ReadSet::value)
+EffectValue::DamageDealtThisTurn { .. } =&gt; {
+    self.state.history.include(HistoryReads::DAMAGE_DEALT_LOG);
+}
+
+// managym/src/flow/mana/profile.rs (BoardArithmeticProfile::of)
+if let DamageTransform::Add(value) | DamageTransform::AtLeast(value) = transform {
+    reads.value(value);
+}</code></pre>
+        <p>
+          Also pass the closure's <code>controller</code> into
+          <code>damage_transform_applies</code> in <code>managym/src/flow/proposed_event.rs</code>
+          so continuous <code>Modification::Replacement</code> records evaluate their floor under the
+          effect controller, matching <code>apply_damage_transform</code>.
+        </p>
+        <lf-diff path="managym/src/flow/proposed_event.rs" lines="4935-4955"></lf-diff>
+      </div>
+    </lf-component>
+
+    <h3>3b. <code>damage_dealt_this_turn</code> stops at <code>types.ts</code> in Academy</h3>
+    <p>
+      <code>PlayerState.damage_dealt_this_turn</code> is projected through Rust, Python, Experience
+      JSON, and <code>text_observation.py</code>, but no Svelte component displays it.
+    </p>
+    <lf-component name="before-after">
+      <div slot="before">
+        <p><strong>Current Academy surface (typed only, unrendered in <code>Plate.svelte</code>):</strong></p>
+        <lf-diff path="academy/ui/src/lib/types.ts" lines="344-352"></lf-diff>
+        <lf-file path="academy/ui/src/lib/board/Plate.svelte" lines="163-173"></lf-file>
+      </div>
+      <div slot="after">
+        <p><strong>Recommended fix:</strong></p>
+        <p>
+          Render non-empty <code>player.damage_dealt_this_turn</code> summaries on the player plate
+          (matching <code>player.speed</code> and <code>text_observation.py</code> wording, plus
+          aria-label inclusion) and cover it in <code>Plate.svelte.test.ts</code>.
+        </p>
+      </div>
+    </lf-component>
+
+    <h3>3c. Seven rulings filed as false <code>needs</code> despite existing engine &amp; catalog support</h3>
+    <p>
+      Auditing the new <code>oracle_rulings/*.jsonl</code> rows against the catalog found 7 rulings
+      marked <code>needs</code> whose scenarios are already directly testable with admitted cards:
+    </p>
+    <lf-diff path="managym/tests/fixtures/oracle_rulings/lci.jsonl" lines="8-14"></lf-diff>
+    <lf-diff path="managym/tests/fixtures/oracle_rulings/blb.jsonl" lines="99-120"></lf-diff>
+  </section>
+
+  <section>
+    <h2>4. Findings &amp; Dispositions</h2>
+
+    <lf-component name="decision" id="f1" title="Register DamageDealtThisTurn in ReadSet::value, AtLeast in BoardArithmeticProfile, and thread controller into damage_transform_applies" recommendation="Fix here">
+      <p><strong>Scope:</strong> This work (low cost, ~15 lines + 1 layer-invalidation unit test).</p>
+      <p>
+        Prevents silent stale layer caches on any static/cost-mod reading
+        <code>DamageDealtThisTurn</code>, stale mana profiles on <code>AtLeast</code> floors, and
+        controller drift on continuous <code>AtLeast</code> records.
+      </p>
+    </lf-component>
+
+    <lf-component name="decision" id="f2" title="Render PlayerState.damage_dealt_this_turn in Academy Plate.svelte" recommendation="Fix here">
+      <p><strong>Scope:</strong> This work (low cost, ~15 lines in <code>Plate.svelte</code> + <code>Plate.svelte.test.ts</code>).</p>
+      <p>
+        Closes the active-consumer projection contract so human players can see Temple of Power's
+        noncombat damage threshold live on the player plate.
+      </p>
+    </lf-component>
+
+    <lf-component name="decision" id="f3" title="Convert all 7 false needs ruling rows to tested with direct Rust witnesses" recommendation="Fix here">
+      <p><strong>Scope:</strong> This work (medium cost, 7 focused card tests + 7 jsonl updates).</p>
+      <ul>
+        <li><code data-no-check>1acc2e0abe23</code> (<code>lci.ojer_axonil_deepest_might</code>): use admitted <code>Twin Bolt</code> (<code>dtk.twin_bolt</code>) to divide 1 to opponent + 1 to creature.</li>
+        <li><code data-no-check>5279a0bb6340</code> (<code>lci.ojer_axonil_deepest_might</code>): use admitted <code>Moment of Craving</code> (<code>-2/-2</code>) before <code>Lightning Bolt</code>.</li>
+        <li><code data-no-check>87b1c5f8a9bb</code> (<code>blb.emberheart_challenger</code>): use <code>CopySpell { targets: MayChooseNew }</code> (e.g., <code>Leyline of Resonance</code>) to copy onto Challenger.</li>
+        <li><code data-no-check>5a00b6d74647</code> (<code>dsk.leyline_of_resonance</code>): exercise keeping vs. changing targets on Leyline's copy + two-target spell targeting same creature vs. two different creatures (CR 115.9c).</li>
+        <li><code data-no-check>a99db7b1f640</code> (<code>woe.scalding_viper</code>): cast admitted <code>Rolling Thunder</code> with X=1 (MV 3, triggers) vs. X=2 (MV 4, skipped).</li>
+        <li><code data-no-check>8a1510f24e75</code> (<code>blb.sunspine_lynx</code>): cast admitted <code>Providence</code> (<code>emn.providence</code>, <code>SetLifeTotal(26)</code>) at 20 life (unchanged) vs. 28 life (drops to 26).</li>
+        <li><code data-no-check>1578dd9f4d27</code> (<code>blb.sunspine_lynx</code>): verify admitted <code>Ancient Adamantoise</code> (<code>fin.ancient_adamantoise</code>, <code>RedirectToSource</code>) still redirects damage under Sunspine Lynx.</li>
+      </ul>
+    </lf-component>
+
+    <lf-component name="decision" id="f4" title="Add missing XMage/Forge/plan edge-case witnesses (Valiant, Ojer Axonil, Lavaspur Boots, Rockface Village)" recommendation="Fix here">
+      <p><strong>Scope:</strong> This work (medium cost, test-only).</p>
+      <ul>
+        <li><strong>Valiant (XMage <code>ValiantTest</code>):</strong> previous controller targets then opponent steals and targets (triggers); blinked via <code>Ephemerate</code> is a new object and triggers again (CR 400.7); targeted while stripped by <code>Witness Protection</code> still counts after Aura leaves; opponent targeting ability then own spell triggers.</li>
+        <li><strong>Ojer Axonil (XMage <code>OjerAxonilDeepestMightTest</code>):</strong> <code>Giant Growth</code> (4→7) lifts 5-damage red noncombat spell to 7; non-red noncombat damage is untouched and uncounted; turn rollover clears log; <code>Observation</code>/<code>PolicyInput</code> projection witness.</li>
+        <li><strong>Lavaspur Boots:</strong> actually target equipped creature with an opponent's spell to verify Ward <code>{1}</code> triggers and counters unless paid (rather than asserting debug-format string).</li>
+        <li><strong>Rockface Village:</strong> assert restricted <code>{R}</code> cannot pay an activated ability (matching the test's own doc comment).</li>
+      </ul>
+    </lf-component>
+
+    <lf-component name="decision" id="f5" title="Deferred polish notes (below review-target bar)" recommendation="Drop">
+      <p><strong>Scope:</strong> Separate outcome / <code>ship-review</code> notes (low cost, non-blocking).</p>
+      <ul>
+        <li><em>Note:</em> <code>ability_description.rs</code> <code>replacement_description</code> falls through to <code>"has ModifyDamage"</code> for <code>DamageTransform::AtLeast</code> (and <code>Add</code>); prompt labels in <code>proposed_event.rs</code> already read cleanly.</li>
+        <li><em>Note:</em> <code>record_damage_dealt_by</code> in <code>managym/src/flow/damage.rs</code> constructs 5 <code>CardPredicate</code> values per damage event when <code>DAMAGE_DEALT_LOG</code> is enabled; reading the object's effective <code>Colors</code> mask directly would avoid those allocations on Ojer stress boards.</li>
+        <li><em>Note:</em> <code>lci.json</code> has a redundant <code>whose</code> on Ojer Axonil's player-only <code>ModifyDamage</code> recipient and puts Temple of Power's plain <code>{T}: Add {R}</code> in <code>activated_abilities</code> instead of <code>mana_abilities</code>.</li>
+        <li><em>Note:</em> <code>EffectValue::DamageDealtThisTurn</code> filters by a single <code>Color</code>; <code>TurnState::damage_dealt_this_turn</code> already stores the full 5-color bitmask, so widening to <code>Option&lt;Color&gt;</code> or <code>CardPredicate</code> later requires no turn-state redesign.</li>
+      </ul>
+    </lf-component>
+  </section>
+</main>
