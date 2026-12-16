@@ -507,12 +507,12 @@ impl Effects {
                 Effect::Prepare { what } => self.mark(what, Polarity::Beneficial),
                 Effect::Unprepare { what } => self.mark(what, Polarity::Harmful),
                 Effect::Unattach { what } => self.mark(what, Polarity::Harmful),
-                Effect::Harness { what } => self.mark(what, Polarity::Beneficial),
-                Effect::Solve { what } => self.mark(what, Polarity::Beneficial),
                 Effect::Suspect { what } => self.mark(what, Polarity::Harmful),
-                Effect::Connive { what } => self.mark(what, Polarity::Beneficial),
-                Effect::Explore { what } => self.mark(what, Polarity::Beneficial),
-                Effect::Endure { what, .. } => self.mark(what, Polarity::Beneficial),
+                Effect::Harness { what }
+                | Effect::Solve { what }
+                | Effect::Connive { what }
+                | Effect::Explore { what }
+                | Effect::Endure { what, .. } => self.mark(what, Polarity::Beneficial),
                 Effect::Untap { what } => {
                     self.mark(what, Polarity::Beneficial);
                     self.untap = true;

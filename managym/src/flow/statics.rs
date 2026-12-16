@@ -40,7 +40,7 @@ use crate::{
         effect::Modification,
         game_object::{ObjectId, PermanentId, PlayerId, Target},
         mana::{Color, ManaCost},
-        permanent::{ActivationLimits, Permanent, ValueChoice},
+        permanent::{ActivationLimits, Designation, Permanent, ValueChoice},
         predicate::{CardPredicate, GraveyardArrival, PredicateSource},
         subtype::{is_creature_type, CreatureTypes},
         zone::ZoneType,
@@ -2407,54 +2407,32 @@ impl Game {
     }
 
     pub(crate) fn spell_keywords(&self, object: ObjectId, controller: PlayerId) -> Keywords {
-        let mut keywords = self.state[object].keywords;
-        // Mana spent on the spell can give it a keyword (CR 106.6).
-        if let Some(spell) = self.spell_on_stack(object) {
-            keywords = keywords.union(spell.spent.keywords_gained());
-        }
-        for record in self.state.effects.on(object) {
-            if let Modification::AddKeywords(gained) = record.modification {
-                keywords = keywords.union(gained);
-            }
-        }
-        if !self.may_have_board_feature(BoardFeature::SpellKeywordGrant) {
-            return keywords;
-        }
-        self.for_each_functioning_static(Some(controller), |source, ability| {
-            if let StaticAbility::KeywordGrant(grant) = ability {
-                if let StaticScope::SpellsYouControl(predicate) = &grant.scope {
-                    if self.object_matches_predicate(
-                        object,
-                        predicate,
-                        Asker::Source(source.object),
-                    ) && grant
-                        .condition
-                        .as_ref()
-                        .is_none_or(|c| self.check_static_condition(c, controller))
-                    {
-                        keywords = keywords.union(grant.keywords);
-                    }
-                }
-            }
+        let mut keywords = Keywords::default();
+        self.for_each_spell_keyword_source(object, controller, |source| {
+            keywords = keywords.union(source);
         });
         keywords
     }
 
-    /// How many instances of storm the spell has (CR 702.40b: each instance
-    /// triggers separately). Its own printed or gained storm is one instance
-    /// and every functioning grant that reaches the spell is another.
-    pub(crate) fn spell_storm_instances(&self, object: ObjectId, controller: PlayerId) -> u8 {
-        let mut instances = u8::from(self.state[object].keywords.has(Keyword::Storm));
+    /// Keep sources separate until the caller decides whether multiplicity matters.
+    pub(super) fn for_each_spell_keyword_source(
+        &self,
+        object: ObjectId,
+        controller: PlayerId,
+        mut visit: impl FnMut(Keywords),
+    ) {
+        visit(self.state[object].keywords);
+        // Mana spent on the spell can give it a keyword (CR 106.6).
         if let Some(spell) = self.spell_on_stack(object) {
-            instances += u8::from(spell.spent.keywords_gained().has(Keyword::Storm));
+            visit(spell.spent.keywords_gained());
         }
         for record in self.state.effects.on(object) {
             if let Modification::AddKeywords(gained) = record.modification {
-                instances += u8::from(gained.has(Keyword::Storm));
+                visit(gained);
             }
         }
         if !self.may_have_board_feature(BoardFeature::SpellKeywordGrant) {
-            return instances;
+            return;
         }
         self.for_each_functioning_static(Some(controller), |source, ability| {
             let StaticAbility::KeywordGrant(grant) = ability else {
@@ -2463,17 +2441,15 @@ impl Game {
             let StaticScope::SpellsYouControl(predicate) = &grant.scope else {
                 return;
             };
-            if grant.keywords.has(Keyword::Storm)
-                && self.object_matches_predicate(object, predicate, Asker::Source(source.object))
+            if self.object_matches_predicate(object, predicate, Asker::Source(source.object))
                 && grant
                     .condition
                     .as_ref()
                     .is_none_or(|c| self.check_static_condition(c, controller))
             {
-                instances = instances.saturating_add(1);
+                visit(grant.keywords);
             }
         });
-        instances
     }
 
     pub(super) fn matches_static_scope(
@@ -3335,10 +3311,10 @@ impl Game {
                 self.recorded_object_matches_predicate(object, predicate, asker)
             }),
             Condition::SourceHarnessed => {
-                source_permanent().is_some_and(|p| self.is_harnessed(p.object))
+                source_permanent().is_some_and(|p| p.has_designation(Designation::Harnessed))
             }
             Condition::SourceSolved => {
-                source_permanent().is_some_and(|p| self.is_solved(p.object))
+                source_permanent().is_some_and(|p| p.has_designation(Designation::Solved))
             }
             Condition::SourceUnprepared => {
                 source_permanent().is_some_and(|p| !self.is_prepared(p.object))

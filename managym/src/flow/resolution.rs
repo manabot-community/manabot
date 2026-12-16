@@ -53,7 +53,7 @@ use crate::{
         },
         mana::{Color, ManaCost},
         payment::{How, PaymentReceipt, Toward},
-        permanent::{CounterKind, Counters},
+        permanent::{CounterKind, Counters, Designation},
         predicate::{CardPredicate, SourceRelation},
         stack_object::{
             ActivatedAbilityOnStack, CopiableSpell, Departed, SpellOnStack, StackObject,
@@ -1063,6 +1063,40 @@ fn object_mana_payment(cost: ManaCost, discount: u8) -> PaymentCost {
             })
             .collect(),
     )
+}
+
+fn explore_steps() -> Vec<Effect> {
+    let top = || ObjectSelector::LibraryTop(Box::new(1.into()));
+    vec![
+        Effect::Reveal { what: top() },
+        Effect::If {
+            condition: Box::new(Condition::CardsThisWayMatch(CardPredicate::card_type(
+                CardType::Land,
+            ))),
+            then: vec![Effect::move_to(top(), ZoneType::Hand)],
+            otherwise: vec![
+                Effect::put_counters(ObjectSelector::Remembered, CounterKind::PlusOnePlusOne, 1),
+                Effect::select_cards(
+                    top(),
+                    CardPredicate::default(),
+                    0,
+                    1.into(),
+                    vec![Effect::move_to(
+                        ObjectSelector::Selected,
+                        ZoneType::Graveyard,
+                    )],
+                    Vec::new(),
+                ),
+            ],
+        },
+    ]
+}
+
+fn deduplicate_objects(objects: &mut Vec<ObjectId>) {
+    if objects.len() > 1 {
+        let mut seen = std::collections::HashSet::with_capacity(objects.len());
+        objects.retain(|&id| seen.insert(id));
+    }
 }
 
 fn select_union<T: PartialEq>(
@@ -3766,13 +3800,13 @@ impl Game {
             }
             Effect::Harness { what } => {
                 for id in self.selected_permanents(what, frame) {
-                    self.harness(id);
+                    self.designate(id, Designation::Harnessed);
                 }
                 None
             }
             Effect::Solve { what } => {
                 for id in self.selected_permanents(what, frame) {
-                    self.solve(id);
+                    self.designate(id, Designation::Solved);
                 }
                 None
             }
@@ -5306,10 +5340,8 @@ impl Game {
                 }
                 frame.controller = controller;
                 frame.resolving_controller = resolving;
-                // Each player's read can reach the same object (one permanent
-                // owned by one of them), which moves once.
-                let mut seen = std::collections::HashSet::new();
-                objects.retain(|object| seen.insert(*object));
+                // Different players can name the same object.
+                deduplicate_objects(&mut objects);
                 let events = objects.into_iter().map(|object| {
                     self.zone_move_proposal(object, ZoneType::Library, ZoneEntry::default())
                 });
@@ -5633,99 +5665,22 @@ impl Game {
                 None
             }
             Effect::Connive { what } => {
-                let mut connivers: Vec<_> = match what {
-                    ObjectSelector::This => frame.source_ref().into_iter().collect(),
-                    ObjectSelector::Triggering => {
-                        self.select_one_or_lki(what, frame).into_iter().collect()
-                    }
-                    ObjectSelector::Remembered => frame
-                        .remembered
-                        .iter()
-                        .map(|binding| binding.object)
-                        .collect(),
-                    _ => self.select(what, frame),
-                };
-                // One permanent can be named by more than one target slot.
-                if connivers.len() > 1 {
-                    let mut seen = std::collections::HashSet::with_capacity(connivers.len());
-                    connivers.retain(|&id| seen.insert(id));
-                }
+                let connivers = self.select_permanents_or_lki(what, frame);
                 self.next_conniver(frame, connivers)
             }
             Effect::Explore { what } => {
-                // CR 701.44a: the explorer's controller reveals the top card of
-                // their library; a land card goes to hand, otherwise the
-                // explorer gets a +1/+1 counter and the card may go to the
-                // graveyard. Each step is skipped when impossible (CR 701.44b),
-                // and a counter on a permanent that left the battlefield finds
-                // no object (CR 701.44c). The controller is read live, or from
-                // last known information once the explorer left (CR 608.2b).
-                // Several explorers go in APNAP order (CR 701.44d).
-                let mut explorers: Vec<_> = match what {
-                    ObjectSelector::This => frame.source_ref().into_iter().collect(),
-                    ObjectSelector::Triggering => {
-                        self.select_one_or_lki(what, frame).into_iter().collect()
-                    }
-                    ObjectSelector::Remembered => frame
-                        .remembered
-                        .iter()
-                        .map(|binding| binding.object)
-                        .collect(),
-                    _ => self.select(what, frame),
-                };
-                let mut seen = std::collections::HashSet::with_capacity(explorers.len());
-                explorers.retain(|&id| seen.insert(id));
-                let active = self.active_player();
-                let mut controllers: Vec<PlayerId> = explorers
-                    .iter()
-                    .map(|&id| self.conniver_controller(id).unwrap_or(frame.controller))
+                let mut explorers: Vec<_> = self
+                    .select_permanents_or_lki(what, frame)
+                    .into_iter()
+                    .map(|id| (id, self.controller_or_lki(id).unwrap_or(frame.controller)))
                     .collect();
-                controllers.sort_by_key(|&player| player != active);
-                // A lone explorer gets the counter by identity, so the live
-                // controller of the scope does not re-read the selector.
-                let counter_target = match explorers.as_slice() {
-                    &[explorer] => {
-                        frame.remember_exact(explorer);
-                        ObjectSelector::Remembered
-                    }
-                    _ => what.clone(),
-                };
-                let top = || ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(1)));
-                let steps = [
-                    Effect::Reveal { what: top() },
-                    Effect::If {
-                        condition: Box::new(Condition::CardsThisWayMatch(CardPredicate::card_type(
-                            CardType::Land,
-                        ))),
-                        then: vec![Effect::move_to(top(), ZoneType::Hand)],
-                        otherwise: vec![
-                            Effect::put_counters(
-                                counter_target.clone(),
-                                CounterKind::PlusOnePlusOne,
-                                EffectValue::Fixed(1),
-                            ),
-                            Effect::select_cards(
-                                top(),
-                                CardPredicate::default(),
-                                0,
-                                EffectValue::Fixed(1),
-                                vec![Effect::move_to(
-                                    ObjectSelector::Selected,
-                                    ZoneType::Graveyard,
-                                )],
-                                Vec::new(),
-                            ),
-                        ],
-                    },
-                ];
-                // Build the queue backwards, as `ForPlayer` does, so each
-                // explorer's controller is restored before the next.
-                for &player in controllers.iter().rev() {
-                    frame
-                        .queue
-                        .push_front(Effect::RestoreController(frame.controller));
-                    frame.prepend_effects(steps.iter().cloned());
+                explorers.sort_by_key(|&(_, player)| player != self.active_player());
+                // Stack scopes in reverse APNAP order. Each counter belongs to
+                // one exact explorer, even across choices or a control change.
+                for (explorer, player) in explorers.into_iter().rev() {
+                    frame.enter_scope(explore_steps());
                     frame.resolve_for(player);
+                    frame.remember_exact(explorer);
                 }
                 None
             }
@@ -6139,7 +6094,7 @@ impl Game {
                 Some(decision)
             }
             Effect::ChooseValue { kind, effects } => {
-                frame.choose_value_scope(effects.clone());
+                frame.enter_scope(effects.clone());
                 Some(
                     super::proposed_event::EntryQuestion {
                         object: None,
@@ -6950,6 +6905,27 @@ impl Game {
 
     // -----------------------------------------------------------------------
     // Object selection.
+
+    /// Explore and connive still happen after the permanent leaves the
+    /// battlefield (CR 701.44c, 701.50b). Keep its original identity.
+    fn select_permanents_or_lki(
+        &self,
+        what: &ObjectSelector,
+        frame: &EffectFrame,
+    ) -> Vec<ObjectId> {
+        let mut objects = match what {
+            ObjectSelector::This => frame.source_ref().into_iter().collect(),
+            ObjectSelector::Triggering => self.select_one_or_lki(what, frame).into_iter().collect(),
+            ObjectSelector::Remembered => frame
+                .remembered
+                .iter()
+                .map(|binding| binding.object)
+                .collect(),
+            _ => self.select(what, frame),
+        };
+        deduplicate_objects(&mut objects);
+        objects
+    }
 
     fn select_damage_sources(
         &self,

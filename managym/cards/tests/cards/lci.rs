@@ -707,7 +707,9 @@ fn pugnacious_hammerskull_stuns_itself_unless_another_dinosaur_is_present() {
 fn map_explore(top: &str, bin: bool) -> (Scenario, PermanentId, ObjectId) {
     use crate::support::game::pin_top;
     use crate::support::inspect::permanent_named;
-    use crate::support::play::{activate_first, enter_and_settle};
+    use crate::support::play::{
+        activate_first, enter_and_settle, pass_until, select_card, spend_colorless,
+    };
     let mut s = five_color_setup(&["Spyglass Siren", top]);
     let siren = enter_and_settle(&mut s, "Spyglass Siren");
     let siren = permanent_of(&s, siren).unwrap();
@@ -715,30 +717,13 @@ fn map_explore(top: &str, bin: bool) -> (Scenario, PermanentId, ObjectId) {
     let map = permanent_named(&s, "Map Token");
     activate_first(&mut s, map);
     assert!(s.choose_target(Target::Permanent(siren)));
-    settle_to_choice(&mut s, bin);
-    (s, siren, pinned)
-}
-
-/// Drive to the next priority window with an empty stack, taking the explored
-/// nonland card into the graveyard when `accept` and declining otherwise
-/// (CR 701.44a); every other choice takes its first offer.
-fn settle_to_choice(s: &mut Scenario, accept: bool) {
-    for _ in 0..30 {
-        let space = s.action_space();
-        if space.kind == ActionSpaceKind::Priority && s.game().state.stack_objects.is_empty() {
-            return;
-        }
-        let decline = space
-            .actions
-            .iter()
-            .position(|a| matches!(a, Action::Decline { .. }));
-        let i = match decline {
-            Some(d) if !accept => d,
-            _ => 0,
-        };
-        s.step_action(i);
+    spend_colorless(&mut s);
+    if bin {
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, pinned);
     }
-    panic!("did not settle");
+    settle(&mut s);
+    (s, siren, pinned)
 }
 
 #[test]
@@ -768,11 +753,7 @@ fn explore_nonland_may_put_the_card_into_the_graveyard() {
     assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
 }
 
-/// Amalia explores when her controller gains life and, at exactly 20 power
-/// (here reached by the explore counter itself), destroys every other creature
-/// while surviving herself.
-#[test]
-fn amalia_explores_on_lifegain_and_wipes_others_at_exactly_twenty_power() {
+fn amalia_explores_nonland(counters: i32) -> (Scenario, PermanentId, PermanentId) {
     use crate::support::game::{pin_top, set_counters};
     use crate::support::play::enter_and_settle;
     let mut s = five_color_setup(&[
@@ -783,12 +764,20 @@ fn amalia_explores_on_lifegain_and_wipes_others_at_exactly_twenty_power() {
     let amalia = enter_and_settle(&mut s, "Amalia Benavides Aguirre");
     let amalia = permanent_of(&s, amalia).unwrap();
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    set_counters(&mut s, amalia, CounterKind::PlusOnePlusOne, 17);
+    set_counters(&mut s, amalia, CounterKind::PlusOnePlusOne, counters);
     enter_and_settle(&mut s, "Prosperous Innkeeper");
     pin_top(&mut s, &["Gray Ogre"]);
     s.game_mut().scenario_refresh_priority().unwrap();
     enter_and_settle(&mut s, "Gray Ogre");
-    settle_to_choice(&mut s, false);
+    (s, amalia, ogre)
+}
+
+/// Amalia explores when her controller gains life and, at exactly 20 power
+/// (here reached by the explore counter itself), destroys every other creature
+/// while surviving herself.
+#[test]
+fn amalia_explores_on_lifegain_and_wipes_others_at_exactly_twenty_power() {
+    let (s, amalia, ogre) = amalia_explores_nonland(17);
     assert_eq!(counters_of(&s, amalia, CounterKind::PlusOnePlusOne), 18);
     assert!(s.game().state.permanents[amalia].is_some());
     assert!(s.game().state.permanents[ogre].is_none());
@@ -820,8 +809,7 @@ fn a_stolen_amalia_explores_for_her_new_controller() {
     cast(&mut s, "Act of Treason");
     assert!(s.choose_target(Target::Permanent(amalia)));
     // Ward—Pay 3 life: the ward trigger resolves first and offers the payment.
-    s.pass_priority();
-    s.pass_priority();
+    crate::support::play::resolve_top(&mut s);
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     settle(&mut s);
     assert_eq!(
@@ -832,7 +820,7 @@ fn a_stolen_amalia_explores_for_her_new_controller() {
     s.game_mut().scenario_refresh_priority().unwrap();
     crate::support::game::enters_battlefield_with_triggers(&mut s, 0, "Gray Ogre");
     crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
-    s.step_action(0);
+    crate::support::play::select_card(&mut s, pinned);
     settle(&mut s);
     assert_eq!(counters_of(&s, amalia, CounterKind::PlusOnePlusOne), 1);
     assert_eq!(counters_of(&s, bystander, CounterKind::PlusOnePlusOne), 0);
@@ -842,22 +830,8 @@ fn a_stolen_amalia_explores_for_her_new_controller() {
 /// Past 20 power nothing is destroyed.
 #[test]
 fn amalia_does_not_wipe_above_twenty_power() {
-    use crate::support::game::{pin_top, set_counters};
-    use crate::support::play::enter_and_settle;
-    let mut s = five_color_setup(&[
-        "Amalia Benavides Aguirre",
-        "Gray Ogre",
-        "Prosperous Innkeeper",
-    ]);
-    let amalia = enter_and_settle(&mut s, "Amalia Benavides Aguirre");
-    let amalia = permanent_of(&s, amalia).unwrap();
-    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    set_counters(&mut s, amalia, CounterKind::PlusOnePlusOne, 18);
-    enter_and_settle(&mut s, "Prosperous Innkeeper");
-    pin_top(&mut s, &["Gray Ogre"]);
-    s.game_mut().scenario_refresh_priority().unwrap();
-    enter_and_settle(&mut s, "Gray Ogre");
-    settle_to_choice(&mut s, false);
+    let (s, amalia, ogre) = amalia_explores_nonland(18);
+    assert_eq!(counters_of(&s, amalia, CounterKind::PlusOnePlusOne), 19);
     assert!(s.game().state.permanents[ogre].is_some());
 }
 
@@ -921,7 +895,7 @@ fn a_map_whose_target_left_the_battlefield_does_not_explore() {
     activate_first(&mut s, map);
     assert!(s.choose_target(Target::Permanent(siren_permanent)));
     move_card(&mut s, siren, ZoneType::Graveyard);
-    settle_to_choice(&mut s, false);
+    settle(&mut s);
     assert_eq!(zone_of(&s, pinned), Some(ZoneType::Library));
     assert!(s.battlefield_permanents_named(0, "Map Token").is_empty());
 }
@@ -947,22 +921,14 @@ fn greedy_freebooter_scries_one_and_makes_a_treasure_when_it_dies() {
         let freebooter = s.force_permanent_on_battlefield(0, "Greedy Freebooter");
         let cards = pin_top(&mut s, &["Gray Ogre", "Hill Giant"]);
         bolt(&mut s, freebooter);
-        let mut scries = 0;
-        for _ in 0..30 {
-            match s.action_space().kind {
-                ActionSpaceKind::Scry => {
-                    scries += 1;
-                    choose(
-                        &mut s,
-                        |a| matches!(a, Action::ScryCard { to_bottom, .. } if *to_bottom == bottom),
-                    );
-                }
-                _ if s.game().state.stack_objects.is_empty() => break,
-                _ => s.pass_priority(),
-            }
-        }
-        assert_eq!(scries, 1);
-        assert_eq!(library_top(&s, 0), cards[if bottom { 1 } else { 0 }]);
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::Scry);
+        choose(
+            &mut s,
+            |a| matches!(a, Action::ScryCard { to_bottom, .. } if *to_bottom == bottom),
+        );
+        assert_ne!(s.action_space().kind, ActionSpaceKind::Scry);
+        settle(&mut s);
+        assert_eq!(library_top(&s, 0), cards[usize::from(bottom)]);
         let treasures = s.battlefield_permanents_named(0, "Treasure Token");
         assert_eq!(treasures.len(), 1);
         assert!(!tapped(&s, treasures[0]));
@@ -994,7 +960,7 @@ fn exploring_twice_reveals_the_card_left_on_top_again() {
     for map in maps {
         activate_first(&mut s, map);
         assert!(s.choose_target(Target::Permanent(siren)));
-        settle_to_choice(&mut s, false);
+        settle(&mut s);
         assert_eq!(library_top(&s, 0), now(&s, pinned), "left on top");
     }
     assert_eq!(counters_of(&s, siren, CounterKind::PlusOnePlusOne), 2);
@@ -1029,7 +995,7 @@ fn amalia_checks_last_known_power_once_as_the_ability_resolves() {
         "Amalia's trigger waits"
     );
     crate::support::game::move_card(&mut s, amalia, ZoneType::Graveyard);
-    settle_to_choice(&mut s, false);
+    settle(&mut s);
     assert_eq!(zone_of(&s, amalia), Some(ZoneType::Graveyard));
     assert!(
         s.game().state.permanents[ogre].is_none(),

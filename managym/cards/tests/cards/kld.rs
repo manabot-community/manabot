@@ -1846,18 +1846,11 @@ fn torrential_gearhulk_free_cast_still_pays_additional_costs() {
 #[test]
 fn fast_lands_enter_untapped_with_two_or_fewer_other_lands_and_pay_either_color() {
     use crate::support::{
-        game::{five_color_unfunded_setup, force_lands, move_to_hand},
+        cards::untapped_dual_land_pays_either_color,
+        game::{five_color_unfunded_setup, force_lands},
         inspect::tapped,
-        play::{cast_card, castable, play_land, settle},
+        play::play_land,
     };
-
-    let spells = [
-        ('W', "Healer's Hawk"),
-        ('U', "Wind Drake"),
-        ('B', "Typhoid Rats"),
-        ('R', "Raging Goblin"),
-        ('G', "Llanowar Elves"),
-    ];
     for (land, colors) in [("Blooming Marsh", "BG"), ("Concealed Courtyard", "WB")] {
         for others in 0..=4 {
             let mut s = five_color_unfunded_setup(&[land]);
@@ -1865,22 +1858,7 @@ fn fast_lands_enter_untapped_with_two_or_fewer_other_lands_and_pay_either_color(
             let entered = play_land(&mut s, land);
             assert_eq!(tapped(&s, entered), others > 2, "{land} after {others}");
         }
-        for (color, spell) in spells {
-            let mut s = five_color_unfunded_setup(&[land, spell]);
-            let id = s.force_permanent_on_battlefield(0, land);
-            s.set_player_mana_pool(0, if color == 'U' { "2" } else { "0" });
-            let card = move_to_hand(&mut s, spell);
-            assert_eq!(
-                castable(&mut s, card),
-                colors.contains(color),
-                "{land} for {color}"
-            );
-            if colors.contains(color) {
-                cast_card(&mut s, card);
-                settle(&mut s);
-                assert!(tapped(&s, id));
-            }
-        }
+        untapped_dual_land_pays_either_color(land, colors);
     }
 }
 

@@ -2673,6 +2673,46 @@ fn checked_command(game: &mut Game, action: Action) {
 }
 
 #[test]
+fn each_explorer_gets_its_own_counter_and_controller_choice() {
+    let (mut game, _, _) = fixture(PlayerId(0));
+    let active = game.active_player();
+    let other = game.non_active_player();
+    let [first, second] = [active, other].map(|player| {
+        for card in game.library_top_objects(player, usize::MAX) {
+            if game.state[card].types.is_land() {
+                game.move_object(card, ZoneType::Exile);
+            }
+        }
+        game.scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap()
+    });
+    stack(
+        &mut game,
+        Entry::Spell,
+        other,
+        vec![Effect::TargetClause {
+            requirement: Box::new(TargetRequirement::up_to(2, TargetSpec::creature())),
+            effects: vec![Effect::Explore {
+                what: ObjectSelector::Targets,
+            }],
+        }],
+        vec![Target::Permanent(second), Target::Permanent(first)],
+        vec![0, 0],
+    );
+    game.resolve_top_of_stack();
+    for (player, expected) in [(active, [1, 0]), (other, [1, 1])] {
+        let counters = [first, second].map(|id| {
+            game.live_permanent(id)
+                .counter_count(CounterKind::PlusOnePlusOne)
+        });
+        assert_eq!(counters, expected);
+        game.publish_action_space(game.suspended_decision_action_space().unwrap());
+        checked_command(&mut game, Action::Decline { player });
+    }
+    assert!(game.state.stack_objects.is_empty());
+}
+
+#[test]
 fn simultaneous_connives_finish_one_at_a_time_in_apnap_order() {
     use crate::flow::decision::Decision;
 

@@ -5520,13 +5520,14 @@ impl GiftKind {
         match self {
             Self::Treasure => Effect::create_tokens("token.treasure", 1),
             Self::Card => Effect::draw_cards(1.into()),
-            Self::TappedFish => {
-                let mut fish = Effect::create_tokens("token.fish", 1);
-                if let Effect::CreateToken { tapped, .. } = &mut fish {
-                    *tapped = true;
-                }
-                fish
-            }
+            Self::TappedFish => Effect::CreateToken {
+                token: "token.fish".into(),
+                count: 1.into(),
+                tapped: true,
+                tapped_and_attacking: false,
+                base_pt: None,
+                attach_to: None,
+            },
         }
     }
 

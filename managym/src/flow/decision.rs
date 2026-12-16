@@ -784,7 +784,7 @@ impl EffectFrame {
         self.completion = FrameCompletion::Pass(Box::new(parent));
     }
 
-    pub(crate) fn choose_value_scope(&mut self, effects: Vec<Effect>) {
+    pub(crate) fn enter_scope(&mut self, effects: Vec<Effect>) {
         self.enter_child(self.child_scope(effects));
     }
 
@@ -2452,7 +2452,7 @@ impl Game {
             .expect("only a discard payment resumes an announced cost");
     }
 
-    pub(super) fn conniver_controller(&self, object: ObjectId) -> Option<PlayerId> {
+    pub(super) fn controller_or_lki(&self, object: ObjectId) -> Option<PlayerId> {
         match self.lookup_current_permanent(object) {
             Ok(id) => self.state.permanents[id].as_ref().map(|p| p.controller),
             Err(_) => self.object_lki(object).map(|lki| lki.controller),
@@ -2469,7 +2469,7 @@ impl Game {
         let active = self.active_player();
         let (mut active_objects, mut other_objects) = (Vec::new(), Vec::new());
         for object in connivers {
-            match self.conniver_controller(object) {
+            match self.controller_or_lki(object) {
                 Some(player) if player == active => active_objects.push(object),
                 Some(_) => other_objects.push(object),
                 None => {}

@@ -1,8 +1,34 @@
 //! Manifest Dread's private library choice and viewer-specific battlefield projection.
-use crate::support::game::{five_color_setup, pin_top};
+use crate::support::{
+    game::{
+        clear_summoning_sickness, combat_priority_setup, five_color_setup,
+        five_color_unfunded_setup, force_new_card_in_hand, move_card, move_to_hand, pin_top,
+        plant_in_graveyard, set_counters, Scenario,
+    },
+    inspect::{
+        can_activate_card, can_cast, card_of, counters_of, hand, keywords, now, observed,
+        offered_cards, offered_targets, permanent, permanent_named, permanent_of, tapped,
+        top_spell, zone_of,
+    },
+    play::{
+        activate, activate_card, attack_with, bolt, cast, cast_card, cast_clone_as, castable,
+        choose, move_and_settle, pass_until, pay_or_decline, resolve_top, select_card, settle,
+        spend_colorless,
+    },
+};
 use managym::{
-    agent::observation::Observation,
-    state::{game_object::PlayerId, player::DecklistDisclosure, zone::ZoneType},
+    agent::{
+        action::{Action, ActionSpaceKind},
+        observation::Observation,
+    },
+    flow::turn::StepKind,
+    state::{
+        game_object::{ObjectId, PermanentId, PlayerId, Target},
+        permanent::CounterKind,
+        permission::PlayKeyword,
+        player::{DecklistDisclosure, ManaPayment},
+        zone::ZoneType,
+    },
 };
 
 fn assert_anonymous_manifest(view: &Observation) {
@@ -1357,38 +1383,29 @@ fn sheltered_by_ghosts_exiles_until_it_leaves_and_grants_pump_lifelink_ward() {
     );
 }
 
+const OVERLORD: &str = "Overlord of the Balemurk";
+
+fn cast_overlord(s: &mut Scenario, impending: bool) -> ObjectId {
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "3BB");
+    cast(s, OVERLORD);
+    pay_or_decline(s, impending);
+    top_spell(s).object
+}
+
 /// Impending (CR 702.176a): paying `{1}{B}` enters Overlord with five time
 /// counters and no creature type; the end step removes one counter at a time
 /// and the last removal makes it a 5/5 creature. A hard cast has no counters.
 #[test]
 fn overlord_of_the_balemurk_impending_is_no_creature_until_its_counters_run_out() {
-    use crate::support::{
-        game::{five_color_unfunded_setup, force_new_card_in_hand},
-        inspect::{counters_of, top_spell},
-        play::{cast_card, choose, settle},
-    };
-    use managym::{
-        agent::action::Action,
-        flow::turn::StepKind,
-        state::{permanent::CounterKind, permission::PlayKeyword},
-    };
-
     for impending in [true, false] {
-        let mut s = five_color_unfunded_setup(&["Overlord of the Balemurk"]);
-        s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
-        let overlord = force_new_card_in_hand(&mut s, 0, "Overlord of the Balemurk");
-        s.set_player_mana_pool(0, "3BB");
-        cast_card(&mut s, overlord);
-        if impending {
-            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
-        } else {
-            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
-        }
+        let mut s = five_color_unfunded_setup(&[OVERLORD]);
+        let overlord = cast_overlord(&mut s, impending);
         let spell = top_spell(&s);
         assert_eq!(spell.spent.was_cast_with(PlayKeyword::Impending), impending);
         assert_eq!(spell.spent.total(), if impending { 2 } else { 5 });
         settle(&mut s);
-        let permanent = s.battlefield_permanents_named(0, "Overlord of the Balemurk")[0];
+        let permanent = permanent_of(&s, overlord).unwrap();
         let time = counters_of(&s, permanent, CounterKind::Time);
         let creature = s.game().characteristics(permanent).is_creature();
         assert_eq!(
@@ -1413,19 +1430,10 @@ fn overlord_of_the_balemurk_impending_is_no_creature_until_its_counters_run_out(
 /// is needed) and a new time counter makes it a noncreature again.
 #[test]
 fn overlord_of_the_balemurk_is_a_creature_exactly_while_it_has_no_time_counters() {
-    use crate::support::{
-        game::{five_color_unfunded_setup, force_new_card_in_hand, set_counters},
-        play::{cast_card, choose, settle},
-    };
-    use managym::{agent::action::Action, state::permanent::CounterKind};
-    let mut s = five_color_unfunded_setup(&["Overlord of the Balemurk"]);
-    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
-    let overlord = force_new_card_in_hand(&mut s, 0, "Overlord of the Balemurk");
-    s.set_player_mana_pool(0, "3BB");
-    cast_card(&mut s, overlord);
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    let mut s = five_color_unfunded_setup(&[OVERLORD]);
+    let overlord = cast_overlord(&mut s, true);
     settle(&mut s);
-    let permanent = s.battlefield_permanents_named(0, "Overlord of the Balemurk")[0];
+    let permanent = permanent_of(&s, overlord).unwrap();
     assert!(!s.game().characteristics(permanent).is_creature());
     set_counters(&mut s, permanent, CounterKind::Time, 0);
     assert!(s.game().characteristics(permanent).is_creature());
@@ -1437,20 +1445,10 @@ fn overlord_of_the_balemurk_is_a_creature_exactly_while_it_has_no_time_counters(
 /// step of its controller's turn, never an opponent's.
 #[test]
 fn overlord_of_the_balemurk_impending_keeps_its_counters_on_the_opponents_end_step() {
-    use crate::support::{
-        game::{five_color_unfunded_setup, force_new_card_in_hand},
-        inspect::counters_of,
-        play::{cast_card, choose, settle},
-    };
-    use managym::{agent::action::Action, flow::turn::StepKind, state::permanent::CounterKind};
-    let mut s = five_color_unfunded_setup(&["Overlord of the Balemurk"]);
-    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
-    let overlord = force_new_card_in_hand(&mut s, 0, "Overlord of the Balemurk");
-    s.set_player_mana_pool(0, "3BB");
-    cast_card(&mut s, overlord);
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    let mut s = five_color_unfunded_setup(&[OVERLORD]);
+    let overlord = cast_overlord(&mut s, true);
     settle(&mut s);
-    let permanent = s.battlefield_permanents_named(0, "Overlord of the Balemurk")[0];
+    let permanent = permanent_of(&s, overlord).unwrap();
     s.advance_to_active_step(1, StepKind::Upkeep);
     settle(&mut s);
     let before = counters_of(&s, permanent, CounterKind::Time);
@@ -1464,22 +1462,17 @@ fn overlord_of_the_balemurk_impending_keeps_its_counters_on_the_opponents_end_st
 /// with those types included and opposing lands excluded.
 #[test]
 fn verges_pay_their_second_color_only_with_a_matching_land_type() {
-    use crate::support::{
-        game::{five_color_unfunded_setup, move_to_hand},
-        play::castable,
-    };
-
     let spells = [
         ("B", "Typhoid Rats"),
         ("R", "Raging Goblin"),
         ("G", "Llanowar Elves"),
     ];
-    let cases: [(&str, &str, &str, &[(&str, bool)]); 2] = [
+    let cases = [
         (
             "Blazemire Verge",
             "B",
             "R",
-            &[
+            [
                 ("Plains", false),
                 ("Forest", false),
                 ("Swamp", true),
@@ -1491,7 +1484,7 @@ fn verges_pay_their_second_color_only_with_a_matching_land_type() {
             "Thornspire Verge",
             "R",
             "G",
-            &[
+            [
                 ("Plains", false),
                 ("Swamp", false),
                 ("Mountain", true),
@@ -1504,7 +1497,7 @@ fn verges_pay_their_second_color_only_with_a_matching_land_type() {
         let mut names = vec![verge];
         names.extend(spells.map(|(_, spell)| spell));
         names.extend(lands.iter().map(|(land, _)| *land));
-        for (land, enables) in lands.iter().copied().chain([("", false)]) {
+        for (land, enables) in lands.into_iter().chain([("", false)]) {
             for owner in [0, 1] {
                 let mut s = five_color_unfunded_setup(&names);
                 s.force_permanent_on_battlefield(0, verge);
@@ -1531,16 +1524,10 @@ fn verges_pay_their_second_color_only_with_a_matching_land_type() {
     }
 }
 
-fn drowner_shuffle_setup() -> (
-    crate::support::game::Scenario,
-    managym::state::game_object::PermanentId,
-    managym::state::game_object::PermanentId,
-) {
-    use crate::support::game::set_counters;
-    use managym::state::permanent::CounterKind;
+fn drowner_shuffle_setup() -> (Scenario, PermanentId, PermanentId) {
     let mut s = five_color_setup(&["Floodpits Drowner", "Gray Ogre", "Lightning Bolt"]);
     let drowner = s.force_permanent_on_battlefield(0, "Floodpits Drowner");
-    crate::support::game::clear_summoning_sickness(&mut s, drowner);
+    clear_summoning_sickness(&mut s, drowner);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     set_counters(&mut s, ogre, CounterKind::Stun, 1);
     s.set_player_mana_pool(0, "U1");
@@ -1551,22 +1538,13 @@ fn drowner_shuffle_setup() -> (
 /// puts a stun counter on it.
 #[test]
 fn floodpits_drowner_enters_tapping_and_stunning_an_opponents_creature() {
-    use crate::support::{
-        game::{five_color_unfunded_setup, force_new_card_in_hand},
-        inspect::{counters_of, tapped},
-        play::{cast_card, pass_until, settle, spend_colorless},
-    };
-    use managym::state::{game_object::Target, permanent::CounterKind};
     let mut s = five_color_unfunded_setup(&["Floodpits Drowner", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     s.set_player_mana_pool(0, "U1");
     let drowner = force_new_card_in_hand(&mut s, 0, "Floodpits Drowner");
     cast_card(&mut s, drowner);
     spend_colorless(&mut s);
-    pass_until(
-        &mut s,
-        managym::agent::action::ActionSpaceKind::ChooseTarget,
-    );
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
     assert!(tapped(&s, ogre));
@@ -1578,11 +1556,6 @@ fn floodpits_drowner_enters_tapping_and_stunning_an_opponents_creature() {
 /// target needs a stun counter to be offered.
 #[test]
 fn floodpits_drowner_shuffles_itself_and_the_stunned_creature_into_their_owners_libraries() {
-    use crate::support::{
-        inspect::offered_targets,
-        play::{activate, settle},
-    };
-    use managym::state::game_object::Target;
     let (mut s, drowner, ogre) = drowner_shuffle_setup();
     let bystander = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let (mine, theirs) = (
@@ -1608,12 +1581,10 @@ fn floodpits_drowner_shuffles_itself_and_the_stunned_creature_into_their_owners_
 /// nothing, so Floodpits Drowner is not shuffled away.
 #[test]
 fn floodpits_drowner_stays_when_its_target_is_gone() {
-    use crate::support::play::{activate, bolt, settle};
-    use managym::state::game_object::Target;
     let (mut s, drowner, ogre) = drowner_shuffle_setup();
     activate(&mut s, drowner, 0);
     assert!(s.choose_target(Target::Permanent(ogre)));
-    crate::support::play::spend_colorless(&mut s);
+    spend_colorless(&mut s);
     bolt(&mut s, ogre);
     settle(&mut s);
     assert!(s.game().state.permanents[ogre].is_none());
@@ -1627,8 +1598,6 @@ fn floodpits_drowner_stays_when_its_target_is_gone() {
 /// still shuffled into its owner's library.
 #[test]
 fn floodpits_drowner_gone_before_resolution_still_shuffles_the_target() {
-    use crate::support::play::{activate, bolt, settle};
-    use managym::state::game_object::Target;
     let (mut s, drowner, ogre) = drowner_shuffle_setup();
     let theirs = s.zone_size(1, ZoneType::Library);
     activate(&mut s, drowner, 0);
@@ -1644,10 +1613,6 @@ fn floodpits_drowner_gone_before_resolution_still_shuffles_the_target() {
 /// leaves it in the graveyard.
 #[test]
 fn enduring_curiosity_returns_once_as_an_enchantment_then_stays_dead() {
-    use crate::support::{
-        inspect::{card_of, permanent_named, zone_of},
-        play::{bolt, move_and_settle, settle},
-    };
     let mut s = five_color_setup(&["Enduring Curiosity", "Lightning Bolt"]);
     let curiosity = s.force_permanent_on_battlefield(0, "Enduring Curiosity");
     let card = card_of(&s, curiosity);
@@ -1657,12 +1622,9 @@ fn enduring_curiosity_returns_once_as_an_enchantment_then_stays_dead() {
     let c = s.game().characteristics(back);
     assert!(c.types.is_enchantment() && !c.types.is_creature());
     assert!(!c.has_subtype("Cat") && !c.has_subtype("Glimmer"));
-    let object = s.game().state.permanents[back].as_ref().unwrap().object;
+    let object = card_of(&s, back);
     move_and_settle(&mut s, object, ZoneType::Graveyard);
-    assert_eq!(
-        zone_of(&s, crate::support::inspect::now(&s, card)),
-        Some(ZoneType::Graveyard)
-    );
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
     assert!(s
         .battlefield_permanents_named(0, "Enduring Curiosity")
         .is_empty());
@@ -1671,8 +1633,6 @@ fn enduring_curiosity_returns_once_as_an_enchantment_then_stays_dead() {
 /// A token copy that dies does not return (it ceases to exist).
 #[test]
 fn enduring_curiosity_token_copy_does_not_return_when_it_dies() {
-    use crate::support::play::{bolt, cast, settle, spend_colorless};
-    use managym::state::game_object::Target;
     let mut s = five_color_setup(&["Enduring Curiosity", "Electroduplicate", "Lightning Bolt"]);
     let original = s.force_permanent_on_battlefield(0, "Enduring Curiosity");
     cast(&mut s, "Electroduplicate");
@@ -1693,17 +1653,12 @@ fn enduring_curiosity_token_copy_does_not_return_when_it_dies() {
     );
 }
 
-/// "Whenever a creature you control deals combat damage to a player, draw a
-/// card": the trigger works for Curiosity and for other creatures, and still
-/// works after it returns as an enchantment (for other creatures).
 #[test]
 fn enduring_curiosity_draws_when_a_creature_you_control_connects() {
-    use crate::support::play::{attack_with, pass_until, settle};
-    use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
     let mut s = five_color_setup(&["Enduring Curiosity", "Gray Ogre"]);
-    let _curiosity = s.force_permanent_on_battlefield(0, "Enduring Curiosity");
+    s.force_permanent_on_battlefield(0, "Enduring Curiosity");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    crate::support::game::clear_summoning_sickness(&mut s, ogre);
+    clear_summoning_sickness(&mut s, ogre);
     s.advance_to_step(StepKind::DeclareAttackers);
     pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
     let hand = s.zone_size(0, ZoneType::Hand);
@@ -1716,27 +1671,16 @@ fn enduring_curiosity_draws_when_a_creature_you_control_connects() {
 const KAITO: &str = "Kaito, Bane of Nightmares";
 
 /// Kaito on the battlefield with his printed four loyalty counters.
-fn kaito_with_loyalty(
-    s: &mut crate::support::game::Scenario,
-) -> managym::state::game_object::PermanentId {
+fn kaito_with_loyalty(s: &mut Scenario) -> PermanentId {
     let k = s.force_permanent_on_battlefield(0, KAITO);
-    crate::support::game::set_counters(s, k, managym::state::permanent::CounterKind::Loyalty, 4);
+    set_counters(s, k, CounterKind::Loyalty, 4);
     k
 }
 
 /// Kaito in hand with {1}{U}{B} up behind an unblocked Serra Angel, at the
 /// declare blockers step.
-fn kaito_ninjutsu_setup() -> (
-    crate::support::game::Scenario,
-    managym::state::game_object::PermanentId,
-    managym::state::game_object::ObjectId,
-) {
-    use crate::support::{
-        game::{clear_summoning_sickness, combat_priority_setup, force_new_card_in_hand},
-        play::attack_with,
-    };
-    use managym::flow::turn::StepKind;
-    let mut s = combat_priority_setup(&[KAITO, "Serra Angel", "Gray Ogre"]);
+fn kaito_ninjutsu_setup() -> (Scenario, PermanentId, ObjectId) {
+    let mut s = combat_priority_setup(&[KAITO, "Serra Angel"]);
     let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
     clear_summoning_sickness(&mut s, angel);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
@@ -1748,12 +1692,7 @@ fn kaito_ninjutsu_setup() -> (
     (s, angel, kaito)
 }
 
-fn kaito_ninjutsu(
-    s: &mut crate::support::game::Scenario,
-    kaito: managym::state::game_object::ObjectId,
-) -> managym::state::game_object::PermanentId {
-    use crate::support::play::{activate_card, choose, settle};
-    use managym::agent::action::Action;
+fn kaito_ninjutsu(s: &mut Scenario, kaito: ObjectId) -> PermanentId {
     activate_card(s, kaito, 0);
     choose(s, |a| matches!(a, Action::PayCost { .. }));
     settle(s);
@@ -1766,8 +1705,6 @@ fn kaito_ninjutsu(
 /// hexproof. He was never declared as an attacker (CR 508.4).
 #[test]
 fn kaito_ninjutsu_enters_attacking_as_a_creature_with_loyalty() {
-    use crate::support::inspect::{counters_of, keywords, observed, tapped};
-    use managym::state::permanent::CounterKind;
     let (mut s, angel, kaito) = kaito_ninjutsu_setup();
     let defender = s.game().state.combat.as_ref().unwrap().defender(angel);
     let k = kaito_ninjutsu(&mut s, kaito);
@@ -1791,12 +1728,8 @@ fn kaito_ninjutsu_enters_attacking_as_a_creature_with_loyalty() {
     assert!(s.game().state.permanents[angel].is_none(), "Angel returned");
 }
 
-/// A Kaito that connected deals combat damage as a 3/4 creature, and damage
-/// to a creature-planeswalker removes no loyalty counters from him (CR 120.3).
 #[test]
 fn kaito_ninjutsu_deals_combat_damage_and_keeps_his_loyalty() {
-    use crate::support::inspect::counters_of;
-    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
     let (mut s, _angel, kaito) = kaito_ninjutsu_setup();
     let life = s.life(1);
     let k = kaito_ninjutsu(&mut s, kaito);
@@ -1809,11 +1742,6 @@ fn kaito_ninjutsu_deals_combat_damage_and_keeps_his_loyalty() {
 /// creature type when his loyalty counters are gone (CR 704.5i).
 #[test]
 fn kaito_is_a_creature_only_on_your_turn_with_loyalty_counters() {
-    use crate::support::{
-        game::{five_color_setup, set_counters},
-        inspect::observed,
-    };
-    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
     let mut s = five_color_setup(&[KAITO]);
     let k = kaito_with_loyalty(&mut s);
     let on_turn = observed(&s, k).characteristics.card_types;
@@ -1830,15 +1758,8 @@ fn kaito_is_a_creature_only_on_your_turn_with_loyalty_counters() {
 /// +1 gets the emblem and Ninjas (Kaito himself) get +1/+1.
 #[test]
 fn kaito_plus_one_emblem_buffs_ninjas_including_himself() {
-    use crate::support::{
-        game::five_color_setup,
-        inspect::{counters_of, observed},
-        play::{activate, settle},
-    };
-    use managym::state::permanent::CounterKind;
-    let mut s = five_color_setup(&[KAITO, "Gray Ogre"]);
+    let mut s = five_color_setup(&[KAITO]);
     let k = kaito_with_loyalty(&mut s);
-    s.force_permanent_on_battlefield(0, "Gray Ogre");
     activate(&mut s, k, 1);
     settle(&mut s);
     assert_eq!(counters_of(&s, k, CounterKind::Loyalty), 5);
@@ -1853,19 +1774,13 @@ fn kaito_plus_one_emblem_buffs_ninjas_including_himself() {
 /// they also gained life.
 #[test]
 fn kaito_zero_draws_only_if_an_opponent_lost_life_this_turn() {
-    use crate::support::{
-        game::five_color_setup,
-        inspect::hand,
-        play::{activate, settle},
-    };
-    use managym::state::game_object::{PlayerId, Target};
     for lost in [false, true] {
-        let mut s = five_color_setup(&[KAITO, "Lightning Bolt", "Forest"]);
+        let mut s = five_color_setup(&[KAITO, "Lightning Bolt"]);
         let k = kaito_with_loyalty(&mut s);
         if lost {
-            crate::support::play::cast(&mut s, "Lightning Bolt");
+            cast(&mut s, "Lightning Bolt");
             assert!(s.choose_target(Target::Player(PlayerId(1))));
-            crate::support::play::spend_colorless(&mut s);
+            spend_colorless(&mut s);
             settle(&mut s);
         }
         let before = hand(&s, 0).len();
@@ -1880,12 +1795,6 @@ fn kaito_zero_draws_only_if_an_opponent_lost_life_this_turn() {
 /// replacement removes a counter instead of untapping it.
 #[test]
 fn kaito_minus_two_taps_and_stuns() {
-    use crate::support::{
-        game::five_color_setup,
-        inspect::{counters_of, tapped},
-        play::{activate, settle},
-    };
-    use managym::state::{game_object::Target, permanent::CounterKind};
     let mut s = five_color_setup(&[KAITO, "Gray Ogre"]);
     let k = kaito_with_loyalty(&mut s);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
@@ -1902,12 +1811,6 @@ fn kaito_minus_two_taps_and_stuns() {
 /// are declared it is.
 #[test]
 fn kaito_ninjutsu_is_offered_only_after_blockers_are_declared() {
-    use crate::support::{
-        game::{clear_summoning_sickness, combat_priority_setup, force_new_card_in_hand},
-        inspect::can_activate_card,
-        play::attack_with,
-    };
-    use managym::flow::turn::StepKind;
     let mut s = combat_priority_setup(&[KAITO, "Serra Angel"]);
     let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
     clear_summoning_sickness(&mut s, angel);
@@ -1929,16 +1832,9 @@ fn kaito_ninjutsu_is_offered_only_after_blockers_are_declared() {
 /// own lack of first strike makes no difference).
 #[test]
 fn kaito_ninjutsu_in_the_first_strike_step_deals_regular_damage() {
-    use crate::support::{
-        game::{clear_summoning_sickness, combat_priority_setup, force_new_card_in_hand},
-        play::attack_with,
-    };
-    use managym::flow::turn::StepKind;
-    let mut s = combat_priority_setup(&[KAITO, "Youthful Knight", "Gray Ogre"]);
+    let mut s = combat_priority_setup(&[KAITO, "Youthful Knight"]);
     let knight = s.force_permanent_on_battlefield(0, "Youthful Knight");
     clear_summoning_sickness(&mut s, knight);
-    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    clear_summoning_sickness(&mut s, ogre);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, knight);
     s.advance_to_active_step(0, StepKind::CombatDamage);
@@ -1967,15 +1863,13 @@ fn kaito_ninjutsu_in_the_first_strike_step_deals_regular_damage() {
 /// attacking but no longer deals combat damage.
 #[test]
 fn kaito_ninjutsu_at_end_of_combat_deals_no_damage() {
-    use managym::flow::turn::StepKind;
     let (mut s, _angel, kaito) = kaito_ninjutsu_setup();
     s.advance_to_active_step(0, StepKind::EndOfCombat);
-    s.game_mut().scenario_refresh_priority().unwrap();
     let life = s.life(1);
     s.set_player_mana_pool(0, "1UB");
     s.game_mut().scenario_refresh_priority().unwrap();
     let k = kaito_ninjutsu(&mut s, kaito);
-    assert!(crate::support::inspect::tapped(&s, k));
+    assert!(tapped(&s, k));
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     assert_eq!(s.life(1), life);
 }
@@ -1985,21 +1879,16 @@ fn kaito_ninjutsu_at_end_of_combat_deals_no_damage() {
 /// resolves while he is still in hand (CR 702.49a).
 #[test]
 fn kaito_ninjutsu_is_not_a_declared_attacker_and_needs_him_in_hand() {
-    use crate::support::play::{activate_card, choose, settle};
-    use crate::support::{game::move_card, inspect::permanent};
-    use managym::agent::action::Action;
     let (mut s, angel, kaito) = kaito_ninjutsu_setup();
     let angel_object = permanent(&s, angel).object;
-    let entered = {
+    {
         let mut copy = s.clone();
         let k = kaito_ninjutsu(&mut copy, kaito);
         let object = permanent(&copy, k).object;
         let attacked = &copy.game().state.combat.as_ref().unwrap().attacked;
         assert!(attacked.contains(&angel_object));
         assert!(!attacked.contains(&object), "Kaito was never declared");
-        object
-    };
-    let _ = entered;
+    }
     activate_card(&mut s, kaito, 0);
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     move_card(&mut s, kaito, ZoneType::Graveyard);
@@ -2012,12 +1901,6 @@ fn kaito_ninjutsu_is_not_a_declared_attacker_and_needs_him_in_hand() {
 /// counters: he is no planeswalker while the creature effect applies.
 #[test]
 fn kaito_creature_damage_removes_no_loyalty() {
-    use crate::support::{
-        game::five_color_setup,
-        inspect::counters_of,
-        play::{cast, settle, spend_colorless},
-    };
-    use managym::state::permanent::CounterKind;
     let mut s = five_color_setup(&[KAITO, "Pyroclasm"]);
     let k = kaito_with_loyalty(&mut s);
     cast(&mut s, "Pyroclasm");
@@ -2032,68 +1915,29 @@ fn kaito_creature_damage_removes_no_loyalty() {
 /// copy of it (a Clone) as an enchantment with no other card types.
 #[test]
 fn enduring_curiosity_nontoken_copy_returns_as_an_enchantment() {
-    use crate::support::{
-        inspect::zone_of,
-        play::{bolt, cast_clone_as, settle},
-    };
     let mut s = five_color_setup(&["Enduring Curiosity", "Clone", "Lightning Bolt"]);
     let original = s.force_permanent_on_battlefield(0, "Enduring Curiosity");
     let clone = cast_clone_as(&mut s, original);
-    let copy = crate::support::inspect::permanent_of(&s, clone).expect("Clone entered");
+    let copy = permanent_of(&s, clone).expect("Clone entered");
     assert_eq!(s.game().characteristics(copy).name, "Enduring Curiosity");
     bolt(&mut s, copy);
     settle(&mut s);
     assert_eq!(zone_of(&s, clone), Some(ZoneType::Battlefield));
-    let back = crate::support::inspect::permanent_of(&s, clone).unwrap();
+    let back = permanent_of(&s, clone).unwrap();
     let c = s.game().characteristics(back);
     assert!(c.types.is_enchantment() && !c.types.is_creature());
-}
-
-/// Drive to a priority window with an empty stack, declining any optional
-/// selection.
-fn settle_declining(s: &mut crate::support::game::Scenario) {
-    use managym::agent::action::{Action, ActionSpaceKind};
-    for _ in 0..40 {
-        let space = s.action_space();
-        if space.kind == ActionSpaceKind::Priority && s.game().state.stack_objects.is_empty() {
-            return;
-        }
-        if space.kind == ActionSpaceKind::LookAndSelect {
-            crate::support::play::choose(s, |a| matches!(a, Action::Decline { .. }));
-        } else {
-            s.step_action(0);
-        }
-    }
-    panic!("did not settle");
 }
 
 /// Overlord's last ability returns any non-Avatar creature or planeswalker
 /// card from the graveyard, not only the milled ones.
 #[test]
 fn overlord_of_the_balemurk_returns_any_graveyard_card_not_just_milled_ones() {
-    use crate::support::{
-        game::{five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard},
-        inspect::{now, zone_of},
-        play::{cast_card, choose, select_card},
-    };
-    use managym::agent::action::{Action, ActionSpaceKind};
-    let mut s = five_color_unfunded_setup(&["Overlord of the Balemurk", "Gray Ogre"]);
-    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    let mut s = five_color_unfunded_setup(&[OVERLORD, "Gray Ogre"]);
     let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
-    let overlord = force_new_card_in_hand(&mut s, 0, "Overlord of the Balemurk");
-    s.set_player_mana_pool(0, "3BB");
-    cast_card(&mut s, overlord);
-    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
-    for _ in 0..40 {
-        if s.action_space().kind == ActionSpaceKind::LookAndSelect {
-            break;
-        }
-        s.step_action(0);
-    }
-    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
-    let ogre_now = now(&s, ogre);
-    select_card(&mut s, ogre_now);
-    settle_declining(&mut s);
+    cast_overlord(&mut s, false);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, ogre);
+    settle(&mut s);
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
 }
 
@@ -2102,35 +1946,24 @@ fn overlord_of_the_balemurk_returns_any_graveyard_card_not_just_milled_ones() {
 /// only at sorcery timing like any creature spell.
 #[test]
 fn overlord_of_the_balemurk_impending_is_a_creature_spell_on_the_stack() {
-    use crate::support::{
-        game::{five_color_unfunded_setup, force_new_card_in_hand},
-        inspect::{can_cast, top_spell, zone_of},
-        play::{cast_card, choose, resolve_top},
-    };
-    use managym::{agent::action::Action, flow::turn::StepKind};
-    let mut s = five_color_unfunded_setup(&["Overlord of the Balemurk", "Essence Scatter"]);
-    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
-    let overlord = force_new_card_in_hand(&mut s, 0, "Overlord of the Balemurk");
-    s.set_player_mana_pool(0, "3BB");
-    cast_card(&mut s, overlord);
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
-    let spell = top_spell(&s).object;
+    let mut s = five_color_unfunded_setup(&[OVERLORD, "Essence Scatter"]);
+    let spell = cast_overlord(&mut s, true);
     let scatter = force_new_card_in_hand(&mut s, 1, "Essence Scatter");
     s.set_player_mana_pool(1, "1U");
-    s.game_mut().mana_payment[1] = managym::state::player::ManaPayment::Auto;
+    s.game_mut().mana_payment[1] = ManaPayment::Auto;
     s.pass_priority();
     cast_card(&mut s, scatter);
     assert!(
-        s.choose_target(managym::state::game_object::Target::StackSpell(spell)),
+        s.choose_target(Target::StackSpell(spell)),
         "Essence Scatter targets only creature spells"
     );
     resolve_top(&mut s);
     assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
 
-    let mut s = five_color_unfunded_setup(&["Overlord of the Balemurk"]);
-    let overlord = force_new_card_in_hand(&mut s, 0, "Overlord of the Balemurk");
-    s.set_player_mana_pool(0, "1B");
+    let mut s = five_color_unfunded_setup(&[OVERLORD]);
+    let overlord = force_new_card_in_hand(&mut s, 0, OVERLORD);
     s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    s.set_player_mana_pool(0, "1B");
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(
         !can_cast(&s, overlord),
@@ -2142,26 +1975,17 @@ fn overlord_of_the_balemurk_impending_is_a_creature_spell_on_the_stack() {
 /// counters and is a creature.
 #[test]
 fn overlord_of_the_balemurk_copy_of_an_impending_permanent_is_a_creature() {
-    use crate::support::{
-        game::{five_color_unfunded_setup, force_new_card_in_hand},
-        inspect::{counters_of, permanent_of},
-        play::{cast_card, choose, settle},
-    };
-    use managym::{agent::action::Action, state::permanent::CounterKind};
-    let mut s = five_color_unfunded_setup(&["Overlord of the Balemurk", "Clever Impersonator"]);
-    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
-    let overlord = force_new_card_in_hand(&mut s, 0, "Overlord of the Balemurk");
-    s.set_player_mana_pool(0, "3BB");
-    cast_card(&mut s, overlord);
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    let mut s = five_color_unfunded_setup(&[OVERLORD, "Clever Impersonator"]);
+    let overlord = cast_overlord(&mut s, true);
     settle(&mut s);
     let original = permanent_of(&s, overlord).unwrap();
     assert_eq!(counters_of(&s, original, CounterKind::Time), 5);
     let copier = force_new_card_in_hand(&mut s, 0, "Clever Impersonator");
     s.set_player_mana_pool(0, "2UU");
     cast_card(&mut s, copier);
-    settle_to_copy_choice(&mut s, original);
-    settle_declining(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(original)));
+    settle(&mut s);
     let copy = permanent_of(&s, copier).unwrap();
     assert_eq!(counters_of(&s, copy, CounterKind::Time), 0);
     assert!(s.game().characteristics(copy).is_creature());
@@ -2172,20 +1996,9 @@ fn overlord_of_the_balemurk_copy_of_an_impending_permanent_is_a_creature() {
 /// counters and no creature type just like the original.
 #[test]
 fn overlord_of_the_balemurk_copy_of_an_impending_spell_enters_with_time_counters() {
-    use crate::support::{
-        game::{five_color_unfunded_setup, force_new_card_in_hand},
-        inspect::{counters_of, top_spell},
-        play::{cast_card, choose, resolve_top, settle},
-    };
-    use managym::agent::action::Action;
-    use managym::state::{
-        ability::{CopyTargets, Effect, ObjectSelector, TargetSpec},
-        game_object::Target,
-        permanent::CounterKind,
-    };
-    let mut s = five_color_unfunded_setup(&["Overlord of the Balemurk", "Counterspell"]);
-    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
-    let overlord = force_new_card_in_hand(&mut s, 0, "Overlord of the Balemurk");
+    let mut s = five_color_unfunded_setup(&[OVERLORD, "Counterspell"]);
+    use managym::state::ability::{CopyTargets, Effect, ObjectSelector, TargetSpec};
+    let original = cast_overlord(&mut s, true);
     let copy_spell = force_new_card_in_hand(&mut s, 0, "Counterspell");
     s.game_mut().state[copy_spell].spell_effects = vec![Effect::CopySpell {
         what: ObjectSelector::target(TargetSpec::spell()),
@@ -2193,10 +2006,6 @@ fn overlord_of_the_balemurk_copy_of_an_impending_spell_enters_with_time_counters
         targets: CopyTargets::MayChooseNew,
     }]
     .into();
-    s.set_player_mana_pool(0, "3BB");
-    cast_card(&mut s, overlord);
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
-    let original = top_spell(&s).object;
     s.set_player_mana_pool(0, "UU");
     cast_card(&mut s, copy_spell);
     assert!(s.choose_target(Target::StackSpell(original)));
@@ -2205,7 +2014,7 @@ fn overlord_of_the_balemurk_copy_of_an_impending_spell_enters_with_time_counters
     assert_ne!(copy, original);
     resolve_top(&mut s);
     settle(&mut s);
-    let overlords = s.battlefield_permanents_named(0, "Overlord of the Balemurk");
+    let overlords = s.battlefield_permanents_named(0, OVERLORD);
     assert_eq!(overlords.len(), 2);
     for permanent in overlords {
         assert_eq!(counters_of(&s, permanent, CounterKind::Time), 5);
@@ -2213,31 +2022,10 @@ fn overlord_of_the_balemurk_copy_of_an_impending_spell_enters_with_time_counters
     }
 }
 
-fn settle_to_copy_choice(
-    s: &mut crate::support::game::Scenario,
-    target: managym::state::game_object::PermanentId,
-) {
-    use managym::agent::action::ActionSpaceKind;
-    for _ in 0..20 {
-        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
-            assert!(s.choose_target(managym::state::game_object::Target::Permanent(target)));
-            return;
-        }
-        s.step_action(0);
-    }
-    panic!("no copy choice offered");
-}
-
 /// Ruling: an opponent who gained life and lost life in the same turn has
 /// lost life, whatever their net change.
 #[test]
 fn kaito_zero_draws_when_the_opponent_gained_and_lost_life_in_the_same_turn() {
-    use crate::support::{
-        game::five_color_setup,
-        inspect::hand,
-        play::{activate, cast, settle, spend_colorless},
-    };
-    use managym::state::game_object::{PlayerId, Target};
     let mut s = five_color_setup(&[KAITO, "Inspired Ultimatum"]);
     let k = kaito_with_loyalty(&mut s);
     cast(&mut s, "Inspired Ultimatum");
@@ -2257,16 +2045,11 @@ fn kaito_zero_draws_when_the_opponent_gained_and_lost_life_in_the_same_turn() {
 /// turn he is a planeswalker with no loyalty and goes to the graveyard.
 #[test]
 fn kaito_with_no_loyalty_dies_on_either_turn() {
-    use crate::support::{
-        game::{five_color_setup, set_counters},
-        inspect::zone_of,
-    };
-    use managym::state::{permanent::CounterKind, zone::ZoneType};
     for turn in [0, 1] {
         let mut s = five_color_setup(&[KAITO]);
         let k = kaito_with_loyalty(&mut s);
-        let object = crate::support::inspect::card_of(&s, k);
-        s.advance_to_active_step(turn, managym::flow::turn::StepKind::Upkeep);
+        let object = card_of(&s, k);
+        s.advance_to_active_step(turn, StepKind::Upkeep);
         set_counters(&mut s, k, CounterKind::Loyalty, 0);
         s.pass_priority();
         let zone = zone_of(&s, object);
@@ -2279,54 +2062,19 @@ fn kaito_with_no_loyalty_dies_on_either_turn() {
 /// itself) stays in the graveyard while the milled Gray Ogre may return.
 #[test]
 fn overlord_of_the_balemurk_attack_trigger_never_returns_an_avatar() {
-    use crate::support::{
-        game::{clear_summoning_sickness, combat_priority_setup, pin_top},
-        inspect::{now, zone_of},
-        play::{attack_with, select_card},
-    };
-    use managym::{
-        agent::action::{Action, ActionSpaceKind},
-        flow::turn::StepKind,
-        state::zone::ZoneType,
-    };
-    let mut s = combat_priority_setup(&[
-        "Overlord of the Balemurk",
-        "Gray Ogre",
-        "Gray Ogre",
-        "Gray Ogre",
-        "Gray Ogre",
-    ]);
-    let overlord = s.force_permanent_on_battlefield(0, "Overlord of the Balemurk");
+    let mut s = combat_priority_setup(&[OVERLORD, "Gray Ogre"]);
+    let overlord = s.force_permanent_on_battlefield(0, OVERLORD);
     clear_summoning_sickness(&mut s, overlord);
-    let milled = pin_top(
-        &mut s,
-        &[
-            "Overlord of the Balemurk",
-            "Gray Ogre",
-            "Gray Ogre",
-            "Gray Ogre",
-        ],
-    );
+    let milled = pin_top(&mut s, &[OVERLORD, "Gray Ogre", "Gray Ogre", "Gray Ogre"]);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, overlord);
-    for _ in 0..40 {
-        if s.action_space().kind == ActionSpaceKind::LookAndSelect {
-            break;
-        }
-        s.step_action(0);
-    }
-    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
-    let avatar = now(&s, milled[0]);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
     assert!(
-        !s.action_space()
-            .actions
-            .iter()
-            .any(|a| matches!(a, Action::SelectCard { object, .. } if *object == avatar)),
+        !offered_cards(&s).contains(&now(&s, milled[0])),
         "an Avatar creature card is not offered"
     );
-    let ogre = now(&s, milled[1]);
-    select_card(&mut s, ogre);
-    settle_declining(&mut s);
+    select_card(&mut s, milled[1]);
+    settle(&mut s);
     assert_eq!(zone_of(&s, milled[0]), Some(ZoneType::Graveyard));
     let returned = milled[1..]
         .iter()

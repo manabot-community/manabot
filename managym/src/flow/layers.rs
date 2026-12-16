@@ -32,7 +32,7 @@ use crate::{
             PermanentLki, PlayerId, PublicId, Timestamp,
         },
         mana::{Color, Colors, Mana, ManaCost, SpendingContext, SpendingObject},
-        permanent::{CounterKind, Counters, Permanent, ValueChoice},
+        permanent::{CounterKind, Counters, Designation, Permanent, ValueChoice},
         predicate::{CardPredicate, GraveyardArrival, PredicateSource, SourceRelation},
         subtype::{is_creature_type, subtype_category, subtype_corresponds_to, CreatureTypes},
         zone::ZoneType,
@@ -4098,10 +4098,16 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 Condition::SourceOnBattlefield => return true,
                 Condition::SourceUnprepared => return !entry.prepared,
                 Condition::SourceHarnessed => {
-                    return self.input.game().is_harnessed(source.object);
+                    return self
+                        .input
+                        .game()
+                        .has_designation(source.object, Designation::Harnessed);
                 }
                 Condition::SourceSolved => {
-                    return self.input.game().is_solved(source.object);
+                    return self
+                        .input
+                        .game()
+                        .has_designation(source.object, Designation::Solved);
                 }
                 Condition::CastFrom { zone, owner } => {
                     return spell

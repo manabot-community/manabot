@@ -50,8 +50,7 @@ fn simulacrum_synthesizer_reads_x_as_zero_for_an_artifact_cast_with_x() {
 }
 
 /// Harvester of Misery's enter trigger gives every other creature -2/-2 until
-/// end of turn, and only those already on the battlefield (CR 611.2c); its
-/// hand ability discards it to give one target -2/-2.
+/// end of turn, and only those already on the battlefield (CR 611.2c).
 #[test]
 fn harvester_of_misery_shrinks_only_creatures_already_present() {
     use crate::support::{
@@ -97,9 +96,5 @@ fn harvester_of_misery_discards_itself_from_hand_for_minus_two() {
     settle(&mut s);
     let row = observed(&s, giant);
     assert_eq!((row.power, row.toughness), (1, 1));
-    assert_eq!(
-        crate::support::inspect::zone_of(&s, card),
-        Some(ZoneType::Graveyard)
-    );
-    let _ = zone_of;
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
 }

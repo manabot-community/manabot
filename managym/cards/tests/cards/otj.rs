@@ -4,8 +4,8 @@ use crate::support::{
     game::{five_color_setup, five_color_unfunded_setup, force_new_card_in_hand, Scenario},
     inspect::{counters, now, offered_targets, top_spell, zone_of},
     play::{
-        activate, cast, cast_card, cast_profile, cast_profiles, castable, choose, settle,
-        spend_colorless,
+        activate, cast, cast_card, cast_profile, cast_profiles, castable, choose, select_card,
+        settle, spend_colorless,
     },
 };
 use managym::{
@@ -1468,21 +1468,12 @@ fn shoot_the_sheriff_spares_outlaws_and_destroys_everyone_else() {
     }
 }
 
-/// Finish a look-and-select: pick each card in turn, then decline any
-/// remaining picks.
-fn select_cards(s: &mut Scenario, cards: &[ObjectId]) {
-    for &card in cards {
-        crate::support::play::select_card(s, card);
-    }
-    if s.action_space().kind == ActionSpaceKind::LookAndSelect {
-        choose(s, |a| matches!(a, Action::Decline { .. }));
-    }
-}
-
-fn lively_dirge_setup(extra: &[&str]) -> Scenario {
-    let mut names = vec!["Lively Dirge"];
-    names.extend_from_slice(extra);
-    five_color_unfunded_setup(&names)
+fn cast_lively_dirge(s: &mut Scenario, mana: &str, modes: &[usize]) {
+    s.set_player_mana_pool(0, mana);
+    cast(s, "Lively Dirge");
+    choose_modes(s, modes);
+    spend_colorless(s);
+    crate::support::play::resolve_top(s);
 }
 
 /// Lively Dirge, first mode only: search for any card, put it into the
@@ -1490,68 +1481,38 @@ fn lively_dirge_setup(extra: &[&str]) -> Scenario {
 #[test]
 fn lively_dirge_search_mode_puts_the_card_into_the_graveyard() {
     use crate::support::inspect::library_card;
-    let mut s = lively_dirge_setup(&["Gray Ogre"]);
-    s.set_player_mana_pool(0, "B2");
-    cast(&mut s, "Lively Dirge");
-    choose_modes(&mut s, &[0]);
-    spend_colorless(&mut s);
-    s.pass_priority();
-    s.pass_priority();
+    let mut s = five_color_unfunded_setup(&["Lively Dirge", "Gray Ogre"]);
+    cast_lively_dirge(&mut s, "B2", &[0]);
     let ogre = library_card(&s, 0, "Gray Ogre");
-    select_cards(&mut s, &[ogre]);
+    select_card(&mut s, ogre);
     settle(&mut s);
-    assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
 }
 
-/// Second mode only: return up to two creature cards with total mana value 4
-/// or less; two three-drops are over the budget so only one can be chosen.
+/// The second mode can return a three-drop with a one-drop, but not two three-drops.
 #[test]
 fn lively_dirge_return_mode_respects_the_total_mana_value_budget() {
-    use crate::support::game::plant_in_graveyard;
-    let mut s = lively_dirge_setup(&["Gray Ogre", "Savannah Lions", "Llanowar Elves"]);
-    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
-    let lions = plant_in_graveyard(&mut s, 0, "Savannah Lions");
-    let elves = plant_in_graveyard(&mut s, 0, "Llanowar Elves");
-    s.set_player_mana_pool(0, "B3");
-    cast(&mut s, "Lively Dirge");
-    choose_modes(&mut s, &[1]);
-    spend_colorless(&mut s);
-    s.pass_priority();
-    s.pass_priority();
-    // MV 3 + MV 1 = 4 fits; after the Ogre, the Lions (MV 1) fits and nothing
-    // else would (the Elves would exceed nothing: 3+1+1 > two cards anyway).
-    select_cards(&mut s, &[ogre, lions]);
-    settle(&mut s);
-    assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Battlefield));
-    assert_eq!(zone_of(&s, now(&s, lions)), Some(ZoneType::Battlefield));
-    assert_eq!(zone_of(&s, now(&s, elves)), Some(ZoneType::Graveyard));
-}
-
-/// Once a three-drop is chosen the other three-drop would exceed the total
-/// mana value of 4, so it is no longer offered while a one-drop still is.
-#[test]
-fn lively_dirge_rejects_a_second_three_drop_after_the_first() {
-    use crate::support::game::plant_in_graveyard;
-    let mut s = lively_dirge_setup(&["Gray Ogre", "Gray Ogre", "Llanowar Elves"]);
+    use crate::support::{game::plant_in_graveyard, inspect::offered_cards_with_aliases};
+    let mut s = five_color_unfunded_setup(&[
+        "Lively Dirge",
+        "Gray Ogre",
+        "Savannah Lions",
+        "Llanowar Elves",
+    ]);
     let first = plant_in_graveyard(&mut s, 0, "Gray Ogre");
     let second = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let lions = plant_in_graveyard(&mut s, 0, "Savannah Lions");
     let elves = plant_in_graveyard(&mut s, 0, "Llanowar Elves");
-    s.set_player_mana_pool(0, "B3");
-    cast(&mut s, "Lively Dirge");
-    choose_modes(&mut s, &[1]);
-    spend_colorless(&mut s);
-    s.pass_priority();
-    s.pass_priority();
-    crate::support::play::select_card(&mut s, first);
-    let offered = |s: &Scenario, object: ObjectId| {
-        let object = now(s, object);
-        s.action_space()
-            .actions
-            .iter()
-            .any(|a| matches!(a, Action::SelectCard { object: o, .. } if *o == object))
-    };
-    assert!(!offered(&s, second), "3 + 3 exceeds 4");
-    assert!(offered(&s, elves), "3 + 1 fits");
+    cast_lively_dirge(&mut s, "B3", &[1]);
+    select_card(&mut s, first);
+    let offered = offered_cards_with_aliases(&s);
+    assert!(!offered.contains(&now(&s, second)), "3 + 3 exceeds 4");
+    assert!(offered.contains(&now(&s, lions)), "3 + 1 fits");
+    select_card(&mut s, lions);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, first), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, lions), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, elves), Some(ZoneType::Graveyard));
 }
 
 /// Both modes resolve in printed order, so the creature the search put into
@@ -1559,17 +1520,11 @@ fn lively_dirge_rejects_a_second_three_drop_after_the_first() {
 #[test]
 fn lively_dirge_both_modes_tutor_then_reanimate_in_one_resolution() {
     use crate::support::inspect::library_card;
-    let mut s = lively_dirge_setup(&["Gray Ogre"]);
-    s.set_player_mana_pool(0, "B4");
-    cast(&mut s, "Lively Dirge");
-    choose_modes(&mut s, &[0, 1]);
-    spend_colorless(&mut s);
-    s.pass_priority();
-    s.pass_priority();
+    let mut s = five_color_unfunded_setup(&["Lively Dirge", "Gray Ogre"]);
+    cast_lively_dirge(&mut s, "B4", &[0, 1]);
     let ogre = library_card(&s, 0, "Gray Ogre");
-    crate::support::play::select_card(&mut s, ogre);
-    let ogre = now(&s, ogre);
-    select_cards(&mut s, &[ogre]);
+    select_card(&mut s, ogre);
+    select_card(&mut s, ogre);
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
 }
@@ -1589,20 +1544,13 @@ fn outlaw_is_no_creature_type() {
 #[test]
 fn lively_dirge_counts_x_as_zero_for_cards_in_the_graveyard() {
     use crate::support::game::plant_in_graveyard;
-    let mut s = lively_dirge_setup(&["Mockingbird", "Gray Ogre"]);
+    let mut s = five_color_unfunded_setup(&["Lively Dirge", "Mockingbird", "Gray Ogre"]);
     let mockingbird = plant_in_graveyard(&mut s, 0, "Mockingbird");
     let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
-    s.set_player_mana_pool(0, "B3");
-    cast(&mut s, "Lively Dirge");
-    choose_modes(&mut s, &[1]);
-    spend_colorless(&mut s);
-    s.pass_priority();
-    s.pass_priority();
-    select_cards(&mut s, &[mockingbird, ogre]);
+    cast_lively_dirge(&mut s, "B3", &[1]);
+    select_card(&mut s, mockingbird);
+    select_card(&mut s, ogre);
     settle(&mut s);
-    assert_eq!(
-        zone_of(&s, now(&s, mockingbird)),
-        Some(ZoneType::Battlefield)
-    );
-    assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, mockingbird), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Battlefield));
 }

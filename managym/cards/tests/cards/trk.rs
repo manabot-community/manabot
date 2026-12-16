@@ -9102,16 +9102,11 @@ fn kobayashi_history_stays_with_the_enchantment_under_a_new_controller() {
 /// (CR 701.44a): take it when `bin`, decline to leave it on top.
 fn answer_explore(s: &mut Scenario, bin: bool) {
     pass_until(s, ActionSpaceKind::LookAndSelect);
-    let i = if bin {
-        0
-    } else {
-        s.action_space()
-            .actions
-            .iter()
-            .position(|a| matches!(a, Action::Decline { .. }))
-            .expect("declining leaves the card on top")
-    };
-    s.step_action(i);
+    choose(s, |action| match action {
+        Action::SelectCard { .. } => bin,
+        Action::Decline { .. } => !bin,
+        _ => false,
+    });
 }
 
 const JANEWAY: &str = "Captain Kathryn Janeway";
