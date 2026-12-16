@@ -255,6 +255,95 @@ fn gandalf_doubles_a_trigger_for_an_opponents_legendary_creature_leaving() {
     assert_eq!(s.life(0), 22);
 }
 
+/// Gandalf the White: the doubled trigger is two separate instances, each
+/// choosing its own target as it is put on the stack (CR 603.3d).
+#[test]
+fn gandalf_doubled_triggers_choose_their_targets_separately() {
+    use crate::support::{
+        game::{move_card, plant_in_graveyard},
+        inspect::{card_of, now},
+        play::pass_until,
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_setup(&[
+        "Gandalf the White",
+        "Scrap Trawler",
+        "Gilded Lotus",
+        "Sol Ring",
+        "Mox Opal",
+    ]);
+    s.force_permanent_on_battlefield(0, "Gandalf the White");
+    s.force_permanent_on_battlefield(0, "Scrap Trawler");
+    let lotus = s.force_permanent_on_battlefield(0, "Gilded Lotus");
+    let ring = plant_in_graveyard(&mut s, 0, "Sol Ring");
+    let opal = plant_in_graveyard(&mut s, 0, "Mox Opal");
+    let lotus = card_of(&s, lotus);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    move_card(&mut s, lotus, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, ring))));
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, opal))));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ring), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, opal), Some(ZoneType::Hand));
+}
+
+/// Gandalf the White: a replacement effect such as "enters with a +1/+1
+/// counter" is not a triggered ability, so no extra counter is added (CR 614.1c).
+#[test]
+fn gandalf_does_not_double_enters_with_counters() {
+    use crate::support::{inspect::counters_of, play::enter_and_settle};
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Gandalf the White", "Zack Fair"]);
+    s.force_permanent_on_battlefield(0, "Gandalf the White");
+    enter_and_settle(&mut s, "Zack Fair");
+    let zack = s.battlefield_permanents_named(0, "Zack Fair")[0];
+    assert_eq!(counters_of(&s, zack, CounterKind::PlusOnePlusOne), 1);
+}
+
+/// Gandalf the White: "as this permanent enters" choices are not triggered
+/// abilities, so an artifact entering asks for its color once (CR 614.12).
+#[test]
+fn gandalf_does_not_double_an_as_enters_choice() {
+    use crate::support::play::{choose_entry_value, resolve_top};
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_setup(&["Gandalf the White", "Heraldic Banner", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Gandalf the White");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Heraldic Banner");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Red");
+    settle(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(s.game().characteristics(ogre).power, 3);
+}
+
+/// Gandalf the White: its flash permission covers casting only; an
+/// "only as a sorcery" activation (equip) stays sorcery-speed (CR 702.6a).
+#[test]
+fn gandalf_flash_does_not_open_sorcery_speed_activations() {
+    use crate::support::{
+        game::force_new_card_in_hand, inspect::can_activate, play::castable_with_pool,
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Gandalf the White", "Colossus Hammer", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Gandalf the White");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let hammer = s.force_permanent_on_battlefield(0, "Colossus Hammer");
+    s.set_player_mana_pool(0, "8");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_activate(&s, hammer));
+    s.advance_to_active_step(0, StepKind::End);
+    s.set_player_mana_pool(0, "8");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, hammer));
+    let spare = force_new_card_in_hand(&mut s, 0, "Colossus Hammer");
+    assert!(castable_with_pool(&mut s, "8", spare));
+}
+
 /// X counts instants and sorceries in the graveyard (not the resolving
 /// Sanction); excess beyond lethal goes to the creature's controller.
 #[test]
@@ -315,7 +404,11 @@ fn gandalfs_sanction_fizzles_without_damaging_the_controller() {
     resolve_top(&mut s);
     settle(&mut s);
     assert!(s.game().state.permanents[ogre].is_none());
-    assert_eq!(s.life(1), life, "the fizzled Sanction deals no excess damage");
+    assert_eq!(
+        s.life(1),
+        life,
+        "the fizzled Sanction deals no excess damage"
+    );
 }
 
 /// Bill the Pony's ability changes only the combat damage a creature assigns;
