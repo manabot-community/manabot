@@ -449,6 +449,61 @@
     "text_box": "Trample (This creature can deal excess combat damage to the player it's attacking.)"
   },
   {
+    "key": "tle.iroh_dragon_of_the_west",
+    "scryfall_id": "aa261709-8966-4dee-b16b-f9e2a32ad84b",
+    "name": "Iroh, Dragon of the West",
+    "mana_cost": "{2}{R}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Noble", "Ally"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["haste"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "PutCounters",
+              "on": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "source_relation": "PowerLessThanSource",
+                "attacking": true,
+                "card_type": "Creature"
+              },
+              "kind": "plus_one_plus_one",
+              "amount": 1
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "counters": "Present",
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"Firebending": 2},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Haste\nMentor (Whenever this creature attacks, put a +1/+1 counter on target attacking creature with lesser power.)\nAt the beginning of combat on your turn, each creature you control with a counter on it gains firebending 2 until end of turn. (Whenever it attacks, add {R}{R}. This mana lasts until end of combat.)"
+  },
+  {
     "key": "tle.iroh_firebending_instructor",
     "scryfall_id": "1ee4bc92-1101-4652-be27-65450abebf00",
     "name": "Iroh, Firebending Instructor",

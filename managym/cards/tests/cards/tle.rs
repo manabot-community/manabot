@@ -1153,3 +1153,43 @@ fn fang_pumps_another_legendary_on_attack_and_returns_once_as_a_spirit() {
     settle(&mut s);
     assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Graveyard));
 }
+
+/// Mentor (CR 702.134a) puts a counter only on an attacking creature with
+/// lesser power than Iroh; an attacker of equal power is not offered.
+#[test]
+fn tle_baseline_iroh_dragon_of_the_west_mentors_a_lesser_attacker() {
+    let mut s = five_color_setup(&["Iroh, Dragon of the West", "Gray Ogre"]);
+    let iroh = s.force_permanent_on_battlefield(0, "Iroh, Dragon of the West");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, iroh);
+    clear_summoning_sickness(&mut s, ogre);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    crate::support::play::attack_with_group(&mut s, &[iroh, ogre]);
+    resolve_everything(&mut s);
+    assert_eq!(counters(&s, ogre), 1);
+    assert_eq!(counters(&s, iroh), 0, "Iroh's power is not less than its own");
+}
+
+/// At the beginning of combat on your turn, creatures with counters gain
+/// firebending 2: attacking with one adds {R}{R} until end of combat.
+#[test]
+fn tle_baseline_iroh_dragon_of_the_west_grants_firebending_to_creatures_with_counters() {
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Iroh, Dragon of the West", "Gray Ogre"]);
+    let iroh = s.force_permanent_on_battlefield(0, "Iroh, Dragon of the West");
+    let marked = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    for id in [iroh, marked] {
+        clear_summoning_sickness(&mut s, id);
+    }
+    crate::support::game::set_counters(&mut s, marked, CounterKind::PlusOnePlusOne, 1);
+    s.set_player_mana_pool(0, "");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    crate::support::play::attack_with_group(&mut s, &[marked]);
+    resolve_everything(&mut s);
+    assert_eq!(
+        s.game().state.players[0].mana_pool,
+        Mana::parse("RR").with_expiry(managym::state::mana::ManaExpiry::EndOfCombat)
+    );
+}
