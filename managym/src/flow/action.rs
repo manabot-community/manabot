@@ -1509,6 +1509,7 @@ impl Game {
         // Collect card activations during the same visit as casts. Their
         // public action indices follow every cast and battlefield activation.
         let mut card_activations = Vec::new();
+        let mut foretells = Vec::new();
         let mut plots = Vec::new();
         let sorcery_timing = self.can_cast_sorceries(player);
         let window = PriorityWindow {
@@ -1540,11 +1541,22 @@ impl Game {
                 if holder != player && !zone_permission {
                     continue;
                 }
+                if zone == ZoneType::Graveyard
+                    && !zone_permission
+                    && scavenge_grants == 0
+                    && self.state.cast_permissions.grants.is_empty()
+                    && !self.state.effects.has_card_ability()
+                    && !self.state.has_printed_priority(zone, holder)
+                {
+                    continue;
+                }
                 let own_hand = zone == ZoneType::Hand && holder == player;
-                let plot_window =
-                    own_hand && sorcery_timing && self.state.priority.holder == player;
-                for card in self.state.zone_cards(zone, holder) {
-                    let object = self.state.object_of(card);
+                for (object, card) in self
+                    .state
+                    .zones
+                    .zone_objects(zone, holder)
+                    .card_objects(&self.state.objects)
+                {
                     let definition = &self.state[object];
                     if zone == ZoneType::Hand
                         || zone_permission
@@ -1555,16 +1567,25 @@ impl Game {
                     {
                         self.priority_actions_for_object(&window, object, own_hand, &mut offer);
                     }
-                    if plot_window
-                        && definition
-                            .plot()
-                            .is_some_and(|cost| self.can_pay_mana_cost(player, cost))
-                    {
-                        plots.push(Action::Plot { player, object });
+                    if own_hand && !definition.statics.is_empty() {
+                        if self.can_foretell_from_hand(player, object) {
+                            foretells.push(Action::Foretell { player, object });
+                        }
+                        if sorcery_timing
+                            && self.state.priority.holder == player
+                            && definition
+                                .plot()
+                                .is_some_and(|cost| self.can_pay_mana_cost(player, cost))
+                        {
+                            plots.push(Action::Plot { player, object });
+                        }
                     }
                     if holder == player
                         && ((scavenge_grants > 0 && definition.types.is_creature())
-                            || !definition.activated_abilities.is_empty()
+                            || definition
+                                .activated_abilities
+                                .iter()
+                                .any(|ability| ability.zone.zone() == zone)
                             || self
                                 .state
                                 .effects
@@ -1574,7 +1595,7 @@ impl Game {
                     {
                         self.append_priority_card_abilities(
                             player,
-                            card,
+                            (object, card),
                             zone,
                             lock,
                             scavenge_grants,
@@ -1584,15 +1605,17 @@ impl Game {
                 }
             }
         }
-        for card in self.state.zone_cards(ZoneType::Exile, player) {
-            let object = self.state.object_of(card);
-            if self
-                .card_abilities(object, 0)
-                .any(|ability| ability.zone == ActivationZone::Exile)
+        let printed_exile = self.state.has_printed_priority(ZoneType::Exile, player);
+        if printed_exile || self.state.effects.has_card_ability() {
+            for pair in self
+                .state
+                .zones
+                .zone_objects(ZoneType::Exile, player)
+                .card_objects(&self.state.objects)
             {
                 self.append_priority_card_abilities(
                     player,
-                    card,
+                    pair,
                     ZoneType::Exile,
                     lock,
                     0,
@@ -1617,8 +1640,13 @@ impl Game {
                 self.priority_actions_for_object(&window, object, false, &mut offer);
             }
         }
-        for object in self.exile_and_library_plays(player, rules) {
-            self.priority_actions_for_object(&window, object, false, &mut offer);
+        if !self.state.cast_permissions.grants.is_empty()
+            || !rules.play_permissions.is_empty()
+            || printed_exile
+        {
+            for object in self.exile_and_library_plays(player, rules) {
+                self.priority_actions_for_object(&window, object, false, &mut offer);
+            }
         }
         let mut floats = Vec::new();
         self.append_priority_activations(player, mode, lock, &board, &mut actions, &mut floats);
@@ -1637,17 +1665,7 @@ impl Game {
         if let Some(object) = self.take_companion_offer(player) {
             actions.push(Action::TakeCompanion { player, object });
         }
-        if self.is_active_player(player) {
-            actions.extend(
-                self.state
-                    .zone_cards(ZoneType::Hand, player)
-                    .filter(|card| self.can_foretell(player, *card))
-                    .map(|card| Action::Foretell {
-                        player,
-                        object: self.state.object_of(card),
-                    }),
-            );
-        }
+        actions.extend(foretells);
         actions.extend(plots);
         debug_assert!(
             self.pool_morph_or_suspend
@@ -1791,7 +1809,14 @@ impl Game {
                     .as_ref()
                     .is_some_and(|p| p.controller != player)
         });
-        for permanent_id in self.iter_battlefield_permanents(player).chain(shared) {
+        let controlled_sources = board.priority_sources[player.0].iter().copied();
+        debug_assert!(controlled_sources.clone().eq(self
+            .iter_battlefield_permanents(player)
+            .filter(
+                |&id| self.state[self.live_permanent(id).object].is_face_down()
+                    || !board.view(id).activated_abilities.is_empty()
+            )));
+        for permanent_id in controlled_sources.chain(shared) {
             let Some(permanent) = self.state.permanents[permanent_id].as_ref() else {
                 continue;
             };
@@ -1917,7 +1942,7 @@ impl Game {
     fn append_priority_card_abilities(
         &self,
         player: PlayerId,
-        card: CardId,
+        (object, card): (ObjectId, CardId),
         zone: ZoneType,
         lock: ActivationLock,
         scavenge_grants: usize,
@@ -1926,7 +1951,7 @@ impl Game {
         if lock == ActivationLock::All {
             return;
         }
-        let object = self.state.object_of(card);
+        debug_assert_eq!(object, self.state.object_of(card));
         let source = ActivationSource::Card(card);
         for (ability_index, ability) in self.card_abilities(object, scavenge_grants).enumerate() {
             if ability.zone.zone() != zone
@@ -2014,21 +2039,28 @@ impl Game {
                 );
             }
         };
+        let hand_front = own_hand
+            && !window.can_sneak
+            && rules.hand_route_only(player, card)
+            && (window.sorcery_timing
+                || (card.flash_surcharge().is_none()
+                    && !card
+                        .statics
+                        .contains(&StaticAbility::FlashWithCleanupSacrifice)));
+        if hand_front && card.split_halves().is_none() {
+            if !self.aftermath_prohibits(object, card) {
+                consider(&window.hand_cast, None);
+            }
+            // Morph and transformed casting permissions are both static abilities.
+            if card.inset.is_none() && !card.modal_back && card.statics.is_empty() {
+                debug_assert!(card
+                    .cast_profiles(self.pool_morph_or_suspend)
+                    .eq([SpellProfile::Front]));
+                return;
+            }
+        }
         for profile in card.cast_profiles(self.pool_morph_or_suspend) {
-            // Other faces can have their own permissions even on a plain hand cast.
-            if own_hand
-                && profile == SpellProfile::Front
-                && !window.can_sneak
-                && rules.hand_route_only(player, card)
-                && (window.sorcery_timing
-                    || (card.flash_surcharge().is_none()
-                        && !card
-                            .statics
-                            .contains(&StaticAbility::FlashWithCleanupSacrifice)))
-            {
-                if !self.aftermath_prohibits(object, card) {
-                    consider(&window.hand_cast, None);
-                }
+            if hand_front && profile == SpellProfile::Front {
                 continue;
             }
             // Name overlapping routes before testing affordability.
@@ -3098,6 +3130,84 @@ mod identity_tests {
     }
 
     #[test]
+    fn priority_offers_foretell_before_plot_and_outside_sorcery_timing() {
+        use crate::state::mana::Mana;
+
+        let deck = BTreeMap::from([("Sol Ring".into(), 40)]);
+        let (mut game, player, object) = priority_hand(deck, "Sol Ring", PhaseKind::PrecombatMain);
+        *game.state.mana_pool_mut(player) = Mana::parse("2").into();
+        game.state[object].statics.extend([
+            StaticAbility::Plot(ManaCost::parse("1")),
+            StaticAbility::Foretell(ManaCost::parse("1")),
+        ]);
+        let special = |game: &Game| {
+            game.priority_actions(player, false)
+                .into_iter()
+                .filter(|a| matches!(a, Action::Plot { .. } | Action::Foretell { .. }))
+                .collect::<Vec<_>>()
+        };
+        let foretell = Action::Foretell { player, object };
+        assert_eq!(
+            special(&game),
+            [foretell.clone(), Action::Plot { player, object }]
+        );
+        game.state.turn.current_phase = PhaseKind::Ending as usize;
+        assert_eq!(special(&game), [foretell]);
+    }
+
+    #[test]
+    fn priority_tracks_next_creature_flash_on_a_plain_hand_cast() {
+        use crate::state::{
+            effect::{Affected, EffectDuration, Modification},
+            mana::Mana,
+        };
+        let deck = BTreeMap::from([("Llanowar Elves".into(), 40)]);
+        let (mut game, player, object) = priority_hand(deck, "Llanowar Elves", PhaseKind::Ending);
+        *game.state.mana_pool_mut(player) = Mana::parse("G").into();
+        let offered = |game: &Game| {
+            game.compute_player_actions(player).into_iter().any(
+                |action| matches!(action, Action::CastSpell { object: id, .. } if id == object),
+            )
+        };
+        assert!(!offered(&game));
+        game.apply_continuous(
+            None,
+            player,
+            [Affected::Player(player)],
+            Modification::NextCreatureCastFlash,
+            EffectDuration::EndOfTurn,
+        );
+        assert!(offered(&game));
+        game.end_next_creature_cast_flash(player, false);
+        assert!(!offered(&game));
+    }
+
+    #[test]
+    fn priority_offers_split_halves_in_order_without_a_front_cast() {
+        use crate::state::{card::InsetSpell, mana::Mana};
+        let deck = BTreeMap::from([("Opt".into(), 40)]);
+        let (mut game, player, object) = priority_hand(deck, "Opt", PhaseKind::Ending);
+        let half = game.state[object].retained_base().1.clone();
+        game.state[object].inset = Some(InsetSpell::Split {
+            left: half.clone().into(),
+            right: half.into(),
+        });
+        *game.state.mana_pool_mut(player) = Mana::parse("U").into();
+        let profiles = game
+            .compute_player_actions(player)
+            .into_iter()
+            .filter_map(|action| match action {
+                Action::CastSpell { profile, .. } => Some(profile),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            profiles,
+            [SpellProfile::SplitLeft, SpellProfile::SplitRight]
+        );
+    }
+
+    #[test]
     fn priority_keeps_hand_timing_costs_and_cleanup_choices() {
         use crate::state::{card::Keyword, mana::Mana};
         let deck = BTreeMap::from([("Sol Ring".into(), 40)]);
@@ -3185,6 +3295,56 @@ mod identity_tests {
         );
         *game.state.mana_pool_mut(player) = Mana::default().into();
         assert_eq!(actions(&game), [free, land, pass]);
+    }
+
+    #[test]
+    fn priority_follows_card_activations_into_previously_inert_zones() {
+        use crate::state::card::ActivatedAbilityDefinition;
+
+        let deck = BTreeMap::from([("Mountain".into(), 40)]);
+        let (mut game, player, mut object) =
+            priority_hand(deck, "Mountain", PhaseKind::PrecombatMain);
+        game.state[object].activated_abilities = [ActivationZone::Graveyard, ActivationZone::Exile]
+            .map(|zone| ActivatedAbilityDefinition {
+                zone,
+                ..Default::default()
+            })
+            .into();
+
+        let actions = |game: &Game| game.compute_player_actions(player);
+        assert!(matches!(
+            actions(&game).as_slice(),
+            [Action::PlayLand { .. }, Action::PassPriority { .. }]
+        ));
+        for (ability_index, zone) in [ZoneType::Graveyard, ZoneType::Exile]
+            .into_iter()
+            .enumerate()
+        {
+            object = game.move_object(object, zone);
+            assert_eq!(
+                actions(&game),
+                [
+                    Action::ActivateCardAbility {
+                        player,
+                        object,
+                        ability_index,
+                    },
+                    Action::PassPriority { player },
+                ]
+            );
+        }
+        game.state[object].activated_abilities.clear();
+        assert_eq!(actions(&game), [Action::PassPriority { player }]);
+        game.state[object]
+            .activated_abilities
+            .push(ActivatedAbilityDefinition {
+                zone: ActivationZone::Exile,
+                ..Default::default()
+            });
+        assert!(matches!(
+            actions(&game)[0],
+            Action::ActivateCardAbility { .. }
+        ));
     }
 
     #[test]

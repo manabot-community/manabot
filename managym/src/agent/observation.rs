@@ -2171,19 +2171,23 @@ impl Observation {
         for (perm_id, characteristics) in game.characteristics_many(ids) {
             let permanent = game.state.permanents[perm_id].as_ref().unwrap();
             let side = usize::from(permanent.controller != agent_player);
-            rows[side].push(Self::permanent_data(
-                game,
-                permanent,
-                &characteristics,
-                viewer,
-                if combat.is_empty() {
-                    CombatRow::default()
-                } else {
-                    combat.get(&perm_id).copied().unwrap_or_default()
-                },
-                cant_be_blocked(perm_id),
-                &mut limits[permanent.controller.0],
-            ));
+            // Check capacity before constructing the large row on this hot path.
+            let output = &mut rows[side];
+            output.resize_with(output.len() + 1, || {
+                Self::permanent_data(
+                    game,
+                    permanent,
+                    &characteristics,
+                    viewer,
+                    if combat.is_empty() {
+                        CombatRow::default()
+                    } else {
+                        combat.get(&perm_id).copied().unwrap_or_default()
+                    },
+                    cant_be_blocked(perm_id),
+                    &mut limits[permanent.controller.0],
+                )
+            });
         }
         rows
     }
@@ -4079,6 +4083,56 @@ mod characteristics_tests {
             111,
             false,
         )
+    }
+
+    #[test]
+    fn permanent_rows_match_individual_views_in_battlefield_order() {
+        use crate::state::effect::EffectDuration;
+
+        let (a, b) = (PlayerId(0), PlayerId(1));
+        let mut game = game();
+        let check = |game: &Game| {
+            for (first, second, viewer) in [(a, b, Some(a)), (b, a, Some(b)), (a, b, None)] {
+                let mut expected = [Vec::new(), Vec::new()];
+                let mut limits = [None; 2];
+                for player in [first, second] {
+                    for id in game.iter_battlefield_including_phased_out(player) {
+                        let permanent = game.state.permanents[id].as_ref().unwrap();
+                        let side = usize::from(permanent.controller != first);
+                        expected[side].push(Observation::permanent_data(
+                            game,
+                            permanent,
+                            &game.characteristics(id),
+                            viewer,
+                            CombatRow::default(),
+                            false,
+                            &mut limits[permanent.controller.0],
+                        ));
+                    }
+                }
+                assert_eq!(
+                    Observation::project_permanents(game, first, viewer),
+                    expected
+                );
+            }
+        };
+        check(&game);
+        let spirit = game.create_token("token.spirit", a).unwrap();
+        let forest = game.scenario_force_battlefield(b, "Forest", true).unwrap();
+        check(&game);
+        let hidden = game.state.zones.zone_objects(ZoneType::Library, a)[0];
+        game.manifest(hidden, a);
+        game.apply_continuous(
+            None,
+            a,
+            [game.affected_permanent(forest).unwrap()],
+            Modification::Control,
+            EffectDuration::Indefinite,
+        );
+        game.refresh_control();
+        check(&game);
+        game.phase_out([spirit]);
+        check(&game);
     }
 
     #[test]

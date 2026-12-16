@@ -1136,6 +1136,8 @@ pub struct TrackedState {
     /// Neither graveyard holds a card with an ability that functions there
     /// (CR 113.6k). A full scan sets it; a write that could break it clears it.
     graveyard_triggers_absent: Cell<bool>,
+    exile_priority_absent: [Cell<bool>; 2],
+    graveyard_priority_absent: [Cell<bool>; 2],
     /// Mechanics and trigger kinds the current faces and effect records can
     /// supply, including graveyard listeners regardless of conditions.
     pub(super) board_features: OnceCell<super::statics::BoardFeatures>,
@@ -1171,6 +1173,8 @@ impl TrackedState {
             transients_checked: self.transients_checked,
             board_features: self.board_features.clone(),
             graveyard_triggers_absent: self.graveyard_triggers_absent.clone(),
+            exile_priority_absent: self.exile_priority_absent.clone(),
+            graveyard_priority_absent: self.graveyard_priority_absent.clone(),
             phased_out_count: self.phased_out_count,
             payment_sources: self.payment_sources.clone(),
             help_taps: self.help_taps.clone(),
@@ -1197,12 +1201,43 @@ impl TrackedState {
             transients_checked: false,
             board_features: OnceCell::new(),
             graveyard_triggers_absent: Cell::new(false),
+            exile_priority_absent: Default::default(),
+            graveyard_priority_absent: Default::default(),
             phased_out_count,
             help_taps: Default::default(),
             payment_sources: Default::default(),
             #[cfg(debug_assertions)]
             writes: std::num::NonZeroU32::MIN,
         }
+    }
+
+    /// Cache only absence on the cards themselves. Leaving cannot add an
+    /// offer, and grants and other external permissions are checked live.
+    pub(super) fn has_printed_priority(&self, zone: ZoneType, holder: PlayerId) -> bool {
+        use crate::state::permission::PlayScope;
+        let absent = match zone {
+            ZoneType::Graveyard => &self.graveyard_priority_absent[holder.0],
+            ZoneType::Exile => &self.exile_priority_absent[holder.0],
+            _ => return true,
+        };
+        let scan = || {
+            self.zones.zone_objects(zone, holder).any(|object| {
+                let face = &self.state[object];
+                face.activated_abilities
+                    .iter()
+                    .any(|ability| ability.zone.zone() == zone)
+                    || face
+                        .play_permissions()
+                        .any(|play| play.from.places().contains(&PlayScope::ThisCard(zone)))
+            })
+        };
+        if absent.get() {
+            debug_assert!(!scan());
+            return false;
+        }
+        let found = scan();
+        absent.set(!found);
+        found
     }
 
     pub(super) fn graveyard_triggers_absent(&self) -> bool {
@@ -2417,6 +2452,11 @@ impl TrackedState {
         self.state.objects[object.slot()].mint_appearance(from_zone, to_zone, entry_copy);
         // After minting: a face-down, copied, or transformed card regains its
         // printed abilities only on the new appearance.
+        match to_zone {
+            ZoneType::Graveyard => self.graveyard_priority_absent[holder.0].set(false),
+            ZoneType::Exile => self.exile_priority_absent[holder.0].set(false),
+            _ => {}
+        }
         let listener_entered = to_zone == ZoneType::Graveyard
             && has_graveyard_trigger(&self.state.objects[object.slot()].abilities);
         if listener_entered {
@@ -2465,6 +2505,8 @@ impl Deref for TrackedState {
 
 impl TrackedState {
     pub(super) fn invalidate_all(&mut self) {
+        self.exile_priority_absent = Default::default();
+        self.graveyard_priority_absent = Default::default();
         self.board_features.take();
         self.transients_checked = false;
         self.graveyard_triggers_absent.set(false);
