@@ -1512,6 +1512,46 @@ mod standard_staples {
         assert_eq!(observed(&s, theirs).characteristics.power, 5);
     }
 
+    /// Rulings `5a00b6d74647`: the copy may keep the original target or take a
+    /// new legal one (CR 707.10c); here each choice leaves a different power.
+    #[test]
+    fn leyline_of_resonance_copy_keeps_or_changes_its_target() {
+        use crate::support::play::choose;
+        use managym::agent::action::Action;
+        for retarget in [false, true] {
+            let mut s = five_color_setup(&[
+                "Leyline of Resonance",
+                "Giant Growth",
+                "Gray Ogre",
+                "Hill Giant",
+            ]);
+            s.force_permanent_on_battlefield(0, "Leyline of Resonance");
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+            cast(&mut s, "Giant Growth");
+            assert!(s.choose_target(Target::Permanent(ogre)));
+            s.pass_priority();
+            s.pass_priority();
+            if retarget {
+                choose(&mut s, |a| {
+                    matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == giant)
+                });
+            } else {
+                choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+            }
+            resolve_everything(&mut s);
+            let (ogre_power, giant_power) = (
+                observed(&s, ogre).characteristics.power,
+                observed(&s, giant).characteristics.power,
+            );
+            if retarget {
+                assert_eq!((ogre_power, giant_power), (5, 6), "one pump each");
+            } else {
+                assert_eq!((ogre_power, giant_power), (8, 3), "both pumps on the ogre");
+            }
+        }
+    }
+
     /// First strike only on your turn; opponent draws are punished.
     #[test]
     fn razorkin_needlehead_has_first_strike_on_your_turn_and_pings_opponent_draws() {
