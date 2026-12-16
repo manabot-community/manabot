@@ -1260,3 +1260,39 @@ fn chandras_ignition_damage_is_dealt_by_the_chosen_creature_with_its_lifelink() 
     s.assert_life(1, 20 - 2);
     s.assert_life(0, 20 + 4);
 }
+
+const JACE_PRODIGY: &str = "Jace, Vryn's Prodigy";
+const JACE_TELEPATH: &str = "Jace, Telepath Unbound";
+
+fn jace_with_graveyard(cards: usize) -> Scenario {
+    use crate::support::game::{force_new_card_in_hand, move_card};
+    let mut s = five_color_setup(&[JACE_PRODIGY, "Forest"]);
+    s.force_permanent_on_battlefield(0, JACE_PRODIGY);
+    for _ in 0..cards {
+        let id = force_new_card_in_hand(&mut s, 0, "Forest");
+        move_card(&mut s, id, ZoneType::Graveyard);
+    }
+    crate::support::play::next_precombat_main_of(&mut s, 0);
+    s
+}
+
+/// The graveyard is counted after the discard, so four cards plus the
+/// looted one transform Jace (CR 712.14); three plus the discard do not.
+#[test]
+fn jace_vryns_prodigy_transforms_only_with_five_cards_after_the_discard() {
+    use crate::support::{inspect::permanent_named, play::{activate, resolve_top}};
+    let mut s = jace_with_graveyard(4);
+    let jace = permanent_named(&s, JACE_PRODIGY);
+    activate(&mut s, jace, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, JACE_PRODIGY).is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, JACE_TELEPATH).len(), 1);
+
+    let mut s = jace_with_graveyard(3);
+    let jace = permanent_named(&s, JACE_PRODIGY);
+    activate(&mut s, jace, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, JACE_PRODIGY).len(), 1);
+}

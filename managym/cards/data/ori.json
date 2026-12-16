@@ -241,6 +241,101 @@
     "text_box": "You may cast this spell as though it had flash if you pay {2} more to cast it. (You may cast it any time you could cast an instant.)\nWhen this creature enters, you may return target tapped creature an opponent controls to its owner's hand."
   },
   {
+    "key": "ori.jace_vryns_prodigy",
+    "scryfall_id": "e7b5705f-dc56-41af-a781-8a41aaa7c5b8",
+    "name": "Jace, Vryn's Prodigy",
+    "mana_cost": "{1}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 0,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "DrawCards", "count": 1},
+          {"effect": "Discard"},
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {"value": "Player", "who": "You", "quantity": "CardsInGraveyard"},
+              "op": "Ge",
+              "right": 5
+            },
+            "then": [
+              {"effect": "Move", "what": "This", "to": "Exile"},
+              {
+                "effect": "Move",
+                "what": "Moved",
+                "to": "Battlefield",
+                "transformed": true,
+                "under": "Owner"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Draw a card, then discard a card. If there are five or more cards in your graveyard, exile Jace, Vryn's Prodigy, then return him to the battlefield transformed under his owner's control.",
+    "back_face": {
+      "name": "Jace, Telepath Unbound",
+      "color_override": ["Blue"],
+      "supertypes": ["Legendary"],
+      "types": ["Planeswalker"],
+      "subtypes": ["Jace"],
+      "loyalty": 5,
+      "activated_abilities": [
+        {
+          "costs": [{"Loyalty": {"Fixed": 1}}],
+          "mana_cost": "{0}",
+          "effects": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"ModifyPt": {"power": -2, "toughness": 0}},
+                  "duration": "UntilYourNextTurn"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "costs": [{"Loyalty": {"Fixed": -3}}],
+          "mana_cost": "{0}",
+          "effects": [
+            {
+              "effect": "GrantPlay",
+              "what": {
+                "select": "Target",
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "card_types_any": ["Instant", "Sorcery"]
+              },
+              "until": "ThisTurn",
+              "terms": {"leave_stack": "Exile"}
+            }
+          ]
+        },
+        {
+          "costs": [{"Loyalty": {"Fixed": -9}}],
+          "mana_cost": "{0}",
+          "effects": [{"effect": "CreateEmblem", "key": "emblem.jace_telepath_unbound"}]
+        }
+      ],
+      "text_box": "+1: Up to one target creature gets -2/-0 until your next turn.\n−3: You may cast target instant or sorcery card from your graveyard this turn. If that spell would be put into your graveyard, exile it instead.\n−9: You get an emblem with \"Whenever you cast a spell, target opponent loses 5 life.\""
+    }
+  },
+  {
     "key": "ori.joraga_invocation",
     "scryfall_id": "65c89431-0881-4aa6-ac15-d4c13b075273",
     "name": "Joraga Invocation",
