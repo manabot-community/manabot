@@ -1035,6 +1035,11 @@ fn check_sampling_refused(env: &mut Env, viewer: usize, expected: &str) {
 fn hidden_command_zone_blocks_search_on_identical_viewer_evidence() {
     use managym::{known_decklist::HypothesisError, state::player::DecklistMode};
     for mode in [DecklistMode::Open, DecklistMode::Closed] {
+        let expected = if mode == DecklistMode::Open {
+            HIDDEN_COMMAND
+        } else {
+            "decklist closed: player 0 cannot sample the opponent's hidden cards"
+        };
         let mut variants = [
             agenda(UpgradeKind::ImmediateAction, "Great Sable Stag"),
             agenda(UpgradeKind::BragosFavor, "Mantis Rider"),
@@ -1073,11 +1078,6 @@ fn hidden_command_zone_blocks_search_on_identical_viewer_evidence() {
             b.hidden_slot_classes(0).unwrap()
         );
         for env in &mut variants {
-            let expected = if mode == DecklistMode::Open {
-                HIDDEN_COMMAND
-            } else {
-                "decklist closed: player 0 cannot sample the opponent's hidden cards"
-            };
             check_sampling_refused(env, 0, expected);
             pass(env);
             assert_eq!(env.current_agent_index(), Some(1));
@@ -1090,6 +1090,7 @@ fn hidden_command_zone_blocks_search_on_identical_viewer_evidence() {
 }
 
 fn check_sampling_allowed(env: &Env, viewer: usize) {
+    assert_eq!(env.current_agent_index(), Some(viewer));
     let snapshot = replay(env);
     let mut branch = snapshot.restore(RestoreOptions::exact(None)).unwrap();
     branch.determinize(viewer, 42).unwrap();
@@ -1111,18 +1112,16 @@ fn check_sampling_allowed(env: &Env, viewer: usize) {
         42,
     )
     .unwrap();
-    if env.current_agent_index() == Some(viewer) {
-        assert_eq!(
-            env.semantic_decision_frame().unwrap().offers,
-            branch.semantic_decision_frame().unwrap().offers
-        );
-        let scores = || env.flat_mc_scores(1, 1, 42, 20).unwrap().scores;
-        assert_eq!(scores(), scores());
-        env.flat_mc_scores_fixed_world(1, 42, 20).unwrap();
-        env.flat_mc_scores_for_worlds(viewer, &space.identity, &[0], &[42], 1, 20)
-            .unwrap();
-        env.rollout_pool(1, 1, 42, 20).unwrap();
-    }
+    assert_eq!(
+        env.semantic_decision_frame().unwrap().offers,
+        branch.semantic_decision_frame().unwrap().offers
+    );
+    let scores = || env.flat_mc_scores(1, 1, 42, 20).unwrap().scores;
+    assert_eq!(scores(), scores());
+    env.flat_mc_scores_fixed_world(1, 42, 20).unwrap();
+    env.flat_mc_scores_for_worlds(viewer, &space.identity, &[0], &[42], 1, 20)
+        .unwrap();
+    env.rollout_pool(1, 1, 42, 20).unwrap();
 }
 
 #[test]
@@ -1150,7 +1149,6 @@ fn hidden_command_zone_owner_can_sample_and_last_reveal_unlocks_opponent() {
         o.label == "Turn Brago's Favor (Stomp) face up"
     });
     pass(&mut env);
-    assert_eq!(env.current_agent_index(), Some(1));
     check_sampling_allowed(&env, 1);
     env.hypothesize_decklist(&env.known_decklist(1).unwrap(), &setup.players[0].deck, 42)
         .unwrap();
