@@ -915,6 +915,65 @@ fn ojer_axonil_copy_stays_in_the_graveyard() {
         .is_empty());
 }
 
+/// Rulings `1acc2e0abe23`: damage divided among targets is divided first
+/// (CR 601.2d), then the floor raises the opponent's 1 to Ojer's power 4
+/// while the creature keeps its 1.
+#[test]
+fn ojer_axonil_floors_each_divided_portion_after_the_division() {
+    use crate::support::play::{spend_colorless, target_opponent};
+    let name = "Ojer Axonil, Deepest Might";
+    let mut s = five_color_setup(&[name, "Twin Bolt", "Hill Giant"]);
+    ojer_seat(&mut s, 0);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.set_player_mana_pool(0, "1R");
+    cast(&mut s, "Twin Bolt");
+    target_opponent(&mut s);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == giant),
+    );
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(1), 16, "1 damage is raised to power 4");
+    assert_eq!(
+        crate::support::inspect::permanent(&s, giant).damage,
+        1,
+        "a creature keeps 1"
+    );
+}
+
+/// Rulings `5279a0bb6340`: the comparison is made once as the damage would
+/// be dealt; Moment of Craving's -2/-2 first leaves power 2, below Bolt's 3.
+#[test]
+fn ojer_axonil_shrunk_before_the_damage_no_longer_floors_it() {
+    use crate::support::play::resolve_top;
+    let name = "Ojer Axonil, Deepest Might";
+    let mut s = five_color_setup(&[name, "Moment of Craving", "Lightning Bolt"]);
+    let ojer = ojer_seat(&mut s, 0);
+    s.set_player_mana_pool(0, "1B");
+    cast(&mut s, "Moment of Craving");
+    assert!(s.choose_target(Target::Permanent(ojer)));
+    resolve_top(&mut s);
+    ojer_strike(&mut s, "Lightning Bolt", Target::Player(managym::state::game_object::PlayerId(1)));
+    assert_eq!(s.life(1), 17, "power 2 is below 3: no replacement");
+}
+
+/// Giant Growth lifts Ojer's power to 7 before the damage, so the floor
+/// follows the current power, not the printed 4.
+#[test]
+fn ojer_axonil_floor_follows_its_current_power() {
+    use crate::support::play::resolve_top;
+    let name = "Ojer Axonil, Deepest Might";
+    let mut s = five_color_setup(&[name, "Giant Growth", "Lightning Bolt"]);
+    let ojer = ojer_seat(&mut s, 0);
+    s.set_player_mana_pool(0, "G");
+    cast(&mut s, "Giant Growth");
+    assert!(s.choose_target(Target::Permanent(ojer)));
+    resolve_top(&mut s);
+    ojer_strike(&mut s, "Lightning Bolt", Target::Player(managym::state::game_object::PlayerId(1)));
+    assert_eq!(s.life(1), 13, "3 damage is raised to 7");
+}
+
 /// CR 616.1: the affected player orders Ojer's floor against Torbran's +2;
 /// raising first yields 4 + 2, adding first leaves 5, which the floor skips.
 #[test]
