@@ -5246,16 +5246,17 @@ impl Game {
                     .zones
                     .zone_objects(ZoneType::Graveyard, player)
                     .to_vec();
-                for object_id in graveyard {
-                    if let Some(appearance) = self.latest_appearance(object_id) {
-                        let _ = self.move_object_with_entry(
-                            appearance,
-                            ZoneType::Library,
-                            ZoneEntry::default(),
-                        );
-                    }
-                }
-                self.shuffle_library(player);
+                // The whole graveyard moves as one batch, so "one or more
+                // cards are put into a library" triggers once (CR 603.2c).
+                let events = graveyard.into_iter().map(|object| {
+                    self.zone_move_proposal(object, ZoneType::Library, ZoneEntry::default())
+                });
+                frame.batch = Some(self.event_batch(
+                    EventBinding::Shuffle {
+                        players: vec![player],
+                    },
+                    events,
+                ));
                 None
             }
             Effect::DealDamage {

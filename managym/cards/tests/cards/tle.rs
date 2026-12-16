@@ -1175,6 +1175,48 @@ fn tle_baseline_iroh_dragon_of_the_west_mentors_a_lesser_attacker() {
     );
 }
 
+/// An attacker whose power equals Iroh's is not a Mentor target (CR 702.134a),
+/// so only the lesser attacker receives the counter.
+#[test]
+fn tle_iroh_dragon_of_the_west_excludes_an_equal_power_attacker() {
+    let mut s = five_color_setup(&["Iroh, Dragon of the West", "Highborn Vampire", "Gray Ogre"]);
+    let iroh = s.force_permanent_on_battlefield(0, "Iroh, Dragon of the West");
+    let equal = s.force_permanent_on_battlefield(0, "Highborn Vampire");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    for id in [iroh, equal, ogre] {
+        clear_summoning_sickness(&mut s, id);
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    crate::support::play::attack_with_group(&mut s, &[iroh, equal, ogre]);
+    resolve_everything(&mut s);
+    assert_eq!(counters(&s, ogre), 1);
+    assert_eq!(counters(&s, equal), 0);
+    assert_eq!(counters(&s, iroh), 0);
+}
+
+/// The Mentor target is checked again on resolution (CR 608.2b): pumping it to
+/// Iroh's power in response makes it illegal, so no counter is put on it.
+#[test]
+fn tle_iroh_dragon_of_the_west_fizzles_when_the_target_is_pumped_to_equal_power() {
+    let mut s = five_color_setup(&["Iroh, Dragon of the West", "Gray Ogre", "Giant Growth"]);
+    let iroh = s.force_permanent_on_battlefield(0, "Iroh, Dragon of the West");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, iroh);
+    clear_summoning_sickness(&mut s, ogre);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    crate::support::play::attack_with_group(&mut s, &[iroh, ogre]);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(ogre)));
+    }
+    s.set_player_mana_pool(0, "G");
+    cast_owned(&mut s, "Giant Growth");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_everything(&mut s);
+    assert_eq!(counters(&s, ogre), 0, "Giant Growth made it 5/5");
+}
+
 /// At the beginning of combat on your turn, creatures with counters gain
 /// firebending 2: attacking with one adds {R}{R} until end of combat.
 #[test]
@@ -1332,6 +1374,83 @@ fn tle_baseline_wan_shi_tong_triggers_when_it_tucks_itself() {
     assert!(s
         .battlefield_permanents_named(0, "Wan Shi Tong, All-Knowing")
         .is_empty());
+    assert_eq!(spirit_tokens(&s), 2);
+}
+
+/// A token put into a library ceases to exist and is not a card (CR 111.7):
+/// a second Wan Shi Tong (the legend rule keeps one) tucking one of the first
+/// one's Spirits makes none.
+#[test]
+fn tle_wan_shi_tong_ignores_tokens_put_into_a_library() {
+    let mut s = crate::support::game::five_color_setup_counts(&[
+        ("Wan Shi Tong, All-Knowing", 2),
+        ("Gray Ogre", 1),
+    ]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_wan_shi_tong(&mut s);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    crate::support::play::resolve_top(&mut s);
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    assert_eq!(spirit_tokens(&s), 2);
+    move_to_hand(&mut s, "Wan Shi Tong, All-Knowing");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.set_player_mana_pool(0, "3UU");
+    cast_owned(&mut s, "Wan Shi Tong, All-Knowing");
+    spend_colorless(&mut s);
+    for _ in 0..6 {
+        match s.action_space().kind {
+            ActionSpaceKind::LegendRule => s.step_action(0),
+            ActionSpaceKind::ChooseTarget => break,
+            _ => s.pass_priority(),
+        }
+    }
+    let spirit = s.battlefield_permanents_named(0, "Spirit Token")[0];
+    assert!(s.choose_target(Target::Permanent(spirit)));
+    crate::support::play::resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        spirit_tokens(&s),
+        1,
+        "the tucked token left and made no more"
+    );
+}
+
+/// Jet bottoms the unchosen cards from the library into the library: nothing
+/// is put into a library from somewhere else, so Wan Shi Tong stays quiet.
+#[test]
+fn tle_wan_shi_tong_ignores_jet_reordering_the_library() {
+    let mut s = five_color_setup(&[
+        "Wan Shi Tong, All-Knowing",
+        "Jet, Rebel Leader",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Wan Shi Tong, All-Knowing");
+    let jet = s.force_permanent_on_battlefield(0, "Jet, Rebel Leader");
+    clear_summoning_sickness(&mut s, jet);
+    let ogre = crate::support::game::pin_library_top(&mut s, 0, &["Gray Ogre"])[0];
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, jet);
+    crate::support::play::resolve_top(&mut s);
+    select_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(spirit_tokens(&s), 0);
+}
+
+/// Several cards put into a library at once are one event: one trigger, two
+/// Spirits.
+#[test]
+fn tle_wan_shi_tong_triggers_once_for_a_simultaneous_batch() {
+    let mut s = five_color_setup(&["Wan Shi Tong, All-Knowing", "Feldon's Cane", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Wan Shi Tong, All-Knowing");
+    let cane = s.force_permanent_on_battlefield(0, "Feldon's Cane");
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    plant_in_graveyard(&mut s, 0, "Feldon's Cane");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, cane, 0);
+    resolve_everything(&mut s);
     assert_eq!(spirit_tokens(&s), 2);
 }
 
