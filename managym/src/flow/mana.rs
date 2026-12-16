@@ -3590,13 +3590,19 @@ impl PaymentModel<'_> {
         activated: Option<(PinnedActivation, &ManaSource, &ManaActivation)>,
         verify: bool,
     ) -> bool {
-        let mut model = self.clone();
-        let share = !verify && self.can_ignore_reservation(query, obligations);
-        if !share {
+        let reserved_model = || {
+            let mut model = self.clone();
             for reservation in query.reservations.into_iter().flatten() {
                 model.reserve(reservation);
             }
-        }
+            model
+        };
+        let share = !verify && self.can_ignore_reservation(query, obligations);
+        let mut model = if share {
+            self.clone()
+        } else {
+            reserved_model()
+        };
         if let Some((pin, source, ability)) = activated {
             if let Some(coupled) = &model.coupled {
                 return coupled.payable_after(
@@ -3710,11 +3716,9 @@ impl PaymentModel<'_> {
             crate::benchmark_payments::end_plan(&path);
             #[cfg(debug_assertions)]
             if share {
-                let mut reserved = model.clone();
-                reserved.reserve(query.reservations[0].unwrap());
                 debug_assert_eq!(
                     path,
-                    reserved.search(query.pool.clone(), obligations.to_vec(), query.policy)
+                    reserved_model().search(query.pool.clone(), obligations.to_vec(), query.policy)
                 );
             }
             path.is_some()

@@ -1209,12 +1209,13 @@ fn token_activations_share_funding_but_keep_their_sources() {
     game.mana_payment[player.0] = ManaPayment::Auto;
     let tokens = ["token.food", "token.clue", "token.food", "token.clue"]
         .map(|key| game.create_token(key, player).unwrap());
+    let [food, clue, selected_food, other_clue] = tokens;
     // Give the second Food its own published choice even with alias folding.
-    game.state.permanents[tokens[2]]
+    game.state.permanents[selected_food]
         .as_mut()
         .unwrap()
         .change_counters(crate::state::permanent::CounterKind::PlusOnePlusOne, 1);
-    let first = game.create_token("token.treasure", player).unwrap();
+    let first_treasure = game.create_token("token.treasure", player).unwrap();
     let activations = |game: &crate::flow::game::Game| {
         game.compute_player_actions(player)
             .into_iter()
@@ -1225,7 +1226,7 @@ fn token_activations_share_funding_but_keep_their_sources() {
             .collect::<Vec<_>>()
     };
     assert!(activations(game).is_empty());
-    let second = game.create_token("token.treasure", player).unwrap();
+    let second_treasure = game.create_token("token.treasure", player).unwrap();
     game.payment_cache.borrow_mut().entries.clear();
     assert_eq!(activations(game), tokens);
     assert_eq!(game.payment_cache.borrow().entries.len(), 2);
@@ -1236,7 +1237,7 @@ fn token_activations_share_funding_but_keep_their_sources() {
         .actions
         .iter()
         .position(
-            |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == tokens[2]),
+            |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == selected_food),
         )
         .unwrap();
     let frame = env.semantic_decision_frame().unwrap();
@@ -1254,10 +1255,10 @@ fn token_activations_share_funding_but_keep_their_sources() {
     );
     restored.execute_semantic_command(&command).unwrap();
     let game = restored.fixture_game_mut();
-    for id in [first, second, tokens[2]] {
+    for id in [first_treasure, second_treasure, selected_food] {
         assert!(game.permanent_object(id).is_none());
     }
-    for id in [tokens[0], tokens[1], tokens[3]] {
+    for id in [food, clue, other_clue] {
         assert!(game.permanent_object(id).is_some());
     }
 }
