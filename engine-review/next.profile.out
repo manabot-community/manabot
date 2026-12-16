@@ -1,0 +1,3 @@
+order n=16 actions=17 digest="cc69fbf6ed5a4a1acb2e7f44aeedfef8948bd04c3e119185dafb15200061b121"
+after double n=16 digest="6f32a13bb5a4837875e3023a1beff77054fae0ccc548046beda452a01df6ec8b"
+trials=4096 us per prompt=26.4704

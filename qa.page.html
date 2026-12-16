@@ -1,0 +1,15 @@
+<h1>QA: Standard staples batch 3 (19 cards)</h1>
+<p>Rebuilt the native extension from HEAD (<code>0e6f0042b4</code>), then drove the engine through the same text-decision surface a model sees.</p>
+<h2>Scenarios</h2>
+<ul>
+<li><b>Random-play sweep:</b> 3 + 200 + 60 seeds, each in both <code>auto</code> and <code>manual</code> mana payment. Every game was 60 cards with 6 of the new cards ×4. The sweeps ran 520 games and about 72k decisions, and rendered <code>capture_text_decision</code> and <code>submit_response</code> at every one. <b>0 failures.</b> All 19 identities were chosen from offers at least 75 times in the 120-game tally.</li>
+<li><b>Ojer Axonil damage floor (scripted):</b> Ojer (power 4) on the battlefield, then Shock. Targeting the opponent took them 20→16 (raised to 4). Targeting myself took me 20→18 (untouched).</li>
+</ul>
+<h2>Fixes made</h2><p>None needed.</p>
+<h2>Not reached</h2>
+<ul>
+<li>Damage floor against creature, combat and doubler orderings, valiant, and rev counters. I covered these only through the random sweep and did not drive each one by hand. The rules tests witness them.</li>
+<li>Academy browser UI: the plate's "damage dealt this turn" display was not opened in a browser.</li>
+<li>Full debug nextest and conformance receipts were not run here.</li>
+</ul>
+<h2>Still broken</h2><p>Nothing found.</p>
