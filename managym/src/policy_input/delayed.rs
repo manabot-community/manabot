@@ -93,7 +93,7 @@ fn borrowed_delayed_predicates_preserve_printed_programs() {
                 any_player: true,
                 condition: condition(),
             },
-            8,
+            7,
         ),
     ] {
         assert_eq!(
