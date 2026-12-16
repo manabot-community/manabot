@@ -1247,6 +1247,8 @@ impl TargetAudit {
                 | Effect::AddManaOfType { .. }
                 | Effect::AddSpellEntryCounters { .. }
                 | Effect::MoveCounters { .. }
+                | Effect::VentureIntoTheDungeon
+                | Effect::EnterRoom { .. }
                 | Effect::DealDamage { .. } => {}
             }
             self.current = at;
