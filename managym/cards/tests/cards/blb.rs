@@ -2391,6 +2391,59 @@ mod emberheart_challenger {
         assert!(exiled(&s, top[0]));
     }
 
+    /// Rulings `87b1c5f8a9bb`: a copy of a spell you control, given the
+    /// Challenger as its new target, triggers Valiant when it has not been
+    /// targeted yet this turn.
+    #[test]
+    fn a_copy_given_it_as_a_new_target_triggers_valiant() {
+        use crate::support::play::choose;
+        use managym::agent::action::Action;
+        let mut s = five_color_setup(&[
+            NAME,
+            "Leyline of Resonance",
+            "Giant Growth",
+            "Gray Ogre",
+            "Craw Wurm",
+        ]);
+        let challenger = s.force_permanent_on_battlefield(0, NAME);
+        s.force_permanent_on_battlefield(0, "Leyline of Resonance");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let top = pin_top(&mut s, &["Craw Wurm", "Gray Ogre"]);
+        cast(&mut s, "Giant Growth");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        while s.action_space().kind == ActionSpaceKind::OrderTriggers {
+            s.step_action(0);
+        }
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::ChooseTarget,
+            "no new target".into(),
+        );
+        choose(&mut s, |a| {
+            matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == challenger)
+        });
+        settle(&mut s);
+        assert!(exiled(&s, top[0]), "the copy's new target triggers Valiant");
+    }
+
+    /// XMage ValiantTest, CR 400.7: a blinked Challenger is a new object, so
+    /// targeting it again triggers Valiant again within the same turn.
+    #[test]
+    fn a_blinked_challenger_triggers_again() {
+        let mut s = five_color_setup(&[NAME, "Giant Growth", "Ephemerate", "Gray Ogre", "Craw Wurm"]);
+        let challenger = s.force_permanent_on_battlefield(0, NAME);
+        let top = pin_top(&mut s, &["Craw Wurm", "Gray Ogre", "Craw Wurm"]);
+        pump(&mut s, challenger);
+        assert!(exiled(&s, top[0]));
+        cast(&mut s, "Ephemerate");
+        assert!(s.choose_target(Target::Permanent(challenger)));
+        settle(&mut s);
+        assert!(!exiled(&s, top[1]), "a second targeting of one object");
+        let blinked = s.battlefield_permanents_named(0, NAME)[0];
+        assert_ne!(blinked, challenger, "a new permanent");
+        pump(&mut s, blinked);
+        assert!(exiled(&s, top[1]), "the new object triggers again");
+    }
+
     /// Targeting history is visible to the model: by its controller, by an
     /// opponent (CR 115.1).
     #[test]
