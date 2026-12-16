@@ -1625,8 +1625,12 @@ impl Game {
                 }
                 let once_on_use =
                     matches!(program, Program::Effects(effects) if is_once_on_use(effects));
-                let limit = limit.or(once_on_use.then_some(1));
-                if limit.is_some_and(|max| self.once_each_turn_reached(key, max)) {
+                // The option's own use is spent when it is taken, not here:
+                // only an explicit `OnceEachTurn` wrapper spends on matching.
+                if limit
+                    .or(once_on_use.then_some(1))
+                    .is_some_and(|max| self.once_each_turn_reached(key, max))
+                {
                     continue;
                 }
                 let rule = ability.trigger_rule();

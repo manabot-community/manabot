@@ -368,7 +368,7 @@ fn young_blue_dragon_sand_augury_scrys_then_draws() {
     assert!(castable(&mut s, card));
 }
 
-/// Gut, True-Soul Zealot: sacrificing on attack makes a tapped-and-attacking Skeleton.
+/// Gut, True Soul Zealot: sacrificing on attack makes a tapped-and-attacking Skeleton.
 mod gut_true_soul_zealot {
     use crate::support::{
         game::{clear_summoning_sickness, five_color_setup},
@@ -379,8 +379,8 @@ mod gut_true_soul_zealot {
 
     #[test]
     fn sacrificing_another_creature_creates_an_attacking_skeleton() {
-        let mut s = five_color_setup(&["Gut, True-Soul Zealot", "Gray Ogre"]);
-        let gut = s.force_permanent_on_battlefield(0, "Gut, True-Soul Zealot");
+        let mut s = five_color_setup(&["Gut, True Soul Zealot", "Gray Ogre"]);
+        let gut = s.force_permanent_on_battlefield(0, "Gut, True Soul Zealot");
         s.force_permanent_on_battlefield(0, "Gray Ogre");
         clear_summoning_sickness(&mut s, gut);
         pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
@@ -405,8 +405,8 @@ mod gut_true_soul_zealot {
     /// was never declared, so "whenever you attack" does not trigger again.
     #[test]
     fn gut_stays_home_and_the_skeleton_is_not_a_declared_attacker() {
-        let mut s = five_color_setup(&["Gut, True-Soul Zealot", "Gray Ogre"]);
-        s.force_permanent_on_battlefield(0, "Gut, True-Soul Zealot");
+        let mut s = five_color_setup(&["Gut, True Soul Zealot", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Gut, True Soul Zealot");
         let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
         s.force_permanent_on_battlefield(0, "Gray Ogre");
         clear_summoning_sickness(&mut s, attacker);
