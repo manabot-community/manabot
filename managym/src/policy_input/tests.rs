@@ -7661,3 +7661,58 @@ fn krark_clan_ironworks_payment_window_reads_the_same_everywhere() {
         assert_eq!(game.state.stack_objects.len(), 1);
     }
 }
+
+/// Walking Chromatic Sphere's payment through three Krark-Clan Ironworks
+/// sacrifices and into the trigger-ordering window, every decision reads the
+/// same for both viewers in both layouts and survives a fork.
+#[test]
+fn krark_clan_ironworks_sacrifice_sequence_reads_the_same_at_every_decision() {
+    let me = PlayerId(0);
+    let names = [
+        "Mox Opal",
+        "Krark-Clan Ironworks",
+        "Myr Retriever",
+        "Scrap Trawler",
+        "Chromatic Sphere",
+    ];
+    let mut game = priority_fixture(&names);
+    game.mana_payment[me.0] = ManaPayment::Manual;
+    for name in &names[..4] {
+        game.scenario_force_battlefield(me, name, true).unwrap();
+    }
+    hand_card(&mut game, me, "Chromatic Sphere");
+    game.refresh_priority_actions(me);
+    step_offer(&mut game, |a| matches!(a, Action::CastSpell { .. }));
+    let mut trace = Vec::new();
+    for _ in 0..40 {
+        let space = game.action_space().unwrap();
+        trace.push(format!("{:?}: {:?}", space.kind, space.actions));
+        if space.kind == crate::agent::action::ActionSpaceKind::OrderTriggers {
+            break;
+        }
+        check_views(&game, |_| {});
+        let fork = game.fork_unobserved();
+        assert_eq!(fork.action_space().unwrap().actions, space.actions);
+        // Prefer sacrificing; otherwise take the first offer that makes progress.
+        let slot = space
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::ActivateAbility { .. }))
+            .unwrap_or(0);
+        game.step(slot).unwrap();
+    }
+    let space = game.action_space().unwrap();
+    assert_eq!(
+        space.kind,
+        crate::agent::action::ActionSpaceKind::OrderTriggers,
+        "{}",
+        trace.join("\n")
+    );
+    // Departure triggers wait to be ordered; both viewers and layouts agree.
+    check_views(&game, |_| {});
+    for first in 0..space.actions.len() {
+        let mut branch = game.fork_unobserved();
+        branch.step(first).unwrap();
+        check_views(&branch, |_| {});
+    }
+}
