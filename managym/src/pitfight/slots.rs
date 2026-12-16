@@ -25,17 +25,21 @@ pub struct Slot {
     pub index: usize,
 }
 
-// Starting emblems enter in submission order. Turning one face up leaves
+// Starting Conspiracies enter in submission order. Turning one face up leaves
 // it in place, so count private entries too, even for terminal carryover.
 pub(super) fn upgrade_slots(game: &Game) -> BTreeMap<ObjectId, Slot> {
     let mut slots = BTreeMap::new();
-    if let Some(format) = &game.state.format {
-        for (seat, start) in format.seats.iter().enumerate() {
+    if game.state.format.is_some() {
+        for seat in 0..2 {
             let objects = game
                 .state
                 .zones
                 .zone_objects(ZoneType::Command, PlayerId(seat));
-            for (index, &id) in objects.iter().take(start.command.len()).enumerate() {
+            let conspiracies = objects
+                .iter()
+                .copied()
+                .filter(|&id| game.state[id].retained_base().1.types.is_conspiracy());
+            for (index, id) in conspiracies.enumerate() {
                 slots.insert(
                     id,
                     Slot {
