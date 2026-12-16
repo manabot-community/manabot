@@ -224,12 +224,25 @@ Projected `damage_dealt_this_turn: Vec<(combat, color bits, amount)>` into Obser
 
 ## Review targets
 
-Pass 1 and pass 2 targets are all met. Commit `5fbf3a1564` adds the Ojer/Temple black-damage and turn-rollover `Observation` witness (`lci.rs`), the Emberheart Challenger stolen/stripped/activated-ability Valiant witnesses (`blb.rs`; the thief's Act of Treason is its own first targeting, so no trigger), and the Brigid's Command single-creature Leyline witness (`ecl.rs`, where the `command` helper lives). The native extension was rebuilt. `PolicyInput`'s `DamageDealtThisTurn` term stays covered by the engine's policy_input tests. Remaining: final handoff checks only.
+Pass 1, pass 2, and pass 3 targets are all met. Commit `5fbf3a1564` adds the Ojer/Temple black-damage and turn-rollover `Observation` witness (`lci.rs`), the Emberheart Challenger stolen/stripped/activated-ability Valiant witnesses (`blb.rs`), and the Brigid's Command single-creature Leyline witness (`ecl.rs`). All cross-consumer handoff checks pass on `5fbf3a1564`:
+- `coverage.py report --batch .lf/scratch/batch.tsv`: 19/19 Ready, 0 Blocked, 0 Problems.
+- `rulings_census.py --set lci --set blb --set woe --set dsk --set otj --set hob`: 1195 tested, 0 ignored, 38 needs (0 card-specific needs in this batch), 33 out-of-scope; 0 missing, 0 stale.
+- `judge_qa_census.py check`: 0 missing, 0 stale (56 in-scope mined).
+- `public_api.py check`: matches `tests/public_api.json`.
+- Python pytest (Scryfall, coverage audit, admission, pinned pilot, text observation): 299 passed.
+- Rust handoff & card suites: `conformance_tests` (6/6), `oracle_rulings` (1/1), `mechanic_rulings` (2/2), `cr_citations` (3/3), `printings::` (4/4), `catalog` (57/57), `state_edit` (26/26), `observability` + all 18 batch card test suites (171/171), and engine lib tests (`record_vocabulary`, `policy_input`, `ability_description`, `size_of`, `damage_dealt`, `proposed_event`, `interchangeable`, `differential`) all pass.
+
+## Compress handoff (08e8e9f9f1)
+
+- Preserved the ordered damage log and exact targeting pairs. The damage log uses the effective source colors already used for protection. Observation and policy projection share TurnState::damage_totals. Fixed amounts are evaluated once per damage batch per source. Academy shows damage in the existing player status list.
+- Preserved Temple of Power's activated ability indices. Ojer's recipient now specifies only the opponent. No printing identity, Scryfall text or ledger row changed, so the existing printing and snapshot refresh remains current.
+- Expanded existing scenarios for Ojer's black damage and grouped totals, Leyline copies and prowess, Valiant after targeted and untargeted theft in the same turn, opposing Ballista targeting first, Hired Claw with enough mana for another activation, both Manifold Mouse choices, and Inti's next main phase.
+- Rebuilt the native extension with scripts/build_managym_extension.py. All checks below passed on this tree.
+- Rust nextest ci under the host lock (2 jobs, 2 test threads): 40 engine tests including state_edit, differential, damage, history and policy coverage. 124 card tests including printings::, catalog and focused cases in a_c, d_g, h_l, n_r, s_z. 15 conformance_tests and rules_tests including oracle_rulings, mechanic_rulings, cr_citations and damage floor/replacement. Existing unused import warnings in nec.rs and one.rs.
+- coverage.py report --batch .lf/scratch/batch.tsv: all 19 printed, eligible and ready, 0 blocked, no problems. rulings_census.py for lci blb woe dsk otj hob: 1195 tested, 38 needs, 33 out of scope, 0 ignored, 0 missing and 0 stale. judge_qa_census.py check: 56 in scope, 0 missing and 0 stale.
+- Pytest test_check_scryfall.py, test_card_coverage_audit.py and test_input_readings.py: 85 passed. test_text_observation.py -k "label or every_observed_field": 20 passed.
+- Academy npm ci, svelte-kit sync, npm test -- --maxWorkers=2 --minWorkers=1 src/lib/board/Plate.svelte.test.ts src/lib/board/badges.test.ts: 47 passed. git diff --cached --check passed before commit.
 
 ## Deferred findings
 
 - `managym/src/agent/ability_description.rs`: `replacement_description` falls through to `"has ModifyDamage"` for `DamageTransform::AtLeast` (and `Add`); replacement choice prompts in `proposed_event.rs` already read cleanly.
-- `managym/src/flow/damage.rs` (`record_damage_dealt_by`): builds 5 `CardPredicate` values per damage event when `DAMAGE_DEALT_LOG` is active; reading effective `Colors` directly would avoid those allocations on Ojer stress boards.
-- `managym/cards/data/lci.json`: `Ojer Axonil`'s `ModifyDamage` recipient has a redundant `"whose": {"controlled_by": "Opponent"}` with `"permanents": None`, and `Temple of Power` authors unconditional `{T}: Add {R}` in `activated_abilities` rather than `mana_abilities`.
-- `managym/cards/tests/cards/dsk.rs`: `leyline_of_resonance_copies_only_single_creature_spells_you_control` (ruling `fd9f6a1c7d72`) could additionally assert a cast-triggered ability like Prowess does not trigger on the copy.
-- `academy/ui`: `node_modules` is absent in this worktree, so Vitest for `badges.test.ts` and `Plate.svelte.test.ts` runs in CI (or after `npm ci`).
