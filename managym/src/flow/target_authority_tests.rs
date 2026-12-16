@@ -1283,7 +1283,7 @@ fn ward_triggers_on_announcement_and_retarget_only() {
             assert!(branch.state.pending_triggers.is_empty());
             let ability = branch.state.stack_objects.last().unwrap().as_target();
             assert!(branch
-                .next_retarget(
+                .finish_retarget(
                     caster,
                     Retargeted::Stack(ability),
                     vec![Target::Permanent(warded)],
@@ -2394,14 +2394,18 @@ fn copy_targets_change_as_one_assignment() {
     assert_eq!(game.retarget_offer(&object, &[], true), (vec![b], true));
     assert_eq!(game.retarget_offer(&object, &[b], true), (vec![a], false));
     assert_eq!(game.retarget_offer(&object, &[a], true), (vec![], true));
-    let Some(Decision::Retarget { object, .. }) =
-        game.next_retarget(PlayerId(0), object, vec![b], true)
+    let chosen = game.advance_retarget(&object, &[], Some(b), true).unwrap();
+    let Some(Decision::Retarget { object, chosen, .. }) =
+        game.finish_retarget(PlayerId(0), object, chosen, true)
     else {
         panic!("expected second target");
     };
     assert_eq!(game.state.stack_objects, before_copy);
+    let swapped = game
+        .advance_retarget(&object, &chosen, Some(a), true)
+        .unwrap();
     assert!(game
-        .next_retarget(PlayerId(0), object, vec![b, a], true)
+        .finish_retarget(PlayerId(0), object, swapped, true)
         .is_none());
     let (copy, previous) = game.state.stack_objects.split_last().unwrap();
     assert_eq!(previous, before_copy);
@@ -2453,7 +2457,7 @@ fn graveyard_target_rechecks_live_source_power_for_retarget_and_resolution() {
     assert!(game.flush_triggers().is_none());
     let stack = game.state.stack_objects.last().unwrap().as_target();
     assert!(game
-        .next_retarget(player, Retargeted::Stack(stack), Vec::new(), true)
+        .start_retarget(player, Retargeted::Stack(stack), true)
         .is_some());
     assert_eq!(
         game.retarget_offer(&Retargeted::Stack(stack), &[], true).0,
@@ -2623,7 +2627,7 @@ fn announced_x_bounds_target_offers_copies_retargeting_and_resolution() {
     };
     assert_eq!(game.retarget_offer(&object, &[], true), (vec![other], true));
     assert!(game
-        .next_retarget(player, object, vec![other], true)
+        .finish_retarget(player, object, vec![other], true)
         .is_none());
     game.resolve_top_of_stack();
     assert_eq!(
@@ -2663,7 +2667,7 @@ fn retargeting_notifies_only_permanents_new_to_the_full_assignment() {
     game.drain_events();
 
     assert!(game
-        .next_retarget(player, Retargeted::Stack(ability), vec![first, first], true)
+        .finish_retarget(player, Retargeted::Stack(ability), vec![first, first], true)
         .is_none());
     assert_eq!(
         game.state.stack_objects.last().unwrap().targets(),
@@ -2676,7 +2680,7 @@ fn retargeting_notifies_only_permanents_new_to_the_full_assignment() {
 
     let new = Target::Permanent(third);
     assert!(game
-        .next_retarget(player, Retargeted::Stack(ability), vec![new, new], true)
+        .finish_retarget(player, Retargeted::Stack(ability), vec![new, new], true)
         .is_none());
     assert_eq!(
         game.state.stack_objects.last().unwrap().targets(),

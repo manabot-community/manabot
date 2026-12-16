@@ -365,23 +365,16 @@ impl Game {
         Some(assignment)
     }
 
-    pub(super) fn next_retarget(
+    pub(super) fn start_retarget(
         &mut self,
         player: PlayerId,
         object: Retargeted,
-        mut chosen: Vec<Target>,
         may_keep: bool,
     ) -> Option<Decision> {
-        let original = self.retargeted_stack_object(&object)?.targets();
-        if !may_keep && !chosen.is_empty() {
-            chosen.extend_from_slice(original.get(chosen.len()..)?);
-        } else if chosen.len() < original.len() {
-            let change = self.target_change(&object, chosen.len(), None)?;
+        let mut chosen = Vec::new();
+        if !self.retargeted_stack_object(&object)?.targets().is_empty() {
+            let change = self.target_change(&object, 0, None)?;
             self.skip_forced_targets(&change, &mut chosen, may_keep);
-            if !may_keep && chosen.len() == original.len() && matches!(object, Retargeted::Stack(_))
-            {
-                return None;
-            }
         }
         self.finish_retarget(player, object, chosen, may_keep)
     }
@@ -393,7 +386,8 @@ impl Game {
         chosen: Vec<Target>,
         may_keep: bool,
     ) -> Option<Decision> {
-        if chosen.len() < self.retargeted_stack_object(&object)?.targets().len() {
+        let original = self.retargeted_stack_object(&object)?.targets();
+        if chosen.len() < original.len() {
             return Some(Decision::Retarget {
                 player,
                 object,
@@ -405,7 +399,7 @@ impl Game {
             Retargeted::Copy(copy) => {
                 self.publish_copy(*copy, chosen);
             }
-            Retargeted::Stack(target) if may_keep || !chosen.is_empty() => {
+            Retargeted::Stack(target) if may_keep || chosen != original => {
                 self.publish_targets(target, chosen)
             }
             Retargeted::Stack(_) => {}
@@ -421,12 +415,7 @@ impl Game {
         departed: Option<&Departed>,
     ) -> Option<Decision> {
         let copy = self.prepare_copy(object, controller, exceptions, departed)?;
-        self.next_retarget(
-            controller,
-            Retargeted::Copy(Box::new(copy)),
-            Vec::new(),
-            true,
-        )
+        self.start_retarget(controller, Retargeted::Copy(Box::new(copy)), true)
     }
 
     /// Write the final targets of a live object and emit events for its changes.
