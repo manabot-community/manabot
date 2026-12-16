@@ -902,6 +902,24 @@ mod malcolm {
             "the discarded creature was cast without paying its mana cost"
         );
     }
+
+    /// A land discarded with the fourth counter stays in the graveyard.
+    #[test]
+    fn a_discarded_land_is_not_cast() {
+        use crate::support::game::set_counters;
+        let mut s = five_color_setup(&["Malcolm, Alluring Scoundrel", "Forest"]);
+        let malcolm = s.force_permanent_on_battlefield(0, "Malcolm, Alluring Scoundrel");
+        clear_summoning_sickness(&mut s, malcolm);
+        set_counters(&mut s, malcolm, CounterKind::Chorus, 3);
+        pin_library_top(&mut s, 0, &["Forest"]);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, malcolm);
+        s.advance_until(|s| s.life(1) < 20, "combat damage".into());
+        settle(&mut s);
+        assert_eq!(counters_of(&s, malcolm, CounterKind::Chorus), 4);
+        assert!(s.battlefield_permanents_named(0, "Forest").is_empty());
+        s.assert_zone_size(0, ZoneType::Graveyard, 1);
+    }
 }
 
 /// Preacher of the Schism: attack the player with the most life, or attack

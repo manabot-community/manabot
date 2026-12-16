@@ -400,4 +400,28 @@ mod gut_true_soul_zealot {
         assert!(tapped(&s, skeleton[0]));
         assert_eq!(s.game().characteristics(skeleton[0]).pt(), (4, 1));
     }
+
+    /// Gut need not attack, and a Skeleton put onto the battlefield attacking
+    /// was never declared, so "whenever you attack" does not trigger again.
+    #[test]
+    fn gut_stays_home_and_the_skeleton_is_not_a_declared_attacker() {
+        let mut s = five_color_setup(&["Gut, True-Soul Zealot", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Gut, True-Soul Zealot");
+        let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, attacker);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, attacker);
+        for _ in 0..6 {
+            if s.action_space().kind != ActionSpaceKind::Priority {
+                break;
+            }
+            s.pass_priority();
+        }
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        assert!(s.game().state.stack_objects.is_empty());
+        assert_eq!(s.battlefield_permanents_named(0, "Skeleton Token").len(), 1);
+    }
 }

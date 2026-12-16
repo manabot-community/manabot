@@ -272,17 +272,20 @@
       },
       {
         "Triggered": {
-          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
-          "intervening_if": {
-            "if": "Compare",
-            "left": {"value": "Player", "who": "You", "quantity": "LifeTotal"},
-            "op": "Ge",
-            "right": {
-              "value": "Player",
-              "who": "EachPlayer",
-              "quantity": "LifeTotal",
-              "aggregate": "Max"
-            }
+          "condition": {
+            "when": "While",
+            "holds": {
+              "if": "Compare",
+              "left": {"value": "Player", "who": "You", "quantity": "LifeTotal"},
+              "op": "Ge",
+              "right": {
+                "value": "Player",
+                "who": "EachPlayer",
+                "quantity": "LifeTotal",
+                "aggregate": "Max"
+              }
+            },
+            "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"}
           },
           "program": [
             {"effect": "DrawCards", "count": 1},
