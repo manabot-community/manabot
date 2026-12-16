@@ -6693,20 +6693,7 @@ impl Game {
             return self.advance_mana_upfront();
         }
         match self.paying() {
-            Some((payer, payment, CostComponent::Mana { cost, help })) if payer == player => {
-                // A manual production prefix with exactly the units it needs
-                // has no spending choice, unless the payer can float more or
-                // use a non-mana way of paying.
-                if *help == Help::default()
-                    && !self.offers_life_for_mana(player, cost)
-                    && !self.offers_extra_payment_taps(player)
-                    && !self.awaiting_return_needs_tap(player, payment)
-                {
-                    let pool = self.pooled_mana(player);
-                    if pool.usable_total(cost) == u16::from(cost.mana_value) && pool.can_pay(cost) {
-                        return self.finish_mana_payment(player);
-                    }
-                }
+            Some((payer, payment, CostComponent::Mana { .. })) if payer == player => {
                 self.advance_payment(player, payment.clone())
             }
             None => {

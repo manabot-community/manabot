@@ -94,3 +94,37 @@ fn eternal_witness_may_be_declined() {
     resolve_everything(&mut s);
     assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
 }
+
+/// Tapping Mox Opal for exactly the `{1}` a spell costs leaves the CR 601.2g
+/// window open while Krark-Clan Ironworks (another mana ability) is still
+/// available; only paying the cost closes it (CR 601.2h).
+#[test]
+fn krark_clan_ironworks_stays_offered_after_the_cost_is_covered() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand, put_onto_battlefield},
+        inspect::{has_action, permanent_named},
+        play::{cast_card, tap_for_mana},
+    };
+    use managym::agent::action::Action;
+
+    let mut s = five_color_unfunded_setup(&[
+        "Mox Opal",
+        "Krark-Clan Ironworks",
+        "Chromatic Sphere",
+        "Sol Ring",
+    ]);
+    for name in ["Mox Opal", "Krark-Clan Ironworks", "Sol Ring"] {
+        put_onto_battlefield(&mut s, 0, name);
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let opal = permanent_named(&s, "Mox Opal");
+    let sphere = move_to_hand(&mut s, "Chromatic Sphere");
+    cast_card(&mut s, sphere);
+    tap_for_mana(&mut s, opal);
+    assert!(
+        has_action(&mut s, |a| matches!(a, Action::ActivateAbility { .. })),
+        "KCI must stay offered: {:?}",
+        s.action_space()
+    );
+    assert!(has_action(&mut s, |a| matches!(a, Action::PayCost { .. })));
+}
