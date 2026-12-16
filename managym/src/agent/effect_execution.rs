@@ -256,6 +256,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "moved",
     "moving object",
     "named search",
+    "exiled from hand",
     "inherited target",
     "new target",
     "normal combat damage",

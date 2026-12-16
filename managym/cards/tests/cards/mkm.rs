@@ -1250,6 +1250,8 @@ fn deadly_cover_up_collects_evidence_with_overshoot_or_not_at_all() {
 /// as the caster chooses, and the owner draws one card per hand copy exiled.
 #[test]
 fn deadly_cover_up_exiles_a_named_card_and_draws_for_the_hand_exiled() {
+    use managym::cards::tokens::{name_value, TokenKind};
+
     let mut s = evidence_setup();
     let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
     let ogre_ally = s.force_permanent_on_battlefield(0, "Savannah Lions");
@@ -1264,10 +1266,28 @@ fn deadly_cover_up_exiles_a_named_card_and_draws_for_the_hand_exiled() {
     // Every creature died; the opponent's graveyard holds the only card.
     assert_eq!(zone_of(&s, ally_card), Some(ZoneType::Graveyard));
     select_card(&mut s, giant_card);
-    // Exile both hand copies and the library copy, then stop.
-    select_card(&mut s, in_hand_a);
-    select_card(&mut s, in_hand_b);
-    select_card(&mut s, in_library);
+    // The pending draw count changes only for copies taken from hand.
+    for (count, card) in [(0, in_hand_a), (1, in_library), (1, in_hand_b)] {
+        let field = (TokenKind::Text as u16, name_value("exiled from hand"));
+        for viewer in [PlayerId(0), PlayerId(1)] {
+            let projected = s
+                .game()
+                .continuation_frames(viewer)
+                .iter()
+                .find_map(|frame| {
+                    frame
+                        .effect_execution
+                        .windows(2)
+                        .find(|pair| pair[0] == field)
+                        .map(|pair| pair[1])
+                });
+            assert_eq!(
+                projected,
+                (viewer == PlayerId(0)).then_some((TokenKind::Integer as u16, count))
+            );
+        }
+        select_card(&mut s, card);
+    }
     choose(&mut s, |a| matches!(a, Action::Decline { .. }));
     settle(&mut s);
     for card in [in_hand_a, in_hand_b, in_library, giant_card] {
