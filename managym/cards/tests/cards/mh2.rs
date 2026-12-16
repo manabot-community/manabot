@@ -1782,6 +1782,39 @@ fn lose_focus_replicates_and_each_copy_counters_unless_paid() {
     assert_eq!(s.game().state.turn.casts.this_turn[0].len(), 2);
 }
 
+/// The replicate trigger still copies Lose Focus when the original spell has
+/// been countered before the trigger resolves.
+#[test]
+fn lose_focus_replicate_copies_even_when_the_original_is_gone() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{stack_spell_card, zone_of},
+        play::{cast, cast_card, choose_mode, pay_rest, settle, target_opponent},
+    };
+    use managym::state::{game_object::Target, player::ManaPayment, zone::ZoneType};
+    let mut s = five_color_setup(&["Lose Focus", "Lightning Bolt", "Counterspell"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    let bolt = stack_spell_card(&s, "Lightning Bolt");
+    cast(&mut s, "Lose Focus");
+    choose_mode(&mut s, 1);
+    let focus = stack_spell_card(&s, "Lose Focus");
+    assert!(s.choose_target(Target::StackSpell(bolt)));
+    // The replicate trigger is on the stack; the opponent counters the original.
+    s.pass_priority();
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    s.set_player_mana_pool(1, "UU");
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(focus)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, focus), Some(ZoneType::Graveyard));
+    // Only a copy made by the replicate trigger can counter the Bolt now.
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    s.assert_life(1, 20);
+}
+
 /// Endurance's enter trigger puts all of one player's graveyard on the bottom
 /// of their library (CR 401.4); nothing is chosen when no player is targeted.
 #[test]
@@ -1895,6 +1928,57 @@ fn subtlety_cannot_target_a_creature_on_the_battlefield() {
     resolve_top(&mut s);
     assert!(!s.choose_target(Target::Permanent(ogre)));
     assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+}
+
+/// Subtlety puts an uncounterable spell into its owner's library: it never
+/// resolves, and no counter effect is involved.
+#[test]
+fn subtlety_puts_a_cant_be_countered_spell_into_the_library() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{library_top, now, stack_spell_card},
+        play::{cast, choose_mode, resolve_top, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_unfunded_setup(&["Subtlety", "Frenzied Baloth"]);
+    s.set_player_mana_pool(0, "3GG");
+    cast(&mut s, "Frenzied Baloth");
+    let baloth = stack_spell_card(&s, "Frenzied Baloth");
+    s.set_player_mana_pool(0, "2UU");
+    cast(&mut s, "Subtlety");
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::StackSpell(baloth)));
+    resolve_top(&mut s);
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert_eq!(library_top(&s, 0), now(&s, baloth));
+    assert!(s.battlefield_permanents_named(0, "Frenzied Baloth").is_empty());
+}
+
+/// The spell's owner, not Subtlety's controller, picks top or bottom.
+#[test]
+fn subtlety_lets_the_spells_owner_choose_top_or_bottom() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{library, now, stack_spell_card},
+        play::{cast, cast_card, choose_mode, resolve_top, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_unfunded_setup(&["Subtlety", "Gray Ogre"]);
+    s.set_player_mana_pool(0, "2R");
+    cast(&mut s, "Gray Ogre");
+    let ogre = stack_spell_card(&s, "Gray Ogre");
+    s.pass_priority();
+    s.set_player_mana_pool(1, "2UU");
+    let subtlety = force_new_card_in_hand(&mut s, 1, "Subtlety");
+    cast_card(&mut s, subtlety);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::StackSpell(ogre)));
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().player.unwrap().0, 0, "the Ogre's owner chooses");
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    assert_eq!(library(&s, 0)[0], now(&s, ogre));
 }
 
 fn savor_with_order_pick(

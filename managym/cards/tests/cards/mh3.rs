@@ -1936,6 +1936,42 @@ fn six_grants_retrace_to_permanent_cards_only_during_your_turn() {
     ));
 }
 
+/// A retrace spell that is countered goes back to the graveyard and may be
+/// cast again by discarding another land.
+#[test]
+fn six_retrace_spell_countered_returns_to_the_graveyard() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::{find_owned_card, now, top_spell, zone_of},
+        play::{cast_card, castable, pay_rest, select_card, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_unfunded_setup(&["Six", "Gray Ogre", "Forest", "Counterspell"]);
+    s.force_permanent_on_battlefield(0, "Six");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    s.force_card_in_hand(0, "Forest");
+    let forest = find_owned_card(&s, 0, "Forest");
+    s.set_player_mana_pool(0, "1RR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let ogre = now(&s, ogre);
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    cast_card(&mut s, ogre);
+    select_card(&mut s, forest);
+    let spell = top_spell(&s).object;
+    s.pass_priority();
+    s.set_player_mana_pool(1, "UU");
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    let ogre = now(&s, ogre);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    force_new_card_in_hand(&mut s, 0, "Forest");
+    s.set_player_mana_pool(0, "1RR");
+    assert!(castable(&mut s, ogre), "retrace can cast it again");
+}
+
 /// Malevolent Rumble reveals four cards, puts a permanent card among them into
 /// your hand and the rest into the graveyard, then creates an Eldrazi Spawn.
 #[test]
