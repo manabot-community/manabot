@@ -8,7 +8,7 @@ use crate::{
     state::{
         game_object::{ObjectKind, PlayerId},
         permanent::{CounterKind, ValueChoice},
-        player::{DecklistMode, FormatRules, GameSetup, SeatStart, StartingEmblem},
+        player::{DecklistMode, FormatRules, GameSetup, SeatStart, StartingCommandCard},
     },
     Env, PlayerConfig,
 };
@@ -45,10 +45,10 @@ pub enum UpgradeKind {
 impl UpgradeKind {
     fn key(self) -> &'static str {
         match self {
-            Self::BragosFavor => "emblem.bragos_favor",
-            Self::ImmediateAction => "emblem.immediate_action",
-            Self::MuzziosPreparations => "emblem.muzzios_preparations",
-            Self::UnexpectedPotential => "emblem.unexpected_potential",
+            Self::BragosFavor => "cns.bragos_favor",
+            Self::ImmediateAction => "cns.immediate_action",
+            Self::MuzziosPreparations => "cns.muzzios_preparations",
+            Self::UnexpectedPotential => "cns.unexpected_potential",
         }
     }
 }
@@ -125,17 +125,18 @@ impl SeatBuild {
                     upgrade.chosen_name
                 )));
             }
-            command.push(StartingEmblem {
+            command.push(StartingCommandCard {
                 key: upgrade.kind.key().into(),
-                chosen_name: upgrade.chosen_name.clone(),
+                chosen_name: Some(upgrade.chosen_name.clone()),
                 face_down: !upgrade.revealed,
             });
         }
-        let player = PlayerConfig::new(format!("Seat {seat}"), main).with_sideboard(sideboard);
+        let player = PlayerConfig::new(format!("Seat {seat}"), main)
+            .with_sideboard(sideboard)
+            .with_command(command);
         Ok((
             player,
             SeatStart {
-                command,
                 hand_order,
                 battlefield: battlefield.into(),
                 tokens: vec!["token.treasure".into(); usize::from(self.treasures)],
@@ -159,6 +160,7 @@ impl Fight {
                     starting_life: 10,
                     max_hand_size: self.stage,
                     empty_library_loss: false,
+                    reveal_command_at_end: false,
                     seats: [a, b],
                 }
                 .into(),
@@ -207,9 +209,9 @@ impl FightResult {
         });
         let mut revealed_upgrades: [Vec<RevealedUpgrade>; 2] = Default::default();
         let catalog = crate::cards::content_pack::default_content_pack();
-        for (seat, id) in game.emblems() {
+        for (seat, id) in game.functioning_command_objects(None) {
             let object = &game.state[id];
-            let Some(ValueChoice::CardName(name)) = object.emblem_choice() else {
+            let Some(ValueChoice::CardName(name)) = object.chosen_value() else {
                 continue;
             };
             use UpgradeKind::*;
@@ -220,7 +222,7 @@ impl FightResult {
                 UnexpectedPotential,
             ]
             .into_iter()
-            .find(|kind| catalog.emblem_id(kind.key()) == Some(object.definition_id)) else {
+            .find(|kind| catalog.stable_key(object.definition_id) == Some(kind.key())) else {
                 continue;
             };
             revealed_upgrades[seat.0].push(RevealedUpgrade {

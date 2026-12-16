@@ -1836,6 +1836,7 @@ pub(crate) fn card_type(t: CardType) -> &'static str {
         CardType::Artifact => "artifact",
         CardType::Kindred => "kindred",
         CardType::Battle => "battle",
+        CardType::Conspiracy => "conspiracy",
     }
 }
 

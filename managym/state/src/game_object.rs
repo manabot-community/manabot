@@ -840,8 +840,7 @@ pub struct ObjectForm {
     /// The copy effect that made this object a copy (CR 707.2); the shown
     /// face is then the copiable values that effect produced.
     copy: Option<crate::effect::CopyEffect>,
-    /// The creature type chosen as an emblem was created (CR 114.1), which
-    /// its abilities read as "the chosen type".
+    /// The choice made for an emblem or conspiracy (CR 114.1, 702.106a).
     chosen: Option<Arc<crate::permanent::ValueChoice>>,
 }
 
@@ -1292,14 +1291,14 @@ impl Object {
         }
     }
 
-    /// The choice this emblem was created with.
-    pub fn emblem_choice(&self) -> Option<&crate::permanent::ValueChoice> {
+    /// The choice bound to this command-zone object.
+    pub fn chosen_value(&self) -> Option<&crate::permanent::ValueChoice> {
         self.form.as_deref()?.chosen.as_deref()
     }
 
-    /// Bind the choice made as this emblem is created (CR 114.1).
-    pub fn set_emblem_choice(&mut self, choice: crate::permanent::ValueChoice) {
-        debug_assert_eq!(self.kind, ObjectKind::Emblem);
+    /// Bind a command-zone choice (CR 114.1, 702.106a).
+    pub fn set_chosen_value(&mut self, choice: crate::permanent::ValueChoice) {
+        debug_assert!(self.kind == ObjectKind::Emblem || self.types.is_conspiracy());
         self.form.get_or_insert_with(Default::default).chosen = Some(Arc::new(choice));
     }
 

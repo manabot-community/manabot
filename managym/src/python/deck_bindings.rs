@@ -1070,6 +1070,7 @@ impl PyPlayerConfig {
 impl From<PyPlayerConfig> for PlayerConfig {
     fn from(value: PyPlayerConfig) -> Self {
         PlayerConfig {
+            command: Vec::new(),
             name: value.name,
             deck: value.deck,
             submitted: value.submitted,

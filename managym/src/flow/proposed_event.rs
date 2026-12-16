@@ -4295,6 +4295,8 @@ impl Game {
     ) -> Option<LatestAppearance> {
         if self.state.objects.get(object.slot()).is_none()
             || self.state.zones.zone_of(object) != from
+            // CR 315.3
+            || (from == Some(ZoneType::Command) && self.state[object].retained_base().1.types.is_conspiracy())
             || (from == Some(to) && !(to == ZoneType::Library && entry.shuffle_library.is_some()))
             || *entry != entry.for_zone(to)
         {

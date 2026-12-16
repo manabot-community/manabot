@@ -78,6 +78,7 @@ pub struct ContentPack {
     pub schema_version: u32,
     sets: CardSets,
     cards_by_name: BTreeMap<String, CardDefId>,
+    conspiracies: BTreeMap<&'static str, CardDefId>,
     emblems_by_key: BTreeMap<&'static str, CardDefId>,
     tokens_by_key: BTreeMap<&'static str, CardDefId>,
     rows: Vec<CatalogRow>,
@@ -238,7 +239,9 @@ impl ContentPack {
                     DefinitionKind::Card | DefinitionKind::MeldResult => !row.fixture,
                     DefinitionKind::Token | DefinitionKind::Emblem => false,
                 };
-                if !nameable {
+                // Preserve name indices. CR 315.3 keeps conspiracies out of
+                // every zone where the chosen name can match.
+                if !nameable || row.definition.types.is_conspiracy() {
                     continue;
                 }
                 let card = &row.definition;
@@ -425,6 +428,7 @@ impl Default for ContentPack {
             sets,
             cards_by_name: BTreeMap::new(),
             tokens_by_key: BTreeMap::new(),
+            conspiracies: BTreeMap::new(),
             emblems_by_key: BTreeMap::new(),
             names: OnceLock::new(),
             digest: OnceLock::new(),
@@ -551,6 +555,9 @@ impl ContentPack {
                 (ObjectKind::Card, None)
             }
         };
+        if kind == DefinitionKind::Card && definition.types.is_conspiracy() {
+            self.conspiracies.insert(definition.key, definition_id);
+        }
         definition.kind = object_kind;
         if let Some(keys) = keys {
             assert!(
@@ -918,6 +925,15 @@ impl ContentPack {
 
     pub fn emblem_id(&self, key: &str) -> Option<CardDefId> {
         self.emblems_by_key.get(key).copied()
+    }
+
+    pub(crate) fn instantiate_conspiracy(
+        &self,
+        key: &str,
+        owner: PlayerId,
+        id: PublicId,
+    ) -> Option<Object> {
+        self.instantiate_row(*self.conspiracies.get(key)?, owner, id)
     }
 
     pub fn instantiate_emblem(&self, key: &str, owner: PlayerId, id: PublicId) -> Option<Object> {

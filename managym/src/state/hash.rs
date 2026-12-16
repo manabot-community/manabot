@@ -67,7 +67,9 @@ impl fmt::Display for MatchStateHash {
 }
 
 #[derive(Serialize)]
-struct CanonicalCard {
+struct CanonicalCard<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    chosen: Option<&'a super::permanent::ValueChoice>,
     /// A token's or spell copy's characteristics, which can differ from its
     /// registered source definition. They carry `is_token: true`, which
     /// encodes the object being no card rather than a row fact.
@@ -308,7 +310,7 @@ struct CanonicalMatchState<'a> {
     hash_contract_version: u32,
     content_schema_version: u32,
     #[serde(rename = "cards")]
-    objects: Vec<CanonicalCard>,
+    objects: Vec<CanonicalCard<'a>>,
     permanents: &'a PermanentVec<Option<crate::state::permanent::Permanent>>,
     #[serde(rename = "card_to_permanent")]
     object_to_permanent: &'a ObjectVec<Option<PermanentId>>,
@@ -401,6 +403,7 @@ impl<'a> CanonicalMatchState<'a> {
         let objects = objects
             .iter()
             .map(|object| CanonicalCard {
+                chosen: object.chosen_value(),
                 copied_characteristics: (!object.is_card()).then(|| content.object_row(object)),
                 copy: object
                     .copy()

@@ -70,6 +70,8 @@ mod cmd;
 mod cmr;
 #[path = "cards/cn2.rs"]
 mod cn2;
+#[path = "cards/cns.rs"]
+mod cns;
 #[path = "cards/con.rs"]
 mod con;
 #[path = "cards/csp.rs"]

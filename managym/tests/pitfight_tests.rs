@@ -166,6 +166,51 @@ fn play(env: &mut Env) {
 }
 
 #[test]
+fn hidden_agenda_in_an_ordinary_game_is_revealed_at_end_without_turning_face_up() {
+    use managym::state::player::StartingCommandCard;
+    let mut env = Env::new(7, true, false);
+    let seat = |name| PlayerConfig::new(name, [("Plains".into(), 7)].into());
+    let setup = |key: &str, name: Option<&str>| {
+        vec![
+            seat("first").with_command(vec![StartingCommandCard {
+                key: key.into(),
+                chosen_name: name.map(String::from),
+                face_down: true,
+            }]),
+            seat("second"),
+        ]
+    };
+    for (key, name) in [
+        ("lea.plains", Some("Plains")),
+        ("cns.immediate_action", None),
+        ("cns.immediate_action", Some("Invalid name")),
+    ] {
+        assert!(env.reset(setup(key, name)).is_err());
+    }
+    env.reset(setup("cns.immediate_action", Some("Plains")))
+        .unwrap();
+    check_agenda(&env, "Immediate Action (Plains)", false);
+    env.step(0).unwrap();
+    env.step(0).unwrap();
+    for _ in 0..64 {
+        if env.is_game_over() {
+            break;
+        }
+        pass(&mut env);
+    }
+    assert!(env.is_game_over());
+    let other = env.observation_for_player(1).unwrap();
+    let card = other
+        .opponent_cards
+        .iter()
+        .find(|c| c.zone == ZoneType::Command)
+        .unwrap();
+    assert!(card.face_down);
+    assert_eq!(card.characteristics.name, "Immediate Action");
+    assert_eq!(card.chosen.as_deref(), Some("Plains"));
+}
+
+#[test]
 fn ordinary_game_keeps_mulligans_and_loses_on_empty_draw() {
     let mut env = Env::new(7, true, false);
     let players = ["first", "second"]
@@ -435,7 +480,11 @@ fn check_agenda(env: &Env, name: &str, revealed: bool) {
         .iter()
         .find(|c| c.zone == ZoneType::Command)
         .unwrap();
+    let (name, choice) = name.strip_suffix(')').unwrap().split_once(" (").unwrap();
     assert_eq!(card.characteristics.name, name);
+    assert_eq!(card.chosen.as_deref(), Some(choice));
+    assert!(card.characteristics.card_types.is_conspiracy);
+    assert!(!card.is_token);
     assert_eq!(card.face_down, !revealed);
     let public = other
         .opponent_cards

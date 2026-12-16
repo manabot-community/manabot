@@ -46,6 +46,8 @@ pub struct PlayerConfig {
         deserialize_with = "deserialize_submission"
     )]
     pub submitted: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub command: Vec<StartingCommandCard>,
 }
 
 fn serialize_submission<S: serde::Serializer>(_: &bool, serializer: S) -> Result<S::Ok, S::Error> {
@@ -67,12 +69,18 @@ impl PlayerConfig {
             name: name.into(),
             deck: Deck::new(decklist, BTreeMap::new()),
             submitted: false,
+            command: Vec::new(),
         }
     }
 
     /// Submit the deck to the world, so game creation admits it.
     pub fn submit_to_world(mut self) -> Self {
         self.submitted = true;
+        self
+    }
+
+    pub fn with_command(mut self, command: Vec<StartingCommandCard>) -> Self {
+        self.command = command;
         self
     }
 
@@ -276,14 +284,14 @@ pub struct FormatRules {
     pub starting_life: i32,
     pub max_hand_size: u8,
     pub empty_library_loss: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reveal_command_at_end: bool,
     pub seats: [SeatStart; 2],
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SeatStart {
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub command: Vec<StartingEmblem>,
     /// Submitted slots for assigning physical IDs independently of name order.
     pub hand_order: Vec<String>,
     pub battlefield: Vec<String>,
@@ -293,9 +301,9 @@ pub struct SeatStart {
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct StartingEmblem {
+pub struct StartingCommandCard {
     pub key: String,
-    pub chosen_name: String,
+    pub chosen_name: Option<String>,
     pub face_down: bool,
 }
 
