@@ -429,6 +429,7 @@ pub(crate) const SUBTYPES: &[(&str, SubtypeCategory)] = &[
     ("Talosian", Creature),
     ("Tamarian", Creature),
     ("Tamiyo", Planeswalker),
+    ("Teferi", Planeswalker),
     ("Tellarite", Creature),
     ("Tentacle", Creature),
     ("Terminus", Artifact),

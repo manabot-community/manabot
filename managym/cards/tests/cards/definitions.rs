@@ -2906,6 +2906,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Stadium Headliner",
             "Systems Override",
             "Tasha Yar, Out of Time",
+            "Teferi, Hero of Dominaria",
             "Test of Priorities",
             "The Fire Crystal",
             "Twining Twins",

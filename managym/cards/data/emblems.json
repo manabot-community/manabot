@@ -110,6 +110,29 @@
     "text_box": "Whenever a player casts a spell, you create a 2/1 blue Ninja creature token."
   },
   {
+    "key": "emblem.teferi_hero_of_dominaria",
+    "label": "Emblem — Teferi, Hero of Dominaria",
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Draws", "who": "You"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "whose": {"controlled_by": "Opponent"}},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Exile"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you draw a card, exile target permanent an opponent controls."
+  },
+  {
     "key": "emblem.vivien_reid",
     "label": "Emblem — Vivien Reid",
     "statics": [
