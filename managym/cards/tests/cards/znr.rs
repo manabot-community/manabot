@@ -788,6 +788,48 @@ mod omnath_locus_of_creation {
         land(&mut s);
         s.assert_life(0, 24);
     }
+
+    #[test]
+    fn third_landfall_damages_opponent_and_planeswalker_in_one_batch() {
+        use crate::support::{game::until_end_of_turn, inspect::counters_of};
+        use managym::state::{
+            card::{Keyword, Keywords},
+            effect::Modification,
+            permanent::CounterKind,
+        };
+
+        let mut s = five_color_unfunded_setup(&[
+            "Omnath, Locus of Creation",
+            "Ajani's Pridemate",
+            "Chandra, Flameshaper",
+        ]);
+        let omnath = s.force_permanent_on_battlefield(0, "Omnath, Locus of Creation");
+        // Resolve the first two landfalls before Pridemate enters so only the
+        // third landfall's lifelink lifegain can trigger Pridemate.
+        land(&mut s);
+        land(&mut s);
+        let chandra = s.force_permanent_on_battlefield(1, "Chandra, Flameshaper");
+        s.game_mut().state.permanents[chandra]
+            .as_mut()
+            .unwrap()
+            .change_counters(CounterKind::Loyalty, 6);
+        let pridemate = s.force_permanent_on_battlefield(0, "Ajani's Pridemate");
+        until_end_of_turn(
+            &mut s,
+            omnath,
+            Modification::AddKeywords(Keywords::of(&[Keyword::Lifelink])),
+        );
+
+        land(&mut s);
+        s.assert_life(1, 16);
+        assert_eq!(counters_of(&s, chandra, CounterKind::Loyalty), 2);
+        s.assert_life(0, 32);
+        assert_eq!(
+            counters_of(&s, pridemate, CounterKind::PlusOnePlusOne),
+            1,
+            "CR 120.4: opponent and planeswalker damage happen in one simultaneous batch"
+        );
+    }
 }
 
 /// Luminarch Aspirant: a counter on a creature you control each combat.

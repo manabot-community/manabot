@@ -336,21 +336,21 @@
             {
               "effect": "OnNthResolutionThisTurn",
               "n": 3,
-              "then": {"effect": "DealDamage", "amount": 4, "what": {"Players": "EachOpponent"}}
-            },
-            {
-              "effect": "OnNthResolutionThisTurn",
-              "n": 3,
               "then": {
                 "effect": "DealDamage",
                 "amount": 4,
                 "what": {
-                  "select": "Each",
-                  "clause": {
-                    "zones": ["Battlefield"],
-                    "whose": {"controlled_by": "Opponent"},
-                    "card_type": "Planeswalker"
-                  }
+                  "Union": [
+                    {"Players": "EachOpponent"},
+                    {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "Opponent"},
+                        "card_type": "Planeswalker"
+                      }
+                    }
+                  ]
                 }
               }
             }
