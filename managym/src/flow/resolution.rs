@@ -5650,6 +5650,26 @@ impl Game {
                 }
                 None
             }
+            Effect::Investigate { token } => {
+                // CR 701.16a: complete the action once, whatever replaces the creation.
+                frame.complete_with_event(GameEvent::Investigated {
+                    player: frame.controller,
+                });
+                frame.batch = Some(self.event_batch(
+                    EventBinding::Created { attacking: false },
+                    [ProposedEvent::CreateTokens {
+                        definition: Box::new(TokenSource::Registered {
+                            key: token.clone(),
+                            base_pt: None,
+                        }),
+                        controller: frame.controller,
+                        count: 1,
+                        added: None,
+                        entry: ZoneEntry::default(),
+                    }],
+                ));
+                None
+            }
             Effect::CreateToken {
                 token,
                 count,

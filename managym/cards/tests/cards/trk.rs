@@ -3542,9 +3542,15 @@ fn constable_odo_stuns_an_opposing_creature_or_investigates_twice() {
     assert_eq!(counters_of(&s, theirs, CounterKind::Stun), 2);
     assert_eq!(dilemmas(&s), 1);
 
-    let mut s = five_color_setup(&[NAME]);
+    let mut s = five_color_setup(&[NAME, "Bear Cub", "Quina, Qu Gourmet"]);
+    crate::support::cards::watch_investigations(&mut s, 0);
+    s.force_permanent_on_battlefield(0, "Quina, Qu Gourmet");
     enter_with_mode(&mut s, NAME, 1, &[]);
     assert_eq!(count(&s, 0, "Clue Token"), 2);
+    // Quina adds one Frog per creation event, regardless of token count.
+    assert_eq!(count(&s, 0, "Frog Token"), 2);
+    assert_eq!(crate::support::cards::investigators(&s), [0, 0]);
+    s.assert_life(0, 22);
 }
 
 #[test]

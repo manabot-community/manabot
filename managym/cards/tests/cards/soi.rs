@@ -163,18 +163,36 @@ fn panther_pounce_does_not_investigate_if_all_its_targets_are_illegal() {
         zone::ZoneType,
     };
 
-    let mut s = five_color_setup(&["Panther Pounce", "Gray Ogre", "Teferi's Protection"]);
+    let mut s = five_color_setup(&[
+        "Panther Pounce",
+        "Gray Ogre",
+        "Teferi's Protection",
+        "Bear Cub",
+    ]);
+    for player in [0, 1] {
+        crate::support::cards::watch_investigations(&mut s, player);
+    }
     s.game_mut().mana_payment = [ManaPayment::Auto; 2];
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let protection = force_new_card_in_hand(&mut s, 1, "Teferi's Protection");
     let pounce = cast(&mut s, "Panther Pounce");
     assert!(s.choose_target(Target::Player(PlayerId(1))));
     assert!(s.choose_target(Target::Permanent(ogre)));
+    let mut legal = s.clone();
+    settle(&mut legal);
+    assert_eq!(legal.battlefield_permanents_named(1, "Clue Token").len(), 1);
+    assert_eq!(crate::support::cards::investigators(&legal), [1]);
+    legal.assert_life(0, 20);
+    legal.assert_life(1, 21);
+
     s.set_player_mana_pool(1, "2W");
     s.pass_priority();
     cast_card(&mut s, protection);
     settle(&mut s);
     assert_eq!(zone_of(&s, pounce), Some(ZoneType::Graveyard));
+    assert!(crate::support::cards::investigators(&s).is_empty());
+    s.assert_life(0, 20);
+    s.assert_life(1, 20);
     for player in [0, 1] {
         assert!(s
             .battlefield_permanents_named(player, "Clue Token")

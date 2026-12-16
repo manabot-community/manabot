@@ -619,6 +619,7 @@ impl Effects {
                 Effect::CreateToken { count, .. } => {
                     self.tokens += weight * repeat as f32 * estimate(count)
                 }
+                Effect::Investigate { .. } => self.tokens += weight * repeat as f32,
                 Effect::ManifestDread => self.tokens += weight,
                 // An Army grows by N counters: about one 2/2 per two.
                 Effect::Amass { count, .. } => {
