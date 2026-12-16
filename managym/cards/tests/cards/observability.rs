@@ -1587,6 +1587,8 @@ fn effect_witnesses() -> Vec<Effect> {
             named: ObjectSelector::target(TargetSpec::permanent(CardPredicate::card_type(
                 CardType::Artifact,
             ))),
+            any_number: true,
+            draw_for_hand_exiled: true,
         },
         Effect::ExileNamed {
             name: "Gray Ogre".into(),
@@ -2088,6 +2090,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::Not(_) => "Condition::Not",
         Condition::Kicked => "Condition::Kicked",
         Condition::Bargained => "Condition::Bargained",
+        Condition::EvidenceCollected => "Condition::EvidenceCollected",
         Condition::OffspringPaid => "Condition::OffspringPaid",
         Condition::GiftPromised => "Condition::GiftPromised",
         Condition::PaidToward(_) => "Condition::PaidToward",
@@ -2195,6 +2198,7 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::not(Condition::YourTurn),
         Condition::Kicked,
         Condition::Bargained,
+        Condition::EvidenceCollected,
         Condition::OffspringPaid,
         Condition::GiftPromised,
         Condition::PaidToward(managym::state::payment::Toward::Alternative),

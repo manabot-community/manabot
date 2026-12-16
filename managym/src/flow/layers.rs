@@ -1431,6 +1431,7 @@ impl ReadSet {
             | Condition::OffspringPaid
             | Condition::GiftPromised
             | Condition::Bargained
+            | Condition::EvidenceCollected
             | Condition::PaidToward { .. }
             | Condition::CastWithKeyword { .. }
             | Condition::CastFrom { .. }
@@ -4142,6 +4143,10 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 }
                 Condition::Bargained => {
                     return spell.is_some_and(|spell| spell.announced_costs.was_bargained())
+                }
+                Condition::EvidenceCollected => {
+                    return spell
+                        .is_some_and(|spell| spell.announced_costs.was_evidence_collected())
                 }
                 Condition::Kicked => {
                     return spell

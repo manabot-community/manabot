@@ -240,6 +240,14 @@ impl Game {
             == Some(object)
     }
 
+    /// After a named search shuffled `owner`'s library, they draw a card for
+    /// each card exiled from their hand by it (Deadly Cover-Up).
+    pub(crate) fn draw_for_hand_exiles(&mut self, owner: PlayerId, hand_exiles: Option<u16>) {
+        if let Some(count) = hand_exiles.filter(|&count| count > 0) {
+            self.draw_cards(owner, usize::from(count));
+        }
+    }
+
     pub(crate) fn shuffle_library(&mut self, player: PlayerId) {
         self.shuffle_library_excluding(player, &[]);
     }

@@ -632,6 +632,9 @@ impl ExecutionNote for CostComponent {
                 "exile {remaining} more from your graveyard: {}",
                 predicate.note()
             ),
+            Self::CollectEvidence { min, total } => format!(
+                "exile from your graveyard until total mana value {min} ({total} so far)"
+            ),
             Self::ExileFromGraveyardSymbols {
                 predicate,
                 color,

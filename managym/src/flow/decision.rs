@@ -1372,6 +1372,10 @@ pub enum Decision {
         remaining: Option<usize>,
         #[serde(skip_serializing_if = "crate::state::is_zero")]
         any_number: bool,
+        /// `Some(n)` when the searched player draws a card for each card
+        /// exiled from their hand after the shuffle; `n` so far.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        hand_exiles: Option<u16>,
     },
     Payment(PaymentProgress),
     /// Spend one exact mana unit. Every option preserves saved obligations.
@@ -3390,6 +3394,7 @@ impl Game {
                 name,
                 remaining,
                 any_number,
+                ..
             } => ActionSpace {
                 player: Some(*player),
                 kind: ActionSpaceKind::LookAndSelect,
@@ -4525,6 +4530,7 @@ impl Game {
                     owner,
                     name,
                     remaining,
+                    hand_exiles,
                     ..
                 },
                 Action::SelectCard {
@@ -4542,6 +4548,7 @@ impl Game {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("illegal named-search card".into()));
                 }
+                let from_hand = self.state.zones.zone_of(*object_id) == Some(ZoneType::Hand);
                 let moved = self
                     .latest_appearance(*object_id)
                     .and_then(|appearance| self.move_appearance(appearance, ZoneType::Exile))
@@ -4550,6 +4557,9 @@ impl Game {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("named-search card did not move".into()));
                 };
+                if let Some(exiled) = hand_exiles {
+                    *exiled += u16::from(from_hand);
+                }
                 if let Some(player) = searcher.and_then(|p| self.searched_exile_grantee(p)) {
                     self.grant_searched_exile_play(player, moved);
                 }
@@ -4558,6 +4568,7 @@ impl Game {
                 }
                 if *remaining == Some(0) {
                     self.shuffle_library(*owner);
+                    self.draw_for_hand_exiles(*owner, *hand_exiles);
                     self.run_frame(suspended.frame);
                 } else {
                     *self.state.suspended_decision_mut() = Some(suspended);
@@ -4570,11 +4581,13 @@ impl Game {
                     name,
                     remaining,
                     any_number,
+                    hand_exiles,
                     ..
                 },
                 Action::Decline { .. },
             ) if self.can_stop_named_search(*owner, name.as_deref(), *remaining, *any_number) => {
                 self.shuffle_library(*owner);
+                self.draw_for_hand_exiles(*owner, *hand_exiles);
                 self.run_frame(suspended.frame);
                 Ok(())
             }

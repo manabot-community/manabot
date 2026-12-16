@@ -1405,6 +1405,7 @@ mod tests {
                 name: Some("Gray Ogre".into()),
                 remaining: Some(4),
                 any_number: false,
+                hand_exiles: None,
             },
             Decision::Payment(PaymentProgress::new(
                 player,

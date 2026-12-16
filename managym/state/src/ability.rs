@@ -1210,6 +1210,10 @@ pub enum Condition {
     /// artifact, enchantment, or token was sacrificed as it was cast (CR
     /// 702.166b). A copy of a bargained spell is bargained (CR 707.10).
     Bargained,
+    /// Evidence was collected as the spell, or the spell that became this
+    /// permanent, was cast (CR 701.59c). A copy of such a spell has evidence
+    /// collected (CR 707.10).
+    EvidenceCollected,
     /// The spell or the spell that became this permanent was cast and paid
     /// part of its cost toward `Toward` (web-slinging, CR 702.188a). A copy
     /// was never cast, so it paid nothing (CR 707.10).
@@ -1834,7 +1838,11 @@ impl Condition {
             Self::TriggeringHadCounters
             | Self::TriggeringMatches(_)
             | Self::TriggeringSpellMatches(_) => read == ContextRead::TriggeringObject,
-            Self::Kicked | Self::OffspringPaid | Self::GiftPromised | Self::Bargained => {
+            Self::Kicked
+            | Self::OffspringPaid
+            | Self::GiftPromised
+            | Self::Bargained
+            | Self::EvidenceCollected => {
                 read == ContextRead::SourceCastPayment
             }
             Self::SpellManaFrom(_) => matches!(
@@ -1922,6 +1930,7 @@ impl Condition {
             | Self::OffspringPaid
             | Self::GiftPromised
             | Self::Bargained
+            | Self::EvidenceCollected
             | Self::PaidToward(_)
             | Self::CastWithKeyword(_)
             | Self::OwnsMeldPair { .. }
@@ -3444,6 +3453,11 @@ pub enum PaymentCost {
         color: Color,
         min_symbols: u16,
     },
+    /// "Collect evidence N" (CR 701.59a): exile any number of cards from your
+    /// graveyard with total mana value N or greater. Cards are chosen one at
+    /// a time and the payer may stop once the total reaches N; all are exiled
+    /// together.
+    CollectEvidence(u32),
     /// CR 608.2g, 202.1: pay the named object’s mana cost, reduced by
     /// up to this much generic mana. Read the cost during resolution.
     ObjectManaCost {
@@ -3496,7 +3510,8 @@ impl PaymentCost {
             | Self::AddCounters { .. }
             | Self::Loyalty(_)
             | Self::ExileFromGraveyard { .. }
-            | Self::ExileFromGraveyardSymbols { .. } => false,
+            | Self::ExileFromGraveyardSymbols { .. }
+            | Self::CollectEvidence(_) => false,
         }
     }
 
@@ -3673,6 +3688,7 @@ impl PaymentCost {
             | Self::Forage
             | Self::ExileFromGraveyard { .. }
             | Self::ExileFromGraveyardSymbols { .. }
+            | Self::CollectEvidence(_)
             | Self::ExileFromGraveyardX { .. }
             | Self::DiscardX
             | Self::AnyOf(_)
@@ -5108,6 +5124,16 @@ pub enum Effect {
     SearchAndExileNamed {
         player: PlayerSelector,
         named: ObjectSelector,
+        /// "Any number of cards with that name" (CR 701.23b): the searcher
+        /// may stop at any time rather than exiling every match.
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        any_number: bool,
+        /// After the shuffle, the searched player draws a card for each card
+        /// exiled from their hand this way (Deadly Cover-Up).
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        draw_for_hand_exiled: bool,
     },
     /// Choose X and optionally pay that much generic mana during resolution.
     /// The paid branch reads X from the frame; `WhenYouDo` retains it.
@@ -6951,7 +6977,8 @@ impl PaymentCost {
             | Self::ExileFromGraveyardX { .. }
             | Self::DiscardX
             | Self::SacrificePower { .. }
-            | Self::ExileFromGraveyardSymbols { .. } => false,
+            | Self::ExileFromGraveyardSymbols { .. }
+            | Self::CollectEvidence(_) => false,
         }
     }
 
@@ -6996,7 +7023,8 @@ impl PaymentCost {
             | Self::AddCounters { .. }
             | Self::Loyalty(_)
             | Self::ExileFromGraveyard { .. }
-            | Self::ExileFromGraveyardSymbols { .. } => false,
+            | Self::ExileFromGraveyardSymbols { .. }
+            | Self::CollectEvidence(_) => false,
         }
     }
 }

@@ -32,6 +32,43 @@
     "text_box": "({T}: Add {R} or {G}.)\nThis land enters tapped.\nWhen this land enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
   },
   {
+    "key": "mkm.deadly_cover_up",
+    "scryfall_id": "3876aa0f-b199-43f5-8a91-c2d620b8ef84",
+    "name": "Deadly Cover-Up",
+    "mana_cost": "{3}{B}{B}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"Optional": {"CollectEvidence": 6}}],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature"}}
+      },
+      {
+        "effect": "If",
+        "condition": "EvidenceCollected",
+        "then": [
+          {
+            "effect": "SelectCards",
+            "from": {"select": "ZoneOf", "player": "EachOpponent", "zone": "Graveyard"},
+            "min": 1,
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Exile"},
+              {
+                "effect": "SearchAndExileNamed",
+                "player": "EachOpponent",
+                "named": "Moved",
+                "any_number": true,
+                "draw_for_hand_exiled": true
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, you may collect evidence 6. (Exile cards with total mana value 6 or greater from your graveyard.)\nDestroy all creatures. If evidence was collected, exile a card from an opponent's graveyard. Then search its owner's graveyard, hand, and library for any number of cards with the same name as that card and exile them. That player shuffles, then draws a card for each card exiled from their hand this way."
+  },
+  {
     "key": "mkm.deduce",
     "scryfall_id": "5ad92dbd-828e-425f-8cab-819a04ea9020",
     "name": "Deduce",
