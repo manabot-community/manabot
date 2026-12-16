@@ -1,21 +1,29 @@
-at: 1c49f5fe41e4b70843e49b7e391f4c8578898b16
+at: fb5b7ee145f4dec046d959d4185918e6bc6b9ec1
 first:
   - path: managym/README.md
-    why: Explore, Map token and Impending layer-cache notes
+    why: Impending layer-cache reuse behavior
   - path: managym/state/src/
-    why: Counter-read flags and revision data model
+    why: Explore, Solve, Impending, and TappedFish AST types
+  - path: managym/src/flow/game.rs
+    why: Counter-presence revision tracking across forks
   - path: managym/src/flow/layers.rs
-    why: Layer board reuse while Impending counters stay positive
+    why: Counter-presence reads and trigger-diff shortcut
+  - path: managym/src/flow/statics.rs
+    why: Cache invalidation and per-source storm scanning
   - path: managym/src/flow/resolution.rs
-    why: Effect::Explore resolution
+    why: Explore per-explorer scopes, Solve, and deduped shuffle
+  - path: managym/src/flow/proposed_event.rs
+    why: CastWithKeyword check for copied impending spells
+  - path: academy/ui/src/lib/board/badges.ts
+    why: Cast-with badge rendering for impending permanents
   - path: managym/cards/data/
-    why: The 20 cards, emblems and Map token
+    why: The 20 cards, 2 emblems, and Map token
   - path: managym/cards/tests/cards/
-    why: Card witnesses per set
+    why: Card and Oracle ruling witnesses per set
   - path: managym/examples/bench_states/standard_staples.rs
-    why: Benchmark for Standard staples
+    why: Stress states for Standard staples batch 2
 hide:
-  - path: managym/tests/fixtures/
-    why: Scryfall fixture rows for new cards
+  - path: managym/tests/fixtures/scryfall_cards/
+    why: Regenerated Scryfall fixture rows
   - path: managym/cards/src/printings/
-    why: Printing rows, mechanical
+    why: Regenerated printing tables
