@@ -601,6 +601,34 @@ fn cr_702_151_creature_aura_falls_off_sash_that_reconfigures() {
     assert_eq!(s.game().characteristics(ogre).power, 2);
 }
 
+/// Lion Sash ruling 2022-02-18: a later Layer-4 effect that makes the attached
+/// Lion Sash a creature again unattaches it as a state-based action
+/// (CR 704.5n); the WhileAttached effect then ends.
+#[test]
+fn cr_702_151_later_animation_unattaches_attached_sash() {
+    use crate::support::{
+        game::{five_color_setup_counts, put_onto_battlefield},
+        play::{activate, cast, settle},
+    };
+
+    let mut s = five_color_setup_counts(&[(LION_SASH, 2), ("Gray Ogre", 2), ("Ensoul Artifact", 2)]);
+    let sash = put_onto_battlefield(&mut s, 0, LION_SASH);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+    activate(&mut s, sash, 1);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(!s.game().characteristics(sash).types.is_creature());
+    assert!(s.game().state.permanents[sash].as_ref().unwrap().attached_to.is_some());
+
+    cast(&mut s, "Ensoul Artifact");
+    assert!(s.choose_target(Target::Permanent(sash)));
+    settle(&mut s);
+    assert!(s.game().characteristics(sash).types.is_creature());
+    assert!(s.game().state.permanents[sash].as_ref().unwrap().attached_to.is_none(), "CR 704.5n");
+}
+
 /// Lion Sash can never be attached to itself (ruling 2022-02-18): it is not a
 /// legal reconfigure target.
 #[test]
