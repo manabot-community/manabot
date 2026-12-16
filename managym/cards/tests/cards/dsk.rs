@@ -1156,6 +1156,54 @@ fn overlord_impending_counts_down_on_its_controllers_end_step() {
     assert!(view.is_creature() && view.has_subtype("Avatar"));
 }
 
+/// Overlord ruling: its return may take any eligible card in the graveyard,
+/// not just one milled by this resolution.
+#[test]
+fn overlord_returns_a_creature_card_that_was_already_in_the_graveyard() {
+    use crate::support::{game::plant_in_graveyard, play::select_card};
+    let mut s = five_color_setup(&["Overlord of the Balemurk", "Gray Ogre"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let card = move_to_hand(&mut s, "Overlord of the Balemurk");
+    cast_card(&mut s, card);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, crate::support::inspect::now(&s, ogre)),
+        Some(ZoneType::Hand)
+    );
+}
+
+/// Overlord ruling (CR 707.2): a copy of an impending permanent copies neither
+/// its time counters nor the impending cast, so it is a creature.
+#[test]
+fn clever_impersonator_copying_an_impending_overlord_is_a_creature_without_counters() {
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Overlord of the Balemurk", "Clever Impersonator"]);
+    let card = move_to_hand(&mut s, "Overlord of the Balemurk");
+    cast_card(&mut s, card);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let overlord = permanent_of(&s, card).expect("overlord entered");
+    assert_eq!(counters_of(&s, overlord, CounterKind::Time), 5);
+    s.set_player_mana_pool(0, "2UU");
+    let spell = crate::support::play::cast(&mut s, "Clever Impersonator");
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(overlord)));
+    settle(&mut s);
+    let copy = permanent_of(&s, spell).expect("impersonator entered");
+    assert_eq!(counters_of(&s, copy, CounterKind::Time), 0);
+    let view = s.game().characteristics(copy);
+    assert_eq!(view.name, "Overlord of the Balemurk");
+    assert!(view.is_creature());
+    assert_eq!((view.power, view.toughness), (5, 5));
+}
+
 /// Floodpits Drowner taps and stuns an opponent's creature on entering; its
 /// activation shuffles itself and a stunned creature into their owners' libraries.
 #[test]
