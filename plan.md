@@ -71,18 +71,11 @@ Pass 2 complete in `9d7cc42cbf` — hybrid critic supervision, frozen trunk, sha
 
 Pass 3 complete in `45982dbf99` and `33f9bf7453` — bounded auxiliary replay, joint gradients, numerical rejection, cadence and cold resume. 95 focused CPU checks plus 2 gradient rejection cases passed (peak RSS 1.11 GiB), Ruff clean and offline Etude checks passed on all four frozen files. Defaults are 0.05 weight, 4096 roots and 32 updates. Only RL advances learner transitions in auxiliary mode. Search remains periodic and synchronous, with no measured throughput claim.
 
+Compress complete in `ceb3ccf342`. `assess_target` produces one SearchLabel per root for gating, metrics and learning. Replay stores only actions, mean Q, blended value and detached observation. Public sizes cancel the posterior denominator. Both focused Rust tests and 35 distinct Python tests passed, including native leakage, reveal and fallback checks after rebuilding the debug extension. Run cargo nextest from managym/.
+
 ## Review targets
 
-Added by the plan-stage concept review; each is a checkable behavior for the built review.
-
-1. No Python code constructs an opponent-deck prior: `_sample_closed_deck_worlds` takes no deck or pool, and `closed_deck_pool` / `candidate_decks` do not exist.
-2. `RootRoster::opponent_prior` is tested against `pair` frequencies for every roster shape, including `uniform-distinct-v1` (zero mass on the viewer's own entry) and `same_group_prob`.
-3. The deck likelihood includes the `− log C(N, K)` term; a test with unequal deck sizes proves it.
-4. With default `SearchTeacher()`, a real-game test shows rollouts ending at the turn limit, and `exit/depth_capped_fraction` is logged.
-5. The gate and `labels/held_out_top_q_gain` call one per-target function; the null-root pass rate is asserted from sampled noise.
-6. `refresh_every`, `async_collection`, `BackgroundSearchProducer`, `target_power` and any `threading` import are absent; `aux_distillation` rides `hybrid_rl_steps`.
-7. The buffer stores retained roots only, and the aux target is built from the current policy.
-8. Target rows and chunk losses are derived in one helper shared by the synchronous and aux paths.
+All eight plan-stage targets were met at `33f9bf7453` (built concept review, 2026-12-15; evidence in `.lf/scratch/concept-review.html`; 128 focused Python tests passed). No open targets.
 
 ## Deferred findings
 
@@ -91,6 +84,9 @@ Added by the plan-stage concept review; each is a checkable behavior for the bui
 - The roster posterior treats revealed cards as random draws (same approximation as `MixtureDeckBelief`).
 - Exposing the roster posterior as a `manabot.belief` `DeckBelief` for evaluation-time closed search.
 - Gating discards most searched roots' labels (override rate ≈ 7%); cost per retained label rises about tenfold.
+- Note: `hybrid_rl_steps > aux_distillation.max_age_updates` leaves part of each cycle without the aux term; visible in `aux_buffer/size`, no validator.
+- Note: `posterior` conditions on the viewer's roster index, which says more than the viewer's deck if one list repeats across groups with `same_group_prob > 0`. No current roster does this.
+- Left to CI: Rust `sample_closed_deck_worlds` tests and `etude check` on the frozen experiments were not rerun in the built review.
 
 ## Docs written
 

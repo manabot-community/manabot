@@ -1,179 +1,131 @@
-<h1>Concept review: the four <code>search_exit</code> repairs (plan review, no code yet)</h1>
+<h1>Concept review: the four <code>search_exit</code> repairs (built review, pass 1)</h1>
 
 <p><strong>Area:</strong> closed-deck Expert Iteration in <code>manabot/training/loops/search_exit.py</code>,
-<code>manabot/training/updates/search_target.py</code>, and the native world sampler in
-<code>managym/src/agent/vector_env</code>. <strong>Setup it serves:</strong> one Scene policy continuing TLA trophy
-self-play in a packed GPU slot with about 2 vCPUs (the Colab G4 slot from
-<code>experiments/reports/post_plateau_exit.md</code>), where one search generation took ~208 s against ~10 s per RL update.</p>
+<code>manabot/training/updates/search_target.py</code>, the damped-policy update that now consumes replay, and the
+native world sampler in <code>managym/src/agent/vector_env/closed_deck.rs</code>. <strong>Setup it serves:</strong>
+one Scene policy continuing roster self-play in a packed GPU slot with about 2 vCPUs, where a search generation
+costs ~208 s against ~10 s per RL update.</p>
 
-<p>The branch is at its base commit. This pass reviewed <code>.lf/scratch/plan.md</code> against the code as it
-stands and rewrote the plan in place. The four repairs are the right four. Five of the plan's new concepts
-duplicate something the code already owns; each fix below removes a concept rather than adding one.</p>
+<p>Reviewed at <code>33f9bf7453</code> against <code>origin/main</code>. All eight review targets hold. The code's
+concepts match the domain's: one owner for the opponent-deck law, one definition of a reproducible override, one
+cadence clock, one row derivation. Nothing found meets the bar to iterate. Four below-bar findings go to
+<code>ship-review</code>.</p>
+
+<p><strong>Checked here:</strong> 128 focused tests passed in 80 s
+(<code>tests/training/test_search_exit.py</code>, <code>tests/sim/test_closed_deck_search.py</code>,
+<code>tests/training/test_policy_microbatch.py</code>, <code>tests/test_package_boundaries.py</code>).
+<strong>Not rerun here:</strong> the three Rust <code>sample_closed_deck_worlds</code> tests (read, and reported
+passing in pass 1; Rust is unchanged since) and <code>etude check</code> on the frozen experiments. Both are left to CI.</p>
 
 <h2>Domain vs code concepts</h2>
 
 <table>
-<thead><tr><th>Domain concept</th><th>Owner today</th><th>Original plan</th><th>Verdict</th></tr></thead>
+<thead><tr><th>Domain concept</th><th>Owner in the code</th><th>Verdict</th></tr></thead>
 <tbody>
-<tr><td>How an opponent's deck is drawn</td><td><code>RootRoster</code> in <code>vector_env.rs</code> (players, distinct pairs, groups, group weights, <code>same_group_prob</code>)</td><td>Python <code>closed_deck_pool(base)</code> re-derives prior weights and ships a pool over PyO3 on every wave; fallback pool "decks across live traces"</td><td><strong>Split.</strong> Second owner of the sampling law. See biggest mismatch.</td></tr>
-<tr><td>Rollout cutoff</td><td><code>SearchTeacher.depth</code> (default 2 plies) and <code>turn_horizon</code> (default none)</td><td>Default <code>turn_horizon=2</code>, <code>depth</code> untouched</td><td><strong>Mismatch.</strong> At <code>depth=2</code> the turn limit never binds. The default teacher stays a 2-ply teacher.</td></tr>
-<tr><td>A search disagreement that replicates</td><td><code>reproducible_overrides</code> and <code>held_out_top_q_gain</code> inside <code>search_target_quality</code></td><td>New <code>top_q_gain</code> with a slightly different definition (<code>argmax q</code> per half)</td><td><strong>Split.</strong> Gate and logged metric would measure different things.</td></tr>
-<tr><td>Target sharpness</td><td><code>target_beta</code></td><td><code>target_beta</code> + <code>target_shaping</code> + <code>target_power</code></td><td><strong>One too many.</strong> <code>argmax</code> is the β→0 limit and has prior evidence (hard targets won in exp-07). <code>target_power</code> has none and also sharpens the prior.</td></tr>
-<tr><td>RL updates per search generation</td><td><code>SearchExit.hybrid_rl_steps</code></td><td>New <code>AuxDistillation.refresh_every</code>, mutually exclusive with <code>hybrid_rl_steps</code></td><td><strong>Split.</strong> Same clock, two fields, one validator to keep them apart.</td></tr>
-<tr><td>Self-KL anchor</td><td><code>AnchorTarget</code>: prior of the policy about to be updated, so zero gradient at the start</td><td>Anchors stored in a replay buffer and replayed for many updates</td><td><strong>Model wrong.</strong> A stale prior is a pull toward an old policy, working against the RL it rides beside.</td></tr>
-<tr><td>Critic supervision in hybrid</td><td>Silently zeroed at <code>search_exit.py:877</code></td><td>Delete the override</td><td>Aligned.</td></tr>
-<tr><td>Opponent's hidden hand</td><td><code>hypothesize_decklist</code> already redeals it at every root</td><td>"Never peeks at the true hidden hand"</td><td>Already true. The leak is the decklist only; the plan's wording is corrected.</td></tr>
+<tr><td>How an opponent's deck is drawn</td><td><code>RootRoster::pair</code> and, beside it, <code>RootRoster::opponent_prior(own)</code>. Python sends <code>(slot, seed, world_seeds)</code> and nothing about decks.</td><td>Aligned. Elemental, uniform, distinct and grouped rosters all go through the same two functions.</td></tr>
+<tr><td>What the chooser knows about that deck</td><td><code>KnownDecklist</code> (revealed copies plus public section sizes); <code>RootRoster::posterior</code> scores each roster entry against it.</td><td>Aligned. One leftover term, see finding 1.</td></tr>
+<tr><td>A fixed, public matchup</td><td><code>posterior</code> returns a point mass on the slot's configured opponent deck when the roster is empty.</td><td>Aligned.</td></tr>
+<tr><td>Rollout cutoff</td><td><code>SearchTeacher.turn_horizon=2</code> ends the rollout; <code>depth=96</code> is the safety cap; <code>exit/depth_capped_fraction</code> counts rollouts the cap ended before the turn limit.</td><td>Aligned.</td></tr>
+<tr><td>A search disagreement that replicates</td><td><code>_assess_target</code>, called by both <code>partition_search_targets</code> and <code>search_target_quality</code>.</td><td>Aligned. Gate and logged metric are the same number.</td></tr>
+<tr><td>RL updates per search generation</td><td><code>SearchExit.hybrid_rl_steps</code>. <code>aux_distillation</code> requires it and adds no clock.</td><td>Aligned.</td></tr>
+<tr><td>A retained search decision in replay</td><td><code>SearchTargetBuffer</code> holds <code>SearchTarget</code> rows only; the mirror target is rebuilt from the current policy's logits in <code>_replay_policy</code>.</td><td>Aligned. No stale-prior pull.</td></tr>
+<tr><td>Distillation row and its loss</td><td><code>_distillation_rows</code> and <code>_chunk_loss</code>, used by the synchronous step and by <code>accumulate_search_aux_loss</code>.</td><td>Aligned, with one overloaded field, see finding 2.</td></tr>
+<tr><td>Critic supervision</td><td><code>value_coef=0.5</code> in every mode; the hybrid override is gone; <code>frozen_trunk</code> is the opt-out.</td><td>Aligned.</td></tr>
 </tbody>
 </table>
 
-<h2>Biggest mismatch: who owns the opponent-deck prior</h2>
+<h2>Review targets</h2>
 
-<p>The teacher's leak is one expression: it hands the sampler the opponent's submitted deck.</p>
+<table>
+<thead><tr><th>#</th><th>Target</th><th>Status</th><th>Evidence</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>No Python-built opponent prior</td><td>Met</td><td><code>closed_deck_pool</code> and <code>candidate_decks</code> appear nowhere; <code>determinize_search_roots</code> no longer reads <code>traces[slot].setup</code>; the binding takes <code>Vec&lt;(usize, u64, Vec&lt;u64&gt;)&gt;</code>.</td></tr>
+<tr><td>2</td><td><code>opponent_prior</code> tested against <code>pair</code> for every roster shape</td><td>Met</td><td><code>sample_closed_deck_worlds_prior_matches_both_seats</code>: uniform, distinct (zero mass on own entry), grouped, weighted with <code>same_group_prob=0.6</code>, and <code>same_group_prob=1.0</code>; both seats, 16384 seeds.</td></tr>
+<tr><td>3</td><td>Likelihood includes <code>− log C(N, K)</code>, proven with unequal sizes</td><td>Met</td><td><code>..._likelihood_accounts_for_deck_size_and_copies</code> checks the closed form at N=40 and N=60.</td></tr>
+<tr><td>4</td><td>Default teacher's rollouts end at the turn limit on a real game</td><td>Met</td><td><code>test_default_teacher_sees_the_reply_without_seeing_the_hidden_deck</code>: every leaf at turn 3 from a turn-1 root, no terminal, commands below 96. <code>exit/depth_capped_fraction</code> is in the metric row.</td></tr>
+<tr><td>5</td><td>One per-target function; null pass rate from sampled noise</td><td>Met</td><td><code>_assess_target</code> has two callers. 512 null roots with sd 0.04 over 16 worlds pass at a rate asserted in (0, 4%).</td></tr>
+<tr><td>6</td><td>No second clock, no thread, no <code>target_power</code></td><td>Met</td><td>Grep is empty for all five names under <code>manabot/training</code>; the only <code>Thread</code> in <code>self_play.py</code> predates the branch.</td></tr>
+<tr><td>7</td><td>Buffer stores retained roots; aux target from the current policy</td><td>Met</td><td><code>buffer.push(retained, ...)</code>; anchors are not collected in aux mode; <code>test_tied_replay_scores_exert_no_pull_to_the_old_prior</code>.</td></tr>
+<tr><td>8</td><td>Rows and chunk losses derived once</td><td>Met</td><td>Both paths call <code>_distillation_rows</code> then <code>_chunk_loss</code>; <code>test_joint_step_matches_the_gradient_of_the_weighted_loss</code>.</td></tr>
+</tbody>
+</table>
 
-<lf-file path="manabot/training/loops/search_exit.py" lines="452-464"></lf-file>
+<h2>Biggest mismatch, now closed: who owns the opponent-deck prior</h2>
 
-<p>The plan replaced that with a pool passed from Python, with prior weights rebuilt by a new
-<code>closed_deck_pool(base)</code>. But the vector env already owns the law that pool is meant to describe:</p>
-
-<lf-file path="managym/src/agent/vector_env.rs" lines="48-57"></lf-file>
-<lf-file path="managym/src/agent/vector_env.rs" lines="104-115"></lf-file>
-
-<p>A Python copy cannot stay exact. Under <code>uniform-distinct-v1</code> the opponent never holds the viewer's
-roster entry. Under grouped sampling with <code>same_group_prob</code> the opponent's group depends on the viewer's.
-Both are conditional on the viewer's own entry, which a flat <code>(Deck, weight)</code> list cannot express. The
-"decks across live traces" fallback is worse: a pool of ~64 decks that always contains the truth and changes with
-which games happen to be live. And for a fixed match, a two-deck pool at equal weight puts half its mass on
-"the opponent holds my deck", when the matchup is public and the posterior is a point mass.</p>
+<p>This was the leak and the largest split in the plan review. The built code removes the deck from the Python call
+and derives the prior where the pair law already lives.</p>
 
 <lf-component name="before-after">
 <div slot="before">
-<p><em>Original plan (proposed, not built)</em></p>
-<pre><code># Python owns a second copy of the law
-pool = closed_deck_pool(base)        # dedup + weights, group_sizes only
-vector._sample_closed_deck_worlds(
-    pool,                            # whole roster across PyO3 per wave
-    [(slot, world_seeds), ...],
-)
-# legacy callers: pool = decks seen in live traces</code></pre>
+<p><em><code>origin/main</code>: the teacher is handed the true deck</em></p>
+<pre><code>requests.append((
+    slot,
+    traces[slot].setup[1 - viewer].deck,   # the leak
+    decision.seed,
+    world_seeds,
+))</code></pre>
 </div>
 <div slot="after">
-<p><em>Revised plan (proposed, not built)</em></p>
-<pre><code>// RootRoster, beside pair(): the same law, conditioned
-fn opponent_prior(&amp;self, own: usize, seat: usize) -&gt; Vec&lt;f64&gt;
+<p><em>This branch: the roster conditions on the viewer's evidence</em></p>
+<pre><code>requests.append((decision.slot, decision.seed, world_seeds))
 
-# Python passes no deck at all
-vector._sample_closed_deck_worlds(
-    [(slot, seed, world_seeds), ...],
-)
-# empty roster (fixed match): point mass on the
-# configured opponent deck, which is public there</code></pre>
+// closed_deck.rs
+let own = /* viewer's component of */ self.pair(seed);
+let prior = self.opponent_prior(own);
+score = ln(prior) + log_likelihood(main) + log_likelihood(sideboard)</code></pre>
 </div>
 </lf-component>
 
-<p>What this removes: <code>closed_deck_pool</code>, the pool argument, the trace-derived fallback, and the
-<code>candidate_decks</code> parameter on <code>determinize_search_roots</code>. The signature frozen experiments call
-does not change. What it adds: one Rust unit test that <code>opponent_prior</code> matches the empirical frequencies
-of <code>pair</code> for each roster shape, which is the test that would catch drift between the two.</p>
+<lf-file path="managym/src/agent/vector_env/closed_deck.rs" lines="51-90"></lf-file>
 
-<p>Two corrections to the likelihood itself. The plan scored decks by <code>Σ log C(d_c, k_c)</code>; decks of
-different sizes need the <code>− log C(N, K)</code> term or 41-card lists are favored. And it treats revealed cards
-as random draws, which ignores that played cards were chosen. The second is the same approximation
-<code>MixtureDeckBelief</code> makes and is recorded as a limit, not a fix.</p>
-
-<h2>Review targets</h2>
-<p><code>plan.md</code> had no <code>## Review targets</code> section. This pass adds one with eight checkable
-behaviors; none can be met until code exists.</p>
+<p>The leak test swaps the true opponent deck and hand under one viewer observation and gets identical world digests
+and identical Q arrays. Pass 1 also found and closed a second channel the plan had missed: roster seats are named by
+deck hash, so <code>scrub_hypothesis</code> now renames the hypothesized opponent.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Roster prior lives in RootRoster, not Python" recommendation="Fix here">
-<p><em>This work.</em> Applied to the plan (Pass 1). Cost is about the same as the original Rust work and deletes
-the Python pool path. Private <code>#[doc(hidden)]</code> binding, not in <code>tests/public_api.json</code>, so
-nothing irreversible.</p>
+<lf-component name="decision" id="b1" title="1. The − log C(N, K) term no longer changes any posterior" recommendation="Defer to ship-review">
+<p><em>This work, below bar. Cost: about 10 lines.</em> Pass 1 learned that <code>KnownDecklist</code> carries both
+public section sizes, and <code>posterior</code> filters out every roster deck whose sizes differ. Every surviving
+candidate then has the same N and the same K, so the term is the same constant for all of them and cancels in
+<code>deck_draw</code>. It is correct math that does no work. Either drop the <code>size</code> argument, or keep it and
+say in the comment that it only normalizes. Target 3 is met as written; the plan's reason for it ("matters when deck
+sizes differ") is no longer reachable.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. turn_horizon=2 needs a depth that lets it bind" recommendation="Fix here">
-<lf-file path="manabot/training/loops/search_exit.py" lines="89-92"></lf-file>
-<p><em>This work.</em> The report's one-turn teacher used <code>depth=48</code>. The revised plan defaults
-<code>depth=96</code> as the safety cap beside <code>turn_horizon=2</code> and adds
-<code>exit/depth_capped_fraction</code> so a binding cap is visible. Unverified default: no two-turn teacher has a
-measured search lift. The inference benchmark stays at one turn, so the teacher and the pre-gated searcher now
-differ.</p>
+<lf-component name="decision" id="b2" title="2. _DistillationRows.policy_or_q is one field with two meanings" recommendation="Defer to ship-review">
+<p><em>This work, below bar. Cost: about 20 lines.</em> With <code>replay=False</code> the array holds target
+probabilities padded with 0. With <code>replay=True</code> it holds mean Q padded with <code>-inf</code>, and
+<code>_chunk_loss</code> turns it into a policy. The name admits the overload. Two optional arrays, or a small union,
+would let the type say which one a row set carries. It is private to one module and both readers are 40 lines apart,
+so it does not block.</p>
+<lf-file path="manabot/training/updates/search_target.py" lines="441-449"></lf-file>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Gate on the existing reproducible-override concept" recommendation="Fix here">
-<lf-file path="manabot/training/updates/search_target.py" lines="173-196"></lf-file>
-<p><em>This work.</em> Cross-fitting removes the winner's-curse bias from the mean, but a root with no true gain
-whose halves pick a non-prior action still has a gain symmetric about zero, so close to half of pure-noise
-overrides pass a 0.02 threshold. The plan's test claim "rejects noisy flat-Q roots" would only hold on
-hand-picked fixtures. The revised gate keeps a root when both halves pick the same non-prior action
-<em>and</em> the cross-fitted top gain exceeds <code>min_q_gain</code>, computed by one per-target function that
-<code>search_target_quality</code> also uses. The test draws null roots with per-world noise and asserts the pass
-rate, so the claim is measured.</p>
+<lf-component name="decision" id="b3" title="3. hybrid_rl_steps above max_age_updates leaves RL without the aux term for part of each cycle" recommendation="Note">
+<p><em>Note, speculative.</em> Defaults are 32 updates of age and no default for <code>hybrid_rl_steps</code>. At
+<code>hybrid_rl_steps=64</code> the buffer empties halfway to the next generation and the remaining updates are pure
+RL. That is a legal setting and <code>aux_buffer/size</code> shows it, but nothing warns. No validator is proposed;
+the first measured run will say what ratio is wanted.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. One cadence clock; aux distillation is a consumer" recommendation="Fix here">
-<p><em>This work.</em> Periodic refresh every K updates is <code>hybrid_rl_steps=K</code> with the generation's
-gradient spread over the following RL steps instead of taken as its own Adam steps. The revised plan drops
-<code>refresh_every</code> and the mutual exclusion: <code>aux_distillation</code> requires
-<code>hybrid_rl_steps &gt; 0</code> and only chooses how targets are consumed. Schedule, counts and resume keep
-their existing update-indexed meaning. Search share of wall time becomes a number you set:
-208 s / (208 s + 10 s × K).</p>
-</lf-component>
-
-<lf-component name="decision" id="f5" title="5. Buffer holds retained roots only; base is the current policy" recommendation="Fix here">
-<p><em>This work.</em> In the aux path the mirror target is built from the current detached policy,
-<code>π_now · exp(Q/β)</code> on the scored actions. Gated and unsearched rows then have exactly zero policy
-gradient, so they are not stored. The buffer has one row type, no anchor ratio, and no stale self-KL. The
-synchronous path is unchanged. Recorded in <code>questions.md</code> as reversible.</p>
-</lf-component>
-
-<lf-component name="decision" id="f6" title="6. Cut the background CPU producer from this Task" recommendation="File Task">
-<p><em>Separate outcome</em>, roughly the size of Pass 3 again. In the setup this serves there are ~2 vCPUs and
-the policy is w256l12; a CPU clone running 16-world two-turn rollouts would produce almost nothing while
-contending for the GIL with the RL thread. The Task asks for a buffer "or async/periodic" generation; periodic
-satisfies it. Cutting it removes the lock, the thread join protocol and the CPU weight clone. Worth its own
-Task when there is a host with spare cores or a second GPU stream to measure on.</p>
-</lf-component>
-
-<lf-component name="decision" id="f7" title="7. One function derives distillation rows" recommendation="Fix here">
-<lf-file path="manabot/training/updates/search_target.py" lines="304-343"></lf-file>
-<p><em>This work.</em> The plan had <code>update_search_target_iteration</code> and
-<code>accumulate_search_aux_loss</code> each build policy and value targets, and applied gating in three places.
-The revised plan gates once per consumer entry and shares one row-derivation and chunk-loss helper.</p>
-</lf-component>
-
-<lf-component name="decision" id="f8" title="8. Drop target_power" recommendation="Fix here">
-<p><em>This work.</em> Keep <code>target_beta=0.05</code> and <code>target_shaping="mirror" | "argmax"</code>.</p>
-</lf-component>
-
-<lf-component name="decision" id="f9" title="9. Frozen experiments are not behavior-compatible, and the plan said they were" recommendation="Fix here">
-<lf-file path="experiments/search_exit.py" lines="119-119"></lf-file>
-<p><em>This work, wording and verification only.</em> <code>PROBE_INCUMBENT</code> is the depth-limited arm of a
-depth-versus-turn comparison and sets no horizon, so a default of 2 turns it into a turn-limited teacher.
-Smoke configs with <code>SearchTeacher(worlds=2, depth=2)</code> move too. Per the training guide old recipes
-reproduce from their commit, so the files stay untouched; the plan now says "import-compatible, unpinned
-defaults move" and runs <code>etude check</code> on all four frozen files instead of one.</p>
+<lf-component name="decision" id="b4" title="4. The viewer's roster index can say more than the viewer's deck" recommendation="Note">
+<p><em>Note, speculative.</em> <code>posterior</code> conditions on the viewer's roster index. If one decklist appears
+in two groups and <code>same_group_prob &gt; 0</code>, the index tells the sampler which group the viewer was drawn
+from, which the policy cannot see. No current roster repeats a list across groups. The exact fix would average
+<code>opponent_prior</code> over all indices holding the viewer's deck.</p>
 </lf-component>
 
 <h2>Open questions for a person</h2>
-<ol>
-<li><strong>Resume in aux mode is not bitwise.</strong> The buffer is not saved; after a resume, RL runs without
-the aux term until the next scheduled generation. The original plan claimed "exact resume recovery", which no
-design gives without serializing the buffer into <code>HostContinuation</code> (a schema change). The revised plan
-states the approximation and tests that resume neither crashes nor shifts the generation schedule. If bitwise
-resume matters here, that is the irreversible choice to make.</li>
-<li><strong><code>turn_horizon=2</code> and <code>min_q_gain=0.02</code> ship as unmeasured defaults</strong>, at the
-Task's direction. A local MLX pre-gate of the two-turn teacher on 32 deals would cost $0 and about the time of the
-original Stage 0. Not in this Task's scope as written.</li>
-</ol>
 
-<h2>Notes (speculative, no action)</h2>
 <ul>
-<li>The roster posterior is an <code>ExactDeckDensity</code> in the vocabulary of <code>manabot/belief</code>. It
-stays native for throughput. Exposing it as a <code>DeckBelief</code> for evaluation-time closed search is a
-separate outcome.</li>
-<li>With an override rate near 7%, gating discards the labels from most searched roots. Search cost per retained
-label rises about tenfold. The cadence clock in finding 4 is what keeps that affordable.</li>
-<li><code>AnchorTarget</code>'s docstring says "unsearched"; gated searched roots join it in the synchronous path.</li>
+<li><strong>Unpinned defaults moved under frozen experiments.</strong> <code>SearchTeacher()</code> now means
+<code>depth=96, turn_horizon=2</code>; <code>SearchTargetLearning()</code> now means <code>target_beta=0.05</code> with the
+gate on. <code>experiments/search_exit.py</code> line 119 and the smoke teachers in the three <code>small_exit</code>
+family files pin <code>depth</code> but not <code>turn_horizon</code>, so they now run with a two-turn limit. This follows
+the training guide (old recipes reproduce from their commit) and is recorded in the plan. It is reversible.</li>
+<li><strong>Aux-mode resume is approximate.</strong> The buffer is not saved; RL runs without the aux term until the
+next scheduled generation. Making it exact is a <code>HostContinuation</code> schema change and was not taken.</li>
+<li><strong><code>turn_horizon=2</code>, <code>min_q_gain=0.02</code>, aux weight 0.05, capacity 4096 and age 32 are
+unmeasured.</strong> The Task asked for them without GPU spend. On the tiny fixture 1 of 204 roots passed the gate.</li>
 </ul>

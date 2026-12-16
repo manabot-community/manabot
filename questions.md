@@ -38,3 +38,8 @@ Revised by the plan-stage concept review (2026-12-15); see `.lf/scratch/concept-
 - Use auxiliary weight 0.05, capacity 4096 and maximum age 32 updates. Sample up to the trained RL row count without replacement per logical minibatch. These are starting values, not measured optima.
 - Auxiliary search collects teacher data only. Leave the damped learner transition clock and warmup to RL, count replay exposures separately and retain the existing update cadence. Resume cold with the saved RNG.
 - A PolicyRow references the whole wave. Copy only its native table segments into replay, so sparse overrides do not pin unrelated games.
+
+## Compress
+
+- Public main and sideboard sizes are admission filters, so all surviving decks share the hypergeometric denominator. Compare relative weights and test the posterior odds at two revealed copies.
+- Reuse the generation's split-half assessment for training and metrics. Cache only the scored actions, mean Q, critic target and standalone observation for replay. The detached policy still comes from the current RL minibatch.
