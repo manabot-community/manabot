@@ -2666,4 +2666,40 @@ mod yorion_sky_nomad {
         let returned = crate::support::inspect::permanent_named(&s, "Darkstar Augur");
         assert_eq!(crate::support::inspect::counters(&s, returned), 0, "counters cease to exist");
     }
+
+    /// Ruling 2020-04-17: Auras attached to the exiled permanents go to their
+    /// owners' graveyards; Equipment becomes unattached and stays; the
+    /// returned permanent is a new object with no relation to the old one.
+    #[test]
+    fn exiled_host_loses_aura_and_equipment_and_returns_as_a_new_object() {
+        use managym::state::game_object::AttachmentTarget;
+        let mut s = five_color_setup(&[YORION, "Gray Ogre", "Pacifism", "Trusty Boomerang"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let ogre_card = card_of(&s, ogre);
+        let [aura, equipment] = ["Pacifism", "Trusty Boomerang"].map(|name| {
+            let id = s.force_permanent_on_battlefield(0, name);
+            s.game_mut().state.permanents[id].as_mut().unwrap().attached_to =
+                Some(AttachmentTarget::Permanent(ogre_card));
+            id
+        });
+        let aura_card = card_of(&s, aura);
+        s.set_player_mana_pool(0, "3WW");
+        cast(&mut s, YORION);
+        resolve_top(&mut s);
+        resolve_top(&mut s);
+        let target = now(&s, ogre_card);
+        select_card(&mut s, target);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, aura_card), Some(ZoneType::Graveyard));
+        assert_eq!(
+            crate::support::inspect::permanent(&s, equipment).attached_to,
+            None,
+            "Equipment stays on the battlefield unattached"
+        );
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        let returned = permanent_of(&s, ogre_card).unwrap();
+        assert_ne!(returned, ogre, "a new object");
+    }
 }
