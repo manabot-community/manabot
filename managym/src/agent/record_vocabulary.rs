@@ -636,13 +636,9 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         }),
     );
     register_rules(out, &ObjectSelector::chosen(creature()));
-    register_rules(
-        out,
-        &Effect::EnterRoom {
-            dungeon: crate::state::dungeon::DungeonId::LostMineOfPhandelver,
-            room: 0,
-        },
-    );
+    for dungeon in crate::state::dungeon::DungeonId::ALL {
+        register_rules(out, &Effect::EnterRoom { dungeon, room: 0 });
+    }
     register_rules(
         out,
         &Effect::WhenYouDo {

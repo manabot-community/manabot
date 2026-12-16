@@ -8297,3 +8297,45 @@ fn open_decklists_keep_hidden_agendas_private_until_reveal() {
         }
     }
 }
+
+/// CR 701.49a, 309.4: a venture's dungeon choice is a `ChooseOption` offer per
+/// dungeon, and a room's ability waits on the stack as a `DungeonRoom` trigger;
+/// both project, admit and encode under either `card_frames` layout.
+#[test]
+fn input_projects_venture_choice_and_room_trigger() {
+    use crate::{
+        flow::decision::Decision,
+        state::{
+            ability::Effect,
+            dungeon::DungeonId,
+        },
+    };
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&[]);
+    let options = DungeonId::ALL
+        .iter()
+        .map(|&dungeon| vec![Effect::EnterRoom { dungeon, room: 0 }])
+        .collect();
+    game.suspend_rule_decision(Decision::ChooseOption { player, options });
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+    for card_frames in [false, true] {
+        let input = admitted_input(&game, card_frames);
+        assert_eq!(offers(&input).count(), DungeonId::ALL.len(), "frames={card_frames}");
+    }
+
+    let mut game = priority_fixture(&[]);
+    game.enter_room(player, DungeonId::LostMineOfPhandelver, 0);
+    let _ = game.flush_triggers();
+    assert_eq!(game.state.stack_objects.len(), 1);
+    game.refresh_priority_actions(player);
+    for card_frames in [false, true] {
+        let input = admitted_input(&game, card_frames);
+        assert!(
+            input
+                .nodes
+                .iter()
+                .any(|node| matches!(&node.data, NodeData::Effect(effect) if effect.stack_depth == 1)),
+            "frames={card_frames}"
+        );
+    }
+}
