@@ -1531,9 +1531,14 @@ impl Game {
                         self.priority_actions_for_object(&window, object, own_hand, &mut offer);
                     }
                     if plot_window
-                        && self
-                            .plot_cost(player, object)
-                            .is_some_and(|cost| self.can_pay_mana_cost(player, &cost))
+                        && definition.plot().is_some_and(|printed| {
+                            if rules.plot_cost_modifiers.is_empty() {
+                                self.can_pay_mana_cost(player, printed)
+                            } else {
+                                self.plot_cost(player, object)
+                                    .is_some_and(|cost| self.can_pay_mana_cost(player, &cost))
+                            }
+                        })
                     {
                         plots.push(Action::Plot { player, object });
                     }
