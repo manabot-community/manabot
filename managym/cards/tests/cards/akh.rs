@@ -646,6 +646,33 @@ mod glorybringer {
         assert!(!tapped(&s, permanent_named(&s, "Glorybringer")));
     }
 
+    /// CR 701.43a: the exert choice is part of the declaration, so the
+    /// decision surface offers plain and exerted attacks as distinct single
+    /// offers rather than a grouped plan with no exert flag.
+    #[test]
+    fn decision_surface_offers_exert_as_distinct_single_offers() {
+        let (s, _) = setup();
+        let decision = s
+            .game()
+            .decision(Some(managym::state::game_object::PlayerId(0)))
+            .expect("attack decision");
+        assert_eq!(
+            decision.spec,
+            managym::flow::decision_group::DecisionSpec::Single
+        );
+        let labels: Vec<_> = decision.offers.iter().map(|o| o.label.as_str()).collect();
+        assert!(
+            labels
+                .iter()
+                .any(|l| l.ends_with("with Glorybringer (exert)")),
+            "{labels:?}"
+        );
+        assert!(
+            labels.iter().any(|l| l.ends_with("with Glorybringer")),
+            "{labels:?}"
+        );
+    }
+
     /// Exert is still offered with no legal target for its trigger; the
     /// creature stays exerted (Glorybringer ruling, 2017-04-18).
     #[test]

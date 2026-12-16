@@ -568,6 +568,7 @@ impl Game {
         if current.into_iter().chain(pending.clone()).any(|attacker| {
             self.must_attack(attacker)
                 || self.has_restriction(attacker, crate::state::card::Restriction::CantAttackAlone)
+                || self.attack_exert_program(attacker).is_some()
         }) {
             return true;
         }

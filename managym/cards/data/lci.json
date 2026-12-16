@@ -259,11 +259,30 @@
       {
         "Triggered": {
           "condition": {
-            "when": "Attacks",
-            "subject": "This",
-            "per": "Object",
-            "attackers": "Any",
-            "attacked_kind": "PlayerWithMostLife"
+            "when": "While",
+            "holds": {
+              "if": "Compare",
+              "left": {
+                "value": "Player",
+                "who": "EachOpponent",
+                "quantity": "LifeTotal",
+                "aggregate": "Max"
+              },
+              "op": "Ge",
+              "right": {
+                "value": "Player",
+                "who": "EachPlayer",
+                "quantity": "LifeTotal",
+                "aggregate": "Max"
+              }
+            },
+            "condition": {
+              "when": "Attacks",
+              "subject": "This",
+              "per": "Object",
+              "attackers": "Any",
+              "attacked_kind": "Player"
+            }
           },
           "program": [
             {"effect": "CreateToken", "token": "token.vampire_1_1_w_lifelink", "count": 1}

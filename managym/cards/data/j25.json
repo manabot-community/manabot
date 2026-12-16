@@ -46,8 +46,8 @@
     "supertypes": ["Legendary"],
     "types": ["Creature"],
     "subtypes": ["Vampire", "Warrior"],
-    "power": 2,
-    "toughness": 2,
+    "power": 1,
+    "toughness": 1,
     "keywords": ["trample"],
     "abilities": [
       {

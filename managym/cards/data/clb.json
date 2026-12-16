@@ -93,9 +93,11 @@
                 "clause": {
                   "zones": ["Battlefield"],
                   "whose": {"controlled_by": "You"},
-                  "any_of": [{"card_type": "Creature"}, {"card_type": "Artifact"}]
-                },
-                "except": "This"
+                  "any_of": [
+                    {"source_relation": "Other", "card_type": "Creature"},
+                    {"card_type": "Artifact"}
+                  ]
+                }
               },
               "optional": true
             },

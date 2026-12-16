@@ -493,7 +493,7 @@
     "types": ["Creature"],
     "subtypes": ["Human", "Monk"],
     "power": 2,
-    "toughness": 2,
+    "toughness": 1,
     "abilities": [
       {
         "Triggered": {

@@ -587,15 +587,22 @@ fn format_offer_label(
         Action::CastSpell { object, .. } => format!("Cast {}", spell_name(*object)),
         Action::PassPriority { .. } => "Pass priority".to_string(),
         Action::DeclareAttacker {
-            permanent, attack, ..
+            permanent,
+            attack,
+            exert,
+            ..
         } => {
             let name = perm_name(*permanent);
+            let exerted = if *exert { " (exert)" } else { "" };
             match attack {
                 Some(crate::flow::combat::AttackTarget::Permanent(object)) => {
-                    format!("Attack {} with {name}", game.observed_object_name(*object))
+                    format!(
+                        "Attack {} with {name}{exerted}",
+                        game.observed_object_name(*object)
+                    )
                 }
                 Some(crate::flow::combat::AttackTarget::Player(_)) => {
-                    format!("Attack with {name}")
+                    format!("Attack with {name}{exerted}")
                 }
                 None => format!("Don't attack with {name}"),
             }

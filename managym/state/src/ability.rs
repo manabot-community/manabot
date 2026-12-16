@@ -1565,9 +1565,6 @@ pub enum AttackedKind {
     Player,
     #[default]
     Any,
-    /// A player whose life total is at least every player's (CR 119.1):
-    /// "the player with the most life or tied for most life".
-    PlayerWithMostLife,
 }
 
 impl AttackedKind {

@@ -671,18 +671,17 @@
             {"effect": "Discard", "count": 2},
             {"effect": "DrawCards", "count": 2},
             {
-              "effect": "SelectCards",
-              "from": "CardsThisWay",
-              "predicate": {"none_of": [{"card_type": "Land"}]},
-              "min": 99,
-              "max": 2,
-              "effects": [
-                {
-                  "effect": "CreateToken",
-                  "token": "token.elemental_1_1_r",
-                  "count": {"value": "Objects", "of": "Selected"}
-                }
-              ]
+              "effect": "CreateToken",
+              "token": "token.elemental_1_1_r",
+              "count": {
+                "value": "Objects",
+                "of": {
+                  "select": "Matching",
+                  "of": "CardsThisWay",
+                  "predicate": {"none_of": [{"card_type": "Land"}]}
+                },
+                "in_zone": "Graveyard"
+              }
             }
           ]
         }

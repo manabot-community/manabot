@@ -1135,9 +1135,6 @@ fn attack_with_defender(
     match (attacked, attacked_kind) {
         (Actor::AnyPlayer, AttackedKind::Any) => attack,
         (who, AttackedKind::Player) => format!("{attack} {}", actor_noun(who)),
-        (_, AttackedKind::PlayerWithMostLife) => {
-            format!("{attack} the player with the most life or tied for most life")
-        }
         (Actor::You, AttackedKind::Any) => {
             format!("{attack} you or a planeswalker you control")
         }
