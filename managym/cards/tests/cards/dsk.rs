@@ -1512,7 +1512,10 @@ fn floodpits_drowner_enters_tapping_and_stunning_an_opponents_creature() {
     let drowner = force_new_card_in_hand(&mut s, 0, "Floodpits Drowner");
     cast_card(&mut s, drowner);
     spend_colorless(&mut s);
-    pass_until(&mut s, managym::agent::action::ActionSpaceKind::ChooseTarget);
+    pass_until(
+        &mut s,
+        managym::agent::action::ActionSpaceKind::ChooseTarget,
+    );
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
     assert!(tapped(&s, ogre));
@@ -1609,7 +1612,9 @@ fn enduring_curiosity_returns_once_as_an_enchantment_then_stays_dead() {
         zone_of(&s, crate::support::inspect::now(&s, card)),
         Some(ZoneType::Graveyard)
     );
-    assert!(s.battlefield_permanents_named(0, "Enduring Curiosity").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Enduring Curiosity")
+        .is_empty());
 }
 
 /// A token copy that dies does not return (it ceases to exist).
@@ -1655,4 +1660,183 @@ fn enduring_curiosity_draws_when_a_creature_you_control_connects() {
     s.advance_to_step(StepKind::EndOfCombat);
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+}
+
+const KAITO: &str = "Kaito, Bane of Nightmares";
+
+/// Kaito on the battlefield with his printed four loyalty counters.
+fn kaito_with_loyalty(
+    s: &mut crate::support::game::Scenario,
+) -> managym::state::game_object::PermanentId {
+    let k = s.force_permanent_on_battlefield(0, KAITO);
+    crate::support::game::set_counters(s, k, managym::state::permanent::CounterKind::Loyalty, 4);
+    k
+}
+
+/// Kaito in hand with {1}{U}{B} up behind an unblocked Serra Angel, at the
+/// declare blockers step.
+fn kaito_ninjutsu_setup() -> (
+    crate::support::game::Scenario,
+    managym::state::game_object::PermanentId,
+    managym::state::game_object::ObjectId,
+) {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup, force_new_card_in_hand},
+        play::attack_with,
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = combat_priority_setup(&[KAITO, "Serra Angel", "Gray Ogre"]);
+    let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
+    clear_summoning_sickness(&mut s, angel);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, angel);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    let kaito = force_new_card_in_hand(&mut s, 0, KAITO);
+    s.set_player_mana_pool(0, "1UB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    (s, angel, kaito)
+}
+
+fn kaito_ninjutsu(
+    s: &mut crate::support::game::Scenario,
+    kaito: managym::state::game_object::ObjectId,
+) -> managym::state::game_object::PermanentId {
+    use crate::support::play::{activate_card, choose, settle};
+    use managym::agent::action::Action;
+    activate_card(s, kaito, 0);
+    choose(s, |a| matches!(a, Action::PayCost { .. }));
+    settle(s);
+    s.battlefield_permanents_named(0, KAITO)[0]
+}
+
+/// CR 702.49a, 306.5b: ninjutsu puts Kaito onto the battlefield tapped and
+/// attacking the returned attacker's defender; he enters with four loyalty
+/// and, with loyalty counters on his own turn, is a 3/4 Ninja creature with
+/// hexproof. He was never declared as an attacker (CR 508.4).
+#[test]
+fn kaito_ninjutsu_enters_attacking_as_a_creature_with_loyalty() {
+    use crate::support::inspect::{counters_of, keywords, observed, tapped};
+    use managym::state::permanent::CounterKind;
+    let (mut s, angel, kaito) = kaito_ninjutsu_setup();
+    let defender = s.game().state.combat.as_ref().unwrap().defender(angel);
+    let k = kaito_ninjutsu(&mut s, kaito);
+    assert!(tapped(&s, k));
+    assert_eq!(counters_of(&s, k, CounterKind::Loyalty), 4);
+    let data = observed(&s, k);
+    assert!(data.characteristics.card_types.is_creature);
+    assert!(data.characteristics.card_types.is_planeswalker);
+    assert_eq!(
+        (data.characteristics.power, data.characteristics.toughness),
+        (3, 4)
+    );
+    assert!(keywords(&s, k).has(managym::state::card::Keyword::Hexproof));
+    assert_eq!(
+        s.game().state.combat.as_ref().unwrap().defender(k),
+        defender
+    );
+    assert!(s.game().state.permanents[angel].is_none(), "Angel returned");
+}
+
+/// A Kaito that connected deals combat damage as a 3/4 creature, and damage
+/// to a creature-planeswalker removes no loyalty counters from him (CR 120.3).
+#[test]
+fn kaito_ninjutsu_deals_combat_damage_and_keeps_his_loyalty() {
+    use crate::support::inspect::counters_of;
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+    let (mut s, _angel, kaito) = kaito_ninjutsu_setup();
+    let life = s.life(1);
+    let k = kaito_ninjutsu(&mut s, kaito);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    assert_eq!(s.life(1), life - 3);
+    assert_eq!(counters_of(&s, k, CounterKind::Loyalty), 4);
+}
+
+/// Kaito isn't a creature during an opponent's turn, and loses the
+/// creature type when his loyalty counters are gone (CR 704.5i).
+#[test]
+fn kaito_is_a_creature_only_on_your_turn_with_loyalty_counters() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        inspect::observed,
+    };
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+    let mut s = five_color_setup(&[KAITO]);
+    let k = kaito_with_loyalty(&mut s);
+    assert!(observed(&s, k).characteristics.card_types.is_creature);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!observed(&s, k).characteristics.card_types.is_creature);
+    s.advance_to_active_step(0, StepKind::Main);
+    set_counters(&mut s, k, CounterKind::Loyalty, 0);
+    assert!(!observed(&s, k).characteristics.card_types.is_creature);
+}
+
+/// CR 606.2: Kaito can still activate loyalty abilities while a creature.
+/// +1 gets the emblem and Ninjas (Kaito himself) get +1/+1.
+#[test]
+fn kaito_plus_one_emblem_buffs_ninjas_including_himself() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters_of, observed},
+        play::{activate, settle},
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&[KAITO, "Gray Ogre"]);
+    let k = kaito_with_loyalty(&mut s);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    activate(&mut s, k, 1);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, k, CounterKind::Loyalty), 5);
+    let data = observed(&s, k);
+    assert_eq!(
+        (data.characteristics.power, data.characteristics.toughness),
+        (4, 5)
+    );
+}
+
+/// 0: surveil 2, then draw if an opponent lost life this turn — even when
+/// they also gained life.
+#[test]
+fn kaito_zero_draws_only_if_an_opponent_lost_life_this_turn() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::hand,
+        play::{activate, settle},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+    for lost in [false, true] {
+        let mut s = five_color_setup(&[KAITO, "Lightning Bolt", "Forest"]);
+        let k = kaito_with_loyalty(&mut s);
+        if lost {
+            crate::support::play::cast(&mut s, "Lightning Bolt");
+            assert!(s.choose_target(Target::Player(PlayerId(1))));
+            crate::support::play::spend_colorless(&mut s);
+            settle(&mut s);
+        }
+        let before = hand(&s, 0).len();
+        activate(&mut s, k, 2);
+        settle(&mut s);
+        let drew = hand(&s, 0).len() - before;
+        assert_eq!(drew, usize::from(lost), "lost={lost}");
+    }
+}
+
+/// -2: tap target creature and put two stun counters on it; the stun
+/// replacement removes a counter instead of untapping it.
+#[test]
+fn kaito_minus_two_taps_and_stuns() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters_of, tapped},
+        play::{activate, settle},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind};
+    let mut s = five_color_setup(&[KAITO, "Gray Ogre"]);
+    let k = kaito_with_loyalty(&mut s);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    activate(&mut s, k, 3);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(tapped(&s, ogre));
+    assert_eq!(counters_of(&s, ogre, CounterKind::Stun), 2);
+    assert_eq!(counters_of(&s, k, CounterKind::Loyalty), 2);
 }

@@ -323,5 +323,22 @@
       }
     ],
     "text_box": "Instant and sorcery spells you cast have storm."
+  },
+  {
+    "key": "emblem.kaito_bane_of_nightmares",
+    "label": "Emblem — Kaito, Bane of Nightmares",
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"card_type": "Creature", "subtype": "Ninja"}
+          }
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      }
+    ],
+    "text_box": "Ninjas you control get +1/+1."
   }
 ]
