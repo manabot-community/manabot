@@ -260,7 +260,7 @@ fn target(env: &mut Env, t: Target) {
     );
 }
 
-fn last_pass(env: Env, depth: usize) -> Env {
+pub(super) fn last_pass(env: Env, depth: usize) -> Env {
     until(env, "resolution pass", |e| {
         let g = e.fixture_game_mut();
         g.state.stack_objects.len() == depth
