@@ -17,7 +17,7 @@ pub(super) const STATES: &[State] = &[
     State::new("ral-double-storm", "Opt after N Raging Goblins with two Ral emblems"),
     State::new("amalia-explore", "A creature enters under Case of the Uneaten Feast, Amalia and N Starscape Clerics. Explore reaches power 20"),
     State::new("lively-dirge", "Lively Dirge returns up to two of N creatures with a total mana value of at most four"),
-    State::new("impending-overlords", "N Overlords of the Balemurk cast for impending lose a time counter at end of turn. Spending the last response on Lightning Bolt lets trivial skipping run N resolutions, each rebuilding the N-permanent board"),
+    State::new("impending-overlords", "N Overlords of the Balemurk cast for impending each go from five time counters to four at end of turn. Spending the last response on Lightning Bolt lets trivial skipping run all N resolutions"),
 ];
 
 pub(super) fn seats(name: &str, n: usize, [a, b]: &mut [Seat; 2]) {

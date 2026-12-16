@@ -915,7 +915,8 @@ impl DerivedCache {
             life: self.revisions.life != revisions.life,
             combat: self.revisions.tapped_and_combat != revisions.tapped_and_combat,
             speed: self.revisions.speed_and_step != revisions.speed_and_step,
-            counters: self.revisions.counters != revisions.counters,
+            counter_count: self.revisions.counters != revisions.counters,
+            counter_presence: state.counter_presence_changed_since(self.revisions.counters),
             step: self.revisions.speed_and_step != revisions.speed_and_step,
             stack: stack_changed,
             history,
@@ -4049,6 +4050,43 @@ mod cache_tests {
     }
 
     #[test]
+    fn replacing_a_printed_trigger_refreshes_history_even_at_the_same_length() {
+        use crate::state::ability::TriggerCondition;
+
+        let mut game = scan_fixture();
+        game.pool_history_reads = HistoryReads::ALL;
+        let seat = PlayerId(0);
+        let soldier = game.create_token("token.soldier", seat).unwrap();
+        let printed = game.characteristics(soldier);
+        assert_eq!(printed.triggered_abilities.len(), 1);
+        assert!(!printed
+            .source_history_reads
+            .reads(HistoryReads::SOURCE_DAMAGE));
+
+        for change in [
+            Modification::LoseAllAbilities,
+            Modification::GrantTriggered(Box::new(Ability::Triggered {
+                condition: TriggerCondition::State(Condition::SourceDealtDamage),
+                intervening_if: None,
+                program: vec![Effect::gain_life(1)].into(),
+            })),
+        ] {
+            game.apply_continuous(
+                None,
+                seat,
+                [game.affected_permanent(soldier).unwrap()],
+                change,
+                EffectDuration::EndOfTurn,
+            );
+        }
+        let granted = game.characteristics(soldier);
+        assert_eq!(granted.triggered_abilities.len(), 1);
+        assert!(granted
+            .source_history_reads
+            .reads(HistoryReads::SOURCE_DAMAGE));
+    }
+
+    #[test]
     fn trigger_filter_tracks_conditions_inside_static_grants() {
         use crate::{
             flow::{event::EventKind, triggers::EventKinds},
@@ -5596,7 +5634,7 @@ mod cache_tests {
             .keywords
             .has(Keyword::Trample));
 
-        // Counter-reading statics set reads.counters and evict on non-P/T counter writes.
+        // The first quest counter turns on a granted static.
         let mut quest_branch = game.clone();
         grant_pt_static(
             &mut quest_branch,
@@ -5637,6 +5675,71 @@ mod cache_tests {
             .change_counters(walker, CounterKind::Loyalty, -1)
             .is_some());
         assert_eq!(loyalty_branch.characteristics(attacker).pt(), (3, 3));
+    }
+
+    #[test]
+    fn impending_reuses_layers_until_counter_presence_changes() {
+        use crate::state::{permanent::SpellEntry, permission::PlayKeyword};
+
+        let name = "Overlord of the Balemurk";
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("a", [(name.into(), 40)].into()),
+                PlayerConfig::new("b", [("Mountain".into(), 40)].into()),
+            ],
+            430,
+            true,
+        );
+        game.play().unwrap();
+        let id = game
+            .scenario_force_battlefield(PlayerId(0), name, true)
+            .unwrap();
+        let spell = SpellEntry {
+            announced_costs: Default::default(),
+            x: 0,
+            payment: Some(Default::default()),
+            cast_from: Some(ZoneType::Hand),
+            cast_keyword: Some(PlayKeyword::Impending),
+        };
+        game.state.permanents[id].as_mut().unwrap().spell_entry = Some(Arc::new(spell));
+        let time = CounterKind::Time;
+        assert_eq!(game.state.change_counters(id, time, 5), Some(5));
+        assert!(!game.characteristics(id).is_creature());
+        let warm = expect_warm_board(&game);
+
+        let mut fork = game.fork_unobserved();
+        assert_eq!(fork.state.change_counters(id, time, -1), Some(4));
+        warm(&fork);
+        assert_eq!(fork.state.change_counters(id, time, -3), Some(1));
+        warm(&fork);
+        assert_eq!(fork.state.change_counters(id, time, -1), Some(0));
+        assert!(fork.characteristics(id).is_creature());
+
+        // A later count change must not hide the first addition from a fork.
+        assert_eq!(fork.state.change_counters(id, time, 1), Some(1));
+        let mut pending = fork.fork_unobserved();
+        assert_eq!(pending.state.change_counters(id, time, 1), Some(2));
+        assert!(!pending.characteristics(id).is_creature());
+        assert!(!fork.characteristics(id).is_creature());
+        warm(&game);
+
+        // A granted threshold on the same counter also needs the exact count.
+        let soldier = game
+            .create_token("token.soldier_1_1_w", PlayerId(0))
+            .unwrap();
+        grant_pt_static(
+            &mut game,
+            id,
+            StaticScope::you_control(CardPredicate::creature()),
+            Some(Condition::at_least(
+                ObjectSelector::This.property(ObjectProperty::Counters(time), Aggregate::Sum),
+                5,
+            )),
+            2,
+        );
+        assert_eq!(game.characteristics(soldier).pt(), (3, 3));
+        assert_eq!(game.state.change_counters(id, time, -1), Some(4));
+        assert_eq!(game.characteristics(soldier).pt(), (1, 1));
     }
 
     #[test]

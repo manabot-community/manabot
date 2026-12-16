@@ -1109,6 +1109,9 @@ pub struct TrackedState {
     state: GameState,
     revisions: Revisions,
     pub(super) stack_revision: u32,
+    /// Last counters revision that could have added the first or removed
+    /// the last counter of a kind, even if other writes followed it.
+    counter_presence_revision: u32,
     /// Facts written at each of the last `HISTORY_LOG_LEN` history revisions;
     /// revision `n` lives at slot `n % HISTORY_LOG_LEN`.
     history_log: [HistoryWrite; HISTORY_LOG_LEN],
@@ -1149,6 +1152,7 @@ impl TrackedState {
             state: self.state.clone_with_events(keep_observation_events),
             revisions: self.revisions,
             stack_revision: self.stack_revision,
+            counter_presence_revision: self.counter_presence_revision,
             history_log: self.history_log,
             stable_sba: self.stable_sba.clone(),
             transients_checked: self.transients_checked,
@@ -1175,6 +1179,7 @@ impl TrackedState {
             state,
             revisions: Revisions::default(),
             stack_revision: 0,
+            counter_presence_revision: 0,
             history_log: [HistoryWrite::ALL; HISTORY_LOG_LEN],
             stable_sba: None,
             transients_checked: false,
@@ -1220,6 +1225,17 @@ impl TrackedState {
 
     pub(crate) fn revisions(&self) -> Revisions {
         self.revisions
+    }
+
+    fn note_counter_change(&mut self, presence_changed: bool) {
+        self.revisions.counters += 1;
+        if presence_changed {
+            self.counter_presence_revision = self.revisions.counters;
+        }
+    }
+
+    pub(super) fn counter_presence_changed_since(&self, since: u32) -> bool {
+        self.counter_presence_revision > since || self.revisions.counters < since
     }
 
     /// Debug count of mutable accesses: equal counts mean no write came
@@ -1781,9 +1797,9 @@ impl TrackedState {
         let removes_stun = permanent.tapped && permanent.counter_count(CounterKind::Stun) > 0;
         let untapped = permanent.untap();
         if removes_stun {
-            self.invalidate_payment_reads(|reads| reads.counters);
+            self.invalidate_payment_reads(|reads| reads.counter_count || reads.counter_presence);
             self.stable_sba = None;
-            self.revisions.counters += 1;
+            self.note_counter_change(true);
         }
         untapped
     }
@@ -2060,7 +2076,7 @@ impl TrackedState {
         self.note_write();
         let changed = self.state.players[player.0].counters.change(kind, delta);
         if changed {
-            self.revisions.counters += 1;
+            self.note_counter_change(true);
         }
         changed
     }
@@ -2265,6 +2281,7 @@ impl TrackedState {
         let is_keyword = kind.keyword().is_some();
         let timestamp = (delta > 0 && is_keyword).then(|| self.state.id_gen.next_timestamp());
         let permanent = self.permanent_untracked(permanent_id)?;
+        let first = delta > 0 && permanent.counter_count(kind) == 0;
         if !permanent.change_counters(kind, delta) {
             return None;
         }
@@ -2289,7 +2306,7 @@ impl TrackedState {
         if is_keyword || kind.modifies_pt() {
             self.revisions.characteristics += 1;
         } else {
-            self.revisions.counters += 1;
+            self.note_counter_change(first || total == 0);
         }
         Some(total)
     }
@@ -2457,7 +2474,7 @@ impl TrackedState {
         self.revisions.triggers += 1;
         self.revisions.life += 1;
         self.revisions.speed_and_step += 1;
-        self.revisions.counters += 1;
+        self.note_counter_change(true);
         self.log_history(HistoryWrite::ALL);
         self.revisions.hand += 1;
         self.revisions.graveyard_and_exile += 1;
