@@ -35,10 +35,7 @@ use crate::{
         Available,
     },
     known_decklist::{HiddenSlotClass, KnownDecklist},
-    state::{
-        deck::Deck,
-        player::{PlayerConfig, StartingCommandCard},
-    },
+    state::{deck::Deck, player::PlayerConfig},
     world::format_card_names,
 };
 
@@ -194,8 +191,8 @@ json_record!(Deck {
     }
 
     /// A seat setup named by the deck's identity, submitted to the world.
-    fn player(&self) -> PyPlayerConfig {
-        PyPlayerConfig {
+    fn player(&self) -> PlayerConfig {
+        PlayerConfig {
             name: self.identity(),
             deck: self.clone(),
             submitted: true,
@@ -1006,21 +1003,6 @@ pub fn register(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     Ok(())
 }
 
-/// A seat's setup: player name and [`Deck`], and whether the deck is submitted
-/// to the world (`world == WORLD_SETUP`), so game creation admits it.
-/// `decklist`/`sideboard` read the deck's sections under their receipt names.
-#[pyclass(name = "PlayerConfig")]
-#[derive(Clone)]
-pub struct PyPlayerConfig {
-    #[pyo3(get, set)]
-    pub name: String,
-    #[pyo3(get)]
-    pub deck: Deck,
-    pub submitted: bool,
-    // Carry private Pitfight setup through Python until Env::reset.
-    command: Vec<StartingCommandCard>,
-}
-
 /// `PlayerConfig.world` names only the world; authored content packs are retired.
 fn submission(world: Option<&str>) -> PyResult<bool> {
     match world {
@@ -1035,21 +1017,33 @@ fn submission(world: Option<&str>) -> PyResult<bool> {
 }
 
 #[pymethods]
-impl PyPlayerConfig {
+impl PlayerConfig {
     #[new]
     #[pyo3(signature = (name, decklist, sideboard=None, world=None))]
-    fn new(
+    fn py_new(
         name: String,
         decklist: BTreeMap<String, usize>,
         sideboard: Option<BTreeMap<String, usize>>,
         world: Option<&str>,
     ) -> PyResult<Self> {
-        Ok(Self {
-            name,
-            deck: Deck::new(decklist, sideboard.unwrap_or_default()),
-            submitted: submission(world)?,
-            command: Vec::new(),
-        })
+        let mut config = Self::new(name, decklist).with_sideboard(sideboard.unwrap_or_default());
+        config.submitted = submission(world)?;
+        Ok(config)
+    }
+
+    #[getter]
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    #[setter]
+    fn set_name(&mut self, name: String) {
+        self.name = name;
+    }
+
+    #[getter]
+    fn deck(&self) -> Deck {
+        self.deck.clone()
     }
 
     #[getter]
@@ -1071,27 +1065,5 @@ impl PyPlayerConfig {
     #[getter]
     fn sideboard(&self) -> BTreeMap<String, usize> {
         self.deck.sideboard.clone()
-    }
-}
-
-impl From<PyPlayerConfig> for PlayerConfig {
-    fn from(value: PyPlayerConfig) -> Self {
-        PlayerConfig {
-            command: value.command,
-            name: value.name,
-            deck: value.deck,
-            submitted: value.submitted,
-        }
-    }
-}
-
-impl From<PlayerConfig> for PyPlayerConfig {
-    fn from(value: PlayerConfig) -> Self {
-        PyPlayerConfig {
-            command: value.command,
-            name: value.name,
-            deck: value.deck,
-            submitted: value.submitted,
-        }
     }
 }

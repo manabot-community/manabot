@@ -27,6 +27,10 @@ impl DecklistDisclosure {
     }
 }
 
+/// A seat's setup: player name and [`Deck`], and whether the deck is submitted
+/// to the world (`world == WORLD_SETUP`), so game creation admits it.
+/// `decklist`/`sideboard` read the deck's sections under their receipt names.
+#[cfg_attr(feature = "python", pyo3::pyclass)]
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PlayerConfig {

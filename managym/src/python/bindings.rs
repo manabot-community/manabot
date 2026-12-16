@@ -11,7 +11,7 @@ use std::{
     },
 };
 
-use managym_engine::deck_bindings::{self, PyPlayerConfig};
+use managym_engine::deck_bindings;
 use pyo3::{
     exceptions::{PyRuntimeError, PyValueError},
     prelude::*,
@@ -5550,11 +5550,10 @@ fn validate_observation_json(text: &str, schema_version: u16) -> PyResult<()> {
 /// One deck of an authored setup, named by preset or evidence key, as a fixed
 /// setup over the catalog (not submitted to the world).
 #[pyfunction]
-fn authored_deck_setup(setup: &str, deck_key: &str) -> PyResult<PyPlayerConfig> {
-    Ok(authored_setup(setup)?
+fn authored_deck_setup(setup: &str, deck_key: &str) -> PyResult<PlayerConfig> {
+    authored_setup(setup)?
         .player_config(deck_key, deck_key)
-        .map_err(|error| PyValueError::new_err(error.to_string()))?
-        .into())
+        .map_err(|error| PyValueError::new_err(error.to_string()))
 }
 
 #[pyfunction]
@@ -5604,7 +5603,7 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<EventTypeEnum>()?;
     m.add_class::<EventEntityKindEnum>()?;
 
-    m.add_class::<PyPlayerConfig>()?;
+    m.add_class::<PlayerConfig>()?;
     m.add_function(wrap_pyfunction!(resolve_decklists, m)?)?;
     m.add_function(wrap_pyfunction!(authored_deck_setup, m)?)?;
     deck_bindings::register(py, m)?;
@@ -5710,11 +5709,7 @@ pub(crate) fn disclosure_name(value: DecklistDisclosure) -> &'static str {
 
 pub(crate) fn game_setup(value: &Bound<'_, PyAny>) -> PyResult<crate::state::player::GameSetup> {
     use crate::state::player::{DecklistMode, GameSetup};
-    let players: Vec<PyPlayerConfig> = value.extract()?;
-    let players = players
-        .into_iter()
-        .map(PlayerConfig::from)
-        .collect::<Vec<_>>();
+    let players: Vec<PlayerConfig> = value.extract()?;
     let setup_type = value.py().import_bound("managym")?.getattr("GameSetup")?;
     if !value.is_instance(&setup_type)? {
         return Ok(GameSetup::from(players));
@@ -5767,7 +5762,6 @@ pub(crate) fn python_game_setup(
     mana_floats: [ManaFloats; 2],
     mana_payment: [ManaPayment; 2],
 ) -> PyResult<PyObject> {
-    let players: Vec<PyPlayerConfig> = players.into_iter().map(PyPlayerConfig::from).collect();
     let kwargs = pyo3::types::PyDict::new_bound(py);
     kwargs.set_item("decklists", disclosure_name(disclosure))?;
     kwargs.set_item("mana_floats", mana_floats.map(ManaFloats::name))?;
