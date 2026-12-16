@@ -1,0 +1,13 @@
+<h1>QA: Standard staples batch 2</h1>
+<p>Rebuilt the native extension at 32269210c0, then drove the real engine through <code>capture_text_decision</code> and <code>submit_response</code>.</p>
+<h2>Scenarios</h2>
+<ul>
+<li>300 seeded random games (150 seeds, <code>ManaPayment</code> auto and manual). Each seat had 6 of the 20 new cards at 2–4 copies plus basics, and the picks were weighted against passing. Every decision was rendered. <b>0 failures.</b></li>
+<li>A 40-game sample offered all 20 cards, from 42 offers (Thornspire Verge) to 361 (Sentinel of the Nameless City), so the clean run is not vacuous.</li>
+<li><code>coverage.py report --batch .lf/scratch/batch.tsv</code> for big, blb, dsk, kld, lci, mkm, otj: all exit 0 with empty stderr.</li>
+</ul>
+<h2>Fixes made</h2><p>None needed.</p>
+<h2>Not reached</h2>
+<ul><li>Academy vitest (no node_modules here) and the full Rust/Python suites, which are deferred to CI.</li>
+<li>Random play rarely reaches deep interactions such as Overlord at zero counters, so those rest on the directed tests.</li></ul>
+<h2>Still broken</h2><p>Nothing found.</p>
