@@ -1083,6 +1083,51 @@
     "text_box": "Exile target creature you don't control. For each creature exiled this way, its controller searches their library for a basic land card. Those players put those cards onto the battlefield tapped, then shuffle.\nOverload {4}{W}{W} (You may cast this spell for its overload cost. If you do, change \"target\" in its text to \"each.\")"
   },
   {
+    "key": "mh1.wrenn_and_six",
+    "scryfall_id": "4a706ecf-3277-40e3-871c-4ba4ead16e20",
+    "name": "Wrenn and Six",
+    "mana_cost": "{R}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Wrenn"],
+    "loyalty": 3,
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {"spec": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Land"}, "max": 1},
+            "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -1}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "DealDamage",
+            "amount": 1,
+            "what": {
+              "select": "Target",
+              "players": "AnyPlayer",
+              "zones": ["Battlefield"],
+              "card_types_any": ["Creature", "Planeswalker", "Battle"]
+            }
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -7}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "CreateEmblem", "key": "emblem.wrenn_and_six"}]
+      }
+    ],
+    "text_box": "+1: Return up to one target land card from your graveyard to your hand.\n\u22121: Wrenn and Six deals 1 damage to any target.\n\u22127: You get an emblem with \"Instant and sorcery cards in your graveyard have retrace.\""
+  },
+  {
     "key": "mh1.yawgmoth_thran_physician",
     "scryfall_id": "8690cbcc-f8fd-41f7-9e28-e61c12b04014",
     "name": "Yawgmoth, Thran Physician",

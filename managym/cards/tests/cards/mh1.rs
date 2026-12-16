@@ -1974,3 +1974,80 @@ mod seasoned_pyromancer {
         assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
     }
 }
+
+mod wrenn_and_six {
+    use super::*;
+    use crate::support::game::{clear_hand, plant_in_graveyard, put_onto_battlefield, set_counters};
+    use crate::support::play::resolve_everything;
+    use managym::state::permanent::CounterKind;
+
+    fn emblem_board() -> crate::support::game::Scenario {
+        let mut s = five_color_setup(&["Wrenn and Six", "Lightning Bolt", "Forest", "Mountain"]);
+        clear_hand(&mut s, 0);
+        let wrenn = put_onto_battlefield(&mut s, 0, "Wrenn and Six");
+        set_counters(&mut s, wrenn, CounterKind::Loyalty, 7);
+        activate(&mut s, wrenn, 2);
+        resolve_everything(&mut s);
+        s
+    }
+
+    fn bolt_offered(s: &mut crate::support::game::Scenario, bolt: managym::state::game_object::ObjectId) -> bool {
+        crate::support::play::castable(s, bolt)
+    }
+
+    /// CR 702.81a: retrace is an additional cost, so the spell returns to the
+    /// graveyard after resolving and can be cast again with another land.
+    #[test]
+    fn emblem_retraces_an_instant_by_discarding_a_land_again_and_again() {
+        let mut s = emblem_board();
+        let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+        s.set_player_mana_pool(0, "R");
+        assert!(!bolt_offered(&mut s, bolt), "no land card in hand: no retrace");
+        force_new_card_in_hand(&mut s, 0, "Forest");
+        force_new_card_in_hand(&mut s, 0, "Mountain");
+        s.set_player_mana_pool(0, "R");
+        assert!(bolt_offered(&mut s, bolt));
+        cast_card(&mut s, bolt);
+        target_opponent(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(s.life(1), 17);
+        s.assert_zone_size(0, ZoneType::Hand, 1);
+        // Wrenn and Six (spent loyalty), the discarded land, and the Bolt.
+        s.assert_zone_size(0, ZoneType::Graveyard, 3);
+        s.set_player_mana_pool(0, "R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let retraced = s.action_space().actions.iter().any(|action| {
+            matches!(action, Action::CastSpell { object, .. }
+                if zone_of(&s, *object) == Some(ZoneType::Graveyard))
+        });
+        assert!(retraced, "the resolved spell can be retraced again");
+    }
+
+    #[test]
+    fn emblem_does_not_retrace_a_permanent_card() {
+        let mut s = emblem_board();
+        let forest = plant_in_graveyard(&mut s, 0, "Forest");
+        force_new_card_in_hand(&mut s, 0, "Mountain");
+        s.set_player_mana_pool(0, "R");
+        assert!(!bolt_offered(&mut s, forest));
+    }
+
+    #[test]
+    fn plus_returns_a_land_and_minus_pings_any_target() {
+        let mut s = five_color_setup(&["Wrenn and Six", "Forest"]);
+        clear_hand(&mut s, 0);
+        let wrenn = put_onto_battlefield(&mut s, 0, "Wrenn and Six");
+        let forest = plant_in_graveyard(&mut s, 0, "Forest");
+        crate::support::play::activate(&mut s, wrenn, 0);
+        assert!(s.choose_target(Target::GraveyardCard(forest)));
+        resolve_everything(&mut s);
+        s.assert_zone_size(0, ZoneType::Hand, 1);
+        // One loyalty ability per turn: the minus is a fresh board.
+        let mut s = five_color_setup(&["Wrenn and Six"]);
+        let wrenn = put_onto_battlefield(&mut s, 0, "Wrenn and Six");
+        crate::support::play::activate(&mut s, wrenn, 1);
+        target_opponent(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(s.life(1), 19);
+    }
+}
