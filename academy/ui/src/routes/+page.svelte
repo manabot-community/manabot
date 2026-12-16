@@ -4,7 +4,8 @@
    *
    * The address chooses what opens: `?game=<id>` takes that game up,
    * `?launch=<id>` starts a configured launch once, `?watch=1` fills in Watch
-   * setup, and `/` alone returns to the unfinished game this browser
+   * setup, `?pitfight=round1|carryover` (`&build=a|b`, `&start=play|draw`)
+   * fills in Pitfight setup, and `/` alone returns to the unfinished game this browser
    * remembers. Once a game is on the board the address names it, so a reload
    * returns to it.
    */
@@ -28,7 +29,7 @@
   import { scoreName } from '$lib/analysis';
   import { loadLastMatchup, matchupSeat, saveLastMatchup, type LastMatchup } from '$lib/last-matchup';
   import { refusalAction, type ResumeRefusal } from '$lib/resume-refusal';
-  import { gameResult } from '$lib/board/result';
+  import { fightFacts, gameResult } from '$lib/board/result';
   import { numbersLine, type GameNumbers } from '$lib/numbers';
   import { loadAutoTap, saveAutoTap, type FullControlMode } from '$lib/board/auto-tap';
   import { loadWalkPace, saveWalkPace, type WalkPace } from '$lib/board/beats';
@@ -93,6 +94,17 @@
     }
   }
 
+  /** Fill Pitfight setup from its address; the battle starts on Start battle. */
+  function prefillPitfight(params: URLSearchParams): void {
+    const scenario = params.get('pitfight') === 'carryover' ? 'carryover' : 'round1';
+    const build = params.get('build') === 'b' ? 'b' : 'a';
+    const draw = params.get('start') === 'draw';
+    gameStore.watchMode = false;
+    gameStore.pitfight = { scenario, build, hand: null, basics: null };
+    gameStore.turnOrder = draw ? 'draw' : 'play';
+    gameStore.humanSeat = draw ? 1 : 0;
+  }
+
   /** Open what the address asks for. An explicit address wins over the remembered game, which stays in History. */
   function route(params: URLSearchParams): void {
     demoName = params.get('demo');
@@ -107,7 +119,8 @@
     const opponent = params.get('opponent');
     const launch = params.get('launch');
     const watch = params.get('watch') === '1';
-    const explicit = demoName !== null || playedFrom !== null || watch || launch !== null || decks !== null || opponent !== null;
+    const fight = params.get('pitfight');
+    const explicit = demoName !== null || playedFrom !== null || watch || launch !== null || decks !== null || opponent !== null || fight !== null;
     addressed = explicit;
     if (askedGame) { resumeGame(askedGame); return; }
     if (!explicit) {
@@ -122,6 +135,7 @@
     if (opponent && /^[a-f0-9]{64}$/.test(opponent)) gameStore.setOpponentChoice(policyChoice(opponent));
     // Watch setup starts its game over HTTP: it opens no Play connection.
     if (watch) { void prefillWatch(params); return; }
+    if (fight !== null) prefillPitfight(params);
     if (launch) { launching = true; sendNewGame({ launch }); return; }
     connect();
   }
@@ -278,7 +292,8 @@
   // Each game this tab plays becomes the next "Play again", from the setup the server started it with.
   $effect(() => {
     const config = gameStore.setup;
-    if (!config || demoName || !gameStore.observation) return;
+    // A Pitfight battle is set up on its own tab; Play again stays the last ordinary matchup.
+    if (!config || demoName || !gameStore.observation || config.pitfight) return;
     // The game's setup keeps its starting seats after Swap sides, which changes only this game; name its decks the same way.
     const swapped = gameStore.observation.agent.player_index !== (config.human_seat === 1 ? 1 : 0);
     const heroName = swapped ? gameStore.deckNames?.villain : gameStore.deckNames?.hero;
@@ -418,6 +433,15 @@
     : opponentChoosing ? `${shortName(opponentName)} is ${gameStore.work?.kind === 'search' ? 'searching' : 'choosing'}`
       : gameStore.commandPending || gameStore.work?.state === 'running' ? 'The board is working' : null);
 
+  /** The game on the board is a Pitfight battle: its builds are its own, and it has no open hands, analysis or mid-game swap. */
+  const isPitfight = $derived(gameStore.setup?.pitfight != null);
+  const fight = $derived.by(() => {
+    if (!gameStore.pitfightResult || !decisionFrame) return null;
+    const { agent, opponent } = decisionFrame.projection;
+    return fightFacts(gameStore.pitfightResult, agent.player_index,
+      { you: 'You', opponent: shortName(opponentName) },
+      opponent.zone_counts.COMMAND ?? opponent.command?.length ?? 0);
+  });
   const ending = $derived(gameStore.gameOver && decisionFrame
     ? gameResult(decisionFrame, { you: 'You', opponent: shortName(opponentName) }, gameStore.winner) : null);
   // The game's numbers, read once it is over: the server re-executes it.
@@ -508,9 +532,12 @@
   {/if}
   {#if gameStore.errorMessage}
     <section role="alert" aria-atomic="true" class="notice error">
-      {#if gameStore.stopped}<strong>Stopped.</strong>{' '}{/if}{gameStore.errorMessage}
+      {#if gameStore.stopped}<strong>{isPitfight ? 'Stopped — no result.' : 'Stopped.'}</strong>{' '}{/if}{gameStore.errorMessage}
       {#if gameStore.stopped && gameStore.gameId}
         <a class="underline" href={`/replay?trace=${encodeURIComponent(gameStore.gameId)}`}>Open its Replay</a>
+      {/if}
+      {#if gameStore.stopped && isPitfight}
+        · <button class="underline" data-testid="stopped-edit-setup" onclick={openSetup}>Edit setup</button>
       {/if}
     </section>
   {/if}
@@ -527,11 +554,19 @@
 
 {#snippet result()}
   <div data-testid="game-result-dialog" class="result">
-    <p class="type-label text-ink-3">Game over</p>
+    <p class="type-label text-ink-3">{isPitfight ? 'Battle over' : 'Game over'}</p>
     <h2 data-testid="game-result" class="type-display text-display">{ending?.headline}</h2>
     {#if ending}
-      <p class="text-ink-2" data-testid="game-result-how">{ending.how}</p>
+      <p class="text-ink-2" data-testid="game-result-how">{fight?.how ?? ending.how}</p>
       <p class="type-caption text-ink-2">{ending.life}</p>
+      {#if fight}
+        <ul class="type-caption text-ink-2 fight-facts" data-testid="pitfight-result">
+          <li>{fight.poison}</li>
+          <li>{fight.treasures}</li>
+          {#each fight.upgrades as upgrade}<li>Upgrade face up · {upgrade}</li>{/each}
+          {#if fight.hidden}<li>{fight.hidden}</li>{/if}
+        </ul>
+      {/if}
       {#if numbers?.value && heroSeat !== null}<p class="type-caption text-ink-3" data-testid="game-result-summary">{numbersLine(numbers.value, heroSeat, { you: 'You', opponent: shortName(opponentName) })}</p>{/if}
     {/if}
     <div class="result-actions">
@@ -548,8 +583,8 @@
       {/if}
     </div>
     <p class="type-caption result-links">
-      {#if gameStore.gameId}<a class="underline" data-testid="game-result-recording" href={`/replay?trace=${encodeURIComponent(gameStore.gameId)}&review=1`}>Review this game</a> · {/if}
-      <button class="underline" data-testid="game-result-new" onclick={openSetup}>New game</button>
+      {#if gameStore.gameId}<a class="underline" data-testid="game-result-recording" href={`/replay?trace=${encodeURIComponent(gameStore.gameId)}&review=1`}>{isPitfight ? 'Review this battle' : 'Review this game'}</a> · {/if}
+      <button class="underline" data-testid="game-result-new" onclick={openSetup}>{isPitfight ? 'Edit setup' : 'New game'}</button>
     </p>
     {#if gameStore.newGamePending}<p role="status" class="type-caption text-ink-2">Preparing the next game…</p>{/if}
   </div>
@@ -599,7 +634,7 @@
 {/snippet}
 
 {#snippet gameSettings()}
-  {#if !demoName}
+  {#if !demoName && !isPitfight}
     <section aria-label="This game" class="game-group">
       <p class="type-label text-ink-2">This game</p>
       <div class="swap-control">
@@ -658,7 +693,7 @@
       strip={{ marks: liveMarks, selected: null, open: stripOpen, ontoggle: () => (stripOpen = !stripOpen),
         note: gameStore.gameOver || liveScale ? null : 'Review the game once it ends to step back through these', scale: liveScale }}
       result={gameStore.gameOver ? result : undefined}
-      menu={{ play: playSettings, analysis: inGame && !demoName ? analysisSettings : undefined, game: gameSettings }}
+      menu={{ play: playSettings, analysis: inGame && !demoName && !isPitfight ? analysisSettings : undefined, game: gameSettings }}
       chips={[
         ...(liveAnalysis.shown ? [{ key: 'analysis', label: 'Analysis on', clear: () => sendShowAnalysis(false) }] : []),
         ...(openHandsOn ? [{ key: 'open-hands', label: 'Open hands', clear: () => sendOpenHands(false) }] : []),
@@ -730,6 +765,7 @@
   .result h2 { line-height: 1.1; }
   .result-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
   .result-links { color: var(--text-secondary); }
+  .fight-facts { display: grid; gap: 2px; }
   /* One shrinkable column: a wide control inside never widens the page. */
   .home-table { max-width: 960px; margin: 4px auto 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px;
     padding: 12px 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-surface); box-shadow: var(--shadow-sheet, none); }

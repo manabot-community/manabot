@@ -76,10 +76,10 @@ fn rejects_invalid_builds_before_dealing() {
     for (entry, expected) in [
         (
             "Bonecrusher Giant // Stomp",
-            "duplicate card for seat 0: Bonecrusher Giant",
+            "seat 0: duplicate card: Bonecrusher Giant",
         ),
-        ("Black Lotus", "unknown Pitfight card: Black Lotus"),
-        ("", "unknown Pitfight card: "),
+        ("Black Lotus", "seat 0: unknown Pitfight card: Black Lotus"),
+        ("", "seat 0: unknown Pitfight card: "),
     ] {
         let mut f = fight();
         f.builds[0].sideboard.push(entry.into());
@@ -299,6 +299,20 @@ fn wishes_take_only_eligible_sideboard_cards_and_replay() {
         );
         choose(&mut env, |o| o.verb == DecisionVerb::SelectCard);
         let board = env.observation_for_player(0).unwrap();
+        let slots = pitfight::submitted_slots(&env, 0);
+        let selected = board
+            .agent_cards
+            .iter()
+            .find(|c| c.characteristics.name == target)
+            .unwrap();
+        assert_eq!(
+            slots[&selected.id],
+            pitfight::Slot {
+                seat: 0,
+                section: pitfight::Section::Sideboard,
+                index: usize::from(target > other)
+            }
+        );
         assert_eq!(board.agent_sideboard.len(), 1);
         assert_eq!(board.agent_sideboard[0].name, other);
         for (name, zone) in [(target, ZoneType::Hand), (wish, ZoneType::Exile)] {
@@ -648,12 +662,20 @@ fn agendas_enable_and_modify_only_the_named_creature() {
     choose(&mut env, cast);
     for _ in 0..8 {
         let board = env.observation_for_player(0).unwrap();
-        if let Some(c) = board
+        if let Some(permanent) = board
             .agent_permanents
             .iter()
-            .map(|p| &p.characteristics)
-            .find(|c| c.name == name)
+            .find(|p| p.characteristics.name == name)
         {
+            let c = &permanent.characteristics;
+            assert_eq!(
+                pitfight::submitted_slots(&env, 1)[&permanent.id],
+                pitfight::Slot {
+                    seat: 0,
+                    section: pitfight::Section::Hand,
+                    index: 0
+                }
+            );
             assert_eq!((c.power, c.toughness), (11, 11));
             assert!(c.keywords.has(managym::state::card::Keyword::Haste));
             return;
@@ -681,7 +703,7 @@ fn carryover_reports_only_public_upgrades_after_replay() {
         revealed: true,
         ..agenda(MuzziosPreparations, "Mantis Rider")
     };
-    f.builds[1].upgrades = vec![carried, agenda(BragosFavor, "Oblivion")];
+    f.builds[1].upgrades = vec![agenda(BragosFavor, "Oblivion"), carried];
     f.builds[0].upgrades = vec![
         agenda(ImmediateAction, "Bonecrusher Giant"),
         agenda(UnexpectedPotential, "Stomp"),
@@ -696,10 +718,20 @@ fn carryover_reports_only_public_upgrades_after_replay() {
         result.revealed_upgrades,
         [
             vec![pitfight::RevealedUpgrade {
+                slot: pitfight::Slot {
+                    seat: 0,
+                    section: pitfight::Section::Upgrade,
+                    index: 0
+                },
                 kind: ImmediateAction,
                 chosen_name: "Bonecrusher Giant".into()
             }],
             vec![pitfight::RevealedUpgrade {
+                slot: pitfight::Slot {
+                    seat: 1,
+                    section: pitfight::Section::Upgrade,
+                    index: 1
+                },
                 kind: MuzziosPreparations,
                 chosen_name: "Mantis Rider".into()
             }],
@@ -723,7 +755,17 @@ fn carryover_poison_controls_bring_the_ending_payment() {
         f.builds[1].hand[0] = "Bring the Ending".into();
         f.builds[1].basics = [Island; 3];
         let mut env = start(&f);
+        let mother = pitfight::Slot {
+            seat: 0,
+            section: pitfight::Section::Hand,
+            index: 0,
+        };
         for name in ["Mother of Runes", "Bring the Ending"] {
+            if name == "Bring the Ending" {
+                let board = env.observation_for_player(1).unwrap();
+                let spell = board.stack_objects[0].spell.as_ref().unwrap();
+                assert_eq!(pitfight::submitted_slots(&env, 1)[&spell.object_id], mother);
+            }
             choose(&mut env, |o| {
                 o.public_commitment == Some(Commit::Cast { card: name.into() })
             });
@@ -756,20 +798,85 @@ fn carryover_poison_controls_bring_the_ending_payment() {
             replay(&env);
         }
         let board = env.observation_for_player(0).unwrap();
-        assert_eq!(
+        let id = if poison == 2 {
             board
                 .agent_permanents
                 .iter()
-                .any(|p| p.characteristics.name == "Mother of Runes"),
-            poison == 2
-        );
-        assert_eq!(
+                .find(|p| p.characteristics.name == "Mother of Runes")
+                .unwrap()
+                .id
+        } else {
             board
                 .agent_cards
                 .iter()
-                .any(|c| c.zone == ZoneType::Graveyard
-                    && c.characteristics.name == "Mother of Runes"),
-            poison == 3
+                .find(|c| {
+                    c.zone == ZoneType::Graveyard && c.characteristics.name == "Mother of Runes"
+                })
+                .unwrap()
+                .id
+        };
+        assert_eq!(pitfight::submitted_slots(&env, 1)[&id], mother);
+    }
+}
+
+#[test]
+fn submitted_slots_follow_viewer_visibility_and_distinguish_copies() {
+    use pitfight::{submitted_slots, Section::*, Slot};
+    let mut f = fight();
+    let build = &mut f.builds[0];
+    build.basics = [Mountain; 3];
+    build.sideboard = vec!["Living Wish".into(), "Counterspell".into()];
+    build.upgrades = vec![agenda(UpgradeKind::ImmediateAction, "Stomp"); 2];
+    let mut env = start(&f);
+    let board = env.observation_for_player(0).unwrap();
+    let own = submitted_slots(&env, 0);
+    let opponent = submitted_slots(&env, 1);
+    let slot = |section, index| Slot {
+        seat: 0,
+        section,
+        index,
+    };
+    assert!(submitted_slots(&env, 2).is_empty());
+    for card in &board.agent_cards {
+        assert!(!opponent.contains_key(&card.id));
+        if card.zone == ZoneType::Hand {
+            let index = f.builds[0]
+                .hand
+                .iter()
+                .position(|name| *name == card.characteristics.name)
+                .unwrap();
+            assert_eq!(own[&card.id], slot(Hand, index));
+        }
+    }
+    for card in &board.agent_sideboard {
+        assert!(!opponent.contains_key(&card.candidate_id));
+        assert_eq!(
+            own[&card.candidate_id],
+            slot(Sideboard, usize::from(card.name == "Living Wish"))
         );
     }
+    for (index, permanent) in board.agent_permanents.iter().enumerate() {
+        if index < 3 {
+            assert_eq!(own[&permanent.id], slot(Basic, index));
+            assert_eq!(opponent[&permanent.id], slot(Basic, index));
+        } else {
+            assert!(!own.contains_key(&permanent.id));
+        }
+    }
+    let commands: Vec<_> = board
+        .agent_cards
+        .iter()
+        .filter(|c| c.zone == ZoneType::Command)
+        .collect();
+    assert_eq!(commands.len(), 2);
+    for (index, card) in commands.iter().enumerate() {
+        assert_eq!(own[&card.id], slot(Upgrade, index));
+    }
+    choose(&mut env, |o| o.label.contains("Immediate Action (Stomp)"));
+    let shown = submitted_slots(&env, 1);
+    assert_eq!(shown.values().filter(|s| s.section == Upgrade).count(), 1);
+    let restored = replay(&env)
+        .restore(managym::agent::RestoreOptions::exact(None))
+        .unwrap();
+    assert_eq!(shown, submitted_slots(&restored, 1));
 }
