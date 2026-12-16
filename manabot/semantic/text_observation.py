@@ -469,6 +469,8 @@ def _turn_history(player: managym.Player) -> str:
         parts.append(
             f"had {count} permanent{'' if count == 1 else 's'} returned to their hand"
         )
+    if count := history.creatures_left:
+        parts.append(f"had {count} creature{'' if count == 1 else 's'} leave the battlefield")
     if count := history.plus_one_counters_put_on_creatures:
         parts.append(
             f"put {count} +1/+1 counter{'' if count == 1 else 's'} on creatures"

@@ -304,6 +304,7 @@ fn player_history(
     count!(TokensCreated);
     count!(DilemmasFaced);
     count!(PermanentsReturnedToHand);
+    count!(CreaturesLeft);
     count!(SpellsCast);
 
     for (fact, enabled, spelling) in [

@@ -314,6 +314,7 @@ class PlayerTurnHistoryView(ProtocolModel):
     permanents_returned_to_hand: UInt32 = Field(
         default=0, exclude_if=lambda value: not value
     )
+    creatures_left: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     proliferated: bool = Field(default=False, exclude_if=lambda value: not value)
     counters_put_on_creatures: UInt32 = Field(
         default=0, exclude_if=lambda value: not value

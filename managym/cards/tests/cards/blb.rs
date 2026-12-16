@@ -2505,3 +2505,72 @@ fn thundertrap_trainer_reveals_the_noncreature_nonland_card_it_takes() {
         "the opponent saw the revealed card enter the hand"
     );
 }
+
+/// Dour Port-Mage: its own bounce ability lets another creature leave the
+/// battlefield without dying, which draws.
+#[test]
+fn dour_port_mage_draws_when_another_creature_is_bounced() {
+    let mut s = five_color_setup(&["Dour Port-Mage", "Gray Ogre"]);
+    let mage = s.force_permanent_on_battlefield(0, "Dour Port-Mage");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crate::support::game::clear_summoning_sickness(&mut s, mage);
+    s.set_player_mana_pool(0, "1U");
+    crate::support::play::activate(&mut s, mage, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    let hand = s.zone_size(0, ZoneType::Hand);
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none(), "ogre was bounced");
+    s.assert_zone_size(0, ZoneType::Hand, hand + 2);
+}
+
+/// A creature that dies did not "leave without dying" (CR 700.4).
+#[test]
+fn dour_port_mage_does_not_draw_when_another_creature_dies() {
+    let mut s = five_color_setup(&["Dour Port-Mage", "Gray Ogre", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Dour Port-Mage");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let hand = s.zone_size(0, ZoneType::Hand);
+    crate::support::play::bolt(&mut s, ogre);
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, hand);
+}
+
+/// "Another": Dour Port-Mage leaving by itself, or an opponent's creature
+/// leaving, draws nothing.
+#[test]
+fn dour_port_mage_ignores_itself_and_opposing_creatures() {
+    let mut s = five_color_setup(&["Dour Port-Mage", "Gray Ogre"]);
+    let mage = s.force_permanent_on_battlefield(0, "Dour Port-Mage");
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let hand = s.zone_size(0, ZoneType::Hand);
+    let foe_object = s.game().state.permanents[foe].as_ref().unwrap().object;
+    let mage_object = s.game().state.permanents[mage].as_ref().unwrap().object;
+    s.game_mut().move_object(foe_object, ZoneType::Hand);
+    s.game_mut().move_object(mage_object, ZoneType::Hand);
+    settle(&mut s);
+    // Only the mage itself returned to hand: no draw on top of that.
+    s.assert_zone_size(0, ZoneType::Hand, hand + 1);
+}
+
+/// "One or more" (CR 603.2c): three creatures exiled at once, including
+/// Dour Port-Mage itself, trigger it exactly once (CR 603.10a).
+#[test]
+fn dour_port_mage_draws_once_for_a_simultaneous_batch_including_itself() {
+    let mut s = five_color_unfunded_setup(&["Winds of Abandon", "Dour Port-Mage", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Dour Port-Mage");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let winds = crate::support::game::force_new_card_in_hand(&mut s, 0, "Winds of Abandon");
+    s.set_player_mana_pool(0, "4WW");
+    crate::support::play::cast_profile(
+        &mut s,
+        winds,
+        managym::state::card::SpellProfile::Swapped(managym::state::card::TextSwap::Overload),
+    );
+    let hand = s.zone_size(1, ZoneType::Hand);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    s.assert_zone_size(1, ZoneType::Hand, hand + 1);
+}

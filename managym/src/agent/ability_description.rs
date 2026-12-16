@@ -686,13 +686,25 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
         ),
         TriggerCondition::NthCounter { kind, nth } => format!("When the number of {} counters on this reaches {}", kind.name(), nth),
         TriggerCondition::Chapter { chapter } => format!("Chapter {}", roman(*chapter)),
-        TriggerCondition::LeavesTheBattlefield { subject, to } => {
-            let suffix = to.map_or_else(String::new, |zone| format!(" and is put into {}", zone_phrase(zone)));
-            format!(
-                "When {} leaves the battlefield{}",
-                subject_description(subject, attached),
-                suffix
-            )
+        TriggerCondition::LeavesTheBattlefield { subject, to, except_to, per } => {
+            let mut suffix = to.map_or_else(String::new, |zone| format!(" and is put into {}", zone_phrase(zone)));
+            if except_to == &Some(ZoneType::Graveyard) {
+                suffix.push_str(" without dying");
+            } else if let Some(zone) = except_to {
+                suffix.push_str(&format!(" without being put into {}", zone_phrase(*zone)));
+            }
+            match per {
+                Per::Object => format!(
+                    "When {} leaves the battlefield{}",
+                    subject_description(subject, attached),
+                    suffix
+                ),
+                Per::Batch => format!(
+                    "Whenever {} leave the battlefield{}",
+                    one_or_more(subject, "permanents", attached),
+                    suffix
+                ),
+            }
         }
         TriggerCondition::PutsCountersOn { who, kind, subject, first_this_turn, .. } => format!(
             "Whenever {} one or more {}counters on {}{}",
@@ -1299,6 +1311,16 @@ fn turn_history_at_least_text(
         TurnCount::DilemmasFaced => {
             format!("{subject} faced {}", amount("a dilemma", "dilemmas"))
         }
+        TurnCount::CreaturesLeft => format!(
+            "{} left the battlefield under {} control",
+            amount("a creature", "creatures"),
+            match who {
+                PlayerSelector::You => "your",
+                PlayerSelector::EachPlayer => "a player's",
+                PlayerSelector::EachOpponent => "an opponent's",
+                _ => "that player's",
+            }
+        ),
         TurnCount::PermanentsReturnedToHand => format!(
             "{} returned to {} hand from the battlefield",
             amount("a permanent was", "permanents were"),
@@ -3307,6 +3329,7 @@ fn turn_history_description(
         }
         TurnCount::TokensCreated => by_player("the number of tokens created"),
         TurnCount::DilemmasFaced => by_player("the number of dilemmas faced"),
+        TurnCount::CreaturesLeft => by_player("the number of creatures that left the battlefield"),
         TurnCount::PermanentsReturnedToHand => {
             by_player("the number of permanents returned to hand from the battlefield")
         }

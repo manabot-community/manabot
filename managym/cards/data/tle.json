@@ -680,6 +680,38 @@
     "text_box": "Vigilance (Attacking doesn't cause this creature to tap.)"
   },
   {
+    "key": "tle.that_s_rough_buddy",
+    "scryfall_id": "d08fbd18-faee-4f87-b4d4-1f43b2d73e56",
+    "name": "That's Rough Buddy",
+    "mana_cost": "{1}{W}",
+    "types": ["Instant"],
+    "subtypes": ["Lesson"],
+    "spell_effects": [
+      {
+        "effect": "If",
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "TurnHistory", "who": "You", "count": "CreaturesLeft"},
+          "op": "Ge",
+          "right": 1
+        },
+        "then": [
+          {
+            "effect": "PutCounters",
+            "on": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "kind": "plus_one_plus_one",
+            "amount": 2
+          }
+        ],
+        "otherwise": [
+          {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1}
+        ]
+      },
+      {"effect": "DrawCards", "count": 1}
+    ],
+    "text_box": "Put a +1/+1 counter on target creature. Put two +1/+1 counters on that creature instead if a creature left the battlefield under your control this turn.\nDraw a card."
+  },
+  {
     "key": "tle.the_cabbage_merchant",
     "scryfall_id": "2fea0356-6684-4730-9eb4-0262856bc1f9",
     "name": "The Cabbage Merchant",

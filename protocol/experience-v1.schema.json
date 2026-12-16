@@ -2256,6 +2256,12 @@
           "format": "uint32",
           "minimum": 0
         },
+        "creatures_left": {
+          "description": "Creatures that left the battlefield under this player's control, to\nany zone (CR 400.7).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "dilemmas_faced": {
           "description": "Dilemmas this player faced (CR 700.17).",
           "type": "integer",

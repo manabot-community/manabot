@@ -708,6 +708,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         tokens_created: _,
         dilemmas_faced: _,
         permanents_returned_to_hand: _,
+        creatures_left: _,
         plus_one_counters_put_on_creatures: _,
         counters_put_on_creatures: _,
         searched_library: _,
@@ -760,6 +761,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         ),
         ("history.dilemmas_faced", Seen::Via("player turn history")),
         ("history.permanents_returned_to_hand", Seen::Via("player turn history")),
+        ("history.creatures_left", Seen::Via("player turn history")),
         ("casts.previous.casts", Seen::Via("PlayerData.spells_cast_last_turn")),
         ("casts.previous.unidentified", Seen::Via("PlayerData.spells_cast_last_turn")),
         ("casts.previous.active_player", Seen::Via("TurnData.last_turn_player_id")),
@@ -2004,6 +2006,8 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::LeavesTheBattlefield {
             subject: TriggerSubject::This,
             to: None,
+            except_to: None,
+            per: managym::state::ability::Per::Object,
         },
         TriggerCondition::While {
             holds: Condition::YourTurn,

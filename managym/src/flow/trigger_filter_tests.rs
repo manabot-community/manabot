@@ -297,6 +297,8 @@ fn coarse_filter_admits_trigger_occurrences() {
         C::LeavesTheBattlefield {
             subject: matching(),
             to: None,
+            except_to: None,
+            per: managym_state::ability::Per::Object,
         },
         death.clone(),
     );

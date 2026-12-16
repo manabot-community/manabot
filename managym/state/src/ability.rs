@@ -687,12 +687,20 @@ pub enum TriggerCondition {
         per: Per,
     },
     /// "When [subject] leaves the battlefield": to any other zone, looking
-    /// back in time (CR 603.10a).
+    /// back in time (CR 603.10a). `per` is `Batch` for "one or more ...
+    /// leave" (CR 603.2c): once for the simultaneous departures.
     LeavesTheBattlefield {
         subject: TriggerSubject,
         /// Destination zone ("is put into a hand from the battlefield").
         #[serde(default, skip_serializing_if = "Option::is_none")]
         to: Option<ZoneType>,
+        /// A destination that does not count ("without dying": any zone but
+        /// the graveyard, CR 700.4).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        except_to: Option<ZoneType>,
+        #[author(default = Per::Object)]
+        #[serde(default, skip_serializing_if = "Per::is_object")]
+        per: Per,
     },
     /// "Whenever [subject] attacks" (CR 508.1, after the declare-attackers
     /// turn-based action). `per` says whether it triggers once for each
@@ -2288,6 +2296,9 @@ pub enum TurnCount {
     /// Permanents put into their owner's hand from the battlefield, tokens
     /// included (CR 400.3, 111.7), whoever returned them.
     PermanentsReturnedToHand,
+    /// Creatures that left the battlefield under the player's control to any
+    /// zone, tokens included (CR 400.7, 603.10a).
+    CreaturesLeft,
 }
 
 /// A phase or step that can occur more than once in a turn (CR 500.8).

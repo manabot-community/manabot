@@ -1193,3 +1193,57 @@ fn tle_baseline_iroh_dragon_of_the_west_grants_firebending_to_creatures_with_cou
         Mana::parse("RR").with_expiry(managym::state::mana::ManaExpiry::EndOfCombat)
     );
 }
+
+/// Cast That's Rough Buddy on `target` and resolve it; returns the net cards
+/// drawn by the spell itself.
+fn cast_rough_buddy(s: &mut Scenario, target: PermanentId) -> usize {
+    cast_owned(s, "That's Rough Buddy");
+    spend_colorless(s);
+    for _ in 0..4 {
+        if !offered_targets(s).is_empty() {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert!(s.choose_target(Target::Permanent(target)));
+    let hand = s.zone_size(0, ZoneType::Hand);
+    settle(s);
+    s.zone_size(0, ZoneType::Hand) - hand
+}
+
+/// A creature leaving under your control this turn, even by dying, doubles
+/// the counters; the draw is independent.
+#[test]
+fn tle_baseline_thats_rough_buddy_puts_two_counters_after_your_creature_died() {
+    let mut s = five_color_setup(&["That's Rough Buddy", "Gray Ogre", "Lightning Bolt"]);
+    let doomed = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let kept = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::bolt(&mut s, doomed);
+    s.set_player_mana_pool(0, "1W");
+    assert_eq!(cast_rough_buddy(&mut s, kept), 1);
+    assert_eq!(counters(&s, kept), 2);
+}
+
+#[test]
+fn tle_baseline_thats_rough_buddy_puts_one_counter_when_no_creature_left() {
+    let mut s = five_color_setup(&["That's Rough Buddy", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.set_player_mana_pool(0, "1W");
+    assert_eq!(cast_rough_buddy(&mut s, ogre), 1);
+    assert_eq!(counters(&s, ogre), 1);
+}
+
+/// Only a creature that left under *your* control counts.
+#[test]
+fn tle_baseline_thats_rough_buddy_ignores_an_opponents_creature_leaving() {
+    let mut s = five_color_setup(&["That's Rough Buddy", "Gray Ogre", "Lightning Bolt"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::bolt(&mut s, theirs);
+    s.set_player_mana_pool(0, "1W");
+    assert_eq!(cast_rough_buddy(&mut s, mine), 1);
+    assert_eq!(counters(&s, mine), 1);
+}

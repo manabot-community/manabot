@@ -3196,6 +3196,9 @@
           "creatures_died": {
             "kind": "attribute"
           },
+          "creatures_left": {
+            "kind": "attribute"
+          },
           "dilemmas_faced": {
             "kind": "attribute"
           },

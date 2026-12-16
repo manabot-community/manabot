@@ -479,6 +479,9 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
         | TriggerCondition::PutIntoGraveyard {
             per: Per::Batch, ..
         }
+        | TriggerCondition::LeavesTheBattlefield {
+            per: Per::Batch, ..
+        }
         | TriggerCondition::DealsDamage {
             per: Per::Batch, ..
         } => EventKinds::of(EventKind::Simultaneous),
@@ -1499,7 +1502,10 @@ impl Game {
             }
             // CR 603.2c: "one or more" triggers see each commit at once.
             let sources = self.indexed_sources(EventKinds::of(EventKind::Simultaneous));
-            if sources.is_empty() && !self.delayed_watches(EventKind::Simultaneous) {
+            if sources.is_empty()
+                && before.is_none_or(<[_]>::is_empty)
+                && !self.delayed_watches(EventKind::Simultaneous)
+            {
                 continue;
             }
             for commit in events.split(|event| matches!(event, GameEvent::BatchBreak)) {
@@ -1518,7 +1524,30 @@ impl Game {
                 let batch = GameEvent::Simultaneous {
                     events: commit.to_vec(),
                 };
-                self.check_triggers_for_event(&batch, &sources, None, &[]);
+                let departs = commit.iter().any(|event| {
+                    matches!(
+                        event,
+                        GameEvent::CardMoved {
+                            from: Some(ZoneType::Battlefield),
+                            ..
+                        }
+                    )
+                });
+                match before {
+                    // "One or more ... leave" looks back to the board before
+                    // the whole batch (CR 603.10a).
+                    Some(before) if departs => {
+                        let lookback = departures
+                            .get_or_insert_with(|| DepartureSources::new(self, before));
+                        self.check_triggers_for_event(
+                            &batch,
+                            &sources,
+                            Some(Lookback::Departure(lookback)),
+                            &[],
+                        );
+                    }
+                    _ => self.check_triggers_for_event(&batch, &sources, None, &[]),
+                }
             }
         }
     }
@@ -3790,7 +3819,8 @@ impl Game {
         self.snapshot_lookback_sources(
             EventKinds::of(EventKind::CardMoved)
                 | EventKinds::of(EventKind::PermanentSacrificed)
-                | EventKinds::of(EventKind::DeathBatch),
+                | EventKinds::of(EventKind::DeathBatch)
+                | EventKinds::of(EventKind::Simultaneous),
         )
     }
 
@@ -4321,11 +4351,16 @@ impl Game {
                             && *from == Some(ZoneType::Battlefield)
                             && *to == ZoneType::Graveyard
                     }
-                    TriggerCondition::LeavesTheBattlefield { to: dest, .. } => {
+                    TriggerCondition::LeavesTheBattlefield {
+                        to: dest,
+                        except_to,
+                        ..
+                    } => {
                         departed.is_some()
                             && *from == Some(ZoneType::Battlefield)
                             && *to != ZoneType::Battlefield
                             && dest.is_none_or(|dest| dest == *to)
+                            && except_to.is_none_or(|except| except != *to)
                     }
                     _ => unreachable!(),
                 };
