@@ -1,0 +1,15 @@
+at: 85fabe086622f6542a79b7ea178d673ed52dc9f7
+first:
+  - path: docs/training-loop.md
+    why: Updated search_exit design and cadence
+  - path: managym/src/agent/vector_env/closed_deck.rs
+    why: Roster-posterior closed-deck sampler
+  - path: manabot/training/updates/search_target.py
+    why: Gating, shaping, critic targets, aux buffer
+  - path: manabot/training/loops/search_exit.py
+    why: Loop wiring and aux cadence
+  - path: tests/training/test_search_exit.py
+    why: End-to-end invariants
+hide:
+  - path: managym/__init__.pyi
+    why: Stub signature fallout
