@@ -203,6 +203,40 @@ fn coarse_filter_admits_trigger_occurrences() {
         subject,
         per: Per::Object,
     };
+    let dies = C::Dies {
+        subject: This,
+        per: Per::Object,
+    };
+    let mut death_only = game.fork_unobserved();
+    death_only.state[object].abilities = vec![Ability::Triggered {
+        condition: dies.clone(),
+        intervening_if: None,
+        program: vec![].into(),
+    }];
+    assert!(death_only
+        .trigger_ability_sources(&entry)
+        .iter()
+        .all(|source| source.object != object));
+    check(
+        C::WasCreated {
+            condition: Box::new(C::AnyOf(vec![dies, enters(matching())])),
+        },
+        moved(soldier, None, ZoneType::Battlefield, None, false),
+    );
+    check(
+        C::Discards {
+            who,
+            per: Per::Object,
+            card: matching(),
+        },
+        moved(
+            mountain,
+            Some(ZoneType::Hand),
+            ZoneType::Battlefield,
+            None,
+            true,
+        ),
+    );
     check(enters(This), entry.clone());
     check(enters(matching()), entry.clone());
     check(

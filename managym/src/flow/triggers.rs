@@ -373,6 +373,14 @@ impl std::ops::BitOr for EventKinds {
 /// Per-object entry listeners have separate slots in the source index.
 pub(super) fn indexed_condition_kinds(condition: &TriggerCondition) -> EventKinds {
     match condition.leaf() {
+        TriggerCondition::AnyOf(alternatives) => alternatives
+            .iter()
+            .fold(EventKinds::NONE, |kinds, alternative| {
+                kinds | indexed_condition_kinds(alternative)
+            }),
+        TriggerCondition::Transforms {
+            or_enters: true, ..
+        } => condition_event_kinds(condition) | EventKinds::ENTERS,
         TriggerCondition::EntersTheBattlefield {
             subject,
             per: Per::Object,
@@ -3895,8 +3903,13 @@ impl Game {
         (entry.kinds != EventKinds::NONE).then_some(entry)
     }
 
-    fn entry_sources(&self, object: ObjectId) -> Vec<TriggerSourceSnapshot> {
-        let mut observers = EventKinds::of(EventKind::CardMoved) | EventKinds::ENTERS;
+    fn entry_sources(&self, object: ObjectId, discarded: bool) -> Vec<TriggerSourceSnapshot> {
+        // Ordinary entries cannot fire death, departure or discard triggers.
+        // A replacement can change a discard's destination (CR 701.8).
+        let mut observers = EventKinds::ENTERS;
+        if discarded {
+            observers = observers | EventKinds::of(EventKind::CardMoved);
+        }
         if !self.may_watch(observers | EventKinds::LAND_ENTERS | EventKinds::SELF_ENTERS) {
             return Vec::new();
         }
@@ -3943,8 +3956,9 @@ impl Game {
                 object_id,
                 from,
                 to: ZoneType::Battlefield,
+                discarded,
                 ..
-            } if *from != Some(ZoneType::Battlefield) => self.entry_sources(*object_id),
+            } if *from != Some(ZoneType::Battlefield) => self.entry_sources(*object_id, *discarded),
             // CR 603.2, 603.2c, 603.2e: only the object that became tapped
             // can match its own "becomes tapped" condition. Batch triggers
             // see the simultaneous event separately.

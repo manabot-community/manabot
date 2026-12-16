@@ -36,7 +36,7 @@ pub(super) const STATES: &[State] = &[
     ),
     State::new(
         "pest-batch",
-        "Pest Infestation creates 2N Pests, with superlinear batch entry cost",
+        "Pest Infestation creates 2N Pests with death triggers",
     ),
     State::new(
         "pest-deaths",
