@@ -1444,6 +1444,41 @@ fn goldvein_hydra_counts_its_buffed_last_known_power() {
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 4);
 }
 
+/// Ward {1} from Lavaspur Boots (CR 702.21a): an opponent's Bolt at the
+/// equipped creature is countered unless they pay {1}, which they cannot.
+#[test]
+fn lavaspur_boots_ward_counters_an_unpaid_opposing_spell() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_from_library},
+        inspect::{permanent, zone_of},
+        play::{activate, cast_card, pay_rest, settle},
+    };
+    use managym::flow::turn::StepKind;
+    use managym::state::zone::ZoneType;
+    for boots_on in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Lavaspur Boots", "Craw Wurm", "Lightning Bolt"]);
+        let boots = s.force_permanent_on_battlefield(0, "Lavaspur Boots");
+        let ogre = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        if boots_on {
+            s.set_player_mana_pool(0, "R");
+            activate(&mut s, boots, 0);
+            assert!(s.choose_target(Target::Permanent(ogre)));
+            pay_rest(&mut s);
+            settle(&mut s);
+        }
+        s.advance_to_active_step(1, StepKind::Main);
+        s.set_player_mana_pool(1, "R");
+        let bolt = move_from_library(&mut s, 1, "Lightning Bolt", ZoneType::Hand);
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(permanent(&s, ogre).damage, if boots_on { 0 } else { 3 });
+        if boots_on {
+            assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard), "countered");
+        }
+    }
+}
+
 /// Lavaspur Boots equips for {1} and grants +1/+0, haste and ward {1}.
 #[test]
 fn lavaspur_boots_grant_power_haste_and_ward() {

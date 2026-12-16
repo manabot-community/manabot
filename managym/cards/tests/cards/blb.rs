@@ -2418,9 +2418,10 @@ mod emberheart_challenger {
             |s| s.action_space().kind == ActionSpaceKind::ChooseTarget,
             "no new target".into(),
         );
-        choose(&mut s, |a| {
-            matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == challenger)
-        });
+        choose(
+            &mut s,
+            |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == challenger),
+        );
         settle(&mut s);
         assert!(exiled(&s, top[0]), "the copy's new target triggers Valiant");
     }
@@ -2429,7 +2430,8 @@ mod emberheart_challenger {
     /// targeting it again triggers Valiant again within the same turn.
     #[test]
     fn a_blinked_challenger_triggers_again() {
-        let mut s = five_color_setup(&[NAME, "Giant Growth", "Ephemerate", "Gray Ogre", "Craw Wurm"]);
+        let mut s =
+            five_color_setup(&[NAME, "Giant Growth", "Ephemerate", "Gray Ogre", "Craw Wurm"]);
         let challenger = s.force_permanent_on_battlefield(0, NAME);
         let top = pin_top(&mut s, &["Craw Wurm", "Gray Ogre", "Craw Wurm"]);
         pump(&mut s, challenger);
@@ -2701,6 +2703,31 @@ fn rockface_village_red_mana_is_creature_spells_only() {
     let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
     assert!(castable(&mut s, claw), "restricted R casts a creature");
     assert!(!castable(&mut s, bolt), "but not an instant");
+}
+
+/// The restricted {R} cannot pay an activated ability's {R}: a second
+/// Village's pump is not offered on Villages alone, but is with a Mountain.
+#[test]
+fn rockface_village_red_mana_cannot_pay_an_activation() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        play::offers_ability,
+    };
+    for mountain in [false, true] {
+        let mut s = five_color_unfunded_setup(&[CLAW, "Rockface Village", "Mountain"]);
+        let village = s.force_permanent_on_battlefield(0, "Rockface Village");
+        s.force_permanent_on_battlefield(0, "Rockface Village");
+        let claw = s.force_permanent_on_battlefield(0, CLAW);
+        clear_summoning_sickness(&mut s, claw);
+        if mountain {
+            s.force_permanent_on_battlefield(0, "Mountain");
+        }
+        assert_eq!(
+            offers_ability(&mut s, village, 1),
+            mountain,
+            "mountain: {mountain}"
+        );
+    }
 }
 
 /// The sorcery-speed ability pumps only the four named creature types.

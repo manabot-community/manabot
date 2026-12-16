@@ -954,7 +954,11 @@ fn ojer_axonil_shrunk_before_the_damage_no_longer_floors_it() {
     cast(&mut s, "Moment of Craving");
     assert!(s.choose_target(Target::Permanent(ojer)));
     resolve_top(&mut s);
-    ojer_strike(&mut s, "Lightning Bolt", Target::Player(managym::state::game_object::PlayerId(1)));
+    ojer_strike(
+        &mut s,
+        "Lightning Bolt",
+        Target::Player(managym::state::game_object::PlayerId(1)),
+    );
     assert_eq!(s.life(1), 17, "power 2 is below 3: no replacement");
 }
 
@@ -970,7 +974,11 @@ fn ojer_axonil_floor_follows_its_current_power() {
     cast(&mut s, "Giant Growth");
     assert!(s.choose_target(Target::Permanent(ojer)));
     resolve_top(&mut s);
-    ojer_strike(&mut s, "Lightning Bolt", Target::Player(managym::state::game_object::PlayerId(1)));
+    ojer_strike(
+        &mut s,
+        "Lightning Bolt",
+        Target::Player(managym::state::game_object::PlayerId(1)),
+    );
     assert_eq!(s.life(1), 13, "3 damage is raised to 7");
 }
 

@@ -2372,7 +2372,10 @@ fn scalding_viper_reads_the_announced_x_in_mana_value() {
         game::{five_color_unfunded_setup, move_from_library},
         play::{cast_card, choose_mode, settle},
     };
-    use managym::{flow::turn::StepKind, state::game_object::{PlayerId, Target}};
+    use managym::{
+        flow::turn::StepKind,
+        state::game_object::{PlayerId, Target},
+    };
     for (x, life) in [(1, 19), (2, 20)] {
         let mut s = five_color_unfunded_setup(&["Scalding Viper", "Rolling Thunder"]);
         s.force_permanent_on_battlefield(0, "Scalding Viper");

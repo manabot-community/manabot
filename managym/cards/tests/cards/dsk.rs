@@ -1533,9 +1533,10 @@ mod standard_staples {
             s.pass_priority();
             s.pass_priority();
             if retarget {
-                choose(&mut s, |a| {
-                    matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == giant)
-                });
+                choose(
+                    &mut s,
+                    |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == giant),
+                );
             } else {
                 choose(&mut s, |a| matches!(a, Action::Decline { .. }));
             }
