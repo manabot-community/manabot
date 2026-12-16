@@ -113,7 +113,22 @@ impl ZoneEntry {
             self.show_profile(&mut object);
         }
         self.show_battlefield_face(&mut object);
+        self.show_bestowed_aura(&mut object);
         (!object.types.is_instant_or_sorcery()).then_some(object)
+    }
+
+    /// CR 614.12, 702.103b: a bestowed permanent entering attached enters as
+    /// an Aura, not a creature, so creature-entry replacements do not apply.
+    fn show_bestowed_aura(&self, object: &mut Object) {
+        let bestowed = self.spell.as_ref().is_some_and(|spell| {
+            spell.cast_keyword == Some(crate::state::permission::PlayKeyword::Bestow)
+        });
+        if bestowed && self.attached_to.is_some() {
+            object.types.types.remove(&crate::state::card::CardType::Creature);
+            if !object.subtypes.iter().any(|s| s == "Aura") {
+                object.subtypes.push("Aura".into());
+            }
+        }
     }
 
     /// Whether the cast's printed spell shows in `zone`. A bestowed Aura spell

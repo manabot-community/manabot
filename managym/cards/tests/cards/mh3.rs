@@ -1567,7 +1567,12 @@ const BESTOWED: SpellProfile = SpellProfile::Swapped(TextSwap::Bestow);
 /// A funded scenario with a Bear Cub for Springheart Nantuko to enchant and
 /// the Nantuko in hand.
 fn springheart_setup() -> (Scenario, PermanentId, ObjectId) {
-    let mut s = five_color_unfunded_setup(&["Springheart Nantuko", "Bear Cub", "Forest"]);
+    let mut s = five_color_unfunded_setup(&[
+        "Springheart Nantuko",
+        "Bear Cub",
+        "Forest",
+        "Authority of the Consuls",
+    ]);
     let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
     let nantuko = force_new_card_in_hand(&mut s, 0, "Springheart Nantuko");
     s.set_player_mana_pool(0, "1G");
@@ -2058,6 +2063,26 @@ fn springheart_nantuko_put_onto_the_battlefield_is_a_creature() {
     let view = s.game().characteristics(id);
     assert!(view.is_creature() && view.types.is_enchantment());
     assert!(!view.has_subtype("Aura"));
+}
+
+/// CR 614.12, 702.103b: a bestowed permanent entering attached is an Aura, so
+/// "creatures enter tapped" does not apply; when its target is gone it enters
+/// as a creature and does.
+#[test]
+fn springheart_nantuko_bestowed_enters_untapped_under_a_creature_entry_replacement() {
+    for vanished in [false, true] {
+        let (mut s, cub, nantuko) = springheart_setup();
+        s.force_permanent_on_battlefield(1, "Authority of the Consuls");
+        cast_profile(&mut s, nantuko, BESTOWED);
+        assert!(s.choose_target(Target::Permanent(cub)));
+        if vanished {
+            let cub_card = card_of(&s, cub);
+            move_card(&mut s, cub_card, ZoneType::Graveyard);
+        }
+        settle(&mut s);
+        let nantuko = permanent_named(&s, "Springheart Nantuko");
+        assert_eq!(crate::support::inspect::tapped(&s, nantuko), vanished);
+    }
 }
 
 /// An Aura isn't tapped when its host taps, and the bestow permanent stays
