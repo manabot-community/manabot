@@ -108,6 +108,89 @@
     "text_box": "Flash\nWhen this enchantment enters, target creature an opponent controls gets -3/-3 until end of turn.\nCreatures your opponents control can be the targets of spells and abilities as though they didn't have hexproof. Ward abilities of those creatures don't trigger."
   },
   {
+    "key": "dsk.overlord_of_the_balemurk",
+    "scryfall_id": "652e87af-7cf0-407f-9fb7-1a630fb8dd47",
+    "name": "Overlord of the Balemurk",
+    "mana_cost": "{3}{B}{B}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Avatar", "Horror"],
+    "power": 5,
+    "toughness": 5,
+    "alternative_costs": [{"Impending": "{1}{B}"}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "AllOf": [
+              {"CastWithKeyword": "Impending"},
+              {
+                "if": "Compare",
+                "left": {"value": "Property", "of": "This", "property": {"Counters": "time"}},
+                "op": "Ge",
+                "right": 1
+              }
+            ]
+          },
+          "program": [{"effect": "RemoveCounters", "from": "This", "count": 1, "chosen": "time"}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"}
+            ]
+          },
+          "program": [
+            {"effect": "MillCards", "count": 4},
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Graveyard"},
+              "predicate": {
+                "any_of": [
+                  {"none_of": [{"subtype": "Avatar"}], "card_type": "Creature"},
+                  {"card_type": "Planeswalker"}
+                ]
+              },
+              "max": 1,
+              "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "AllOf": [
+            {"CastWithKeyword": "Impending"},
+            {
+              "if": "Compare",
+              "left": {"value": "Property", "of": "This", "property": {"Counters": "time"}},
+              "op": "Ge",
+              "right": 1
+            }
+          ]
+        },
+        "modifications": [{"RemoveTypes": ["Creature"]}]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "EntersWithCounters",
+        "on": "This",
+        "kind": "time",
+        "count": 5,
+        "condition": {"CastWithKeyword": "Impending"}
+      }
+    ],
+    "text_box": "Impending 5—{1}{B} (If you cast this spell for its impending cost, it enters with five time counters and isn't a creature until the last is removed. At the beginning of your end step, remove a time counter from it.)\nWhenever this permanent enters or attacks, mill four cards, then you may return a non-Avatar creature card or a planeswalker card from your graveyard to your hand."
+  },
+  {
     "key": "dsk.sheltered_by_ghosts",
     "scryfall_id": "389f3f7b-be40-4a2d-b5cc-28471a577981",
     "name": "Sheltered by Ghosts",

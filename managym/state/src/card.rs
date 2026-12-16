@@ -4584,6 +4584,9 @@ pub enum AlternativeCost {
     Overload(ManaCost),
     /// Surge (CR 702.117a): available after you or a teammate casts another spell this turn.
     Surge(ManaCost),
+    /// Impending (CR 702.176a): "You may cast this spell for [cost]." Its
+    /// entry counters and loss of creature type are the card's own abilities.
+    Impending(ManaCost),
 }
 
 /// A keyword whose alternative cost also changes the spell's text (CR 612.1).
@@ -4645,7 +4648,8 @@ impl AlternativeCost {
             | Self::WebSlinging(cost)
             | Self::Cleave(cost)
             | Self::Overload(cost)
-            | Self::Surge(cost) => cost.clone(),
+            | Self::Surge(cost)
+            | Self::Impending(cost) => cost.clone(),
         }
     }
 
@@ -4744,6 +4748,7 @@ impl AlternativeCost {
             Self::Evoke(_) => Some(PlayKeyword::Evoke),
             Self::Dash(_) => Some(PlayKeyword::Dash),
             Self::Surge(_) => Some(PlayKeyword::Surge),
+            Self::Impending(_) => Some(PlayKeyword::Impending),
             Self::Pay { .. } | Self::WebSlinging(_) | Self::Cleave(_) | Self::Overload(_) => None,
         }
     }
@@ -4758,7 +4763,8 @@ impl AlternativeCost {
             | Self::WebSlinging(cost)
             | Self::Cleave(cost)
             | Self::Overload(cost)
-            | Self::Surge(cost) => spends(cost),
+            | Self::Surge(cost)
+            | Self::Impending(cost) => spends(cost),
         }
     }
 }

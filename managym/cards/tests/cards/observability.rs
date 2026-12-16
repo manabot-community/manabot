@@ -2755,6 +2755,13 @@ fn alternative_cost_seen(cost: &AlternativeCost) -> Witnessed {
             "ogw",
             "reckless_bushwhacker_surges_after_its_casters_previous_spell",
         ),
+        AlternativeCost::Impending(_) => witnessed(
+            "AlternativeCost::Impending",
+            Seen::Actions("an impending cast is a yes-or-no cast choice; the permanent enters with time counters and is no creature while it has one"),
+            "Overlord of the Balemurk",
+            "dsk",
+            "overlord_of_the_balemurk_impending_is_no_creature_until_its_counters_run_out",
+        ),
         AlternativeCost::Overload(_) => witnessed(
             "AlternativeCost::Overload",
             Seen::Actions("an overloaded cast is its own offer with the changed spell profile"),

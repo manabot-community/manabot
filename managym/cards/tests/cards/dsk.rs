@@ -1356,3 +1356,51 @@ fn sheltered_by_ghosts_exiles_until_it_leaves_and_grants_pump_lifelink_ward() {
         "returns"
     );
 }
+
+/// Impending (CR 702.176a): paying `{1}{B}` enters Overlord with five time
+/// counters and no creature type; the end step removes one counter at a time
+/// and the last removal makes it a 5/5 creature. A hard cast has no counters.
+#[test]
+fn overlord_of_the_balemurk_impending_is_no_creature_until_its_counters_run_out() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{counters_of, top_spell},
+        play::{cast_card, choose, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        flow::turn::StepKind,
+        state::{permanent::CounterKind, permission::PlayKeyword},
+    };
+
+    for impending in [true, false] {
+        let mut s = five_color_unfunded_setup(&["Overlord of the Balemurk"]);
+        s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+        let overlord = force_new_card_in_hand(&mut s, 0, "Overlord of the Balemurk");
+        s.set_player_mana_pool(0, "3BB");
+        cast_card(&mut s, overlord);
+        if impending {
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        let spell = top_spell(&s);
+        assert_eq!(spell.spent.was_cast_with(PlayKeyword::Impending), impending);
+        assert_eq!(spell.spent.total(), if impending { 2 } else { 5 });
+        settle(&mut s);
+        let permanent = s.battlefield_permanents_named(0, "Overlord of the Balemurk")[0];
+        let time = counters_of(&s, permanent, CounterKind::Time);
+        let creature = s.game().characteristics(permanent).is_creature();
+        assert_eq!((time, creature), if impending { (5, false) } else { (0, true) });
+        if impending {
+            for expected in (0..5).rev() {
+                s.advance_to_active_step(0, StepKind::End);
+                settle(&mut s);
+                let time = counters_of(&s, permanent, CounterKind::Time);
+                assert_eq!(time, expected);
+                s.advance_to_active_step(0, StepKind::Upkeep);
+            }
+            assert!(s.game().characteristics(permanent).is_creature());
+        }
+    }
+}

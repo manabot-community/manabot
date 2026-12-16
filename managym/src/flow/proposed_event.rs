@@ -5378,6 +5378,11 @@ impl Game {
                 .is_some_and(|from| {
                     self.cast_from_matches(object, controller, from, *zone, *owner)
                 }),
+            // CR 707.10, 702.74a: a spell copy keeps the choice but no payment.
+            Some(crate::state::ability::Condition::CastWithKeyword(keyword)) => entry
+                .spell
+                .as_ref()
+                .is_some_and(|spell| spell.was_cast_with(*keyword)),
             Some(condition) => {
                 let frame = entry.replacement_frame(controller, source);
                 self.check_condition(condition, controller, Some(&frame))

@@ -302,10 +302,13 @@ pub enum PlayKeyword {
     Plot,
     /// Surge (CR 702.117a): the spell was cast for its surge cost.
     Surge,
+    /// Impending (CR 702.176a): the spell was cast for its impending cost, so
+    /// the permanent enters with time counters and is no creature while it has one.
+    Impending,
 }
 
 impl PlayKeyword {
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::Flashback,
         Self::Disturb,
         Self::Foretold,
@@ -323,6 +326,7 @@ impl PlayKeyword {
         Self::Aftermath,
         Self::Plot,
         Self::Surge,
+        Self::Impending,
     ];
 }
 
