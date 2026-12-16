@@ -1,0 +1,17 @@
+at: 4b3325d8e679f3a9ff79dd3cf58a26081eb2f5b2
+first:
+  - path: managym/state/src/card.rs
+    why: DamageTransform::AtLeast and new AST variants
+  - path: managym/src/flow/proposed_event.rs
+    why: Floor replacement and CR 616.1 ordering
+  - path: managym/src/flow/history_reads.rs
+    why: Turn-history reads for damage and targeting
+  - path: managym/cards/data/
+    why: Authored card definitions
+  - path: managym/cards/tests/cards/
+    why: Card witnesses
+hide:
+  - path: managym/tests/fixtures/
+    why: Regenerated Scryfall and ruling fixtures
+  - path: managym/cards/src/printings/
+    why: Printing tables
