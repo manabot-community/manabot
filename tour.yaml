@@ -1,0 +1,21 @@
+at: 1c49f5fe41e4b70843e49b7e391f4c8578898b16
+first:
+  - path: managym/README.md
+    why: Explore, Map token and Impending layer-cache notes
+  - path: managym/state/src/
+    why: Counter-read flags and revision data model
+  - path: managym/src/flow/layers.rs
+    why: Layer board reuse while Impending counters stay positive
+  - path: managym/src/flow/resolution.rs
+    why: Effect::Explore resolution
+  - path: managym/cards/data/
+    why: The 20 cards, emblems and Map token
+  - path: managym/cards/tests/cards/
+    why: Card witnesses per set
+  - path: managym/examples/bench_states/standard_staples.rs
+    why: Benchmark for Standard staples
+hide:
+  - path: managym/tests/fixtures/
+    why: Scryfall fixture rows for new cards
+  - path: managym/cards/src/printings/
+    why: Printing rows, mechanical
