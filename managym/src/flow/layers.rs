@@ -1284,6 +1284,9 @@ impl ReadSet {
                 .state
                 .history
                 .include(PlayerHistoryFact::count_reads(*count, *turn)),
+            EffectValue::DamageDealtThisTurn { .. } => {
+                self.state.history.include(HistoryReads::DAMAGE_DEALT_LOG)
+            }
             _ => {}
         }
     }
@@ -6144,6 +6147,17 @@ mod devotion_tests {
 
     // A Control modification itself reads CONTROL, so a layer 2 control
     // test alone cannot detect a missing dependency in the value reader.
+    #[test]
+    fn damage_dealt_this_turn_reads_the_damage_log() {
+        let mut reads = ReadSet::default();
+        reads.value(&EffectValue::DamageDealtThisTurn {
+            who: PlayerSelector::You,
+            kind: crate::state::ability::DamageKind::Noncombat,
+            color: Color::Red,
+        });
+        assert!(reads.state.history.reads(HistoryReads::DAMAGE_DEALT_LOG));
+    }
+
     #[test]
     fn devotion_depends_on_control() {
         let mut reads = ReadSet::default();
