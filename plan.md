@@ -206,3 +206,9 @@ Projected `damage_dealt_this_turn: Vec<(combat, color bits, amount)>` into Obser
 - Rulings `65e5bcb0c58a 87b1c5f8a9bb e95f335ca261 dd16f53faa64` not yet in `oracle_rulings/blb.jsonl`; write them after printings refresh (tests: retarget → `a_retargeted_spell_triggers_valiant`, resolves-before → `valiant_resolves_before_the_spell_that_targeted`).
 - TS vitest for badges not run (no node_modules here).
 - Next: slice 3 (AffectedPlayer binding + Rev counter), then slice 4, then final handoff.
+
+## Pass 8 (slice 3) — committed e175154980
+- `BoundController::AffectedPlayer` (+ `GameValueEnv.affected_player`, per-recipient `DealDamage` amount for `Players` recipients) and `CounterKind::Rev` (appended). Authored `blb.sunspine_lynx` (statics via `PlayerHas` CantGainLife + `DamageCantBePrevented(Any)`) and `dsk.chainsaw`. Catalog test (57) and observability (114) and 5 card witnesses pass; definitions.rs value-slot walker taught `AtLeast` (fixes slice-1 Ojer) and Players-recipient damage amounts.
+- Not yet run: engine lib tests (`record_vocabulary`, `policy_input`, `ability_description`, `size_of`) — the run was started but not confirmed; rerun first next pass. Also unrun: native rebuild + test_pinned_pilot/public_api (CounterKind::Rev / BoundController variants may need token_renames or public_api.json updates).
+- Missing witnesses: Chainsaw equip +X/+0 (needs equip helper), Lynx life-gain block (use a lifegain card), rulings `ee42eb398a51 8a1510f24e75 eabe39f220d7 1578dd9f4d27`, Chainsaw/Lynx rulings rows after printings refresh.
+- Next: verify lib tests + Python checks, add equip/lifegain witnesses, then slice 4 (14 composing cards).
