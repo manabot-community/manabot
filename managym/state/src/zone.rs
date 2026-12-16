@@ -218,6 +218,12 @@ impl<'a> ZoneObjects<'a> {
             .chain(self.objects)
     }
 
+    #[inline]
+    pub fn any(self, mut matches: impl FnMut(ObjectId) -> bool) -> bool {
+        self.entries.iter().any(|entry| matches(*entry.object()))
+            || self.objects.iter().copied().any(matches)
+    }
+
     /// Read stored checked ids in card zones; narrow mixed zones once here.
     #[inline]
     pub fn cards(self, objects: &'a ObjectVec<Object>) -> impl Iterator<Item = CardId> + 'a {

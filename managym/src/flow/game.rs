@@ -1204,7 +1204,7 @@ impl TrackedState {
             _ => return true,
         };
         let scan = || {
-            self.zones.zone_objects(zone, holder).iter().any(|&object| {
+            self.zones.zone_objects(zone, holder).any(|object| {
                 let face = &self.state[object];
                 face.activated_abilities
                     .iter()

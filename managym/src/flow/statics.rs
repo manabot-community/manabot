@@ -2893,9 +2893,10 @@ impl Game {
         cast: &crate::flow::game::CastChoices,
         rules: Option<&PlayerPlayRules>,
     ) -> bool {
-        let granted_flash = self
-            .cast_play_permission(object, cast)
-            .is_some_and(|permission| permission.terms().flash);
+        let granted_flash = cast.route.is_some()
+            && self
+                .cast_play_permission(object, cast)
+                .is_some_and(|permission| permission.terms().flash);
         self.has_instant_timing_with_flash(player, object, cast, granted_flash, rules)
     }
 
@@ -2927,7 +2928,10 @@ impl Game {
         };
         let instant = cast.announced_costs.has_flash_surcharge()
             || granted_flash
-            || self.cast_sneaks(object, cast)
+            || ((cast.route.is_some()
+                || cast.alternative.is_some()
+                || cast.window_keyword.is_some())
+                && self.cast_sneaks(object, cast))
             || spell.is_instant_speed()
             || (!spell.types.is_land()
                 && rules.map_or_else(
@@ -2935,13 +2939,15 @@ impl Game {
                     grants_flash,
                 ))
             || (spell.types.is_creature()
+                && !self.state.effects.is_empty()
                 && self.has_next_creature_cast_flash(player, spell.types.is_land()))
-            || spell.flash_if().is_some_and(|condition| {
-                self.object_ability_functions(
-                    object,
-                    crate::flow::functioning_abilities::FunctionZones::Casting,
-                ) && self.check_static_condition(condition, player)
-            });
+            || (!spell.statics.is_empty()
+                && spell.flash_if().is_some_and(|condition| {
+                    self.object_ability_functions(
+                        object,
+                        crate::flow::functioning_abilities::FunctionZones::Casting,
+                    ) && self.check_static_condition(condition, player)
+                }));
         // "Can't" beats "can" (CR 101.2): sorcery-only casters get no flash.
         instant && (spell.types.is_land() || !self.casts_only_as_sorcery(player))
     }

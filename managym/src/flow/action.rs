@@ -1525,12 +1525,14 @@ impl Game {
                         self.priority_actions_for_object(&window, object, own_hand, &mut offer);
                     }
                     if foretell_window
+                        && !definition.statics.is_empty()
                         && definition.foretell().is_some()
                         && self.can_foretell(player, card)
                     {
                         foretells.push(Action::Foretell { player, object });
                     }
                     if plot_window
+                        && !definition.statics.is_empty()
                         && definition
                             .plot()
                             .is_some_and(|cost| self.can_pay_mana_cost(player, cost))
@@ -1598,8 +1600,13 @@ impl Game {
                 self.priority_actions_for_object(&window, object, false, &mut offer);
             }
         }
-        for object in self.exile_and_library_plays(player, rules) {
-            self.priority_actions_for_object(&window, object, false, &mut offer);
+        if !self.state.cast_permissions.grants.is_empty()
+            || !rules.play_permissions.is_empty()
+            || self.state.has_printed_priority(ZoneType::Exile, player)
+        {
+            for object in self.exile_and_library_plays(player, rules) {
+                self.priority_actions_for_object(&window, object, false, &mut offer);
+            }
         }
         let mut floats = Vec::new();
         self.append_priority_activations(player, mode, lock, &board, &mut actions, &mut floats);
@@ -1992,21 +1999,28 @@ impl Game {
                 );
             }
         };
+        let hand_front = own_hand
+            && !window.can_sneak
+            && rules.hand_route_only(player, card)
+            && (window.sorcery_timing
+                || (card.flash_surcharge().is_none()
+                    && !card
+                        .statics
+                        .contains(&StaticAbility::FlashWithCleanupSacrifice)));
+        if hand_front && card.split_halves().is_none() {
+            if !self.aftermath_prohibits(object, card) {
+                consider(&window.hand_cast, None);
+            }
+            // Morph and transformed casting permissions are both static abilities.
+            if card.inset.is_none() && !card.modal_back && card.statics.is_empty() {
+                debug_assert!(card
+                    .cast_profiles(self.pool_morph_or_suspend)
+                    .eq([SpellProfile::Front]));
+                return;
+            }
+        }
         for profile in card.cast_profiles(self.pool_morph_or_suspend) {
-            // Other faces can have their own permissions even on a plain hand cast.
-            if own_hand
-                && profile == SpellProfile::Front
-                && !window.can_sneak
-                && rules.hand_route_only(player, card)
-                && (window.sorcery_timing
-                    || (card.flash_surcharge().is_none()
-                        && !card
-                            .statics
-                            .contains(&StaticAbility::FlashWithCleanupSacrifice)))
-            {
-                if !self.aftermath_prohibits(object, card) {
-                    consider(&window.hand_cast, None);
-                }
+            if hand_front && profile == SpellProfile::Front {
                 continue;
             }
             // Name overlapping routes before testing affordability.
@@ -3067,6 +3081,58 @@ mod identity_tests {
         );
         game.state.turn.current_phase = PhaseKind::Ending as usize;
         assert_eq!(special(&game), [foretell]);
+    }
+
+    #[test]
+    fn priority_tracks_next_creature_flash_on_a_plain_hand_cast() {
+        use crate::state::{
+            effect::{Affected, EffectDuration, Modification},
+            mana::Mana,
+        };
+        let deck = BTreeMap::from([("Llanowar Elves".into(), 40)]);
+        let (mut game, player, object) = priority_hand(deck, "Llanowar Elves", PhaseKind::Ending);
+        *game.state.mana_pool_mut(player) = Mana::parse("G").into();
+        let offered = |game: &Game| {
+            game.compute_player_actions(player).into_iter().any(
+                |action| matches!(action, Action::CastSpell { object: id, .. } if id == object),
+            )
+        };
+        assert!(!offered(&game));
+        game.apply_continuous(
+            None,
+            player,
+            [Affected::Player(player)],
+            Modification::NextCreatureCastFlash,
+            EffectDuration::EndOfTurn,
+        );
+        assert!(offered(&game));
+        game.end_next_creature_cast_flash(player, false);
+        assert!(!offered(&game));
+    }
+
+    #[test]
+    fn priority_offers_split_halves_in_order_without_a_front_cast() {
+        use crate::state::{card::InsetSpell, mana::Mana};
+        let deck = BTreeMap::from([("Opt".into(), 40)]);
+        let (mut game, player, object) = priority_hand(deck, "Opt", PhaseKind::Ending);
+        let half = game.state[object].retained_base().1.clone();
+        game.state[object].inset = Some(InsetSpell::Split {
+            left: half.clone().into(),
+            right: half.into(),
+        });
+        *game.state.mana_pool_mut(player) = Mana::parse("U").into();
+        let profiles = game
+            .compute_player_actions(player)
+            .into_iter()
+            .filter_map(|action| match action {
+                Action::CastSpell { profile, .. } => Some(profile),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            profiles,
+            [SpellProfile::SplitLeft, SpellProfile::SplitRight]
+        );
     }
 
     #[test]
