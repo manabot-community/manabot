@@ -7,8 +7,8 @@ use managym::state::{mana::Mana, player::ManaPayment, stack_object::StackObject}
 pub(super) const STATES: &[State] = &[
     State::sized(
         "manufactor-batch",
-        "Tough Cookie creates 3^N tokens with N Academy Manufactors (size 4 token search exceeds 20k payment calls)",
-        &[1, 2, 3],
+        "Tough Cookie creates 3^N tokens with N Academy Manufactors",
+        &[1, 2, 3, 4],
     ),
     State::new(
         "flask-lands",
