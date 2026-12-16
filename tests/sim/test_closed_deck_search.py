@@ -749,3 +749,86 @@ def test_hidden_foretell_binds_deck_support(deck_belief: DeckBelief) -> None:
     with pytest.raises(EmptyDeckSupport) as rejected:
         hypothesized_worlds(engine, unconditioned, deck_belief.format, seed=0)
     assert (rejected.value.infeasible, rejected.value.exhausted) == (4, 0)
+
+
+def _carryover_root(
+    decklists: DecklistDisclosure, *, revealed: bool = False, favor: bool = False
+) -> managym.Env:
+    from managym import _managym
+
+    fight = dict(json.loads(_managym._pitfight_presets()))["carryover"]
+    upgrade = fight["builds"][1]["upgrades"][0]
+    upgrade["revealed"] = revealed
+    if favor:
+        upgrade.update(kind="bragos_favor", chosen_name="Mantis Rider")
+    players, format_json = _managym._pitfight_format(json.dumps(fight))
+    setup = managym.GameSetup(players, decklists=decklists)
+    object.__setattr__(setup, "_format_json", format_json)
+    engine = managym.Env(seed=7)
+    engine.reset(setup)
+    assert engine.current_agent_index() == 0
+    return engine
+
+
+_HIDDEN_COMMAND = "^cannot sample while an opponent has a hidden command-zone card$"
+
+
+def test_hidden_command_search_preserves_viewer_evidence() -> None:
+    from manabot.backends.torch.belief import PhysicalDistribution
+    from manabot.sim.search.puct import determinized_puct
+    from manabot.sim.search.sampling import PhysicalHandSampler
+    from managym.possible_worlds import PossibleWorldError, PossibleWorldSpace
+
+    roots = [_carryover_root("open", favor=favor) for favor in (False, True)]
+    assert roots[0].state_digest() != roots[1].state_digest()
+    assert _history(roots[0], 0) == _history(roots[1], 0)
+    for frames in (False, True):
+        space = PolicySpace(card_frames=frames)
+        a, b = (space.encode(root).inputs[0] for root in roots)
+        assert a.batch.handle.tables() == b.batch.handle.tables()
+
+    sampler = PhysicalHandSampler(PhysicalDistribution())
+    for engine in roots:
+        digest = engine.state_digest()
+        with pytest.raises(managym.AgentError, match=_HIDDEN_COMMAND):
+            determinized_puct(engine, simulations=1, worlds=1, seed=42, max_steps=4)
+        with pytest.raises(managym.AgentError, match=_HIDDEN_COMMAND):
+            engine.flat_mc_scores(1, 1, 42, max_steps=4)
+        with pytest.raises(managym.AgentError, match=_HIDDEN_COMMAND):
+            engine.rollout_pool(1, 1, 42, max_steps=4)
+        with pytest.raises(managym.AgentError, match=_HIDDEN_COMMAND):
+            engine.snapshot().restore(managym.RestoreOptions.determinize(0, 42))
+        with pytest.raises(managym.AgentError, match=_HIDDEN_COMMAND):
+            sampler.prepare(engine, _history(engine, 0))
+        with pytest.raises(PossibleWorldError, match=_HIDDEN_COMMAND) as exc:
+            PossibleWorldSpace.from_engine(engine, 0)
+        assert isinstance(exc.value.__cause__, managym.AgentError)
+        assert engine.state_digest() == digest
+
+    public = _carryover_root("open", revealed=True)
+    result = determinized_puct(public, simulations=1, worlds=1, seed=42, max_steps=4)
+    assert result.visit_counts.sum() == 1
+    PossibleWorldSpace.from_engine(public, 0)
+    sampler.prepare(public, _history(public, 0))
+
+
+def test_hidden_command_blocks_closed_deck_search_until_revealed() -> None:
+    belief = UniformDeckBelief(managym.format.Limited(cards=["Forest"]))
+
+    def scores(engine: managym.Env) -> tuple[float, ...]:
+        return closed_flat_mc_scores(
+            engine,
+            belief,
+            _history(engine, 0),
+            decks=1,
+            rollouts=1,
+            seed=42,
+            max_steps=4,
+        ).scores
+
+    for favor in (False, True):
+        engine = _carryover_root("closed", favor=favor)
+        with pytest.raises(managym.AgentError, match=_HIDDEN_COMMAND):
+            scores(engine)
+    public = _carryover_root("closed", revealed=True)
+    assert len(scores(public)) == public.action_count()
