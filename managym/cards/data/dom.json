@@ -151,6 +151,61 @@
     "text_box": "Whenever you cast a historic spell, draw a card. (Artifacts, legendaries, and Sagas are historic.)"
   },
   {
+    "key": "dom.karn_scion_of_urza",
+    "scryfall_id": "07a3d9e8-8597-498b-869c-cff79e0df516",
+    "name": "Karn, Scion of Urza",
+    "mana_cost": "{4}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Karn"],
+    "loyalty": 5,
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "Reveal", "what": {"LibraryTop": 2}},
+          {
+            "effect": "OpponentChoosesRevealed",
+            "from": {"LibraryTop": 2},
+            "count": 1,
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Hand"},
+              {
+                "effect": "Move",
+                "what": "Unselected",
+                "to": "Exile",
+                "with_counters": [{"kind": "silver"}]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -1}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Exile"},
+            "predicate": {"with_counter": "silver"},
+            "min": 1,
+            "max": 1,
+            "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -2}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "CreateToken", "token": "token.construct_0_0_artifacts", "count": 1}
+        ]
+      }
+    ],
+    "text_box": "+1: Reveal the top two cards of your library. An opponent chooses one of them. Put that card into your hand and the other into exile with a silver counter on it.\n−1: Put a card you own with a silver counter on it from exile into your hand.\n−2: Create a 0/0 colorless Construct artifact creature token with \"This creature gets +1/+1 for each artifact you control.\""
+  },
+  {
     "key": "dom.knight_of_grace",
     "scryfall_id": "7bbbddc0-f8b3-4255-bd82-d50f829ca009",
     "name": "Knight of Grace",

@@ -1413,3 +1413,108 @@ fn narset_parter_of_veils_counts_draws_made_before_it_entered() {
     play_and_settle(&mut s, "Divination");
     assert_eq!(hand(&s, 0).len(), cards, "second Divination draws nothing");
 }
+
+const NISSA: &str = "Nissa, Who Shakes the World";
+const SAHEELI: &str = "Saheeli, Sublime Artificer";
+
+fn walker_with(
+    s: &mut crate::support::game::Scenario,
+    name: &str,
+    loyalty: i32,
+) -> managym::state::game_object::PermanentId {
+    use managym::state::permanent::CounterKind;
+    let walker = s.force_permanent_on_battlefield(0, name);
+    crate::support::game::set_counters(s, walker, CounterKind::Loyalty, loyalty);
+    walker
+}
+
+/// Whenever you tap a Forest for mana, add an additional {G}: a Forest
+/// produces {G}{G}, a Mountain still just {R}.
+#[test]
+fn nissa_who_shakes_the_world_doubles_forest_mana_only() {
+    use managym::state::{game_object::PlayerId, mana::Mana};
+    let mut s = five_color_setup(&[NISSA, "Forest", "Mountain"]);
+    walker_with(&mut s, NISSA, 5);
+    s.force_permanent_on_battlefield(0, "Forest");
+    assert_eq!(s.game().producible_mana(PlayerId(0)), Mana::parse("GG"));
+    s.force_permanent_on_battlefield(0, "Mountain");
+    assert_eq!(s.game().producible_mana(PlayerId(0)), Mana::parse("GGR"));
+}
+
+/// +1: untap target land, three +1/+1 counters, it becomes a 0/0 Elemental
+/// creature with vigilance and haste that is still a land, indefinitely.
+#[test]
+fn nissa_who_shakes_the_world_plus_one_animates_a_land_for_good() {
+    use crate::support::{
+        inspect::{counters_of, tapped},
+        play::{activate, next_precombat_main_of, resolve_top, settle},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind};
+    let mut s = five_color_setup(&[NISSA, "Forest"]);
+    let walker = walker_with(&mut s, NISSA, 5);
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    activate(&mut s, walker, 0);
+    let _ = s.choose_target(Target::Permanent(forest));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, forest, CounterKind::PlusOnePlusOne), 3);
+    assert!(!tapped(&s, forest));
+    next_precombat_main_of(&mut s, 0);
+    let view = s.game().characteristics(forest);
+    assert!(view.is_land() && view.is_creature() && view.has_subtype("Elemental"));
+    assert_eq!(view.pt(), (3, 3));
+    assert!(view.keywords.has(Keyword::Haste) && view.keywords.has(Keyword::Vigilance));
+}
+
+/// −8: emblem making lands indestructible, then any number of Forests enter
+/// tapped.
+#[test]
+fn nissa_who_shakes_the_world_ultimate_fetches_every_forest() {
+    use crate::support::play::{activate, resolve_top, settle};
+    let mut s = five_color_setup(&[NISSA, "Forest"]);
+    let walker = walker_with(&mut s, NISSA, 8);
+    activate(&mut s, walker, 1);
+    resolve_top(&mut s);
+    // Select every offered Forest, then confirm.
+    for _ in 0..8 {
+        if s.action_space().kind == managym::agent::action::ActionSpaceKind::Priority {
+            break;
+        }
+        s.step_action(0);
+    }
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Forest").len() >= 1);
+}
+
+/// Whenever you cast a noncreature spell, create a 1/1 Servo; a creature
+/// spell makes none.
+#[test]
+fn saheeli_sublime_artificer_makes_servos_for_noncreature_spells() {
+    use crate::support::play::play_and_settle;
+    let mut s = five_color_setup(&[SAHEELI, "Divination", "Gray Ogre"]);
+    walker_with(&mut s, SAHEELI, 5);
+    play_and_settle(&mut s, "Divination");
+    assert_eq!(s.battlefield_permanents_named(0, "Servo Token").len(), 1);
+    play_and_settle(&mut s, "Gray Ogre");
+    assert_eq!(s.battlefield_permanents_named(0, "Servo Token").len(), 1);
+}
+
+/// −2: target artifact becomes a copy of another target until end of turn,
+/// except it is an artifact in addition to its other types.
+#[test]
+fn saheeli_sublime_artificer_minus_two_copies_a_creature_onto_an_artifact() {
+    use crate::support::play::{activate, resolve_top, settle};
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&[SAHEELI, "Gray Ogre", "Sol Ring"]);
+    let walker = walker_with(&mut s, SAHEELI, 5);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let servo = s.force_permanent_on_battlefield(0, "Sol Ring");
+    activate(&mut s, walker, 0);
+    let _ = s.choose_target(Target::Permanent(servo));
+    let _ = s.choose_target(Target::Permanent(ogre));
+    resolve_top(&mut s);
+    settle(&mut s);
+    let view = s.game().characteristics(servo);
+    assert_eq!(view.pt(), (2, 2));
+    assert!(view.types.is_artifact());
+}

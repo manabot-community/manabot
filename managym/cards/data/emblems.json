@@ -266,5 +266,43 @@
       }
     ],
     "text_box": "Instant and sorcery cards in your graveyard have retrace. (You may cast an instant or sorcery card from your graveyard by discarding a land card in addition to paying its other costs.)"
+  },
+  {
+    "key": "emblem.kaito_bane_of_nightmares",
+    "label": "Emblem — Kaito, Bane of Nightmares",
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "program": [
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {"value": "AttackedThisTurn"},
+                "op": "Lt",
+                "right": 1
+              },
+              "then": [{"effect": "DrawCards", "count": 1}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of your end step, draw a card if you didn't attack this turn."
+  },
+  {
+    "key": "emblem.nissa_who_shakes_the_world",
+    "label": "Emblem — Nissa, Who Shakes the World",
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+        },
+        "modifications": [{"AddKeywords": ["indestructible"]}]
+      }
+    ],
+    "text_box": "Lands you control have indestructible."
   }
 ]

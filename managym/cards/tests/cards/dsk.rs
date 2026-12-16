@@ -1678,3 +1678,109 @@ mod fear_of_missing_out {
         );
     }
 }
+
+const KAITO: &str = "Kaito, Bane of Nightmares";
+
+fn kaito_with(
+    s: &mut crate::support::game::Scenario,
+    player: usize,
+) -> managym::state::game_object::PermanentId {
+    let walker = s.force_permanent_on_battlefield(player, KAITO);
+    crate::support::game::set_counters(s, walker, CounterKind::Loyalty, 4);
+    walker
+}
+
+/// During your turn, with a loyalty counter, Kaito is a 3/4 Ninja creature
+/// with hexproof that is still a planeswalker; on the opponent's turn he is
+/// neither a creature nor hexproof.
+#[test]
+fn kaito_bane_of_nightmares_is_a_hexproof_ninja_only_on_your_turn() {
+    use crate::support::play::next_precombat_main_of;
+    let mut s = five_color_setup(&[KAITO]);
+    let walker = kaito_with(&mut s, 0);
+    {
+        let view = s.game().characteristics(walker);
+        assert!(view.is_creature() && view.has_subtype("Ninja"));
+        assert_eq!(view.pt(), (3, 4));
+        assert!(view.keywords.has(managym::state::card::Keyword::Hexproof));
+    }
+    next_precombat_main_of(&mut s, 1);
+    let view = s.game().characteristics(walker);
+    assert!(!view.is_creature());
+    assert!(!view.keywords.has(managym::state::card::Keyword::Hexproof));
+}
+
+/// −2: tap target creature and put two stun counters on it.
+#[test]
+fn kaito_bane_of_nightmares_minus_two_taps_and_stuns() {
+    use crate::support::{
+        inspect::tapped,
+        play::{activate, resolve_top, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&[KAITO, "Gray Ogre"]);
+    let walker = kaito_with(&mut s, 0);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    activate(&mut s, walker, 3);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(tapped(&s, ogre));
+    assert_eq!(counters_of(&s, ogre, CounterKind::Stun), 2);
+}
+
+/// +1 emblem: at your end step, draw a card if you didn't attack this turn.
+#[test]
+fn kaito_bane_of_nightmares_emblem_draws_only_without_an_attack() {
+    use crate::support::{
+        inspect::hand,
+        play::{activate, resolve_top, settle},
+    };
+    let mut s = five_color_setup(&[KAITO]);
+    let walker = kaito_with(&mut s, 0);
+    activate(&mut s, walker, 1);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let before = hand(&s, 0).len();
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+}
+
+/// CR 702.49a: Kaito, a planeswalker card, ninjutsus in tapped and attacking
+/// the returned attacker's defender, without an attack trigger.
+#[test]
+fn kaito_bane_of_nightmares_ninjutsus_in_attacking() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup, force_new_card_in_hand},
+        inspect::tapped,
+        play::{activate_card, attack_with, choose, settle},
+    };
+    use managym::agent::action::Action;
+    let mut s = combat_priority_setup(&[KAITO, "Serra Angel"]);
+    let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
+    clear_summoning_sickness(&mut s, angel);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, angel);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    let defender = s.game().state.combat.as_ref().unwrap().defender(angel);
+    let kaito = force_new_card_in_hand(&mut s, 0, KAITO);
+    s.set_player_mana_pool(0, "1UB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_card(&mut s, kaito, 0);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    let on_field = s.battlefield_permanents_named(0, KAITO);
+    assert_eq!(on_field.len(), 1);
+    assert!(tapped(&s, on_field[0]));
+    assert_eq!(
+        s.game()
+            .state
+            .combat
+            .as_ref()
+            .unwrap()
+            .defender(on_field[0]),
+        defender
+    );
+    assert!(counters_of(&s, on_field[0], CounterKind::Loyalty) > 0);
+}

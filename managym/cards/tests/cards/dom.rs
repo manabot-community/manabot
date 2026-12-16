@@ -1106,3 +1106,66 @@ mod dom_sagas {
         assert_eq!(copy.answers.divisions, [2, 1]);
     }
 }
+
+const KARN: &str = "Karn, Scion of Urza";
+
+fn karn_with(s: &mut Scenario, player: usize) -> PermanentId {
+    use crate::support::game::set_counters;
+    use managym::state::permanent::CounterKind;
+    let walker = s.force_permanent_on_battlefield(player, KARN);
+    set_counters(s, walker, CounterKind::Loyalty, 5);
+    walker
+}
+
+/// +1: an opponent chooses which revealed card you put into your hand; the
+/// other goes to exile with a silver counter (CR 122.1). Later, −1 retrieves
+/// it on a later turn.
+#[test]
+fn karn_scion_of_urza_plus_one_splits_the_reveal_and_minus_one_retrieves_the_silver_card() {
+    use crate::support::{
+        game::pin_library_top,
+        inspect::hand,
+        play::{activate, next_precombat_main_of, resolve_top, settle},
+    };
+    let mut s = five_color_setup(&[KARN, "Gray Ogre", "Hill Giant", "Bear Cub"]);
+    let walker = karn_with(&mut s, 0);
+    let top = pin_library_top(&mut s, 0, &["Gray Ogre", "Hill Giant", "Bear Cub"]);
+    let before = hand(&s, 0).len();
+    activate(&mut s, walker, 0);
+    resolve_top(&mut s);
+    // The opponent picks one of the two revealed cards for your hand.
+    s.step_action(1);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+    let in_hand = [top[0], top[1]]
+        .into_iter()
+        .filter(|&c| zone_of(&s, c) == Some(ZoneType::Hand))
+        .count();
+    assert_eq!(in_hand, 1);
+    let exiled = [top[0], top[1]]
+        .into_iter()
+        .find(|&c| zone_of(&s, c) == Some(ZoneType::Exile))
+        .expect("the other revealed card is exiled");
+    assert_eq!(zone_of(&s, top[2]), Some(ZoneType::Library));
+    next_precombat_main_of(&mut s, 0);
+    activate(&mut s, walker, 1);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, exiled), Some(ZoneType::Hand));
+}
+
+/// −2: the Construct counts itself and every other artifact, not Karn.
+#[test]
+fn karn_scion_of_urza_construct_counts_artifacts_including_itself() {
+    use crate::support::{
+        inspect::permanent_named,
+        play::{activate, resolve_top, settle},
+    };
+    let mut s = five_color_setup(&[KARN, "Gray Ogre"]);
+    let walker = karn_with(&mut s, 0);
+    activate(&mut s, walker, 2);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let construct = permanent_named(&s, "Construct Token");
+    assert_eq!(s.game().characteristics(construct).pt(), (1, 1));
+}
