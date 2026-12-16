@@ -216,7 +216,15 @@ without panicking when:
 observation, and `PolicyInput` for both `card_frames=false` and `card_frames=true`)
 hides the opponent's hand, sideboard, and face-down Upgrades (including chosen names).
 A seat sees its own face-down Upgrades and chosen names; once turned face up, an
-Upgrade is visible to both viewers.
+Upgrade is visible to both viewers. Hidden-world sampling (`hypothesize_decklist`,
+as well as `determinize`, `flat_mc_scores`, `flat_mc_scores_fixed_world`,
+`rollout_pool`, `possible_world_space`, `hidden_hand_constraints`, and
+determinized snapshot restores on open or hypothesized setups) also rejects a
+viewer with `AgentError("cannot sample while an opponent has a hidden command-zone card")`
+while the opponent has any unrevealed Upgrade — including at game end, because
+`reveal_command_at_end` is `false`. Once every opposing Upgrade is face up (or
+when only the viewing seat has a face-down Upgrade), sampling follows the usual
+deck-authority rules.
 
 **Replay:** Pitfight uses `GameSnapshot::to_replay_json` and
 `GameSnapshot::from_replay_json` (`managym-snapshot-v1`), serializing the format

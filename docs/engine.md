@@ -472,9 +472,10 @@ loops never re-key definitions.
 
 **Determinize.** A search over hidden information redraws what the acting seat
 cannot see and keeps everything it can. `Game::determinize` in
-[`managym/src/flow/search.rs`](../managym/src/flow/search.rs) requires an open
-opponent decklist or a branch created with
-[`Env.hypothesize_decklist`](#closed-decklist-hypotheses) for that viewer.
+[`managym/src/flow/search.rs`](../managym/src/flow/search.rs) requires sampling
+authority for that viewer: an open opponent decklist or a branch created with
+[`Env.hypothesize_decklist`](#closed-decklist-hypotheses), and no opponent card
+[hidden in the command zone](#conspiracies-and-hidden-agenda).
 
 Public hand minima and exact viewer-known library positions reserve distinct
 definition witnesses. A library card whose identity is committed to the viewer
@@ -679,11 +680,13 @@ supplied the deck. `flat_mc_scores` re-deals hidden cards for each world before
 running playouts; `flat_mc_scores_fixed_world(rollouts, seed, max_steps=2000)`
 clones and scores the branch's current deal, including a hand installed with
 `materialize_sampled_hand`. Both methods check the acting seat's sampling
-authority. A closed game grants that authority only to the viewer who
+authority. A closed game grants deck authority only to the viewer who
 supplied the branch's deck. Calling `hypothesize_decklist` on an
-already-hypothesized branch is refused for either seat. The opponent's
-decklist remains closed and its policy input rows stay zero. On an open game
-the proposed deck must match the disclosed list exactly.
+already-hypothesized branch is refused for either seat, and calling it while
+the opponent has a [hidden command-zone card](#conspiracies-and-hidden-agenda)
+rejects with `AgentError` because a deck hypothesis supplies deck authority
+only. The opponent's decklist remains closed and its policy input rows stay
+zero. On an open game the proposed deck must match the disclosed list exactly.
 
 Use `Env.decision_observation()` to read the chooser's policy observation with
 the recent events returned by scalar `reset` or `step`. Use
@@ -2947,6 +2950,13 @@ assert_eq!(card.chosen, Some(ValueChoice::CardName("Gray Ogre".into())));
 let opp = env.observation_for_player(1)?;
 assert_eq!(opp.opponent.zone_counts[ZoneType::Command as usize], 1);
 assert!(opp.opponent_cards.is_empty()); // hidden while face down, even with open decklists
+
+let err = env.determinize(1, 11).unwrap_err();
+assert_eq!(
+    err.0,
+    "cannot sample while an opponent has a hidden command-zone card"
+);
+env.determinize(0, 11)?; // Alice owns the only hidden command-zone card
 ```
 
 Setup allocates a physical card before shuffling, outside both deck and
@@ -2968,6 +2978,25 @@ as `"card name Gray Ogre"`. At game end, ordinary games disclose hidden
 agendas without turning them face up (CR 702.106e).
 [Pitfight](../managym/src/pitfight/README.md) sets
 `FormatRules.reveal_command_at_end = false` to keep them private.
+
+Because Conspiracies sit outside main-deck and sideboard rosters (CR
+315.1–315.3) and Hidden Agenda can name any card in `NameVocabulary` (CR
+702.106a), deck and hand samplers have no authorized roster from which to
+resample an opponent's hidden command-zone card. While any command-zone card is
+hidden from a viewer, sampling authority rejects that viewer across
+`determinize`, `hypothesize_decklist`, `flat_mc_scores`,
+`flat_mc_scores_fixed_world`, `rollout_pool`, `possible_world_space`,
+`hidden_hand_constraints`, and determinized snapshot restores with
+`AgentError("cannot sample while an opponent has a hidden command-zone card")`
+(on a closed-decklist game, live samplers other than `hypothesize_decklist`
+still check deck authority first). Direct Rust `PossibleWorldSpace::for_viewer`
+and `HiddenHandConstraints::for_viewer` enforce the same rule through
+`Game::may_sample`. The owner can still sample when the opponent has no hidden
+command-zone cards, face-up emblems never block sampling, and viewer-free
+`BranchMode::ShuffleLibraries` is unaffected. Once all of the opponent's hidden
+command-zone cards are turned face up (CR 116.2j, 702.106c) or disclosed at
+ordinary game end (CR 702.106e), sampling succeeds normally; Pitfight keeps
+unrevealed Upgrades hidden at game end, so sampling stays rejected there too.
 
 Unexpected Potential grants `ManaSpending::AnyColor` through
 `Modification::SpendAnyColorToCast`. The named spell still requires
