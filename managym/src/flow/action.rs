@@ -1463,6 +1463,7 @@ impl Game {
         // Collect card activations during the same visit as casts. Their
         // public action indices follow every cast and battlefield activation.
         let mut card_activations = Vec::new();
+        let mut foretells = Vec::new();
         let mut plots = Vec::new();
         let sorcery_timing = self.can_cast_sorceries(player);
         let window = PriorityWindow {
@@ -1495,6 +1496,7 @@ impl Game {
                     continue;
                 }
                 let own_hand = zone == ZoneType::Hand && holder == player;
+                let foretell_window = own_hand && self.is_active_player(player);
                 let plot_window =
                     own_hand && sorcery_timing && self.state.priority.holder == player;
                 for card in self.state.zone_cards(zone, holder) {
@@ -1508,6 +1510,9 @@ impl Game {
                             .any(|play| play.from.places().contains(&PlayScope::ThisCard(zone)))
                     {
                         self.priority_actions_for_object(&window, object, own_hand, &mut offer);
+                    }
+                    if foretell_window && self.can_foretell(player, card) {
+                        foretells.push(Action::Foretell { player, object });
                     }
                     if plot_window
                         && definition
@@ -1591,17 +1596,7 @@ impl Game {
         if let Some(object) = self.take_companion_offer(player) {
             actions.push(Action::TakeCompanion { player, object });
         }
-        if self.is_active_player(player) {
-            actions.extend(
-                self.state
-                    .zone_cards(ZoneType::Hand, player)
-                    .filter(|card| self.can_foretell(player, *card))
-                    .map(|card| Action::Foretell {
-                        player,
-                        object: self.state.object_of(card),
-                    }),
-            );
-        }
+        actions.extend(foretells);
         actions.extend(plots);
         debug_assert!(
             self.pool_morph_or_suspend
@@ -1745,7 +1740,14 @@ impl Game {
                     .as_ref()
                     .is_some_and(|p| p.controller != player)
         });
-        for permanent_id in self.iter_battlefield_permanents(player).chain(shared) {
+        let controlled_sources = board.priority_sources[player.0].iter().copied();
+        debug_assert!(controlled_sources.clone().eq(self
+            .iter_battlefield_permanents(player)
+            .filter(
+                |&id| self.state[self.live_permanent(id).object].is_face_down()
+                    || !board.view(id).activated_abilities.is_empty()
+            )));
+        for permanent_id in controlled_sources.chain(shared) {
             let Some(permanent) = self.state.permanents[permanent_id].as_ref() else {
                 continue;
             };
@@ -3017,6 +3019,32 @@ mod identity_tests {
         game.scenario_force_card_in_hand(player, card).unwrap();
         let object = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
         (game, player, object)
+    }
+
+    #[test]
+    fn priority_offers_foretell_before_plot_and_outside_sorcery_timing() {
+        use crate::state::mana::Mana;
+
+        let deck = BTreeMap::from([("Sol Ring".into(), 40)]);
+        let (mut game, player, object) = priority_hand(deck, "Sol Ring", PhaseKind::PrecombatMain);
+        *game.state.mana_pool_mut(player) = Mana::parse("2").into();
+        game.state[object].statics.extend([
+            StaticAbility::Plot(ManaCost::parse("1")),
+            StaticAbility::Foretell(ManaCost::parse("1")),
+        ]);
+        let special = |game: &Game| {
+            game.priority_actions(player, false)
+                .into_iter()
+                .filter(|a| matches!(a, Action::Plot { .. } | Action::Foretell { .. }))
+                .collect::<Vec<_>>()
+        };
+        let foretell = Action::Foretell { player, object };
+        assert_eq!(
+            special(&game),
+            [foretell.clone(), Action::Plot { player, object }]
+        );
+        game.state.turn.current_phase = PhaseKind::Ending as usize;
+        assert_eq!(special(&game), [foretell]);
     }
 
     #[test]

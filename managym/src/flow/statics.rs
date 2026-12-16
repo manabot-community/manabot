@@ -704,6 +704,8 @@ pub(super) struct LayerBoard {
     /// Phased-in permanents with surviving printed replacements, in battlefield
     /// order. ActiveIf conditions are checked for each event.
     pub(super) replacement_sources: [Vec<PermanentId>; 2],
+    /// Phased-in sources of activations or turn-face-up actions in battlefield order.
+    pub(super) priority_sources: [Vec<PermanentId>; 2],
     /// Phased-in sources of effective triggered mana abilities, in battlefield order.
     pub(super) mana_trigger_sources: [Vec<PermanentId>; 2],
     /// Phased-in permanents with daybound or nightbound (CR 702.145), in
@@ -1166,6 +1168,7 @@ impl Game {
             }
             let mut battlefield: [Vec<PermanentId>; 2] = Default::default();
             let mut replacement_sources: [Vec<PermanentId>; 2] = Default::default();
+            let mut priority_sources: [Vec<PermanentId>; 2] = Default::default();
             let mut mana_trigger_sources: [Vec<PermanentId>; 2] = Default::default();
             let mut day_night_bound = Vec::new();
             let mut storied = [false; 2];
@@ -1237,6 +1240,11 @@ impl Game {
                     if entry.seed.has_printed_replacements && entry.view.keeps_printed_abilities() {
                         replacement_sources[seat].push(id);
                     }
+                    if !entry.view.activated_abilities.is_empty()
+                        || self.state[permanent.object].is_face_down()
+                    {
+                        priority_sources[seat].push(id);
+                    }
                     if !entry.view.triggered_mana_abilities.is_empty() {
                         mana_trigger_sources[seat].push(id);
                     }
@@ -1278,6 +1286,7 @@ impl Game {
             }
             order_battlefield(self, &mut static_sources.battlefield);
             order_battlefield(self, &mut replacement_sources);
+            order_battlefield(self, &mut priority_sources);
             order_battlefield(self, &mut mana_trigger_sources);
             #[cfg(debug_assertions)]
             {
@@ -1327,6 +1336,7 @@ impl Game {
                 shared_activations,
                 arithmetic,
                 replacement_sources,
+                priority_sources,
                 mana_trigger_sources,
                 restrictions,
                 restriction_bits,
@@ -3887,6 +3897,45 @@ mod cache_tests {
         let mut game = opening_game();
         game.play().unwrap();
         game
+    }
+
+    #[test]
+    fn priority_sources_follow_face_abilities_control_and_phasing() {
+        let mut game = scan_fixture();
+        let player = PlayerId(0);
+        let other = PlayerId(1);
+        let stolen = game.create_token("token.soldier", other).unwrap();
+        let first = game.create_token("token.soldier", player).unwrap();
+        let object = game.live_permanent(first).object;
+        let sources = |game: &Game| game.layer_board().priority_sources.clone();
+        assert_eq!(sources(&game), [vec![], vec![]]);
+        game.state[object].turn_face_down(PrintedCharacteristics::face_down().clone());
+        assert_eq!(sources(&game), [vec![first], vec![]]);
+        assert!(game.state[object].turn_face_up());
+        assert_eq!(sources(&game), [vec![], vec![]]);
+
+        for id in [first, stolen] {
+            let object = game.live_permanent(id).object;
+            game.state[object]
+                .activated_abilities
+                .push(ActivatedAbilityDefinition::default());
+        }
+        assert_eq!(sources(&game), [vec![first], vec![stolen]]);
+        game.apply_continuous(
+            None,
+            player,
+            [game.affected_permanent(stolen).unwrap()],
+            Modification::Control,
+            EffectDuration::Indefinite,
+        );
+        game.refresh_control();
+        assert_eq!(sources(&game), [vec![first, stolen], vec![]]);
+        game.phase_out([stolen]);
+        assert_eq!(sources(&game), [vec![first], vec![]]);
+        game.phase_in(player);
+        assert_eq!(sources(&game), [vec![first, stolen], vec![]]);
+        game.state[object].activated_abilities.clear();
+        assert_eq!(sources(&game), [vec![stolen], vec![]]);
     }
 
     #[test]
