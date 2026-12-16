@@ -1,1 +1,2 @@
 {"id":"c72ceae7-72d6-41dc-82cc-b86e845d7aa6","set":"tsoc","layout":"token","name":"Pest","type_line":"Token Creature — Pest","mana_cost":"","colors":["B","G"],"power":"1","toughness":"1","oracle_text":"When this creature dies, you gain 1 life.","keywords":[]}
+{"id":"b0d6fd21-48f0-4151-9671-762c25d95592","set":"tsoc","layout":"token","name":"Zombie","type_line":"Token Creature — Zombie","mana_cost":"","colors":["B"],"power":"2","toughness":"2","oracle_text":"Decayed (This creature can't block. When it attacks, sacrifice it at end of combat.)","keywords":["Decayed"]}
