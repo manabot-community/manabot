@@ -106,11 +106,11 @@ impl Profiler {
 
     pub fn track(&self, name: &str) -> Scope<'_> {
         if !self.enabled || name.is_empty() {
-            return Scope::disabled();
+            return Scope(None);
         }
 
         let Ok(mut inner) = self.inner.lock() else {
-            return Scope::disabled();
+            return Scope(None);
         };
 
         let parent = inner.stack.last().cloned();
@@ -127,11 +127,7 @@ impl Profiler {
             .or_insert_with(|| TimingNode::new(max_samples));
         inner.stack.push(path.clone());
 
-        Scope {
-            profiler: Some(self),
-            path: Some(path),
-            start: Instant::now(),
-        }
+        Scope(Some((self, path, Instant::now())))
     }
 
     pub fn get_stats(&self) -> BTreeMap<String, Stats> {
@@ -258,27 +254,30 @@ impl Profiler {
     }
 }
 
-pub struct Scope<'a> {
-    profiler: Option<&'a Profiler>,
-    path: Option<String>,
-    start: Instant,
-}
+// Disabled scopes never read a clock (unavailable on wasm32-unknown-unknown).
+pub struct Scope<'a>(Option<(&'a Profiler, String, Instant)>);
 
-impl<'a> Scope<'a> {
-    fn disabled() -> Self {
-        Self {
-            profiler: None,
-            path: None,
-            start: Instant::now(),
+impl Drop for Scope<'_> {
+    fn drop(&mut self) {
+        if let Some((profiler, path, start)) = &self.0 {
+            profiler.end_scope(path, start.elapsed().as_secs_f64());
         }
     }
 }
 
-impl Drop for Scope<'_> {
-    fn drop(&mut self) {
-        let (Some(profiler), Some(path)) = (self.profiler, self.path.as_deref()) else {
-            return;
-        };
-        profiler.end_scope(path, self.start.elapsed().as_secs_f64());
-    }
+#[test]
+fn only_enabled_scopes_record_time() {
+    let disabled = Profiler::new(false, 1);
+    drop(disabled.track("reset"));
+    assert!(disabled.get_stats().is_empty());
+
+    let enabled = Profiler::new(true, 1);
+    let outer = enabled.track("reset");
+    drop(enabled.track(""));
+    drop(enabled.track("deal"));
+    drop(outer);
+    let stats = enabled.get_stats();
+    assert_eq!(stats.len(), 2);
+    assert_eq!(stats["reset/deal"].count, 1);
+    assert!(stats["reset"].total_time >= stats["reset/deal"].total_time);
 }

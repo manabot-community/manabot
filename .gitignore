@@ -15,6 +15,7 @@ target/
 academy/traces/*.json
 academy/traces/*.sqlite*
 academy/ui/node_modules/
+pitfight/node_modules/
 academy/ui/test-results/
 academy/ui/playwright-report/
 academy/ui/.svelte-kit/
