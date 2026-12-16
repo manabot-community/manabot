@@ -1,0 +1,152 @@
+head-bench_search.sample 9499 samples 7546 negative 0
+4step$ 7464 self 4
+step_and_settle 2 self 0
+try_build 2 self 0
+action_playout 7515 self 0
+priority_actions$ 2291 self 368
+evaluate_board 705 self 195
+payment_sources$ 465 self 181
+collect_replacements 59 self 24
+damage_replacement_candidates 3 self 3
+bound_value 149 self 4
+evaluate_value 67 self 1
+fold_duplicate_candidates 3 self 3
+ReplacementCandidate 31 self 24
+functioning_replacements 29 self 28
+matching_sources 26 self 23
+_platform_memmove 196 self 196
+top self
+368 _RNvMNtNtCs5SN4rf19XaW_14managym_engine4flow6actionNtNtB4_4game4Game16priority_actions
+196 _platform_memmove
+194 _RINvNtNtCs5SN4rf19XaW_14managym_engine4flow6layers14evaluate_boardNtNtB4_7statics10LayerBoardRNtNtB4_4game4GameNCNvMsa_B14_B1u_13compute_board0E
+181 _RNvMsx_NtNtCs5SN4rf19XaW_14managym_engine4flow4manaNtNtB7_4game4Game15payment_sources
+125 _RNvMNtNtCs5SN4rf19XaW_14managym_engine4flow3sbaNtNtB4_4game4Game25perform_state_based_batch
+102 _RINvMNtNtCs5SN4rf19XaW_14managym_engine4flow6actionNtNtB5_4game4Game27priority_actions_for_objectQNCNvB2_16priority_actions0EB7_
+100 _RNvMsm_NtNtCs5SN4rf19XaW_14managym_engine4flow14proposed_eventNtNtB7_4game4Game19advance_event_batch
+85 mi_malloc_aligned
+84 _RNvMNtNtCs5SN4rf19XaW_14managym_engine4flow4tickNtNtB4_4game4Game9turn_tick
+74 _RNvMs9_NtNtCs5SN4rf19XaW_14managym_engine4flow8triggersNtNtB7_4game4Game20drain_pending_events
+head-bench_steps.sample 2953 samples 1509 negative 0
+project_decision$ 9 self 0
+project_effect_execution$ 42 self 0
+4step$ 1426 self 1
+step_and_settle 1423 self 3
+try_build 710 self 12
+permanent_data$ 163 self 115
+player_data$ 33 self 4
+damage_totals 3 self 3
+priority_actions$ 213 self 22
+evaluate_board 55 self 11
+payment_sources$ 39 self 15
+collect_replacements 8 self 6
+bound_value 41 self 0
+evaluate_value 5 self 0
+ReplacementCandidate 4 self 2
+functioning_replacements 4 self 4
+matching_sources 4 self 3
+_platform_memmove 99 self 99
+top self
+115 _RNvMs9_NtNtCs5SN4rf19XaW_14managym_engine5agent11observationNtB5_11Observation14permanent_data
+99 _platform_memmove
+54 _RNvMs9_NtNtCs5SN4rf19XaW_14managym_engine5agent11observationNtB5_11Observation18project_full_board
+27 _RNvMs9_NtNtCs5SN4rf19XaW_14managym_engine5agent11observationNtB5_11Observation28printed_characteristics_data
+23 mi_free
+22 <deduplicated_symbol>
+22 _RNvMNtNtCs5SN4rf19XaW_14managym_engine4flow6actionNtNtB4_4game4Game16priority_actions
+21 _RINvNtCsedRpiqSkYaQ_4core3ptr9drop_glueNtNtNtNtCs5SN4rf19XaW_14managym_engine5agent11observation9permanent13PermanentDataECs2QeZgJztldT_11bench_
+15 mi_malloc_aligned
+15 _RNvMs9_NtNtCs5SN4rf19XaW_14managym_engine5agent11observationNtB5_11Observation9card_data
+head-view.sample 4055 samples 2547 negative 0
+project_decision$ 13 self 1
+project_effect_execution$ 74 self 4
+4step$ 1273 self 0
+step_and_settle 1272 self 1
+try_build 1654 self 23
+permanent_data$ 418 self 321
+player_data$ 74 self 11
+damage_totals 10 self 5
+priority_actions$ 187 self 23
+evaluate_board 54 self 19
+payment_sources$ 39 self 17
+collect_replacements 7 self 5
+damage_replacement_candidates 1 self 0
+bound_value 85 self 0
+evaluate_value 3 self 0
+fold_duplicate_candidates 1 self 1
+ReplacementCandidate 2 self 0
+functioning_replacements 4 self 4
+matching_sources 2 self 0
+_platform_memmove 181 self 181
+top self
+321 _RNvMs9_NtNtCs5SN4rf19XaW_14managym_engine5agent11observationNtB5_11Observation14permanent_data
+181 _platform_memmove
+153 _RNvMs9_NtNtCs5SN4rf19XaW_14managym_engine5agent11observationNtB5_11Observation18project_full_board
+65 <deduplicated_symbol>
+56 _RNvMs9_NtNtCs5SN4rf19XaW_14managym_engine5agent11observationNtB5_11Observation28printed_characteristics_data
+55 _RINvNtCsedRpiqSkYaQ_4core3ptr9drop_glueNtNtNtNtCs5SN4rf19XaW_14managym_engine5agent11observation9permanent13PermanentDataECslmNNWvSRnzT_4view
+42 _RNvMs9_NtNtCs5SN4rf19XaW_14managym_engine5agent11observationNtB5_11Observation9card_data
+41 _RNvMsh_NtNtCs5SN4rf19XaW_14managym_engine5agent11observationNtB5_11VisibleCard3new
+36 mi_malloc_aligned
+36 mi_free
+next.sample 1915 samples 1497 negative 0
+project_decision$ 726 self 2
+project_effect_execution$ 786 self 2
+17ReplacementEffect.*Serialize 652 self 6
+4step$ 1320 self 2
+step_and_settle 1315 self 2
+try_build 1051 self 0
+permanent_data$ 49 self 44
+player_data$ 15 self 2
+damage_totals 2 self 0
+collect_replacements 108 self 1
+damage_replacement_candidates 108 self 19
+damage_source_matches 12 self 6
+bound_value 2 self 0
+fold_duplicate_candidates 4 self 3
+ReplacementEffect.*clone 40 self 13
+ReplacementCandidate 143 self 23
+functioning_replacements 108 self 23
+apply_replacement 133 self 0
+matching_sources 108 self 17
+_platform_memmove 132 self 132
+top self
+277 _RNvXs3_NtNtCsedRpiqSkYaQ_4core4hash3sipINtB5_6HasherNtB5_11Sip13RoundsENtB7_6Hasher5writeCs5SN4rf19XaW_14managym_engine
+132 _platform_memmove
+86 _platform_memcmp
+81 _RINvYNtNtNtCskP2HG43Jt7g_3std4hash6random11RandomStateNtNtCsedRpiqSkYaQ_4core4hash11BuildHasher8hash_oneRNtNtNtCs5SN4rf19XaW_14managym_engine5ca
+57 _RNCINvMs6_NtCsaqRm5csPWZG_9hashbrown3rawINtB8_8RawTableTNtNtNtCs5SN4rf19XaW_14managym_engine5cards6tokens9TokenPathlEE4findNCNvMNtBa_11rustc_ent
+52 _RINvMs2_NtNtCskP2HG43Jt7g_3std6thread5localINtB6_8LocalKeyINtNtCsedRpiqSkYaQ_4core4cell7RefCellINtNtNtNtBa_11collections4hash3map7HashMapNtNtNtC
+51 _RNvMNtCsaqRm5csPWZG_9hashbrown11rustc_entryINtNtB4_3map7HashMapNtNtNtCs5SN4rf19XaW_14managym_engine5cards6tokens9TokenPathlNtNtNtCskP2HG43Jt7g_3
+44 _RNvMs9_NtNtCs5SN4rf19XaW_14managym_engine5agent11observationNtB5_11Observation14permanent_data
+25 mi_free
+21 _RINvXNvNtCsavwl3RTMGXj_13managym_state9predicates7_1__NtB5_13CardPredicateNtNtCs60ijDt7eRLa_10serde_core3ser9Serialize9serializeQNtNtNtCs5SN4rf1
+order.sample 1914 samples 2232 negative 0
+4step$ 2066 self 1
+action_playout 2181 self 1
+priority_actions$ 61 self 23
+evaluate_board 19 self 5
+payment_sources$ 6 self 3
+collect_replacements 1232 self 18
+damage_replacement_candidates 1205 self 226
+damage_source_matches 65 self 19
+bound_value 17 self 0
+fold_duplicate_candidates 43 self 16
+ReplacementEffect.*clone 258 self 78
+ReplacementCandidate 1284 self 200
+functioning_replacements 1230 self 269
+apply_replacement 1493 self 31
+matching_sources 1223 self 213
+_platform_memmove 544 self 544
+top self
+544 _platform_memmove
+107 _RNvXsI_NtCsavwl3RTMGXj_13managym_state9predicateNtB5_13CardPredicateNtNtCsedRpiqSkYaQ_4core5clone5Clone5clone
+78 _RNvXs5M_NtCsavwl3RTMGXj_13managym_state4cardNtB6_17ReplacementEffectNtNtCsedRpiqSkYaQ_4core5clone5Clone5clone
+50 _RNvMsm_NtNtCs5SN4rf19XaW_14managym_engine4flow14proposed_eventNtNtB7_4game4Game19advance_event_batch
+49 _RNvXsf_NtNtCsedRpiqSkYaQ_4core5slice3cmpNtNtNtCs5SN4rf19XaW_14managym_engine4flow14proposed_event13ReplacementIdNtB5_13SliceContains14slice_cont
+48 _RNvXs1_NtNtNtCsedRpiqSkYaQ_4core3ops8function5implsQNCINvNtNtNtBb_4iter8adapters3map12map_try_foldTNtNtCsavwl3RTMGXj_13managym_state11game_objec
+40 _RINvXs_NtNtNtCsedRpiqSkYaQ_4core4iter8adapters5chainINtB5_5ChainINtNtB7_7flatten7FlatMapINtNtBb_6option8IntoIterINtNtCs26gtQGs340n_5alloc4sync3A
+37 mi_malloc_aligned
+35 _RNCNCNvMs_NtNtCs5SN4rf19XaW_14managym_engine4flow21functioning_abilitiesNtNtBa_4game4Game24functioning_replacementss0_00Bc_
+34 DYLD-STUB$$memcpy
+root choice Counter({'samples': 421, 'apply_replacement_order': 236, 'SpecFromIterNested': 224, 'collect_replacements': 181, 'in collect collect_replacements': 181, 'in collect apply_replacement_order': 181, 'damage_replacement_candidates': 178, 'in collect damage_replacement_candidates': 178, 'in collect SpecFromIterNested': 178, '_platform_memmove': 98, 'in collect _platform_memmove': 72, '17ReplacementEffect.*clone': 58, 'in collect 17ReplacementEffect.*clone': 33, 'reserve': 11, 'in collect reserve': 8, 'damage_transform_applies': 7, 'in collect damage_transform_applies': 7, 'fold_duplicate_candidates': 5, 'bound_value': 2, 'in collect bound_value': 2})
+rollout Counter({'samples': 1760, 'apply_replacement_order': 1257, 'SpecFromIterNested': 1069, 'collect_replacements': 1050, 'in collect collect_replacements': 1050, 'in collect apply_replacement_order': 1024, 'damage_replacement_candidates': 1013, 'in collect damage_replacement_candidates': 1013, 'in collect SpecFromIterNested': 1003, '_platform_memmove': 445, 'in collect _platform_memmove': 411, '17ReplacementEffect.*clone': 199, 'in collect 17ReplacementEffect.*clone': 199, 'reserve': 69, 'in collect reserve': 56, 'fold_duplicate_candidates': 38, 'damage_transform_applies': 24, 'in collect damage_transform_applies': 24, 'bound_value': 15, 'in collect bound_value': 15})

@@ -251,7 +251,7 @@ Pass 1, pass 2, and pass 3 targets are all met. Commit `5fbf3a1564` adds the Oje
 
 ### Curated games without the batch
 
-Base 776c884c9a is both the lf workspace base and merge base with origin/main. Built the base from a temporary archive of managym and content. Same Apple Silicon Mac, two Cargo jobs, locked workspace defaults on both sides, no benchmark feature. Ran each release binary directly under `/usr/bin/time -l` in base / head / head / base order. Per-revision pairs below are in run order. Retired instructions include startup and warmup. Use CI Engine Budget for paired Linux time.
+Before sync, 776c884c9a was both the lf workspace base and merge base with origin/main. Built the base from a temporary archive of managym and content. Same Apple Silicon Mac, two Cargo jobs, locked workspace defaults on both sides, no benchmark feature. Ran each release binary directly under `/usr/bin/time -l` in base / head / head / base order. Per-revision pairs below are in run order. Retired instructions include startup and warmup. Use CI Engine Budget for paired Linux time.
 
 | Workload | Base instructions | Head instructions | Mean change | Base then head wall metrics |
 |---|---:|---:|---:|---|
@@ -277,12 +277,64 @@ All four runs reproduced managym/perf/baseline.json. Steps 119,452 over 512 game
 
 Leyline and Mouse expose quadratic total options across N decisions by rule. The individual decisions stay within linear growth. Leyline's Only matcher checks one subject then equality across the submitted targets. Search at retarget took 490/1389/3834 µs for 16/32/64 simulations, Mouse targeting 223/552/1698 µs for 32/64/128. Every rollout starts from a distinct choice. Keep all these choices.
 
-### Scope for engine-measure
+### Card-perf controls
 
-1. **Ojer ordering.** In managym/src/flow/proposed_event.rs, AtLeast has no duplicate key and additionally vetoes folding the entire pool. One floor plus N identical Twinflame Tyrants offers N copies of the same first doubling. Search runs 20/36/68 simulations and allocates 1,093,188 / 4,077,431 / 23,075,142 bytes. Measure retaining the floor as its own candidate while offering a single representative of identical doubles when there is no redirect or other unsafe interaction. Do not remove any replacement application or conflate the CR 614 floor with addition or multiplication. Recheck eligibility after each application, preserve applied identities and leave ordering between different transforms intact. With a 1 damage ping, floor before any doubling, after one doubling, and after reaching 4 give distinct outcomes. Test these, the Torbran witness and a redirect, and account explicitly for changes to duplicate offers and the constructed search digest.
-2. **Empty histories.** The pool gates in flow/play.rs and flow/damage.rs prevent new records on the curated matchup. No evidence of an extra layer rebuild. In agent/observation.rs, player_data calls damage_totals then collects the BTreeMap iterator for each seat even when the log is empty. Confirmed with `xcrun llvm-objdump` on release bench_steps. The empty case has no heap allocation but still sets up the iterator and collection. Measure a fast empty return before grouping. Check the two per-permanent targeted_by reads against an empty history as a secondary lead. The reported instruction deltas are whole-process measurements, not attribution. Keep both independent histories, exact targeting seats, raw event order, and separate combat/color totals. No compact encoding or combined flag is proposed.
-3. **Excluded shared cost.** In tyrant-doublers, step:resolve allocation bytes on base were 32,219/88,763/310,907 vs 32,259/88,835/311,043 on head. Ran the control alone in the base archive with only the two assertions referring to new history fields omitted from the cohort. Identical control digest b7cfeb8daf885a9ab913f77f9be2eea96f8a300f1bb21fd37e6c1bdec7780ffd. Recollecting candidates inside member_question on every automatic application predates this batch. Filed engine-performance Work 75ff04 under engine for that forced chain. Saved and verified locally, Linear sync pending after mini timed out. Existing b9f979 covers wide replacement search in general.
+**Excluded shared cost.** In tyrant-doublers, step:resolve allocation bytes on base were 32,219/88,763/310,907 vs 32,259/88,835/311,043 on head. Ran the control alone in the base archive with only the two assertions referring to new history fields omitted from the cohort. Identical control digest b7cfeb8daf885a9ab913f77f9be2eea96f8a300f1bb21fd37e6c1bdec7780ffd. Recollecting candidates inside member_question on every automatic application predates this batch. Filed engine-performance Work 75ff04 under engine for that forced chain. Saved and verified locally, Linear sync pending after mini timed out. Existing b9f979 covers wide replacement search in general.
 
 The separate Python-enabled Rust policy-viewers layer projected both seats at all sizes. Built with features benchmark,python and macOS dynamic lookup. Valiant before equip took 13.67/17.54/25.88 µs and after N targets 18.33/22.88/32.42 µs. Temple after N pings took 15.08/14.92/20.75 µs. Raw release results, allocation rows, policy rows, the automatic control pair and stress runner summary are in .lf/scratch/card-perf/.
 
 Benchmark-only commit ea948e2625. Final release replay matched the recorded digest and the stress runner passed 8/8 again. Focused debug nextest ci passed 3/3 (suite registry, unique names and staples checkpoints at all default sizes). rustfmt and git diff --cached --check passed. No engine edits.
+
+## Engine measurement after sync at 2fd3073dc9
+
+The earlier card-perf comparison remains the pre-sync control. Sync brought in engine and catalog changes, so the current pair is Work base and merge base `b9700ccbfd` against `2fd3073dc9`. Use this head for comparisons before and after each optimization. No engine code changed in this step.
+
+Both releases used the same Apple Silicon Mac, Rust 1.98.1, `CARGO_BUILD_JOBS=2`, the native build lock and `cargo build --locked --release --manifest-path managym/Cargo.toml --example bench_steps --example bench_search` at workspace defaults. Base used a temporary `git archive` of managym and content. Ran the binaries serially under `/usr/bin/time -l` in base/head/head/base order. Retired instructions include startup and warmup. Other builds were active on this host. Wall times varied enough that the small differences in work cannot establish a wall-time win.
+
+| Workload | Base instructions | Head instructions | Mean change | Base then head wall metrics |
+|---|---:|---:|---:|---|
+| bench_steps | 25,889,253,602 / 25,857,553,679 | 25,981,854,983 / 25,953,337,978 | +0.364% | 57,676.7 / 64,104.1 vs 64,278.1 / 61,623.8 steps/s |
+| bench_search | 311,396,659,534 / 311,432,488,366 | 311,379,653,028 / 311,350,868,241 | −0.016% | 25.283 / 30.409 vs 25.228 / 25.035 s total, 0.591 / 0.750 vs 0.625 / 0.605 s worst |
+
+Both pairs and the separate head profiles reproduced the behavior in `managym/perf/baseline.json`. All 512 games finished, 119,452 steps, digest 143573614047661880. Search digests by seed were 315857608085864485, 4742163620004439216 and 17561986124750677614. The full score BLAKE3 hashes, 40 action counts per seed, 6,400 / 6,912 / 6,464 simulations and zero cap hits match the archived card-perf base.
+
+### Where release time went
+
+Separate 1 ms macOS sample runs, excluded from the timed pairs. Counts are inclusive, overlap and are estimates. See `.lf/scratch/engine-measure/` for raw profiles, `summarize.py`, paired output and `check.py`.
+
+- Steps had 710/1,509 samples in observation construction (`try_build`), 163 in `permanent_data`, 33 in `player_data` and 3 in the new `damage_totals` collection path. Search had 7,515/7,546 in `action_playout`, 2,291 in `priority_actions`, 705 in `evaluate_board`, 465 in `payment_sources`, only 2 in `try_build` and none in `damage_totals`. The 10 s search window covers early decisions. No evidence of an additional layer rebuild or payment search caused by these cards.
+- To amplify observation cost separately, `view.rs` adds one `observation_for_player` per seat after each step of the same 512 games and the ordinary extra warmup game. Both releases retained the step count and digest. Base/head/head/base totals were 53,792,466,860 / 54,055,868,449 / 54,030,399,835 / 53,773,923,376 instructions. The mean branch difference grew from 94.2 million to 259.9 million instructions with the extra views. This includes all projection, destruction and startup costs. In the separate head profile 10/2,547 samples passed through `damage_totals` or its iterator collection. The low sample counts locate avoidable work but give a poor estimate of the potential gain.
+- Release disassembly (`xcrun llvm-objdump --disassemble --demangle` on head `bench_steps`) shows `player_data` calling both `damage_totals` and `Vec::from_iter` unconditionally at 0x100620248 and 0x100620254. An empty map has no heap allocation. In `permanent_data` one length check at 0x1006236ac branches to two zero stores at 0x100623768, skipping both targeting searches. Leave those reads alone. Policy input already gates the damage read by pool.
+
+### Constructed boards and attribution
+
+Reused card-perf's eight states in the same order with `cargo run --locked --release --features benchmark --example bench_states --manifest-path managym/Cargo.toml -- leyline-retarget ojer-history ojer-order tyrant-doublers valiant-history manifold-combat sunspine-entry get-out-targets --sizes 4,8,16`, then the binary with `--allocations`. Both runs matched the archived 543 work rows and digest `319e095510e3eaa30984ba70cb9434d11c69922dd5a26ac41516004f08922cf7`. Triples are sizes 4/8/16. Allocation traffic is bytes per operation, separate from the median timings.
+
+| State and operation | µs | Allocated bytes |
+|---|---:|---:|
+| Leyline retarget choice | 49.67 / 16.04 / 19.96 | 37,086 / 57,837 / 99,751 |
+| Temple priority actions after N pings | 0.58 / 0.62 / 0.62 | 232 / 232 / 232 |
+| Ojer ordering observation | 10.92 / 14.62 / 25.79 | 24,414 / 34,690 / 55,242 |
+| Ojer order search | 363 / 913 / 3,775 | 1,093,188 / 4,077,431 / 23,075,142 |
+| Ojer floor first, finish doubles | 11.04 / 18.33 / 50.21 | 30,859 / 87,755 / 310,603 |
+| Tyrants alone, finish doubles | 11.00 / 18.67 / 46.21 | 32,323 / 88,899 / 311,107 |
+| Valiant observe after N targets | 3.50 / 3.75 / 5.00 | 9,712 / 14,051 / 23,044 |
+| Mouse choose target | 13.04 / 17.29 / 26.29 | 37,874 / 60,272 / 101,484 |
+| Sunspine resolve damage | 12.75 / 16.67 / 25.67 | 27,960 / 43,232 / 73,776 |
+| Get Out second target | 8.92 / 8.67 / 10.00 | 18,067 / 22,574 / 31,832 |
+
+Leyline's small timing cell was noisy. Work stayed at one board rebuild per retarget, with all N choices for each copy. Mouse kept 2N targets per trigger, Sunspine had zero rebuilds on damage, Get Out kept the stop action. No new repeated layer work surfaced.
+
+Two scratch probes linked against the same uninstrumented release library as the curated examples (`rustc -O`, workspace fixtures and mimalloc). They reconstruct the Ojer order checkpoint at 1 damage and 1,000,000 life per seat. Their root state digests match each other at every size. Instruction totals include setup. Profiles are separate runs at N=16.
+
+- **Search.** `order.rs` ran 128 seeds starting at 23 with `flat_mc_scores(4, 1, seed, 4)`. 0.875 / 2.014 / 8.347 billion instructions, 20 / 36 / 68 simulations per seed, all reaching the short horizon. Capped scores alone cannot validate the outcomes. Of 2,232 samples, 1,232 included `collect_replacements`, 483 included a memory move within playout collection, and only 17 involved bound values. Of the 1,231 collection samples under `action_playout`, 1,050 were in subsequent random steps. This combines wide search with the forced chain already measured without Ojer. Keep those general costs with engine-performance Work `b9f979` and `75ff04` respectively. No change to automatic application, source matching or the search loop here. In particular, deleting the floor's pool veto in `fold_duplicate_candidates` would remove offered identities, change action-indexed random streams and alter the digest. Keep every source distinct.
+- **Next observed choice.** `next.rs` forks each first doubling separately and steps once, stopping at 2 damage while the floor still applies. Each of N first doubles must expose N next choices. Across 1,024 sweeps the full process retired 1.213 / 3.017 / 9.427 billion instructions, with 13.16 / 18.61 / 29.42 µs per fork and step. Of 1,497 samples, 1,051 were in observation construction, 726 in `project_decision`, 652 in replacement serialization and 108 in replacement collection. The saved `ojer-recipes.jsonl.gz` shows 219 / 383 / 711 execution tokens in the initial order frame. Each Tyrant has the same 36 effect tokens after its option and source fields. At 16, the next prompt repeats that payload 15 times. This is a cost of projecting the new mixed prompt across the N branches. Search playouts skip this projection.
+
+### Engine implementation plan
+
+Take one slice at a time. Keep every legal action in order, every observation and source join, recorded histories, `skip_trivial`, debug assertions and all behavior digests. No new schema, state cache or benchmark baseline. Remeasure against the unmodified head above for each slice, including both curated release workloads and the eight-state digest. Revert a miss or any behavioral shift.
+
+1. Done `fba5d21f61` — encode adjacent equal replacement effects once. Debug nextest 14/14. Against 2fd3073dc9 the next prompt at N=4/8/16 used 10.28/25.11/37.83% fewer instructions, order/observe took 8.17/9.29/12.25 µs with +992 bytes of temporary allocation per repeated run and unchanged distinct-effect control bytes. Matched all 9 saved Ojer captures, both probe digests at all sizes, all 543 work rows and digest, and curated steps/search counts, digests and full scores (25,986,812,896 / 311,394,614,548 instructions). Evidence in `.lf/scratch/engine-prompt/`.
+2. Done `0e6f0042b4` — bypass grouping for empty damage logs. Debug nextest 7/7. Against 2fd3073dc9, extra-view instructions fell 0.1532% (53,956,124,695 / 53,964,501,738, both below both controls). Steps −0.0844% within the earlier spread, search +0.0199% on one run. No overall throughput claim. Matched steps and search digests, scores, counts, cap hits, 9 complete Ojer captures and all 543 work rows and digest. Ojer and Valiant history observation allocations unchanged. Evidence in `.lf/scratch/engine-empty/`.
+
+For the probes, rebuild the ordinary release examples **before** linking, since the feature build replaces `libmanagym.rlib`. From the repo root set `deps=$PWD/managym/target/release/deps` and compile `next.rs` or `order.rs` with `/usr/bin/lockf -k /tmp/manabot-native-build.lock rustc -O --edition=2021 -L dependency="$deps" --extern managym="$deps/libmanagym.rlib" .lf/scratch/engine-measure/next.rs -o <temporary-binary>`. Run under `/usr/bin/time -l` with arguments `N 1024` for next or `N 128` for order. For `view.rs` add the release `--extern rand` and `--extern rand_chacha` arguments from `view.sh`. Save new results separately.

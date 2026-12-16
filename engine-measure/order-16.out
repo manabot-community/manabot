@@ -1,0 +1,3 @@
+order n=16 actions=17 digest="cc69fbf6ed5a4a1acb2e7f44aeedfef8948bd04c3e119185dafb15200061b121"
+scores=[0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5]
+trials=128 sims=8704 caps=8704 ms=3.6247

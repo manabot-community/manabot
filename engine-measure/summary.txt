@@ -1,0 +1,60 @@
+base-bench_steps 57676.7 25889253602
+base2-bench_steps 64104.1 25857553679
+head-bench_steps 64278.1 25981854983
+head2-bench_steps 61623.8 25953337978
+bench_steps 0.3640527597712717
+profile head-bench_steps.profile 57469.8
+base-bench_search {'worst_overall_s': 0.591, 'total_overall_s': 25.283} 311396659534
+base2-bench_search {'worst_overall_s': 0.75, 'total_overall_s': 30.409} 311432488366
+head-bench_search {'worst_overall_s': 0.625, 'total_overall_s': 25.228} 311379653028
+head2-bench_search {'worst_overall_s': 0.605, 'total_overall_s': 25.035} 311350868241
+bench_search -0.015835262580843334
+profile head-bench_search.profile {'worst_overall_s': 0.668, 'total_overall_s': 27.59}
+states 543 {'digest': '319e095510e3eaa30984ba70cb9434d11c69922dd5a26ac41516004f08922cf7'} {'digest': '319e095510e3eaa30984ba70cb9434d11c69922dd5a26ac41516004f08922cf7'} {'digest': '319e095510e3eaa30984ba70cb9434d11c69922dd5a26ac41516004f08922cf7'}
+leyline-retarget target search 4 736.62 726896 {'cap_hits': 16, 'simulations': 16}
+leyline-retarget retarget search 4 1571.12 1207619 {'cap_hits': 16, 'simulations': 16}
+leyline-retarget target search 8 245.5 1021824 {'cap_hits': 32, 'simulations': 32}
+leyline-retarget retarget search 8 1494.12 2859248 {'cap_hits': 32, 'simulations': 32}
+leyline-retarget target search 16 683.79 3165632 {'cap_hits': 64, 'simulations': 64}
+leyline-retarget retarget search 16 4316.54 7599928 {'cap_hits': 64, 'simulations': 64}
+ojer-history resolution step:resolve 4 14.46 32047 {'steps': 1}
+ojer-history order step:choice 4 9.38 24993 {'steps': 1}
+ojer-history order search 4 178.83 485445 {'cap_hits': 8, 'simulations': 8}
+ojer-history temple actions 4 0.58 232 {'actions': 2}
+ojer-history resolution step:resolve 8 12.71 33747 {'steps': 1}
+ojer-history order step:choice 8 8.79 23805 {'steps': 1}
+ojer-history order search 8 179.08 472805 {'cap_hits': 8, 'simulations': 8}
+ojer-history temple actions 8 0.62 232 {'actions': 2}
+ojer-history resolution step:resolve 16 13.75 37547 {'steps': 1}
+ojer-history order step:choice 16 9.29 26021 {'steps': 1}
+ojer-history order search 16 181.25 498933 {'cap_hits': 8, 'simulations': 8}
+ojer-history temple actions 16 0.62 232 {'actions': 2}
+ojer-order resolution step:resolve 4 16.08 41429 {'steps': 1}
+ojer-order order step:choice 4 11.04 30859 {'steps': 1}
+ojer-order order search 4 362.75 1093188 {'cap_hits': 20, 'simulations': 20}
+ojer-order resolution step:resolve 8 21.29 61561 {'steps': 1}
+ojer-order order step:choice 8 18.33 87755 {'steps': 1}
+ojer-order order search 8 913.21 4077431 {'cap_hits': 36, 'simulations': 36}
+ojer-order resolution step:resolve 16 33.71 102129 {'steps': 1}
+ojer-order order step:choice 16 50.21 310603 {'steps': 1}
+ojer-order order search 16 3774.67 23075142 {'cap_hits': 68, 'simulations': 68}
+tyrant-doublers resolution step:resolve 4 11.0 32323 {'steps': 1}
+tyrant-doublers resolution step:resolve 8 18.67 88899 {'steps': 1}
+tyrant-doublers resolution step:resolve 16 46.21 311107 {'steps': 1}
+valiant-history equipped observe 4 3.5 9712 {'actions': 3, 'cards': 1, 'permanents': 6}
+valiant-history equipped observe 8 3.75 14051 {'actions': 3, 'cards': 1, 'permanents': 10}
+valiant-history equipped observe 16 5.0 23044 {'actions': 3, 'cards': 1, 'permanents': 18}
+manifold-combat target search 4 233.42 582992 {'cap_hits': 32, 'simulations': 32}
+manifold-combat target search 8 584.96 1861008 {'cap_hits': 64, 'simulations': 64}
+manifold-combat target search 16 1857.08 5236240 {'cap_hits': 128, 'simulations': 128}
+sunspine-entry resolution-trigger step:resolve 4 12.75 27960 {'steps': 1}
+sunspine-entry resolution-trigger step:resolve 8 16.67 43232 {'steps': 1}
+sunspine-entry resolution-trigger step:resolve 16 25.67 73776 {'steps': 1}
+get-out-targets second-target step:choice 4 8.92 18067 {'steps': 1}
+get-out-targets second-target step:choice 8 8.67 22574 {'steps': 1}
+get-out-targets second-target step:choice 16 10.0 31832 {'steps': 1}
+base-view.out 34321.4
+base2-view.out 33322.6
+head-view.out 26434.1
+head-view.profile.out 30160.7
+head2-view.out 33221.9

@@ -1,0 +1,3 @@
+order n=4 actions=5 digest="e718adc2616e10a3979a6b4ba692585780a60c5496c3bf58b1531874d0cb50ac"
+after double n=4 digest="f21a90db2cf17b3c248b52dc4c74068486f8eba5f07d76b93c51380fe42414d9"
+trials=1024 us per prompt=11.7355

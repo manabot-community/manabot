@@ -1,0 +1,3 @@
+order n=8 actions=9 digest="62d02f5bfbab6f7de7d585c5ce72a4ec493014773f5c5975f7391b42baa6b193"
+scores=[0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5]
+trials=128 sims=4608 caps=4608 ms=0.8963

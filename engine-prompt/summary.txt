@@ -1,0 +1,45 @@
+head-bench_steps 59588.8 25986812896
+head-bench_search {'worst_overall_s': 0.753, 'total_overall_s': 27.356} 311394614548
+states 543 {'digest': '319e095510e3eaa30984ba70cb9434d11c69922dd5a26ac41516004f08922cf7'} {'digest': '319e095510e3eaa30984ba70cb9434d11c69922dd5a26ac41516004f08922cf7'} {'digest': '319e095510e3eaa30984ba70cb9434d11c69922dd5a26ac41516004f08922cf7'}
+leyline-retarget target search 4 253.92 726896 {'cap_hits': 16, 'simulations': 16}
+leyline-retarget retarget search 4 497.17 1207619 {'cap_hits': 16, 'simulations': 16}
+leyline-retarget target search 8 235.71 1021824 {'cap_hits': 32, 'simulations': 32}
+leyline-retarget retarget search 8 1401.08 2859248 {'cap_hits': 32, 'simulations': 32}
+leyline-retarget target search 16 632.92 3165632 {'cap_hits': 64, 'simulations': 64}
+leyline-retarget retarget search 16 3915.46 7599928 {'cap_hits': 64, 'simulations': 64}
+ojer-history resolution step:resolve 4 12.33 32047 {'steps': 1}
+ojer-history order step:choice 4 8.38 24993 {'steps': 1}
+ojer-history order search 4 175.04 485445 {'cap_hits': 8, 'simulations': 8}
+ojer-history temple actions 4 0.58 232 {'actions': 2}
+ojer-history resolution step:resolve 8 11.96 33747 {'steps': 1}
+ojer-history order step:choice 8 8.29 23805 {'steps': 1}
+ojer-history order search 8 171.0 472805 {'cap_hits': 8, 'simulations': 8}
+ojer-history temple actions 8 0.58 232 {'actions': 2}
+ojer-history resolution step:resolve 16 13.0 37547 {'steps': 1}
+ojer-history order step:choice 16 8.71 26021 {'steps': 1}
+ojer-history order search 16 174.71 498933 {'cap_hits': 8, 'simulations': 8}
+ojer-history temple actions 16 0.58 232 {'actions': 2}
+ojer-order resolution step:resolve 4 12.75 42421 {'steps': 1}
+ojer-order order step:choice 4 9.96 30859 {'steps': 1}
+ojer-order order search 4 341.79 1093188 {'cap_hits': 20, 'simulations': 20}
+ojer-order resolution step:resolve 8 14.62 62553 {'steps': 1}
+ojer-order order step:choice 8 17.33 87755 {'steps': 1}
+ojer-order order search 8 879.67 4077431 {'cap_hits': 36, 'simulations': 36}
+ojer-order resolution step:resolve 16 19.33 103121 {'steps': 1}
+ojer-order order step:choice 16 43.58 310603 {'steps': 1}
+ojer-order order search 16 3570.12 23075142 {'cap_hits': 68, 'simulations': 68}
+tyrant-doublers resolution step:resolve 4 9.5 32323 {'steps': 1}
+tyrant-doublers resolution step:resolve 8 17.25 88899 {'steps': 1}
+tyrant-doublers resolution step:resolve 16 42.5 311107 {'steps': 1}
+valiant-history equipped observe 4 3.17 9712 {'actions': 3, 'cards': 1, 'permanents': 6}
+valiant-history equipped observe 8 3.67 14051 {'actions': 3, 'cards': 1, 'permanents': 10}
+valiant-history equipped observe 16 4.71 23044 {'actions': 3, 'cards': 1, 'permanents': 18}
+manifold-combat target search 4 223.33 582992 {'cap_hits': 32, 'simulations': 32}
+manifold-combat target search 8 545.29 1861008 {'cap_hits': 64, 'simulations': 64}
+manifold-combat target search 16 1672.5 5236240 {'cap_hits': 128, 'simulations': 128}
+sunspine-entry resolution-trigger step:resolve 4 11.67 27960 {'steps': 1}
+sunspine-entry resolution-trigger step:resolve 8 14.88 43232 {'steps': 1}
+sunspine-entry resolution-trigger step:resolve 16 22.33 73776 {'steps': 1}
+get-out-targets second-target step:choice 4 7.96 18067 {'steps': 1}
+get-out-targets second-target step:choice 8 11.92 22574 {'steps': 1}
+get-out-targets second-target step:choice 16 9.92 31832 {'steps': 1}
