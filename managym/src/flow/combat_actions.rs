@@ -608,14 +608,16 @@ impl Game {
         if !self.attack_affordable(permanent_id, target) {
             return Err(AgentError("can't pay the cost to attack".to_string()));
         }
-        let exerted =
-            if exert {
-                Some(self.attack_exert_program(permanent_id).ok_or_else(|| {
-                    AgentError("creature can't be exerted as it attacks".to_string())
-                })?)
-            } else {
-                None
-            };
+        let exerted = if exert {
+            Some(
+                self.with_layer_board(|board| {
+                    self.attack_exert_program(board, permanent_id).cloned()
+                })
+                .ok_or_else(|| AgentError("creature can't be exerted as it attacks".to_string()))?,
+            )
+        } else {
+            None
+        };
         self.record_attacker(permanent_id, target);
         if let Some(when_you_do) = exerted {
             self.exert_attacker(permanent_id, when_you_do)?;
@@ -623,22 +625,29 @@ impl Game {
         Ok(())
     }
 
-    /// CR 701.43a: the reflexive program of the creature's permission to be
-    /// exerted as it attacks, `None` when it has no such permission.
-    pub(crate) fn attack_exert_program(&self, id: PermanentId) -> Option<Option<Program>> {
-        if !self.may_have_board_feature(BoardFeature::MayExertAsAttacks) {
-            return None;
-        }
+    pub(crate) fn any_can_exert_as_attacks(
+        &self,
+        mut attackers: impl Iterator<Item = PermanentId>,
+    ) -> bool {
+        self.may_have_board_feature(BoardFeature::MayExertAsAttacks)
+            && self.with_layer_board(|board| {
+                attackers.any(|id| self.attack_exert_program(board, id).is_some())
+            })
+    }
+
+    /// CR 701.43a: only a committed attack needs to own the reflexive program.
+    fn attack_exert_program<'a>(
+        &self,
+        board: &'a LayerBoard,
+        id: PermanentId,
+    ) -> Option<&'a Option<Program>> {
         let permanent = self.state.permanents[id].as_ref()?;
-        let board = self.layer_board();
         let own = board.get(id)?;
-        let found = self
-            .functioning_battlefield_statics(permanent.object, &own.static_abilities)
+        self.functioning_battlefield_statics(permanent.object, &own.static_abilities)
             .find_map(|(_, ability)| match ability {
-                StaticAbility::MayExertAsAttacks { when_you_do } => Some(when_you_do.clone()),
+                StaticAbility::MayExertAsAttacks { when_you_do } => Some(when_you_do),
                 _ => None,
-            });
-        found
+            })
     }
 
     /// CR 701.43a, 603.12: exerting happens as the attack is declared; the

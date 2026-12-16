@@ -788,6 +788,7 @@ impl Game {
                 exert: false,
             }]
         } else {
+            let can_exert = self.any_can_exert_as_attacks(std::iter::once(attacker));
             let mut targets = self.declaration_targets(active).filter(|&target| {
                 self.attack_affordable(attacker, target) && can_finish(Some(target))
             });
@@ -800,7 +801,7 @@ impl Game {
                 .flat_map(|attack| {
                     // CR 701.43a: attacking with exert is a distinct offer
                     // for each defender.
-                    let exert = attack.is_some() && self.attack_exert_program(attacker).is_some();
+                    let exert = attack.is_some() && can_exert;
                     [false, true]
                         .into_iter()
                         .take(1 + usize::from(exert))

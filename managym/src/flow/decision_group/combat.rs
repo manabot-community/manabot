@@ -72,10 +72,7 @@ impl DecisionGroupKind for DeclarationKind {
             DeclarationKind::Attackers => {
                 // CR 701.43a: exerting is chosen as the attack is declared, so a
                 // grouped plan (which carries no exert flag) would hide the offer.
-                if active_order
-                    .iter()
-                    .any(|creature| game.attack_exert_program(*creature).is_some())
-                {
+                if game.any_can_exert_as_attacks(active_order.iter().copied()) {
                     return None;
                 }
                 let can_attack: Vec<ObjectRenderId> = game
