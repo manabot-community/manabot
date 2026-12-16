@@ -34,6 +34,8 @@
     NextSpellCost: 'Next spell costs less',
   };
 
+  const COLOR_NAMES = ['white', 'blue', 'black', 'red', 'green'];
+
   function playerEffectStatuses(player: PlayerState): string[] {
     const counts = new Map<string, number>();
     for (const { modification, description, color } of player.effects ?? []) {
@@ -143,7 +145,11 @@
   const hasPlain = $derived(plain.some(Boolean));
   const counters = $derived(Object.entries(player.counters ?? {}).map(([kind, count]) => `${count} ${kind}`).join(', '));
   const statuses = $derived(playerEffectStatuses(player));
-  const label = $derived([name, `${player.life} life`, declared ?? '', player.hexproof ? 'hexproof' : '', player.speed ? `speed ${player.speed}` : '', counters, ...statuses]
+  const dealt = $derived((player.damage_dealt_this_turn ?? []).map(([combat, colors, amount]) => {
+    const names = COLOR_NAMES.filter((_, bit) => colors & (1 << bit));
+    return `Sources dealt ${amount} ${combat ? 'combat' : 'noncombat'} damage this turn (${names.join(' ') || 'colorless'} then).`;
+  }));
+  const label = $derived([name, `${player.life} life`, declared ?? '', player.hexproof ? 'hexproof' : '', player.speed ? `speed ${player.speed}` : '', counters, ...statuses, ...dealt]
     .filter(Boolean).join(', ') + (offers.length ? ` — ${offers.map(placed => `${placed.offer.label} (${placed.number})`).join('; ')}` : ''));
 </script>
 
@@ -169,6 +175,7 @@
     {#if player.speed}<span class="type-caption" data-testid="player-speed">Speed {player.speed}</span>{/if}
     {#if counters}<span class="type-caption">{counters}</span>{/if}
     {#each statuses as status (status)}<span class="type-caption effect-status">{status}</span>{/each}
+    {#each dealt as line (line)}<span class="type-caption effect-status" data-testid="player-damage-dealt">{line}</span>{/each}
   </button>
   {#if companion}
     <div class="companion" data-testid="plate-companion">
