@@ -1471,6 +1471,34 @@ fn nurturing_pixie_grows_only_when_a_permanent_was_returned() {
     assert!(new_pixie.iter().any(|p| counters(&s, *p) == 1));
 }
 
+/// With nothing to return the "up to one" target is skipped and the Pixie
+/// stays 1/1; a returned token (which then ceases to exist) still grows it.
+#[test]
+fn nurturing_pixie_grows_for_a_returned_token_and_not_with_no_target() {
+    let mut s = five_color_setup(&["Nurturing Pixie"]);
+    let pixie = force_new_card_in_hand(&mut s, 0, "Nurturing Pixie");
+    s.set_player_mana_pool(0, "W");
+    cast_card(&mut s, pixie);
+    settle(&mut s);
+    let new_pixie = s.battlefield_permanents_named(0, "Nurturing Pixie");
+    assert_eq!(new_pixie.len(), 1);
+    assert_eq!(counters(&s, new_pixie[0]), 0);
+
+    let mut s = five_color_setup(&["Nurturing Pixie"]);
+    s.game_mut()
+        .create_token("token.fish", PlayerId(0))
+        .unwrap();
+    let pixie = force_new_card_in_hand(&mut s, 0, "Nurturing Pixie");
+    s.set_player_mana_pool(0, "W");
+    cast_card(&mut s, pixie);
+    crate::support::play::resolve_top(&mut s);
+    s.choose_target_named("Fish Token");
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Fish Token").is_empty());
+    let new_pixie = s.battlefield_permanents_named(0, "Nurturing Pixie");
+    assert_eq!(counters(&s, new_pixie[0]), 1);
+}
+
 /// CR 702.170a and 601.2f. Doc Aurlock's plotting discount removes generic
 /// mana only, applies at sorcery timing, and leaves the plotted card's free
 /// cast on a later turn alone.
