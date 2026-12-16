@@ -834,6 +834,7 @@ mod tests {
             "prepared",
             "cleave",
             "overload",
+            "bestow",
             "split_left",
             "split_right",
             "prototype",

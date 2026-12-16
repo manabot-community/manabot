@@ -7882,6 +7882,7 @@ impl Effect {
             | Effect::Earthbend { what: selector, .. }
             | Effect::DiscardCards { what: selector }
             | Effect::Reveal { what: selector }
+            | Effect::LookAt { what: selector }
             | Effect::Remember { what: selector }
             | Effect::RecordSourceChoice { what: selector }
             | Effect::MayLookAtWhileExiled { what: selector, .. }
@@ -7935,7 +7936,6 @@ impl Effect {
             | Self::RevealUntil { .. }
             | Self::ExileUntil { .. }
             | Self::RevealHandDiscardChosen { .. }
-            | Self::LookAt { .. }
             | Self::MayOnceEachTurn { .. }
             | Self::WhenYouDo { .. }
             | Self::If { .. }
@@ -10145,9 +10145,6 @@ mod tests {
                 predicate: Box::new(CardPredicate::nonland()),
                 optional: false,
             },
-            Effect::LookAt {
-                what: ObjectSelector::Selected,
-            },
             Effect::NameAndExileFromTargetPlayer {
                 player: target.clone(),
                 count: None,
@@ -10179,6 +10176,15 @@ mod tests {
         ] {
             assert_eq!(effect.declared_target(), Some(&spec));
         }
+        let look_at_selected = Effect::LookAt {
+            what: ObjectSelector::Selected,
+        };
+        assert!(look_at_selected.declared_target().is_none());
+        let look_at_target = Effect::LookAt {
+            what: ObjectSelector::target(spec.clone()),
+        };
+        assert_eq!(look_at_target.declared_target(), Some(&spec));
+        assert!(look_at_target.reads_target());
         let triggering = Effect::ControlPlayer {
             player: PlayerSelector::TriggeringPlayer,
             duration: PlayerControlDuration::NextTurn,
