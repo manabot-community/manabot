@@ -2322,23 +2322,19 @@ impl Game {
                     Per::Batch => emit_moves(matching.collect(), MoveEnd::Departed),
                 }
             }
-            (
-                TriggerCondition::PutIntoExile { from, whose },
-                GameEvent::CardsExiled { cards },
-            ) => {
-                let matching: Vec<_> = cards
-                    .iter()
-                    .filter(|(_, zone)| from.contains(*zone))
-                    .filter(|(card, _)| {
-                        whose.is_any()
-                            || self
-                                .state
-                                .objects
-                                .provenance(*card)
-                                .is_some_and(|(_, owner, _)| whose.includes(source_controller, owner))
-                    })
-                    .map(|&(card, _)| card)
-                    .collect();
+            (TriggerCondition::PutIntoExile { from, whose }, GameEvent::CardsExiled { cards }) => {
+                let matching: Vec<_> =
+                    cards
+                        .iter()
+                        .filter(|(_, zone)| from.contains(*zone))
+                        .filter(|(card, _)| {
+                            whose.is_any()
+                                || self.state.objects.provenance(*card).is_some_and(
+                                    |(_, owner, _)| whose.includes(source_controller, owner),
+                                )
+                        })
+                        .map(|&(card, _)| card)
+                        .collect();
                 emit_moves(matching, MoveEnd::Departed);
             }
             (
@@ -3463,7 +3459,8 @@ impl Game {
                 {
                     return None;
                 }
-                let (_, limit, _) = self.match_trigger_wrappers(condition, event, object, caster)?;
+                let (_, limit, _) =
+                    self.match_trigger_wrappers(condition, event, object, caster)?;
                 let key = AbilityKey::printed(object, self.state[object].definition_id, index);
                 let context = ability
                     .trigger_rule()

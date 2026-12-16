@@ -442,6 +442,32 @@
     "text_box": "Create a token that's a copy of target creature you control.\nFlashback {3}{U} (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
   },
   {
+    "key": "lci.sentinel_of_the_nameless_city",
+    "scryfall_id": "eeeffc0b-dc92-458e-ad58-86ff6077a508",
+    "name": "Sentinel of the Nameless City",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Warrior", "Scout"],
+    "power": 3,
+    "toughness": 4,
+    "keywords": ["vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.map", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [{"effect": "CreateToken", "token": "token.map", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Vigilance\nWhenever Sentinel of the Nameless City enters or attacks, create a Map token. (It's an artifact with \"{1}, {T}, Sacrifice this token: Target creature you control explores. Activate only as a sorcery.\")"
+  },
+  {
     "key": "lci.sunken_citadel",
     "scryfall_id": "3e1c9b1a-e306-47bb-9f68-2083660319c0",
     "name": "Sunken Citadel",

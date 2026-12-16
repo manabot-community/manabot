@@ -2083,8 +2083,17 @@ impl Game {
     }
 
     /// The exact source's ability has triggered `max` times this turn.
-    pub(crate) fn once_each_turn_reached(&self, key: crate::state::ability::AbilityKey, max: u8) -> bool {
-        self.state.turn.ability_uses_this_turn.get(&key).unwrap_or(0) >= u32::from(max)
+    pub(crate) fn once_each_turn_reached(
+        &self,
+        key: crate::state::ability::AbilityKey,
+        max: u8,
+    ) -> bool {
+        self.state
+            .turn
+            .ability_uses_this_turn
+            .get(&key)
+            .unwrap_or(0)
+            >= u32::from(max)
     }
 
     /// Record that the exact source took its ability's once-each-turn option.

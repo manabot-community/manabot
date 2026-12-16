@@ -225,7 +225,10 @@ fn laelia_attack_exiles_the_top_card_and_grows() {
         inspect::{counters_of, library_top, zone_of},
         play::{attack_with, pass_until},
     };
-    use managym::{agent::action::ActionSpaceKind, state::{permanent::CounterKind, zone::ZoneType}};
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{permanent::CounterKind, zone::ZoneType},
+    };
     let mut s = five_color_setup(&["Laelia, the Blade Reforged"]);
     let laelia = s.force_permanent_on_battlefield(0, "Laelia, the Blade Reforged");
     clear_summoning_sickness(&mut s, laelia);
@@ -233,6 +236,9 @@ fn laelia_attack_exiles_the_top_card_and_grows() {
     pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
     attack_with(&mut s, laelia);
     settle(&mut s);
-    assert_ne!(zone_of(&s, crate::support::inspect::now(&s, top)), Some(ZoneType::Library));
+    assert_ne!(
+        zone_of(&s, crate::support::inspect::now(&s, top)),
+        Some(ZoneType::Library)
+    );
     assert_eq!(counters_of(&s, laelia, CounterKind::PlusOnePlusOne), 1);
 }

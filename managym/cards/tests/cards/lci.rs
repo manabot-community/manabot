@@ -970,3 +970,156 @@ mod preacher_of_the_schism {
         assert_eq!(attack(10, 20), (1, 0, 10));
     }
 }
+
+mod sentinel_and_map {
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, combat_priority_setup, five_color_setup, pin_library_top,
+            Scenario,
+        },
+        inspect::{counters, library, permanent_named, tapped, zone_of},
+        play::{activate, attack_with, choose_mode, enter_and_settle, pass_until, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{
+            game_object::{PermanentId, PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    const SENTINEL: &str = "Sentinel of the Nameless City";
+
+    fn maps(s: &Scenario) -> Vec<PermanentId> {
+        s.battlefield_permanents_named(0, "Map Token")
+    }
+
+    /// A Map and a creature to explore with, with `mana` floating.
+    fn map_and_ogre(s: &mut Scenario) -> (PermanentId, PermanentId) {
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let map = s.game_mut().create_token("token.map", PlayerId(0)).unwrap();
+        settle(s);
+        s.set_player_mana_pool(0, "1");
+        (map, ogre)
+    }
+
+    fn explore_with_map(s: &mut Scenario, map: PermanentId, target: PermanentId) {
+        activate(s, map, 0);
+        assert!(s.choose_target(Target::Permanent(target)));
+    }
+
+    /// "Whenever this creature enters or attacks, create a Map token."
+    #[test]
+    fn sentinel_makes_a_map_when_it_enters_and_each_time_it_attacks() {
+        let mut s = combat_priority_setup(&[SENTINEL]);
+        let sentinel = {
+            enter_and_settle(&mut s, SENTINEL);
+            permanent_named(&s, SENTINEL)
+        };
+        assert_eq!(maps(&s).len(), 1);
+        clear_summoning_sickness(&mut s, sentinel);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, sentinel);
+        settle(&mut s);
+        assert_eq!(maps(&s).len(), 2);
+        assert!(!tapped(&s, sentinel), "vigilance");
+    }
+
+    /// CR 701.44a: a revealed land goes to hand; no counter, no choice.
+    #[test]
+    fn map_explores_a_land_into_hand_without_a_counter() {
+        let mut s = five_color_setup(&["Gray Ogre", "Forest"]);
+        let (map, ogre) = map_and_ogre(&mut s);
+        let top = pin_library_top(&mut s, 0, &["Forest"])[0];
+        let before = s
+            .game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Hand, PlayerId(0))
+            .len();
+        explore_with_map(&mut s, map, ogre);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, top), Some(ZoneType::Hand));
+        assert_eq!(
+            s.game()
+                .state
+                .zones
+                .zone_objects(ZoneType::Hand, PlayerId(0))
+                .len(),
+            before + 1
+        );
+        assert_eq!(counters(&s, ogre), 0);
+        assert!(maps(&s).is_empty(), "the Map was sacrificed as a cost");
+    }
+
+    /// CR 701.44a: a nonland card gives the creature a +1/+1 counter, then
+    /// stays on top or goes to the graveyard at its controller's choice.
+    #[test]
+    fn map_explores_a_nonland_for_a_counter_and_may_bin_it() {
+        for bin in [false, true] {
+            let mut s = five_color_setup(&["Gray Ogre", "Craw Wurm"]);
+            let (map, ogre) = map_and_ogre(&mut s);
+            let top = pin_library_top(&mut s, 0, &["Craw Wurm"])[0];
+            explore_with_map(&mut s, map, ogre);
+            pass_until(&mut s, ActionSpaceKind::Modal);
+            assert_eq!(counters(&s, ogre), 1, "the counter precedes the choice");
+            choose_mode(&mut s, if bin { 0 } else { 1 });
+            settle(&mut s);
+            let expected = if bin {
+                ZoneType::Graveyard
+            } else {
+                ZoneType::Library
+            };
+            assert_eq!(zone_of(&s, top), Some(expected), "bin={bin}");
+        }
+    }
+
+    /// An empty library reveals nothing, and the creature still gets its
+    /// counter (CR 701.44b).
+    #[test]
+    fn map_explores_an_empty_library_for_a_counter() {
+        let mut s = five_color_setup(&["Gray Ogre"]);
+        let (map, ogre) = map_and_ogre(&mut s);
+        for object in library(&s, 0) {
+            s.game_mut().move_object(object, ZoneType::Graveyard);
+        }
+        explore_with_map(&mut s, map, ogre);
+        settle(&mut s);
+        assert_eq!(counters(&s, ogre), 1);
+    }
+
+    /// The target must be a creature you control.
+    #[test]
+    fn map_offers_only_your_creatures() {
+        let mut s = five_color_setup(&["Gray Ogre"]);
+        let (map, ogre) = map_and_ogre(&mut s);
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        activate(&mut s, map, 0);
+        let targets = crate::support::inspect::offered_targets(&s);
+        assert!(targets.contains(&Target::Permanent(ogre)));
+        assert!(!targets.contains(&Target::Permanent(theirs)));
+        assert!(!targets.contains(&Target::Permanent(map)));
+    }
+
+    /// "Activate only as a sorcery": not while a spell is on the stack.
+    #[test]
+    fn map_activates_only_at_sorcery_speed() {
+        let mut s = five_color_setup(&["Gray Ogre", "Lightning Bolt"]);
+        let (map, _ogre) = map_and_ogre(&mut s);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let offers = |s: &Scenario| {
+            s.action_space().actions.iter().any(
+                |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == map),
+            )
+        };
+        assert!(offers(&s), "empty stack in your main phase");
+        s.set_player_mana_pool(0, "1R");
+        let bolt = crate::support::game::force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        crate::support::play::cast_card(&mut s, bolt);
+        crate::support::play::target_opponent(&mut s);
+        s.set_player_mana_pool(0, "1");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!offers(&s), "a spell is on the stack");
+    }
+}

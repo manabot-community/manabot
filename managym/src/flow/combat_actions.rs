@@ -608,13 +608,14 @@ impl Game {
         if !self.attack_affordable(permanent_id, target) {
             return Err(AgentError("can't pay the cost to attack".to_string()));
         }
-        let exerted = if exert {
-            Some(self.attack_exert_program(permanent_id).ok_or_else(|| {
-                AgentError("creature can't be exerted as it attacks".to_string())
-            })?)
-        } else {
-            None
-        };
+        let exerted =
+            if exert {
+                Some(self.attack_exert_program(permanent_id).ok_or_else(|| {
+                    AgentError("creature can't be exerted as it attacks".to_string())
+                })?)
+            } else {
+                None
+            };
         self.record_attacker(permanent_id, target);
         if let Some(when_you_do) = exerted {
             self.exert_attacker(permanent_id, when_you_do)?;
@@ -624,10 +625,7 @@ impl Game {
 
     /// CR 701.43a: the reflexive program of the creature's permission to be
     /// exerted as it attacks, `None` when it has no such permission.
-    pub(crate) fn attack_exert_program(
-        &self,
-        id: PermanentId,
-    ) -> Option<Option<Program>> {
+    pub(crate) fn attack_exert_program(&self, id: PermanentId) -> Option<Option<Program>> {
         if !self.may_have_board_feature(BoardFeature::MayExertAsAttacks) {
             return None;
         }
@@ -661,7 +659,12 @@ impl Game {
                 crate::state::ability::TriggerCarrier::Reflexive,
                 program.selected(&[]).into_owned(),
             );
-            self.enqueue_inline_trigger(crate::state::game_object::AbilitySource::exact(object), controller, inline, None);
+            self.enqueue_inline_trigger(
+                crate::state::game_object::AbilitySource::exact(object),
+                controller,
+                inline,
+                None,
+            );
         }
         Ok(())
     }

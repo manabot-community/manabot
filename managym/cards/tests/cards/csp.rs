@@ -338,7 +338,11 @@ fn mishras_bauble_looks_privately_and_draws_at_the_next_upkeep() {
         inspect::hand,
         play::{activate, enter_and_settle},
     };
-    use managym::{agent::observation::Observation, flow::turn::StepKind, state::game_object::{PlayerId, Target}};
+    use managym::{
+        agent::observation::Observation,
+        flow::turn::StepKind,
+        state::game_object::{PlayerId, Target},
+    };
 
     for target in [1, 0] {
         let mut s = five_color_setup(&["Mishra's Bauble", "Gray Ogre"]);

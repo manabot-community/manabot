@@ -10,8 +10,8 @@ use crate::support::{
         top_spell, zone_of,
     },
     play::{
-        activate, bolt, cast, cast_card, cast_profile, choose_mode, enter_and_settle, resolve_top, settle,
-        spend_colorless, target_opponent,
+        activate, bolt, cast, cast_card, cast_profile, choose_mode, enter_and_settle, resolve_top,
+        settle, spend_colorless, target_opponent,
     },
 };
 use managym::{
@@ -2520,7 +2520,9 @@ fn ocelot_pride_gives_the_citys_blessing_as_the_tenth_permanent_and_it_lasts() {
     ocelot_lands(&mut s, 8);
     enter_and_settle(&mut s, "Ocelot Pride");
     assert!(!citys_blessing(&s, 0), "nine permanents are not enough");
-    s.game_mut().create_token("token.cat_1_1_w", PlayerId(0)).unwrap();
+    s.game_mut()
+        .create_token("token.cat_1_1_w", PlayerId(0))
+        .unwrap();
     settle(&mut s);
     assert!(citys_blessing(&s, 0), "the tenth permanent grants it");
     assert!(!citys_blessing(&s, 1));
@@ -2549,7 +2551,10 @@ fn ascend_needs_an_ascend_permanent_and_ten_permanents() {
     settle(&mut s);
     assert!(!citys_blessing(&s, 0), "ten permanents alone grant nothing");
     enter_and_settle(&mut s, "Ocelot Pride");
-    assert!(citys_blessing(&s, 0), "an ascend permanent notices ten at once");
+    assert!(
+        citys_blessing(&s, 0),
+        "an ascend permanent notices ten at once"
+    );
 
     let mut s = five_color_setup(&["Ocelot Pride"]);
     ocelot_lands(&mut s, 7);
@@ -2616,8 +2621,12 @@ fn ocelot_pride_copies_each_token_that_entered_this_turn_once() {
     let mut s = five_color_setup(&["Ocelot Pride"]);
     ocelot_lands(&mut s, 9);
     enter_and_settle(&mut s, "Ocelot Pride");
-    s.game_mut().create_token("token.treasure", PlayerId(0)).unwrap();
-    s.game_mut().create_token("token.treasure", PlayerId(1)).unwrap();
+    s.game_mut()
+        .create_token("token.treasure", PlayerId(0))
+        .unwrap();
+    s.game_mut()
+        .create_token("token.treasure", PlayerId(1))
+        .unwrap();
     settle(&mut s);
     gained_life_this_turn(&mut s);
     s.advance_to_active_step(0, StepKind::End);
@@ -2637,7 +2646,9 @@ fn ocelot_pride_ignores_tokens_from_earlier_turns() {
     let mut s = five_color_setup(&["Ocelot Pride"]);
     ocelot_lands(&mut s, 9);
     enter_and_settle(&mut s, "Ocelot Pride");
-    s.game_mut().create_token("token.treasure", PlayerId(0)).unwrap();
+    s.game_mut()
+        .create_token("token.treasure", PlayerId(0))
+        .unwrap();
     settle(&mut s);
     s.advance_to_active_step(1, StepKind::Main);
     s.advance_to_active_step(0, StepKind::Main);
