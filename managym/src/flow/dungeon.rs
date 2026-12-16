@@ -197,7 +197,7 @@ impl Game {
         self.state.dungeon_mut(player).current = Some((dungeon, room));
         let program = room_program(dungeon, room);
         if !program.is_empty() {
-            let inline = InlineTrigger::new(TriggerCarrier::DungeonRoom, program);
+            let inline = InlineTrigger::new(TriggerCarrier::DungeonRoom(dungeon, room), program);
             self.enqueue_inline_trigger(None, player, inline, None);
         }
     }
@@ -210,16 +210,22 @@ impl Game {
             if !self.state.players[seat].dungeon.on_bottommost_room() {
                 continue;
             }
+            // CR 704.5t: only a room ability of this very dungeon card holds it.
+            let Some((current, _)) = self.state.players[seat].dungeon.current else {
+                continue;
+            };
+            let of_dungeon = |inline: &InlineTrigger| matches!(inline.event, TriggerCarrier::DungeonRoom(id, _) if id == current);
             let pending = self
                 .state
                 .pending_triggers
                 .iter()
                 .filter(|trigger| trigger.controller == PlayerId(seat))
                 .filter_map(|trigger| trigger.inline.as_deref())
-                .any(|inline| matches!(inline.event, TriggerCarrier::DungeonRoom));
+                .any(of_dungeon);
             let stacked = self.state.stack_objects.iter().any(|object| {
                 matches!(object, StackObject::TriggeredAbility(trigger)
-                    if trigger.controller == PlayerId(seat) && trigger.inline.as_deref().is_some_and(|inline| matches!(inline.event, TriggerCarrier::DungeonRoom)))
+                    if trigger.controller == PlayerId(seat)
+                        && trigger.inline.as_deref().is_some_and(of_dungeon))
             });
             if pending || stacked {
                 continue;

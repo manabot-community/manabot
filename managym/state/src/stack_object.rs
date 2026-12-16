@@ -847,7 +847,9 @@ impl TriggerOccurrence {
             None => AbilitySet::Printed(face?),
             Some(TriggerCarrier::Condition(_)) => AbilitySet::Acquired(self.acquired?),
             Some(
-                TriggerCarrier::Delayed | TriggerCarrier::Reflexive | TriggerCarrier::DungeonRoom,
+                TriggerCarrier::Delayed
+                | TriggerCarrier::Reflexive
+                | TriggerCarrier::DungeonRoom(..),
             ) => return None,
         };
         Some(AbilityKey {

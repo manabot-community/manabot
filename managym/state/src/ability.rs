@@ -477,8 +477,9 @@ pub enum TriggerCarrier<C = TriggerCondition> {
     Delayed,
     Reflexive,
     /// CR 309.4: a dungeon room's ability. It belongs to the venture marker,
-    /// not to any object, so the trigger has no source.
-    DungeonRoom,
+    /// not to any object, so the trigger has no source. It names its room so
+    /// CR 704.5t can tell the bottommost room's ability from an earlier one.
+    DungeonRoom(crate::dungeon::DungeonId, u8),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
@@ -501,7 +502,9 @@ impl InlineTrigger {
                 TriggerCarrier::Condition(condition) => TriggerCarrier::Condition(condition),
                 TriggerCarrier::Delayed => TriggerCarrier::Delayed,
                 TriggerCarrier::Reflexive => TriggerCarrier::Reflexive,
-                TriggerCarrier::DungeonRoom => TriggerCarrier::DungeonRoom,
+                TriggerCarrier::DungeonRoom(dungeon, room) => {
+                    TriggerCarrier::DungeonRoom(*dungeon, *room)
+                }
             },
             program: &self.body.program,
             intervening_if: self.body.intervening_if.as_ref(),

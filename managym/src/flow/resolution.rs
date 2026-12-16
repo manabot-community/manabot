@@ -2199,7 +2199,7 @@ impl Game {
         // only an inherent player ability lacks one otherwise.
         let room = matches!(stacked, StackObject::TriggeredAbility(trigger)
         if trigger.inline.as_deref().is_some_and(|inline| {
-            matches!(inline.event, crate::state::ability::TriggerCarrier::DungeonRoom)
+            matches!(inline.event, crate::state::ability::TriggerCarrier::DungeonRoom(..))
         }));
         if source.is_none() && !room {
             return None;
