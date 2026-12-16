@@ -1174,3 +1174,49 @@ fn case_of_the_uneaten_feast_keeps_its_abilities_and_solved_is_not_copiable() {
     assert!(is_solved(&s, case));
     assert!(!is_solved(&s, copies[0]));
 }
+
+/// CR 720.3: a static ability conditioned on the Case being solved applies
+/// once it is solved, and stops applying when the Case is not.
+#[test]
+fn a_static_gated_on_a_solved_case_applies_only_while_solved() {
+    use managym::state::{
+        ability::Condition,
+        card::{StaticAbility, StaticScope},
+        predicate::CardPredicate,
+    };
+    let mut s = five_color_setup(&["Case of the Uneaten Feast", "Gray Ogre"]);
+    let case = s.force_permanent_on_battlefield(0, "Case of the Uneaten Feast");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let case_object = card_of(&s, case);
+    s.game_mut().state[case_object]
+        .statics
+        .push(StaticAbility::continuous(
+            StaticScope::you_control(CardPredicate::creature()),
+            Some(Condition::SourceSolved),
+            vec![Modification::pump(1, 1)],
+        ));
+    assert_eq!(s.game().characteristics(ogre).power, 2, "unsolved");
+    s.game_mut().state.permanents[case]
+        .as_mut()
+        .unwrap()
+        .set_designation(managym::state::permanent::Designation::Solved, true);
+    assert_eq!(s.game().characteristics(ogre).power, 3, "solved");
+}
+
+/// CR 720.3b + CR 400.7: the Solved designation is a permanent's status, so
+/// a Case that leaves the battlefield returns unsolved.
+#[test]
+fn a_solved_case_that_leaves_the_battlefield_returns_unsolved() {
+    let mut s = five_color_setup(&["Case of the Uneaten Feast"]);
+    let case = s.force_permanent_on_battlefield(0, "Case of the Uneaten Feast");
+    s.game_mut().state.permanents[case]
+        .as_mut()
+        .unwrap()
+        .set_designation(managym::state::permanent::Designation::Solved, true);
+    let case_object = card_of(&s, case);
+    let in_hand = move_card(&mut s, case_object, ZoneType::Hand);
+    assert_eq!(zone_of(&s, in_hand), Some(ZoneType::Hand));
+    let back = move_card(&mut s, in_hand, ZoneType::Battlefield);
+    let again = permanent_of(&s, back).expect("the Case returned");
+    assert!(!is_solved(&s, again));
+}
