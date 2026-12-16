@@ -660,9 +660,25 @@ fn growth_chamber_guardian_adapts_once_and_searches() {
     crate::support::play::resolve_top(&mut s);
     crate::support::play::choose_mode(&mut s, 0);
     let copy = crate::support::inspect::library_card(&s, 0, "Growth-Chamber Guardian");
+    let known_to_opponent = |s: &crate::support::game::Scenario| {
+        s.game()
+            .known_decklist(managym::state::game_object::PlayerId(1))
+            .unwrap()
+            .known_main
+            .get("Growth-Chamber Guardian")
+            .copied()
+            .unwrap_or(0)
+    };
+    // The battlefield copy is public; the hand copy is not until revealed.
+    assert_eq!(known_to_opponent(&s), 1);
     crate::support::play::select_card(&mut s, copy);
     settle(&mut s);
     assert_eq!(hand(&s, 0).len(), hand_before + 1);
+    assert_eq!(
+        known_to_opponent(&s),
+        2,
+        "the fetched card is revealed to the opponent"
+    );
     // Second Adapt does nothing: no more counters.
     s.set_player_mana_pool(0, "2G");
     activate(&mut s, g, 0);
@@ -683,14 +699,16 @@ fn growth_chamber_guardian_search_is_optional_and_reveals() {
     clear_summoning_sickness(&mut s, g);
     s.game_mut().scenario_refresh_priority().unwrap();
     let hand_before = hand(&s, 0).len();
+    let library_before = crate::support::inspect::library(&s, 0);
     s.set_player_mana_pool(0, "2G");
     activate(&mut s, g, 0);
     resolve_top(&mut s);
     resolve_top(&mut s);
-    // Decline the "may": nothing is fetched.
+    // Decline the "may": nothing is fetched and nothing is shuffled.
     crate::support::play::choose_mode(&mut s, 1);
     crate::support::play::settle(&mut s);
     assert_eq!(hand(&s, 0).len(), hand_before);
+    assert_eq!(crate::support::inspect::library(&s, 0), library_before);
 }
 
 /// Biogenic Ooze makes an Ooze on entering, grows every Ooze at your end step

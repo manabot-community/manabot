@@ -203,8 +203,13 @@ fn trigger_description(
     x: i32,
     triggering_amount: i32,
 ) -> String {
-    let name = match object {
-        Some(object) if !object.name.is_empty() => &object.name,
+    let room = match rule.event {
+        TriggerCarrier::DungeonRoom(dungeon, room) => Some((dungeon, room)),
+        _ => None,
+    };
+    let name = match (room, object) {
+        (Some((dungeon, _)), _) => dungeon.name(),
+        (None, Some(object)) if !object.name.is_empty() => &object.name,
         _ => unnamed,
     };
     let (event, triggering) = match rule.event {
@@ -233,7 +238,13 @@ fn trigger_description(
             )
         }
         event => (
-            matches!(event, TriggerCarrier::Delayed).then(|| "delayed ability".into()),
+            match event {
+                TriggerCarrier::Delayed => Some("delayed ability".into()),
+                TriggerCarrier::DungeonRoom(dungeon, room) => {
+                    dungeon.room(room).map(|room| room.name.into())
+                }
+                _ => None,
+            },
             TriggerText {
                 amount: triggering_amount,
                 x: Some(("that many", x)),
@@ -4786,6 +4797,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         ChangeSpeed { player, delta, .. } if *delta >= 0 => format!("Increase {} speed by {delta}", possessive(&player_description(triggering, player))),
         ChangeSpeed { player, delta, .. } => format!("Decrease {} speed by {}", possessive(&player_description(triggering, player)), -(*delta as i32)),
         VentureIntoTheDungeon => "Venture into the dungeon".into(),
+        EnterRoom { dungeon, room: 0 } => format!("Enter {} ({})", dungeon.name(), dungeon.room(0).map_or("a room", |room| room.name)),
         EnterRoom { dungeon, room } => format!("Enter {}", dungeon.room(*room).map_or("a room", |room| room.name)),
         Fight { first, second } => format!("{} fights {}", selector_description(triggering, first), selector_description(triggering, second)),
         ShuffleIntoLibrary { player: PlayerSelector::You, what } => format!("Shuffle {} into your library", selector_description(triggering, what)),
@@ -6001,6 +6013,35 @@ pub(crate) mod value_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dungeon_room_text_names_the_dungeon_and_room() {
+        use crate::state::dungeon::DungeonId::LostMineOfPhandelver as lost_mine;
+        let entrance = lost_mine.room(0).unwrap().name;
+        assert_eq!(
+            effect_description(
+                TriggerText::symbolic("permanent"),
+                &Effect::EnterRoom {
+                    dungeon: lost_mine,
+                    room: 0
+                }
+            )
+            .unwrap(),
+            format!("Enter Lost Mine of Phandelver ({entrance})")
+        );
+        let program = Program::Effects(vec![Effect::VentureIntoTheDungeon]);
+        let rule = TriggerRule {
+            event: TriggerCarrier::DungeonRoom(lost_mine, 0),
+            intervening_if: None,
+            program: &program,
+        };
+        let text = trigger_description(None, "Player", rule, None, 0, 0);
+        assert!(
+            text.starts_with(&format!("Lost Mine of Phandelver — {entrance}: ")),
+            "{text}"
+        );
+        assert!(!text.starts_with("Player"), "{text}");
+    }
 
     #[test]
     fn player_grants_have_one_subject_and_duration() {
