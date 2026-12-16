@@ -2179,8 +2179,8 @@ mod ignoble_hierarch {
             for _ in 0..hierarchs {
                 s.force_permanent_on_battlefield(0, "Ignoble Hierarch");
             }
-            let ogres = ["Gray Ogre", "Hill Giant"]
-                .map(|name| s.force_permanent_on_battlefield(0, name));
+            let ogres =
+                ["Gray Ogre", "Hill Giant"].map(|name| s.force_permanent_on_battlefield(0, name));
             for ogre in ogres {
                 clear_summoning_sickness(&mut s, ogre);
             }
@@ -2211,6 +2211,71 @@ mod ignoble_hierarch {
             s.set_player_mana_pool(0, if color == 'U' { "2" } else { "0" });
             let id = move_to_hand(&mut s, spell);
             assert_eq!(castable(&mut s, id), "BRG".contains(color), "{color}");
+        }
+    }
+}
+
+/// Dragon's Rage Channeler and Unholy Heat: delirium (CR 207.2c) counts the card types
+/// among cards in your graveyard.
+mod delirium {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, plant_in_graveyard},
+        play::{cast_card, settle},
+    };
+    use managym::state::game_object::Target;
+
+    fn four_types(s: &mut crate::support::game::Scenario) {
+        for name in ["Forest", "Gray Ogre", "Lightning Bolt", "Sol Ring"] {
+            plant_in_graveyard(s, 0, name);
+        }
+    }
+
+    #[test]
+    fn dragons_rage_channeler_needs_four_types_for_its_bonus() {
+        let mut s = five_color_setup(&[
+            "Dragon's Rage Channeler",
+            "Forest",
+            "Gray Ogre",
+            "Lightning Bolt",
+            "Sol Ring",
+        ]);
+        let drc = s.force_permanent_on_battlefield(0, "Dragon's Rage Channeler");
+        assert_eq!(s.game().characteristics(drc).pt(), (1, 1));
+        for name in ["Forest", "Gray Ogre", "Lightning Bolt"] {
+            plant_in_graveyard(&mut s, 0, name);
+        }
+        assert_eq!(s.game().characteristics(drc).pt(), (1, 1));
+        plant_in_graveyard(&mut s, 0, "Sol Ring");
+        assert_eq!(s.game().characteristics(drc).pt(), (3, 3));
+        assert!(
+            crate::support::inspect::keywords(&s, drc).has(managym::state::card::Keyword::Flying)
+        );
+    }
+
+    #[test]
+    fn unholy_heat_deals_two_or_six() {
+        for (delirious, dies) in [(false, false), (true, true)] {
+            let mut s = five_color_setup(&[
+                "Unholy Heat",
+                "Hill Giant",
+                "Forest",
+                "Gray Ogre",
+                "Lightning Bolt",
+                "Sol Ring",
+            ]);
+            let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+            if delirious {
+                four_types(&mut s);
+            }
+            s.set_player_mana_pool(0, "R");
+            let heat = force_new_card_in_hand(&mut s, 0, "Unholy Heat");
+            cast_card(&mut s, heat);
+            assert!(s.choose_target(Target::Permanent(giant)));
+            settle(&mut s);
+            assert_eq!(
+                s.battlefield_permanents_named(1, "Hill Giant").len(),
+                usize::from(!dies)
+            );
         }
     }
 }

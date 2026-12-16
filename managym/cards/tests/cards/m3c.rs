@@ -202,3 +202,70 @@ fn final_act_performs_chosen_modes_in_written_order() {
     assert_eq!(count(ZoneType::Exile), 1);
     assert_eq!(count(ZoneType::Graveyard), 0);
 }
+
+/// Barrowgoyf and Pyrogoyf (CR 604.3 characteristic-defining ability): power is the
+/// number of card types among cards in all graveyards, toughness one more.
+mod goyfs {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, move_from_library, pin_library_top},
+        inspect::{library, now, permanent_named, zone_of},
+        play::{
+            attack_with, choose_mode, enter_until_target, pass_until, select_card, settle,
+            settle_targeting_opponent,
+        },
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+
+    #[test]
+    fn size_counts_distinct_card_types_in_every_graveyard() {
+        let mut s = five_color_setup(&[
+            "Barrowgoyf",
+            "Forest",
+            "Forest",
+            "Lightning Bolt",
+            "Gray Ogre",
+        ]);
+        let goyf = s.force_permanent_on_battlefield(0, "Barrowgoyf");
+        assert_eq!(s.game().characteristics(goyf).pt(), (0, 1));
+        move_from_library(&mut s, 0, "Forest", ZoneType::Graveyard);
+        move_from_library(&mut s, 1, "Forest", ZoneType::Graveyard);
+        assert_eq!(s.game().characteristics(goyf).pt(), (1, 2));
+        move_from_library(&mut s, 1, "Lightning Bolt", ZoneType::Graveyard);
+        assert_eq!(s.game().characteristics(goyf).pt(), (2, 3));
+    }
+
+    #[test]
+    fn barrowgoyf_mills_that_many_and_takes_a_milled_creature() {
+        let mut s = five_color_setup(&["Barrowgoyf", "Forest", "Gray Ogre", "Hill Giant"]);
+        let goyf = s.force_permanent_on_battlefield(0, "Barrowgoyf");
+        clear_summoning_sickness(&mut s, goyf);
+        move_from_library(&mut s, 0, "Forest", ZoneType::Graveyard);
+        // Power 1 (land); the mill puts Gray Ogre into the graveyard.
+        let before = library(&s, 0).len();
+        let milled = pin_library_top(&mut s, 0, &["Gray Ogre"]);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, goyf);
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 0);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, milled[0]);
+        settle(&mut s);
+        s.assert_life(1, 19);
+        assert_eq!(zone_of(&s, now(&s, milled[0])), Some(ZoneType::Hand));
+        assert_eq!(library(&s, 0).len(), before - 1);
+    }
+
+    #[test]
+    fn pyrogoyf_and_another_lhurgoyf_deal_damage_equal_to_their_power() {
+        let mut s = five_color_setup(&["Pyrogoyf", "Tarmogoyf", "Forest", "Lightning Bolt"]);
+        move_from_library(&mut s, 0, "Forest", ZoneType::Graveyard);
+        move_from_library(&mut s, 1, "Lightning Bolt", ZoneType::Graveyard);
+        enter_until_target(&mut s, "Pyrogoyf");
+        settle_targeting_opponent(&mut s);
+        s.assert_life(1, 18);
+        enter_until_target(&mut s, "Tarmogoyf");
+        settle_targeting_opponent(&mut s);
+        s.assert_life(1, 16);
+        let _ = permanent_named(&s, "Pyrogoyf");
+    }
+}
