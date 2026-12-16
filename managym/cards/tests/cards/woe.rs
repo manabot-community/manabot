@@ -2357,3 +2357,38 @@ fn torch_the_tower_replacement_expires_at_cleanup() {
     settle(&mut s);
     assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Graveyard));
 }
+
+/// CR 400.7: a creature Torch the Tower damaged and that was then bounced is a
+/// new object; its later death this turn is not replaced by exile.
+#[test]
+fn torch_the_tower_does_not_follow_a_bounced_target() {
+    let mut s = five_color_unfunded_setup(&[
+        "Torch the Tower",
+        "Hill Giant",
+        "Unsummon",
+        "Bilbo's Deadly Slice",
+    ]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let giant_card = card_of(&s, giant);
+    let torch = force_new_card_in_hand(&mut s, 0, "Torch the Tower");
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, torch);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    let unsummon = force_new_card_in_hand(&mut s, 0, "Unsummon");
+    s.set_player_mana_pool(0, "U");
+    cast_card(&mut s, unsummon);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Hand));
+    let again = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let again_card = card_of(&s, again);
+    let slice = force_new_card_in_hand(&mut s, 0, "Bilbo's Deadly Slice");
+    s.set_player_mana_pool(0, "3BBRRWU");
+    cast_card(&mut s, slice);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(again)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 0);
+    assert_eq!(zone_of(&s, again_card), Some(ZoneType::Graveyard));
+}
