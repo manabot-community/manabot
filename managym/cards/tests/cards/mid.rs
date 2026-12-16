@@ -614,3 +614,27 @@ fn jadar_makes_one_decayed_zombie_per_end_step_until_it_is_gone() {
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Zombie Token").len(), 1);
 }
+
+/// A decayed creature may attack but need not, and one that attacks is
+/// sacrificed at end of combat (CR 702.147a).
+#[test]
+fn decayed_zombie_is_sacrificed_only_if_it_attacks() {
+    use crate::support::play::{attack_with, enter_and_settle};
+    use managym::flow::turn::StepKind;
+    for attacks in [false, true] {
+        let mut s = five_color_setup(&["Jadar, Ghoulcaller of Nephalia"]);
+        enter_and_settle(&mut s, "Jadar, Ghoulcaller of Nephalia");
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        let zombie = s.battlefield_permanents_named(0, "Zombie Token")[0];
+        s.advance_to_active_step(1, StepKind::End);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        if attacks {
+            attack_with(&mut s, zombie);
+        }
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        let still_there = s.battlefield_permanents_named(0, "Zombie Token").contains(&zombie);
+        assert_eq!(still_there, !attacks, "attacks: {attacks}");
+    }
+}

@@ -1364,3 +1364,34 @@ fn the_raven_man_makes_a_bird_only_after_a_discard() {
         assert_eq!(birds, usize::from(discard));
     }
 }
+
+/// The Raven Man triggers once per end step, not once per discard or per
+/// discarding player, and still triggers when its own controller discarded.
+#[test]
+fn the_raven_man_triggers_once_when_both_players_discard() {
+    use crate::support::{
+        game::{clear_summoning_sickness, force_new_card_in_hand, move_to_hand},
+        play::{cast_card, resolve_top, settle},
+    };
+    use managym::state::ability::{Effect, PlayerSelector};
+    let mut s = five_color_setup(&["The Raven Man", "Gray Ogre", "Unsummon"]);
+    let raven = s.force_permanent_on_battlefield(0, "The Raven Man");
+    clear_summoning_sickness(&mut s, raven);
+    force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    let spell = move_to_hand(&mut s, "Unsummon");
+    s.game_mut().state[spell].spell_effects = vec![Effect::Discard {
+        who: PlayerSelector::EachPlayer,
+        count: 1.into(),
+    }]
+    .into();
+    cast_card(&mut s, spell);
+    resolve_top(&mut s);
+    while s.action_space().kind == ActionSpaceKind::Discard {
+        s.step_action(0);
+    }
+    settle(&mut s);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::End);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Bird Token").len(), 1);
+}

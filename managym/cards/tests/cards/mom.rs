@@ -486,3 +486,23 @@ fn faerie_mastermind_draws_on_the_opponents_second_draw_only() {
     settle(&mut s);
     s.assert_zone_size(0, ZoneType::Hand, mine + 2);
 }
+
+/// Faerie Mastermind need not have been under its controller's control when
+/// the opponent drew their first card, only when they draw the second.
+#[test]
+fn faerie_mastermind_counts_a_first_draw_made_before_it_arrived() {
+    use crate::support::play::settle;
+    use managym::state::{game_object::PlayerId, zone::ZoneType};
+    let mut s = crate::support::game::five_color_setup(&["Faerie Mastermind"]);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.game_mut().draw_cards(PlayerId(1), 1);
+    settle(&mut s);
+    s.force_permanent_on_battlefield(0, "Faerie Mastermind");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let mine = s.zone_size(0, ZoneType::Hand);
+    s.game_mut().draw_cards(PlayerId(1), 1);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, mine + 1);
+}

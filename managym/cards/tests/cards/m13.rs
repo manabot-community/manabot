@@ -502,3 +502,20 @@ fn thragtusk_gains_five_and_leaves_a_beast_when_it_leaves() {
     assert_eq!(s.battlefield_permanents_named(0, "Beast Token").len(), 1);
     s.assert_life(0, life + 5);
 }
+
+/// Thragtusk's leaves-the-battlefield trigger fires whatever zone it goes to.
+#[test]
+fn thragtusk_leaves_a_beast_when_returned_to_hand() {
+    use crate::support::play::{cast, enter_and_settle, resolve_top, settle};
+    use managym::state::game_object::Target;
+    let mut s = crate::support::game::five_color_setup(&["Thragtusk", "Unsummon"]);
+    enter_and_settle(&mut s, "Thragtusk");
+    let tusk = crate::support::inspect::permanent_named(&s, "Thragtusk");
+    s.set_player_mana_pool(0, "U");
+    cast(&mut s, "Unsummon");
+    assert!(s.choose_target(Target::Permanent(tusk)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Thragtusk").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Beast Token").len(), 1);
+}

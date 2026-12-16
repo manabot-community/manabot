@@ -1400,3 +1400,54 @@ fn tle_jet_rebel_leader_puts_a_cheap_creature_into_combat() {
     let p = s.game().state.permanents[p].as_ref().unwrap();
     assert!(p.tapped && p.attacking);
 }
+
+/// Chakra Meditation's cast trigger resolves before the Lesson that caused it,
+/// so that Lesson is not yet in the graveyard to count toward three.
+#[test]
+fn tle_chakra_meditation_does_not_count_the_lesson_being_cast() {
+    let mut s = five_color_setup(&[
+        "Chakra Meditation",
+        "Airbending Lesson",
+        "Firebending Lesson",
+        "Waterbending Lesson",
+    ]);
+    s.force_permanent_on_battlefield(0, "Chakra Meditation");
+    plant_in_graveyard(&mut s, 0, "Firebending Lesson");
+    plant_in_graveyard(&mut s, 0, "Waterbending Lesson");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_owned(&mut s, "Airbending Lesson");
+    spend_colorless(&mut s);
+    // The trigger resolves first and sees only two Lessons, so it discards.
+    let mut kinds = vec![];
+    for _ in 0..8 {
+        let kind = s.action_space().kind;
+        kinds.push(kind);
+        match kind {
+            ActionSpaceKind::Discard => return,
+            ActionSpaceKind::Priority => s.pass_priority(),
+            _ => s.step_action(0),
+        }
+    }
+    panic!("two Lessons in the graveyard still require a discard: {kinds:?}");
+}
+
+/// Wan Shi Tong's library trigger ignores cards that were already in the
+/// library, such as scrying one to the bottom.
+#[test]
+fn tle_wan_shi_tong_ignores_scry() {
+    let mut s = five_color_setup(&["Wan Shi Tong, All-Knowing", "Opt"]);
+    s.force_permanent_on_battlefield(0, "Wan Shi Tong, All-Knowing");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.set_player_mana_pool(0, "U");
+    cast_owned(&mut s, "Opt");
+    for _ in 0..8 {
+        match s.action_space().kind {
+            ActionSpaceKind::Scry => s.step_action(1),
+            _ => s.pass_priority(),
+        }
+        if spirit_tokens(&s) > 0 {
+            break;
+        }
+    }
+    assert_eq!(spirit_tokens(&s), 0);
+}

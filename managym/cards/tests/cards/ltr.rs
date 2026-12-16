@@ -264,3 +264,29 @@ fn gandalfs_sanction_sends_excess_damage_to_the_controller() {
     assert!(s.game().state.permanents[ogre].is_none());
     assert_eq!(s.life(1), life - 1);
 }
+
+/// Bill the Pony's ability changes only the combat damage a creature assigns;
+/// a fight still deals damage equal to its real power (CR 701.14a, 510.1a).
+#[test]
+fn bill_the_pony_does_not_change_fight_damage() {
+    use crate::support::play::{activate_named, enter_and_settle, resolve_top};
+    let mut s = five_color_setup(&[
+        "Bill the Pony",
+        "Savannah Lions",
+        "Gray Ogre",
+        "The Last Agni Kai",
+    ]);
+    enter_and_settle(&mut s, "Bill the Pony");
+    let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    activate_named(&mut s, "Bill the Pony", 0);
+    assert!(s.choose_target(Target::Permanent(lions)));
+    settle(&mut s);
+    s.set_player_mana_pool(0, "1R");
+    cast(&mut s, "The Last Agni Kai");
+    assert!(s.choose_target(Target::Permanent(lions)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+}
