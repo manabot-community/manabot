@@ -517,6 +517,45 @@
     "text_box": "Lifelink\nWhen this creature enters, up to one target creature gets -X/-X until end of turn, where X is the amount of life you gained this turn."
   },
   {
+    "key": "woe.heartflame_duelist",
+    "scryfall_id": "811b283f-22f3-47b1-a802-11dc8c25d0ee",
+    "name": "Heartflame Duelist",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Knight"],
+    "power": 3,
+    "toughness": 1,
+    "statics": [
+      {
+        "static": "KeywordGrant",
+        "scope": {"SpellsYouControl": {"card_types_any": ["Instant", "Sorcery"]}},
+        "keywords": ["lifelink"]
+      }
+    ],
+    "inset": {
+      "Adventure": {
+        "name": "Heartflame Slash",
+        "mana_cost": "{2}{R}",
+        "types": ["Instant"],
+        "subtypes": ["Adventure"],
+        "spell_effects": [
+          {
+            "effect": "DealDamage",
+            "amount": 3,
+            "what": {
+              "select": "Target",
+              "players": "AnyPlayer",
+              "zones": ["Battlefield"],
+              "card_types_any": ["Creature", "Planeswalker", "Battle"]
+            }
+          }
+        ],
+        "text_box": "Heartflame Slash deals 3 damage to any target. (Then exile this card. You may cast the creature later from exile.)"
+      }
+    },
+    "text_box": "Instant and sorcery spells you control have lifelink."
+  },
+  {
     "key": "woe.hollow_scavenger",
     "scryfall_id": "0ad345b6-7077-4dd2-b515-c774a3185fe4",
     "name": "Hollow Scavenger",
@@ -992,6 +1031,50 @@
     "text_box": "During your turn, this creature has first strike."
   },
   {
+    "key": "woe.regal_bunnicorn",
+    "scryfall_id": "03c7d409-90e7-44d7-a8c6-4eda35fbcc83",
+    "name": "Regal Bunnicorn",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Rabbit", "Unicorn"],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "characteristic_defining": true,
+        "modifications": [
+          {
+            "SetBasePt": {
+              "power": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "none_of": [{"card_type": "Land"}]
+                  }
+                }
+              },
+              "toughness": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "none_of": [{"card_type": "Land"}]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Regal Bunnicorn's power and toughness are each equal to the number of nonland permanents you control."
+  },
+  {
     "key": "woe.restless_bivouac",
     "scryfall_id": "b85e0aed-bfb2-4aa8-a754-849c4d9a6a58",
     "name": "Restless Bivouac",
@@ -1316,6 +1399,67 @@
       }
     ],
     "text_box": "Destroy target nonland permanent. Its controller creates a 1/1 white Human creature token."
+  },
+  {
+    "key": "woe.tough_cookie",
+    "scryfall_id": "7aa37f85-5336-4372-97a2-9c8b00798c7a",
+    "name": "Tough Cookie",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Food", "Golem"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.food", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{2}{G}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "none_of": [{"card_type": "Creature"}],
+                "card_type": "Artifact"
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"AddTypes": ["Creature"]},
+                "duration": "EndOfTurn"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"SetBasePt": {"power": 4, "toughness": 4}},
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{2}",
+        "effects": [{"effect": "GainLife", "amount": 3}]
+      }
+    ],
+    "text_box": "When this creature enters, create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\n{2}{G}: Until end of turn, target noncreature artifact you control becomes a 4/4 artifact creature.\n{2}, {T}, Sacrifice this creature: You gain 3 life."
   },
   {
     "key": "woe.twining_twins",

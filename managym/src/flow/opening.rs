@@ -475,6 +475,7 @@ impl Game {
                     frequency: DelayedFrequency::Once,
                     expiry: DelayedExpiry::Never,
                     x: 0,
+                    source_transforms: None,
                 };
                 let revealed = opening.revealed.get_or_insert_with(Default::default);
                 revealed.push(object);

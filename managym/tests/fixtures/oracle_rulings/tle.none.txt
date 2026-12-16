@@ -31,3 +31,5 @@ tle.warship_scout
 tle.wolf_cove_villager
 tle.zhao_the_seething_flame
 tle.zukos_offense
+tle.fang_rokus_companion
+tle.founding_of_omashu

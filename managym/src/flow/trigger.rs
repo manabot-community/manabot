@@ -104,6 +104,11 @@ pub struct DelayedTrigger {
     /// (`Effect::CreateDelayedTrigger::x`); the fired ability's X.
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub x: i32,
+    /// The creating permanent's transform count when the delayed trigger was
+    /// created (CR 701.28f): "transform this" does nothing once it has turned
+    /// over since. `None` when the source was not a battlefield permanent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_transforms: Option<u32>,
 }
 
 /// A delayed trigger's instructions, fixed when it is created, with their

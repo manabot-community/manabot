@@ -520,6 +520,7 @@ impl Game {
         let knowledge = &self.state.players[owner.0].known_library;
         let viewer = PlayerId(1 - owner.0);
         if !knowledge.public.is_empty()
+            || knowledge.opponent.is_some()
             || self.shares_information(viewer, owner)
                 && (!knowledge.own.is_empty() || self.looks_at_library_top(owner))
         {
