@@ -5224,6 +5224,7 @@ struct DefinitionWire<'a> {
     cleave: Option<&'a PrintedCharacteristics>,
     #[serde(skip_serializing_if = "Option::is_none")]
     overload: Option<&'a PrintedCharacteristics>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     bestow: Option<&'a PrintedCharacteristics>,
     #[serde(skip_serializing_if = "Option::is_none")]
     split_left: Option<&'a PrintedCharacteristics>,

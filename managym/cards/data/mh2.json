@@ -195,7 +195,7 @@
   },
   {
     "key": "mh2.endurance",
-    "scryfall_id": "6b7d9545-04f5-49b9-91f6-158e95e22cb9",
+    "scryfall_id": "eb0e0404-4846-4891-acfa-bd0951ecf9c6",
     "name": "Endurance",
     "mana_cost": "{1}{G}{G}",
     "types": ["Creature"],
@@ -295,7 +295,7 @@
   },
   {
     "key": "mh2.grief",
-    "scryfall_id": "40d77804-b81f-4e89-8528-1f3970ef3cd6",
+    "scryfall_id": "e6befbc4-1320-4f26-bd9f-b1814fedda10",
     "name": "Grief",
     "mana_cost": "{2}{B}{B}",
     "types": ["Creature"],
@@ -836,7 +836,7 @@
   },
   {
     "key": "mh2.subtlety",
-    "scryfall_id": "faf08e64-8cc7-4ed5-a2da-1ec12285494e",
+    "scryfall_id": "701256d5-1389-48b7-9581-d6037209bd06",
     "name": "Subtlety",
     "mana_cost": "{2}{U}{U}",
     "types": ["Creature"],
