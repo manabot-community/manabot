@@ -7157,6 +7157,12 @@ fn offspring_ability_loss_entry_views_and_replay() {
             predicate::CardPredicate,
         },
     };
+    fn resolve_top(game: &mut Game, replay: &mut Game) {
+        for _ in 0..2 {
+            replay_choice(game, replay, pass_priority);
+        }
+    }
+
     #[derive(Clone, Copy, PartialEq)]
     enum Entry {
         Paid,
@@ -7231,24 +7237,17 @@ fn offspring_ability_loss_entry_views_and_replay() {
                     matches!(a, Action::PayCost { .. })
                 }
             });
-            for _ in 0..2 {
-                replay_choice(&mut game, &mut replay, pass_priority);
-            }
+            resolve_top(&mut game, &mut replay);
 
             let check = |game: &Game, stacked: bool, expected: &[(i32, bool)]| {
                 check_views(game, |input| {
-                    let hand = zone_definitions(input, ZoneType::Hand);
-                    if input.viewer == opponent
-                        && game
-                            .state
-                            .zones
-                            .zone_objects(ZoneType::Hand, opponent)
-                            .is_empty()
-                    {
-                        assert!(hand.is_empty());
-                    } else {
-                        assert_eq!(hand, [private[input.viewer.0]]);
-                    }
+                    let hand = game.state.zones.zone_objects(ZoneType::Hand, input.viewer);
+                    let expected_hand = (input.viewer == owner || !hand.is_empty())
+                        .then_some(private[input.viewer.0]);
+                    assert_eq!(
+                        zone_definitions(input, ZoneType::Hand),
+                        expected_hand.as_slice()
+                    );
                     let effects = input.nodes.iter().filter(|n| {
                         matches!(n.data, NodeData::Effect(_)) && n.definition == creature
                     });
@@ -7291,15 +7290,11 @@ fn offspring_ability_loss_entry_views_and_replay() {
                         matches!(a, Action::Decline { .. })
                     });
                 }
-                for _ in 0..2 {
-                    replay_choice(&mut game, &mut replay, pass_priority);
-                }
+                resolve_top(&mut game, &mut replay);
                 check(&game, true, &[(0, true)]);
             }
             if triggered {
-                for _ in 0..2 {
-                    replay_choice(&mut game, &mut replay, pass_priority);
-                }
+                resolve_top(&mut game, &mut replay);
                 check(&game, false, &[(0, case == Respond), (1, false)]);
             }
         }

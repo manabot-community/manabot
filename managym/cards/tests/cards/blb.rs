@@ -1356,7 +1356,7 @@ fn mockingbird_may_decline_to_copy() {
 /// CR 702.175a, 603.6b, 611.3c, 613.1f. The cost is paid on the spell,
 /// but only abilities the permanent has on entry can trigger.
 #[test]
-fn offspring_loses_abilities_on_entry_makes_no_token() {
+fn offspring_requires_payment_and_the_ability_on_entry() {
     use crate::support::{
         game::{creature_static, five_color_unfunded_setup, force_new_card_in_hand},
         inspect::{top_spell, visible_permanent},
@@ -1401,15 +1401,10 @@ fn offspring_loses_abilities_on_entry_makes_no_token() {
             cast_card(&mut s, card);
             let space = s.action_space();
             assert_eq!(space.player, Some(PlayerId(0)));
-            assert_eq!(space.actions.len(), 2);
-            assert!(space
-                .actions
-                .iter()
-                .any(|a| matches!(a, Action::PayCost { .. })));
-            assert!(space
-                .actions
-                .iter()
-                .any(|a| matches!(a, Action::Decline { .. })));
+            assert!(matches!(
+                space.actions.as_slice(),
+                [Action::PayCost { .. }, Action::Decline { .. }]
+            ));
             assert!(Observation::for_player(s.game(), PlayerId(1))
                 .action_space
                 .actions
@@ -1465,16 +1460,12 @@ fn offspring_loses_abilities_on_entry_makes_no_token() {
                     assert_eq!(s.game().state.stack_objects.len(), 2);
                 }
                 settle(s);
-                s.assert_life(
-                    1,
-                    if case == Suppressed {
-                        20
-                    } else if triggered {
-                        18
-                    } else {
-                        19
-                    },
-                );
+                let damage = match case {
+                    Suppressed => 0,
+                    Declined | Lost => 1,
+                    Paid | Respond => 2,
+                };
+                s.assert_life(1, 20 - damage);
                 let bodies = s.battlefield_permanents_named(0, name);
                 assert_eq!(bodies.len(), 1 + usize::from(triggered));
                 assert!(bodies.contains(&original));

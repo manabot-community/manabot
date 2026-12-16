@@ -2684,7 +2684,7 @@ fn cost_seen(cost: &AdditionalCost) -> Witnessed {
             Seen::Actions("the cast offers the offspring cost as a yes-or-no choice that never marks the spell kicked"),
             "Darkstar Augur",
             "blb",
-            "offspring_loses_abilities_on_entry_makes_no_token",
+            "offspring_requires_payment_and_the_ability_on_entry",
         ),
     }
 }
