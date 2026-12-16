@@ -434,6 +434,66 @@ mod gut_true_soul_zealot {
         assert_eq!(s.battlefield_permanents_named(0, "Skeleton Token").len(), 1);
     }
 
+    /// Rulings 8e5f096ca141 and 96f3c35b3a58: an attack tax (Dáin) only
+    /// applies when attackers are declared, so the Skeleton enters attacking
+    /// for free, and Gut's controller chooses the player or planeswalker it
+    /// attacks (CR 508.4).
+    #[test]
+    fn the_skeleton_skips_the_attack_tax_and_chooses_its_defender() {
+        use crate::support::{game::set_counters, inspect::offered_targets};
+        use managym::{
+            flow::{combat::AttackTarget, turn::StepKind},
+            state::{
+                game_object::{PlayerId, Target},
+                permanent::CounterKind,
+            },
+        };
+
+        let mut s = five_color_setup(&[
+            "Gut, True Soul Zealot",
+            "Gray Ogre",
+            "Dáin, Lord of the Iron Hills",
+            "Ajani Resolute",
+            "Plains",
+        ]);
+        let gut = s.force_permanent_on_battlefield(0, "Gut, True Soul Zealot");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, gut);
+        s.force_permanent_on_battlefield(1, "Dáin, Lord of the Iron Hills");
+        s.game_mut().state.players[1].enduring_story = true;
+        let lands = [
+            s.force_permanent_on_battlefield(0, "Plains"),
+            s.force_permanent_on_battlefield(0, "Plains"),
+        ];
+        let walker = s.force_permanent_on_battlefield(1, "Ajani Resolute");
+        set_counters(&mut s, walker, CounterKind::Loyalty, 4);
+        let walker_object = s.game().permanent_object(walker).unwrap();
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, gut);
+        if s.action_space().kind == ActionSpaceKind::PayOrNot {
+            s.step_action(0);
+        }
+        for _ in 0..6 {
+            if s.action_space().kind != ActionSpaceKind::Priority {
+                break;
+            }
+            s.pass_priority();
+        }
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        let offered = offered_targets(&s);
+        assert!(offered.contains(&Target::Player(PlayerId(1))));
+        assert!(offered.contains(&Target::Permanent(walker)));
+        assert!(s.choose_target(Target::Permanent(walker)));
+        let skeleton = s.battlefield_permanents_named(0, "Skeleton Token")[0];
+        assert_eq!(
+            s.game().state.combat.as_ref().unwrap().defender(skeleton),
+            Some(AttackTarget::Permanent(walker_object))
+        );
+        let tapped_lands = lands.iter().filter(|&&l| tapped(&s, l)).count();
+        assert_eq!(tapped_lands, 1, "only Gut's declaration paid the tax");
+    }
+
     /// Gut need not attack, and a Skeleton put onto the battlefield attacking
     /// was never declared, so "whenever you attack" does not trigger again.
     #[test]
