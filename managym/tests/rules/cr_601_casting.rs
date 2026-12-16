@@ -553,7 +553,7 @@ fn cr_601_2f_recorded_spell_costs_use_their_controller_condition_and_cast_origin
                         CastOrigin::Any => true,
                         CastOrigin::OutsideHand => zone != ZoneType::Hand,
                         CastOrigin::Graveyard => zone == ZoneType::Graveyard,
-                        CastOrigin::GraveyardOrExile => {
+                        CastOrigin::GraveyardOrExile | CastOrigin::YourGraveyardOrExile => {
                             matches!(zone, ZoneType::Graveyard | ZoneType::Exile)
                         }
                     };
