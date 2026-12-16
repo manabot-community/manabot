@@ -2643,3 +2643,26 @@ fn lovestruck_beast_attacks_only_while_a_one_one_creature_is_controlled() {
         assert_eq!(offers_attack(&s, beast), expect, "{partner:?}");
     }
 }
+
+/// Ruling: once Lovestruck Beast is attacking it stays attacking even if the
+/// controller no longer controls a 1/1 creature (CR 506.4a).
+#[test]
+fn lovestruck_beast_stays_attacking_after_the_one_one_leaves() {
+    use crate::support::{
+        game::{clear_summoning_sickness, move_card},
+        inspect::card_of,
+        play::{attack_with, settle},
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+    let mut s = five_color_setup(&["Lovestruck Beast", "Llanowar Elves"]);
+    let beast = s.force_permanent_on_battlefield(0, "Lovestruck Beast");
+    clear_summoning_sickness(&mut s, beast);
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, beast);
+    let object = card_of(&s, elves);
+    move_card(&mut s, object, ZoneType::Graveyard);
+    settle(&mut s);
+    let combat = s.game().state.combat.as_ref().unwrap();
+    assert!(combat.attackers().any(|id| id == beast));
+}
