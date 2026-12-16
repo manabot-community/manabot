@@ -136,6 +136,7 @@ input_words!(TextTerm {
     CountersOnDecline => field("counters_on_decline"),
     CounterPutThisTurn => field("counter_put_this_turn"),
     DealtCombatDamage => field("dealt_combat_damage"),
+    DamageDealtThisTurn => field("damage_dealt_this_turn"),
     DealtDamageThisTurn => field("dealt_damage_this_turn"),
     HasDealtDamage => field("has_dealt_damage"),
     DiscardedThisTurn => field("discarded_this_turn"),

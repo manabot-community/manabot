@@ -14,6 +14,7 @@ use crate::{
     },
     state::{
         ability::{
+            DamageKind,
             AbilitySet, AbilitySlot, Aggregate, EffectValue, HistoryTurn, ObjectProperty,
             ObjectSelector, TurnCount,
         },
@@ -164,6 +165,31 @@ pub(super) fn player_programs(
             hits.insert(text);
         }
         programs.extend(hits);
+    }
+    if reads.reads(HistoryReads::DAMAGE_DEALT_LOG) {
+        let mut dealt = std::collections::BTreeMap::new();
+        for damage in turn
+            .damage_dealt_this_turn
+            .iter()
+            .filter(|damage| damage.controller == seat)
+        {
+            *dealt.entry((damage.combat, damage.colors)).or_insert(0i32) += damage.amount as i32;
+        }
+        for ((combat, colors), amount) in dealt {
+            let colors: crate::state::mana::Colors = crate::state::mana::Color::COLORS
+                .iter()
+                .copied()
+                .filter(|color| colors & color.bit() != 0)
+                .collect();
+            let kind = if combat {
+                DamageKind::Combat
+            } else {
+                DamageKind::Noncombat
+            };
+            let mut text = fact(TextTerm::DamageDealtThisTurn, number(amount));
+            text.extend(program(&(kind, &colors))?);
+            programs.push(text);
+        }
     }
     if turn.extra_turns_begun[seat.0] > 0 {
         programs.push(fact(

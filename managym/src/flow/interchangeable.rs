@@ -541,6 +541,7 @@ impl<'a> ReferenceCensus<'a> {
             entered_this_turn: _, // gated in `same_permanent_state_cheap`
             damage_pairs,
             combat_hit_sources,
+            damage_dealt_this_turn: _, // seats and colors only, no object identities
             attacks_this_turn: _, // per-object count compared in `same_permanent_state_cheap`
             crewed_this_turn,
             counters_put_this_turn: _, // per-object entries compared in `post_census_permanents_equivalent` for readers

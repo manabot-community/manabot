@@ -15,6 +15,7 @@ use crate::{
         card::{Keyword, Keywords, StaticAbility},
         effect::{Affected, Modification},
         game_object::{AbilitySource, ObjectId, PermanentId, PlayerId},
+        mana::Color,
         permanent::CounterKind,
         predicate::CardPredicate,
         stack_object::StackObject,
@@ -332,6 +333,12 @@ impl Game {
             }
         }
 
+        if let Some(source) = source.filter(|_| {
+            self.pool_history_reads
+                .reads(HistoryReads::DAMAGE_DEALT_LOG)
+        }) {
+            self.record_damage_dealt_by(source, combat, amount as u32);
+        }
         if let Some(source) = source {
             if let Ok(permanent) = self.lookup_current_permanent(source) {
                 self.state.record_damage_dealt(permanent);
@@ -348,6 +355,30 @@ impl Game {
         }
         result.committed = true;
         result
+    }
+
+    /// Log one damage event with its source's controller and colors as dealt.
+    fn record_damage_dealt_by(&mut self, source: ObjectId, combat: bool, amount: u32) {
+        let Some(controller) = self.source_controller(source) else {
+            return;
+        };
+        let colors = Color::COLORS
+            .iter()
+            .filter(|&&color| {
+                let predicate = CardPredicate {
+                    colors_any: vec![color],
+                    ..CardPredicate::default()
+                };
+                self.spell_matches_predicate(source, &predicate, Asker::Source(source))
+            })
+            .fold(0u8, |mask, color| mask | color.bit());
+        self.state
+            .record_damage_dealt_log(super::turn::RecordedDamageDealt {
+                controller,
+                combat,
+                amount,
+                colors,
+            });
     }
 
     pub(crate) fn change_life(&mut self, player: PlayerId, delta: i32) -> bool {

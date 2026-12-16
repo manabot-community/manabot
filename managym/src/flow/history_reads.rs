@@ -245,6 +245,7 @@ object_history_bits! {
     SOURCE_DAMAGE = 15,
     DRAWN = 16,
     MANA_SOURCES = 17,
+    DAMAGE_DEALT_LOG = 18,
 }
 
 impl HistoryReads {
@@ -515,6 +516,7 @@ impl<F: FnMut(&str, &str)> Visitor for Reader<F> {
                 EffectValue::PermanentsEnteredThisTurn { .. } => HistoryReads::ENTERED_PERMANENTS,
                 EffectValue::TurnHistory { count, turn, .. } => Player::count_reads(*count, *turn),
                 EffectValue::AttackedThisTurn(_) => HistoryReads::ATTACKS,
+                EffectValue::DamageDealtThisTurn { .. } => HistoryReads::DAMAGE_DEALT_LOG,
                 _ => return,
             }
         } else if let Some(condition) = node.downcast_ref::<Condition>() {

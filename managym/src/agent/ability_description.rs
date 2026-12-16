@@ -3217,6 +3217,18 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             turn,
             aggregate,
         } => turn_history_description(triggering, who, *count, *turn, *aggregate),
+        EffectValue::DamageDealtThisTurn { who, kind, color } => {
+            let kind = match kind {
+                DamageKind::Any => "",
+                DamageKind::Combat => "combat ",
+                DamageKind::Noncombat => "noncombat ",
+            };
+            format!(
+                "the {kind}damage dealt this turn by {} sources controlled by {}",
+                color_word(*color),
+                player_description(triggering, who)
+            )
+        }
         EffectValue::TargetDivision => "the divided amount".into(),
     }
 }

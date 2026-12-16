@@ -158,6 +158,23 @@ fn read_bound_value(env: &impl ValueEnv, value: &EffectValue) -> Option<i32> {
                 ),
             )
         }
+        EffectValue::DamageDealtThisTurn { who, kind, color } => {
+            let players: Vec<_> = env.players(who)?.collect();
+            Some(
+                env.game()
+                    .state
+                    .turn
+                    .damage_dealt_this_turn
+                    .iter()
+                    .filter(|dealt| {
+                        players.contains(&dealt.controller)
+                            && kind.includes(dealt.combat)
+                            && dealt.colors & color.bit() != 0
+                    })
+                    .map(|dealt| dealt.amount as i32)
+                    .sum(),
+            )
+        }
         EffectValue::MostPermanentsSharingName(predicate) => {
             Some(env.most_permanents_sharing_name(predicate) as i32)
         }

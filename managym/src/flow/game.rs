@@ -2200,6 +2200,12 @@ impl TrackedState {
         }
     }
 
+    pub(crate) fn record_damage_dealt_log(&mut self, damage: super::turn::RecordedDamageDealt) {
+        self.note_turn_or_stack_write();
+        self.log_history(HistoryWrite::object(HistoryReads::DAMAGE_DEALT_LOG));
+        self.state.turn.damage_dealt_this_turn.push(damage);
+    }
+
     pub(crate) fn mark_damage(&mut self, permanent_id: PermanentId, amount: i32, deathtouch: bool) {
         self.note_sba_write(|_| false);
         if let Some(permanent) = self.permanent_untracked(permanent_id) {

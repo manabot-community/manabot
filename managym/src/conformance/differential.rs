@@ -60,6 +60,9 @@ struct HistoryFold {
     previous: Option<(PlayerId, TurnHistory)>,
     damage_pairs: DamageHistory,
     combat_hits: Vec<(PlayerId, ObjectId)>,
+    /// `(combat, amount)` of every sourced damage event; the engine's
+    /// colored log is a subsequence (written only when a card reads it).
+    sourced_damage: Vec<(bool, u32)>,
     dealt_combat: HashSet<ObjectId>,
     took_damage: HashSet<PermanentId>,
     attacks: BTreeMap<ObjectId, u32>,
@@ -100,6 +103,7 @@ impl HistoryFold {
                     self.previous = Some((ended, std::mem::take(&mut self.turn)));
                     self.damage_pairs = DamageHistory::default();
                     self.combat_hits.clear();
+                    self.sourced_damage.clear();
                     self.took_damage.clear();
                     self.attacks.clear();
                     self.counters_put.clear();
@@ -278,6 +282,9 @@ impl HistoryFold {
                 if let Some(source) = source.filter(|_| combat) {
                     self.dealt_combat.insert(source);
                 }
+                if source.is_some() {
+                    self.sourced_damage.push((combat, amount));
+                }
                 match *target {
                     DamageTarget::Player(player) if combat => {
                         history[player.0].combat_damage_taken += amount;
@@ -402,6 +409,14 @@ impl HistoryFold {
             turn.counters_put_this_turn.as_slice(),
         )?;
         self.compare_combat_hits(game, &turn.combat_hit_sources)?;
+        let mut events = self.sourced_damage.iter();
+        for dealt in &turn.damage_dealt_this_turn {
+            if !events.any(|&event| event == (dealt.combat, dealt.amount)) {
+                return Err(format!(
+                    "turn.damage_dealt_this_turn: unmatched damage {dealt:?}"
+                ));
+            }
+        }
         self.compare_graveyard(&turn.graveyard_arrivals)?;
         equal(
             "turn.entered_this_turn",
@@ -689,6 +704,49 @@ mod tests {
     }
 
     #[test]
+    fn damage_dealt_log_keeps_controller_colors_and_kind_as_dealt() {
+        use crate::flow::{history_reads::HistoryReads, turn::RecordedDamageDealt};
+        use crate::state::mana::Color;
+        let (mut game, baseline) = board();
+        let knight = game.state.permanents[PermanentId(0)].as_ref().unwrap().object;
+        let elves = game.state.permanents[PermanentId(1)].as_ref().unwrap().object;
+        let deal = |game: &mut Game, source, player, combat| {
+            assert!(game.apply_immediate_event(ProposedEvent::Damage {
+                source: Some(source),
+                target: ProposedDamageTarget::Player(PlayerId(player)),
+                amount: 2,
+                combat,
+                cant_be_prevented: false,
+            }));
+        };
+        deal(&mut game, knight, 1, false);
+        assert!(game.state.turn.damage_dealt_this_turn.is_empty(), "unread log stays empty");
+
+        game.pool_history_reads = HistoryReads::DAMAGE_DEALT_LOG;
+        deal(&mut game, knight, 1, false);
+        deal(&mut game, elves, 0, true);
+        let log: Vec<_> = game.state.turn.damage_dealt_this_turn.iter().copied().collect();
+        assert_eq!(
+            log,
+            [
+                RecordedDamageDealt {
+                    controller: PlayerId(0),
+                    combat: false,
+                    amount: 2,
+                    colors: Color::White.bit(),
+                },
+                RecordedDamageDealt {
+                    controller: PlayerId(1),
+                    combat: true,
+                    amount: 2,
+                    colors: Color::Green.bit(),
+                },
+            ]
+        );
+        check_history_views(&game, &baseline).unwrap();
+    }
+
+    #[test]
     fn rejects_history_and_materialized_view_drift() {
         let (mut game, baseline) = board();
         let source = game.state.permanents[PermanentId(0)]
@@ -755,6 +813,17 @@ mod tests {
             }),
             ("turn.damage_pairs", |g| {
                 g.state.turn.damage_pairs = DamageHistory::default()
+            }),
+            ("turn.damage_dealt_this_turn", |g| {
+                g.state
+                    .turn
+                    .damage_dealt_this_turn
+                    .push(crate::flow::turn::RecordedDamageDealt {
+                        controller: PlayerId(0),
+                        combat: false,
+                        amount: 99,
+                        colors: 0,
+                    })
             }),
             ("turn.combat_hit_sources", |g| {
                 g.state.turn.combat_hit_sources.clear()
