@@ -333,6 +333,7 @@ _TYPE_FLAGS = (
     "is_artifact",
     "is_kindred",
     "is_battle",
+    "is_conspiracy",
 )
 
 
@@ -667,6 +668,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "SearchedCardsExiled": "exiles each card they find while searching their library",
         "PayLifeForMana": f"may pay 2 life for each {(effect.color or '').lower()} mana",
         "SpendAnyManaToCast": "may spend mana as though it were any type to cast certain spells",
+        "SpendAnyColorToCast": "may spend mana as though it were any color to cast certain spells",
         "CastOnlyFromHand": "can cast spells only from their hand",
         "CastOnlyAsSorcery": "can cast spells only any time they could cast a sorcery",
         "CantCastOrActivateNonmana": "can't cast spells or activate nonmana abilities",
@@ -1361,17 +1363,14 @@ class _Renderer:
         lines: list[str] = []
         for card in state.agent_cards + state.opponent_cards:
             characteristics = card.characteristics
-            if card.zone == ZoneEnum.COMMAND:
-                lines.append(
-                    f"{self.name(card.id)} [command zone], controlled by {self.name(card.owner_id)}. {characteristics.text_box}"
-                )
-                continue
             optional = _type_flags(characteristics.card_types)
             if keywords := _keywords(characteristics.keywords):
                 optional += f"; keywords {keywords}"
             if characteristics.printed_loyalty is not None:
                 optional += f"; printed loyalty {characteristics.printed_loyalty}"
-            if card.face_down:
+            if card.face_down and card.zone == ZoneEnum.COMMAND:
+                optional += "; face down"
+            elif card.face_down:
                 optional += (
                     "; foretold, face down (hidden from other players)"
                     if any(permission.foretold for permission in card.cast_permissions)
@@ -1393,10 +1392,15 @@ class _Renderer:
                 optional += f"; {kind.replace('_', ' ')} counters {count}"
             for permission in card.cast_permissions:
                 optional += "; " + self._cast_permission(permission, int(card.zone))
-            if card.chosen_creature_type:
-                optional += f"; chosen {card.chosen_creature_type}"
+            if choice := card.chosen or card.chosen_creature_type:
+                optional += f"; chosen {choice}"
             if card.colors:
                 optional += "; " + _colors(card.colors, card.color_sources)
+            if card.zone == ZoneEnum.COMMAND:
+                lines.append(
+                    f"{self.name(card.id)} [command zone], controlled by {self.name(card.owner_id)}{optional}. {characteristics.text_box}"
+                )
+                continue
             mana_cost = characteristics.mana_cost
             cost = self._occurrence_cost(mana_cost, card.registry_key)
             lines.append(

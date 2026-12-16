@@ -7148,6 +7148,160 @@ fn zone_definitions(input: &PolicyInput, zone: ZoneType) -> Vec<u32> {
 }
 
 #[test]
+fn offspring_ability_loss_entry_views_and_replay() {
+    use crate::{
+        agent::action::ActionSpaceKind,
+        state::{
+            card::{StaticAbility, StaticScope},
+            effect::Modification,
+            predicate::CardPredicate,
+        },
+    };
+    fn resolve_top(game: &mut Game, replay: &mut Game) {
+        for _ in 0..2 {
+            replay_choice(game, replay, pass_priority);
+        }
+    }
+
+    #[derive(Clone, Copy, PartialEq)]
+    enum Entry {
+        Paid,
+        Declined,
+        Lost,
+        Respond,
+        Suppressed,
+    }
+    use Entry::*;
+
+    let (owner, opponent) = (PlayerId(0), PlayerId(1));
+    for (name, mana, prices) in [
+        ("Darkstar Augur", "2BB", [4, 3]),
+        ("Pawpatch Recruit", "2G", [3, 1]),
+    ] {
+        let mut root = response_fixture(&[
+            "Mountain",
+            name,
+            "Forest",
+            "Doorkeeper Thrull",
+            "Final Showdown",
+            "Hill Giant",
+        ]);
+        let card = hand_card(&mut root, owner, name);
+        let showdown = hand_card(&mut root, opponent, "Final Showdown");
+        let giant = hand_card(&mut root, owner, "Hill Giant");
+        let definition = |id: ObjectId| root.state[id].definition_id.catalog_id().unwrap().0;
+        let private = [definition(giant), definition(showdown)];
+        let creature = Some(definition(card));
+        *root.state.mana_pool_mut(owner) = Mana::parse(mana).into();
+        *root.state.mana_pool_mut(opponent) = Mana::parse("1W").into();
+        for case in [Paid, Declined, Lost, Respond, Suppressed] {
+            let mut game = root.clone();
+            if case == Lost {
+                let forest = game
+                    .scenario_force_battlefield(opponent, "Forest", true)
+                    .unwrap();
+                let host = game.state.permanents[forest].as_ref().unwrap().object;
+                game.state[host].statics.push(StaticAbility::continuous(
+                    StaticScope::all(CardPredicate::creature()),
+                    None,
+                    vec![Modification::LoseAllAbilities],
+                ));
+            }
+            if case == Suppressed {
+                game.scenario_force_battlefield(opponent, "Doorkeeper Thrull", true)
+                    .unwrap();
+            }
+            game.scenario_refresh_priority().unwrap();
+            let mut replay = game.clone();
+            replay_choice(
+                &mut game,
+                &mut replay,
+                |a| matches!(a, Action::CastSpell {object, ..} if *object == card),
+            );
+            let space = game.action_space().unwrap();
+            assert_eq!(space.player, Some(owner));
+            assert_eq!(space.kind, ActionSpaceKind::PayOrNot);
+            check_views(&game, |input| {
+                if input.viewer == owner {
+                    assert!(offers(input).map(offer_mana_value).eq(prices.map(Some)));
+                }
+                assert_eq!(
+                    zone_definitions(input, ZoneType::Hand),
+                    [private[input.viewer.0]]
+                );
+            });
+            replay_choice(&mut game, &mut replay, |a| {
+                if case == Declined {
+                    matches!(a, Action::Decline { .. })
+                } else {
+                    matches!(a, Action::PayCost { .. })
+                }
+            });
+            resolve_top(&mut game, &mut replay);
+
+            let check = |game: &Game, stacked: bool, expected: &[(i32, bool)]| {
+                check_views(game, |input| {
+                    let hand = game.state.zones.zone_objects(ZoneType::Hand, input.viewer);
+                    let expected_hand = (input.viewer == owner || !hand.is_empty())
+                        .then_some(private[input.viewer.0]);
+                    assert_eq!(
+                        zone_definitions(input, ZoneType::Hand),
+                        expected_hand.as_slice()
+                    );
+                    let effects = input.nodes.iter().filter(|n| {
+                        matches!(n.data, NodeData::Effect(_)) && n.definition == creature
+                    });
+                    assert_eq!(effects.count(), usize::from(stacked));
+                    let mut bodies = input
+                        .nodes
+                        .iter()
+                        .filter_map(|node| match &node.data {
+                            NodeData::Object(row)
+                                if row.zone == ZoneType::Battlefield as i32 + 1
+                                    && (node.definition == creature || row.is_token == 1) =>
+                            {
+                                Some((
+                                    row.is_token,
+                                    node.programs
+                                        .contains(&vec![TextTerm::AbilitiesLost.word()]),
+                                ))
+                            }
+                            _ => None,
+                        })
+                        .collect::<Vec<_>>();
+                    bodies.sort();
+                    assert_eq!(bodies, expected);
+                });
+            };
+            let triggered = matches!(case, Paid | Respond);
+            check(&game, triggered, &[(0, case == Lost)]);
+            if case == Respond {
+                replay_choice(&mut game, &mut replay, pass_priority);
+                replay_choice(
+                    &mut game,
+                    &mut replay,
+                    |a| matches!(a, Action::CastSpell {object, ..} if *object == showdown),
+                );
+                replay_choice(&mut game, &mut replay, |a| {
+                    matches!(a, Action::ChooseMode { mode: 0, .. })
+                });
+                if game.action_space().unwrap().kind == ActionSpaceKind::Modal {
+                    replay_choice(&mut game, &mut replay, |a| {
+                        matches!(a, Action::Decline { .. })
+                    });
+                }
+                resolve_top(&mut game, &mut replay);
+                check(&game, true, &[(0, true)]);
+            }
+            if triggered {
+                resolve_top(&mut game, &mut replay);
+                check(&game, false, &[(0, case == Respond), (1, false)]);
+            }
+        }
+    }
+}
+
+#[test]
 fn crucible_eternal_witness_entry_targeting_suppression_and_policy_input() {
     use crate::agent::action::ActionSpaceKind;
     let (owner, opponent) = (PlayerId(0), PlayerId(1));
@@ -7579,5 +7733,91 @@ fn glimpse_of_nature_keeps_its_source_through_ordering_and_stacking() {
             &[(0, draw), (1, pending[1 - first]), (2, pending[first])],
             &[],
         );
+    }
+}
+
+#[test]
+fn open_decklists_keep_hidden_agendas_private_until_reveal() {
+    use crate::{state::player::StartingCommandCard, Env};
+
+    let start = |name: &str, chosen: &str| {
+        let seat = |name| PlayerConfig::new(name, [("Plains".into(), 12)].into());
+        let mut env = Env::new(7, true, false);
+        env.reset(vec![
+            seat("owner").with_command(vec![StartingCommandCard {
+                name: name.into(),
+                chosen_name: Some(chosen.into()),
+                face_down: true,
+            }]),
+            seat("opponent"),
+        ])
+        .unwrap();
+        env.step(0).unwrap();
+        env.step(0).unwrap();
+        env
+    };
+    let mut first = start("Immediate Action", "Stomp");
+    let graph = |env: &Env, seat, frames| {
+        project_for_player(env.game.as_ref().unwrap(), PlayerId(seat), 64, frames)
+            .unwrap()
+            .admit()
+            .unwrap()
+    };
+    for other in [
+        start("Brago's Favor", "Stomp"),
+        start("Immediate Action", "Oblivion"),
+    ] {
+        assert_ne!(first.state_digest().unwrap(), other.state_digest().unwrap());
+        let json = |env: &Env| {
+            env.observation_for_player(1)
+                .unwrap()
+                .to_json_with_history()
+        };
+        assert_eq!(json(&first), json(&other));
+        let view = |env: &Env| format!("{:?}", env.decision_view(1).unwrap());
+        assert_eq!(view(&first), view(&other));
+        for frames in [false, true] {
+            assert!(graph(&first, 1, frames) == graph(&other, 1, frames));
+            assert!(graph(&first, 0, frames) != graph(&other, 0, frames));
+        }
+    }
+
+    let pack = default_content_pack();
+    let definition = pack.definition_id("Immediate Action").unwrap().0;
+    let chosen = replacements::name_word("Stomp", &pack.name_candidates());
+    for revealed in [false, true] {
+        if revealed {
+            let game = first.game.as_ref().unwrap();
+            let index = game
+                .action_space()
+                .unwrap()
+                .actions
+                .iter()
+                .position(|a| matches!(a, Action::TurnFaceUp { .. }))
+                .unwrap();
+            first.step(index as i64).unwrap();
+        }
+        for seat in 0..2 {
+            for frames in [false, true] {
+                let input = graph(&first, seat, frames);
+                let card = input
+                    .nodes
+                    .iter()
+                    .find(|node| node.definition == Some(definition));
+                assert_eq!(card.is_some(), seat == 0 || revealed);
+                if let Some(card) = card {
+                    let NodeData::Object(row) = &card.data else {
+                        panic!("expected a card")
+                    };
+                    assert_eq!(row.zone, ZoneType::Command as i32 + 1);
+                    assert_eq!(row.face_down, i32::from(!revealed));
+                    assert_eq!(row.is_token, 0);
+                    assert!(card
+                        .programs
+                        .iter()
+                        .any(|program| program.contains(&chosen)));
+                }
+            }
+        }
     }
 }

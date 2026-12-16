@@ -219,6 +219,9 @@ impl Serialize for CardJson<'_> {
         if !value.counters.is_empty() {
             map.serialize_entry("counters", &value.counters)?;
         }
+        if let Some(chosen) = &value.chosen {
+            map.serialize_entry("chosen", chosen)?;
+        }
         if let Some(chosen) = &value.chosen_creature_type {
             map.serialize_entry("chosen_creature_type", chosen)?;
         }
@@ -1055,6 +1058,8 @@ pub(super) struct WireCardData {
     #[serde(default)]
     pub chosen_creature_type: Option<String>,
     #[serde(default)]
+    pub chosen: Option<crate::state::permanent::ValueChoice>,
+    #[serde(default)]
     pub colors: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub color_sources: Vec<String>,
@@ -1338,6 +1343,7 @@ impl From<WireCardData> for CardData {
             drawn_this_turn: w.drawn_this_turn,
             counters: w.counters,
             chosen_creature_type: w.chosen_creature_type,
+            chosen: w.chosen,
             colors: w.colors,
             color_sources: w.color_sources,
             characteristics: CharacteristicsData {
@@ -1470,6 +1476,7 @@ impl PermanentData {
             drawn_this_turn: false,
             counters: BTreeMap::new(),
             chosen_creature_type: None,
+            chosen: None,
             colors: None,
             color_sources: Vec::new(),
             characteristics: self.characteristics.clone(),
@@ -1638,6 +1645,7 @@ impl SpellData {
             drawn_this_turn: false,
             counters: BTreeMap::new(),
             chosen_creature_type: None,
+            chosen: None,
             colors: None,
             color_sources: Vec::new(),
             characteristics: self.characteristics.clone(),

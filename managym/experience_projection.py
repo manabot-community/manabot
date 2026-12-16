@@ -115,7 +115,7 @@ def _serialize_cast_permission(permission: managym.CastPermission) -> dict[str, 
 
 def _serialize_types(types: managym.CardTypes) -> dict[str, bool]:
     """The effective type flags shared by card, permanent and spell frames."""
-    return {
+    flags = {
         name: bool(getattr(types, name))
         for name in (
             "is_creature",
@@ -127,6 +127,9 @@ def _serialize_types(types: managym.CardTypes) -> dict[str, bool]:
             "is_battle",
         )
     }
+    if types.is_conspiracy:
+        flags["is_conspiracy"] = True
+    return flags
 
 
 def _effective_colors(
@@ -179,6 +182,8 @@ def _serialize_object(card: managym.Card | managym.StackObject) -> dict[str, Any
             details["counters"] = {kind: int(n) for kind, n in card.counters.items()}
         if card.chosen_creature_type:
             details["chosen_creature_type"] = card.chosen_creature_type
+        if choice := card.chosen:
+            details["chosen"] = choice
     if characteristics.printed_loyalty is not None:
         details["printed_loyalty"] = characteristics.printed_loyalty
     if announced_x is not None:

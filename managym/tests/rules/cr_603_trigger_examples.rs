@@ -1,7 +1,7 @@
 use crate::support::{
     game::{
-        clear_summoning_sickness, five_color_setup, inject_ability, move_to_hand, protection,
-        response_priority_setup, until_end_of_turn, Scenario,
+        clear_summoning_sickness, creature_static, five_color_setup, inject_ability, move_to_hand,
+        protection, response_priority_setup, until_end_of_turn, Scenario,
     },
     inspect::{card_of, permanent_of, tapped, zone_of},
     play::{
@@ -269,17 +269,9 @@ fn cr_603_6b_entry_uses_continuous_types_and_abilities() {
     animate.assert_life(0, 21);
 
     for suppress in [false, true] {
-        let mut s = five_color_setup(&["Sol Ring", "Helpful Hunter"]);
+        let mut s = five_color_setup(&["Helpful Hunter"]);
         if suppress {
-            let artifact = s.force_permanent_on_battlefield(0, "Sol Ring");
-            let source = card_of(&s, artifact);
-            s.game_mut().state[source]
-                .statics
-                .push(StaticAbility::continuous(
-                    StaticScope::all(CardPredicate::creature()),
-                    None,
-                    vec![Modification::LoseAllAbilities],
-                ));
+            creature_static(&mut s, Modification::LoseAllAbilities);
         }
         let hunter = cast(&mut s, "Helpful Hunter");
         settle(&mut s);

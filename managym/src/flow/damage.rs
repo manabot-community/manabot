@@ -459,7 +459,9 @@ impl Game {
                     ability.source_identity.map(AbilitySource::object)
                 }
             });
-        let emblems = self.emblems().map(|(_, object)| object);
+        let command = self
+            .functioning_command_objects(None)
+            .map(|(_, object)| object);
         let waiting = self
             .state
             .pending_triggers
@@ -480,7 +482,7 @@ impl Game {
                     .filter_map(|record| record.source_object),
             );
         let mut choices: Vec<(ObjectId, ObjectId)> = Vec::new();
-        for source in permanents.chain(stacked).chain(emblems).chain(waiting) {
+        for source in permanents.chain(stacked).chain(command).chain(waiting) {
             let offered = match self.state.live(source) {
                 Some(live) => live,
                 None => {

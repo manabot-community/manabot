@@ -1201,6 +1201,9 @@
           "characteristics": {
             "kind": "attribute"
           },
+          "chosen": {
+            "kind": "property"
+          },
           "chosen_creature_type": {
             "kind": "attribute"
           },
@@ -1277,6 +1280,9 @@
             "kind": "attribute"
           },
           "is_castable": {
+            "kind": "attribute"
+          },
+          "is_conspiracy": {
             "kind": "attribute"
           },
           "is_creature": {

@@ -612,6 +612,9 @@ impl Game {
     pub(crate) fn command_visible(&self, object: ObjectId, viewer: PlayerId) -> bool {
         let record = &self.state[object];
         !record.is_face_down() || record.owner == viewer
+            // CR 702.106e reveals the choice without turning the card face up.
+            || (self.is_game_over() && self.state.format.as_ref().is_none_or(|rules| rules.reveal_command_at_end)
+                && record.is_conspiracy_card())
     }
 
     pub(crate) fn visible_reference(&self, object: ObjectId, viewer: PlayerId) -> VisibleReference {

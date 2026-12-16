@@ -1104,8 +1104,9 @@ ragnarok["kind"], ragnarok["fixture"], ragnarok["eligibility"]
 ```
 
 The five kinds are `"card"`, `"back_face"`, `"meld_result"`, `"token"` and
-`"emblem"`. Only non-fixture `"card"` rows are `"eligible"` for deck entry.
-Every `"unsupported"` row gives a `reason`.
+`"emblem"`. Non-fixture `"card"` rows are `"eligible"` for deck entry, except
+`Conspiracy` cards (CR 315.1, 315.3), which start in the command zone and report
+`"unsupported"`. Every `"unsupported"` row gives a `reason`.
 
 Each row maps `card_def_id` to its `registry_name`, definition `key` and
 `scryfall_id`. Join on `key` when assigned. Tokens can share a printed name
@@ -2906,6 +2907,72 @@ companion into their hand (CR 116.2g). The action uses the mana spender and
 leaves priority with that player. Its cost is separate from any subsequent
 cast of the card.
 
+### Conspiracies and Hidden Agenda
+
+Use the printed card name for both deck and command-zone setup.
+Here Alice starts with Immediate Action naming Gray Ogre (CR 315.2, 702.106a).
+
+```rust
+use std::collections::BTreeMap;
+use managym::{
+    state::{permanent::ValueChoice, player::StartingCommandCard, zone::ZoneType},
+    Env, PlayerConfig,
+};
+
+let deck: BTreeMap<String, usize> =
+    [("Mountain".into(), 10), ("Gray Ogre".into(), 10)].into();
+let seat0 = PlayerConfig::new("Alice", deck.clone()).with_command(vec![
+    StartingCommandCard {
+        name: "Immediate Action".into(),
+        chosen_name: Some("Gray Ogre".into()),
+        face_down: true,
+    },
+]);
+let seat1 = PlayerConfig::new("Bob", deck);
+
+let mut env = Env::new(7, true, false);
+env.reset(vec![seat0, seat1])?;
+
+let owner = env.observation_for_player(0)?;
+let card = owner
+    .agent_cards
+    .iter()
+    .find(|c| c.zone == ZoneType::Command)
+    .expect("starting conspiracy in command zone");
+assert_eq!(card.characteristics.name, "Immediate Action");
+assert!(card.characteristics.card_types.is_conspiracy);
+assert!(!card.is_token && card.face_down);
+assert_eq!(card.chosen, Some(ValueChoice::CardName("Gray Ogre".into())));
+
+let opp = env.observation_for_player(1)?;
+assert_eq!(opp.opponent.zone_counts[ZoneType::Command as usize], 1);
+assert!(opp.opponent_cards.is_empty()); // hidden while face down, even with open decklists
+```
+
+Setup allocates a physical card before shuffling, outside both deck and
+sideboard rosters. Only catalog Conspiracies qualify. They cannot enter a deck,
+be cast or leave the command zone (CR 315.1–315.3). Hidden Agenda requires
+a `chosen_name` from `NameVocabulary`. Other Conspiracies must start face up
+without a choice.
+
+A face-down Conspiracy has no characteristics or functioning abilities
+(CR 315.5b). Its owner can inspect it and, with priority, select
+`Immediate Action (Gray Ogre)`. This `Action::TurnFaceUp` costs nothing,
+emits `GameEvent::CardRevealed` and enables the ability immediately. The owner
+keeps priority and the stack stays unchanged (CR 315.5, 315.7, 116.2j, 702.106c).
+
+Even with open decklists, opponents see only a count until reveal. Both
+`card_frames` layouts encode visible cards by definition and attach the
+chosen name without adding columns. Python and Experience render the choice
+as `"card name Gray Ogre"`. At game end, ordinary games disclose hidden
+agendas without turning them face up (CR 702.106e).
+[Pitfight](../managym/src/pitfight/README.md) sets
+`FormatRules.reveal_command_at_end = false` to keep them private.
+
+Unexpected Potential grants `ManaSpending::AnyColor` through
+`Modification::SpendAnyColorToCast`. The named spell still requires
+colorless mana for `{C}` (CR 106.1b).
+
 ### Play permissions
 
 A static ability selects cards by scope. A resolving effect grants permission
@@ -3377,7 +3444,8 @@ and `{0}` with three or more.
   the spell's mana value.
 - **Boundaries and validation.** Rules outside CR 601.2f / 602.2b / 606.5
   stay outside `CostModification`: mana-spending permissions
-  (`Modification::SpendAnyManaToCast` and `PlayTerms.spending`, CR 601.2h),
+  (`Modification::SpendAnyManaToCast`, `Modification::SpendAnyColorToCast`, and
+  `PlayTerms.spending`, CR 106.1b, 601.2h),
   life-for-mana payment substitution (`Modification::PayLifeForMana`, CR
   118.3), attack taxes (`StaticAbility::AttackTax`, CR 508.1d), granted mana
   payment assists (`StaticAbility::SpellsHaveAssist`), granted alternative
@@ -3520,7 +3588,7 @@ up) and attack taxes; generic `{1}` and colorless `{C}` pips still require mana.
   own CR 601.2h cost remains legal.
 - **Spending relaxations and scope limits.** Under "spend mana as though it
   were mana of any color/type" grants (`Modification::SpendAnyManaToCast` /
-  `PlayTerms.spending`), Phyrexian pips and colors covered by `PayLifeForMana`
+  `Modification::SpendAnyColorToCast` / `PlayTerms.spending`), Phyrexian pips and colors covered by `PayLifeForMana`
   keep their 2-life option alongside any-mana payment. Pricing locks in that
   option for the converted pips, even if K'rrik leaves during mana production.
   Payment prompts show `{Any}` for each converted pip payable with any type of
@@ -4039,7 +4107,7 @@ it:
 
 `Card` is a small `Copy` value written once at setup: `owner`, `definition`
 and the `PublicId` observations show for it. `GameState::cards` holds both
-main decks and both sideboards and never grows.
+main decks, both sideboards, and any starting command-zone cards and never grows.
 
 An object's kind is fixed when the object is made. A copy of a permanent spell
 resolves into a token (CR 111.12, 608.3f): the permanent is a new object of
@@ -4498,7 +4566,7 @@ lists hold `ObjectId`s, and card-only readers narrow them through
 | Exile | CR 406 | cards, transient non-card objects | `ObjectId` |
 | Battlefield | CR 403 | permanents: cards and tokens | `ObjectId` |
 | Stack | CR 405 | spells (cards and copies) and abilities | `ObjectId` for spells; `GameState::stack_objects` includes abilities and owns stack order |
-| Command | CR 408 | emblems (CR 114.1) and cards placed there by a format (CR 903.6) | `ObjectId` |
+| Command | CR 408 | emblems (CR 114.1) and cards placed there at setup, such as Conspiracies (CR 315.2) | `ObjectId` |
 
 Decklists and sideboards are outside the game and hold cards alone.
 
@@ -4657,6 +4725,12 @@ zone.
   byte-identical to the layout frozen evidence was recorded with; the column
   reads "not a card", which is what a viewer can tell. The match-state hash
   likewise records a token's or copy's characteristics with `is_token` set.
+- **Card-type and card-name choices omit Conspiracies.** `ValueChoiceKind::CardType`
+  offers `CardType::CHOOSABLE` (the nine traditional and battle card types), and
+  `NameVocabulary` omits `Conspiracy` card names. Although CR 205.2a lists
+  conspiracy as a card type and CR 201.4 allows naming any Oracle card, CR 315.3
+  keeps Conspiracies out of every zone those choices match against, and omitting
+  them preserves existing choice and vocabulary indices.
 
 ## Policy graph
 
