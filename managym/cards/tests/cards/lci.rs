@@ -825,6 +825,59 @@ fn sentinel_of_the_nameless_city_creates_a_map_on_entering() {
     assert_eq!(s.battlefield_permanents_named(0, "Map Token").len(), 1);
 }
 
+/// Sentinel also creates a Map whenever it attacks.
+#[test]
+fn sentinel_of_the_nameless_city_creates_a_map_when_it_attacks() {
+    use crate::support::game::clear_summoning_sickness;
+    use crate::support::play::{attack_with, enter_and_settle};
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Sentinel of the Nameless City"]);
+    let sentinel = enter_and_settle(&mut s, "Sentinel of the Nameless City");
+    let sentinel = permanent_of(&s, sentinel).unwrap();
+    assert_eq!(s.battlefield_permanents_named(0, "Map Token").len(), 1);
+    clear_summoning_sickness(&mut s, sentinel);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, sentinel);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Map Token").len(), 2);
+}
+
+/// CR 111.10s: the Map's ability is sorcery-speed, so it is not offered on
+/// the opponent's turn.
+#[test]
+fn a_map_token_explores_only_at_sorcery_speed() {
+    use crate::support::inspect::permanent_named;
+    use crate::support::play::{enter_and_settle, offers_ability};
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Spyglass Siren"]);
+    enter_and_settle(&mut s, "Spyglass Siren");
+    let map = permanent_named(&s, "Map Token");
+    assert!(offers_ability(&mut s, map, 0), "own main phase, empty stack");
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!offers_ability(&mut s, map, 0), "opponent's turn");
+}
+
+/// The Map is sacrificed as a cost: if its target creature is gone by
+/// resolution nothing is revealed and nothing explores.
+#[test]
+fn a_map_whose_target_left_the_battlefield_does_not_explore() {
+    use crate::support::game::{move_card, pin_top};
+    use crate::support::inspect::{permanent_named, zone_of};
+    use crate::support::play::{activate_first, enter_and_settle};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Spyglass Siren", "Forest"]);
+    let siren = enter_and_settle(&mut s, "Spyglass Siren");
+    let siren_permanent = permanent_of(&s, siren).unwrap();
+    let pinned = pin_top(&mut s, &["Forest"])[0];
+    let map = permanent_named(&s, "Map Token");
+    activate_first(&mut s, map);
+    assert!(s.choose_target(Target::Permanent(siren_permanent)));
+    move_card(&mut s, siren, ZoneType::Graveyard);
+    settle_to_choice(&mut s, false);
+    assert_eq!(zone_of(&s, pinned), Some(ZoneType::Library));
+    assert!(s.battlefield_permanents_named(0, "Map Token").is_empty());
+}
+
 /// Greedy Freebooter's death trigger scries 1 (keep or bottom) and makes one
 /// untapped Treasure.
 #[test]
