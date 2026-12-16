@@ -186,3 +186,6 @@ For `card-perf` (`bench_states` across sizes `4, 8, 16` + non-mechanic `bench_st
    - **Cards:** `Get Out` + `N` owned creatures/enchantments.
    - **Step:** Cast mode 2 (`min: 1, max: 2` owned creatures/enchantments).
    - **Growth axis:** `N` candidates per sequential target pick (verify linear offer count, not `O(N^2)`).
+
+## Progress
+- Pass 1 (committed): Mechanism 1 `DamageTransform::AtLeast` engine + rules tests (cr_614_replacement.rs). Applicability takes `amount` (threaded through `damage_replacements`). Remaining for slice-1: Mechanism 2 (`damage_dealt_this_turn` + projection), Ojer card + tests in lci.rs. Then slices 2, 3, 4.
