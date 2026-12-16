@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Concept &amp;amp; Card Review — Standard Staples Batch 2 (Task 73728a)</title>
+<title>Concept &amp;amp; Card Review (Pass 2) — Standard Staples Batch 2 (Task 73728a)</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -1077,7 +1077,7 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <body>
 <main class="lf-page">
 <header>
-  <h1>Concept &amp; Card Review — Standard Staples Batch 2 (Task 73728a)</h1>
+  <h1>Concept &amp; Card Review (Pass 2) — Standard Staples Batch 2 (Task 73728a)</h1>
   <p>
     <strong>Area &amp; setup:</strong> 20 Standard maindeck staples (<code>big</code>, <code>blb</code>,
     <code>dsk</code>, <code>kld</code>, <code>lci</code>, <code>mkm</code>, <code>otj</code>), two emblems
@@ -1086,13 +1086,95 @@ button.lf-btn-quiet[aria-pressed="true"] {
     <code>PolicyInput</code>, LLM <code>text_observation</code>, and local Academy browser play.
   </p>
   <p>
-    <strong>Decision (pass 1):</strong> <code>iterate</code> — six concrete review targets block the intended
-    outcome (a split Explore representation with an empty-library phantom prompt, a Storm multiplicity collapse,
-    a split <code>SpellEntry::cast_keyword</code> reader with missing Academy projection and untested stack-copy
-    branch, duplicate <code>ZoneMove</code> events in <code>ShuffleIntoLibrary</code>, misclassified Oracle rulings
-    in <code>blb.jsonl</code>/<code>lci.jsonl</code>, and missing CR/engine test witnesses).
+    <strong>Decision (pass 2):</strong> <code>iterate</code> — Pass 2 landed strong fixes across five of six targets
+    (Storm multiplicity, <code>layers.rs</code> <code>cast_with</code> + Academy badge + stack-copy witness,
+    <code>ShuffleIntoLibrary</code> dedup, empty-library explore guard, and most Pass 1 test witnesses), but four
+    concrete targets remain unmet: Explore is still un-unified with a real <code>CR 701.44a/c</code> controller bug
+    and split reveal spellings, <code>blb.jsonl</code> still has 8 copy-pasted <code>Gambit</code>/<code>Treasure</code>
+    ruling summaries plus two stale test pointers, three requested CR/card witnesses are still missing, and
+    <code>managym/_managym*.so</code> is stale from before Pass 2 so Python handoff checks have not run against HEAD.
   </p>
 </header>
+
+<section>
+  <h2>Pass 1 Review Targets — Met vs. Unmet</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Pass 1 Target</th>
+        <th>Status</th>
+        <th>Evidence at <code>0b24cbf307</code></th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>1. Unify Explore (<code>CR 701.44</code>) under <code>Effect::Explore</code> + <code>SelectObjects</code></strong></td>
+        <td><strong>Unmet</strong></td>
+        <td>
+          Empty-library phantom prompt fixed via <code>SelectCards { from: LibraryTop(1), max: 1 }</code> and nonland
+          reveals now prompt via <code>LookAndSelect</code>, but Pass 11 deliberately skipped <code>Effect::Explore</code>
+          unification: 3 duplicated 15-line JSON macros remain across <code>lci.json</code>, <code>tokens.json</code>,
+          and <code>trk.json</code>; <code>lci.json</code>/<code>tokens.json</code> use <code>Reveal { LibraryTop: 1 }</code>
+          while <code>trk.json</code> uses <code>RevealLibraryTop</code>; and inlining <code>LibraryTop: 1</code>
+          always reads <code>frame.controller</code> instead of the exploring permanent's controller / LKI controller
+          (<code>CR 701.44a, c</code>).
+        </td>
+      </tr>
+      <tr>
+        <td><strong>2. Fix Storm multiplicity (<code>CR 702.40b</code>) in <code>spell_storm_instances</code></strong></td>
+        <td><strong>Mostly met</strong></td>
+        <td>
+          <code>managym/src/flow/statics.rs:2446</code> now counts printed, mana-granted, each
+          <code>Modification::AddKeywords</code>, and each matching <code>KeywordGrant</code> separately;
+          <code>two_ral_emblems_give_a_spell_two_instances_of_storm</code> passes. Still missing: tests for Ral's
+          <code>+1</code> and <code>-3</code> loyalty abilities.
+        </td>
+      </tr>
+      <tr>
+        <td><strong>3. Unify <code>cast_keyword</code> in <code>layers.rs</code>, test Impending copies, project in Academy</strong></td>
+        <td><strong>Mostly met</strong></td>
+        <td>
+          <code>layers.rs:5591</code> reads <code>spell?.cast_keyword</code>; stack-copy and opponent-end-step witnesses
+          pass; <code>academy/ui/src/lib/board/badges.ts</code> + <code>badges.test.ts</code> render
+          <code>Cast with Impending</code> (vitest deferred to CI: no <code>node_modules</code>). Still missing:
+          early counter removal + re-adding a time counter (<code>CR 702.176a</code>) and Overlord's attack trigger +
+          Avatar exclusion.
+        </td>
+      </tr>
+      <tr>
+        <td><strong>4. Deduplicate <code>Effect::ShuffleIntoLibrary</code> objects</strong></td>
+        <td><strong>Met</strong></td>
+        <td>
+          <code>managym/src/flow/resolution.rs:5311-5312</code> deduplicates <code>objects</code> via
+          <code>HashSet</code> before building <code>ZoneMove</code> proposals.
+        </td>
+      </tr>
+      <tr>
+        <td><strong>5. Fix misclassified &amp; copy-pasted Oracle rulings in <code>blb.jsonl</code> / <code>lci.jsonl</code></strong></td>
+        <td><strong>Unmet</strong></td>
+        <td>
+          <code data-no-check>da24d7410b25</code> (<code>blb.jsonl</code>) and <code data-no-check>274d6b3a133e</code> (<code>lci.jsonl</code>)
+          reclassified to <code>tested</code>, <code data-no-check>883786ac0072</code> reasons fixed, and
+          <code>into_the_flood_maw_spell_copy_keeps_the_promised_gift</code> added. However, 8 rows in
+          <code>blb.jsonl</code> still carry copy-pasted <code>"Gambit ... Treasure"</code> summaries,
+          <code>blb.long_rivers_pull</code> <code data-no-check>e5b49e1a42c7</code> still points to a permanent-copy
+          test, and <code>dsk.jsonl</code> <code data-no-check>729d0249ea9c</code> still points to the older Kaito test.
+        </td>
+      </tr>
+      <tr>
+        <td><strong>6. Close missing CR/card witnesses + rebuild extension &amp; run handoff checks</strong></td>
+        <td><strong>Unmet (stale <code>.so</code>)</strong></td>
+        <td>
+          New witnesses landed in <code>mkm.rs</code>, <code>dsk.rs</code>, <code>otj.rs</code>, and <code>lci.rs</code>
+          (though <code>mkm.rs</code> mutates <code>state.permanents[case]</code> directly instead of calling
+          <code>Effect::Solve</code> / <code>Game::solve</code>). <code>managym/_managym.cpython-313-darwin.so</code>
+          was last built at <code>19:36</code> before Pass 2 (<code>19:38–20:01</code>), so Python handoff tests did not
+          run against HEAD; <code>record_vocabulary</code>/<code>effect_execution</code> nextest was also skipped.
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</section>
 
 <section>
   <h2>Domain vs. Code Concepts</h2>
@@ -1108,151 +1190,108 @@ button.lf-btn-quiet[aria-pressed="true"] {
       <tr>
         <td><strong>Explore</strong> (<code>CR 701.44</code>) &amp; Map token (<code>CR 111.10s</code>)</td>
         <td>None — three hand-inlined JSON macros in <code>lci.json</code>, <code>tokens.json</code>, and <code>trk.json</code></td>
-        <td><strong>Mismatch (this work):</strong> splits one keyword action across two reveal forms (<code>RevealLibraryTop</code> vs <code>Reveal { LibraryTop: 1 }</code>), emits a phantom <code>Modal</code> prompt on an empty library (<code>CR 701.44b</code>), hides the revealed card behind generic <code>ChooseOption</code> text, and emits no <code>GameEvent::Explored</code>.</td>
+        <td><strong>Mismatch (this work):</strong> splits one keyword action across two reveal primitives (<code>Reveal { LibraryTop: 1 }</code> pinning order vs <code>RevealLibraryTop</code> unpinned), hard-codes <code>frame.controller</code>'s library instead of the exploring permanent's controller / LKI controller (<code>CR 701.44a, c</code>), and emits no <code>GameEvent::Explored</code>.</td>
       </tr>
       <tr>
         <td><strong>Storm multiplicity</strong> (<code>CR 702.40b</code>)</td>
         <td><code>Game::spell_storm_instances</code> (<code>statics.rs:2446</code>) + <code>emblem.ral_crackling_wit</code></td>
-        <td><strong>Partial mismatch (this work):</strong> counts each static <code>KeywordGrant</code> separately, but unions printed Storm, mana-granted Storm, and all <code>Modification::AddKeywords</code> records into one bitset <code>own</code> before counting, collapsing multiple own/gained Storm instances into 1; also duplicates <code>spell_keywords</code>.</td>
+        <td><strong>Aligned:</strong> each Storm source (printed, mana-granted, each <code>AddKeywords</code>, each <code>KeywordGrant</code>) counts separately; guarded by <code>BoardFeature::SpellKeywordGrant</code>.</td>
       </tr>
       <tr>
         <td><strong>Impending</strong> (<code>CR 702.176a</code>) &amp; spell copies (<code>CR 707.10</code>)</td>
         <td><code>PlayKeyword::Impending</code>, <code>AlternativeCost::Impending</code>, <code>SpellEntry.cast_keyword</code></td>
-        <td><strong>Partial mismatch (this work):</strong> core alternative cost, entry replacement, static, and end-step trigger align cleanly, but <code>DerivedStatus::cast_with</code> (<code>layers.rs:5591</code>) still reads <code>spell?.payment</code> instead of <code>spell?.cast_keyword</code>, the new <code>proposed_event.rs:5382</code> copy branch is untested, and Academy <code>badges.ts</code> does not project <code>PermanentState.cast_with</code>.</td>
+        <td><strong>Aligned (minor test gap):</strong> <code>layers.rs:5591</code> and <code>proposed_event.rs:5382</code> both read <code>cast_keyword</code>; Academy <code>badges.ts</code> and <code>view.ts</code> project it cleanly. Needs counter-removal / re-add and attack-trigger witnesses.</td>
       </tr>
       <tr>
         <td><strong>Case &amp; Solved</strong> (<code>CR 720.3</code>, <code>CR 702.169</code>)</td>
         <td><code>Designation::Solved</code>, <code>Effect::Solve</code>, <code>Condition::SourceSolved</code>, <code>TextTerm::Solved</code></td>
-        <td><strong>Aligned (test gap):</strong> compact 1-byte bitfield on <code>Permanent</code>, non-copiable, zero overhead, projects cleanly across <code>Observation</code>, <code>PolicyInput</code>, <code>text_observation</code>, and Academy <code>badges.ts</code>. Needs a test exercising <code>Condition::SourceSolved</code> on a static ability (<code>layers.rs:4103</code>) and zone-leave reset.</td>
+        <td><strong>Aligned (test hygiene):</strong> <code>Game::solve</code> invalidates caches via <code>edit_permanent</code>, but <code>mkm.rs:1199</code> bypasses it by mutating <code>state.permanents[case]</code> directly.</td>
       </tr>
       <tr>
         <td><strong>Gift a tapped Fish</strong> (<code>CR 702.174f, j, m</code>)</td>
         <td><code>GiftKind::TappedFish</code> + <code>WhenKicked::Instead</code></td>
-        <td><strong>Aligned (ruling ledger defect):</strong> engine and card definitions match the CR cleanly, but <code>blb.jsonl</code> wrongly marks gift-conditional targeting (<code data-no-check>da24d7410b25</code>) as <code>out-of-scope</code> with copy-pasted <code>Cruelclaw's Heist</code> / <code>Bilbo's Gambit</code> text.</td>
+        <td><strong>Aligned (ruling ledger defect):</strong> engine and cards align cleanly; <code>blb.jsonl</code> retains 8 copy-pasted <code>Gambit</code> summaries and a permanent-copy pointer on <code>blb.long_rivers_pull</code>.</td>
       </tr>
       <tr>
         <td><strong>Multi-owner shuffle</strong> (<code>CR 701.24</code>, <code>dsk.floodpits_drowner</code>)</td>
         <td><code>Effect::ShuffleIntoLibrary</code> (<code>resolution.rs:5292</code>)</td>
-        <td><strong>Mismatch (this work):</strong> when <code>players.len() &gt; 1</code>, the loop selects <code>Union([This, Target])</code> once per owner without deduplication, proposing duplicate <code>ZoneMove</code> events for both permanents in one batch.</td>
-      </tr>
-      <tr>
-        <td><strong>Composing staples</strong> (Kaito, Enduring Curiosity, Lively Dirge, Starscape Cleric, Harvester, Shoot the Sheriff, fast lands, Verges, Greedy Freebooter)</td>
-        <td>Existing primitives (<code>SetTypes</code>, <code>ninjutsu</code>, <code>Modes</code>, <code>EntersTappedUnless</code>, <code>ActivationRestrictions</code>)</td>
-        <td><strong>Aligned (witness gaps):</strong> card JSONs match Oracle text; Kaito's gain+loss draw ruling, loyalty-0 SBA death, Lively Dirge's 3+3 MV-budget rejection, and Sentinel's attack trigger need real witnesses.</td>
+        <td><strong>Aligned:</strong> deduplicates <code>objects</code> before proposing <code>ZoneMove</code>s.</td>
       </tr>
     </tbody>
   </table>
 </section>
 
 <section>
-  <h2>Review Targets Status</h2>
+  <h2>Biggest Mismatch: Explore (<code>CR 701.44</code>) Still Splits Reveal Semantics and Misreads Controller</h2>
   <p>
-    No prior <code>## Review targets</code> existed in <code>.lf/scratch/plan.md</code> (decision pass 1).
-    This review records six concrete targets under <code>## Review targets</code> in <code>plan.md</code>
-    and moves below-bar items to <code>## Deferred findings</code>.
+    Switching <code>Effect::May</code> to <code>Effect::SelectCards { from: LibraryTop(1), max: 1 }</code> fixed the
+    empty-library prompt, but leaving Explore as three copy-pasted 15-line JSON macros preserves two real defects:
   </p>
-  <p>
-    <strong>Cross-consumer &amp; handoff verification run at HEAD:</strong>
-    <code>coverage.py report --batch .lf/scratch/batch.tsv</code> passes (20/20 ready, 0 blocked);
-    <code>rulings_census.py</code> across all 7 sets reports 478 rulings (421 tested, 0 ignored, 14 needs, 43 out-of-scope, 0 missing/stale);
-    <code>judge_qa_census.py check</code> reports 56 in-scope mined (0 missing/stale);
-    <code>public_api.py check</code>, <code>conformance_tests</code>, <code>oracle_rulings</code>, <code>cr_citations</code>,
-    <code>printings::</code>, <code>catalog</code>, <code>state_edit</code>, <code>observability</code>,
-    <code>record_vocabulary</code>, <code>test_pinned_pilot.py</code>, and all 7 affected card test suites pass.
-    (Academy <code>vitest</code> is not on PATH in this environment; verified <code>badges.ts</code> and <code>view.ts</code> directly.)
-  </p>
-</section>
-
-<section>
-  <h2>Biggest Mismatch: Explore (<code>CR 701.44</code>) Has No Single Engine Owner</h2>
-  <p>
-    <code>plan.md</code> §1 designed <code>Effect::Explore { what: ObjectSelector }</code> (mirroring
-    <code>Effect::Connive { what }</code>) with <code>Decision::SelectObjects</code> over the revealed top card.
-    Slice 1 instead copy-pasted a 15-line AST macro into <code>lci.json</code> and <code>tokens.json</code>,
-    creating a third variant alongside <code>trk.json</code>'s <code>Captain Janeway</code>.
-  </p>
-  <p>
-    Because <code>Effect::May</code> routes through <code>Game::choose_option</code>, whose <code>can_choose</code>
-    only guards <code>ChooseObject</code> and <code>MillCards</code>, exploring with an <strong>empty library</strong>
-    still suspends on a phantom two-option <code>Modal</code> prompt (<code>"Put the top card of your library into your graveyard"</code>
-    / <code>"Decline"</code>) — violating <code>CR 701.44b</code>. On a nonland reveal, the <code>ChooseOption</code>
-    prompt hides the revealed card behind generic text and emits <code>AskTerm::ChooseOne</code> instead of a card-bound
-    <code>Decision::SelectObjects</code> edge.
-  </p>
+  <ul>
+    <li>
+      <strong>Wrong player on control change (<code>CR 701.44a, c</code>):</strong> If an opponent steals
+      <code>Amalia Benavides Aguirre</code> while her lifegain trigger is on the stack (or steals and then destroys/bounces
+      her), CR 701.44a/c require <em>Amalia's controller</em> (or LKI controller) to reveal the top card of <em>their</em>
+      library, take a land into <em>their</em> hand, or bin <em>their</em> top card. All three inlined effects
+      (<code>Reveal { LibraryTop: 1 }</code>, <code>Move { LibraryTop: 1 }</code>, <code>SelectCards { LibraryTop: 1 }</code>)
+      unconditionally read <code>frame.controller</code> instead.
+    </li>
+    <li>
+      <strong>Two reveal primitives for one keyword action:</strong> <code>lci.amalia_benavides_aguirre</code> and
+      <code>token.map</code> call <code>Effect::Reveal { what: LibraryTop(1) }</code> (which calls
+      <code>reveal_library_objects</code> and pins <code>library_order_pins</code>), whereas
+      <code>trk.captain_janeway</code> calls <code>Effect::RevealLibraryTop</code> (which calls
+      <code>reveal_library_top</code> without pinning).
+    </li>
+  </ul>
 
   <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-      <h4>Current: duplicated JSON macro + phantom empty-library <code>May</code></h4>
-      <div class="lf-codeblock" data-path="managym/cards/data/lci.json"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/data/lci.json</span><span class="lf-codeblock-range">:15-36</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -1,4 +1,61 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="15"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">15</td><td class="lf-sign">+</td><td>          &quot;condition&quot;: {&quot;when&quot;: &quot;GainsLife&quot;, &quot;who&quot;: &quot;You&quot;},</td></tr>
-<tr class="lf-add lf-code-row" data-line="16"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">16</td><td class="lf-sign">+</td><td>          &quot;program&quot;: [</td></tr>
-<tr class="lf-add lf-code-row" data-line="17"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">17</td><td class="lf-sign">+</td><td>            {&quot;effect&quot;: &quot;Reveal&quot;, &quot;what&quot;: {&quot;LibraryTop&quot;: 1}},</td></tr>
-<tr class="lf-add lf-code-row" data-line="18"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">18</td><td class="lf-sign">+</td><td>            {</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Uses <code>Reveal { LibraryTop: 1 }</code> while <code>trk.captain_janeway</code> uses <code>"RevealLibraryTop"</code> — two spellings of CR 701.44.</td></tr>
-<tr class="lf-add lf-code-row" data-line="19"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">19</td><td class="lf-sign">+</td><td>              &quot;effect&quot;: &quot;If&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="20"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">20</td><td class="lf-sign">+</td><td>              &quot;condition&quot;: {&quot;if&quot;: &quot;CardsThisWayMatch&quot;, &quot;card_types_any&quot;: [&quot;Land&quot;]},</td></tr>
-<tr class="lf-add lf-code-row" data-line="21"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">21</td><td class="lf-sign">+</td><td>              &quot;then&quot;: [{&quot;effect&quot;: &quot;Move&quot;, &quot;what&quot;: {&quot;LibraryTop&quot;: 1}, &quot;to&quot;: &quot;Hand&quot;}],</td></tr>
-<tr class="lf-add lf-code-row" data-line="22"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">22</td><td class="lf-sign">+</td><td>              &quot;otherwise&quot;: [</td></tr>
-<tr class="lf-add lf-code-row" data-line="23"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">23</td><td class="lf-sign">+</td><td>                {&quot;effect&quot;: &quot;PutCounters&quot;, &quot;on&quot;: &quot;This&quot;, &quot;kind&quot;: &quot;plus_one_plus_one&quot;, &quot;amount&quot;: 1},</td></tr>
-<tr class="lf-add lf-code-row" data-line="24"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">24</td><td class="lf-sign">+</td><td>                {</td></tr>
-<tr class="lf-add lf-code-row" data-line="25"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">25</td><td class="lf-sign">+</td><td>                  &quot;effect&quot;: &quot;May&quot;,</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4"><code>Effect::May</code> on <code>Move { LibraryTop: 1 }</code> always passes <code>can_choose</code>, prompting a bogus Modal choice when the library is empty.</td></tr>
-<tr class="lf-add lf-code-row" data-line="26"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">26</td><td class="lf-sign">+</td><td>                  &quot;effects&quot;: [{&quot;effect&quot;: &quot;Move&quot;, &quot;what&quot;: {&quot;LibraryTop&quot;: 1}, &quot;to&quot;: &quot;Graveyard&quot;}]</td></tr>
-<tr class="lf-add lf-code-row" data-line="27"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">27</td><td class="lf-sign">+</td><td>                }</td></tr>
-<tr class="lf-add lf-code-row" data-line="28"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">28</td><td class="lf-sign">+</td><td>              ]</td></tr>
-<tr class="lf-add lf-code-row" data-line="29"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">29</td><td class="lf-sign">+</td><td>            },</td></tr>
-<tr class="lf-add lf-code-row" data-line="30"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">30</td><td class="lf-sign">+</td><td>            {</td></tr>
-<tr class="lf-add lf-code-row" data-line="31"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">31</td><td class="lf-sign">+</td><td>              &quot;effect&quot;: &quot;If&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="32"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">32</td><td class="lf-sign">+</td><td>              &quot;condition&quot;: {</td></tr>
-<tr class="lf-add lf-code-row" data-line="33"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">33</td><td class="lf-sign">+</td><td>                &quot;if&quot;: &quot;Compare&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="34"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">34</td><td class="lf-sign">+</td><td>                &quot;left&quot;: {&quot;value&quot;: &quot;Property&quot;, &quot;of&quot;: &quot;This&quot;, &quot;property&quot;: &quot;Power&quot;},</td></tr>
-<tr class="lf-add lf-code-row" data-line="35"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">35</td><td class="lf-sign">+</td><td>                &quot;op&quot;: &quot;Eq&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="36"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">36</td><td class="lf-sign">+</td><td>                &quot;right&quot;: 20</td></tr>
+      <h4>Current: split reveal spellings &amp; <code>frame.controller</code>-bound macros</h4>
+      <div class="lf-codeblock" data-path="managym/cards/data/lci.json"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/data/lci.json</span><span class="lf-codeblock-range">:17-31</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="17"><td class="lf-ln lf-ln-single">17</td><td>            {&quot;effect&quot;: &quot;Reveal&quot;, &quot;what&quot;: {&quot;LibraryTop&quot;: 1}},</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="2">Uses <code>Reveal { LibraryTop: 1 }</code> (calls <code>reveal_library_objects</code>) and binds all three steps to <code>frame.controller</code>, not Amalia's current/LKI controller.</td></tr>
+<tr class="lf-code-row" data-line="18"><td class="lf-ln lf-ln-single">18</td><td>            {</td></tr>
+<tr class="lf-code-row" data-line="19"><td class="lf-ln lf-ln-single">19</td><td>              &quot;effect&quot;: &quot;If&quot;,</td></tr>
+<tr class="lf-code-row" data-line="20"><td class="lf-ln lf-ln-single">20</td><td>              &quot;condition&quot;: {&quot;if&quot;: &quot;CardsThisWayMatch&quot;, &quot;card_types_any&quot;: [&quot;Land&quot;]},</td></tr>
+<tr class="lf-code-row" data-line="21"><td class="lf-ln lf-ln-single">21</td><td>              &quot;then&quot;: [{&quot;effect&quot;: &quot;Move&quot;, &quot;what&quot;: {&quot;LibraryTop&quot;: 1}, &quot;to&quot;: &quot;Hand&quot;}],</td></tr>
+<tr class="lf-code-row" data-line="22"><td class="lf-ln lf-ln-single">22</td><td>              &quot;otherwise&quot;: [</td></tr>
+<tr class="lf-code-row" data-line="23"><td class="lf-ln lf-ln-single">23</td><td>                {&quot;effect&quot;: &quot;PutCounters&quot;, &quot;on&quot;: &quot;This&quot;, &quot;kind&quot;: &quot;plus_one_plus_one&quot;, &quot;amount&quot;: 1},</td></tr>
+<tr class="lf-code-row" data-line="24"><td class="lf-ln lf-ln-single">24</td><td>                {</td></tr>
+<tr class="lf-code-row" data-line="25"><td class="lf-ln lf-ln-single">25</td><td>                  &quot;effect&quot;: &quot;SelectCards&quot;,</td></tr>
+<tr class="lf-code-row" data-line="26"><td class="lf-ln lf-ln-single">26</td><td>                  &quot;from&quot;: {&quot;LibraryTop&quot;: 1},</td></tr>
+<tr class="lf-code-row" data-line="27"><td class="lf-ln lf-ln-single">27</td><td>                  &quot;max&quot;: 1,</td></tr>
+<tr class="lf-code-row" data-line="28"><td class="lf-ln lf-ln-single">28</td><td>                  &quot;effects&quot;: [{&quot;effect&quot;: &quot;Move&quot;, &quot;what&quot;: &quot;Selected&quot;, &quot;to&quot;: &quot;Graveyard&quot;}]</td></tr>
+<tr class="lf-code-row" data-line="29"><td class="lf-ln lf-ln-single">29</td><td>                }</td></tr>
+<tr class="lf-code-row" data-line="30"><td class="lf-ln lf-ln-single">30</td><td>              ]</td></tr>
+<tr class="lf-code-row" data-line="31"><td class="lf-ln lf-ln-single">31</td><td>            },</td></tr>
 </tbody></table></div></div>
-      <div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/resolution.rs</span><span class="lf-codeblock-range">:2517-2555</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="2517"><td class="lf-ln lf-ln-single">2517</td><td>    fn can_choose(&amp;mut self, option: &amp;[Effect], frame: &amp;EffectFrame) -&gt; bool {</td></tr>
-<tr class="lf-code-row" data-line="2518"><td class="lf-ln lf-ln-single">2518</td><td>        let Some(first) = option.first() else {</td></tr>
-<tr class="lf-code-row" data-line="2519"><td class="lf-ln lf-ln-single">2519</td><td>            return true;</td></tr>
-<tr class="lf-code-row" data-line="2520"><td class="lf-ln lf-ln-single">2520</td><td>        };</td></tr>
-<tr class="lf-code-row" data-line="2521"><td class="lf-ln lf-ln-single">2521</td><td>        // CR 608.2d: an option whose resolution choice has nobody to pick</td></tr>
-<tr class="lf-code-row" data-line="2522"><td class="lf-ln lf-ln-single">2522</td><td>        // does nothing, so it is not offered.</td></tr>
-<tr class="lf-code-row" data-line="2523"><td class="lf-ln lf-ln-single">2523</td><td>        if let Some((clause, except, optional)) = first.chosen() {</td></tr>
-<tr class="lf-code-row" data-line="2524"><td class="lf-ln lf-ln-single">2524</td><td>            let excluded = self</td></tr>
-<tr class="lf-code-row" data-line="2525"><td class="lf-ln lf-ln-single">2525</td><td>                .excluded_objects(except, frame)</td></tr>
-<tr class="lf-code-row" data-line="2526"><td class="lf-ln lf-ln-single">2526</td><td>                .filter_map(|object| self.state.permanent_of(object))</td></tr>
-<tr class="lf-code-row" data-line="2527"><td class="lf-ln lf-ln-single">2527</td><td>                .collect();</td></tr>
-<tr class="lf-code-row" data-line="2528"><td class="lf-ln lf-ln-single">2528</td><td>            let decision = Decision::ChooseObject {</td></tr>
-<tr class="lf-code-row" data-line="2529"><td class="lf-ln lf-ln-single">2529</td><td>                player: frame.controller,</td></tr>
-<tr class="lf-code-row" data-line="2530"><td class="lf-ln lf-ln-single">2530</td><td>                clause: clause.clone(),</td></tr>
-<tr class="lf-code-row" data-line="2531"><td class="lf-ln lf-ln-single">2531</td><td>                excluded,</td></tr>
-<tr class="lf-code-row" data-line="2532"><td class="lf-ln lf-ln-single">2532</td><td>                optional,</td></tr>
-<tr class="lf-code-row" data-line="2533"><td class="lf-ln lf-ln-single">2533</td><td>                effect: Box::new(first.clone()),</td></tr>
-<tr class="lf-code-row" data-line="2534"><td class="lf-ln lf-ln-single">2534</td><td>            };</td></tr>
-<tr class="lf-code-row" data-line="2535"><td class="lf-ln lf-ln-single">2535</td><td>            // An optional pick may be declined, and later effects of the</td></tr>
-<tr class="lf-code-row" data-line="2536"><td class="lf-ln lf-ln-single">2536</td><td>            // option still resolve, so only a lone mandatory pick is dropped.</td></tr>
-<tr class="lf-code-row" data-line="2537"><td class="lf-ln lf-ln-single">2537</td><td>            return optional</td></tr>
-<tr class="lf-code-row" data-line="2538"><td class="lf-ln lf-ln-single">2538</td><td>                || option.len() &gt; 1</td></tr>
-<tr class="lf-code-row" data-line="2539"><td class="lf-ln lf-ln-single">2539</td><td>                || !self</td></tr>
-<tr class="lf-code-row" data-line="2540"><td class="lf-ln lf-ln-single">2540</td><td>                    .choice_candidates(&amp;decision, Asker::Frame(frame))</td></tr>
-<tr class="lf-code-row" data-line="2541"><td class="lf-ln lf-ln-single">2541</td><td>                    .is_empty();</td></tr>
-<tr class="lf-code-row" data-line="2542"><td class="lf-ln lf-ln-single">2542</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="2543"><td class="lf-ln lf-ln-single">2543</td><td>        // CR 701.17b: a player can&#39;t choose to mill more cards than their library holds.</td></tr>
-<tr class="lf-code-row" data-line="2544"><td class="lf-ln lf-ln-single">2544</td><td>        let Effect::MillCards { count, player } = first else {</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="2">Only <code>ChooseObject</code> and <code>MillCards</code> are gated here; <code>Effect::Move</code> returns <code>true</code> even with 0 cards in library.</td></tr>
-<tr class="lf-code-row" data-line="2545"><td class="lf-ln lf-ln-single">2545</td><td>            return true;</td></tr>
-<tr class="lf-code-row" data-line="2546"><td class="lf-ln lf-ln-single">2546</td><td>        };</td></tr>
-<tr class="lf-code-row" data-line="2547"><td class="lf-ln lf-ln-single">2547</td><td>        let count = self.effect_value(count, frame).max(0) as u32;</td></tr>
-<tr class="lf-code-row" data-line="2548"><td class="lf-ln lf-ln-single">2548</td><td>        let short = self</td></tr>
-<tr class="lf-code-row" data-line="2549"><td class="lf-ln lf-ln-single">2549</td><td>            .selected_players(player, frame)</td></tr>
-<tr class="lf-code-row" data-line="2550"><td class="lf-ln lf-ln-single">2550</td><td>            .find(|&amp;player| count as usize &gt; self.state.zones.size(ZoneType::Library, player));</td></tr>
-<tr class="lf-code-row" data-line="2551"><td class="lf-ln lf-ln-single">2551</td><td>        if let Some(player) = short {</td></tr>
-<tr class="lf-code-row" data-line="2552"><td class="lf-ln lf-ln-single">2552</td><td>            self.presentation_mill_skipped(player, count);</td></tr>
-<tr class="lf-code-row" data-line="2553"><td class="lf-ln lf-ln-single">2553</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="2554"><td class="lf-ln lf-ln-single">2554</td><td>        short.is_none()</td></tr>
-<tr class="lf-code-row" data-line="2555"><td class="lf-ln lf-ln-single">2555</td><td>    }</td></tr>
+      <div class="lf-codeblock" data-path="managym/cards/data/trk.json"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/data/trk.json</span><span class="lf-codeblock-range">:1415-1436</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="1415"><td class="lf-ln lf-ln-single">1415</td><td>          &quot;program&quot;: [</td></tr>
+<tr class="lf-code-row" data-line="1416"><td class="lf-ln lf-ln-single">1416</td><td>            &quot;RevealLibraryTop&quot;,</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="2">Uses <code>"RevealLibraryTop"</code> (calls <code>reveal_library_top</code>) — a second spelling of CR 701.44.</td></tr>
+<tr class="lf-code-row" data-line="1417"><td class="lf-ln lf-ln-single">1417</td><td>            {</td></tr>
+<tr class="lf-code-row" data-line="1418"><td class="lf-ln lf-ln-single">1418</td><td>              &quot;effect&quot;: &quot;If&quot;,</td></tr>
+<tr class="lf-code-row" data-line="1419"><td class="lf-ln lf-ln-single">1419</td><td>              &quot;condition&quot;: {&quot;if&quot;: &quot;CardsThisWayMatch&quot;, &quot;card_types_any&quot;: [&quot;Land&quot;]},</td></tr>
+<tr class="lf-code-row" data-line="1420"><td class="lf-ln lf-ln-single">1420</td><td>              &quot;then&quot;: [{&quot;effect&quot;: &quot;Move&quot;, &quot;what&quot;: {&quot;LibraryTop&quot;: 1}, &quot;to&quot;: &quot;Hand&quot;}],</td></tr>
+<tr class="lf-code-row" data-line="1421"><td class="lf-ln lf-ln-single">1421</td><td>              &quot;otherwise&quot;: [</td></tr>
+<tr class="lf-code-row" data-line="1422"><td class="lf-ln lf-ln-single">1422</td><td>                {</td></tr>
+<tr class="lf-code-row" data-line="1423"><td class="lf-ln lf-ln-single">1423</td><td>                  &quot;effect&quot;: &quot;PutCounters&quot;,</td></tr>
+<tr class="lf-code-row" data-line="1424"><td class="lf-ln lf-ln-single">1424</td><td>                  &quot;on&quot;: &quot;Triggering&quot;,</td></tr>
+<tr class="lf-code-row" data-line="1425"><td class="lf-ln lf-ln-single">1425</td><td>                  &quot;kind&quot;: &quot;plus_one_plus_one&quot;,</td></tr>
+<tr class="lf-code-row" data-line="1426"><td class="lf-ln lf-ln-single">1426</td><td>                  &quot;amount&quot;: 1</td></tr>
+<tr class="lf-code-row" data-line="1427"><td class="lf-ln lf-ln-single">1427</td><td>                },</td></tr>
+<tr class="lf-code-row" data-line="1428"><td class="lf-ln lf-ln-single">1428</td><td>                {</td></tr>
+<tr class="lf-code-row" data-line="1429"><td class="lf-ln lf-ln-single">1429</td><td>                  &quot;effect&quot;: &quot;SelectCards&quot;,</td></tr>
+<tr class="lf-code-row" data-line="1430"><td class="lf-ln lf-ln-single">1430</td><td>                  &quot;from&quot;: {&quot;LibraryTop&quot;: 1},</td></tr>
+<tr class="lf-code-row" data-line="1431"><td class="lf-ln lf-ln-single">1431</td><td>                  &quot;max&quot;: 1,</td></tr>
+<tr class="lf-code-row" data-line="1432"><td class="lf-ln lf-ln-single">1432</td><td>                  &quot;effects&quot;: [{&quot;effect&quot;: &quot;Move&quot;, &quot;what&quot;: &quot;Selected&quot;, &quot;to&quot;: &quot;Graveyard&quot;}]</td></tr>
+<tr class="lf-code-row" data-line="1433"><td class="lf-ln lf-ln-single">1433</td><td>                }</td></tr>
+<tr class="lf-code-row" data-line="1434"><td class="lf-ln lf-ln-single">1434</td><td>              ]</td></tr>
+<tr class="lf-code-row" data-line="1435"><td class="lf-ln lf-ln-single">1435</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="1436"><td class="lf-ln lf-ln-single">1436</td><td>          ]</td></tr>
 </tbody></table></div></div>
     
   </div>
@@ -1260,33 +1299,33 @@ button.lf-btn-quiet[aria-pressed="true"] {
     <div class="lf-before-after-label">After</div>
     
       <h4>Proposed: single-owner <code>Effect::Explore { what }</code> mirroring <code>Effect::Connive</code></h4>
-      <div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/resolution.rs</span><span class="lf-codeblock-range">:5631-5650</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="5631"><td class="lf-ln lf-ln-single">5631</td><td>            Effect::Connive { what } =&gt; {</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="2"><code>Effect::Explore { what }</code> follows this exact shape: deduplicated explorer list, LKI controller for departed explorers (CR 701.44c), counter first, then <code>Decision::SelectObjects</code> (<code>SelectionDomain::LibraryTop</code>, <code>min: 0</code>, <code>max: 1</code>) only when a nonland card was actually revealed.</td></tr>
-<tr class="lf-code-row" data-line="5632"><td class="lf-ln lf-ln-single">5632</td><td>                let mut connivers: Vec&lt;_&gt; = match what {</td></tr>
-<tr class="lf-code-row" data-line="5633"><td class="lf-ln lf-ln-single">5633</td><td>                    ObjectSelector::This =&gt; frame.source_ref().into_iter().collect(),</td></tr>
-<tr class="lf-code-row" data-line="5634"><td class="lf-ln lf-ln-single">5634</td><td>                    ObjectSelector::Triggering =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="5635"><td class="lf-ln lf-ln-single">5635</td><td>                        self.select_one_or_lki(what, frame).into_iter().collect()</td></tr>
-<tr class="lf-code-row" data-line="5636"><td class="lf-ln lf-ln-single">5636</td><td>                    }</td></tr>
-<tr class="lf-code-row" data-line="5637"><td class="lf-ln lf-ln-single">5637</td><td>                    ObjectSelector::Remembered =&gt; frame</td></tr>
-<tr class="lf-code-row" data-line="5638"><td class="lf-ln lf-ln-single">5638</td><td>                        .remembered</td></tr>
-<tr class="lf-code-row" data-line="5639"><td class="lf-ln lf-ln-single">5639</td><td>                        .iter()</td></tr>
-<tr class="lf-code-row" data-line="5640"><td class="lf-ln lf-ln-single">5640</td><td>                        .map(|binding| binding.object)</td></tr>
-<tr class="lf-code-row" data-line="5641"><td class="lf-ln lf-ln-single">5641</td><td>                        .collect(),</td></tr>
-<tr class="lf-code-row" data-line="5642"><td class="lf-ln lf-ln-single">5642</td><td>                    _ =&gt; self.select(what, frame),</td></tr>
-<tr class="lf-code-row" data-line="5643"><td class="lf-ln lf-ln-single">5643</td><td>                };</td></tr>
-<tr class="lf-code-row" data-line="5644"><td class="lf-ln lf-ln-single">5644</td><td>                // One permanent can be named by more than one target slot.</td></tr>
-<tr class="lf-code-row" data-line="5645"><td class="lf-ln lf-ln-single">5645</td><td>                if connivers.len() &gt; 1 {</td></tr>
-<tr class="lf-code-row" data-line="5646"><td class="lf-ln lf-ln-single">5646</td><td>                    let mut seen = std::collections::HashSet::with_capacity(connivers.len());</td></tr>
-<tr class="lf-code-row" data-line="5647"><td class="lf-ln lf-ln-single">5647</td><td>                    connivers.retain(|&amp;id| seen.insert(id));</td></tr>
-<tr class="lf-code-row" data-line="5648"><td class="lf-ln lf-ln-single">5648</td><td>                }</td></tr>
-<tr class="lf-code-row" data-line="5649"><td class="lf-ln lf-ln-single">5649</td><td>                self.next_conniver(frame, connivers)</td></tr>
-<tr class="lf-code-row" data-line="5650"><td class="lf-ln lf-ln-single">5650</td><td>            }</td></tr>
+      <div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/resolution.rs</span><span class="lf-codeblock-range">:5635-5654</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="5635"><td class="lf-ln lf-ln-single">5635</td><td>            Effect::Connive { what } =&gt; {</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="2">Mirror <code>Effect::Connive</code>: resolve explorer objects (including departed LKI), read each explorer's live or LKI controller (<code>CR 701.44c</code>), reveal that controller's top card via one path, place +1/+1 counter first, prompt <code>Decision::SelectObjects</code> (<code>SelectionDomain::LibraryTop</code>, <code>min: 0</code>, <code>max: 1</code>) only on nonland reveal, and emit <code>GameEvent::Explored</code>.</td></tr>
+<tr class="lf-code-row" data-line="5636"><td class="lf-ln lf-ln-single">5636</td><td>                let mut connivers: Vec&lt;_&gt; = match what {</td></tr>
+<tr class="lf-code-row" data-line="5637"><td class="lf-ln lf-ln-single">5637</td><td>                    ObjectSelector::This =&gt; frame.source_ref().into_iter().collect(),</td></tr>
+<tr class="lf-code-row" data-line="5638"><td class="lf-ln lf-ln-single">5638</td><td>                    ObjectSelector::Triggering =&gt; {</td></tr>
+<tr class="lf-code-row" data-line="5639"><td class="lf-ln lf-ln-single">5639</td><td>                        self.select_one_or_lki(what, frame).into_iter().collect()</td></tr>
+<tr class="lf-code-row" data-line="5640"><td class="lf-ln lf-ln-single">5640</td><td>                    }</td></tr>
+<tr class="lf-code-row" data-line="5641"><td class="lf-ln lf-ln-single">5641</td><td>                    ObjectSelector::Remembered =&gt; frame</td></tr>
+<tr class="lf-code-row" data-line="5642"><td class="lf-ln lf-ln-single">5642</td><td>                        .remembered</td></tr>
+<tr class="lf-code-row" data-line="5643"><td class="lf-ln lf-ln-single">5643</td><td>                        .iter()</td></tr>
+<tr class="lf-code-row" data-line="5644"><td class="lf-ln lf-ln-single">5644</td><td>                        .map(|binding| binding.object)</td></tr>
+<tr class="lf-code-row" data-line="5645"><td class="lf-ln lf-ln-single">5645</td><td>                        .collect(),</td></tr>
+<tr class="lf-code-row" data-line="5646"><td class="lf-ln lf-ln-single">5646</td><td>                    _ =&gt; self.select(what, frame),</td></tr>
+<tr class="lf-code-row" data-line="5647"><td class="lf-ln lf-ln-single">5647</td><td>                };</td></tr>
+<tr class="lf-code-row" data-line="5648"><td class="lf-ln lf-ln-single">5648</td><td>                // One permanent can be named by more than one target slot.</td></tr>
+<tr class="lf-code-row" data-line="5649"><td class="lf-ln lf-ln-single">5649</td><td>                if connivers.len() &gt; 1 {</td></tr>
+<tr class="lf-code-row" data-line="5650"><td class="lf-ln lf-ln-single">5650</td><td>                    let mut seen = std::collections::HashSet::with_capacity(connivers.len());</td></tr>
+<tr class="lf-code-row" data-line="5651"><td class="lf-ln lf-ln-single">5651</td><td>                    connivers.retain(|&amp;id| seen.insert(id));</td></tr>
+<tr class="lf-code-row" data-line="5652"><td class="lf-ln lf-ln-single">5652</td><td>                }</td></tr>
+<tr class="lf-code-row" data-line="5653"><td class="lf-ln lf-ln-single">5653</td><td>                self.next_conniver(frame, connivers)</td></tr>
+<tr class="lf-code-row" data-line="5654"><td class="lf-ln lf-ln-single">5654</td><td>            }</td></tr>
 </tbody></table></div></div>
-      <pre><code>// Proposed catalog representation for Amalia, token.map, and Captain Janeway:
-// Amalia:   {"effect": "Explore", "what": "This"}
-// Map:      {"effect": "Explore", "what": "Target"}
-// Janeway:  {"effect": "Explore", "what": "Triggering"}</code></pre>
+      <pre><code>// Single catalog representation across all three callers:
+// lci.amalia_benavides_aguirre: {"effect": "Explore", "what": "This"}
+// token.map:                    {"effect": "Explore", "what": "Target"}
+// trk.captain_janeway:          {"effect": "Explore", "what": "Triggering"}</code></pre>
     
   </div>
 </div>
@@ -1294,158 +1333,80 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </section>
 
 <section>
-  <h2>Other Code Excerpts for Findings</h2>
+  <h2>Other Remaining Excerpts</h2>
 
-  <h3>Storm multiplicity collapse (<code>CR 702.40b</code>)</h3>
-  <div class="lf-codeblock" data-path="managym/src/flow/statics.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/statics.rs</span><span class="lf-codeblock-range">:2443-2480</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -2440,6 +2440,44 @@ impl Game {</td></tr>
-<tr class="lf-add lf-code-row" data-line="2443"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2443</td><td class="lf-sign">+</td><td>    /// How many instances of storm the spell has (CR 702.40b: each instance</td></tr>
-<tr class="lf-add lf-code-row" data-line="2444"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2444</td><td class="lf-sign">+</td><td>    /// triggers separately). Its own printed or gained storm is one instance</td></tr>
-<tr class="lf-add lf-code-row" data-line="2445"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2445</td><td class="lf-sign">+</td><td>    /// and every functioning grant that reaches the spell is another.</td></tr>
-<tr class="lf-add lf-code-row" data-line="2446"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2446</td><td class="lf-sign">+</td><td>    pub(crate) fn spell_storm_instances(&amp;self, object: ObjectId, controller: PlayerId) -&gt; u8 {</td></tr>
-<tr class="lf-add lf-code-row" data-line="2447"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2447</td><td class="lf-sign">+</td><td>        let mut instances = 0u8;</td></tr>
-<tr class="lf-add lf-code-row" data-line="2448"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2448</td><td class="lf-sign">+</td><td>        let mut own = self.state[object].keywords;</td></tr>
-<tr class="lf-add lf-code-row" data-line="2449"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2449</td><td class="lf-sign">+</td><td>        if let Some(spell) = self.spell_on_stack(object) {</td></tr>
-<tr class="lf-add lf-code-row" data-line="2450"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2450</td><td class="lf-sign">+</td><td>            own = own.union(spell.spent.keywords_gained());</td></tr>
-<tr class="lf-add lf-code-row" data-line="2451"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2451</td><td class="lf-sign">+</td><td>        }</td></tr>
-<tr class="lf-add lf-code-row" data-line="2452"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2452</td><td class="lf-sign">+</td><td>        for record in self.state.effects.on(object) {</td></tr>
-<tr class="lf-add lf-code-row" data-line="2453"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2453</td><td class="lf-sign">+</td><td>            if let Modification::AddKeywords(gained) = record.modification {</td></tr>
-<tr class="lf-add lf-code-row" data-line="2454"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2454</td><td class="lf-sign">+</td><td>                own = own.union(gained);</td></tr>
-<tr class="lf-add lf-code-row" data-line="2455"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2455</td><td class="lf-sign">+</td><td>            }</td></tr>
-<tr class="lf-add lf-code-row" data-line="2456"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2456</td><td class="lf-sign">+</td><td>        }</td></tr>
-<tr class="lf-add lf-code-row" data-line="2457"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2457</td><td class="lf-sign">+</td><td>        instances += u8::from(own.has(Keyword::Storm));</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Unioning printed Storm, mana-granted Storm, and all <code>Modification::AddKeywords</code> records into <code>own</code> collapses multiple own/gained Storm instances into 1 instead of counting each separately per CR 702.40b.</td></tr>
-<tr class="lf-add lf-code-row" data-line="2458"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2458</td><td class="lf-sign">+</td><td>        if !self.may_have_board_feature(BoardFeature::SpellKeywordGrant) {</td></tr>
-<tr class="lf-add lf-code-row" data-line="2459"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2459</td><td class="lf-sign">+</td><td>            return instances;</td></tr>
-<tr class="lf-add lf-code-row" data-line="2460"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2460</td><td class="lf-sign">+</td><td>        }</td></tr>
-<tr class="lf-add lf-code-row" data-line="2461"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2461</td><td class="lf-sign">+</td><td>        self.for_each_functioning_static(Some(controller), |source, ability| {</td></tr>
-<tr class="lf-add lf-code-row" data-line="2462"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2462</td><td class="lf-sign">+</td><td>            let StaticAbility::KeywordGrant(grant) = ability else {</td></tr>
-<tr class="lf-add lf-code-row" data-line="2463"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2463</td><td class="lf-sign">+</td><td>                return;</td></tr>
-<tr class="lf-add lf-code-row" data-line="2464"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2464</td><td class="lf-sign">+</td><td>            };</td></tr>
-<tr class="lf-add lf-code-row" data-line="2465"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2465</td><td class="lf-sign">+</td><td>            let StaticScope::SpellsYouControl(predicate) = &amp;grant.scope else {</td></tr>
-<tr class="lf-add lf-code-row" data-line="2466"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2466</td><td class="lf-sign">+</td><td>                return;</td></tr>
-<tr class="lf-add lf-code-row" data-line="2467"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2467</td><td class="lf-sign">+</td><td>            };</td></tr>
-<tr class="lf-add lf-code-row" data-line="2468"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2468</td><td class="lf-sign">+</td><td>            if grant.keywords.has(Keyword::Storm)</td></tr>
-<tr class="lf-add lf-code-row" data-line="2469"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2469</td><td class="lf-sign">+</td><td>                &amp;&amp; self.object_matches_predicate(object, predicate, Asker::Source(source.object))</td></tr>
-<tr class="lf-add lf-code-row" data-line="2470"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2470</td><td class="lf-sign">+</td><td>                &amp;&amp; grant</td></tr>
-<tr class="lf-add lf-code-row" data-line="2471"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2471</td><td class="lf-sign">+</td><td>                    .condition</td></tr>
-<tr class="lf-add lf-code-row" data-line="2472"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2472</td><td class="lf-sign">+</td><td>                    .as_ref()</td></tr>
-<tr class="lf-add lf-code-row" data-line="2473"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2473</td><td class="lf-sign">+</td><td>                    .is_none_or(|c| self.check_static_condition(c, controller))</td></tr>
-<tr class="lf-add lf-code-row" data-line="2474"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2474</td><td class="lf-sign">+</td><td>            {</td></tr>
-<tr class="lf-add lf-code-row" data-line="2475"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2475</td><td class="lf-sign">+</td><td>                instances = instances.saturating_add(1);</td></tr>
-<tr class="lf-add lf-code-row" data-line="2476"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2476</td><td class="lf-sign">+</td><td>            }</td></tr>
-<tr class="lf-add lf-code-row" data-line="2477"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2477</td><td class="lf-sign">+</td><td>        });</td></tr>
-<tr class="lf-add lf-code-row" data-line="2478"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2478</td><td class="lf-sign">+</td><td>        instances</td></tr>
-<tr class="lf-add lf-code-row" data-line="2479"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2479</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="2480"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2480</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2443" data-line="2481"><td class="lf-ln lf-ln-old">2443</td><td class="lf-ln lf-ln-new">2481</td><td class="lf-sign"> </td><td>    pub(super) fn matches_static_scope(</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2444" data-line="2482"><td class="lf-ln lf-ln-old">2444</td><td class="lf-ln lf-ln-new">2482</td><td class="lf-sign"> </td><td>        &amp;self,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2445" data-line="2483"><td class="lf-ln lf-ln-old">2445</td><td class="lf-ln lf-ln-new">2483</td><td class="lf-sign"> </td><td>        scope: &amp;StaticScope,</td></tr>
-</tbody></table></div></div>
-
-  <h3>Split <code>SpellEntry::cast_keyword</code> reader (<code>CR 707.10</code>)</h3>
-  <div class="lf-codeblock" data-path="managym/src/flow/layers.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/layers.rs</span><span class="lf-codeblock-range">:5583-5593</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="5583"><td class="lf-ln lf-ln-single">5583</td><td>    /// The keyword whose cost paid for the cast that made this permanent.</td></tr>
-<tr class="lf-code-row" data-line="5584"><td class="lf-ln lf-ln-single">5584</td><td>    fn cast_with(&amp;self) -&gt; Option&lt;PlayKeyword&gt; {</td></tr>
-<tr class="lf-code-row" data-line="5585"><td class="lf-ln lf-ln-single">5585</td><td>        let spell = match self {</td></tr>
-<tr class="lf-code-row" data-line="5586"><td class="lf-ln lf-ln-single">5586</td><td>            Self::Live { game, id, .. } =&gt; game.live_permanent(*id).spell_entry.as_ref(),</td></tr>
-<tr class="lf-code-row" data-line="5587"><td class="lf-ln lf-ln-single">5587</td><td>            Self::Entering { entry, .. } =&gt; entry.permanent.spell_entry.as_ref(),</td></tr>
-<tr class="lf-code-row" data-line="5588"><td class="lf-ln lf-ln-single">5588</td><td>            // A departure does not record it; no card asks yet.</td></tr>
-<tr class="lf-code-row" data-line="5589"><td class="lf-ln lf-ln-single">5589</td><td>            Self::Departed { .. } =&gt; return None,</td></tr>
-<tr class="lf-code-row" data-line="5590"><td class="lf-ln lf-ln-single">5590</td><td>        };</td></tr>
-<tr class="lf-code-row" data-line="5591"><td class="lf-ln lf-ln-single">5591</td><td>        spell?.payment.as_ref()?.cast_keyword()</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="2">Reads <code>spell?.payment.as_ref()?.cast_keyword()</code> instead of <code>spell?.cast_keyword</code>; returns <code>None</code> for a stack copy of an impending spell whose <code>payment</code> is <code>None</code>.</td></tr>
-<tr class="lf-code-row" data-line="5592"><td class="lf-ln lf-ln-single">5592</td><td>    }</td></tr>
-<tr class="lf-code-row" data-line="5593"><td class="lf-ln lf-ln-single">5593</td><td></td></tr>
-</tbody></table></div></div>
-
-  <h3>Duplicate <code>ZoneMove</code> events in <code>Effect::ShuffleIntoLibrary</code></h3>
-  <div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/resolution.rs</span><span class="lf-codeblock-range">:5292-5314</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="5292"><td class="lf-ln lf-ln-single">5292</td><td>            Effect::ShuffleIntoLibrary { player, what } =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="5293"><td class="lf-ln lf-ln-single">5293</td><td>                let players: Vec&lt;PlayerId&gt; = self.selected_players(player, frame).collect();</td></tr>
-<tr class="lf-code-row" data-line="5294"><td class="lf-ln lf-ln-single">5294</td><td>                if players.is_empty() {</td></tr>
-<tr class="lf-code-row" data-line="5295"><td class="lf-ln lf-ln-single">5295</td><td>                    return None;</td></tr>
-<tr class="lf-code-row" data-line="5296"><td class="lf-ln lf-ln-single">5296</td><td>                }</td></tr>
-<tr class="lf-code-row" data-line="5297"><td class="lf-ln lf-ln-single">5297</td><td>                // CR 608.2f: with several players, each reads `what` as</td></tr>
-<tr class="lf-code-row" data-line="5298"><td class="lf-ln lf-ln-single">5298</td><td>                // themselves (&quot;their hand&quot;), then all moves are one batch.</td></tr>
-<tr class="lf-code-row" data-line="5299"><td class="lf-ln lf-ln-single">5299</td><td>                let (controller, resolving) = (frame.controller, frame.resolving_controller);</td></tr>
-<tr class="lf-code-row" data-line="5300"><td class="lf-ln lf-ln-single">5300</td><td>                let mut objects = Vec::new();</td></tr>
-<tr class="lf-code-row" data-line="5301"><td class="lf-ln lf-ln-single">5301</td><td>                for &amp;each in &amp;players {</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="2">When <code>Floodpits Drowner</code> and its stunned target have different owners (<code>players.len() == 2</code>), <code>self.select(Union([This, Target]), frame)</code> runs twice and appends both permanents twice into <code>events</code>.</td></tr>
-<tr class="lf-code-row" data-line="5302"><td class="lf-ln lf-ln-single">5302</td><td>                    if players.len() &gt; 1 {</td></tr>
-<tr class="lf-code-row" data-line="5303"><td class="lf-ln lf-ln-single">5303</td><td>                        frame.resolve_for(each);</td></tr>
-<tr class="lf-code-row" data-line="5304"><td class="lf-ln lf-ln-single">5304</td><td>                    }</td></tr>
-<tr class="lf-code-row" data-line="5305"><td class="lf-ln lf-ln-single">5305</td><td>                    objects.extend(self.select(what, frame));</td></tr>
-<tr class="lf-code-row" data-line="5306"><td class="lf-ln lf-ln-single">5306</td><td>                }</td></tr>
-<tr class="lf-code-row" data-line="5307"><td class="lf-ln lf-ln-single">5307</td><td>                frame.controller = controller;</td></tr>
-<tr class="lf-code-row" data-line="5308"><td class="lf-ln lf-ln-single">5308</td><td>                frame.resolving_controller = resolving;</td></tr>
-<tr class="lf-code-row" data-line="5309"><td class="lf-ln lf-ln-single">5309</td><td>                let events = objects.into_iter().map(|object| {</td></tr>
-<tr class="lf-code-row" data-line="5310"><td class="lf-ln lf-ln-single">5310</td><td>                    self.zone_move_proposal(object, ZoneType::Library, ZoneEntry::default())</td></tr>
-<tr class="lf-code-row" data-line="5311"><td class="lf-ln lf-ln-single">5311</td><td>                });</td></tr>
-<tr class="lf-code-row" data-line="5312"><td class="lf-ln lf-ln-single">5312</td><td>                frame.batch = Some(self.event_batch(EventBinding::Shuffle { players }, events));</td></tr>
-<tr class="lf-code-row" data-line="5313"><td class="lf-ln lf-ln-single">5313</td><td>                None</td></tr>
-<tr class="lf-code-row" data-line="5314"><td class="lf-ln lf-ln-single">5314</td><td>            }</td></tr>
-</tbody></table></div></div>
-
-  <h3>Misclassified / copy-pasted Oracle rulings</h3>
+  <h3>Copy-pasted <code>Gambit</code> / <code>Treasure</code> summaries &amp; stale pointer in <code>blb.jsonl</code></h3>
   <div class="lf-codeblock" data-path="managym/tests/fixtures/oracle_rulings/blb.jsonl"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/tests/fixtures/oracle_rulings/blb.jsonl</span><span class="lf-codeblock-range">:101-116</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -98,3 +98,34 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="101"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">101</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;blb.into_the_flood_maw&quot;,&quot;published_at&quot;:&quot;2024-07-26&quot;,&quot;ruling_hash&quot;:&quot;39688066a60a&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::blb::into_the_flood_maw_gift_gives_a_tapped_fish_and_bounces_any_nonland_permanent&quot;,&quot;summary&quot;:&quot;Gambit creates the promised Treasure before returning the target spell.&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="102"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">102</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;blb.into_the_flood_maw&quot;,&quot;published_at&quot;:&quot;2024-07-26&quot;,&quot;ruling_hash&quot;:&quot;4ece1b60cbfd&quot;,&quot;status&quot;:&quot;out-of-scope&quot;,&quot;summary&quot;:&quot;Gift kinds beyond the card&#39;s own are listed for reference.&quot;,&quot;reason&quot;:&quot;informational note: Commander-only gift kinds are not in the cube pool&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="103"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">103</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;blb.into_the_flood_maw&quot;,&quot;published_at&quot;:&quot;2024-07-26&quot;,&quot;ruling_hash&quot;:&quot;883786ac0072&quot;,&quot;status&quot;:&quot;out-of-scope&quot;,&quot;summary&quot;:&quot;A permanent spell with gift gives the gift when its enters ability resolves.&quot;,&quot;reason&quot;:&quot;Cruelclaw&#39;s Heist is a sorcery, not a permanent spell&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="104"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">104</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;blb.into_the_flood_maw&quot;,&quot;published_at&quot;:&quot;2024-07-26&quot;,&quot;ruling_hash&quot;:&quot;a2c8860b84ae&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::hob::bilbos_gambit_gift_order_uncounterable_return_and_prohibition&quot;,&quot;summary&quot;:&quot;Gambit offers only one optional Gift payment on a single cast.&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="105"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">105</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;blb.into_the_flood_maw&quot;,&quot;published_at&quot;:&quot;2024-07-26&quot;,&quot;ruling_hash&quot;:&quot;ae087cefcf0a&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::blb::into_the_flood_maw_countered_gives_no_fish&quot;,&quot;summary&quot;:&quot;Countering Gambit, making its only target illegal, or returning it from the stack prevents both the gift and its other effects.&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="106"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">106</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;blb.into_the_flood_maw&quot;,&quot;published_at&quot;:&quot;2024-07-26&quot;,&quot;ruling_hash&quot;:&quot;ae70792a834d&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::hob::bilbos_gambit_gift_order_uncounterable_return_and_prohibition&quot;,&quot;summary&quot;:&quot;The caster can promise the gift to their opponent as an additional cost, but the promise gives no Treasure while Gambit is on the stack.&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="107"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">107</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;blb.into_the_flood_maw&quot;,&quot;published_at&quot;:&quot;2024-07-26&quot;,&quot;ruling_hash&quot;:&quot;da24d7410b25&quot;,&quot;status&quot;:&quot;out-of-scope&quot;,&quot;summary&quot;:&quot;Gift-conditional targets are ignored unless the gift is promised.&quot;,&quot;reason&quot;:&quot;Cruelclaw&#39;s Heist has no gift-conditional targets&quot;}</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4"><code data-no-check>da24d7410b25</code> (gift-conditional targets) is marked <code>out-of-scope</code> with reason <code>"Cruelclaw's Heist has no gift-conditional targets"</code> on <code>Into the Flood Maw</code> (and repeated on <code>Long River's Pull</code>), even though both cards have gift-conditional targets.</td></tr>
-<tr class="lf-add lf-code-row" data-line="108"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">108</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;blb.into_the_flood_maw&quot;,&quot;published_at&quot;:&quot;2024-07-26&quot;,&quot;ruling_hash&quot;:&quot;e5b49e1a42c7&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::hob::entering_as_a_copy_of_a_gift_permanent_does_not_promise_the_gift&quot;,&quot;summary&quot;:&quot;A copy of a spell keeps the promised gift; a permanent copy does not.&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="109"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">109</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;blb.long_rivers_pull&quot;,&quot;published_at&quot;:&quot;2024-07-26&quot;,&quot;ruling_hash&quot;:&quot;39688066a60a&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::blb::long_rivers_pull_counters_a_noncreature_spell_only_with_the_gift&quot;,&quot;summary&quot;:&quot;Gambit creates the promised Treasure before returning the target spell.&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="110"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">110</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;blb.long_rivers_pull&quot;,&quot;published_at&quot;:&quot;2024-07-26&quot;,&quot;ruling_hash&quot;:&quot;4ece1b60cbfd&quot;,&quot;status&quot;:&quot;out-of-scope&quot;,&quot;summary&quot;:&quot;Gift kinds beyond the card&#39;s own are listed for reference.&quot;,&quot;reason&quot;:&quot;informational note: Commander-only gift kinds are not in the cube pool&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="111"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">111</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;blb.long_rivers_pull&quot;,&quot;published_at&quot;:&quot;2024-07-26&quot;,&quot;ruling_hash&quot;:&quot;883786ac0072&quot;,&quot;status&quot;:&quot;out-of-scope&quot;,&quot;summary&quot;:&quot;A permanent spell with gift gives the gift when its enters ability resolves.&quot;,&quot;reason&quot;:&quot;Cruelclaw&#39;s Heist is a sorcery, not a permanent spell&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="112"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">112</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;blb.long_rivers_pull&quot;,&quot;published_at&quot;:&quot;2024-07-26&quot;,&quot;ruling_hash&quot;:&quot;a2c8860b84ae&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::hob::bilbos_gambit_gift_order_uncounterable_return_and_prohibition&quot;,&quot;summary&quot;:&quot;Gambit offers only one optional Gift payment on a single cast.&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="113"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">113</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;blb.long_rivers_pull&quot;,&quot;published_at&quot;:&quot;2024-07-26&quot;,&quot;ruling_hash&quot;:&quot;ae087cefcf0a&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::hob::bilbos_gambit_gives_no_gift_if_it_does_not_resolve&quot;,&quot;summary&quot;:&quot;Countering Gambit, making its only target illegal, or returning it from the stack prevents both the gift and its other effects.&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="114"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">114</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;blb.long_rivers_pull&quot;,&quot;published_at&quot;:&quot;2024-07-26&quot;,&quot;ruling_hash&quot;:&quot;ae70792a834d&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::hob::bilbos_gambit_gift_order_uncounterable_return_and_prohibition&quot;,&quot;summary&quot;:&quot;The caster can promise the gift to their opponent as an additional cost, but the promise gives no Treasure while Gambit is on the stack.&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="115"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">115</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;blb.long_rivers_pull&quot;,&quot;published_at&quot;:&quot;2024-07-26&quot;,&quot;ruling_hash&quot;:&quot;da24d7410b25&quot;,&quot;status&quot;:&quot;out-of-scope&quot;,&quot;summary&quot;:&quot;Gift-conditional targets are ignored unless the gift is promised.&quot;,&quot;reason&quot;:&quot;Cruelclaw&#39;s Heist has no gift-conditional targets&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="116"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">116</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;blb.long_rivers_pull&quot;,&quot;published_at&quot;:&quot;2024-07-26&quot;,&quot;ruling_hash&quot;:&quot;e5b49e1a42c7&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::hob::entering_as_a_copy_of_a_gift_permanent_does_not_promise_the_gift&quot;,&quot;summary&quot;:&quot;A copy of a spell keeps the promised gift; a permanent copy does not.&quot;}</td></tr>
+<tr class="lf-code-row" data-line="101"><td class="lf-ln lf-ln-single">101</td><td>{&quot;card&quot;:&quot;blb.into_the_flood_maw&quot;,&quot;published_at&quot;:&quot;2024-07-26&quot;,&quot;ruling_hash&quot;:&quot;39688066a60a&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::blb::into_the_flood_maw_gift_gives_a_tapped_fish_and_bounces_any_nonland_permanent&quot;,&quot;summary&quot;:&quot;Gambit creates the promised Treasure before returning the target spell.&quot;}</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="2">Eight rows across <code>blb.into_the_flood_maw</code> and <code>blb.long_rivers_pull</code> still describe <code>Bilbo's Gambit</code> creating a <code>Treasure</code>.</td></tr>
+<tr class="lf-code-row" data-line="102"><td class="lf-ln lf-ln-single">102</td><td>{&quot;card&quot;:&quot;blb.into_the_flood_maw&quot;,&quot;published_at&quot;:&quot;2024-07-26&quot;,&quot;ruling_hash&quot;:&quot;4ece1b60cbfd&quot;,&quot;status&quot;:&quot;out-of-scope&quot;,&quot;summary&quot;:&quot;Gift kinds beyond the card&#39;s own are listed for reference.&quot;,&quot;reason&quot;:&quot;informational note: Commander-only gift kinds are not in the cube pool&quot;}</td></tr>
+<tr class="lf-code-row" data-line="103"><td class="lf-ln lf-ln-single">103</td><td>{&quot;card&quot;:&quot;blb.into_the_flood_maw&quot;,&quot;published_at&quot;:&quot;2024-07-26&quot;,&quot;ruling_hash&quot;:&quot;883786ac0072&quot;,&quot;status&quot;:&quot;out-of-scope&quot;,&quot;summary&quot;:&quot;A permanent spell with gift gives the gift when its enters ability resolves.&quot;,&quot;reason&quot;:&quot;Into the Flood Maw is an instant, not a permanent spell&quot;}</td></tr>
+<tr class="lf-code-row" data-line="104"><td class="lf-ln lf-ln-single">104</td><td>{&quot;card&quot;:&quot;blb.into_the_flood_maw&quot;,&quot;published_at&quot;:&quot;2024-07-26&quot;,&quot;ruling_hash&quot;:&quot;a2c8860b84ae&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::hob::bilbos_gambit_gift_order_uncounterable_return_and_prohibition&quot;,&quot;summary&quot;:&quot;Gambit offers only one optional Gift payment on a single cast.&quot;}</td></tr>
+<tr class="lf-code-row" data-line="105"><td class="lf-ln lf-ln-single">105</td><td>{&quot;card&quot;:&quot;blb.into_the_flood_maw&quot;,&quot;published_at&quot;:&quot;2024-07-26&quot;,&quot;ruling_hash&quot;:&quot;ae087cefcf0a&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::blb::into_the_flood_maw_countered_gives_no_fish&quot;,&quot;summary&quot;:&quot;Countering Gambit, making its only target illegal, or returning it from the stack prevents both the gift and its other effects.&quot;}</td></tr>
+<tr class="lf-code-row" data-line="106"><td class="lf-ln lf-ln-single">106</td><td>{&quot;card&quot;:&quot;blb.into_the_flood_maw&quot;,&quot;published_at&quot;:&quot;2024-07-26&quot;,&quot;ruling_hash&quot;:&quot;ae70792a834d&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::hob::bilbos_gambit_gift_order_uncounterable_return_and_prohibition&quot;,&quot;summary&quot;:&quot;The caster can promise the gift to their opponent as an additional cost, but the promise gives no Treasure while Gambit is on the stack.&quot;}</td></tr>
+<tr class="lf-code-row" data-line="107"><td class="lf-ln lf-ln-single">107</td><td>{&quot;card&quot;:&quot;blb.into_the_flood_maw&quot;,&quot;published_at&quot;:&quot;2024-07-26&quot;,&quot;ruling_hash&quot;:&quot;da24d7410b25&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;summary&quot;:&quot;Gift-conditional targets are ignored unless the gift is promised.&quot;,&quot;test&quot;:&quot;cards::blb::into_the_flood_maw_without_the_gift_bounces_only_a_creature&quot;}</td></tr>
+<tr class="lf-code-row" data-line="108"><td class="lf-ln lf-ln-single">108</td><td>{&quot;card&quot;:&quot;blb.into_the_flood_maw&quot;,&quot;published_at&quot;:&quot;2024-07-26&quot;,&quot;ruling_hash&quot;:&quot;e5b49e1a42c7&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::blb::into_the_flood_maw_spell_copy_keeps_the_promised_gift&quot;,&quot;summary&quot;:&quot;A copy of a spell keeps the promised gift; a permanent copy does not.&quot;}</td></tr>
+<tr class="lf-code-row" data-line="109"><td class="lf-ln lf-ln-single">109</td><td>{&quot;card&quot;:&quot;blb.long_rivers_pull&quot;,&quot;published_at&quot;:&quot;2024-07-26&quot;,&quot;ruling_hash&quot;:&quot;39688066a60a&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::blb::long_rivers_pull_counters_a_noncreature_spell_only_with_the_gift&quot;,&quot;summary&quot;:&quot;Gambit creates the promised Treasure before returning the target spell.&quot;}</td></tr>
+<tr class="lf-code-row" data-line="110"><td class="lf-ln lf-ln-single">110</td><td>{&quot;card&quot;:&quot;blb.long_rivers_pull&quot;,&quot;published_at&quot;:&quot;2024-07-26&quot;,&quot;ruling_hash&quot;:&quot;4ece1b60cbfd&quot;,&quot;status&quot;:&quot;out-of-scope&quot;,&quot;summary&quot;:&quot;Gift kinds beyond the card&#39;s own are listed for reference.&quot;,&quot;reason&quot;:&quot;informational note: Commander-only gift kinds are not in the cube pool&quot;}</td></tr>
+<tr class="lf-code-row" data-line="111"><td class="lf-ln lf-ln-single">111</td><td>{&quot;card&quot;:&quot;blb.long_rivers_pull&quot;,&quot;published_at&quot;:&quot;2024-07-26&quot;,&quot;ruling_hash&quot;:&quot;883786ac0072&quot;,&quot;status&quot;:&quot;out-of-scope&quot;,&quot;summary&quot;:&quot;A permanent spell with gift gives the gift when its enters ability resolves.&quot;,&quot;reason&quot;:&quot;Long River&#39;s Pull is an instant, not a permanent spell&quot;}</td></tr>
+<tr class="lf-code-row" data-line="112"><td class="lf-ln lf-ln-single">112</td><td>{&quot;card&quot;:&quot;blb.long_rivers_pull&quot;,&quot;published_at&quot;:&quot;2024-07-26&quot;,&quot;ruling_hash&quot;:&quot;a2c8860b84ae&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::hob::bilbos_gambit_gift_order_uncounterable_return_and_prohibition&quot;,&quot;summary&quot;:&quot;Gambit offers only one optional Gift payment on a single cast.&quot;}</td></tr>
+<tr class="lf-code-row" data-line="113"><td class="lf-ln lf-ln-single">113</td><td>{&quot;card&quot;:&quot;blb.long_rivers_pull&quot;,&quot;published_at&quot;:&quot;2024-07-26&quot;,&quot;ruling_hash&quot;:&quot;ae087cefcf0a&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::hob::bilbos_gambit_gives_no_gift_if_it_does_not_resolve&quot;,&quot;summary&quot;:&quot;Countering Gambit, making its only target illegal, or returning it from the stack prevents both the gift and its other effects.&quot;}</td></tr>
+<tr class="lf-code-row" data-line="114"><td class="lf-ln lf-ln-single">114</td><td>{&quot;card&quot;:&quot;blb.long_rivers_pull&quot;,&quot;published_at&quot;:&quot;2024-07-26&quot;,&quot;ruling_hash&quot;:&quot;ae70792a834d&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::hob::bilbos_gambit_gift_order_uncounterable_return_and_prohibition&quot;,&quot;summary&quot;:&quot;The caster can promise the gift to their opponent as an additional cost, but the promise gives no Treasure while Gambit is on the stack.&quot;}</td></tr>
+<tr class="lf-code-row" data-line="115"><td class="lf-ln lf-ln-single">115</td><td>{&quot;card&quot;:&quot;blb.long_rivers_pull&quot;,&quot;published_at&quot;:&quot;2024-07-26&quot;,&quot;ruling_hash&quot;:&quot;da24d7410b25&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;summary&quot;:&quot;Gift-conditional targets are ignored unless the gift is promised.&quot;,&quot;test&quot;:&quot;cards::blb::long_rivers_pull_counters_a_noncreature_spell_only_with_the_gift&quot;}</td></tr>
+<tr class="lf-code-row" data-line="116"><td class="lf-ln lf-ln-single">116</td><td>{&quot;card&quot;:&quot;blb.long_rivers_pull&quot;,&quot;published_at&quot;:&quot;2024-07-26&quot;,&quot;ruling_hash&quot;:&quot;e5b49e1a42c7&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::hob::entering_as_a_copy_of_a_gift_permanent_does_not_promise_the_gift&quot;,&quot;summary&quot;:&quot;A copy of a spell keeps the promised gift; a permanent copy does not.&quot;}</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="2">Still points at permanent-copy test <code>entering_as_a_copy_of_a_gift_permanent_does_not_promise_the_gift</code> instead of <code>cards::blb::into_the_flood_maw_spell_copy_keeps_the_promised_gift</code>.</td></tr>
 </tbody></table></div></div>
-  <div class="lf-codeblock" data-path="managym/tests/fixtures/oracle_rulings/lci.jsonl"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/tests/fixtures/oracle_rulings/lci.jsonl</span><span class="lf-codeblock-range">:27-35</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -24,3 +24,27 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="27"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">27</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;lci.amalia_benavides_aguirre&quot;,&quot;published_at&quot;:&quot;2023-11-10&quot;,&quot;ruling_hash&quot;:&quot;12240c755123&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::trk::janeway_explores_each_creature_that_enters_and_may_bin_a_nonland&quot;,&quot;summary&quot;:&quot;An exploring creature resolves in one step with its reveal choices.&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="28"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">28</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;lci.amalia_benavides_aguirre&quot;,&quot;published_at&quot;:&quot;2023-11-10&quot;,&quot;ruling_hash&quot;:&quot;274d6b3a133e&quot;,&quot;status&quot;:&quot;out-of-scope&quot;,&quot;summary&quot;:&quot;Noncreature permanents can explore.&quot;,&quot;reason&quot;:&quot;No card in the pool makes a noncreature permanent explore (Defossilize is not authored)&quot;}</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4"><code data-no-check>274d6b3a133e</code> (noncreature permanents can explore) is marked <code>out-of-scope</code> claiming no card in the pool makes a noncreature explore, even though <code>cards::trk::janeway_explores_with_a_creature_turned_into_a_land</code> already tests it.</td></tr>
-<tr class="lf-add lf-code-row" data-line="29"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">29</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;lci.amalia_benavides_aguirre&quot;,&quot;published_at&quot;:&quot;2023-11-10&quot;,&quot;ruling_hash&quot;:&quot;35e129d6ab6f&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::lci::amalia_explores_on_lifegain_and_wipes_others_at_exactly_twenty_power&quot;,&quot;summary&quot;:&quot;Explore and the exactly-20 check are one ability with no response between.&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="30"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">30</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;lci.amalia_benavides_aguirre&quot;,&quot;published_at&quot;:&quot;2023-11-10&quot;,&quot;ruling_hash&quot;:&quot;419d17869816&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::trk::janeway_explore_with_an_empty_library_still_adds_the_counter&quot;,&quot;summary&quot;:&quot;Exploring with no card to reveal adds the counter.&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="31"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">31</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;lci.amalia_benavides_aguirre&quot;,&quot;published_at&quot;:&quot;2023-11-10&quot;,&quot;ruling_hash&quot;:&quot;620a15c5d77b&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::lci::exploring_twice_reveals_the_card_left_on_top_again&quot;,&quot;summary&quot;:&quot;Exploring again reveals the nonland card left on top.&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="32"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">32</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;lci.amalia_benavides_aguirre&quot;,&quot;published_at&quot;:&quot;2023-11-10&quot;,&quot;ruling_hash&quot;:&quot;90df66ed7a7f&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::trk::janeway_explores_a_land_into_her_hand_without_a_counter&quot;,&quot;summary&quot;:&quot;A revealed land goes to hand; a nonland adds a counter and may go to the graveyard.&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="33"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">33</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;lci.amalia_benavides_aguirre&quot;,&quot;published_at&quot;:&quot;2023-11-10&quot;,&quot;ruling_hash&quot;:&quot;b3eed5a82cc8&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::blb::starscape_cleric_offspring_copy_drains_per_life_gain_and_cannot_block&quot;,&quot;summary&quot;:&quot;Each lifelink creature&#39;s damage is its own life-gain event and its own trigger.&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="34"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">34</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;lci.amalia_benavides_aguirre&quot;,&quot;published_at&quot;:&quot;2023-11-10&quot;,&quot;ruling_hash&quot;:&quot;d31f6715fad8&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::lci::amalia_does_not_wipe_above_twenty_power&quot;,&quot;summary&quot;:&quot;Only exactly 20 power destroys the other creatures.&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="35"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">35</td><td class="lf-sign">+</td><td>{&quot;card&quot;:&quot;lci.amalia_benavides_aguirre&quot;,&quot;published_at&quot;:&quot;2023-11-10&quot;,&quot;ruling_hash&quot;:&quot;dbef3a8ccec3&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::trk::janeway_explores_after_the_creature_leaves&quot;,&quot;summary&quot;:&quot;An exploring creature that left the battlefield still explores.&quot;}</td></tr>
+
+  <h3>Direct <code>state.permanents</code> mutation bypassing <code>Game::solve</code> in <code>mkm.rs</code></h3>
+  <div class="lf-codeblock" data-path="managym/cards/tests/cards/mkm.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/tests/cards/mkm.rs</span><span class="lf-codeblock-range">:1181-1204</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="1181"><td class="lf-ln lf-ln-single">1181</td><td>fn a_static_gated_on_a_solved_case_applies_only_while_solved() {</td></tr>
+<tr class="lf-code-row" data-line="1182"><td class="lf-ln lf-ln-single">1182</td><td>    use managym::state::{</td></tr>
+<tr class="lf-code-row" data-line="1183"><td class="lf-ln lf-ln-single">1183</td><td>        ability::Condition,</td></tr>
+<tr class="lf-code-row" data-line="1184"><td class="lf-ln lf-ln-single">1184</td><td>        card::{StaticAbility, StaticScope},</td></tr>
+<tr class="lf-code-row" data-line="1185"><td class="lf-ln lf-ln-single">1185</td><td>        predicate::CardPredicate,</td></tr>
+<tr class="lf-code-row" data-line="1186"><td class="lf-ln lf-ln-single">1186</td><td>    };</td></tr>
+<tr class="lf-code-row" data-line="1187"><td class="lf-ln lf-ln-single">1187</td><td>    let mut s = five_color_setup(&amp;[&quot;Case of the Uneaten Feast&quot;, &quot;Gray Ogre&quot;]);</td></tr>
+<tr class="lf-code-row" data-line="1188"><td class="lf-ln lf-ln-single">1188</td><td>    let case = s.force_permanent_on_battlefield(0, &quot;Case of the Uneaten Feast&quot;);</td></tr>
+<tr class="lf-code-row" data-line="1189"><td class="lf-ln lf-ln-single">1189</td><td>    let ogre = s.force_permanent_on_battlefield(0, &quot;Gray Ogre&quot;);</td></tr>
+<tr class="lf-code-row" data-line="1190"><td class="lf-ln lf-ln-single">1190</td><td>    let case_object = card_of(&amp;s, case);</td></tr>
+<tr class="lf-code-row" data-line="1191"><td class="lf-ln lf-ln-single">1191</td><td>    s.game_mut().state[case_object]</td></tr>
+<tr class="lf-code-row" data-line="1192"><td class="lf-ln lf-ln-single">1192</td><td>        .statics</td></tr>
+<tr class="lf-code-row" data-line="1193"><td class="lf-ln lf-ln-single">1193</td><td>        .push(StaticAbility::continuous(</td></tr>
+<tr class="lf-code-row" data-line="1194"><td class="lf-ln lf-ln-single">1194</td><td>            StaticScope::you_control(CardPredicate::creature()),</td></tr>
+<tr class="lf-code-row" data-line="1195"><td class="lf-ln lf-ln-single">1195</td><td>            Some(Condition::SourceSolved),</td></tr>
+<tr class="lf-code-row" data-line="1196"><td class="lf-ln lf-ln-single">1196</td><td>            vec![Modification::pump(1, 1)],</td></tr>
+<tr class="lf-code-row" data-line="1197"><td class="lf-ln lf-ln-single">1197</td><td>        ));</td></tr>
+<tr class="lf-code-row" data-line="1198"><td class="lf-ln lf-ln-single">1198</td><td>    assert_eq!(s.game().characteristics(ogre).power, 2, &quot;unsolved&quot;);</td></tr>
+<tr class="lf-code-row" data-line="1199"><td class="lf-ln lf-ln-single">1199</td><td>    s.game_mut().state.permanents[case]</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="2">Mutates <code>state.permanents[case]</code> directly instead of resolving <code>Effect::Solve</code> / calling <code>Game::solve</code>, skipping <code>edit_permanent</code> layer-cache invalidation.</td></tr>
+<tr class="lf-code-row" data-line="1200"><td class="lf-ln lf-ln-single">1200</td><td>        .as_mut()</td></tr>
+<tr class="lf-code-row" data-line="1201"><td class="lf-ln lf-ln-single">1201</td><td>        .unwrap()</td></tr>
+<tr class="lf-code-row" data-line="1202"><td class="lf-ln lf-ln-single">1202</td><td>        .set_designation(managym::state::permanent::Designation::Solved, true);</td></tr>
+<tr class="lf-code-row" data-line="1203"><td class="lf-ln lf-ln-single">1203</td><td>    assert_eq!(s.game().characteristics(ogre).power, 3, &quot;solved&quot;);</td></tr>
+<tr class="lf-code-row" data-line="1204"><td class="lf-ln lf-ln-single">1204</td><td>}</td></tr>
 </tbody></table></div></div>
 </section>
 
 <section>
-  <h2>Findings &amp; Disposition</h2>
+  <h2>Remaining Findings &amp; Disposition</h2>
 
   <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Unify Explore (CR 701.44) into Effect::Explore + SelectObjects</span>
+    <span class="lf-decision-title">Unify Explore (CR 701.44) into Effect::Explore + GameEvent::Explored + FrameCompletion::Explore</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-    <p><strong>Scope:</strong> <em>this work</em> (medium cost; additive AST variant, zero frozen-vocabulary or public-API break).</p>
+    <p><strong>Scope:</strong> <em>this work</em> (medium cost; additive AST variant mirroring <code>Effect::Connive</code>, zero frozen-vocabulary or public-API break).</p>
     <p>
       Add <code>Effect::Explore { what: ObjectSelector }</code>, <code>GameEvent::Explored</code>, and
-      <code>FrameCompletion::Explore</code> (mirroring <code>Effect::Connive</code>). Reveal top card with
-      <code>reveal_library_objects</code>; on land move to hand; on empty library put +1/+1 counter and emit
-      no graveyard prompt (<code>CR 701.44b</code>); on nonland put +1/+1 counter then prompt via
-      <code>Decision::SelectObjects</code> (<code>SelectionDomain::LibraryTop</code>, <code>min: 0</code>,
-      <code>max: 1</code>) so <code>PolicyInput</code>, <code>text_observation</code>, and Academy bind the
-      revealed card. Migrate <code>lci.amalia_benavides_aguirre</code>, <code>token.map</code>, and
-      <code>trk.captain_janeway</code>, delete <code>settle_to_choice</code> from <code>lci.rs</code>, and
-      assert empty-library explore presents no modal choice.
+      <code>FrameCompletion::Explore</code>. Resolve explorer controller via live permanent or departed LKI
+      (<code>CR 701.44a, c</code>), migrate <code>lci.amalia_benavides_aguirre</code>, <code>token.map</code>, and
+      <code>trk.captain_janeway</code>, delete <code>settle_to_choice</code> from <code>lci.rs</code>, and add a
+      witness in <code>lci.rs</code> where Amalia changes controller (and/or is stolen then removed) before her
+      lifegain trigger resolves.
     </p>
   </div>
-  <div data-choice="f1" data-label="Unify Explore (CR 701.44) into Effect::Explore + SelectObjects">
+  <div data-choice="f1" data-label="Unify Explore (CR 701.44) into Effect::Explore + GameEvent::Explored + FrameCompletion::Explore">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1455,20 +1416,22 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
   <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Count every Storm instance separately in spell_storm_instances (CR 702.40b)</span>
+    <span class="lf-decision-title">Clean copy-pasted blb.jsonl Gift summaries and repoint blb.jsonl / dsk.jsonl witnesses</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
     <p><strong>Scope:</strong> <em>this work</em> (small cost).</p>
     <p>
-      In <code>managym/src/flow/statics.rs:2446</code>, count printed Storm, mana-granted Storm, each
-      <code>Modification::AddKeywords</code> record containing Storm, and each matching
-      <code>StaticAbility::KeywordGrant</code> separately; factor the shared <code>SpellsYouControl</code>
-      static filter with <code>spell_keywords</code>. Add a test in <code>blb.rs</code> with two
-      <code>emblem.ral_crackling_wit</code> emblems plus tests for Ral's <code>+1</code> and <code>-3</code>.
+      Replace the 8 <code>"Gambit ... Treasure"</code> summaries (<code data-no-check>39688066a60a</code>,
+      <code data-no-check>a2c8860b84ae</code>, <code data-no-check>ae087cefcf0a</code>,
+      <code data-no-check>ae70792a834d</code>) on <code>blb.into_the_flood_maw</code> and
+      <code>blb.long_rivers_pull</code> with accurate text; point <code>blb.long_rivers_pull</code>
+      <code data-no-check>e5b49e1a42c7</code> to <code>cards::blb::into_the_flood_maw_spell_copy_keeps_the_promised_gift</code>;
+      and point <code>dsk.kaito_bane_of_nightmares</code> <code data-no-check>729d0249ea9c</code> to
+      <code>cards::dsk::kaito_zero_draws_when_the_opponent_gained_and_lost_life_in_the_same_turn</code>.
     </p>
   </div>
-  <div data-choice="f2" data-label="Count every Storm instance separately in spell_storm_instances (CR 702.40b)">
+  <div data-choice="f2" data-label="Clean copy-pasted blb.jsonl Gift summaries and repoint blb.jsonl / dsk.jsonl witnesses">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1478,22 +1441,18 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
   <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Unify cast_keyword lookup in layers.rs, test Impending stack copies &amp; project cast_with in Academy</span>
+    <span class="lf-decision-title">Add remaining CR/card witnesses (Overlord counter removal/re-add &amp; attack, Ral +1/-3, Case solve via Game::solve)</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
     <p><strong>Scope:</strong> <em>this work</em> (small cost).</p>
-    <p>
-      Change <code>managym/src/flow/layers.rs:5591</code> to return <code>spell?.cast_keyword</code> so
-      <code>CardPredicate.cast_with</code> agrees with <code>SpellEntry::was_cast_with</code> on stack copies
-      (<code>CR 707.10</code>). Add directed <code>dsk.rs</code> tests for: stack copy of impending Overlord
-      (exercising <code>proposed_event.rs:5382</code>), entry counter prevention / early counter removal /
-      re-adding a time counter (XMage <code>ImpendingTest</code> + <code>CR 702.176a</code>), opponent's end
-      step no-op, and Overlord's attack trigger + Avatar exclusion. Project <code>PermanentState.cast_with</code>
-      in <code>academy/ui/src/lib/board/badges.ts</code> with a unit test in <code>badges.test.ts</code>.
-    </p>
+    <ul>
+      <li><code>dsk.rs</code>: test Overlord early time-counter removal (immediately becomes creature, end-step trigger does not fire) and re-adding a time counter (reverts to noncreature, <code>CR 702.176a</code>), plus Overlord's attack trigger and Avatar exclusion.</li>
+      <li><code>blb.rs</code>: test Ral's <code>+1</code> (Otter prowess token) and <code>-3</code> (draw 3, discard 2).</li>
+      <li><code>mkm.rs</code>: drive <code>a_static_gated_on_a_solved_case_applies_only_while_solved</code> through real <code>Effect::Solve</code> / end-step resolution instead of direct <code>state.permanents</code> mutation.</li>
+    </ul>
   </div>
-  <div data-choice="f3" data-label="Unify cast_keyword lookup in layers.rs, test Impending stack copies &amp; project cast_with in Academy">
+  <div data-choice="f3" data-label="Add remaining CR/card witnesses (Overlord counter removal/re-add &amp; attack, Ral +1/-3, Case solve via Game::solve)">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1503,66 +1462,22 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
   <div class="lf-decision" data-decision-id="f4">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Deduplicate objects in Effect::ShuffleIntoLibrary for multi-owner selectors</span>
+    <span class="lf-decision-title">Rebuild managym extension and run full handoff suite against HEAD</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
     <p><strong>Scope:</strong> <em>this work</em> (small cost).</p>
     <p>
-      Deduplicate <code>objects</code> in <code>managym/src/flow/resolution.rs:5300-5312</code> so
-      <code>Floodpits Drowner</code> targeting an opponent-owned creature proposes one <code>ZoneMove</code>
-      per permanent instead of two. Add a test verifying Floodpits Drowner with a leave-the-battlefield
-      replacement or stolen ownership shuffles cleanly without duplicate proposals.
+      <code>managym/_managym.cpython-313-darwin.so</code> is stale (<code>Dec 15 19:36</code> vs HEAD
+      <code>0b24cbf307</code> at <code>20:01</code>). Rebuild with
+      <code>uv run python scripts/build_managym_extension.py</code>, format catalog, and re-run the complete Rust +
+      Python handoff checks (including <code>test_text_observation.py</code>, <code>test_input_readings.py</code>,
+      <code>test_effect_vocabulary.py</code>, <code>test_admission.py</code>, <code>test_pinned_pilot.py</code>,
+      <code>record_vocabulary</code>/<code>effect_execution</code> nextest, and <code>conformance_tests</code>),
+      recording the tested commit SHA under <code>## Handoff checks</code>.
     </p>
   </div>
-  <div data-choice="f4" data-label="Deduplicate objects in Effect::ShuffleIntoLibrary for multi-owner selectors">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-  <div class="lf-decision" data-decision-id="f5">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Fix misclassified &amp; copy-pasted Oracle rulings in blb.jsonl and lci.jsonl</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-    <p><strong>Scope:</strong> <em>this work</em> (small cost).</p>
-    <p>
-      In <code>blb.jsonl</code>, classify <code data-no-check>da24d7410b25</code> as <code>tested</code> on
-      both <code>blb.into_the_flood_maw</code> and <code>blb.long_rivers_pull</code>, replace copy-pasted
-      <code>Bilbo's Gambit</code>/<code>Cruelclaw's Heist</code> summaries and reasons with accurate text, and
-      add a witness copying a gifted <code>Into the Flood Maw</code>/<code>Long River's Pull</code>
-      (<code data-no-check>e5b49e1a42c7</code>) plus an optional-gift cast when both creature and noncreature
-      targets exist. In <code>lci.jsonl</code>, classify <code data-no-check>274d6b3a133e</code> (noncreature
-      exploring) as <code>tested</code> using the real <code>Imprisoned in the Moon</code> noncreature explore witness.
-    </p>
-  </div>
-  <div data-choice="f5" data-label="Fix misclassified &amp; copy-pasted Oracle rulings in blb.jsonl and lci.jsonl">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-  <div class="lf-decision" data-decision-id="f6">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Close missing CR &amp; engine test witnesses across Case, Kaito, Lively Dirge, Sentinel/Map</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-    <p><strong>Scope:</strong> <em>this work</em> (small cost).</p>
-    <ul>
-      <li><code>mkm.rs</code>: test <code>Condition::SourceSolved</code> on a static ability (<code>layers.rs:4103</code> currently has 0 coverage) and zone-leave resetting <code>Designation::Solved</code> (<code>CR 720.3b</code>, <code>CR 400.7</code>).</li>
-      <li><code>dsk.rs</code> (Kaito): witness opponent gaining AND losing life in the same turn (ruling <code data-no-check>729d0249ea9c</code>), and run SBAs after loyalty reaches 0 to verify <code>CR 704.5i</code>.</li>
-      <li><code>otj.rs</code> (Lively Dirge): test two 3-MV creatures in graveyard so the second is actually excluded by the MV-4 cap (matching the test's own doc comment).</li>
-      <li><code>lci.rs</code> (Sentinel &amp; Map): test Sentinel's attack trigger creating a Map token, plus Map's sorcery-speed restriction and fizzle when its target leaves or ceases to be a creature.</li>
-    </ul>
-  </div>
-  <div data-choice="f6" data-label="Close missing CR &amp; engine test witnesses across Case, Kaito, Lively Dirge, Sentinel/Map">
+  <div data-choice="f4" data-label="Rebuild managym extension and run full handoff suite against HEAD">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1572,14 +1487,15 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
   <h3>Deferred / Separate Outcomes &amp; Notes</h3>
   <ul>
-    <li><strong>Non-monotonic <code>To solve</code> resolution-time recheck (<code data-no-check>cdbbf6893f0c</code>):</strong> <em>separate outcome</em> — <code>Case of the Uneaten Feast</code>'s <code>LifeGained &gt;= 5</code> is monotonic within a turn; reclassify when a non-monotonic Case is authored.</li>
-    <li><strong><code>Starscape Cleric</code> inherited Offspring <code>needs</code> (<code data-no-check>182a9bac1c5c</code>, <code data-no-check>610998937818</code>):</strong> <em>separate outcome</em> — shared with <code>blb.darkstar_augur</code>; resolves when static-ability-loss-on-entry / self-reference-card support lands.</li>
-    <li><strong>Kaito multiplayer life-loss draw (<code data-no-check>7acadbcd75a4</code>):</strong> <em>separate outcome</em> — properly scoped to 2-player games.</li>
-    <li><strong>Note — Verge mana abilities:</strong> <code>dsk.blazemire_verge</code> and <code>dsk.thornspire_verge</code> match the five existing <code>dft</code> Verges; verified separate <code>{T}</code> mana abilities are mutually exclusive in the mana solver.</li>
+    <li><strong>DRY factor for <code>SpellsYouControl</code> static scan:</strong> <em>deferred note</em> — <code>spell_keywords</code> and <code>spell_storm_instances</code> share the same static filter; refactor cleanly when touching <code>statics.rs</code> next.</li>
+    <li><strong>Academy <code>vitest</code> (<code>badges.test.ts</code>):</strong> <em>deferred to CI</em> — <code>academy/ui/node_modules</code> is not installed in this checkout.</li>
+    <li><strong>Non-monotonic <code>To solve</code> resolution-time recheck (<code data-no-check>cdbbf6893f0c</code>):</strong> <em>separate outcome</em> — revisit when a non-monotonic Case is authored.</li>
+    <li><strong><code>Starscape Cleric</code> inherited Offspring <code>needs</code> (<code data-no-check>182a9bac1c5c</code>, <code data-no-check>610998937818</code>):</strong> <em>separate outcome</em> — shared with <code>blb.darkstar_augur</code>.</li>
+    <li><strong>Kaito multiplayer life-loss draw (<code data-no-check>7acadbcd75a4</code>):</strong> <em>separate outcome</em> — scoped to 2-player games.</li>
   </ul>
 </section>
 </main>
-<script type="application/json" id="lf-page">{"directory":"/Users/jack/.lf/workspaces/manabot-c912e343/73728a-standard-staples-batch","work":{"kind":"task","issue":"73728a"},"steer":{"kind":"work","work_id":"73728a32-fe81-8f65-b5b3-92756c667700"},"operations":[],"base":"776c884c9a4c4e08562a6e4dc63799b6fe533ac0","head":"4f86ee8146","path":".lf/scratch/concept-review.html","build_id":"cd14638a621647a5","controls":[{"kind":"choice","id":"f1","label":"Unify Explore (CR 701.44) into Effect::Explore + SelectObjects","reference":"`.lf/scratch/concept-review.html` § Unify Explore (CR 701.44) into Effect::Explore + SelectObjects: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f2","label":"Count every Storm instance separately in spell_storm_instances (CR 702.40b)","reference":"`.lf/scratch/concept-review.html` § Count every Storm instance separately in spell_storm_instances (CR 702.40b): ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f3","label":"Unify cast_keyword lookup in layers.rs, test Impending stack copies & project cast_with in Academy","reference":"`.lf/scratch/concept-review.html` § Unify cast_keyword lookup in layers.rs, test Impending stack copies & project cast_with in Academy: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f4","label":"Deduplicate objects in Effect::ShuffleIntoLibrary for multi-owner selectors","reference":"`.lf/scratch/concept-review.html` § Deduplicate objects in Effect::ShuffleIntoLibrary for multi-owner selectors: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f5","label":"Fix misclassified & copy-pasted Oracle rulings in blb.jsonl and lci.jsonl","reference":"`.lf/scratch/concept-review.html` § Fix misclassified & copy-pasted Oracle rulings in blb.jsonl and lci.jsonl: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f6","label":"Close missing CR & engine test witnesses across Case, Kaito, Lively Dirge, Sentinel/Map","reference":"`.lf/scratch/concept-review.html` § Close missing CR & engine test witnesses across Case, Kaito, Lively Dirge, Sentinel/Map: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]}],"protocol":{"revision":35,"min_revision":35}}</script>
+<script type="application/json" id="lf-page">{"directory":"/Users/jack/.lf/workspaces/manabot-c912e343/73728a-standard-staples-batch","work":{"kind":"task","issue":"73728a"},"steer":{"kind":"work","work_id":"73728a32-fe81-8f65-b5b3-92756c667700"},"operations":[],"base":"776c884c9a4c4e08562a6e4dc63799b6fe533ac0","head":"0b24cbf307","path":".lf/scratch/concept-review.html","build_id":"e44ca244d138ca32","controls":[{"kind":"choice","id":"f1","label":"Unify Explore (CR 701.44) into Effect::Explore + GameEvent::Explored + FrameCompletion::Explore","reference":"`.lf/scratch/concept-review.html` § Unify Explore (CR 701.44) into Effect::Explore + GameEvent::Explored + FrameCompletion::Explore: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f2","label":"Clean copy-pasted blb.jsonl Gift summaries and repoint blb.jsonl / dsk.jsonl witnesses","reference":"`.lf/scratch/concept-review.html` § Clean copy-pasted blb.jsonl Gift summaries and repoint blb.jsonl / dsk.jsonl witnesses: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f3","label":"Add remaining CR/card witnesses (Overlord counter removal/re-add & attack, Ral +1/-3, Case solve via Game::solve)","reference":"`.lf/scratch/concept-review.html` § Add remaining CR/card witnesses (Overlord counter removal/re-add & attack, Ral +1/-3, Case solve via Game::solve): ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f4","label":"Rebuild managym extension and run full handoff suite against HEAD","reference":"`.lf/scratch/concept-review.html` § Rebuild managym extension and run full handoff suite against HEAD: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]}],"protocol":{"revision":35,"min_revision":35}}</script>
 <script>
 (function () {
   "use strict";
