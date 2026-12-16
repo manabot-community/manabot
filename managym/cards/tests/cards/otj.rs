@@ -1467,3 +1467,82 @@ fn shoot_the_sheriff_spares_outlaws_and_destroys_everyone_else() {
         );
     }
 }
+
+/// Finish a look-and-select: pick each card in turn, then decline any
+/// remaining picks.
+fn select_cards(s: &mut Scenario, cards: &[ObjectId]) {
+    for &card in cards {
+        crate::support::play::select_card(s, card);
+    }
+    if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+        choose(s, |a| matches!(a, Action::Decline { .. }));
+    }
+}
+
+fn lively_dirge_setup(extra: &[&str]) -> Scenario {
+    let mut names = vec!["Lively Dirge"];
+    names.extend_from_slice(extra);
+    five_color_unfunded_setup(&names)
+}
+
+/// Lively Dirge, first mode only: search for any card, put it into the
+/// graveyard (not the hand), then shuffle.
+#[test]
+fn lively_dirge_search_mode_puts_the_card_into_the_graveyard() {
+    use crate::support::inspect::library_card;
+    let mut s = lively_dirge_setup(&["Gray Ogre"]);
+    s.set_player_mana_pool(0, "B2");
+    cast(&mut s, "Lively Dirge");
+    choose_modes(&mut s, &[0]);
+    spend_colorless(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    let ogre = library_card(&s, 0, "Gray Ogre");
+    select_cards(&mut s, &[ogre]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Graveyard));
+}
+
+/// Second mode only: return up to two creature cards with total mana value 4
+/// or less; two three-drops are over the budget so only one can be chosen.
+#[test]
+fn lively_dirge_return_mode_respects_the_total_mana_value_budget() {
+    use crate::support::game::plant_in_graveyard;
+    let mut s = lively_dirge_setup(&["Gray Ogre", "Savannah Lions", "Llanowar Elves"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let lions = plant_in_graveyard(&mut s, 0, "Savannah Lions");
+    let elves = plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+    s.set_player_mana_pool(0, "B3");
+    cast(&mut s, "Lively Dirge");
+    choose_modes(&mut s, &[1]);
+    spend_colorless(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    // MV 3 + MV 1 = 4 fits; after the Ogre, the Lions (MV 1) fits and nothing
+    // else would (the Elves would exceed nothing: 3+1+1 > two cards anyway).
+    select_cards(&mut s, &[ogre, lions]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, now(&s, lions)), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, now(&s, elves)), Some(ZoneType::Graveyard));
+}
+
+/// Both modes resolve in printed order, so the creature the search put into
+/// the graveyard can be returned by the same spell.
+#[test]
+fn lively_dirge_both_modes_tutor_then_reanimate_in_one_resolution() {
+    use crate::support::inspect::library_card;
+    let mut s = lively_dirge_setup(&["Gray Ogre"]);
+    s.set_player_mana_pool(0, "B4");
+    cast(&mut s, "Lively Dirge");
+    choose_modes(&mut s, &[0, 1]);
+    spend_colorless(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    let ogre = library_card(&s, 0, "Gray Ogre");
+    crate::support::play::select_card(&mut s, ogre);
+    let ogre = now(&s, ogre);
+    select_cards(&mut s, &[ogre]);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+}

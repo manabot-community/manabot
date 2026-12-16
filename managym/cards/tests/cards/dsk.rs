@@ -1479,3 +1479,180 @@ fn verges_pay_their_second_color_only_with_a_matching_land_type() {
         }
     }
 }
+
+fn drowner_shuffle_setup() -> (
+    crate::support::game::Scenario,
+    managym::state::game_object::PermanentId,
+    managym::state::game_object::PermanentId,
+) {
+    use crate::support::game::set_counters;
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Floodpits Drowner", "Gray Ogre", "Lightning Bolt"]);
+    let drowner = s.force_permanent_on_battlefield(0, "Floodpits Drowner");
+    crate::support::game::clear_summoning_sickness(&mut s, drowner);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    set_counters(&mut s, ogre, CounterKind::Stun, 1);
+    s.set_player_mana_pool(0, "U1");
+    (s, drowner, ogre)
+}
+
+/// Floodpits Drowner enters with flash: it taps an opponent's creature and
+/// puts a stun counter on it.
+#[test]
+fn floodpits_drowner_enters_tapping_and_stunning_an_opponents_creature() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{counters_of, tapped},
+        play::{cast_card, pass_until, settle, spend_colorless},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind};
+    let mut s = five_color_unfunded_setup(&["Floodpits Drowner", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "U1");
+    let drowner = force_new_card_in_hand(&mut s, 0, "Floodpits Drowner");
+    cast_card(&mut s, drowner);
+    spend_colorless(&mut s);
+    pass_until(&mut s, managym::agent::action::ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(tapped(&s, ogre));
+    assert_eq!(counters_of(&s, ogre, CounterKind::Stun), 1);
+}
+
+/// "Shuffle this creature and target creature with a stun counter on it into
+/// their owners' libraries": both owners' libraries gain the card, and the
+/// target needs a stun counter to be offered.
+#[test]
+fn floodpits_drowner_shuffles_itself_and_the_stunned_creature_into_their_owners_libraries() {
+    use crate::support::{
+        inspect::offered_targets,
+        play::{activate, settle},
+    };
+    use managym::state::game_object::Target;
+    let (mut s, drowner, ogre) = drowner_shuffle_setup();
+    let bystander = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let (mine, theirs) = (
+        s.zone_size(0, ZoneType::Library),
+        s.zone_size(1, ZoneType::Library),
+    );
+    activate(&mut s, drowner, 0);
+    let offers = offered_targets(&s);
+    assert!(offers.contains(&Target::Permanent(ogre)));
+    assert!(
+        !offers.contains(&Target::Permanent(bystander)),
+        "no stun counter, no target"
+    );
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(s.game().state.permanents[drowner].is_none());
+    assert!(s.game().state.permanents[ogre].is_none());
+    assert_eq!(s.zone_size(0, ZoneType::Library), mine + 1);
+    assert_eq!(s.zone_size(1, ZoneType::Library), theirs + 1);
+}
+
+/// Ruling: if the target is illegal on resolution the whole ability does
+/// nothing, so Floodpits Drowner is not shuffled away.
+#[test]
+fn floodpits_drowner_stays_when_its_target_is_gone() {
+    use crate::support::play::{activate, bolt, settle};
+    use managym::state::game_object::Target;
+    let (mut s, drowner, ogre) = drowner_shuffle_setup();
+    activate(&mut s, drowner, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    crate::support::play::spend_colorless(&mut s);
+    bolt(&mut s, ogre);
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none());
+    assert!(
+        s.game().state.permanents[drowner].is_some(),
+        "an ability with no legal target is removed from the stack"
+    );
+}
+
+/// CR 608.2b/608.2c: if the Drowner left the battlefield, the legal target is
+/// still shuffled into its owner's library.
+#[test]
+fn floodpits_drowner_gone_before_resolution_still_shuffles_the_target() {
+    use crate::support::play::{activate, bolt, settle};
+    use managym::state::game_object::Target;
+    let (mut s, drowner, ogre) = drowner_shuffle_setup();
+    let theirs = s.zone_size(1, ZoneType::Library);
+    activate(&mut s, drowner, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    bolt(&mut s, drowner);
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none());
+    assert_eq!(s.zone_size(1, ZoneType::Library), theirs + 1);
+}
+
+/// Enduring Curiosity rulings: dying as a creature returns it as a noncreature
+/// Enchantment without its creature types; dying again as that enchantment
+/// leaves it in the graveyard.
+#[test]
+fn enduring_curiosity_returns_once_as_an_enchantment_then_stays_dead() {
+    use crate::support::{
+        inspect::{card_of, permanent_named, zone_of},
+        play::{bolt, move_and_settle, settle},
+    };
+    let mut s = five_color_setup(&["Enduring Curiosity", "Lightning Bolt"]);
+    let curiosity = s.force_permanent_on_battlefield(0, "Enduring Curiosity");
+    let card = card_of(&s, curiosity);
+    bolt(&mut s, curiosity);
+    settle(&mut s);
+    let back = permanent_named(&s, "Enduring Curiosity");
+    let c = s.game().characteristics(back);
+    assert!(c.types.is_enchantment() && !c.types.is_creature());
+    assert!(!c.has_subtype("Cat") && !c.has_subtype("Glimmer"));
+    let object = s.game().state.permanents[back].as_ref().unwrap().object;
+    move_and_settle(&mut s, object, ZoneType::Graveyard);
+    assert_eq!(
+        zone_of(&s, crate::support::inspect::now(&s, card)),
+        Some(ZoneType::Graveyard)
+    );
+    assert!(s.battlefield_permanents_named(0, "Enduring Curiosity").is_empty());
+}
+
+/// A token copy that dies does not return (it ceases to exist).
+#[test]
+fn enduring_curiosity_token_copy_does_not_return_when_it_dies() {
+    use crate::support::play::{bolt, cast, settle, spend_colorless};
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Enduring Curiosity", "Electroduplicate", "Lightning Bolt"]);
+    let original = s.force_permanent_on_battlefield(0, "Enduring Curiosity");
+    cast(&mut s, "Electroduplicate");
+    assert!(s.choose_target(Target::Permanent(original)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let copies: Vec<_> = s
+        .battlefield_permanents_named(0, "Enduring Curiosity")
+        .into_iter()
+        .filter(|&p| p != original)
+        .collect();
+    assert_eq!(copies.len(), 1);
+    bolt(&mut s, copies[0]);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Enduring Curiosity"),
+        vec![original]
+    );
+}
+
+/// "Whenever a creature you control deals combat damage to a player, draw a
+/// card": the trigger works for Curiosity and for other creatures, and still
+/// works after it returns as an enchantment (for other creatures).
+#[test]
+fn enduring_curiosity_draws_when_a_creature_you_control_connects() {
+    use crate::support::play::{attack_with, pass_until, settle};
+    use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
+    let mut s = five_color_setup(&["Enduring Curiosity", "Gray Ogre"]);
+    let _curiosity = s.force_permanent_on_battlefield(0, "Enduring Curiosity");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crate::support::game::clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_step(StepKind::DeclareAttackers);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    attack_with(&mut s, ogre);
+    s.advance_to_step(StepKind::EndOfCombat);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+}

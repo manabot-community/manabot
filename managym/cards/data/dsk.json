@@ -37,6 +37,51 @@
     "text_box": "{T}: Add {B}.\n{T}: Add {R}. Activate only if you control a Swamp or a Mountain."
   },
   {
+    "key": "dsk.enduring_curiosity",
+    "scryfall_id": "8616629e-08f9-41ad-bfec-f86c8096f1cb",
+    "name": "Enduring Curiosity",
+    "mana_cost": "{2}{U}{U}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Cat", "Glimmer"],
+    "power": 4,
+    "toughness": 3,
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "intervening_if": {"if": "TriggeringMatches", "card_type": "Creature"},
+          "program": [
+            {
+              "effect": "Move",
+              "what": "This",
+              "to": "Battlefield",
+              "under": "Owner",
+              "entry_modifications": [{"SetTypes": {"types": ["Enchantment"]}}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flash\nWhenever a creature you control deals combat damage to a player, draw a card.\nWhen Enduring Curiosity dies, if it was a creature, return it to the battlefield under its owner's control. It's an enchantment. (It's not a creature.)"
+  },
+  {
     "key": "dsk.enduring_vitality",
     "scryfall_id": "9d76a30c-0431-4334-892a-9822dda9671a",
     "name": "Enduring Vitality",
@@ -92,6 +137,60 @@
       }
     ],
     "text_box": "Vigilance\nCreatures you control have \"{T}: Add one mana of any color.\"\nWhen Enduring Vitality dies, if it was a creature, return it to the battlefield under its owner's control. It's an enchantment. (It's not a creature.)"
+  },
+  {
+    "key": "dsk.floodpits_drowner",
+    "scryfall_id": "a6a62aa3-8edb-4000-8ebd-15ec4b00eed7",
+    "name": "Floodpits Drowner",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Merfolk"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["flash", "vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Tap",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_type": "Creature"
+              }
+            },
+            {"effect": "PutCounters", "on": "Target", "kind": "stun", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}{U}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "with_counter": "stun", "card_type": "Creature"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ShuffleIntoLibrary",
+                "player": {"OwnerOf": {"Union": ["This", "Target"]}},
+                "what": {"Union": ["This", "Target"]}
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Flash\nVigilance\nWhen this creature enters, tap target creature an opponent controls and put a stun counter on it.\n{1}{U}, {T}: Shuffle this creature and target creature with a stun counter on it into their owners' libraries."
   },
   {
     "key": "dsk.manifest_dread",
