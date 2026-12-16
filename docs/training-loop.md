@@ -619,7 +619,7 @@ settings = SearchExit(
     batch_roots=2048,
     hybrid_rl_steps=16,         # 0 for pure ExIt; k > 0 runs k RL updates per search generation
     aux_distillation=AuxDistillation(
-        weight=0.25,            # scales grad L_ExIt inside each RL Adam step
+        weight=0.05,            # scales grad L_ExIt inside each RL Adam step
         capacity=4096,          # bounded FIFO of retained roots (default 4096)
         max_age_updates=32,     # evict buffered roots older than this many updates
     ),
@@ -630,7 +630,7 @@ final_checkpoint = search_exit(settings, run, updates=10_000, max_training_secon
 `search_exit` returns the path to the published final checkpoint, saves
 recovery state after each update, and logs `exit/*`, `labels/*`,
 `throughput/*`, and `time/*` metrics on search generations (plus `aux_buffer/*`
-on RL updates when `aux_distillation` is enabled). Without `aux_distillation`,
+on each update when `aux_distillation` is enabled). Without `aux_distillation`,
 each search generation updates the shared Adam and EMA state directly; with
 `aux_distillation`, search generations refill the target buffer without stepping
 Adam, and the following `hybrid_rl_steps` RL updates consume buffered targets in
@@ -779,41 +779,41 @@ learning rate over `ceil(warmup_transitions / minibatch_rows)` minibatches,
 bounded by the generation's minibatches; subsequent RL steps share the warmed
 optimizer.
 
-In **auxiliary distillation mode** (`aux_distillation=AuxDistillation(...)`,
-which requires `hybrid_rl_steps > 0`), search generations do not step Adam or
-EMA. Instead, each search update collects targets, applies the disagreement
-gate, and pushes retained roots into a single-threaded bounded FIFO
-`SearchTargetBuffer` (`capacity` retained roots, default `4096`; entries older
-than `max_age_updates` updates are evicted). Adam warmup remains on the first RL
-optimizer step.
+In **auxiliary distillation mode**, set `aux_distillation=AuxDistillation()`
+and `hybrid_rl_steps > 0`. Search still runs synchronously once per cycle. It
+fills a FIFO `SearchTargetBuffer` with retained roots only, skipping anchor
+collection, Adam and EMA. The buffer holds up to `capacity` roots (default
+`4096`). Roots expire when their age exceeds `max_age_updates` (default `32`),
+counting both search and RL updates. Only RL collection advances
+`learner_transitions` and the associated learning-rate warmup.
 
-On each subsequent RL update, every logical minibatch samples retained roots
-from the buffer, accumulates the RL chunks and then the auxiliary ExIt chunks
-into the same gradient buffer, and takes one Adam step on
-`∇L_RL + aux_distillation.weight * ∇L_ExIt`:
+Each logical RL minibatch draws one root per trained row, up to the buffer
+size, uniformly without replacement. The learner accumulates the RL and
+auxiliary gradients, clips once, and takes one Adam step on
+`∇L_RL + aux_distillation.weight * ∇L_ExIt`. The default weight is `0.05`.
+The RL epoch count controls sampling. `target_learning.epochs` applies only
+to synchronous distillation.
 
-- Auxiliary mirror targets are built from the **current detached policy**
-  (`π_now · exp(Q / target_beta)` on the scored actions, or `"argmax"`) rather
-  than the stale collection-time prior. Because gated and unsearched roots carry
-  zero policy gradient against `π_now`, the buffer stores retained roots only
-  (no anchor rows and no stale self-KL pull).
-- `target_learning.freeze_trunk` applies only to the auxiliary chunks; the RL
-  chunks in the same minibatch still train the full network.
-- If the buffer is empty (before the first retained generation lands, after a
-  resume, or when all entries have expired), the RL update runs pure
-  damped-policy RL with zero overhead and logs `aux_buffer/size=0`. Non-finite
-  auxiliary losses or gradients clear accumulated gradients without stepping
-  Adam through the same `NumericalError` path.
-- Because `k = hybrid_rl_steps` RL updates amortize each search generation,
-  search's share of active wall time is
-  `gen_seconds / (gen_seconds + k * rl_update_seconds)`.
+- Replay shapes the **current detached policy** on scored offers using the
+  buffered Q values. With the default mirror update this gives
+  `π_now · exp(Q / target_beta)`, normalized to preserve the scored mass.
+  Unscored offers keep their current probabilities. The same `target_alpha`
+  and `"argmax"` options apply as in synchronous distillation.
+- `target_learning.freeze_trunk` applies only to auxiliary chunks. RL chunks
+  still train the full network. Non-finite losses or gradients raise
+  `NumericalError` and clear accumulated gradients before Adam steps.
+- `aux_buffer/size` reports live roots and `aux_buffer/exposures` counts
+  replayed rows separately from RL optimizer exposures. An empty buffer
+  runs pure damped-policy RL. Updates using replay also log `aux_buffer/weight`.
+- Choose `k = hybrid_rl_steps` using measured times. Search takes a fraction
+  `gen_seconds / (gen_seconds + k * rl_update_seconds)` of active time.
 
-**Resume in auxiliary mode:** `SearchTargetBuffer` is not serialized into
-`HostContinuation`. Resuming preserves the update counter and the
+**Resume in auxiliary mode** starts with an empty buffer. Resuming preserves
+the update counter and the
 `(update - 1) % (1 + hybrid_rl_steps) == 0` search schedule, running pure RL
 with an empty buffer until the next scheduled search generation refills it.
-Resume is therefore approximate rather than bitwise-identical across a save
-boundary. `search_exit_sha256` hashes `SearchTeacher`, `SearchTargetLearning`,
+The resumed weights can therefore diverge from an uninterrupted run.
+`search_exit_sha256` hashes `SearchTeacher`, `SearchTargetLearning`,
 and `AuxDistillation` settings and rejects mismatched configs on resume.
 
 ### Active-time stopping, fallbacks and accounting

@@ -1246,6 +1246,100 @@ def _override(target: SearchTarget) -> SearchTarget:
     return replace(target, values=scores)
 
 
+def test_auxiliary_generations_refill_without_stepping_and_resume_cold(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fixture = settings(warmup_transitions=8)
+    base = fixture.self_play
+    aux = exit_loop.AuxDistillation(capacity=3)
+    with pytest.raises(ValueError, match="hybrid_rl_steps"):
+        exit_loop.SearchExit(
+            self_play=base, teacher=fixture.teacher, aux_distillation=aux
+        )
+    ex = exit_loop.SearchExit(
+        self_play=base.model_copy(
+            update={
+                "batch_closure": "exact-quota",
+                "transitions": 2,
+                "learning": base.learning.model_copy(
+                    update={
+                        "ema": 0.99,
+                        "advantage_quantile": 0,
+                        "min_advantage": 0,
+                    }
+                ),
+            }
+        ),
+        teacher=fixture.teacher,
+        search_streams=2,
+        batch_roots=6,
+        hybrid_rl_steps=2,
+        aux_distillation=aux,
+    )
+    collect = exit_loop.collect_search_targets
+
+    def scored(*args, **kwargs):
+        collection = collect(*args, **kwargs)
+        assert not collection.anchors
+        roots = collection.targets
+        return replace(
+            collection,
+            targets=[
+                _override(roots[0]),
+                _override(roots[1]),
+                replace(roots[2], values=np.zeros_like(roots[2].values)),
+            ],
+        )
+
+    monkeypatch.setattr(exit_loop, "collect_search_targets", scored)
+    monkeypatch.setenv("ETUDE_OUT", str(tmp_path / "out"))
+    rows = []
+
+    def train(config, updates, *, resume=False):
+        with (
+            recording(
+                experiment="search_exit",
+                run="aux",
+                seed=17,
+                clocks=CLOCKS,
+                directory=tmp_path / "track",
+                resume=resume,
+                strict=True,
+            ) as run,
+            patch.object(run, "log", wraps=run.log) as log,
+        ):
+            path = exit_loop.search_exit(config, run, updates=updates)
+            rows.extend(
+                call.args[0]
+                for call in log.call_args_list
+                if call.args and "aux_buffer/size" in call.args[0]
+            )
+        assert path.is_file()
+
+    with patch.object(exit_loop, "update_ema") as search_ema:
+        train(ex, 2)
+        with pytest.raises(ValueError, match="resumed ExIt settings differ"):
+            train(
+                ex.model_copy(
+                    update={"aux_distillation": exit_loop.AuxDistillation(weight=0.2)}
+                ),
+                5,
+                resume=True,
+            )
+        train(ex, 5, resume=True)
+        search_ema.assert_not_called()
+
+    assert [r["coordinates/updates"] for r in rows if "exit/roots" in r] == [1, 4]
+    assert [r["coordinates/optimizer_updates"] for r in rows] == [0, 1, 2, 2, 3]
+    assert [r["aux_buffer/size"] for r in rows] == [2, 2, 0, 2, 2]
+    assert [r["aux_buffer/exposures"] for r in rows] == [0, 2, 0, 0, 2]
+    assert rows[0]["exit/disagreement_gated"] == 1
+    assert rows[1]["aux_buffer/weight"] == 0.05
+    assert [rows[i]["learning_rate"] for i in (1, 2, 4)] == pytest.approx(
+        [0, 2.5e-5, 5e-5]
+    )
+
+
 def test_distillation_preserves_fitted_critic_and_freeze_is_actor_only() -> None:
     ex = settings()
     assert ex.target_learning.value_coef == 0.5

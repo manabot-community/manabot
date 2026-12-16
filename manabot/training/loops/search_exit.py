@@ -60,6 +60,7 @@ from manabot.training.state.game_errors import (
 from manabot.training.updates.search_target import (
     AnchorTarget,
     SearchTarget,
+    SearchTargetBuffer,
     SearchTargetLearning,
     partition_search_targets,
     search_policy,
@@ -109,6 +110,16 @@ class SearchTeacher(SearchBudget, BaseModel):
         return max(2, super().world_count(searched_actions))
 
 
+class AuxDistillation(BaseModel):
+    """Replay retained search decisions alongside damped-policy minibatches."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
+
+    weight: float = Field(default=0.05, gt=0)
+    capacity: int = Field(default=4096, ge=1)
+    max_age_updates: int = Field(default=32, ge=1)
+
+
 class SearchExit(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -121,12 +132,15 @@ class SearchExit(BaseModel):
     search_streams: int = Field(default=64, ge=1)
     forward_rows: int = Field(default=FORWARD_ROWS, ge=1)
     hybrid_rl_steps: int = Field(default=0, ge=0)
+    aux_distillation: AuxDistillation | None = None
     # Subsample unsearched live states (uncontested + gate-skipped) into each ExIt
     # batch with target=prior so trunk updates cannot drift on land drops.
     unsearched_anchor_ratio: float = Field(default=1.0, ge=0)
 
     @model_validator(mode="after")
     def admit_teacher(self) -> "SearchExit":
+        if self.aux_distillation is not None and not self.hybrid_rl_steps:
+            raise ValueError("aux_distillation requires hybrid_rl_steps > 0")
         base = self.self_play
         if base.deck_source is not None:
             disclosure = base.deck_source.decklists
@@ -366,7 +380,9 @@ def select_search_roots(
     priors = policy_probabilities(logits, counts)
     contested = 0
     candidates = []
-    collect_anchors = settings.unsearched_anchor_ratio > 0
+    collect_anchors = (
+        settings.aux_distillation is None and settings.unsearched_anchor_ratio > 0
+    )
     anchors: list[SelectedAnchor] = []
     for row, (slot, prior) in enumerate(zip(live, priors, strict=True)):
         actions[slot] = int(rng.choice(len(prior), p=prior))
@@ -845,8 +861,11 @@ def search_exit_step(
     game_errors: GameErrorState,
     record_attempt: RecordAttempt | None = None,
     label_entropy_betas: tuple[float, ...] = (),
+    buffer: SearchTargetBuffer | None = None,
 ) -> tuple[dict[str, float | int], GameErrorState]:
-    """One generation mutates the shared Adam, EMA and cumulative clocks."""
+    """One generation either refills replay or updates the shared Adam and EMA."""
+    if (settings.aux_distillation is None) != (buffer is None):
+        raise ValueError("aux_distillation requires its run's search target buffer")
     base = settings.self_play
     learning = base.learning
     assert isinstance(learning, DampedPolicyLearning)
@@ -864,16 +883,16 @@ def search_exit_step(
     target_learning = settings.target_learning
     retained, gated = partition_search_targets(targets, target_learning)
     selected_anchors: Sequence[AnchorTarget] = ()
-    if retained and collection.anchors and settings.unsearched_anchor_ratio > 0:
-        limit = round(settings.unsearched_anchor_ratio * len(targets))
-        if limit > 0:
-            if len(collection.anchors) <= limit:
-                selected_anchors = collection.anchors
-            else:
-                chosen = rng.choice(len(collection.anchors), size=limit, replace=False)
-                selected_anchors = [collection.anchors[int(i)] for i in chosen]
     metrics = {}
-    if retained:
+    if buffer is not None:
+        buffer.push(retained, update=counts.updates + 1)
+    elif retained:
+        limit = round(settings.unsearched_anchor_ratio * len(targets))
+        if limit >= len(collection.anchors):
+            selected_anchors = collection.anchors
+        elif limit:
+            chosen = rng.choice(len(collection.anchors), size=limit, replace=False)
+            selected_anchors = [collection.anchors[int(i)] for i in chosen]
         rate, _ = learning.without_warmup().rates(
             counts.updates + 1, learner_transitions=counts.learner_transitions
         )
@@ -901,7 +920,8 @@ def search_exit_step(
     active_seconds = phases["time/collection"] + phases["time/learning"]
     counts.training_seconds += active_seconds
     counts.updates += 1
-    counts.learner_transitions += len(collection.targets) + len(selected_anchors)
+    if buffer is None:
+        counts.learner_transitions += len(collection.targets) + len(selected_anchors)
     counts.games += collection.games
     counts.environment_decisions += collection.decisions
     row = (
@@ -916,11 +936,6 @@ def search_exit_step(
             "exit/disagreement_rate": len(retained) / len(targets) if targets else 0.0,
             "exit/anchors": len(selected_anchors),
             "exit/anchor_candidates": len(collection.anchors),
-            "exit/uncontested_fraction": (
-                len(collection.anchors) / collection.decisions
-                if collection.decisions
-                else 0.0
-            ),
             "exit/contested": collection.contested,
             "exit/searched": collection.searched,
             "exit/search_fallbacks": collection.fallbacks,
@@ -932,6 +947,12 @@ def search_exit_step(
             "exit/games": collection.games,
         }
     )
+    if buffer is None:
+        row["exit/uncontested_fraction"] = (
+            len(collection.anchors) / collection.decisions
+            if collection.decisions
+            else 0.0
+        )
     lookups = collection.card_vector_hits + collection.card_vector_misses
     if lookups > 0:
         row["perf/card_vector_cache_hit_rate"] = collection.card_vector_hits / lookups

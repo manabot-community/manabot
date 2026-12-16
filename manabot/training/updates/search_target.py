@@ -1,9 +1,9 @@
 """Distill a search improvement from per-world scores, not from its acting policy."""
 
-from collections import defaultdict
-from collections.abc import Iterator, Sequence
+from collections import defaultdict, deque
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager, nullcontext
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from math import ceil, sqrt
 from statistics import fmean, stdev
 from typing import Literal
@@ -16,10 +16,10 @@ from torch import Tensor
 from manabot.backends.torch import rl
 from manabot.backends.torch.arrays import on_device
 from manabot.backends.torch.compile import eager_forward
-from manabot.backends.torch.learner import Learner, execution_spans
+from manabot.backends.torch.learner import Learner, check_objective, execution_spans
 from manabot.backends.torch.policy import Policy
 from manabot.policy.prepare import reference_distribution
-from manabot.policy.rows import PolicyRow, PolicyRows
+from manabot.policy.rows import PackedInputs, PolicyRow, PolicyRows
 from managym.search import FloatArray, regularized_update
 
 TargetShaping = Literal["mirror", "argmax"]
@@ -60,6 +60,63 @@ class SearchTarget(SearchScores):
     played_action: int
     decision_index: int  # zero-based position in the live game's action trace
     outcome: int | None = None
+
+
+@dataclass(frozen=True)
+class SearchAuxBatch:
+    targets: Sequence[SearchTarget]
+    learning: SearchTargetLearning
+    weight: float
+
+
+type SearchAuxSampler = Callable[[int], SearchAuxBatch | None]
+
+
+class SearchTargetBuffer:
+    """FIFO of retained decisions, aged on the shared search and RL update clock."""
+
+    def __init__(
+        self,
+        learning: SearchTargetLearning,
+        *,
+        weight: float,
+        capacity: int,
+        max_age_updates: int,
+    ) -> None:
+        self.learning = learning
+        self.weight = weight
+        self.max_age_updates = max_age_updates
+        self._rows: deque[tuple[int, SearchTarget]] = deque(maxlen=capacity)
+
+    def size(self, update: int) -> int:
+        while self._rows and update - self._rows[0][0] > self.max_age_updates:
+            self._rows.popleft()
+        return len(self._rows)
+
+    def push(self, retained: Sequence[SearchTarget], *, update: int) -> None:
+        # A live row shares native storage with the entire wave of games.
+        for target in retained:
+            row = target.observation
+            if len(row.batch.inputs) > 1:
+                packed = PackedInputs.from_tables(
+                    {
+                        name: b"".join(parts)
+                        for name, parts in row.table_segments().items()
+                    }
+                )
+                target = replace(target, observation=packed.row(0))
+            self._rows.append((update, target))
+
+    def sample(
+        self, count: int, *, update: int, rng: np.random.Generator
+    ) -> SearchAuxBatch | None:
+        size = self.size(update)
+        if not size:
+            return None
+        indices = rng.choice(size, size=min(count, size), replace=False)
+        return SearchAuxBatch(
+            [self._rows[int(i)][1] for i in indices], self.learning, self.weight
+        )
 
 
 @dataclass(frozen=True)
@@ -386,9 +443,10 @@ def frozen_trunk(agent: Policy, *, enabled: bool) -> Iterator[None]:
 @dataclass(frozen=True)
 class _DistillationRows:
     observations: tuple[PolicyRow, ...]
-    policy: np.ndarray
+    policy_or_q: np.ndarray
     value: np.ndarray | None
     tau_mask: np.ndarray | None
+    replay: bool
 
 
 def _distillation_rows(
@@ -396,14 +454,20 @@ def _distillation_rows(
     anchors: Sequence[AnchorTarget],
     learning: SearchTargetLearning,
     capacity: int,
+    *,
+    replay: bool = False,
 ) -> _DistillationRows:
     rows: list[SearchTarget | AnchorTarget] = [*targets, *anchors]
-    policy = np.zeros((len(rows), capacity), dtype=np.float32)
+    labels = np.full((len(rows), capacity), -np.inf if replay else 0, dtype=np.float32)
     value = np.empty(len(rows), dtype=np.float32) if learning.value_coef else None
     for row, target in enumerate(rows):
         prior = target.prior
-        policy[row, : len(prior)] = (
-            distillation_policy(
+        if isinstance(target, AnchorTarget):
+            labels[row, : len(prior)] = prior
+        elif replay:
+            labels[row, target.actions] = target.values.mean(axis=0)
+        else:
+            labels[row, : len(prior)] = distillation_policy(
                 prior,
                 target.actions,
                 target.values.mean(axis=0),
@@ -411,9 +475,6 @@ def _distillation_rows(
                 beta=learning.target_beta,
                 shaping=learning.target_shaping,
             )
-            if isinstance(target, SearchTarget)
-            else prior
-        )
         if value is not None:
             if target.outcome is None:
                 raise ValueError("distillation targets require a completed game")
@@ -432,10 +493,29 @@ def _distillation_rows(
                 )
     return _DistillationRows(
         tuple(t.observation for t in rows),
-        policy,
+        labels,
         value,
         np.arange(len(rows)) < len(targets) if anchors and learning.tau else None,
+        replay,
     )
+
+
+@torch.no_grad()
+def _replay_policy(
+    logits: Tensor, legal: Tensor, q: Tensor, learning: SearchTargetLearning
+) -> Tensor:
+    """Mirror the current policy on scored offers, preserving all other mass."""
+    logits = rl.masked_policy_logits(logits.float(), legal)
+    prior = logits.softmax(-1)
+    scored = ~torch.isneginf(q)
+    mass = prior.masked_fill(~scored, 0).sum(-1, keepdim=True)
+    if learning.target_shaping == "argmax":
+        improved = logits.masked_fill(q != q.amax(-1, keepdim=True), -torch.inf)
+    else:
+        # Normalizers of the prior and uniform reference cancel in softmax.
+        beta = learning.target_beta
+        improved = (beta * logits + q) / (beta + learning.target_alpha)
+    return torch.where(scored, mass * improved.softmax(-1), prior)
 
 
 def _chunk_loss(
@@ -446,7 +526,7 @@ def _chunk_loss(
 ) -> tuple[Tensor, Tensor, Tensor]:
     agent, device = learner.agent, learner.device
     host_rows = PolicyRows(
-        tuple(rows.observations[i] for i in indices), rows.policy.shape[1]
+        tuple(rows.observations[i] for i in indices), rows.policy_or_q.shape[1]
     )
     prepared = on_device(agent.prepare(host_rows), device)
     reference = (
@@ -461,11 +541,14 @@ def _chunk_loss(
         learner.forward_precision(),
     ):
         logits, scores = agent.forward_distribution(prepared)
+    policy = torch.from_numpy(rows.policy_or_q[indices]).to(device)
+    if rows.replay:
+        policy = _replay_policy(logits, prepared.legal, policy, learning)
     return search_target_loss(
         logits,
         scores[:, 0],
         prepared.legal,
-        torch.from_numpy(rows.policy[indices]).to(device),
+        policy,
         torch.from_numpy(rows.value[indices]).to(device)
         if rows.value is not None
         else None,
@@ -475,6 +558,32 @@ def _chunk_loss(
         if rows.tau_mask is not None
         else None,
     )
+
+
+def accumulate_search_aux_loss(learner: Learner[Policy], batch: SearchAuxBatch) -> None:
+    """Add the weighted replay mean to an already accumulated RL gradient."""
+    learning = batch.learning
+    rows = _distillation_rows(
+        batch.targets,
+        (),
+        learning,
+        learner.agent.observation_space.settings.max_actions,
+        replay=True,
+    )
+    try:
+        with frozen_trunk(learner.agent, enabled=learning.freeze_trunk):
+            for start, stop in _graph_spans(learner, rows.observations):
+                loss, _, _ = _chunk_loss(
+                    learner, rows, np.arange(start, stop), learning
+                )
+                contribution = loss * (
+                    batch.weight * (stop - start) / len(batch.targets)
+                )
+                check_objective(contribution)
+                learner.accumulate(contribution, first=False)
+    except rl.NumericalError:
+        learner.optimizer.zero_grad(set_to_none=True)
+        raise
 
 
 def update_search_target_iteration(

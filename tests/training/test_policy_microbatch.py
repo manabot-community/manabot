@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 import torch
 
+from manabot.backends.torch.arrays import on_device
 from manabot.backends.torch.checkpoint import TorchBackend
 from manabot.backends.torch.collection import CollectionSession
 from manabot.backends.torch.learner import Learner, execution_spans
@@ -19,12 +20,13 @@ from manabot.backends.torch.policy import (
     Policy,
     _index_add,
 )
+from manabot.backends.torch.rl import NumericalError
 from manabot.backends.torch.rollout import AdmittedRollout
 from manabot.env.match import Match, Reward
 from manabot.infra.config import RewardConfig
 from manabot.policy.config import PolicyConfig
 from manabot.policy.rows import PolicyRows, PolicySpace
-from manabot.training.learning import DampedPolicyLearning
+from manabot.training.learning import BatchClosure, DampedPolicyLearning
 from manabot.training.rollout.collection import (
     RolloutBatch,
     close_collector,
@@ -33,6 +35,16 @@ from manabot.training.rollout.collection import (
 )
 from manabot.training.updates.damped_policy import (
     update_damped_iteration,
+)
+from manabot.training.updates.search_target import (
+    SearchAuxBatch,
+    SearchTarget,
+    SearchTargetBuffer,
+    SearchTargetLearning,
+    accumulate_search_aux_loss,
+    distillation_policy,
+    frozen_trunk,
+    search_target_loss,
 )
 from manabot.training.updates.targets import compute_batch_targets
 
@@ -43,7 +55,9 @@ def float32_cpu() -> Iterator[None]:
         yield
 
 
-def rollout_batch(streams: int, horizon: int) -> tuple[Policy, RolloutBatch]:
+def rollout_batch(
+    streams: int, horizon: int, *, closure: BatchClosure = "complete-games"
+) -> tuple[Policy, RolloutBatch]:
     torch.manual_seed(609)
     space = PolicySpace()
     agent = Policy(16, 2, depth=2, space=space)
@@ -52,6 +66,7 @@ def rollout_batch(streams: int, horizon: int) -> tuple[Policy, RolloutBatch]:
         Match(),
         Reward(RewardConfig()),
         num_envs=streams,
+        batch_closure=closure,
         seed=609,
         opponent_mode="self",
         numerics=CollectionSession(device="cpu", seed=609),
@@ -60,6 +75,153 @@ def rollout_batch(streams: int, horizon: int) -> tuple[Policy, RolloutBatch]:
         return agent, collect(collector, agent, horizon)
     finally:
         close_collector(collector)
+
+
+def replay_roots(batch: RolloutBatch) -> list[SearchTarget]:
+    return [
+        SearchTarget(
+            observation=row,
+            prior=np.array([0.99, 0.01] + [0.0] * (row.action_count - 2)),
+            actions=[0, 1],
+            values=np.array([[0.0, 0.2], [0.1, 0.3]]),
+            raw_value=0.0,
+            viewer=row.viewer,
+            played_action=1,
+            decision_index=i,
+            outcome=1,
+        )
+        for i, row in enumerate(batch.observation_selection.inputs)
+        if row.action_count >= 2
+    ]
+
+
+def test_replay_retains_only_recent_decisions_without_pinning_the_wave() -> None:
+    _, batch = rollout_batch(4, 4, closure="exact-quota")
+    roots = replay_roots(batch)
+    buffer = SearchTargetBuffer(
+        SearchTargetLearning(), weight=0.05, capacity=3, max_age_updates=3
+    )
+    rng = np.random.default_rng(7)
+    assert buffer.sample(2, update=1, rng=rng) is None
+    buffer.push(roots[:2], update=1)
+    buffer.push(roots[2:4], update=3)
+    sample = buffer.sample(4, update=4, rng=rng)
+    assert sample is not None
+    assert sorted(t.decision_index for t in sample.targets) == [
+        t.decision_index for t in roots[1:4]
+    ]
+    assert any(len(t.observation.batch.inputs) > 1 for t in roots)
+    assert all(len(t.observation.batch.inputs) == 1 for t in sample.targets)
+    assert buffer.size(5) == 2
+    assert buffer.sample(1, update=7, rng=rng) is None
+
+
+@pytest.mark.parametrize("freeze,chunk", [(False, 2), (True, 16)])
+def test_joint_step_matches_the_gradient_of_the_weighted_loss(
+    freeze: bool, chunk: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    agent, batch = rollout_batch(4, 4, closure="exact-quota")
+    learning = DampedPolicyLearning(
+        gradient="damped_policy",
+        advantage_quantile=0,
+        min_advantage=0,
+        max_grad_norm=1e4,
+    )
+    aux = SearchAuxBatch(
+        replay_roots(batch)[:3],
+        SearchTargetLearning(tau=0, freeze_trunk=freeze, target_alpha=0.01),
+        weight=0.075,
+    )
+    assert len(aux.targets) == 3
+    expected = Learner(deepcopy(agent), "cpu", minibatch_rows=16)
+    actual = Learner(agent, "cpu", minibatch_rows=16, execution_rows=chunk)
+    step = expected.step
+
+    def combined(loss, *args, **kwargs):
+        # Reference: one graph and a single backward on the sum of both means.
+        with frozen_trunk(expected.agent, enabled=freeze):
+            rows = PolicyRows(
+                tuple(t.observation for t in aux.targets),
+                batch.observation_selection.action_capacity,
+            )
+            inputs = on_device(expected.agent.prepare(rows), expected.device)
+            logits, values = expected.agent.forward_distribution(inputs)
+            labels = torch.zeros_like(logits)
+            for i, target in enumerate(aux.targets):
+                n = target.observation.action_count
+                prior = logits[i, :n].detach().double().softmax(0).numpy()
+                labels[i, :n] = torch.from_numpy(
+                    distillation_policy(
+                        prior,
+                        target.actions,
+                        target.values.mean(0),
+                        alpha=aux.learning.target_alpha,
+                        beta=aux.learning.target_beta,
+                    )
+                )
+            extra, _, _ = search_target_loss(
+                logits,
+                values[:, 0],
+                inputs.legal,
+                labels,
+                torch.ones(3),
+                None,
+                aux.learning,
+            )
+        return step(loss + aux.weight * extra, *args, **kwargs)
+
+    monkeypatch.setattr(expected, "step", combined)
+    update_damped_iteration(expected, batch, learning, 2)
+    buffer = SearchTargetBuffer(
+        aux.learning, weight=aux.weight, capacity=3, max_age_updates=2
+    )
+    buffer.push(aux.targets, update=1)
+    rng = np.random.default_rng(29)
+    metrics = update_damped_iteration(
+        actual,
+        batch,
+        learning,
+        2,
+        search_aux=lambda n: buffer.sample(n, update=2, rng=rng),
+    )
+    assert metrics["aux_buffer"]["exposures"] == 3
+    assert metrics["numerical"]["optimizer_steps"] == 1
+    for name, param in expected.agent.named_parameters():
+        torch.testing.assert_close(
+            actual.agent.get_parameter(name).grad,
+            param.grad,
+            atol=2e-6,
+            rtol=1e-4,
+            msg=lambda message: f"{name}: {message}",
+        )
+
+
+@pytest.mark.parametrize("shaping", ["mirror", "argmax"])
+def test_tied_replay_scores_exert_no_pull_to_the_old_prior(shaping) -> None:
+    agent, batch = rollout_batch(2, 2, closure="exact-quota")
+    learner = Learner(agent, "cpu", minibatch_rows=4)
+    root = replace(replay_roots(batch)[0], values=np.zeros((2, 2)))
+    learning = SearchTargetLearning(
+        target_shaping=shaping, value_coef=0, tau=0, logit_z_loss=0
+    )
+    accumulate_search_aux_loss(learner, SearchAuxBatch([root], learning, 1.0))
+    norms = [p.grad.abs().max() for p in agent.parameters() if p.grad is not None]
+    assert max(norms) < 1e-6
+
+
+def test_nonfinite_replay_discards_rl_gradients_before_adam() -> None:
+    agent, batch = rollout_batch(2, 2, closure="exact-quota")
+    learner = Learner(agent, "cpu", minibatch_rows=4)
+    root = replace(replay_roots(batch)[0], values=np.full((2, 2), np.nan))
+    aux = SearchAuxBatch([root], SearchTargetLearning(), 0.05)
+    learning = DampedPolicyLearning(
+        gradient="damped_policy", advantage_quantile=0, min_advantage=0
+    )
+    with pytest.raises(NumericalError, match="nonfinite_objective") as caught:
+        update_damped_iteration(learner, batch, learning, 1, search_aux=lambda n: aux)
+    assert caught.value.health["rejected_steps"] == 1
+    assert not learner.optimizer.state
+    assert all(p.grad is None for p in agent.parameters())
 
 
 @pytest.mark.parametrize(
