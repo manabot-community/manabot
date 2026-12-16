@@ -2146,6 +2146,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "drawn_this_turn": "drawn this turn",
         "counters": "stash counters",
         "chosen_creature_type": "chosen creature type",
+        "chosen": "chosen card name",
     },
     managym.StackObject: {
         "colors": "colors",
@@ -2622,6 +2623,34 @@ def test_counters_on_a_card_off_the_battlefield_reach_text() -> None:
     cards[0]["counters"] = {"stash": 1}
     text = render_decision(_redigest(payload)).text
     assert "; stash counters 1;" in text
+
+
+@pytest.mark.parametrize("face_down", [True, False])
+def test_visible_conspiracy_reaches_text_and_academy(face_down: bool) -> None:
+    env = priority_root(("Gray Ogre",), ())
+    payload = json.loads(capture_text_decision(env).capture_json)
+    state = payload["observation"]["viewer_state"]
+    card = state["agent_cards"][0]
+    card.update(
+        zone=int(managym.ZoneEnum.COMMAND),
+        name="Immediate Action",
+        chosen="Stomp",
+    )
+    if face_down:
+        card["face_down"] = True
+    card["card_types"] = dict.fromkeys(card["card_types"], False)
+    card["card_types"]["is_conspiracy"] = True
+    text = render_decision(_redigest(payload)).text
+    line = next(line for line in text.splitlines() if "[command zone]" in line)
+    assert "type flags conspiracy" in line and "chosen Stomp" in line
+    assert ("; face down" in line) == face_down
+    assert "in exile" not in line
+
+    observation = managym.Observation.from_json(json.dumps(state))
+    (projected,) = serialize_observation(observation)["agent"]["command"]
+    assert projected["types"]["is_conspiracy"]
+    assert projected["chosen"] == "Stomp"
+    assert projected.get("face_down", False) == face_down
 
 
 def test_player_poison_count_reaches_text_and_academy() -> None:

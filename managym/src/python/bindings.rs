@@ -1486,6 +1486,8 @@ pub struct PyCardTypes {
     pub is_kindred: bool,
     #[pyo3(get, set)]
     pub is_battle: bool,
+    #[pyo3(get, set)]
+    pub is_conspiracy: bool,
 }
 
 impl From<CardTypeData> for PyCardTypes {
@@ -1503,6 +1505,7 @@ impl From<CardTypeData> for PyCardTypes {
             is_artifact: value.is_artifact,
             is_kindred: value.is_kindred,
             is_battle: value.is_battle,
+            is_conspiracy: value.is_conspiracy,
         }
     }
 }
@@ -1772,6 +1775,10 @@ impl PyCard {
     #[setter]
     fn set_chosen_creature_type(&mut self, value: Option<String>) {
         self.data.chosen_creature_type = value;
+    }
+    #[getter]
+    fn chosen(&self) -> Option<String> {
+        self.data.chosen.clone()
     }
     /// Effective colors when a global effect adds one (CR 613.1e).
     #[getter]

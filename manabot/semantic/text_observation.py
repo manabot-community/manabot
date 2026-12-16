@@ -333,6 +333,7 @@ _TYPE_FLAGS = (
     "is_artifact",
     "is_kindred",
     "is_battle",
+    "is_conspiracy",
 )
 
 
@@ -1350,17 +1351,14 @@ class _Renderer:
         lines: list[str] = []
         for card in state.agent_cards + state.opponent_cards:
             characteristics = card.characteristics
-            if card.zone == ZoneEnum.COMMAND:
-                lines.append(
-                    f"{self.name(card.id)} [command zone], controlled by {self.name(card.owner_id)}. {characteristics.text_box}"
-                )
-                continue
             optional = _type_flags(characteristics.card_types)
             if keywords := _keywords(characteristics.keywords):
                 optional += f"; keywords {keywords}"
             if characteristics.printed_loyalty is not None:
                 optional += f"; printed loyalty {characteristics.printed_loyalty}"
-            if card.face_down:
+            if card.face_down and card.zone == ZoneEnum.COMMAND:
+                optional += "; face down"
+            elif card.face_down:
                 optional += (
                     "; foretold, face down (hidden from other players)"
                     if any(permission.foretold for permission in card.cast_permissions)
@@ -1384,8 +1382,15 @@ class _Renderer:
                 optional += "; " + self._cast_permission(permission, int(card.zone))
             if card.chosen_creature_type:
                 optional += f"; chosen {card.chosen_creature_type}"
+            if card.chosen:
+                optional += f"; chosen {card.chosen}"
             if card.colors:
                 optional += "; " + _colors(card.colors, card.color_sources)
+            if card.zone == ZoneEnum.COMMAND:
+                lines.append(
+                    f"{self.name(card.id)} [command zone], controlled by {self.name(card.owner_id)}{optional}. {characteristics.text_box}"
+                )
+                continue
             mana_cost = characteristics.mana_cost
             cost = self._occurrence_cost(mana_cost, card.registry_key)
             lines.append(

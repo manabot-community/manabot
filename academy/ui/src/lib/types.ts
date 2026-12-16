@@ -7,6 +7,7 @@ export interface CardTypes {
   is_enchantment: boolean;
   is_planeswalker: boolean;
   is_battle: boolean;
+  is_conspiracy?: boolean;
 }
 
 export interface CardPreview {
@@ -46,6 +47,7 @@ export interface CardState {
   counters?: Record<string, number>;
   /** The creature type an emblem was created with. */
   chosen_creature_type?: string | null;
+  chosen?: string | null;
   /** Effective colors when a global effect adds one (Painter's Servant). */
   colors?: string[] | null;
   color_sources?: string[];

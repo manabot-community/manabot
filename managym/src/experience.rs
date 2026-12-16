@@ -201,6 +201,8 @@ pub struct LegacyCardTypesView {
     pub is_enchantment: bool,
     pub is_planeswalker: bool,
     pub is_battle: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_conspiracy: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
@@ -251,6 +253,8 @@ pub struct LegacyCardView {
     /// The creature type an emblem was created with.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chosen_creature_type: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chosen: Option<String>,
     /// The mana cost of an active prototype face (CR 719.3b).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prototype_cost: Option<String>,
