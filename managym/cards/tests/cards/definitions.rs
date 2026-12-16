@@ -1245,6 +1245,7 @@ impl TargetAudit {
                 | Effect::AddManaOfType { .. }
                 | Effect::AddSpellEntryCounters { .. }
                 | Effect::MoveCounters { .. }
+                | Effect::Explore { .. }
                 | Effect::DealDamage { .. } => {}
             }
             self.current = at;

@@ -6453,6 +6453,34 @@ impl Game {
                 self.reveal_in_library(&frame.this_way);
                 None
             }
+            Effect::Explore { what } => {
+                // CR 701.40a: reveal; a land goes to hand, otherwise a +1/+1
+                // counter and the card may go to the graveyard. With no card
+                // to reveal the counter is still put (CR 701.40b), offering
+                // no bin choice.
+                let top = || ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(1)));
+                let effects = [
+                    Effect::RevealLibraryTop,
+                    Effect::If {
+                        condition: Box::new(Condition::CardsThisWayMatch(CardPredicate::land())),
+                        then: vec![Effect::move_to(top(), ZoneType::Hand)],
+                        otherwise: vec![
+                            Effect::put_counters(what.clone(), CounterKind::PlusOnePlusOne, 1),
+                            Effect::If {
+                                condition: Box::new(Condition::CardsThisWayMatch(
+                                    CardPredicate::default(),
+                                )),
+                                then: vec![Effect::May {
+                                    effects: vec![Effect::move_to(top(), ZoneType::Graveyard)],
+                                }],
+                                otherwise: Vec::new(),
+                            },
+                        ],
+                    },
+                ];
+                frame.prepend_effects(effects.into_iter());
+                None
+            }
             Effect::PutTopCardsInHand { count } => {
                 for object_id in self.library_top_objects(frame.controller, *count) {
                     if let Some(appearance) = self.latest_appearance(object_id) {

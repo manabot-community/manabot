@@ -1016,6 +1016,7 @@ effect_variants! {
     RollDie,
     Surveil,
     RevealLibraryTop,
+    Explore,
     PutTopCardsInHand,
     Learn,
     May,
@@ -1345,6 +1346,9 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::FlipCoins { count: 1 },
         Effect::RollDie { sides: 20 },
         Effect::RevealLibraryTop,
+        Effect::Explore {
+            what: ObjectSelector::This,
+        },
         Effect::PutTopCardsInHand { count: 1 },
         Effect::Learn,
         Effect::ChooseDamageSource {
@@ -2083,6 +2087,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::CastFrom { .. } => "Condition::CastFrom",
         Condition::Not(_) => "Condition::Not",
         Condition::Kicked => "Condition::Kicked",
+        Condition::Bargained => "Condition::Bargained",
         Condition::OffspringPaid => "Condition::OffspringPaid",
         Condition::GiftPromised => "Condition::GiftPromised",
         Condition::PaidToward(_) => "Condition::PaidToward",
@@ -2189,6 +2194,7 @@ fn condition_witnesses() -> Vec<Condition> {
         },
         Condition::not(Condition::YourTurn),
         Condition::Kicked,
+        Condition::Bargained,
         Condition::OffspringPaid,
         Condition::GiftPromised,
         Condition::PaidToward(managym::state::payment::Toward::Alternative),

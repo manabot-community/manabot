@@ -4197,6 +4197,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             }
             text
         }
+        Explore { what } => format!("{} explores", selector_description(triggering, what)),
         PutCounters { on, kind, amount } => format!("Put {} {} counters on {}", value_description(triggering, amount), counter_description(*kind), selector_description(triggering, on)),
         AddSpellEntryCounters { spell, kind, amount } => format!("{} enters with {} additional {} counters on it", selector_subject(triggering, spell), value_description(triggering, amount), counter_description(*kind)),
         Connive { what } => format!("{} connives", selector_description(triggering, what)),

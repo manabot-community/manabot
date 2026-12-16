@@ -5618,6 +5618,13 @@ pub enum Effect {
     },
     /// Reveal the top card and bind it as a card revealed this way.
     RevealLibraryTop,
+    /// Each permanent `what` names explores (CR 701.40a): its controller
+    /// reveals the top card of their library; a land goes to hand, otherwise
+    /// the permanent gets a +1/+1 counter and the card may go to the
+    /// graveyard. An empty library still gives the counter (CR 701.40b).
+    Explore {
+        what: ObjectSelector,
+    },
     /// Put the top `count` cards of the controller's library into their
     /// hand (not a draw — no draw triggers).
     PutTopCardsInHand {
@@ -7293,6 +7300,7 @@ impl Effect {
             }
             Self::TakeExtraTurn { during } => read.is_source() && read.in_effects(during),
             Self::PutCounters { .. }
+            | Self::Explore { .. }
             | Self::PutCountersFrom { .. }
             | Self::Tap { .. }
             | Self::Prepare { .. }
@@ -7469,6 +7477,7 @@ impl Effect {
             | Self::PutCountersFrom { .. }
             | Self::Sacrifice { .. }
             | Self::Tap { .. }
+            | Self::Explore { .. }
             | Self::Prepare { .. }
             | Self::Unprepare { .. }
             | Self::Unattach { .. }
@@ -7645,6 +7654,7 @@ impl Effect {
             // Delayed and reflexive programs resolve as their own abilities.
             Self::ApplyContinuous { .. }
             | Self::PutCounters { .. }
+            | Self::Explore { .. }
             | Self::Train
             | Self::ShareAbilities { .. }
             | Self::PutCountersFrom { .. }
@@ -7783,6 +7793,7 @@ impl Effect {
             }),
             Effect::SelectObjects { from: selector, .. }
             | Effect::PutCounters { on: selector, .. }
+            | Effect::Explore { what: selector }
             | Effect::AddCounterOfEachKind { what: selector }
             | Effect::AddAnotherCounter { what: selector, .. }
             | Effect::RememberChoice { on: selector }
@@ -7974,6 +7985,7 @@ impl Effect {
                 }),
             Self::ApplyContinuous { .. }
             | Self::PutCounters { .. }
+            | Self::Explore { .. }
             | Self::Train
             | Self::ShareAbilities { .. }
             | Self::PutCountersFrom { .. }
@@ -8271,6 +8283,7 @@ impl Effect {
             }
             Self::ApplyContinuous { .. }
             | Self::PutCounters { .. }
+            | Self::Explore { .. }
             | Self::Train
             | Self::ShareAbilities { .. }
             | Self::PutCountersFrom { .. }

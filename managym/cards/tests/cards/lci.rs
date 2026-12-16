@@ -817,3 +817,122 @@ fn pit_of_offerings_with_only_colorless_exiled_adds_no_colored_mana() {
         "a colorless exiled card adds no mana, not even {{C}}"
     );
 }
+
+/// Get Lost destroys the target, and *its* controller (not the caster)
+/// creates two Map tokens.
+#[test]
+fn get_lost_destroys_and_gives_its_controller_two_maps() {
+    use crate::support::{
+        inspect::zone_of,
+        play::{pass_until, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Get Lost", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let wurm_object = s.game().state.permanents[wurm].as_ref().unwrap().object;
+    cast(&mut s, "Get Lost");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    settle(&mut s);
+    assert_ne!(zone_of(&s, wurm_object), Some(ZoneType::Battlefield));
+    assert_eq!(s.battlefield_permanents_named(1, "Map Token").len(), 2);
+    assert!(s.battlefield_permanents_named(0, "Map Token").is_empty());
+}
+
+/// A Map token explores its target creature (CR 701.40a): a land goes to
+/// hand with no counter; a nonland gives a +1/+1 counter and may be binned;
+/// an empty library still gives the counter and offers no bin choice
+/// (CR 701.40b); it is sorcery-speed only and sacrifices itself.
+#[test]
+fn map_token_explores_a_target_creature() {
+    use crate::support::{
+        game::{pin_library_top, shorten_library},
+        inspect::zone_of,
+        play::{activate, choose_mode, offers_ability, pass_until, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+
+    for case in ["bin", "keep", "land", "empty"] {
+        let mut s = five_color_setup(&["Get Lost", "Craw Wurm", "Gray Ogre", "Forest"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let victim = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        cast(&mut s, "Get Lost");
+        spend_colorless(&mut s);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(victim)));
+        settle(&mut s);
+        let maps = s.battlefield_permanents_named(0, "Map Token");
+        assert_eq!(maps.len(), 2);
+        let top = match case {
+            "land" => Some(pin_library_top(&mut s, 0, &["Forest"])[0]),
+            "empty" => {
+                shorten_library(&mut s, 0, 0);
+                None
+            }
+            _ => Some(pin_library_top(&mut s, 0, &["Craw Wurm"])[0]),
+        };
+        assert!(offers_ability(&mut s, maps[0], 0));
+        activate(&mut s, maps[0], 0);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        let counters = |s: &crate::support::game::Scenario| {
+            counters_of(s, ogre, CounterKind::PlusOnePlusOne)
+        };
+        match case {
+            "land" => {
+                settle(&mut s);
+                assert_eq!(zone_of(&s, top.unwrap()), Some(ZoneType::Hand));
+                assert_eq!(counters(&s), 0);
+            }
+            "empty" => {
+                settle(&mut s);
+                assert_eq!(counters(&s), 1, "the counter without a bin choice");
+            }
+            _ => {
+                pass_until(&mut s, ActionSpaceKind::Modal);
+                choose_mode(&mut s, if case == "bin" { 0 } else { 1 });
+                settle(&mut s);
+                assert_eq!(counters(&s), 1);
+                let expected = if case == "bin" {
+                    ZoneType::Graveyard
+                } else {
+                    ZoneType::Library
+                };
+                assert_eq!(zone_of(&s, top.unwrap()), Some(expected), "{case}");
+            }
+        }
+        assert_eq!(s.battlefield_permanents_named(0, "Map Token").len(), 1);
+    }
+}
+
+/// Restless Anchorage animates into a white and blue 2/3 flying Bird that is
+/// still a land, and attacking creates a Map token.
+#[test]
+fn restless_anchorage_animates_into_a_flying_bird_and_makes_a_map() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{animate_land, attack_with},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Restless Anchorage"]);
+    let land = s.force_permanent_on_battlefield(0, "Restless Anchorage");
+    clear_summoning_sickness(&mut s, land);
+    animate_land(&mut s, land, 0, "1WU");
+    let view = s.game().characteristics(land);
+    assert!(view.is_creature() && view.is_land());
+    assert!(view.has_subtype("Bird"));
+    assert_eq!(view.pt(), (2, 3));
+    assert!(view.keywords.has(Keyword::Flying));
+    assert_eq!(
+        view.colors,
+        [Color::White, Color::Blue].into_iter().collect()
+    );
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, land);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Map Token").len(), 1);
+}
