@@ -4134,8 +4134,9 @@ impl Game {
                 _ => None,
             })
             .collect();
-        let printed_storm = self.spell_keywords(object, player).has(Keyword::Storm);
-        let storm = u8::from(printed_storm) + granted_storm.len() as u8;
+        let storm = self
+            .spell_storm_instances(object, player)
+            .saturating_add(granted_storm.len() as u8);
         if storm > 0 {
             self.announced_spell_mut(object)?.storm = storm;
         }

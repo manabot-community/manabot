@@ -2440,6 +2440,44 @@ impl Game {
         keywords
     }
 
+    /// How many instances of storm the spell has (CR 702.40b: each instance
+    /// triggers separately). Its own printed or gained storm is one instance
+    /// and every functioning grant that reaches the spell is another.
+    pub(crate) fn spell_storm_instances(&self, object: ObjectId, controller: PlayerId) -> u8 {
+        let mut instances = 0u8;
+        let mut own = self.state[object].keywords;
+        if let Some(spell) = self.spell_on_stack(object) {
+            own = own.union(spell.spent.keywords_gained());
+        }
+        for record in self.state.effects.on(object) {
+            if let Modification::AddKeywords(gained) = record.modification {
+                own = own.union(gained);
+            }
+        }
+        instances += u8::from(own.has(Keyword::Storm));
+        if !self.may_have_board_feature(BoardFeature::SpellKeywordGrant) {
+            return instances;
+        }
+        self.for_each_functioning_static(Some(controller), |source, ability| {
+            let StaticAbility::KeywordGrant(grant) = ability else {
+                return;
+            };
+            let StaticScope::SpellsYouControl(predicate) = &grant.scope else {
+                return;
+            };
+            if grant.keywords.has(Keyword::Storm)
+                && self.object_matches_predicate(object, predicate, Asker::Source(source.object))
+                && grant
+                    .condition
+                    .as_ref()
+                    .is_none_or(|c| self.check_static_condition(c, controller))
+            {
+                instances = instances.saturating_add(1);
+            }
+        });
+        instances
+    }
+
     pub(super) fn matches_static_scope(
         &self,
         scope: &StaticScope,

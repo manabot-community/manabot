@@ -432,6 +432,69 @@
     "text_box": "(Gain the next level as a sorcery to add its ability.)\nWhen this Class enters, target creature you control deals damage equal to its power to target creature you don't control.\n{1}{G}: Level 2\nWhenever you attack, target attacking creature gets +1/+0 and gains trample until end of turn.\n{3}{G}: Level 3\nAt the beginning of your end step, if you control a creature with power 4 or greater, draw a card."
   },
   {
+    "key": "blb.into_the_flood_maw",
+    "scryfall_id": "50b9575a-53d9-4df7-b86c-cda021107d3f",
+    "name": "Into the Flood Maw",
+    "mana_cost": "{U}",
+    "types": ["Instant"],
+    "additional_costs": [{"Gift": "TappedFish"}],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_type": "Creature"
+              },
+              "to": "Hand"
+            }
+          ],
+          [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "none_of": [{"card_type": "Land"}]
+              },
+              "to": "Hand"
+            }
+          ]
+        ],
+        "when_kicked": "Instead"
+      }
+    },
+    "text_box": "Gift a tapped Fish (You may promise an opponent a gift as you cast this spell. If you do, they create a tapped 1/1 blue Fish creature token before its other effects.)\nReturn target creature an opponent controls to its owner's hand. If the gift was promised, instead return target nonland permanent an opponent controls to its owner's hand."
+  },
+  {
+    "key": "blb.long_rivers_pull",
+    "scryfall_id": "1c81d0fa-81a1-4f9b-a5fd-5a648fd01dea",
+    "name": "Long River's Pull",
+    "mana_cost": "{U}{U}",
+    "types": ["Instant"],
+    "additional_costs": [{"Gift": "Card"}],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "Counter",
+              "what": {"select": "Target", "zones": ["Stack"], "card_type": "Creature"}
+            }
+          ],
+          [{"effect": "Counter", "what": {"select": "Target", "zones": ["Stack"]}}]
+        ],
+        "when_kicked": "Instead"
+      }
+    },
+    "text_box": "Gift a card (You may promise an opponent a gift as you cast this spell. If you do, they draw a card before its other effects.)\nCounter target creature spell. If the gift was promised, instead counter target spell."
+  },
+  {
     "key": "blb.lunar_convocation",
     "scryfall_id": "a9ee50d4-c878-457b-964d-29c039ce9852",
     "name": "Lunar Convocation",
@@ -597,6 +660,49 @@
       }
     ],
     "text_box": "Offspring {2} (You may pay an additional {2} as you cast this spell. If you do, when this creature enters, create a 1/1 token copy of it.)\nTrample\nWhenever a creature you control becomes the target of a spell or ability an opponent controls, put a +1/+1 counter on target creature you control other than that creature."
+  },
+  {
+    "key": "blb.ral_crackling_wit",
+    "scryfall_id": "acfde780-899a-4c5b-a39b-f4a3ff129103",
+    "name": "Ral, Crackling Wit",
+    "mana_cost": "{2}{U}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Ral"],
+    "loyalty": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"none_of": [{"card_type": "Creature"}]}
+          },
+          "program": [{"effect": "PutCounters", "on": "This", "kind": "loyalty", "amount": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "CreateToken", "token": "token.otter_1_1_ur_prowess", "count": 1}]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -3}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "DrawCards", "count": 3}, {"effect": "Discard", "count": 2}]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -10}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "DrawCards", "count": 3},
+          {"effect": "CreateEmblem", "key": "emblem.ral_crackling_wit"}
+        ]
+      }
+    ],
+    "text_box": "Whenever you cast a noncreature spell, put a loyalty counter on Ral.\n+1: Create a 1/1 blue and red Otter creature token with prowess.\n−3: Draw three cards, then discard two cards.\n−10: Draw three cards. You get an emblem with \"Instant and sorcery spells you cast have storm.\" (Whenever you cast an instant or sorcery spell, copy it for each spell cast before it this turn.)"
   },
   {
     "key": "blb.repel_calamity",

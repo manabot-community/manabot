@@ -311,5 +311,17 @@
       }
     ],
     "text_box": "You may spend mana as though it were mana of any color to cast spells with the chosen name."
+  },
+  {
+    "key": "emblem.ral_crackling_wit",
+    "label": "Emblem — Ral, Crackling Wit",
+    "statics": [
+      {
+        "static": "KeywordGrant",
+        "scope": {"SpellsYouControl": {"card_types_any": ["Instant", "Sorcery"]}},
+        "keywords": ["storm"]
+      }
+    ],
+    "text_box": "Instant and sorcery spells you cast have storm."
   }
 ]

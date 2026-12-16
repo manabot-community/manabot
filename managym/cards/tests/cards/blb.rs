@@ -2199,3 +2199,158 @@ fn scavengers_talent_mill_resolves_before_the_ability_that_sacrificed() {
     settle(&mut s);
     assert_eq!(s.life(0), life + 3);
 }
+
+/// Cast a gift spell from hand, promising the gift or not, and stop at its
+/// first target choice.
+fn cast_gift_spell(s: &mut Scenario, name: &str, promise: bool) -> ObjectId {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, choose},
+    };
+    let spell = force_new_card_in_hand(s, 0, name);
+    cast_card(s, spell);
+    // With no legal target in the unpromised branch the gift is the only way
+    // to cast (CR 702.174m), so the promise is never asked.
+    if s.action_space().kind != managym::agent::action::ActionSpaceKind::ChooseTarget {
+        choose(s, |a| {
+            if promise {
+                matches!(a, Action::PayCost { .. })
+            } else {
+                matches!(a, Action::Decline { .. })
+            }
+        });
+    }
+    spell
+}
+
+/// CR 702.174f, 702.174j, 702.174m: Gift a tapped Fish gives the opponent a
+/// tapped Fish before the bounce, and only the promised cast may target a
+/// noncreature permanent.
+#[test]
+fn into_the_flood_maw_gift_gives_a_tapped_fish_and_bounces_any_nonland_permanent() {
+    use crate::support::inspect::{card_of, tapped};
+    let mut s = five_color_setup(&["Into the Flood Maw", "Sol Ring", "Gray Ogre"]);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let ring_card = card_of(&s, ring);
+    cast_gift_spell(&mut s, "Into the Flood Maw", true);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    spend_colorless(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Fish Token").is_empty());
+    resolve_top(&mut s);
+    settle(&mut s);
+    let fish = s.battlefield_permanents_named(1, "Fish Token");
+    assert_eq!(fish.len(), 1, "the promised opponent creates the Fish");
+    assert!(tapped(&s, fish[0]), "the Fish enters tapped");
+    assert!(s.battlefield_permanents_named(1, "Sol Ring").is_empty());
+    assert_eq!(zone_of(&s, ring_card), Some(ZoneType::Hand));
+}
+
+/// Without the gift the spell only returns a creature and makes no Fish.
+#[test]
+fn into_the_flood_maw_without_the_gift_bounces_only_a_creature() {
+    let mut s = five_color_setup(&["Into the Flood Maw", "Sol Ring", "Gray Ogre"]);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast_gift_spell(&mut s, "Into the Flood Maw", false);
+    assert!(!s.choose_target(Target::Permanent(ring)), "Sol Ring is no creature");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    assert!(s.battlefield_permanents_named(1, "Fish Token").is_empty());
+}
+
+/// CR 702.174j: a countered gifted spell gives no gift.
+#[test]
+fn into_the_flood_maw_countered_gives_no_fish() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::top_spell,
+        play::cast_card,
+    };
+    let mut s = five_color_setup(&["Into the Flood Maw", "Sol Ring", "Counterspell"]);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    cast_gift_spell(&mut s, "Into the Flood Maw", true);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    spend_colorless(&mut s);
+    let maw = top_spell(&s).object;
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    s.pass_priority();
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(maw)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Fish Token").is_empty());
+    assert_eq!(s.battlefield_permanents_named(1, "Sol Ring").len(), 1);
+}
+
+/// Long River's Pull: the gift draws the opponent a card before the counter;
+/// a noncreature spell can be countered only by promising it (CR 702.174m).
+#[test]
+fn long_rivers_pull_counters_a_noncreature_spell_only_with_the_gift() {
+    use crate::support::inspect::{hand, top_spell, zone_of};
+    let mut s = five_color_setup(&["Long River's Pull", "Lightning Bolt"]);
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    let bolt = top_spell(&s).object;
+    let drawn = hand(&s, 1).len();
+    cast_gift_spell(&mut s, "Long River's Pull", false);
+    assert!(s.choose_target(Target::StackSpell(bolt)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(hand(&s, 1).len(), drawn + 1, "the forced gift draws first");
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    s.assert_life(1, 20);
+}
+
+/// Without the gift, Long River's Pull counters creature spells and draws
+/// nobody a card.
+#[test]
+fn long_rivers_pull_without_the_gift_counters_a_creature_spell() {
+    use crate::support::{
+        inspect::{hand, top_spell, zone_of},
+    };
+    let mut s = five_color_setup(&["Long River's Pull", "Gray Ogre"]);
+    let ogre = cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).object, crate::support::inspect::now(&s, ogre));
+    let drawn = hand(&s, 1).len();
+    cast_gift_spell(&mut s, "Long River's Pull", false);
+    assert!(s.choose_target(Target::StackSpell(crate::support::inspect::now(&s, ogre))));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(hand(&s, 1).len(), drawn, "no gift, no card");
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+}
+
+/// CR 702.40b: Ral's emblem gives each instant and sorcery its own instance
+/// of storm, and a printed instance is a second one.
+#[test]
+fn ral_emblem_grants_storm_and_stacks_with_printed_storm() {
+    use crate::support::{
+        inspect::top_spell,
+        play::activate,
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&[
+        "Ral, Crackling Wit",
+        "Lightning Bolt",
+        "Flusterstorm",
+        "Gray Ogre",
+    ]);
+    let ral = s.force_permanent_on_battlefield(0, "Ral, Crackling Wit");
+    crate::support::game::set_counters(&mut s, ral, CounterKind::Loyalty, 10);
+    activate(&mut s, ral, 2);
+    settle(&mut s);
+    let bolt = cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).storm, 1, "the emblem grants one instance");
+    cast(&mut s, "Flusterstorm");
+    let bolt_now = crate::support::inspect::now(&s, bolt);
+    assert!(s.choose_target(Target::StackSpell(bolt_now)));
+    spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).storm, 2, "printed storm plus the emblem's");
+}

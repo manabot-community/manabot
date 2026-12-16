@@ -1047,6 +1047,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                     Entwine,
                     Offspring,
                     Gift(crate::state::card::GiftKind::Card),
+                    Gift(crate::state::card::GiftKind::TappedFish),
                 ]
                 .into_iter()
                 .enumerate()
