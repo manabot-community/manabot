@@ -5630,6 +5630,10 @@ fn modification_sentence(
             "{subject} may pay 2 life for each {} mana in a cost they pay{until}",
             color_word(*color)
         ),
+        Modification::SpendAnyColorToCast(spells) => format!(
+            "{subject} may spend mana as though it were mana of any color to cast {}{until}",
+            predicate_description(spells, "spells")
+        ),
         Modification::SpendAnyManaToCast(spells) => format!(
             "{subject} may spend mana as though it were mana of any type to cast {}{until}",
             predicate_description(spells, "spells")

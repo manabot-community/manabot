@@ -307,7 +307,7 @@
     "statics": [
       {
         "static": "PlayerHas",
-        "modification": {"SpendAnyManaToCast": {"source_relation": "ChosenName"}}
+        "modification": {"SpendAnyColorToCast": {"source_relation": "ChosenName"}}
       }
     ],
     "text_box": "You may spend mana as though it were mana of any color to cast spells with the chosen name."
