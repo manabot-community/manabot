@@ -775,10 +775,13 @@ impl Game {
                 Some(CastCostPrompt::Alternative(_, AlternativeCost::WebSlinging(cost))) => format!("Choose whether to web-sling: pay {} and return a tapped creature you control to its owner's hand rather than pay the mana cost.", cost_description(cost)),
                 Some(CastCostPrompt::Alternative(_, AlternativeCost::Evoke(crate::state::ability::PaymentCost::Mana(cost)))) => format!("Choose whether to evoke: pay {} rather than the mana cost; the permanent is sacrificed when it enters.", cost_description(cost)),
                 Some(CastCostPrompt::Alternative(_, AlternativeCost::Evoke(cost))) => format!("Choose whether to evoke. Evoke cost: {}. If evoked, the permanent is sacrificed when it enters.", payment_description(cost)),
+                Some(CastCostPrompt::Alternative(_, AlternativeCost::Emerge { cost, from })) => format!("Choose whether to emerge: pay {} and sacrifice {} rather than pay the mana cost; its mana value reduces the generic cost.", cost_description(cost), crate::agent::ability_description::with_indefinite_article(
+                    &crate::agent::ability_description::predicate_description(from, "permanent"),
+                )),
                 Some(CastCostPrompt::Alternative(_, AlternativeCost::Dash(cost))) => format!("Choose whether to dash: pay {} rather than the mana cost; the creature has haste and returns to its owner's hand at the next end step.", cost_description(cost)),
                 Some(CastCostPrompt::Alternative(_, AlternativeCost::Sneak(cost))) => format!("Choose whether to cast with sneak, paying {} and returning an unblocked attacker you control to its owner's hand.", cost_description(cost)),
                 Some(CastCostPrompt::Alternative(_,
-                    AlternativeCost::Cleave(_) | AlternativeCost::Overload(_),
+                    AlternativeCost::Cleave(_) | AlternativeCost::Overload(_) | AlternativeCost::Bestow(_) | AlternativeCost::Impending(_),
                 ))
                 | None => String::new(),
                 Some(CastCostPrompt::Casualty(_, instance)) => format!("Choose whether to pay casualty {} from {} #{}: sacrifice a creature with power {} or greater to copy this spell.", instance.power, self.observed_object_name(instance.grant.source), self.observed_object_id(instance.grant.source).0, instance.power),
@@ -990,6 +993,10 @@ impl Game {
             Some(PendingChoice::AdditionalCost { .. }) => {
                 ("additional_cost", "Choose how to pay the additional cost.")
             }
+            Some(PendingChoice::EmergeSacrifice { .. }) => (
+                "additional_cost",
+                "Choose a permanent to sacrifice to emerge. The cost is reduced by generic mana equal to its mana value.",
+            ),
             Some(PendingChoice::HarmonizeTap { .. }) => (
                 "additional_cost",
                 "Choose a creature to tap for harmonize, or decline. The cost is reduced by generic mana equal to its power.",

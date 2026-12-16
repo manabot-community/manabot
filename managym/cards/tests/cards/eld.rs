@@ -2594,3 +2594,21 @@ fn fae_of_wishes_cannot_return_itself_from_hand() {
     let card = move_to_hand(&mut s, "Fae of Wishes");
     assert!(!can_activate_card(&s, card));
 }
+
+/// Once Upon a Time is free only as the first spell its caster has cast this
+/// game (CR 601.2b); a second cast must pay {1}{G}.
+#[test]
+fn once_upon_a_time_is_free_only_as_the_first_spell_cast() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, castable_with_pool, settle},
+    };
+    let mut s = five_color_unfunded_setup(&["Once Upon a Time", "Lightning Bolt"]);
+    let once = force_new_card_in_hand(&mut s, 0, "Once Upon a Time");
+    let again = force_new_card_in_hand(&mut s, 0, "Once Upon a Time");
+    assert!(castable_with_pool(&mut s, "", once));
+    cast_card(&mut s, once);
+    settle(&mut s);
+    assert!(!castable_with_pool(&mut s, "", again));
+    assert!(castable_with_pool(&mut s, "1G", again));
+}

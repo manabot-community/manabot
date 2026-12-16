@@ -1160,7 +1160,10 @@ pub enum Condition {
     /// "If this spell is the first spell you've cast this game" (CR 601.2i):
     /// this spell's own cast was its controller's first, asked of the spell
     /// itself so a later response cast changes nothing. A copy was never
-    /// cast (CR 707.10), so it is not.
+    /// cast (CR 707.10), so it is not. Asked while the cast is announced
+    /// (CR 601.2b, "if you haven't cast a spell this game" as an alternative
+    /// cost's gate), no cast is recorded yet and the cast about to be
+    /// recorded would be the first.
     FirstSpellOfGame,
     /// "if you've cast another [predicate] spell this turn": a recorded cast
     /// other than the resolving spell. A copy of a spell was never cast (CR
@@ -1939,7 +1942,7 @@ impl Condition {
             Self::CastAnotherThisTurn(predicate) => {
                 Needs::SOURCE.union(Needs::predicate(predicate))
             }
-            Self::CastFrom { .. } | Self::FirstSpellOfGame => Needs::SOURCE,
+            Self::CastFrom { .. } => Needs::SOURCE,
             Self::TriggeringHadCounters => Needs::TRIGGERING,
             Self::TriggeringMatches(predicate) => {
                 Needs::TRIGGERING.union(Needs::predicate(predicate))
@@ -1989,6 +1992,7 @@ impl Condition {
             | Self::PerformedThisTurn { .. }
             | Self::PermanentLeftThisTurn { .. }
             | Self::WarpedThisTurn { .. }
+            | Self::FirstSpellOfGame
             | Self::BentAllFourThisTurn => Needs::default(),
         }
     }
@@ -2575,6 +2579,10 @@ pub enum PlayerSelector {
     /// The controller of the frame's primary target permanent or spell, as
     /// it is or last existed ("its controller").
     TargetController,
+    /// "That player or that permanent's controller" (Chain Lightning): the
+    /// frame's primary target when it is a player, else its controller as
+    /// it is or last existed (CR 608.2h).
+    TargetOrController,
     /// The owner of the frame's primary target.
     TargetOwner,
     /// The owners of the objects `what` names ("the exiled card's owner",
@@ -2651,6 +2659,7 @@ impl PlayerSelector {
             Self::Target(_)
             | Self::TargetClause(_)
             | Self::TargetController
+            | Self::TargetOrController
             | Self::TargetOwner
             | Self::Accepting
             | Self::Declining
@@ -2677,6 +2686,7 @@ impl PlayerSelector {
             | Self::Target(_)
             | Self::TargetClause(_)
             | Self::TargetController
+            | Self::TargetOrController
             | Self::TargetOwner
             | Self::Accepting
             | Self::Declining
@@ -2709,6 +2719,7 @@ impl PlayerSelector {
             | Self::TriggeringController
             | Self::TargetClause(_)
             | Self::TargetController
+            | Self::TargetOrController
             | Self::TargetOwner
             | Self::Accepting
             | Self::Declining
@@ -3781,6 +3792,26 @@ impl serde::Serialize for EntryCounters {
     }
 }
 
+/// Where a countered spell goes instead of its owner's graveyard
+/// (CR 701.6a, 614.1a).
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+pub enum CounterDestination {
+    /// "Put it into its owner's hand instead" (Remand).
+    Hand,
+    /// "Put it on top of its owner's library instead" (Memory Lapse).
+    LibraryTop,
+}
+
 /// Where in a library a moved or ordered card goes.
 #[derive(
     managym_state_derive::Authoring,
@@ -4730,6 +4761,11 @@ pub enum Effect {
         /// A stated end replaces the usual shuffle-into-library movement.
         #[serde(skip_serializing_if = "Option::is_none")]
         library_end: Option<LibraryEnd>,
+        /// "Just beneath the top X cards" (CR 401.5): overrides `library_end`
+        /// with the depth read as the instruction resolves; 0 is the top and
+        /// a library with fewer cards takes the bottom.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        library_depth: Option<Box<EffectValue>>,
         what: ObjectSelector,
         to: ZoneType,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -5306,6 +5342,13 @@ pub enum Effect {
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         optional: bool,
     },
+    /// "Look at" cards (CR 701.20 distinguishes it from revealing): only the
+    /// effect's controller learns them, and nothing is revealed. Cards in
+    /// another player's hand become known to the controller as definition
+    /// minima; the controller's own cards teach nobody anything.
+    LookAt {
+        what: ObjectSelector,
+    },
     /// "You may [effects]. Do this only once each turn." Offered only while
     /// the exact source has not taken this ability's option this turn; only
     /// accepting spends it. If it is the whole triggered program, accepting
@@ -5385,6 +5428,12 @@ pub enum Effect {
         /// against the spell on the stack; `None` keeps the graveyard.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         exile_if: Option<Box<CardPredicate>>,
+        /// "If that spell is countered this way, put it [into its owner's
+        /// hand / on top of its owner's library] instead of into that
+        /// player's graveyard" (CR 701.6a, 614.1a). A spell that is not
+        /// countered stays on the stack.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        to: Option<CounterDestination>,
     },
     /// The selected players draw in APNAP order (CR 121.2c).
     DrawCards {
@@ -7342,6 +7391,7 @@ impl Effect {
             | Self::Reveal { .. }
             | Self::RevealUntil { .. }
             | Self::RevealHandDiscardChosen { .. }
+            | Self::LookAt { .. }
             | Self::Counter { .. }
             | Self::DrawCards { .. }
             | Self::Connive { .. }
@@ -7526,6 +7576,7 @@ impl Effect {
             | Self::Reveal { .. }
             | Self::RevealUntil { .. }
             | Self::RevealHandDiscardChosen { .. }
+            | Self::LookAt { .. }
             | Self::MayOnceEachTurn { .. }
             | Self::If { .. }
             | Self::RepeatWhile { .. }
@@ -7705,6 +7756,7 @@ impl Effect {
             | Self::ShuffleGraveyardIntoLibrary
             | Self::Reveal { .. }
             | Self::RevealHandDiscardChosen { .. }
+            | Self::LookAt { .. }
             | Self::WhenYouDo { .. }
             | Self::DealDamage { .. }
             | Self::Counter { .. }
@@ -7830,6 +7882,7 @@ impl Effect {
             | Effect::Earthbend { what: selector, .. }
             | Effect::DiscardCards { what: selector }
             | Effect::Reveal { what: selector }
+            | Effect::LookAt { what: selector }
             | Effect::Remember { what: selector }
             | Effect::RecordSourceChoice { what: selector }
             | Effect::MayLookAtWhileExiled { what: selector, .. }
@@ -8033,6 +8086,7 @@ impl Effect {
             | Self::ShuffleGraveyardIntoLibrary
             | Self::OwnerPutsIntoLibrary { .. }
             | Self::Reveal { .. }
+            | Self::LookAt { .. }
             | Self::RevealUntil { .. }
             | Self::MayOnceEachTurn { .. }
             | Self::WhenYouDo { .. }
@@ -8334,6 +8388,7 @@ impl Effect {
             | Self::RecordSourceChoice { .. }
             | Self::Reveal { .. }
             | Self::RevealHandDiscardChosen { .. }
+            | Self::LookAt { .. }
             | Self::MayOnceEachTurn { .. }
             | Self::WhenYouDo { .. }
             | Self::If { .. }
@@ -8878,6 +8933,7 @@ impl Effect {
             unrevealed,
             face_down: false,
             library_end: None,
+            library_depth: None,
             what,
             to,
             tapped: false,
@@ -8931,6 +8987,7 @@ impl Effect {
             unrevealed: false,
             face_down: false,
             library_end: Some(end),
+            library_depth: None,
             what,
             to: ZoneType::Library,
             tapped: false,
@@ -8972,6 +9029,7 @@ impl Effect {
                 unrevealed: false,
                 face_down: false,
                 library_end: None,
+                library_depth: None,
                 what: ObjectSelector::Moved,
                 to: ZoneType::Battlefield,
                 tapped: false,
@@ -9010,6 +9068,7 @@ impl Effect {
             attacking_player: None,
             attach_to: None,
             library_end: None,
+            library_depth: None,
         }
     }
 
@@ -9056,6 +9115,7 @@ impl Effect {
             unrevealed: false,
             face_down: false,
             library_end: None,
+            library_depth: None,
             what,
             to: ZoneType::Battlefield,
             tapped,
@@ -9091,6 +9151,7 @@ impl Effect {
             unrevealed: false,
             face_down: false,
             library_end: None,
+            library_depth: None,
             what,
             to: ZoneType::Exile,
             tapped: false,
@@ -9113,6 +9174,7 @@ impl Effect {
                 unrevealed: false,
                 face_down: true,
                 library_end: None,
+                library_depth: None,
                 what,
                 to: ZoneType::Exile,
                 tapped: false,
@@ -10114,6 +10176,15 @@ mod tests {
         ] {
             assert_eq!(effect.declared_target(), Some(&spec));
         }
+        let look_at_selected = Effect::LookAt {
+            what: ObjectSelector::Selected,
+        };
+        assert!(look_at_selected.declared_target().is_none());
+        let look_at_target = Effect::LookAt {
+            what: ObjectSelector::target(spec.clone()),
+        };
+        assert_eq!(look_at_target.declared_target(), Some(&spec));
+        assert!(look_at_target.reads_target());
         let triggering = Effect::ControlPlayer {
             player: PlayerSelector::TriggeringPlayer,
             duration: PlayerControlDuration::NextTurn,

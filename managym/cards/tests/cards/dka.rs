@@ -588,3 +588,25 @@ fn crucible_lingering_souls_flashes_back_for_black_and_creates_two_spirits() {
     assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
     assert_eq!(s.battlefield_permanents_named(0, "Spirit Token").len(), 2);
 }
+
+/// Faithless Looting draws two then discards two, and flashback casts it from
+/// the graveyard once more before exiling it.
+#[test]
+fn faithless_looting_draws_then_discards_and_flashes_back() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::zone_of,
+        play::{cast, cast_card, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Faithless Looting", "Forest"]);
+    let looting = cast(&mut s, "Faithless Looting");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, looting), Some(ZoneType::Graveyard));
+    s.assert_zone_size(0, ZoneType::Hand, 0);
+    s.assert_zone_size(0, ZoneType::Graveyard, 3);
+    cast_card(&mut s, looting);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, looting), Some(ZoneType::Exile));
+    s.assert_zone_size(0, ZoneType::Hand, 0);
+}

@@ -1,5 +1,41 @@
 [
   {
+    "key": "leg.chain_lightning",
+    "scryfall_id": "b5883762-ca0a-4932-8d2a-41a45796a5f8",
+    "name": "Chain Lightning",
+    "mana_cost": "{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 3,
+        "what": {
+          "select": "Target",
+          "players": "AnyPlayer",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker", "Battle"]
+        }
+      },
+      {
+        "effect": "ForPlayer",
+        "player": "TargetOrController",
+        "effects": [
+          {
+            "effect": "OptionalPayment",
+            "cost": {"Mana": "{R}{R}"},
+            "if_paid": [
+              {
+                "effect": "May",
+                "effects": [{"effect": "CopySpell", "what": "This", "targets": "MayChooseNew"}]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Chain Lightning deals 3 damage to any target. Then that player or that permanent's controller may pay {R}{R}. If the player does, they may copy this spell and may choose a new target for that copy."
+  },
+  {
     "key": "leg.darkness",
     "scryfall_id": "53b04dab-45b7-418b-a0f0-bcf35145fc53",
     "name": "Darkness",

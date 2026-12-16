@@ -1418,6 +1418,7 @@ impl crate::flow::game::PendingChoice {
             | Self::AnnounceHybrid { object, .. }
             | Self::AdditionalCost { object, .. }
             | Self::HarmonizeTap { object, .. }
+            | Self::EmergeSacrifice { object, .. }
             | Self::FreeCastChoice { object, .. }
             | Self::CastCostChoice { object, .. }
             | Self::AnnounceX { object, .. } => Some(*object),
@@ -2712,17 +2713,16 @@ impl Observation {
         let source_power = game.stack_source_power(stack_object);
         let paid_amount = game.stack_paid_amount(stack_object).map(|(_, value)| value);
         // A cast still being announced has no receipt yet, but its route
-        // already says whether it is harmonize or flashback.
-        let harmonizing = match stack_object {
-            StackObject::Spell(spell) => {
-                spell.spent.was_cast_with(PlayKeyword::Harmonize)
-                    || game.pending_spell_cast().is_some_and(|(object, cast)| {
-                        object == spell.object
-                            && game.cast_keyword(object, cast) == Some(PlayKeyword::Harmonize)
-                    })
-            }
-            _ => false,
+        // already names the keyword it is cast with.
+        let cast_with = match stack_object {
+            StackObject::Spell(spell) => spell.spent.cast_keyword().or_else(|| {
+                game.pending_spell_cast()
+                    .filter(|(object, _)| *object == spell.object)
+                    .and_then(|(object, cast)| game.cast_keyword(object, cast))
+            }),
+            _ => None,
         };
+        let harmonizing = cast_with == Some(PlayKeyword::Harmonize);
         let (colors, color_sources) = match stack_object {
             StackObject::Spell(spell) => {
                 let mut bits = game.color_override_bits(spell.object, game.global_added_colors());
@@ -2856,14 +2856,7 @@ impl Observation {
                 }
                 _ => None,
             },
-            cast_with: match stack_object {
-                StackObject::Spell(spell) => spell
-                    .spent
-                    .cast_keyword()
-                    .or(harmonizing.then_some(PlayKeyword::Harmonize))
-                    .map(|keyword| format!("{keyword:?}")),
-                _ => None,
-            },
+            cast_with: cast_with.map(|keyword| format!("{keyword:?}")),
             kicked: stack_object.kicked(),
             gift_recipient: match stack_object {
                 StackObject::Spell(spell) => spell

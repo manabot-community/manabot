@@ -167,3 +167,51 @@ fn alibou_losing_haste_cannot_undo_a_declared_attack() {
         }
     }
 }
+
+/// Pest Infestation with X = 2 destroys up to two artifacts or enchantments
+/// and creates four Pests, each gaining 1 life when it dies.
+#[test]
+fn pest_infestation_creates_twice_x_pests_that_gain_life_when_they_die() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::permanent_named,
+        play::{bolt, cast, choose_mode},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_unfunded_setup(&["Pest Infestation", "Sol Ring", "Lightning Bolt"]);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    s.set_player_mana_pool(0, "4G");
+    cast(&mut s, "Pest Infestation");
+    choose_mode(&mut s, 2);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Sol Ring").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Pest Token").len(), 4);
+    let pest = permanent_named(&s, "Pest Token");
+    bolt(&mut s, pest);
+    settle(&mut s);
+    s.assert_life(0, 21);
+    assert_eq!(s.battlefield_permanents_named(0, "Pest Token").len(), 3);
+}
+
+/// If every chosen artifact or enchantment is an illegal target, Pest
+/// Infestation does not resolve and makes no Pests.
+#[test]
+fn pest_infestation_with_every_target_illegal_makes_no_pests() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_card},
+        inspect::card_of,
+        play::{cast, choose_mode},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_unfunded_setup(&["Pest Infestation", "Sol Ring"]);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    s.set_player_mana_pool(0, "4G");
+    cast(&mut s, "Pest Infestation");
+    choose_mode(&mut s, 2);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    let card = card_of(&s, ring);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Pest Token").is_empty());
+}

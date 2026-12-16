@@ -14,6 +14,16 @@ use super::*;
 use crate::flow::payment::{CostPip, CostStage, TapPayment};
 use crate::state::payment::Toward;
 
+impl CostPermissionContext {
+    fn reservations(self) -> [Option<SourceReservation>; 2] {
+        [
+            self.reserved_tap.map(SourceReservation::tap),
+            self.reserved_departure
+                .map(|id| SourceReservation::owed(id, false, true)),
+        ]
+    }
+}
+
 impl Help {
     /// Each arriving card that delve can exile pays one generic pip.
     pub(in crate::flow) fn cost_after_arrivals(
@@ -240,17 +250,14 @@ impl Game {
             let cost = help.cost_after_arrivals(cost, arrivals);
             let obligations =
                 self.cost_obligations(player, &cost, permissions, life, model.coupled.is_some());
-            let query = PaymentQuery {
+            model.payable(PaymentQuery {
+                reservations: permissions.reservations(),
                 counted: taps.map(|(candidates, count)| CountedTaps {
                     candidates,
                     count,
                     selected: None,
                 }),
                 ..PaymentQuery::new(pool, &obligations)
-            };
-            model.payable(match permissions.reserved_tap {
-                Some(permanent) => query.reserving_tap(permanent),
-                None => query,
             })
         };
         match sacrifice {
@@ -481,8 +488,8 @@ impl Game {
         let tapped_return = payment.and_then(|payment| self.announced_tapped_return(payment));
         let mut model =
             self.payment_model_with_help(player, None, help, None, tapped_return, false);
-        if let Some(permanent) = permissions.reserved_tap {
-            model.reserve(SourceReservation::tap(permanent));
+        for reservation in permissions.reservations().into_iter().flatten() {
+            model.reserve(reservation);
         }
         // Help taps occur after the mana-ability window (CR 601.2h).
         self.close_mana_abilities(&mut model, player, payment);

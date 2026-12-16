@@ -1703,8 +1703,8 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             ),
         },
         Condition::Kicked => "it was kicked".into(),
-        Condition::OffspringPaid => "its offspring cost was paid".into(),
         Condition::GiftPromised => "its gift was promised".into(),
+        Condition::OffspringPaid => "its offspring cost was paid".into(),
         Condition::PaidToward(Toward::Alternative) => {
             "it was cast using an alternative cost's payment".into()
         }
@@ -2311,6 +2311,7 @@ fn bounded_return_description(
         linked: None,
         optional: false,
         library_end: None,
+        library_depth: None,
         unrevealed: false,
         face_down: false,
         attacking_player: None,
@@ -2522,6 +2523,7 @@ fn player_description(triggering: TriggerText, player: &PlayerSelector) -> Strin
         PlayerSelector::Declining => "each player who doesn't".into(),
         PlayerSelector::TargetOwner => "its owner".into(),
         PlayerSelector::TargetController => "its controller".into(),
+        PlayerSelector::TargetOrController => "that player or that permanent's controller".into(),
         PlayerSelector::TriggeringController => "that object's controller".into(),
         PlayerSelector::TargetClause(index)
             if *index < 64 && triggering.multi_player_clauses & 1 << index != 0 =>
@@ -4223,8 +4225,9 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             PlayerSelector::You => format!("{}{}acrifice {}", if *exploit { "Exploit: " } else { "" }, if *optional { "You may s" } else { "S" }, selector_description(triggering, what)),
             _ => format!("{} sacrifices {} they control", player_description(triggering, who), selector_description(triggering, what)),
         },
-        Move { what, to, tapped, transformed, attacking, attacking_player, under, with_counters, entry_modifications, linked, optional, library_end, unrevealed, face_down: _, attach_to } => {
-            if let Some(end) = library_end { library_placement(&selector_description(triggering, what), *end) }
+        Move { what, to, tapped, transformed, attacking, attacking_player, under, with_counters, entry_modifications, linked, optional, library_end, unrevealed, face_down: _, attach_to, library_depth } => {
+            if let Some(depth) = library_depth { format!("Put {} into its owner's library just beneath the top {} cards", selector_description(triggering, what), value_description(triggering, depth)) }
+            else if let Some(end) = library_end { library_placement(&selector_description(triggering, what), *end) }
             else if *unrevealed && *to == ZoneType::Hand { format!("Put {} into its owner's hand without revealing it", selector_description(triggering, what)) }
             else {
                 let mut text = move_description(triggering, what, *to, *tapped, *transformed, attacking.then_some(attacking_player.as_ref()), under.as_ref(), with_counters, *linked);
@@ -4378,6 +4381,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             text
         }),
         ChooseValue { kind: crate::state::card::ValueChoiceKind::LifeToPay, effects } => format!("You may pay any amount of life. If you do, {}", effects_description_in(triggering, effects)),
+        ChooseValue { kind: crate::state::card::ValueChoiceKind::PlayerCountersToPay(counter), effects } => format!("You may pay any amount of {} counters. If you do, {}", counter.name(), effects_description_in(triggering, effects)),
         ChooseValue { kind, effects } => format!("{}. {}", value_choice_description(kind), effects_description_in(triggering, effects)),
         PayLifeBid { token } => format!("Starting with you, each player may pay any amount of life. Repeat until all players in a row pay 0. Each player creates a {token} token for each 1 life they paid"),
         OpponentChoosesRevealed { from, count, effects } => format!("Reveal {}. An opponent chooses {count} of them: {}", selector_description(triggering, from), effects_description_in(triggering, effects)),
@@ -4694,6 +4698,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             effects_description_in(triggering, effects)
         ),
         Paradigm => "Paradigm (if this is the first spell with this name you resolved, you may cast a copy of it at the beginning of each of your first main phases)".into(),
+        LookAt { what } => format!("Look at {}", selector_description(triggering, what)),
         RevealHandDiscardChosen { player: PlayerSelector::You, predicate, optional } => format!("Reveal your hand. You {} {} from it and discard it", if *optional { "may choose" } else { "choose" }, with_indefinite_article(&predicate_description(predicate, "card"))),
         RevealHandDiscardChosen { player, predicate, optional } => format!("{} reveals their hand. You {} a {} from it; that player discards it", player_description(triggering, player), if *optional { "may choose" } else { "choose" }, predicate_description(predicate, "card")),
         OwnerPutsIntoLibrary { target, top: true, .. } => format!("The owner of {} puts it on their choice of the top or bottom of their library", triggering.chosen(target).unwrap_or_else(|| "that target".into())),
@@ -4721,7 +4726,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 amount => format!("{verb} X damage to {recipient}, where X is {}{excess}{prevention}", value_description(triggering, amount)),
             }
         }
-        Counter { what, exile_if } => format!("Counter {}{}", selector_description(triggering, what), countered_exile_description(exile_if.as_deref())),
+        Counter { what, exile_if, to } => format!("Counter {}{}{}", selector_description(triggering, what), countered_exile_description(exile_if.as_deref()), match to { None => "", Some(crate::state::ability::CounterDestination::Hand) => ". If it is countered this way, put it into its owner's hand instead", Some(crate::state::ability::CounterDestination::LibraryTop) => ". If it is countered this way, put it on top of its owner's library instead" }),
         DrawCards { who: PlayerSelector::You, count } => format!("Draw {}", card_count(triggering.targeting_only(), count)),
         DrawCards { who, count } => format!("{} draws {}", player_description(triggering, who), card_count(triggering.targeting_only(), count)),
         LoseLife { player: PlayerSelector::You, amount } => format!("You lose {} life", value_description(triggering, amount)),
@@ -5878,6 +5883,10 @@ pub(crate) fn value_choice_description(kind: &ValueChoiceKind) -> String {
         ValueChoiceKind::Player => "Choose a player".into(),
         ValueChoiceKind::Number { min, max } => format!("Choose a number from {min} to {max}"),
         ValueChoiceKind::LifeToPay => "Choose an amount of life to pay".into(),
+        ValueChoiceKind::PlayerCountersToPay(kind) => {
+            format!("Choose an amount of {} counters to pay", kind.name())
+        }
+        ValueChoiceKind::ColorOrColorless => "Choose colorless or a color".into(),
         ValueChoiceKind::Parity => "Choose odd or even".into(),
         ValueChoiceKind::Riot => "Choose a +1/+1 counter or haste".into(),
         ValueChoiceKind::AnchorWord(words) => match words.as_slice() {
@@ -5914,6 +5923,7 @@ pub(crate) fn toward_words(toward: Toward) -> &'static str {
         Toward::Harmonize => "harmonize",
         Toward::BeamMeUp => "beam me up",
         Toward::Ninjutsu => "ninjutsu",
+        Toward::Emerge => "emerge",
     }
 }
 
@@ -5930,6 +5940,9 @@ pub(crate) fn play_keyword_words(keyword: PlayKeyword) -> &'static str {
         PlayKeyword::Warp => "warp",
         PlayKeyword::Evoke => "evoke",
         PlayKeyword::Dash => "dash",
+        PlayKeyword::Bestow => "bestow",
+        PlayKeyword::Impending => "impending",
+        PlayKeyword::Emerge => "emerge",
         PlayKeyword::Suspend => "suspend",
         PlayKeyword::Surge => "surge",
         PlayKeyword::Aftermath => "aftermath",
@@ -6479,6 +6492,7 @@ mod tests {
                 ..TargetSpec::ability_matching(StackAbilityKind::Triggered)
             }),
             exile_if: None,
+            to: None,
         };
         let mind_twist = Effect::discard_at_random(
             ObjectSelector::ZoneOf {
@@ -7175,6 +7189,7 @@ mod tests {
                     library_end: None,
                     attacking_player: None,
                     attach_to: None,
+                    library_depth: None,
                 },
             ]),
             "Exile target creature you control. Put it onto the battlefield under its owner's control"

@@ -10,8 +10,9 @@ use crate::support::{
         offered_targets, permanent_named, permanent_of, tapped, zone_of,
     },
     play::{
-        activate, activate_first, cast, choose, choose_mode, command, offers_ability, pass_until,
-        play_and_settle, resolve_top, select_card, settle, spend_colorless, target_opponent,
+        activate, activate_first, cast, choose, choose_mode, command, enter_and_settle,
+        offers_ability, pass_until, play_and_settle, resolve_top, select_card, settle,
+        spend_colorless, target_opponent,
     },
 };
 use managym::{
@@ -2197,6 +2198,170 @@ mod triomes {
             );
         }
     }
+}
+
+fn lutri_companion_deck(duplicate_nonland: bool, sideboard_duplicate: bool) -> bool {
+    use managym::state::player::PlayerConfig;
+    let mut main: std::collections::BTreeMap<String, usize> =
+        [("Forest".into(), 12), ("Lightning Bolt".into(), 1)].into();
+    if duplicate_nonland {
+        main.insert("Lightning Bolt".into(), 2);
+    }
+    let mut side: std::collections::BTreeMap<String, usize> =
+        [("Lutri, the Spellchaser".into(), 1)].into();
+    if sideboard_duplicate {
+        side.insert("Lightning Bolt".into(), 3);
+    }
+    let game = managym::Game::new(
+        vec![
+            PlayerConfig::new("companion", main.into_iter().collect())
+                .with_sideboard(side.into_iter().collect()),
+            PlayerConfig::new("opponent", [("Mountain".into(), 12)].into()),
+        ],
+        7,
+        false,
+    );
+    game.action_space().unwrap().actions.iter().any(|action| {
+        matches!(action, Action::SelectCard { object, .. } if game.state[*object].name == "Lutri, the Spellchaser")
+    })
+}
+
+#[test]
+fn lutri_companion_requires_unique_nonland_names_in_the_main_deck() {
+    assert!(
+        lutri_companion_deck(false, false),
+        "repeated lands are fine"
+    );
+    assert!(!lutri_companion_deck(true, false));
+    assert!(lutri_companion_deck(false, true), "sideboard is ignored");
+}
+
+#[test]
+fn lutri_copies_an_instant_or_sorcery_you_cast_with_it() {
+    let mut s = five_color_setup(&["Lutri, the Spellchaser", "Lightning Bolt"]);
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    cast(&mut s, "Lutri, the Spellchaser");
+    settle(&mut s);
+    assert_eq!(s.life(1), 14);
+}
+
+#[test]
+fn lutri_put_onto_the_battlefield_does_not_copy() {
+    let mut s = five_color_setup(&["Lutri, the Spellchaser", "Lightning Bolt"]);
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    enter_and_settle(&mut s, "Lutri, the Spellchaser");
+    settle(&mut s);
+    assert_eq!(s.life(1), 17);
+}
+
+/// CR 707.10: Lutri's copy is created on the stack, not cast, so "whenever
+/// you cast" triggers see only the original Bolt.
+#[test]
+fn lutri_copy_is_not_cast() {
+    let mut s = five_color_setup(&["Lutri, the Spellchaser", "Lightning Bolt", "Guttersnipe"]);
+    s.force_permanent_on_battlefield(0, "Guttersnipe");
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    cast(&mut s, "Lutri, the Spellchaser");
+    settle(&mut s);
+    // Two from Guttersnipe for the cast Bolt, three from each Bolt.
+    assert_eq!(s.life(1), 12);
+}
+
+/// Lutri's copy is put on the stack above the original, so it resolves first
+/// while the original card is still on the stack.
+#[test]
+fn lutri_copy_resolves_before_the_original_spell() {
+    let mut s = five_color_setup(&["Lutri, the Spellchaser", "Lightning Bolt"]);
+    let bolt = cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    cast(&mut s, "Lutri, the Spellchaser");
+    crate::support::play::pay_rest(&mut s);
+    resolve_top(&mut s);
+    // Lutri has resolved; its trigger now copies the Bolt.
+    s.step_action(0);
+    resolve_top(&mut s);
+    // Keep the copy's target.
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    resolve_top(&mut s);
+    assert_eq!(s.life(1), 17, "the copy resolved first");
+    assert_eq!(
+        zone_of(&s, now(&s, bolt)),
+        Some(ZoneType::Stack),
+        "the original Bolt is still waiting on the stack"
+    );
+    settle(&mut s);
+    assert_eq!(s.life(1), 14);
+}
+
+/// Cast Magma Opus (3 damage to the opponent, 1 to a Hill Giant) and copy it
+/// with Lutri; `retarget` moves the copy's first target to the Gray Ogre.
+/// Returns (opponent life, Gray Ogre damage if it survives, Hill Giant damage).
+fn lutri_copies_magma_opus(retarget: bool) -> (i32, Option<i32>, i32) {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, pay_rest},
+    };
+    let mut s = five_color_setup(&[
+        "Lutri, the Spellchaser",
+        "Magma Opus",
+        "Gray Ogre",
+        "Hill Giant",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let opus = force_new_card_in_hand(&mut s, 0, "Magma Opus");
+    cast_card(&mut s, opus);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert!(s.choose_target(Target::Permanent(giant)));
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 3, .. }));
+    assert!(s.choose_target(Target::Permanent(giant)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_rest(&mut s);
+    cast(&mut s, "Lutri, the Spellchaser");
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    s.step_action(0);
+    resolve_top(&mut s);
+    if retarget {
+        assert!(s.choose_target(Target::Permanent(ogre)));
+    }
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    let ogre_damage = s.game().state.permanents[ogre].as_ref().map(|p| p.damage);
+    let giant_damage = s.game().state.permanents[giant].as_ref().unwrap().damage;
+    (s.life(1), ogre_damage, giant_damage)
+}
+
+/// CR 707.10c: the copy keeps the 3 and 1 damage division the original was
+/// cast with.
+#[test]
+fn lutri_copy_of_a_divided_damage_spell_keeps_the_division() {
+    assert_eq!(lutri_copies_magma_opus(false), (14, Some(0), 2));
+}
+
+/// The division can't change, but the copy's targets still can: the
+/// 3 damage meant for the opponent kills the Gray Ogre instead.
+#[test]
+fn lutri_copy_of_a_divided_damage_spell_can_retarget_its_share() {
+    assert_eq!(lutri_copies_magma_opus(true), (17, None, 2));
+}
+
+/// Lutri copies any instant or sorcery you control, targeted or not: two
+/// Pyroclasms kill a 3/3 that one would not.
+#[test]
+fn lutri_copies_a_spell_without_targets() {
+    use crate::support::{game::five_color_setup, play::cast};
+    let mut s = five_color_setup(&["Lutri, the Spellchaser", "Pyroclasm", "Hill Giant"]);
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    cast(&mut s, "Pyroclasm");
+    crate::support::play::pay_rest(&mut s);
+    cast(&mut s, "Lutri, the Spellchaser");
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
 }
 
 mod vivien_monsters_advocate {

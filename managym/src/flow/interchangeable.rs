@@ -732,6 +732,7 @@ impl<'a> ReferenceCensus<'a> {
             x: _,
             announced_costs,
             harmonize,
+            emerge,
             additional_cost: _,
             priced_modes: _,
             hybrid: _,
@@ -747,6 +748,7 @@ impl<'a> ReferenceCensus<'a> {
             self.mark_object(grant.source);
         }
         self.mark_opt_object(harmonize.creature());
+        self.mark_opt_object(*emerge);
     }
 
     fn walk_activation_source(&mut self, source: ActivationSource) {
@@ -1290,6 +1292,11 @@ impl<'a> ReferenceCensus<'a> {
                 cast,
             }
             | PendingChoice::HarmonizeTap {
+                object,
+                player: _,
+                cast,
+            }
+            | PendingChoice::EmergeSacrifice {
                 object,
                 player: _,
                 cast,
@@ -3401,7 +3408,9 @@ impl Game {
         }
         if let Some(choice) = &self.pending_choice {
             return match choice {
-                PendingChoice::Pay { .. } | PendingChoice::HarmonizeTap { .. } => true,
+                PendingChoice::Pay { .. }
+                | PendingChoice::HarmonizeTap { .. }
+                | PendingChoice::EmergeSacrifice { .. } => true,
                 PendingChoice::ActivatedTarget { .. }
                 | PendingChoice::AnnounceX { .. }
                 | PendingChoice::AnnounceHybrid { .. }

@@ -515,6 +515,9 @@ pub struct CastChoices {
     pub x: u8,
     /// The creature a harmonize cast taps (CR 702.180b).
     pub harmonize: HarmonizeTap,
+    /// The permanent an emerge cast sacrifices (CR 702.119a), chosen at
+    /// CR 601.2b and sacrificed at CR 601.2h.
+    pub emerge: Option<ObjectId>,
     /// The selected additional-cost branch, if the spell offered a choice.
     pub additional_cost: Option<usize>,
     /// Chosen bullets for pricing modal spells, one bit per printed bullet.
@@ -553,6 +556,7 @@ impl serde::Serialize for CastChoices {
             alternative,
             x,
             harmonize,
+            emerge,
             additional_cost,
             priced_modes,
             hybrid,
@@ -593,6 +597,9 @@ impl serde::Serialize for CastChoices {
         }
         if !harmonize.is_unchosen() {
             fields.serialize_field("harmonize", harmonize)?;
+        }
+        if let Some(emerge) = emerge {
+            fields.serialize_field("emerge", &crate::state::game_object::Exact(emerge))?;
         }
         if additional_cost.is_some() {
             fields.serialize_field("additional_cost", additional_cost)?;
@@ -929,6 +936,15 @@ pub enum PendingChoice {
         #[serde(flatten)]
         cast: CastChoices,
     },
+    /// Which permanent an emerge cast sacrifices (CR 702.119a): chosen
+    /// after the other cost announcements and before targets.
+    EmergeSacrifice {
+        player: PlayerId,
+        #[serde(rename = "card")]
+        object: ObjectId,
+        #[serde(flatten)]
+        cast: CastChoices,
+    },
     AnnounceHybrid {
         player: PlayerId,
         object: ObjectId,
@@ -1035,6 +1051,7 @@ impl PendingChoice {
             | Self::CastCostChoice { player, .. }
             | Self::AdditionalCost { player, .. }
             | Self::HarmonizeTap { player, .. }
+            | Self::EmergeSacrifice { player, .. }
             | Self::ActivationX { player, .. }
             | Self::ActivationHybrid { player, .. }
             | Self::ActivationUnattach { player, .. }

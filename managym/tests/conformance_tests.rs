@@ -349,7 +349,8 @@ fn every_registered_printed_face_matches_scryfall_text_and_keywords() {
             Some(InsetSpell::Prototype(prototype)) => {
                 check_prototype(prototype, face, printing, &mut failures);
             }
-            Some(InsetSpell::Cleave(_) | InsetSpell::Overload(_)) | None => {}
+            Some(InsetSpell::Cleave(_) | InsetSpell::Overload(_) | InsetSpell::Bestow(_))
+            | None => {}
             Some(inset) => {
                 let spell = inset.characteristics();
                 let face = faces.get(1).filter(|face| face.name == spell.name);

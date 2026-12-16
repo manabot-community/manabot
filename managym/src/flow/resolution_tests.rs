@@ -1159,6 +1159,7 @@ fn counter_spell_cannot_affect_an_ability() {
                 vec![Effect::Counter {
                     what: ObjectSelector::target(TargetSpec::spell()),
                     exile_if: None,
+                    to: None,
                 }],
             ))),
             ..TriggerOccurrence::new(
@@ -1202,6 +1203,7 @@ fn counter_ability_counters_an_ability_and_cannot_target_a_spell() {
         vec![Effect::Counter {
             what: ObjectSelector::target(spec.clone()),
             exile_if: None,
+            to: None,
         }],
         vec![Target::StackAbility(ability)],
         vec![0],
@@ -1263,6 +1265,7 @@ fn counter_uses_every_legal_slot_in_the_named_clause() {
                 effects: vec![Effect::Counter {
                     what: ObjectSelector::ClauseTarget(1),
                     exile_if: None,
+                    to: None,
                 }],
             },
         ],
@@ -1362,6 +1365,7 @@ fn counter_counters_a_triggering_stack_ability() {
         vec![Effect::Counter {
             what: ObjectSelector::Triggering,
             exile_if: None,
+            to: None,
         }],
         Vec::new(),
         Vec::new(),
@@ -2427,6 +2431,7 @@ fn delayed_lifetime_countered_first_occurrence_does_not_rearm() {
         vec![Effect::Counter {
             what: ObjectSelector::target(TargetSpec::ability()),
             exile_if: None,
+            to: None,
         }],
         vec![Target::StackAbility(ability)],
         vec![0],

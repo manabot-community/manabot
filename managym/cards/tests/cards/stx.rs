@@ -1667,6 +1667,74 @@ fn galazeth_prismari_artifacts_tap_for_mana_only_for_instants_and_sorceries() {
     assert!(!castable_with_pool(&mut s, "", elves));
 }
 
+/// Elite Spellbinder exiles a nonland card from the opponent's hand; its owner
+/// may cast it, paying {2} more, and only that exiled card carries the tax.
+#[test]
+fn elite_spellbinder_taxes_the_exiled_card_by_two() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{castable, enter_until_target, select_card},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_unfunded_setup(&["Elite Spellbinder", "Hill Giant", "Forest"]);
+    s.force_card_in_hand(1, "Forest");
+    let giant = force_new_card_in_hand(&mut s, 1, "Hill Giant");
+    enter_until_target(&mut s, "Elite Spellbinder");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    for _ in 0..20 {
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            break;
+        }
+        s.pass_priority();
+    }
+    select_card(&mut s, giant);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Exile));
+    s.advance_to_active_step(1, StepKind::Main);
+    let exiled = now(&s, giant);
+    s.set_player_mana_pool(1, "RRRRR");
+    assert!(!castable(&mut s, exiled), "{{3}}{{R}} plus {{2}}");
+    s.set_player_mana_pool(1, "RRRRRR");
+    assert!(castable(&mut s, exiled));
+    let fresh = force_new_card_in_hand(&mut s, 1, "Hill Giant");
+    s.set_player_mana_pool(1, "RRRR");
+    assert!(castable(&mut s, fresh), "only this cast costs more");
+}
+
+/// A modal double-faced card whose back face is a land is a nonland card in
+/// hand, so Elite Spellbinder can exile it, and its owner may then play it
+/// as that land (CR 712.8b).
+#[test]
+fn elite_spellbinder_exiled_modal_card_can_be_played_as_its_land_back() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::can_play_land,
+        play::{enter_until_target, select_card},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_unfunded_setup(&["Elite Spellbinder", "Sink into Stupor"]);
+    let sink = force_new_card_in_hand(&mut s, 1, "Sink into Stupor");
+    enter_until_target(&mut s, "Elite Spellbinder");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    for _ in 0..20 {
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            break;
+        }
+        s.pass_priority();
+    }
+    select_card(&mut s, sink);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, sink), Some(ZoneType::Exile));
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(can_play_land(&s, now(&s, sink)));
+    crate::support::play::choose(&mut s, |a| matches!(a, Action::PlayLand { .. }));
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(1, "Soporific Springs").len(),
+        1
+    );
+}
+
 #[test]
 fn magma_opus_divides_damage_taps_two_permanents_and_makes_a_token_and_draws() {
     use crate::support::{

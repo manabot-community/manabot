@@ -590,6 +590,7 @@ fn player_selector_token(player: &PlayerSelector) -> &'static str {
         PlayerSelector::TargetClause(_) => "PlayerSelector::TargetClause",
         PlayerSelector::Target(_) => "PlayerSelector::Target",
         PlayerSelector::TargetController => "PlayerSelector::TargetController",
+        PlayerSelector::TargetOrController => "PlayerSelector::TargetOrController",
         PlayerSelector::TargetOwner => "PlayerSelector::TargetOwner",
         PlayerSelector::Accepting => "PlayerSelector::Accepting",
         PlayerSelector::Declining => "PlayerSelector::Declining",
@@ -612,6 +613,7 @@ fn player_selector_witnesses() -> Vec<PlayerSelector> {
         PlayerSelector::target(TargetSpec::player()),
         PlayerSelector::TargetClause(0),
         PlayerSelector::TargetController,
+        PlayerSelector::TargetOrController,
         PlayerSelector::TargetOwner,
         PlayerSelector::OwnerOf(Box::new(ObjectSelector::ExiledWithSource)),
         PlayerSelector::Accepting,
@@ -1039,6 +1041,7 @@ effect_variants! {
     ShuffleGraveyardIntoLibrary,
     OwnerPutsIntoLibrary,
     RevealHandDiscardChosen,
+    LookAt,
     MayOnceEachTurn,
     WhenYouDo,
     Attach,
@@ -1256,6 +1259,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::Counter {
             what: ObjectSelector::target(TargetSpec::spell()),
             exile_if: Some(Box::new(CardPredicate::default())),
+            to: None,
         },
         Effect::DrawCards {
             who: PlayerSelector::Accepting,
@@ -1472,6 +1476,9 @@ fn effect_witnesses() -> Vec<Effect> {
                 ..Default::default()
             }),
             optional: true,
+        },
+        Effect::LookAt {
+            what: ObjectSelector::Selected,
         },
         Effect::MayOnceEachTurn { effects: draw() },
         Effect::WhenYouDo {
@@ -2088,8 +2095,8 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::CastFrom { .. } => "Condition::CastFrom",
         Condition::Not(_) => "Condition::Not",
         Condition::Kicked => "Condition::Kicked",
-        Condition::OffspringPaid => "Condition::OffspringPaid",
         Condition::GiftPromised => "Condition::GiftPromised",
+        Condition::OffspringPaid => "Condition::OffspringPaid",
         Condition::PaidToward(_) => "Condition::PaidToward",
         Condition::CastWithKeyword(_) => "Condition::CastWithKeyword",
         Condition::AllTargetsLegal => "Condition::AllTargetsLegal",
@@ -2194,8 +2201,8 @@ fn condition_witnesses() -> Vec<Condition> {
         },
         Condition::not(Condition::YourTurn),
         Condition::Kicked,
-        Condition::OffspringPaid,
         Condition::GiftPromised,
+        Condition::OffspringPaid,
         Condition::PaidToward(managym::state::payment::Toward::Alternative),
         Condition::CastWithKeyword(managym::state::permission::PlayKeyword::Mayhem),
         Condition::AllTargetsLegal,
@@ -2753,12 +2760,33 @@ fn alternative_cost_seen(cost: &AlternativeCost) -> Witnessed {
             "mh2",
             "dashed_ragavan_returns_to_hand_at_the_end_step",
         ),
+        AlternativeCost::Impending(_) => witnessed(
+            "AlternativeCost::Impending",
+            Seen::Actions("an impending cast is a yes-or-no cast choice; the permanent enters with time counters and is no creature while it has one"),
+            "Overlord of the Balemurk",
+            "dsk",
+            "overlord_cast_for_impending_is_a_noncreature_enchantment_with_five_time_counters",
+        ),
+        AlternativeCost::Emerge { .. } => witnessed(
+            "AlternativeCost::Emerge",
+            Seen::Actions("an emerge cast is a yes-or-no cast choice; the sacrificed permanent is a SelectCard choice that reduces the generic cost by its mana value"),
+            "Crabomination",
+            "mh3",
+            "crabomination_emerge_sacrifices_an_artifact_and_pays_the_reduced_cost",
+        ),
         AlternativeCost::Surge(_) => witnessed(
             "AlternativeCost::Surge",
             Seen::Actions("an earlier cast enables the surge choice; the selected keyword reaches the spell's receipt"),
             "Reckless Bushwhacker",
             "ogw",
             "reckless_bushwhacker_surges_after_its_casters_previous_spell",
+        ),
+        AlternativeCost::Bestow(_) => witnessed(
+            "AlternativeCost::Bestow",
+            Seen::Actions("a bestowed cast is an Aura spell with enchant creature; the bestowed permanent is an Aura only while attached"),
+            "Springheart Nantuko",
+            "mh3",
+            "springheart_nantuko_bestowed_is_an_aura_that_pumps_its_host",
         ),
         AlternativeCost::Overload(_) => witnessed(
             "AlternativeCost::Overload",
@@ -2970,9 +2998,9 @@ fn cost_witnesses() -> Vec<AdditionalCost> {
             PaymentCost::Mana(ManaCost::parse("{2}")),
         ])),
         AdditionalCost::Bargain,
-        AdditionalCost::Offspring(PaymentCost::Mana(ManaCost::parse("{B}"))),
         AdditionalCost::Gift(GiftKind::Treasure),
         AdditionalCost::Gift(GiftKind::Card),
+        AdditionalCost::Offspring(PaymentCost::Mana(ManaCost::default())),
         AdditionalCost::Pay(PaymentCost::AnyOf(vec![
             PaymentCost::Reveal(CardPredicate::subtype("Merfolk")),
             PaymentCost::Mana(ManaCost::parse("{3}")),
@@ -2994,6 +3022,12 @@ fn alternative_cost_witnesses() -> Vec<AlternativeCost> {
         AlternativeCost::Cleave(ManaCost::parse("{X}{R}{W}")),
         AlternativeCost::Overload(ManaCost::parse("{6}{U}")),
         AlternativeCost::Surge(ManaCost::parse("{1}{R}")),
+        AlternativeCost::Bestow(ManaCost::parse("{1}{G}")),
+        AlternativeCost::Impending(ManaCost::parse("{1}{B}")),
+        AlternativeCost::Emerge {
+            cost: ManaCost::parse("{5}{B}{B}"),
+            from: Box::new(CardPredicate::default()),
+        },
         AlternativeCost::Pay {
             cost: PaymentCost::OpponentGainsLife(3),
             condition: None,
@@ -3610,6 +3644,7 @@ fn every_object_and_player_selector_reaches_the_learning_tokens() {
             unrevealed: false,
             face_down: false,
             library_end: None,
+            library_depth: None,
             what: ObjectSelector::Moved,
             to: ZoneType::Battlefield,
             tapped: false,
@@ -4247,8 +4282,11 @@ fn every_static_and_cost_variant_reaches_the_learning_tokens() {
             .statics
             .retain(|ability| granted_cost(ability).is_none_or(|cost| differs(cost)));
         // The changed text keeps its keyword ability (CR 702.96a, 702.148a).
-        if let Some(InsetSpell::Cleave(swapped) | InsetSpell::Overload(swapped)) =
-            printed.inset.as_mut()
+        if let Some(
+            InsetSpell::Cleave(swapped)
+            | InsetSpell::Overload(swapped)
+            | InsetSpell::Bestow(swapped),
+        ) = printed.inset.as_mut()
         {
             Arc::make_mut(swapped).alternative_costs.retain(differs);
         }

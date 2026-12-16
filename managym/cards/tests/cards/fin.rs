@@ -11259,6 +11259,7 @@ fn shiva_retriggers_and_stays_until_every_pending_chapter_leaves_the_stack() {
                 |on| Effect::Counter {
                     what: on,
                     exile_if: None,
+                    to: None,
                 },
             );
             assert_eq!(zone_of(&countered, object), Some(ZoneType::Battlefield));

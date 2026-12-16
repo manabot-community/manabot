@@ -25,6 +25,26 @@
     "text_box": "Draw three cards, then put two cards from your hand on top of your library in any order."
   },
   {
+    "key": "ice.fire_covenant",
+    "scryfall_id": "6a0139c2-ad86-4c71-ab6d-4840c37d5d20",
+    "name": "Fire Covenant",
+    "mana_cost": "{1}{B}{R}",
+    "types": ["Instant"],
+    "additional_costs": [{"Pay": {"LifeValue": "X"}}],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "max": 2147483647,
+          "division": "X"
+        },
+        "effects": [{"effect": "DealDamage", "amount": "TargetDivision", "what": "Targets"}]
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, pay X life.\nFire Covenant deals X damage divided as you choose among any number of target creatures."
+  },
+  {
     "key": "ice.lost_order_of_jarkeld",
     "scryfall_id": "0f8fe1e5-69d2-401f-97cb-3cc01064bad3",
     "name": "Lost Order of Jarkeld",
@@ -141,5 +161,43 @@
       }
     ],
     "text_box": "Pyroclasm deals 2 damage to each creature."
+  },
+  {
+    "key": "ice.urzas_bauble",
+    "scryfall_id": "58c9e9a7-e170-4361-b7d5-22fc0771c489",
+    "name": "Urza's Bauble",
+    "mana_cost": "{0}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {
+              "select": "ZoneOf",
+              "player": {"Target": {"players": "AnyPlayer"}},
+              "zone": "Hand"
+            },
+            "min": 1,
+            "max": 1,
+            "random": true,
+            "effects": [{"effect": "LookAt", "what": "Selected"}]
+          },
+          {
+            "effect": "CreateDelayedTrigger",
+            "event": {"Whenever": {"when": "BeginningOf", "step": "Upkeep"}},
+            "frequency": "Once",
+            "expiry": "Never",
+            "program": [{"effect": "DrawCards", "count": 1}]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}, Sacrifice this artifact: Look at a card at random in target player's hand. You draw a card at the beginning of the next turn's upkeep."
   }
 ]
