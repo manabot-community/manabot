@@ -7581,3 +7581,89 @@ fn glimpse_of_nature_keeps_its_source_through_ordering_and_stacking() {
         );
     }
 }
+
+#[test]
+fn investigate_completes_for_the_instructed_player_after_replacements() {
+    use crate::{flow::decision::EffectFrame, state::ability::PlayerSelector};
+
+    let sources = ["Academy Manufactor", "Doubling Season"];
+    let actor = PlayerId(1);
+    let completion = (
+        TokenKind::Variant as u16,
+        name_value("GameEvent::Investigated"),
+    );
+    let investigators = |game: &Game| {
+        game.state
+            .events
+            .iter()
+            .filter_map(|event| match event {
+                GameEvent::Investigated { player } => Some(*player),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    for investigate in [false, true] {
+        let mut game = priority_fixture(&sources);
+        for source in sources {
+            game.scenario_force_battlefield(actor, source, true)
+                .unwrap();
+        }
+        game.process_game_events();
+        let effect = if investigate {
+            Effect::Investigate {
+                token: "token.clue".into(),
+            }
+        } else {
+            Effect::create_tokens("token.clue", 1)
+        };
+        game.run_frame(EffectFrame::new(
+            PlayerId(0),
+            vec![Effect::ForPlayer {
+                player: PlayerSelector::EachOpponent,
+                effects: vec![effect],
+            }],
+        ));
+        game.publish_action_space(game.suspended_decision_action_space().unwrap());
+        assert_eq!(game.action_space().unwrap().player, Some(actor));
+        assert_eq!(
+            game.decision_context(actor).unwrap().stage,
+            "order_replacement"
+        );
+        assert!(investigators(&game).is_empty());
+        for card_frames in [false, true] {
+            let input = admitted_input(&game, card_frames);
+            assert_eq!(offers(&input).count(), 2);
+            assert_eq!(
+                input
+                    .nodes
+                    .iter()
+                    .flat_map(|node| &node.programs)
+                    .any(|program| program.contains(&completion)),
+                investigate
+            );
+        }
+        for pick in [0, 1] {
+            let mut game = game.clone();
+            step_offer(
+                &mut game,
+                |action| matches!(action, Action::ChooseMode { mode, .. } if *mode == pick),
+            );
+            assert_eq!(
+                investigators(&game),
+                if investigate { vec![actor] } else { vec![] }
+            );
+            for name in ["Clue Token", "Food Token", "Treasure Token"] {
+                assert_eq!(
+                    game.state
+                        .permanents
+                        .iter()
+                        .flatten()
+                        .filter(|p| p.controller == actor && game.state[p.object].name == name)
+                        .count(),
+                    2,
+                    "{name}"
+                );
+            }
+        }
+    }
+}

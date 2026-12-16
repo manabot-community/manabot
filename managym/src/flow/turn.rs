@@ -362,7 +362,7 @@ impl PlayerTurnHistory {
             KeywordAction::Scry => self.scried,
             KeywordAction::Surveil => self.surveilled,
             // Turn history has no connive column; no card asks whether you connived.
-            KeywordAction::Connive => false,
+            KeywordAction::Connive | KeywordAction::Investigate => false,
             KeywordAction::Proliferate => self.proliferated,
             KeywordAction::Discard => self.cards_discarded > 0,
             KeywordAction::FaceDilemma => self.dilemmas_faced > 0,

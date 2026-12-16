@@ -507,6 +507,9 @@ pub enum GameEvent {
     PermanentTurnedFaceUp {
         permanent: PermanentId,
     },
+    Investigated {
+        player: PlayerId,
+    },
 }
 
 const _: () = assert!(std::mem::size_of::<GameEvent>() <= 56);
@@ -515,11 +518,13 @@ const _: () = assert!(std::mem::size_of::<GameEvent>() <= 56);
 pub(super) const FIRST_RESERVED_TRIGGER_BIT: u64 = 60;
 
 macro_rules! event_kinds {
-    ($($kind:ident $(= $value:expr)?),+ $(,)?) => {
-        /// The variant of a `GameEvent` used to index trigger conditions.
+    (indexed { $($kind:ident,)+ } unindexed { $first:ident, $($other:ident,)* }) => {
+        /// Only kinds used by trigger conditions occupy trigger index bits.
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
         pub enum EventKind {
-            $($kind $(= $value)?,)+
+            $($kind,)+
+            $first = FIRST_RESERVED_TRIGGER_BIT as isize,
+            $($other,)*
         }
 
         $(const _: () = assert!(
@@ -530,66 +535,71 @@ macro_rules! event_kinds {
 }
 
 event_kinds! {
-    PermanentSacrificed,
-    PermanentChampioned,
-    CardRevealed,
-    CardMoved,
-    DamageDealt,
-    LifeChanged,
-    SpellCast,
-    SpellResolved,
-    SpellCopied,
-    SpellCountered,
-    AbilityCountered,
-    AbilityTriggered,
-    CardDrawn,
-    PermanentTapped,
-    PermanentTargeted,
-    PlayerTargeted,
-    SpellTargeted,
-    AttackersDeclared,
-    CombatAttackersDeclared,
-    BlockersDeclared,
-    CombatDamageDealt,
-    CountersPut,
-    PlayerCountersPut,
-    ClassLevelGained,
-    Bent,
-    Scried,
-    LibrarySearched,
-    CoinFlipped,
-    DieRolled,
-    CombatDamageToPlayers,
-    CombatDamageTotals,
-    PermanentsDied,
-    TurnStarted,
-    StepStarted,
-    Surveilled,
-    Connived,
-    Proliferated,
-    FacedDilemma,
-    CardsLeftGraveyard,
-    PermanentDealtDamage,
-    ExiledCardPlayed,
-    LandPlayed,
-    PermanentUntapped,
-    LoyaltyAbilityActivated,
-    CrimeCommitted,
-    AbilityActivated,
-    DeathBatch,
-    Simultaneous,
-    BatchBreak,
-    CardsDiscarded,
-    BlocksAssigned,
-    CardCycled,
-    PermanentTransformed,
-    ControlChanged,
-    DayNightChanged,
-    CrewsOrSaddles,
-    LastCounterRemoved,
-    CardsExiled,
-    PermanentTurnedFaceUp,
-    LandPlayedOutsideHand,
+    indexed {
+        PermanentSacrificed,
+        PermanentChampioned,
+        CardMoved,
+        DamageDealt,
+        LifeChanged,
+        SpellCast,
+        SpellCopied,
+        AbilityTriggered,
+        CardDrawn,
+        PermanentTapped,
+        PermanentTargeted,
+        PlayerTargeted,
+        SpellTargeted,
+        AttackersDeclared,
+        CountersPut,
+        PlayerCountersPut,
+        ClassLevelGained,
+        Bent,
+        Scried,
+        LibrarySearched,
+        CombatDamageToPlayers,
+        CombatDamageTotals,
+        StepStarted,
+        Surveilled,
+        Connived,
+        Proliferated,
+        FacedDilemma,
+        CardsLeftGraveyard,
+        PermanentDealtDamage,
+        ExiledCardPlayed,
+        LandPlayed,
+        PermanentUntapped,
+        LoyaltyAbilityActivated,
+        CrimeCommitted,
+        AbilityActivated,
+        DeathBatch,
+        Simultaneous,
+        CardsDiscarded,
+        BlocksAssigned,
+        CardCycled,
+        PermanentTransformed,
+        ControlChanged,
+        CrewsOrSaddles,
+        LastCounterRemoved,
+        CardsExiled,
+        PermanentTurnedFaceUp,
+        Investigated,
+    }
+    unindexed {
+        CardRevealed,
+        SpellResolved,
+        SpellCountered,
+        AbilityCountered,
+        CombatAttackersDeclared,
+        BlockersDeclared,
+        CombatDamageDealt,
+        CoinFlipped,
+        DieRolled,
+        PermanentsDied,
+        TurnStarted,
+        BatchBreak,
+        DayNightChanged,
+        LandPlayedOutsideHand,
+    }
 }
 
 impl GameEvent {
@@ -653,6 +663,7 @@ impl GameEvent {
             GameEvent::Scried { .. } => EventKind::Scried,
             GameEvent::Surveilled { .. } => EventKind::Surveilled,
             GameEvent::Connived { .. } => EventKind::Connived,
+            GameEvent::Investigated { .. } => EventKind::Investigated,
             GameEvent::Proliferated { .. } => EventKind::Proliferated,
             GameEvent::FacedDilemma { .. } => EventKind::FacedDilemma,
             GameEvent::LibrarySearched { .. } => EventKind::LibrarySearched,

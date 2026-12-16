@@ -20,9 +20,11 @@ use crate::{
         cast_permission::{PlayGrant, PlayRoute, FORETELL_ACTION_COST},
         combat::AttackTarget,
         decision::{
-            pile_members, CastOffer, Decision, Leftover, ManaProduction, ManaUpfrontActivation,
-            OfferedCards, SelectionDomain, SpendCompletion, SuspendedResolution,
+            pile_members, CastOffer, Decision, FrameCompletion, Leftover, ManaProduction,
+            ManaUpfrontActivation, OfferedCards, SelectionDomain, SpendCompletion,
+            SuspendedResolution,
         },
+        event::GameEvent,
         game::{
             ActivatedTargeting, ActivationSource, CastChoiceStep, DivisionParent, PendingChoice,
             SpellTargeting,
@@ -1852,6 +1854,16 @@ impl<'game> Projection<'game> {
                     return self.combat_damage(*pass, assigned, actions);
                 }
                 Decision::OrderReplacement { candidates, .. } => {
+                    if matches!(
+                        suspended.frame.completion,
+                        FrameCompletion::Event {
+                            event: GameEvent::Investigated { .. },
+                            ..
+                        }
+                    ) {
+                        let node = self.resolving_node(&suspended.frame, &suspended.decision)?;
+                        self.context.push((answer(AnswerLabel::Resolving), node));
+                    }
                     return self.replacement_order(&suspended.frame, candidates, actions);
                 }
                 Decision::EnterAsCopy {
