@@ -1218,3 +1218,75 @@ fn scrap_trawler_triggers_once_per_artifact_that_goes_to_a_graveyard() {
     assert!(!offered.is_empty());
     assert!(s.choose_target(offered[0]));
 }
+
+/// WotC ruling 2017-02-09: a copy of a greater-mana-value artifact keeps that
+/// mana value for the trigger's target bound (CR 603.10a, CR 707.2). A Clone
+/// that entered as Wurmcoil Engine (mana value 6) dies with last-known mana
+/// value 6, not Clone's printed 4, so a mana value 5 artifact card is offered.
+#[test]
+fn scrap_trawler_bounds_a_dying_copy_by_the_mana_value_it_had_as_a_copy() {
+    use crate::support::{
+        game::{move_card, plant_in_graveyard},
+        inspect::{card_of, now, offered_targets},
+        play::{cast_clone_as, pass_until},
+    };
+    use managym::agent::action::ActionSpaceKind::ChooseTarget;
+    let mut s = five_color_setup(&["Scrap Trawler", "Wurmcoil Engine", "Clone", "Gilded Lotus"]);
+    s.force_permanent_on_battlefield(0, "Scrap Trawler");
+    let wurmcoil = s.force_permanent_on_battlefield(0, "Wurmcoil Engine");
+    cast_clone_as(&mut s, wurmcoil);
+    let lotus = plant_in_graveyard(&mut s, 0, "Gilded Lotus");
+    let copy = s
+        .battlefield_permanents_named(0, "Wurmcoil Engine")
+        .into_iter()
+        .find(|id| *id != wurmcoil)
+        .expect("Clone entered as Wurmcoil Engine");
+    let copy_card = card_of(&s, copy);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    move_card(&mut s, copy_card, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ChooseTarget);
+    assert!(offered_targets(&s).contains(&Target::GraveyardCard(now(&s, lotus))));
+}
+
+/// Changing the target of a Scrap Trawler trigger keeps the departed artifact's
+/// last-known mana value as the bound (CR 114.6b, CR 603.10a): Scrap Trawler
+/// itself left at mana value 3, so Bolt Bend may move the trigger to another
+/// mana value 2 card but never to a mana value 5 card.
+#[test]
+fn bolt_bend_retargets_a_scrap_trawler_trigger_within_the_same_mana_value_bound() {
+    use crate::support::{
+        game::{move_card, plant_in_graveyard},
+        inspect::{card_of, now, offered_targets},
+        play::{cast, pass_until, resolve_top},
+    };
+    use managym::agent::action::ActionSpaceKind::ChooseTarget;
+    use managym::state::player::ManaPayment;
+    let mut s = five_color_setup(&[
+        "Scrap Trawler",
+        "Sol Ring",
+        "Myr Retriever",
+        "Gilded Lotus",
+        "Bolt Bend",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let trawler = s.force_permanent_on_battlefield(0, "Scrap Trawler");
+    let ring = plant_in_graveyard(&mut s, 0, "Sol Ring");
+    let retriever = plant_in_graveyard(&mut s, 0, "Myr Retriever");
+    let lotus = plant_in_graveyard(&mut s, 0, "Gilded Lotus");
+    let trawler = card_of(&s, trawler);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    move_card(&mut s, trawler, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ChooseTarget);
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, ring))));
+    let trigger = Target::StackAbility(s.game().state.stack_objects.last().unwrap().id());
+    // The trigger was put on the stack during the pass; the opponent holds priority first.
+    s.pass_priority();
+    cast(&mut s, "Bolt Bend");
+    assert!(s.choose_target(trigger));
+    resolve_top(&mut s);
+    let offered = offered_targets(&s);
+    assert!(offered.contains(&Target::GraveyardCard(now(&s, retriever))));
+    assert!(!offered.contains(&Target::GraveyardCard(now(&s, lotus))));
+}
