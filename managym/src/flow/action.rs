@@ -165,6 +165,16 @@ impl Game {
                 self.observed_object_name(self.permanent_object(*permanent)?),
                 if *exert { " (exert)" } else { "" }
             )),
+            Action::DeclareAttacker {
+                permanent,
+                attack: Some(super::combat::AttackTarget::Player(seat)),
+                exert: true,
+                ..
+            } => Some(format!(
+                "Attack Seat {} with {} (exert)",
+                seat.0 + 1,
+                self.observed_object_name(self.permanent_object(*permanent)?),
+            )),
             Action::CastSpell {
                 object,
                 route: None,

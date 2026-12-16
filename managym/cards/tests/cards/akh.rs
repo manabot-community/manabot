@@ -654,4 +654,25 @@ mod glorybringer {
         settle(&mut s);
         assert_eq!(s.battlefield_permanents_named(1, "Glorybringer"), vec![other]);
     }
+
+    /// Exert and plain attacks on a player differ in the observation's offer
+    /// description, not only in the policy input.
+    #[test]
+    fn exert_offer_is_described_in_the_observation() {
+        use managym::agent::observation::Observation;
+        use managym::state::game_object::PlayerId;
+        let (s, _) = setup();
+        let observation = Observation::for_player(s.game(), PlayerId(0));
+        let offers = &observation.action_space.actions;
+        let described = |exert: bool| {
+            offers
+                .iter()
+                .zip(&s.action_space().actions)
+                .filter(|(_, a)| matches!(a, Action::DeclareAttacker { attack: Some(_), exert: e, .. } if *e == exert))
+                .map(|(o, _)| o.description.clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(described(true), vec![Some("Attack Seat 2 with Glorybringer (exert)".to_string())]);
+        assert_eq!(described(false), vec![None]);
+    }
 }
