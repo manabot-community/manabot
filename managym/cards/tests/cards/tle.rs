@@ -1252,6 +1252,22 @@ fn tle_baseline_thats_rough_buddy_ignores_an_opponents_creature_leaving() {
     assert_eq!(counters(&s, mine), 1);
 }
 
+/// Leaving by bounce counts, and a non-creature permanent leaving does not.
+#[test]
+fn tle_baseline_thats_rough_buddy_counts_a_bounced_creature_but_not_a_land() {
+    for (leaver, doubled) in [("Gray Ogre", true), ("Forest", false)] {
+        let mut s = five_color_setup(&["That's Rough Buddy", "Gray Ogre"]);
+        let kept = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let gone = s.force_permanent_on_battlefield(0, leaver);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let card = card_of(&s, gone);
+        move_card(&mut s, card, ZoneType::Hand);
+        s.set_player_mana_pool(0, "1W");
+        assert_eq!(cast_rough_buddy(&mut s, kept), 1);
+        assert_eq!(counters(&s, kept), if doubled { 2 } else { 1 }, "{leaver}");
+    }
+}
+
 /// Cast Wan Shi Tong and pay for it; stops at its enter trigger's target
 /// choice.
 fn cast_wan_shi_tong(s: &mut Scenario) {
