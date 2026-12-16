@@ -2284,6 +2284,43 @@ fn into_the_flood_maw_countered_gives_no_fish() {
     assert_eq!(s.battlefield_permanents_named(1, "Sol Ring").len(), 1);
 }
 
+/// Ruling e5b49e1a42c7: a copy of a spell whose gift was promised was also
+/// promised the gift, so the copy gives the opponent a tapped Fish; the
+/// original then fizzles on the bounced target and gives none.
+#[test]
+fn into_the_flood_maw_spell_copy_keeps_the_promised_gift() {
+    use crate::support::{game::force_new_card_in_hand, inspect::top_spell, play::cast_card};
+    use managym::state::ability::{CopyTargets, Effect, ObjectSelector, TargetSpec};
+    let mut s = five_color_setup(&["Into the Flood Maw", "Sol Ring", "Counterspell"]);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    cast_gift_spell(&mut s, "Into the Flood Maw", true);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    spend_colorless(&mut s);
+    let original = top_spell(&s).object;
+    let copier = force_new_card_in_hand(&mut s, 0, "Counterspell");
+    s.game_mut().state[copier].spell_effects = vec![Effect::CopySpell {
+        what: ObjectSelector::target(TargetSpec::spell()),
+        exceptions: vec![],
+        targets: CopyTargets::Keep,
+    }]
+    .into();
+    cast_card(&mut s, copier);
+    assert!(s.choose_target(Target::StackSpell(original)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_ne!(top_spell(&s).object, original, "the copy sits above the original");
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Fish Token").len(), 1);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(1, "Fish Token").len(),
+        1,
+        "the original lost its only target to the copy and gives no second Fish"
+    );
+}
+
 /// Long River's Pull: the gift draws the opponent a card before the counter;
 /// a noncreature spell can be countered only by promising it (CR 702.174m).
 #[test]
