@@ -716,7 +716,11 @@ fn marionette_apprentice_fabricate_resolves_after_entry_and_uses_its_controller(
         assert_eq!(s.game().state.stack_objects.len(), 1);
         if depart {
             let object = card_of(&s, apprentice);
-            crate::support::game::move_card(&mut s, object, managym::state::zone::ZoneType::Graveyard);
+            crate::support::game::move_card(
+                &mut s,
+                object,
+                managym::state::zone::ZoneType::Graveyard,
+            );
         }
         if prohibit {
             until_end_of_turn(
@@ -2362,14 +2366,22 @@ mod nadu_winged_wisdom {
         pin_library_top(&mut s, 0, &["Gray Ogre"]);
         target_with_growth(&mut s, nadu);
         settle(&mut s);
-        assert_eq!(s.zone_size(0, managym::state::zone::ZoneType::Hand), 1, "the Ogre, not a land drop");
+        assert_eq!(
+            s.zone_size(0, managym::state::zone::ZoneType::Hand),
+            1,
+            "the Ogre, not a land drop"
+        );
         assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
     }
 
     #[test]
     fn each_creature_has_its_own_quota() {
         let (mut s, nadu, ogre) = board();
-        pin_library_top(&mut s, 0, &["Forest", "Forest", "Forest", "Forest", "Forest"]);
+        pin_library_top(
+            &mut s,
+            0,
+            &["Forest", "Forest", "Forest", "Forest", "Forest"],
+        );
         let before = forests(&s);
         for target in [nadu, nadu, nadu, ogre, ogre, ogre] {
             target_with_growth(&mut s, target);
@@ -2386,7 +2398,11 @@ mod nadu_winged_wisdom {
         for _ in 0..3 {
             target_with_growth(&mut s, nadu);
         }
-        assert_eq!(s.game().state.stack_objects.len(), 5, "3 spells, 2 triggers");
+        assert_eq!(
+            s.game().state.stack_objects.len(),
+            5,
+            "3 spells, 2 triggers"
+        );
         settle(&mut s);
         assert_eq!(forests(&s), before + 2);
     }
@@ -2396,7 +2412,11 @@ mod nadu_winged_wisdom {
     #[test]
     fn a_returning_nadu_grants_a_fresh_ability() {
         let (mut s, nadu, ogre) = board();
-        pin_library_top(&mut s, 0, &["Forest", "Forest", "Forest", "Forest", "Forest"]);
+        pin_library_top(
+            &mut s,
+            0,
+            &["Forest", "Forest", "Forest", "Forest", "Forest"],
+        );
         let before = forests(&s);
         for _ in 0..3 {
             target_with_growth(&mut s, ogre);
@@ -2411,7 +2431,11 @@ mod nadu_winged_wisdom {
             target_with_growth(&mut s, ogre);
             settle(&mut s);
         }
-        assert_eq!(forests(&s), before + 5, "the new Nadu's ability triggers twice more");
+        assert_eq!(
+            forests(&s),
+            before + 5,
+            "the new Nadu's ability triggers twice more"
+        );
     }
 
     /// Ruling 2024-06-07: a creature that gains the ability after becoming

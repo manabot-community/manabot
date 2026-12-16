@@ -215,6 +215,37 @@
     "toughness": 3
   },
   {
+    "key": "znr.luminarch_aspirant",
+    "scryfall_id": "fe964e7e-e2c5-4263-889d-0a531eb51442",
+    "name": "Luminarch Aspirant",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Cleric"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "program": [
+            {
+              "effect": "PutCounters",
+              "on": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "kind": "plus_one_plus_one",
+              "amount": 1
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of combat on your turn, put a +1/+1 counter on target creature you control."
+  },
+  {
     "key": "znr.marauding_blight_priest",
     "scryfall_id": "730ddbcd-0814-4e22-85e9-78b0878324b6",
     "name": "Marauding Blight-Priest",

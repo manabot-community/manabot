@@ -154,6 +154,8 @@ pub enum CounterKind {
     Energy,
     /// No rules meaning of its own; Malcolm, Alluring Scoundrel counts it.
     Chorus,
+    /// No rules meaning of its own; Staff of the Storyteller counts it.
+    Story,
 }
 
 impl CounterKind {
@@ -226,6 +228,7 @@ impl CounterKind {
             CounterKind::Landmark => "landmark",
             CounterKind::Energy => "energy",
             CounterKind::Chorus => "chorus",
+            CounterKind::Story => "story",
         }
     }
 
@@ -264,7 +267,7 @@ impl CounterKind {
             .find(|kind| kind.keyword() == Some(keyword))
     }
 
-    pub const ALL: [CounterKind; 66] = [
+    pub const ALL: [CounterKind; 67] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -331,6 +334,7 @@ impl CounterKind {
         CounterKind::Landmark,
         CounterKind::Energy,
         CounterKind::Chorus,
+        CounterKind::Story,
     ];
 }
 

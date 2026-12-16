@@ -789,3 +789,23 @@ mod omnath_locus_of_creation {
         s.assert_life(0, 24);
     }
 }
+
+/// Luminarch Aspirant: a counter on a creature you control each combat.
+mod luminarch_aspirant {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters_of, permanent_named},
+        play::{enter_and_settle, settle},
+    };
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+
+    #[test]
+    fn puts_a_counter_on_itself_at_the_beginning_of_combat() {
+        let mut s = five_color_setup(&["Luminarch Aspirant"]);
+        enter_and_settle(&mut s, "Luminarch Aspirant");
+        let aspirant = permanent_named(&s, "Luminarch Aspirant");
+        s.advance_to_step(StepKind::BeginningOfCombat);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, aspirant, CounterKind::PlusOnePlusOne), 1);
+    }
+}

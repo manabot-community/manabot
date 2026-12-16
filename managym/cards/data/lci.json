@@ -285,7 +285,12 @@
                 "aggregate": "Max"
               }
             },
-            "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"}
+            "condition": {
+              "when": "Attacks",
+              "subject": "This",
+              "per": "Object",
+              "attackers": "Any"
+            }
           },
           "program": [
             {"effect": "DrawCards", "count": 1},

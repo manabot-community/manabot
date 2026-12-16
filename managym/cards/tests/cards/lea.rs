@@ -2580,3 +2580,26 @@ mod original_duals {
         assert!(!characteristics.has_subtype("Swamp"));
     }
 }
+
+/// Demonic Tutor: search for any card, put it into hand (not a draw), shuffle.
+mod demonic_tutor {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{library_card, zone_of},
+        play::{cast, resolve_top, select_card, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    #[test]
+    fn puts_the_chosen_card_into_hand() {
+        let mut s = five_color_unfunded_setup(&["Demonic Tutor", "Serra Angel"]);
+        s.set_player_mana_pool(0, "1B");
+        cast(&mut s, "Demonic Tutor");
+        resolve_top(&mut s);
+        let angel = library_card(&s, 0, "Serra Angel");
+        select_card(&mut s, angel);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, angel), Some(ZoneType::Hand));
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
+    }
+}

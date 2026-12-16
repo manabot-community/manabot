@@ -103,3 +103,38 @@ fn generous_plunderer_reflexive_trigger_targets_as_it_is_put_on_the_stack() {
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(1, "Treasure Token").len(), 1);
 }
+
+/// Legion Extruder: two damage on entering, and a Golem for another artifact.
+mod legion_extruder {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{can_activate, permanent_named},
+        play::{activate, enter_until_target, settle, target_opponent},
+    };
+
+    #[test]
+    fn entering_deals_two_damage_to_any_target() {
+        let mut s = five_color_setup(&["Legion Extruder"]);
+        enter_until_target(&mut s, "Legion Extruder");
+        target_opponent(&mut s);
+        settle(&mut s);
+        s.assert_life(1, 18);
+    }
+
+    #[test]
+    fn cannot_sacrifice_itself_but_can_sacrifice_another_artifact() {
+        let mut s = five_color_setup(&["Legion Extruder", "Sol Ring"]);
+        enter_until_target(&mut s, "Legion Extruder");
+        target_opponent(&mut s);
+        settle(&mut s);
+        let extruder = permanent_named(&s, "Legion Extruder");
+        assert!(!can_activate(&s, extruder));
+        s.force_permanent_on_battlefield(0, "Sol Ring");
+        activate(&mut s, extruder, 0);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Golem Token").len(), 1);
+        assert!(s
+            .battlefield_permanents_named(0, "Sol Ring")
+            .is_empty());
+    }
+}

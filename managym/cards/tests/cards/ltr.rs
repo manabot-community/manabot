@@ -203,7 +203,9 @@ mod oliphaunt {
         choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
         settle(&mut s);
         assert_eq!(zone_of(&s, cycler), Some(ZoneType::Graveyard));
-        assert!(crate::support::inspect::hand(&s, 0).iter().any(|c| s.game().state[*c].name == "Mountain"));
+        assert!(crate::support::inspect::hand(&s, 0)
+            .iter()
+            .any(|c| s.game().state[*c].name == "Mountain"));
     }
 }
 
@@ -258,6 +260,8 @@ mod troll_of_khazad_dum {
         pass_until(&mut s, ActionSpaceKind::LookAndSelect);
         choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
         assert_eq!(zone_of(&s, cycler), Some(ZoneType::Graveyard));
-        assert!(crate::support::inspect::hand(&s, 0).iter().any(|c| s.game().state[*c].name == "Swamp"));
+        assert!(crate::support::inspect::hand(&s, 0)
+            .iter()
+            .any(|c| s.game().state[*c].name == "Swamp"));
     }
 }

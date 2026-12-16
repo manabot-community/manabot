@@ -226,7 +226,9 @@ mod scythecat_cub {
         land_until_stacked(s);
         for _ in 0..40 {
             match s.action_space().kind {
-                ActionSpaceKind::ChooseTarget => assert!(s.choose_target(Target::Permanent(target))),
+                ActionSpaceKind::ChooseTarget => {
+                    assert!(s.choose_target(Target::Permanent(target)))
+                }
                 ActionSpaceKind::Priority if s.game().state.stack_objects.is_empty() => return,
                 _ => s.step_action(0),
             }
@@ -276,5 +278,30 @@ mod scythecat_cub {
         assert_eq!(counters(&s, cub), 0);
         landfall(&mut s, cub);
         assert_eq!(counters(&s, cub), 1, "the next resolution is the first");
+    }
+}
+
+/// Ivora, Insatiable Heir: Blood on entering, +1/+1 for each discard.
+mod ivora_insatiable_heir {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{counters_of, permanent_named},
+        play::{activate_first, enter_and_settle, settle},
+    };
+    use managym::state::permanent::CounterKind;
+
+    #[test]
+    fn entering_creates_blood_and_discarding_it_grows_ivora() {
+        let mut s = five_color_setup(&["Ivora, Insatiable Heir", "Gray Ogre"]);
+        let ivora = {
+            enter_and_settle(&mut s, "Ivora, Insatiable Heir");
+            permanent_named(&s, "Ivora, Insatiable Heir")
+        };
+        assert_eq!(s.battlefield_permanents_named(0, "Blood Token").len(), 1);
+        force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let blood = permanent_named(&s, "Blood Token");
+        activate_first(&mut s, blood);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, ivora, CounterKind::PlusOnePlusOne), 1);
     }
 }

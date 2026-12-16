@@ -305,8 +305,8 @@ mod noble_hierarch {
             for _ in 0..hierarchs {
                 s.force_permanent_on_battlefield(0, "Noble Hierarch");
             }
-            let ogres = ["Gray Ogre", "Hill Giant"]
-                .map(|name| s.force_permanent_on_battlefield(0, name));
+            let ogres =
+                ["Gray Ogre", "Hill Giant"].map(|name| s.force_permanent_on_battlefield(0, name));
             for ogre in ogres {
                 clear_summoning_sickness(&mut s, ogre);
             }

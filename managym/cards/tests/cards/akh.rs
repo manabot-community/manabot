@@ -603,15 +603,28 @@ mod glorybringer {
         clear_summoning_sickness(&mut s, dragon);
         s.advance_to_step(StepKind::DeclareAttackers);
         let offers = &s.action_space().actions;
-        assert!(offers.iter().any(
-            |a| matches!(a, Action::DeclareAttacker { attack: Some(_), exert: true, .. })
-        ));
-        assert!(offers.iter().any(
-            |a| matches!(a, Action::DeclareAttacker { attack: Some(_), exert: false, .. })
-        ));
+        assert!(offers.iter().any(|a| matches!(
+            a,
+            Action::DeclareAttacker {
+                attack: Some(_),
+                exert: true,
+                ..
+            }
+        )));
+        assert!(offers.iter().any(|a| matches!(
+            a,
+            Action::DeclareAttacker {
+                attack: Some(_),
+                exert: false,
+                ..
+            }
+        )));
         attack(&mut s, dragon, true);
         settle(&mut s);
-        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty(), "{ogre:?}");
+        assert!(
+            s.battlefield_permanents_named(1, "Gray Ogre").is_empty(),
+            "{ogre:?}"
+        );
         s.advance_to_active_step(1, StepKind::Main);
         s.advance_to_active_step(0, StepKind::Main);
         assert!(tapped(&s, permanent_named(&s, "Glorybringer")));
@@ -652,7 +665,10 @@ mod glorybringer {
         let other = s.force_permanent_on_battlefield(1, "Glorybringer");
         attack(&mut s, dragon, true);
         settle(&mut s);
-        assert_eq!(s.battlefield_permanents_named(1, "Glorybringer"), vec![other]);
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Glorybringer"),
+            vec![other]
+        );
     }
 
     /// Exert and plain attacks on a player differ in the observation's offer
@@ -672,7 +688,10 @@ mod glorybringer {
                 .map(|(o, _)| o.description.clone())
                 .collect::<Vec<_>>()
         };
-        assert_eq!(described(true), vec![Some("Attack Seat 2 with Glorybringer (exert)".to_string())]);
+        assert_eq!(
+            described(true),
+            vec![Some("Attack Seat 2 with Glorybringer (exert)".to_string())]
+        );
         assert_eq!(described(false), vec![None]);
     }
 
@@ -684,7 +703,10 @@ mod glorybringer {
         let (mut s, dragon) = setup();
         attack(&mut s, dragon, true);
         settle(&mut s);
-        s.game_mut().state.permanents[dragon].as_mut().unwrap().tapped = false;
+        s.game_mut().state.permanents[dragon]
+            .as_mut()
+            .unwrap()
+            .tapped = false;
         s.advance_to_active_step(1, StepKind::Main);
         s.advance_to_active_step(0, StepKind::Main);
         assert!(!tapped(&s, dragon));

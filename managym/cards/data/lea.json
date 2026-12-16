@@ -394,6 +394,27 @@
     "text_box": "Add {B}{B}{B}."
   },
   {
+    "key": "lea.demonic_tutor",
+    "scryfall_id": "711d4d54-5520-4de8-9b93-79902ed8e562",
+    "name": "Demonic Tutor",
+    "mana_cost": "{1}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "min": 1,
+        "max": 1,
+        "effects": [
+          {"effect": "Move", "unrevealed": true, "what": "Selected", "to": "Hand"},
+          "ShuffleLibrary"
+        ],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "text_box": "Search your library for a card, put that card into your hand, then shuffle."
+  },
+  {
     "key": "lea.disenchant",
     "scryfall_id": "2722d7e2-61c6-4934-9c21-875ee78fd06c",
     "name": "Disenchant",

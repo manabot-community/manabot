@@ -888,7 +888,11 @@ mod malcolm {
             {
                 break;
             }
-            if s.action_space().actions.iter().any(|a| matches!(a, Action::CastSpell { .. })) {
+            if s.action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::CastSpell { .. }))
+            {
                 choose(&mut s, |a| matches!(a, Action::CastSpell { .. }));
             } else {
                 s.step_action(0);
