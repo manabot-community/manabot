@@ -283,6 +283,31 @@ fn gandalf_doubles_a_departing_watchers_trigger_when_gandalf_leaves_with_it() {
     assert_eq!(s.life(0), 24);
 }
 
+/// Gandalf the White: when Gandalf dies together with a nonlegendary,
+/// nonartifact creature, only Gandalf's own death is doubled; the other
+/// creature's death triggers the watcher once (CR 603.2d, 603.10a).
+#[test]
+fn gandalf_simultaneous_death_does_not_double_a_plain_creature() {
+    let mut s = five_color_setup(&[
+        "Gandalf the White",
+        "Bastion of Remembrance",
+        "Savannah Lions",
+        "Crux of Fate",
+    ]);
+    s.force_permanent_on_battlefield(0, "Gandalf the White");
+    s.force_permanent_on_battlefield(0, "Bastion of Remembrance");
+    s.force_permanent_on_battlefield(0, "Savannah Lions");
+    crate::support::play::cast_owned(&mut s, "Crux of Fate");
+    crate::support::play::choose_mode(&mut s, 1);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Savannah Lions")
+        .is_empty());
+    // Gandalf's death drains twice, Savannah Lions' once.
+    assert_eq!(s.life(1), 17);
+    assert_eq!(s.life(0), 23);
+}
+
 /// Gandalf the White: the doubled trigger is two separate instances, each
 /// choosing its own target as it is put on the stack (CR 603.3d).
 #[test]
