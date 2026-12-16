@@ -3362,7 +3362,9 @@ fn run(
                             black_box(env.policy_input_for_player(viewer, 512, frames).unwrap());
                         }
                     }
-                    Output::Steps { steps: 2 * layouts.len() }
+                    Output::Steps {
+                        steps: 2 * layouts.len(),
+                    }
                 }
                 "hypothesize" => {
                     for viewer in 0..2 {
