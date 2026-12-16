@@ -5681,6 +5681,15 @@ impl Game {
                     .map(|&id| self.conniver_controller(id).unwrap_or(frame.controller))
                     .collect();
                 controllers.sort_by_key(|&player| player != active);
+                // A lone explorer gets the counter by identity, so the live
+                // controller of the scope does not re-read the selector.
+                let counter_target = match explorers.as_slice() {
+                    &[explorer] => {
+                        frame.remember_exact(explorer);
+                        ObjectSelector::Remembered
+                    }
+                    _ => what.clone(),
+                };
                 let top = || ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(1)));
                 let steps = [
                     Effect::Reveal { what: top() },
@@ -5691,7 +5700,7 @@ impl Game {
                         then: vec![Effect::move_to(top(), ZoneType::Hand)],
                         otherwise: vec![
                             Effect::put_counters(
-                                what.clone(),
+                                counter_target.clone(),
                                 CounterKind::PlusOnePlusOne,
                                 EffectValue::Fixed(1),
                             ),

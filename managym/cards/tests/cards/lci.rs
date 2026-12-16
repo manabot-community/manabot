@@ -794,6 +794,51 @@ fn amalia_explores_on_lifegain_and_wipes_others_at_exactly_twenty_power() {
     assert!(s.game().state.permanents[ogre].is_none());
 }
 
+/// An Amalia that changed controllers explores for her new controller: that
+/// player's library is revealed and the counter lands on Amalia alone.
+#[test]
+fn a_stolen_amalia_explores_for_her_new_controller() {
+    use crate::support::game::pin_top;
+    use crate::support::inspect::zone_of;
+    use crate::support::play::cast;
+    use managym::{
+        agent::action::Action, flow::turn::StepKind, state::game_object::PlayerId,
+        state::zone::ZoneType,
+    };
+    let mut s = five_color_setup(&[
+        "Act of Treason",
+        "Amalia Benavides Aguirre",
+        "Prosperous Innkeeper",
+        "Gray Ogre",
+        "Hill Giant",
+    ]);
+    let amalia = s.force_permanent_on_battlefield(1, "Amalia Benavides Aguirre");
+    let bystander = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Prosperous Innkeeper");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "2R");
+    cast(&mut s, "Act of Treason");
+    assert!(s.choose_target(Target::Permanent(amalia)));
+    // Ward—Pay 3 life: the ward trigger resolves first and offers the payment.
+    s.pass_priority();
+    s.pass_priority();
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    assert_eq!(
+        crate::support::inspect::permanent(&s, amalia).controller,
+        PlayerId(0)
+    );
+    let pinned = pin_top(&mut s, &["Hill Giant"])[0];
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::game::enters_battlefield_with_triggers(&mut s, 0, "Gray Ogre");
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    s.step_action(0);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, amalia, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(counters_of(&s, bystander, CounterKind::PlusOnePlusOne), 0);
+    assert_eq!(zone_of(&s, pinned), Some(ZoneType::Graveyard));
+}
+
 /// Past 20 power nothing is destroyed.
 #[test]
 fn amalia_does_not_wipe_above_twenty_power() {
