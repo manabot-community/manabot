@@ -6,6 +6,12 @@ This is a cross-set Standard staples batch, not a Limited set closure; Limited c
 
 Assigned identities live in `.lf/scratch/batch.tsv`.
 
+## Progress
+
+- Pass 1 (commits "Author fastlands..." and "Add directed tests..."): authored and tested 12 pure-composition cards: Hushwood/Gloomlake/Floodfarm Verge, Spirebluff Canal, Inspiring Vantage, Fountainport, Nurturing Pixie, Hard-Hitting Question, Song of Totentanz, No More Lies, Steamcore Scholar, Fear of Missing Out. Catalog test passes (57/57). Not yet done for them: rulings ledger, printings/fixture refresh, `<set>.none.txt`, cr_citations.
+- Remaining cards: Restless Reef + Pit of Offerings (lci; Reef copies `woe.restless_bivouac` shape, Pit needs linked-exile colors mana), slice-1 Deadly Cover-Up, slice-2 Get Lost + Restless Anchorage, slice-3 Doc Aurlock, slice-4 Keen-Eyed Curator + Torch the Tower.
+- Authoring recipe: /tmp/author/add.py style (json.dump then `MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog` from managym/ to canonicalize). Scryfall ids must be first-printing (kld for the two fastlands, lci for Anchorage).
+
 ---
 
 ## Shared mechanisms
