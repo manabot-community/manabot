@@ -212,3 +212,9 @@ Projected `damage_dealt_this_turn: Vec<(combat, color bits, amount)>` into Obser
 - Not yet run: engine lib tests (`record_vocabulary`, `policy_input`, `ability_description`, `size_of`) — the run was started but not confirmed; rerun first next pass. Also unrun: native rebuild + test_pinned_pilot/public_api (CounterKind::Rev / BoundController variants may need token_renames or public_api.json updates).
 - Missing witnesses: Chainsaw equip +X/+0 (needs equip helper), Lynx life-gain block (use a lifegain card), rulings `ee42eb398a51 8a1510f24e75 eabe39f220d7 1578dd9f4d27`, Chainsaw/Lynx rulings rows after printings refresh.
 - Next: verify lib tests + Python checks, add equip/lifegain witnesses, then slice 4 (14 composing cards).
+
+## Pass 9 (slice 3 close) — committed
+- Native rebuild, test_admission, test_pinned_pilot (5) and `public_api.py check` pass: no token_renames/public_api drift from `CounterKind::Rev` / `BoundController::AffectedPlayer`.
+- Added Chainsaw equip +X/+0 witness and Lynx life-gain-block witness (7 slice-3 tests pass). Nextest cold build under host contention took ~25 min; budget for it.
+- Remaining Lynx/Chainsaw ruling witnesses (`ee42eb398a51 8a1510f24e75 eabe39f220d7 1578dd9f4d27`) + rows: do at final handoff after printings refresh.
+- Next: slice 4 (14 composing cards); split into two passes (lci/blb: Preacher, Rockface, Hired Claw, Manifold Mouse, Inti; woe/dsk/otj: rest).
