@@ -1484,3 +1484,27 @@ fn sheltered_by_ghosts_exiles_until_it_leaves_and_grants_pump_lifelink_ward() {
         "returns"
     );
 }
+
+/// If the activation's target is gone on resolution, none of it happens:
+/// Floodpits Drowner is not shuffled away.
+#[test]
+fn floodpits_drowner_with_an_illegal_target_stays_on_the_battlefield() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::permanent_named,
+        play::{activate, pay_rest, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Floodpits Drowner", "Gray Ogre", "Lightning Bolt"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    crate::support::game::set_counters(&mut s, ogre, CounterKind::Stun, 1);
+    let drowner = s.force_permanent_on_battlefield(0, "Floodpits Drowner");
+    clear_summoning_sickness(&mut s, drowner);
+    activate(&mut s, drowner, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_rest(&mut s);
+    crate::support::play::bolt(&mut s, ogre);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    let _ = permanent_named(&s, "Floodpits Drowner");
+}

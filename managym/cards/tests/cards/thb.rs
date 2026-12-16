@@ -915,3 +915,28 @@ fn dryad_of_the_ilysian_grove_makes_your_lands_every_basic_type_and_allows_two_l
     play_land(&mut s, "Forest");
     play_land(&mut s, "Swamp");
 }
+
+/// Uro's land is put onto the battlefield, not played (CR 305.1): it works
+/// off-turn-order limits and does not use the turn's land play.
+#[test]
+fn uro_puts_a_land_onto_the_battlefield_without_using_the_land_play() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::zone_of,
+        play::{cast, pass_until, pay_rest, select_card, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Uro, Titan of Nature's Wrath"]);
+    let land = force_new_card_in_hand(&mut s, 0, "Forest");
+    s.game_mut().state.turn.lands_played = 1;
+    cast(&mut s, "Uro, Titan of Nature's Wrath");
+    pay_rest(&mut s);
+    pass_until(
+        &mut s,
+        managym::agent::action::ActionSpaceKind::LookAndSelect,
+    );
+    select_card(&mut s, land);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, land), Some(ZoneType::Battlefield));
+    assert_eq!(s.game().state.turn.lands_played, 1);
+}

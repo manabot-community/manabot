@@ -1266,3 +1266,28 @@ mod jace_the_mind_sculptor {
         assert_eq!(s.zone_size(1, ZoneType::Exile), library_before);
     }
 }
+
+/// The second ability may put any Equipment card from hand onto the
+/// battlefield, not only the one the first ability fetched.
+#[test]
+fn stoneforge_mystic_puts_any_equipment_card_from_hand_onto_the_battlefield() {
+    use crate::support::{
+        game::{clear_summoning_sickness, force_new_card_in_hand, put_onto_battlefield},
+        inspect::permanent_of,
+        play::{activate, pass_until, pay_rest, select_card},
+    };
+    let mut s = five_color_setup(&["Stoneforge Mystic", "Umezawa's Jitte"]);
+    let mystic = put_onto_battlefield(&mut s, 0, "Stoneforge Mystic");
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    s.take_action_by_type(managym::agent::action::ActionType::DeclineChoice);
+    settle(&mut s);
+    let jitte = force_new_card_in_hand(&mut s, 0, "Umezawa's Jitte");
+    clear_summoning_sickness(&mut s, mystic);
+    s.set_player_mana_pool(0, "1W");
+    activate(&mut s, mystic, 0);
+    pay_rest(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, jitte);
+    settle(&mut s);
+    assert!(permanent_of(&s, jitte).is_some());
+}

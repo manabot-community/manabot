@@ -1779,3 +1779,60 @@ fn oust_into_an_empty_library_makes_the_creature_the_only_card() {
     assert_eq!(library(&s, 1), vec![now(&s, card)]);
     s.assert_life(1, 23);
 }
+
+/// A token put into a library ceases to exist (CR 111.7): Oust leaves the
+/// library unchanged and its controller still gains 3 life.
+#[test]
+fn oust_on_a_token_leaves_the_library_unchanged() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{library, permanent_named},
+        play::{cast, choose_mode, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_unfunded_setup(&["Pest Infestation", "Oust", "Sol Ring"]);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    s.set_player_mana_pool(0, "4G");
+    cast(&mut s, "Pest Infestation");
+    choose_mode(&mut s, 2);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    settle(&mut s);
+    let pest = permanent_named(&s, "Pest Token");
+    s.set_player_mana_pool(0, "W");
+    cast(&mut s, "Oust");
+    let before = library(&s, 0);
+    assert!(s.choose_target(Target::Permanent(pest)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Pest Token").len(), 3);
+    assert_eq!(library(&s, 0), before);
+}
+
+/// Inquisition of Kozilek may target its own controller, who then discards
+/// from their own hand.
+#[test]
+fn inquisition_of_kozilek_may_target_yourself() {
+    use crate::support::{
+        game::{clear_hand, five_color_setup, force_new_card_in_hand},
+        inspect::{offered_cards, zone_of},
+        play::{cast, pass_until, select_card, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+    let mut s = five_color_setup(&["Inquisition of Kozilek", "Gray Ogre", "Serra Angel"]);
+    clear_hand(&mut s, 0);
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    force_new_card_in_hand(&mut s, 0, "Serra Angel");
+    cast(&mut s, "Inquisition of Kozilek");
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Discard);
+    assert_eq!(offered_cards(&s), vec![ogre]);
+    select_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+}
