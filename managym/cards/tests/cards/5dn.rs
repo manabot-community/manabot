@@ -240,3 +240,152 @@ fn krark_clan_ironworks_sacrifices_in_a_chosen_order_during_one_payment() {
     assert!(s.game().state.stack_objects.is_empty());
     assert_eq!(zone_of(&s, sphere), Some(ZoneType::Battlefield));
 }
+
+/// Scenario 2: Chromatic Sphere's ability uses the stack (CR 605.1a), so the
+/// four-card loop runs through its payment window: tap Mox Opal, sacrifice
+/// Opal, Myr Retriever, and Krark-Clan Ironworks itself (Scrap Trawler stays)
+/// for seven mana, pay `{1}` and the Sphere, let the triggers return all four,
+/// resolve the ability for a seventh mana and a card, then recast for exactly
+/// seven. Two full turns of the loop, then the player declines to go again.
+#[test]
+fn krark_clan_ironworks_loop_returns_the_engine_for_a_card_each_iteration() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, put_onto_battlefield},
+        inspect::{card_of, offered_targets, permanent_named, zone_of},
+        play::{activate, cast_card, choose, choose_mode, pay_rest, select_card, tap_for_mana},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{game_object::Target, zone::ZoneType},
+    };
+
+    const ENGINE: [(&str, u8); 4] = [
+        ("Krark-Clan Ironworks", 4),
+        ("Myr Retriever", 2),
+        ("Chromatic Sphere", 1),
+        ("Mox Opal", 0),
+    ];
+    let mut s = five_color_unfunded_setup(&[
+        "Mox Opal",
+        "Krark-Clan Ironworks",
+        "Chromatic Sphere",
+        "Scrap Trawler",
+        "Myr Retriever",
+    ]);
+    for (name, _) in ENGINE {
+        put_onto_battlefield(&mut s, 0, name);
+    }
+    put_onto_battlefield(&mut s, 0, "Scrap Trawler");
+    s.game_mut().scenario_refresh_priority().unwrap();
+
+    let library_size = |s: &crate::support::game::Scenario| {
+        s.game()
+            .state
+            .latest_objects()
+            .filter(|(i, c)| {
+                c.owner == managym::state::game_object::PlayerId(0)
+                    && s.game().state.zones.zone_of(*i) == Some(ZoneType::Library)
+            })
+            .count()
+    };
+    let pool = |s: &crate::support::game::Scenario| s.game().state.players[0].mana_pool.total();
+    let in_hand = |s: &crate::support::game::Scenario, name: &str| {
+        s.game()
+            .state
+            .latest_objects()
+            .find_map(|(i, c)| {
+                (c.name == name
+                    && c.owner == managym::state::game_object::PlayerId(0)
+                    && s.game().state.zones.zone_of(i) == Some(ZoneType::Hand))
+                .then_some(i)
+            })
+            .unwrap_or_else(|| panic!("{name} is not in hand"))
+    };
+    let mv_of = |s: &crate::support::game::Scenario, target: Target| match target {
+        Target::GraveyardCard(id) => {
+            let name = &s
+                .game()
+                .state
+                .latest_objects()
+                .find(|(i, _)| *i == id)
+                .unwrap()
+                .1
+                .name;
+            ENGINE.iter().find(|(n, _)| name == n).map(|(_, mv)| *mv)
+        }
+        _ => None,
+    };
+
+    let mut sphere_object = card_of(&s, permanent_named(&s, "Chromatic Sphere"));
+    for iteration in 0..2 {
+        let library = library_size(&s);
+        let opal = permanent_named(&s, "Mox Opal");
+        let kci = permanent_named(&s, "Krark-Clan Ironworks");
+        let sacrifices = ["Mox Opal", "Myr Retriever", "Krark-Clan Ironworks"]
+            .map(|name| card_of(&s, permanent_named(&s, name)));
+        let sphere = permanent_named(&s, "Chromatic Sphere");
+        activate(&mut s, sphere, 0);
+        tap_for_mana(&mut s, opal);
+        for object in sacrifices {
+            activate(&mut s, kci, 0);
+            select_card(&mut s, object);
+            choose_mode(&mut s, 0);
+        }
+        assert_eq!(pool(&s), 7, "iteration {iteration}: Opal and three sacrifices");
+        // With Ironworks gone nothing is left to activate, so the engine asks
+        // which unit of mana pays `{1}` instead of offering PayCost.
+        if s.action_space().kind == ActionSpaceKind::PayOrNot {
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        }
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 0);
+        assert_eq!(pool(&s), 6, "iteration {iteration}: Sphere's {{1}} was spent");
+
+        let mut chosen = Vec::new();
+        for _ in 0..60 {
+            match s.action_space().kind {
+                ActionSpaceKind::ChooseTarget => {
+                    let pick = offered_targets(&s)
+                        .into_iter()
+                        .filter(|t| !chosen.contains(t))
+                        .max_by_key(|t| mv_of(&s, *t))
+                        .expect("a fresh target is offered");
+                    assert!(s.choose_target(pick));
+                    chosen.push(pick);
+                }
+                ActionSpaceKind::OrderTriggers => s.step_action(0),
+                ActionSpaceKind::Modal => choose_mode(&mut s, 0),
+                _ if s.game().state.stack_objects.is_empty() => break,
+                _ => s.pass_priority(),
+            }
+        }
+        assert!(s.game().state.stack_objects.is_empty());
+        assert_eq!(pool(&s), 7, "iteration {iteration}: Sphere's mana arrived");
+        assert_eq!(library_size(&s), library - 1, "iteration {iteration}: one draw");
+        for (name, _) in ENGINE {
+            in_hand(&s, name);
+        }
+
+        for (name, cost) in ENGINE {
+            let before = pool(&s);
+            let card = in_hand(&s, name);
+            cast_card(&mut s, card);
+            pay_rest(&mut s);
+            for _ in 0..8 {
+                if s.game().state.stack_objects.is_empty() {
+                    break;
+                }
+                s.pass_priority();
+            }
+            assert_eq!(pool(&s), before - u16::from(cost), "{name} cost {cost}");
+        }
+        assert_eq!(pool(&s), 0);
+        let fresh = card_of(&s, permanent_named(&s, "Chromatic Sphere"));
+        assert_ne!(fresh, sphere_object, "the recast Sphere is a new object");
+        sphere_object = fresh;
+        assert_eq!(zone_of(&s, fresh), Some(ZoneType::Battlefield));
+    }
+    for name in ["Scrap Trawler", "Mox Opal", "Krark-Clan Ironworks", "Myr Retriever"] {
+        permanent_named(&s, name);
+    }
+}
