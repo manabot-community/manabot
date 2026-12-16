@@ -907,6 +907,41 @@ fn map_token_explores_a_target_creature() {
     }
 }
 
+/// Ruling 2023-11-10: a creature that explores twice in a row, keeping the
+/// nonland card on top, reveals that same card again and gets a second counter.
+#[test]
+fn repeated_map_explores_reveal_the_same_kept_nonland_card() {
+    use crate::support::{
+        game::pin_library_top,
+        inspect::zone_of,
+        play::{activate, choose_mode, pass_until, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Get Lost", "Craw Wurm", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let victim = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    cast(&mut s, "Get Lost");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(victim)));
+    settle(&mut s);
+    let maps = s.battlefield_permanents_named(0, "Map Token");
+    assert_eq!(maps.len(), 2);
+    let top = pin_library_top(&mut s, 0, &["Craw Wurm"])[0];
+    for map in maps {
+        activate(&mut s, map, 0);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 1);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, top), Some(ZoneType::Library));
+    }
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 2);
+}
+
 /// The Map token's explore is sorcery-speed: not offered while a spell is on
 /// the stack or on the opponent's turn, offered again in an empty main phase.
 #[test]

@@ -8267,6 +8267,7 @@ impl Effect {
             Self::MillCards { .. }
             | Self::DrawCards { .. }
             | Self::Connive { .. }
+            | Self::Explore { .. }
             | Self::Learn
             | Self::ManifestDread
             | Self::SeparatePiles { .. }
@@ -8309,7 +8310,6 @@ impl Effect {
             }
             Self::ApplyContinuous { .. }
             | Self::PutCounters { .. }
-            | Self::Explore { .. }
             | Self::Train
             | Self::ShareAbilities { .. }
             | Self::PutCountersFrom { .. }

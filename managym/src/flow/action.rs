@@ -512,7 +512,11 @@ impl Game {
             Action::TakeCompanion { object, .. } => {
                 Some(format!("Put {} into your hand for {{3}}", self.state[*object].name))
             }
-            Action::Plot { object, .. } => Some(format!("Plot {} {}", self.state[*object].name, cost_description(&self.plot_cost(self.state[*object].owner, *object)?))),
+            Action::Plot { player, object } => Some(format!(
+                "Plot {} {}",
+                self.state[*object].name,
+                cost_description(&self.plot_cost(*player, *object)?)
+            )),
             Action::Foretell {
                 object: object_id, ..
             } => Some(format!("Foretell {}", self.state[*object_id].name)),

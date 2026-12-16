@@ -265,6 +265,7 @@ impl Game {
     fn spell_modifier_applies(
         &self,
         modifier: &CostModification,
+        caster: PlayerId,
         controller: PlayerId,
         source: Option<ObjectId>,
         object: ObjectId,
@@ -276,13 +277,16 @@ impl Game {
         let from_origin = match origin {
             CastOrigin::Any => true,
             CastOrigin::OutsideHand => self.casting_zone(object) != Some(ZoneType::Hand),
-            CastOrigin::Graveyard => self.casting_zone(object) == Some(ZoneType::Graveyard),
+            CastOrigin::Graveyard => {
+                self.casting_zone(object) == Some(ZoneType::Graveyard)
+                    && self.state[object].owner == caster
+            }
             CastOrigin::GraveyardOrExile => matches!(
                 self.casting_zone(object),
                 Some(ZoneType::Graveyard | ZoneType::Exile)
             ),
             CastOrigin::YourGraveyardOrExile => match self.casting_zone(object) {
-                Some(ZoneType::Graveyard) => self.state[object].owner == controller,
+                Some(ZoneType::Graveyard) => self.state[object].owner == caster,
                 Some(ZoneType::Exile) => true,
                 _ => false,
             },
@@ -327,6 +331,7 @@ impl Game {
                 (matches!(effect.modification, Modification::NextSpellCost(_))
                     && self.spell_modifier_applies(
                         modifier,
+                        player,
                         effect.controller,
                         effect.source_object,
                         object,
@@ -367,6 +372,7 @@ impl Game {
                         reduces_half(modifier)
                             && self.spell_modifier_applies(
                                 modifier,
+                                player,
                                 effect.controller,
                                 effect.source_object,
                                 object,
@@ -380,6 +386,7 @@ impl Game {
                     reduces_half(&source.modifier)
                         && self.spell_modifier_applies(
                             &source.modifier,
+                            player,
                             source.controller,
                             Some(source.object),
                             object,
@@ -459,7 +466,7 @@ impl Game {
             cost = increase_spell_cost(
                 cost,
                 modifier,
-                || self.spell_modifier_applies(modifier, controller, source, object, cast),
+                || self.spell_modifier_applies(modifier, player, controller, source, object, cast),
                 |value| self.spell_cost_value(value, controller, source, card_ref),
             );
         }
@@ -519,7 +526,7 @@ impl Game {
                     modifier,
                     || {
                         i32::from(
-                            self.spell_modifier_applies(modifier, controller, source, object, cast),
+                            self.spell_modifier_applies(modifier, player, controller, source, object, cast),
                         )
                     },
                     |value| self.spell_cost_value(value, controller, source, card_ref),
@@ -535,7 +542,7 @@ impl Game {
                 modifier,
                 || {
                     i32::from(
-                        self.spell_modifier_applies(modifier, controller, source, object, cast),
+                        self.spell_modifier_applies(modifier, player, controller, source, object, cast),
                     )
                 },
                 |value| self.spell_cost_value(value, controller, source, card_ref),

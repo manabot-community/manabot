@@ -2456,11 +2456,26 @@ impl Game {
             .expect("only a discard payment resumes an announced cost");
     }
 
-    fn conniver_controller(&self, object: ObjectId) -> Option<PlayerId> {
+    pub(super) fn conniver_controller(&self, object: ObjectId) -> Option<PlayerId> {
         match self.lookup_current_permanent(object) {
             Ok(id) => self.state.permanents[id].as_ref().map(|p| p.controller),
             Err(_) => self.object_lki(object).map(|lki| lki.controller),
         }
+    }
+
+    /// After a named search shuffled `owner`'s library, they draw a card for
+    /// each card exiled from their hand by it (Deadly Cover-Up). The draws
+    /// ride the resolving frame's batch so replacements suspend inside it.
+    fn resume_after_hand_exile_draws(
+        &mut self,
+        mut frame: EffectFrame,
+        owner: PlayerId,
+        hand_exiles: Option<u16>,
+    ) {
+        if let Some(count) = hand_exiles.filter(|&count| count > 0) {
+            frame.batch = Some(self.draw_instruction(&frame, [(owner, usize::from(count))], false));
+        }
+        self.run_frame(frame);
     }
 
     pub(super) fn next_conniver(
@@ -4558,7 +4573,8 @@ impl Game {
                     return Err(AgentError("named-search card did not move".into()));
                 };
                 if let Some(exiled) = hand_exiles {
-                    *exiled += u16::from(from_hand);
+                    let arrived = self.state.zones.zone_of(moved) == Some(ZoneType::Exile);
+                    *exiled += u16::from(from_hand && arrived);
                 }
                 if let Some(player) = searcher.and_then(|p| self.searched_exile_grantee(p)) {
                     self.grant_searched_exile_play(player, moved);
@@ -4568,8 +4584,8 @@ impl Game {
                 }
                 if *remaining == Some(0) {
                     self.shuffle_library(*owner);
-                    self.draw_for_hand_exiles(*owner, *hand_exiles);
-                    self.run_frame(suspended.frame);
+                    let (owner, hand_exiles) = (*owner, *hand_exiles);
+                    self.resume_after_hand_exile_draws(suspended.frame, owner, hand_exiles);
                 } else {
                     *self.state.suspended_decision_mut() = Some(suspended);
                 }
@@ -4587,8 +4603,8 @@ impl Game {
                 Action::Decline { .. },
             ) if self.can_stop_named_search(*owner, name.as_deref(), *remaining, *any_number) => {
                 self.shuffle_library(*owner);
-                self.draw_for_hand_exiles(*owner, *hand_exiles);
-                self.run_frame(suspended.frame);
+                let (owner, hand_exiles) = (*owner, *hand_exiles);
+                self.resume_after_hand_exile_draws(suspended.frame, owner, hand_exiles);
                 Ok(())
             }
             (

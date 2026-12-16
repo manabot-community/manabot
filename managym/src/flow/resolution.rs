@@ -6485,6 +6485,22 @@ impl Game {
                 // counter and the card may go to the graveyard. With no card
                 // to reveal the counter is still put (CR 701.40b), offering
                 // no bin choice.
+                // CR 701.40a: the permanent's controller explores; nothing
+                // explores when `what` names nothing.
+                let explorers = match what {
+                    ObjectSelector::This => frame.source_ref().into_iter().collect(),
+                    ObjectSelector::Triggering | ObjectSelector::Remembered => {
+                        self.select_one_or_lki(what, frame).into_iter().collect()
+                    }
+                    _ => self.select(what, frame),
+                };
+                let explorers: Vec<ObjectId> = explorers;
+                let Some(&explorer) = explorers.first() else {
+                    return None;
+                };
+                let explorer_controller = self
+                    .conniver_controller(explorer)
+                    .unwrap_or(frame.controller);
                 let top = || ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(1)));
                 let effects = [
                     Effect::RevealLibraryTop,
@@ -6505,7 +6521,15 @@ impl Game {
                         ],
                     },
                 ];
-                frame.prepend_effects(effects.into_iter());
+                if explorer_controller != frame.controller {
+                    frame
+                        .queue
+                        .push_front(Effect::RestoreController(frame.controller));
+                    frame.prepend_effects(effects.into_iter());
+                    frame.resolve_for(explorer_controller);
+                } else {
+                    frame.prepend_effects(effects.into_iter());
+                }
                 None
             }
             Effect::PutTopCardsInHand { count } => {

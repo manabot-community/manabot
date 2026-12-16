@@ -1451,7 +1451,7 @@
       },
       {
         "effect": "ApplyContinuous",
-        "affected": "Target",
+        "affected": "DamagedThisWay",
         "modification": {
           "Replacement": {"replace": "GraveyardInstead", "what": "ThisPermanent", "to": "Exile"}
         },
