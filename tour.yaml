@@ -1,17 +1,55 @@
-at: 4b3325d8e679f3a9ff79dd3cf58a26081eb2f5b2
+at: f69dcda0a34c2690651d8272509e6b632dbb80b5
 first:
+  - path: protocol/experience-v1.schema.json
+    why: Additive wire schema for damage and targeting histories
+  - path: managym/__init__.pyi
+    why: Public Python player and permanent history fields
+  - path: tests/public_api.json
+    why: Locked public API snapshot for new fields
   - path: managym/state/src/card.rs
-    why: DamageTransform::AtLeast and new AST variants
-  - path: managym/src/flow/proposed_event.rs
-    why: Floor replacement and CR 616.1 ordering
+    why: DamageTransform::AtLeast damage floor AST variant
+  - path: managym/state/src/ability.rs
+    why: DamageDealtThisTurn, BecomesTargeted first_this_turn, AffectedPlayer
+  - path: managym/state/src/permanent.rs
+    why: CounterKind::Rev for Chainsaw
   - path: managym/src/flow/history_reads.rs
-    why: Turn-history reads for damage and targeting
+    why: Pool gating bits for damage and targeting logs
+  - path: managym/src/flow/turn.rs
+    why: TurnState logs, damage_totals, and record_targeted
+  - path: managym/src/flow/damage.rs
+    why: Recording source controller and colors at damage time
+  - path: managym/src/flow/play.rs
+    why: Recording permanent targeting and prior_targeters bitmask
+  - path: managym/src/flow/triggers.rs
+    why: First-time-targeted check for Valiant triggers
+  - path: managym/src/flow/proposed_event.rs
+    why: Damage floor applicability, CR 616.1 ordering, fold exclusion
+  - path: managym/src/flow/resolution.rs
+    why: Per-recipient AffectedPlayer evaluation in simultaneous damage
+  - path: managym/src/flow/layers.rs
+    why: Layer-cache invalidation for DamageDealtThisTurn
+  - path: managym/src/flow/mana/profile.rs
+    why: Board arithmetic profile tracking for AtLeast floors
+  - path: managym/src/agent/effect_execution.rs
+    why: Deduplicating adjacent equal replacement rules tokens
+  - path: managym/src/agent/observation.rs
+    why: Empty-log fast path and history projection
+  - path: managym/src/policy_input/
+    why: Policy text terms and runtime fact projection
+  - path: manabot/semantic/text_observation.py
+    why: Text rendering for damage and targeting histories
+  - path: academy/ui/src/lib/board/
+    why: Plate damage-dealt statuses and Inspect targeting badges
   - path: managym/cards/data/
-    why: Authored card definitions
+    why: 18 newly authored Standard staple definitions
   - path: managym/cards/tests/cards/
-    why: Card witnesses
+    why: Directed card and Oracle ruling witnesses
+  - path: managym/tests/rules/cr_614_replacement.rs
+    why: Damage floor replacement CR 614/616 unit witnesses
+  - path: managym/examples/bench_states/staples.rs
+    why: Eight stress-shape benchmarks for this batch
 hide:
-  - path: managym/tests/fixtures/
-    why: Regenerated Scryfall and ruling fixtures
+  - path: managym/tests/fixtures/scryfall_cards/
+    why: Regenerated Scryfall snapshots
   - path: managym/cards/src/printings/
-    why: Printing tables
+    why: Regenerated printing tables

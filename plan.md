@@ -245,7 +245,7 @@ Pass 1, pass 2, and pass 3 targets are all met. Commit `5fbf3a1564` adds the Oje
 
 ## Deferred findings
 
-- `managym/src/agent/ability_description.rs`: `replacement_description` falls through to `"has ModifyDamage"` for `DamageTransform::AtLeast` (and `Add`); replacement choice prompts in `proposed_event.rs` already read cleanly.
+(None — `ability_description.rs` `continuous_replacement_description` for `DamageTransform::AtLeast` and `Add` fixed in `4b3325d8e6` and verified.)
 
 ## Card-perf on engine 08e8e9f9f1 — optimize
 
