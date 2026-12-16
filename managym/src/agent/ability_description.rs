@@ -1127,6 +1127,9 @@ fn attack_with_defender(
     match (attacked, attacked_kind) {
         (Actor::AnyPlayer, AttackedKind::Any) => attack,
         (who, AttackedKind::Player) => format!("{attack} {}", actor_noun(who)),
+        (_, AttackedKind::PlayerWithMostLife) => {
+            format!("{attack} the player with the most life or tied for most life")
+        }
         (Actor::You, AttackedKind::Any) => {
             format!("{attack} you or a planeswalker you control")
         }
@@ -3035,8 +3038,16 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                 ArithmeticOp::Max => format!("{l}, to a minimum of {r}"),
             }
         }
-        EffectValue::Player { who, quantity } => {
-            player_value_description(triggering, who, *quantity)
+        EffectValue::Player {
+            who,
+            quantity,
+            aggregate,
+        } => {
+            let text = player_value_description(triggering, who, *quantity);
+            match aggregate {
+                Aggregate::Max => format!("the greatest of {text}"),
+                _ => text,
+            }
         }
         EffectValue::X => match triggering.x {
             Some((label, x)) => format!("{label} ({x})"),
@@ -4168,6 +4179,7 @@ fn counts_collection(limit: &EffectValue, from: &ObjectSelector) -> bool {
             EffectValue::Player {
                 who: PlayerSelector::You,
                 quantity: PlayerQuantity::CardsInHand,
+                ..
             },
         ) => true,
         (ObjectSelector::LibraryTop(n), _) => n.as_ref() == limit,

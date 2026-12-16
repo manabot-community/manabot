@@ -3717,6 +3717,7 @@ mod cache_tests {
             reads.value(&EffectValue::Player {
                 who: PlayerSelector::You,
                 quantity: PlayerQuantity::Speed,
+                aggregate: Default::default(),
             });
             assert!(reads.state.speed && !reads.state.life);
 
@@ -3724,6 +3725,7 @@ mod cache_tests {
             reads.value(&EffectValue::Player {
                 who: PlayerSelector::You,
                 quantity: PlayerQuantity::LifeTotal,
+                aggregate: Default::default(),
             });
             assert!(reads.state.life && !reads.state.speed);
         }
@@ -4278,6 +4280,7 @@ mod cache_tests {
                 EffectValue::Player {
                     who: PlayerSelector::You,
                     quantity: PlayerQuantity::TurnsTaken,
+                    aggregate: Default::default(),
                 },
                 threshold,
             ),
@@ -5091,6 +5094,7 @@ mod cache_tests {
                 EffectValue::Player {
                     who: crate::state::ability::PlayerSelector::You,
                     quantity: crate::state::ability::PlayerQuantity::CardsInHand,
+                    aggregate: Default::default(),
                 },
                 hand_size,
             ),

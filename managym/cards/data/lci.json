@@ -246,6 +246,54 @@
     "text_box": "Flash (You may cast this spell any time you could cast an instant.)\nWhen this creature enters, return up to one other target permanent you control to its owner's hand."
   },
   {
+    "key": "lci.preacher_of_the_schism",
+    "scryfall_id": "89345f55-2b32-4356-945a-d56dded39909",
+    "name": "Preacher of the Schism",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Vampire", "Cleric"],
+    "power": 2,
+    "toughness": 4,
+    "keywords": ["deathtouch"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": "This",
+            "per": "Object",
+            "attackers": "Any",
+            "attacked_kind": "PlayerWithMostLife"
+          },
+          "program": [
+            {"effect": "CreateToken", "token": "token.vampire_1_1_w_lifelink", "count": 1}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "Player", "who": "You", "quantity": "LifeTotal"},
+            "op": "Ge",
+            "right": {
+              "value": "Player",
+              "who": "EachPlayer",
+              "quantity": "LifeTotal",
+              "aggregate": "Max"
+            }
+          },
+          "program": [
+            {"effect": "DrawCards", "count": 1},
+            {"effect": "LoseLife", "player": "You", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Deathtouch\nWhenever Preacher of the Schism attacks the player with the most life or tied for most life, create a 1/1 white Vampire creature token with lifelink.\nWhenever Preacher of the Schism attacks while you have the most life or are tied for most life, you draw a card and you lose 1 life."
+  },
+  {
     "key": "lci.pugnacious_hammerskull",
     "scryfall_id": "632e5635-a9bc-473a-a885-02e1fd258f7b",
     "name": "Pugnacious Hammerskull",

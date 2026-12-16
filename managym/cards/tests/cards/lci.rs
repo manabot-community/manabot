@@ -868,4 +868,83 @@ mod malcolm {
         assert_eq!(counters_of(&s, malcolm, CounterKind::Chorus), 1);
         s.assert_zone_size(0, ZoneType::Graveyard, 1);
     }
+
+    /// The fourth chorus counter lets the looted card be cast for free.
+    #[test]
+    fn the_fourth_chorus_counter_casts_the_discarded_card_for_free() {
+        use crate::support::{game::set_counters, play::choose};
+        use managym::agent::action::Action;
+        let mut s = five_color_setup(&["Malcolm, Alluring Scoundrel", "Gray Ogre", "Forest"]);
+        let malcolm = s.force_permanent_on_battlefield(0, "Malcolm, Alluring Scoundrel");
+        clear_summoning_sickness(&mut s, malcolm);
+        set_counters(&mut s, malcolm, CounterKind::Chorus, 3);
+        pin_library_top(&mut s, 0, &["Gray Ogre"]);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, malcolm);
+        s.advance_until(|s| s.life(1) < 20, "combat damage".into());
+        for _ in 0..30 {
+            if s.action_space().kind == ActionSpaceKind::Priority
+                && s.game().state.stack_objects.is_empty()
+            {
+                break;
+            }
+            if s.action_space().actions.iter().any(|a| matches!(a, Action::CastSpell { .. })) {
+                choose(&mut s, |a| matches!(a, Action::CastSpell { .. }));
+            } else {
+                s.step_action(0);
+            }
+        }
+        settle(&mut s);
+        assert_eq!(counters_of(&s, malcolm, CounterKind::Chorus), 4);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Gray Ogre").len(),
+            1,
+            "the discarded creature was cast without paying its mana cost"
+        );
+    }
+}
+
+/// Preacher of the Schism: attack the player with the most life, or attack
+/// while you have the most life (ties count for both).
+mod preacher_of_the_schism {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, pin_library_top},
+        play::{attack_with, pass_until, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+
+    /// Attack with Preacher at the given life totals; returns (tokens, cards
+    /// drawn, your life) after its triggers resolve.
+    fn attack(mine: i32, theirs: i32) -> (usize, i64, i32) {
+        let mut s = five_color_setup(&["Preacher of the Schism", "Forest"]);
+        let preacher = s.force_permanent_on_battlefield(0, "Preacher of the Schism");
+        clear_summoning_sickness(&mut s, preacher);
+        pin_library_top(&mut s, 0, &["Forest"]);
+        s.game_mut().state.players[0].life = mine;
+        s.game_mut().state.players[1].life = theirs;
+        let hand = s.zone_size(0, ZoneType::Hand) as i64;
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, preacher);
+        settle(&mut s);
+        (
+            s.battlefield_permanents_named(0, "Vampire Token").len(),
+            s.zone_size(0, ZoneType::Hand) as i64 - hand,
+            s.life(0),
+        )
+    }
+
+    #[test]
+    fn tied_for_most_life_makes_a_vampire_and_draws() {
+        assert_eq!(attack(20, 20), (1, 1, 19));
+    }
+
+    #[test]
+    fn ahead_draws_but_attacks_a_player_with_less_life() {
+        assert_eq!(attack(20, 10), (0, 1, 19));
+    }
+
+    #[test]
+    fn behind_makes_a_vampire_without_drawing() {
+        assert_eq!(attack(10, 20), (1, 0, 10));
+    }
 }

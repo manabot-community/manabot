@@ -1555,6 +1555,9 @@ pub enum AttackedKind {
     Player,
     #[default]
     Any,
+    /// A player whose life total is at least every player's (CR 119.1):
+    /// "the player with the most life or tied for most life".
+    PlayerWithMostLife,
 }
 
 impl AttackedKind {
@@ -3243,6 +3246,9 @@ pub enum EffectValue {
     Player {
         who: PlayerSelector,
         quantity: PlayerQuantity,
+        /// How the per-player quantities combine; `Max` reads "the most life".
+        #[serde(default, skip_serializing_if = "Aggregate::is_sum")]
+        aggregate: Aggregate,
     },
     /// "Each graveyard with `cards` or more cards in it": the number of
     /// players whose graveyard holds at least that many cards.
@@ -9245,7 +9251,11 @@ impl Effect {
 
 impl EffectValue {
     pub fn player(who: PlayerSelector, quantity: PlayerQuantity) -> Self {
-        Self::Player { who, quantity }
+        Self::Player {
+            who,
+            quantity,
+            aggregate: Aggregate::Sum,
+        }
     }
 
     fn arithmetic(self, op: ArithmeticOp, right: impl Into<Self>) -> Self {

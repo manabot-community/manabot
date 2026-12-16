@@ -1192,6 +1192,7 @@ fn threshold_need(condition: &Condition, printed: &PrintedCharacteristics) -> Op
         EffectValue::Player {
             who: PlayerSelector::You,
             quantity: PlayerQuantity::LifeTotal,
+            ..
         } => {
             // The first upkeep can follow an opposing combat.
             let life = if minimum > 20 && *op != CompareOp::Eq {

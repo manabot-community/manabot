@@ -2132,8 +2132,16 @@ impl Game {
                     };
                     size_matches
                         && attacked.includes(source_controller, defender)
-                        && (*attacked_kind == AttackedKind::Any
-                            || matches!(target, AttackTarget::Player(_)))
+                        && match (*attacked_kind, target) {
+                            (AttackedKind::Any, _) => true,
+                            (AttackedKind::Player, AttackTarget::Player(_)) => true,
+                            (AttackedKind::PlayerWithMostLife, AttackTarget::Player(p)) => {
+                                let life = |p: PlayerId| self.state.players[p.0].life;
+                                (0..self.state.players.len())
+                                    .all(|other| life(p) >= life(PlayerId(other)))
+                            }
+                            _ => false,
+                        }
                         && nth.is_none_or(ordinal_matches)
                         && matches_subject(subject, id)
                 });
