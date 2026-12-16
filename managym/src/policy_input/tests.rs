@@ -7779,24 +7779,26 @@ fn plot_offer_prices_the_plot_cost_after_doc_aurlock() {
     game.state.players[0]
         .mana_pool
         .add(&Mana::parse("1R"), None);
-    game.scenario_refresh_priority().unwrap();
-    let plot_value = |game: &Game| {
-        let input = project(game).unwrap().admit().unwrap();
-        let value = offers(&input)
-            .find(|edge| {
-                matches!(
-                    game.action_space().unwrap().actions[edge.offered.unwrap()],
-                    Action::Plot { object, .. } if object == bird
-                )
-            })
-            .and_then(offer_mana_value);
-        value
+    let check_price = |game: &mut Game, price| {
+        game.scenario_refresh_priority().unwrap();
+        let actions = &game.action_space().unwrap().actions;
+        check_views(game, |input| {
+            let plot = offers(input).find(|edge| {
+                matches!(actions[edge.offered.unwrap()], Action::Plot { object, .. } if object == bird)
+            });
+            assert_eq!(
+                plot.and_then(offer_mana_value),
+                (input.viewer == player).then_some(price)
+            );
+        });
     };
-    assert_eq!(plot_value(&game), Some(2));
-    game.scenario_force_battlefield(player, "Doc Aurlock, Grizzled Genius", true)
+    check_price(&mut game, 2);
+    let doc = game
+        .scenario_force_battlefield(player, "Doc Aurlock, Grizzled Genius", true)
         .unwrap();
-    game.scenario_refresh_priority().unwrap();
-    assert_eq!(plot_value(&game), Some(1));
+    check_price(&mut game, 1);
+    game.move_object(game.permanent_object(doc).unwrap(), ZoneType::Graveyard);
+    check_price(&mut game, 2);
 }
 
 #[test]
