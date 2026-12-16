@@ -1656,3 +1656,69 @@ fn wurmcoil_engine_wurms_entering_together_fire_a_batch_trigger_once() {
         "one draw for both Wurms"
     );
 }
+
+/// Mox Opal costs `{0}` and its mana ability is offered only with three or
+/// more artifacts under your control (metalcraft).
+#[test]
+fn mox_opal_needs_metalcraft() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand, put_onto_battlefield},
+        inspect::{has_action, permanent_named, zone_of},
+        play::resolve_everything,
+    };
+    use managym::{agent::action::Action, state::zone::ZoneType};
+
+    let mut s =
+        five_color_unfunded_setup(&["Mox Opal", "Sol Ring", "Sol Ring", "Chromatic Sphere"]);
+    let opal_card = move_to_hand(&mut s, "Mox Opal");
+    cast_card(&mut s, opal_card);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, opal_card), Some(ZoneType::Battlefield));
+    let opal = permanent_named(&s, "Mox Opal");
+    let taps = |s: &mut crate::support::game::Scenario| {
+        has_action(
+            s,
+            |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == opal),
+        )
+    };
+    // Mana abilities are offered while a cost is being paid (CR 601.2g).
+    let spell = move_to_hand(&mut s, "Chromatic Sphere");
+    put_onto_battlefield(&mut s, 0, "Sol Ring");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let mut two = s.clone();
+    cast_card(&mut two, spell);
+    assert!(!taps(&mut two), "two artifacts are not metalcraft");
+    put_onto_battlefield(&mut s, 0, "Sol Ring");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, spell);
+    assert!(taps(&mut s), "three artifacts are metalcraft");
+}
+
+/// A second Mox Opal is put into the graveyard by the legend rule (CR 704.5j)
+/// before priority, so neither Opal's mana ability can be activated first.
+#[test]
+fn mox_opal_legend_rule_leaves_no_window_to_tap_either() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand, put_onto_battlefield},
+        inspect::{card_of, zone_of},
+        play::{cast_card, resolve_everything},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_unfunded_setup(&["Mox Opal", "Sol Ring"]);
+    put_onto_battlefield(&mut s, 0, "Sol Ring");
+    let first = put_onto_battlefield(&mut s, 0, "Mox Opal");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let second = move_to_hand(&mut s, "Mox Opal");
+    cast_card(&mut s, second);
+    resolve_everything(&mut s);
+    // The legend rule keeps one Opal before anyone receives priority, so no
+    // mana was produced from either.
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    let first = card_of(&s, first);
+    let on_battlefield = [first, second]
+        .into_iter()
+        .filter(|o| zone_of(&s, *o) == Some(ZoneType::Battlefield))
+        .count();
+    assert_eq!(on_battlefield, 1, "exactly one Mox Opal remains");
+}

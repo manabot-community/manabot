@@ -83,6 +83,33 @@ fn search<'a, 'game>(payment: &'a CoupledPayment<'game>) -> CoupledSearch<'a, 'g
     }
 }
 
+#[test]
+fn pooled_mana_only_finishes_the_last_payable_cost() {
+    let (mut game, _, _) = board();
+    game.state
+        .mana_pool_mut(PLAYER)
+        .add(&Mana::parse("R"), None);
+    let root = model(&game, None);
+    let payment = root.coupled.as_deref().unwrap();
+    for (costs, payable) in [
+        (&["R"][..], true),
+        (&["U"], false),
+        (&["R", "R"], false),
+        (&["R", "G"], true),
+    ] {
+        let owed: Vec<_> = costs
+            .iter()
+            .map(|cost| Obligation::mana(ManaCost::parse(cost)))
+            .collect();
+        for mode in [SearchMode::Feasibility, SearchMode::Witness] {
+            let mut probe = search(payment);
+            probe.mode = mode;
+            let path = probe.visit(fork_for_payment(&game), &owed, None);
+            assert_eq!(path.is_some(), payable, "{costs:?}");
+        }
+    }
+}
+
 fn available(model: &PaymentModel<'_>, source: PermanentId) -> Option<i32> {
     model
         .sources

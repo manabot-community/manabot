@@ -7808,6 +7808,278 @@ fn glimpse_of_nature_keeps_its_source_through_ordering_and_stacking() {
     }
 }
 
+fn ironworks_fixture(payment: ManaPayment, skip_trivial: bool) -> (Game, [PermanentId; 4]) {
+    let me = PlayerId(0);
+    let names = [
+        "Mox Opal",
+        "Krark-Clan Ironworks",
+        "Myr Retriever",
+        "Scrap Trawler",
+        "Chromatic Sphere",
+    ];
+    let mut game = priority_fixture(&names);
+    game.skip_trivial = skip_trivial;
+    game.mana_payment[me.0] = payment;
+    let board =
+        std::array::from_fn(|i| game.scenario_force_battlefield(me, names[i], true).unwrap());
+    hand_card(&mut game, me, "Chromatic Sphere");
+    game.refresh_priority_actions(me);
+    (game, board)
+}
+
+/// Mid-payment for Chromatic Sphere, with Krark-Clan Ironworks still offered
+/// after `{1}` is covered (CR 601.2g-h), every consumer of the decision agrees:
+/// both viewers' policy input in both layouts, the semantic frame, and forks.
+#[test]
+fn krark_clan_ironworks_payment_window_reads_the_same_everywhere() {
+    use crate::search_state::witness;
+    for payment in [ManaPayment::Manual, ManaPayment::Auto] {
+        let (mut game, [opal, kci, _, _]) = ironworks_fixture(payment, false);
+        step_offer(&mut game, |a| matches!(a, Action::CastSpell { .. }));
+        if payment == ManaPayment::Manual {
+            step_offer(
+                &mut game,
+                |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == opal),
+            );
+            // Opal taps for one mana of any color: the color is the player's pick.
+            check_views(&game, |_| {});
+            step_offer(&mut game, |a| {
+                matches!(a, Action::ChooseMode { mode: 0, .. })
+            });
+        }
+        let has_kci =
+            game.action_space().unwrap().actions.iter().any(
+                |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == kci),
+            );
+        // Automatic payment pays {1} itself; only manual keeps the window open.
+        assert_eq!(
+            has_kci,
+            payment == ManaPayment::Manual,
+            "{payment:?}: {:?}",
+            game.action_space().unwrap().actions
+        );
+        check_views(&game, |_| {});
+        // Forks offer the same decisions and stay in lockstep with the original.
+        let mut observed = game.fork_observed();
+        let mut unobserved = game.fork_unobserved();
+        for fork in [&observed, &unobserved] {
+            assert_eq!(
+                fork.action_space().unwrap().actions,
+                game.action_space().unwrap().actions,
+                "{payment:?}"
+            );
+        }
+        let pay = |a: &Action| matches!(a, Action::PayCost { .. } | Action::PassPriority { .. });
+        let slot = step_offer(&mut game, pay);
+        observed.step(slot).unwrap();
+        unobserved.step(slot).unwrap();
+        // Same step, same outcome: pool, stack, and the next legal surface.
+        for fork in [&observed, &unobserved] {
+            assert_eq!(
+                fork.state.players[0].mana_pool.total(),
+                game.state.players[0].mana_pool.total(),
+                "{payment:?}"
+            );
+            assert_eq!(fork.state.stack_objects.len(), 1, "{payment:?}");
+            assert_eq!(
+                witness(fork).legal_surface.hash,
+                witness(&game).legal_surface.hash,
+                "{payment:?}"
+            );
+        }
+        assert_eq!(game.state.stack_objects.len(), 1);
+    }
+}
+
+/// Only the forced final sacrifice may disappear under trivial skipping.
+#[test]
+fn krark_clan_ironworks_sacrifices_through_env_semantic_commands_under_skip_trivial() {
+    use crate::{agent::action::ActionSpaceKind, decision::Command, Env};
+
+    for skip_trivial in [false, true] {
+        let (game, [opal, kci, retriever, trawler]) =
+            ironworks_fixture(ManaPayment::Manual, skip_trivial);
+        let sacrifices = [retriever, opal, trawler, kci];
+        let mut env = Env::new(1, skip_trivial, false);
+        env.game = Some(game);
+        let mut chosen = 0;
+        for _ in 0..40 {
+            let game = env.game.as_ref().unwrap();
+            let space = game.action_space().unwrap();
+            check_views(game, |_| {});
+            if space.kind == ActionSpaceKind::OrderTriggers {
+                break;
+            }
+            assert_eq!(
+                game.fork_unobserved().action_space().unwrap().actions,
+                space.actions
+            );
+            let frame = game.semantic_decision_frame().unwrap();
+            let slot = space
+                .actions
+                .iter()
+                .position(|a| match a {
+                    Action::CastSpell { .. } => true,
+                    Action::ActivateAbility { permanent, .. } => *permanent == kci,
+                    Action::SelectCard { object, .. } => {
+                        game.permanent_object(sacrifices[chosen]) == Some(*object)
+                    }
+                    Action::ChooseMode { mode: 0, .. } => true,
+                    _ => false,
+                })
+                .unwrap_or_else(|| panic!("unexpected payment offers: {:?}", space.actions));
+            if matches!(space.actions[slot], Action::SelectCard { .. }) {
+                chosen += 1;
+            }
+            env.step_semantic_command(&Command {
+                command_id: format!("kci-{}", frame.revision),
+                expected_revision: frame.revision,
+                offer_id: frame.offers[slot].id.0,
+                object_preconditions: vec![],
+            })
+            .unwrap();
+        }
+        let game = env.game.as_ref().unwrap();
+        let space = game.action_space().unwrap();
+        assert_eq!(space.kind, ActionSpaceKind::OrderTriggers);
+        assert_eq!(chosen, if skip_trivial { 3 } else { 4 });
+        assert_eq!(space.actions.len(), 4);
+        for first in 0..space.actions.len() {
+            let mut branch = game.fork_unobserved();
+            branch.step(first).unwrap();
+            check_views(&branch, |_| {});
+        }
+    }
+}
+
+/// A cold `GameSnapshot` restore at every decision of Chromatic Sphere's
+/// payment (mid-payment through the Krark-Clan Ironworks sacrifices and at
+/// `OrderTriggers`) offers the same actions and projects the same observation
+/// and policy input in both layouts as the live game, and stays in lockstep
+/// when both take the same step.
+#[test]
+fn krark_clan_ironworks_payment_survives_a_cold_snapshot_restore() {
+    use crate::agent::{action::ActionSpaceKind, env::Env};
+    let (mut game, _) = ironworks_fixture(ManaPayment::Manual, false);
+    step_offer(&mut game, |a| matches!(a, Action::CastSpell { .. }));
+    let mut live = Env::new(1, false, false);
+    live.game = Some(game);
+    let same = |live: &mut Env, restored: &mut Env, at: &str| {
+        let (live_game, cold) = (live.fixture_game_mut(), restored.fixture_game_mut());
+        assert_eq!(
+            cold.action_space().unwrap(),
+            live_game.action_space().unwrap(),
+            "{at}"
+        );
+        for card_frames in [false, true] {
+            assert_eq!(
+                admitted_input(cold, card_frames),
+                admitted_input(live_game, card_frames),
+                "{at} card_frames={card_frames}"
+            );
+        }
+        for player in 0..2 {
+            assert_eq!(
+                restored.observation_for_player(player).unwrap(),
+                live.observation_for_player(player).unwrap(),
+                "{at} viewer {player}"
+            );
+        }
+    };
+
+    let (mut mid_payment, mut ordering) = (0, 0);
+    for _ in 0..40 {
+        let space = live.fixture_game_mut().action_space().unwrap().clone();
+        let mut restored = live
+            .snapshot()
+            .unwrap()
+            .restore(Default::default())
+            .unwrap();
+        same(&mut live, &mut restored, &format!("{:?}", space.kind));
+        let ordering_window = space.kind == ActionSpaceKind::OrderTriggers;
+        if ordering_window {
+            ordering += 1;
+        } else {
+            mid_payment += 1;
+        }
+        // Both continue with the same step and still agree.
+        let slot = space
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::ActivateAbility { .. }))
+            .unwrap_or(0);
+        live.fixture_game_mut().step(slot).unwrap();
+        restored.fixture_game_mut().step(slot).unwrap();
+        same(&mut live, &mut restored, &format!("after step {slot}"));
+        if ordering_window {
+            break;
+        }
+    }
+    assert!(mid_payment >= 4, "restored mid-payment: {mid_payment}");
+    assert_eq!(ordering, 1, "restored at OrderTriggers");
+}
+
+/// With `{1}` already floating when Chromatic Sphere is activated, the cost
+/// is covered at once (CR 601.2g-h): Manual keeps Mox Opal and Krark-Clan
+/// Ironworks offered beside `PayCost`; Auto commits the payment itself.
+#[test]
+fn floating_mana_keeps_the_window_open_for_manual_and_commits_for_auto() {
+    let me = PlayerId(0);
+    for payment in [ManaPayment::Manual, ManaPayment::Auto] {
+        let mut game = priority_fixture(&["Mox Opal", "Krark-Clan Ironworks", "Chromatic Sphere"]);
+        game.mana_payment[me.0] = payment;
+        for name in ["Mox Opal", "Krark-Clan Ironworks"] {
+            game.scenario_force_battlefield(me, name, true).unwrap();
+        }
+        game.scenario_force_battlefield(me, "Chromatic Sphere", true)
+            .unwrap();
+        game.state.players[0].mana_pool.add(&Mana::parse("1"), None);
+        game.refresh_priority_actions(me);
+        step_offer(&mut game, |a| matches!(a, Action::ActivateAbility { .. }));
+        let actions = game.action_space().unwrap().actions.clone();
+        let offers_sources = actions
+            .iter()
+            .any(|a| matches!(a, Action::ActivateAbility { .. }));
+        let offers_pay = actions.iter().any(|a| matches!(a, Action::PayCost { .. }));
+        if payment == ManaPayment::Manual {
+            assert!(offers_sources && offers_pay, "{actions:?}");
+            check_views(&game, |_| {});
+        } else {
+            assert!(!offers_sources, "{actions:?}");
+        }
+    }
+}
+
+/// Control: with no Krark-Clan Ironworks or Mox Opal on the board, casting
+/// Chromatic Sphere from a basic land asks for no decision beyond the cast
+/// and the land tap, in both payment modes.
+#[test]
+fn an_ordinary_land_cast_offers_no_extra_payment_decisions() {
+    let me = PlayerId(0);
+    for payment in [ManaPayment::Manual, ManaPayment::Auto] {
+        let mut game = priority_fixture(&["Island", "Chromatic Sphere"]);
+        game.mana_payment[me.0] = payment;
+        game.scenario_force_battlefield(me, "Island", true).unwrap();
+        hand_card(&mut game, me, "Chromatic Sphere");
+        game.refresh_priority_actions(me);
+        step_offer(&mut game, |a| matches!(a, Action::CastSpell { .. }));
+        let mut decisions = 0;
+        while game.state.stack_objects.is_empty() {
+            let space = game.action_space().unwrap();
+            check_views(&game, |_| {});
+            let slot = space
+                .actions
+                .iter()
+                .position(|a| matches!(a, Action::ActivateAbility { .. }))
+                .unwrap_or(0);
+            game.step(slot).unwrap();
+            decisions += 1;
+            assert!(decisions <= 1, "{payment:?}: {:?}", game.action_space());
+        }
+        assert_eq!(game.state.stack_objects.len(), 1, "{payment:?}");
+    }
+}
+
 fn investigators(game: &Game) -> Vec<PlayerId> {
     game.state
         .events
