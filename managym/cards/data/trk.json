@@ -1412,9 +1412,7 @@
               }
             }
           },
-          "program": [
-            {"effect": "Explore", "what": "Triggering"}
-          ]
+          "program": [{"effect": "Explore", "what": "Triggering"}]
         }
       }
     ],

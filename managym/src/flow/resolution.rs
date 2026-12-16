@@ -5653,42 +5653,71 @@ impl Game {
                 self.next_conniver(frame, connivers)
             }
             Effect::Explore { what } => {
-                // CR 701.44a: the controller reveals the top card; a land card
-                // goes to hand, otherwise the explorer gets a +1/+1 counter and
-                // the card may go to the graveyard. Each step is skipped when
-                // impossible (CR 701.44b), and a counter on a permanent that
-                // left the battlefield finds no object (CR 701.44c).
+                // CR 701.44a: the explorer's controller reveals the top card of
+                // their library; a land card goes to hand, otherwise the
+                // explorer gets a +1/+1 counter and the card may go to the
+                // graveyard. Each step is skipped when impossible (CR 701.44b),
+                // and a counter on a permanent that left the battlefield finds
+                // no object (CR 701.44c). The controller is read live, or from
+                // last known information once the explorer left (CR 608.2b).
+                // Several explorers go in APNAP order (CR 701.44d).
+                let mut explorers: Vec<_> = match what {
+                    ObjectSelector::This => frame.source_ref().into_iter().collect(),
+                    ObjectSelector::Triggering => {
+                        self.select_one_or_lki(what, frame).into_iter().collect()
+                    }
+                    ObjectSelector::Remembered => frame
+                        .remembered
+                        .iter()
+                        .map(|binding| binding.object)
+                        .collect(),
+                    _ => self.select(what, frame),
+                };
+                let mut seen = std::collections::HashSet::with_capacity(explorers.len());
+                explorers.retain(|&id| seen.insert(id));
+                let active = self.active_player();
+                let mut controllers: Vec<PlayerId> = explorers
+                    .iter()
+                    .map(|&id| self.conniver_controller(id).unwrap_or(frame.controller))
+                    .collect();
+                controllers.sort_by_key(|&player| player != active);
                 let top = || ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(1)));
-                frame.prepend_effects(
-                    [
-                        Effect::Reveal { what: top() },
-                        Effect::If {
-                            condition: Box::new(Condition::CardsThisWayMatch(
-                                CardPredicate::card_type(CardType::Land),
-                            )),
-                            then: vec![Effect::move_to(top(), ZoneType::Hand)],
-                            otherwise: vec![
-                                Effect::put_counters(
-                                    what.clone(),
-                                    CounterKind::PlusOnePlusOne,
-                                    EffectValue::Fixed(1),
-                                ),
-                                Effect::select_cards(
-                                    top(),
-                                    CardPredicate::default(),
-                                    0,
-                                    EffectValue::Fixed(1),
-                                    vec![Effect::move_to(
-                                        ObjectSelector::Selected,
-                                        ZoneType::Graveyard,
-                                    )],
-                                    Vec::new(),
-                                ),
-                            ],
-                        },
-                    ]
-                    .into_iter(),
-                );
+                let steps = [
+                    Effect::Reveal { what: top() },
+                    Effect::If {
+                        condition: Box::new(Condition::CardsThisWayMatch(CardPredicate::card_type(
+                            CardType::Land,
+                        ))),
+                        then: vec![Effect::move_to(top(), ZoneType::Hand)],
+                        otherwise: vec![
+                            Effect::put_counters(
+                                what.clone(),
+                                CounterKind::PlusOnePlusOne,
+                                EffectValue::Fixed(1),
+                            ),
+                            Effect::select_cards(
+                                top(),
+                                CardPredicate::default(),
+                                0,
+                                EffectValue::Fixed(1),
+                                vec![Effect::move_to(
+                                    ObjectSelector::Selected,
+                                    ZoneType::Graveyard,
+                                )],
+                                Vec::new(),
+                            ),
+                        ],
+                    },
+                ];
+                // Build the queue backwards, as `ForPlayer` does, so each
+                // explorer's controller is restored before the next.
+                for &player in controllers.iter().rev() {
+                    frame
+                        .queue
+                        .push_front(Effect::RestoreController(frame.controller));
+                    frame.prepend_effects(steps.iter().cloned());
+                    frame.resolve_for(player);
+                }
                 None
             }
             Effect::CreateEmblem { key } => {

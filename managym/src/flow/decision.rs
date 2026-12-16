@@ -2452,7 +2452,7 @@ impl Game {
             .expect("only a discard payment resumes an announced cost");
     }
 
-    fn conniver_controller(&self, object: ObjectId) -> Option<PlayerId> {
+    pub(super) fn conniver_controller(&self, object: ObjectId) -> Option<PlayerId> {
         match self.lookup_current_permanent(object) {
             Ok(id) => self.state.permanents[id].as_ref().map(|p| p.controller),
             Err(_) => self.object_lki(object).map(|lki| lki.controller),
