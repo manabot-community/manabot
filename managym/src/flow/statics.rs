@@ -499,6 +499,8 @@ pub(super) struct PlayerPlayRules {
     pub scavenge_grants: usize,
     pub spell_cost_modifiers: Vec<CostModifierSource>,
     pub activation_cost_modifiers: Vec<CostModifierSource>,
+    /// Price changes to plotting (CR 702.170a).
+    pub plot_cost_modifiers: Vec<CostModifierSource>,
     /// "Cast [predicate] spells as though they had flash" from each source,
     /// with the condition that source asks as the spell is announced.
     pub flash_spells: Vec<FlashPermission>,
@@ -1118,6 +1120,7 @@ impl Game {
                                     | CostSubject::ThisActivated { .. } => {
                                         &mut rules.activation_cost_modifiers
                                     }
+                                    CostSubject::Plot => &mut rules.plot_cost_modifiers,
                                     CostSubject::This => continue,
                                 };
                                 modifiers.push(CostModifierSource {
@@ -3232,6 +3235,10 @@ impl Game {
             Condition::GiftPromised => announced_costs().is_some_and(|costs| costs.gift_promised().is_some()),
             Condition::OffspringPaid => {
                 announced_costs().is_some_and(|costs| costs.was_offspring_paid())
+            }
+            Condition::Bargained => announced_costs().is_some_and(|costs| costs.was_bargained()),
+            Condition::EvidenceCollected => {
+                announced_costs().is_some_and(|costs| costs.was_evidence_collected())
             }
             Condition::PaidToward(toward) => frame.map_or_else(
                 || {

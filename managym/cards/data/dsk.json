@@ -57,6 +57,173 @@
     "text_box": "Vigilance\nCreatures you control have \"{T}: Add one mana of any color.\"\nWhen Enduring Vitality dies, if it was a creature, return it to the battlefield under its owner's control. It's an enchantment. (It's not a creature.)"
   },
   {
+    "key": "dsk.fear_of_missing_out",
+    "scryfall_id": "9d48aaff-46ab-411b-9456-171d4709f951",
+    "name": "Fear of Missing Out",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Nightmare"],
+    "power": 2,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Discard"}, {"effect": "DrawCards", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": "This",
+            "per": "Object",
+            "attackers": "Any",
+            "nth": 1
+          },
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "Property",
+              "of": {
+                "select": "Each",
+                "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
+              },
+              "property": "CardTypes",
+              "aggregate": "Distinct"
+            },
+            "op": "Ge",
+            "right": 4
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Untap", "what": "Target"}]
+            },
+            {"effect": "AdditionalCombatPhase"}
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, discard a card, then draw a card.\nDelirium — Whenever this creature attacks for the first time each turn, if there are four or more card types among cards in your graveyard, untap target creature. After this phase, there is an additional combat phase."
+  },
+  {
+    "key": "dsk.floodfarm_verge",
+    "scryfall_id": "d53ed0db-1199-44b3-8eda-8189dfcf53d1",
+    "name": "Floodfarm Verge",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddMana", "mana": "{W}"}]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "restrictions": {
+          "condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "any_of": [{"subtype": "Plains"}, {"subtype": "Island"}]
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 1
+          }
+        },
+        "effects": [{"effect": "AddMana", "mana": "{U}"}]
+      }
+    ],
+    "text_box": "{T}: Add {W}.\n{T}: Add {U}. Activate only if you control a Plains or an Island."
+  },
+  {
+    "key": "dsk.gloomlake_verge",
+    "scryfall_id": "83f510b7-4cbd-4883-9c26-c8824bc668ac",
+    "name": "Gloomlake Verge",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddMana", "mana": "{U}"}]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "restrictions": {
+          "condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "any_of": [{"subtype": "Island"}, {"subtype": "Swamp"}]
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 1
+          }
+        },
+        "effects": [{"effect": "AddMana", "mana": "{B}"}]
+      }
+    ],
+    "text_box": "{T}: Add {U}.\n{T}: Add {B}. Activate only if you control an Island or a Swamp."
+  },
+  {
+    "key": "dsk.hushwood_verge",
+    "scryfall_id": "ec288d76-c1f5-471b-8a53-504f88469c1b",
+    "name": "Hushwood Verge",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddMana", "mana": "{G}"}]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "restrictions": {
+          "condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "any_of": [{"subtype": "Forest"}, {"subtype": "Plains"}]
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 1
+          }
+        },
+        "effects": [{"effect": "AddMana", "mana": "{W}"}]
+      }
+    ],
+    "text_box": "{T}: Add {G}.\n{T}: Add {W}. Activate only if you control a Forest or a Plains."
+  },
+  {
     "key": "dsk.manifest_dread",
     "scryfall_id": "a649265b-6c32-49e7-b6cb-6086c40d26e8",
     "name": "Manifest Dread",

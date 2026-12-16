@@ -1,7 +1,7 @@
 //! Wilds of Eldraine card tests.
 use crate::support::{
     game::{five_color_unfunded_setup, force_new_card_in_hand, move_from_library},
-    inspect::{card_of, has_action, now, offered_cards, top_spell},
+    inspect::{card_of, has_action, now, offered_cards, top_spell, zone_of},
     play::{
         activate, cast_card, castable, choose, command, fork_selecting, pass_until, pay_rest,
         select_card, settle,
@@ -2223,4 +2223,168 @@ fn heartflame_duelist_gives_instants_and_sorceries_lifelink_and_slash_hits_any_t
             Some(ZoneType::Exile)
         );
     }
+}
+
+/// Song of Totentanz makes X Rats that cannot block, and every creature
+/// then on the battlefield under your control gains haste (CR 611.2c).
+#[test]
+fn song_of_totentanz_makes_hasty_rats_that_cannot_block() {
+    let mut s = five_color_unfunded_setup(&["Song of Totentanz", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let song = force_new_card_in_hand(&mut s, 0, "Song of Totentanz");
+    s.set_player_mana_pool(0, "3R");
+    cast_card(&mut s, song);
+    crate::support::play::choose_mode(&mut s, 3);
+    settle(&mut s);
+    let rats = s.battlefield_permanents_named(0, "Rat Token");
+    assert_eq!(rats.len(), 3);
+    for rat in rats {
+        assert!(crate::support::inspect::keywords(&s, rat).has(Keyword::Haste));
+    }
+    let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    assert!(crate::support::inspect::keywords(&s, ogre).has(Keyword::Haste));
+}
+
+/// Torch the Tower deals 2 damage, or 3 and a scry 1 when bargained, and a
+/// permanent it damaged is exiled instead of dying this turn (CR 702.166).
+#[test]
+fn torch_the_tower_deals_three_and_scries_only_when_bargained() {
+    for bargain in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Torch the Tower", "Hill Giant", "Sol Ring"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        s.force_permanent_on_battlefield(0, "Mountain");
+        let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+        let giant_card = card_of(&s, giant);
+        crate::support::game::pin_library_top(&mut s, 0, &["Hill Giant", "Sol Ring"]);
+        let torch = force_new_card_in_hand(&mut s, 0, "Torch the Tower");
+        cast_card(&mut s, torch);
+        choose(&mut s, |a| {
+            if bargain {
+                matches!(a, Action::PayCost { .. })
+            } else {
+                matches!(a, Action::Decline { .. })
+            }
+        });
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        if bargain {
+            let ring_card = card_of(&s, ring);
+            select_card(&mut s, ring_card);
+        }
+        if s.action_space().kind == ActionSpaceKind::PayOrNot {
+            pay_rest(&mut s);
+        }
+        if bargain {
+            pass_until(&mut s, ActionSpaceKind::Scry);
+            choose(&mut s, |a| matches!(a, Action::ScryCard { .. }));
+            settle(&mut s);
+            // 3 damage kills the 3/3, and it is exiled instead of dying.
+            assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Exile));
+        } else {
+            settle(&mut s);
+            assert!(!has_action(&s, |a| matches!(a, Action::ScryCard { .. })));
+            // 2 damage leaves the 3/3 on the battlefield.
+            assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1);
+        }
+    }
+}
+
+/// Song of Totentanz grants haste only to creatures on the battlefield as it
+/// resolves; a creature entering later that turn has none (CR 611.2c).
+#[test]
+fn song_of_totentanz_haste_skips_creatures_that_enter_later() {
+    let mut s = five_color_unfunded_setup(&["Song of Totentanz", "Gray Ogre"]);
+    let song = force_new_card_in_hand(&mut s, 0, "Song of Totentanz");
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, song);
+    crate::support::play::choose_mode(&mut s, 0);
+    settle(&mut s);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(!crate::support::inspect::keywords(&s, ogre).has(Keyword::Haste));
+}
+
+fn destroy_with_slice(
+    s: &mut crate::support::game::Scenario,
+    target: managym::state::game_object::PermanentId,
+) {
+    s.set_player_mana_pool(0, "3BBRRWU");
+    cast_at(s, 0, "Bilbo's Deadly Slice", target);
+    settle(s);
+}
+
+/// Torch the Tower's replacement exiles the target when it would die this
+/// turn for any reason, not only from lethal damage.
+#[test]
+fn torch_the_tower_exiles_a_target_destroyed_later_this_turn() {
+    let mut s =
+        five_color_unfunded_setup(&["Torch the Tower", "Hill Giant", "Bilbo's Deadly Slice"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let giant_card = card_of(&s, giant);
+    s.set_player_mana_pool(0, "R");
+    cast_at(&mut s, 0, "Torch the Tower", giant);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1);
+    destroy_with_slice(&mut s, giant);
+    assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Exile));
+}
+
+/// CR 614.6 + 514.2: Torch the Tower's exile replacement ends with the turn;
+/// the damaged creature that survives dies normally on a later turn.
+#[test]
+fn torch_the_tower_replacement_expires_at_cleanup() {
+    let mut s =
+        five_color_unfunded_setup(&["Torch the Tower", "Hill Giant", "Bilbo's Deadly Slice"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let giant_card = card_of(&s, giant);
+    s.set_player_mana_pool(0, "R");
+    cast_at(&mut s, 0, "Torch the Tower", giant);
+    settle(&mut s);
+    crate::support::play::next_precombat_main_of(&mut s, 0);
+    destroy_with_slice(&mut s, giant);
+    assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Graveyard));
+}
+
+/// Torch the Tower exiles only creatures it damaged this way: damage that
+/// Anti-Venom prevents leaves it a plain creature that dies to the graveyard.
+#[test]
+fn torch_the_tower_does_not_exile_a_target_whose_damage_was_prevented() {
+    let mut s = five_color_unfunded_setup(&[
+        "Torch the Tower",
+        "Anti-Venom, Horrifying Healer",
+        "Bilbo's Deadly Slice",
+    ]);
+    let venom = s.force_permanent_on_battlefield(1, "Anti-Venom, Horrifying Healer");
+    let venom_card = card_of(&s, venom);
+    s.set_player_mana_pool(0, "R");
+    cast_at(&mut s, 0, "Torch the Tower", venom);
+    settle(&mut s);
+    assert_eq!(s.game().state.permanents[venom].as_ref().unwrap().damage, 0);
+    destroy_with_slice(&mut s, venom);
+    assert_eq!(zone_of(&s, venom_card), Some(ZoneType::Graveyard));
+}
+
+/// CR 400.7: a creature Torch the Tower damaged and that was then bounced is a
+/// new object; its later death this turn is not replaced by exile.
+#[test]
+fn torch_the_tower_does_not_follow_a_bounced_target() {
+    let mut s = five_color_unfunded_setup(&[
+        "Torch the Tower",
+        "Hill Giant",
+        "Unsummon",
+        "Bilbo's Deadly Slice",
+    ]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let giant_card = card_of(&s, giant);
+    s.set_player_mana_pool(0, "R");
+    cast_at(&mut s, 0, "Torch the Tower", giant);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "U");
+    cast_at(&mut s, 0, "Unsummon", giant);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Hand));
+    let again = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let again_card = card_of(&s, again);
+    destroy_with_slice(&mut s, again);
+    assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 0);
+    assert_eq!(zone_of(&s, again_card), Some(ZoneType::Graveyard));
 }

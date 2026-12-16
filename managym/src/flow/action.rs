@@ -512,7 +512,11 @@ impl Game {
             Action::TakeCompanion { object, .. } => {
                 Some(format!("Put {} into your hand for {{3}}", self.state[*object].name))
             }
-            Action::Plot { object, .. } => Some(format!("Plot {} {}", self.state[*object].name, cost_description(self.state[*object].plot()?))),
+            Action::Plot { player, object } => Some(format!(
+                "Plot {} {}",
+                self.state[*object].name,
+                cost_description(&self.plot_cost(*player, *object)?)
+            )),
             Action::Foretell {
                 object: object_id, ..
             } => Some(format!("Foretell {}", self.state[*object_id].name)),
@@ -620,6 +624,9 @@ impl Game {
                     CostComponent::ExileFromGraveyardSymbols { .. } => {
                         Some("Finish exiling cards".into())
                     }
+                    CostComponent::CollectEvidence { .. } => {
+                        Some("Done collecting evidence".into())
+                    }
                     _ => None,
                 },
                 _ => None,
@@ -698,7 +705,8 @@ impl Game {
                     }
                     CostComponent::ReturnToHand(..) => Some(leaving("Return", " to hand")),
                     CostComponent::ExileFromGraveyard { .. }
-                    | CostComponent::ExileFromGraveyardSymbols { .. } => {
+                    | CostComponent::ExileFromGraveyardSymbols { .. }
+                    | CostComponent::CollectEvidence { .. } => {
                         Some(format!("Exile {name} to pay"))
                     }
                     CostComponent::Forage { .. } => {
@@ -759,7 +767,8 @@ impl Game {
                         Some(
                             CostComponent::Exile { .. }
                             | CostComponent::ExileFromGraveyard { .. }
-                            | CostComponent::ExileFromGraveyardSymbols { .. },
+                            | CostComponent::ExileFromGraveyardSymbols { .. }
+                            | CostComponent::CollectEvidence { .. },
                         ) => Some(format!("Exile {name} to pay")),
                         Some(CostComponent::Behold { exile, .. }) => {
                             Some(self.behold_label(*object_id, *exile))
@@ -1522,9 +1531,14 @@ impl Game {
                         self.priority_actions_for_object(&window, object, own_hand, &mut offer);
                     }
                     if plot_window
-                        && definition
-                            .plot()
-                            .is_some_and(|cost| self.can_pay_mana_cost(player, cost))
+                        && definition.plot().is_some_and(|printed| {
+                            if rules.plot_cost_modifiers.is_empty() {
+                                self.can_pay_mana_cost(player, printed)
+                            } else {
+                                self.plot_cost(player, object)
+                                    .is_some_and(|cost| self.can_pay_mana_cost(player, &cost))
+                            }
+                        })
                     {
                         plots.push(Action::Plot { player, object });
                     }
@@ -2384,18 +2398,11 @@ impl Game {
                 select(self.exile_payment_objects(player, payment)),
                 Vec::new(),
             ),
-            CostComponent::ExileFromGraveyard { .. } => (
-                ActionSpaceKind::LookAndSelect,
-                select(self.graveyard_exile_objects(player, payment)),
-                Vec::new(),
-            ),
-            CostComponent::ExileFromGraveyardSymbols {
-                min_symbols,
-                symbols,
-                ..
-            } => {
+            component @ (CostComponent::ExileFromGraveyard { .. }
+            | CostComponent::ExileFromGraveyardSymbols { .. }
+            | CostComponent::CollectEvidence { .. }) => {
                 let mut actions = select(self.graveyard_exile_objects(player, payment));
-                if *symbols >= *min_symbols {
+                if component.can_finish_exiling() {
                     actions.push(Action::PayCost { player });
                 }
                 (ActionSpaceKind::LookAndSelect, actions, Vec::new())

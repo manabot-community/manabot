@@ -3,6 +3,7 @@ use super::card::{AbilityGrant, CardDefId};
 use super::game_object::{
     AbilitySource, Exact, ObjectId, PermanentLki, PlayerId, PublicId, Target,
 };
+use crate::ability::PaymentCost;
 use crate::binding::ObjectBinding;
 use crate::card::{AdditionalCost, GiftKind, PrintedCharacteristics, SpellProfile};
 use crate::payment::PaymentReceipt;
@@ -19,6 +20,7 @@ pub enum AnnouncedPrintedCost {
     Kicker,
     Optional,
     Bargain,
+    CollectEvidence,
     Gift(GiftKind),
     FlashSurcharge,
     Replicate,
@@ -85,6 +87,7 @@ impl AnnouncedCosts {
             AdditionalCost::Pay(_) => return,
             AdditionalCost::Kicker(_) => Kind::Kicker,
             AdditionalCost::Entwine(_) => Kind::Entwine,
+            AdditionalCost::Optional(PaymentCost::CollectEvidence(_)) => Kind::CollectEvidence,
             AdditionalCost::Optional(_) => Kind::Optional,
             AdditionalCost::Bargain => Kind::Bargain,
             AdditionalCost::Gift(gift) => Kind::Gift(*gift),
@@ -135,6 +138,11 @@ impl AnnouncedCosts {
         self.count(AnnouncedPrintedCost::Optional) > 0
     }
 
+    /// Evidence was collected as an additional cost (CR 701.59c).
+    pub fn was_evidence_collected(&self) -> bool {
+        self.count(AnnouncedPrintedCost::CollectEvidence) > 0
+    }
+
     pub fn was_bargained(&self) -> bool {
         self.count(AnnouncedPrintedCost::Bargain) > 0
     }
@@ -166,8 +174,12 @@ impl AnnouncedCosts {
     /// Legacy catalog conditions and observation fields use one bit.
     pub fn has_optional_additional_cost(&self) -> bool {
         use AnnouncedPrintedCost::*;
-        self.printed()
-            .any(|(_, kind, _)| matches!(kind, Kicker | Entwine | Optional | Bargain | Gift(_)))
+        self.printed().any(|(_, kind, _)| {
+            matches!(
+                kind,
+                Kicker | Entwine | Optional | Bargain | CollectEvidence | Gift(_)
+            )
+        })
     }
 
     pub fn record(&mut self, cost: AnnouncedCost) {

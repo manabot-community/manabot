@@ -13,7 +13,7 @@ use managym::{
     flow::event::GameEvent,
     state::{
         card::ReplacementEffect,
-        game_object::{ObjectId, PlayerId, Target},
+        game_object::{ObjectId, PermanentId, PlayerId, Target},
         zone::ZoneType,
     },
 };
@@ -2287,4 +2287,114 @@ fn scavengers_talent_mill_resolves_before_the_ability_that_sacrificed() {
     assert_eq!(s.life(0), life, "the Food ability has not resolved yet");
     settle(&mut s);
     assert_eq!(s.life(0), life + 3);
+}
+
+/// Fountainport's three paid abilities: Fish for {3}, {T} and 1 life,
+/// a Treasure for {4}, {T}, and a card for {2}, {T} and a sacrificed token.
+#[test]
+fn fountainport_makes_tokens_and_draws_by_sacrificing_one() {
+    use crate::support::{game::five_color_unfunded_setup, play::activate};
+    let mut s = five_color_unfunded_setup(&["Fountainport"]);
+    let port = s.force_permanent_on_battlefield(0, "Fountainport");
+    let untap = |s: &mut Scenario| {
+        s.game_mut().state.permanents[port].as_mut().unwrap().tapped = false;
+        s.game_mut().scenario_refresh_priority().unwrap();
+    };
+    s.allow_priority_floats();
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    let life = s.game().state.players[0].life;
+    s.set_player_mana_pool(0, "3");
+    untap(&mut s);
+    activate(&mut s, port, 2);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Fish Token").len(), 1);
+    assert_eq!(s.game().state.players[0].life, life - 1);
+
+    s.set_player_mana_pool(0, "4");
+    untap(&mut s);
+    activate(&mut s, port, 3);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+
+    let hand = s.zone_size(0, ZoneType::Hand);
+    s.set_player_mana_pool(0, "2");
+    untap(&mut s);
+    activate(&mut s, port, 1);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+}
+
+fn exile_with_curator(
+    s: &mut Scenario,
+    curator: PermanentId,
+    owner: usize,
+    name: &str,
+) -> ObjectId {
+    let card = crate::support::game::plant_in_graveyard(s, owner, name);
+    crate::support::play::activate(s, curator, 0);
+    assert!(s.choose_target(Target::GraveyardCard(card)));
+    settle(s);
+    assert_eq!(zone_of(s, card), Some(ZoneType::Exile));
+    card
+}
+
+/// CR 607.2a: a card with two types counts both; only cards exiled with *this*
+/// Curator count, and a card that leaves exile stops counting.
+#[test]
+fn keen_eyed_curator_counts_multitype_cards_and_only_its_own_exiled_cards() {
+    use managym::state::card::Keyword;
+
+    let mut s = five_color_setup(&[
+        "Keen-Eyed Curator",
+        "Plains",
+        "Sol Ring",
+        "Fear of Missing Out",
+        "Gray Ogre",
+    ]);
+    let curator = s.force_permanent_on_battlefield(0, "Keen-Eyed Curator");
+    let other = s.force_permanent_on_battlefield(0, "Keen-Eyed Curator");
+    assert_ne!(curator, other);
+    exile_with_curator(&mut s, other, 1, "Gray Ogre");
+    exile_with_curator(&mut s, curator, 0, "Fear of Missing Out"); // creature + enchantment
+    exile_with_curator(&mut s, curator, 0, "Plains");
+    assert_eq!(s.game().characteristics(curator).pt(), (3, 3));
+    let ring = exile_with_curator(&mut s, curator, 0, "Sol Ring");
+    let view = s.game().characteristics(curator);
+    assert_eq!(view.pt(), (7, 7), "three cards, four types");
+    assert!(view.keywords.has(Keyword::Trample));
+    assert_eq!(s.game().characteristics(other).pt(), (3, 3));
+    move_card(&mut s, ring, ZoneType::Hand);
+    let view = s.game().characteristics(curator);
+    assert_eq!(view.pt(), (3, 3));
+    assert!(!view.keywords.has(Keyword::Trample));
+}
+
+/// Keen-Eyed Curator exiles graveyard cards with itself and becomes a 7/7
+/// trampler once four card types are among the cards exiled with it.
+#[test]
+fn keen_eyed_curator_grows_at_four_card_types_among_its_exiled_cards() {
+    use managym::state::card::Keyword;
+
+    let mut s = five_color_setup(&[
+        "Keen-Eyed Curator",
+        "Plains",
+        "Gray Ogre",
+        "Archon's Glory",
+        "Sol Ring",
+    ]);
+    let curator = s.force_permanent_on_battlefield(0, "Keen-Eyed Curator");
+    assert_eq!(s.game().characteristics(curator).pt(), (3, 3));
+    for (owner, name) in [
+        (0, "Plains"),
+        (1, "Gray Ogre"),
+        (0, "Archon's Glory"),
+        (1, "Sol Ring"),
+    ] {
+        exile_with_curator(&mut s, curator, owner, name);
+        let view = s.game().characteristics(curator);
+        // Land, creature, instant, then artifact: the fourth type grows it.
+        let big = name == "Sol Ring";
+        assert_eq!(view.pt(), if big { (7, 7) } else { (3, 3) }, "after {name}");
+        assert_eq!(view.keywords.has(Keyword::Trample), big);
+    }
 }

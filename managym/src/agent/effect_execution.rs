@@ -256,6 +256,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "moved",
     "moving object",
     "named search",
+    "exiled from hand",
     "inherited target",
     "new target",
     "normal combat damage",
@@ -2783,6 +2784,7 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             name,
             remaining,
             any_number,
+            hand_exiles,
             ..
         } => {
             let known = name
@@ -2790,6 +2792,11 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                 .and_then(|name| default_content_pack().catalog_name(name));
             let name = name.as_deref().unwrap_or("undefined name");
             out.field_tokens("named search", &(owner, known, remaining));
+            if let Some(exiled) = hand_exiles {
+                out.field_with_note("exiled from hand", exiled, || {
+                    format!("draws {exiled} after the shuffle")
+                });
+            }
             out.note(|| match remaining {
                 Some(limit) => {
                     format!("named search: {name} (seat {}, up to {limit})", owner.0 + 1)

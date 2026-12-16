@@ -95,6 +95,30 @@
     "text_box": "Landfall — Whenever a land you control enters, put a +1/+1 counter on target creature.\n{3}{G}{G}: Double the number of +1/+1 counters on each creature you control."
   },
   {
+    "key": "otj.doc_aurlock_grizzled_genius",
+    "scryfall_id": "6fc27b30-8c8e-434c-a72c-e1d409efc1ae",
+    "name": "Doc Aurlock, Grizzled Genius",
+    "mana_cost": "{U}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Bear", "Druid"],
+    "power": 2,
+    "toughness": 3,
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": {"subject": "Spells", "origin": "YourGraveyardOrExile"},
+        "change": {"Reduce": {"amount": {"Generic": 2}}}
+      },
+      {
+        "static": "CostModification",
+        "subject": "Plot",
+        "change": {"Reduce": {"amount": {"Generic": 2}}}
+      }
+    ],
+    "text_box": "Spells you cast from your graveyard or from exile cost {2} less to cast.\nPlotting cards from your hand costs {2} less."
+  },
+  {
     "key": "otj.final_showdown",
     "scryfall_id": "358968f9-45bd-4022-b6bc-f1f7e0adf0e7",
     "name": "Final Showdown",
@@ -272,6 +296,53 @@
       }
     ],
     "text_box": "Whenever you commit a crime, create a tapped Treasure token. This ability triggers only once each turn. (Targeting opponents, anything they control, and/or cards in their graveyards is a crime.)\nSacrifice three Treasures: Create a 4/4 red Scorpion Dragon creature token with flying and haste. Activate only as a sorcery."
+  },
+  {
+    "key": "otj.nurturing_pixie",
+    "scryfall_id": "0fe155f6-888b-41a0-a9a0-be7bea998718",
+    "name": "Nurturing Pixie",
+    "mana_cost": "{W}",
+    "types": ["Creature"],
+    "subtypes": ["Faerie", "Rogue"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "none_of": [{"subtype": "Faerie"}, {"card_type": "Land"}]
+                },
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Hand"},
+                {
+                  "effect": "If",
+                  "condition": "Moved",
+                  "then": [
+                    {
+                      "effect": "PutCounters",
+                      "on": "This",
+                      "kind": "plus_one_plus_one",
+                      "amount": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, return up to one target non-Faerie, nonland permanent you control to its owner's hand. If a permanent was returned this way, put a +1/+1 counter on this creature."
   },
   {
     "key": "otj.requisition_raid",

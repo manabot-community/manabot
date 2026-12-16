@@ -553,7 +553,7 @@ fn cr_601_2f_recorded_spell_costs_use_their_controller_condition_and_cast_origin
                         CastOrigin::Any => true,
                         CastOrigin::OutsideHand => zone != ZoneType::Hand,
                         CastOrigin::Graveyard => zone == ZoneType::Graveyard,
-                        CastOrigin::GraveyardOrExile => {
+                        CastOrigin::GraveyardOrExile | CastOrigin::YourGraveyardOrExile => {
                             matches!(zone, ZoneType::Graveyard | ZoneType::Exile)
                         }
                     };
@@ -576,6 +576,61 @@ fn cr_601_2f_recorded_spell_costs_use_their_controller_condition_and_cast_origin
                     !applies,
                 );
             }
+        }
+    }
+}
+
+/// CR 601.2f. "From your graveyard" counts only cards the caster owns, while
+/// "from exile" counts any card the caster may cast from there.
+#[test]
+fn cr_601_2f_your_graveyard_origin_ignores_an_opponents_graveyard_but_not_exile() {
+    use crate::support::{inspect::library_card, play::castable};
+    use managym::state::{
+        ability::Actor,
+        card::{CardType, StaticAbility},
+        cost_modification::{CastOrigin, CostModification, CostSubject},
+        effect::{Affected, EffectDuration, Modification},
+        permission::{PlayScope, PlayTerms, StaticPlay},
+        predicate::CardPredicate,
+    };
+
+    let caster = PlayerId(0);
+    for origin in [CastOrigin::Graveyard, CastOrigin::YourGraveyardOrExile] {
+        for zone in [ZoneType::Graveyard, ZoneType::Exile] {
+            let mut s = five_color_unfunded_setup(&["Hill Giant", "Sol Ring"]);
+            let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+            let source = s.game().permanent_object(ring).unwrap();
+            s.game_mut().state[source]
+                .statics
+                .push(StaticAbility::PlayPermission(
+                    StaticPlay::new(
+                        PlayScope::Zone {
+                            zone,
+                            owner: Actor::Opponent,
+                        },
+                        PlayTerms::default(),
+                    )
+                    .into(),
+                ));
+            s.game_mut().state.permanents[ring].as_mut().unwrap().tapped = true;
+            let giant = library_card(&s, 1, "Hill Giant");
+            let giant = s.game_mut().move_object(giant, zone);
+            let spells = CostSubject::Spells {
+                predicate: CardPredicate::card_type(CardType::Creature),
+                origin,
+            };
+            s.game_mut().apply_continuous(
+                None,
+                caster,
+                [Affected::Player(caster)],
+                Modification::SpellCost(CostModification::reduce(spells, 1).into()),
+                EffectDuration::EndOfTurn,
+            );
+            let reduced = zone == ZoneType::Exile && origin == CastOrigin::YourGraveyardOrExile;
+            s.set_player_mana_pool(0, "2R");
+            assert_eq!(castable(&mut s, giant), reduced, "{origin:?} {zone:?}");
+            s.set_player_mana_pool(0, "3R");
+            assert!(castable(&mut s, giant), "{origin:?} {zone:?} full price");
         }
     }
 }

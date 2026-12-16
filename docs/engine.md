@@ -3045,8 +3045,10 @@ The predicate filters spells. Setting `play_lands` also admits land faces.
 ```
 
 - **Plot.** A player with priority in their main phase and an empty stack can
-  pay a card's printed plot cost to exile it face up without using the stack
-  (CR 116.2k, 702.170). `BecomePlotted` gives an exiled card the same
+  pay a card's plot cost to exile it face up from hand without using the stack
+  (CR 116.2k, 702.170). Only `CostSubject::Plot` modifiers apply to this payment.
+  [Doc Aurlock](../managym/cards/data/otj.json) reduces Slickshot Show-Off's
+  plot cost from `{1}{R}` to `{R}`. `BecomePlotted` gives an exiled card the same
   permission as the special action. Its owner may cast it at sorcery timing
   on a later turn without paying its mana cost. Additional costs and cost
   increases still apply. [Aven Interrupter](../managym/cards/data/otj.json)

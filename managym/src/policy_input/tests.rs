@@ -7853,6 +7853,72 @@ fn investigate_completes_for_the_instructed_player_after_replacements() {
 }
 
 #[test]
+fn evidence_prompt_projects_the_running_total_into_input_and_text() {
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Deadly Cover-Up", "Hill Giant", "Gray Ogre"]);
+    let giant = hand_card(&mut game, player, "Hill Giant");
+    let ogre = hand_card(&mut game, player, "Gray Ogre");
+    let spell = hand_card(&mut game, player, "Deadly Cover-Up");
+    let [giant, ogre] = [giant, ogre].map(|card| game.move_object(card, ZoneType::Graveyard));
+    game.state
+        .mana_pool_mut(player)
+        .add(&Mana::parse("3BB"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == spell),
+    );
+    step_offer(&mut game, |a| matches!(a, Action::PayCost { .. }));
+    for (remaining, pick) in [(6, giant), (2, ogre)] {
+        let input = project(&game).unwrap().admit().unwrap();
+        assert_eq!(input.ask.remaining, Some(remaining));
+        let context = game.decision_context(player).unwrap();
+        assert!(
+            context.instruction.to_lowercase().contains("evidence"),
+            "{}",
+            context.instruction
+        );
+        step_offer(
+            &mut game,
+            |a| matches!(a, Action::SelectCard { object, .. } if *object == pick),
+        );
+    }
+    let input = project(&game).unwrap().admit().unwrap();
+    assert_eq!(input.ask.remaining, Some(0));
+}
+
+#[test]
+fn plot_offer_prices_the_plot_cost_after_doc_aurlock() {
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Slickshot Show-Off", "Doc Aurlock, Grizzled Genius"]);
+    let bird = hand_card(&mut game, player, "Slickshot Show-Off");
+    let check_price = |game: &mut Game, pool, price| {
+        *game.state.mana_pool_mut(player) = Mana::parse(pool).into();
+        game.scenario_refresh_priority().unwrap();
+        let actions = &game.action_space().unwrap().actions;
+        check_views(game, |input| {
+            let plot = offers(input).find(|edge| {
+                matches!(actions[edge.offered.unwrap()], Action::Plot { object, .. } if object == bird)
+            });
+            assert_eq!(
+                plot.map(|edge| offer_mana_value(edge).unwrap()),
+                if input.viewer == player { price } else { None }
+            );
+        });
+    };
+    check_price(&mut game, "1R", Some(2));
+    check_price(&mut game, "R", None);
+    let doc = game
+        .scenario_force_battlefield(player, "Doc Aurlock, Grizzled Genius", true)
+        .unwrap();
+    check_price(&mut game, "R", Some(1));
+    check_price(&mut game, "1R", Some(1));
+    game.move_object(game.permanent_object(doc).unwrap(), ZoneType::Graveyard);
+    check_price(&mut game, "R", None);
+    check_price(&mut game, "1R", Some(2));
+}
+
+#[test]
 fn open_decklists_keep_hidden_agendas_private_until_reveal() {
     use crate::{state::player::StartingCommandCard, Env};
 

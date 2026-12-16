@@ -1443,3 +1443,218 @@ fn goldvein_hydra_counts_its_buffed_last_known_power() {
     move_and_settle(&mut s, card, ZoneType::Graveyard);
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 4);
 }
+
+/// Nurturing Pixie returns a non-Faerie nonland permanent, tokens included,
+/// and only then grows; it never offers Faeries or lands.
+#[test]
+fn nurturing_pixie_grows_only_when_a_permanent_was_returned() {
+    let mut s = five_color_setup(&["Nurturing Pixie", "Gray Ogre", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Forest");
+    s.force_permanent_on_battlefield(0, "Nurturing Pixie");
+    let pixie = force_new_card_in_hand(&mut s, 0, "Nurturing Pixie");
+    s.set_player_mana_pool(0, "W");
+    cast_card(&mut s, pixie);
+    crate::support::play::resolve_top(&mut s);
+    let offered = offered_targets(&s);
+    assert_eq!(
+        offered.len(),
+        1,
+        "only the non-Faerie nonland permanent: {offered:?}"
+    );
+    s.choose_target_named("Gray Ogre");
+    settle(&mut s);
+    let ogre = s.zone_size(0, ZoneType::Hand);
+    assert!(ogre >= 1);
+    let new_pixie = s.battlefield_permanents_named(0, "Nurturing Pixie");
+    assert_eq!(new_pixie.len(), 2);
+    assert!(new_pixie.iter().any(|p| counters(&s, *p) == 1));
+}
+
+/// With nothing to return the "up to one" target is skipped and the Pixie
+/// stays 1/1; a returned token (which then ceases to exist) still grows it.
+#[test]
+fn nurturing_pixie_grows_for_a_returned_token_and_not_with_no_target() {
+    let mut s = five_color_setup(&["Nurturing Pixie"]);
+    let pixie = force_new_card_in_hand(&mut s, 0, "Nurturing Pixie");
+    s.set_player_mana_pool(0, "W");
+    cast_card(&mut s, pixie);
+    settle(&mut s);
+    let new_pixie = s.battlefield_permanents_named(0, "Nurturing Pixie");
+    assert_eq!(new_pixie.len(), 1);
+    assert_eq!(counters(&s, new_pixie[0]), 0);
+
+    let mut s = five_color_setup(&["Nurturing Pixie"]);
+    s.game_mut()
+        .create_token("token.fish", PlayerId(0))
+        .unwrap();
+    let pixie = force_new_card_in_hand(&mut s, 0, "Nurturing Pixie");
+    s.set_player_mana_pool(0, "W");
+    cast_card(&mut s, pixie);
+    crate::support::play::resolve_top(&mut s);
+    s.choose_target_named("Fish Token");
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Fish Token").is_empty());
+    let new_pixie = s.battlefield_permanents_named(0, "Nurturing Pixie");
+    assert_eq!(counters(&s, new_pixie[0]), 1);
+}
+
+/// CR 702.170a and 601.2f. Doc Aurlock's plotting discount removes generic
+/// mana only, applies at sorcery timing, and leaves the plotted card's free
+/// cast on a later turn alone.
+#[test]
+fn doc_aurlock_reduces_only_generic_mana_of_plot_cost() {
+    use crate::support::inspect::offer_labels;
+
+    let mut s = five_color_unfunded_setup(&["Slickshot Show-Off", "Doc Aurlock, Grizzled Genius"]);
+    let bird = in_hand(&mut s, 0, "Slickshot Show-Off");
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !offer_labels(&s).iter().any(|label| label.contains("Plot")),
+        "without Doc Aurlock {{1}}{{R}} needs two mana"
+    );
+    s.force_permanent_on_battlefield(0, "Doc Aurlock, Grizzled Genius");
+    s.set_player_mana_pool(0, "1");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !offer_labels(&s).iter().any(|label| label.contains("Plot")),
+        "the colored pip is never reduced"
+    );
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        offer_labels(&s)
+            .iter()
+            .any(|label| label == "Plot Slickshot Show-Off {R}"),
+        "{:?}",
+        offer_labels(&s)
+    );
+    crate::support::play::command(
+        &mut s,
+        |action| matches!(action, Action::Plot { object, .. } if *object == bird),
+    );
+    assert_eq!(pool(&s, 0), 0);
+    assert_eq!(zone_of(&s, bird), Some(ZoneType::Exile));
+    next_main(&mut s);
+    assert!(castable(&mut s, bird));
+    cast_card(&mut s, bird);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bird), Some(ZoneType::Battlefield));
+}
+
+/// An opponent's Doc Aurlock reduces nothing for you.
+#[test]
+fn opponents_doc_aurlock_does_not_reduce_plot_cost() {
+    use crate::support::inspect::offer_labels;
+
+    let mut s = five_color_unfunded_setup(&["Slickshot Show-Off", "Doc Aurlock, Grizzled Genius"]);
+    in_hand(&mut s, 0, "Slickshot Show-Off");
+    s.force_permanent_on_battlefield(1, "Doc Aurlock, Grizzled Genius");
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!offer_labels(&s).iter().any(|label| label.contains("Plot")));
+}
+
+/// CR 601.2f. Flashback from your graveyard costs {2} less; the same card
+/// cast from hand pays full price.
+#[test]
+fn doc_aurlock_reduces_spells_cast_from_graveyard_but_not_hand() {
+    let mut s = five_color_unfunded_setup(&["Think Twice", "Doc Aurlock, Grizzled Genius"]);
+    s.force_permanent_on_battlefield(0, "Doc Aurlock, Grizzled Genius");
+    let draw = in_hand(&mut s, 0, "Think Twice");
+    s.set_player_mana_pool(0, "U");
+    assert!(!castable(&mut s, draw), "hand casts get no reduction");
+    s.set_player_mana_pool(0, "1U");
+    cast_card(&mut s, draw);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, draw), Some(ZoneType::Graveyard));
+    s.set_player_mana_pool(0, "2");
+    assert!(!castable(&mut s, draw), "colored pip stays");
+    s.set_player_mana_pool(0, "U");
+    cast_card(&mut s, draw);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, draw), Some(ZoneType::Exile));
+    assert_eq!(pool(&s, 0), 0);
+}
+
+/// Spells cast from exile get the discount too: a plotted card with a
+/// generic additional cost in Aven's tax shape pays {2} less.
+#[test]
+fn doc_aurlock_offsets_tax_on_cast_from_exile() {
+    let mut s = five_color_setup(&[
+        "Veil of Summer",
+        "Lightning Bolt",
+        "Aven Interrupter",
+        "Doc Aurlock, Grizzled Genius",
+    ]);
+    s.force_permanent_on_battlefield(0, "Doc Aurlock, Grizzled Genius");
+    cast(&mut s, "Veil of Summer");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let bolt = plot_with_aven(&mut s, "Lightning Bolt");
+    next_main(&mut s);
+    s.set_player_mana_pool(0, "0");
+    assert!(
+        castable(&mut s, bolt),
+        "Aven's {{2}} tax is offset by Doc's {{2}} discount"
+    );
+}
+
+/// CR 601.2f. Each Doc Aurlock reduces separately: with Aven Interrupter's {2}
+/// tax on a graveyard cast, one Doc leaves {2}{U} to pay and two leave {U}.
+#[test]
+fn two_doc_aurlocks_stack_their_reductions() {
+    let mut s = five_color_unfunded_setup(&[
+        "Think Twice",
+        "Doc Aurlock, Grizzled Genius",
+        "Aven Interrupter",
+    ]);
+    s.force_permanent_on_battlefield(1, "Aven Interrupter");
+    s.force_permanent_on_battlefield(0, "Doc Aurlock, Grizzled Genius");
+    let draw = in_hand(&mut s, 0, "Think Twice");
+    s.set_player_mana_pool(0, "1U");
+    cast_card(&mut s, draw);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, draw), Some(ZoneType::Graveyard));
+    s.set_player_mana_pool(0, "U");
+    assert!(
+        !castable(&mut s, draw),
+        "one Doc leaves the tax's {{2}} unpaid"
+    );
+    s.force_permanent_on_battlefield(0, "Doc Aurlock, Grizzled Genius");
+    s.set_player_mana_pool(0, "U");
+    assert!(
+        castable(&mut s, draw),
+        "two Docs cancel flashback's generic and the tax"
+    );
+}
+
+/// Doc Aurlock changes what is paid, not the mana cost or mana value: the
+/// plot cost is reduced yet the plotted card's mana value stays the same, and
+/// the free cast opens only on a later turn.
+#[test]
+fn doc_aurlock_leaves_mana_value_alone_and_plotted_card_waits_a_turn() {
+    let mut s = five_color_unfunded_setup(&["Slickshot Show-Off", "Doc Aurlock, Grizzled Genius"]);
+    let bird = in_hand(&mut s, 0, "Slickshot Show-Off");
+    let before = s.game().state[bird].mana_value_cost().unwrap().mana_value;
+    s.force_permanent_on_battlefield(0, "Doc Aurlock, Grizzled Genius");
+    assert_eq!(
+        s.game().state[bird].mana_value_cost().unwrap().mana_value,
+        before
+    );
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::command(
+        &mut s,
+        |action| matches!(action, Action::Plot { object, .. } if *object == bird),
+    );
+    assert!(!castable(&mut s, bird), "not on the turn it was plotted");
+    next_main(&mut s);
+    assert!(castable(&mut s, bird));
+}

@@ -3,7 +3,7 @@
 use crate::support::{
     game::five_color_setup,
     inspect::observed,
-    play::{cast, settle},
+    play::{cast, pass_until, settle, spend_colorless},
 };
 use crate::support::{
     game::{force_new_card_in_hand, plant_in_graveyard, Scenario},
@@ -699,4 +699,342 @@ fn pugnacious_hammerskull_stuns_itself_unless_another_dinosaur_is_present() {
             i32::from(!partner)
         );
     }
+}
+
+/// Restless Reef enters tapped and animates into a blue and black 4/4 Shark
+/// with deathtouch that is still a land; attacking mills the target player.
+#[test]
+fn restless_reef_animates_into_a_deathtouch_shark_and_mills_four() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::library,
+        play::{animate_land, attack_with},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Restless Reef"]);
+    let land = s.force_permanent_on_battlefield(0, "Restless Reef");
+    clear_summoning_sickness(&mut s, land);
+    animate_land(&mut s, land, 0, "2UB");
+    let view = s.game().characteristics(land);
+    assert!(view.is_creature() && view.is_land());
+    assert!(view.has_subtype("Shark"));
+    assert_eq!(view.pt(), (4, 4));
+    assert!(view.keywords.has(Keyword::Deathtouch));
+    assert_eq!(
+        view.colors,
+        [Color::Blue, Color::Black].into_iter().collect()
+    );
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    let before = library(&s, 1).len();
+    attack_with(&mut s, land);
+    crate::support::play::target_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!(library(&s, 1).len(), before - 4);
+}
+
+/// Pit of Offerings enters tapped and exiles up to three target cards from
+/// any graveyards (never a fourth); `{T}` then adds one color of the cards
+/// it exiled (CR 607.2a), and nothing for colorless cards.
+#[test]
+fn pit_of_offerings_exiles_up_to_three_and_adds_their_colors() {
+    use crate::support::{
+        game::{clear_hand, enters_battlefield_with_triggers, five_color_unfunded_setup},
+        inspect::zone_of,
+        play::{activate, choose_mode, offers_ability},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s =
+        five_color_unfunded_setup(&["Pit of Offerings", "Gray Ogre", "Serra Angel", "Plains"]);
+    s.allow_priority_floats();
+    clear_hand(&mut s, 0);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let angel = plant_in_graveyard(&mut s, 1, "Serra Angel");
+    let plains = plant_in_graveyard(&mut s, 0, "Plains");
+    let spare = plant_in_graveyard(&mut s, 1, "Plains");
+    let pit = enters_battlefield_with_triggers(&mut s, 0, "Pit of Offerings");
+    assert!(tapped(&s, pit));
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    for card in [ogre, angel, plains] {
+        assert!(s.choose_target(Target::GraveyardCard(card)));
+    }
+    assert_ne!(
+        s.action_space().kind,
+        ActionSpaceKind::ChooseTarget,
+        "a fourth target is never offered"
+    );
+    settle(&mut s);
+    for card in [ogre, angel, plains] {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+    assert_eq!(zone_of(&s, spare), Some(ZoneType::Graveyard));
+    s.game_mut().state.permanents[pit].as_mut().unwrap().tapped = false;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(offers_ability(&mut s, pit, 0));
+    activate(&mut s, pit, 0);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    assert_eq!(s.action_space().actions.len(), 2, "exactly red and white");
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    let pool = s.game().state.players[0].mana_pool.mana().clone();
+    assert!(
+        pool == managym::state::mana::Mana::parse("R")
+            || pool == managym::state::mana::Mana::parse("W"),
+        "one mana of an exiled card's color, got {pool:?}"
+    );
+}
+
+/// Exiling only a colorless card leaves the color ability with nothing to
+/// add: it never adds `{C}`.
+#[test]
+fn pit_of_offerings_with_only_colorless_exiled_adds_no_colored_mana() {
+    use crate::support::{
+        game::{clear_hand, enters_battlefield_with_triggers, five_color_unfunded_setup},
+        inspect::zone_of,
+        play::{activate, offers_ability},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_unfunded_setup(&["Pit of Offerings", "Plains"]);
+    s.allow_priority_floats();
+    clear_hand(&mut s, 0);
+    let plains = plant_in_graveyard(&mut s, 0, "Plains");
+    let pit = enters_battlefield_with_triggers(&mut s, 0, "Pit of Offerings");
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::GraveyardCard(plains)));
+    settle(&mut s);
+    s.game_mut().state.permanents[pit].as_mut().unwrap().tapped = false;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(zone_of(&s, plains), Some(ZoneType::Exile));
+    if offers_ability(&mut s, pit, 0) {
+        activate(&mut s, pit, 0);
+        settle(&mut s);
+    }
+    assert_eq!(
+        s.game().state.players[0].mana_pool.total(),
+        0,
+        "a colorless exiled card adds no mana, not even {{C}}"
+    );
+}
+
+fn cast_get_lost(s: &mut Scenario, target: PermanentId) {
+    cast(s, "Get Lost");
+    spend_colorless(s);
+    pass_until(s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(target)));
+}
+
+/// Get Lost destroys the target, and *its* controller (not the caster)
+/// creates two Map tokens.
+#[test]
+fn get_lost_destroys_and_gives_its_controller_two_maps() {
+    use crate::support::inspect::{card_of, zone_of};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Get Lost", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let wurm_object = card_of(&s, wurm);
+    cast_get_lost(&mut s, wurm);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, wurm_object), Some(ZoneType::Graveyard));
+    assert_eq!(s.battlefield_permanents_named(1, "Map Token").len(), 2);
+    assert!(s.battlefield_permanents_named(0, "Map Token").is_empty());
+}
+
+/// An indestructible target survives Get Lost's destroy, yet its controller
+/// still creates the two Map tokens (the sentence is not conditional on the
+/// destruction).
+#[test]
+fn get_lost_on_an_indestructible_creature_still_gives_two_maps() {
+    let mut s = five_color_setup(&["Get Lost", "Predator Ooze"]);
+    let ooze = s.force_permanent_on_battlefield(1, "Predator Ooze");
+    cast_get_lost(&mut s, ooze);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Predator Ooze").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(1, "Map Token").len(), 2);
+}
+
+/// Get Lost whose target left before resolution fizzles (CR 608.2b): nothing
+/// is destroyed and no Map token is created.
+#[test]
+fn get_lost_fizzles_and_creates_no_maps_when_its_target_is_gone() {
+    use crate::support::play::cast_card;
+
+    let mut s = five_color_setup(&["Get Lost", "Craw Wurm", "Unsummon"]);
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    cast_get_lost(&mut s, wurm);
+    spend_colorless(&mut s);
+    let unsummon = force_new_card_in_hand(&mut s, 0, "Unsummon");
+    s.set_player_mana_pool(0, "U");
+    cast_card(&mut s, unsummon);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Craw Wurm").is_empty());
+    assert!(s.battlefield_permanents_named(1, "Map Token").is_empty());
+    assert!(s.battlefield_permanents_named(0, "Map Token").is_empty());
+}
+
+fn map_setup() -> (Scenario, PermanentId, Vec<PermanentId>) {
+    let mut s = five_color_setup(&["Get Lost", "Craw Wurm", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let victim = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    cast_get_lost(&mut s, victim);
+    settle(&mut s);
+    let maps = s.battlefield_permanents_named(0, "Map Token");
+    assert_eq!(maps.len(), 2);
+    (s, ogre, maps)
+}
+
+fn explore_with_map(s: &mut Scenario, map: PermanentId, creature: PermanentId) {
+    use crate::support::play::{activate, offers_ability};
+    assert!(offers_ability(s, map, 0));
+    activate(s, map, 0);
+    pass_until(s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(creature)));
+    spend_colorless(s);
+}
+
+/// A Map token explores its target creature (CR 701.40a): a land goes to
+/// hand with no counter, a nonland gives a +1/+1 counter and may be binned.
+#[test]
+fn map_token_explores_a_target_creature() {
+    use crate::support::{game::pin_library_top, inspect::zone_of, play::choose_mode};
+    use managym::state::zone::ZoneType;
+
+    for (name, choice, destination, counters) in [
+        ("Craw Wurm", Some(0), ZoneType::Graveyard, 1),
+        ("Craw Wurm", Some(1), ZoneType::Library, 1),
+        ("Forest", None, ZoneType::Hand, 0),
+    ] {
+        let (mut s, ogre, maps) = map_setup();
+        let top = pin_library_top(&mut s, 0, &[name])[0];
+        explore_with_map(&mut s, maps[0], ogre);
+        if let Some(mode) = choice {
+            pass_until(&mut s, ActionSpaceKind::Modal);
+            choose_mode(&mut s, mode);
+        }
+        settle(&mut s);
+        assert_eq!(zone_of(&s, top), Some(destination));
+        assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), counters);
+        assert_eq!(s.battlefield_permanents_named(0, "Map Token").len(), 1);
+    }
+}
+
+#[test]
+fn map_explore_with_an_empty_library_adds_a_counter() {
+    let (mut s, ogre, maps) = map_setup();
+    crate::support::game::shorten_library(&mut s, 0, 0);
+    explore_with_map(&mut s, maps[0], ogre);
+    crate::support::play::resolve_top(&mut s);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::Modal);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Map Token").len(), 1);
+}
+
+/// Ruling 2023-11-10: a creature that explores twice in a row, keeping the
+/// nonland card on top, reveals that same card again and gets a second counter.
+#[test]
+fn repeated_map_explores_reveal_the_same_kept_nonland_card() {
+    use crate::support::{game::pin_library_top, inspect::zone_of, play::choose_mode};
+    use managym::state::zone::ZoneType;
+
+    let (mut s, ogre, maps) = map_setup();
+    let top = pin_library_top(&mut s, 0, &["Craw Wurm"])[0];
+    for map in maps {
+        explore_with_map(&mut s, map, ogre);
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 1);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, top), Some(ZoneType::Library));
+    }
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 2);
+}
+
+/// The Map token's explore is sorcery-speed: not offered while a spell is on
+/// the stack or on the opponent's turn, offered again in an empty main phase.
+#[test]
+fn map_token_activates_only_at_sorcery_speed() {
+    use crate::support::play::offers_ability;
+
+    let (mut s, _, maps) = map_setup();
+    let map = maps[0];
+    assert!(offers_ability(&mut s, map, 0));
+
+    s.set_player_mana_pool(0, "2R");
+    cast(&mut s, "Gray Ogre");
+    s.set_player_mana_pool(0, "1");
+    assert!(!offers_ability(&mut s, map, 0), "a spell is on the stack");
+    settle(&mut s);
+    s.set_player_mana_pool(0, "1");
+    assert!(offers_ability(&mut s, map, 0));
+
+    s.advance_until(
+        |s| s.active_player() == 1 && s.current_step() == managym::flow::turn::StepKind::Main,
+        "failed to reach the opponent's main phase".into(),
+    );
+    assert!(
+        !offers_ability(&mut s, map, 0),
+        "not on the opponent's turn"
+    );
+}
+
+/// Restless Anchorage animates into a white and blue 2/3 flying Bird that is
+/// still a land, and attacking creates a Map token.
+#[test]
+fn restless_anchorage_animates_into_a_flying_bird_and_makes_a_map() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{animate_land, attack_with},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Restless Anchorage"]);
+    let land = s.force_permanent_on_battlefield(0, "Restless Anchorage");
+    clear_summoning_sickness(&mut s, land);
+    animate_land(&mut s, land, 0, "1WU");
+    let view = s.game().characteristics(land);
+    assert!(view.is_creature() && view.is_land());
+    assert!(view.has_subtype("Bird"));
+    assert_eq!(view.pt(), (2, 3));
+    assert!(view.keywords.has(Keyword::Flying));
+    assert_eq!(
+        view.colors,
+        [Color::White, Color::Blue].into_iter().collect()
+    );
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, land);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Map Token").len(), 1);
+}
+
+/// With nothing exiled, Pit of Offerings' color ability has nothing to add
+/// and, per its rulings, never adds {C}.
+#[test]
+fn pit_of_offerings_with_nothing_exiled_adds_no_mana() {
+    use crate::support::{
+        game::{clear_hand, enters_battlefield_with_triggers, five_color_unfunded_setup},
+        play::{activate, offers_ability},
+    };
+
+    let mut s = five_color_unfunded_setup(&["Pit of Offerings"]);
+    s.allow_priority_floats();
+    clear_hand(&mut s, 0);
+    let pit = enters_battlefield_with_triggers(&mut s, 0, "Pit of Offerings");
+    settle(&mut s);
+    s.game_mut().state.permanents[pit].as_mut().unwrap().tapped = false;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    if offers_ability(&mut s, pit, 0) {
+        activate(&mut s, pit, 0);
+        settle(&mut s);
+    }
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+}
+
+/// CR 302.6: Reef and Anchorage animated on the turn they arrive can neither
+/// attack nor tap for mana; once controlled since turn start they can.
+#[test]
+fn restless_reef_and_anchorage_obey_summoning_sickness_when_animated() {
+    crate::support::play::manland_summoning_sickness("Restless Reef", 0, "2UB");
+    crate::support::play::manland_summoning_sickness("Restless Anchorage", 0, "1WU");
 }

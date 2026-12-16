@@ -1839,3 +1839,55 @@ fn torrential_gearhulk_free_cast_still_pays_additional_costs() {
     s.assert_life(1, 18);
     assert_eq!(zone_of(&s, now(&s, fling)), Some(ZoneType::Exile));
 }
+
+/// CR 614.12: a fastland checks the lands already on the battlefield, so it
+/// enters untapped with two or fewer other lands and tapped with three.
+#[test]
+fn fastlands_enter_tapped_only_with_three_or_more_other_lands() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, put_onto_battlefield},
+        play::play_land,
+    };
+    for name in ["Spirebluff Canal", "Inspiring Vantage"] {
+        for (others, enters_tapped) in [(0, false), (2, false), (3, true)] {
+            let mut s = five_color_unfunded_setup(&[name]);
+            for _ in 0..others {
+                put_onto_battlefield(&mut s, 0, "Forest");
+            }
+            let land = play_land(&mut s, name);
+            assert_eq!(
+                tapped(&s, land),
+                enters_tapped,
+                "{name} with {others} other lands"
+            );
+        }
+    }
+}
+
+/// CR 614.12, Oracle ruling 2016-09-20: lands entering at the same time as a
+/// fastland are not on the battlefield yet and do not count. With one land
+/// already out and two more entering via Genesis Wave, the fastland enters
+/// untapped; with three lands already out it enters tapped.
+#[test]
+fn fastlands_do_not_count_lands_entering_with_them() {
+    use crate::support::{
+        cards::resolve_genesis_wave_into,
+        game::{five_color_unfunded_setup, put_onto_battlefield},
+    };
+    for name in ["Spirebluff Canal", "Inspiring Vantage"] {
+        for (existing, enters_tapped) in [(1, false), (3, true)] {
+            let mut s = five_color_unfunded_setup(&["Genesis Wave", name]);
+            for _ in 0..existing {
+                put_onto_battlefield(&mut s, 0, "Forest");
+            }
+            s.set_player_mana_pool(0, "3GGG");
+            let entering = resolve_genesis_wave_into(&mut s, &[name, "Plains", "Plains"], 3);
+            let land = crate::support::inspect::permanent_of(&s, entering[0]).unwrap();
+            assert_eq!(
+                tapped(&s, land),
+                enters_tapped,
+                "{name} with {existing} existing lands"
+            );
+        }
+    }
+}

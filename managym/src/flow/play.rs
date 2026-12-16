@@ -5456,6 +5456,7 @@ mod alternative_cost_tests {
             AdditionalCost::Kicker(PaymentCost::Mana(mana())),
             AdditionalCost::Optional(PaymentCost::waterbend(2)),
             AdditionalCost::Optional(PaymentCost::teamwork(4)),
+            AdditionalCost::Optional(PaymentCost::CollectEvidence(6)),
             AdditionalCost::Bargain,
             AdditionalCost::Gift(crate::state::card::GiftKind::Treasure),
             AdditionalCost::FlashSurcharge(PaymentCost::Mana(mana())),

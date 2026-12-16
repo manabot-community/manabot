@@ -555,13 +555,7 @@ fn static_cost_description(modifier: &CostModification) -> String {
     let (subject, costs, verb) = match subject {
         CostSubject::This => ("this spell or ability".to_owned(), "costs", "used"),
         CostSubject::Spells { predicate, origin } => {
-            let possessive = actor_possessive(*who);
-            let origin = match origin {
-                CastOrigin::Any => String::new(),
-                CastOrigin::OutsideHand => format!(" from anywhere other than {possessive} hand"),
-                CastOrigin::Graveyard => format!(" from {possessive} graveyard"),
-                CastOrigin::GraveyardOrExile => " from graveyards or exile".into(),
-            };
+            let origin = cast_origin_description(*origin, actor_possessive(*who));
             let spells = predicate_description(predicate, "spells");
             let cast = agree(*who, "cast", "casts");
             (format!("{spells} {actor} {cast}{origin}"), "cost", "cast")
@@ -594,6 +588,7 @@ fn static_cost_description(modifier: &CostModification) -> String {
                 "activated",
             )
         }
+        CostSubject::Plot => ("plotting cards from hand".to_owned(), "costs", "plotted"),
         CostSubject::ThisActivated { ability } => (
             format!("this permanent's {}abilities", activated(ability)),
             "cost",

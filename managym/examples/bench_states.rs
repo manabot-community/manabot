@@ -3135,7 +3135,11 @@ fn run(
         if layer == "hypothesize" && !private
             || layer == "policy-viewers"
                 && !private
-                && (recipe.state.as_str(), checkpoint) != ("granted-wish", "outside-game")
+                && !matches!(
+                    (recipe.state.as_str(), checkpoint),
+                    ("granted-wish", "outside-game")
+                        | ("aurlock-plot" | "aurlock-control", "priority")
+                )
         {
             continue;
         }

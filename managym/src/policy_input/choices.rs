@@ -159,6 +159,7 @@ fn resolution_cost(component: &CostComponent) -> Result<PaymentCost, PolicyInput
             color: *color,
             min_symbols: *min_symbols,
         }),
+        CostComponent::CollectEvidence { min, .. } => Ok(PaymentCost::CollectEvidence(*min)),
         CostComponent::Forage { .. } => Ok(PaymentCost::Forage),
         CostComponent::Behold {
             predicate,
@@ -747,6 +748,13 @@ impl<'game> Projection<'game> {
                 symbols: 0,
             })?;
             self.remaining = Some(i32::from(min_symbols.saturating_sub(*symbols)));
+        } else if let CostComponent::CollectEvidence { min, total } = component {
+            // The running total is state, not ask text: it goes in `remaining`.
+            self.ask_text = program(&CostComponent::CollectEvidence {
+                min: *min,
+                total: 0,
+            })?;
+            self.remaining = Some(i32::try_from(min.saturating_sub(*total)).unwrap_or(i32::MAX));
         } else if matches!(component, CostComponent::ExileFromHand(_)) {
             self.ask_term = Some(AskTerm::ExileFromHand);
         } else if matches!(component, CostComponent::Unattach(_)) {
@@ -792,6 +800,7 @@ impl<'game> Projection<'game> {
                 if matches!(
                     component,
                     CostComponent::ExileFromGraveyardSymbols { .. }
+                        | CostComponent::CollectEvidence { .. }
                         | CostComponent::SacrificePower { .. }
                 ) =>
             {
@@ -2429,6 +2438,7 @@ impl<'game> Projection<'game> {
                     | CostComponent::Forage { .. }
                     | CostComponent::ExileFromGraveyard { .. }
                     | CostComponent::ExileFromGraveyardSymbols { .. }
+                    | CostComponent::CollectEvidence { .. }
                     | CostComponent::Unattach(_)
                     | CostComponent::SacrificePower { .. }
                     | CostComponent::RemoveCounters { .. }) => {
@@ -2612,10 +2622,10 @@ impl<'game> Projection<'game> {
                         ))
                     }
                     Action::Plot { object, .. } => {
-                        let cost = game.state[*object].plot().ok_or_else(|| {
-                            unsupported(a)
-                        })?;
-                        Ok((literal(Some(TextTerm::Plot.word()), pips(cost)?), Some(view.card(*object)?)))
+                        let cost = game
+                            .plot_cost(a.player(), *object)
+                            .ok_or_else(|| unsupported(a))?;
+                        Ok((literal(Some(TextTerm::Plot.word()), pips(&cost)?), Some(view.card(*object)?)))
                     }
                     Action::Suspend { object, .. } => {
                         let (_, cost) = game

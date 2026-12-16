@@ -1018,6 +1018,7 @@ effect_variants! {
     RollDie,
     Surveil,
     RevealLibraryTop,
+    Explore,
     PutTopCardsInHand,
     Learn,
     May,
@@ -1350,6 +1351,9 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::FlipCoins { count: 1 },
         Effect::RollDie { sides: 20 },
         Effect::RevealLibraryTop,
+        Effect::Explore {
+            what: ObjectSelector::This,
+        },
         Effect::PutTopCardsInHand { count: 1 },
         Effect::Learn,
         Effect::ChooseDamageSource {
@@ -1588,6 +1592,8 @@ fn effect_witnesses() -> Vec<Effect> {
             named: ObjectSelector::target(TargetSpec::permanent(CardPredicate::card_type(
                 CardType::Artifact,
             ))),
+            any_number: true,
+            draw_for_hand_exiled: true,
         },
         Effect::ExileNamed {
             name: "Gray Ogre".into(),
@@ -2088,6 +2094,8 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::CastFrom { .. } => "Condition::CastFrom",
         Condition::Not(_) => "Condition::Not",
         Condition::Kicked => "Condition::Kicked",
+        Condition::Bargained => "Condition::Bargained",
+        Condition::EvidenceCollected => "Condition::EvidenceCollected",
         Condition::OffspringPaid => "Condition::OffspringPaid",
         Condition::GiftPromised => "Condition::GiftPromised",
         Condition::PaidToward(_) => "Condition::PaidToward",
@@ -2194,6 +2202,8 @@ fn condition_witnesses() -> Vec<Condition> {
         },
         Condition::not(Condition::YourTurn),
         Condition::Kicked,
+        Condition::Bargained,
+        Condition::EvidenceCollected,
         Condition::OffspringPaid,
         Condition::GiftPromised,
         Condition::PaidToward(managym::state::payment::Toward::Alternative),
@@ -6904,6 +6914,10 @@ fn every_static_and_cost_variant_covers_the_cost_modification_parts() {
         ("Warrior's Blades", &["CostTarget::Matching"]),
         ("Thalia, the Survivor", &["CostChange::Increase"]),
         ("Aven Interrupter", &["CastOrigin::GraveyardOrExile"]),
+        (
+            "Doc Aurlock, Grizzled Genius",
+            &["CastOrigin::YourGraveyardOrExile", "CostSubject::Plot"],
+        ),
         (
             "Kíli the Resourceful",
             &["CostChange::Alternative", "TurnCount::EquipActivations"],

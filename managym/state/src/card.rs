@@ -5589,6 +5589,9 @@ impl AdditionalCost {
                 toward: Toward::Teamwork,
                 ..
             }) => ("cast using teamwork", "teamwork"),
+            Self::Optional(PaymentCost::CollectEvidence(_)) => {
+                ("evidence collected", "collect evidence")
+            }
             Self::Optional(_) => ("cast with its optional cost paid", "optional cost"),
             Self::Bargain => ("bargained", "bargain"),
             Self::Gift(_) => ("cast with its gift promised", "gift"),

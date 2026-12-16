@@ -1705,6 +1705,8 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::Kicked => "it was kicked".into(),
         Condition::OffspringPaid => "its offspring cost was paid".into(),
         Condition::GiftPromised => "its gift was promised".into(),
+        Condition::Bargained => "it was bargained".into(),
+        Condition::EvidenceCollected => "evidence was collected".into(),
         Condition::PaidToward(Toward::Alternative) => {
             "it was cast using an alternative cost's payment".into()
         }
@@ -3495,6 +3497,9 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
                 predicate_description(predicate, "card")
             )
         }
+        PaymentCost::CollectEvidence(min) => format!(
+            "evidence collected: any number of cards with total mana value {min} or greater exiled from your graveyard"
+        ),
         PaymentCost::ExileFromGraveyardSymbols {
             predicate,
             color,
@@ -3742,6 +3747,7 @@ pub(crate) fn printed_cost_description(cost: &PaymentCost) -> String {
             "Exile X {} from your graveyard",
             predicate_description(predicate, "cards")
         ),
+        PaymentCost::CollectEvidence(min) => format!("Collect evidence {min}"),
         PaymentCost::ExileFromGraveyardSymbols {
             predicate,
             color,
@@ -4199,6 +4205,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             }
             text
         }
+        Explore { what } => format!("{} explores", selector_description(triggering, what)),
         PutCounters { on, kind, amount } => format!("Put {} {} counters on {}", value_description(triggering, amount), counter_description(*kind), selector_description(triggering, on)),
         AddSpellEntryCounters { spell, kind, amount } => format!("{} enters with {} additional {} counters on it", selector_subject(triggering, spell), value_description(triggering, amount), counter_description(*kind)),
         Connive { what } => format!("{} connives", selector_description(triggering, what)),
@@ -4550,10 +4557,12 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             let limit = count.map_or_else(|| "any number of".into(), |n| format!("up to {n}"));
             format!("Exile {limit} cards named {name} from the graveyard, hand, and library of {}, then that player shuffles", player_description(triggering, player))
         }
-        SearchAndExileNamed { player, named } => format!(
-            "Search the graveyard, hand, and library of {} for cards with the same name as {}, exile them, then that player shuffles",
+        SearchAndExileNamed { player, named, any_number, draw_for_hand_exiled } => format!(
+            "Search the graveyard, hand, and library of {} for {} cards with the same name as {}, exile them, then that player shuffles{}",
             player_description(triggering, player),
+            if *any_number { "any number of" } else { "all" },
             selector_description(triggering, named),
+            if *draw_for_hand_exiled { " and draws a card for each card exiled from their hand this way" } else { "" },
         ),
         OptionalManaPaymentX { min, max: None, if_paid } if *min == 0 => format!("Choose X. You may pay {{X}}. If you do, {}", effects_description_in(triggering, if_paid)),
         OptionalManaPaymentX { min, max: Some(max), if_paid } if *min == 0 => format!("Choose X, at most {max}. You may pay {{X}}. If you do, {}", effects_description_in(triggering, if_paid)),
@@ -4950,6 +4959,18 @@ fn duration_text(duration: EffectDuration) -> &'static str {
     }
 }
 
+fn cast_origin_description(origin: CastOrigin, possessive: &str) -> String {
+    match origin {
+        CastOrigin::Any => String::new(),
+        CastOrigin::OutsideHand => format!(" from anywhere other than {possessive} hand"),
+        CastOrigin::Graveyard => format!(" from {possessive} graveyard"),
+        CastOrigin::GraveyardOrExile => " from graveyards or exile".into(),
+        CastOrigin::YourGraveyardOrExile => {
+            format!(" from {possessive} graveyard or from exile")
+        }
+    }
+}
+
 fn spell_cost_description(
     subject: &str,
     modifier: &CostModification,
@@ -4968,12 +4989,7 @@ fn spell_cost_description(
         }
         _ => (noun.to_owned(), CastOrigin::Any),
     };
-    let origin = match origin {
-        CastOrigin::Any => String::new(),
-        CastOrigin::OutsideHand => format!(" from anywhere other than {possessive} hand"),
-        CastOrigin::Graveyard => format!(" from {possessive} graveyard"),
-        CastOrigin::GraveyardOrExile => " from graveyards or exile".into(),
-    };
+    let origin = cast_origin_description(origin, possessive);
     let condition = modifier
         .condition
         .as_ref()

@@ -483,6 +483,14 @@ impl<'a> GameValueEnv<'a> {
                     .into_iter()
                     .for_each(|object| visit(object, None));
             }
+            // CR 607.2a: cards exiled with the exact ability source.
+            ObjectSelector::ExiledWithSource => {
+                if let Some(linked) = self.asker.linked_source(game) {
+                    game.state
+                        .exiled_with(linked)
+                        .for_each(|object| visit(object, None));
+                }
+            }
             ObjectSelector::Each {
                 clause,
                 controller: bound,
@@ -2485,18 +2493,20 @@ impl Game {
         name: Option<String>,
         remaining: Option<usize>,
         any_number: bool,
-    ) -> Option<Decision> {
+        draw_for_hand_exiled: bool,
+    ) -> Decision {
         self.remember_hand(owner);
         if player == owner {
             self.emit(GameEvent::LibrarySearched { player });
         }
-        Some(Decision::SearchNamed {
+        Decision::SearchNamed {
             player,
             owner,
             name: name.filter(|name| !name.is_empty()),
             remaining,
             any_number,
-        })
+            hand_exiles: draw_for_hand_exiled.then_some(0),
+        }
     }
 
     fn choose_option(
@@ -6018,15 +6028,21 @@ impl Game {
                 count,
             } => {
                 let player = self.selected_player(player, frame)?;
-                self.search_and_exile_named(
+                Some(self.search_and_exile_named(
                     frame.controller,
                     player,
                     Some(name.clone()),
                     *count,
                     count.is_none(),
-                )
+                    false,
+                ))
             }
-            Effect::SearchAndExileNamed { player, named } => {
+            Effect::SearchAndExileNamed {
+                player,
+                named,
+                any_number,
+                draw_for_hand_exiled,
+            } => {
                 let owner = self.selected_player(player, frame)?;
                 let name = self
                     .select(named, frame)
@@ -6043,7 +6059,14 @@ impl Game {
                             .map(|lki| lki.battlefield.name.clone()),
                         _ => None,
                     });
-                self.search_and_exile_named(frame.controller, owner, name, None, false)
+                Some(self.search_and_exile_named(
+                    frame.controller,
+                    owner,
+                    name,
+                    None,
+                    *any_number,
+                    *draw_for_hand_exiled,
+                ))
             }
             Effect::OptionalManaPaymentX { min, max, if_paid } => Some(Decision::ChoosePaymentX {
                 player: frame.controller,
@@ -6461,6 +6484,44 @@ impl Game {
                     .into_iter()
                     .collect();
                 self.reveal_in_library(&frame.this_way);
+                None
+            }
+            Effect::Explore { what } => {
+                // A departed explorer still explores for its last controller (CR 701.40c).
+                let explorer = match what {
+                    ObjectSelector::This => frame.source_ref(),
+                    _ => self.select_one_or_lki(what, frame),
+                }?;
+                let controller = self
+                    .permanent_controller_or_lki(explorer)
+                    .unwrap_or(frame.controller);
+                if controller != frame.controller {
+                    frame
+                        .queue
+                        .push_front(Effect::RestoreController(frame.controller));
+                    frame.resolve_for(controller);
+                }
+                let top = || ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(1)));
+                let effects = [
+                    Effect::RevealLibraryTop,
+                    Effect::If {
+                        condition: Box::new(Condition::CardsThisWayMatch(CardPredicate::land())),
+                        then: vec![Effect::move_to(top(), ZoneType::Hand)],
+                        otherwise: vec![
+                            Effect::put_counters(what.clone(), CounterKind::PlusOnePlusOne, 1),
+                            Effect::If {
+                                condition: Box::new(Condition::CardsThisWayMatch(
+                                    CardPredicate::default(),
+                                )),
+                                then: vec![Effect::May {
+                                    effects: vec![Effect::move_to(top(), ZoneType::Graveyard)],
+                                }],
+                                otherwise: Vec::new(),
+                            },
+                        ],
+                    },
+                ];
+                frame.prepend_effects(effects.into_iter());
                 None
             }
             Effect::PutTopCardsInHand { count } => {

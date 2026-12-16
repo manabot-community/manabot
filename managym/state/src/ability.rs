@@ -1206,6 +1206,14 @@ pub enum Condition {
     /// The gift was promised as the spell or the spell that became this
     /// permanent was cast (CR 702.174a).
     GiftPromised,
+    /// The spell or the spell that became this permanent was bargained: an
+    /// artifact, enchantment, or token was sacrificed as it was cast (CR
+    /// 702.166b). A copy of a bargained spell is bargained (CR 707.10).
+    Bargained,
+    /// Evidence was collected as the spell, or the spell that became this
+    /// permanent, was cast (CR 701.59c). A copy of such a spell has evidence
+    /// collected (CR 707.10).
+    EvidenceCollected,
     /// The spell or the spell that became this permanent was cast and paid
     /// part of its cost toward `Toward` (web-slinging, CR 702.188a). A copy
     /// was never cast, so it paid nothing (CR 707.10).
@@ -1830,9 +1838,11 @@ impl Condition {
             Self::TriggeringHadCounters
             | Self::TriggeringMatches(_)
             | Self::TriggeringSpellMatches(_) => read == ContextRead::TriggeringObject,
-            Self::Kicked | Self::OffspringPaid | Self::GiftPromised => {
-                read == ContextRead::SourceCastPayment
-            }
+            Self::Kicked
+            | Self::OffspringPaid
+            | Self::GiftPromised
+            | Self::Bargained
+            | Self::EvidenceCollected => read == ContextRead::SourceCastPayment,
             Self::SpellManaFrom(_) => matches!(
                 read,
                 ContextRead::SourceCastPayment | ContextRead::SpellManaSources
@@ -1917,6 +1927,8 @@ impl Condition {
             Self::Kicked
             | Self::OffspringPaid
             | Self::GiftPromised
+            | Self::Bargained
+            | Self::EvidenceCollected
             | Self::PaidToward(_)
             | Self::CastWithKeyword(_)
             | Self::OwnsMeldPair { .. }
@@ -3441,6 +3453,11 @@ pub enum PaymentCost {
         color: Color,
         min_symbols: u16,
     },
+    /// "Collect evidence N" (CR 701.59a): exile any number of cards from your
+    /// graveyard with total mana value N or greater. Cards are chosen one at
+    /// a time and the payer may stop once the total reaches N; all are exiled
+    /// together.
+    CollectEvidence(u32),
     /// CR 608.2g, 202.1: pay the named object’s mana cost, reduced by
     /// up to this much generic mana. Read the cost during resolution.
     ObjectManaCost {
@@ -3493,7 +3510,8 @@ impl PaymentCost {
             | Self::AddCounters { .. }
             | Self::Loyalty(_)
             | Self::ExileFromGraveyard { .. }
-            | Self::ExileFromGraveyardSymbols { .. } => false,
+            | Self::ExileFromGraveyardSymbols { .. }
+            | Self::CollectEvidence(_) => false,
         }
     }
 
@@ -3670,6 +3688,7 @@ impl PaymentCost {
             | Self::Forage
             | Self::ExileFromGraveyard { .. }
             | Self::ExileFromGraveyardSymbols { .. }
+            | Self::CollectEvidence(_)
             | Self::ExileFromGraveyardX { .. }
             | Self::DiscardX
             | Self::AnyOf(_)
@@ -5105,6 +5124,16 @@ pub enum Effect {
     SearchAndExileNamed {
         player: PlayerSelector,
         named: ObjectSelector,
+        /// "Any number of cards with that name" (CR 701.23b): the searcher
+        /// may stop at any time rather than exiling every match.
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        any_number: bool,
+        /// After the shuffle, the searched player draws a card for each card
+        /// exiled from their hand this way (Deadly Cover-Up).
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        draw_for_hand_exiled: bool,
     },
     /// Choose X and optionally pay that much generic mana during resolution.
     /// The paid branch reads X from the frame; `WhenYouDo` retains it.
@@ -5620,6 +5649,13 @@ pub enum Effect {
     },
     /// Reveal the top card and bind it as a card revealed this way.
     RevealLibraryTop,
+    /// Each permanent `what` names explores (CR 701.40a): its controller
+    /// reveals the top card of their library; a land goes to hand, otherwise
+    /// the permanent gets a +1/+1 counter and the card may go to the
+    /// graveyard. An empty library still gives the counter (CR 701.40b).
+    Explore {
+        what: ObjectSelector,
+    },
     /// Put the top `count` cards of the controller's library into their
     /// hand (not a draw — no draw triggers).
     PutTopCardsInHand {
@@ -6785,7 +6821,9 @@ impl ObjectSelector {
             Self::Chosen { clause, except } => {
                 Needs::FRAME.union(exclusion(except)).union(clause.needs())
             }
-            Self::ExiledWithSource => Needs::FRAME.union(Needs::SOURCE),
+            // Resolution reads the frame's ability set; a static or condition
+            // reads the source's printed set (CR 607.2a).
+            Self::ExiledWithSource => Needs::SOURCE,
             Self::Stack { .. } => Needs::FRAME,
             Self::Target(_)
             | Self::ClauseTarget(_)
@@ -6944,7 +6982,8 @@ impl PaymentCost {
             | Self::ExileFromGraveyardX { .. }
             | Self::DiscardX
             | Self::SacrificePower { .. }
-            | Self::ExileFromGraveyardSymbols { .. } => false,
+            | Self::ExileFromGraveyardSymbols { .. }
+            | Self::CollectEvidence(_) => false,
         }
     }
 
@@ -6989,7 +7028,8 @@ impl PaymentCost {
             | Self::AddCounters { .. }
             | Self::Loyalty(_)
             | Self::ExileFromGraveyard { .. }
-            | Self::ExileFromGraveyardSymbols { .. } => false,
+            | Self::ExileFromGraveyardSymbols { .. }
+            | Self::CollectEvidence(_) => false,
         }
     }
 }
@@ -7293,6 +7333,7 @@ impl Effect {
             }
             Self::TakeExtraTurn { during } => read.is_source() && read.in_effects(during),
             Self::PutCounters { .. }
+            | Self::Explore { .. }
             | Self::PutCountersFrom { .. }
             | Self::Tap { .. }
             | Self::Prepare { .. }
@@ -7470,6 +7511,7 @@ impl Effect {
             | Self::PutCountersFrom { .. }
             | Self::Sacrifice { .. }
             | Self::Tap { .. }
+            | Self::Explore { .. }
             | Self::Prepare { .. }
             | Self::Unprepare { .. }
             | Self::Unattach { .. }
@@ -7647,6 +7689,7 @@ impl Effect {
             // Delayed and reflexive programs resolve as their own abilities.
             Self::ApplyContinuous { .. }
             | Self::PutCounters { .. }
+            | Self::Explore { .. }
             | Self::Train
             | Self::ShareAbilities { .. }
             | Self::PutCountersFrom { .. }
@@ -7786,6 +7829,7 @@ impl Effect {
             }),
             Effect::SelectObjects { from: selector, .. }
             | Effect::PutCounters { on: selector, .. }
+            | Effect::Explore { what: selector }
             | Effect::AddCounterOfEachKind { what: selector }
             | Effect::AddAnotherCounter { what: selector, .. }
             | Effect::RememberChoice { on: selector }
@@ -7978,6 +8022,7 @@ impl Effect {
                 }),
             Self::ApplyContinuous { .. }
             | Self::PutCounters { .. }
+            | Self::Explore { .. }
             | Self::Train
             | Self::ShareAbilities { .. }
             | Self::PutCountersFrom { .. }
@@ -8234,6 +8279,7 @@ impl Effect {
             Self::MillCards { .. }
             | Self::DrawCards { .. }
             | Self::Connive { .. }
+            | Self::Explore { .. }
             | Self::Learn
             | Self::ManifestDread
             | Self::SeparatePiles { .. }
@@ -9847,6 +9893,13 @@ impl TriggerCondition {
 #[cfg(test)]
 mod tests {
     use super::TriggerCondition;
+
+    #[test]
+    fn explore_reveals_a_library_card_whatever_it_names() {
+        use super::{Effect, ObjectSelector};
+        let what = ObjectSelector::Target(None);
+        assert!(Effect::Explore { what }.moves_library_card(false));
+    }
 
     #[test]
     fn player_selectors_supply_trigger_reads_and_target_specs() {
