@@ -187,6 +187,15 @@ fn hidden_agenda_in_an_ordinary_game_is_revealed_at_end_without_turning_face_up(
     ] {
         assert!(env.reset(setup(key, name)).is_err());
     }
+    // Adventure, split and transforming back faces retain their own names.
+    for name in ["Stomp", "Oblivion", "Insectile Aberration"] {
+        env.reset(setup("cns.immediate_action", Some(name)))
+            .unwrap();
+        env.step(0).unwrap();
+        env.step(0).unwrap();
+        reveal_agenda(&mut env, &format!("Immediate Action ({name})"));
+        replay(&env);
+    }
     env.reset(setup("cns.immediate_action", Some("Plains")))
         .unwrap();
     check_agenda(&env, "Immediate Action (Plains)", false);
@@ -208,6 +217,7 @@ fn hidden_agenda_in_an_ordinary_game_is_revealed_at_end_without_turning_face_up(
     assert!(card.face_down);
     assert_eq!(card.characteristics.name, "Immediate Action");
     assert_eq!(card.chosen.as_deref(), Some("Plains"));
+    replay(&env);
 }
 
 #[test]
@@ -505,8 +515,12 @@ fn check_agenda(env: &Env, name: &str, revealed: bool) {
         .iter()
         .find(|c| c.zone == ZoneType::Command);
     assert_eq!(
-        public.map(|c| (c.characteristics.name.as_str(), c.face_down)),
-        revealed.then_some((name, false))
+        public.map(|c| (
+            c.characteristics.name.as_str(),
+            c.face_down,
+            c.chosen.as_deref()
+        )),
+        revealed.then_some((name, false, Some(choice)))
     );
 }
 
@@ -928,4 +942,23 @@ fn submitted_slots_follow_viewer_visibility_and_distinguish_copies() {
         .restore(managym::agent::RestoreOptions::exact(None))
         .unwrap();
     assert_eq!(shown, submitted_slots(&restored, 1));
+}
+
+// Captured at ee2a5f308 with start(&fight()), then with Immediate Action naming Stomp.
+#[test]
+fn legacy_pitfight_snapshots_replay_plain_builds_and_reject_synthetic_emblems() {
+    let mut inputs = include_str!("fixtures/pitfight_legacy.jsonl").lines();
+    let plain = GameSnapshot::from_replay_json(inputs.next().unwrap()).unwrap();
+    assert_eq!(
+        plain.state_digest(),
+        start(&fight()).state_digest().unwrap()
+    );
+
+    let error = GameSnapshot::from_replay_json(inputs.next().unwrap())
+        .err()
+        .unwrap();
+    assert!(
+        error.to_string().contains("unknown field `command`"),
+        "{error}"
+    );
 }

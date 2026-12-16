@@ -32,6 +32,7 @@ struct FixturePrinting {
     id: String,
     set: String,
     layout: String,
+    type_line: Option<String>,
     keywords: Vec<String>,
     #[serde(flatten)]
     face: FixtureFace,
@@ -460,6 +461,10 @@ fn naming_catalog_matches_printed_names_and_fixture_back_faces() {
     // These two rules-fixture names have rows in recorded name choices.
     let mut expected = BTreeSet::from(["Kelp Warden", "Tidal Haven"]);
     for printing in printed.values() {
+        // Conspiracies stay outside the recorded name choices (CR 315.3).
+        if printing.type_line.as_deref() == Some("Conspiracy") {
+            continue;
+        }
         if !matches!(
             printing.layout.as_str(),
             "token" | "double_faced_token" | "flip"
