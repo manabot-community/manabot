@@ -347,3 +347,6 @@ Below-bar items for `ship-review` or later Tasks (no current card exercises them
 - Fastland ruling 4c6061d38221 stays `needs`: no admitted effect puts several lands onto the battlefield untapped at once (Splendid Reclamation returns tapped, so it cannot witness the count). Leave classified `needs` with `simultaneous-land-entry`.
 - Deadly Cover-Up already has library-only-draws-nothing, decline, below-total and copy tests in mkm.rs; the draw-replacement and empty-graveyard batch-trigger tests are still open.
 - Still open: Explore empty selector, Get Lost indestructible/fizzle, Torch prevention/cleanup/bounce/retarget, Doc Aurlock opp graveyard/exile + PolicyInput plot pips + cr_601, Curator/FOMO/Pixie/Verges tests; then rerun handoff checks.
+
+## Pass 11 status
+- Committed: Get Lost indestructible-target test (lci.rs). Still open: Explore empty selector, Torch prevention/cleanup/bounce/retarget, Doc opp graveyard/exile + PolicyInput pips + cr_601, Curator/FOMO/Pixie/Verges, Cover-Up draw-replacement + empty-graveyard batch trigger; then rerun handoff checks.
