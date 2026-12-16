@@ -1,3 +1,5 @@
 blb.diresight
 blb.hop_to_it
 blb.repel_calamity
+blb.eddymurk_crab
+blb.rockface_village

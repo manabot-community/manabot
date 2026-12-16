@@ -241,7 +241,6 @@
     "text_box": "Trample\nIf a red source you control would deal an amount of noncombat damage less than Ojer Axonil's power to an opponent, that source deals damage equal to Ojer Axonil's power instead.\nWhen Ojer Axonil dies, return it to the battlefield tapped and transformed under its owner's control.",
     "back_face": {
       "name": "Temple of Power",
-      "color_override": ["Red"],
       "types": ["Land"],
       "activated_abilities": [
         {

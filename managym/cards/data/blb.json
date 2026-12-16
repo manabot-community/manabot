@@ -310,15 +310,32 @@
   },
   {
     "key": "blb.emberheart_challenger",
-    "scryfall_id": "5b4b21ed-c24e-4038-83fb-bd7f3c3426cd",
+    "scryfall_id": "0035082e-bb86-4f95-be48-ffc87fe5286d",
     "name": "Emberheart Challenger",
     "mana_cost": "{1}{R}",
     "types": ["Creature"],
-    "subtypes": ["Mouse", "Knight"],
+    "subtypes": ["Mouse", "Warrior"],
     "power": 2,
     "toughness": 2,
     "keywords": ["haste"],
     "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"none_of": [{"card_type": "Creature"}]}
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      },
       {
         "Triggered": {
           "condition": {
@@ -339,7 +356,7 @@
         }
       }
     ],
-    "text_box": "Haste\nValiant — Whenever this creature becomes the target of a spell or ability you control for the first time each turn, exile the top card of your library. Until end of turn, you may play that card."
+    "text_box": "Haste\nProwess\nValiant — Whenever this creature becomes the target of a spell or ability you control for the first time each turn, exile the top card of your library. Until end of turn, you may play that card."
   },
   {
     "key": "blb.feed_the_cycle",

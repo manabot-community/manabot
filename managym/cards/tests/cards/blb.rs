@@ -2274,6 +2274,17 @@ mod emberheart_challenger {
         assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Library));
     }
 
+    /// Prowess: a noncreature spell cast adds +1/+1 on top of Giant Growth.
+    #[test]
+    fn prowess_grows_it_for_each_noncreature_spell() {
+        let (mut s, challenger, _top) = setup();
+        pump(&mut s, challenger);
+        assert_eq!(
+            crate::support::inspect::observed(&s, challenger).power,
+            2 + 3 + 1
+        );
+    }
+
     /// The count resets each turn.
     #[test]
     fn it_triggers_again_on_a_later_turn() {
@@ -2312,15 +2323,23 @@ mod emberheart_challenger {
         let (mut s, challenger, top) = setup();
         cast(&mut s, "Giant Growth");
         assert!(s.choose_target(Target::Permanent(challenger)));
-        assert_eq!(s.game().state.stack_objects.len(), 2, "spell and trigger");
+        while s.action_space().kind == ActionSpaceKind::OrderTriggers {
+            s.step_action(0);
+        }
+        assert_eq!(
+            s.game().state.stack_objects.len(),
+            3,
+            "spell, Valiant and prowess"
+        );
         assert!(!exiled(&s, top[0]));
-        s.pass_priority();
-        s.pass_priority();
+        for _ in 0..4 {
+            s.pass_priority();
+        }
         assert!(exiled(&s, top[0]));
         assert_eq!(top_spell(&s).controller, PlayerId(0), "Giant Growth waits");
-        assert_eq!(s.game().characteristics(challenger).pt(), (2, 2));
+        assert_eq!(s.game().characteristics(challenger).pt(), (3, 3));
         settle(&mut s);
-        assert_eq!(s.game().characteristics(challenger).pt(), (5, 5));
+        assert_eq!(s.game().characteristics(challenger).pt(), (6, 6));
     }
 
     /// XMage ValiantTest: targeting recorded before a control change counts

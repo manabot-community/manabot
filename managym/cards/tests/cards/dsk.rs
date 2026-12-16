@@ -1534,4 +1534,66 @@ mod standard_staples {
         s.assert_life(1, 19);
         let _ = (force_new_card_in_hand, cast_card);
     }
+
+    /// A tutor puts a card into hand without drawing it, so Razorkin stays
+    /// quiet; a real draw still pings.
+    #[test]
+    fn razorkin_needlehead_ignores_cards_put_into_hand_without_drawing() {
+        let mut s = five_color_setup(&["Razorkin Needlehead", "Idyllic Tutor", "Bitterblossom"]);
+        s.force_permanent_on_battlefield(0, "Razorkin Needlehead");
+        s.advance_to_active_step(1, StepKind::Main);
+        settle(&mut s);
+        let after_draw = s.game().state.players[1].life;
+        s.set_player_mana_pool(1, "2W");
+        let tutor = force_new_card_in_hand(&mut s, 1, "Idyllic Tutor");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, tutor);
+        pay_rest(&mut s);
+        crate::support::play::resolve_top(&mut s);
+        crate::support::play::pass_until(
+            &mut s,
+            managym::agent::action::ActionSpaceKind::LookAndSelect,
+        );
+        let pick = crate::support::inspect::offered_cards(&s)[0];
+        crate::support::play::select_card(&mut s, pick);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, pick), Some(ZoneType::Hand));
+        s.assert_life(1, after_draw);
+    }
+
+    /// Mode 2 reaches a creature you own that an opponent controls.
+    #[test]
+    fn get_out_returns_an_owned_creature_an_opponent_controls() {
+        let mut s = five_color_setup(&["Get Out", "Act of Treason", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.advance_to_active_step(1, StepKind::Main);
+        s.set_player_mana_pool(1, "2R");
+        let treason = force_new_card_in_hand(&mut s, 1, "Act of Treason");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, treason);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(
+            crate::support::inspect::permanent(&s, ogre).controller,
+            PlayerId(1)
+        );
+        s.advance_until(
+            |s| {
+                s.action_space().kind == managym::agent::action::ActionSpaceKind::Priority
+                    && s.action_space().player == Some(PlayerId(0))
+            },
+            "no priority".into(),
+        );
+        s.set_player_mana_pool(0, "2UUU");
+        let ogre_card = card_of(&s, ogre);
+        let get_out = force_new_card_in_hand(&mut s, 0, "Get Out");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, get_out);
+        choose_mode(&mut s, 1);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Hand));
+    }
 }
