@@ -1,11 +1,12 @@
 """Distill a search improvement from per-world scores, not from its acting policy."""
 
 from collections import defaultdict
-from collections.abc import Sequence
-from contextlib import nullcontext
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from math import ceil, sqrt
 from statistics import fmean, stdev
+from typing import Literal
 
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field
@@ -21,11 +22,16 @@ from manabot.policy.prepare import reference_distribution
 from manabot.policy.rows import PolicyRow, PolicyRows
 from managym.search import FloatArray, regularized_update
 
+TargetShaping = Literal["mirror", "argmax"]
+
 
 class SearchTargetLearning(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
 
-    target_beta: float = Field(default=0.1, gt=0)
+    target_beta: float = Field(default=0.05, gt=0)
+    target_shaping: TargetShaping = "mirror"
+    min_q_gain: float | None = Field(default=0.02, ge=0)
+    freeze_trunk: bool = False
     # Keep distillation pure mirror descent (alpha=0); acting alpha stays on SearchTeacher
     # and learner `tau` handles exploration without a compounding uniform magnet.
     target_alpha: float = Field(default=0.0, ge=0)
@@ -58,7 +64,7 @@ class SearchTarget(SearchScores):
 
 @dataclass(frozen=True)
 class AnchorTarget:
-    """Unsearched live decision anchored to its pre-update prior (self-KL)."""
+    """Unsearched or gated decision anchored to its pre-update prior (self-KL)."""
 
     prior: FloatArray  # full legal support
     observation: PolicyRow
@@ -69,7 +75,13 @@ class AnchorTarget:
 
 
 def search_policy(
-    prior: FloatArray, actions: list[int], q: FloatArray, *, alpha: float, beta: float
+    prior: FloatArray,
+    actions: list[int],
+    q: FloatArray,
+    *,
+    alpha: float,
+    beta: float,
+    shaping: TargetShaping = "mirror",
 ) -> FloatArray:
     """Return probabilities in score-column order.
 
@@ -77,6 +89,10 @@ def search_policy(
     differs by a constant in the objective, so only retained columns are needed.
     """
     base = prior[actions]
+    if shaping == "argmax":
+        # The zero-temperature limit of pure mirror descent preserves ties.
+        base[q != q.max()] = 0
+        return base / base.sum()
     base /= base.sum()
     return regularized_update(
         base, q, np.full_like(base, 1 / len(base)), alpha=alpha, beta=beta
@@ -90,11 +106,12 @@ def distillation_policy(
     *,
     alpha: float = 0.0,
     beta: float,
+    shaping: TargetShaping = "mirror",
 ) -> FloatArray:
     """Redistribute only the prior mass for which the teacher has scores."""
     policy = prior.copy()
     policy[actions] = prior[actions].sum() * search_policy(
-        prior, actions, q, alpha=alpha, beta=beta
+        prior, actions, q, alpha=alpha, beta=beta, shaping=shaping
     )
     return policy
 
@@ -106,11 +123,12 @@ def cross_fitted_value(
     *,
     alpha: float,
     beta: float,
+    shaping: TargetShaping = "mirror",
 ) -> float:
     """Score the distribution from one world half on the other half's Q."""
     a, b = (half.mean(axis=0) for half in np.array_split(scores, 2))
-    pa = search_policy(prior, actions, a, alpha=alpha, beta=beta)
-    pb = search_policy(prior, actions, b, alpha=alpha, beta=beta)
+    pa = search_policy(prior, actions, a, alpha=alpha, beta=beta, shaping=shaping)
+    pb = search_policy(prior, actions, b, alpha=alpha, beta=beta, shaping=shaping)
     return float((pa @ b + pb @ a) / 2)
 
 
@@ -141,12 +159,92 @@ def paired_game_gain(
     return fmean(means), stdev(means) / sqrt(len(means)) if len(means) > 1 else None
 
 
+@dataclass(frozen=True)
+class _TargetAssessment:
+    policy: FloatArray
+    override: bool
+    agreement: bool
+    reproducible: bool
+    top_gain: float | None
+    gain: float
+    value: float
+
+
+def _assess_target(
+    target: SearchScores, *, alpha: float, beta: float, shaping: TargetShaping
+) -> _TargetAssessment:
+    """Choose on one half and score on the other, in both directions."""
+    prior, actions = target.prior, target.actions
+    fit, judge = (half.mean(0) for half in np.array_split(target.values, 2))
+    policy, fit_policy, judge_policy = (
+        distillation_policy(prior, actions, q, alpha=alpha, beta=beta, shaping=shaping)
+        for q in (target.values.mean(0), fit, judge)
+    )
+    raw_top, label_top = int(prior.argmax()), int(policy.argmax())
+    fit_top, judge_top = int(fit_policy.argmax()), int(judge_policy.argmax())
+    top_gain = None
+    if all(action in actions for action in (raw_top, fit_top, judge_top)):
+        raw_col, fit_col, judge_col = map(actions.index, (raw_top, fit_top, judge_top))
+        top_gain = float(
+            (judge[fit_col] - judge[raw_col] + fit[judge_col] - fit[raw_col]) / 2
+        )
+    # Condition both policies on the scored actions for the held-out value.
+    base = prior[actions]
+    value = float(
+        (fit_policy[actions] @ judge + judge_policy[actions] @ fit) / (2 * base.sum())
+    )
+    return _TargetAssessment(
+        policy=policy,
+        override=label_top != raw_top,
+        agreement=fit_top == judge_top,
+        reproducible=fit_top == judge_top == label_top != raw_top,
+        top_gain=top_gain,
+        gain=value - float(base @ (fit + judge) / (2 * base.sum())),
+        value=value,
+    )
+
+
+def partition_search_targets(
+    targets: Sequence[SearchTarget], learning: SearchTargetLearning
+) -> tuple[list[SearchTarget], list[AnchorTarget]]:
+    """Keep reliable improvements and hold the other decisions at their prior."""
+    if learning.min_q_gain is None:
+        return list(targets), []
+    retained, gated = [], []
+    for target in targets:
+        label = _assess_target(
+            target,
+            alpha=learning.target_alpha,
+            beta=learning.target_beta,
+            shaping=learning.target_shaping,
+        )
+        if (
+            label.reproducible
+            and label.top_gain is not None
+            and label.top_gain > learning.min_q_gain
+        ):
+            retained.append(target)
+        else:
+            gated.append(
+                AnchorTarget(
+                    prior=target.prior,
+                    observation=target.observation,
+                    viewer=target.viewer,
+                    played_action=target.played_action,
+                    decision_index=target.decision_index,
+                    outcome=target.outcome,
+                )
+            )
+    return retained, gated
+
+
 def search_target_quality(
     targets: Sequence[SearchScores],
     *,
     alpha: float = 0.0,
     target_beta: float,
     entropy_betas: tuple[float, ...],
+    shaping: TargetShaping = "mirror",
 ) -> dict[str, float | int]:
     """Assess the student's targets across independent world halves."""
     agreements = overrides = override_agreements = reproducible_overrides = 0
@@ -158,23 +256,17 @@ def search_target_quality(
     for target in targets:
         prior, actions, values = target.prior, target.actions, target.values
         q = values.mean(axis=0)
-        policy = distillation_policy(prior, actions, q, alpha=alpha, beta=target_beta)
-        raw_top, label_top = int(prior.argmax()), int(policy.argmax())
-        fit, judge = np.array_split(values, 2)
-        q_fit, q_judge = fit.mean(0), judge.mean(0)
-        fit_top, judge_top = (
-            int(
-                distillation_policy(
-                    prior, actions, half, alpha=alpha, beta=target_beta
-                ).argmax()
-            )
-            for half in (q_fit, q_judge)
-        )
-        agreements += fit_top == judge_top
-        if label_top != raw_top:
-            overrides += 1
-            override_agreements += fit_top == judge_top
-            reproducible_overrides += fit_top == judge_top == label_top
+        label = _assess_target(target, alpha=alpha, beta=target_beta, shaping=shaping)
+        policy = label.policy
+        agreements += label.agreement
+        overrides += label.override
+        override_agreements += label.override and label.agreement
+        reproducible_overrides += label.reproducible
+        gain += label.gain
+        value_delta += abs(label.value - target.raw_value)
+        if label.top_gain is not None:
+            top_gain += label.top_gain
+            top_comparisons += 1
 
         # Both columns see the same worlds. Pair before estimating noise so
         # shared world difficulty cancels instead of inflating the gap SE.
@@ -182,25 +274,9 @@ def search_target_quality(
         gap = values[:, top] - values[:, second]
         gap_se.append(gap.std(ddof=1) / np.sqrt(len(gap)))
         discarded_mass.append(1 - prior[actions].sum())
-        gain += (
-            held_out_q_gain(prior, actions, fit, judge, alpha=alpha, beta=target_beta)
-            + held_out_q_gain(prior, actions, judge, fit, alpha=alpha, beta=target_beta)
-        ) / 2
-        if all(action in actions for action in (raw_top, fit_top, judge_top)):
-            raw_col, fit_col, judge_col = map(
-                actions.index, (raw_top, fit_top, judge_top)
-            )
-            top_gain += (
-                q_judge[fit_col] - q_judge[raw_col] + q_fit[judge_col] - q_fit[raw_col]
-            ) / 2
-            top_comparisons += 1
         support = policy > 0
         kl += float(
             policy[support] @ (np.log(policy[support]) - np.log(prior[support]))
-        )
-        value_delta += abs(
-            cross_fitted_value(prior, actions, values, alpha=alpha, beta=target_beta)
-            - target.raw_value
         )
         for temp in entropy:
             p = distillation_policy(prior, actions, q, alpha=alpha, beta=temp)
@@ -286,6 +362,121 @@ def _graph_spans(
     )
 
 
+@contextmanager
+def frozen_trunk(agent: Policy, *, enabled: bool) -> Iterator[None]:
+    """Exclude shared parameters from the ExIt graph, preserving any RL gradients."""
+    if not enabled:
+        yield
+        return
+    heads = {
+        p
+        for head in (agent.score, agent.value_node, agent.value)
+        for p in head.parameters()
+    }
+    trunk = [p for p in agent.parameters() if p.requires_grad and p not in heads]
+    try:
+        for param in trunk:
+            param.requires_grad_(False)
+        yield
+    finally:
+        for param in trunk:
+            param.requires_grad_(True)
+
+
+@dataclass(frozen=True)
+class _DistillationRows:
+    observations: tuple[PolicyRow, ...]
+    policy: np.ndarray
+    value: np.ndarray | None
+    tau_mask: np.ndarray | None
+
+
+def _distillation_rows(
+    targets: Sequence[SearchTarget],
+    anchors: Sequence[AnchorTarget],
+    learning: SearchTargetLearning,
+    capacity: int,
+) -> _DistillationRows:
+    rows: list[SearchTarget | AnchorTarget] = [*targets, *anchors]
+    policy = np.zeros((len(rows), capacity), dtype=np.float32)
+    value = np.empty(len(rows), dtype=np.float32) if learning.value_coef else None
+    for row, target in enumerate(rows):
+        prior = target.prior
+        policy[row, : len(prior)] = (
+            distillation_policy(
+                prior,
+                target.actions,
+                target.values.mean(axis=0),
+                alpha=learning.target_alpha,
+                beta=learning.target_beta,
+                shaping=learning.target_shaping,
+            )
+            if isinstance(target, SearchTarget)
+            else prior
+        )
+        if value is not None:
+            if target.outcome is None:
+                raise ValueError("distillation targets require a completed game")
+            value[row] = target.outcome
+            if isinstance(target, SearchTarget) and learning.outcome_blend < 1:
+                search_value = cross_fitted_value(
+                    prior,
+                    target.actions,
+                    target.values,
+                    alpha=learning.target_alpha,
+                    beta=learning.target_beta,
+                    shaping=learning.target_shaping,
+                )
+                value[row] += (1 - learning.outcome_blend) * (
+                    search_value - target.outcome
+                )
+    return _DistillationRows(
+        tuple(t.observation for t in rows),
+        policy,
+        value,
+        np.arange(len(rows)) < len(targets) if anchors and learning.tau else None,
+    )
+
+
+def _chunk_loss(
+    learner: Learner[Policy],
+    rows: _DistillationRows,
+    indices: np.ndarray,
+    learning: SearchTargetLearning,
+) -> tuple[Tensor, Tensor, Tensor]:
+    agent, device = learner.agent, learner.device
+    host_rows = PolicyRows(
+        tuple(rows.observations[i] for i in indices), rows.policy.shape[1]
+    )
+    prepared = on_device(agent.prepare(host_rows), device)
+    reference = (
+        torch.from_numpy(reference_distribution(host_rows, "action_type_uniform")).to(
+            device
+        )
+        if learning.tau
+        else None
+    )
+    with (
+        eager_forward() if len(indices) == 1 else nullcontext(),
+        learner.forward_precision(),
+    ):
+        logits, scores = agent.forward_distribution(prepared)
+    return search_target_loss(
+        logits,
+        scores[:, 0],
+        prepared.legal,
+        torch.from_numpy(rows.policy[indices]).to(device),
+        torch.from_numpy(rows.value[indices]).to(device)
+        if rows.value is not None
+        else None,
+        reference,
+        learning,
+        tau_mask=torch.from_numpy(rows.tau_mask[indices]).to(device)
+        if rows.tau_mask is not None
+        else None,
+    )
+
+
 def update_search_target_iteration(
     learner: Learner[Policy],
     targets: Sequence[SearchTarget],
@@ -293,117 +484,44 @@ def update_search_target_iteration(
     rng: np.random.Generator,
     *,
     anchors: Sequence[AnchorTarget] = (),
-    alpha: float | None = None,
     learning_rate: float,
     max_grad_norm: float,
     minibatch_rows: int,
     warmup_steps: int = 0,
 ) -> dict[str, float | int]:
     """Derive detached targets once, then step Adam over shuffled minibatches."""
-    agent = learner.agent
-    rows: list[SearchTarget | AnchorTarget] = [*targets, *anchors]
-    capacity = agent.observation_space.settings.max_actions
-    policy = np.zeros((len(rows), capacity), dtype=np.float32)
-    value = np.empty(len(rows), dtype=np.float32) if learning.value_coef else None
-    is_searched = np.zeros(len(rows), dtype=np.bool_)
-    is_searched[: len(targets)] = True
-    distill_alpha = learning.target_alpha if alpha is None else alpha
-    beta = learning.target_beta
-    for row, target in enumerate(targets):
-        policy[row, : len(target.prior)] = distillation_policy(
-            target.prior,
-            target.actions,
-            target.values.mean(axis=0),
-            alpha=distill_alpha,
-            beta=beta,
-        )
-        if value is not None:
-            if target.outcome is None:
-                raise ValueError("search targets require a completed game")
-            if learning.outcome_blend == 1.0:
-                value[row] = float(target.outcome)
-            else:
-                search_value = cross_fitted_value(
-                    target.prior,
-                    target.actions,
-                    target.values,
-                    alpha=distill_alpha,
-                    beta=beta,
-                )
-                value[row] = (
-                    1 - learning.outcome_blend
-                ) * search_value + learning.outcome_blend * target.outcome
-    offset = len(targets)
-    for idx, anchor in enumerate(anchors):
-        row = offset + idx
-        policy[row, : len(anchor.prior)] = anchor.prior
-        if value is not None:
-            if anchor.outcome is None:
-                raise ValueError("anchor targets require a completed game")
-            value[row] = float(anchor.outcome)
-
+    rows = _distillation_rows(
+        targets, anchors, learning, learner.agent.observation_space.settings.max_actions
+    )
+    count = len(rows.observations)
     totals = np.zeros(4, dtype=np.float64)
     steps = 0
-    ramp = min(warmup_steps, learning.epochs * ceil(len(rows) / minibatch_rows))
+    ramp = min(warmup_steps, learning.epochs * ceil(count / minibatch_rows))
     device = learner.device
-    for _ in range(learning.epochs):
-        order = rng.permutation(len(rows))
-        for start in range(0, len(rows), minibatch_rows):
-            indices = order[start : start + minibatch_rows]
-            observations = [rows[row].observation for row in indices]
-            spans = _graph_spans(learner, observations)
-            split = len(spans) > 1
-            sums = torch.zeros(3, device=device)
-            for chunk, (first, last) in enumerate(spans):
-                chunk_rows = indices[first:last]
-                host_rows = PolicyRows(tuple(observations[first:last]), capacity)
-                prepared = on_device(agent.prepare(host_rows), device)
-                reference = (
-                    torch.from_numpy(
-                        reference_distribution(host_rows, "action_type_uniform")
-                    ).to(device)
-                    if learning.tau
-                    else None
+    with frozen_trunk(learner.agent, enabled=learning.freeze_trunk):
+        for _ in range(learning.epochs):
+            order = rng.permutation(count)
+            for start in range(0, count, minibatch_rows):
+                indices = order[start : start + minibatch_rows]
+                observations = [rows.observations[row] for row in indices]
+                spans = _graph_spans(learner, observations)
+                split = len(spans) > 1
+                sums = torch.zeros(3, device=device)
+                for chunk, (first, last) in enumerate(spans):
+                    chunk_rows = indices[first:last]
+                    loss, ce, mse = _chunk_loss(learner, rows, chunk_rows, learning)
+                    # Every term is a row mean, so row shares sum to the minibatch's.
+                    if split:
+                        share = len(chunk_rows) / len(indices)
+                        loss, ce, mse = loss * share, ce * share, mse * share
+                        learner.accumulate(loss, first=chunk == 0)
+                    sums += torch.stack([loss.detach(), ce.detach(), mse.detach()])
+                steps += 1
+                rate = learning_rate * steps / ramp if steps < ramp else learning_rate
+                norm = learner.step(
+                    loss, max_grad_norm, learning_rate=rate, accumulated=split
                 )
-                tau_mask = (
-                    torch.from_numpy(is_searched[chunk_rows]).to(device)
-                    if anchors and reference is not None
-                    else None
-                )
-                policy_target = torch.from_numpy(policy[chunk_rows]).to(device)
-                value_target = (
-                    torch.from_numpy(value[chunk_rows]).to(device)
-                    if value is not None
-                    else None
-                )
-                with (
-                    eager_forward() if len(chunk_rows) == 1 else nullcontext(),
-                    learner.forward_precision(),
-                ):
-                    logits, scores = agent.forward_distribution(prepared)
-                    scores = scores[:, 0]
-                loss, ce, mse = search_target_loss(
-                    logits,
-                    scores,
-                    prepared.legal,
-                    policy_target,
-                    value_target,
-                    reference,
-                    learning,
-                    tau_mask=tau_mask,
-                )
-                # Every term is a row mean, so row shares sum to the minibatch's.
-                if split:
-                    share = len(chunk_rows) / len(indices)
-                    loss, ce, mse = loss * share, ce * share, mse * share
-                    learner.accumulate(loss, first=chunk == 0)
-                sums += torch.stack([loss.detach(), ce.detach(), mse.detach()])
-            steps += 1
-            rate = learning_rate * steps / ramp if steps < ramp else learning_rate
-            norm = learner.step(
-                loss, max_grad_norm, learning_rate=rate, accumulated=split
-            )
-            totals += [*sums.tolist(), norm.item()]
+                totals += [*sums.tolist(), norm.item()]
     return {
         **dict(
             zip(
@@ -413,6 +531,6 @@ def update_search_target_iteration(
             )
         ),
         "optimizer_steps": steps,
-        "optimizer_exposures": len(rows) * learning.epochs,
+        "optimizer_exposures": count * learning.epochs,
         "learning_rate": rate,
     }

@@ -61,6 +61,7 @@ from manabot.training.updates.search_target import (
     AnchorTarget,
     SearchTarget,
     SearchTargetLearning,
+    partition_search_targets,
     search_policy,
     search_target_quality,
     update_search_target_iteration,
@@ -861,8 +862,9 @@ def search_exit_step(
     started = perf_counter()
     targets = collection.targets
     target_learning = settings.target_learning
+    retained, gated = partition_search_targets(targets, target_learning)
     selected_anchors: Sequence[AnchorTarget] = ()
-    if targets and collection.anchors and settings.unsearched_anchor_ratio > 0:
+    if retained and collection.anchors and settings.unsearched_anchor_ratio > 0:
         limit = round(settings.unsearched_anchor_ratio * len(targets))
         if limit > 0:
             if len(collection.anchors) <= limit:
@@ -871,7 +873,7 @@ def search_exit_step(
                 chosen = rng.choice(len(collection.anchors), size=limit, replace=False)
                 selected_anchors = [collection.anchors[int(i)] for i in chosen]
     metrics = {}
-    if targets:
+    if retained:
         rate, _ = learning.without_warmup().rates(
             counts.updates + 1, learner_transitions=counts.learner_transitions
         )
@@ -879,15 +881,12 @@ def search_exit_step(
         warmup_steps = 0
         if counts.optimizer_updates == 0:
             warmup_steps = ceil(learning.warmup_transitions / minibatch_rows)
-        if settings.hybrid_rl_steps:
-            target_learning = target_learning.model_copy(update={"value_coef": 0.0})
         metrics = update_search_target_iteration(
             learner,
-            targets,
+            retained,
             target_learning,
             rng,
-            anchors=selected_anchors,
-            alpha=target_learning.target_alpha,
+            anchors=[*gated, *selected_anchors],
             learning_rate=rate,
             max_grad_norm=learning.max_grad_norm,
             minibatch_rows=minibatch_rows,
@@ -911,7 +910,10 @@ def search_exit_step(
         | resource_metrics(base.device)
         | {f"exit/{name}": value for name, value in metrics.items()}
         | {
-            "exit/roots": len(collection.targets),
+            "exit/roots": len(targets),
+            "exit/disagreement_retained": len(retained),
+            "exit/disagreement_gated": len(gated),
+            "exit/disagreement_rate": len(retained) / len(targets) if targets else 0.0,
             "exit/anchors": len(selected_anchors),
             "exit/anchor_candidates": len(collection.anchors),
             "exit/uncontested_fraction": (
@@ -941,6 +943,7 @@ def search_exit_step(
             alpha=target_learning.target_alpha,
             target_beta=target_learning.target_beta,
             entropy_betas=label_entropy_betas,
+            shaping=target_learning.target_shaping,
         )
         attempts = collection.searched + collection.fallbacks
         selected = attempts + collection.gate_skipped
@@ -956,8 +959,7 @@ def search_exit_step(
             "throughput/search_skip_rate": 1 - selected / collection.contested,
             "throughput/gate_skip_rate": collection.gate_skipped / selected,
             "throughput/search_fallback_rate": collection.fallbacks / attempts,
-            "throughput/retained_roots_per_second": len(collection.targets)
-            / active_seconds,
+            "throughput/retained_roots_per_second": len(retained) / active_seconds,
             "throughput/searched_roots_per_collection_second": (
                 collection.searched / phases["time/collection"]
             ),

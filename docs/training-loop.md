@@ -721,18 +721,18 @@ to disable):
   self-KL `AnchorTarget` rows (`policy_target = prior`, zero `tau` pull)
   alongside subsampled unsearched anchors.
 - `exit/disagreement_retained`, `exit/disagreement_gated`, and
-  `exit/disagreement_rate` record the partition. If zero roots pass the gate,
-  synchronous `search_exit_step` skips optimizer and EMA steps cleanly and logs
-  counts and timings.
+  `exit/disagreement_rate` report counts and the fraction retained across
+  completed search roots. If none pass, synchronous `search_exit_step` logs
+  label quality and timings and skips optimizer and EMA steps.
 
 For retained roots, `target_shaping` controls how per-world scores map to a
 policy target while preserving unsearched legal actions' prior probabilities:
 
-- `"mirror"` (default): redistributes the searched actions' prior mass via
+- `"mirror"` (default) redistributes the searched actions' prior mass via
   mirror descent at `target_beta` (default `0.05`) and `target_alpha` (default
   `0.0`, pure mirror descent without the acting policy's uniform magnet).
-- `"argmax"`: places the searched actions' prior mass on the top-Q action (the
-  `target_beta -> 0` limit).
+- `"argmax"` places the searched actions' prior mass on the top-Q action.
+  Tied winners split the mass in proportion to their priors.
 
 The policy loss combines masked cross-entropy, a log-partition penalty
 (`logit_z_loss`), and an optional reverse KL toward the action-type-uniform
@@ -740,8 +740,9 @@ distribution (`tau`) on retained searched rows. Uncontested
 (`prior.max() >= 0.98` or fewer than two retained offers) and gate-skipped
 multi-action live decisions are subsampled from completed games into synchronous
 ExIt batches via `unsearched_anchor_ratio` (default `1.0`) as `AnchorTarget`
-rows with `policy_target = prior` and zero `tau` pull, keeping unsearched
-decisions such as land drops from drifting.
+rows with `policy_target = prior` and zero `tau` pull. The ratio multiplies all
+completed search roots before disagreement gating. `exit/anchors` counts these
+sampled unsearched rows separately from `exit/disagreement_gated`.
 
 For the critic, `value_coef` defaults to `0.5` in both pure and hybrid ExIt.
 `outcome_blend` defaults to `1.0` (terminal completed-game outcomes on both
@@ -755,11 +756,12 @@ updates only the actor head, leaving trunk weights, critic head weights, and
 
 Label quality is evaluated by `held_out_q_gain` over disjoint `fit` and `judge`
 world blocks (`(search_policy(fit) - p_raw) @ judge.mean(0)`). Both policies
-are conditioned on the retained offers, and the fitted policy uses
-`target_beta`. During training, `search_target_quality` reports symmetrized
-split-half `labels/held_out_q_gain` and `labels/held_out_top_q_gain`, paired
-top-two gap standard error (median and mean), split-half agreement, reproducible
-overrides, and discarded prior mass (`1 - prior[actions].sum()`).
+are conditioned on the scored offers. The fitted policy uses the configured
+target shaping, including `target_beta` for mirror descent. During training,
+`search_target_quality` reports symmetrized split-half `labels/held_out_q_gain`
+and `labels/held_out_top_q_gain`, paired top-two gap standard error (median and
+mean), split-half agreement, reproducible overrides, and discarded prior mass
+(`1 - prior[actions].sum()`).
 
 ### Hybrid interleaving and auxiliary distillation
 
