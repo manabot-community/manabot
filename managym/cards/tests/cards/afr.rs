@@ -992,19 +992,26 @@ mod nadaar {
         assert_eq!(s.game().state.zones.size(ZoneType::Exile, PlayerId(0)), 2);
     }
 
-    /// CR 309.4: Oubliette makes only its controller discard and sacrifice a
-    /// creature, an artifact and a land; the opponent is untouched.
+    /// CR 309.4: Oubliette makes only its controller discard a card and
+    /// sacrifice a creature, an artifact and a land; the opponent is untouched.
     #[test]
     fn oubliette_costs_only_its_controller_a_discard_and_three_sacrifices() {
-        let mut s = five_color_setup(&["Nadaar, Selfless Paladin", "Gray Ogre", "Deadly Dispute"]);
+        let mut s = five_color_setup(&["Nadaar, Selfless Paladin", "Gray Ogre", "Sol Ring"]);
         enter_and_settle(&mut s, "Gray Ogre");
+        enter_and_settle(&mut s, "Sol Ring");
+        s.force_permanent_on_battlefield(0, "Forest");
+        crate::support::game::move_from_library(&mut s, 0, "Plains", ZoneType::Hand);
         let ogre = permanent_named(&s, "Gray Ogre");
-        let opponent_hand = s.game().state.zones.size(ZoneType::Hand, PlayerId(1));
-        let opponent_lands = s
-            .game()
-            .state
-            .zones
-            .size(ZoneType::Battlefield, PlayerId(1));
+        let ring = permanent_named(&s, "Sol Ring");
+        let mine = |s: &crate::support::game::Scenario, zone| {
+            s.game().state.zones.size(zone, PlayerId(0))
+        };
+        let theirs = |s: &crate::support::game::Scenario, zone| {
+            s.game().state.zones.size(zone, PlayerId(1))
+        };
+        let (hand, graveyard) = (mine(&s, ZoneType::Hand), mine(&s, ZoneType::Graveyard));
+        let battlefield = mine(&s, ZoneType::Battlefield);
+        let opponent = (theirs(&s, ZoneType::Hand), theirs(&s, ZoneType::Battlefield));
         set_marker(&mut s, 0);
         let library = library_card(&s, 0, "Nadaar, Selfless Paladin");
         move_card(&mut s, library, ZoneType::Battlefield);
@@ -1012,26 +1019,21 @@ mod nadaar {
         crate::support::play::pass_until(&mut s, managym::agent::action::ActionSpaceKind::Modal);
         choose_mode(&mut s, 1);
         assert_eq!(marker(&s).current, Some((DungeonId::TombOfAnnihilation, 2)));
-        for _ in 0..8 {
-            if s.game().state.permanents[ogre].is_none() {
+        for _ in 0..16 {
+            settle(&mut s);
+            if s.game().state.stack_objects.is_empty() {
                 break;
             }
-            settle(&mut s);
         }
-        assert!(
-            s.game().state.permanents[ogre].is_none(),
-            "creature sacrificed"
-        );
+        assert!(s.game().state.permanents[ogre].is_none(), "creature sacrificed");
+        assert!(s.game().state.permanents[ring].is_none(), "artifact sacrificed");
+        assert_eq!(mine(&s, ZoneType::Hand), hand - 1, "one card discarded");
+        // Nadaar entered (+1); creature, artifact and one land left (-3).
+        assert_eq!(mine(&s, ZoneType::Battlefield), battlefield + 1 - 3);
+        assert_eq!(mine(&s, ZoneType::Graveyard), graveyard + 4);
         assert_eq!(
-            s.game().state.zones.size(ZoneType::Hand, PlayerId(1)),
-            opponent_hand
-        );
-        assert_eq!(
-            s.game()
-                .state
-                .zones
-                .size(ZoneType::Battlefield, PlayerId(1)),
-            opponent_lands
+            (theirs(&s, ZoneType::Hand), theirs(&s, ZoneType::Battlefield)),
+            opponent
         );
     }
 
