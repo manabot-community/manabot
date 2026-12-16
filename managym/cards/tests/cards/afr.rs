@@ -1061,6 +1061,25 @@ mod nadaar {
         pass_until(s, ActionSpaceKind::Modal);
     }
 
+    /// CR 701.49c: venturing while the bottommost room's ability is still on
+    /// the stack completes that dungeon and starts a new one.
+    #[test]
+    fn venturing_with_the_bottommost_room_ability_on_the_stack_completes_it() {
+        let mut s = five_color_setup(&["Nadaar, Selfless Paladin"]);
+        s.game_mut().scenario_set_dungeon(
+            PlayerId(0),
+            PlayerDungeon {
+                current: Some((DungeonId::LostMineOfPhandelver, 6)),
+                completed: 0,
+            },
+        );
+        enter_until_venture_choice(&mut s);
+        assert_eq!(marker(&s).current, None);
+        assert!(marker(&s).has_completed(DungeonId::LostMineOfPhandelver));
+        choose_mode(&mut s, 0);
+        assert!(marker(&s).current.is_some());
+    }
+
     /// CR 701.49a: with no dungeon in the command zone the player chooses any
     /// dungeon and puts their marker on its first room.
     #[test]
