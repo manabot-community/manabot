@@ -6,10 +6,10 @@ use crate::support::{
         walk_block_declaration,
     },
     game::{
-        self, clear_summoning_sickness, controlled_permanents_named, five_color_setup,
-        five_color_unfunded_setup, force_lands, force_new_card_in_hand, inject_ability, move_card,
-        move_from_library, pin_top, plant_in_graveyard, player_effect, protection,
-        response_priority_setup, set_counters, until_end_of_turn, Scenario,
+        self, clear_summoning_sickness, controlled_permanents_named, creature_static,
+        five_color_setup, five_color_unfunded_setup, force_lands, force_new_card_in_hand,
+        inject_ability, move_card, move_from_library, pin_top, plant_in_graveyard, player_effect,
+        protection, response_priority_setup, set_counters, until_end_of_turn, Scenario,
     },
     inspect::{
         self, can_activate, can_activate_card, card_of, counters, counters_of, current_object,
@@ -1726,20 +1726,6 @@ fn a_token_copy_made_at_night_enters_front_face_up_then_transforms() {
 
 fn transforms(s: &Scenario, id: PermanentId) -> u32 {
     s.game().state.permanents[id].as_ref().unwrap().transforms as u32
-}
-
-/// A board-wide static over creatures, as if printed on a Forest that
-/// player 1 controls.
-fn creature_static(s: &mut Scenario, modification: Modification<EffectValue>) {
-    let forest = s.force_permanent_on_battlefield(1, "Forest");
-    let card = card_of(s, forest);
-    s.game_mut().state[card]
-        .statics
-        .push(StaticAbility::continuous(
-            StaticScope::all(CardPredicate::creature()),
-            None,
-            vec![modification],
-        ));
 }
 
 /// Fearful Villager given Clone's copy replacement, resolving at night with
