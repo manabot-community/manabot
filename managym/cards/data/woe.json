@@ -1347,6 +1347,30 @@
     "text_box": "When this creature enters, target creature you control gets +2/+2 until end of turn."
   },
   {
+    "key": "woe.song_of_totentanz",
+    "scryfall_id": "940e8bb7-0251-4fac-945c-d83618c10447",
+    "name": "Song of Totentanz",
+    "mana_cost": "{X}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "CreateToken", "token": "token.rat", "count": "X"},
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          }
+        },
+        "modification": {"AddKeywords": ["haste"]},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Create X 1/1 black Rat creature tokens with \"This token can't block.\" Creatures you control gain haste until end of turn."
+  },
+  {
     "key": "woe.stormkeld_vanguard",
     "scryfall_id": "bacb1fe5-0adf-461f-b698-9d09a8728c63",
     "name": "Stormkeld Vanguard",

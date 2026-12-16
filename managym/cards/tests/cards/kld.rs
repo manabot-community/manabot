@@ -1839,3 +1839,27 @@ fn torrential_gearhulk_free_cast_still_pays_additional_costs() {
     s.assert_life(1, 18);
     assert_eq!(zone_of(&s, now(&s, fling)), Some(ZoneType::Exile));
 }
+
+/// CR 614.12: a fastland checks the lands already on the battlefield, so it
+/// enters untapped with two or fewer other lands and tapped with three.
+#[test]
+fn fastlands_enter_tapped_only_with_three_or_more_other_lands() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, put_onto_battlefield},
+        play::play_land,
+    };
+    for name in ["Spirebluff Canal", "Inspiring Vantage"] {
+        for (others, enters_tapped) in [(0, false), (2, false), (3, true)] {
+            let mut s = five_color_unfunded_setup(&[name]);
+            for _ in 0..others {
+                put_onto_battlefield(&mut s, 0, "Forest");
+            }
+            let land = play_land(&mut s, name);
+            assert_eq!(
+                tapped(&s, land),
+                enters_tapped,
+                "{name} with {others} other lands"
+            );
+        }
+    }
+}

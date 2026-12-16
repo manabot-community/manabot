@@ -266,6 +266,50 @@
     "text_box": "Affinity for artifacts (This spell costs {1} less to cast for each artifact you control.)\n{5}{U}: This creature can't be blocked this turn."
   },
   {
+    "key": "kld.inspiring_vantage",
+    "scryfall_id": "160ac412-005f-48ca-a204-10207307c6c2",
+    "name": "Inspiring Vantage",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{W}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "EntersTappedUnless": {
+          "Condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Land"
+                }
+              }
+            },
+            "op": "Le",
+            "right": 2
+          }
+        }
+      }
+    ],
+    "text_box": "This land enters tapped unless you control two or fewer other lands.\n{T}: Add {R} or {W}."
+  },
+  {
     "key": "kld.inventors_fair",
     "scryfall_id": "275471e3-ded1-40ac-91ef-369dce5764d9",
     "name": "Inventors' Fair",
@@ -491,6 +535,50 @@
       }
     ],
     "text_box": "Flying\nWhenever this Vehicle attacks or blocks, you may draw a card. If you do, discard a card.\nCrew 1 (Tap any number of creatures you control with total power 1 or more: This Vehicle becomes an artifact creature until end of turn.)"
+  },
+  {
+    "key": "kld.spirebluff_canal",
+    "scryfall_id": "4e587ea7-0632-4789-ba75-3c410da2bb96",
+    "name": "Spirebluff Canal",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{R}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "EntersTappedUnless": {
+          "Condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Land"
+                }
+              }
+            },
+            "op": "Le",
+            "right": 2
+          }
+        }
+      }
+    ],
+    "text_box": "This land enters tapped unless you control two or fewer other lands.\n{T}: Add {U} or {R}."
   },
   {
     "key": "kld.torrential_gearhulk",

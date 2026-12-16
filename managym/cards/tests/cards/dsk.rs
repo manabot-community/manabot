@@ -1356,3 +1356,68 @@ fn sheltered_by_ghosts_exiles_until_it_leaves_and_grants_pump_lifelink_ward() {
         "returns"
     );
 }
+
+mod verges {
+    //! Hushwood, Gloomlake and Floodfarm Verge.
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup, put_onto_battlefield},
+        play::choose_mode,
+    };
+    use managym::{
+        agent::action::Action,
+        state::{game_object::PermanentId, mana::Mana},
+    };
+
+    fn mana_taps(s: &crate::support::game::Scenario, source: PermanentId) -> Vec<usize> {
+        s.action_space()
+            .actions
+            .iter()
+            .enumerate()
+            .filter(|(_, a)| {
+                matches!(a, Action::ActivateAbility { permanent, .. } | Action::TapForMana { permanent, .. } if *permanent == source)
+            })
+            .map(|(i, _)| i)
+            .collect()
+    }
+
+    /// The second color needs a land with a matching basic land type.
+    #[test]
+    fn second_color_needs_a_matching_land_type() {
+        for (name, always, second, types) in [
+            ("Hushwood Verge", "G", "W", ["Forest", "Plains"]),
+            ("Gloomlake Verge", "U", "B", ["Island", "Swamp"]),
+            ("Floodfarm Verge", "W", "U", ["Plains", "Island"]),
+        ] {
+            let mut s = five_color_unfunded_setup(&[name]);
+            let verge = put_onto_battlefield(&mut s, 0, name);
+            clear_summoning_sickness(&mut s, verge);
+            s.allow_priority_floats();
+            s.game_mut().scenario_refresh_priority().unwrap();
+            let taps = mana_taps(&s, verge);
+            assert_eq!(taps.len(), 1, "{name} offers only {always} alone");
+            s.step_action(taps[0]);
+            choose_mode(&mut s, 0);
+            assert_eq!(
+                s.game().state.players[0].mana_pool.mana,
+                Mana::parse(always).mana
+            );
+
+            for land in types {
+                let mut s = five_color_unfunded_setup(&[name]);
+                let verge = put_onto_battlefield(&mut s, 0, name);
+                put_onto_battlefield(&mut s, 0, land);
+                clear_summoning_sickness(&mut s, verge);
+                s.allow_priority_floats();
+                s.game_mut().scenario_refresh_priority().unwrap();
+                let taps = mana_taps(&s, verge);
+                assert_eq!(taps.len(), 2, "{name} also makes {second} with a {land}");
+                s.step_action(taps[1]);
+                choose_mode(&mut s, 0);
+                assert_eq!(
+                    s.game().state.players[0].mana_pool.mana,
+                    Mana::parse(second).mana
+                );
+            }
+        }
+    }
+}

@@ -178,6 +178,46 @@
     "text_box": "{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\n{T}, Sacrifice this land: Target creature with power 2 or less can't be blocked this turn."
   },
   {
+    "key": "mkm.hard_hitting_question",
+    "scryfall_id": "8ad807c2-14a7-4464-bf57-c323fb3c0bd0",
+    "name": "Hard-Hitting Question",
+    "mana_cost": "{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "Opponent"},
+            "card_types_any": ["Creature", "Planeswalker"]
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "DealDamage",
+        "amount": {"value": "Property", "of": "Affected", "property": "Power"},
+        "what": {"ClauseTarget": 1},
+        "by": {"ClauseTarget": 0}
+      }
+    ],
+    "text_box": "Target creature you control deals damage equal to its power to target creature or planeswalker you don't control."
+  },
+  {
     "key": "mkm.hedge_maze",
     "scryfall_id": "5260f8ae-805b-4eae-badf-62de0f768867",
     "name": "Hedge Maze",
@@ -446,6 +486,22 @@
     "text_box": "({T}: Add {W} or {U}.)\nThis land enters tapped.\nWhen this land enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
   },
   {
+    "key": "mkm.no_more_lies",
+    "scryfall_id": "1e0c695d-62f9-4805-9e2f-7032e8464136",
+    "name": "No More Lies",
+    "mana_cost": "{W}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "CounterUnlessPays",
+        "what": {"select": "Target", "zones": ["Stack"]},
+        "cost": {"Mana": "{3}"},
+        "exile_if": {}
+      }
+    ],
+    "text_box": "Counter target spell unless its controller pays {3}. If that spell is countered this way, exile it instead of putting it into its owner's graveyard."
+  },
+  {
     "key": "mkm.pick_your_poison",
     "scryfall_id": "f58cfb23-4d99-4133-bf4b-d7e7c7d17cea",
     "name": "Pick Your Poison",
@@ -616,6 +672,39 @@
     ],
     "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
     "text_box": "({T}: Add {W} or {B}.)\nThis land enters tapped.\nWhen this land enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
+  },
+  {
+    "key": "mkm.steamcore_scholar",
+    "scryfall_id": "6bbf7394-9b17-45f8-a25b-d865e8452b2c",
+    "name": "Steamcore Scholar",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Weird", "Detective"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flying", "vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "DrawCards", "count": 2},
+            {
+              "effect": "OptionalPayment",
+              "cost": {
+                "cost": "DiscardMatching",
+                "any_of": [
+                  {"card_types_any": ["Instant", "Sorcery"]},
+                  {"keyword": "flying", "card_type": "Creature"}
+                ]
+              },
+              "if_declined": [{"effect": "Discard", "count": 2}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying, vigilance\nWhen this creature enters, draw two cards. Then discard two cards unless you discard an instant or sorcery card or a creature card with flying."
   },
   {
     "key": "mkm.thundering_falls",
