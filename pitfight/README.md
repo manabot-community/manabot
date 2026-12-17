@@ -207,18 +207,21 @@ Each entry is `{ instanceId, scryfallId, seat, section, index }`, where `scryfal
 By default, `PitfightMatch.create` uses the pinned 250-card Crucible pool and `"closed"` build visibility. Trusted hosts can override either setting per match on `PitfightConfig`:
 
 - `cardPool?: string[]` — an explicit set of cards from Managym's supported catalog, identified by **Oracle ID**, canonical catalog name (e.g. `"Delver of Secrets"`), or combined face name (e.g. `"Delver of Secrets // Insectile Aberration"`). Pool entries name cards, never Scryfall printing UUIDs.
-- `buildVisibility?: "closed" | "open"` — defaults to `"closed"`. Maps to the engine's `DecklistDisclosure` and is recorded as `player_configs[].disclosure` in the replay snapshot.
+- `buildVisibility?: "closed" | "open"` — defaults to `"closed"`. This sets the engine’s `DecklistDisclosure`. A closed replay stores `"disclosure": "closed"` on both entries in `player_configs`. An open replay omits that field on both entries.
 
-Because `PitfightError` (`code: "invalid_pool"`) does not name the offending entry, filter a custom cube list with `resolvePitfightCard(scryfallId, printingMap)` before passing `cardPool` to `PitfightMatch.create`:
+This browser example filters unsupported printings before creating a match. Use `resolvePitfightCard` to identify missing cards because `invalid_pool` does not name the offending entry. For Node.js, use the [Node loader](#loading-the-webassembly-asset) for initialization.
 
 ```ts
 import {
+  initPitfight,
   PitfightMatch,
   resolvePitfightCard,
   type PitfightCardInfo,
   type PrintingMap,
   type SeatBuild,
 } from "managym-pitfight-wasm";
+
+await initPitfight();
 
 // 1. Start from the host's cube rows ({ scryfallId, oracleId })
 const cubeRows = [
@@ -341,7 +344,7 @@ Key rules for custom pools and open builds:
 - **Pool vs. build errors:** a valid catalog card (or basic/Upgrade extra) submitted in `hand`, `sideboard`, or `upgrade.targetScryfallId` that is missing from the match's `cardPool` fails with `invalid_build`; an unmapped printing UUID or a `printingMap` entry pointing to an unsupported Oracle ID fails with `unmapped_scryfall_id`. `basics` and `upgrades` resolve independently of `cardPool`.
 - **What `"open"` exposes (`viewerState.buildLists`):** in `"open"` mode, `match.viewerState(seat)` attaches `buildLists: { agent, opponent }`, where each `BuildList` has `{ main, sideboard }` arrays of `{ oracleId, name, count }` sorted by canonical name (`buildLists` is omitted in `"closed"` mode). Because a Pitfight main deck is the seat's starting hand plus three basic lands, open build lists show the opponent's whole starting hand as a multiset (alongside the engine's `board.opponent.main_counts`, `unseen_counts`, `sideboard_counts`, and `remaining_sideboard_counts`).
 - **What stays private in `"open"` mode:** face-down Upgrades and their chosen names (such as seat 1's `s1-u0` above), unrevealed opponent hand and sideboard object identities (`visibleInstances`, `instanceId`, `scryfallId`, `board.opponent_cards`), `seed`, and `exportReplayJson()` remain private to their owner/host through game end.
-- **Restoring custom-pool and open replays:** `PitfightMatch.fromReplayJson(replayJson, builds, printingMap?)` keeps its three-argument signature — it does not take `cardPool` or `buildVisibility`. It reads `disclosure` from `replay.player_configs`, re-admits `builds` against Managym's supported catalog (using `printingMap` for any printings outside the bundled table), and checks that `format` and `player_configs` match the replay start. Tampered builds or a flipped/mismatched `disclosure` fail with `invalid_replay`.
+- **Restoring custom-pool and open replays:** `PitfightMatch.fromReplayJson(replayJson, builds, printingMap?)` keeps its three-argument signature — it does not take `cardPool` or `buildVisibility`. It reads `disclosure` from `replay.player_configs`, re-admits `builds` against Managym's supported catalog (using `printingMap` for any printings outside the bundled table), and checks that `format` and `player_configs` match the replay start. Changes to the admitted cards or a conflicting disclosure fail with `invalid_replay`. Keep the original instance labels and printing IDs alongside the replay. The snapshot cannot verify those labels or distinguish equivalent reprints.
 
 ## Trusted local / Puppet demo vs. competitive online multiplayer
 
@@ -363,7 +366,7 @@ Set a host decision limit (for example, 512 decisions) and keep it distinct from
 ## Deterministic seeds, replays, and cleanup
 
 - **Exact 64-bit seeds:** `seed` accepts `bigint`, `number`, or base-10 unsigned integer `string` in `[0, 2^64 - 1]`. Passing a JS `number` outside `[0, Number.MAX_SAFE_INTEGER]` (or negative / `NaN` / fractional) fails closed with `invalid_seed`. Use `bigint` (e.g. `9007199254740993n`) or `string` for seeds above `2^53 - 1`. All randomness comes strictly from this seed; no ambient RNG is used.
-- **Interchangeable replays:** `match.exportReplayJson()` emits a standard `managym-snapshot-v1` JSON string identical to native `managym` (host-only; contains both private builds, `disclosure` on `player_configs`, and the seed). Pass the raw string directly to `PitfightMatch.fromReplayJson(replayJson, builds, printingMap?)` — do **not** run it through JS `JSON.parse` / `JSON.stringify`, which silently rounds 64-bit seeds above `2^53 - 1`. `fromReplayJson` reads `disclosure` from the replay, validates `builds` against Managym's supported catalog (no `cardPool` argument needed), and checks `format` and `player_configs` against the replay start. Keep the original builds (and `printingMap`, if custom printings were used) alongside the replay because the snapshot cannot authenticate instance labels or distinguish equivalent reprints. The loader re-attaches `instanceId` / `scryfallId` labels so `visibleInstances`, `buildLists`, and `revealedUpgrades` match the live game.
+- **Interchangeable replays:** `match.exportReplayJson()` emits a standard `managym-snapshot-v1` JSON string identical to native `managym` (host-only; contains both private builds and the seed). Pass the raw string directly to `PitfightMatch.fromReplayJson(replayJson, builds, printingMap?)` — do **not** run it through JS `JSON.parse` / `JSON.stringify`, which silently rounds 64-bit seeds above `2^53 - 1`. `fromReplayJson` reads `disclosure` from the replay, validates `builds` against Managym's supported catalog (no `cardPool` argument needed), and checks `format` and `player_configs` against the replay start. Keep the original builds (and `printingMap`, if custom printings were used) alongside the replay because the snapshot cannot authenticate instance labels or distinguish equivalent reprints. The loader re-attaches `instanceId` / `scryfallId` labels so `visibleInstances`, `buildLists`, and `revealedUpgrades` match the live game.
 - **Deterministic cleanup:** `PitfightMatch` owns WASM linear memory. Call `match.dispose()` when finished (idempotent), or use `using match = PitfightMatch.create(...)` via `[Symbol.dispose]()`. Calling any method on a disposed match throws `PitfightError` (`code: "disposed"`).
 
 ## PitfightError codes

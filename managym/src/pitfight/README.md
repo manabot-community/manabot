@@ -84,35 +84,42 @@ with `SeatBuild::admit_with`):
 
 ```rust
 use managym::{
-    pitfight::{self, CardPool, DecklistDisclosure, Fight, FightOptions},
+    pitfight::{self, BasicLand::*, CardPool, DecklistDisclosure, Fight, FightOptions, SeatBuild},
     Env,
 };
 
-let pool = CardPool::new([
-    "Shock",
-    "Llanowar Elves",
-    "Giant Growth",
-    "Serra Angel",
-    "Delver of Secrets // Insectile Aberration",
-    "Opt",
-    "Unsummon",
-    "Disenchant",
-])?;
-let options = FightOptions {
-    pool,
-    decklists: DecklistDisclosure::Open,
-};
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let options = FightOptions {
+        pool: CardPool::new([
+            "Shock", "Llanowar Elves", "Giant Growth", "Serra Angel",
+            "Delver of Secrets // Insectile Aberration", "Opt", "Unsummon", "Disenchant",
+        ])?,
+        decklists: DecklistDisclosure::Open,
+    };
+    let seat = |hand: [&str; 3], basics, spare: &str| SeatBuild {
+        hand: hand.map(String::from).into(),
+        basics,
+        sideboard: vec![spare.into()],
+        treasures: 0,
+        poison: 0,
+        upgrades: vec![],
+    };
+    let builds = [
+        seat(["Shock", "Llanowar Elves", "Giant Growth"], [Mountain, Forest, Forest], "Serra Angel"),
+        seat(["Delver of Secrets", "Opt", "Unsummon"], [Island; 3], "Disenchant"),
+    ];
 
-// Validate one seat against the custom pool before pairing:
-builds[0].admit_with(3, &options.pool)?;
+    // Optional before pairing. setup_with validates both seats.
+    builds[0].admit_with(3, &options.pool)?;
+    let fight = Fight { stage: 3, builds };
+    let mut env = Env::new(7, true, false);
+    env.reset(fight.setup_with(&options)?)?;
 
-let fight = Fight { stage: 3, builds };
-let mut env = Env::new(7, true, false);
-env.reset(fight.setup_with(&options)?)?;
-
-// In open mode, each seat can inspect the opponent's submitted main + sideboard multiset:
-let opponent = pitfight::build_list(&env, 1, 0).expect("open opponent build list");
-assert_eq!(opponent.main[0].name, "Delver of Secrets");
+    let opponent = pitfight::build_list(&env, 1, 0).ok_or("missing open list")?;
+    assert_eq!(opponent.main[0].name, "Delver of Secrets");
+    assert_eq!(opponent.sideboard[0].name, "Disenchant");
+    Ok(())
+}
 ```
 
 - `Fight::setup()` and `SeatBuild::admit(stage)` remain unchanged and delegate
