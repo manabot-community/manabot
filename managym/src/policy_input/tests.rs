@@ -8600,3 +8600,39 @@ fn delve_offers_exclude_reserved_cards_in_both_frame_layouts() {
         }
     }
 }
+
+/// CR 113.6b + CR 205.1b: Grist in hand projects its off-battlefield face (a
+/// 1/1 Insect creature) to every consumer, with and without card frames.
+#[test]
+fn grist_in_hand_projects_its_off_battlefield_face_in_every_consumer() {
+    let mut game = priority_fixture(&["Grist, the Hunger Tide"]);
+    let grist = hand_card(&mut game, PlayerId(0), "Grist, the Hunger Tide");
+    game.scenario_refresh_priority().unwrap();
+    let definition = game.state[grist].definition_id.0;
+    for card_frames in [false, true] {
+        let input = admitted_input(&game, card_frames);
+        let row = input
+            .nodes
+            .iter()
+            .find_map(|node| match &node.data {
+                NodeData::Object(data)
+                    if node.definition == Some(definition)
+                        && data.zone == ZoneType::Hand as i32 + 1 =>
+                {
+                    Some(data)
+                }
+                _ => None,
+            })
+            .expect("Grist in hand");
+        // Frames carry the off-battlefield body; without them a hand row has none.
+        let body = if card_frames { (1, 1) } else { (0, 0) };
+        assert_eq!((row.power, row.toughness), body, "frames={card_frames}");
+    }
+    let view = Observation::for_player(&game, PlayerId(0));
+    let card = view
+        .agent_cards
+        .iter()
+        .find(|c| c.name == "Grist, the Hunger Tide")
+        .expect("observed Grist");
+    assert_eq!((card.power, card.toughness), (1, 1));
+}
