@@ -1998,6 +1998,112 @@ mod slice_7 {
         );
     }
 
+    /// Opponent (player 1) is dealt 3 by a Screaming Nemesis redirect and the
+    /// Nemesis is gone; the scenario is ready to cast a custom player-0 spell.
+    fn cursed_opponent() -> crate::support::game::Scenario {
+        let mut s = five_color_setup(&["Screaming Nemesis", "Lightning Bolt", "Unsummon"]);
+        let nemesis = s.force_permanent_on_battlefield(0, "Screaming Nemesis");
+        bolt(&mut s, nemesis);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        assert_eq!(s.life(1), 17);
+        assert!(s.battlefield_permanents_named(0, "Screaming Nemesis").is_empty());
+        s
+    }
+
+    fn cast_effects(s: &mut crate::support::game::Scenario, effects: Vec<managym::state::ability::Effect>) {
+        use crate::support::{game::move_to_hand, play::cast_card};
+        let spell = move_to_hand(s, "Unsummon");
+        s.game_mut().state[spell].spell_effects = effects.into();
+        s.set_player_mana_pool(0, "U");
+        cast_card(s, spell);
+        resolve_top(s);
+        settle(s);
+    }
+
+    /// The player stays unable to gain life after the Nemesis has left the
+    /// battlefield; the rest of a life-gain spell still happens.
+    #[test]
+    fn screaming_nemesis_curse_outlasts_it_and_spares_the_rest_of_the_spell() {
+        use managym::state::ability::{Effect, PlayerSelector};
+        let mut s = cursed_opponent();
+        cast_effects(
+            &mut s,
+            vec![
+                Effect::GainLife {
+                    who: PlayerSelector::EachOpponent,
+                    amount: 5.into(),
+                },
+                Effect::LoseLife {
+                    player: PlayerSelector::EachOpponent,
+                    amount: 1.into(),
+                },
+            ],
+        );
+        assert_eq!(s.life(1), 16, "no life gained, the life loss still resolved");
+    }
+
+    /// Setting a life total higher than the current one is a life gain.
+    #[test]
+    fn screaming_nemesis_curse_blocks_raising_a_life_total() {
+        use managym::state::ability::{Effect, PlayerSelector};
+        let mut s = cursed_opponent();
+        cast_effects(
+            &mut s,
+            vec![Effect::SetLifeTotal {
+                who: PlayerSelector::EachOpponent,
+                amount: 40.into(),
+            }],
+        );
+        assert_eq!(s.life(1), 17);
+        cast_effects(
+            &mut s,
+            vec![Effect::SetLifeTotal {
+                who: PlayerSelector::EachOpponent,
+                amount: 5.into(),
+            }],
+        );
+        assert_eq!(s.life(1), 5, "lowering the total is unaffected");
+    }
+
+    /// Damage from two blockers at once is one trigger with one target taking
+    /// the combined amount.
+    #[test]
+    fn screaming_nemesis_double_block_triggers_once_for_the_total() {
+        use crate::support::{
+            game::combat_priority_setup,
+            play::{attack_with, choose},
+        };
+        use managym::{
+            agent::action::{Action, ActionSpaceKind},
+            flow::turn::StepKind,
+        };
+        let mut s = combat_priority_setup(&["Screaming Nemesis", "Gray Ogre", "Gray Ogre"]);
+        let nemesis = s.force_permanent_on_battlefield(0, "Screaming Nemesis");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, nemesis);
+        s.advance_to_active_step(0, StepKind::DeclareBlockers);
+        for _ in 0..2 {
+            choose(&mut s, |a| {
+                matches!(a, Action::DeclareBlocker { attacker: Some(_), .. })
+            });
+        }
+        while s.action_space().kind != ActionSpaceKind::ChooseTarget {
+            match s.action_space().kind {
+                ActionSpaceKind::Priority => s.pass_priority(),
+                ActionSpaceKind::Modal => crate::support::play::choose_mode(&mut s, 0),
+                other => panic!("unexpected {other:?}"),
+            }
+        }
+        assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        assert_ne!(s.action_space().kind, ActionSpaceKind::ChooseTarget, "one trigger");
+        assert_eq!(s.life(1), 16, "two Ogres dealt 4 in a single trigger");
+    }
+
     /// The additional cost needs six cards in your graveyard (CR 601.2b).
     #[test]
     fn abhorrent_oculus_needs_six_graveyard_cards_to_cast() {
