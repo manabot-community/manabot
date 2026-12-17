@@ -1,4 +1,4 @@
-//! Tests for cards filed in `src/tor.rs`, in card order.
+//! Tests for Torment cards, in card order.
 
 use crate::support::{
     game::{clear_summoning_sickness, five_color_unfunded_setup, plant_in_graveyard},

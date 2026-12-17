@@ -543,7 +543,7 @@ fn talisman_of_dominance_pings_only_for_colored_mana() {
 
 mod spellbombs {
     use crate::support::{
-        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        game::five_color_unfunded_setup,
         inspect::{hand, zone_of},
         play::{activate, resolve_top, settle},
     };
@@ -597,6 +597,5 @@ mod spellbombs {
         activate(&mut s, bomb, 1);
         resolve_top(&mut s);
         assert_eq!(hand(&s, 0).len(), cards + 1);
-        let _ = force_new_card_in_hand;
     }
 }

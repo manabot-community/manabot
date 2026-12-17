@@ -183,14 +183,6 @@
       {
         "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
         "mana_cost": "{B}",
-        "restrictions": {
-          "condition": {
-            "if": "Compare",
-            "left": {"value": "TurnHistory", "who": "EachPlayer", "count": "CreaturesDied"},
-            "op": "Ge",
-            "right": 1
-          }
-        },
         "effects": [
           {
             "effect": "Move",
@@ -207,14 +199,6 @@
       {
         "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
         "mana_cost": "{G}",
-        "restrictions": {
-          "condition": {
-            "if": "Compare",
-            "left": {"value": "TurnHistory", "who": "EachPlayer", "count": "CreaturesDied"},
-            "op": "Ge",
-            "right": 1
-          }
-        },
         "effects": [
           {
             "effect": "Move",
@@ -225,7 +209,7 @@
         ]
       }
     ],
-    "text_box": "{T}: Exile target land card from a graveyard. Add one mana of any color.\n{B}, {T}: Exile target instant or sorcery card from a graveyard. Each opponent loses 2 life. Activate only if a creature died this turn.\n{G}, {T}: Exile target creature card from a graveyard. You gain 2 life. Activate only if a creature died this turn."
+    "text_box": "{T}: Exile target land card from a graveyard. Add one mana of any color. (Activate only as an instant.)\n{B}, {T}: Exile target instant or sorcery card from a graveyard. Each opponent loses 2 life.\n{G}, {T}: Exile target creature card from a graveyard. You gain 2 life."
   },
   {
     "key": "rtr.desecration_demon",
