@@ -7,3 +7,7 @@ Reversible choices made during `experiment-design`:
 3. **Exact-quota unbiased MC returns:** All arms retain `batch_closure="exact-quota", transitions=64` for matched wall-clock throughput. Terminal trajectories receive exact signed outcomes `{-1, 0, +1}`; exact-quota cuts bootstrap from the decoupled critic's own frozen prediction (`V_aux` or `V_priv`) clamped to `[-1, 1]` rather than dropping cut games (avoiding survivorship/length bias).
 4. **4th arm choice (`aux-mc-trunk`):** Selected `aux-mc-trunk` (`trunk_weight = 0.25` on active minibatch rows + `4,096` uniform uncensored detached readout rows) over `detached-mc-wdl` so the 4 arms cleanly factorize horizon/uncensoring (`detached-mc-head`), privileged hidden-hand variance reduction (`privileged-critic-distill`), and trunk representation vs readout limits (`aux-mc-trunk`) with zero checkpoint schema changes (`value.*` overlay).
 5. **Colab G4 `max_hours`:** Set `COLAB_MAX_HOURS = 4.0` (matching the brief's `<= 4h per arm` and `$2.00/arm = $8.00` total cap) with `max_hours` exposed as a `training_jobs(..., max_hours=...)` parameter if `experiment-run` needs `11.9` to avoid truncating a shared G4 lease.
+
+## experiment-report (2026-12-17)
+
+6. **Verdicts downgraded from `kept` to `inconclusive`:** paired parent Value Lens re-read (`.lf/scratch/value_lens/paired.py`, same roots/rollouts) shows every MC head worse raw than control and tied once the offset is removed; the earlier "beat control" claims were inside noise. `aux-mc-trunk` stays `rejected`.
