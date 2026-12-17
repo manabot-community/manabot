@@ -5437,7 +5437,7 @@ impl Game {
                 }
                 offer.record_play(*object_id);
                 *self.state.cast_caller_mut() = Some(Box::new(suspended));
-                self.commit_land_play(player, *object_id, *profile, false);
+                self.commit_land_play(player, *object_id, *profile, false, Vec::new());
                 Ok(())
             }
             (Decision::CastDuringResolution { .. }, Action::Decline { .. }) => {

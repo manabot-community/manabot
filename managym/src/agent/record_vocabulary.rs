@@ -764,6 +764,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                 lands_enter_tapped: true,
                 warped: true,
                 sorcery_only: true,
+                entry_modifications: vec![Modification::CantDraw],
             }),
         },
         Milled,

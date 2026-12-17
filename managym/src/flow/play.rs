@@ -1603,17 +1603,32 @@ impl Game {
             return Err(AgentError("cannot play land now".to_string()));
         }
 
-        let tapped = self
-            .cast_play_permission(object, &cast)
+        let permission = self.cast_play_permission(object, &cast);
+        let tapped = permission
+            .as_ref()
             .is_some_and(|permission| permission.terms().lands_enter_tapped);
+        let entry_modifications = permission
+            .as_ref()
+            .map(|permission| self.play_entry_modifications(player, permission.terms()))
+            .unwrap_or_default();
         self.announce(Announcement::Land, |game| {
             game.spend_play_route(player, object, &cast);
             if let Some(sink) = game.presentation.as_deref_mut() {
                 sink.land_play = Some(object);
             }
-            game.commit_land_play(player, object, profile, tapped);
+            game.commit_land_play(player, object, profile, tapped, entry_modifications);
             Ok(())
         })
+    }
+
+    /// What a permanent played under `terms` gains as it enters (CR 611.2a).
+    fn play_entry_modifications(&self, player: PlayerId, terms: &PlayTerms) -> Vec<Modification> {
+        let frame = EffectFrame::new(player, Vec::new());
+        terms
+            .entry_modifications
+            .iter()
+            .map(|m| m.resolve(|value| self.effect_value(value, &frame)))
+            .collect()
     }
 
     /// CR 305.2 — Each land play uses the turn's allowance and completes
@@ -1624,6 +1639,7 @@ impl Game {
         object: ObjectId,
         profile: SpellProfile,
         tapped: bool,
+        modifications: Vec<Modification>,
     ) {
         let controller = (self.state[object].owner != player).then_some(player);
         let from = self.state.zones.zone_of(object);
@@ -1666,6 +1682,13 @@ impl Game {
                     tapped,
                     face: EntryFace::played_as(profile, &self.state[object]),
                     library_departure: LibraryDeparture::top_if(self.is_library_top(object)),
+                    entry_modifications: (!modifications.is_empty()).then(|| {
+                        Arc::new(super::proposed_event::EntryModifications {
+                            modifications,
+                            source: None,
+                            controller: player,
+                        })
+                    }),
                     ..Default::default()
                 },
             )],
@@ -4291,9 +4314,17 @@ impl Game {
             self.state.effects.bind_next_spell(player, object, types);
         }
         let permission = self.cast_play_permission(object, &cast);
+        let granted = permission
+            .as_ref()
+            .map(|p| self.play_entry_modifications(player, p.terms()))
+            .unwrap_or_default();
+        let enters_with = permission.and_then(|p| p.terms().enters_with);
+        for modification in granted {
+            self.push_object_effect(object, player, modification);
+        }
         let warped = cast.alternative == Some(CastAlternative::Warp);
         let keyword = self.cast_keyword(object, &cast);
-        if let Some(kind) = permission.and_then(|p| p.terms().enters_with) {
+        if let Some(kind) = enters_with {
             self.push_object_effect(
                 object,
                 player,

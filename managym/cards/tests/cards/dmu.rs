@@ -1395,3 +1395,87 @@ fn the_raven_man_triggers_once_when_both_players_discard() {
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Bird Token").len(), 1);
 }
+
+mod serra_paragon {
+    use crate::support::{
+        game::{
+            move_from_library, response_priority_setup, Scenario,
+        },
+        inspect::{can_cast, permanent_of, zone_of},
+        play::{bolt, cast_card, choose, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{game_object::ObjectId, zone::ZoneType},
+    };
+
+    fn paragon_setup(cards: &[&str]) -> Scenario {
+        let mut names = vec!["Serra Paragon"];
+        names.extend_from_slice(cards);
+        let mut s = response_priority_setup(&names);
+        s.force_permanent_on_battlefield(0, "Serra Paragon");
+        s.force_permanent_on_battlefield(0, "Plains");
+        s.force_permanent_on_battlefield(0, "Plains");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s
+    }
+
+    fn offers_land(s: &Scenario, land: ObjectId) -> bool {
+        s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PlayLand { object, .. } if *object == land))
+    }
+
+    /// A land played from the graveyard gains the exile trigger (CR 611.2a).
+    #[test]
+    fn a_land_played_from_the_graveyard_is_exiled_with_two_life_when_it_dies() {
+        let mut s = paragon_setup(&["Dryad Arbor", "Lightning Bolt"]);
+        let land = move_from_library(&mut s, 0, "Dryad Arbor", ZoneType::Graveyard);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(
+            &mut s,
+            |a| matches!(a, Action::PlayLand { object, .. } if *object == land),
+        );
+        let permanent = permanent_of(&s, land).unwrap();
+        let life = s.life(0);
+        bolt(&mut s, permanent);
+        settle(&mut s);
+        assert_eq!(s.life(0), life + 2);
+        assert_eq!(zone_of(&s, land), Some(ZoneType::Exile));
+    }
+
+    /// A permanent spell with mana value 3 or less cast from the graveyard
+    /// gains the same trigger; the once-each-turn allowance is shared with
+    /// lands.
+    #[test]
+    fn a_spell_cast_from_the_graveyard_is_exiled_and_shares_the_turn_allowance() {
+        let mut s = paragon_setup(&["Runeclaw Bear", "Mountain", "Gray Ogre", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, "Mountain");
+        let bear = move_from_library(&mut s, 0, "Runeclaw Bear", ZoneType::Graveyard);
+        let land = move_from_library(&mut s, 0, "Mountain", ZoneType::Graveyard);
+        let other = move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+        cast_card(&mut s, bear);
+        settle(&mut s);
+        let permanent = permanent_of(&s, bear).unwrap();
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!offers_land(&s, land), "one use per turn");
+        assert!(!can_cast(&s, other), "one use per turn");
+        let life = s.life(0);
+        bolt(&mut s, permanent);
+        settle(&mut s);
+        assert_eq!(s.life(0), life + 2);
+        assert_eq!(zone_of(&s, bear), Some(ZoneType::Exile));
+    }
+
+    /// Mana value 4 permanent spells are not offered.
+    #[test]
+    fn a_four_mana_permanent_is_not_castable_from_the_graveyard() {
+        let mut s = paragon_setup(&["Serra Angel", "Gray Ogre"]);
+        let angel = move_from_library(&mut s, 0, "Serra Angel", ZoneType::Graveyard);
+        let ogre = move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, ogre));
+        assert!(!can_cast(&s, angel));
+    }
+}
