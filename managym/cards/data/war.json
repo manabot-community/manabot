@@ -471,10 +471,9 @@
               "spec": {
                 "zones": ["Battlefield"],
                 "whose": {"controlled_by": "You"},
-                "card_type": "Land",
-                "none_of": [{"card_type": "Creature"}]
+                "none_of": [{"card_type": "Creature"}],
+                "card_type": "Land"
               },
-              "min": 0,
               "max": 1
             },
             "effects": [

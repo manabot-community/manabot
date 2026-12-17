@@ -641,3 +641,34 @@ fn phyrexian_metamorph_pays_its_phyrexian_blue_with_two_life() {
     assert_eq!(s.life(0), 18);
     assert_eq!(s.game().state.stack_objects.len(), 1);
 }
+
+/// Cranial Insertion 4324#q5 (CR 712.14): a Phyrexian Metamorph copying
+/// Jace, Vryn's Prodigy is exiled by the copied ability but cannot return
+/// transformed, so it stays in exile.
+#[test]
+fn phyrexian_metamorph_copying_jace_vryns_prodigy_stays_exiled_when_it_flips() {
+    use crate::support::{
+        game::{force_new_card_in_hand, move_card},
+        inspect::{permanent_of, zone_of},
+        play::{activate, resolve_top},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Phyrexian Metamorph", "Jace, Vryn's Prodigy"]);
+    let jace = s.force_permanent_on_battlefield(1, "Jace, Vryn's Prodigy");
+    let card = metamorph_copying(&mut s, Some(Target::Permanent(jace)));
+    for _ in 0..4 {
+        let id = force_new_card_in_hand(&mut s, 0, "Forest");
+        move_card(&mut s, id, ZoneType::Graveyard);
+    }
+    force_new_card_in_hand(&mut s, 0, "Forest");
+    let copy = permanent_of(&s, card).expect("entered as a copy of Jace");
+    clear_summoning_sickness(&mut s, copy);
+    crate::support::play::next_precombat_main_of(&mut s, 0);
+    activate(&mut s, copy, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+
+    assert!(permanent_of(&s, card).is_none());
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+}

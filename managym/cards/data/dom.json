@@ -412,11 +412,7 @@
                     "effect": "Untap",
                     "what": {
                       "select": "Chosen",
-                      "clause": {
-                        "zones": ["Battlefield"],
-                        "tapped": true,
-                        "card_type": "Land"
-                      }
+                      "clause": {"zones": ["Battlefield"], "tapped": true, "card_type": "Land"}
                     }
                   }
                 ]
@@ -428,11 +424,7 @@
                     "effect": "Untap",
                     "what": {
                       "select": "Chosen",
-                      "clause": {
-                        "zones": ["Battlefield"],
-                        "tapped": true,
-                        "card_type": "Land"
-                      }
+                      "clause": {"zones": ["Battlefield"], "tapped": true, "card_type": "Land"}
                     }
                   }
                 ]

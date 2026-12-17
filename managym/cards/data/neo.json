@@ -111,13 +111,7 @@
           "condition": {"when": "Chapter", "chapter": 3},
           "program": [
             {"effect": "Move", "what": "This", "to": "Exile"},
-            {
-              "effect": "Move",
-              "what": "Moved",
-              "to": "Battlefield",
-              "transformed": true,
-              "under": {"Player": "You"}
-            }
+            {"effect": "Move", "what": "Moved", "to": "Battlefield", "transformed": true}
           ]
         }
       }
